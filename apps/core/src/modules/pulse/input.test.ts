@@ -34,7 +34,7 @@ test('input repeats a frozen request across restart, gates mood and tolerates ei
       const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
       assert.equal(db.prepare('SELECT count(*) AS n FROM injections WHERE request_id=?').get(input.requestId)!.n,1);db.close();
       const unrelated=await contribute({...input,requestId:randomUUID(),message:'unrelated zebras'});
-      assert.equal(unrelated.length,0);
+      assert.match(JSON.stringify(unrelated),/Time since my previous turn/);
     }finally{await core.close();await server.close();await rm(root,{recursive:true,force:true});}
   }
 });
@@ -50,6 +50,8 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
   const core=await openCore(root,{env:server.env(),now:()=>now,extra:[defineModule(context=>({name:'fixture-input-epoch',hooks:[hook(CompactionTask,{async beforeCompact(){return {summary:'Synthetic context summary'};}})],start(){ctx=context;contribute=context.contributions('conversations.input').at(-1)!;}}))]});
   try{
     const conversationId=await core.root();
+    const other=(await core.conversations.create({conversationId:randomUUID()})).conversationId;
+    await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic other scene',ops:[{module:'pulse',op:'workspace',id:JSON.stringify([other]),before:null,after:{conversation_id:other,scene:'Another window is testing.',updated_at:now}}]});
     const input=(message:string)=>({conversationId,requestId:randomUUID(),message,files:[],cwd:null});
     const emotion=ctx.use('emotion');
     const owner={energy:0 as const,load:0 as const,mode:'delivering' as const,note:''};
@@ -89,6 +91,32 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
     const after=await ctx.use('conversations').inputState(conversationId);
     assert.notEqual(after.epoch,before.epoch);
     const refreshed=JSON.stringify(await contribute(input('orchid')));
-    assert.ok(refreshed.includes('<m id='));assert.match(refreshed,/Owner state:/);
+    assert.ok(refreshed.includes('<m id='));assert.match(refreshed,/Owner state:/);assert.match(refreshed,/<window id=/);
   }finally{await core.close();await server.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('other owner windows share scenes once per context, exclude archives and exploration, and count local days',async t=>{
+ const previous=process.env.TZ;process.env.TZ='America/New_York';t.after(()=>{if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;});
+ const root=await mkdtemp(join(tmpdir(),'wivyn-workspace-'));let now=new Date(2026,2,7,12).getTime(),ctx!:import('../../runtime/module.js').ModuleContext;
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-workspace',start(){ctx=c;}}))]});
+ try{
+  const a=await core.root(),b=(await core.conversations.create({conversationId:randomUUID()})).conversationId,p=(await core.conversations.create({conversationId:randomUUID()})).conversationId;
+  await core.conversations.update({action:'rename',conversationId:a,title:'Window A'});
+  const {Registry}=await import('../conversations/registry.js');const {BACKGROUND_CONTEXT}=await import('../../runtime/module.js');
+  await ctx.harness().commit(async tx=>{(await tx.doc(Registry)).conversations.find(row=>row.conversationId===p)!.origin='pulse';},BACKGROUND_CONTEXT);
+  const scene=(id:string,text:string,before:import('../../runtime/mind.js').MindValue=null)=>ctx.use('pulse').commit({origin:'owner',summary:'Synthetic scene',ops:[{module:'pulse',op:'workspace',id:JSON.stringify([id]),before,after:{conversation_id:id,scene:text,updated_at:now}}]});
+  await scene(a,'Tests are unfinished.');await scene(p,'EXPLORATION_NOT_AN_OWNER_WINDOW');
+  const contribute=ctx.contributions('conversations.input').at(-1)!;
+  const input=()=>({conversationId:b,requestId:randomUUID(),message:'Synthetic continuation',files:[],cwd:null});
+  const first=JSON.stringify(await contribute(input()));assert.match(first,/Window A.*Tests are unfinished/);assert.doesNotMatch(first,/EXPLORATION/);
+  assert.doesNotMatch(JSON.stringify(await contribute(input())),/<window/);
+  const before={conversation_id:a,scene:'Tests are unfinished.',updated_at:now};now++;
+  await scene(a,'Tests are passing.',before);assert.match(JSON.stringify(await contribute(input())),/Tests are passing/);
+  await core.conversations.update({action:'archive',conversationId:a,archived:true});
+  assert.doesNotMatch(JSON.stringify(await contribute(input())),/<window/);
+  now=new Date(2026,2,10,12).getTime();const elapsed=JSON.stringify(await contribute(input()));assert.match(elapsed,/3 days/);assert.doesNotMatch(elapsed,/71 hours/);
+  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+  assert.ok(db.prepare('SELECT last_owner_at FROM workspace_activity WHERE conversation_id=?').get(b)!.last_owner_at);
+  assert.ok(Number(db.prepare('SELECT max(tokens) AS n FROM injections').get()!.n)<=400);db.close();
+ }finally{await core.close();await rm(root,{recursive:true,force:true});}
 });

@@ -40,6 +40,7 @@ export type ConversationsApi = {
   childrenOf(parentConversationId: string): Promise<string[]>;
   /** The public metadata of every conversation of the owner's, the archived ones included; children are not listed. */
   list(): Promise<ConversationMetadata[]>;
+  workspaces():Promise<(ConversationMetadata&{origin?:'owner'|'pulse'})[]>;
   /**
    * The owner's and Wivyn's messages in the entries after `after`, oldest first, and the last entry read, so an index
    * reads only what is new. Tool calls, their output and reasoning are left out.
@@ -128,7 +129,7 @@ export default defineModule(ctx => {
   const models = () => ctx.use('models');
   const changed = (conversationId: string) => ctx.emit('changed', { conversationId });
   const registry = async () => RegistrySchema.parse(await harness().snapshot(Registry, context));
-  const publicEntry = ({ nativeId: _nativeId, parent: _parent, ...entry }: Entry) => ConversationMetadataSchema.parse(entry);
+  const publicEntry = ({ nativeId: _nativeId, parent: _parent, origin: _origin, ...entry }: Entry) => ConversationMetadataSchema.parse(entry);
   /** The owner's conversations: every one but the children. */
   const owned = async () => (await registry()).conversations.filter(entry => !entry.parent);
 
@@ -479,6 +480,7 @@ export default defineModule(ctx => {
       activeTurnOf,
       childrenOf,
       list: async () => (await owned()).map(publicEntry),
+      workspaces: async () => (await owned()).map(entry=>({...publicEntry(entry),...entry.origin?{origin:entry.origin}:{}})),
       async messages(conversationId, after) {
         const { conversation } = await find(conversationId, true);
         const [entries, admitted] = await Promise.all([entriesOf(conversation, after), requests(conversation)]);

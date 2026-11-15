@@ -191,7 +191,7 @@ test('opening an old failed queue migrates it to pending and executes the preser
   const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
   const rows=db.prepare('SELECT * FROM jobs').all();
   const {QUEUE_SCHEMA}=await import('./queue.js');
-  db.exec('DROP TABLE candidate_reviews; DROP TABLE jobs; DROP TABLE watermarks;'+QUEUE_SCHEMA);
+  db.exec('DROP TABLE workspace_activity; DROP TABLE candidate_reviews; DROP TABLE jobs; DROP TABLE watermarks;'+QUEUE_SCHEMA);
   const put=db.prepare("INSERT INTO jobs VALUES (?,?,?,?,?,?,'failed',3,?,?,?)");
   for(const row of rows)put.run(row.id!,row.kind!,row.conversation_id!,row.through_entry!,row.phase!,row.checkpoint!,row.not_before!,row.created_at!,row.updated_at!);
   db.exec('PRAGMA user_version=12');db.close();

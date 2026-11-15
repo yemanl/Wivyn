@@ -1,3 +1,4 @@
+import type { workspaceActivity } from './workspace.js';
 import { localDay } from '../../runtime/local-day.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
@@ -15,7 +16,7 @@ export const innerTokens=(text:string)=>Math.ceil(Buffer.byteLength(text,'utf8')
 const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const band=(value:number)=>value<=-0.6?promptConstants.low:value<=-0.15?promptConstants.slightlyLow:value<0.15?promptConstants.even:value<0.6?promptConstants.slightlyHigh:promptConstants.high;
 const dimensions=['valence','arousal','dominance'] as const;
-export function mindInput(db:DatabaseSync,ctx:ModuleContext):InputContribution{
+export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType<typeof workspaceActivity>):InputContribution{
   return async input=>{
     try{
       const state=await ctx.use('conversations').inputState(input.conversationId);
@@ -23,12 +24,17 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext):InputContribution{
       const existing=db.prepare('SELECT * FROM injections WHERE conversation_id=? AND request_id=?').get(input.conversationId,input.requestId);
       if(existing)return String(existing.content)?[{type:'text',text:String(existing.content)}]:[];
       const now=ctx.now();
+      const windows=await workspace.refresh();
+      if(!windows.some(row=>row.conversationId===input.conversationId))return [];
+      db.prepare('UPDATE workspace_activity SET last_owner_at=? WHERE conversation_id=?').run(now,input.conversationId);
       const prior=db.prepare('SELECT * FROM injections WHERE conversation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1').get(input.conversationId);
       const previousMood=db.prepare('SELECT * FROM injections WHERE conversation_id=? AND epoch=? AND mood_written=1 ORDER BY created_at DESC,rowid DESC LIMIT 1').get(input.conversationId,state.epoch);
       const excluded=new Set<string>();
       let priorOwnerLine:string|undefined;
+      const priorWindows=new Map<string,string>();
       for(const row of db.prepare('SELECT node_ids,content FROM injections WHERE conversation_id=? AND epoch=? ORDER BY created_at,rowid').all(input.conversationId,state.epoch)){
         for(const id of JSON.parse(String(row.node_ids)) as string[])excluded.add(id);
+        for(const line of String(row.content).split('\n')){const id=line.match(/^<window id="([^"]+)"/);if(id)priorWindows.set(id[1]!,line);}
         const line=String(row.content).split('\n').find(line=>line.startsWith(`${promptConstants.ownerState}:`));
         if(line)priorOwnerLine=line;
       }
@@ -40,7 +46,14 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext):InputContribution{
       const owner=ctx.has('self')?ctx.use('self').ownerState(now):null;
       const oldMood=previousMood?JSON.parse(String(previousMood.mood)) as Pad:null;
       const gap=prior?Math.max(0,now-Number(prior.created_at)):0;
-      const meaningful=activation.focus.length>0||activation.tips.length>0||due.length>0||dimensions.some(d=>Math.abs(mood[d])>=0.15)||Boolean(mood.felt)||Boolean(owner);
+      const windowLines=windows.filter(row=>row.conversationId!==input.conversationId).flatMap(row=>{
+        const saved=db.prepare('SELECT w.scene,w.updated_at,a.last_owner_at,a.last_wivyn_at FROM workspace w JOIN workspace_activity a USING(conversation_id) WHERE conversation_id=?').get(row.conversationId);
+        if(!saved||!saved.scene)return [];
+        const id=escape(row.conversationId);
+        const line=`<window id="${id}" at="${saved.updated_at}:${saved.last_owner_at}:${saved.last_wivyn_at}">${escape(row.title.slice(0,80))}${row.project?` (${escape(row.project.cwd.slice(0,120))})`:''}: ${escape(String(saved.scene).slice(0,240))}</window>`;
+        return priorWindows.get(id)===line?[]:[line];
+      });
+      const meaningful=windowLines.length>0||gap>=10800000||activation.focus.length>0||activation.tips.length>0||due.length>0||dimensions.some(d=>Math.abs(mood[d])>=0.15)||Boolean(mood.felt)||Boolean(owner);
       const moodGate=Boolean(emotion)&&meaningful&&(!oldMood||gap>=21600000||dimensions.some(d=>Math.abs(mood[d]-oldMood[d])>=0.15));
       const lines:string[]=[];
       const ids:string[]=[];
@@ -52,7 +65,11 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext):InputContribution{
         return true;
       }
       // Neutral blank state stays silent, including the first unrelated message.
-      if(meaningful&&gap>=10800000)add(`${promptConstants.elapsed}: ${Math.floor(gap/3600000)} ${promptConstants.hours}.`);
+      if(gap>=10800000){
+        const days=Math.round((Date.parse(`${localDay(now).date}T00:00:00Z`)-Date.parse(`${localDay(Number(prior!.created_at)).date}T00:00:00Z`))/86400000);
+        add(`${promptConstants.elapsed}: ${days>0?`${days} ${promptConstants.days}`:`${Math.floor(gap/3600000)} ${promptConstants.hours}`}.`);
+      }
+      for(const line of windowLines)add(line);
       const wroteMood=moodGate&&add(`${promptConstants.mood}: ${promptConstants.valence} ${band(mood.valence)}, ${promptConstants.arousal} ${band(mood.arousal)}, ${promptConstants.control} ${band(mood.dominance)}.${gap<10800000&&mood.felt?` ${promptConstants.lastFelt}: ${escape(mood.felt)}.`:''}`);
       if(owner){
         const words=[promptConstants.low,promptConstants.slightlyLow,promptConstants.even,promptConstants.slightlyHigh,promptConstants.high];
