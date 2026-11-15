@@ -122,3 +122,17 @@ test('30 nights without new episodes or blank summaries make zero model requests
   assert.equal(calls,0);assert.equal(f.ctx.use('pulse').sleeps().length,31);assert.ok(f.ctx.use('pulse').sleeps().every(row=>row.state==='completed'));
  }finally{await f.close();}
 });
+
+test('commit-time summary rejection also rejects relationship events and impacts',async()=>{
+ const f=await reviewFixture();
+ try{
+  await f.addEpisode('boundary');
+  const planned=f.ctx.use('self').reviewPlan({verdicts:[{candidate:'boundary',decision:'keep'}],relationshipEvents:[{candidate:'boundary',kind:'shared_win',text:'Synthetic boundary event',episodes:['boundary'],impact:{trust:2,ease:1,resonance:1}}],relationshipSummary:'Synthetic relationship',summaryEpisodes:['boundary']},{now:f.now,candidates:[{id:'boundary',statement:'Synthetic',support:['boundary'],counter:[]}],episodes:f.ctx.use('memory').episodeBasis(['boundary'])});
+  f.advance(86400000);
+  const result=await f.ctx.use('pulse').commit({origin:'sleep',summary:'Delayed boundary plan',ops:planned.ops});
+  assert.ok(result.rejected.some(row=>row.reason==='ground_requires_new_next_day_version'));
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM relationship_events').get()!.n,0);
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM relationship_impacts').get()!.n,0);
+  assert.deepEqual({...f.db.prepare('SELECT trust,ease,resonance FROM relationship ORDER BY id DESC LIMIT 1').get()!},{trust:0,ease:0,resonance:0});
+ }finally{await f.close();}
+});

@@ -39,7 +39,12 @@ export async function openSelfStore(directory:string,now:()=>number,changed:()=>
       if(context.forgetting&&op.before===null&&empty&&(op.op==='narrative'?empty.text:empty.summary)===''&&Number(after?.live_from)>=localDay(context.now).start)return [];
       return op.before!==null||!after||after.live_from!==localDay(context.now).nextStart?[{op,reason:'ground_requires_new_next_day_version'}]:[];
     });
-    return [...rejected,...validate(ops.filter(op=>!rejected.some(r=>r.op===op)),context)];
+    const result=[...rejected,...validate(ops.filter(op=>!rejected.some(r=>r.op===op)),context)];
+    const group=new Set(['relationship','relationship_events','relationship_impacts']);
+    if(ops.some(op=>op.op==='relationship_events')&&result.some(row=>group.has(row.op.op))){
+      for(const op of ops)if(group.has(op.op)&&!result.some(row=>row.op===op))result.push({op,reason:'relationship_group_rejected'});
+    }
+    return result;
   };
   function ground(at:number){
     const day=localDay(at).start;
