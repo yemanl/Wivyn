@@ -1315,12 +1315,196 @@ Both measured owner intervals are below15ms. The contribution uses the same comp
 [Aggregate, source hashes, all preliminary observations and regression outcomes](../evals/mind/bench/results/archive-scan.json). Earlier small-body pilot:38.024750ms scan/0.754500ms owner contribution. First long-body sample:50.880709ms/1.085834ms; its metadata incorrectly reported912 characters for the actual928-character body, now explicitly corrected and retained. The final runner derives that metadata from `body.length`; no selection criterion, timing gate or sample was changed to turn a failure into a pass. No performance improvement is inferred between these observations. One night retains128 as a service-work limit, not a hard cap on all persistent memory or a guarantee that any possible arrival rate can be drained.
 
 
-## Heavy follow-up preparation (WIVYN-189, batch11)
+## Heavy120-day post-archive follow-up (WIVYN-189, batch11)
 
-The single120-day follow-up uses the unchanged heavy seed189, six windows/240 owner turns per day,400-record long answers, fault schedule, real core/queue/journal/participants, forgetting, both rewinds, exploration and ten-day restarts. Production is frozen after WIVYN-200. No new full heavy result is claimed by this preparation commit, and no true-model sample is scheduled.
+One complete post-WIVYN-200 cohort, seed189, six windows and240 owner turns/day:28,800 submissions and120 completed local-day snapshots. Production was frozen after f971a04; the evaluated repository head was 46bd6483ddf040c17626fa4f77888a599ef776cb. The workload,400-record long reply,300k/16384 fake model settings, fault periods31/43/97, original contribution timer and original checkpoint targets were unchanged. No true-model evaluation, other task test suite or benchmark overlapped this run. This measures code dynamics, retained state, fake estimates and latency, not model-output quality.
 
-The evaluator now resolves its temporary project directory before matching the production exploration-observation path key, fixing the `/var` versus `/private/var` counter mismatch. It closes its SQLite readers/core/fake server before `rm` with five retries and100ms retry delay, addressing transient `ENOTEMPTY` without rewriting prior exit1 as success. A daily read-only archive audit uses each completed sleep's timestamp and the original eligibility equation; it records active/archived/eligible-not-archived counts and the old128-row head for diagnosis. The original admission timer, owner workload and production decisions are unchanged.
+Environment: `{"cpu":"Apple M4","cores":10,"ram":17179869184,"release":"27.2.0","node":"v22.22.3"}`. The original whole-core timer measured **25372.5212seconds**. It starts before opening core, includes the lifecycle and daily aggregation, and ends before final serialization/cleanup; imports, temporary project/server preparation and final cleanup are outside it. Startup below is in-process open plus first CoreApi list, without the subsequent pulse-readiness wait; it is not native GUI/OS cold start or an additional IPC transport measurement.
 
-The driver persists only numeric aggregates: daily counts/latency/costs and archival audit; ten-day full table/file/range checkpoints; request totals by kind/fault; compaction counts and elapsed distributions by day; operation-state summaries; and monotonic growth. It keeps raw provider requests and compaction task records only in its temporary process memory. A writer guard rejects artifacts over1,000,000bytes. No transcript, private state or SQLite file is committed.
+The required day90/day120 contribution gates remain **<15ms**. The day90 result is retained as a failure; no threshold, timer, workload or dynamics parameter was changed to turn the run green. WIVYN-189 remains **In Progress** when any required verification fails. The archive insertion benchmark under WIVYN-200 and this complete heavy workload have different data/query paths; one passing measurement does not replace the other.
 
-Historical `soak-heavy.json` is reduced from13,880,269 to **791,811bytes**, and `lexical-budget.json` from5,146,515 to **668,785bytes**. Both complete old heavy daily count/latency/cost trajectories and12 checkpoints per cohort remain, with exact original usage/compaction totals, original failed archive audit and process outcomes. Three moderate lexical trajectories and all reported microbenchmark percentiles remain; individual request records and raw timing arrays are replaced with aggregates. A direct conservation audit checked request/input/output totals and daily figures before/after. Two deterministic aggregation cases verify conservation, compaction identity/counts, nearest-rank summaries, unchanged inputs and the file-size guard. The original strict structural differences are retained alongside the accepted architecture criterion, not discarded.
+Required latency and late archive checkpoints:
+
+| Day | p50 ms | p95 ms | Samples |
+| --- | --- | --- | --- |
+| 10 | 89.331958 | 103.694875 | 240 |
+| 30 | 376.896667 | 432.839625 | 240 |
+| 60 | 609.559958 | 618.25825 | 240 |
+| 90 | 362.9075 | 781.90825 | 240 |
+| 120 | 815.197042 | 1101.536 | 240 |
+
+| Day | Total nodes | Active | Archived | Old active | Cold eligible/unarchived | Hot oldest128 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 90 | 13979 | 13979 | 0 | 0 | 0 | 0 |
+| 91 | 14152 | 14069 | 83 | 85 | 0 | 85 |
+| 100 | 15538 | 14714 | 824 | 719 | 0 | 128 |
+| 110 | 17093 | 15421 | 1672 | 1424 | 0 | 128 |
+| 120 | 18650 | 16145 | 2505 | 2144 | 0 | 128 |
+
+The daily eligibility audit is read-only and applies the original strict >90-day age and original B/ln(0.6) cold predicate at the latest completed sleep ended_at. The old pre-fix cohorts retain their full failed curves: cold eligible/unarchived counts at days100/110/120 were673/1513/2342 and672/1502/2334. Their historical process exits0/1 remain; they were not rewritten as both clean. The two original cohorts already satisfy the architecture-approved <=1% checkpoint node/log differences and matching final dispositions; this follow-up was not run a second time for that criterion.
+
+Complete ten-day count checkpoints (unsettled expectations exclude voids; concern/curiosity counts are open state):
+
+| Day | Nodes/active/archived | Edges | Candidate/held/retired | Stances | Unsettled/void | Open concern/curiosity | Logs | Completed sleeps |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | 1548/1548/0 | 3694 | 1/0/1 | 6 | 1/0 | 0/0 | 962 | 10 |
+| 20 | 3098/3098/0 | 7365 | 0/1/1 | 6 | 1/1 | 0/0 | 1927 | 20 |
+| 30 | 4651/4651/0 | 11079 | 0/1/2 | 6 | 1/2 | 0/0 | 2889 | 30 |
+| 40 | 6204/6204/0 | 14774 | 0/1/2 | 6 | 1/3 | 0/0 | 3853 | 40 |
+| 50 | 7761/7761/0 | 18546 | 0/1/2 | 6 | 1/4 | 0/0 | 4820 | 50 |
+| 60 | 9312/9312/0 | 22254 | 0/1/2 | 6 | 1/5 | 1/1 | 5784 | 60 |
+| 70 | 10867/10867/0 | 25982 | 0/1/3 | 6 | 1/6 | 0/0 | 6752 | 70 |
+| 80 | 12420/12420/0 | 29729 | 0/1/3 | 6 | 1/7 | 0/0 | 7715 | 80 |
+| 90 | 13979/13979/0 | 33459 | 0/1/3 | 6 | 1/8 | 0/0 | 8683 | 90 |
+| 100 | 15538/14714/824 | 37100 | 0/1/3 | 6 | 0/9 | 0/0 | 9647 | 100 |
+| 110 | 17093/15421/1672 | 40747 | 0/1/3 | 6 | 1/9 | 0/0 | 10614 | 110 |
+| 120 | 18650/16145/2505 | 44495 | 0/1/3 | 6 | 1/10 | 0/0 | 11578 | 120 |
+
+File bytes are **main/WAL/SHM**, sampled before each checkpoint close/reopen. WAL length includes allocated/reusable space and does not imply all bytes are uncheckpointed. All captured non-`_fts` participant/runtime table row counts are in every JSON checkpoint (the separately named derived bigram tables are included).
+
+| Day | Startup ms | memory bytes | emotion bytes | self bytes | pulse bytes |
+| --- | --- | --- | --- | --- | --- |
+| 10 | 76.985542 | 4423680/4536152/32768 | 630784/4161232/32768 | 274432/4120032/32768 | 15855616/4177712/32768 |
+| 20 | 144.979209 | 8691712/4647392/32768 | 1175552/4169472/32768 | 569344/4136512/32768 | 31481856/4173592/32768 |
+| 30 | 194.587291 | 13017088/4688592/32768 | 1785856/4177712/32768 | 733184/4128272/32768 | 47304704/4152992/32768 |
+| 40 | 210.055709 | 17285120/4445512/32768 | 2342912/4157112/32768 | 1015808/4132392/32768 | 63262720/4157112/32768 |
+| 50 | 323.198583 | 21704704/5314832/32768 | 2940928/4157112/32768 | 1253376/4144752/32768 | 79314944/4169472/32768 |
+| 60 | 308.199541 | 25862144/4573232/32768 | 3506176/4157112/32768 | 1482752/4124152/32768 | 95338496/4157112/32768 |
+| 70 | 375.631833 | 30109696/4486712/32768 | 4071424/4173592/32768 | 1720320/4124152/32768 | 111370240/4181832/32768 |
+| 80 | 448.346167 | 34410496/4684472/32768 | 4661248/4148872/32768 | 1957888/4198312/32768 | 127303680/4165352/32768 |
+| 90 | 523.885167 | 39911424/5121192/32768 | 5238784/4152992/32768 | 2158592/4136512/32768 | 143257600/4161232/32768 |
+| 100 | 684.755666 | 43266048/5467272/32768 | 5812224/4198312/32768 | 2396160/4124152/32768 | 160260096/4165352/32768 |
+| 110 | 702.921125 | 48140288/5434312/32768 | 6381568/4165352/32768 | 2650112/4140632/32768 | 177643520/4173592/32768 |
+| 120 | 777.565667 | 53043200/5660912/32768 | 6979584/4165352/32768 | 2891776/4132392/32768 | 195047424/4161232/32768 |
+
+Ranges/variance retain every original sum/squares/n aggregate. Population mean=sum/n and variance=max(0,squares/n-mean²); the nonnegative clamp only handles numerical cancellation in the variance formula and does not relax any verification limit. Mood has60 batch-tail samples/day; baseline/gain are sampled after each night. Final full-run summaries:
+
+| Quantity | n | min | max | mean | Population variance |
+| --- | --- | --- | --- | --- | --- |
+| mood.valence | 7200 | -0.293194544 | 0.283742563 | -0.0039628311 | 0.0318621503 |
+| mood.arousal | 7200 | 0.0183108021 | 0.613447994 | 0.357348237 | 0.0157754968 |
+| mood.dominance | 7200 | -0.393872391 | 0.384306268 | -0.00302557492 | 0.0598789168 |
+| baseline.valence | 120 | -0.00627032622 | 0.00174910853 | -0.00235545746 | 3.66402362e-06 |
+| baseline.arousal | 120 | 0 | 0.359534613 | 0.182514367 | 0.0118873643 |
+| baseline.dominance | 120 | -0.0136581572 | 0.00284609558 | -0.00443615793 | 1.61025389e-05 |
+| gain | 120 | 1.06625163 | 2 | 1.87193185 | 0.0405018097 |
+
+Every ten-day cumulative range/mean/variance is also explicit in checkpoint rangeSummary; compact table cells below are **min..max;variance**.
+
+| Day | mood.valence | mood.arousal | mood.dominance | baseline.valence | baseline.arousal | baseline.dominance | gain |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | -0.162604025..0.181363064;0.0149608608 | 0.0183108021..0.287208385;0.00526253423 | -0.221348309..0.245920992;0.0318626419 | -0.00124018279..0;2.39506474e-07 | 0..0.0186374139;4.65065405e-05 | -0.00199601962..0;6.05093414e-07 | 1.06625163..1.4713516;0.0153175313 |
+| 20 | -0.214660346..0.207119277;0.0203224047 | 0.0183108021..0.373349273;0.00731156308 | -0.298873471..0.272123471;0.0431199262 | -0.00222552155..1.40584808e-05;5.22886746e-07 | 0..0.0484579198;0.000256933751 | -0.00428545707..0;1.98481219e-06 | 1.06625163..1.90187624;0.0646942364 |
+| 30 | -0.284412723..0.265133315;0.0250532736 | 0.0183108021..0.447646545;0.0093514565 | -0.381419409..0.342080483;0.0485165198 | -0.00223288656..0.000807090984;7.58249341e-07 | 0..0.0850454326;0.000711038002 | -0.00460781762..0;2.14429492e-06 | 1.06625163..2;0.0980832828 |
+| 40 | -0.285052228..0.265133315;0.0269800105 | 0.0183108021..0.481211874;0.0105561088 | -0.381419409..0.347999318;0.054419346 | -0.00223288656..0.00174910853;1.02665455e-06 | 0..0.121734877;0.00144917765 | -0.00474366428..0;2.08880071e-06 | 1.06625163..2;0.0932248595 |
+| 50 | -0.285052228..0.270639195;0.0283892597 | 0.0183108021..0.492296505;0.0111906786 | -0.381419409..0.347999318;0.0562584998 | -0.00409209424..0.00174910853;1.69595054e-06 | 0..0.158514785;0.00243095208 | -0.0093647074..0;5.31215241e-06 | 1.06625163..2;0.084783156 |
+| 60 | -0.285052228..0.276284423;0.0296213327 | 0.0183108021..0.518820983;0.0120122564 | -0.390503957..0.354232916;0.059293791 | -0.00627032622..0.00174910853;3.78819109e-06 | 0..0.181512295;0.00352514626 | -0.0135633341..0;1.44613865e-05 | 1.06625163..2;0.0740893986 |
+| 70 | -0.285052228..0.276284423;0.0297203303 | 0.0183108021..0.518820983;0.0121696851 | -0.390503957..0.354232916;0.0591589722 | -0.00627032622..0.00174910853;4.42850575e-06 | 0..0.214777946;0.00455585953 | -0.0136581572..0;1.87376801e-05 | 1.06625163..2;0.0647971214 |
+| 80 | -0.288114298..0.276284423;0.0305890002 | 0.0183108021..0.55336528;0.0131249235 | -0.390503957..0.37118088;0.0602441639 | -0.00627032622..0.00174910853;4.02451131e-06 | 0..0.246148306;0.00577279922 | -0.0136581572..0;1.72896097e-05 | 1.06625163..2;0.0586682408 |
+| 90 | -0.288114298..0.283742563;0.0307690767 | 0.0183108021..0.55336528;0.0135148612 | -0.390503957..0.384306268;0.0600059539 | -0.00627032622..0.00174910853;3.6629383e-06 | 0..0.277645619;0.00716601145 | -0.0136581572..0;1.59165375e-05 | 1.06625163..2;0.052604021 |
+| 100 | -0.293194544..0.283742563;0.0313602426 | 0.0183108021..0.562541347;0.0142687893 | -0.393872391..0.384306268;0.0604275412 | -0.00627032622..0.00174910853;3.45269327e-06 | 0..0.305848881;0.00867225918 | -0.0136581572..0;1.48647477e-05 | 1.06625163..2;0.0476444355 |
+| 110 | -0.293194544..0.283742563;0.0312365935 | 0.0183108021..0.588412725;0.0148171727 | -0.393872391..0.384306268;0.0585301504 | -0.00627032622..0.00174910853;3.57376447e-06 | 0..0.33346506;0.0102505878 | -0.0136581572..0;1.44827164e-05 | 1.06625163..2;0.0434834512 |
+| 120 | -0.293194544..0.283742563;0.0318621503 | 0.0183108021..0.613447994;0.0157754968 | -0.393872391..0.384306268;0.0598789168 | -0.00627032622..0.00174910853;3.66402362e-06 | 0..0.359534613;0.0118873643 | -0.0136581572..0.00284609558;1.61025389e-05 | 1.06625163..2;0.0405018097 |
+
+Baseline absolute movement, evaluated without rounding or a new epsilon: `{"maxDaily":0.004040357516852598,"monthly":{"2026-9":{"valence":0.01104264025712504,"arousal":0.08151229516516673,"dominance":0.01551401566661686},"2026-10":{"valence":0.017092658771516958,"arousal":0.1,"dominance":0.02507325398415157},"2026-11":{"valence":0.016554832459469163,"arousal":0.09613332344210214,"dominance":0.023850566241400698},"2026-12":{"valence":0.015243687113125534,"arousal":0.08188899409179126,"dominance":0.020218293468015798}}}`. Original limits remain0.02 per coordinate/day and0.1 absolute accumulation per natural month; gain retains its separate [0.5,2] domain.
+
+Fake-provider estimates are separate from the C2 real-model token ledger. They are scripted JSON-length estimates, not billed or tokenizer-exact usage; output estimates reflect the existing generator, including its deliberate fault paths. The daily aggregates preserve every kind/fault total. First/last30-day means balance the regular ten-day quiet nights.
+
+| Kind | Requests | Estimated input | Estimated output | Daily input mean ± population SD | First30/last30 daily input | Fault counts |
+| --- | --- | --- | --- | --- | --- | --- |
+| foreground | 28800 | 4181371053 | 19745400 | 34844758.8 ± 9965190.91 | 29239171.6/35417836.7 | `{}` |
+| introspection | 11013 | 69822297 | 3799516 | 581852.475 ± 26658.3972 | 578070.733/590192.733 | `{"bad_json":339,"length":260,"timeout":116,"offline":3}` |
+| sleep1 | 118 | 1336808 | 9913 | 11140.0667 ± 3484.57635 | 11154.9333/11147.2 | `{"bad_json":1}` |
+| sleep2 | 119 | 1424467 | 78273 | 11870.5583 ± 1702.25274 | 12073.4/11850.2667 | `{"bad_json":8,"timeout":1,"length":1}` |
+| sleep4 | 111 | 36063 | 7155 | 300.525 ± 90.6917823 | 303.333333/288.766667 | `{"bad_json":7,"length":1}` |
+| compaction | 874 | 37243394 | 50692 | 310361.617 ± 104291.492 | 279445.933/320711.167 | `{}` |
+| exploration | 198 | 311643 | 2574 | 2597.025 ± 1196.10193 | 2518.1/2623.33333 | `{}` |
+
+Ten-day model cost snapshots below are **requests/estimated input tokens**; zero means no request of that kind on that day. Sleep3 is pure code and has no model requests.
+
+| Day | Introspection | Sleep1 | Sleep2 | Sleep4 |
+| --- | --- | --- | --- | --- |
+| 10 | 92/514439 | 1/840 | 1/12281 | 1/242 |
+| 20 | 91/509899 | 1/828 | 1/12112 | 0/0 |
+| 30 | 91/512242 | 1/838 | 1/12169 | 0/0 |
+| 40 | 90/508717 | 0/0 | 0/0 | 0/0 |
+| 50 | 91/510856 | 1/837 | 1/12177 | 0/0 |
+| 60 | 92/521184 | 0/0 | 0/0 | 1/292 |
+| 70 | 91/511074 | 1/839 | 1/12132 | 0/0 |
+| 80 | 89/500691 | 1/817 | 2/12213 | 0/0 |
+| 90 | 92/514686 | 1/831 | 1/12110 | 1/243 |
+| 100 | 91/497429 | 1/818 | 1/11963 | 0/0 |
+| 110 | 91/510715 | 1/818 | 1/12222 | 0/0 |
+| 120 | 91/509176 | 1/828 | 1/7347 | 0/0 |
+
+All28,800 owner submissions reached the fake foreground; the final current-view answered count is28,798 because the two scripted rewinds remove a turn from each current view, not because two submissions were dropped. Event grouping recorded no escape/tamper/backoff/recovered rows; the three scripted503 failures remain in input/fault accounting and are not retroactively described as visible recovery events.
+
+Native automatic compaction summary: `{"calls":241,"triggers":241,"degraded":1,"elapsedMs":{"n":241,"min":14.873042000457644,"max":2428.398125000298,"mean":613.9514394729872,"populationSD":472.95478362744325,"p50":540.3080420000479,"p95":1431.8414999991655,"p99":2065.243041999638}}`. The existing hook records task/day/elapsed/degraded only, so a degradation cause is not attributed. Degraded-day aggregates, including both successful and degraded calls on those days: `[{"day":38,"calls":2,"triggers":2,"degraded":1,"elapsedMs":{"n":2,"min":436.2259160000831,"max":684.6752909999341,"mean":560.4506035000086,"populationSD":124.2246874999255,"p50":436.2259160000831,"p95":684.6752909999341,"p99":684.6752909999341}}]`. Individual task/timing rows are not committed. Each unique native task is counted once; the original minimum average rate is40 triggers per120 days.
+
+Cross-window tags: `{"eligible":4800,"seen":1204}`; no-meaningful-source presence: `{"nights":9,"silent":9}`; synthetic project comparison: `{"completedObservations":99,"statusCalls":198,"statusSuccesses":198,"statusFailures":0}`; event counts: `{"compaction_degraded":1,"forget_unreachable":10}`. Project keys use realpath, fixing the historical /var versus /private/var observer mismatch without editing the registered synthetic project. Both project status snapshots and the comparison go through production code.
+
+Special operations and checkpoint restarts: 10:core-restart, 20:forget(3), 20:core-restart, 30:rewind-remember, 30:core-restart, 40:core-restart, 45:three-hour-disconnection, 50:core-restart, 60:rewind-erase, 60:core-restart, 65:forget(2), 70:core-restart, 80:core-restart, 90:core-restart, 100:core-restart, 110:core-restart, 120:core-restart. The original forgetting, both rewind modes, synthetic exploration and day45 three-hour disconnection remain; detailed aggregate before/after operation states are in the JSON.
+
+Strictly nondecreasing **daily** quantities with net growth follow. Rate=(day90-day10)/80. Intentional forgetting means total nodes need not qualify as strictly monotonic even while their checkpoint trajectory grows; that trajectory remains in the count table. Persistent facts/indexes, journal/applied rows, retained mood/appraisal/temperament/retired/version history, completed scheduler/exploration/budget records, injection/summary/view/tombstone history and their derived storage are distinct from pending queues. Bounded learned baseline coordinates retain their existing domains. Pending/running queues drain nightly; open/candidate values are preserved in all120 daily records.
+
+| Quantity | Day90 | Growth/day10..90 | Day120 |
+| --- | --- | --- | --- |
+| counts.archived | 0 | 0 | 2505 |
+| counts.edges | 33459 | 372.0625 | 44495 |
+| counts.dispositions.retired | 3 | 0.025 | 3 |
+| counts.voidExpectations | 8 | 0.1 | 10 |
+| counts.logs | 8683 | 96.5125 | 11578 |
+| counts.sleeps | 90 | 1 | 120 |
+| tables.memory.edges | 33459 | 372.0625 | 44495 |
+| tables.memory.tombstones | 3 | 0.0375 | 3 |
+| tables.memory.applied | 8683 | 96.5125 | 11578 |
+| tables.memory.evidence_order | 6952 | 77.275 | 9274 |
+| tables.emotion.mood_samples | 5423 | 60.25 | 7226 |
+| tables.emotion.temperament_history | 90 | 1 | 120 |
+| tables.emotion.appraisals | 6952 | 77.275 | 9274 |
+| tables.emotion.habituation | 2 | 0 | 2 |
+| tables.emotion.concerns | 74 | 0.8125 | 99 |
+| tables.emotion.applied | 8683 | 96.5125 | 11578 |
+| tables.self.narrative | 81 | 0.9 | 109 |
+| tables.self.autobiography | 80 | 0.8875 | 108 |
+| tables.self.dispositions | 4 | 0.025 | 4 |
+| tables.self.expectations | 74 | 0.8125 | 99 |
+| tables.self.relationship | 82 | 0.9 | 110 |
+| tables.self.relationship_events | 80 | 0.8875 | 108 |
+| tables.self.applied | 8683 | 96.5125 | 11578 |
+| tables.self.expectation_voids | 8 | 0.1 | 10 |
+| tables.self.ground_basis | 772 | 8.725 | 1118 |
+| tables.self.relationship_impacts | 80 | 0.8875 | 108 |
+| tables.pulse.changesets | 8683 | 96.5125 | 11578 |
+| tables.pulse.events | 11 | 0.1375 | 11 |
+| tables.pulse.watermarks | 82 | 0.8375 | 107 |
+| tables.pulse.injections | 21600 | 240 | 28800 |
+| tables.pulse.workspace | 77 | 0.775 | 102 |
+| tables.pulse.applied | 8683 | 96.5125 | 11578 |
+| tables.pulse.context_edits | 18 | 0.225 | 18 |
+| tables.pulse.summaries | 177 | 2.075 | 241 |
+| tables.pulse.sleeps | 90 | 1 | 120 |
+| tables.pulse.rewind_steps | 4 | 0.05 | 4 |
+| tables.pulse.rewound_turns | 2 | 0.025 | 2 |
+| tables.pulse.jobs | 8377 | 93.075 | 11170 |
+| tables.pulse.candidate_reviews | 1046 | 11.0875 | 1366 |
+| tables.pulse.workspace_activity | 9 | 0.025 | 9 |
+| tables.pulse.curiosities | 74 | 0.8125 | 99 |
+| tables.pulse.budget | 74 | 0.8125 | 99 |
+| tables.pulse.exploration_runs | 74 | 0.8125 | 99 |
+| tables.pulse.exploration_responses | 148 | 1.625 | 198 |
+| baseline.arousal | 0.277645618607269 | 0.00323760256 | 0.3595346126990604 |
+| compactionTriggers | 177 | 2.075 | 241 |
+| turnStatuses.answered | 21598 | 239.975 | 28798 |
+
+**Quantities that should be bounded but grow / unresolved verification:** `[{"quantity":"complete pre-turn contribution elapsed time","kind":"latency growth beyond the existing15ms checkpoint target","points":[{"day":10,"samples":240,"p50":89.33195799999521,"p95":103.6948749999865},{"day":30,"samples":240,"p50":376.8966669999063,"p95":432.83962500002235},{"day":60,"samples":240,"p50":609.5599579997361,"p95":618.2582499999553},{"day":90,"samples":240,"p50":362.9074999988079,"p95":781.9082500003278},{"day":120,"samples":240,"p50":815.1970419995487,"p95":1101.5360000021756}],"cause":"Not attributed; no production repair or concurrent profiling was performed under WIVYN-189."}]`. No production repair or new retention limit was introduced under this measurement issue.
+
+Verification observations (original required gates, plus named fixture/lifecycle observations): `{"fullHeavyCohort":true,"day90P95":false,"day120P95":false,"day120Archives":true,"historicalStructuralRepeatabilityAccepted":true,"sampledPadDomain":true,"sampledGainDomain":true,"dailyMovement":true,"monthlyMovement":true,"lateColdBacklogAlwaysZero":true,"oneRepeatedHabitDoesNotAccumulateUnretiredRows":true,"habitHeldAtLeastOnce":true,"curiosityAtMost32":true,"minimumCompressionRate":true,"projectComparisonCounted":true,"cleanCommandExit":true,"eligibleArchiveBacklogDoesNotGrow":true,"boundedGrowthRisksEmpty":false,"projectComparisonTwoSnapshotsSucceeded":true,"aggregateArtifactsUnderOneMB":true}`. Cold-backlog-zero is an observed property; the owner criterion is no growing eligible backlog. All byte limits are decimal1,000,000bytes. Early/late latency excursion accounting: `{"daysWithP95AtLeast15ms":120,"firstDayWithP95AtLeast15ms":1,"lastDayWithP95AtLeast15ms":120,"maximumDailyP95":1756.131166998297,"maximumDailyP95Day":115,"note":"These describe all daily samples; the required checkpoint gates remain day90/day120<15ms."}`.
+
+Process outcome: `{"runnerExitCode":0,"temporaryCleanupCompleted":true,"trueModelOverlap":false,"otherTaskTestsOrBenchmarksOverlapped":false}`. Readers/core/fake server close before temporary removal; removal uses five retries/100ms retry delay for transient ENOTEMPTY. This receipt covers the actual command and cleanup, rather than treating finished:true alone as a clean exit. The two historical artifacts remain aggregate-only and below1MB. No Stable data/config access, real-channel seed, protocol/macOS/dependency change, release or deployment was performed. No native checks were run because no public protocol/macOS source changed.
+
+Evidence: [new full aggregates](../evals/mind/bench/results/soak-heavy-followup.json), [historical heavy aggregates](../evals/mind/bench/results/soak-heavy.json), [historical lexical aggregates](../evals/mind/bench/results/lexical-budget.json), [unchanged heavy workload with the two evaluator fixes](../evals/mind/bench/soak-heavy.ts), [aggregate conservation/size boundary](../evals/mind/bench/soak-results.ts). Final artifact byte sizes and delivery checks are recorded in the issue and below after verification.
+
+Final aggregate files: historical heavy **791,811bytes**, historical lexical **668,785bytes**, new follow-up **451,981bytes**, each below1,000,000bytes. The historical files were13,880,269/5,146,515bytes before aggregate-only conversion. Direct conservation audits retain the original daily count/latency/cost trajectories, all ten-day checkpoints, reported percentiles, failures and process outcomes. The new result contains120 daily rows and12 complete checkpoints.
+
+Delivery verification after the cohort and cleanup ended: `pnpm typecheck`, `pnpm test`291/291 with zero skipped, `pnpm build`, and `pnpm run docs`47 Markdown files/348 local links pass. This code/build verification does not waive the failed day90/day120 performance gates or the nonempty unresolved-growth list. No Swift/WivynKit/xcodebuild/GUI smoke was run: no public protocol or macOS source changed.
