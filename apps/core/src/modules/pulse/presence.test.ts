@@ -1,3 +1,4 @@
+import { estimateTokens } from '../../runtime/mind-tokens.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp,rm } from 'node:fs/promises';
@@ -25,7 +26,7 @@ test('waking is optional, a supported line is seen once, and the complete fourth
   const pulse=f.ctx.use('pulse'),emotion=f.ctx.use('emotion');
   f.ctx.use('models').complete=async request=>{
    assert.equal(request.system,promptConstants.waking);calls++;
-   assert.ok(Buffer.byteLength(request.system)+Buffer.byteLength(request.input)+1000<=PRESENCE_INPUT_TOKEN_LIMIT);
+   assert.ok(estimateTokens(request.system+request.input)+1000<=PRESENCE_INPUT_TOKEN_LIMIT);
    return JSON.stringify({concerns:[{id:'settle',status:'resolved'},{id:'sleep',status:'dormant'}],curiosity:'curious',presence:{text:'A synthetic unresolved result is ready to revisit.',source:{kind:'concern',id:'due'}}});
   };
   f.advance(86400000);await pulse.drainDue();assert.equal(calls,0);assert.equal(pulse.presence().text,null);

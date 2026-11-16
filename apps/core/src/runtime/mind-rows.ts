@@ -7,6 +7,7 @@ export type RowTable = { keys: readonly string[]; columns: readonly string[]; bl
 export async function rowParticipant(db: DatabaseSync, name: MindModule, tables: Record<string, RowTable>, now: () => number, changed: (ops: readonly Op[]) => void = () => {}, deferred = false) {
   const digestTables=Object.fromEntries(Object.entries(tables).filter(([,config])=>config.digest!==false).map(([name,config])=>[name,{...config,columns:Array.isArray(config.digest)?config.digest:config.columns}]));
   let merkle=rowMerkle(db,digestTables);
+  const nullable=new Map(Object.keys(tables).map(name=>[name,new Set(db.prepare(`PRAGMA table_info("${name.replaceAll('"','""')}")`).all().filter(row=>Number(row.notnull)===0&&(row.dflt_value===null||String(row.dflt_value).toUpperCase()==='NULL')).map(row=>String(row.name)))]));
 
   const mismatch=(actual:Uint8Array)=>{
     const row=db.prepare('SELECT seq,digest FROM applied ORDER BY seq DESC LIMIT 1').get();
@@ -35,7 +36,7 @@ export async function rowParticipant(db: DatabaseSync, name: MindModule, tables:
     const row = db.prepare(`SELECT * FROM ${op.op} WHERE ${config.keys.map(k => `${k}=?`).join(' AND ')}`).get(...key(op));
     return row ? row as MindValue : null;
   }
-  // Committed history predates schema removals; only pre-log validation can require the current column set.
+  // Historical row images can omit appended nullable columns; their SQL meaning is NULL, never a new decision.
   function write(op: Op) {
     const config = table(op);
     const keys = key(op);
@@ -44,7 +45,7 @@ export async function rowParticipant(db: DatabaseSync, name: MindModule, tables:
     const row = op.after as Record<string, MindValue>;
     if (canonical(config.keys.map(k => row[k])) !== canonical(keys)) throw new Error('object_key_mismatch');
     const values = config.columns.map(k => {
-      const v = row[k];
+      const v = Object.hasOwn(row,k)?row[k]:nullable.get(op.op)!.has(k)?null:undefined;
       if (config.blobs?.includes(k) && (v instanceof Uint8Array || Array.isArray(v) && v.every(n => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 255))) return Buffer.from(v as number[]);
       if (v !== null && typeof v !== 'number' && typeof v !== 'string') throw new Error('invalid_column_value');
       if (typeof v === 'number' && !Number.isFinite(v)) throw new Error('invalid_number');
@@ -53,7 +54,12 @@ export async function rowParticipant(db: DatabaseSync, name: MindModule, tables:
     const update = config.columns.filter(k => !config.keys.includes(k));
     db.prepare(`INSERT INTO ${op.op} (${config.columns.join(',')}) VALUES (${config.columns.map(() => '?').join(',')}) ON CONFLICT (${config.keys.join(',')}) ${update.length ? `DO UPDATE SET ${update.map(k => `${k}=excluded.${k}`).join(',')}` : 'DO NOTHING'}`).run(...values);
   }
-  const currentImage=(op:Op,value:MindValue):MindValue=>value!==null&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.entries(value).filter(([key])=>table(op).columns.includes(key))):value;
+  const currentImage=(op:Op,value:MindValue):MindValue=>{
+    if(value===null||typeof value!=='object'||Array.isArray(value))return value;
+    const row=Object.fromEntries(Object.entries(value).filter(([key])=>table(op).columns.includes(key)));
+    for(const key of table(op).columns)if(!Object.hasOwn(row,key)&&nullable.get(op.op)!.has(key))row[key]=null;
+    return row;
+  };
   // SQLite rolls these derived dirty keys back with validation savepoints and failed writes.
   db.exec('CREATE TEMP TABLE mind_dirty(table_name TEXT, object_key TEXT, PRIMARY KEY(table_name,object_key)) WITHOUT ROWID');
   for (const [name, config] of Object.entries(digestTables)) for (const event of ['INSERT','UPDATE','DELETE']) {

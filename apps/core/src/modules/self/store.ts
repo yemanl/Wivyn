@@ -16,7 +16,7 @@ export const selfTables={
   relationship_impacts:{keys:['event_id'],columns:['event_id','trust','ease','resonance']},
   narrative:config('id text generation live_from updated_at'),
   autobiography:config('id at text episodes created_at'),
-  dispositions:config('id kind statement strength status support counter first_seen updated_at'),
+  dispositions:config('id kind statement strength status support counter first_seen updated_at last_evidence_at'),
   stances:config('id topic position basis confidence status created_at updated_at'),
   stance_events:config('id stance_id conversation_id request_id kind attribution accepted quote at'),
   expectation_voids:{keys:['expectation_id'],columns:['expectation_id','reason','at']},
@@ -27,7 +27,7 @@ export const selfTables={
 };
 function bounded(text:string,bytes:number){let result='';for(const character of text){if(Buffer.byteLength(result+character)>bytes)break;result+=character;}return result;}
 export async function openSelfStore(directory:string,now:()=>number,changed:()=>void=()=>{}){
-  const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`, `CREATE TABLE expectation_voids(expectation_id TEXT PRIMARY KEY REFERENCES expectations(id), reason TEXT NOT NULL CHECK(reason IN ('expired','rewound')), at INTEGER NOT NULL);`, REVIEW_SCHEMA, SELF_REWIND_SCHEMA,SELF_VIEW_SCHEMA]);
+  const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`, `CREATE TABLE expectation_voids(expectation_id TEXT PRIMARY KEY REFERENCES expectations(id), reason TEXT NOT NULL CHECK(reason IN ('expired','rewound')), at INTEGER NOT NULL);`, REVIEW_SCHEMA, SELF_REWIND_SCHEMA,SELF_VIEW_SCHEMA,'ALTER TABLE dispositions ADD COLUMN last_evidence_at INTEGER;']);
   const rows=await rowParticipant(db,'self',selfTables,now,()=>changed(),true);
   const validate=rows.participant.validate;
   rows.participant.validate=(ops,context)=>{

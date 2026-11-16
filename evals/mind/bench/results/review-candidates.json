@@ -1,0 +1,251 @@
+{
+  "issue": "WIVYN-196",
+  "status": "In Progress",
+  "realModelUsage": {
+    "requests": 0,
+    "input": 0,
+    "output": 0,
+    "reasoning": 0
+  },
+  "baselineHead": "8136838",
+  "sourceHashes": {
+    "apps/core/src/modules/self/review.ts": "d4b7d119e946d2c74c9c6e30b61691d324826b90a3541be1c3b5f58af61b71c8",
+    "apps/core/src/modules/self/store.ts": "09440a2011fdf21be5bacb0cc98e625d8dec0630f5248952d2d7466dbb5c2187",
+    "apps/core/src/modules/pulse/review.ts": "fac52d817e5b19b79c6d8ffb40b184b7b119acc0515b4267ec002bc85b7d20b9",
+    "apps/core/src/modules/pulse/consolidation.ts": "9640543c848f49ddea78eac86b04901341d3928c73eea0a2589ed5bd17031bec",
+    "apps/core/src/modules/pulse/presence.ts": "60c394bc46470f9a048251628ca8c1aab9743d12ec6c2968861e50d818e47ed2",
+    "apps/core/src/runtime/mind-tokens.ts": "097ab82e3fe15dd232b0260707a112062267edecd733a7a1324cfd4557058997",
+    "apps/core/src/runtime/mind-rows.ts": "17bb3037f9405f3372e43d276c8c311a151a806d142dca35238bd75a85c9b642",
+    "evals/mind/bench/review-night.ts": "0110f02d5d30f154a3f545c0c25d45f2d9715ea6ffa17302e2d4ebaaaee07ec9"
+  },
+  "baselineFixtureSha256": "ee2f983690f3fdad843992488129b2ae5b531e900b3e1a29229085673f27c822",
+  "fixtureChange": "Only the estimator import/name moves to the shared runtime helper; same public synthetic workload. UUID-selected existing records can differ slightly in serialized metadata lengths.",
+  "method": {
+    "estimate": "ceil(UTF-8 bytes(system + serialized input)/3)",
+    "framingReserve": 1000,
+    "limits": {
+      "sleep1": 16000,
+      "sleep2": 16000,
+      "sleep4": 8000
+    },
+    "execution": "real sleep queue, journal and participants in temporary stores with an injected clock and scripted complete() responses; no network/model provider"
+  },
+  "before": {
+    "issue": "WIVYN-196",
+    "model": "scripted completions",
+    "realModelRequests": 0,
+    "machine": {
+      "cpu": "Apple M4",
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "fixture": {
+      "existing": 20,
+      "fresh": 12,
+      "charactersPerStatement": 700,
+      "concerns": 32,
+      "curiosities": 16
+    },
+    "calls": [
+      {
+        "phase": "sleep1",
+        "inputTokens": 4424,
+        "candidates": 0,
+        "existing": 0,
+        "fresh": 0,
+        "outputTokens": 6
+      },
+      {
+        "phase": "sleep2",
+        "inputTokens": 4506,
+        "candidates": 1,
+        "existing": 0,
+        "fresh": 1,
+        "outputTokens": 20
+      },
+      {
+        "phase": "sleep4",
+        "inputTokens": 1722,
+        "candidates": 0,
+        "existing": 0,
+        "fresh": 0,
+        "outputTokens": 16
+      }
+    ],
+    "totalInputTokens": 10652
+  },
+  "after": {
+    "issue": "WIVYN-196",
+    "model": "scripted completions",
+    "realModelRequests": 0,
+    "machine": {
+      "cpu": "Apple M4",
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "fixture": {
+      "existing": 20,
+      "fresh": 12,
+      "charactersPerStatement": 700,
+      "concerns": 32,
+      "curiosities": 16
+    },
+    "calls": [
+      {
+        "phase": "sleep1",
+        "inputTokens": 10143,
+        "candidates": 0,
+        "existing": 0,
+        "fresh": 0,
+        "outputTokens": 6
+      },
+      {
+        "phase": "sleep2",
+        "inputTokens": 14565,
+        "candidates": 9,
+        "existing": 5,
+        "fresh": 4,
+        "outputTokens": 183
+      },
+      {
+        "phase": "sleep4",
+        "inputTokens": 6865,
+        "candidates": 0,
+        "existing": 0,
+        "fresh": 0,
+        "outputTokens": 16
+      }
+    ],
+    "totalInputTokens": 31573
+  },
+  "earlierAfterSample": {
+    "issue": "WIVYN-196",
+    "model": "scripted completions",
+    "realModelRequests": 0,
+    "machine": {
+      "cpu": "Apple M4",
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "fixture": {
+      "existing": 20,
+      "fresh": 12,
+      "charactersPerStatement": 700,
+      "concerns": 32,
+      "curiosities": 16
+    },
+    "calls": [
+      {
+        "phase": "sleep1",
+        "inputTokens": 10143,
+        "candidates": 0,
+        "existing": 0,
+        "fresh": 0,
+        "outputTokens": 6
+      },
+      {
+        "phase": "sleep2",
+        "inputTokens": 14562,
+        "candidates": 9,
+        "existing": 5,
+        "fresh": 4,
+        "outputTokens": 183
+      },
+      {
+        "phase": "sleep4",
+        "inputTokens": 6865,
+        "candidates": 0,
+        "existing": 0,
+        "fresh": 0,
+        "outputTokens": 16
+      }
+    ],
+    "totalInputTokens": 31570
+  },
+  "requirements": {
+    "balancedLongCandidates": {
+      "existing": 5,
+      "fresh": 4,
+      "passed": true
+    },
+    "rotation": {
+      "nights": 5,
+      "existingCandidates": 20,
+      "allJudged": true
+    },
+    "normalizedMerge": {
+      "nights": 3,
+      "rows": 1,
+      "supportEpisodes": 3,
+      "status": "held"
+    },
+    "coalescedOperations": {
+      "proposals": 2,
+      "dispositionOps": 1,
+      "supportEpisodes": 3,
+      "status": "held"
+    },
+    "expiry": {
+      "day30": "candidate",
+      "day31": "retired",
+      "weakenPreservesEvidenceClock": true,
+      "heldProtected": true,
+      "wholeNightRollback": true
+    },
+    "capacity": {
+      "beforeCandidates": 70,
+      "afterCandidates": 64,
+      "heldRows": 10,
+      "heldProtected": true,
+      "wholeNightRollback": true
+    },
+    "budgets": [
+      {
+        "phase": "sleep1",
+        "estimatedInput": 10143,
+        "reserve": 1000,
+        "limit": 16000,
+        "passed": true
+      },
+      {
+        "phase": "sleep2",
+        "estimatedInput": 14565,
+        "reserve": 1000,
+        "limit": 16000,
+        "passed": true
+      },
+      {
+        "phase": "sleep4",
+        "estimatedInput": 6865,
+        "reserve": 1000,
+        "limit": 8000,
+        "passed": true
+      }
+    ],
+    "coldReplay": {
+      "historicalMissingColumn": "SQL NULL",
+      "clockInitialization": "planned and journaled from prior updated_at as a conservative known bound",
+      "sameFinalRow": true,
+      "newProposalShape": "strict",
+      "requiredDefaults": "not inferred"
+    },
+    "heavySoak": {
+      "run": false,
+      "reason": "WIVYN-189 remains blocked by the unmet WIVYN-193 history growth gate; no lighter sample substitutes for the required heavy run"
+    }
+  },
+  "schema": {
+    "database": "self",
+    "migration": "appended ALTER TABLE dispositions ADD COLUMN last_evidence_at INTEGER",
+    "nullable": true,
+    "newRows": "explicit timestamp",
+    "initialization": "before-log phase2 plan; replay makes no evidence-time decision"
+  },
+  "rules": {
+    "visibility": "pulse/review.ts alternating candidates, tail trimming, orphan evidence reclamation and oldest-review times",
+    "merge": "self/review.ts normalization and working disposition map",
+    "expiry": "self/review.ts final candidate maintenance, strict >30 local dates",
+    "capacity": "self/review.ts weakest/oldest-evidence retirement to64; held excluded"
+  },
+  "limits": "The one-night cost comparison is a synthetic input estimate, not a model quality or provider-token measurement. The required heavy-soak verification has not run."
+}

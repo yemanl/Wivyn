@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { defineModule,type ModuleContext } from '../../runtime/module.js';
 import { openCore,gateway,streamed,settled } from '../../testing/core.js';
 import type { InputContribution } from '../conversations/input.js';
-import { innerTokens } from '../pulse/input.js';
+import { estimateTokens } from '../../runtime/mind-tokens.js';
 test('owner state from introspection uses only fixed words, expires after six injected-clock hours and tolerates no self',async()=>{
  for(const disabled of [false,true]){
   const root=await mkdtemp(join(tmpdir(),'wivyn-owner-state-'));let now=1000,ctx!:ModuleContext,input!:InputContribution;
@@ -20,7 +20,7 @@ test('owner state from introspection uses only fixed words, expires after six in
    if(disabled){assert.doesNotMatch(await rendered(),/Owner state/);continue;}
    const state=ctx.use('self').ownerState(now)!;assert.equal(state.mode,'delivering');
    let text=await rendered();assert.match(text,/Owner state: energy slightly low, load high, mode delivering/);assert.doesNotMatch(text,/PRIVATE_FREE_FORM_NOTE/);
-   assert.ok(innerTokens(JSON.parse(text)[0].text)<=400);
+   assert.ok(estimateTokens(JSON.parse(text)[0].text)<=400);
    now=state.at+21600000;assert.ok(ctx.use('self').ownerState(now));assert.doesNotMatch(await rendered(),/Owner state/);
    now++;assert.equal(ctx.use('self').ownerState(now),null);assert.doesNotMatch(await rendered(),/Owner state/);
   }finally{await core.close();await model.close();await rm(root,{recursive:true,force:true});}

@@ -18,7 +18,7 @@ test('self and pulse contracts page safe views, acknowledge presence separately 
  let core=await openCore(root,options);const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
  try{
   const pulse=ctx.use('pulse'),live=localDay(now).nextStart;
-  const ops:Op[]=Array.from({length:120},(_,i)=>({module:'self',op:'dispositions',id:JSON.stringify([`held-${String(i).padStart(3,'0')}`]),before:null,after:{id:`held-${String(i).padStart(3,'0')}`,kind:'value',statement:'A synthetic held preference',strength:0.8,status:'held',support:'[]',counter:'[]',first_seen:now,updated_at:now}}));
+  const ops:Op[]=Array.from({length:120},(_,i)=>({module:'self',op:'dispositions',id:JSON.stringify([`held-${String(i).padStart(3,'0')}`]),before:null,after:{id:`held-${String(i).padStart(3,'0')}`,kind:'value',statement:'A synthetic held preference',strength:0.8,status:'held',support:'[]',counter:'[]',first_seen:now,updated_at:now,last_evidence_at:now}}));
   ops.push({module:'self',op:'narrative',id:'[1]',before:null,after:{id:1,text:'A supported synthetic narrative.',generation:1,live_from:live,updated_at:now}},{module:'self',op:'relationship',id:'[1]',before:null,after:{id:1,trust:0.137,ease:-0.249,resonance:0.361,summary:'A synthetic relationship summary.',live_from:live,updated_at:now}});
   const rejected:Rejection[]=Array.from({length:120},(_,i)=>({op:{module:'emotion',op:'appraisals',id:`rejected-${i}`,before:null,after:{valence:0.923,arousal:0.812}},reason:'synthetic_rejection'}));
   const created=await pulse.commit({origin:'owner',summary:'Synthetic safe-view fixture',ops,rejected});assert.equal(created.rejected.length,120);

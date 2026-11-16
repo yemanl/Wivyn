@@ -1,3 +1,4 @@
+import { estimateTokens } from '../../runtime/mind-tokens.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { Op, Rejection } from '../../runtime/mind.js';
 import type { SleepPhase } from './sleep.js';
@@ -13,7 +14,7 @@ export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
   const input=memory.replay(since,now);
   const episodes=[...input.episodes],neighbors=[...input.neighbors];
   const serialize=()=>JSON.stringify({episodes,neighbors});
-  while(Buffer.byteLength(promptConstants.consolidation!)+Buffer.byteLength(serialize())>SLEEP_INPUT_TOKEN_LIMIT-1000){
+  while(estimateTokens(promptConstants.consolidation!+serialize())>SLEEP_INPUT_TOKEN_LIMIT-1000){
    if(neighbors.length)neighbors.pop();else if(episodes.length)episodes.pop();else throw new Error('sleep_prompt_exceeds_budget');
   }
   const ids=episodes.map(node=>node.id);

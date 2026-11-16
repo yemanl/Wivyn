@@ -6,7 +6,7 @@ import type { MindValue, Op } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
 import type { ForgetTarget } from '../memory/types.js';
 import type { MindLog } from './log.js';
-import { innerTokens } from './input.js';
+import { estimateTokens } from '../../runtime/mind-tokens.js';
 export const FORGET_SCHEMA = `CREATE TABLE context_edits(
  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, request_id TEXT NOT NULL,
  entry_id INTEGER, messages TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','applied','unreachable')), created_at INTEGER NOT NULL
@@ -62,7 +62,7 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
           edits.push({ module: 'pulse', op: 'context_edits', id: JSON.stringify([randomUUID()]), before: null, after: null });
           const op = edits.at(-1)!;
           op.after = { id: JSON.parse(op.id)[0], conversation_id: conversationId, request_id: requestId, entry_id: entryId ?? null, messages: JSON.stringify(messages), state: entry ? 'pending' : 'unreachable', created_at: ctx.now() };
-          edits.push({ module: 'pulse', op: 'injections', id: JSON.stringify([conversationId,requestId]), before: row as MindValue, after: { ...row, node_ids: JSON.stringify(nodes.filter(id => !ids.has(id))), content, tokens: innerTokens(content) } as MindValue });
+          edits.push({ module: 'pulse', op: 'injections', id: JSON.stringify([conversationId,requestId]), before: row as MindValue, after: { ...row, node_ids: JSON.stringify(nodes.filter(id => !ids.has(id))), content, tokens: estimateTokens(content) } as MindValue });
         }
         const prepared=memory.forgetting(target,ctx.now());
         // Planning reads contexts asynchronously; new evidence siblings must join both deletion and context plans.

@@ -1,3 +1,4 @@
+import { estimateTokens } from '../../runtime/mind-tokens.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { MindValue } from '../../runtime/mind.js';
 import type { ModuleContext } from '../../runtime/module.js';
@@ -10,26 +11,42 @@ export const REVIEW_QUEUE_SCHEMA='CREATE TABLE candidate_reviews(id TEXT PRIMARY
 export const reviewTables={candidate_reviews:{keys:['id'],columns:['id','at']}};
 export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
  return {phase:2,async plan({since,now,signal,modelNeeded}){
-  if(modelNeeded===false||!ctx.has('self')||!ctx.has('memory'))return {ops:[]};
+  if(!ctx.has('self'))return {ops:[]};
+  const maintenance=()=>ctx.use('self').reviewPlan({}, {now:ctx.now(),candidates:[],episodes:[]});
+  if(modelNeeded===false||!ctx.has('memory'))return maintenance();
   const times=Object.fromEntries(db().prepare('SELECT id,at FROM candidate_reviews').all().map(row=>[String(row.id),Number(row.at)]));
   const self=ctx.use('self'),memory=ctx.use('memory'),state=self.reviewState(times),replay=memory.replay(since,now);
   const fresh:ReviewCandidate[]=replay.episodes.map(node=>({id:node.id,statement:node.content,support:[node.id],counter:[]}));
   const existing:ReviewCandidate[]=[...state.dispositions.map(row=>({id:String(row.id),statement:String(row.statement),support:JSON.parse(String(row.support)) as string[],counter:[]})),...memory.reviewBeliefs(times).map(candidate=>({...candidate,counter:[]}))].sort((a,b)=>(times[a.id]??-1)-(times[b.id]??-1)||a.id.localeCompare(b.id));
-  const candidates=[...fresh.slice(0,8),...existing.slice(0,16),...fresh.slice(8),...existing.slice(16)];
+  const candidates:ReviewCandidate[]=[];
+  for(let i=0;i<Math.max(existing.length,fresh.length);i++){if(existing[i])candidates.push(existing[i]!);if(fresh[i])candidates.push(fresh[i]!);}
   const unique=[...new Map(candidates.map(candidate=>[candidate.id,candidate])).values()].slice(0,24);
-  const reviewed=unique.map(candidate=>{const counterexamples=memory.counterexamples(candidate.statement,candidate.support);return {...candidate,counter:counterexamples.map(node=>node.id),counterexamples};});
+  const reviewed=unique.map(candidate=>{const counterexamples=[...memory.counterexamples(candidate.statement,candidate.support)];return {...candidate,counter:counterexamples.map(node=>node.id),counterexamples,counterexamplesOmitted:0};});
   const episodes=memory.episodeBasis([...new Set([...replay.episodes.map(node=>node.id),...unique.flatMap(candidate=>candidate.support),...state.basisIds])]);
   const input={candidates:reviewed,episodes:[...memory.nodes(episodes.map(episode=>episode.id))],state:{dispositions:state.dispositions,autobiography:state.autobiography,relationshipEvents:state.relationshipEvents,relationship:state.relationship}};
   const serialize=()=>JSON.stringify(input);
-  while(Buffer.byteLength(promptConstants.review!)+Buffer.byteLength(serialize())>SLEEP_INPUT_TOKEN_LIMIT-1000){
-   if(input.state.relationshipEvents.length)input.state.relationshipEvents.pop();else if(input.state.autobiography.length)input.state.autobiography.pop();else if(input.state.dispositions.length)input.state.dispositions.pop();else if(input.candidates.length>1)input.candidates.pop();else if(input.episodes.length)input.episodes.pop();else if(input.candidates.length)input.candidates.pop();else throw new Error('review_prompt_exceeds_budget');
+  function pruneEpisodes(){
+   const needed=new Set([...input.candidates.flatMap(row=>row.support),...input.state.dispositions.flatMap(row=>[...JSON.parse(String(row.support)),...JSON.parse(String(row.counter))] as string[]),...input.state.autobiography.flatMap(row=>JSON.parse(String(row.episodes)) as string[]),...input.state.relationshipEvents.flatMap(row=>JSON.parse(String(row.episode)) as string[])]);
+   input.episodes=input.episodes.filter(node=>needed.has(node.id));
   }
-  if(!state.needsRebuild&&!input.candidates.length&&!input.episodes.length&&!input.state.dispositions.length&&!input.state.autobiography.length&&!input.state.relationshipEvents.length)return {ops:[]};
+  while(estimateTokens(promptConstants.review!+serialize())>SLEEP_INPUT_TOKEN_LIMIT-1000){
+   const counter=[...input.candidates].reverse().find(row=>row.counterexamples.length>0);
+   if(input.state.relationshipEvents.length)input.state.relationshipEvents.pop();
+   else if(input.state.autobiography.length)input.state.autobiography.pop();
+   else if(input.state.dispositions.length)input.state.dispositions.pop();
+   else if(counter){counter.counterexamples.pop();counter.counter=counter.counterexamples.map(node=>node.id);counter.counterexamplesOmitted++;}
+   else if(input.candidates.length)input.candidates.pop();
+   else if(input.episodes.length)input.episodes.pop();
+   else throw new Error('review_prompt_exceeds_budget');
+   // Dropped candidates and table rows must not leave their evidence consuming the remaining budget.
+   pruneEpisodes();
+  }
+  if(!state.needsRebuild&&!input.candidates.length&&!input.episodes.length&&!input.state.dispositions.length&&!input.state.autobiography.length&&!input.state.relationshipEvents.length)return maintenance();
   const result=await completeMind(ctx,{slot:'mind',system:promptConstants.review!,input:serialize(),maxTokens:6000,timeoutMs:MIND_TIMEOUT_MS,signal});
-  if(typeof result!=='string')return {ops:[],rejected:[result]};signal.throwIfAborted();
+  if(typeof result!=='string'){const planned=maintenance();return {ops:planned.ops,rejected:[...planned.rejected,result]};}signal.throwIfAborted();
   let raw:unknown;
   try{raw=JSON.parse(result);}catch{raw=null;}
-  if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray((raw as {verdicts?:unknown}).verdicts))return {ops:[],rejected:[{op:{module:'self',op:'review',id:'output',before:null,after:JSON.stringify(raw)},reason:'invalid_review_object'}]};
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray((raw as {verdicts?:unknown}).verdicts)){const planned=maintenance();return {ops:planned.ops,rejected:[...planned.rejected,{op:{module:'self',op:'review',id:'output',before:null,after:JSON.stringify(raw)},reason:'invalid_review_object'}]};}
   const context={now:ctx.now(),candidates:input.candidates,episodes:memory.episodeBasis(episodes.map(episode=>episode.id)).filter(episode=>input.episodes.some(node=>node.id===episode.id)||state.basisIds.includes(episode.id))};
   const planned=self.reviewPlan(raw,context);
   const beliefs=(raw as {beliefs?:unknown})?.beliefs;

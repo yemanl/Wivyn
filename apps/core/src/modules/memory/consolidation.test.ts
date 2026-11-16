@@ -1,3 +1,4 @@
+import { estimateTokens } from '../../runtime/mind-tokens.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp,rm } from 'node:fs/promises';
@@ -53,7 +54,7 @@ test('sleep phase one has one bounded model input, hides prior reflected text an
   ops.push(memoryOp('nodes',nodeRow('old-reflection',{kind:'belief',source:'reflected',content:'PREVIOUS_BODY_MUST_BE_ABSENT'})),memoryOp('edges',{src:'episode-0',dst:'old-reflection',kind:'relates_to',weight:1,updated_at:now}),memoryOp('nodes',nodeRow('unused-old',{kind:'concept',created_at:now-100*86400000})));
   await ctx.use('pulse').commit({origin:'owner',summary:'Replay fixture',ops});
   let calls=0;
-  ctx.use('models').complete=async request=>{if(request.system!==promptConstants.consolidation)return '{}';calls++;assert.equal(request.slot,'mind');assert.ok(Buffer.byteLength(request.system)+Buffer.byteLength(request.input)+1000<=SLEEP_INPUT_TOKEN_LIMIT);assert.ok(!request.input.includes('PREVIOUS_BODY_MUST_BE_ABSENT'));assert.ok(JSON.parse(request.input).episodes.length<=40);return JSON.stringify({reflections:[]});};
+  ctx.use('models').complete=async request=>{if(request.system!==promptConstants.consolidation)return '{}';calls++;assert.equal(request.slot,'mind');assert.ok(estimateTokens(request.system+request.input)+1000<=SLEEP_INPUT_TOKEN_LIMIT);assert.ok(!request.input.includes('PREVIOUS_BODY_MUST_BE_ABSENT'));assert.ok(JSON.parse(request.input).episodes.length<=40);return JSON.stringify({reflections:[]});};
   now+=1200000;await ctx.use('pulse').drainDue();assert.equal(calls,1);
   assert.equal(ctx.use('memory').nodes(['unused-old'])[0]!.status,'archived');
   assert.ok(promptConstants.consolidation);

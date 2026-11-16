@@ -1,3 +1,4 @@
+import { estimateTokens } from '../../runtime/mind-tokens.js';
 import { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
@@ -21,7 +22,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Min
   const rows=db().prepare('SELECT ops FROM changesets WHERE sleep_id=? AND sleep_phase=1').all(id);
   const insights=rows.flatMap(row=>(JSON.parse(String(row.ops)) as Op[]).filter(op=>op.module==='memory'&&op.op==='nodes'&&op.before===null&&op.after&&(op.after as Record<string,MindValue>).source==='reflected').map(op=>{const node=op.after as Record<string,MindValue>;return {id:String(node.id),content:String(node.content)};})).filter(node=>ctx.has('memory')&&ctx.use('memory').nodes([node.id]).some(current=>current.status==='active'&&current.source==='reflected')).slice(0,8);
   const serialize=()=>JSON.stringify({concerns,curiosities,insights});
-  while(Buffer.byteLength(promptConstants.waking!)+Buffer.byteLength(serialize())+1000>PRESENCE_INPUT_TOKEN_LIMIT){
+  while(estimateTokens(promptConstants.waking!+serialize())+1000>PRESENCE_INPUT_TOKEN_LIMIT){
    if(curiosities.length)curiosities.pop();else if(concerns.length)concerns.pop();else if(insights.length)insights.pop();else throw new Error('presence_prompt_exceeds_budget');
   }
   const ops:Op[]=[],rejected:Rejection[]=[];

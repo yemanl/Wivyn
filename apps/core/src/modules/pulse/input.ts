@@ -6,6 +6,7 @@ import type { Pad } from '../../runtime/mind.js';
 import type { InputContribution, InputPart } from '../conversations/input.js';
 import { promptConstants } from './prompts.js';
 import { injectionHistory } from './injection-history.js';
+import { estimateTokens } from '../../runtime/mind-tokens.js';
 export const INJECTIONS_SCHEMA=`CREATE TABLE injections (
  conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, node_ids TEXT NOT NULL,
  tokens INTEGER NOT NULL, mood TEXT NOT NULL, created_at INTEGER NOT NULL,
@@ -13,7 +14,6 @@ export const INJECTIONS_SCHEMA=`CREATE TABLE injections (
  PRIMARY KEY(conversation_id,request_id)
 );
 CREATE INDEX injections_context ON injections(conversation_id,epoch,created_at);`;
-export const innerTokens=(text:string)=>Math.ceil(Buffer.byteLength(text,'utf8')/3);
 const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const band=(value:number)=>value<=-0.6?promptConstants.low:value<=-0.15?promptConstants.slightlyLow:value<0.15?promptConstants.even:value<0.6?promptConstants.slightlyHigh:promptConstants.high;
 const dimensions=['valence','arousal','dominance'] as const;
@@ -54,7 +54,7 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
       const wrap=()=>`<inner>\n${promptConstants.inner}\n${lines.join('\n')}\n</inner>`;
       function add(text:string,id?:string){
         lines.push(text);
-        if(innerTokens(wrap())>400){lines.pop();return false;}
+        if(estimateTokens(wrap())>400){lines.pop();return false;}
         if(id)ids.push(id);
         return true;
       }
@@ -76,7 +76,7 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
       for(const tip of activation.tips)add(`<tip id="${escape(tip.id)}">${escape(tip.title)}: ${escape(tip.whenToRecall)}</tip>`,tip.id);
       for(const concern of due)add(`<concern id="${escape(concern.id)}">${escape(concern.summary)}</concern>`);
       const content=lines.length?wrap():'';
-      db.prepare('INSERT INTO injections VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(conversation_id,request_id) DO UPDATE SET node_ids=excluded.node_ids,tokens=excluded.tokens,mood=excluded.mood,created_at=excluded.created_at,epoch=excluded.epoch,mood_written=excluded.mood_written,content=excluded.content').run(input.conversationId,input.requestId,JSON.stringify(ids),content?innerTokens(content):0,JSON.stringify(mood),now,state.epoch,Number(wroteMood),content);
+      db.prepare('INSERT INTO injections VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(conversation_id,request_id) DO UPDATE SET node_ids=excluded.node_ids,tokens=excluded.tokens,mood=excluded.mood,created_at=excluded.created_at,epoch=excluded.epoch,mood_written=excluded.mood_written,content=excluded.content').run(input.conversationId,input.requestId,JSON.stringify(ids),content?estimateTokens(content):0,JSON.stringify(mood),now,state.epoch,Number(wroteMood),content);
       history.append(input.conversationId,state.epoch,{node_ids:JSON.stringify(ids),content,created_at:now});
       return content?[{type:'text',text:content} satisfies InputPart]:[];
     }catch(error){
