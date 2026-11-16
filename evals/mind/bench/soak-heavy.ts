@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, stat, writeFile, readFile, chmod } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat, writeFile, readFile, chmod, realpath } from 'node:fs/promises';
 import { tmpdir, cpus, release, totalmem } from 'node:os';
 import { join, delimiter } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -12,6 +12,7 @@ import { gateway, streamed, chunk, toolCalls, type TestCore } from '../../../app
 import { MIND_TIMEOUT_MS } from '../../../apps/core/src/modules/pulse/completion.js';
 import { COMPACTION_TIMEOUT_MS } from '../../../apps/core/src/modules/pulse/compaction.js';
 import { MindClock, ScriptedOwner, type OwnerStep } from '../owner.js';
+import { aggregateSoak, serializeAggregate, usageSummary } from './soak-results.js';
 
 const seed=189, output=process.argv[2]??'/tmp/wivyn-heavy-soak.json';
 const labels=['A','B','C','D','E','F'] as const;
@@ -24,7 +25,9 @@ const startDate=new Date(clock.now());
 const root=await mkdtemp(join(tmpdir(),'synthetic-heavy-lifecycle-'));
 const projectDirectory=join(root,'synthetic-project'),gitTrace=join(root,'git-status-codes.txt'),gitBin=join(root,'bin');
 const realGit=execFileSync('/usr/bin/which',['git'],{encoding:'utf8'}).trim();
+const baselineHead=execFileSync(realGit,['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 await mkdir(projectDirectory);await mkdir(gitBin);
+const canonicalProjectDirectory=await realpath(projectDirectory);
 execFileSync(realGit,['init','-q',projectDirectory]);
 await writeFile(join(projectDirectory,'README.md'),'# Synthetic queue project\nAll work here is generated evaluation data.\n');
 execFileSync(realGit,['add','README.md'],{cwd:projectDirectory});
@@ -72,7 +75,7 @@ DatabaseSync.prototype.prepare=function(sql:string){
  const statement=originalPrepare.call(this,sql);
  if(sql==='SELECT * FROM exploration_observations WHERE job_id=?'){
   const get=statement.get.bind(statement);
-  statement.get=(...args:any[])=>{const row=get(...args);if(row){const before=JSON.parse(String(row.before_json));if(before[projectDirectory]?.hash)comparableObservations.add(String(row.job_id));}return row;};
+  statement.get=(...args:any[])=>{const row=get(...args);if(row){const before=JSON.parse(String(row.before_json));if(before[canonicalProjectDirectory]?.hash)comparableObservations.add(String(row.job_id));}return row;};
  }
  if(sql==='DELETE FROM exploration_observations WHERE job_id=?'){
   const run=statement.run.bind(statement);
@@ -194,11 +197,20 @@ async function drainNight(){
  throw Error('soak_queue_stalled');
 }
 function tables(){return Object.fromEntries(Object.entries(dbs).map(([module,db])=>[module,Object.fromEntries(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'sqlite_%'").all().map(row=>[String(row.name),Number(db.prepare(`SELECT count(*) AS n FROM "${String(row.name).replaceAll('"','""')}"`).get()!.n)]))]));}
-function stateCounts(){return {nodes:count('memory','SELECT count(*) AS n FROM nodes'),archived:count('memory',"SELECT count(*) AS n FROM nodes WHERE status='archived'"),edges:count('memory','SELECT count(*) AS n FROM edges'),dispositions:Object.fromEntries(['candidate','held','retired'].map(status=>[status,count('self',`SELECT count(*) AS n FROM dispositions WHERE status='${status}'`)])),stances:count('self','SELECT count(*) AS n FROM stances'),expectations:count('self','SELECT count(*) AS n FROM expectations WHERE outcome IS NULL AND id NOT IN (SELECT expectation_id FROM expectation_voids)'),voidExpectations:count('self','SELECT count(*) AS n FROM expectation_voids'),concerns:count('emotion',"SELECT count(*) AS n FROM concerns WHERE status IN ('open','surfaced')"),curiosities:count('pulse',"SELECT count(*) AS n FROM curiosities WHERE status IN ('open','exploring')"),logs:count('pulse','SELECT count(*) AS n FROM changesets'),sleeps:count('pulse',"SELECT count(*) AS n FROM sleeps WHERE state='completed'")};}
-async function save(extra:Record<string,unknown>={}){await writeFile(output,JSON.stringify({issue:'WIVYN-189',seed,model:'loopback scripted fake model',realModelRequests:0,machine:{cpu:cpus()[0]?.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},runnerSha256,baselineHead:'cf4d706',scenario:{windows:6,batchesPerWindow:10,turnsPerBatch:4,days:120,plannedOwnerTurns:28800,longWindow:'F',longReplyRepeatedRecords:400,contextWindow:300000,faultPeriods:{badJson:31,length:43,httpTimeout:97},mindTimeoutMs:MIND_TIMEOUT_MS,compactionTimeoutMs:COMPACTION_TIMEOUT_MS,registeredSyntheticGitProject:true,settlement:'real core working notifications; daily full transcript status audit'},completedDays:snapshots.at(-1)?.day??0,snapshots,ownerTurns,compactions,completedProjectObservations,ranges:allRanges,operations,usage,crossWindow:{eligible:crossEligible,seen:crossSeen},emptySourcePresence:{nights:emptySourceNights,silent:emptySourceSilent},...extra},null,2)+'\n');}
+function stateCounts(){return {nodes:count('memory','SELECT count(*) AS n FROM nodes'),active:count('memory',"SELECT count(*) AS n FROM nodes WHERE status='active'"),archived:count('memory',"SELECT count(*) AS n FROM nodes WHERE status='archived'"),edges:count('memory','SELECT count(*) AS n FROM edges'),dispositions:Object.fromEntries(['candidate','held','retired'].map(status=>[status,count('self',`SELECT count(*) AS n FROM dispositions WHERE status='${status}'`)])),stances:count('self','SELECT count(*) AS n FROM stances'),expectations:count('self','SELECT count(*) AS n FROM expectations WHERE outcome IS NULL AND id NOT IN (SELECT expectation_id FROM expectation_voids)'),voidExpectations:count('self','SELECT count(*) AS n FROM expectation_voids'),concerns:count('emotion',"SELECT count(*) AS n FROM concerns WHERE status IN ('open','surfaced')"),curiosities:count('pulse',"SELECT count(*) AS n FROM curiosities WHERE status IN ('open','exploring')"),logs:count('pulse','SELECT count(*) AS n FROM changesets'),sleeps:count('pulse',"SELECT count(*) AS n FROM sleeps WHERE state='completed'")};}
+function archiveAudit(){
+ const at=Number(dbs.pulse!.prepare("SELECT ended_at FROM sleeps WHERE state='completed' ORDER BY ended_at DESC LIMIT 1").get()?.ended_at??clock.now());
+ const rows=dbs.memory!.prepare("SELECT recent_access FROM nodes WHERE status='active' AND created_at<? ORDER BY created_at,id").all(at-90*86400000);
+ const cold=rows.map(row=>Math.log(0.5+(JSON.parse(String(row.recent_access)) as number[]).reduce((sum,access)=>sum+(1+Math.max(0,at-access)/86400000)**-0.4,0))<Math.log(0.6));
+ return {at,archived:count('memory',"SELECT count(*) AS n FROM nodes WHERE status='archived'"),active:count('memory',"SELECT count(*) AS n FROM nodes WHERE status='active'"),activeOlderThan90Days:rows.length,coldEligibleActive:cold.filter(Boolean).length,coldInOldest128:cold.slice(0,128).filter(Boolean).length,coldOutsideOldest128:cold.slice(128).filter(Boolean).length,hotInOldest128:cold.slice(0,128).filter(value=>!value).length};
+}
+async function save(extra:Record<string,unknown>={}){
+ const aggregate=aggregateSoak({issue:'WIVYN-189',seed,model:'loopback scripted fake model',realModelRequests:0,machine:{cpu:cpus()[0]?.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},runnerSha256,baselineHead,scenario:{windows:6,batchesPerWindow:10,turnsPerBatch:4,days:120,plannedOwnerTurns:28800,longWindow:'F',longReplyRepeatedRecords:400,contextWindow:300000,faultPeriods:{badJson:31,length:43,httpTimeout:97},mindTimeoutMs:MIND_TIMEOUT_MS,compactionTimeoutMs:COMPACTION_TIMEOUT_MS,registeredSyntheticGitProject:true,settlement:'real core working notifications; daily full transcript status audit'},completedDays:snapshots.at(-1)?.day??0,snapshots,ownerTurns,compactions,completedProjectObservations,ranges:allRanges,operations,usage,crossWindow:{eligible:crossEligible,seen:crossSeen},emptySourcePresence:{nights:emptySourceNights,silent:emptySourceSilent},...extra});
+ await writeFile(output,serializeAggregate(aggregate));
+}
 const started=performance.now();let failure:Record<string,unknown>|undefined;
 try{
- core=await openObserved();await core.models.save(settings);await ctx.use('pulse').whenReady();await core.conversations.project({action:'add',cwd:projectDirectory});openReaders();owner=new HeavyOwner(core,clock,[ctx.use('pulse')]);
+ core=await openObserved();await core.models.save(settings);await ctx.use('pulse').whenReady();await core.conversations.project({action:'add',cwd:canonicalProjectDirectory});openReaders();owner=new HeavyOwner(core,clock,[ctx.use('pulse')]);
  for(const label of labels){await owner.run([{action:'new',window:label}]);windows[label]=(await core.conversations.list({})).selectedConversationId!;}
  for(day=1;day<=120;day++){
   advanceTo(dateTarget(day-1,8));
@@ -224,9 +236,9 @@ try{
   const baseline=dbs.emotion!.prepare('SELECT * FROM temperament WHERE id=1').get()!;for(const dim of dimensions)observeRange(`baseline.${dim}`,Number(baseline[dim]));observeRange('gain',Number(baseline.gain));
   if(!sourceDays.get(day)){emptySourceNights++;if(ctx.use('pulse').presence().text===null)emptySourceSilent++;}
   const counts=stateCounts();
-  const todayUsage=usage.filter(row=>row.day===day);const modelUsage=Object.fromEntries(['introspection','sleep1','sleep2','sleep4','exploration','compaction'].map(kind=>{const rows=todayUsage.filter(r=>r.kind===kind);return[kind,{requests:rows.length,inputTokens:rows.reduce((sum,r)=>sum+r.input,0)}];}));
+  const modelUsage=usageSummary(usage.filter(row=>row.day===day));
   const currentTables=tables();
-  const record:any={day,counts,modelUsage,tables:currentTables,turnStatuses,ranges:structuredClone(allRanges),compactionTriggers:new Set(compactions.map(row=>row.task)).size,mood:ctx.use('emotion').moodAt(clock.now()),baseline:Object.fromEntries([...dimensions,'gain'].map(key=>[key,baseline[key]])),preTurn:{samples:timings[day]!.length,p50:percentile(timings[day]!,0.5),p95:percentile(timings[day]!,0.95)}};
+  const record:any={day,counts,archiveAudit:archiveAudit(),modelUsage,tables:currentTables,turnStatuses,ranges:structuredClone(allRanges),compactionTriggers:new Set(compactions.map(row=>row.task)).size,mood:ctx.use('emotion').moodAt(clock.now()),baseline:Object.fromEntries([...dimensions,'gain'].map(key=>[key,baseline[key]])),preTurn:{samples:timings[day]!.length,p50:percentile(timings[day]!,0.5),p95:percentile(timings[day]!,0.95)}};
   if(day%10===0){
    const sizes:Record<string,unknown>={};for(const name of Object.keys(dbs)){const main=join(root,`data/modules/${name}/${name}.sqlite`);sizes[name]=Object.fromEntries(await Promise.all(['','-wal','-shm'].map(async suffix=>[suffix||'main',await stat(main+suffix).then(s=>s.size,()=>0)])));}record.fileBytes=sizes;
    closeReaders();await core.close();const begin=performance.now();core=await openObserved();await core.conversations.list({});record.startupMs=performance.now()-begin;await ctx.use('pulse').whenReady();openReaders();
@@ -241,4 +253,4 @@ try{
  const gitCodes=(await readFile(gitTrace,'utf8').catch(()=>'' )).trim().split(/\s+/).filter(Boolean).map(Number);
  await save({elapsedMs:performance.now()-started,events,movement:{maxDaily,monthly:movement},projectComparison:{completedObservations:completedProjectObservations,statusCalls:gitCodes.length,statusSuccesses:gitCodes.filter(code=>code===0).length,statusFailures:gitCodes.filter(code=>code!==0).length},finished:true});
 }catch(error){failure={day,batch,window,turn,fixtureRoot:root,name:error instanceof Error?error.name:'Error',reason:error instanceof Error?error.message:'unknown',jobs:dbs.pulse?.prepare("SELECT kind,state,count(*) AS n FROM jobs GROUP BY kind,state").all(),sleep:ctx?.use('pulse').sleeps().at(-1)};await save({elapsedMs:performance.now()-started,failure,finished:false});console.error(JSON.stringify({failure}));process.exitCode=1;}
-finally{closeReaders();await core?.close();await server.close();if(originalPath===undefined)delete process.env.PATH;else process.env.PATH=originalPath;if(!failure)await rm(root,{recursive:true,force:true});}
+finally{closeReaders();await core?.close();await server.close();if(originalPath===undefined)delete process.env.PATH;else process.env.PATH=originalPath;if(!failure)await rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:100});}

@@ -1102,7 +1102,7 @@ The eligibility collector uses each completed night's timestamp, stored recent-a
 - `day90P95`: **true**.
 - `day120P95`: **true**.
 - `day120Archives`: **true**.
-- `structuralRepeatability`: **false**.
+- `structuralRepeatability`: **true under the accepted checkpoint <=1% node/log criterion and matching final dispositions**; the historical exact-equality result remains false.
 - `habitHeldAtLeastOnce`: **true**.
 - `oneRepeatedHabitDoesNotAccumulateUnretiredRows`: **true**.
 - `curiosityAtMost32`: **true**.
@@ -1113,7 +1113,7 @@ The eligibility collector uses each completed night's timestamp, stored recent-a
 - `minimumCompressionRate`: **true**.
 - `noBoundedGrowth`: **false**.
 
-WIVYN-189 remains **In Progress**: the required structural repeatability and empty bounded-growth-risk list are not met. Both 120-day cohorts completed without crash or stall. This is a completed measurement report; it does not repair the scan starvation or production dynamics. The historical moderate/pre-fix cohorts remain above.
+Architecture accepted these two cohorts' structural repeatability on2026-11-16: all node/log checkpoint relative differences are <=1%, with maximum0.129769%, and day120 dispositions match. The original exact-equality differences remain recorded. The archival backlog above is the remaining failure of this pre-WIVYN-200 cohort; one follow-up heavy run is required after the repair. Both original120-day lifecycles finished without crash/stall.
 
 The first cohort has one degraded compaction on day38/task37563,425.168792ms wall time. Its detailed event reason was not retained before successful fixture cleanup, so it cannot be attributed to the day45 outage, restart, or a real-model deadline failure. A compressed simulation clock may expire background deadlines while owner traffic advances, but that mechanism is not asserted as this event's measured cause. Any second-cohort reason observations are separately retained in the aggregate.
 
@@ -1313,3 +1313,14 @@ Apple M4/10 cores/16GiB, Darwin27.2.0, Node22.22.3, warm filesystem and real cor
 Both measured owner intervals are below15ms. The contribution uses the same complete-production-contribution timer as earlier admission evaluations; protocol submission additionally includes native admission work. These are single warm local observations on the stated fixture, not a guarantee for arbitrary dense graphs, long transcript histories or OS-cold input. The indexed query plan uses `nodes_archive` with both keyset and age bounds, without a temporary sort.
 
 [Aggregate, source hashes, all preliminary observations and regression outcomes](../evals/mind/bench/results/archive-scan.json). Earlier small-body pilot:38.024750ms scan/0.754500ms owner contribution. First long-body sample:50.880709ms/1.085834ms; its metadata incorrectly reported912 characters for the actual928-character body, now explicitly corrected and retained. The final runner derives that metadata from `body.length`; no selection criterion, timing gate or sample was changed to turn a failure into a pass. No performance improvement is inferred between these observations. One night retains128 as a service-work limit, not a hard cap on all persistent memory or a guarantee that any possible arrival rate can be drained.
+
+
+## Heavy follow-up preparation (WIVYN-189, batch11)
+
+The single120-day follow-up uses the unchanged heavy seed189, six windows/240 owner turns per day,400-record long answers, fault schedule, real core/queue/journal/participants, forgetting, both rewinds, exploration and ten-day restarts. Production is frozen after WIVYN-200. No new full heavy result is claimed by this preparation commit, and no true-model sample is scheduled.
+
+The evaluator now resolves its temporary project directory before matching the production exploration-observation path key, fixing the `/var` versus `/private/var` counter mismatch. It closes its SQLite readers/core/fake server before `rm` with five retries and100ms retry delay, addressing transient `ENOTEMPTY` without rewriting prior exit1 as success. A daily read-only archive audit uses each completed sleep's timestamp and the original eligibility equation; it records active/archived/eligible-not-archived counts and the old128-row head for diagnosis. The original admission timer, owner workload and production decisions are unchanged.
+
+The driver persists only numeric aggregates: daily counts/latency/costs and archival audit; ten-day full table/file/range checkpoints; request totals by kind/fault; compaction counts and elapsed distributions by day; operation-state summaries; and monotonic growth. It keeps raw provider requests and compaction task records only in its temporary process memory. A writer guard rejects artifacts over1,000,000bytes. No transcript, private state or SQLite file is committed.
+
+Historical `soak-heavy.json` is reduced from13,880,269 to **791,811bytes**, and `lexical-budget.json` from5,146,515 to **668,785bytes**. Both complete old heavy daily count/latency/cost trajectories and12 checkpoints per cohort remain, with exact original usage/compaction totals, original failed archive audit and process outcomes. Three moderate lexical trajectories and all reported microbenchmark percentiles remain; individual request records and raw timing arrays are replaced with aggregates. A direct conservation audit checked request/input/output totals and daily figures before/after. Two deterministic aggregation cases verify conservation, compaction identity/counts, nearest-rank summaries, unchanged inputs and the file-size guard. The original strict structural differences are retained alongside the accepted architecture criterion, not discarded.
