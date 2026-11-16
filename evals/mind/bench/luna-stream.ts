@@ -1,4 +1,4 @@
-export type CompletionMeter = { reportedModel?: string; inputTokens?: number; outputTokens?: number; reasoningTokens?: number | null; finishReason?: string; streamDone?: boolean };
+export type CompletionMeter = { startedAt?: number; firstTokenMs?: number; firstTextMs?: number; finishMs?: number; reportedModel?: string; inputTokens?: number; outputTokens?: number; reasoningTokens?: number | null; finishReason?: string; streamDone?: boolean };
 
 /** Observe complete SSE lines before the client sees DONE, without waiting for HTTP EOF. */
 export async function forwardMeteredCompletion(body: ReadableStream<Uint8Array> | null, send: (chunk: Uint8Array) => void, observed: CompletionMeter) {
@@ -10,7 +10,13 @@ export async function forwardMeteredCompletion(body: ReadableStream<Uint8Array> 
       const packet = JSON.parse(line.slice(5));
       if (packet.model) observed.reportedModel = packet.model;
       if (packet.usage) { observed.inputTokens = packet.usage.prompt_tokens; observed.outputTokens = packet.usage.completion_tokens; observed.reasoningTokens = packet.usage.completion_tokens_details?.reasoning_tokens ?? null; }
-      for (const choice of packet.choices ?? []) if (choice.finish_reason) observed.finishReason = choice.finish_reason;
+      for (const choice of packet.choices ?? []) {
+        const elapsed = observed.startedAt === undefined ? undefined : performance.now() - observed.startedAt;
+        const delta = choice.delta ?? {};
+        if (elapsed !== undefined && (delta.content || delta.reasoning_content || delta.reasoning)) observed.firstTokenMs ??= elapsed;
+        if (elapsed !== undefined && typeof delta.content === 'string' && delta.content.length) observed.firstTextMs ??= elapsed;
+        if (choice.finish_reason) { observed.finishReason = choice.finish_reason; if (elapsed !== undefined) observed.finishMs ??= elapsed; }
+      }
     } catch {}
   }
   if (body) for await (const chunk of body) {

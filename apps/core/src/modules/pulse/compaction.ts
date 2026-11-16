@@ -5,10 +5,10 @@ import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js'
 import { hash, canonical } from '../../runtime/mind-store.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import { promptConstants } from './prompts.js';
-import { CompletionLengthError } from '../models/completion.js';
+import { CompletionLengthError, CompletionHttpError } from '../models/completion.js';
 export const SUMMARIES_SCHEMA = `CREATE TABLE summaries(cache_key TEXT PRIMARY KEY, summary TEXT NOT NULL, degraded INTEGER NOT NULL, created_at INTEGER NOT NULL);`;
-// WIVYN-192: complete 48-pair segmented hook 33,261.584 ms × 1.5, rounded up to seconds.
-export const COMPACTION_TIMEOUT_MS = 50000;
+// WIVYN-198: maximum of three complete 300k-window hooks, 26,172.231 ms × 1.5, rounded up.
+export const COMPACTION_TIMEOUT_MS = 40000;
 export function cleanTranscript(messages: readonly Message[]): string {
   return stripInner(messages.flatMap(message => {
     if (message.role === 'system') return [];
@@ -86,7 +86,7 @@ export function mindCompaction(db: DatabaseSync, ctx: ModuleContext, timeoutMs =
                   const clean=stripInner(reply??'').trim();
                   if(!clean)throw new Error('empty_summary');
                   return clean;
-                }catch(error){if(error instanceof CompletionLengthError||controller.signal.aborted||attempt===1)throw error;}
+                }catch(error){if(error instanceof CompletionLengthError||error instanceof CompletionHttpError&&error.permanent||controller.signal.aborted||attempt===1)throw error;}
               }
               throw new Error('summary_failed');
             };

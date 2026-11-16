@@ -1,3 +1,4 @@
+import { observeCompletionResponse } from './completion.js';
 import type { AssistantMessage, Model, ProviderStreams, SimpleStreamOptions, StreamOptions, ThinkingContent, TextContent, ToolCall, ToolChoice, TranscriptContext } from '@earendil-works/pi-ai';
 import {
   convertMessages,
@@ -83,10 +84,13 @@ export function stripGoogleModelPrefix(modelId: string): string {
 
 export async function redirectSafeFetch(url: string | URL | Request, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(url, { ...init, redirect: 'error' });
+    const response = await fetch(url, { ...init, redirect: 'error' });
+    observeCompletionResponse(response.status);
+    return response;
   } catch (error) {
     const causeMsg = error instanceof Error && error.cause instanceof Error ? error.cause.message : '';
     if (error instanceof TypeError && /redirect/i.test(`${error.message} ${causeMsg}`)) {
+      observeCompletionResponse(400);
       throw Object.assign(new Error('HTTP redirect refused (status 400)'), { status: 400 });
     }
     throw error;

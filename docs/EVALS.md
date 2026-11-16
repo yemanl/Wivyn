@@ -787,3 +787,42 @@ The final moderate cohort retains the original 90 local days, four windows, six 
 | 90 | 1.768500 / 1.819791 | 2.653208 / 3.601833 | 3887 |
 
 The 50k lexical <=3 ms, 5,000-row latest read <=0.05 ms (including its observed maximum), day-90 lexical <=3 ms and day-90 complete p95 <15 ms measurements pass. This is the moderate cohort required by WIVYN-197; it does not substitute for WIVYN-189's two heavy 120-day cohorts or establish model-output quality. Final source hashes and all daily counts, failed exploratory observations and machine metadata remain in the aggregate.
+
+
+## Output-sized mind deadlines and HTTP rejection (WIVYN-198, batch 10)
+
+Only Nightly's `codex/gpt-6-luna` was used, through its existing 127.0.0.1:3425 OpenAI-completions gateway. Configured and temporary evaluation windows were 300,000; model output maximum 16,384 and reasoning capability were retained. Nightly configuration was read-only and its size/mtime remained unchanged. Every instance used a distinct temporary home/data directory, synthetic input, a placeholder saved key and an in-memory authorization proxy. No Stable access, channel seed or private transcript. Machine: Apple M4 / 10 cores / 16 GiB, Darwin 27.2.0, Node 22.22.3. No repository checks or other task benchmark overlapped calibration. New diagnostic prompt constants passed the persona checker.
+
+The three long-output requests used the production auxiliary completion API and requested 6,000 output tokens. The stream observer records first visible text separately from total completion time. Visible throughput uses reported output minus reported reasoning, divided by the interval from first text to finish. Total output throughput is also retained. First-text latency includes network, gateway queueing and any unstreamed reasoning; it is not a pure GPU measurement. No generated text is stored in the [aggregate](../evals/mind/bench/results/mind-timeout.json).
+
+| Sample | First text ms | Visible tokens/s | Total output tokens/s | Input / output / included reasoning | Completion ms |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 19442.456 | 55.496313 | 61.530903 | 3545 / 8983 / 881 | 165577.434 |
+| 2 | 9098.404 | 55.537610 | 58.704386 | 3545 / 8138 / 439 | 147756.493 |
+| 3 | 15875.438 | 55.628159 | 62.316245 | 3545 / 7454 / 800 | 135522.887 |
+
+All three exceeded the required 3,000 reported output tokens. The common mind deadline is **192,000 ms**, used for both the 6,000-token phases and the 2,000-token waking phase: `ceil(1.5 × (19,442.455750 ms + 6,000 / 55.496312628 tokens/s × 1,000) / 1,000) × 1,000`. The conservative full-cap estimate is 127,557.746944 ms before the 1.5 factor. Taking maximum first-text latency and minimum visible throughput separately retains observed waiting time and reasoning overhead. Output limits, temperature and the unlimited transient retry policy are unchanged.
+
+**Scope limitation:** the gateway reported 8,983 / 8,138 / 7,454 output tokens despite the caller requesting 6,000. Those counts are retained exactly, including reasoning. The same reasoning-model adapter has a fake wire regression for the existing 6,000/2,000/4,096 caller limits. This batch does not change output limits or silently clamp provider telemetry. The live request payload's output-limit field was not separately retained, so these samples alone do not locate the excess inside a particular gateway/upstream component. They establish observed throughput and deadline calibration, not a universal guarantee that the service honors its requested output ceiling.
+
+Each long-dialogue compaction uses 48 synthetic user/assistant pairs, 240,000 repeated word tokens and 491,594 cleaned bytes. The configured 300k window still segments by the existing conservative byte budget. Timings enclose the entire real hook, including all leaf/merge calls, validation, cache and orchestration; they are not substituted sums of request timers.
+
+| Sample | Leaf segments + merge | Complete hook ms | Input / output / included reasoning | Degraded | Unresolved marker retained |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 2 + 1 | 26172.231 | 254022 / 593 / 25 | no | yes |
+| 2 | 2 + 1 | 18512.857 | 254014 / 605 / 62 | no | yes |
+| 3 | 2 + 1 | 18156.328 | 254048 / 658 / 61 | no | yes |
+
+The complete compaction deadline is **40,000 ms**: `ceil(26,172.231292 × 1.5 / 1,000) × 1,000`. These three 300k-window samples replace the previous single 200k-window calibration for the current default; the earlier measurements remain historical evidence.
+
+Pi AI 1.4.0 catches SDK errors and retains an assistant error string rather than the structured HTTP status. Core now observes status at its existing shared redirect-safe fetch, inside an AsyncLocalStorage scope belonging to `models.complete`, and raises internal `CompletionHttpError`. The number survives all four configured API families and concurrent interleaving without parsing error text. HTTP 4xx except **401, 403, 408, 429** finish introspection/sleep with one durable `model_http_rejected_<status>` rejection. Those four statuses, 5xx, timeouts, network failure and unavailable models retain unlimited backoff/configuration recovery. Caller abort remains cancellation. Permanent compaction rejection skips its second attempt and returns sanitized fallback. No protocol schema, database schema or module dependency direction changed.
+
+Fake-provider coverage exercises 400/413/422 through actual introspection and all three model sleep phases, completion of the night and no request after restart. The 500/408/429/401/403 journeys remain pending, preserve the original 30-second first retry, recover and do not repeat after restart. Existing C1-18 assertions are unchanged. Models tests cover all four API families, crossed concurrent responses, and unchanged caller output caps.
+
+| Item | Expected requests / tokens | Actual requests | Actual input | Actual output | Included reasoning |
+| --- | --- | --- | --- | --- | --- |
+| Long outputs | 3 / 40,000 | 3 | 10,635 | 24,575 | 2,120 |
+| Three complete compactions | 9 / 1,000,000 | 9 | 762,084 | 1,856 | 148 |
+| Total | 12 / 1,040,000 | 12 | 772,719 | 26,431 | 2,268 |
+
+Actual input plus output is **799,150**, below the 5,000,000 fuse; reasoning is already included in output. All twelve responses were HTTP 200/stop, with complete usage, no unknown reservation, no auth failure or sustained rate limit. Judge requests: zero. No request was retried during calibration.
