@@ -840,3 +840,290 @@ The real temporary core/protocol fixtures passed **15/15** targeted curiosity an
 | Full-queue replacement | Erase | 32 | removed | restored open |
 | Ordinary, below capacity | Remember | 1 | retained unchanged | none |
 | Ordinary, below capacity | Erase | 0 | removed | none |
+
+
+## Heavy 120-day fake-model soak (WIVYN-189, batch 10)
+
+These are two complete **fake-model** cohorts. They measure code dynamics, retained state, maintenance, local admission latency and estimated input growth; they do not measure model-output quality or calibrate personality parameters. Production stayed at `cf4d706` throughout. Seed 189, 120 local days, six owner windows, ten batches of four owner turns per window/day: **240/day and 28,800/cohort**. Window F returns 400 repeated synthetic recovery records per answer, in the existing 300k-context / 16,384-output fake registration. Every message and answer is committed by the real Pi Durable runtime. Queues, journal, all four participants and all four sleep stages are real.
+
+The owner driver reuses ScriptedOwner's window and drain behavior, waiting on the real core working-completion notification with the unchanged 400×25 ms settlement bound. It audits all owner transcripts through the protocol once per day. This avoids repeatedly projecting all long historical answers merely to poll settlement; it does not omit owner turns or shorten long answers. The original admission contribution timer is unchanged. The compaction hook wrapper only records and returns the original result. Cross-window measurement checks actual `<window id>` tags against window A's real ID, not text that might also occur inside memories.
+
+The original fault periods remain: every 31st mind request malformed JSON, 43rd length, 97th immediate HTTP408; timeout/length take precedence. Day45 has a three-hour fake-clock HTTP503 outage. Forgetting on days20/65, remember/erase rewind on days30/60, full core restart every ten days and sandbox write exploration are retained. Rewind updates window F's fork mapping. Both cohorts register a separate temporary synthetic Git project. No channel home/data, Stable configuration or real model is accessed. The old moderate cohorts above remain historical comparisons; this new driver is not an elapsed-time optimization comparison against them.
+
+Apple M4 / 10 cores / 16 GiB, Darwin27.2.0, Node22.22.3, warm filesystem. Timers enclose core open through final movement/status reads, excluding temporary Git/gateway setup and cleanup. File sizes below include main+WAL+SHM in MiB. The separate read-only archival audit is part of this measurement; no production behavior changed.
+
+Actual runtime seconds: **7517.011 / 7728.242**.
+
+| Cohort/day | Admission p50 / p95 ms | First protocol ms | Nodes / archived / edges | memory MiB | emotion MiB | self MiB | pulse MiB | Journal |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1/10 | 2.325 / 2.581 | 72.880 | 1548 / 0 / 3693 | 8.533 | 4.590 | 4.300 | 19.137 | 962 |
+| 1/20 | 2.489 / 2.979 | 105.438 | 3098 / 0 / 7378 | 12.624 | 5.129 | 4.511 | 34.051 | 1927 |
+| 1/30 | 2.696 / 3.060 | 155.051 | 4651 / 0 / 11118 | 16.714 | 5.691 | 4.710 | 49.070 | 2889 |
+| 1/40 | 3.003 / 3.190 | 193.253 | 6204 / 0 / 14882 | 20.463 | 6.234 | 4.941 | 64.312 | 3853 |
+| 1/50 | 2.474 / 2.936 | 243.445 | 7761 / 0 / 18650 | 25.292 | 6.789 | 5.164 | 79.597 | 4820 |
+| 1/60 | 2.972 / 3.722 | 306.788 | 9312 / 0 / 22372 | 28.695 | 7.332 | 5.320 | 94.847 | 5784 |
+| 1/70 | 2.866 / 3.457 | 365.931 | 10867 / 0 / 26069 | 33.013 | 7.871 | 5.585 | 110.117 | 6752 |
+| 1/80 | 3.024 / 3.542 | 428.022 | 12420 / 0 / 29763 | 36.361 | 8.453 | 5.820 | 125.308 | 7715 |
+| 1/90 | 2.748 / 3.318 | 524.446 | 13979 / 0 / 33503 | 41.682 | 8.976 | 6.023 | 140.590 | 8683 |
+| 1/100 | 3.283 / 3.681 | 564.677 | 15538 / 155 / 37203 | 45.165 | 9.555 | 6.269 | 156.192 | 9647 |
+| 1/110 | 3.295 / 3.682 | 656.042 | 17093 / 157 / 40930 | 49.281 | 10.058 | 6.519 | 171.895 | 10614 |
+| 1/120 | 4.162 / 5.592 | 721.893 | 18650 / 157 / 44710 | 52.620 | 10.656 | 6.742 | 187.363 | 11578 |
+| 2/10 | 2.165 / 2.496 | 72.344 | 1546 / 0 / 3695 | 8.455 | 4.609 | 4.238 | 19.113 | 961 |
+| 2/20 | 2.371 / 2.839 | 106.232 | 3098 / 0 / 7414 | 12.455 | 5.144 | 4.519 | 34.117 | 1929 |
+| 2/30 | 2.590 / 2.978 | 149.259 | 4651 / 0 / 11160 | 16.616 | 5.695 | 4.714 | 49.168 | 2891 |
+| 2/40 | 3.108 / 3.749 | 192.560 | 6202 / 0 / 14902 | 20.612 | 6.246 | 4.957 | 64.398 | 3858 |
+| 2/50 | 2.517 / 2.873 | 244.562 | 7758 / 0 / 18670 | 24.714 | 6.800 | 5.167 | 79.617 | 4819 |
+| 2/60 | 2.689 / 3.264 | 301.411 | 9313 / 0 / 22381 | 28.498 | 7.359 | 5.394 | 94.812 | 5784 |
+| 2/70 | 3.068 / 3.690 | 378.817 | 10867 / 0 / 26121 | 32.573 | 7.875 | 5.605 | 110.156 | 6752 |
+| 2/80 | 2.879 / 3.387 | 431.128 | 12426 / 0 / 29829 | 36.286 | 8.469 | 5.816 | 125.367 | 7718 |
+| 2/90 | 2.816 / 3.146 | 508.752 | 13988 / 0 / 33520 | 42.067 | 8.996 | 6.046 | 140.598 | 8686 |
+| 2/100 | 2.813 / 4.506 | 620.740 | 15547 / 158 / 37249 | 45.442 | 9.590 | 6.344 | 156.078 | 9653 |
+| 2/110 | 3.848 / 5.614 | 651.943 | 17100 / 158 / 40916 | 49.512 | 10.121 | 6.453 | 171.750 | 10620 |
+| 2/120 | 3.942 / 4.544 | 733.920 | 18657 / 158 / 44618 | 52.541 | 10.687 | 6.726 | 187.363 | 11584 |
+
+| Cohort/day | Candidate / held / retired | Stances | Unsettled / void expectations | Open concerns | Open/exploring curiosities | Completed sleeps |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1/10 | 1 / 0 / 1 | 6 | 1 / 0 | 0 | 0 | 10 |
+| 1/20 | 1 / 0 / 2 | 6 | 1 / 1 | 0 | 0 | 20 |
+| 1/30 | 0 / 1 / 2 | 6 | 1 / 2 | 0 | 0 | 30 |
+| 1/40 | 1 / 0 / 3 | 6 | 1 / 3 | 0 | 0 | 40 |
+| 1/50 | 0 / 1 / 3 | 6 | 1 / 4 | 0 | 0 | 50 |
+| 1/60 | 0 / 1 / 3 | 6 | 1 / 5 | 1 | 1 | 60 |
+| 1/70 | 0 / 1 / 3 | 6 | 1 / 6 | 0 | 0 | 70 |
+| 1/80 | 0 / 1 / 3 | 6 | 1 / 7 | 0 | 0 | 80 |
+| 1/90 | 0 / 1 / 3 | 6 | 1 / 8 | 0 | 0 | 90 |
+| 1/100 | 0 / 1 / 3 | 6 | 0 / 9 | 0 | 0 | 100 |
+| 1/110 | 0 / 1 / 3 | 6 | 1 / 9 | 0 | 0 | 110 |
+| 1/120 | 0 / 1 / 3 | 6 | 1 / 10 | 0 | 0 | 120 |
+| 2/10 | 1 / 0 / 1 | 6 | 1 / 0 | 0 | 0 | 10 |
+| 2/20 | 0 / 1 / 1 | 6 | 1 / 1 | 0 | 0 | 20 |
+| 2/30 | 0 / 1 / 2 | 6 | 1 / 2 | 0 | 0 | 30 |
+| 2/40 | 0 / 1 / 2 | 6 | 1 / 3 | 0 | 0 | 40 |
+| 2/50 | 0 / 1 / 2 | 6 | 1 / 4 | 0 | 0 | 50 |
+| 2/60 | 0 / 1 / 3 | 6 | 1 / 5 | 0 | 0 | 60 |
+| 2/70 | 0 / 1 / 3 | 6 | 1 / 6 | 0 | 0 | 70 |
+| 2/80 | 0 / 1 / 3 | 6 | 1 / 7 | 0 | 0 | 80 |
+| 2/90 | 0 / 1 / 3 | 6 | 1 / 8 | 0 | 0 | 90 |
+| 2/100 | 0 / 1 / 3 | 6 | 1 / 9 | 0 | 0 | 100 |
+| 2/110 | 0 / 1 / 3 | 6 | 1 / 10 | 0 | 0 | 110 |
+| 2/120 | 0 / 1 / 3 | 6 | 1 / 11 | 0 | 0 | 120 |
+
+| Cohort/day | Introspection requests / estimated input | Sleep1 requests / input | Sleep2 requests / input | Sleep4 requests / input | Entire night requests / input |
+| --- | --- | --- | --- | --- | --- |
+| 1/10 | 92 / 514127 | 1 / 840 | 1 / 12261 | 1 / 242 | 3 / 13343 |
+| 1/20 | 91 / 510059 | 1 / 828 | 1 / 12240 | 0 / 0 | 2 / 13068 |
+| 1/30 | 91 / 512106 | 1 / 993 | 1 / 12069 | 0 / 0 | 2 / 13062 |
+| 1/40 | 90 / 508723 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 1/50 | 91 / 510834 | 1 / 836 | 1 / 12177 | 0 / 0 | 2 / 13013 |
+| 1/60 | 92 / 521180 | 0 / 0 | 0 / 0 | 1 / 292 | 1 / 292 |
+| 1/70 | 91 / 511116 | 1 / 838 | 1 / 8921 | 0 / 0 | 2 / 9759 |
+| 1/80 | 89 / 500693 | 1 / 816 | 2 / 12192 | 0 / 0 | 3 / 13008 |
+| 1/90 | 92 / 514818 | 1 / 831 | 1 / 12218 | 1 / 243 | 3 / 13292 |
+| 1/100 | 91 / 497417 | 1 / 818 | 1 / 11968 | 0 / 0 | 2 / 12786 |
+| 1/110 | 91 / 510708 | 1 / 819 | 1 / 12186 | 0 / 0 | 2 / 13005 |
+| 1/120 | 91 / 511812 | 1 / 829 | 0 / 0 | 0 / 0 | 1 / 829 |
+| 2/10 | 92 / 513897 | 1 / 836 | 1 / 12272 | 1 / 242 | 3 / 13350 |
+| 2/20 | 91 / 510279 | 1 / 828 | 1 / 12146 | 0 / 0 | 2 / 12974 |
+| 2/30 | 91 / 512465 | 1 / 842 | 1 / 12185 | 0 / 0 | 2 / 13027 |
+| 2/40 | 92 / 523050 | 0 / 0 | 0 / 0 | 1 / 292 | 1 / 292 |
+| 2/50 | 91 / 510220 | 1 / 838 | 1 / 12218 | 0 / 0 | 2 / 13056 |
+| 2/60 | 90 / 502653 | 1 / 828 | 1 / 12166 | 0 / 0 | 2 / 12994 |
+| 2/70 | 91 / 510474 | 1 / 832 | 1 / 12121 | 0 / 0 | 2 / 12953 |
+| 2/80 | 90 / 500644 | 1 / 462 | 1 / 12078 | 0 / 0 | 2 / 12540 |
+| 2/90 | 91 / 510972 | 1 / 827 | 1 / 12147 | 0 / 0 | 2 / 12974 |
+| 2/100 | 91 / 505820 | 1 / 818 | 1 / 12176 | 0 / 0 | 2 / 12994 |
+| 2/110 | 91 / 509256 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 2/120 | 91 / 510984 | 1 / 828 | 1 / 7953 | 0 / 0 | 2 / 8781 |
+
+Input tokens here are the fake gateway estimate `ceil(serialized message characters / 4)`, not a tokenizer or a real bill. Each tenth day intentionally suppresses new introspection proposals, so these checkpoint nights are quieter than ordinary nights. Daily cost, full runtime-table counts and all ten-day observations remain in the aggregate.
+
+| Cohort / observed series | Min | Max | Population variance | Samples |
+| --- | --- | --- | --- | --- |
+| 1 / mood.valence | -0.291700 | 0.285098 | 0.0316704058 | 7200 |
+| 1 / mood.arousal | 0.018372 | 0.617257 | 0.0156944253 | 7200 |
+| 1 / mood.dominance | -0.392242 | 0.385623 | 0.0597292666 | 7200 |
+| 1 / baseline.valence | -0.005219 | 0.001882 | 2.6607643e-06 | 120 |
+| 1 / baseline.arousal | 0.000000 | 0.359265 | 0.0118857563 | 120 |
+| 1 / baseline.dominance | -0.013316 | 0.003721 | 1.61669623e-05 | 120 |
+| 1 / gain | 1.066252 | 2.000000 | 0.0406807791 | 120 |
+| 2 / mood.valence | -0.307548 | 0.308447 | 0.0316893428 | 7200 |
+| 2 / mood.arousal | 0.018006 | 0.613780 | 0.0160481728 | 7200 |
+| 2 / mood.dominance | -0.412338 | 0.412122 | 0.0588493421 | 7200 |
+| 2 / baseline.valence | -0.005820 | 0.004972 | 7.21569587e-06 | 120 |
+| 2 / baseline.arousal | 0.000000 | 0.359436 | 0.0119025827 | 120 |
+| 2 / baseline.dominance | -0.010690 | 0.012895 | 3.68055188e-05 | 120 |
+| 2 / gain | 1.066252 | 2.000000 | 0.0413372467 | 120 |
+
+Mood is sampled at each of 60 batch boundaries/day; temperament and gain after each night. Per-checkpoint cumulative moments are retained separately. Persisted domain constraints and the unchanged deterministic suite cover intervening state updates; this sampling table is not a trace of every intermediate expression.
+
+Cohort 1: **240 distinct compaction triggers / 240 hook invocations**, 1 degraded. No-source presence silent **9/9**. Exact-tag A-in-B **1205/4800 = 25.104%**. Events: `{"compaction_degraded": 1, "forget_unreachable": 10}`. Daily baseline maximum absolute step **0.0040483561477**; monthly absolute maxima **0.1**. Git status calls **198**, successful **198**, failures **0**.
+
+Cohort 2: **240 distinct compaction triggers / 240 hook invocations**, 0 degraded. No-source presence silent **10/10**. Exact-tag A-in-B **1206/4800 = 25.125%**. Events: `{"forget_unreachable": 10}`. Daily baseline maximum absolute step **0.00404754203024**; monthly absolute maxima **0.1**. Git status calls **204**, successful **204**, failures **0**.
+
+The observation-row counter used the noncanonical temporary path while core registered its `/private/var` canonical path, so its zero is an evaluator alias mismatch and is excluded from coverage claims. The independent transparent Git wrapper records the real status calls and their exits. Only this one registered temporary project was sampled, the frozen production before/after path makes two such calls per completed attempt, and the final observation table is empty; paired successful samples establish actual comparison-path coverage. No deliberate project escape was injected; sandbox writes remain within their intended directory.
+
+Structural differences at all twelve checkpoints: `[{"day": 10, "field": "nodes", "left": 1548, "right": 1546}, {"day": 10, "field": "logs", "left": 962, "right": 961}, {"day": 20, "field": "dispositions.candidate", "left": 1, "right": 0}, {"day": 20, "field": "dispositions.held", "left": 0, "right": 1}, {"day": 20, "field": "dispositions.retired", "left": 2, "right": 1}, {"day": 20, "field": "logs", "left": 1927, "right": 1929}, {"day": 30, "field": "logs", "left": 2889, "right": 2891}, {"day": 40, "field": "nodes", "left": 6204, "right": 6202}, {"day": 40, "field": "dispositions.candidate", "left": 1, "right": 0}, {"day": 40, "field": "dispositions.held", "left": 0, "right": 1}, {"day": 40, "field": "dispositions.retired", "left": 3, "right": 2}, {"day": 40, "field": "logs", "left": 3853, "right": 3858}, {"day": 50, "field": "nodes", "left": 7761, "right": 7758}, {"day": 50, "field": "dispositions.retired", "left": 3, "right": 2}, {"day": 50, "field": "logs", "left": 4820, "right": 4819}, {"day": 60, "field": "nodes", "left": 9312, "right": 9313}, {"day": 60, "field": "concerns", "left": 1, "right": 0}, {"day": 60, "field": "curiosities", "left": 1, "right": 0}, {"day": 80, "field": "nodes", "left": 12420, "right": 12426}, {"day": 80, "field": "logs", "left": 7715, "right": 7718}, {"day": 90, "field": "nodes", "left": 13979, "right": 13988}, {"day": 90, "field": "logs", "left": 8683, "right": 8686}, {"day": 100, "field": "nodes", "left": 15538, "right": 15547}, {"day": 100, "field": "archived", "left": 155, "right": 158}, {"day": 100, "field": "expectations", "left": 0, "right": 1}, {"day": 100, "field": "logs", "left": 9647, "right": 9653}, {"day": 110, "field": "nodes", "left": 17093, "right": 17100}, {"day": 110, "field": "archived", "left": 157, "right": 158}, {"day": 110, "field": "voidExpectations", "left": 9, "right": 10}, {"day": 110, "field": "logs", "left": 10614, "right": 10620}, {"day": 120, "field": "nodes", "left": 18650, "right": 18657}, {"day": 120, "field": "archived", "left": 157, "right": 158}, {"day": 120, "field": "voidExpectations", "left": 10, "right": 11}, {"day": 120, "field": "logs", "left": 11578, "right": 11584}]`. Forget/rewind post-operation count differences (excluding edges, which the issue permits to differ): `[{"day": 20, "kind": "forget", "field": "dispositions.candidate", "left": 1, "right": 0}, {"day": 20, "kind": "forget", "field": "dispositions.held", "left": 0, "right": 1}, {"day": 20, "kind": "forget", "field": "dispositions.retired", "left": 2, "right": 1}, {"day": 20, "kind": "forget", "field": "logs", "left": 1923, "right": 1925}, {"day": 30, "kind": "rewind-remember", "field": "dispositions.candidate", "left": 0, "right": 1}, {"day": 30, "kind": "rewind-remember", "field": "dispositions.held", "left": 1, "right": 0}, {"day": 30, "kind": "rewind-remember", "field": "logs", "left": 2885, "right": 2887}, {"day": 60, "kind": "rewind-erase", "field": "nodes", "left": 9312, "right": 9313}, {"day": 60, "kind": "rewind-erase", "field": "concerns", "left": 1, "right": 0}, {"day": 60, "kind": "rewind-erase", "field": "curiosities", "left": 1, "right": 0}, {"day": 65, "kind": "forget", "field": "curiosities", "left": 2, "right": 1}]`. Post-operation runtime-table differences, excluding memory.edges: `[{"day": 20, "kind": "forget", "field": "memory.applied", "left": 1923, "right": 1925}, {"day": 20, "kind": "forget", "field": "emotion.mood_samples", "left": 1204, "right": 1205}, {"day": 20, "kind": "forget", "field": "emotion.concerns", "left": 17, "right": 18}, {"day": 20, "kind": "forget", "field": "emotion.applied", "left": 1923, "right": 1925}, {"day": 20, "kind": "forget", "field": "self.dispositions", "left": 3, "right": 2}, {"day": 20, "kind": "forget", "field": "self.expectations", "left": 17, "right": 18}, {"day": 20, "kind": "forget", "field": "self.applied", "left": 1923, "right": 1925}, {"day": 20, "kind": "forget", "field": "self.ground_basis", "left": 134, "right": 138}, {"day": 20, "kind": "forget", "field": "pulse.changesets", "left": 1923, "right": 1925}, {"day": 20, "kind": "forget", "field": "pulse.watermarks", "left": 23, "right": 24}, {"day": 20, "kind": "forget", "field": "pulse.workspace", "left": 23, "right": 24}, {"day": 20, "kind": "forget", "field": "pulse.applied", "left": 1923, "right": 1925}, {"day": 20, "kind": "forget", "field": "pulse.summaries", "left": 29, "right": 27}, {"day": 20, "kind": "forget", "field": "pulse.curiosities", "left": 17, "right": 18}, {"day": 20, "kind": "forget", "field": "pulse.budget", "left": 17, "right": 18}, {"day": 20, "kind": "forget", "field": "pulse.exploration_runs", "left": 17, "right": 18}, {"day": 20, "kind": "forget", "field": "pulse.exploration_responses", "left": 34, "right": 36}, {"day": 30, "kind": "rewind-remember", "field": "memory.applied", "left": 2885, "right": 2887}, {"day": 30, "kind": "rewind-remember", "field": "emotion.mood_samples", "left": 1804, "right": 1805}, {"day": 30, "kind": "rewind-remember", "field": "emotion.concerns", "left": 24, "right": 25}, {"day": 30, "kind": "rewind-remember", "field": "emotion.applied", "left": 2885, "right": 2887}, {"day": 30, "kind": "rewind-remember", "field": "self.expectations", "left": 24, "right": 25}, {"day": 30, "kind": "rewind-remember", "field": "self.applied", "left": 2885, "right": 2887}, {"day": 30, "kind": "rewind-remember", "field": "self.ground_basis", "left": 194, "right": 262}, {"day": 30, "kind": "rewind-remember", "field": "pulse.changesets", "left": 2885, "right": 2887}, {"day": 30, "kind": "rewind-remember", "field": "pulse.watermarks", "left": 31, "right": 32}, {"day": 30, "kind": "rewind-remember", "field": "pulse.workspace", "left": 30, "right": 31}, {"day": 30, "kind": "rewind-remember", "field": "pulse.applied", "left": 2885, "right": 2887}, {"day": 30, "kind": "rewind-remember", "field": "pulse.summaries", "left": 53, "right": 51}, {"day": 30, "kind": "rewind-remember", "field": "pulse.curiosities", "left": 24, "right": 25}, {"day": 30, "kind": "rewind-remember", "field": "pulse.budget", "left": 24, "right": 25}, {"day": 30, "kind": "rewind-remember", "field": "pulse.exploration_runs", "left": 24, "right": 25}, {"day": 30, "kind": "rewind-remember", "field": "pulse.exploration_responses", "left": 48, "right": 50}, {"day": 60, "kind": "rewind-erase", "field": "memory.nodes", "left": 9312, "right": 9313}, {"day": 60, "kind": "rewind-erase", "field": "memory.triggers", "left": 9312, "right": 9313}, {"day": 60, "kind": "rewind-erase", "field": "memory.nodes_bi", "left": 9312, "right": 9313}, {"day": 60, "kind": "rewind-erase", "field": "memory.nodes_bi_content", "left": 9312, "right": 9313}, {"day": 60, "kind": "rewind-erase", "field": "memory.nodes_bi_docsize", "left": 9312, "right": 9313}, {"day": 60, "kind": "rewind-erase", "field": "memory.evidence_order", "left": 4631, "right": 4632}, {"day": 60, "kind": "rewind-erase", "field": "emotion.mood_samples", "left": 3611, "right": 3610}, {"day": 60, "kind": "rewind-erase", "field": "emotion.appraisals", "left": 4631, "right": 4632}, {"day": 60, "kind": "rewind-erase", "field": "self.ground_basis", "left": 464, "right": 512}, {"day": 60, "kind": "rewind-erase", "field": "pulse.events", "left": 2, "right": 1}, {"day": 60, "kind": "rewind-erase", "field": "pulse.watermarks", "left": 56, "right": 57}, {"day": 60, "kind": "rewind-erase", "field": "pulse.summaries", "left": 117, "right": 116}, {"day": 60, "kind": "rewind-erase", "field": "pulse.rewind_steps", "left": 4, "right": 3}, {"day": 60, "kind": "rewind-erase", "field": "pulse.jobs", "left": 5579, "right": 5580}, {"day": 60, "kind": "rewind-erase", "field": "pulse.candidate_reviews", "left": 717, "right": 715}, {"day": 60, "kind": "rewind-erase", "field": "pulse.budget", "left": 48, "right": 49}, {"day": 60, "kind": "rewind-erase", "field": "pulse.exploration_runs", "left": 48, "right": 49}, {"day": 60, "kind": "rewind-erase", "field": "pulse.exploration_responses", "left": 96, "right": 98}, {"day": 65, "kind": "forget", "field": "memory.evidence", "left": 10230, "right": 10228}, {"day": 65, "kind": "forget", "field": "memory.evidence_order", "left": 5061, "right": 5062}, {"day": 65, "kind": "forget", "field": "emotion.mood_samples", "left": 3912, "right": 3910}, {"day": 65, "kind": "forget", "field": "emotion.appraisals", "left": 5061, "right": 5062}, {"day": 65, "kind": "forget", "field": "self.narrative", "left": 57, "right": 59}, {"day": 65, "kind": "forget", "field": "self.autobiography", "left": 56, "right": 58}, {"day": 65, "kind": "forget", "field": "self.relationship", "left": 58, "right": 60}, {"day": 65, "kind": "forget", "field": "self.relationship_events", "left": 56, "right": 58}, {"day": 65, "kind": "forget", "field": "self.ground_basis", "left": 470, "right": 532}, {"day": 65, "kind": "forget", "field": "self.relationship_impacts", "left": 56, "right": 58}, {"day": 65, "kind": "forget", "field": "pulse.events", "left": 11, "right": 10}, {"day": 65, "kind": "forget", "field": "pulse.watermarks", "left": 60, "right": 61}, {"day": 65, "kind": "forget", "field": "pulse.rewind_steps", "left": 4, "right": 3}, {"day": 65, "kind": "forget", "field": "pulse.jobs", "left": 6044, "right": 6045}, {"day": 65, "kind": "forget", "field": "pulse.candidate_reviews", "left": 757, "right": 768}, {"day": 65, "kind": "forget", "field": "pulse.budget", "left": 52, "right": 53}, {"day": 65, "kind": "forget", "field": "pulse.exploration_runs", "left": 52, "right": 53}, {"day": 65, "kind": "forget", "field": "pulse.exploration_responses", "left": 104, "right": 106}]`. The collector excludes sqlite and lexical FTS tables; other collected derived/runtime rows remain in this comparison. Raw table counts, edges, input totals and elapsed values remain separately available for both cohorts.
+
+| Cohort | Monotonic quantity | Day90 | Average growth/day, day10→90 | Day120 |
+| --- | --- | --- | --- | --- |
+| 1 | counts.archived | 0 | 0.000000 | 157 |
+| 1 | counts.edges | 33503 | 372.625000 | 44710 |
+| 1 | counts.dispositions.retired | 3 | 0.025000 | 3 |
+| 1 | counts.voidExpectations | 8 | 0.100000 | 10 |
+| 1 | counts.logs | 8683 | 96.512500 | 11578 |
+| 1 | counts.sleeps | 90 | 1.000000 | 120 |
+| 1 | tables.memory.edges | 33503 | 372.625000 | 44710 |
+| 1 | tables.memory.tombstones | 3 | 0.037500 | 3 |
+| 1 | tables.memory.applied | 8683 | 96.512500 | 11578 |
+| 1 | tables.memory.evidence_order | 6952 | 77.275000 | 9274 |
+| 1 | tables.emotion.mood_samples | 5423 | 60.250000 | 7226 |
+| 1 | tables.emotion.temperament_history | 90 | 1.000000 | 120 |
+| 1 | tables.emotion.appraisals | 6952 | 77.275000 | 9274 |
+| 1 | tables.emotion.habituation | 2 | 0.000000 | 2 |
+| 1 | tables.emotion.concerns | 74 | 0.812500 | 99 |
+| 1 | tables.emotion.applied | 8683 | 96.512500 | 11578 |
+| 1 | tables.self.narrative | 81 | 0.900000 | 108 |
+| 1 | tables.self.autobiography | 80 | 0.887500 | 107 |
+| 1 | tables.self.dispositions | 4 | 0.025000 | 4 |
+| 1 | tables.self.expectations | 74 | 0.812500 | 99 |
+| 1 | tables.self.relationship | 82 | 0.900000 | 109 |
+| 1 | tables.self.relationship_events | 80 | 0.887500 | 107 |
+| 1 | tables.self.applied | 8683 | 96.512500 | 11578 |
+| 1 | tables.self.expectation_voids | 8 | 0.100000 | 10 |
+| 1 | tables.self.relationship_impacts | 80 | 0.887500 | 107 |
+| 1 | tables.pulse.changesets | 8683 | 96.512500 | 11578 |
+| 1 | tables.pulse.events | 11 | 0.137500 | 11 |
+| 1 | tables.pulse.watermarks | 82 | 0.837500 | 107 |
+| 1 | tables.pulse.injections | 21600 | 240.000000 | 28800 |
+| 1 | tables.pulse.workspace | 77 | 0.775000 | 102 |
+| 1 | tables.pulse.applied | 8683 | 96.512500 | 11578 |
+| 1 | tables.pulse.context_edits | 18 | 0.225000 | 18 |
+| 1 | tables.pulse.summaries | 177 | 2.075000 | 240 |
+| 1 | tables.pulse.sleeps | 90 | 1.000000 | 120 |
+| 1 | tables.pulse.rewind_steps | 4 | 0.050000 | 4 |
+| 1 | tables.pulse.rewound_turns | 2 | 0.025000 | 2 |
+| 1 | tables.pulse.jobs | 8376 | 93.062500 | 11169 |
+| 1 | tables.pulse.candidate_reviews | 1044 | 11.062500 | 1338 |
+| 1 | tables.pulse.workspace_activity | 9 | 0.025000 | 9 |
+| 1 | tables.pulse.curiosities | 74 | 0.812500 | 99 |
+| 1 | tables.pulse.budget | 74 | 0.812500 | 99 |
+| 1 | tables.pulse.exploration_runs | 74 | 0.812500 | 99 |
+| 1 | tables.pulse.exploration_responses | 148 | 1.625000 | 198 |
+| 1 | baseline.arousal | 0.27791887389339287 | 0.003240 | 0.3592651358436163 |
+| 1 | cumulative.fakeRequests | 30915 | 343.875000 | 41228 |
+| 1 | cumulative.fakeInputTokens | 3200864262 | 37847881.400000 | 4291383490 |
+| 1 | cumulative.fakeOutputTokens | 17763785 | 197439.362500 | 23692288 |
+| 1 | fileBytes.memory.main | 38977536 | 433254.400000 | 50503680 |
+| 1 | fileBytes.emotion.main | 5222400 | 57497.600000 | 6987776 |
+| 1 | fileBytes.self.main | 2154496 | 22476.800000 | 2908160 |
+| 1 | fileBytes.pulse.main | 143228928 | 1592371.200000 | 192237568 |
+| 2 | counts.archived | 0 | 0.000000 | 158 |
+| 2 | counts.edges | 33520 | 372.812500 | 44618 |
+| 2 | counts.dispositions.retired | 3 | 0.025000 | 3 |
+| 2 | counts.voidExpectations | 8 | 0.100000 | 11 |
+| 2 | counts.logs | 8686 | 96.562500 | 11584 |
+| 2 | counts.sleeps | 90 | 1.000000 | 120 |
+| 2 | tables.memory.edges | 33520 | 372.812500 | 44618 |
+| 2 | tables.memory.tombstones | 3 | 0.037500 | 3 |
+| 2 | tables.memory.applied | 8686 | 96.562500 | 11584 |
+| 2 | tables.memory.evidence_order | 6958 | 77.362500 | 9279 |
+| 2 | tables.emotion.mood_samples | 5421 | 60.225000 | 7225 |
+| 2 | tables.emotion.temperament_history | 90 | 1.000000 | 120 |
+| 2 | tables.emotion.appraisals | 6958 | 77.362500 | 9279 |
+| 2 | tables.emotion.habituation | 2 | 0.000000 | 2 |
+| 2 | tables.emotion.concerns | 76 | 0.837500 | 102 |
+| 2 | tables.emotion.applied | 8686 | 96.562500 | 11584 |
+| 2 | tables.self.narrative | 82 | 0.912500 | 109 |
+| 2 | tables.self.autobiography | 81 | 0.900000 | 108 |
+| 2 | tables.self.dispositions | 4 | 0.025000 | 4 |
+| 2 | tables.self.expectations | 76 | 0.837500 | 102 |
+| 2 | tables.self.relationship | 83 | 0.912500 | 110 |
+| 2 | tables.self.relationship_events | 81 | 0.900000 | 108 |
+| 2 | tables.self.applied | 8686 | 96.562500 | 11584 |
+| 2 | tables.self.expectation_voids | 8 | 0.100000 | 11 |
+| 2 | tables.self.ground_basis | 728 | 8.175000 | 1030 |
+| 2 | tables.self.relationship_impacts | 81 | 0.900000 | 108 |
+| 2 | tables.pulse.changesets | 8686 | 96.562500 | 11584 |
+| 2 | tables.pulse.events | 10 | 0.125000 | 10 |
+| 2 | tables.pulse.watermarks | 84 | 0.862500 | 110 |
+| 2 | tables.pulse.injections | 21600 | 240.000000 | 28800 |
+| 2 | tables.pulse.workspace | 78 | 0.787500 | 102 |
+| 2 | tables.pulse.applied | 8686 | 96.562500 | 11584 |
+| 2 | tables.pulse.context_edits | 18 | 0.225000 | 18 |
+| 2 | tables.pulse.summaries | 177 | 2.100000 | 240 |
+| 2 | tables.pulse.sleeps | 90 | 1.000000 | 120 |
+| 2 | tables.pulse.rewind_steps | 3 | 0.037500 | 3 |
+| 2 | tables.pulse.rewound_turns | 2 | 0.025000 | 2 |
+| 2 | tables.pulse.jobs | 8379 | 93.100000 | 11174 |
+| 2 | tables.pulse.candidate_reviews | 1044 | 11.062500 | 1360 |
+| 2 | tables.pulse.workspace_activity | 9 | 0.025000 | 9 |
+| 2 | tables.pulse.curiosities | 76 | 0.837500 | 102 |
+| 2 | tables.pulse.budget | 76 | 0.837500 | 102 |
+| 2 | tables.pulse.exploration_runs | 76 | 0.837500 | 102 |
+| 2 | tables.pulse.exploration_responses | 152 | 1.675000 | 204 |
+| 2 | baseline.arousal | 0.2763910123649645 | 0.003227 | 0.35943585786703924 |
+| 2 | cumulative.fakeRequests | 30920 | 344.050000 | 41235 |
+| 2 | cumulative.fakeInputTokens | 3197783971 | 37816842.450000 | 4291489488 |
+| 2 | cumulative.fakeOutputTokens | 17765556 | 197471.087500 | 23694231 |
+| 2 | fileBytes.memory.main | 39092224 | 434432.000000 | 50573312 |
+| 2 | fileBytes.emotion.main | 5242880 | 57600.000000 | 7008256 |
+| 2 | fileBytes.self.main | 2166784 | 23654.400000 | 2891776 |
+| 2 | fileBytes.pulse.main | 143204352 | 1592115.200000 | 192274432 |
+
+
+### Growth classification and archival eligibility audit
+
+The monotonic quantities above include durable memory/evidence/triggers, journal/applied rows, appraisal/mood/temperament history, retired dispositions and review/version history, settled/void expectations, resolved concern/curiosity history, completed scheduler/exploration/budget records, injections/summaries/tombstones and derived storage. Those total histories are expected to grow. Increasing learned PAD/gain scalars are separately retained and remain within their existing coordinate/gain bounds; cumulative fake usage and checkpoint file-byte growth are also listed. Nightly pending/running jobs drain; one repeated habit stays at one unretired row; open/exploring curiosities remain below32. This does not impose a new bound on all persistent memory.
+
+**Should be bounded but growing: the cold eligible archive backlog.** A supplemental read-only collector evaluates the exact existing age/activation predicates over *all* old active nodes, then separately counts the oldest128 and the rows beyond them. `memory/consolidation.ts` currently applies `ORDER BY created_at,id LIMIT128` **before** testing activation. A full hot head can therefore prevent eligible cold rows from reaching the scan. The128 is a work allowance, not a stock limit. This is unserved maintenance work, rather than newly arrived or intentionally retained history. No production fix or new capacity threshold was introduced.
+
+| Cohort/day | Archived | Active >90 days | Cold eligible active | Cold within oldest128 | Cold outside oldest128 | Hot within oldest128 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1/80 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1/90 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 1/100 | 155 | 1388 | 673 | 1 | 672 | 127 |
+| 1/110 | 157 | 2939 | 1513 | 0 | 1513 | 128 |
+| 1/120 | 157 | 4492 | 2342 | 0 | 2342 | 128 |
+| 2/80 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2/90 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2/100 | 158 | 1383 | 672 | 0 | 672 | 128 |
+| 2/110 | 158 | 2938 | 1502 | 0 | 1502 | 128 |
+| 2/120 | 158 | 4491 | 2334 | 0 | 2334 | 128 |
+
+Cohort1: day90 cold backlog **0**, day10→90 average0/day; post-day100 observed average **83.450000/day**. The late onset is why the additional30 days matter.
+
+Cohort2: day90 cold backlog **0**, day10→90 average0/day; post-day100 observed average **83.100000/day**. The late onset is why the additional30 days matter.
+
+The eligibility collector uses each completed night's timestamp, stored recent-access vectors and the same `ln(0.5 + Σ(1+ageDays)^-0.4) < ln(0.6)` equation. Counts are taken without writes, and are cross-checked against each main driver's archived count. Root association was preserved across cohort cleanup/startup before the first final snapshot; prior observations were retained. The comparison/eligibility observations did not alter the frozen driver or workload.
+
+### Verification outcome and limits
+
+- `completedTwoHeavyCohorts`: **true**.
+- `day90P95`: **true**.
+- `day120P95`: **true**.
+- `day120Archives`: **true**.
+- `structuralRepeatability`: **false**.
+- `habitHeldAtLeastOnce`: **true**.
+- `oneRepeatedHabitDoesNotAccumulateUnretiredRows`: **true**.
+- `curiosityAtMost32`: **true**.
+- `sampledPadDomain`: **true**.
+- `sampledGainDomain`: **true**.
+- `dailyMovement`: **true**.
+- `monthlyMovement`: **true**.
+- `minimumCompressionRate`: **true**.
+- `noBoundedGrowth`: **false**.
+
+WIVYN-189 remains **In Progress**: the required structural repeatability and empty bounded-growth-risk list are not met. Both 120-day cohorts completed without crash or stall. This is a completed measurement report; it does not repair the scan starvation or production dynamics. The historical moderate/pre-fix cohorts remain above.
+
+The first cohort has one degraded compaction on day38/task37563,425.168792ms wall time. Its detailed event reason was not retained before successful fixture cleanup, so it cannot be attributed to the day45 outage, restart, or a real-model deadline failure. A compressed simulation clock may expire background deadlines while owner traffic advances, but that mechanism is not asserted as this event's measured cause. Any second-cohort reason observations are separately retained in the aggregate.
+
+Four module file totals exclude the Pi Durable transcript database. Startup ends at the first in-process protocol list; subsequent background readiness is awaited before resuming the story. Neither number is an IPC/GUI latency measurement. Some offline C2 preparation overlapped these runs: a TypeScript check around first-cohort day90, later static/persona checks and short synthetic transport/core probes. They made zero real calls and did not change production. These local timings include ordinary host scheduling and instrumentation; no before/after speedup is claimed.
+
+The C2 opening rule is the issue's batch10 rule:197 and198 Done; two complete crash/stall-free heavy cohorts; an empty should-bounded-but-growing list. Timing/repeatability failures alone do not block it. Here the archival backlog makes the **third** premise false. No live C2 item is started under that premise.
+
+
+Runner exit codes were **0 / 1**. In the second cohort, all 120 days and final statistics were saved and the core/server were awaited closed before temporary deletion raised `ENOTEMPTY`. Only a 32 KiB `pulse.sqlite-shm` and a zero-byte `pulse.sqlite-wal` remained. Read-only SQLite observers were active around cleanup, consistent with a sidecar recreation race; the exact creator was not traced. Manual retry removed the tree. This is retained as a post-run measurement-cleanup failure, not rewritten as command success or used as an extra C2 gate. No 120-day runtime crash or stall was observed.
+
+The final current-branch protocol audit contains 28,798 answered turns and no pending/failed turn in each cohort; two withdrawn turns account for the two rewind forks, while the admission counter remains 28,800. Final exploration runs/responses are 99/198 and 102/204, with zero retained observations. Independent successful Git status calls are 198/204, matching two samples per completed exploration. The observation-counter alias defect remains explicit.
+
+[Full heavy aggregate, audit curves, process outcomes and source hash](../evals/mind/bench/results/soak-heavy.json). The 38-day preparatory gap of the second event-reason watcher is covered by the recorded zero degraded-hook count up to its start; its final degraded count is 0. The first event reason remains unavailable.
