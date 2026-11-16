@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
+import { emptyMindReply, offlineModelsWithMind } from '../../testing/mind-replies.js';
+import { defineModule, type ModuleContext } from '../../runtime/module.js';
 
 type Body = { messages: unknown[]; [field: string]: unknown };
 
@@ -32,16 +34,25 @@ test('each request repeats the previous request byte for byte, until the date tu
   await writeFile(join(project, 'data.txt'), 'READ_BY_TOOL\n');
   // Midday UTC, so the turns of one day never cross midnight however slow the machine.
   let time = Date.UTC(2026, 10, 14, 12);
-  const bodies: Body[] = [];
+  const bodies: Body[] = [], sideRequests: Body[] = [], unexpected: string[] = [];
   const server = await gateway((body, response) => {
+    if (body.model === 'mind') {
+      sideRequests.push(structuredClone(body) as Body);
+      const answer = emptyMindReply(body.messages[0]?.content);
+      if (answer === undefined) unexpected.push('Unknown mind prompt');
+      response.writeHead(answer === undefined ? 500 : 200, { 'Content-Type': 'text/event-stream' }); response.end(answer === undefined ? '{}' : streamed(answer)); return;
+    }
+    if (body.model !== 'offline') unexpected.push('Unexpected foreground model');
     bodies.push(structuredClone(body) as Body);
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const last = body.messages.at(-1)!;
     const asked = last.role === 'user' && JSON.stringify(last.content).includes('read data.txt');
     response.end(asked ? toolCalls({ id: 'call-read', name: 'read', arguments: { path: 'data.txt' } }) : streamed('Done.'));
   });
-  const core = await openCore(root, { env: server.env(), now: () => time });
+  let context!: ModuleContext;
+  const core = await openCore(root, { env: server.env(), now: () => time, extra: [defineModule(ctx => ({ name: 'fixture-prefix-jobs', start() { context = ctx; } }))] });
   try {
+    await core.models.save(offlineModelsWithMind(server.port));
     const conversationId = await core.root();
     await core.conversations.update({ action: 'project', conversationId, cwd: project });
     const send = async (message: string, files: string[] = []) => {
@@ -58,9 +69,13 @@ test('each request repeats the previous request byte for byte, until the date tu
     for (let at = 1; at < bodies.length; at++) assert.equal(divergence(bodies[at - 1]!, bodies[at]!), -1, `request ${at + 1} breaks the prefix`);
 
     time += DAY;
+    // Force the same interleaving as the real worker, rather than relying on a one-second timer winning a race.
+    await context.use('pulse').drainDue();
     await send('A new day.');
     await send('And again.');
     assert.equal(bodies.length, 6);
+    assert.ok(sideRequests.length > 0, 'due pulse work used the separate mind model');
+    assert.deepEqual(unexpected, []);
     assert.ok(JSON.stringify(bodies[4]).includes('Date: 2026-11-15'), 'the environment section follows the clock');
     assert.notEqual(divergence(bodies[3]!, bodies[4]!), -1, 'the date turning over is the one expected miss');
     assert.equal(divergence(bodies[4]!, bodies[5]!), -1, 'the prefix is stable again after the new date');

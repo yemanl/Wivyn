@@ -155,10 +155,11 @@ test('merging is bounded to six runs and owner activity cannot defer a batch pas
     await f.say('Synthetic maximum postponement');
     const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
     const created=Number(db.prepare("SELECT created_at FROM jobs WHERE state='pending'").get()!.created_at);
-    for(let i=0;i<5;i++){f.advance(59000);await f.say(`Synthetic postponed ${i}`);}
+    // Activity must arrive inside the 30-second quiet window. At 59 seconds the old batch is already due.
+    for(let i=0;i<11;i++){f.advance(25000);assert.equal(await f.pulse.drainDue(),0);await f.say(`Synthetic postponed ${i}`);}
     const deadline=Number(db.prepare("SELECT not_before FROM jobs WHERE state='pending' ORDER BY created_at LIMIT 1").get()!.not_before);
     assert.equal(deadline,created+300000);db.close();
-    f.advance(5000);assert.equal(await f.pulse.drainDue(),1);
+    f.advance(25000);assert.equal(await f.pulse.drainDue(),1);
   }finally{await f.close();}
 });
 

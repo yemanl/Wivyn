@@ -1,0 +1,1206 @@
+{
+  "issue": "WIVYN-195",
+  "serialRequired": false,
+  "baselineHead": "c437e11d810632f1cd9a0bc48c77a43de4fbc976",
+  "hashes": {
+    "apps/core/src/runtime/sqlite-export.test.ts": "22d75260e683dae4ffd73615595a07c4b34b6995961a5280065c7f1f9a49a050",
+    "apps/core/src/runtime/mind-seed.test.ts": "79a8cb335649be7759deafb35c658e07938b76ffc5b01351add290d09aa13730",
+    "apps/core/src/runtime/seed-wal.test.ts": "09bbd0c86c943217ce81df8a33a063e6a90cd71b1314b53bd47ef6c8335235d5",
+    "scripts/test.mjs": "b8aed0d685f05eb3c888fe99a712fba74200f6f0e619b816d991c760b9bf31f3",
+    "evals/mind/bench/sqlite-export-cohort.ts": "e64c0eee0e322bae83a7a3817eb201cbc8220e88e90b6d96667b8867174044a6",
+    "apps/core/src/modules/pulse/queue.test.ts": "3e328c9fa3a0d4a417dbfa949646d7f2119f325fa880ffbc10c4d74508f45286",
+    "apps/core/src/modules/pulse/queue.ts": "e14504955f8a27404274c859557eebc6d4d3e56a251ce5ebea32d16a6a1b0d2b",
+    "apps/core/src/modules/conversations/prefix.test.ts": "deea5a101a5eae92fd971bc36d55752a0c79f151d0958b980dd8f7984fc632ac",
+    "evals/mind/deterministic/baseline.test.ts": "ac6bda6a77e9ce6f905221f1787221391ac92a501da2615a8712de0e2fe68a30",
+    "evals/mind/model.ts": "c1bd1c324dab318418c9172c54bb0e80d138b139b7e681da18e3bde8b59aa328",
+    "evals/mind/owner.ts": "1a9a6af6763722c630ead6c42c13427279697883f5d8ade27c5facdb8812ef4b",
+    "apps/core/src/testing/mind-replies.ts": "e7b6f2da4a1410dbcc7d89e5846278117186f9b61158edc9bb3203e5dc496d51"
+  },
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3",
+    "sqlite": "3.51.3"
+  },
+  "realModelRequests": 0,
+  "method": "ten serial groups of two concurrent complete pnpm test, all suites gate; no source changes or overlapping validation; zero retries",
+  "serial": [],
+  "parallel": [
+    {
+      "group": 1,
+      "lanes": [
+        {
+          "label": "parallel-01-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50874.02975,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 39,
+            "vacuumCommits": 21,
+            "backupMs": 34,
+            "backupCommits": 19,
+            "start": 1000,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-01-1.out",
+            "stderr": "parallel-01-1.err",
+            "stdoutSha256": "7c955db396e534deb4b9c3abc5293aa674883879ce54fe93ef4f31b4f6ade99e",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-01-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 51363.748457999995,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 24,
+            "vacuumCommits": 13,
+            "backupMs": 23,
+            "backupCommits": 14,
+            "start": 1000,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-01-2.out",
+            "stderr": "parallel-01-2.err",
+            "stdoutSha256": "33999129fd55123082df174f801d60253ea2376d31113fe42047d826ac00eb81",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "group": 2,
+      "lanes": [
+        {
+          "label": "parallel-02-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 51017.032167,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 20,
+            "vacuumCommits": 12,
+            "backupMs": 20,
+            "backupCommits": 12,
+            "start": 1000,
+            "during": 1025,
+            "after": 1050,
+            "final": 1051,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-02-1.out",
+            "stderr": "parallel-02-1.err",
+            "stdoutSha256": "9e966b74d1be8853d5438ecd3ae5f05c9b386da8f108566380326b036276b261",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-02-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50845.307334,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 21,
+            "vacuumCommits": 13,
+            "backupMs": 30,
+            "backupCommits": 17,
+            "start": 1000,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-02-2.out",
+            "stderr": "parallel-02-2.err",
+            "stdoutSha256": "03c05119eb0e71490f85c29618610a8f4fd3fcffc8d2e279d4b1172333171608",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "group": 3,
+      "lanes": [
+        {
+          "label": "parallel-03-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 49930.685333,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 37,
+            "vacuumCommits": 22,
+            "backupMs": 37,
+            "backupCommits": 22,
+            "start": 1000,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-03-1.out",
+            "stderr": "parallel-03-1.err",
+            "stdoutSha256": "03ff234301f793562510cc1c0bc2c9c44c42ce962c986bf9774b7142ab85d3a4",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-03-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50291.881292000005,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 38,
+            "vacuumCommits": 22,
+            "backupMs": 35,
+            "backupCommits": 21,
+            "start": 1001,
+            "during": 1025,
+            "after": 1075,
+            "final": 1079,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-03-2.out",
+            "stderr": "parallel-03-2.err",
+            "stdoutSha256": "6bf2e405f2b9e5dccb556f18636ab3bff8bb1224d77c74558fdac40086e99991",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "group": 4,
+      "lanes": [
+        {
+          "label": "parallel-04-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50605.933667000005,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 25,
+            "vacuumCommits": 14,
+            "backupMs": 19,
+            "backupCommits": 10,
+            "start": 1001,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-04-1.out",
+            "stderr": "parallel-04-1.err",
+            "stdoutSha256": "17ac3a5ed5e620fa4664745fa481c9f5277578100df2be2f500769ed5ec8f644",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-04-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50893.47570800001,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 21,
+            "vacuumCommits": 11,
+            "backupMs": 17,
+            "backupCommits": 7,
+            "start": 1000,
+            "during": 1025,
+            "after": 1050,
+            "final": 1051,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-04-2.out",
+            "stderr": "parallel-04-2.err",
+            "stdoutSha256": "1695097d374617b177080e02a72ddca1a4795ebcc7c25908df8dbeb86ef2d3db",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "group": 5,
+      "lanes": [
+        {
+          "label": "parallel-05-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50100.39424999998,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 30,
+            "vacuumCommits": 15,
+            "backupMs": 35,
+            "backupCommits": 17,
+            "start": 1000,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-05-1.out",
+            "stderr": "parallel-05-1.err",
+            "stdoutSha256": "d63d3dd6a00fae80562b4350f1fb34eefa37bcf8d5b2e5750a5761d111cefdc6",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-05-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50212.390125000005,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 31,
+            "vacuumCommits": 14,
+            "backupMs": 21,
+            "backupCommits": 12,
+            "start": 1000,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-05-2.out",
+            "stderr": "parallel-05-2.err",
+            "stdoutSha256": "26ae93b43bddc1874e6a9adc9246066aa0de1a9aad33ff174a9cc8e1e89bc27c",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "group": 6,
+      "lanes": [
+        {
+          "label": "parallel-06-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 52415.22137500002,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 30,
+            "vacuumCommits": 17,
+            "backupMs": 19,
+            "backupCommits": 11,
+            "start": 1001,
+            "during": 1025,
+            "after": 1050,
+            "final": 1051,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-06-1.out",
+            "stderr": "parallel-06-1.err",
+            "stdoutSha256": "5d69614865b855fa4ee598a3967fd70c583d55285af538213c5f81f0408a0327",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-06-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 52111.68629199997,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 19,
+            "vacuumCommits": 11,
+            "backupMs": 25,
+            "backupCommits": 14,
+            "start": 1000,
+            "during": 1025,
+            "after": 1050,
+            "final": 1056,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-06-2.out",
+            "stderr": "parallel-06-2.err",
+            "stdoutSha256": "7f29fa22893e31475d199c24785ccca23581f90c3a1a082cc3fd5a8d59301044",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "group": 7,
+      "lanes": [
+        {
+          "label": "parallel-07-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50389.063292000035,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 29,
+            "vacuumCommits": 16,
+            "backupMs": 29,
+            "backupCommits": 12,
+            "start": 1000,
+            "during": 1025,
+            "after": 1050,
+            "final": 1056,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-07-1.out",
+            "stderr": "parallel-07-1.err",
+            "stdoutSha256": "f7736d3636a0b15670bb51e81005aebec838c161fa8748bb842eb18efd6aea8f",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-07-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50192.827292,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 20,
+            "vacuumCommits": 9,
+            "backupMs": 25,
+            "backupCommits": 12,
+            "start": 1000,
+            "during": 1025,
+            "after": 1050,
+            "final": 1051,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-07-2.out",
+            "stderr": "parallel-07-2.err",
+            "stdoutSha256": "4b388d5b68d30568d8acf1ef9bc8f334a0b9341e1b722c75ce62c966705f05e8",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "group": 8,
+      "lanes": [
+        {
+          "label": "parallel-08-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 52876.78008299996,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 25,
+            "vacuumCommits": 16,
+            "backupMs": 19,
+            "backupCommits": 9,
+            "start": 1000,
+            "during": 1025,
+            "after": 1050,
+            "final": 1051,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-08-1.out",
+            "stderr": "parallel-08-1.err",
+            "stdoutSha256": "cbe9690a41ccc3ec12815bb9cb76cee5eb64dbc9e4f7631e56e53f9666cab787",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-08-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 52914.25562499999,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 24,
+            "vacuumCommits": 14,
+            "backupMs": 20,
+            "backupCommits": 8,
+            "start": 1000,
+            "during": 1025,
+            "after": 1050,
+            "final": 1051,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-08-2.out",
+            "stderr": "parallel-08-2.err",
+            "stdoutSha256": "34d0fcd705ca7510b4bc5476f0762b6dd24fb075f35858ba021c7e33d4994d64",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "group": 9,
+      "lanes": [
+        {
+          "label": "parallel-09-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 51443.66875000001,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 22,
+            "vacuumCommits": 12,
+            "backupMs": 20,
+            "backupCommits": 12,
+            "start": 1000,
+            "during": 1025,
+            "after": 1050,
+            "final": 1051,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-09-1.out",
+            "stderr": "parallel-09-1.err",
+            "stdoutSha256": "f5e1d465cdf339bbc6bb4ccb15e4a5c310df70fc8cc6151887cf01a170e3dd91",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-09-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 51776.904709000024,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 21,
+            "vacuumCommits": 11,
+            "backupMs": 28,
+            "backupCommits": 16,
+            "start": 1000,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-09-2.out",
+            "stderr": "parallel-09-2.err",
+            "stdoutSha256": "67a3ad17d953ebbcb6f60c065c18a36b3fd052892310e8b43a9b01aaac9cf1f9",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    },
+    {
+      "group": 10,
+      "lanes": [
+        {
+          "label": "parallel-10-1",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50431.76191600005,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 32,
+            "vacuumCommits": 15,
+            "backupMs": 31,
+            "backupCommits": 19,
+            "start": 1001,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-10-1.out",
+            "stderr": "parallel-10-1.err",
+            "stdoutSha256": "a8d5abe33dbe831671b69f9bbcc7b8988598b97c52a9a9ef0084987455672680",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        },
+        {
+          "label": "parallel-10-2",
+          "code": 0,
+          "signal": null,
+          "elapsedMs": 50327.27787500003,
+          "tests": 264,
+          "passed": 264,
+          "failed": 0,
+          "skipped": 0,
+          "targetCases": [
+            {
+              "name": "ordered read-only mind exports converge after live writes, clear runtime, retain target backups and blank the mind",
+              "passed": true
+            },
+            {
+              "name": "SIGKILL then export preserves all source main/WAL hashes and mtimes, and source and target reopen intact at the same log",
+              "passed": true
+            },
+            {
+              "name": "read-only VACUUM after SIGKILL preserves truth and WAL while rebuilding the source SHM",
+              "passed": true
+            },
+            {
+              "name": "VACUUM INTO and a one-step backup() export a database under concurrent WAL writes, from a read-only connection; a stepwise backup() restarts",
+              "passed": true
+            },
+            {
+              "name": "the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting",
+              "passed": true
+            }
+          ],
+          "failedCases": [],
+          "progress": {
+            "vacuumMs": 33,
+            "vacuumCommits": 18,
+            "backupMs": 21,
+            "backupCommits": 12,
+            "start": 1000,
+            "during": 1025,
+            "after": 1075,
+            "final": 1076,
+            "writerExitCode": 0,
+            "writerStderr": ""
+          },
+          "raw": {
+            "stdout": "parallel-10-2.out",
+            "stderr": "parallel-10-2.err",
+            "stdoutSha256": "a4758bb9946a73cf0cdc7c969ee5aca05d5598f84f21c84c446b6d9d1eeddabf",
+            "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        }
+      ]
+    }
+  ],
+  "gates": {
+    "parallel20ExportAndSeed": true,
+    "parallel20AllSuites": true
+  },
+  "otherParallelFailures": [],
+  "reproductions": [
+    {
+      "name": "queue",
+      "file": "apps/core/src/modules/pulse/queue.test.ts",
+      "intervention": "After each original 59-second advance, call the same production drainDue before the next owner admission.",
+      "error": "426000 !== 401000",
+      "classification": "fixture crosses the 30-second quiet window; the real worker may legitimately finish the old batch before another turn",
+      "baselineHead": "c437e11",
+      "baselineFileSha256": "4474332687a482be6b1bb655779e2bb77e7cc3c12cf186455331d0488707800c",
+      "controlledFileSha256": "67ca1b9209f853cc857f3d81c8ae0c360c52853ced678c8aebf344b12f8ff2b4",
+      "exitCode": 1,
+      "tests": 1,
+      "failed": 1,
+      "skipped": 0,
+      "caseElapsedMs": 583.854458,
+      "stdoutSha256": "05bbb57b7c33e5d73af8e7e9956494b1c96e99424a8dbf8d910eb3049ae4a492",
+      "tap": "TAP version 13\n# (node:25553) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n# (Use `node --trace-warnings ...` to show where the warning was created)\n# Subtest: merging is bounded to six runs and owner activity cannot defer a batch past five minutes\nnot ok 1 - merging is bounded to six runs and owner activity cannot defer a batch past five minutes\n  ---\n  duration_ms: 583.854458\n  type: 'test'\n  location: '<tmp>/wivyn-195-queue-before.test.mts:146:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    \n    426000 !== 401000\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 401000\n  actual: 426000\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<tmp>/wivyn-195-queue-before.test.mts:160:12)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 1258.166833\n",
+      "excludedBootstrap": {
+        "executedTargetCase": false,
+        "error": "ERR_PACKAGE_PATH_NOT_EXPORTED",
+        "reason": "Temporary .ts was loaded as CommonJS outside the ESM package; corrected to .mts before the meaningful reproduction.",
+        "stdoutSha256": "2531e444a964a4aabb8f64ecd9389bed3ad6fa7c7a8fb54da4590ae14bd9b9cf"
+      }
+    },
+    {
+      "name": "prefix",
+      "file": "apps/core/src/modules/conversations/prefix.test.ts",
+      "intervention": "After the original one-day advance, call the same production pulse drainDue before the next foreground turn.",
+      "error": "7 !== 6",
+      "classification": "fixture counts an auxiliary mind request as foreground and can answer its quoted read request with an invalid tool call",
+      "baselineHead": "c437e11",
+      "baselineFileSha256": "8bcf67f083387edf99fdbf31c858fe403ca8743ddd120547292c84c896199610",
+      "controlledFileSha256": "3eddf54cd46ff9c3dd66a9b28d77a82a3bb7d5f2d2142e9dba43bdf90205ac65",
+      "exitCode": 1,
+      "tests": 1,
+      "failed": 1,
+      "skipped": 0,
+      "caseElapsedMs": 305.788333,
+      "stdoutSha256": "74c10935ea1e27e18cee166969224752305175b7c198bcd499515b51f5cf2f11",
+      "tap": "TAP version 13\n# (node:25602) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n# (Use `node --trace-warnings ...` to show where the warning was created)\n# pulse job failed Error\n# Subtest: each request repeats the previous request byte for byte, until the date turns over once\nnot ok 1 - each request repeats the previous request byte for byte, until the date turns over once\n  ---\n  duration_ms: 305.788333\n  type: 'test'\n  location: '<tmp>/wivyn-195-prefix-before.test.mts:27:1'\n  failureType: 'testCodeFailure'\n  error: |-\n    Expected values to be strictly equal:\n    \n    7 !== 6\n    \n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  expected: 6\n  actual: 7\n  operator: 'strictEqual'\n  stack: |-\n    TestContext.<anonymous> (<tmp>/wivyn-195-prefix-before.test.mts:65:12)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 734.836792\n",
+      "excludedBootstrap": {
+        "executedTargetCase": false,
+        "error": "ERR_PACKAGE_PATH_NOT_EXPORTED",
+        "reason": "Temporary .ts was loaded as CommonJS outside the ESM package; corrected to .mts before the meaningful reproduction.",
+        "stdoutSha256": "dee0bcbb8e4a8fb00d16bbee7f7866cbaaac20a28f323bc9584a907229258a22"
+      }
+    },
+    {
+      "name": "baseline",
+      "file": "evals/mind/deterministic/baseline.test.ts",
+      "intervention": "At the existing three-day custom due deadline, call the same production pulse drainDue.",
+      "error": "Submission did not settle.",
+      "classification": "auxiliary completion consumes a finite foreground reply; a later foreground request reaches the fake 500 response",
+      "baselineHead": "c437e11",
+      "baselineFileSha256": "b5de25cc122b45f97a9ecd38bcbec3038ee32687f82753f31eb06464698428a9",
+      "controlledFileSha256": "9eb73ac8dbbcb57734f447ed9df1f0bf51c24f86acdb229bd59529ec071abed0",
+      "exitCode": 1,
+      "tests": 1,
+      "failed": 1,
+      "skipped": 0,
+      "caseElapsedMs": 11645.369834,
+      "stdoutSha256": "fc7014113b268ffee3b7946db89354d1c1406153d86f1a759ed2eaea61579b97",
+      "tap": "TAP version 13\n# (node:25627) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n# (Use `node --trace-warnings ...` to show where the warning was created)\n# Subtest: scripted owner advances three days and drains due work while the real prompt keeps its prefix between date changes\nnot ok 1 - scripted owner advances three days and drains due work while the real prompt keeps its prefix between date changes\n  ---\n  duration_ms: 11645.369834\n  type: 'test'\n  location: '<tmp>/wivyn-195-baseline-before.test.mts:12:1'\n  failureType: 'testCodeFailure'\n  error: 'Submission did not settle.'\n  code: 'ERR_ASSERTION'\n  name: 'AssertionError'\n  operator: 'fail'\n  stack: |-\n    until (<repo>/apps/core/src/testing/core.ts:88:10)\n    async settled (<repo>/apps/core/src/testing/core.ts:94:3)\n    async ScriptedOwner.run (<repo>/evals/mind/owner.ts:66:31)\n    async TestContext.<anonymous> (<tmp>/wivyn-195-baseline-before.test.mts:27:5)\n    async Test.run (node:internal/test_runner/test:1054:7)\n    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)\n  ...\n1..1\n# tests 1\n# suites 0\n# pass 0\n# fail 1\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 12071.394584\n",
+      "excludedBootstrap": {
+        "executedTargetCase": false,
+        "error": "ERR_PACKAGE_PATH_NOT_EXPORTED",
+        "reason": "Temporary .ts was loaded as CommonJS outside the ESM package; corrected to .mts before the meaningful reproduction.",
+        "stdoutSha256": "362674196e93dc20de48cb0fc2faa149d4272b23e90d0e2bca5050254a7b9b0a"
+      }
+    }
+  ],
+  "targetedAfter": {
+    "files": 3,
+    "tests": 13,
+    "passed": 13,
+    "failed": 0,
+    "skipped": 0,
+    "stdoutSha256": "92ba46e2eb6beea121879ce8069402a77f012a0c542a0054c7ed451f2dcb760d"
+  },
+  "summary": {
+    "groups": 10,
+    "completeSuites": 20,
+    "completeSuitesPassed": 20,
+    "tests": 5280,
+    "passed": 5280,
+    "failed": 0,
+    "skipped": 0,
+    "exportAndSeedCases": 100,
+    "pairWallMs": 511705.7346670001,
+    "retries": 0,
+    "productionPathsChanged": [],
+    "realModelRequests": 0
+  },
+  "repairs": {
+    "queue": "11×25-second activity cadence, explicit zero-work drains between owner inputs, exact created_at+300000 and final single-batch execution unchanged",
+    "prefix": "explicit offline/mind models with real pulse installed, known side replies only, forced due interleaving, exact six foreground requests and byte prefix unchanged",
+    "baseline": "same explicit model separation, forced real side work at day 3, exact four foreground replies and all prior snapshots/prefix/isolation assertions; finite script and unknown request failures retained"
+  },
+  "limitations": "Seven natural prefix failures from the preceding 191 cohort and all historical failures remain retained. The controlled schedules demonstrate sufficient causes for the same three failures; missing historical traces are not reconstructed. Bootstrap loader failures are not counted as reproductions. No runtime clock, queue policy, completion deadline or production model routing changed."
+}

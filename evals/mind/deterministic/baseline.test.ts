@@ -3,7 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { defineModule } from '../../../apps/core/src/runtime/module.js';
+import { defineModule, type ModuleContext } from '../../../apps/core/src/runtime/module.js';
+import { offlineModelsWithMind } from '../../../apps/core/src/testing/mind-replies.js';
 import type { ModelsApi } from '../../../apps/core/src/modules/models/index.js';
 import { openCore } from '../../../apps/core/src/testing/core.js';
 import { MindClock, ScriptedOwner } from '../owner.js';
@@ -12,18 +13,22 @@ import { replayModel } from '../model.js';
 test('scripted owner advances three days and drains due work while the real prompt keeps its prefix between date changes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-mind-script-'));
   const clock = new MindClock();
-  const model = await replayModel({ offline: ['First.', 'Second.', 'Third.', 'Other window.'] });
-  let now!: () => number;
-  const core = await openCore(root, { env: model.env(), now: clock.now, extra: [defineModule(ctx => { now = ctx.now; return { name: 'mind-eval-clock' }; })] });
+  const model = await replayModel({ offline: ['First.', 'Second.', 'Third.', 'Other window.'] }, { emptyMind: true });
+  let now!: () => number, context!: ModuleContext;
+  const core = await openCore(root, { env: model.env(), now: clock.now, extra: [defineModule(ctx => { now = ctx.now; context = ctx; return { name: 'mind-eval-clock' }; })] });
   let deadline: number | undefined = clock.now() + 3 * 86_400_000;
   let drained = 0;
   const owner = new ScriptedOwner(core, clock, [{
     async drainDue() {
       if (deadline === undefined || now() < deadline) return 0;
-      deadline = undefined; drained++; return 1;
+      deadline = undefined; drained++;
+      // A real timer can run this side completion after the date jump; it must not consume a foreground reply.
+      await context.use('pulse').drainDue();
+      return 1;
     },
   }]);
   try {
+    await core.models.save(offlineModelsWithMind(model.port));
     await owner.run([
       { action: 'new', window: 'A' },
       { action: 'say', text: 'First turn.' },
@@ -34,7 +39,10 @@ test('scripted owner advances three days and drains due work while the real prom
       { action: 'say', text: 'A different window.' },
       { action: 'select', window: 'A' },
     ]);
-    const [first, second, third, other] = model.requests;
+    const foreground = model.requests.filter(request => request.model === 'offline');
+    assert.equal(foreground.length, 4);
+    assert.ok(model.requests.some(request => request.model === 'mind'), 'the due side completion was exercised');
+    const [first, second, third, other] = foreground;
     assert.ok(first && second && third && other);
     assert.equal(drained, 1);
     assert.match(JSON.stringify(first.messages), /Date: 2026-11-14/);
