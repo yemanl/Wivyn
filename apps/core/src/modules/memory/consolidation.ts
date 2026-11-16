@@ -1,6 +1,8 @@
+import { setImmediate } from 'node:timers/promises';
 import type { MindValue, Op, ChangesetRecord, TurnRef } from '../../runtime/mind.js';
 import { reflectionPositions } from '../../runtime/mind-episodes.js';
 import { memoryOp, type MemoryStore } from './store.js';
+export const archiveLimits = Object.freeze({ nightly: 128, page: 64 });
 export function consolidation(store:MemoryStore){
  function replay(since:number,now:number){
   const ids=store.db.prepare("SELECT n.id FROM nodes n WHERE n.kind='episode' AND n.status='active' AND n.created_at>? AND n.created_at<=? AND EXISTS(SELECT 1 FROM evidence e WHERE e.node_id=n.id) ORDER BY n.salience DESC,n.created_at DESC,n.id LIMIT 40").all(since,now).map(row=>String(row.id));
@@ -8,12 +10,27 @@ export function consolidation(store:MemoryStore){
   for(const id of ids)for(const row of store.db.prepare('SELECT CASE WHEN src=? THEN dst ELSE src END AS id FROM edges WHERE src=? OR dst=? ORDER BY weight DESC,src,dst LIMIT 8').all(id,id,id))neighbors.add(String(row.id));
   return {episodes:store.nodes(ids),neighbors:store.nodes([...neighbors].filter(id=>!ids.includes(id))).map(node=>node.source==='reflected'?{id:node.id,kind:node.kind,source:node.source,generation:node.generation}:node)};
  }
- function archive(now:number):readonly Op[]{
-  return store.db.prepare("SELECT * FROM nodes WHERE status='active' AND created_at<? ORDER BY created_at,id LIMIT 128").all(now-90*86400000).filter(row=>{
-   const accesses=JSON.parse(String(row.recent_access)) as number[];
-   const activation=Math.log(0.5+accesses.reduce((sum,at)=>sum+(1+Math.max(0,now-at)/86400000)**-0.4,0));
-   return activation<Math.log(0.6);
-  }).map(row=>memoryOp('nodes',{...row,status:'archived'} as MindValue,row as MindValue));
+ async function archive(now:number,signal?:AbortSignal):Promise<readonly Op[]>{
+  const cutoff=now-90*86400000,ops:Op[]=[];
+  const first=store.db.prepare("SELECT * FROM nodes WHERE status='active' AND created_at<? ORDER BY created_at,id LIMIT ?");
+  const next=store.db.prepare("SELECT * FROM nodes WHERE status='active' AND created_at<? AND (created_at,id)>(?,?) ORDER BY created_at,id LIMIT ?");
+  let cursor:{at:number;id:string}|undefined;
+  while(true){
+   signal?.throwIfAborted();
+   const rows=cursor?next.all(cutoff,cursor.at,cursor.id,archiveLimits.page):first.all(cutoff,archiveLimits.page);
+   for(const row of rows){
+    const accesses=JSON.parse(String(row.recent_access)) as number[];
+    const activation=Math.log(0.5+accesses.reduce((sum,at)=>sum+(1+Math.max(0,now-at)/86400000)**-0.4,0));
+    if(activation<Math.log(0.6))ops.push(memoryOp('nodes',{...row,status:'archived'} as MindValue,row as MindValue));
+    if(ops.length===archiveLimits.nightly)break;
+   }
+   if(ops.length===archiveLimits.nightly||rows.length<archiveLimits.page)break;
+   const last=rows.at(-1)!;cursor={at:Number(last.created_at),id:String(last.id)};
+   // Hot records consume scan pages, not the nightly archival allowance.
+   await setImmediate();
+  }
+  signal?.throwIfAborted();
+  return ops;
  }
  function revertEffects(record:ChangesetRecord,now:number):readonly Op[]{
   if(record.origin!=='sleep')return [];

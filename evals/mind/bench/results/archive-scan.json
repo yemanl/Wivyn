@@ -1,0 +1,229 @@
+{
+  "issue": "WIVYN-200",
+  "final": {
+    "issue": "WIVYN-200",
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "memoryGiB": 16,
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "nodes": 50000,
+    "oldActiveNodes": 20000,
+    "oldHotNodes": 20000,
+    "contentCharacters": 928,
+    "recentAccessesPerOldNode": 8,
+    "edges": 0,
+    "triggers": 0,
+    "archiveLimits": {
+      "nightly": 128,
+      "page": 64
+    },
+    "newColumns": 0,
+    "appendedMigration": "CREATE INDEX nodes_archive ON nodes(status,created_at,id)",
+    "plan": [
+      "SEARCH nodes USING INDEX nodes_archive (status=? AND (created_at,id)>(?,?) AND created_at<?)"
+    ],
+    "warmupContributions": 100,
+    "scans": [
+      {
+        "rows": 20000,
+        "pages": 313,
+        "plannedArchives": 0,
+        "elapsedMs": 53.00895899999978
+      },
+      {
+        "rows": 20000,
+        "pages": 313,
+        "plannedArchives": 0,
+        "elapsedMs": 128.25525000000016
+      }
+    ],
+    "maxScanGapMs": 2.470832999999402,
+    "ownerContribution": {
+      "elapsedMs": 1.0565420000002632,
+      "duringScanAtEntry": true,
+      "duringScanAtExit": true
+    },
+    "ownerSubmissionMs": 7.7430420000000595,
+    "sleepAfterOwner": {
+      "phase": 1,
+      "state": "sleeping"
+    },
+    "fakeModelRequests": 1,
+    "realModelRequests": 0,
+    "sourceHashes": {
+      "apps/core/src/modules/memory/consolidation.ts": "518be0ae942a10d5c2ce0ccd29535483326a97b4ae5f91beb7b3bf980f460a6d",
+      "apps/core/src/modules/memory/store.ts": "be7c6235efc9a57804ac5623dcd7e21976880d0a16bc84174cb6575ea347cfe9",
+      "apps/core/src/modules/pulse/consolidation.ts": "caeb4c7ac962b90f5470759500df7e11473ec31db3c4dfd49964d418ca846d90",
+      "evals/mind/bench/archive.ts": "2db9e5c3a51a7e534172002f5f7c604ced3c6074560bec363b0bbe2ac74293f1"
+    },
+    "method": "Warm filesystem and real core after background truth readiness; 50k active concepts, 20k strictly older than90days, all hot with8 recent accesses, long synthetic bodies and no edges/triggers so both scans must traverse the entire eligible range. First scan is a read-only plan. The second is real sleep phase1; a real protocol owner message is submitted after its first yielded page. The unchanged production pulse input contribution is timed; protocol submission is separately timed. Every scan SQL page/row is observed without changing results. Setup, startup, warmups and teardown are excluded from scan timers."
+  },
+  "preliminarySmallBody": {
+    "issue": "WIVYN-200",
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "memoryGiB": 16,
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "nodes": 50000,
+    "oldActiveNodes": 20000,
+    "oldHotNodes": 20000,
+    "archiveLimits": {
+      "nightly": 128,
+      "page": 64
+    },
+    "newColumns": 0,
+    "appendedMigration": "CREATE INDEX nodes_archive ON nodes(status,created_at,id)",
+    "plan": [
+      "SEARCH nodes USING INDEX nodes_archive (status=? AND (created_at,id)>(?,?) AND created_at<?)"
+    ],
+    "warmupContributions": 100,
+    "scans": [
+      {
+        "rows": 20000,
+        "pages": 313,
+        "plannedArchives": 0,
+        "elapsedMs": 38.024749999999585
+      },
+      {
+        "rows": 20000,
+        "pages": 313,
+        "plannedArchives": 0,
+        "elapsedMs": 116.17495800000052
+      }
+    ],
+    "maxScanGapMs": 1.8239170000006197,
+    "ownerContribution": {
+      "elapsedMs": 0.7545000000000073,
+      "duringScanAtEntry": true,
+      "duringScanAtExit": true
+    },
+    "ownerSubmissionMs": 6.295624999999745,
+    "sleepAfterOwner": {
+      "phase": 1,
+      "state": "sleeping"
+    },
+    "fakeModelRequests": 1,
+    "realModelRequests": 0,
+    "sourceHashes": {
+      "apps/core/src/modules/memory/consolidation.ts": "518be0ae942a10d5c2ce0ccd29535483326a97b4ae5f91beb7b3bf980f460a6d",
+      "apps/core/src/modules/memory/store.ts": "be7c6235efc9a57804ac5623dcd7e21976880d0a16bc84174cb6575ea347cfe9",
+      "apps/core/src/modules/pulse/consolidation.ts": "caeb4c7ac962b90f5470759500df7e11473ec31db3c4dfd49964d418ca846d90",
+      "evals/mind/bench/archive.ts": "4297e3721abc57356a86da0f79b84a032be3b916476e82be61e6c22576acaf32"
+    },
+    "method": "Warm filesystem and real core after background truth readiness; 50k active concepts, 20k strictly older than90days and all hot so both scans must traverse the entire eligible range. First scan is a read-only plan. The second is real sleep phase1; a real protocol owner message is submitted after its first yielded page. The unchanged production pulse input contribution is timed; protocol submission is separately timed. Every scan SQL page/row is observed without changing results. Setup, startup, warmups and teardown are excluded from scan timers."
+  },
+  "longBodyBeforeMetadataCorrection": {
+    "issue": "WIVYN-200",
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "memoryGiB": 16,
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "nodes": 50000,
+    "oldActiveNodes": 20000,
+    "oldHotNodes": 20000,
+    "contentCharacters": 928,
+    "recentAccessesPerOldNode": 8,
+    "edges": 0,
+    "triggers": 0,
+    "archiveLimits": {
+      "nightly": 128,
+      "page": 64
+    },
+    "newColumns": 0,
+    "appendedMigration": "CREATE INDEX nodes_archive ON nodes(status,created_at,id)",
+    "plan": [
+      "SEARCH nodes USING INDEX nodes_archive (status=? AND (created_at,id)>(?,?) AND created_at<?)"
+    ],
+    "warmupContributions": 100,
+    "scans": [
+      {
+        "rows": 20000,
+        "pages": 313,
+        "plannedArchives": 0,
+        "elapsedMs": 50.880709000000024
+      },
+      {
+        "rows": 20000,
+        "pages": 313,
+        "plannedArchives": 0,
+        "elapsedMs": 125.11241699999937
+      }
+    ],
+    "maxScanGapMs": 0.9629580000000715,
+    "ownerContribution": {
+      "elapsedMs": 1.0858340000004318,
+      "duringScanAtEntry": true,
+      "duringScanAtExit": true
+    },
+    "ownerSubmissionMs": 6.876624999999876,
+    "sleepAfterOwner": {
+      "phase": 1,
+      "state": "sleeping"
+    },
+    "fakeModelRequests": 1,
+    "realModelRequests": 0,
+    "sourceHashes": {
+      "apps/core/src/modules/memory/consolidation.ts": "518be0ae942a10d5c2ce0ccd29535483326a97b4ae5f91beb7b3bf980f460a6d",
+      "apps/core/src/modules/memory/store.ts": "be7c6235efc9a57804ac5623dcd7e21976880d0a16bc84174cb6575ea347cfe9",
+      "apps/core/src/modules/pulse/consolidation.ts": "caeb4c7ac962b90f5470759500df7e11473ec31db3c4dfd49964d418ca846d90",
+      "evals/mind/bench/archive.ts": "120055ce057fc476b1129da68bd529cd5d58c467a3248cb99a4fd2c8e0e78216"
+    },
+    "method": "Warm filesystem and real core after background truth readiness; 50k active concepts, 20k strictly older than90days, all hot with8 recent accesses, 928-character synthetic bodies and no edges/triggers so both scans must traverse the entire eligible range. First scan is a read-only plan. The second is real sleep phase1; a real protocol owner message is submitted after its first yielded page. The unchanged production pulse input contribution is timed; protocol submission is separately timed. Every scan SQL page/row is observed without changing results. Setup, startup, warmups and teardown are excluded from scan timers.",
+    "originalReportedContentCharacters": 912,
+    "metadataCorrection": "The first long-body run reported a hardcoded912 while the seeded string was928 characters. The final runner derives this field from body.length; no selection, timing or workload parameter changed."
+  },
+  "regressionBefore": {
+    "hotHeadColdArchivesFirstNight": 0,
+    "expectedColdArchivesFirstNight": 128,
+    "coldBacklogWithoutHotHeadPassed": true
+  },
+  "regressionAfter": {
+    "targetedTests": 15,
+    "passed": 15,
+    "hotHeadNodes": 200,
+    "coldNodes": 1000,
+    "nightsToClear": 8,
+    "hotNodesArchived": 0,
+    "coldBacklog": 2342,
+    "nightlyArchives": [
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      128,
+      38
+    ],
+    "completeRowRestoreAfterWholeNightRollback": true,
+    "cancelledPlanPreservesRowsAndJournal": true,
+    "originalConsolidationAssertionsChanged": false,
+    "strictAgeAndActivationPredicatesPreserved": true
+  },
+  "testSourceHashes": {
+    "apps/core/src/modules/memory/archive.test.ts": "13dc11e28255c1f0bf8a9a77a15300c1e106e630c5f460dc2e705a6aa6888cc0",
+    "apps/core/src/modules/memory/consolidation.test.ts": "b77dcf5cfddf75da63972b5aa7c3d5b575d2829c5ddef44d308ef6184d532398",
+    "apps/core/src/modules/pulse/sleep.test.ts": "8476b1135517d5d48793ac2cd3aa74f9fba52ae035ae3acc425bb61c0844c931"
+  },
+  "realModelRequests": 0
+}

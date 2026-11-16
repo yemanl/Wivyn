@@ -10,7 +10,7 @@ export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
  return {phase:1,async plan({since,now,signal,modelNeeded}){
   if(!ctx.has('memory'))return {ops:[],data:{replayed:[]}};
   const memory=ctx.use('memory');
-  if(modelNeeded===false)return {ops:memory.archive(now),data:{replayed:[]}};
+  if(modelNeeded===false)return {ops:await memory.archive(now,signal),data:{replayed:[]}};
   const input=memory.replay(since,now);
   const episodes=[...input.episodes],neighbors=[...input.neighbors];
   const serialize=()=>JSON.stringify({episodes,neighbors});
@@ -18,9 +18,9 @@ export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
    if(neighbors.length)neighbors.pop();else if(episodes.length)episodes.pop();else throw new Error('sleep_prompt_exceeds_budget');
   }
   const ids=episodes.map(node=>node.id);
-  if(!episodes.length&&modelNeeded!==true)return {ops:memory.archive(now),data:{replayed:[]}};
+  if(!episodes.length&&modelNeeded!==true)return {ops:await memory.archive(now,signal),data:{replayed:[]}};
   const result=await completeMind(ctx,{slot:'mind',system:promptConstants.consolidation!,input:serialize(),maxTokens:6000,timeoutMs:MIND_TIMEOUT_MS,signal});
-  if(typeof result!=='string')return {ops:memory.archive(ctx.now()),rejected:[result],data:{replayed:ids}};
+  if(typeof result!=='string')return {ops:await memory.archive(ctx.now(),signal),rejected:[result],data:{replayed:ids}};
   signal.throwIfAborted();
   let output:unknown;
   try{output=JSON.parse(result);}catch{output=null;}
@@ -34,7 +34,7 @@ export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
    const prepared=memory.reflect(item,ids,ctx.now());rejected.push(...prepared.rejected);
    if(!prepared.rejected.length){ops.push(...prepared.ops);if(target)targets.add(target);}
   }
-  for(const op of memory.archive(ctx.now()))if(!ops.some(prior=>prior.module===op.module&&prior.op===op.op&&prior.id===op.id))ops.push(op);
+  for(const op of await memory.archive(ctx.now(),signal))if(!ops.some(prior=>prior.module===op.module&&prior.op===op.op&&prior.id===op.id))ops.push(op);
   return {ops,rejected,data:{replayed:ids}};
  }};
 }

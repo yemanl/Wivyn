@@ -43,7 +43,7 @@ export interface MemoryApi {
   counterexamples(statement:string,excluded:readonly string[]):readonly MemoryNode[];
   reappraise(ids:readonly string[],now:number):readonly Op[];
   replay(since:number,now:number):{episodes:readonly MemoryNode[];neighbors:readonly (MemoryNode|{id:string;kind:NodeKind;source:string;generation:number})[]};
-  archive(now:number):readonly Op[];
+  archive(now:number,signal?:AbortSignal):Promise<readonly Op[]>;
   reflect(raw:unknown,allowed:readonly string[],now:number):{ops:readonly Op[];rejected:readonly Rejection[]};
   episodeBasis(ids:readonly string[]):readonly EpisodeBasis[];
   evidenceNodes(turns:readonly TurnRef[]):readonly string[];

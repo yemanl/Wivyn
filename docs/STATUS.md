@@ -182,3 +182,6 @@ WIVYN-198 distinguishes permanent auxiliary HTTP rejections from failures that c
 
 
 The historical batch-10 [unrun aggregate](../evals/mind/bench/results/c2-batch10-prerequisites.json) records the preceding zero-call state; its opening premises have been deleted. WIVYN-176 remains Backlog while WIVYN-189/163 are unfinished.
+
+
+WIVYN-200 removes archival scan starvation behind old hot memories. Sleep phase 1 now scans age-eligible active rows in yielded indexed pages of64 and selects the oldest128 cold rows per night; age/activation rules are unchanged. The existing phase-1 journal and whole-night rollback retain complete row restoration. No column, protocol or native UI change is added. Real-core fake-model regressions clear1000 cold rows behind200 hot rows in8 nights, and2342 cold rows in19 nights (18×128+38), with hot rows retained and rollback/cancellation checks passing. At50k active/20k old hot concepts with928-character bodies, complete scan53.009ms over313 pages, owner contribution1.057ms and protocol submission7.743ms during scanning; these are warm local samples, not a general workload guarantee. Real-model requests0. The remaining WIVYN-189 heavy rerun follows this repair.
