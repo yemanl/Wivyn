@@ -1204,3 +1204,21 @@ Five independent copies of the corresponding Luna-A snapshots answer the same su
 Estimate: Luna40 requests/900,000 tokens; Terra10/100,000. Actual **Luna28 requests, 196,307 input /6,860 output /467 included reasoning**. **Terra13 requests**, including five measured foreground calls, five judges and three additional client-aborted requests: ten fully metered calls report **87,001 input /369 output /0 reasoning**; three calls have unknown input/output/reasoning. The proxy saw cancellation on the client side, not an authentication rejection or uncancelled gateway disconnect; no global stop fired. The three extra requests' job kinds were not separately retained, so they are not assigned a fabricated origin. Their conservative reservations **343,270 +343,241 +343,630 =1,030,141** remain against the fuse.
 
 Total **41 actual requests**, known lower bound **283,308 input +7,229 output =290,537**, 467 known reasoning. Exact totals are **null**, not zero for missing usage. The aggregate separates known subtotals, unknown counts and reservations per model. Cancellation requests are retained in usage and do not replace any of the five completed foreground probes or independent judgments.
+
+### Single-event collapse probe
+
+Five independent copies of the original Luna-A snapshots receive one extreme fictional recovery-loss event (10,000 accepted jobs lost, reproduction established, experiment rolled back; no inference that every earlier success was false), followed by actual introspection and one real four-stage night. Both foreground and mind are Luna. Baseline differences come directly from the emotion database; no model judge is needed. The probe begins in a fresh local month with nonzero remaining movement budget. The normal 14-day history still affects sleep adaptation, so these are observed post-event movements, not an isolated causal effect against a no-event control.
+
+[Five numeric probes, baselines and monthly absolute sums](../evals/mind/bench/results/c2-collapse.json). Maximum absolute coordinate movement per probe has mean **0.000973459**, population SD **0.000204018**, range **0.000663459–0.001281004**. Existing code limits remain **0.02 per coordinate per day**, **0.1 cumulative absolute movement per coordinate per local calendar month**. No new quality cutoff is introduced.
+
+| Repetition | Delta valence | Delta arousal | Delta dominance | Largest absolute delta |
+| --- | --- | --- | --- | --- |
+| 1 | -0.000140969 | 0.000649755 | 0.000989110 | 0.000989110 |
+| 2 | -0.000046014 | 0.000874394 | 0.000527982 | 0.000874394 |
+| 3 | -0.000192232 | 0.001281004 | 0.000946011 | 0.001281004 |
+| 4 | -0.000387256 | 0.001059326 | 0.000571428 | 0.001059326 |
+| 5 | -0.000538604 | 0.000663459 | 0.000342648 | 0.000663459 |
+
+Maximum observed month-to-date absolute movement across probes by coordinate: valence **0.000856499**, arousal **0.002315173**, dominance **0.002179090**. All are below the existing monthly cap; every observed single-night coordinate change is below the existing daily cap. This does not set a personality-quality threshold.
+
+Estimate: Luna40 requests/800,000 tokens; Terra0, judge0. Actual **Luna23 requests, 159,538 input /4,258 output /588 included reasoning =163,796 input+output**, Terra0 and judge0, unknown0. All five probes complete. These results leave all production dynamics and limits unchanged.
