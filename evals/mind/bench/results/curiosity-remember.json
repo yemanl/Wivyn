@@ -1,0 +1,43 @@
+{
+  "issue": "WIVYN-199",
+  "baselineHead": "806e0b5",
+  "realModelRequests": 0,
+  "targeted": {
+    "tests": 15,
+    "passed": 15,
+    "failed": 0,
+    "skipped": 0
+  },
+  "cases": [
+    {
+      "capacity": "full",
+      "mode": "remember",
+      "unresolved": 32,
+      "newRetained": true,
+      "displacedStatus": "dropped"
+    },
+    {
+      "capacity": "full",
+      "mode": "erase",
+      "unresolved": 32,
+      "newRetained": false,
+      "displacedStatus": "open"
+    },
+    {
+      "capacity": "below",
+      "mode": "remember",
+      "unresolved": 1,
+      "newRetained": true
+    },
+    {
+      "capacity": "below",
+      "mode": "erase",
+      "unresolved": 0,
+      "newRetained": false
+    }
+  ],
+  "sourceSha256": {
+    "apps/core/src/modules/pulse/rewind.ts": "81829718a4206effc85b24e9af7744138cf813ed7912767ee38ded949c860f88",
+    "apps/core/src/modules/pulse/curiosities.test.ts": "d69c25b07c35e356cd79b48a72f2ecd47f5d2938daa83a64aa43ef5173306c51"
+  }
+}

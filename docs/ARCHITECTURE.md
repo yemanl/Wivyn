@@ -217,7 +217,7 @@ Phase 2 retires candidates strictly after 30 local dates without new support, th
 
 Internal `Op.group` marks the two curiosity operations as one logical admission. Commit propagates a member's validation rejection to the group and revalidates remaining operations. Compensation propagates later-edit/current-image conflicts and refuses partial selection before append. The journal remains the commit point; normal replay only applies the decided set. Both curiosity rows apply inside pulse's existing participant transaction. See [ADR-0025](DECISIONS/0025-atomic-operation-groups.md).
 
-Remember rewind compensates only replacement groups caused by the withdrawn turn; ordinary curiosity admissions retain their existing remember behavior. Erase uses the same group through normal per-turn compensation. The original memory/emotion policies, sleep phase-4 expiry/pruning, 32-row cap and 30-local-day age are unchanged. The replacement target excludes exploring rows, while the queue's minimum intensity still includes them.
+Remember rewind retains both ordinary curiosity admissions and capacity replacements: the new row remains and the displaced row stays dropped. Only erase runs per-turn compensation and restores the pair through its unchanged atomic group (WIVYN-199). The original memory/emotion policies, sleep phase-4 expiry/pruning, 32-row cap and 30-local-day age are unchanged. The replacement target excludes exploring rows, while the queue's minimum intensity still includes them.
 
 
 ## Bounded lexical seeds (WIVYN-197)

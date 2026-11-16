@@ -1,12 +1,12 @@
 # ADR-0025: Atomic operation groups for curiosity replacement
 
-Status: accepted for WIVYN-194.
+Status: accepted for WIVYN-194; remember-mode policy corrected by WIVYN-199.
 
 ## Context
 
 Replacing a curiosity at capacity drops one old question and admits one new question. They share a changeset, but the journal normally rejects or compensates operations independently. A stale before-image could otherwise reject only the drop and admit a 33rd question. A later edit or active exploration could block removal of the new question during rollback while restoration of the old question still succeeded, again exceeding the cap.
 
-Remember-mode rewind previously retained ordinary curiosity admissions. A capacity replacement must instead restore its pair in either rewind mode, while preserving the established memory/emotion policy and later-edit conflict checks.
+Remember-mode rewind retains curiosity admissions because the withdrawn experience remains remembered. Capacity replacement follows the same policy: retain the new question and keep the displaced question dropped. Erase mode compensates both rows together while preserving the established memory/emotion policy and later-edit conflict checks.
 
 ## Decision
 
@@ -16,7 +16,7 @@ If validation rejects one member, the journal rejects every member. It then reva
 
 Compensation propagates a member's later-edit, participant or current-image conflict to the rest of its group before append. Selecting only part of a group is rejected. The existing iterative dependency checks then run on the remaining operations. Rejected/skipped reasons are journaled with the compensation; replay applies the already decided accepted set and never re-runs grouping decisions.
 
-Remember rewind compensates only curiosity replacement groups caused by withdrawn turns. Erase rewind includes those same groups in its ordinary per-turn compensation. Both use the existing rewind step markers and conflict rules. Ordinary ungrouped curiosity admissions retain their existing remember-mode behavior.
+Remember rewind performs no per-turn compensation, retaining both ordinary curiosity admissions and capacity replacements. Erase rewind compensates the replacement group through its ordinary per-turn compensation, restoring both rows when eligible. Existing rewind step markers and whole-group conflict rules apply to erase and explicit compensation.
 
 At capacity, a new question at least as intense as the queue minimum replaces the weakest, then oldest open question. Exploring rows participate in the queue minimum but are never replacement victims: protecting an active run does not raise the declared admission threshold. If no row can be replaced, admission is refused. An already overfull queue remains the responsibility of unchanged phase-4 pruning.
 
@@ -28,6 +28,6 @@ A later edit can cause the complete pair to remain in place when rewind cannot r
 
 ## Verification and review
 
-Real temporary core/protocol tests check strong replacement and exact restoration in both remember/erase rewind, refusal of weaker arrivals, exploring protection, complete rejection after a stale member, and whole-group skipping after a later exploration edit. The unchanged 60-day/300-proposal fixture must remain at most 32 unresolved questions and retain a day-60 median creation time within the last seven days. No real model is used.
+Real temporary core/protocol tests check strong replacement retained by remember rewind and exact restoration by erase rewind, plus ordinary admission retained/erased under the same respective modes, refusal of weaker arrivals, exploring protection, complete rejection after a stale member, and whole-group skipping after a later exploration edit. The unchanged 60-day/300-proposal fixture must remain at most 32 unresolved questions and retain a day-60 median creation time within the last seven days. No real model is used.
 
 Review when another compound operation adopts groups or the journal's validation/compensation rules change. A new cross-participant use must verify its own dependency and crash behavior; this decision makes no stronger multi-database atomicity claim.

@@ -826,3 +826,17 @@ Fake-provider coverage exercises 400/413/422 through actual introspection and al
 | Total | 12 / 1,040,000 | 12 | 772,719 | 26,431 | 2,268 |
 
 Actual input plus output is **799,150**, below the 5,000,000 fuse; reasoning is already included in output. All twelve responses were HTTP 200/stop, with complete usage, no unknown reservation, no auth failure or sustained rate limit. Judge requests: zero. No request was retried during calibration.
+
+
+## Remember-mode curiosity replacement (WIVYN-199)
+
+The remember rewind policy now matches ordinary admission: retain the new curiosity and keep its displaced predecessor dropped. The per-turn compensation block runs only in erase mode; the remember-only replacement-group selection is deleted. `Op.group`, journal group validation, compensation conflict handling and erase semantics are unchanged. ADR-0025 and blueprint section 10.4 reflect this correction. Earlier WIVYN-194 measurements describe the preceding policy and are retained as history. No real-model request was made.
+
+The real temporary core/protocol fixtures passed **15/15** targeted curiosity and rewind cases, including the existing grouped conflict and sleep-compensation coverage. The four direct policy cases are summarized below; this is fake-model correctness evidence, not quality measurement. [Aggregate and source hashes](../evals/mind/bench/results/curiosity-remember.json).
+
+| Admission | Rewind | Unresolved afterward | New question | Displaced question |
+| --- | --- | --- | --- | --- |
+| Full-queue replacement | Remember | 32 | retained unchanged | remains dropped |
+| Full-queue replacement | Erase | 32 | removed | restored open |
+| Ordinary, below capacity | Remember | 1 | retained unchanged | none |
+| Ordinary, below capacity | Erase | 0 | removed | none |

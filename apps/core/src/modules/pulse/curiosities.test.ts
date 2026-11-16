@@ -101,7 +101,7 @@ test('expiry uses more than thirty local dates and excludes previously explored 
   }finally{await f.close();}
 });
 
-for(const eraseMind of [false,true])test(`strong curiosity replaces the oldest weakest atomically and ${eraseMind?'erase':'remember'} rewind restores both rows`,async()=>{
+for(const eraseMind of [false,true])test(`strong curiosity replaces the oldest weakest atomically and ${eraseMind?'erase rewind restores both rows':'remember rewind retains the replacement'}`,async()=>{
  const f=await fixture();
  try{
   await f.ctx.use('pulse').commit({origin:'owner',summary:'Synthetic full weak queue',ops:Array.from({length:32},(_,i)=>row(`weak-${String(i).padStart(2,'0')}`,f.now+i,{intensity:1/3}))});
@@ -113,8 +113,10 @@ for(const eraseMind of [false,true])test(`strong curiosity replaces the oldest w
   assert.equal(pair.length,2);assert.ok(pair[0]!.group);assert.equal(pair[0]!.group,pair[1]!.group);assert.ok(pair.every(op=>op.turn?.requestId===requestId));
   const preview=await f.core.rewind.preview({conversationId:f.conversationId,requestId});
   await f.core.rewind.apply({operationId:randomUUID(),conversationId:f.conversationId,requestId,previewToken:preview.previewToken,mode:'conversation_only',eraseMind});
-  assert.equal(f.count(),32);assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='weak-00'").get()!.status,'open');
-  assert.equal(f.db.prepare('SELECT * FROM curiosities WHERE id=?').get(String(added.id)),undefined);
+  assert.equal(f.count(),32);
+  assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='weak-00'").get()!.status,eraseMind?'open':'dropped');
+  if(eraseMind)assert.equal(f.db.prepare('SELECT * FROM curiosities WHERE id=?').get(String(added.id)),undefined);
+  else assert.deepEqual(f.db.prepare('SELECT * FROM curiosities WHERE id=?').get(String(added.id)),added);
  }finally{await f.close();}
 });
 
@@ -175,4 +177,18 @@ test('selecting one member of a replacement group cannot partially compensate it
   assert.equal(db.prepare("SELECT status FROM curiosities WHERE id='original'").get()!.status,'dropped');assert.ok(db.prepare("SELECT * FROM curiosities WHERE id='replacement'").get());
   assert.deepEqual(log.revert(accepted.changesetId).skipped,[]);assert.equal(db.prepare("SELECT status FROM curiosities WHERE id='original'").get()!.status,'open');assert.equal(db.prepare("SELECT * FROM curiosities WHERE id='replacement'").get(),undefined);
  }finally{db.close();await rm(root,{recursive:true,force:true});}
+});
+
+
+for(const eraseMind of [false,true])test(`ordinary curiosity admission remains ${eraseMind?'erased':'remembered'} on rewind`,async()=>{
+ const f=await fixture();
+ try{
+  const requestId=await f.propose('An ordinary synthetic question below capacity?',3);
+  const added=f.db.prepare('SELECT * FROM curiosities WHERE origin_request=?').get(requestId)!;
+  assert.ok(added);assert.equal(f.count(),1);
+  const preview=await f.core.rewind.preview({conversationId:f.conversationId,requestId});
+  await f.core.rewind.apply({operationId:randomUUID(),conversationId:f.conversationId,requestId,previewToken:preview.previewToken,mode:'conversation_only',eraseMind});
+  if(eraseMind){assert.equal(f.count(),0);assert.equal(f.db.prepare('SELECT * FROM curiosities WHERE id=?').get(String(added.id)),undefined);}
+  else{assert.equal(f.count(),1);assert.deepEqual(f.db.prepare('SELECT * FROM curiosities WHERE id=?').get(String(added.id)),added);}
+ }finally{await f.close();}
 });
