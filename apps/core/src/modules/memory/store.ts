@@ -45,7 +45,7 @@ export function nodeFromRow(row: Record<string, unknown>): MemoryNode {
   return Object.fromEntries(Object.entries(row).map(([k,v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), k === 'rewound' ? Boolean(v) : k === 'recent_access' ? JSON.parse(String(v)) : v])) as MemoryNode;
 }
 export async function openMemoryStore(directory: string, now: () => number) {
-  const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA, `CREATE TABLE evidence_order(conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY(conversation_id,request_id));`, 'ALTER TABLE tombstones DROP COLUMN simhash;', "CREATE INDEX cue_edges_kind ON edges(kind,src); CREATE INDEX cue_vectors_model ON cue_embeddings(model,node_id);", "CREATE TRIGGER nodes_cue_delete AFTER DELETE ON nodes BEGIN DELETE FROM cue_embeddings WHERE node_id=old.id; END;", MEMORY_VIEW_SCHEMA]);
+  const db = await openMindStore(join(directory, 'memory.sqlite'), [MEMORY_SCHEMA, `CREATE TABLE evidence_order(conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, entry INTEGER NOT NULL, PRIMARY KEY(conversation_id,request_id));`, 'ALTER TABLE tombstones DROP COLUMN simhash;', "CREATE INDEX cue_edges_kind ON edges(kind,src); CREATE INDEX cue_vectors_model ON cue_embeddings(model,node_id);", "CREATE TRIGGER nodes_cue_delete AFTER DELETE ON nodes BEGIN DELETE FROM cue_embeddings WHERE node_id=old.id; END;", MEMORY_VIEW_SCHEMA, "CREATE VIRTUAL TABLE nodes_fts_vocab USING fts5vocab(nodes_fts,'instance'); CREATE VIRTUAL TABLE nodes_bi_vocab USING fts5vocab(nodes_bi,'instance');"]);
   const triggers = new TriggerIndex();
   const nodeTerms=new Map<string,Set<string>>();
   const nodeMetadata=db.prepare('SELECT created_at,status FROM nodes WHERE id=?');
@@ -91,20 +91,52 @@ export async function openMemoryStore(directory: string, now: () => number) {
     INSERT INTO nodes_fts(rowid,title,when_to_recall,content) VALUES(new.rowid,new.title,new.when_to_recall,new.content);
     INSERT INTO nodes_bi(rowid,cue,body) VALUES(new.rowid,cjk_bigrams(new.title||' '||new.when_to_recall),cjk_bigrams(new.content)); END;`);
   const nodes = (ids: readonly string[]) => ids.flatMap(id => { const row = db.prepare('SELECT * FROM nodes WHERE id=?').get(id); return row ? [nodeFromRow(row)] : []; });
-  function lexical(text: string, limit = 64) {
-    const scores = new Map<string, number>();
-    const terms = [...new Set(text.match(/[\p{L}\p{N}_]+/gu) ?? [])];
-    for (const [table, query] of [['nodes_fts', terms.filter(t => [...t].length >= 3).map(t => `"${t.replaceAll('"','""')}"`).join(' OR ')], ['nodes_bi', bigrams(text).split(' ').filter(Boolean).map(t => `"${t}"`).join(' OR ')]]) {
-      if (!query) continue;
-      const weights = table === 'nodes_fts' ? '2,2,1' : '2,1';
-      for (const row of db.prepare(`SELECT n.id,bm25(${table},${weights}) AS rank FROM ${table} JOIN nodes n ON n.rowid=${table}.rowid WHERE ${table} MATCH ? AND n.status='active' ORDER BY rank,n.id LIMIT ?`).all(query!, limit)) scores.set(String(row.id), (scores.get(String(row.id)) ?? 0) + 1);
-    }
-    return scores;
-  }
+  const lexical = lexicalQuery(db);
   return { db, participant: base.participant, triggers, nodes, lexical,
     onChange(listener: (ops: readonly Op[]) => void) { listeners.add(listener); return () => listeners.delete(listener); },
     unconsolidated(at: number,since=-1) { return Number(db.prepare("SELECT coalesce(sum(salience),0) AS pressure FROM nodes WHERE kind='episode' AND status='active' AND created_at<=? AND created_at>?").get(at,since)!.pressure); },
     close() { db.close(); },
   };
+}
+export const lexicalLimits = Object.freeze({ hits: 128, terms: 32 });
+export function lexicalQuery(db: import('node:sqlite').DatabaseSync) {
+  const frequencies = {
+    nodes_fts: db.prepare(`SELECT count(*) AS n FROM (SELECT DISTINCT doc FROM nodes_fts_vocab WHERE term=? LIMIT ${lexicalLimits.hits + 1})`),
+    nodes_bi: db.prepare(`SELECT count(*) AS n FROM (SELECT DISTINCT doc FROM nodes_bi_vocab WHERE term=? LIMIT ${lexicalLimits.hits + 1})`),
+  };
+  function lexical(text: string, limit = 64) {
+    const scores = new Map<string, number>();
+    const terms = [...new Set(text.match(/[\p{L}\p{N}_]+/gu) ?? [])];
+    const candidates = [
+      ...terms.filter(t => [...t].length >= 3).map(term => ({ table: 'nodes_fts' as const, term })),
+      ...bigrams(text).split(' ').filter(Boolean).map(term => ({ table: 'nodes_bi' as const, term })),
+    ].map((candidate, order) => {
+      const chars = [...candidate.term.toLowerCase()];
+      const tokens = candidate.table === 'nodes_fts' ? chars.slice(2).map((_, i) => chars.slice(i, i + 3).join('')) : [candidate.term.toLowerCase()];
+      // An intersection cannot exceed its rarest posting list; vocab follows SQLite transactions.
+      let count = lexicalLimits.hits + 1;
+      for (const token of tokens) {
+        count = Math.min(count, Number(frequencies[candidate.table].get(token)?.n ?? 0));
+        if (!count) break;
+      }
+      return { ...candidate, count, order };
+    }).sort((a, b) => a.count - b.count);
+    let hits = 0, selected = 0;
+    const queries = { nodes_fts: [] as typeof candidates, nodes_bi: [] as typeof candidates };
+    for (const candidate of candidates) {
+      if (selected === lexicalLimits.terms) break;
+      if (!candidate.count || hits + candidate.count > lexicalLimits.hits) continue;
+      queries[candidate.table].push(candidate);
+      hits += candidate.count; selected++;
+    }
+    for (const table of ['nodes_fts', 'nodes_bi'] as const) {
+      const query = queries[table].sort((a,b) => a.order - b.order).map(candidate => `"${candidate.term.replaceAll('"', '""')}"`).join(' OR ');
+      if (!query) continue;
+      const weights = table === 'nodes_fts' ? '2,2,1' : '2,1';
+      for (const row of db.prepare(`SELECT n.id,bm25(${table},${weights}) AS rank FROM ${table} JOIN nodes n ON n.rowid=${table}.rowid WHERE ${table} MATCH ? AND n.status='active' ORDER BY rank,n.id LIMIT ?`).all(query, limit)) scores.set(String(row.id), (scores.get(String(row.id)) ?? 0) + 1);
+    }
+    return scores;
+  }
+  return lexical;
 }
 export type MemoryStore = Awaited<ReturnType<typeof openMemoryStore>>;

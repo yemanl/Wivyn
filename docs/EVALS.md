@@ -763,3 +763,27 @@ Checked after **94bb1bc**: WIVYN-194/192/191/195 are Done. WIVYN-193 remains In 
 Every C2 item has **0 actual requests / input / output / reasoning tokens**, zero completed repetitions and **null metrics/dispersion/estimates**. Null estimates mean unscheduled, not a zero-cost forecast. The **200-million input+output token allocation remains unused**. No Flash coding result is substituted for a Luna baseline. [Current machine-readable prerequisites and usage](../evals/mind/bench/results/batch9-prerequisites.json); the earlier [C2 prerequisite report](../evals/mind/bench/results/c2-preconditions.json) is retained as historical evidence.
 
 All batch-9 live requests belong to WIVYN-192: **20 actual new requests**, 19 fully reporting **413,383 input / 6,212 output / 801 included reasoning**, one actual usage unknown. With the earlier 44 requests, cumulative reported usage is **1,106,064 tokens** plus a conservative **40,247** unknown reservation = **1,146,311** accounted against 10 million; exact cumulative usage remains null. Other assigned issues made zero real-model requests. No Stable configuration/data, Nightly data, real channel seed, macOS UI, protocol schema, dependency, release or deployment was touched. No downstream issue moved from Backlog to Todo while blockers remained.
+
+
+## Bounded lexical retrieval (WIVYN-197, batch 10)
+
+The final budget is **128 cumulative document hits and 32 admitted query terms** across the existing two FTS indexes. Terms are considered rarest first, then retained in original query order for unchanged bm25 accumulation. A trigram phrase uses the minimum document count of its constituent trigrams as an upper bound. Instance-vocabulary counting stops at 129 distinct documents. Vocabulary is derived by SQLite and follows inserts, deletion, rollback and restart; no independent frequency truth table or cache was introduced. Both vocabulary tables and the latest-injection index are appended migrations. Tokenizers, trigger/directory seeds, diffusion, scoring and embedding remain unchanged.
+
+Budget selection used observed elapsed cost: row vocabulary at 50k memories gave **12.717500 ms** and failed; bounded instance counting with a 512-hit budget gave **1.603958 ms** for four common words but the complete moderate-workload lexical p50 still reached **3.744000 ms** on day 90. The selected 128 budget gave **0.560625 ms** at 50k and the complete day-90 value below. These exploratory failures remain in the [aggregate](../evals/mind/bench/results/lexical-budget.json), rather than being removed or presented as final-source measurements. The first moderate profile measured MATCH SQL only, omitting the new vocabulary reads; it is retained as attribution evidence and is excluded from the complete-lexical gate.
+
+Apple M4 / 10 cores / 16 GiB, Darwin 27.2.0, Node 22.22.3; temporary synthetic WAL databases, warm filesystem, no network or real-model request. Microbenchmarks use 100 warmups and 500 measured calls with nearest-rank percentiles. At 50,000 nodes sharing the same four common words, lexical results are empty; adding a word present in exactly one node retains that node, with p50 **0.766459 ms**. Existing trigger/scope paths and transactional rollback, archive, deletion and reopen have separate regression coverage. The latest-injection fixture has one conversation and 5,000 rows of 900-character payloads with tied creation times; timings include prepare plus read.
+
+| Query | Before p50 / p95 ms | After p50 / p95 ms | After maximum ms |
+| --- | --- | --- | --- |
+| Most recent injection | 1.236166 / 1.263750 | 0.006584 / 0.008250 | 0.015958 |
+
+The appended `(conversation_id, created_at)` index supplies the reverse rowid tie break as well; EXPLAIN reports `SEARCH injections USING INDEX injections_latest` and no temporary sort.
+
+The final moderate cohort retains the original 90 local days, four windows, six batches of three owner turns per window/day (6,480 turns), outage/fault/forget/rewind/exploration/restart stimulus and original complete-contribution timer. At each ten-day checkpoint it additionally times the **same exported production lexical function** over the checkpoint's temporary read-only memory connection, with the unchanged synthetic admission sentence, 100 warmups and 500 samples. Thus lexical samples are separate local reads at that checkpoint; their percentiles are not additive to admission percentiles. No repository check or other task benchmark overlapped this final cohort. Enclosing runtime **555.869 seconds**, from core open through final movement reads; setup and cleanup are excluded.
+
+| Day | Complete lexical p50 / p95 ms | Complete admission p50 / p95 ms | Nodes |
+| --- | --- | --- | --- |
+| 10 | 1.466834 / 1.522791 | 2.034250 / 2.565083 | 433 |
+| 90 | 1.768500 / 1.819791 | 2.653208 / 3.601833 | 3887 |
+
+The 50k lexical <=3 ms, 5,000-row latest read <=0.05 ms (including its observed maximum), day-90 lexical <=3 ms and day-90 complete p95 <15 ms measurements pass. This is the moderate cohort required by WIVYN-197; it does not substitute for WIVYN-189's two heavy 120-day cohorts or establish model-output quality. Final source hashes and all daily counts, failed exploratory observations and machine metadata remain in the aggregate.

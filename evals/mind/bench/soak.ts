@@ -8,6 +8,7 @@ import { openRuntime } from '../../../apps/core/src/runtime/runtime.js';
 import { builtInModules } from '../../../apps/core/src/modules/index.js';
 import { defineModule, type ModuleContext, type ModuleFactory } from '../../../apps/core/src/runtime/module.js';
 import { gateway, streamed, chunk, toolCalls, type TestCore } from '../../../apps/core/src/testing/core.js';
+import { lexicalQuery } from '../../../apps/core/src/modules/memory/store.js';
 import { MindClock, ScriptedOwner } from '../owner.js';
 
 const seed=189, output=process.argv[2]??'/tmp/wivyn-soak.json';
@@ -173,6 +174,13 @@ try{
   const currentTables=tables();
   const record:any={day,counts,modelUsage,tables:currentTables,mood:ctx.use('emotion').moodAt(clock.now()),baseline:Object.fromEntries([...dimensions,'gain'].map(key=>[key,baseline[key]])),preTurn:{samples:timings[day]!.length,p50:percentile(timings[day]!,0.5),p95:percentile(timings[day]!,0.95)}};
   if(day%10===0){
+   if(process.argv.includes('--lexical')){
+    const lexical=lexicalQuery(dbs.memory!);
+    const text=`Day ${day} Window A batch 0 turn 0: The synthetic queue acknowledges only after the write commits. We verified a reversible recovery change. ${day%3?'Verification succeeded.':'Verification found a counterexample.'}`;
+    for(let i=0;i<100;i++)lexical(text);
+    const samples=Array.from({length:500},()=>{const at=performance.now();lexical(text);return performance.now()-at;});
+    record.lexical={p50:percentile(samples,0.5),p95:percentile(samples,0.95),samples};
+   }
    const sizes:Record<string,unknown>={};for(const name of Object.keys(dbs)){const main=join(root,`data/modules/${name}/${name}.sqlite`);sizes[name]=Object.fromEntries(await Promise.all(['','-wal','-shm'].map(async suffix=>[suffix||'main',await stat(main+suffix).then(s=>s.size,()=>0)])));}record.fileBytes=sizes;
    closeReaders();await core.close();const begin=performance.now();core=await openObserved();await core.conversations.list({});record.startupMs=performance.now()-begin;await ctx.use('pulse').whenReady();openReaders();
    owner=new ScriptedOwner(core,clock,[ctx.use('pulse')]);for(const label of ['A','B','C','D'])await owner.run([{action:'attach',window:label,conversationId:windows[label]!}]);operations.push({day,kind:'core-restart'});
