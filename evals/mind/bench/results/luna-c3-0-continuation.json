@@ -1,0 +1,900 @@
+{
+  "issue": "WIVYN-192",
+  "baselineHead": "1696f20",
+  "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+  "model": {
+    "id": "codex/gpt-6-luna",
+    "api": "openai-completions",
+    "configuredContextWindow": 300000,
+    "evaluationContextWindow": 200000,
+    "maxTokens": 16384,
+    "reasoning": true
+  },
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "prior": {
+    "requests": 44,
+    "inputTokens": 680445,
+    "outputTokens": 6024,
+    "reasoningTokens": 706
+  },
+  "estimates": {
+    "introspection": {
+      "requests": 5,
+      "tokens": 100000
+    },
+    "consolidation": {
+      "requests": 5,
+      "tokens": 120000
+    },
+    "review": {
+      "requests": 5,
+      "tokens": 120000
+    },
+    "long-compaction": {
+      "requests": 4,
+      "tokens": 300000
+    }
+  },
+  "tokenLimit": 10000000,
+  "ceilingMs": 300000,
+  "prepareOnly": false,
+  "resumed": {
+    "runnerSha256": "4ea440795526b45c1cf0edc5a9b4f0e8cc7700a1eef23949ad52fc0c227298b0",
+    "stoppedReason": "gateway_or_telemetry_failed",
+    "requests": 2,
+    "verifiedSamples": 1
+  },
+  "preparation": [
+    {
+      "kind": "consolidation",
+      "inputEstimate": 15000,
+      "reserve": 1000,
+      "cap": 16000,
+      "bytes": 44998,
+      "episodeRows": 11,
+      "candidateRows": 0
+    },
+    {
+      "kind": "review",
+      "inputEstimate": 15000,
+      "reserve": 1000,
+      "cap": 16000,
+      "bytes": 44998,
+      "episodeRows": 10,
+      "candidateRows": 10
+    }
+  ],
+  "requests": [
+    {
+      "kind": "introspection",
+      "sample": 1,
+      "outputArrays": {
+        "episodes": 1,
+        "facts": 2,
+        "stances": 0,
+        "expectations": 0,
+        "concerns": 0,
+        "curiosities": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 20415.318958999997,
+      "inputEstimate": 6589,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 7939,
+      "outputTokens": 935,
+      "reasoningTokens": 183,
+      "runnerSha256": "4ea440795526b45c1cf0edc5a9b4f0e8cc7700a1eef23949ad52fc0c227298b0"
+    },
+    {
+      "kind": "introspection",
+      "sample": 2,
+      "outputArrays": {
+        "episodes": 1,
+        "facts": 2,
+        "stances": 1,
+        "expectations": 0,
+        "concerns": 1,
+        "curiosities": 1
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 18585.625083,
+      "inputEstimate": 6589,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "runnerSha256": "4ea440795526b45c1cf0edc5a9b4f0e8cc7700a1eef23949ad52fc0c227298b0",
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "finishReason": null
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "introspection",
+      "sample": 2,
+      "outputArrays": {
+        "episodes": 1,
+        "facts": 1,
+        "stances": 1,
+        "expectations": 0,
+        "concerns": 0,
+        "curiosities": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 13450.886417000002,
+      "inputEstimate": 6589,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 7939,
+      "outputTokens": 603,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "introspection",
+      "sample": 3,
+      "outputArrays": {
+        "episodes": 2,
+        "facts": 2,
+        "stances": 1,
+        "expectations": 0,
+        "concerns": 1,
+        "curiosities": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 19812.392541,
+      "inputEstimate": 6589,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 7939,
+      "outputTokens": 952,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "introspection",
+      "sample": 4,
+      "outputArrays": {
+        "episodes": 1,
+        "facts": 1,
+        "stances": 0,
+        "expectations": 0,
+        "concerns": 0,
+        "curiosities": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 17115.360541000002,
+      "inputEstimate": 6589,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 7939,
+      "outputTokens": 798,
+      "reasoningTokens": 215,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "introspection",
+      "sample": 5,
+      "outputArrays": {
+        "episodes": 2,
+        "facts": 2,
+        "stances": 0,
+        "expectations": 0,
+        "concerns": 0,
+        "curiosities": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 17631.949250000005,
+      "inputEstimate": 6589,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 7939,
+      "outputTokens": 849,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 1,
+      "outputArrays": {
+        "reflections": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 3523.9547500000044,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11586,
+      "outputTokens": 9,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 2,
+      "outputArrays": {
+        "reflections": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 4559.336416000006,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11586,
+      "outputTokens": 9,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 3,
+      "outputArrays": {
+        "reflections": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 2664.614916999999,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11586,
+      "outputTokens": 9,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 4,
+      "outputArrays": {
+        "reflections": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 3647.6477500000037,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11586,
+      "outputTokens": 71,
+      "reasoningTokens": 60,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 5,
+      "outputArrays": {
+        "reflections": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 3002.390957999989,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11586,
+      "outputTokens": 9,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 1,
+      "outputArrays": {
+        "verdicts": 10,
+        "dispositions": 0,
+        "autobiography": 0,
+        "relationshipEvents": 0,
+        "beliefs": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 8288.905625,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11548,
+      "outputTokens": 236,
+      "reasoningTokens": 95,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 2,
+      "outputArrays": {
+        "verdicts": 10,
+        "dispositions": 0,
+        "autobiography": 0,
+        "relationshipEvents": 0,
+        "beliefs": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 5288.187374999994,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11548,
+      "outputTokens": 139,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 3,
+      "outputArrays": {
+        "verdicts": 10,
+        "dispositions": 0,
+        "autobiography": 0,
+        "relationshipEvents": 0,
+        "beliefs": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 6395.536042000007,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11548,
+      "outputTokens": 218,
+      "reasoningTokens": 77,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 4,
+      "outputArrays": {
+        "verdicts": 10,
+        "dispositions": 0,
+        "autobiography": 0,
+        "relationshipEvents": 0,
+        "beliefs": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 5384.4221670000115,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11548,
+      "outputTokens": 139,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 5,
+      "outputArrays": {
+        "verdicts": 10,
+        "dispositions": 0,
+        "autobiography": 0,
+        "relationshipEvents": 0
+      },
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 7964.805458000003,
+      "inputEstimate": 15000,
+      "maxTokens": 6000,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 11548,
+      "outputTokens": 308,
+      "reasoningTokens": 171,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "long-compaction",
+      "sample": 1,
+      "outputArrays": {},
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 9413.886000000013,
+      "inputEstimate": 64960,
+      "maxTokens": 4096,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 99388,
+      "outputTokens": 224,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "long-compaction",
+      "sample": 1,
+      "outputArrays": {},
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 9438.881416999997,
+      "inputEstimate": 64960,
+      "maxTokens": 4096,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 99336,
+      "outputTokens": 257,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "long-compaction",
+      "sample": 1,
+      "outputArrays": {},
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 7402.801875000005,
+      "inputEstimate": 34977,
+      "maxTokens": 4096,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 54930,
+      "outputTokens": 189,
+      "reasoningTokens": 0,
+      "streamDone": true
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "long-compaction",
+      "sample": 1,
+      "outputArrays": {},
+      "success": true,
+      "errorClass": null,
+      "elapsedMs": 6975.617624999984,
+      "inputEstimate": 1463,
+      "maxTokens": 4096,
+      "httpStatus": 200,
+      "reportedModel": "codex/gpt-6-luna",
+      "finishReason": "stop",
+      "inputTokens": 4364,
+      "outputTokens": 258,
+      "reasoningTokens": 0,
+      "streamDone": true
+    }
+  ],
+  "samples": [
+    {
+      "kind": "introspection",
+      "sample": 1,
+      "elapsedMs": 20436.325833,
+      "requests": 1,
+      "valid": true,
+      "proposedOps": 30,
+      "acceptedOps": 30,
+      "memoryNodeOps": 3,
+      "rejected": [],
+      "inputEstimate": 6589,
+      "runnerSha256": "4ea440795526b45c1cf0edc5a9b4f0e8cc7700a1eef23949ad52fc0c227298b0",
+      "requestIndices": [
+        0
+      ]
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "introspection",
+      "sample": 2,
+      "elapsedMs": 13483.696,
+      "requests": 1,
+      "requestIndices": [
+        2
+      ],
+      "valid": true,
+      "proposedOps": 28,
+      "acceptedOps": 28,
+      "memoryNodeOps": 2,
+      "rejected": [],
+      "inputEstimate": 6589
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "introspection",
+      "sample": 3,
+      "elapsedMs": 19846.635,
+      "requests": 1,
+      "requestIndices": [
+        3
+      ],
+      "valid": true,
+      "proposedOps": 40,
+      "acceptedOps": 40,
+      "memoryNodeOps": 4,
+      "rejected": [
+        {
+          "module": "pulse",
+          "op": "introspection",
+          "reason": "invalid_stance_target"
+        }
+      ],
+      "inputEstimate": 6589
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "introspection",
+      "sample": 4,
+      "elapsedMs": 17140.706250000003,
+      "requests": 1,
+      "requestIndices": [
+        4
+      ],
+      "valid": true,
+      "proposedOps": 28,
+      "acceptedOps": 28,
+      "memoryNodeOps": 2,
+      "rejected": [],
+      "inputEstimate": 6589
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "introspection",
+      "sample": 5,
+      "elapsedMs": 17654.175875000008,
+      "requests": 1,
+      "requestIndices": [
+        5
+      ],
+      "valid": true,
+      "proposedOps": 39,
+      "acceptedOps": 39,
+      "memoryNodeOps": 4,
+      "rejected": [],
+      "inputEstimate": 6589
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 1,
+      "elapsedMs": 3530.502999999997,
+      "requests": 1,
+      "requestIndices": [
+        6
+      ],
+      "valid": true,
+      "proposedOps": 0,
+      "acceptedOps": 0,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 2,
+      "elapsedMs": 4564.241207999992,
+      "requests": 1,
+      "requestIndices": [
+        7
+      ],
+      "valid": true,
+      "proposedOps": 0,
+      "acceptedOps": 0,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 3,
+      "elapsedMs": 2671.286208999998,
+      "requests": 1,
+      "requestIndices": [
+        8
+      ],
+      "valid": true,
+      "proposedOps": 0,
+      "acceptedOps": 0,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 4,
+      "elapsedMs": 3653.5104579999897,
+      "requests": 1,
+      "requestIndices": [
+        9
+      ],
+      "valid": true,
+      "proposedOps": 0,
+      "acceptedOps": 0,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "consolidation",
+      "sample": 5,
+      "elapsedMs": 3008.7398339999927,
+      "requests": 1,
+      "requestIndices": [
+        10
+      ],
+      "valid": true,
+      "proposedOps": 0,
+      "acceptedOps": 0,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 1,
+      "elapsedMs": 8447.180875000005,
+      "requests": 1,
+      "requestIndices": [
+        11
+      ],
+      "valid": true,
+      "proposedOps": 15,
+      "acceptedOps": 15,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 2,
+      "elapsedMs": 5450.0607080000045,
+      "requests": 1,
+      "requestIndices": [
+        12
+      ],
+      "valid": true,
+      "proposedOps": 15,
+      "acceptedOps": 15,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 3,
+      "elapsedMs": 6557.360958999998,
+      "requests": 1,
+      "requestIndices": [
+        13
+      ],
+      "valid": true,
+      "proposedOps": 15,
+      "acceptedOps": 15,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 4,
+      "elapsedMs": 5541.360291999998,
+      "requests": 1,
+      "requestIndices": [
+        14
+      ],
+      "valid": true,
+      "proposedOps": 15,
+      "acceptedOps": 15,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "runnerSha256": "85728708246e85b05ddb4b6e34afc785a3e9490943b8401addace028c9396b3b",
+      "kind": "review",
+      "sample": 5,
+      "elapsedMs": 8126.7122919999965,
+      "requests": 1,
+      "requestIndices": [
+        15
+      ],
+      "valid": true,
+      "proposedOps": 15,
+      "acceptedOps": 15,
+      "memoryNodeOps": 0,
+      "rejected": [],
+      "inputEstimate": 15000
+    },
+    {
+      "kind": "long-compaction",
+      "sample": 1,
+      "elapsedMs": 33261.584124999994,
+      "requests": 4,
+      "sourceBytes": 491882,
+      "sourceMessages": 96,
+      "userAssistantPairs": 48,
+      "repeatedWordTokens": 240000,
+      "summedLeafAndMergeInputTokens": 258018,
+      "degraded": false,
+      "valid": true,
+      "retainedUnresolvedMarker": true
+    }
+  ],
+  "totals": {
+    "requests": 20,
+    "inputTokens": 413383,
+    "outputTokens": 6212,
+    "reasoningTokens": null,
+    "knownReasoningTokens": 801,
+    "unknownInputOutputRequests": 1,
+    "unknownReserved": 40247
+  },
+  "cumulative": {
+    "requests": 64,
+    "knownInputTokens": 1093828,
+    "knownOutputTokens": 12236,
+    "knownTotalTokens": 1106064,
+    "unknownReserved": 40247
+  },
+  "fatal": null,
+  "helperSourceHashes": {
+    "evals/mind/bench/luna-stream.ts": "c6845169aea2df6307133ab0747849b39bc032f93f48a78a05acf0b06f57a070",
+    "evals/mind/deterministic/luna-stream.test.ts": "3a5eae7d551b6909dfe5524cbe4ff821492380911906d43d7623b247401c7dc5"
+  },
+  "summaries": {
+    "introspection": {
+      "samples": 5,
+      "successful": 5,
+      "requests": 5,
+      "requestIndices": [
+        0,
+        2,
+        3,
+        4,
+        5
+      ],
+      "latencyScope": "completion wrapper, including 25 ms meter grace",
+      "p50Ms": 17631.949250000005,
+      "maxMs": 20415.318958999997,
+      "inputTokens": 39695,
+      "outputTokens": 4137,
+      "reasoningTokensIncludedInOutput": 398,
+      "proposalRejections": 1
+    },
+    "consolidation": {
+      "samples": 5,
+      "successful": 5,
+      "requests": 5,
+      "requestIndices": [
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "latencyScope": "completion wrapper, including 25 ms meter grace",
+      "p50Ms": 3523.9547500000044,
+      "maxMs": 4559.336416000006,
+      "inputTokens": 57930,
+      "outputTokens": 107,
+      "reasoningTokensIncludedInOutput": 60,
+      "proposalRejections": 0
+    },
+    "review": {
+      "samples": 5,
+      "successful": 5,
+      "requests": 5,
+      "requestIndices": [
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "latencyScope": "completion wrapper, including 25 ms meter grace",
+      "p50Ms": 6395.536042000007,
+      "maxMs": 8288.905625,
+      "inputTokens": 57740,
+      "outputTokens": 1040,
+      "reasoningTokensIncludedInOutput": 343,
+      "proposalRejections": 0
+    },
+    "long-compaction": {
+      "samples": 1,
+      "successful": 1,
+      "requests": 4,
+      "requestIndices": [
+        16,
+        17,
+        18,
+        19
+      ],
+      "latencyScope": "complete hook",
+      "p50Ms": 33261.584124999994,
+      "maxMs": 33261.584124999994,
+      "inputTokens": 258018,
+      "outputTokens": 928,
+      "reasoningTokensIncludedInOutput": 0,
+      "proposalRejections": 0
+    }
+  },
+  "calibration": {
+    "mindMs": 31000,
+    "heavyMaxMs": 20415.318958999997,
+    "minimumMindMs": 30000,
+    "compactionMs": 50000,
+    "wholeCompactionMs": 33261.584124999994,
+    "rounding": "up to whole seconds"
+  },
+  "accounting": {
+    "actualNewRequests": 20,
+    "fullyReportedRequests": 19,
+    "unknownRequestIndices": [
+      1
+    ],
+    "knownTotalNewTokens": 419595,
+    "knownCumulativeReasoningTokens": 1507,
+    "cumulativeAccountedTokens": 1146311,
+    "exactCumulativeTokens": null,
+    "reason": "one SDK-successful HTTP 200 attempt was interrupted by the old EOF-delayed meter; its actual token usage is unknown and reserved conservatively"
+  },
+  "limitations": [
+    "Sleep 1 returned zero reflections in all five full-input samples; this is not worst-case output coverage.",
+    "Sleep 2 returned ten verdicts per sample and no derived self items.",
+    "Current Nightly configured 300k; temporary evaluation deliberately retained the requested 200k boundary.",
+    "Ordinary five-kind accepted matrix was not repeated.",
+    "The 19 reported requests and one unknown are all retained; the first verified heavy sample was reused after fixing the meter.",
+    "No raw request/reply, credentials or channel data are retained."
+  ]
+}

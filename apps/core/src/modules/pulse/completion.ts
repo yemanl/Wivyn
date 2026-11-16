@@ -3,7 +3,8 @@ import type { Rejection } from '../../runtime/mind.js';
 import type { CompletionRequest } from '../models/index.js';
 import { CompletionLengthError } from '../models/completion.js';
 
-export const MIND_TIMEOUT_MS = 13000;
+// WIVYN-192: max(30 s, 20,415.319 ms heavy-call maximum × 1.5), rounded up to seconds.
+export const MIND_TIMEOUT_MS = 31000;
 
 export async function completeMind(ctx: ModuleContext, request: CompletionRequest): Promise<string | Rejection> {
   try {
