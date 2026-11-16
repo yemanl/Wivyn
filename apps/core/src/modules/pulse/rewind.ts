@@ -26,21 +26,23 @@ export function rewindMind(db:DatabaseSync,ctx:ModuleContext,log:MindLog,forgett
   const marker=(step:string):Op=>({module:'pulse',op:'rewind_steps',id:JSON.stringify([input.operationId,step]),before:null,after:{operation_id:input.operationId,step,at:ctx.now()}});
   const participants=ctx.contributions('pulse.participant');
   if(!done('participants'))await log.commit({origin:'rewind',summary:'Applied rewind participant policy',ops:[...input.turns.map(turn=>({module:'pulse' as const,op:'rewound_turns',id:JSON.stringify([turn.conversationId,turn.requestId]),before:(db.prepare('SELECT * FROM rewound_turns WHERE conversation_id=? AND request_id=?').get(turn.conversationId,turn.requestId)??null) as MindValue,after:{conversation_id:turn.conversationId,request_id:turn.requestId,mode:input.mode}})),...participants.flatMap(participant=>participant.onRewind?.(input.turns,input.mode)??[]),marker('participants')]});
-  if(input.mode==='erase'){
+  {
    const records=log.records().filter(record=>record.origin==='turn'||record.origin==='tool').reverse();
    const restored:string[]=[];
    for(const record of records){
     const step=`compensate:${record.id}`;
     const prior=db.prepare('SELECT id FROM changesets WHERE reverts=? AND origin=\'owner\' ORDER BY seq DESC LIMIT 1').get(record.id);
     if(done(step)){restored.push(record.id,...prior?[String(prior.id)]:[]);continue;}
+    const replacements=new Set(record.ops.flatMap(op=>op.module==='pulse'&&op.op==='curiosities'&&op.group&&op.before!==null&&(op.after as Record<string,MindValue>|null)?.status==='dropped'&&record.ops.some(member=>member.group===op.group&&member.op==='curiosities'&&member.before===null&&member.after!==null)?[op.group]:[]));
     const selected=[...record.ops].filter(op=>{
+     if(input.mode==='remember'&&(!op.group||!replacements.has(op.group)))return false;
      if(op.module==='memory'||op.module==='emotion'&&op.op!=='appraisals'&&op.op!=='concerns')return false;
      const turn=owner(op,record);return turn&&input.turns.some(ref=>ref.conversationId===turn.conversationId&&ref.requestId===turn.requestId);
     });
     if(!selected.length)continue;
     const result=await log.revert(record.id,restored,selected,[marker(step)]);restored.push(record.id,result.changesetId);
    }
-   if(!done('forget'))await forgetting.forgetUnlocked({turns:input.turns},[marker('forget')],'rewind');
+   if(input.mode==='erase'&&!done('forget'))await forgetting.forgetUnlocked({turns:input.turns},[marker('forget')],'rewind');
   }
   const entry=input.turns[0]?await ctx.use('conversations').requestEntry(input.conversationId,input.turns[0].requestId):undefined;
   if(entry!==undefined)db.prepare('INSERT INTO watermarks VALUES (?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET introspected_entry=max(watermarks.introspected_entry,excluded.introspected_entry),introspected_at=excluded.introspected_at').run(input.forkedConversationId,Math.max(-1,entry-1),ctx.now());

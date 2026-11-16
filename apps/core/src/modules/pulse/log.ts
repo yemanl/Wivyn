@@ -25,6 +25,13 @@ function decode(row: Record<string, unknown>): ChangesetRecord {
   };
 }
 const equalHash = (a: Uint8Array, b: Uint8Array) => a.length === b.length && timingSafeEqual(a, b);
+function rejectGroups(ops:readonly Op[],rejected:Rejection[],reason:string){
+  const groups=new Set(rejected.flatMap(row=>row.op.group?[row.op.group]:[]));
+  if(!groups.size)return false;
+  const already=new Set(rejected.map(row=>canonical(row.op)));let changed=false;
+  for(const op of ops)if(op.group&&groups.has(op.group)&&!already.has(canonical(op))){rejected.push({op,reason});already.add(canonical(op));changed=true;}
+  return changed;
+}
 export function mindLog(db: DatabaseSync, participants: () => readonly MindParticipant[], now: () => number, injectedFor: (draft: ChangesetDraft) => ReadonlySet<string> = () => new Set(),changed:(record:ChangesetRecord)=>void=()=>{}) {
   const records = () => db.prepare('SELECT * FROM changesets ORDER BY seq').all().map(decode);
   let initialized = false;
@@ -103,7 +110,12 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const rejected: Rejection[] = [...draft.rejected ?? []];
     const available = participants();
     for (const op of draft.ops) if (!available.some(p => p.name === op.module)) rejected.push({ op, reason: 'participant_unavailable' });
-    for (const participant of available) rejected.push(...participant.validate(draft.ops.filter(op => op.module === participant.name), { origin: draft.origin, ...(draft.turn ? { turn: draft.turn } : {}), now: now(), injected,forgetting:draft.ops.some(op=>op.module==='memory'&&op.op==='tombstones'&&op.after!==null&&['node','turns'].includes(String((op.after as Record<string,unknown>).scope)))&&draft.ops.some(op=>op.module==='memory'&&op.op==='nodes'&&op.after===null) }));
+    const context=(ops:readonly Op[])=>({origin:draft.origin,...draft.turn?{turn:draft.turn}:{},now:now(),injected,forgetting:ops.some(op=>op.module==='memory'&&op.op==='tombstones'&&op.after!==null&&['node','turns'].includes(String((op.after as Record<string,unknown>).scope)))&&ops.some(op=>op.module==='memory'&&op.op==='nodes'&&op.after===null)});
+    for (const participant of available) rejected.push(...participant.validate(draft.ops.filter(op => op.module === participant.name),context(draft.ops)));
+    while(rejectGroups(draft.ops,rejected,'atomic_group_rejected')){
+      const remaining=draft.ops.filter(op=>!rejected.some(row=>canonical(row.op)===canonical(op)));
+      for(const participant of available)for(const rejection of participant.validate(remaining.filter(op=>op.module===participant.name),context(remaining)))if(!rejected.some(row=>canonical(row.op)===canonical(rejection.op)))rejected.push(rejection);
+    }
     const ops = draft.ops.filter(op => !rejected.some(r => canonical(r.op) === canonical(op)));
     return { changesetId: append({ ...draft, ops }, rejected), rejected };
   }
@@ -115,7 +127,9 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const original = selected?{...decoded,ops:decoded.ops.filter(op=>selected.some(candidate=>canonical(candidate)===canonical(op)))}:decoded;
     const skipped: Rejection[] = [];
     const available = participants();
+    if(selected)for(const op of original.ops)if(op.group&&decoded.ops.some(member=>member.group===op.group&&!original.ops.some(chosen=>canonical(chosen)===canonical(member))))skipped.push({op,reason:'atomic_group_partial'});
     for (const op of original.ops) {
+      if(skipped.some(row=>canonical(row.op)===canonical(op)))continue;
       if (!available.some(p => p.name === op.module)) skipped.push({ op, reason: 'participant_unavailable' });
       else if (db.prepare(`SELECT 1 FROM changesets AS c, json_each(c.ops) AS o
         WHERE c.seq > ? AND json_extract(o.value, '$.module') = ?
@@ -126,7 +140,7 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     // Removing a conflicted dependent can make its parent impossible to remove too.
     let changed = true;
     while (changed) {
-      changed = false;
+      changed = rejectGroups(original.ops,skipped,'atomic_group_conflict');
       for (const participant of available) {
         const candidate = { ...original, ops: original.ops.filter(op => !skipped.some(r => canonical(r.op) === canonical(op))) };
         const conflicts = participant.conflicts(candidate).filter(r => !skipped.some(s => canonical(s.op) === canonical(r.op)));

@@ -159,9 +159,10 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       if(index>=1){reject(`curiosities[${index}]`,item,'operation_limit');continue;}
       const parsed=introspectionSchemas.curiosities.safeParse(item);
       if(!parsed.success){reject(`curiosities[${index}]`,item,'invalid_fields');continue;}
-      const admission=curiosityAdmission(db,parsed.data.question);
-      if(admission){reject(`curiosities[${index}]`,item,admission);continue;}
-      const id=randomUUID();ops.push({module:'pulse',op:'curiosities',id:JSON.stringify([id]),before:null,after:{id,question:parsed.data.question,intensity:parsed.data.intensity/3,origin_conversation:job.conversationId,origin_request:last.requestId,status:'open',exploration:null,created_at:now,updated_at:now}});
+      const admission=curiosityAdmission(db,parsed.data.question,parsed.data.intensity/3,now);
+      if(admission.rejection){reject(`curiosities[${index}]`,item,admission.rejection);continue;}
+      const id=randomUUID(),group=admission.ops.length?`curiosity:${id}`:null;
+      ops.push(...admission.ops.map(op=>({...op,...group?{group}:{},turn})),{module:'pulse',op:'curiosities',id:JSON.stringify([id]),...group?{group}:{},turn,before:null,after:{id,question:parsed.data.question,intensity:parsed.data.intensity/3,origin_conversation:job.conversationId,origin_request:last.requestId,status:'open',exploration:null,created_at:now,updated_at:now}});
     }
     const scene = introspectionSchemas.scene.safeParse(data.scene);
     if (!scene.success) reject('scene', data.scene, 'invalid_scene');

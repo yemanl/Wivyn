@@ -1,0 +1,65 @@
+{
+  "issue": "WIVYN-194",
+  "verification": {
+    "tests": 262,
+    "passed": 262,
+    "failed": 0,
+    "skipped": 0
+  },
+  "baselineHead": "7028263",
+  "sourceHashes": {
+    "apps/core/src/modules/pulse/curiosities.ts": "45006711fec10ae0d693afb1e3b2f0a3daa6dd77e23432af86bbbdb1b6c970f4",
+    "apps/core/src/modules/pulse/introspection.ts": "ee2b6dd6e89ac09404d6db507a188bea7040c1f8d7b17e4b7dd7efb400a030f2",
+    "apps/core/src/modules/pulse/log.ts": "628ab711a6c613e554821a05e33c5550f17bfcc75f2994eea2eb0334e28b15df",
+    "apps/core/src/modules/pulse/rewind.ts": "14b3b688c162a5111dc4100d4a884e9b24e1a42ef4fcf761a35fdb6802606b1c",
+    "apps/core/src/runtime/mind.ts": "266d384ad77573113545bd73a107add8ed3e4d3d8331ec39fc9944c17b0fcd1d",
+    "apps/core/src/modules/pulse/curiosities.test.ts": "dd1ccaa25590b420a4fc827809706bbbd2aef4a1866a308ed92814a74fc2754d"
+  },
+  "realModelUsage": {
+    "requests": 0,
+    "input": 0,
+    "output": 0,
+    "reasoning": 0
+  },
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3",
+    "timezone": "America/New_York"
+  },
+  "method": "unchanged60-day300-proposal real-core/protocol/queue/sleep fixture, temporary stores, fake clock and loopback scripted model; median from all unresolved rows after the final night",
+  "measured": {
+    "issue": "WIVYN-194",
+    "days": 60,
+    "proposals": 300,
+    "maximumOpen": 32,
+    "maximumPressure": 6.4,
+    "medianCreatedAt": "2026-11-26T16:02:15.000Z",
+    "medianAgeDays": 3.4984375,
+    "realModelRequests": 0
+  },
+  "requirements": {
+    "fullWeakQueueStrongArrival": "accepted; oldest weak row dropped; count32",
+    "rememberRewind": "both rows restored to their prior states through the real protocol",
+    "eraseRewind": "both rows restored to their prior states through the real protocol",
+    "fullStrongQueueWeakArrival": "rejected; all curiosity rows unchanged",
+    "exploringProtection": "active minimum retained; next weakest/oldest open row replaced",
+    "maximumOpenPassed": true,
+    "medianRecentPassed": true,
+    "existingDuplicateAndExpiryAndPhase4PruningTests": "passed without changing their assertions"
+  },
+  "additionalAtomicity": {
+    "staleMember": "both replacement members rejected",
+    "laterExplorationConflict": "both compensation members skipped; count remains32",
+    "partialSelection": "refused by the journal group rule"
+  },
+  "interfaceChanges": {
+    "Op": "optional group, set before append",
+    "curiosityAdmission": "question/intensity/now -> rejection plus planned drop operations",
+    "protocol": "unchanged",
+    "persistentSchema": "unchanged"
+  },
+  "scope": "no semantic deduplication, no intensity formula/cap/expiry or phase4 change; ordinary ungrouped remember behavior retained"
+}

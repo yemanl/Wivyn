@@ -5,11 +5,14 @@ import type { MindValue, Op } from '../../runtime/mind.js';
 export const OPEN_CURIOSITY_LIMIT = 32;
 export const normalizeQuestion = (question: string) => question.toLowerCase().replace(/[\p{P}\s]+/gu, '');
 
-export function curiosityAdmission(db: DatabaseSync, question: string): string | null {
-  const open = db.prepare("SELECT question FROM curiosities WHERE status IN ('open','exploring')").all();
-  if (open.some(row => normalizeQuestion(String(row.question)) === normalizeQuestion(question))) return 'duplicate_curiosity';
-  // Admission must also respect the cap between nights; pruning belongs to the sleep journal.
-  return open.length >= OPEN_CURIOSITY_LIMIT ? 'curiosity_capacity' : null;
+export function curiosityAdmission(db: DatabaseSync, question: string, intensity:number, now:number):{rejection:string|null;ops:Op[]} {
+  const open = db.prepare("SELECT * FROM curiosities WHERE status IN ('open','exploring') ORDER BY intensity,created_at,id").all();
+  if (open.some(row => normalizeQuestion(String(row.question)) === normalizeQuestion(question))) return {rejection:'duplicate_curiosity',ops:[]};
+  if(open.length<OPEN_CURIOSITY_LIMIT)return {rejection:null,ops:[]};
+  const weakest=open.find(row=>row.status==='open');
+  // Protecting an active run must not raise the queue's admission threshold.
+  if(open.length>OPEN_CURIOSITY_LIMIT||!weakest||intensity<Number(open[0]!.intensity))return {rejection:'curiosity_capacity',ops:[]};
+  return {rejection:null,ops:[{module:'pulse',op:'curiosities',id:JSON.stringify([weakest.id]),before:weakest as MindValue,after:{...weakest,status:'dropped',updated_at:now} as MindValue}]};
 }
 
 export function dropCuriosities(db: DatabaseSync, now: number, selected: string | null): Op[] {

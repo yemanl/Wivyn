@@ -5,6 +5,7 @@ export type TurnRef = { conversationId: string; requestId: string };
 export type ChangesetOrigin = 'turn' | 'sleep' | 'tool' | 'owner' | 'rewind' | 'explore';
 export type MindValue = null | boolean | number | string | readonly MindValue[] | { readonly [key: string]: MindValue };
 export type Op = {
+  group?:string;
   turn?:TurnRef;
   module: MindModule;
   op: string;
