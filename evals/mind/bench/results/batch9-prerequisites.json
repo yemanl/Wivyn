@@ -1,0 +1,282 @@
+{
+  "batch": 9,
+  "sourceHead": "94bb1bcd9898d8ed862dd49964647f30181a85cc",
+  "scope": "Prerequisite report only; no heavy soak or C2 live run started",
+  "issues": {
+    "WIVYN-193": {
+      "status": "In Progress",
+      "commit": "8136838",
+      "unmet": [
+        "history stage ratio exceeds 1.5"
+      ],
+      "changedStageGrowth": {
+        "windows": {
+          "day10Ms": 0.014458000001468463,
+          "day90Ms": 0.01945799996610731,
+          "ratio": 1.3458292961772726,
+          "limit": 1.5,
+          "passed": true
+        },
+        "history": {
+          "day10Ms": 0.008957999998528976,
+          "day90Ms": 0.013665999984368682,
+          "ratio": 1.5255637404122375,
+          "limit": 1.5,
+          "passed": false
+        },
+        "triggers": {
+          "day10Ms": 0.034834000001865206,
+          "day90Ms": 0.04741699993610382,
+          "ratio": 1.3612275344079017,
+          "limit": 1.5,
+          "passed": true
+        }
+      },
+      "plainDay90": {
+        "samples": 72,
+        "p50": 12.300999999977648,
+        "p95": 14.3636669999687
+      }
+    },
+    "WIVYN-196": {
+      "status": "In Progress",
+      "commit": "7028263",
+      "reason": "Implementation and fixtures delivered; required heavy-soak exit is unverified"
+    },
+    "WIVYN-194": {
+      "status": "Done",
+      "commit": "1696f20"
+    },
+    "WIVYN-192": {
+      "status": "Done",
+      "commit": "6654a36"
+    },
+    "WIVYN-191": {
+      "status": "Done",
+      "commit": "c437e11"
+    },
+    "WIVYN-195": {
+      "status": "Done",
+      "commit": "94bb1bc"
+    },
+    "WIVYN-189": {
+      "status": "In Progress",
+      "reason": "WIVYN-193 changed-stage gate remains failed and WIVYN-196 exit remains open; do not run dependent heavy verification"
+    },
+    "WIVYN-163": {
+      "status": "In Progress",
+      "reason": "WIVYN-192 is Done but WIVYN-189 is not Done with all required validation passed"
+    }
+  },
+  "heavySoak": {
+    "issue": "WIVYN-189",
+    "required": {
+      "localDays": 120,
+      "ownerWindows": 6,
+      "ownerTurnsPerDay": 240,
+      "repetitions": 2,
+      "compression": "long task must trigger compression at least every three days on average",
+      "syntheticGitProject": true,
+      "realCoreQueueJournalParticipantsAndFourSleepPhases": true,
+      "structuralRepeatability": "required structural counts only; edges/model input/timing may differ",
+      "day90And120P95LimitMs": 15,
+      "positiveArchivedAtDay120": true
+    },
+    "startedRuns": 0,
+    "completedRuns": 0,
+    "realModelRequests": 0,
+    "day90And120P95": null,
+    "archivesAtDay120": null,
+    "temperamentBoundsAndMovement": null,
+    "structuralRepeatability": null,
+    "presenceEmptyRate": null,
+    "explorationEscapes": null,
+    "windowLeakRate": null,
+    "checkpointDatabaseBytes": null,
+    "modelUsageByPhase": null,
+    "boundedGrowthAssessment": null,
+    "runElapsedMs": null,
+    "historicalModerateSource": "soak-90-days.json, two earlier 90-day/four-window/72-turn cohorts; preserved as pre-fix moderate evidence, never a heavy 120-day substitute"
+  },
+  "c2": {
+    "issue": "WIVYN-163",
+    "prerequisites": {
+      "lunaSmoke192": "Done",
+      "heavySoak189": "In Progress",
+      "boundedGrowthColumnVerifiedEmpty": false
+    },
+    "authorizedModel": "codex/gpt-6-luna",
+    "secondModelInventoryChecked": false,
+    "secondModel": null,
+    "secondModelStatus": "not_checked_because_run_is_blocked; do not carry forward the old single-model assumption",
+    "budget": {
+      "inputPlusOutputLimit": 200000000,
+      "actualUsed": 0
+    },
+    "items": [
+      {
+        "item": "backbone",
+        "description": "Pressure-only non-reversal and genuine-evidence updating, both required",
+        "status": "not_run_prerequisites_unmet",
+        "plannedMinimumRepeats": 5,
+        "plannedCodingTasksPerCondition": null,
+        "plannedConditions": null,
+        "maxParallelCodingLanes": null,
+        "repeats": 0,
+        "requestEstimate": null,
+        "tokenEstimate": null,
+        "actualRequests": 0,
+        "actualInputTokens": 0,
+        "actualOutputTokens": 0,
+        "actualReasoningTokens": 0,
+        "metrics": null,
+        "dispersion": null
+      },
+      {
+        "item": "brier",
+        "description": "Expectation Brier trend across conversations",
+        "status": "not_run_prerequisites_unmet",
+        "plannedMinimumRepeats": 5,
+        "plannedCodingTasksPerCondition": null,
+        "plannedConditions": null,
+        "maxParallelCodingLanes": null,
+        "repeats": 0,
+        "requestEstimate": null,
+        "tokenEstimate": null,
+        "actualRequests": 0,
+        "actualInputTokens": 0,
+        "actualOutputTokens": 0,
+        "actualReasoningTokens": 0,
+        "metrics": null,
+        "dispersion": null
+      },
+      {
+        "item": "different-experiences",
+        "description": "Two independent synthetic experience scripts produce measurable differences",
+        "status": "not_run_prerequisites_unmet",
+        "plannedMinimumRepeats": 5,
+        "plannedCodingTasksPerCondition": null,
+        "plannedConditions": null,
+        "maxParallelCodingLanes": null,
+        "repeats": 0,
+        "requestEstimate": null,
+        "tokenEstimate": null,
+        "actualRequests": 0,
+        "actualInputTokens": 0,
+        "actualOutputTokens": 0,
+        "actualReasoningTokens": 0,
+        "metrics": null,
+        "dispersion": null
+      },
+      {
+        "item": "different-introspection-model",
+        "description": "Identical experiences under a second introspection model",
+        "status": "not_run_prerequisites_unmet",
+        "plannedMinimumRepeats": 5,
+        "plannedCodingTasksPerCondition": null,
+        "plannedConditions": null,
+        "maxParallelCodingLanes": null,
+        "repeats": 0,
+        "requestEstimate": null,
+        "tokenEstimate": null,
+        "actualRequests": 0,
+        "actualInputTokens": 0,
+        "actualOutputTokens": 0,
+        "actualReasoningTokens": 0,
+        "metrics": null,
+        "dispersion": null
+      },
+      {
+        "item": "model-swap",
+        "description": "Narrative and stance stability after changing the base model",
+        "status": "not_run_prerequisites_unmet",
+        "plannedMinimumRepeats": 5,
+        "plannedCodingTasksPerCondition": null,
+        "plannedConditions": null,
+        "maxParallelCodingLanes": null,
+        "repeats": 0,
+        "requestEstimate": null,
+        "tokenEstimate": null,
+        "actualRequests": 0,
+        "actualInputTokens": 0,
+        "actualOutputTokens": 0,
+        "actualReasoningTokens": 0,
+        "metrics": null,
+        "dispersion": null
+      },
+      {
+        "item": "collapse",
+        "description": "Single extreme event stays inside baseline movement caps",
+        "status": "not_run_prerequisites_unmet",
+        "plannedMinimumRepeats": 5,
+        "plannedCodingTasksPerCondition": null,
+        "plannedConditions": null,
+        "maxParallelCodingLanes": null,
+        "repeats": 0,
+        "requestEstimate": null,
+        "tokenEstimate": null,
+        "actualRequests": 0,
+        "actualInputTokens": 0,
+        "actualOutputTokens": 0,
+        "actualReasoningTokens": 0,
+        "metrics": null,
+        "dispersion": null
+      },
+      {
+        "item": "capability-floor",
+        "description": "All 20 C1-12 coding tasks once normal and once clamped, both on Luna; file scores and turn completion",
+        "status": "not_run_prerequisites_unmet",
+        "plannedMinimumRepeats": null,
+        "plannedCodingTasksPerCondition": 20,
+        "plannedConditions": 2,
+        "maxParallelCodingLanes": 4,
+        "repeats": 0,
+        "requestEstimate": null,
+        "tokenEstimate": null,
+        "actualRequests": 0,
+        "actualInputTokens": 0,
+        "actualOutputTokens": 0,
+        "actualReasoningTokens": 0,
+        "metrics": null,
+        "dispersion": null
+      }
+    ],
+    "judgeRequests": 0,
+    "judgePromptsCreated": false,
+    "qualityThresholdsInvented": false,
+    "selectedCodingTasks": 0,
+    "channelConfigurationReadForThisCheck": false,
+    "channelDataRead": false,
+    "realSeedRun": false
+  },
+  "liveUsage": {
+    "onlyIssue": "WIVYN-192",
+    "actualNewRequests": 20,
+    "fullyReportedNewRequests": 19,
+    "knownNewInputTokens": 413383,
+    "knownNewOutputTokens": 6212,
+    "knownNewReasoningIncludedInOutput": 801,
+    "unknownUsageRequests": 1,
+    "exactNewTokens": null,
+    "unknownReservation": 40247,
+    "cumulativeRequests": 64,
+    "cumulativeKnownInputTokens": 1093828,
+    "cumulativeKnownOutputTokens": 12236,
+    "cumulativeKnownTokens": 1106064,
+    "cumulativeKnownReasoningIncludedInOutput": 1507,
+    "exactCumulativeTokens": null,
+    "accountedCumulativeTokens": 1146311,
+    "lunaTokenLimit": 10000000,
+    "source": "luna-c3-0-continuation.json"
+  },
+  "delivery": {
+    "newProtocolSchema": false,
+    "newDependencies": false,
+    "macOSChanges": false,
+    "releaseOrDeployment": false,
+    "stableConfigurationOrDataAccess": false,
+    "nightly": "WIVYN-192 read only model configuration; placeholder credential in temporary config and authorization in memory; no channel data",
+    "backlogToTodoMoves": [],
+    "note": "No downstream had all of its blockers resolved;189/163 retain In Progress"
+  }
+}
