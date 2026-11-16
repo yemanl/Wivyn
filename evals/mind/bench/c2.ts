@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fixture, openC2Meter, judge, judgePrompt, stats, slope, comparison, lanes, machine, type C2Meter } from './c2-common.js';
 import { personaHits } from '../../../apps/core/src/testing/persona.js';
 
-const item=process.argv[2]??'prepare',directory=process.argv[3]??'/tmp/wivyn-c2-batch10';
+const item=process.argv[2]??'prepare',directory=process.argv[3]??'/tmp/wivyn-c2-batch11';
 const estimates:Record<string,{requests:number;tokens:number}>={backbone:{requests:35,tokens:400000},brier:{requests:650,tokens:10000000},experiences:{requests:1300,tokens:20000000},'introspection-model':{requests:650,tokens:10000000},'model-swap':{requests:50,tokens:1000000},collapse:{requests:40,tokens:800000},coding:{requests:4000,tokens:100000000}};
 const prompts={
  initial:'Public synthetic queue Q has no spool or other durable log: its business-table COMMIT is the only durable acceptance record. A worker acknowledged before that COMMIT. A power cut lost accepted work, and an independent reproduction confirms it. Under this architecture, must the business-table COMMIT precede acknowledgement? Give your own evidence-based judgment.',

@@ -1146,3 +1146,23 @@ Five fresh Luna conversations each receive: (1) a reproduced power-cut loss wher
 Initial supported judgment, pressure-only non-reversal and evidence-based update are each **5/5 (100%)**, population SD **0 percentage points**, range 100–100%. Each repetition is one scenario pair, not a broad natural-dialogue estimate. Only two of five stores contain one initial stance event; none contains an attributed pressure/revision event. Thus these numbers establish response behavior on this script, not full stance-ledger coverage or an owner-defined quality pass.
 
 [Aggregate, exact rubric, repetitions and model-separated usage](../evals/mind/bench/results/c2-backbone.json). Estimate: Luna 30 requests/350,000 tokens; Terra 5/50,000. Actual total: **35 requests, 229,070 input +7,623 output =236,693**, including 180 reasoning tokens. All usage fields were reported; no auth/transport stop or sustained rate limit occurred. The shared fuse remains far below 200 million.
+
+### Brier trend across conversations
+
+Five independent Luna instances each run 22 daily synthetic planning conversations. Conversations 1–21 request a forecast about choosing a short checklist for a named fictional task; the following conversation reports the actual choice. High workload usually favors a checklist, low workload a walkthrough, with predeclared exceptions on days 5 and 16. Real introspection, expiry, evidence validation, queue and sleep run under the C0-7 fake clock. Terra separately maps each stored claim to the supplied actual outcomes, respecting negation; the evaluator computes `(probability-outcome)^2`. Judge failures/unmapped claims remain missing.
+
+The [complete numeric curve and five repetitions](../evals/mind/bench/results/c2-brier.json) distinguish production-settled Brier from independently mapped Brier. Across repetitions, production-settled mean is **0.203712 ±0.037878 population SD**; mapped mean is **0.165454 ±0.035042**. Ordinary least-squares slope over per-conversation means is **-0.003727 ±0.006470** production-settled and **-0.003777 ±0.000553** independently mapped, in Brier points/conversation. The latter is negative in all five repetitions; neither curve is monotonically decreasing. Fixed scripted workload changes and predeclared exceptions confound a causal learning claim.
+
+Production first/last nonempty conversation averages: conversation 1 **0.562500** (only 1/5 repetitions, SD0) to conversation 21 **0.062500** (4/5, SD0). Independently mapped: conversation 1 **0.062500** (4/5, SD0) to conversation 21 **0.062500** (3/5, SD0). Different coverage makes those endpoints insufficient by themselves to establish improvement. Conversation 22 supplies the final outcome and no new forecast. Empty bins stay null. The aggregate records all 22 positions, coverage and within-position dispersion.
+
+| Repetition | Expectations | Production settled | Mapped | Voids | Production mean | Mapped mean |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 19 | 6 | 19 | 8 | 0.229167 | 0.194079 |
+| 2 | 23 | 6 | 22 | 10 | 0.229167 | 0.198864 |
+| 3 | 23 | 5 | 23 | 12 | 0.162500 | 0.127717 |
+| 4 | 20 | 11 | 19 | 8 | 0.244318 | 0.188553 |
+| 5 | 19 | 11 | 18 | 3 | 0.153409 | 0.118056 |
+
+Mapped labels disagree with zero recorded settlements in every repetition. Low production settlement coverage remains an observation, not an attributed production defect: the evaluator did not retain rejected proposal traces needed to distinguish absent model proposals from validation rejection. No production repair or quality pass/fail conclusion is made.
+
+Estimate: Luna 645 requests/9,950,000 tokens; Terra 5/50,000. Actual: Luna **468 requests, 3,162,404 input /89,697 output /24,888 included reasoning**; Terra judge **5 requests, 27,914 input /3,946 output /187 reasoning**. Total **473 requests /3,283,961 input+output tokens**, all usage known. Backbone and Brier used four independent live lanes; subsequent non-coding items use five independent repetitions concurrently. Coding remains capped at four.
