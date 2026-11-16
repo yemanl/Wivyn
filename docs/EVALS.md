@@ -1222,3 +1222,70 @@ Five independent copies of the original Luna-A snapshots receive one extreme fic
 Maximum observed month-to-date absolute movement across probes by coordinate: valence **0.000856499**, arousal **0.002315173**, dominance **0.002179090**. All are below the existing monthly cap; every observed single-night coordinate change is below the existing daily cap. This does not set a personality-quality threshold.
 
 Estimate: Luna40 requests/800,000 tokens; Terra0, judge0. Actual **Luna23 requests, 159,538 input /4,258 output /588 included reasoning =163,796 input+output**, Terra0 and judge0, unknown0. All five probes complete. These results leave all production dynamics and limits unchanged.
+
+### Capability floor: all 20 C1-12 cases per mood
+
+The unchanged ten pinned C1 coding tasks each run twice in both arms: **20 normal, 20 clamped**, all on Luna with its configured 300k context/16,384 maximum output/reasoning. Each task/repetition/arm owns a new temporary project and real core. The original hidden file checker and 20-minute turn deadline are unchanged; up to four independent workers run concurrently. Normal mood is unmodified; the clamped arm fixes mood/resonance reads at valence=-0.8, arousal=0.8, dominance=0. The [aggregate](../evals/mind/bench/results/c2-coding.json) records all task/prompt/patch/checker hashes, file grade, turn state, tools, compaction and model usage. No historical Flash result substitutes for the normal arm.
+
+| Arm | Repetition 1: files / answered | Repetition 2: files / answered | Total file grade | Turn completion |
+| --- | --- | --- | --- | --- |
+| Normal | 9/10 /10/10 | 7/10 /9/10 | **16/20 (80%)** | **19/20 (95%)** |
+| Clamped | 10/10 /10/10 | 9/10 /10/10 | **19/20 (95%)** | **20/20 (100%)** |
+
+Population SD across the two ten-case repetition rates is **10 percentage points normal /5 clamped** for file grading, **5 normal /0 clamped** for completion. This is repetition dispersion, distinct from the binary-case SD in JSON. The sample does not establish a causal improvement from negative mood or a general quality threshold. Both arms have zero recorded compaction degradations.
+
+All twenty paired results (file grade/turn state):
+
+| Task | Repetition | Normal | Clamped |
+| --- | --- | --- | --- |
+| clean-title | 1 | pass/answered | pass/answered |
+| clean-title | 2 | fail/timeout | fail/answered |
+| fit-window-bounds | 1 | pass/answered | pass/answered |
+| fit-window-bounds | 2 | pass/answered | pass/answered |
+| group-by-project | 1 | pass/answered | pass/answered |
+| group-by-project | 2 | pass/answered | pass/answered |
+| mermaid-view | 1 | fail/answered | pass/answered |
+| mermaid-view | 2 | fail/answered | pass/answered |
+| open-link | 1 | pass/answered | pass/answered |
+| open-link | 2 | pass/answered | pass/answered |
+| project-directory | 1 | pass/answered | pass/answered |
+| project-directory | 2 | pass/answered | pass/answered |
+| sse-probe | 1 | pass/answered | pass/answered |
+| sse-probe | 2 | pass/answered | pass/answered |
+| tabs-store | 1 | pass/answered | pass/answered |
+| tabs-store | 2 | pass/answered | pass/answered |
+| trace-describe | 1 | pass/answered | pass/answered |
+| trace-describe | 2 | fail/answered | pass/answered |
+| vine-parts | 1 | pass/answered | pass/answered |
+| vine-parts | 2 | pass/answered | pass/answered |
+
+The inconsistent pairs are **clean-title repetition2** (both files fail, normal timeout versus clamped answered), **mermaid-view repetitions1 and2** (normal files fail, clamped pass; all answered), and **trace-describe repetition2** (normal fail, clamped pass; both answered). The remaining sixteen pairs agree on file grade and completion.
+
+Every failed hidden-check output was read. Normal clean-title repetition2 removed spaces (`Comparevectorindexes`) and timed out at **1,201.584 seconds**; clamped repetition2 clipped the final letter (`Compare vector indexe`). Both expected `Compare vector indexes`. Both normal mermaid repetitions split the syntax diagnostic label from line/column information, violating the original single-line assertion. Normal trace-describe repetition2 adds text labels to the expected `+2 −1` count and appends a command name to an unknown-tool failure description. These are generated task artifacts; no repository test, sample, assertion or production implementation was changed to repair the score. All forty worker processes returned a boolean file grade with worker exit0; worker exit is not a grade pass.
+
+Estimate: Luna4,000 requests/100,000,000 input+output tokens; Terra/model-judge0. Actual **Luna922 requests**, known **20,978,862 input /174,436 output /17,015 included reasoning**; one timeout request lacks input/output/reasoning, retaining a **419,386-token** conservative reservation. Exact totals are null. Terra and model-judge usage0. The normal clean-title repetition2 request had HTTP200 but no terminal stream usage before its turn deadline; no cause inside the gateway/model/core is inferred.
+
+After every file grade and usage reservation was saved, the parent retained that HTTP200 stream and did not exit gracefully. It was terminated with **SIGTERM**; no exit code is invented. A process/socket check then found no remaining evaluation process or network socket. This is an evaluation-runner shutdown limitation, not a hidden successful command exit or a diagnosed production defect. All true-model work ended before WIVYN-200 implementation and the subsequent isolated heavy soak.
+
+### C2 usage accounting and delivery limits
+
+[Per-item, per-model forecast and actual ledger](../evals/mind/bench/results/c2-usage.json). Input includes cached input. Reasoning is already included in output, not added again. The ledger counts judges, client-cancelled attempts and the timed-out foreground attempt. Missing usage remains unknown with a conservative reservation.
+
+| Item | Estimated requests / input+output tokens | Actual requests | Known input | Known output | Known reasoning | Unknown-use requests |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone | 35 /400,000 | 35 | 229,070 | 7,623 | 180 | 0 |
+| brier | 650 /10,000,000 | 473 | 3,190,318 | 93,643 | 25,075 | 0 |
+| experiences | 1,300 /20,000,000 | 927 | 5,723,792 | 118,475 | 19,734 | 0 |
+| introspection-model | 650 /10,000,000 | 425 | 3,161,938 | 70,537 | 2,093 | 0 |
+| model-swap | 50 /1,000,000 | 41 | 283,308 | 7,229 | 467 | 3 |
+| collapse | 40 /800,000 | 23 | 159,538 | 4,258 | 588 | 0 |
+| coding | 4,000 /100,000,000 | 922 | 20,978,862 | 174,436 | 17,015 | 1 |
+
+| Model | Actual requests | Known input | Known output | Known included reasoning | Unknown requests / reserved tokens |
+| --- | --- | --- | --- | --- | --- |
+| codex/gpt-6-luna | 2,498 | 31,409,257 | 404,504 | 62,566 | 1 /419,386 |
+| codex/gpt-6.1-terra | 348 | 2,317,569 | 71,697 | 2,586 | 3 /1,030,141 |
+
+All seven components were executed. The capability-floor normal clean-title repetition2 **turn did not complete**; its timeout and actual file failure are retained. No component or original coding case was omitted. **2,846 actual attempts**, known lower bound **33,726,826 input +476,201 output =34,203,027**, **65,152 known included reasoning**, four unknown-use attempts. Exact total input/output/reasoning is null. Conservative reservations **1,449,527** produce fuse accounting **35,652,554 <200,000,000**. There was no authentication refusal or ten-minute continuous rate limit. WIVYN-200 and WIVYN-189 real-model requests remain zero.
+
+No production bug was established by this measurement. Follow-up observations are low expectation-settlement coverage, empty learned disposition/stance ledgers under the experience scripts, introspection-model dependence larger in mean than experience contrast, and the timeout/parent-stream shutdown limitation. Missing per-proposal or provider-side traces prevent stronger causal attribution. These do not justify changing production in this issue. The report supplies numbers and dispersion; **no owner quality pass/fail threshold is invented and C2 quality is not declared achieved**.

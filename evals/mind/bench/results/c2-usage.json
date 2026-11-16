@@ -1,0 +1,263 @@
+{
+  "issue": "WIVYN-163",
+  "qualityVerdict": null,
+  "tokenFuse": 200000000,
+  "items": [
+    {
+      "item": "backbone",
+      "modelUsage": {
+        "codex/gpt-6-luna": {
+          "estimatedRequests": 30,
+          "estimatedInputOutputTokens": 350000,
+          "requests": 30,
+          "knownInputTokens": 205442,
+          "knownOutputTokens": 7513,
+          "knownReasoningTokens": 180,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 205442,
+          "outputTokens": 7513,
+          "reasoningTokens": 180
+        },
+        "codex/gpt-6.1-terra": {
+          "estimatedRequests": 5,
+          "estimatedInputOutputTokens": 50000,
+          "requests": 5,
+          "knownInputTokens": 23628,
+          "knownOutputTokens": 110,
+          "knownReasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 23628,
+          "outputTokens": 110,
+          "reasoningTokens": 0
+        }
+      }
+    },
+    {
+      "item": "brier",
+      "modelUsage": {
+        "codex/gpt-6-luna": {
+          "estimatedRequests": 645,
+          "estimatedInputOutputTokens": 9950000,
+          "requests": 468,
+          "knownInputTokens": 3162404,
+          "knownOutputTokens": 89697,
+          "knownReasoningTokens": 24888,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 3162404,
+          "outputTokens": 89697,
+          "reasoningTokens": 24888
+        },
+        "codex/gpt-6.1-terra": {
+          "estimatedRequests": 5,
+          "estimatedInputOutputTokens": 50000,
+          "requests": 5,
+          "knownInputTokens": 27914,
+          "knownOutputTokens": 3946,
+          "knownReasoningTokens": 187,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 27914,
+          "outputTokens": 3946,
+          "reasoningTokens": 187
+        }
+      }
+    },
+    {
+      "item": "experiences",
+      "modelUsage": {
+        "codex/gpt-6-luna": {
+          "estimatedRequests": 1295,
+          "estimatedInputOutputTokens": 19950000,
+          "requests": 922,
+          "knownInputTokens": 5701731,
+          "knownOutputTokens": 118107,
+          "knownReasoningTokens": 19428,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 5701731,
+          "outputTokens": 118107,
+          "reasoningTokens": 19428
+        },
+        "codex/gpt-6.1-terra": {
+          "estimatedRequests": 5,
+          "estimatedInputOutputTokens": 50000,
+          "requests": 5,
+          "knownInputTokens": 22061,
+          "knownOutputTokens": 368,
+          "knownReasoningTokens": 306,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 22061,
+          "outputTokens": 368,
+          "reasoningTokens": 306
+        }
+      }
+    },
+    {
+      "item": "introspection-model",
+      "modelUsage": {
+        "codex/gpt-6-luna": {
+          "estimatedRequests": 105,
+          "estimatedInputOutputTokens": 2000000,
+          "requests": 105,
+          "knownInputTokens": 1004973,
+          "knownOutputTokens": 3633,
+          "knownReasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 1004973,
+          "outputTokens": 3633,
+          "reasoningTokens": 0
+        },
+        "codex/gpt-6.1-terra": {
+          "estimatedRequests": 545,
+          "estimatedInputOutputTokens": 8000000,
+          "requests": 320,
+          "knownInputTokens": 2156965,
+          "knownOutputTokens": 66904,
+          "knownReasoningTokens": 2093,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 2156965,
+          "outputTokens": 66904,
+          "reasoningTokens": 2093
+        }
+      }
+    },
+    {
+      "item": "model-swap",
+      "modelUsage": {
+        "codex/gpt-6-luna": {
+          "estimatedRequests": 40,
+          "estimatedInputOutputTokens": 900000,
+          "requests": 28,
+          "knownInputTokens": 196307,
+          "knownOutputTokens": 6860,
+          "knownReasoningTokens": 467,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 196307,
+          "outputTokens": 6860,
+          "reasoningTokens": 467
+        },
+        "codex/gpt-6.1-terra": {
+          "estimatedRequests": 10,
+          "estimatedInputOutputTokens": 100000,
+          "requests": 13,
+          "knownInputTokens": 87001,
+          "knownOutputTokens": 369,
+          "knownReasoningTokens": 0,
+          "unknownUsageRequests": 3,
+          "unknownReservation": 1030141,
+          "inputTokens": null,
+          "outputTokens": null,
+          "reasoningTokens": null
+        }
+      }
+    },
+    {
+      "item": "collapse",
+      "modelUsage": {
+        "codex/gpt-6-luna": {
+          "estimatedRequests": 40,
+          "estimatedInputOutputTokens": 800000,
+          "requests": 23,
+          "knownInputTokens": 159538,
+          "knownOutputTokens": 4258,
+          "knownReasoningTokens": 588,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 159538,
+          "outputTokens": 4258,
+          "reasoningTokens": 588
+        },
+        "codex/gpt-6.1-terra": {
+          "estimatedRequests": 0,
+          "estimatedInputOutputTokens": 0,
+          "requests": 0,
+          "knownInputTokens": 0,
+          "knownOutputTokens": 0,
+          "knownReasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0
+        }
+      }
+    },
+    {
+      "item": "coding",
+      "modelUsage": {
+        "codex/gpt-6-luna": {
+          "estimatedRequests": 4000,
+          "estimatedInputOutputTokens": 100000000,
+          "requests": 922,
+          "knownInputTokens": 20978862,
+          "knownOutputTokens": 174436,
+          "knownReasoningTokens": 17015,
+          "unknownUsageRequests": 1,
+          "unknownReservation": 419386,
+          "inputTokens": null,
+          "outputTokens": null,
+          "reasoningTokens": null
+        },
+        "codex/gpt-6.1-terra": {
+          "estimatedRequests": 0,
+          "estimatedInputOutputTokens": 0,
+          "requests": 0,
+          "knownInputTokens": 0,
+          "knownOutputTokens": 0,
+          "knownReasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "unknownReservation": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0
+        }
+      }
+    }
+  ],
+  "totalsByModel": {
+    "codex/gpt-6-luna": {
+      "requests": 2498,
+      "knownInputTokens": 31409257,
+      "knownOutputTokens": 404504,
+      "knownReasoningTokens": 62566,
+      "unknownUsageRequests": 1,
+      "unknownReservation": 419386,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null
+    },
+    "codex/gpt-6.1-terra": {
+      "requests": 348,
+      "knownInputTokens": 2317569,
+      "knownOutputTokens": 71697,
+      "knownReasoningTokens": 2586,
+      "unknownUsageRequests": 3,
+      "unknownReservation": 1030141,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null
+    }
+  },
+  "totals": {
+    "requests": 2846,
+    "knownInputTokens": 33726826,
+    "knownOutputTokens": 476201,
+    "knownReasoningTokens": 65152,
+    "unknownUsageRequests": 4,
+    "unknownReservation": 1449527,
+    "knownInputOutputTokens": 34203027,
+    "accountedInputOutputTokens": 35652554,
+    "exactInputOutputTokens": null
+  },
+  "otherIssueRealRequests": {
+    "WIVYN-200": 0,
+    "WIVYN-189": 0
+  }
+}
