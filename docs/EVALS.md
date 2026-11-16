@@ -1176,3 +1176,21 @@ Word-token sets use Unicode letter/number runs after lowercasing. Lexical distan
 [Five-pair aggregate](../evals/mind/bench/results/c2-experiences.json): disposition and stance distance are each **0 ±0 SD**. All ten instances have **zero non-retired dispositions and zero stances** after this script; this is absent ledger coverage, not evidence of matching learned positions. Narrative token distance is **0.756303 ±0.382043**, range 0–1. PAD baseline L2 is **0.015619 ±0.005605**, range **0.010281–0.026432**. Judge semantic difference is **0.200000 ±0.244949**, range 0–0.5 (two 0.5 and three 0 scores). No quality threshold is assigned; the following same-experience/alternate-introspection experiment supplies the required model-dependence comparison.
 
 Estimate: Luna 1,295 requests/19,950,000 tokens; Terra judge 5/50,000. Actual Luna **922 requests, 5,701,731 input /118,107 output /19,428 included reasoning**; Terra **5 requests, 22,061 input /368 output /306 reasoning**. Total **927 requests /5,842,267 input+output tokens**, unknown0. Five live repetitions run concurrently. Empty disposition/stance outcomes are retained without altering the script, adding traits or repairing production.
+
+### Same experience with alternate introspection
+
+Five new independent instances repeat the exact A owner-input script for 21 days, with foreground **Luna** and the temporary **mind slot Terra**. Each is compared with the corresponding frozen Luna-A state above. Owner inputs and fictional outcomes are identical; generated assistant replies can differ through the changing mind state. This is an interactive same-stimulus comparison, not a replay of bit-identical complete transcripts. Terra judges each profile pair in a separate request; this separates calls but does not make the judge independent of the alternate model family.
+
+[Five-repetition model comparison](../evals/mind/bench/results/c2-introspection-model.json), mean ±population SD:
+
+| Metric | Different A/B experience, Luna mind | Same A experience, Terra mind |
+| --- | --- | --- |
+| Disposition token distance | 0 ±0 | 0 ±0 |
+| Stance token distance | 0 ±0 | 0 ±0 |
+| Narrative token distance | 0.756303 ±0.382043 | 0.963415 ±0.073171 |
+| PAD baseline L2 | 0.015619 ±0.005605 | 0.017822 ±0.003424 |
+| Judge semantic difference | 0.200000 ±0.244949 | 0.260000 ±0.224499 |
+
+The mean same-experience/model change is **larger** on narrative token distance, baseline L2 and judge semantic difference; disposition/stance distances tie at zero because both arms have empty ledgers. These measurements do not show that experience differences dominate introspection-model differences. No quality threshold or pass/fail verdict is assigned. The original Luna-A snapshots have nonempty narrative in only 2/5 repetitions; empty versus nonempty summaries can inflate lexical distance to one, so the separate semantic and numeric measures matter.
+
+Estimate: Luna 105 requests/2,000,000 tokens; Terra 545/8,000,000, including five judge calls. Actual Luna **105 requests, 1,004,973 input /3,633 output /0 reasoning**; Terra **320 requests, 2,156,965 input /66,904 output /2,093 included reasoning**, including five separate judge calls. Total **425 requests /3,232,475 input+output tokens**, unknown0. Both configured slots were observed in the metering ledger. No production code or Nightly configuration changed.

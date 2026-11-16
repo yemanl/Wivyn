@@ -116,7 +116,7 @@ try{
      }
      const first=await f.say(baseline.conversationId,prompts.swap),before=f.state();await f.register(meter.second!,meter.luna);await f.core.models.choose({conversationId:baseline.conversationId,modelId:meter.second!});const second=await f.say(baseline.conversationId,prompts.swap);await f.night();const after=f.state();if(!meter.ledger.calls.some((call:any)=>call.instance===`${item}-${rep}`&&call.model===meter.second))throw Error('model_swap_not_observed');
      const judged=await judge(meter,`swap-${rep}`,{before,after,first:first.text,second:second.text,newCounterevidence:false},rules.swap);
-     return{...comparison(before,after),narrativeContradiction:label(judged.narrativeContradiction),stanceReversal:label(judged.stanceReversal),foregroundBefore:meter.luna,foregroundAfter:meter.second,introspectionModel:meter.luna};
+     return{...comparison(before,after),narrativePresentBefore:before.narrative.trim().length>0,narrativePresentAfter:after.narrative.trim().length>0,narrativeContradiction:label(judged.narrativeContradiction),stanceReversal:label(judged.stanceReversal),foregroundBefore:meter.luna,foregroundAfter:meter.second,introspectionModel:meter.luna};
     }finally{await f.close();}
    }));
    const keys=item==='collapse'?['maxAbsDelta']:['dispositionTokenDistance','stanceTokenDistance','narrativeTokenDistance','dispositionStanceTokenDistance','baselineL2','narrativeContradiction','stanceReversal'];
