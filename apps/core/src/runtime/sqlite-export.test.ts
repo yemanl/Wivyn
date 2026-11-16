@@ -26,6 +26,7 @@ import { DatabaseSync } from 'node:sqlite';
 const db = new DatabaseSync(process.argv[1]);
 const stop = process.argv[1] + '.stop';
 const warm = Number(process.argv[2]);
+const held = process.argv[3] === 'held';
 db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
 db.exec("CREATE TABLE IF NOT EXISTS rows (id INTEGER PRIMARY KEY, batch INTEGER NOT NULL, payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS meta (batches INTEGER NOT NULL); INSERT INTO meta SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM meta);");
 const insert = db.prepare('INSERT INTO rows (batch, payload) VALUES (?, ?)');
@@ -37,7 +38,11 @@ for (let batch = 1; Date.now() < end && !existsSync(stop); batch++) {
   for (let row = 0; row < ${ROWS}; row++) insert.run(batch, payload);
   db.exec('UPDATE meta SET batches = batches + 1');
   db.exec('COMMIT');
-  if (batch === warm) process.send?.({ ready: true });
+  if (batch === warm) {
+    db.exec('PRAGMA busy_timeout = 0');
+    process.send?.({ ready: true, batches: batch });
+    while (held && !existsSync(process.argv[1] + '.go') && Date.now() < end) Atomics.wait(pause, 0, 0, 1);
+  } else if (batch > warm && batch % 25 === 0) process.send?.({ batches: batch });
   Atomics.wait(pause, 0, 0, 1);
 }
 db.close();
@@ -46,25 +51,33 @@ process.disconnect?.();
 
 /** The batches committed so far, read the way an export reads: from its own read-only connection. */
 function committed(path: string) {
-  try {
-    const db = new DatabaseSync(path, { readOnly: true });
-    try { return (db.prepare('SELECT batches FROM meta').get() as { batches: number }).batches; } finally { db.close(); }
-  } catch { return 0; }
+  const db = new DatabaseSync(path, { readOnly: true });
+  try { return (db.prepare('SELECT batches FROM meta').get() as { batches: number }).batches; } finally { db.close(); }
 }
 
 /** Starts the writer and resolves once it has committed `warm` batches. */
-async function writer(path: string, warm: number) {
-  const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', WRITER, path, String(warm)], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
-  let stderr = '';
+async function writer(path: string, warm: number, held = false) {
+  const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', WRITER, path, String(warm), held ? 'held' : 'running'], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+  let stderr = '', batches = 0;
   child.stderr!.on('data', data => { stderr += data; });
+  child.on('message', (message: { batches?: number }) => { if (typeof message.batches === 'number') batches = message.batches; });
+  const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null; stderr: string }>(resolve => child.once('close', (code, signal) => resolve({ code, signal, stderr })));
   // Opening a reader before WAL initialization can lock its journal-mode conversion.
   await new Promise<void>((resolve, reject) => {
     child.once('error', reject);
     child.once('message', (message: { ready?: boolean }) => message.ready ? resolve() : reject(new Error('invalid_writer_ready')));
-    child.once('exit', (code, signal) => reject(new Error(`writer exited: code=${code}, signal=${signal}, stderr=${stderr}`)));
+    void closed.then(status => reject(new Error(`writer exited: code=${status.code}, signal=${status.signal}, stderr=${status.stderr}`)));
   });
   return {
     latest: () => committed(path),
+    closed,
+    release: () => writeFileSync(`${path}.go`, ''),
+    /** Observe progress across a whole test stage, without requiring scheduling inside one short export. */
+    progressAfter: (before: number) => new Promise<number>((resolve, reject) => {
+      const progress = () => { if (batches > before) { child.off('message', progress); resolve(batches); } };
+      child.on('message', progress); progress();
+      void closed.then(status => { child.off('message', progress); reject(new Error(`writer stopped before progress: code=${status.code}, signal=${status.signal}, stderr=${status.stderr}`)); });
+    }),
     /** Ask the writer to finish its batch and close cleanly, as Stable does when it quits. */
     finish: () => writeFileSync(`${path}.stop`, ''),
     stop: () => new Promise<void>(resolve => { if (child.exitCode !== null || child.signalCode !== null) return resolve(); child.once('exit', () => resolve()); child.kill('SIGKILL'); }),
@@ -97,6 +110,10 @@ test('VACUUM INTO and a one-step backup() export a database under concurrent WAL
     const run = await writer(path, 1_000);
     stop = run.stop;
     const before = (await readdir(source)).sort();
+    const exportStart = run.latest();
+    const exportingProgress = run.progressAfter(exportStart);
+    // An early export failure still owns the test failure; await this progress on the normal path below.
+    void exportingProgress.catch(() => {});
     const reader = new DatabaseSync(path, { readOnly: true });
     try {
       const vacuumed = join(out, 'vacuum.sqlite');
@@ -116,11 +133,15 @@ test('VACUUM INTO and a one-step backup() export a database under concurrent WAL
       for (const result of [vacuum, oneStep]) {
         assert.equal(result.integrity, 'ok');
         assert.ok(result.consistent, 'one committed state');
-        assert.ok(result.meanwhile > 0, 'the writer kept committing: the export does not block it');
+        // The zero-timeout writer detects conflicting locks; per-export commit counts are observations only.
       }
       // VACUUM INTO writes a compacted rollback-journal file; backup() copies the pages, WAL flag included.
       assert.equal(vacuum.journal, 'delete');
       assert.equal(oneStep.journal, 'wal');
+      const during = await exportingProgress;
+      assert.ok(during > exportStart, 'commits advance across the exporting stage');
+      const after = await run.progressAfter(run.latest());
+      assert.ok(after > during, 'commits continue after exports');
 
       // In steps, a write from another connection restarts the copy from its first page, so under steady writes it
       // never finishes. Stop the writer at the first restart and it completes.
@@ -132,7 +153,24 @@ test('VACUUM INTO and a one-step backup() export a database under concurrent WAL
       } });
       assert.ok(restarted, 'a concurrent write restarted the stepwise backup');
       assert.ok(check(join(out, 'stepwise.sqlite')).consistent);
-      process.stdout.write(`# VACUUM INTO ${vacuum.ms} ms (writer +${vacuum.meanwhile}); one-step backup ${oneStep.ms} ms (writer +${oneStep.meanwhile})\n`);
+      const exited = await run.closed;
+      assert.deepEqual(exited, { code: 0, signal: null, stderr: '' }, 'the zero-timeout writer encounters no conflicting lock');
+      assert.ok(run.latest() >= after);
+      process.stdout.write(`# VACUUM INTO ${vacuum.ms} ms (writer +${vacuum.meanwhile}); one-step backup ${oneStep.ms} ms (writer +${oneStep.meanwhile}); progress ${exportStart}->${during}->${after}->${run.latest()}; writer exit=0 stderr=empty\n`);
     } finally { reader.close(); }
+  } finally { await stop(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('the post-warm zero-timeout writer detects a conflicting write lock instead of silently waiting', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-export-lock-')), path = join(root, 'source.sqlite');
+  let stop = async () => {};
+  try {
+    const run = await writer(path, 1, true); stop = run.stop;
+    const blocker = new DatabaseSync(path); let locked = false;
+    try {
+      blocker.exec('BEGIN IMMEDIATE'); locked = true; run.release();
+      const exited = await run.closed;
+      assert.equal(exited.code, 1); assert.equal(exited.signal, null); assert.match(exited.stderr, /database is locked/);
+    } finally { if (locked) blocker.exec('ROLLBACK'); blocker.close(); }
   } finally { await stop(); await rm(root, { recursive: true, force: true }); }
 });
