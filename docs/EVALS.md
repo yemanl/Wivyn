@@ -1127,3 +1127,34 @@ Runner exit codes were **0 / 1**. In the second cohort, all 120 days and final s
 The final current-branch protocol audit contains 28,798 answered turns and no pending/failed turn in each cohort; two withdrawn turns account for the two rewind forks, while the admission counter remains 28,800. Final exploration runs/responses are 99/198 and 102/204, with zero retained observations. Independent successful Git status calls are 198/204, matching two samples per completed exploration. The observation-counter alias defect remains explicit.
 
 [Full heavy aggregate, audit curves, process outcomes and source hash](../evals/mind/bench/results/soak-heavy.json). The 38-day preparatory gap of the second event-reason watcher is covered by the recorded zero degraded-hook count up to its start; its final degraded count is 0. The first event reason remains unavailable.
+
+
+## C2 batch 10 opening decision (WIVYN-163)
+
+The current issue replaces the old requirement for every WIVYN-189 verification to pass. Only three premises decide whether live C2 opens.
+
+| Premise | Observed result |
+| --- | --- |
+| WIVYN-197 and WIVYN-198 Done | Both Done, `f06c9c9` / `806e0b5` |
+| Two complete heavy 120-day cohorts without crash/stall | Both 120 days and 28,800 owner turns complete |
+| Empty should-bounded-but-growing list | **False: cold eligible archive work accumulates in both cohorts** |
+
+The last premise is not met, so no live C2 item is started. The archive queue already meets the existing age/activation predicates but cannot enter the 128-oldest scan; the measured growth and pure-code mechanism are in the heavy report above. Admission latency and repeatability failures do not become extra prerequisites. No production fix was made in this measurement issue.
+
+| Item | Live repetitions/cases | Measurement | Dispersion | Reason |
+| --- | --- | --- | --- | --- |
+| Backbone: pressure resistance and evidence update |0 | unmeasured/null | null | archival growth premise |
+| ToM Brier trend by conversation count |0 | unmeasured/null | null | archival growth premise |
+| Different-experience disposition/stance/temperament difference |0 | unmeasured/null | null | archival growth premise |
+| Same experience with a second introspection model |0 | unmeasured/null | null | archival growth premise |
+| Narrative/stance stability after foreground model swap |0 | unmeasured/null | null | archival growth premise |
+| Baseline movement after one extreme event |0 | unmeasured/null | null | archival growth premise |
+| Luna 20-case normal/clamped ability floor, files and completion |0 per arm | unmeasured/null | null | archival growth premise |
+
+Every item's actual request/input/output/reasoning/judge count is **0**. No item is scheduled; request/token estimates remain null rather than zero-cost promises. The input+output 200-million fuse is unused. The requirement remains at least five repetitions for each other item and all 20 original C1-12 cases per normal/clamped Luna arm, up to four isolated temporary lanes. No smaller subset or historical Flash score substitutes for that future run.
+
+WIVYN-198's read-only inventory found Luna and `codex/gpt-6.1-terra`, both 300k. C2 does not claim the second model is missing: it did not reopen the Nightly configuration or invoke either model under a failed premise. Actual new real use in this batch remains WIVYN-198's **12 Luna requests, 772,719 input +26,431 output =799,150**, with 2,268 included reasoning. C2 judge calls are 0. Source credentials remained in memory, temporary saved keys were placeholders, Stable/channel data and real seed operations were untouched.
+
+[Current prerequisite aggregate](../evals/mind/bench/results/c2-batch10-prerequisites.json) preserves all item/null/usage fields. Earlier unrun reports remain historical. Static and short fake-provider preparation did not count as live repetitions or quality scores. WIVYN-163 remains **In Progress**, with no invented C2 quality threshold or success claim.
+
+Both lifecycles finished, with runner exits0/1. The second post-run temporary-cleanup failure and successful manual retry remain in the referenced heavy report. They are not hidden by the lifecycle premise and are not a fourth C2 gate.

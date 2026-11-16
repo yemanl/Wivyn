@@ -367,3 +367,8 @@ The C0-7 owner subclass waits on actual working-completion notifications with th
 Structural repeatability fails and old cold eligible memory accumulates outside the 128-row hot scan head. WIVYN-189 stays In Progress; this runner/report does not fix production. Existing 90-day four-window moderate/pre-fix cohorts remain historical. Fake results do not measure model-output quality. Offline static/fake-provider preparation overlapped portions of the heavy measurements; timings are local observations, not an isolated speedup claim.
 
 C2 uses only the current issue's three opening premises: 197/198 Done, both 120-day lifecycles complete without runtime crash/stall, and no should-bounded-but-growing quantity. Other 189 failures are not extra gates. Here the archive backlog fails the third premise, so C2 live calls remain 0.
+
+
+## C2 batch10 prerequisite decision (WIVYN-163)
+
+The [current unrun aggregate](results/c2-batch10-prerequisites.json) applies only the three revised premises:197/198 Done; two complete runtime-crash/stall-free heavy120-day lifecycles; an empty bounded-growth risk list. The archival maintenance backlog violates the third. All seven live components retain null metrics/dispersion and zero actual usage; no item is scheduled and estimates remain null. The 200-million allocation is unused. A second model was observed during198 read-only configuration inspection; missing-model availability is not asserted as the blocker. The original Flash coding results and old prerequisite reports remain historical, not a substitute for future Luna20-case normal/clamped pairs.

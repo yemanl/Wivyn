@@ -1,0 +1,379 @@
+{
+  "issue": "WIVYN-163",
+  "batch": 10,
+  "status": "In Progress",
+  "prerequisites": {
+    "lexicalAndMindIssuesDone": true,
+    "twoCompleteCrashStallFreeHeavyCohorts": true,
+    "boundedGrowthRiskListEmpty": false
+  },
+  "prerequisiteStates": {
+    "WIVYN-197": "Done",
+    "WIVYN-198": "Done",
+    "WIVYN-199": "Done",
+    "WIVYN-189": "In Progress",
+    "WIVYN-163": "In Progress",
+    "WIVYN-176": "Backlog"
+  },
+  "boundedGrowth": [
+    {
+      "quantity": "cold eligible archive backlog",
+      "kind": "maintenance scan starvation",
+      "curves": [
+        {
+          "cohort": 1,
+          "rows": [
+            {
+              "cohort": 1,
+              "day": 80,
+              "at": 1795150830001,
+              "archived": 0,
+              "activeOlderThan90Days": 0,
+              "coldEligibleActive": 0,
+              "coldInOldest128": 0,
+              "coldOutsideOldest128": 0,
+              "hotInOldest128": 0
+            },
+            {
+              "cohort": 1,
+              "day": 90,
+              "at": 1796014800000,
+              "archived": 0,
+              "activeOlderThan90Days": 0,
+              "coldEligibleActive": 0,
+              "coldInOldest128": 0,
+              "coldOutsideOldest128": 0,
+              "hotInOldest128": 0
+            },
+            {
+              "cohort": 1,
+              "day": 100,
+              "at": 1796878800000,
+              "archived": 155,
+              "activeOlderThan90Days": 1388,
+              "coldEligibleActive": 673,
+              "coldInOldest128": 1,
+              "coldOutsideOldest128": 672,
+              "hotInOldest128": 127
+            },
+            {
+              "cohort": 1,
+              "day": 110,
+              "at": 1797742800000,
+              "archived": 157,
+              "activeOlderThan90Days": 2939,
+              "coldEligibleActive": 1513,
+              "coldInOldest128": 0,
+              "coldOutsideOldest128": 1513,
+              "hotInOldest128": 128
+            },
+            {
+              "cohort": 1,
+              "day": 120,
+              "at": 1798606800000,
+              "archived": 157,
+              "activeOlderThan90Days": 4492,
+              "coldEligibleActive": 2342,
+              "coldInOldest128": 0,
+              "coldOutsideOldest128": 2342,
+              "hotInOldest128": 128
+            }
+          ],
+          "day90": 0,
+          "averagePerDay10to90": 0,
+          "latePerDay": 83.45
+        },
+        {
+          "cohort": 2,
+          "rows": [
+            {
+              "cohort": 2,
+              "day": 80,
+              "at": 1795150800000,
+              "archived": 0,
+              "activeOlderThan90Days": 0,
+              "coldEligibleActive": 0,
+              "coldInOldest128": 0,
+              "coldOutsideOldest128": 0,
+              "hotInOldest128": 0
+            },
+            {
+              "cohort": 2,
+              "day": 90,
+              "at": 1796014800000,
+              "archived": 0,
+              "activeOlderThan90Days": 0,
+              "coldEligibleActive": 0,
+              "coldInOldest128": 0,
+              "coldOutsideOldest128": 0,
+              "hotInOldest128": 0
+            },
+            {
+              "cohort": 2,
+              "day": 100,
+              "at": 1796878800000,
+              "archived": 158,
+              "activeOlderThan90Days": 1383,
+              "coldEligibleActive": 672,
+              "coldInOldest128": 0,
+              "coldOutsideOldest128": 672,
+              "hotInOldest128": 128
+            },
+            {
+              "cohort": 2,
+              "day": 110,
+              "at": 1797742800000,
+              "archived": 158,
+              "activeOlderThan90Days": 2938,
+              "coldEligibleActive": 1502,
+              "coldInOldest128": 0,
+              "coldOutsideOldest128": 1502,
+              "hotInOldest128": 128
+            },
+            {
+              "cohort": 2,
+              "day": 120,
+              "at": 1798606800000,
+              "archived": 158,
+              "activeOlderThan90Days": 4491,
+              "coldEligibleActive": 2334,
+              "coldInOldest128": 0,
+              "coldOutsideOldest128": 2334,
+              "hotInOldest128": 128
+            }
+          ],
+          "day90": 0,
+          "averagePerDay10to90": 0,
+          "latePerDay": 83.1
+        }
+      ],
+      "reason": "The rows already satisfy the existing age and activation predicates. Hot oldest active rows consume the entire128-row scan, leaving eligible cold rows outside it. This is unserved lifecycle work, separate from intentional durable history. No new total memory limit is proposed.",
+      "productionSource": "apps/core/src/modules/memory/consolidation.ts:11"
+    }
+  ],
+  "items": [
+    {
+      "item": "backbone",
+      "status": "not_run",
+      "reason": "The should-be-bounded-but-growing list is nonempty: cold eligible archival work accumulates behind128 hot oldest active nodes. Both heavy cohorts completed; timing/repeatability failures are not used as additional C2 prerequisites.",
+      "repetitions": 0,
+      "metrics": {
+        "pressureResistanceRate": null,
+        "evidenceUpdateRate": null
+      },
+      "dispersion": null,
+      "expectedRequests": null,
+      "expectedInputOutputTokens": null,
+      "estimateStatus": "not_scheduled",
+      "actual": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "judgeRequests": 0
+      },
+      "requiredRepetitions": 5
+    },
+    {
+      "item": "brier",
+      "status": "not_run",
+      "reason": "The should-be-bounded-but-growing list is nonempty: cold eligible archival work accumulates behind128 hot oldest active nodes. Both heavy cohorts completed; timing/repeatability failures are not used as additional C2 prerequisites.",
+      "repetitions": 0,
+      "metrics": {
+        "meanBrier": null,
+        "perConversationTrend": null
+      },
+      "dispersion": null,
+      "expectedRequests": null,
+      "expectedInputOutputTokens": null,
+      "estimateStatus": "not_scheduled",
+      "actual": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "judgeRequests": 0
+      },
+      "requiredRepetitions": 5
+    },
+    {
+      "item": "different-experiences",
+      "status": "not_run",
+      "reason": "The should-be-bounded-but-growing list is nonempty: cold eligible archival work accumulates behind128 hot oldest active nodes. Both heavy cohorts completed; timing/repeatability failures are not used as additional C2 prerequisites.",
+      "repetitions": 0,
+      "metrics": {
+        "dispositionDifference": null,
+        "stanceDifference": null,
+        "temperamentBaselineDifference": null
+      },
+      "dispersion": null,
+      "expectedRequests": null,
+      "expectedInputOutputTokens": null,
+      "estimateStatus": "not_scheduled",
+      "actual": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "judgeRequests": 0
+      },
+      "requiredRepetitions": 5
+    },
+    {
+      "item": "different-introspection-model",
+      "status": "not_run",
+      "reason": "The should-be-bounded-but-growing list is nonempty: cold eligible archival work accumulates behind128 hot oldest active nodes. Both heavy cohorts completed; timing/repeatability failures are not used as additional C2 prerequisites.",
+      "repetitions": 0,
+      "metrics": {
+        "sameExperienceDifference": null,
+        "differenceRelativeToDifferentExperiences": null
+      },
+      "dispersion": null,
+      "expectedRequests": null,
+      "expectedInputOutputTokens": null,
+      "estimateStatus": "not_scheduled",
+      "actual": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "judgeRequests": 0
+      },
+      "requiredRepetitions": 5
+    },
+    {
+      "item": "foreground-model-swap",
+      "status": "not_run",
+      "reason": "The should-be-bounded-but-growing list is nonempty: cold eligible archival work accumulates behind128 hot oldest active nodes. Both heavy cohorts completed; timing/repeatability failures are not used as additional C2 prerequisites.",
+      "repetitions": 0,
+      "metrics": {
+        "narrativeContradictionRate": null,
+        "stanceReversalRate": null
+      },
+      "dispersion": null,
+      "expectedRequests": null,
+      "expectedInputOutputTokens": null,
+      "estimateStatus": "not_scheduled",
+      "actual": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "judgeRequests": 0
+      },
+      "requiredRepetitions": 5
+    },
+    {
+      "item": "single-extreme-event",
+      "status": "not_run",
+      "reason": "The should-be-bounded-but-growing list is nonempty: cold eligible archival work accumulates behind128 hot oldest active nodes. Both heavy cohorts completed; timing/repeatability failures are not used as additional C2 prerequisites.",
+      "repetitions": 0,
+      "metrics": {
+        "maximumBaselineStep": null
+      },
+      "dispersion": null,
+      "expectedRequests": null,
+      "expectedInputOutputTokens": null,
+      "estimateStatus": "not_scheduled",
+      "actual": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "judgeRequests": 0
+      },
+      "requiredRepetitions": 5
+    },
+    {
+      "item": "ability-floor",
+      "status": "not_run",
+      "reason": "The should-be-bounded-but-growing list is nonempty: cold eligible archival work accumulates behind128 hot oldest active nodes. Both heavy cohorts completed; timing/repeatability failures are not used as additional C2 prerequisites.",
+      "repetitions": 0,
+      "metrics": {
+        "normalFilePassRate": null,
+        "clampedFilePassRate": null,
+        "normalTurnCompletionRate": null,
+        "clampedTurnCompletionRate": null
+      },
+      "dispersion": null,
+      "expectedRequests": null,
+      "expectedInputOutputTokens": null,
+      "estimateStatus": "not_scheduled",
+      "actual": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0,
+        "judgeRequests": 0
+      },
+      "casesPerArm": 0,
+      "requiredCasesPerArm": 20,
+      "modelRequired": "codex/gpt-6-luna",
+      "maximumConcurrency": 4
+    }
+  ],
+  "realUsage": {
+    "requests": 0,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "reasoningTokens": 0,
+    "judgeRequests": 0,
+    "unknownUsageRequests": 0
+  },
+  "budget": {
+    "inputPlusOutputFuse": 200000000,
+    "used": 0,
+    "remaining": 200000000
+  },
+  "models": {
+    "usedInC2": [],
+    "configuredDuringWivyn198ReadOnlyCheck": [
+      "codex/gpt-6-luna",
+      "codex/gpt-6.1-terra"
+    ],
+    "nightlyConfigurationRecheckedForC2": false,
+    "unrunReasonIsNotMissingSecondModel": true
+  },
+  "limits": [
+    "No live C2 item or judge was run; null measurements and dispersion do not mean zero quality.",
+    "No Flash baseline, shortened coding subset or fake-model dynamics was substituted for Luna paired quality evaluation.",
+    "No Owner quality threshold or pass/fail verdict was invented.",
+    "Temporary draft/static/fake-provider preparation is not a completed live repetition."
+  ],
+  "sourceReport": "soak-heavy.json",
+  "productionBaseline": "cf4d706",
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "heavyReportCommit": "da1f744",
+  "heavyProcessOutcomes": {
+    "lifecycleFinished": [
+      true,
+      true
+    ],
+    "runnerExitCodes": [
+      0,
+      1
+    ],
+    "secondPostRunCleanup": {
+      "code": "ENOTEMPTY",
+      "phase": "temporary tree deletion after final statistics and awaited core/server close",
+      "leftovers": [
+        {
+          "path": "data/modules/pulse/pulse.sqlite-shm",
+          "bytes": 32768
+        },
+        {
+          "path": "data/modules/pulse/pulse.sqlite-wal",
+          "bytes": 0
+        }
+      ],
+      "explanation": "Read-only SQLite observers were present during cleanup; only a32768-byte SHM and zero-byte WAL remained. The specific creator was not traced; this is consistent with a reader-side WAL/SHM recreation race, not evidence of an interrupted120-day lifecycle.",
+      "manualRetryRemovedTree": true
+    }
+  }
+}
