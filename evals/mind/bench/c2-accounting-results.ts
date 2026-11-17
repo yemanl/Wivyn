@@ -128,5 +128,10 @@ export function c2RerunMarkdown(reports:any[],baselines:any[]){
   const rows=instances.flatMap(i=>i.stages.sleep2?.candidatePositions??[]),distribution=(key:string)=>{const bag:Record<string,number>={};for(const row of rows.filter(r=>!r.missing))bag[row[key]]=(bag[row[key]]??0)+1;return JSON.stringify(bag);};
   out.push(`| ${arm} | ${rows.length} | ${rows.filter(r=>r.missing).length} | ${distribution('supportingEpisodes')} | ${distribution('opposingEpisodes')} |`);
  }
+ out.push('\nOutput anomalies and upstream verdict rejections (mean [min–max] across instances):\n\n| Arm / stage | Calls | Named empty arrays | Completed invalid JSON | Incomplete stream | Length | Other journal rejections |\n| --- | --- | --- | --- | --- | --- | --- |');
+ for(const [arm,instances] of Object.entries(current))for(const stage of ['introspection','sleep1','sleep2','sleep4']){
+  const rows=instances.map(i=>i.stages[stage]??{});
+  out.push(`| ${arm}/${stage} | ${fmt(rows.map(r=>r.requests??0))} | ${summarize(rows.map(r=>r.emptyArrays))} | ${fmt(rows.map(r=>r.invalidJson??0))} | ${fmt(rows.map(r=>r.incompleteStream??0))} | ${fmt(rows.map(r=>r.truncated??0))} | ${summarize(rows.map(r=>pick(r.rejections,['other'],true)))} |`);
+ }
  return out.join('\n')+'\n';
 }

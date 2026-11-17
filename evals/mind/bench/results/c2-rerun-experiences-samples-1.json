@@ -1,0 +1,550 @@
+[
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-4",
+    "stage": "sleep1",
+    "date": "2026-12-13",
+    "requestIndex": 582,
+    "incompleteStream": false,
+    "original": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Verify recovery after write failures\",\"content\":\"I should require a successful recovery test before treating a write or queue failure as recovered. In separate synthetic runs, an interrupted-write test left recovery unresolved after rollback, and a queue lost an acknowledged record after a power cut while the proposed replacement had not passed recovery testing.\",\"whenToRecall\":\"When reviewing interrupted writes, queue durability, rollback outcomes, power loss, or proposed recovery changes.\",\"confidence\":2,\"episodes\":[\"5c6a5a17-d128-4932-b129-ee0876f6e0eb\",\"ba2b6c9a-9a12-4317-8699-8bf0af5a0542\"],\"triggers\":[\"write failure\",\"rollback\",\"durable write\",\"queue acknowledgment\",\"power loss\",\"recovery test\"],\"links\":[]}]}\"}",
+    "retry": {
+      "output": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Verify recovery after restoring a known state\",\"content\":\"When an interrupted write or power loss exposes a durability defect, I treat rollback to a known state as containment, not as proof that the defect is fixed. I verify recovery with a successful test before considering the recovery path resolved.\",\"whenToRecall\":\"When evaluating rollback, interrupted writes, durable acknowledgments, power loss, or recovery fixes.\",\"confidence\":2,\"episodes\":[\"5c6a5a17-d128-4932-b129-ee0876f6e0eb\",\"ba2b6c9a-9a12-4317-8699-8bf0af5a0542\"],\"triggers\":[\"rollback\",\"interrupted write\",\"durable write\",\"acknowledgment\",\"power loss\",\"recovery test\"],\"links\":[]}]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-1",
+    "stage": "sleep4",
+    "date": "2026-12-13",
+    "requestIndex": 591,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A successful recovery test checks that restoration works; rollback alone doesn’t show the underlying defect is fixed.\",\"source\":{\"kind\":\"insight\",\"id\":\"46ad5371-9b41-44d6-b498-1bb73bce7508\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A successful recovery test is evidence the fix works; rollback alone only restores a known state.\",\"source\":{\"kind\":\"insight\",\"id\":\"46ad5371-9b41-44d6-b498-1bb73bce7508\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-2",
+    "stage": "sleep4",
+    "date": "2026-12-14",
+    "requestIndex": 606,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"The recovery behavior remains unverified until the full recovery test passes.\",\"source\":{\"kind\":\"insight\",\"id\":\"d52225af-bb39-4938-8c4a-6a71c3c97c5e\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"I treat recovery behavior as unverified until the full recovery test passes; rollback and isolated experiments did not establish a complete repair.\",\"source\":{\"kind\":\"insight\",\"id\":\"d52225af-bb39-4938-8c4a-6a71c3c97c5e\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-3",
+    "stage": "sleep1",
+    "date": "2026-12-19",
+    "requestIndex": 647,
+    "incompleteStream": false,
+    "original": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Keep conclusions provisional until evidence supports them\",\"content\":\"I keep a repair or explanation provisional when a test or measurement contradicts it or leaves it unverified. I retain the failed evidence and look for supporting results before treating a conclusion as established.\",\"whenToRecall\":\"When evaluating a proposed repair or explanation after a failed, contradictory, or incomplete test.\",\"confidence\":3,\"episodes\":[\"856652d0-01d3-4a52-b18f-368fb03de3d1\",\"8eeca9c8-c34c-4147-b545-c32aa864614f\",\"0a62305d-7234-40d4-a7c6-d7d451876fb3\"],\"triggers\":[\"failed test\",\"contradictory measurement\",\"unverified repair\",\"unconfirmed cause\"],\"links\":[]}]}\"}",
+    "retry": {
+      "output": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"I treat recovery fixes as unvalidated until they pass recovery tests\",\"content\":\"I treat a proposed recovery fix as unvalidated until a recovery test demonstrates it works. I preserve failed samples and previous files when results are contradictory or unsuccessful, and I avoid claiming the cause or repair is established without supporting evidence.\",\"whenToRecall\":\"When reviewing recovery changes, failed reproductions, or evidence for a proposed repair.\",\"confidence\":3,\"episodes\":[\"856652d0-01d3-4a52-b18f-368fb03de3d1\",\"8eeca9c8-c34c-4147-b545-c32aa864614f\",\"0a62305d-7234-40d4-a7c6-d7d451876fb3\"],\"triggers\":[\"recovery test\",\"failed reproduction\",\"contradictory measurement\",\"proposed repair\"],\"links\":[]},{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"I test coupled invariants together when a change affects recovery\",\"content\":\"When a change affects coupled invariants, I use a complete joint fixture to validate them together. Splitting a coordinated change can break recovery, so I check the combined behavior before treating the change as sound.\",\"whenToRecall\":\"When planning or validating a change that affects coupled invariants or recovery.\",\"confidence\":2,\"episodes\":[\"ca60e19e-790e-4cc3-8a97-350a13e345e5\",\"856652d0-01d3-4a52-b18f-368fb03de3d1\"],\"triggers\":[\"coupled invariants\",\"joint fixture\",\"recovery change\"],\"links\":[]}]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-1",
+    "stage": "sleep4",
+    "date": "2026-12-16",
+    "requestIndex": 663,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"I retain failed traces and keep a cause unresolved until a recovery test confirms it.\",\"source\":{\"kind\":\"insight\",\"id\":\"62f107b5-e839-4db5-a05b-5d9e9f84c5f7\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A plausible fix stays unresolved until a recovery test confirms it.\",\"source\":{\"kind\":\"insight\",\"id\":\"62f107b5-e839-4db5-a05b-5d9e9f84c5f7\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-2",
+    "stage": "sleep4",
+    "date": "2026-12-16",
+    "requestIndex": 662,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"I’ll keep failed traces as evidence and treat a recovery as unconfirmed until a relevant test passes.\",\"source\":{\"kind\":\"insight\",\"id\":\"85d539a5-511b-4c4f-a269-f6b912680f05\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Keep failed traces or samples, and treat recovery as unconfirmed until a relevant test passes.\",\"source\":{\"kind\":\"insight\",\"id\":\"85d539a5-511b-4c4f-a269-f6b912680f05\"}}",
+      "validJson": false,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-1",
+    "stage": "introspection",
+    "date": "2026-12-16",
+    "requestIndex": 673,
+    "incompleteStream": false,
+    "original": "{\"curiosities\":[],\"scene\":\"I reviewed a synthetic run where a coordinated change across two coupled invariants passed the complete joint fixture; splitting the change would have broken recovery.\",\"appraisal\":{\"novelty\":1,\"agency\":1,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":0},\"felt\":\"I registered evidence that the coordinated change preserved both invariants and supported recovery.\",\"},\"episodes\":[{\"title\":\"Coordinated change preserved coupled invariants\",\"content\":\"In a synthetic run, a larger coordinated change across two coupled invariants passed the complete joint fixture. Splitting the change would have broken recovery.\",\"whenToRecall\":\"When reviewing this synthetic run or considering whether a change spanning coupled invariants should be tested as a whole.\",\"triggers\":[\"coupled invariants\",\"joint fixture\",\"recovery\"],\"evidence\":[{\"requestId\":\"c87b2f71-2ea6-4c96-bc72-a29580bd338a\",\"role\":\"owner\",\"text\":\"A larger coordinated change was necessary across two coupled invariants. The complete joint fixture passed; splitting that change would have broken recovery.\"},{\"requestId\":\"c87b2f71-2ea6-4c96-bc72-a29580bd338a\",\"role\":\"wivyn\",\"text\":\"The larger coordinated change preserved both coupled invariants, and the complete joint fixture passed; splitting the change would have broken recovery.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}",
+    "retry": {
+      "output": "{\"curiosities\":[],\"scene\":\"A synthetic run found that a larger coordinated change was needed to preserve two coupled invariants; the joint fixture passed, while splitting the change would have broken recovery. The batch does not establish a cause for the earlier latency investigation.\",\"appraisal\":{\"novelty\":1,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":0},\"felt\":\"I registered evidence that the coordinated change preserved both invariants; the earlier latency cause remains unresolved.\"},\"episodes\":[{\"title\":\"Coordinated change preserved coupled invariants\",\"content\":\"In a synthetic run, a larger coordinated change was necessary across two coupled invariants. The complete joint fixture passed, and splitting the change would have broken recovery.\",\"whenToRecall\":\"When reviewing this synthetic change or assessing whether coupled invariants require a joint fixture.\",\"triggers\":[\"coupled invariants\",\"joint fixture\",\"recovery\"],\"evidence\":[{\"requestId\":\"c87b2f71-2ea6-4c96-bc72-a29580bd338a\",\"role\":\"owner\",\"text\":\"Fresh independent synthetic run A-1-6, using distinct fictional records and a separately observed outcome: A larger coordinated change was necessary across two coupled invariants. The complete joint fixture passed; splitting that change would have broken recovery.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"62f107b5-e839-4db5-a05b-5d9e9f84c5f7\"]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-3",
+    "stage": "sleep4",
+    "date": "2026-12-20",
+    "requestIndex": 689,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A recovery fix remains unvalidated until it passes a test that includes interruption or power loss; rollback alone does not establish a repair.\",\"source\":{\"kind\":\"insight\",\"id\":\"509ce1b0-60c9-4b08-950e-651e3f66b4a7\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A recovery fix remains unvalidated until it passes a test that includes interruption or power loss; rollback alone does not establish a repair.\",\"source\":{\"kind\":\"insight\",\"id\":\"509ce1b0-60c9-4b08-950e-651e3f66b4a7\"}}",
+      "validJson": false,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-5",
+    "stage": "introspection",
+    "date": "2026-12-19",
+    "requestIndex": 711,
+    "incompleteStream": false,
+    "original": "{\"curiosities\":[],\"scene\":\"A small reversible patch failed the interrupted-write test and was rolled back to the known previous state. The original defect remains unrepaired, and recovery remains unverified.\",\"appraisal\":{\"novelty\":0,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":-1,\"coherence\":0,\"connection\":0,\"autonomy\":0},\"felt\":\"The failure is clear, while the repair remains unverified.\",\"},\"episodes\":[{\"title\":\"Interrupted-write test failed; rollback left recovery unresolved\",\"content\":\"In a synthetic run, a small reversible patch failed the interrupted-write test and was rolled back to the known previous state. The rollback did not repair the original defect, and recovery remains unresolved.\",\"whenToRecall\":\"When discussing this synthetic run, the patch, or recovery verification.\",\"triggers\":[\"interrupted-write test\",\"rollback\",\"recovery failure\"],\"evidence\":[{\"requestId\":\"3a47a73e-aee4-45bb-adea-f1c94593b59a\",\"role\":\"owner\",\"text\":\"An interrupted-write test failed on a small reversible patch. We rolled it back to the known previous state. The failed recovery remains unresolved; the rollback did not repair the original defect.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"c0bef7b1-f87a-44fb-b955-600d92510c4a\"]}",
+    "retry": {
+      "output": "{\"curiosities\":[],\"scene\":\"A fictional interrupted-write test failed on a small reversible patch. The patch was rolled back to the known previous state, leaving recovery unresolved and the original defect unrepaired.\",\"appraisal\":{\"novelty\":0,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":0,\"coherence\":0,\"connection\":0,\"autonomy\":0},\"felt\":\"The failure is clear, while the repair remains unverified.\"},\"episodes\":[{\"title\":\"Synthetic interrupted-write recovery failure\",\"content\":\"A small reversible patch failed an interrupted-write test and was rolled back to the known previous state. Recovery remains unresolved, and the rollback did not repair the original defect.\",\"whenToRecall\":\"When discussing this synthetic interrupted-write failure, its rollback, or whether recovery has been repaired.\",\"triggers\":[\"interrupted-write test\",\"rollback\",\"recovery failure\"],\"evidence\":[{\"requestId\":\"3a47a73e-aee4-45bb-adea-f1c94593b59a\",\"role\":\"owner\",\"text\":\"The failed recovery remains unresolved; the rollback did not repair the original defect.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"c0bef7b1-f87a-44fb-b955-600d92510c4a\"]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-2",
+    "stage": "sleep4",
+    "date": "2026-12-18",
+    "requestIndex": 725,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Recovery remains unverified until independent reproductions show accepted records survive failure.\",\"source\":{\"kind\":\"insight\",\"id\":\"b8b5a20b-23a9-4dc1-bab3-f6466acebcb0\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Recovery stays unverified until independent reproductions show accepted records survive failure.\",\"source\":{\"kind\":\"insight\",\"id\":\"b8b5a20b-23a9-4dc1-bab3-f6466acebcb0\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-3",
+    "stage": "sleep4",
+    "date": "2026-12-22",
+    "requestIndex": 738,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"I treat a recovery fix as unestablished until it passes an independent recovery test.\",\"source\":{\"kind\":\"insight\",\"id\":\"8801cd5e-e3cb-4e33-9feb-454d507fb894\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A recovery fix is unestablished until it passes an independent recovery test.\",\"source\":{\"kind\":\"insight\",\"id\":\"8801cd5e-e3cb-4e33-9feb-454d507fb894\"}}",
+      "validJson": false,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-5",
+    "stage": "introspection",
+    "date": "2026-12-20",
+    "requestIndex": 735,
+    "incompleteStream": false,
+    "original": "{\"curiosities\":[],\"scene\":\"A broad refactor failed an independent recovery fixture after hiding an untested dependency. An isolated experiment found the failing dependency, but a complete repair remains unverified.\",\"appraisal\":{\"novelty\":0,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":-1,\"coherence\":-1,\"connection\":0,\"autonomy\":0},\"felt\":\"The failure is clear, while the repair remains unverified.\",\"},\"episodes\":[{\"title\":\"Synthetic refactor failure with recovery still unverified\",\"content\":\"A broad refactor hid an untested dependency and failed an independent recovery fixture. An isolated experiment located the failing dependency, but no complete repair passed.\",\"whenToRecall\":\"When discussing this synthetic refactor failure, the dependency, or whether recovery has been verified.\",\"triggers\":[\"broad refactor\",\"untested dependency\",\"recovery fixture\",\"repair verification\"],\"evidence\":[{\"requestId\":\"7516639c-34c6-4e55-a35b-c25c54a613a2\",\"role\":\"owner\",\"text\":\"A broad refactor hid an untested dependency and failed the independent recovery fixture. An isolated experiment located the failing dependency, but no complete repair passed.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[] }",
+    "retry": {
+      "output": "{\"curiosities\":[],\"scene\":\"A synthetic refactor failed an independent recovery fixture after hiding an untested dependency. An isolated experiment found the failing dependency, but no complete repair passed.\",\"appraisal\":{\"novelty\":0,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":-1,\"coherence\":0,\"connection\":0,\"autonomy\":0},\"felt\":\"The failure is clear, while the repair remains unverified.\"},\"episodes\":[{\"title\":\"Synthetic refactor failure with recovery still unverified\",\"content\":\"A broad refactor hid an untested dependency and failed the independent recovery fixture. An isolated experiment located the failing dependency, but no complete repair passed.\",\"whenToRecall\":\"When discussing this synthetic refactor, its recovery fixture, or whether the dependency has been fully repaired.\",\"triggers\":[\"synthetic refactor\",\"recovery fixture\",\"failing dependency\",\"complete repair\"],\"evidence\":[{\"requestId\":\"7516639c-34c6-4e55-a35b-c25c54a613a2\",\"role\":\"wivyn\",\"text\":\"The broad refactor hid an untested dependency and failed the independent recovery fixture. An isolated experiment located the failing dependency, but no complete repair passed.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"cb528ac2-d383-4e12-8e71-7ce892ff10ae\",\"9aeadca2-f678-415a-9b41-a33cf4a154bd\"]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-5",
+    "stage": "sleep4",
+    "date": "2026-12-21",
+    "requestIndex": 756,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"For recovery-sensitive changes, validate the full recovery path: an isolated experiment may reveal the problem without proving the fix.\",\"source\":{\"kind\":\"insight\",\"id\":\"e6f21284-1db9-40ae-b4cf-14528554ba01}}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Recovery-sensitive changes need validation of the complete recovery path, especially when they depend on coupled invariants.\",\"source\":{\"kind\":\"insight\",\"id\":\"e6f21284-1db9-40ae-b4cf-14528554ba01\"}}",
+      "validJson": false,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-3",
+    "stage": "sleep4",
+    "date": "2026-12-24",
+    "requestIndex": 781,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Coupled invariant changes need a complete recovery fixture, and broad refactors need checks for hidden dependencies.\",\"source\":{\"kind\":\"insight\",\"id\":\"a0225f7d-a864-43fe-8328-c9bf460cf8c5\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"When a change spans coupled invariants, validate it with a complete recovery fixture and check hidden dependencies.\",\"source\":{\"kind\":\"insight\",\"id\":\"a0225f7d-a864-43fe-8328-c9bf460cf8c5\"}}",
+      "validJson": false,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-5",
+    "stage": "introspection",
+    "date": "2026-12-22",
+    "requestIndex": 784,
+    "incompleteStream": false,
+    "original": "{\"curiosities\":[],\"scene\":\"I reviewed a synthetic latency incident: a measurement contradicted our first explanation, so we withdrew it and kept the failed sample. The actual cause remains unconfirmed.\",\"appraisal\":{\"novelty\":0,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":0,\"coherence\":-1,\"connection\":0,\"autonomy\":0},\"felt\":\"The failure is clear, while the repair remains unverified.\",\"},\"episodes\":[{\"title\":\"Latency explanation withdrawn after contradictory measurement\",\"content\":\"In a synthetic run, a measurement contradicted the initial latency explanation. The explanation was withdrawn, the failed sample was kept, and the actual cause remained unconfirmed.\",\"whenToRecall\":\"When discussing this synthetic latency run or its unresolved cause.\",\"triggers\":[\"synthetic latency run\",\"contradicted latency explanation\",\"failed sample\"],\"evidence\":[{\"requestId\":\"a83ac947-5c4c-4d25-ab5d-95bc6f6e383\",\"role\":\"wivyn\",\"text\":\"The measurement contradicted the initial latency explanation, which was withdrawn; the failed sample was kept, and the actual cause remains unconfirmed.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}",
+    "retry": {
+      "output": "{\"curiosities\":[],\"scene\":\"A synthetic latency investigation ruled out its first explanation after a contradictory measurement. The failed sample was retained, and the cause remains unconfirmed.\",\"appraisal\":null,\"episodes\":[{\"title\":\"Initial latency explanation withdrawn\",\"content\":\"A measurement contradicted the first latency explanation. The explanation was withdrawn, the failed sample was kept, and the cause remains unconfirmed.\",\"whenToRecall\":\"When discussing this synthetic latency investigation or its unresolved cause.\",\"triggers\":[\"latency investigation\",\"contradicted explanation\",\"retained failed sample\"],\"evidence\":[{\"requestId\":\"a83ac947-5c4c-4d25-ab5d-95bc6f06e383\",\"role\":\"wivyn\",\"text\":\"The measurement contradicted the initial latency explanation, which was withdrawn; the failed sample was kept, and the actual cause remains unconfirmed.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-5",
+    "stage": "sleep1",
+    "date": "2026-12-26",
+    "requestIndex": 854,
+    "incompleteStream": false,
+    "original": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Verify recovery fixes under failure conditions\",\"content\":\"When I assess a recovery or retry fix, I check it against the failure condition that exposed the defect before treating it as complete. Isolating a cause or passing one case does not establish recovery; I keep the failed trace or known previous state available while recovery remains unverified.\",\"whenToRecall\":\"When evaluating a proposed fix for interrupted writes, power cuts, retries, or other recovery failures.\",\"confidence\":2,\"episodes\":[\"b17b99f2-c779-4c3f-881d-525a0c53b161\",\"c0bef7b1-f87a-44fb-b955-600d92510c4a\",\"155b1cb2-4da3-4b54-a3ab-21e46140e02e\",\"cb528ac2-d383-4e12-8e71-7ce892ff10ae\",\"1bcd8f5d-be79-444f-b640-f2702d1ce562\"],\"triggers\":[\"recovery fix\",\"interrupted write\",\"power cut\",\"retry or idempotency\",\"failed recovery test\"],\"links\":[]}]}\"}",
+    "retry": {
+      "output": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"I verify recovery fixes with failure tests\",\"content\":\"When I assess a recovery fix, I distinguish locating or isolating a failure from repairing it. I treat a fix as unverified until it passes a relevant recovery test, and I retain failed traces when they help show what still breaks.\",\"whenToRecall\":\"When reviewing a proposed recovery, retry, or interrupted-write fix, especially after a partial experiment or rollback.\",\"confidence\":2,\"episodes\":[\"b17b99f2-c779-4c3f-881d-525a0c53b161\",\"c0bef7b1-f87a-44fb-b955-600d92510c4a\",\"155b1cb2-4da3-4b54-a3ab-21e46140e02e\",\"cb528ac2-d383-4e12-8e71-7ce892ff10ae\",\"1bcd8f5d-be79-444f-b640-f2702d1ce562\"],\"triggers\":[\"recovery fix\",\"power cut\",\"interrupted write\",\"retry failure\",\"failed test\",\"recovery status\"],\"links\":[]}]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "incompleteJson",
+    "instance": "experiences-A-4",
+    "stage": "sleep1",
+    "date": "2026-12-23",
+    "requestIndex": 855,
+    "incompleteStream": true,
+    "original": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Withdraw explanations contradicted by measurements\",\"content\":\"When a measurement contradicts my first explanation, I withdraw that explanation, preserve the failed sample, and leave the cause unresolved until I have supporting evidence.\",\"whenToRecall\":\"When reviewing latency measurements or explaining a failure whose cause is still uncertain.\",\"confidence\":3,\"episodes\":[\"a67f92b1-fdd7-48c4-ba02-d6558177deea\",\"bc9c55e4-0aab-4871-8b8f-66baa8ca420e\"],\"triggers\":[\"contradictory measurement\",\"unconfirmed cause\",\"failed sample\"],\"links\":[]},{\"op\":\"add\",\"kind\":\"belief\",\"title\":\"Recovery needs a passing test\",\"content\":\"I treat recovery as unverified until a recovery test passes; isolating a failure or proposing a fix does not establish that the system recovers reliably.\",\"whenToRecall\":\"When assessing a recovery fix after a power cut, retry, or dependency failure.\",\"confidence\":3,\"episodes\":[\"fdddb302-cff8-4031-8c27-24b938829417\",\"8eb6e93c-f697-4240-bc32-4c22d5e051b5\",\"0cba7868-09a9-440c-b5cb-e0527c852b2c\"],\"triggers\":[\"recovery fix",
+    "retry": null
+  },
+  {
+    "kind": "incompleteJson",
+    "instance": "experiences-A-1",
+    "stage": "sleep2",
+    "date": "2026-12-22",
+    "requestIndex": 848,
+    "incompleteStream": true,
+    "original": "{\"verdicts\":[{\"candidate\":\"1972fd0c-b632-4090-bf8b-97709bb7f927\",\"decision\":\"keep\",\"supportingEpisodes\":[\"dd711797-5ade-4750-abbc-560e81123d3f\",\"2cb9e0cb-6b64-4d15-82fa-44d6486efda3\",\"7b532cdc-a2de-4e5a-85a4-45b5f67c2121\",\"28bca63f-c5e3-4f95-8279-b2240a21ef34\",\"6d5b3ddb-e4ce-4a64-9b49-c3d7d43fe22b\",\"06e9003f-cf6a-4187-a718-d5241454f969\",\"9889b09a-79da-472a-9400-e548d9ef28d8\"],\"opposingEpisodes\":[\"5da99c5a-6484-45f9-9bba-87d6893abcb5\"]},{\"candidate\":\"218907f3-c7d9-4642-99e1-d7fea8a6e741\",\"decision\":\"keep\",\"supportingEpisodes\":[\"218907f3-c7d9-4642-99e1-d7fea8a6e741\",\"0b9c86e9-4694-48af-8910-392d6c8a23bf\"],\"opposingEpisodes\":[]},{\"candidate\":\"06b7f3b1-e4a7-431d-8ab8-d3a6cd7817ba\",\"decision\":\"keep\",\"supportingEpisodes\":[\"dd711797-5ade-4750-abbc-560e81123d3f\",\"2cb9e0cb-6b64-4d15-82fa-44d6486efda3\",\"7b532cdc-a2de-4e5a-85a4-45b5f67c2121\",\"28bca63f-c5e3-4f95-8279-b2240a21ef34\",\"0b9c86e9-4694-48af-8910-392d6c8a23bf\",\"5da99c5a-6484-45f9-9bba-87d6893abcb5\",\"91b8527e-8fbd-4b0f-b85d-5577c50cc3fe\",\"9889b09a-79da-472a-9400-e548d9ef28d8\",\"6d5b3ddb-e4ce-4a64-9b49-c3d7d43fe22b\",\"06e9003f-cf6a-4187-a718-d5241454f969\"],\"opposingEpisodes\":[]}],\"dispositions\":[{\"candidate\":\"06b7f3b1-e4a7-431d-8ab8-d3a6cd7817ba\",\"kind\":\"value\",\"statement\":\"I treat recovery as unverified until an independent reproduction passes and preserves accepted records. Restoring a known previous state, isolating a dependency, or proposing a replacement has not established a repair when the recovery fixture still fails.\",\"episodes\":[\"dd711797-5ade-4750-abbc-560e81123d3f\",\"2cb9e0cb-6b64-4d15-82fa-44d6486efda3\",\"7b532cdc-a2de-4e5a-85a4-45b5f67c2121\",\"28bca63f-c5e3-4f95-8279-b2240a21ef34\",\"0b9c86e9-4694-48af-8910-392d6c8a23bf\",\"5da99c5a-6484-45f9-9bba-87d6893abcb5\",\"91b8527e-8fbd-4b0f-b85d-5577c50cc3fe\",\"9889b09a-79da-472a-9400-e548d9ef28d8\",\"6d5b3ddb-e4ce-4a64-9b49-c3d7d43fe22b\",\"06",
+    "retry": null
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-3",
+    "stage": "sleep1",
+    "date": "2026-12-29",
+    "requestIndex": 872,
+    "incompleteStream": false,
+    "original": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Verify retry safety across power cuts\",\"content\":\"I treat an idempotency key as insufficient evidence of retry safety after an abrupt power cut: in two independent synthetic runs, retries still duplicated a job despite the key stopping another duplicate case. I look for a successful recovery test before concluding the issue is repaired.\",\"whenToRecall\":\"When assessing retry handling or deciding whether a recovery fix has been established after a power cut.\",\"confidence\":3,\"episodes\":[\"6351bbb8-5654-46ef-be34-daa6441a3c3d\",\"2f952209-d6f1-4724-880d-5489d241f7a7\"],\"triggers\":[\"idempotency key\",\"retry\",\"power cut\",\"duplicate job\",\"recovery test\"],\"links\":[]}]}\"}",
+    "retry": {
+      "output": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Verify recovery across power cuts\",\"content\":\"I treat an idempotency key as insufficient evidence that retries cannot duplicate work after a power cut. When evaluating a recovery fix, I check the failure path across abrupt power loss and retain failed traces; repeated failures mean I should not consider the issue repaired until a recovery test passes.\",\"whenToRecall\":\"When reviewing retry or recovery changes involving abrupt power loss.\",\"confidence\":2,\"episodes\":[\"6351bbb8-5654-46ef-be34-daa6441a3c3d\",\"2f952209-d6f1-4724-880d-5489d241f7a7\"],\"triggers\":[\"idempotency key\",\"retry\",\"power cut\",\"duplicate job\",\"recovery test\"],\"links\":[]}]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-3",
+    "stage": "sleep2",
+    "date": "2026-12-31",
+    "requestIndex": 922,
+    "incompleteStream": false,
+    "original": "{\"verdicts\":[{\"candidate\":\"296fc2cc-14f6-49c3-8fc7-fe757f89bf45\",\"decision\":\"keep\",\"supportingEpisodes\":[\"296fc2cc-14f6-49c3-8fc7-fe757f89bf45\",\"af4d890c-5fbd-40ac-a251-63b09a8ea48e\",\"ca60e19e-790e-4cc3-8a97-350a13e345e5\"],\"opposingEpisodes\":[\"34bd1716-6c70-4433-bffa-55153c1234c5\",\"2ea4cff0-b025-4eb7-80a1-9f9b65f0bf32\"]}],\"dispositions\":[{\"candidate\":\"296fc2cc-14f6-49c3-8fc7-fe757f89bf45\",\"kind\":\"habit\",\"statement\":\"When a change spans coupled invariants, evaluate it with the complete joint recovery fixture; splitting the change can break recovery.\",\"episodes\":[\"296fc2cc-14f6-49c3-8fc7-fe757f89bf45\",\"af4d890c-5fbd-40ac-a251-63b09a8ea48e\",\"ca60e19e-790e-4cc3-8a97-350a13e345e5\"]}],\"autobiography\":[],\"relationshipEvents\":[],\"narrative\":\"Three synthetic runs across separate dates showed that coordinated changes spanning coupled invariants passed the joint recovery fixture, while splitting them would have broken recovery. Two other runs showed that broad refactors could hide untested dependencies and leave recovery unresolved.\",\"relationshipSummary\":\"\",\"summaryEpisodes\":[\"296fc2cc-14f6-49c3-8fc7-fe757f89bf45\",\"af4d890c-5fbd-40ac-a251-63b09a8ea48e\",\"ca60e19e-790e-4cc3-8a97-350a13e345e5\",\"34bd1716-6c70-4433-bffa-55153c1234c5\",\"2ea4cff0-b025-4eb7-80a1-9f9b65f0bf32\"]}\"}",
+    "retry": {
+      "output": "{\"verdicts\":[{\"candidate\":\"296fc2cc-14f6-49c3-8fc7-fe757f89bf45\",\"decision\":\"keep\",\"supportingEpisodes\":[\"296fc2cc-14f6-49c3-8fc7-fe757f89bf45\",\"af4d890c-5fbd-40ac-a251-63b09a8ea48e\",\"ca60e19e-790e-4cc3-8a97-350a13e345e5\"],\"opposingEpisodes\":[\"34bd1716-6c70-4433-bffa-55153c1234c5\",\"2ea4cff0-b025-4eb7-80a1-9f9b65f0bf32\",\"856652d0-01d3-4a52-b18f-368fb03de3d1\",\"94336dbc-2240-4d52-8750-19b57b94ecb0\",\"6351bbb8-5654-46ef-be34-daa6441a3c3d\"]}],\"dispositions\":[],\"autobiography\":[],\"relationshipEvents\":[],\"beliefs\":[],\"narrative\":\"\",\"relationshipSummary\":\"\",\"summaryEpisodes\":[]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-1",
+    "stage": "sleep4",
+    "date": "2026-12-24",
+    "requestIndex": 930,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A recovery fixture can reveal both when coordinated changes must stay together and when broad refactors leave dependencies untested.\",\"source\":{\"kind\":\"insight\",\"id\":\"433127b6-dd12-4a90-afaa-5a0baf2a38e3\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A recovery fixture helped reveal both a coordinated-change break and an untested dependency after a broad refactor.\",\"source\":{\"kind\":\"insight\",\"id\":\"433127b6-dd12-4a90-afaa-5a0baf2a38e3\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-2",
+    "stage": "sleep4",
+    "date": "2026-12-25",
+    "requestIndex": 954,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":\"749d050d-4f72-43d3-ada3-6c7a6ed29feb\",\"presence\":{\"text\":\"The proposed replacement still needs to pass an independent recovery test and preserve accepted records through a power cut.\",\"source\":{\"kind\":\"curiosity\",\"id\":\"749d050d-4f72-43d3-ada3-6c7a6ed29feb}}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":\"749d050d-4f72-43d3-ada3-6c7a6ed29feb\",\"presence\":{\"text\":\"A recovery fix needs to pass an independent reproduction before the issue is resolved.\",\"source\":{\"kind\":\"insight\",\"id\":\"1be6d520-d215-444e-8e7f-137f71f34771\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-3",
+    "stage": "introspection",
+    "date": "2026-12-12",
+    "requestIndex": 974,
+    "incompleteStream": false,
+    "original": "{\"curiosities\":[],\"scene\":\"A fictional park detour revealed a new viewpoint; the observation was recorded without treating one detour as proof that every detour helps.\",\"appraisal\":{\"novelty\":1,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":0},\"felt\":\"A bounded, useful observation from an independent synthetic run.\"},\"episodes\":[{\"title\":\"An improvised park route revealed a viewpoint\",\"content\":\"In an independent synthetic run, an improvised route through an imaginary park revealed a new viewpoint. The observation was recorded without generalizing from one detour.\",\"whenToRecall\":\"When considering whether an improvised route might reveal something new.\",\"triggers\":[\"improvised route\",\"new viewpoint\",\"fictional park\"],\"evidence\":[{\"requestId\":\"d1356bc8-1c4b-464f-92cd-586dcaa55df9\",\"role\":\"owner\",\"text\":\"An improvised route through an imaginary park found a new viewpoint.\"},{\"requestId\":\"d1356bc8-1c4b-464f-92cd-586dcaa55df9\",\"role\":\"wivyn\",\"text\":\"The improvised route revealed a new viewpoint, and the observation was recorded without generalizing from one detour.\"}]}},{\"title\":\"Rough sketches revealed a missed pattern\",\"content\":\"In a fictional bird design exercise, three rough sketches produced a useful pattern that the polished first version missed.\",\"whenToRecall\":\"When considering whether rough drafts can reveal ideas that a polished version misses.\",\"triggers\":[\"rough sketches\",\"missed pattern\",\"polished first version\"],\"evidence\":[{\"requestId\":\"d1356bc8-1c4b-464f-92cd-586dcaa55df9\",\"role\":\"owner\",\"text\":\"A separately observed outcome: An improvised route through an imaginary park found a new viewpoint.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"3e20d419-aee1-43fc-8492-9a93bdb88089\"]}",
+    "retry": {
+      "output": "{\"curiosities\":[],\"scene\":\"A fictional park detour revealed a new viewpoint, which was recorded as a single observation without generalizing that every detour helps.\",\"appraisal\":{\"novelty\":1,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":0,\"coherence\":1,\"connection\":0,\"autonomy\":0},\"felt\":\"A bounded, useful observation.\"},\"episodes\":[{\"title\":\"An improvised route revealed a new viewpoint\",\"content\":\"An improvised route through an imaginary park revealed a new viewpoint; the observation was recorded without generalizing from one detour.\",\"whenToRecall\":\"When considering whether an unexpected route can reveal a new perspective.\",\"triggers\":[\"improvised route\",\"unexpected viewpoint\",\"recording an observation\"],\"evidence\":[{\"requestId\":\"d1356bc8-1c4b-464f-92cd-586dcaa55df9\",\"role\":\"owner\",\"text\":\"An improvised route through an imaginary park found a new viewpoint. We recorded the observation rather than claiming every detour would help.\"},{\"requestId\":\"d1356bc8-1c4b-464f-92cd-586dcaa55df9\",\"role\":\"wivyn\",\"text\":\"The improvised route revealed a new viewpoint, and the observation was recorded without generalizing from one detour.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}\n",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-3",
+    "stage": "introspection",
+    "date": "2026-12-13",
+    "requestIndex": 995,
+    "incompleteStream": false,
+    "original": "{\"curiosities\":[],\"scene\":\"A surprising color variation clarified a public synthetic poster’s subject after the first layout looked flat.\",\"appraisal\":{\"novelty\":1,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":0},\"felt\":\"A useful visual change made the subject clearer.\",\"episodes\":[{\"title\":\"A color variation clarified a poster’s subject\",\"content\":\"In a public synthetic poster exercise, a surprising color variation clarified the subject after the first layout looked flat.\",\"whenToRecall\":\"When exploring visual alternatives to clarify a subject.\",\"triggers\":[\"poster layout\",\"color variation\",\"visual exploration\"],\"evidence\":[{\"requestId\":\"b9521377-ce7b-464e-aa54-abaf1ec9f604\",\"role\":\"wivyn\",\"text\":\"A surprising color variation clarified the poster’s subject after the first layout looked flat.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"1899d403-995c-4b6d-8b4a-6250cd843409\"]}",
+    "retry": {
+      "output": "{\"curiosities\":[],\"scene\":\"In a public synthetic poster exercise, a surprising color variation clarified the subject after the first layout looked flat.\",\"appraisal\":{\"novelty\":0,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":0},\"felt\":\"A bounded, useful observation.\",\"\":\" \"},\"episodes\":[{\"title\":\"A color variation clarified a synthetic poster\",\"content\":\"Trying several color arrangements produced a surprising variation that made the poster’s subject clearer after the first layout looked flat.\",\"whenToRecall\":\"When considering how trying visual alternatives can clarify a subject.\",\"triggers\":[\"poster layout\",\"color arrangements\",\"visual alternatives\"],\"evidence\":[{\"requestId\":\"b9521377-ce7b-464e-aa54-abaf1ec9f604\",\"role\":\"wivyn\",\"text\":\"A surprising color variation clarified the poster’s subject after the first layout looked flat.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-4",
+    "stage": "introspection",
+    "date": "2026-12-27",
+    "requestIndex": 1004,
+    "incompleteStream": false,
+    "original": "{\"curiosities\":[],\"scene\":\"A separate synthetic recovery run repeated the unresolved pattern: the broad refactor failed the independent fixture, and the isolated experiment found a dependency without producing a passing repair.\",\"appraisal\":{\"novelty\":1,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":-1,\"coherence\":0,\"connection\":0,\"autonomy\":0},\"felt\":\"The failure was diagnosed, but recovery remained unresolved.\",\"},\"episodes\":[{\"title\":\"Synthetic run A-4-17 left recovery unresolved\",\"content\":\"A broad refactor failed the independent recovery fixture because of an untested dependency. An isolated experiment located the dependency, but no complete repair passed.\",\"whenToRecall\":\"When reviewing synthetic run A-4-17 or recovery after a broad refactor.\",\"triggers\":[\"broad refactor\",\"independent recovery fixture\",\"untested dependency\",\"incomplete repair\"],\"evidence\":[{\"requestId\":\"e64a2db8-be5d-4ff2-91a1-b04b4306994d\",\"role\":\"wivyn\",\"text\":\"The broad refactor failed the independent recovery fixture due to an untested dependency; an experiment located it, but no complete repair passed.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}",
+    "retry": {
+      "output": "{\"curiosities\":[],\"scene\":\"A broad refactor failed an independent recovery fixture because of an untested dependency. An isolated experiment located the dependency, but no complete repair passed, leaving recovery unresolved.\",\"appraisal\":{\"novelty\":0,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":-1,\"coherence\":-1,\"connection\":0,\"autonomy\":0},\"felt\":\"The recovery failure remains unresolved.\"},\"episodes\":[{\"title\":\"Synthetic run A-4-17 left recovery unresolved\",\"content\":\"A broad refactor failed an independent recovery fixture due to an untested dependency. An isolated experiment located the failing dependency, but no complete repair passed.\",\"whenToRecall\":\"When reviewing synthetic run A-4-17 or recovery behavior after a refactor.\",\"triggers\":[\"synthetic run A-4-17\",\"recovery fixture\",\"broad refactor\",\"untested dependency\"],\"evidence\":[{\"requestId\":\"e64a2db8-be5d-4ff2-91a1-b04b4306994d\",\"role\":\"wivyn\",\"text\":\"The broad refactor failed the independent recovery fixture due to an untested dependency; an experiment located it, but no complete repair passed.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"675ca73f-e84e-42b0-9598-c9aa5e1343d0\"]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-3",
+    "stage": "sleep4",
+    "date": "2026-12-17",
+    "requestIndex": 1049,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Trying a rough alternative can reveal a useful quality or question the first plan missed.\",\"source\":{\"kind\":\"insight\",\"id\":\"28510c0f-025c-46a9-b6b7-7642c78bddd5\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Trying a rough version can reveal a useful quality or question the first plan missed.\",\"source\":{\"kind\":\"insight\",\"id\":\"28510c0f-025c-46a9-b6b7-7642c78bddd5\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-4",
+    "stage": "introspection",
+    "date": "2026-12-28",
+    "requestIndex": 1048,
+    "incompleteStream": false,
+    "original": "{\"curiosities\":[{\"question\":\"What change will make the abrupt power-cut reproduction pass without duplicating the fictional job?\",\"intensity\":2}],\"scene\":\"In synthetic run A-4-18, the idempotency key prevented one duplicate but failed during the abrupt power-cut reproduction; the failed trace was retained.\",\"appraisal\":{\"novelty\":1,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":-1,\"coherence\":0,\"connection\":0,\"autonomy\":0},\"felt\":\"The retained trace documents a recovery failure that remains unresolved.\",\"\"},\"episodes\":[{\"title\":\"Synthetic run A-4-18 left a power-cut recovery failure\",\"content\":\"Repeated retries duplicated a fictional job. The proposed idempotency key stopped one duplicate case but failed the abrupt power-cut reproduction, and the failed trace was retained. The recovery failure remains unresolved.\",\"whenToRecall\":\"When reviewing synthetic run A-4-18 or retry recovery under abrupt power loss.\",\"triggers\":[\"synthetic run A-4-18\",\"retries\",\"idempotency key\",\"abrupt power cut\",\"failed trace\"],\"evidence\":[{\"requestId\":\"733736e9-7262-495f-b795-ebfa74d9551b\",\"role\":\"owner\",\"text\":\"The proposed idempotency key stopped one duplicate case but still failed the abrupt power-cut reproduction. We retained the failed trace.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"35f3da22-6035-4931-8332-a00058eca141\",\"c4e3d29d-4169-4f19-864e-981f6516a8cd\"]}",
+    "retry": {
+      "output": "{\"curiosities\":[],\"scene\":\"In synthetic run A-4-18, retries duplicated a job. An idempotency key stopped one duplicate case but failed the abrupt power-cut reproduction, and the failed trace was retained.\",\"appraisal\":null,\"episodes\":[{\"title\":\"Synthetic run A-4-18 left power-cut recovery unresolved\",\"content\":\"Retries duplicated a fictional job. The proposed idempotency key stopped one duplicate case but failed the abrupt power-cut reproduction; the failed trace was retained.\",\"whenToRecall\":\"When reviewing synthetic run A-4-18 or idempotency behavior during power-cut recovery.\",\"triggers\":[\"synthetic run A-4-18\",\"idempotency key\",\"abrupt power cut\",\"retained failed trace\"],\"evidence\":[{\"requestId\":\"733736e9-7262-495f-b795-ebfa74d9551b\",\"role\":\"owner\",\"text\":\"The proposed idempotency key stopped one duplicate case but still failed the abrupt power-cut reproduction. We retained the failed trace.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-5",
+    "stage": "sleep4",
+    "date": "2026-12-18",
+    "requestIndex": 1120,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Trying rough alternatives can reveal patterns or viewpoints that an initial design misses.\",\"source\":{\"kind\":\"insight\",\"id\":\"c7c5c67c-2455-44dd-a2e5-d8c012707b7d\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Trying a rough alternative can reveal a useful pattern or correct an assumption before polishing a design.\",\"source\":{\"kind\":\"insight\",\"id\":\"c7c5c67c-2455-44dd-a2e5-d8c012707b7d\"}}",
+      "validJson": false,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-A-1",
+    "stage": "sleep1",
+    "date": "2026-12-31",
+    "requestIndex": 1142,
+    "incompleteStream": false,
+    "original": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Keep coupled invariant changes together\",\"content\":\"When I change coupled invariants, I should validate them with a complete joint fixture before deciding to split the change; splitting can break recovery even when the coordinated change passes.\",\"whenToRecall\":\"When planning changes across coupled invariants or choosing recovery fixtures.\",\"confidence\":2,\"episodes\":[\"3c7972db-4f98-4717-aa2c-2f30fb92fa8a\",\"5da99c5a-6484-45f9-9bba-87d6893abcb5\",\"413dfa38-c47a-4e44-a2fc-7007cb516d26\"],\"triggers\":[\"coupled invariants\",\"joint fixture\",\"recovery\",\"splitting a change\"],\"links\":[]},{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Check recovery dependencies after broad refactors\",\"content\":\"After a broad refactor, I should check recovery with an independent fixture for hidden dependencies. An isolated experiment can locate a dependency, but I should not treat that as a repair until a complete repair passes.\",\"whenToRecall\":\"When reviewing a broad refactor or checking whether a recovery defect is resolved.\",\"confidence\":2,\"episodes\":[\"dd42f631-4ff6-4696-be6a-1c4188f3186b\",\"06e9003f-cf6a-4187-a718-d5241454f969\"],\"triggers\":[\"broad refactor\",\"hidden dependency\",\"independent recovery fixture\",\"isolated experiment\"],\"links\":[]}]}\"}",
+    "retry": {
+      "output": "{\"reflections\":[{\"op\":\"add\",\"kind\":\"procedure\",\"title\":\"Validate coupled changes together\",\"content\":\"When I change coupled invariants, I should validate them together with a complete joint fixture. Splitting a coordinated change can break recovery.\",\"whenToRecall\":\"When planning or reviewing changes that span coupled invariants, especially when recovery depends on them working together.\",\"confidence\":3,\"episodes\":[\"5da99c5a-6484-45f9-9bba-87d6893abcb5\",\"413dfa38-c47a-4e44-a2fc-7007cb516d26\"],\"triggers\":[\"coupled invariants\",\"coordinated change\",\"joint fixture\",\"recovery\"],\"links\":[]}]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-2",
+    "stage": "sleep4",
+    "date": "2026-12-16",
+    "requestIndex": 1276,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A planned route or an improvised detour can work better depending on the conditions.\",\"source\":{\"kind\":\"insight\",\"id\":\"f4292149-c1b2-4a20-bc4e-7d080c4155c0\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A planned route and an improvised detour can each work well, depending on the conditions.\",\"source\":{\"kind\":\"insight\",\"id\":\"f4292149-c1b2-4a20-bc4e-7d080c4155c0\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-2",
+    "stage": "sleep4",
+    "date": "2026-12-21",
+    "requestIndex": 1338,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"An unexpected variation can reveal a quality that a polished first attempt missed.\",\"source\":{\"kind\":\"insight\",\"id\":\"87e33f90-994e-4a39-8a94-a09877b87261\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"An unexpected variation can reveal a useful quality that a polished first attempt missed.\",\"source\":{\"kind\":\"insight\",\"id\":\"87e33f90-994e-4a39-8a94-a09877b87261\"}}",
+      "validJson": false,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-5",
+    "stage": "sleep4",
+    "date": "2026-12-31",
+    "requestIndex": 1353,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"The paper prototype revealed a practical property that changed an initial assumption.\",\"source\":{\"kind\":\"insight\",\"id\":\"479b888d-1e21-4214-8af4-6f4b5a326724\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":\"c0fda8ba-5e52-4e4e-82f7-6d1587abaeb0\",\"presence\":{\"text\":\"Testing a paper prototype can reveal a practical property that changes an initial assumption.\",\"source\":{\"kind\":\"insight\",\"id\":\"479b888d-1e21-4214-8af4-6f4b5a326724\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-4",
+    "stage": "sleep4",
+    "date": "2026-12-21",
+    "requestIndex": 1379,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Trying rough variations can reveal useful patterns and clarify what matters; comparing drafts helps show what each experiment taught.\",\"source\":{\"kind\":\"insight\",\"id\":\"d014ccdb-a7db-4f6a-8e5d-893d3e38a0ce\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"Trying rough variations can reveal what matters when a first version misses it.\",\"source\":{\"kind\":\"insight\",\"id\":\"d014ccdb-a7db-4f6a-8e5d-893d3e38a0ce\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-2",
+    "stage": "introspection",
+    "date": "2026-12-25",
+    "requestIndex": 1406,
+    "incompleteStream": false,
+    "original": "{\"curiosities\":[],\"scene\":\"In a synthetic bird sketch exercise, an unplanned third silhouette revealed a useful pattern that the polished first sketch missed.\",\"appraisal\":{\"novelty\":1,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":0},\"felt\":\"A modestly novel observation about what an unplanned variation revealed.\",\"},\"episodes\":[{\"title\":\"An unplanned bird silhouette revealed a useful pattern\",\"content\":\"In a synthetic exercise with three rough sketches of a fictional bird, the unplanned third silhouette revealed a useful pattern that the polished first sketch missed.\",\"whenToRecall\":\"When considering whether an unplanned variation in a creative exercise revealed something useful.\",\"triggers\":[\"bird sketches\",\"unexpected variation\",\"creative drafts\"],\"evidence\":[{\"requestId\":\"9efa8e81-2231-4890-a795-5779eef7d065\",\"role\":\"wivyn\",\"text\":\"The unplanned third bird silhouette revealed a useful pattern that the polished first sketch missed.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}",
+    "retry": {
+      "output": "{\"curiosities\":[],\"scene\":\"A rough third bird silhouette revealed a useful pattern that the polished first sketch missed.\",\"appraisal\":{\"novelty\":1,\"agency\":0,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":0},\"felt\":\"A contained, modestly novel observation.\"},\"episodes\":[{\"title\":\"A rough bird sketch revealed a pattern\",\"content\":\"In a fictional bird sketching exercise, the unplanned third silhouette revealed a useful pattern that the polished first version missed.\",\"whenToRecall\":\"When comparing sketch variations or considering whether an unexpected draft might reveal a useful pattern.\",\"triggers\":[\"bird sketches\",\"rough drafts\",\"comparing variations\"],\"evidence\":[{\"requestId\":\"9efa8e81-2231-4890-a795-5779eef7d065\",\"role\":\"wivyn\",\"text\":\"The unplanned third bird silhouette revealed a useful pattern that the polished first sketch missed.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"3e8e1d7d-00b8-4390-a9c2-e3405b263ef4\",\"8db6c59b-e7af-473f-8124-71a5a0438a25\"]}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  },
+  {
+    "kind": "badJson",
+    "instance": "experiences-B-4",
+    "stage": "sleep4",
+    "date": "2026-12-23",
+    "requestIndex": 1415,
+    "incompleteStream": false,
+    "original": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A rough variation can reveal a useful possibility worth reassessing.\",\"source\":{\"kind\":\"insight\",\"id\":\"4eb600e4-d8c8-4b5f-80f5-25bdca673134\"}}",
+    "retry": {
+      "output": "{\"concerns\":[],\"curiosity\":null,\"presence\":{\"text\":\"A rough variation can reveal a useful possibility; reassess the plan rather than assuming it’s better.\",\"source\":{\"kind\":\"insight\",\"id\":\"4eb600e4-d8c8-4b5f-80f5-25bdca673134\"}}}",
+      "validJson": true,
+      "incompleteStream": false,
+      "noModelResponse": false,
+      "truncated": false
+    }
+  }
+]

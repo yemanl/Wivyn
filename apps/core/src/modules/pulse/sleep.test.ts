@@ -106,10 +106,11 @@ test('sleep retries a model outage then commits malformed phase outputs and fini
  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
  try{
   await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic evidence',ops:Array.from({length:3},(_,i)=>[memoryOp('nodes',nodeRow(`retry-${i}`,{salience:1,created_at:now})),memoryOp('evidence',{node_id:`retry-${i}`,conversation_id:`synthetic-${i}`,request_id:`synthetic-${i}`,role:'owner',quote:'Synthetic quote',start:0,end:15})]).flat()});
-  ctx.use('models').complete=async()=>{calls++;if(calls===1)throw new Error('synthetic unavailable');return 'not JSON';};
+  // Keep outage recovery and root-shape rejection independent of JSON format retries.
+  ctx.use('models').complete=async()=>{calls++;if(calls===1)throw new Error('synthetic unavailable');return 'null';};
   now+=1200000;await ctx.use('pulse').drainDue();assert.equal(ctx.use('pulse').sleeps()[0]!.state,'sleeping');assert.equal(ctx.use('pulse').sleeps()[0]!.phase,0);
   now+=29999;await ctx.use('pulse').drainDue();assert.equal(calls,1);
-  now++;await ctx.use('pulse').drainDue();assert.equal(ctx.use('pulse').sleeps()[0]!.state,'completed');assert.equal(calls,5);
+  now++;await ctx.use('pulse').drainDue();assert.equal(ctx.use('pulse').sleeps()[0]!.state,'completed');assert.equal(calls,3);
   const records=db.prepare('SELECT sleep_phase,rejected FROM changesets WHERE sleep_id IS NOT NULL ORDER BY sleep_phase').all();
   assert.equal(records.length,4);for(const row of records.slice(0,2))assert.equal(JSON.parse(String(row.rejected)).length,1);
  }finally{db.close();await core.close();await rm(root,{recursive:true,force:true});}

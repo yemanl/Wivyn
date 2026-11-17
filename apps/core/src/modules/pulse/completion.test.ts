@@ -78,3 +78,18 @@ test('JSON retry repeats the identical request once and never retries valid JSON
     }
   } finally { await core.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('two completed invalid JSON replies produce one journal rejection after exactly two requests',async()=>{
+ const {introspection}=await import('./introspection.js');
+ const root=await mkdtemp(join(tmpdir(),'wivyn-json-rejection-'));let ctx!:ModuleContext;const now=1000;
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'json-rejection-fixture',start(){ctx=c;}}))]});
+ const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+ try{
+  await ctx.use('pulse').whenReady();let calls=0;
+  ctx.use('models').complete=async()=>{calls++;return '```json\n{';};
+  await introspection(db,ctx,ctx.use('pulse') as unknown as import('./log.js').MindLog).run({kind:'introspect',id:'malformed-job',conversationId:'synthetic',signal:new AbortController().signal,checkpoint(){},runs:[{at:now,requestId:'synthetic-turn',entry:1,throughEntry:1,text:'A synthetic result.',tokens:10,owner:'A synthetic result.',wivyn:'Acknowledged.',attachments:false}]});
+  assert.equal(calls,2);
+  const records=db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").all();assert.equal(records.length,1);
+  const rejected=JSON.parse(String(records[0]!.rejected));assert.equal(rejected.length,1);assert.equal(rejected[0].reason,'invalid_introspection_object');
+ }finally{db.close();await core.close();await rm(root,{recursive:true,force:true});}
+});
