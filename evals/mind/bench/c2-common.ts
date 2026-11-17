@@ -28,7 +28,7 @@ const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 function configuredModels(config:any){
  const enabled=config.providers.filter((p:any)=>p.enabled),configured=enabled.flatMap((p:any)=>p.models.map((m:any)=>({provider:p,model:m})));
  const luna=configured.find((x:any)=>x.model.id==='codex/gpt-6-luna');if(!luna)throw Error('nightly_luna_unavailable');
- const second=configured.find((x:any)=>x.model.id!=='codex/gpt-6-luna'),targets=[luna,...second?[second]:[]];return{enabled,luna,second,targets};
+ const second=configured.find((x:any)=>x.model.id==='codex/gpt-6.1-terra'),targets=[luna,...second?[second]:[]];return{enabled,luna,second,targets};
 }
 export async function openC2Meter(directory:string,item:string,accounting?:C2Accounting){
  let config:any;try{config=JSON.parse(await readFile(join(homedir(),'.wivyn-nightly/config.json'),'utf8'));}catch{throw Error('nightly_configuration_unavailable');}

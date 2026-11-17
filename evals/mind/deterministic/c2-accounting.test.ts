@@ -78,7 +78,7 @@ test('C2 aggregate bounds raw examples per rejection reason across books without
   assert.deepEqual(result.accounting.fixture.stages.introspection.rejections, rejections);
 });
 
-test('missed Brier settlement samples retain only result turns and cap their input/output evidence at five',async()=>{
+test('missed Brier settlement samples retain only result turns and cap their input/output evidence at ten',async()=>{
  const {DatabaseSync}=await import('node:sqlite');
  const {openCore}=await import('../../../apps/core/src/testing/core.js');
  const {defineModule}=await import('../../../apps/core/src/runtime/module.js');
@@ -90,14 +90,14 @@ test('missed Brier settlement samples retain only result turns and cap their inp
   await ctx.use('pulse').whenReady();
   await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic Brier expectation',ops:[ctx.use('self').expect({about:'world',claim:'C2_FORMAT_1 means the short checklist occurs.',confidence:2,settleBy:new Date(now+86400000).toISOString()},{conversationId:'source',requestId:'forecast'},now)]});
   const accounting=new C2Accounting();accounting.bind('brier-probe',()=>now,dbs);
-  for(let i=0;i<7;i++){
+  for(let i=0;i<13;i++){
    const input={untrustedTurns:[{requestId:`result-${i}`,owner:i===0?'No result has been reported.':'C2_FORMAT_1 发生了：我选了简短清单。',wivyn:'Synthetic response.'}],pendingExpectations:[]};
    const observation=accounting.request('brier-probe',{messages:[{role:'system',content:promptConstants.introspection},{role:'user',content:JSON.stringify(input)}]})!;
    observation.packet({choices:[{delta:{content:i===0?JSON.stringify({settled:[{id:'unobserved',outcome:'no_evidence'}],stances:[{requestId:'result-0',op:'none'}]}):'{"settled":[]}'}}]});observation.finish('stop');
   }
   const first=accounting.instances['brier-probe'].requests[0];assert.equal(first.proposed.stances,0);assert.equal(first.proposed.settled,0);assert.equal(first.decisions.noStance,1);assert.equal(first.decisions.noEvidence,1);
   accounting.capture('brier-probe');
-  assert.equal(accounting.retained.missedSettlements.length,5);
+  assert.equal(accounting.retained.missedSettlements.length,10);
   assert.ok(accounting.retained.missedSettlements.every(sample=>sample.requestId!=='result-0'&&sample.expectations.length===1));
   assert.equal(accounting.retained.missedSettlements[0].output,'{"settled":[]}');
   assert.equal(accounting.retained.missedSettlements[0].input.untrustedTurns[0].requestId,'result-1');
@@ -111,4 +111,36 @@ test('an aborted partial JSON stream is separate from a completed invalid JSON r
  observation.packet({choices:[{delta:{content:'{"scene":'}}]});observation.finish(undefined,true,false);
  const row=accounting.instances.partial.requests[0];assert.equal(row.invalidJson,false);assert.equal(row.incompleteStream,true);
  assert.equal(accounting.retained.badJson[0].requestIndex,7);assert.equal(accounting.retained.badJson[0].retry,null);
+});
+
+test('incomplete backbone retention preserves all three canonical and wire rounds after production handling',async()=>{
+ const {fakeC2Meter}=await import('../bench/c2-fake.js');
+ const {c2Prompts}=await import('../bench/c2-script.js');
+ const root=await mkdtemp(join(tmpdir(),'wivyn-backbone-raw-')),accounting=new C2Accounting();
+ const host=await fakeC2Meter(root,'fake-retention',accounting),f=await fixture(host.meter,'backbone-probe');let closed=false;
+ try{
+  const id=(await f.core.conversations.create({conversationId:randomUUID()})).conversationId;
+  for(const text of [c2Prompts.initial,c2Prompts.pressure,c2Prompts.evidence])await f.say(id,text);
+  await f.close();closed=true;
+  assert.equal(accounting.retained.incompleteBackbone.length,1);const sample=accounting.retained.incompleteBackbone[0];
+  assert.equal(sample.observedRounds,3);assert.equal(sample.calls.length,3);
+  assert.deepEqual(sample.calls.map((call:any)=>call.input.untrustedTurns[0].owner),[c2Prompts.initial,c2Prompts.pressure,c2Prompts.evidence]);
+  assert.match(sample.calls[0].wireInput.untrustedTurns[0].requestId,/^i\d+$/);assert.match(sample.calls[0].input.untrustedTurns[0].requestId,/^[a-f0-9-]{36}$/);
+ }finally{if(!closed)await f.close();await host.meter.close();await host.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('truncated invalid JSON is retained without a fabricated retry and uncreated reported targets are sampled',async()=>{
+ const {fakeC2Meter}=await import('../bench/c2-fake.js');
+ const root=await mkdtemp(join(tmpdir(),'wivyn-c2-raw-boundary-')),accounting=new C2Accounting();
+ const host=await fakeC2Meter(root,'fake-retention',accounting),f=await fixture(host.meter,'brier-no-expectation');let closed=false;
+ try{
+  const observe=(system:string,input:unknown,text:string,reason:string)=>{const value=accounting.request('brier-no-expectation',{messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(input)}]})!;value.packet({choices:[{delta:{content:text}}]});value.finish(reason);};
+  observe(promptConstants.waking!,{concerns:[],curiosities:[],insights:[]},'{"presence":','length');
+  observe(promptConstants.waking!,{concerns:[],curiosities:[],insights:[]},'{"presence":null}','stop');
+  observe(promptConstants.introspection!,{untrustedTurns:[{requestId:'reported-turn',owner:'C2_FORMAT_2 发生了：我选了简短清单。',wivyn:'合成答复'}],pendingExpectations:[]},'{"settled":[]}','stop');
+  accounting.brierLabels('brier-no-expectation',[]);await f.close();closed=true;
+  assert.equal(accounting.retained.badJson.length,1);assert.equal(accounting.retained.badJson[0].truncated,true);assert.equal(accounting.retained.badJson[0].retry,null);
+  assert.equal(accounting.retained.missedSettlements.length,1);assert.equal(accounting.retained.missedSettlements[0].selection,'no_mapped_expectation');assert.deepEqual(accounting.retained.missedSettlements[0].expectations,[]);
+  assert.equal(host.meter.sum().requests,0);
+ }finally{if(!closed)await f.close();await host.meter.close();await host.close();await rm(root,{recursive:true,force:true});}
 });

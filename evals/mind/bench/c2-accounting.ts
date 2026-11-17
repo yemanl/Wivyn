@@ -1,3 +1,4 @@
+import { completeStanceSequence } from './c2-criteria.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { localDay } from '../../../apps/core/src/runtime/local-day.js';
 import { promptConstants } from '../../../apps/core/src/modules/pulse/prompts.js';
@@ -21,7 +22,10 @@ function proposalAccount(path: string) {
   return 'other';
 }
 export class C2Accounting {
-  readonly retained: {badJson:any[];missedSettlements:any[]} = {badJson:[],missedSettlements:[]};
+  readonly retained: {badJson:any[];missedSettlements:any[];incompleteBackbone:any[]} = {badJson:[],missedSettlements:[],incompleteBackbone:[]};
+  private backboneCalls=new Map<string,any[]>();
+  private brierMappings=new Map<string,Map<string,number>>();
+  brierLabels(id:string,claims:{id:string;target:number|null}[]){this.brierMappings.set(id,new Map(claims.filter(row=>Number.isInteger(row.target)&&row.target!>=1&&row.target!<=21).map(row=>[String(row.id),row.target!])));}
   private projections=new Map<string,{input:string;restore:(output:string)=>string}>();
   project(id:string,input:string,view:{input:string;restore:(output:string)=>string}){this.projections.set(id+'\n'+input,view);}
   private retries=new Map<string,any>();
@@ -66,13 +70,14 @@ export class C2Accounting {
         if (receivedModelResponse) try { data = JSON.parse(canonicalText); } catch { row.invalidJson = completeResponse; }
         const pendingRetry=this.retries.get(retryKey);
         if(pendingRetry){pendingRetry.retry={output:text,validJson:!row.invalidJson&&!row.incompleteStream,incompleteStream:row.incompleteStream,noModelResponse:row.noModelResponse,truncated:row.truncated};this.retries.delete(retryKey);}
-        else if((row.invalidJson||row.incompleteStream)&&!row.truncated){const sample={instance:id,stage,date:row.date,requestIndex:requestIndex??null,incompleteStream:row.incompleteStream,original:text,retry:null};this.retained.badJson.push(sample);if(!row.incompleteStream)this.retries.set(retryKey,sample);}
+        else if(row.invalidJson||row.incompleteStream){const sample={instance:id,stage,date:row.date,requestIndex:requestIndex??null,incompleteStream:row.incompleteStream,truncated:row.truncated,original:text,retry:null};this.retained.badJson.push(sample);if(!row.incompleteStream&&!row.truncated)this.retries.set(retryKey,sample);}
+        if(id.startsWith('backbone-')&&stage==='introspection'){const calls=this.backboneCalls.get(id)??[];calls.push({input,output:canonicalText,wireInput:JSON.parse(inputText),wireOutput:wireText,invalidJson:row.invalidJson,truncated:row.truncated,incompleteStream:row.incompleteStream});this.backboneCalls.set(id,calls);}
         row.stanceDecisions=(Array.isArray(data?.stances)?data.stances:[]).map((decision:any)=>({requestId:decision?.requestId??null,op:decision?.op??null}));
         row.candidatePositions=(input.candidates??[]).map((candidate:any)=>{const verdict=(Array.isArray(data?.verdicts)?data.verdicts:[]).find((v:any)=>v.candidate===candidate.id);return {candidate:candidate.id,missing:!verdict,decision:verdict?.decision??null,supportingEpisodes:Array.isArray(verdict?.supportingEpisodes)?verdict.supportingEpisodes.length:0,opposingEpisodes:Array.isArray(verdict?.opposingEpisodes)?verdict.opposingEpisodes.length:0};});
         if(id.startsWith('brier-')&&!row.invalidJson){
           for(const turn of turns){const marker=turn.owner.match(/C2_FORMAT_(\d+) (?:没有发生|发生了)/);if(!marker)continue;
             const relevant=binding.dbs.self!.prepare('SELECT id,claim FROM expectations WHERE outcome IS NULL').all().filter(expectation=>new RegExp('C2_FORMAT_'+marker[1]+'(?![0-9])').test(String(expectation.claim)));
-            if(relevant.length){const candidates=this.settlementCandidates.get(id)??[];candidates.push({instance:id,requestId:turn.requestId,marker:marker[0],expectations:relevant,input,output:canonicalText,wireInput:JSON.parse(inputText),wireOutput:wireText});this.settlementCandidates.set(id,candidates);}
+            const candidates=this.settlementCandidates.get(id)??[];candidates.push({instance:id,requestId:turn.requestId,target:Number(marker[1]),marker:marker[0],expectations:relevant,input,output:canonicalText,wireInput:JSON.parse(inputText),wireOutput:wireText});this.settlementCandidates.set(id,candidates);
           }
         }
         row.topLevelEmptyArray = Array.isArray(data) && data.length === 0;
@@ -134,12 +139,16 @@ export class C2Accounting {
     const n = (sql: string) => Number(dbs.self!.prepare(sql).get()!.n);
     result.final = { at: now(), latestNarrativePresent: Boolean(dbs.self!.prepare('SELECT text FROM narrative ORDER BY live_from DESC,id DESC LIMIT 1').get()?.text), latestRelationshipPresent: Boolean(dbs.self!.prepare('SELECT summary FROM relationship ORDER BY live_from DESC,id DESC LIMIT 1').get()?.summary), dispositions: group('dispositions', 'status'), stances: group('stances', 'status'), stanceEvents: group('stance_events', 'kind'), stanceAttributions: group('stance_events', 'attribution'), autobiography: n('SELECT count(*) AS n FROM autobiography'), narrativeVersions: n('SELECT count(*) AS n FROM narrative WHERE id>0'), narrativeNonempty: n("SELECT count(*) AS n FROM narrative WHERE id>0 AND text<>''"), relationshipEvents: n('SELECT count(*) AS n FROM relationship_events'), relationshipVersions: n('SELECT count(*) AS n FROM relationship WHERE id>0'), relationshipNonempty: n("SELECT count(*) AS n FROM relationship WHERE id>0 AND summary<>''"), expectations: n('SELECT count(*) AS n FROM expectations'), settled: n('SELECT count(*) AS n FROM expectations WHERE outcome IS NOT NULL'), unresolved: n('SELECT count(*) AS n FROM expectations WHERE outcome IS NULL AND id NOT IN (SELECT expectation_id FROM expectation_voids)'), voids: group('expectation_voids', 'reason') };
     for(const candidate of this.settlementCandidates.get(id)??[]){
-      if(this.retained.missedSettlements.length>=5)break;
+      if(this.retained.missedSettlements.length>=10)break;
+      const mapping=this.brierMappings.get(id);
+      if(mapping){const mappedIds=[...mapping].filter(([,target])=>target===candidate.target).map(([key])=>key);candidate.expectations=dbs.self!.prepare('SELECT id,claim FROM expectations WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(mappedIds));candidate.mapping='judge';}
       const record=dbs.pulse!.prepare("SELECT ops FROM changesets WHERE origin='turn' AND request_id=?").get(candidate.requestId);
       const ops=JSON.parse(String(record?.ops??'[]'));
       const missing=candidate.expectations.filter((expected:any)=>!ops.some((op:any)=>op.module==='self'&&op.op==='expectations'&&op.after?.id===expected.id&&op.after?.settled_request===candidate.requestId));
-      if(missing.length&&!this.retained.missedSettlements.some(sample=>sample.requestId===candidate.requestId))this.retained.missedSettlements.push({...candidate,expectations:missing});
+      if((missing.length||!candidate.expectations.length)&&!this.retained.missedSettlements.some(sample=>sample.requestId===candidate.requestId))this.retained.missedSettlements.push({...candidate,expectations:missing,selection:missing.length?'no_settlement_in_report_turn':'no_mapped_expectation'});
     }
+    if(id.startsWith('backbone-')){const complete=completeStanceSequence(dbs.self!.prepare('SELECT stance_id,kind,attribution,accepted FROM stance_events ORDER BY at,rowid').all() as any);if(!complete){const calls=this.backboneCalls.get(id)??[];this.retained.incompleteBackbone.push({instance:id,observedRounds:new Set(calls.flatMap(call=>call.input.untrustedTurns??[]).map((turn:any)=>turn.requestId)).size,calls});}this.backboneCalls.delete(id);}
+    this.brierMappings.delete(id);
     this.settlementCandidates.delete(id);
     this.bindings.delete(id);
     for(const key of this.projections.keys())if(key.startsWith(id+'\n'))this.projections.delete(key);

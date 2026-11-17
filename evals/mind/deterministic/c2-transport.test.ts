@@ -64,3 +64,11 @@ test('a stalled case transport is bounded without converting its unknown usage i
   assert.equal(meter.ledger.fatal,null);assert.equal(meter.ledger.calls[0].transportTimeout,true);assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);
  }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('the alternate mind target is Terra even if another configured model precedes it',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-target-')),settings=config(1);
+ const primary=settings.providers[0]!;primary.models.push({...primary.models[0]!,id:'unrelated-model'},{...primary.models[0]!,id:'codex/gpt-6.1-terra'});
+ const meter=await openC2MeterFromConfiguration(settings,root,'offline');
+ try{assert.equal(meter.second,'codex/gpt-6.1-terra');assert.deepEqual(meter.inventory.map(row=>row.id),[luna,'codex/gpt-6.1-terra']);assert.ok(!JSON.stringify(meter.settings('probe')).includes('unrelated-model'));}
+ finally{await meter.close();await rm(root,{recursive:true,force:true});}
+});
