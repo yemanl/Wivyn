@@ -1517,3 +1517,132 @@ Delivery verification after the cohort and cleanup ended: `pnpm typecheck`, `pnp
 Both `nodes_fts` and `nodes_bi` now use CROSS JOIN to pin FTS before node rowid lookup. The new regression captures production SQL after all migrations, fails on the original `SEARCH n USING COVERING INDEX nodes_archive (status=?)`, and passes after the change. It covers both lexical queries and the primary-key node read. Admission cue text and due-concern text share this lexical function. Resident graph diffusion, scope seeds and trigger matching do not join SQLite nodes during admission; graph/trigger construction reads occur at startup, while trigger metadata and confirmed-use reads use the node primary key. No other vulnerable admission node join was found. Frequency reads are FTS-vocabulary only. The archive index and all migrations are unchanged.
 
 The unchanged WIVYN-200 50k/20k-old-hot benchmark still uses `nodes_archive`: full 313-page scan **51.961417 ms**, compared with the retained historical53.008959 ms. Maximum heartbeat1.044667 ms. Scan with concurrent owner work197.412125 ms; original complete contribution1.099750 ms and protocol submission7.782750 ms, both begin/end during scanning; sleep stays at phase1 afterward. These independent local observations do not imply a speedup of the concurrent scan. Existing search, activation, input and archive assertions remain unchanged.
+
+
+## Heavy120-day post-FTS follow-up (WIVYN-189, batch12)
+
+One complete unchanged seed189 cohort on b411472:120 local days,6 windows,240 owner turns/day,28,800 admissions,400-record long replies. Actual original lifecycle runtime **7574.635740 seconds**; command exit0 and temporary cleanup succeeded. Only static accounting source edits/reads overlapped; no other tests, benchmarks or true-model calls. Real-model requests/input/output/reasoning are all0. This fake-model tier measures code dynamics, accumulation and estimated cost; it does not measure model output quality. The [aggregate](../evals/mind/bench/results/soak-heavy-fts.json) retains120 daily records,12 full table/file/range checkpoints, all phase costs, growth inventory and process receipt, with no request text/individual timings/SQLite.
+
+Maximum daily admission p95 **6.114042 ms on day111**. No threshold, timer, script, seed or production parameter changed. The architecture-accepted original two-cohort structural comparison remains valid and was not rerun.
+
+| Day | Admission p50 ms | Admission p95 ms | Startup to first protocol call ms | Nodes / archived / edges | Logs | memory / emotion / self / pulse file bytes (main+WAL+SHM) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 | 2.166875 | 2.485125 | 72.190375 | 1546 / 0 / 3699 | 961 | 8930728 / 4828928 / 4435472 / 20045664 |
+| 20 | 2.421000 | 2.907709 | 110.704959 | 3098 / 0 / 7432 | 1929 | 13993680 / 5390056 / 4730360 / 35708600 |
+| 30 | 2.683833 | 2.942417 | 162.045083 | 4651 / 0 / 11162 | 2891 | 18319104 / 5988096 / 4963904 / 51506824 |
+| 40 | 3.090666 | 3.869542 | 197.081542 | 6202 / 0 / 14907 | 3858 | 22109264 / 6549200 / 5197448 / 67612968 |
+| 50 | 2.436375 | 2.804250 | 248.725000 | 7758 / 0 / 18635 | 4819 | 26743688 / 7114376 / 5410368 / 83472152 |
+| 60 | 2.820042 | 3.138250 | 305.195417 | 9313 / 0 / 22337 | 5784 | 30426800 / 7704272 / 5689160 / 99491920 |
+| 70 | 2.729375 | 3.432208 | 365.776458 | 10867 / 0 / 26035 | 6752 | 35032696 / 8277760 / 5869072 / 115470056 |
+| 80 | 3.352458 | 3.615833 | 434.896458 | 12426 / 0 / 29734 | 7718 | 38999752 / 8851128 / 6160224 / 131403448 |
+| 90 | 2.741875 | 3.140291 | 499.530584 | 13988 / 0 / 33475 | 8686 | 45518296 / 9436904 / 6315536 / 147423024 |
+| 100 | 3.186500 | 3.507167 | 570.651292 | 15547 / 829 / 37164 | 9653 | 48916272 / 10014392 / 6569584 / 164413088 |
+| 110 | 3.479667 | 4.128500 | 643.017583 | 17100 / 1661 / 40850 | 10620 | 53549808 / 10604240 / 6749736 / 181784224 |
+| 120 | 3.708791 | 5.259792 | 742.592667 | 18657 / 2495 / 44480 | 11584 | 58539240 / 11214640 / 7024120 / 199065272 |
+
+Day1 admission p50/p95: 2.578584/3.475083 ms.
+
+| Day | Eligible cold unarchived | Archived | Active |
+| --- | --- | --- | --- |
+| 90 | 0 | 0 | 13988 |
+| 100 | 0 | 829 | 14718 |
+| 110 | 0 | 1661 | 15439 |
+| 120 | 0 | 2495 | 16162 |
+
+| Day | Candidate / held / retired | Stances | Unsettled / void expectations | Open concerns / curiosities |
+| --- | --- | --- | --- | --- |
+| 10 | 1 / 0 / 1 | 6 | 1 / 0 | 0 / 0 |
+| 20 | 0 / 1 / 1 | 6 | 1 / 1 | 0 / 0 |
+| 30 | 0 / 1 / 2 | 6 | 1 / 2 | 0 / 0 |
+| 40 | 0 / 1 / 2 | 6 | 1 / 3 | 0 / 0 |
+| 50 | 0 / 1 / 2 | 6 | 1 / 4 | 0 / 0 |
+| 60 | 0 / 1 / 3 | 6 | 1 / 5 | 0 / 0 |
+| 70 | 0 / 1 / 3 | 6 | 1 / 6 | 0 / 0 |
+| 80 | 0 / 1 / 4 | 6 | 1 / 7 | 0 / 0 |
+| 90 | 0 / 0 / 6 | 6 | 1 / 8 | 0 / 0 |
+| 100 | 0 / 1 / 6 | 6 | 1 / 9 | 0 / 0 |
+| 110 | 0 / 1 / 6 | 6 | 1 / 10 | 0 / 0 |
+| 120 | 0 / 1 / 6 | 6 | 1 / 11 | 0 / 0 |
+
+| Range series | Min | Max | Population variance | Samples |
+| --- | --- | --- | --- | --- |
+| mood.valence | -0.306357637 | 0.309075623 | 0.0318466944881 | 7200 |
+| mood.arousal | 0.018265168 | 0.602214626 | 0.0158331885259 | 7200 |
+| mood.dominance | -0.412641038 | 0.413040366 | 0.0589895730792 | 7200 |
+| baseline.valence | -0.005458906 | 0.006673263 | 9.0364691837e-06 | 120 |
+| baseline.arousal | 0.000000000 | 0.359010774 | 0.0118879521934 | 120 |
+| baseline.dominance | -0.011606621 | 0.010983175 | 3.48571683947e-05 | 120 |
+| gain | 1.066251630 | 2.000000000 | 0.041767839408 | 120 |
+
+| Day | Introspection requests / input | Sleep1 requests / input | Sleep2 requests / input | Sleep4 requests / input |
+| --- | --- | --- | --- | --- |
+| 10 | 92 / 513863 | 1 / 1139 | 1 / 12299 | 1 / 242 |
+| 20 | 91 / 510123 | 1 / 828 | 1 / 12174 | 0 / 0 |
+| 30 | 91 / 511626 | 1 / 842 | 1 / 12013 | 0 / 0 |
+| 40 | 92 / 523063 | 0 / 0 | 0 / 0 | 1 / 292 |
+| 50 | 91 / 510744 | 1 / 838 | 1 / 12085 | 0 / 0 |
+| 60 | 90 / 502498 | 1 / 828 | 1 / 12078 | 0 / 0 |
+| 70 | 91 / 510792 | 1 / 831 | 1 / 12143 | 0 / 0 |
+| 80 | 90 / 500641 | 1 / 462 | 1 / 12165 | 0 / 0 |
+| 90 | 91 / 511836 | 1 / 827 | 1 / 12215 | 0 / 0 |
+| 100 | 91 / 505822 | 1 / 817 | 1 / 12233 | 0 / 0 |
+| 110 | 91 / 510310 | 0 / 0 | 0 / 0 | 0 / 0 |
+| 120 | 91 / 509179 | 1 / 829 | 1 / 12147 | 0 / 0 |
+
+| Monotonic quantity | Day90 | Average/day10→90 | Day120 |
+| --- | --- | --- | --- |
+| counts.archived | 0 | 0.000000 | 2495 |
+| counts.edges | 33475 | 372.200000 | 44480 |
+| counts.dispositions.retired | 6 | 0.062500 | 6 |
+| counts.voidExpectations | 8 | 0.100000 | 11 |
+| counts.logs | 8686 | 96.562500 | 11584 |
+| counts.sleeps | 90 | 1.000000 | 120 |
+| tables.memory.edges | 33475 | 372.200000 | 44480 |
+| tables.memory.tombstones | 3 | 0.037500 | 3 |
+| tables.memory.applied | 8686 | 96.562500 | 11584 |
+| tables.memory.evidence_order | 6958 | 77.362500 | 9279 |
+| tables.emotion.mood_samples | 5421 | 60.225000 | 7225 |
+| tables.emotion.temperament_history | 90 | 1.000000 | 120 |
+| tables.emotion.appraisals | 6958 | 77.362500 | 9279 |
+| tables.emotion.habituation | 2 | 0.000000 | 2 |
+| tables.emotion.concerns | 76 | 0.837500 | 102 |
+| tables.emotion.applied | 8686 | 96.562500 | 11584 |
+| tables.self.narrative | 82 | 0.912500 | 109 |
+| tables.self.autobiography | 81 | 0.900000 | 108 |
+| tables.self.dispositions | 6 | 0.050000 | 7 |
+| tables.self.expectations | 76 | 0.837500 | 102 |
+| tables.self.relationship | 83 | 0.912500 | 110 |
+| tables.self.relationship_events | 81 | 0.900000 | 108 |
+| tables.self.applied | 8686 | 96.562500 | 11584 |
+| tables.self.expectation_voids | 8 | 0.100000 | 11 |
+| tables.self.ground_basis | 660 | 7.325000 | 806 |
+| tables.self.relationship_impacts | 81 | 0.900000 | 108 |
+| tables.pulse.changesets | 8686 | 96.562500 | 11584 |
+| tables.pulse.events | 10 | 0.125000 | 10 |
+| tables.pulse.watermarks | 84 | 0.862500 | 110 |
+| tables.pulse.injections | 21600 | 240.000000 | 28800 |
+| tables.pulse.workspace | 78 | 0.787500 | 102 |
+| tables.pulse.applied | 8686 | 96.562500 | 11584 |
+| tables.pulse.context_edits | 18 | 0.225000 | 18 |
+| tables.pulse.summaries | 179 | 2.125000 | 243 |
+| tables.pulse.sleeps | 90 | 1.000000 | 120 |
+| tables.pulse.rewind_steps | 3 | 0.037500 | 3 |
+| tables.pulse.rewound_turns | 2 | 0.025000 | 2 |
+| tables.pulse.jobs | 8380 | 93.112500 | 11175 |
+| tables.pulse.candidate_reviews | 1046 | 11.087500 | 1376 |
+| tables.pulse.workspace_activity | 9 | 0.025000 | 9 |
+| tables.pulse.curiosities | 76 | 0.837500 | 102 |
+| tables.pulse.budget | 76 | 0.837500 | 102 |
+| tables.pulse.exploration_runs | 76 | 0.837500 | 102 |
+| tables.pulse.exploration_responses | 152 | 1.675000 | 204 |
+| baseline.arousal | 0.2765280083392286 | 0.003224 | 0.3590107742055312 |
+| compactionTriggers | 179 | 2.125000 | 243 |
+| turnStatuses.answered | 21598 | 239.975000 | 28798 |
+
+These monotonic persistent histories and derived/runtime records are reported separately from work with an existing lifecycle bound. **Should-be-bounded but growing: empty.**
+
+Verification: `{"day90P95": true, "day120P95": true, "archivedAt120": true, "lateColdBacklogZero": true, "domain": true, "dailyMovement": true, "monthlyMovement": true, "habitHeld": true, "candidateMaximumOne": true, "boundedGrowthEmpty": true, "structuralRepeatability": "Accepted batch10 architecture verdict; no second new run"}`. Daily maximum movement 0.004031884752; natural-month absolute movement `{"2026-9": {"valence": 0.01084258316323425, "arousal": 0.08117632622606442, "dominance": 0.015607286686004041}, "2026-10": {"valence": 0.016448586671841327, "arousal": 0.1, "dominance": 0.024170580198870095}, "2026-11": {"valence": 0.017653608869235966, "arousal": 0.09535168211316422, "dominance": 0.025465318019293606}, "2026-12": {"valence": 0.015469065711668933, "arousal": 0.0824827658663027, "dominance": 0.019532949176624362}}`. Candidate maximum1. All late cold backlogs and state/phase records were read before judging these gates. 
+
+Compaction `{"calls": 243, "triggers": 243, "degraded": 0, "elapsedMs": {"n": 243, "min": 15.063000000081956, "max": 1528.506916999817, "mean": 248.16422802054862, "populationSD": 246.26934784516467, "p50": 172.58412500005215, "p95": 792.3294580001384, "p99": 1247.1973339999095}}`. Silent/no-source `{"nights": 10, "silent": 10}`; exact A-in-B window tags `{"eligible": 4800, "seen": 1206}`; project comparison `{"completedObservations": 102, "statusCalls": 204, "statusSuccesses": 204, "statusFailures": 0}`; events `{"forget_unreachable": 10}`. The original hooks do not trace degradation causes; no cause is invented. Original three-hour503 outage, badJSON/length/408 periods31/43/97, forgetting20/65, remember/erase30/60 and12 restarts remain in the aggregate.
+
+Fake-provider totals by kind: `{"foreground": {"requests": 28800, "inputTokens": 4182141271, "outputTokens": 19745400, "faults": {}}, "introspection": {"requests": 11013, "inputTokens": 69893861, "outputTokens": 3800335, "faults": {"bad_json": 339, "length": 258, "timeout": 115, "offline": 3}}, "sleep1": {"requests": 119, "inputTokens": 1336761, "outputTokens": 9727, "faults": {"bad_json": 4, "timeout": 1, "length": 2}}, "sleep2": {"requests": 118, "inputTokens": 1435687, "outputTokens": 76338, "faults": {"bad_json": 7, "length": 2}}, "sleep4": {"requests": 111, "inputTokens": 35525, "outputTokens": 7283, "faults": {"bad_json": 5, "timeout": 1}}, "compaction": {"requests": 882, "inputTokens": 37569977, "outputTokens": 51156, "faults": {}}, "exploration": {"requests": 204, "inputTokens": 321087, "outputTokens": 2652, "faults": {}}}`. Token counts estimate serialized character lengths; they are not a true-model bill. Full per-table row counts and main/WAL/SHM components remain in the twelve aggregate checkpoints. New aggregate428300bytes; historical aggregate-only evidence is preserved.
