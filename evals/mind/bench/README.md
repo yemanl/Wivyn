@@ -463,3 +463,6 @@ Required raw retention includes every invalid JSON body (including length-trunca
 
 
 The WIVYN-211 live aggregate now contains440 complete cases (220/model), zero invalid JSON and zero truncation, seven scored-field metrics and four call-type token distributions. This measures specific schema/decision boundaries, not every natural-language meaning. The original live process required SIGTERM after results/meters were complete; the entry now exits after fixtures/meter/output are closed. `mind-step.ts /tmp/fake-step /tmp/fake-step/result.json --fake` runs the full440-case synthetic-provider entry for cleanup verification (exit0 observed); it makes no true model calls and provides no quality conclusion.
+
+
+WIVYN-212 live smoke completed three days/9 Chinese turns with27 Luna requests (180099 input+output tokens), below its60-request cap, and exit0. All three opinion questions emitted explicit none, with no written stance. Six evidenced episodes were created; one other turn omitted a stance decision and was rejected. Sleep2's two relationship events lacked a nonempty summary and were rejected. Dispositions/stances/narrative/relationship remained empty; the smoke validates paths and does not establish C2 quality.
