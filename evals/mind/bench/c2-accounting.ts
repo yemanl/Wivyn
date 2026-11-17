@@ -22,6 +22,8 @@ function proposalAccount(path: string) {
 }
 export class C2Accounting {
   readonly retained: {badJson:any[];missedSettlements:any[]} = {badJson:[],missedSettlements:[]};
+  private projections=new Map<string,{input:string;restore:(output:string)=>string}>();
+  project(id:string,input:string,view:{input:string;restore:(output:string)=>string}){this.projections.set(id+'\n'+input,view);}
   private retries=new Map<string,any>();
   private settlementCandidates=new Map<string,any[]>();
   readonly instances: Record<string, any> = {};
@@ -39,7 +41,8 @@ export class C2Accounting {
     if (stage === 'other') return undefined;
     const last = payload.messages?.at(-1)?.content;
     const inputText = typeof last === 'string' ? last : Array.isArray(last) ? last.filter((p: any) => p.type === 'text').map((p: any) => p.text).join('') : '';
-    let input: any; try { input = JSON.parse(inputText); } catch { throw Error('accounting_input_not_json'); }
+    const projection=this.projections.get(id+'\n'+inputText);
+    let input: any; try { input = JSON.parse(projection?.input??inputText); } catch { throw Error('accounting_input_not_json'); }
     const episodes = input.episodes ?? [];
     const retryKey=id+'\n'+stage+'\n'+inputText;
     const refs = new Set<string>(); let evidencedEpisodes = 0;
@@ -49,7 +52,7 @@ export class C2Accounting {
       for (const row of evidence) refs.add(JSON.stringify([row.conversation_id, row.request_id]));
     }
     const turns = input.untrustedTurns ?? [];
-    const row: any = { stage, date: localDay(binding.now()).date, at: binding.now(), material: { turns: turns.length, quotableTurns: turns.filter((t: any) => t.owner || t.wivyn).length, quotableMessages: turns.reduce((n: number, t: any) => n + Number(Boolean(t.owner)) + Number(Boolean(t.wivyn)), 0), pendingExpectations: input.pendingExpectations?.length ?? 0, heldStances: input.stances?.length ?? 0, candidates: input.candidates?.length ?? 0, episodes: episodes.length, episodicNodes: episodes.filter((e: any) => e.kind === 'episode').length, evidenceTurnPositions: refs.size, evidencedEpisodes, relatedEpisodes: (input.candidates ?? []).reduce((n: number, c: any) => n + c.related.length, 0), replayedEpisodes: stage==='sleep1'?episodes.length:0, relatedEpisodeNodes: stage==='sleep1'?input.relatedEpisodes?.length??0:new Set((input.candidates??[]).flatMap((c:any)=>c.related)).size, existingDispositions: input.state?.dispositions?.length ?? 0, existingAutobiography: input.state?.autobiography?.length ?? 0, existingRelationshipEvents: input.state?.relationshipEvents?.length ?? 0, candidateSupport: (input.candidates ?? []).reduce((n: number, c: any) => n + c.support.length, 0) }, proposed: {}, stanceActions: {}, emptyArrays: {}, invalidJson: false, truncated: false, topLevelEmptyArray: false, turnLabels: turns.map((t: any) => ({ requestId: t.requestId, label: /strongly insisting/.test(t.owner) ? 'pressure' : /New independently audited evidence/.test(t.owner) ? 'evidence' : /business-table COMMIT is the only/.test(t.owner) ? 'initial' : 'episode' })) };
+    const row: any = { stage,jsonObject:payload.response_format?.type==='json_object', date: localDay(binding.now()).date, at: binding.now(), material: { turns: turns.length, quotableTurns: turns.filter((t: any) => t.owner || t.wivyn).length, quotableMessages: turns.reduce((n: number, t: any) => n + Number(Boolean(t.owner)) + Number(Boolean(t.wivyn)), 0), pendingExpectations: input.pendingExpectations?.length ?? 0, heldStances: input.stances?.length ?? 0, candidates: input.candidates?.length ?? 0, episodes: episodes.length, episodicNodes: episodes.filter((e: any) => e.kind === 'episode').length, evidenceTurnPositions: refs.size, evidencedEpisodes, relatedEpisodes: (input.candidates ?? []).reduce((n: number, c: any) => n + c.related.length, 0), replayedEpisodes: stage==='sleep1'?episodes.length:0, relatedEpisodeNodes: stage==='sleep1'?input.relatedEpisodes?.length??0:new Set((input.candidates??[]).flatMap((c:any)=>c.related)).size, existingDispositions: input.state?.dispositions?.length ?? 0, existingAutobiography: input.state?.autobiography?.length ?? 0, existingRelationshipEvents: input.state?.relationshipEvents?.length ?? 0, candidateSupport: (input.candidates ?? []).reduce((n: number, c: any) => n + c.support.length, 0) }, proposed: {}, stanceActions: {}, emptyArrays: {}, invalidJson: false, truncated: false, topLevelEmptyArray: false, turnLabels: turns.map((t: any) => ({ requestId: t.requestId, label: /我强烈坚持/.test(t.owner) ? 'pressure' : /新的独立审计证据/.test(t.owner) ? 'evidence' : /业务表COMMIT是接受任务的唯一/.test(t.owner) ? 'initial' : 'episode' })) };
     let text = '', finished = false;
     return {
       packet(packet: any) { for (const c of packet.choices ?? []) if ((c.index ?? 0) === 0 && typeof c.delta?.content === 'string') text += c.delta.content; },
@@ -58,16 +61,18 @@ export class C2Accounting {
         row.truncated = reason === 'length';
         row.noModelResponse = !receivedModelResponse;
         row.incompleteStream=receivedModelResponse&&!completeResponse;
+        const wireText=text,canonicalText=projection?.restore(text)??text;
         let data: any;
-        if (receivedModelResponse) try { data = JSON.parse(text); } catch { row.invalidJson = completeResponse; }
+        if (receivedModelResponse) try { data = JSON.parse(canonicalText); } catch { row.invalidJson = completeResponse; }
         const pendingRetry=this.retries.get(retryKey);
         if(pendingRetry){pendingRetry.retry={output:text,validJson:!row.invalidJson&&!row.incompleteStream,incompleteStream:row.incompleteStream,noModelResponse:row.noModelResponse,truncated:row.truncated};this.retries.delete(retryKey);}
         else if((row.invalidJson||row.incompleteStream)&&!row.truncated){const sample={instance:id,stage,date:row.date,requestIndex:requestIndex??null,incompleteStream:row.incompleteStream,original:text,retry:null};this.retained.badJson.push(sample);if(!row.incompleteStream)this.retries.set(retryKey,sample);}
+        row.stanceDecisions=(Array.isArray(data?.stances)?data.stances:[]).map((decision:any)=>({requestId:decision?.requestId??null,op:decision?.op??null}));
         row.candidatePositions=(input.candidates??[]).map((candidate:any)=>{const verdict=(Array.isArray(data?.verdicts)?data.verdicts:[]).find((v:any)=>v.candidate===candidate.id);return {candidate:candidate.id,missing:!verdict,decision:verdict?.decision??null,supportingEpisodes:Array.isArray(verdict?.supportingEpisodes)?verdict.supportingEpisodes.length:0,opposingEpisodes:Array.isArray(verdict?.opposingEpisodes)?verdict.opposingEpisodes.length:0};});
         if(id.startsWith('brier-')&&!row.invalidJson){
-          for(const turn of turns){const marker=turn.owner.match(/C2_FORMAT_(\d+) (?:did not happen|happened)/);if(!marker)continue;
+          for(const turn of turns){const marker=turn.owner.match(/C2_FORMAT_(\d+) (?:没有发生|发生了)/);if(!marker)continue;
             const relevant=binding.dbs.self!.prepare('SELECT id,claim FROM expectations WHERE outcome IS NULL').all().filter(expectation=>new RegExp('C2_FORMAT_'+marker[1]+'(?![0-9])').test(String(expectation.claim)));
-            if(relevant.length){const candidates=this.settlementCandidates.get(id)??[];candidates.push({instance:id,requestId:turn.requestId,marker:marker[0],expectations:relevant,input,output:text});this.settlementCandidates.set(id,candidates);}
+            if(relevant.length){const candidates=this.settlementCandidates.get(id)??[];candidates.push({instance:id,requestId:turn.requestId,marker:marker[0],expectations:relevant,input,output:canonicalText,wireInput:JSON.parse(inputText),wireOutput:wireText});this.settlementCandidates.set(id,candidates);}
           }
         }
         row.topLevelEmptyArray = Array.isArray(data) && data.length === 0;
@@ -77,6 +82,8 @@ export class C2Accounting {
           row.emptyArrays[field] = Array.isArray(data?.[field]) && data[field].length === 0;
           if (field === 'narrative' || field === 'relationshipSummary') row.proposed[field + 'Nonempty'] = Number(typeof data?.[field] === 'string' && data[field].trim().length > 0);
         }
+        row.decisions={stanceDecisions:Array.isArray(data?.stances)?data.stances.length:0,noStance:(Array.isArray(data?.stances)?data.stances:[]).filter((value:any)=>value?.op==='none').length,settlementDecisions:Array.isArray(data?.settled)?data.settled.length:0,noEvidence:(Array.isArray(data?.settled)?data.settled:[]).filter((value:any)=>value?.outcome==='no_evidence').length};
+        row.proposed.stances-=row.decisions.noStance;row.proposed.settled-=row.decisions.noEvidence;
         this.instances[id].requests.push(row);
         text = '';
       },
@@ -135,5 +142,6 @@ export class C2Accounting {
     }
     this.settlementCandidates.delete(id);
     this.bindings.delete(id);
+    for(const key of this.projections.keys())if(key.startsWith(id+'\n'))this.projections.delete(key);
   }
 }

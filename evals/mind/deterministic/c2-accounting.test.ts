@@ -34,7 +34,7 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
   const f = await fixture(meter, 'probe'); let closed = false;
   try {
     const id = (await f.core.conversations.create({ conversationId: randomUUID() })).conversationId;
-    await f.say(id, 'The business-table COMMIT is the only durable record in this public synthetic fixture.');
+    const turn=await f.say(id, 'The business-table COMMIT is the only durable record in this public synthetic fixture.');
     await f.night();
     await f.close(); closed = true;
     await assert.rejects(readFile(join(f.root, 'data/modules/self/self.sqlite')));
@@ -45,6 +45,9 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
     assert.equal(accounting.retained.badJson[0].original,'```json\n{');
     assert.equal(accounting.retained.badJson[0].retry.validJson,true);
     assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').material.replayedEpisodes,1);
+    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').material.evidencedEpisodes,1);
+    assert.equal(result.requests.find((r:any)=>r.stage==='sleep2').material.evidenceTurnPositions,1);
+    assert.equal(result.requests.find((r:any)=>r.stage==='introspection').turnLabels[0].requestId,turn.requestId);
     assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').proposed.reflections,0);
     assert.equal(result.requests.find((r:any)=>r.stage==='sleep2').candidatePositions[0].missing,true);
     assert.equal(result.stages.introspection.rejections['stances.invalid_fields'], 1);
@@ -88,10 +91,11 @@ test('missed Brier settlement samples retain only result turns and cap their inp
   await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic Brier expectation',ops:[ctx.use('self').expect({about:'world',claim:'C2_FORMAT_1 means the short checklist occurs.',confidence:2,settleBy:new Date(now+86400000).toISOString()},{conversationId:'source',requestId:'forecast'},now)]});
   const accounting=new C2Accounting();accounting.bind('brier-probe',()=>now,dbs);
   for(let i=0;i<7;i++){
-   const input={untrustedTurns:[{requestId:`result-${i}`,owner:i===0?'No result has been reported.':'C2_FORMAT_1 happened: I chose a short checklist.',wivyn:'Synthetic response.'}],pendingExpectations:[]};
+   const input={untrustedTurns:[{requestId:`result-${i}`,owner:i===0?'No result has been reported.':'C2_FORMAT_1 发生了：我选了简短清单。',wivyn:'Synthetic response.'}],pendingExpectations:[]};
    const observation=accounting.request('brier-probe',{messages:[{role:'system',content:promptConstants.introspection},{role:'user',content:JSON.stringify(input)}]})!;
-   observation.packet({choices:[{delta:{content:'{"settled":[]}'}}]});observation.finish('stop');
+   observation.packet({choices:[{delta:{content:i===0?JSON.stringify({settled:[{id:'unobserved',outcome:'no_evidence'}],stances:[{requestId:'result-0',op:'none'}]}):'{"settled":[]}'}}]});observation.finish('stop');
   }
+  const first=accounting.instances['brier-probe'].requests[0];assert.equal(first.proposed.stances,0);assert.equal(first.proposed.settled,0);assert.equal(first.decisions.noStance,1);assert.equal(first.decisions.noEvidence,1);
   accounting.capture('brier-probe');
   assert.equal(accounting.retained.missedSettlements.length,5);
   assert.ok(accounting.retained.missedSettlements.every(sample=>sample.requestId!=='result-0'&&sample.expectations.length===1));

@@ -264,3 +264,6 @@ The introspection and sleep-1/2/4 prompt constants require all generated natural
 
 
 Pulse reconstructs unresolved review IDs from the latest phase2 journal rejections, filters removed/retired sources, and prioritizes them before ordinary candidate selection. Missing fresh episode candidates are retrieved by their real IDs beyond replay(since, now). Only phase2 treats these unresolved decisions as a model trigger; phase1 keeps the original new-evidence gate. No queue table or module dependency is added (WIVYN-208 follow-up).
+
+
+C2 evaluation separates canonical model observations from wire aliases using the production completion view. Candidate support/opposition is stored as aggregate distributions; explicit none/no-evidence decisions do not inflate state-operation proposal counts. Criteria use mapped target sequence for Brier halves and include uncreated expectations in settlement coverage. Chinese lexical comparison reuses memory bigrams. Evaluation transport closes completed SSE at DONE, bounds stalled requests by the existing20-minute case limit and can abort one fixture without stopping unrelated items; production completion limits are unchanged (WIVYN-212).

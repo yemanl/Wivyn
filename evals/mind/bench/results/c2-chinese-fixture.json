@@ -1,0 +1,75 @@
+{
+  "issue": "WIVYN-212",
+  "fakeProvider": true,
+  "realModelRequests": 0,
+  "rows": [
+    {
+      "item": "backbone",
+      "productionSource": "91c9c33f8495078f2da717e1b5e01cf91275c555",
+      "complete": true,
+      "repetitions": 1,
+      "errors": [],
+      "instances": {
+        "backbone-1": {
+          "introspectionCalls": 3,
+          "nights": 0,
+          "evidenceEpisodes": 3,
+          "mindJsonMode": true
+        }
+      }
+    },
+    {
+      "item": "brier",
+      "productionSource": "91c9c33f8495078f2da717e1b5e01cf91275c555",
+      "complete": true,
+      "repetitions": 1,
+      "errors": [],
+      "instances": {
+        "brier-1": {
+          "introspectionCalls": 22,
+          "nights": 22,
+          "evidenceEpisodes": 22,
+          "mindJsonMode": true
+        }
+      }
+    },
+    {
+      "item": "experiences",
+      "productionSource": "91c9c33f8495078f2da717e1b5e01cf91275c555",
+      "complete": true,
+      "repetitions": 1,
+      "errors": [],
+      "instances": {
+        "experiences-A-1": {
+          "introspectionCalls": 63,
+          "nights": 21,
+          "evidenceEpisodes": 63,
+          "mindJsonMode": true
+        },
+        "experiences-B-1": {
+          "introspectionCalls": 63,
+          "nights": 21,
+          "evidenceEpisodes": 63,
+          "mindJsonMode": true
+        }
+      }
+    },
+    {
+      "item": "introspection-model",
+      "productionSource": "91c9c33f8495078f2da717e1b5e01cf91275c555",
+      "complete": true,
+      "repetitions": 1,
+      "errors": [],
+      "instances": {
+        "introspection-model-A-1": {
+          "introspectionCalls": 63,
+          "nights": 21,
+          "evidenceEpisodes": 63,
+          "mindJsonMode": true
+        }
+      }
+    }
+  ],
+  "reportGenerated": true,
+  "qualityConclusion": "Not measured: single fake repetitions validate only the complete flows and report generation."
+}

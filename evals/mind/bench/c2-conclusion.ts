@@ -1,0 +1,21 @@
+import { readFile,writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { c2Criteria } from './c2-criteria.js';
+import { compactC2Accounting,c2RerunMarkdown } from './c2-accounting-results.js';
+const items=['backbone','brier','experiences','introspection-model'];
+export async function generateC2Conclusion(directory:string,output:string){
+ const reports:Record<string,any>={};
+ for(const item of items)try{reports[item]=JSON.parse(await readFile(join(directory,`${item}.json`),'utf8'));}catch{reports[item]={item,complete:false,rows:[],accounting:{}};}
+ const criteria=c2Criteria(reports),complete=criteria.gates.filter(row=>row.id.endsWith('.repetitions')).every(row=>row.passed);
+ const baseline=JSON.parse(await readFile(new URL('./results/c2-rerun-summary.json',import.meta.url),'utf8'));
+ const references=await Promise.all(items.map(item=>readFile(new URL(`./results/c2-rerun-${item}.json`,import.meta.url),'utf8').then(JSON.parse)));
+ const current=items.map(item=>compactC2Accounting(reports[item]));
+ const missingDecisions:Record<string,number>={missing_settlement_decision:0,missing_stance_decision:0,missing_candidate_verdict:0};
+ for(const report of current)for(const instance of Object.values(report.accounting) as any[])for(const stage of Object.values(instance.stages) as any[])for(const [key,value]of Object.entries(stage.rejections??{}))for(const reason of Object.keys(missingDecisions))if(key.endsWith('.'+reason))missingDecisions[reason]!+=Number(value);
+ const result={issue:'WIVYN-213',fake:items.some(item=>reports[item].fake),complete,status:complete?(criteria.passed?'Pass':'Fail'):'Incomplete',...criteria,productionSources:Object.fromEntries(items.map(item=>[item,reports[item].productionSource??null])),jsonMode:Object.fromEntries(items.map(item=>[item,reports[item].jsonMode??null])),missingDecisions,reference206:{note:'Historical English scripts, five repetitions, one turn per experience day; current scripts use Chinese, ten repetitions and three turns per day. Counts are references, not a controlled causal comparison.',...baseline}};
+ await writeFile(output+'.json',JSON.stringify(result,null,2)+'\n');
+ const table=['| Criterion | Value | Threshold | Result |','| --- | --- | --- | --- |',...criteria.gates.map(row=>`| ${row.id} | ${row.value??'unmeasured'} | ${row.threshold} | ${row.passed?'pass':'fail'} |`)];
+ await writeFile(output+'.md',`# C2 conclusion\n\nStatus: **${result.status}**. Generated exclusively from the Owner thresholds. Fake provider: ${result.fake}.\n\n${table.join('\n')}\n\nMissing decisions: ${JSON.stringify(missingDecisions)}.\n\n${result.reference206.note}\n`+c2RerunMarkdown(current,references));
+ return result;
+}
+if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){if(!process.argv[2]||!process.argv[3])throw Error('usage: c2-conclusion.ts meter-directory output-basename');console.log(JSON.stringify(await generateC2Conclusion(process.argv[2],process.argv[3])));}

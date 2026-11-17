@@ -17,7 +17,7 @@ test('C2 transport preserves usage before EOF, keeps source credentials out of s
  const meter=await openC2MeterFromConfiguration(config(source.port),root,'offline');
  try{
   assert.ok(!JSON.stringify(meter.settings('probe')).includes(privateKey));
-  const response=await request(meter.stateUrl),reader=response.body!.getReader(),decoder=new TextDecoder();let text='';while(!text.includes('[DONE]')){const part=await reader.read();assert.equal(part.done,false);text+=decoder.decode(part.value);}assert.ok(text.includes('[DONE]'));await reader.cancel();
+  const response=await request(meter.stateUrl),reader=response.body!.getReader(),decoder=new TextDecoder();let text='';while(!text.includes('[DONE]')){const part=await reader.read();assert.equal(part.done,false);text+=decoder.decode(part.value);}assert.ok(text.includes('[DONE]'));assert.equal((await reader.read()).done,true,'the proxy closes a completed SSE response without waiting for upstream EOF');await reader.cancel();
   await meter.save();assert.equal(meter.sum().inputTokens,23);assert.equal(meter.sum().outputTokens,7);assert.equal(meter.sum().reasoningTokens,2);assert.equal(meter.sum().reserved,0);assert.equal(meter.sum().unknownUsageRequests,0);
   assert.ok(!(await readFile(join(root,'ledger.json'),'utf8')).includes(privateKey));
   meter.ledger.tokenLimit=31;assert.equal((await request(meter.stateUrl)).status,503);assert.equal(received,1);assert.equal(meter.ledger.fatal,'token_budget');assert.equal(meter.sum().requests,1);
@@ -41,4 +41,26 @@ test('C2 transport stops on an unreachable gateway and retains unknown-usage res
  const root=await mkdtemp(join(tmpdir(),'c2-offline-'));const source=await upstream((_req,res)=>res.end('{}')),port=source.port;await source.close();const meter=await openC2MeterFromConfiguration(config(port),root,'offline');
  try{assert.equal((await request(meter.stateUrl)).status,502);assert.equal(meter.ledger.fatal,'gateway_transport_failed');assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);assert.equal(meter.sum().inputTokens,0);assert.equal(meter.sum().outputTokens,0);}
  finally{await meter.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('an item request cap prevents extra upstream calls without stopping other batch items',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-cap-'));let received=0;
+ const source=await upstream((_req,res)=>{received++;res.writeHead(200,{'content-type':'text/event-stream'});res.end('data: '+JSON.stringify({model:luna,choices:[{delta:{content:'{}'},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1,completion_tokens_details:{reasoning_tokens:0}}})+'\n\ndata: [DONE]\n\n');});
+ let meter=await openC2MeterFromConfiguration(config(source.port),root,'limited');
+ try{
+  meter.ledger.requestLimits={limited:1};await meter.save();
+  await(await request(meter.stateUrl)).text();assert.equal((await request(meter.stateUrl)).status,422);assert.equal(received,1);assert.equal(meter.ledger.fatal,null);assert.throws(()=>meter.check(),/item_request_budget/);
+  await meter.close();meter=await openC2MeterFromConfiguration(config(source.port),root,'next');
+  await(await request(meter.stateUrl)).text();assert.equal(received,2);assert.doesNotThrow(()=>meter.check());
+ }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('a stalled case transport is bounded without converting its unknown usage into zero or stopping other items',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-timeout-'));
+ const source=await upstream((_req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.flushHeaders();});
+ const meter=await openC2MeterFromConfiguration({...config(source.port),transportTimeoutMs:100},root,'slow');
+ try{
+  const response=await request(meter.stateUrl);await response.text();await meter.save();
+  assert.equal(meter.ledger.fatal,null);assert.equal(meter.ledger.calls[0].transportTimeout,true);assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);
+ }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });
