@@ -219,7 +219,7 @@ The post-WIVYN-200 heavy follow-up (WIVYN-189) completes120 local days/28,800 ow
 
 Lexical seed queries fix FTS as the outer loop with `CROSS JOIN`, then look up each node by rowid and filter active status. Both trigram and CJK bigram paths retain the existing posting budget, bm25 ordering and seed weights. A full-migration query-plan regression guards against status-index scans after future node indexes (WIVYN-201).
 
-Mind requests project time through pulse/model-input.ts: explicit local now/date, original per-turn message time and timestamp fields in supplied rows become offset-bearing ISO strings. SettledRun.at and persisted timestamps remain numeric milliseconds. The projection includes memory validity/access times, expectation deadlines/settlements, concerns and underlying self review rows; it changes no expectation acceptance or seven-day expiry rule (WIVYN-203).
+Mind requests project time through pulse/model-input.ts: explicit local now/date, core admission time for each turn and timestamp fields in supplied rows become offset-bearing ISO strings. SettledRun.at and persisted timestamps remain numeric milliseconds. The projection includes memory validity/access times, expectation deadlines/settlements, concerns and underlying self review rows; it changes no expectation acceptance or seven-day expiry rule (WIVYN-203).
 
 WIVYN-205 exposes stance target requirements in the generated operation-specific schema and summary eligibility in sleep review's summaryBasisEpisodes plus prompt instructions. completeMind repeats the same request once only for invalid JSON; every attempt is metered normally. Existing per-item validation, pressure attribution, summary evidence, length, HTTP and timeout behavior is retained. JSON of the wrong shape is validated once rather than retried.
 
@@ -236,3 +236,6 @@ Introspection requires a `settled` decision per pending expectation (boolean wit
 
 
 Mind prompt language follows the source conversation owner language for all natural-language output fields. Chinese lexical activation and related retrieval in sleep phases 1/2 use the existing bigram index and trigger automaton without embedding or algorithm changes (WIVYN-210).
+
+
+`prepareMindCompletion` is the sole production request projection used by completeMind. `mindCompletionView` exposes its canonical input/restoration to evaluation instrumentation through a WeakMap keyed by the actual internal completion request; it does not alter the request body, module validators, journal or prompts. The single-step evaluation seeds temporary stores and invokes the existing production handlers (WIVYN-211).

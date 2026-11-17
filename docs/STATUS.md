@@ -199,7 +199,7 @@ WIVYN-202 reran the original backbone, Brier and different-experience scripts, f
 
 The three items use Luna1413 requests/9176212 input/207293 output/44381 included reasoning and Terra15/72947/4380/493. Total1428 requests and9460832 input+output tokens, unknown0, below the50000000 fuse; all commands exit0. Production code, prompts, thresholds, validators and module APIs remain unchanged from36d66b9. WIVYN-176 moved from Backlog to Todo after its last blocker closed; it,177 and native UI work remain unstarted.
 
-WIVYN-203 gives introspection, sleep phases 1/2/4 and exploration explicit local `now` and `localDate`. Model-facing row timestamps and each introspection turn's original message time use ISO strings with the machine timezone offset; journal/database times and expectation validation/expiry remain milliseconds. Fake-model next-day forecasting and timestamp projection tests cover the boundary; live C2 effects await WIVYN-206.
+WIVYN-203 gives introspection, sleep phases 1/2/4 and exploration explicit local `now` and `localDate`. Model-facing row timestamps and each introspection turn's core admission time use ISO strings with the machine timezone offset; journal/database times and expectation validation/expiry remain milliseconds. Fake-model next-day forecasting and timestamp projection tests cover the boundary; live C2 effects await WIVYN-206.
 
 WIVYN-205 explains the existing stance and summary validation rules in mind prompts: assert has no target, hold/revise require an ID, and sleep review lists prior summary evidence separately from new accepted records. Introspection and sleep 1/2/4 retry syntactically invalid JSON once with the same input; a second malformed result follows the existing rejection path. Valid JSON with invalid fields, truncation, HTTP failures and timeouts retain their handling.
 
@@ -218,3 +218,6 @@ Mind introspection and sleep phases 1/2/4 now request JSON object mode on OpenAI
 
 
 Mind-generated natural-language fields now follow the source owner conversation language; evidence quotes retain the original words. Deterministic Chinese pre-turn activation and both sleep related-episode retrieval paths pass. The new paired ten-day Chinese/English memory evaluation measures storage, injection, answers, updates and abstention separately; live results are pending (WIVYN-210).
+
+
+A 44-case Chinese single-step mind evaluation now drives the production introspection and sleep handlers. Fake-model checks distinguish correct, incorrect and missing decisions and verify all fixtures actually make their intended call. Luna/Terra five-repeat live measurements are pending (WIVYN-211).

@@ -241,7 +241,7 @@ Pulse awaits planning on every phase-1 path, including code-only nights and reje
 
 Lexical seed queries fix FTS as the outer loop with `CROSS JOIN`, then look up each node by rowid and filter active status. Both trigram and CJK bigram paths retain the existing posting budget, bm25 ordering and seed weights. A full-migration query-plan regression guards against status-index scans after future node indexes (WIVYN-201).
 
-Pulse's `model-input.ts` projects known timestamp fields only when serializing mind requests (introspection, sleep 1/2/4 and exploration). It adds one clock snapshot as `now` and `localDate`, using the same machine timezone as `localDay`; each instant carries its own offset, including DST. Internal `SettledRun.at` carries the original owner message timestamp in milliseconds. Storage, log replay and validators retain numeric time (WIVYN-203).
+Pulse's `model-input.ts` projects known timestamp fields only when serializing mind requests (introspection, sleep 1/2/4 and exploration). It adds one clock snapshot as `now` and `localDate`, using the same machine timezone as `localDay`; each instant carries its own offset, including DST. Internal `SettledRun.at` carries the persisted core admission timestamp in milliseconds. Storage, log replay and validators retain numeric time (WIVYN-203).
 
 `completeMind` retries exactly once after JSON parsing fails, using the unchanged request, for introspection and sleep 1/2/4. Each attempt passes through the existing models usage accounting. Sleep review supplies `summaryBasisEpisodes` from prior accepted records intersected with surviving input episodes; accepted proposals may add summary evidence under self's unchanged validator. Stance output is a discriminated operation union (assert forbids a target; hold/revise require one), without changing the ledger's evidence or attribution rules (WIVYN-205).
 
@@ -258,3 +258,6 @@ Pulse checks decision coverage before the journal: `missing_settlement_decision`
 
 
 The introspection and sleep-1/2/4 prompt constants require all generated natural language to use the source owner conversation language, including recall cues and triggers; they remain English constants. Exact evidence quotes are unchanged. The paired memory-language evaluation observes each admission injection from the pulse database and uses independent Terra judgment of stored fact associations and answers; all evaluation stores are temporary (WIVYN-210).
+
+
+`pulse/completion.ts` exports `prepareMindCompletion` and a weakly held `mindCompletionView(request)` for observing the canonical input and the exact production ID restoration function at the model boundary. Production still uses one preparation/parse/validation path. Evaluations can reconcile wire aliases with real database IDs without guessing or copying ID logic; this introduces no protocol field or persisted state (WIVYN-211).
