@@ -105,7 +105,7 @@ test('confirmation skip requires every condition and malformed output settles mo
     assert.equal(db.prepare('SELECT count(*) AS n FROM changesets').get()!.n, 1);
     await core.conversations.submit({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'I like tea.' });
     await settled(core, conversationId); now += 30_000; await pulse.drainDue();
-    assert.equal(calls, 1);
+    assert.equal(calls, 2);
     assert.equal(db.prepare("SELECT count(*) AS n FROM jobs WHERE state='pending'").get()!.n, 0);
     const rejected=JSON.parse(String(db.prepare("SELECT rejected FROM changesets ORDER BY seq DESC LIMIT 1").get()!.rejected));
     assert.equal(rejected.length,1);assert.equal(rejected[0].reason,'invalid_introspection_object');
@@ -113,7 +113,7 @@ test('confirmation skip requires every condition and malformed output settles mo
     malformed = false;
     await core.conversations.submit({schemaVersion:1,conversationId,requestId:randomUUID(),message:'The next batch has new information.'});
     await settled(core,conversationId);now += 30_000; await pulse.drainDue();
-    assert.equal(calls, 2);
+    assert.equal(calls, 3);
     assert.equal(db.prepare('SELECT count(*) AS n FROM changesets').get()!.n, 3);
   } finally { await core.close(); db.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
 });

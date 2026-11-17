@@ -55,3 +55,26 @@ test('length responses finish introspection and all model sleep phases with one 
     assert.equal(calls, 4);
   } finally { db.close(); await core.close(); await gatewayServer.close(); await rm(root, {recursive:true,force:true}); }
 });
+
+test('JSON retry repeats the identical request once and never retries valid JSON of the wrong shape', async () => {
+  const { completeMind } = await import('./completion.js');
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-json-retry-'));
+  let ctx!: ModuleContext;
+  const core = await openCore(root, { env: {}, extra: [defineModule(c => ({ name: 'retry-fixture', start() { ctx = c; } }))] });
+  try {
+    for (const second of ['{"scene":"Recovered"}', 'still invalid']) {
+      const requests: unknown[] = [];
+      ctx.use('models').complete = async request => { requests.push(request); return requests.length === 1 ? '```json\n{' : second; };
+      const request = { slot: 'mind' as const, system: 'Return JSON.', input: '{"synthetic":true}', maxTokens: 100, timeoutMs: 1000, signal: new AbortController().signal };
+      assert.equal(await completeMind(ctx, request), second);
+      assert.equal(requests.length, 2);
+      assert.equal(requests[0], requests[1]);
+    }
+    for (const valid of ['null', '[]', '"a string"', '{}']) {
+      let calls = 0;
+      ctx.use('models').complete = async () => { calls++; return valid; };
+      await completeMind(ctx, { slot: 'mind', system: 'Return JSON.', input: '{}', maxTokens: 100, timeoutMs: 1000, signal: new AbortController().signal });
+      assert.equal(calls, 1);
+    }
+  } finally { await core.close(); await rm(root, { recursive: true, force: true }); }
+});

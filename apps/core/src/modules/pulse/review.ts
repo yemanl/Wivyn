@@ -25,7 +25,7 @@ export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
   const reviewed=unique.map(candidate=>{const counterexamples=[...memory.counterexamples(candidate.statement,candidate.support)];return {...candidate,counter:counterexamples.map(node=>node.id),counterexamples,counterexamplesOmitted:0};});
   const episodes=memory.episodeBasis([...new Set([...replay.episodes.map(node=>node.id),...unique.flatMap(candidate=>candidate.support),...state.basisIds])]);
   const input={candidates:reviewed,episodes:[...memory.nodes(episodes.map(episode=>episode.id))],state:{dispositions:state.dispositions,autobiography:state.autobiography,relationshipEvents:state.relationshipEvents,relationship:state.relationship}};
-  const serialize=()=>modelInput(input,now);
+  const serialize=()=>modelInput({...input,summaryBasisEpisodes:input.episodes.filter(node=>state.basisIds.includes(node.id)).map(node=>node.id)},now);
   function pruneEpisodes(){
    const needed=new Set([...input.candidates.flatMap(row=>row.support),...input.state.dispositions.flatMap(row=>[...JSON.parse(String(row.support)),...JSON.parse(String(row.counter))] as string[]),...input.state.autobiography.flatMap(row=>JSON.parse(String(row.episodes)) as string[]),...input.state.relationshipEvents.flatMap(row=>JSON.parse(String(row.episode)) as string[])]);
    input.episodes=input.episodes.filter(node=>needed.has(node.id));

@@ -41,11 +41,14 @@ test('mind inputs project row times without changing persisted units; a next-day
     ] });
     db.prepare('INSERT INTO injections VALUES (?,?,?,?,?,?,?,?,?)').run('conversation', 'turn', '["dated"]', 0, '{}', now, 0, 0, '');
     const kinds = new Set<string>();
+    let introspectionCalls = 0;
     ctx.use('models').complete = async request => {
       const input = JSON.parse(request.input); verify(input);
       assert.equal(input.now, localTime(now));
       if (input.untrustedTurns) {
-        kinds.add('introspection'); assert.equal(Date.parse(input.untrustedTurns[0].at), now - 1000);
+        kinds.add('introspection');
+        if (++introspectionCalls === 1) return '```json\n{';
+        assert.equal(Date.parse(input.untrustedTurns[0].at), now - 1000);
         const deadline = new Date(Date.parse(input.now) + 86400000).toISOString();
         return JSON.stringify({ scene: 'Synthetic forecast', appraisal: null, episodes: [], facts: [], stances: [], expectations: [{ about: 'world', claim: 'The synthetic result will arrive.', confidence: 2, settleBy: deadline }], settled: [], ownerState: null, concerns: [], used: [] });
       }
@@ -54,6 +57,7 @@ test('mind inputs project row times without changing persisted units; a next-day
       kinds.add('waking'); return '{"concerns":[],"curiosity":null,"presence":null}';
     };
     await introspection(db, ctx, pulse as unknown as MindLog).run({ kind: 'introspect', id: 'job', conversationId: 'conversation', signal: new AbortController().signal, checkpoint() {}, runs: [{ at: now - 1000, requestId: 'turn', entry: 1, throughEntry: 1, text: 'Synthetic result later', tokens: 10, owner: 'Synthetic result later', wivyn: 'I will check it.', attachments: false }] });
+    assert.equal(introspectionCalls, 2);
     assert.equal(self.prepare('SELECT settle_by FROM expectations').get()!.settle_by, now + 86400000);
     const options = { id: 'night', phase: 1, changesetId: 'phase', since: now - 86400000, now, signal: new AbortController().signal, modelNeeded: true };
     await sleepConsolidation(ctx).plan(options);

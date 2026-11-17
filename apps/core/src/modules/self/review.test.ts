@@ -137,3 +137,29 @@ test('commit-time summary rejection also rejects relationship events and impacts
   assert.deepEqual({...f.db.prepare('SELECT trust,ease,resonance FROM relationship ORDER BY id DESC LIMIT 1').get()!},{trust:0,ease:0,resonance:0});
  }finally{await f.close();}
 });
+
+test('summary basis exposes only prior record evidence and accepted output records can add evidence',async()=>{
+ const f=await reviewFixture();
+ try{
+  await f.addEpisode('new-summary-source');
+  const self=f.ctx.use('self'),episodes=f.ctx.use('memory').episodeBasis(['new-summary-source']);
+  const context={now:f.now,candidates:[{id:'new-summary-source',statement:'Synthetic event',support:['new-summary-source'],counter:[]}],episodes};
+  const output={verdicts:[{candidate:'new-summary-source',decision:'keep'}],narrative:'A synthetic supported account.',summaryEpisodes:['new-summary-source']};
+  const unsupported=self.reviewPlan(output,context);
+  assert.ok(unsupported.rejected.some(row=>row.reason==='summary_requires_underlying_evidence'));
+  assert.ok(!unsupported.ops.some(row=>row.op==='narrative'));
+  const accepted=self.reviewPlan({...output,autobiography:[{candidate:'new-summary-source',text:'A supported synthetic event.',episodes:['new-summary-source']}]},context);
+  assert.equal(accepted.rejected.length,0);
+  assert.ok(accepted.ops.some(row=>row.op==='narrative'));
+  await f.ctx.use('pulse').commit({origin:'sleep',summary:'Accepted synthetic account',ops:accepted.ops});
+  let calls=0;
+  f.ctx.use('models').complete=async request=>{
+   if(request.system===promptConstants.consolidation)return '{"reflections":[]}';
+   calls++;const input=JSON.parse(request.input);
+   assert.deepEqual(input.summaryBasisEpisodes,['new-summary-source']);
+   return '{"verdicts":[]}';
+  };
+  f.advance(86400000);await f.addEpisode('unrecorded-input');await f.ctx.use('pulse').drainDue();
+  assert.equal(calls,1);
+ }finally{await f.close();}
+});
