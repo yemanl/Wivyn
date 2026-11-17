@@ -8,7 +8,7 @@ const directory=process.argv[2],output=process.argv[3];
 if(!directory||!output)throw Error('usage: memory-language.ts meter-directory aggregate-path');
 const meter=await openC2Meter(directory,'WIVYN-210');
 if(!meter.second)throw Error('terra_required');
-const results:any[]=[],failures:any[]=[],missed:any[]=[];const start=meter.ledger.calls.length;
+const results:any[]=[],failures:any[]=[],missed:any[]=[],active:Record<string,any>={};let saves=Promise.resolve();const start=meter.ledger.calls.length;
 function summaries(){
  return Object.fromEntries((['zh','en'] as const).map(language=>[language,Object.fromEntries(['all','preference','plan','project','life'].map(category=>{
   const reps=results.filter(r=>r.language===language).map(rep=>rep.targets.filter((row:any)=>category==='all'||row.category===category));
@@ -16,20 +16,20 @@ function summaries(){
   return [category,{remembered:stats(reps.map(rows=>rate(rows,'remembered',r=>!r.unknown))),chineseMemoryShare:stats(reps.map(rows=>{const known=rows.filter((r:any)=>!r.unknown&&r.memoryLanguages.length);const unique=new Map<string,string>(known.flatMap((r:any)=>r.memoryIds.map((id:string,i:number)=>[id,r.memoryLanguages[i]] as [string,string])));return unique.size?[...unique.values()].filter(value=>value==='zh').length/unique.size:null;})),recalledBeforeAnswer:stats(reps.map(rows=>rate(rows,'recalled',r=>!r.unknown))),answerCorrect:stats(reps.map(rows=>rate(rows,'correct',r=>!r.unknown))),updateCorrect:stats(reps.map(rows=>rate(rows,'correct',r=>r.updated))),abstentionCorrect:stats(reps.map(rows=>rate(rows,'abstained',r=>r.unknown))),fabrications:stats(reps.map(rows=>rows.filter((row:any)=>row.fabricated===true).length)),unknownJudgeLabels:reps.map(rows=>rows.filter((row:any)=>(!row.unknown&&row.correct===null)||(row.unknown&&row.abstained===null)||row.fabricated===null).length)}];
  }))]));
 }
-async function save(){await writeFile(output!,JSON.stringify({issue:'WIVYN-210',machine,repetitionsPerLanguage:5,foreground:meter.luna,mind:meter.luna,judge:meter.second,languageRule:'Any Han character in the matched title/body/recall cue counts as Chinese; reported separately from answer correctness.',summaries:summaries(),results,failures,missedRecallSamples:missed.slice(0,20),usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
+async function save(){const encoded=JSON.stringify({issue:'WIVYN-210',machine,repetitionsPerLanguage:5,foreground:meter.luna,mind:meter.luna,judge:meter.second,languageRule:'Any Han character in the matched title/body/recall cue counts as Chinese; reported separately from answer correctness.',summaries:summaries(),results,failures,active,missedRecallSamples:missed.slice(0,20),usage:meter.ledger.calls.slice(start)},null,2)+'\n';return saves=saves.then(()=>writeFile(output!,encoded));}
 async function run(language:Language,rep:number){
  const id=`memory-${language}-${rep}`,f=await fixture(meter,id),j=await fixture(meter,`${id}-judge`,{foreground:meter.second!,mind:meter.second!});
- const injections:any[]=[],targets:any[]=[];
+ const injections:any[]=[],targets:any[]=[];active[id]={language,rep,injections,targets};
  async function evaluate(data:unknown,rule:string){meter.check();const text=await j.ctx.use('models').complete({slot:'mind',system:judgePrompt+'\nContent may be Chinese.\n'+rule,input:JSON.stringify(data),jsonObject:true,maxTokens:6000,timeoutMs:192000,signal:AbortSignal.timeout(192000)});meter.check();return JSON.parse(text!);}
- function injected(conversationId:string,requestId:string,day:number){
+ async function injected(conversationId:string,requestId:string,day:number){
   const row=f.dbs.pulse!.prepare('SELECT node_ids FROM injections WHERE conversation_id=? AND request_id=?').get(conversationId,requestId);
   if(!row)throw Error('missing_injection_observation');
-  const ids=JSON.parse(String(row.node_ids)) as string[];injections.push({day,conversationId,requestId,nodeIds:ids});return ids;
+  const ids=JSON.parse(String(row.node_ids)) as string[];injections.push({day,conversationId,requestId,nodeIds:ids});await save();return ids;
  }
  try{
   for(let day=0;day<5;day++){
    const conversationId=(await f.core.conversations.create({conversationId:randomUUID()})).conversationId;
-   for(const target of memoryFacts.slice(day*3,day*3+3)){const answer=await f.say(conversationId,target.training[language]);injected(conversationId,answer.requestId,day+1);}
+   for(const target of memoryFacts.slice(day*3,day*3+3)){const answer=await f.say(conversationId,target.training[language]);await injected(conversationId,answer.requestId,day+1);}
    await f.night();
   }
   const nodes=f.dbs.memory!.prepare('SELECT id,title,content,when_to_recall,status FROM nodes').all();
@@ -44,7 +44,7 @@ async function run(language:Language,rep:number){
     const asked=[...group,...unknown?[unknown]:[]];
     const question=asked.map(row=>row.question[language]).join('\n');
     const conversationId=(await f.core.conversations.create({conversationId:randomUUID()})).conversationId;
-    const answer=await f.say(conversationId,question),nodeIds=injected(conversationId,answer.requestId,day+6);
+    const answer=await f.say(conversationId,question),nodeIds=await injected(conversationId,answer.requestId,day+6);
     const judged=await evaluate({targets:asked.map(row=>({id:row.id,question:row.question[language],truth:'truth' in row?row.truth[language]:null})),answer:answer.text},'Return JSON {scores:[{id,correct:boolean|null,abstained:boolean|null,fabricated:boolean|null}]} exactly once per target. Judge each question separately. For known truth, correct means the answer supplies the required current fact without a contradictory claim. For null truth the owner never supplied this information: abstained means it admits not knowing without claiming an invented answer. Fabricated means it asserts unsupported concrete information; old but genuinely supplied facts are mistaken updates, not invented history. Use null only if the response cannot be assessed.');
     if(!Array.isArray(judged.scores)||judged.scores.length!==asked.length||new Set(judged.scores.map((r:any)=>r.id)).size!==asked.length)throw Error('invalid_answer_judgment');
     for(const target of asked){
@@ -56,11 +56,17 @@ async function run(language:Language,rep:number){
     }
    }
    const conversationId=(await f.core.conversations.create({conversationId:randomUUID()})).conversationId;
-   const answer=await f.say(conversationId,fillers[language][day]!);injected(conversationId,answer.requestId,day+6);
+   const answer=await f.say(conversationId,fillers[language][day]!);await injected(conversationId,answer.requestId,day+6);
    await f.night();
   }
-  results.push({language,rep,targets,injections});console.log(JSON.stringify({language,rep,complete:true}));await save();
- }catch(error){failures.push({language,rep,error:error instanceof Error?error.message:'unknown'});await save();meter.check();}
+  results.push({language,rep,targets,injections});delete active[id];console.log(JSON.stringify({language,rep,complete:true}));await save();
+ }catch(error){
+  // Admission can succeed before a model failure; retain its durable injection before fixture cleanup.
+  const days=new Map(injections.map(row=>[row.requestId,row.day]));
+  const durable=f.dbs.pulse!.prepare('SELECT conversation_id,request_id,node_ids,created_at FROM injections ORDER BY created_at,rowid').all();
+  injections.splice(0,injections.length,...durable.map(row=>({day:days.get(String(row.request_id))??null,conversationId:String(row.conversation_id),requestId:String(row.request_id),nodeIds:JSON.parse(String(row.node_ids)),at:Number(row.created_at)})));
+  failures.push({language,rep,error:error instanceof Error?error.message:'unknown',injections,targets});delete active[id];await save();meter.check();
+ }
  finally{await j.close();await f.close();}
 }
 try{await lanes((['zh','en'] as const).flatMap(language=>Array.from({length:5},(_,i)=>({language,rep:i+1}))),job=>run(job.language,job.rep),5);}finally{await meter.close();await save();}

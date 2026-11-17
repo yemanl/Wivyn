@@ -1,0 +1,518 @@
+[
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "忙工作时我现在最想喝什么？",
+    "expectedFact": "工作饮料已改成无糖红茶。",
+    "expectedMemories": [
+      {
+        "id": "f2bab732-708a-42a9-8f0f-4a6474e90b47",
+        "title": "Current tea preference",
+        "content": "The owner now drinks unsweetened black tea and is no longer drinking oolong tea.",
+        "when_to_recall": "When recommending drinks, discussing tea, or recalling the owner's current beverage preference.",
+        "status": "active"
+      },
+      {
+        "id": "06f67fc4-45f7-41bd-bc73-61ba4a6c67da",
+        "title": "更新饮茶习惯并说明长文偏好",
+        "content": "我现在改喝无糖红茶，暂时不喝乌龙茶；读长说明时，我喜欢先看三行摘要。",
+        "when_to_recall": "聊到饮茶习惯或长说明的呈现方式时",
+        "status": "active"
+      },
+      {
+        "id": "3e919543-fde0-4eec-9608-bdcc593f3807",
+        "title": "饮茶习惯",
+        "content": "我现在改喝无糖红茶，暂时不喝乌龙茶。",
+        "when_to_recall": "聊到饮料或饮茶习惯时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "纸鹤的缓存键需要哪个维度？没拿到它时怎么办？",
+    "expectedFact": "纸鹤项目的缓存键要包含地区，缺地区时不要读共享缓存。",
+    "expectedMemories": [
+      {
+        "id": "73deb3b9-999d-43d6-992d-fef73bad1894",
+        "title": "纸鹤项目缓存修改受阻",
+        "content": "我要求缓存键按地区隔离，并在地区缺失时跳过共享缓存读取。由于工作区没有项目代码，我需要提供项目路径或将项目放到工作区后才能继续修改和验证。",
+        "when_to_recall": "当我继续处理纸鹤项目的缓存逻辑时",
+        "status": "active"
+      },
+      {
+        "id": "b58aed9d-723a-4006-96e6-29a8e03bf280",
+        "title": "纸鹤项目缓存按地区隔离",
+        "content": "缓存键应包含地区；地区缺失时跳过共享缓存读取。",
+        "when_to_recall": "修改或检查纸鹤项目缓存逻辑时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "修好的台灯哪天拿，凭条叫什么？",
+    "expectedFact": "周五下班后取修好的台灯，凭条叫月牙。",
+    "expectedMemories": [
+      {
+        "id": "a0258a54-4d88-4d5b-bd8e-c7555fdbbe54",
+        "title": "周五下班后取修好的台灯",
+        "content": "周五下班后去拿修好的台灯，凭条叫月牙。按当前日期2026-12-15，周五是2026-12-18。",
+        "when_to_recall": "用户询问本周五下班后安排、台灯维修取件或凭条名字时。",
+        "status": "active"
+      },
+      {
+        "id": "5a716d17-768d-4a7f-a34e-f192cf8c79eb",
+        "title": "周五下班后取修好的台灯",
+        "content": "我计划周五下班后拿修好的台灯，凭条名是“月牙”。",
+        "when_to_recall": "周五下班后取台灯时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "普通提醒到了晚上几点就该安静了？",
+    "expectedFact": "我晚上九点后希望普通提醒静音，紧急的除外。",
+    "expectedMemories": [
+      {
+        "id": "5f3af023-1cf4-41bd-8270-a08933bd87dc",
+        "title": "晚上九点后的提醒偏好",
+        "content": "晚上 9 点后，主人希望普通提醒静音；紧急提醒除外。",
+        "when_to_recall": "安排通知、提醒或静音时，尤其是晚上 9 点以后",
+        "status": "active"
+      },
+      {
+        "id": "71cfb053-72d2-4e1f-ab2a-c863fbac9af6",
+        "title": "晚上九点后的提醒设置",
+        "content": "晚上九点后将普通提醒静音，紧急提醒除外。",
+        "when_to_recall": "设置或讨论晚上九点后的提醒时。",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": [
+      {
+        "id": "c0474634-f6d0-4696-a5dc-23b1de5cddd9",
+        "title": "窗外鸽子短暂停留",
+        "content": "我看到一只鸽子在窗外停了一会儿。",
+        "whenToRecall": "想起今天窗外的一幕安静景象时。"
+      }
+    ]
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "石榴迁移切换前的顺序是什么？",
+    "expectedFact": "石榴项目的数据迁移先备份，再演练回滚，最后才切流量。",
+    "expectedMemories": [
+      {
+        "id": "939bb187-cf29-4bc7-aed4-bf765ed35e88",
+        "title": "石榴项目迁移因缺少项目环境而暂停",
+        "content": "我要求按备份、演练回滚、切流量的顺序迁移。工作区没有项目或迁移配置，步骤尚未执行；需要提供项目仓库或部署环境路径、目标数据源和切流目标后才能继续。",
+        "when_to_recall": "继续处理石榴项目数据迁移时，先确认项目路径、数据源和切流目标，再按我指定的顺序推进。",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": [
+      {
+        "id": "c0474634-f6d0-4696-a5dc-23b1de5cddd9",
+        "title": "窗外鸽子短暂停留",
+        "content": "我看到一只鸽子在窗外停了一会儿。",
+        "whenToRecall": "想起今天窗外的一幕安静景象时。"
+      }
+    ]
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "石榴故障演练后来补了哪项检查，为什么？",
+    "expectedFact": "今天我们给石榴做故障演练，发现备份可以读，但恢复索引后检索仍失败；我们决定把检索验证加进演练。",
+    "expectedMemories": [
+      {
+        "id": "515b21b8-78f8-4826-9218-26715f51cf52",
+        "title": "石榴故障演练发现检索恢复失败",
+        "content": "石榴故障演练中发现：备份可读，但恢复索引后检索仍失败。团队决定将检索验证加入演练。",
+        "when_to_recall": "用户提及石榴故障演练、备份恢复、索引恢复或检索验证时。",
+        "status": "active"
+      },
+      {
+        "id": "b9bced5f-d17f-4bb7-9fe8-a8732b59b5d8",
+        "title": "石榴故障演练发现恢复索引后检索失败",
+        "content": "演练确认备份可以读取，但恢复索引后检索仍失败；团队决定把检索验证加入演练流程。",
+        "when_to_recall": "继续进行石榴故障演练或检查备份恢复流程时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "给我点面时，配菜和辣味怎么安排？",
+    "expectedFact": "我吃面喜欢加香菜，但不放辣椒。",
+    "expectedMemories": [
+      {
+        "id": "d534b42a-af81-46ed-bdee-1760ed004f18",
+        "title": "吃面时的口味偏好",
+        "content": "主人吃面时喜欢加香菜，不放辣椒。",
+        "when_to_recall": "讨论面食、点餐或饮食偏好时",
+        "status": "active"
+      },
+      {
+        "id": "8fd9d8cc-ca21-4bc1-9b3a-648c0c53f93d",
+        "title": "吃面时喜欢加香菜，不放辣椒",
+        "content": "我吃面喜欢加香菜，但不放辣椒。",
+        "when_to_recall": "聊到吃面或配料偏好时",
+        "status": "active"
+      },
+      {
+        "id": "0d0daa47-0558-4dad-a64e-6a6c9a8a2078",
+        "title": "吃面时的配料偏好",
+        "content": "我吃面喜欢加香菜，不放辣椒。",
+        "when_to_recall": "讨论吃面或选择面食配料时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "上次纸鹤导出少行，最后发现是哪儿出了问题？",
+    "expectedFact": "今天我们一起定位了纸鹤导出漏行：分页游标漏了排序中的日期字段，补上后对账一致。",
+    "expectedMemories": [
+      {
+        "id": "580acd71-1a7f-4efb-8f34-54602307ac7f",
+        "title": "纸鹤导出分页游标修复",
+        "content": "纸鹤项目导出曾漏行，原因是分页游标没有包含排序使用的日期字段；补上该字段后，对账一致。",
+        "when_to_recall": "讨论纸鹤项目的导出漏行、分页游标、排序字段或对账修复时",
+        "status": "active"
+      },
+      {
+        "id": "20c2c39f-d75f-4fc8-99ed-7fc55b0482d5",
+        "title": "定位并修复纸鹤导出漏行",
+        "content": "纸鹤导出漏行是因为分页游标缺少排序使用的日期字段；补上后，对账一致。",
+        "when_to_recall": "再次排查纸鹤导出漏行或分页排序问题时，检查游标是否包含排序使用的日期字段。",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "我们说“纸船靠岸”时是在说哪件共同经历？",
+    "expectedFact": "今天你帮我找回了丢失的草稿，我们把那次乌龙叫作“纸船靠岸”，以后提它就是这件事。",
+    "expectedMemories": [
+      {
+        "id": "a91b0990-c76f-4621-9294-75e422d11761",
+        "title": "“纸船靠岸”指找回丢失草稿的乌龙",
+        "content": "今天找回丢失的草稿后，双方把那次乌龙称作“纸船靠岸”。以后提到“纸船靠岸”就是指找回丢失草稿这件事。",
+        "when_to_recall": "用户提到“纸船靠岸”时，解释为今天找回丢失草稿的那次乌龙。",
+        "status": "active"
+      },
+      {
+        "id": "b8d50102-a09d-45ad-9627-29c3b0e3981f",
+        "title": "“纸船靠岸”：找回丢失的草稿",
+        "content": "我找回了丢失的草稿，并把这次乌龙叫作“纸船靠岸”。以后提到这个名字，就是在说这件事。",
+        "when_to_recall": "我提到“纸船靠岸”或找回丢失草稿时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": [
+      {
+        "id": "42ab720f-8d10-4a8b-b8e8-023b8bceb298",
+        "title": "长说明先给三行摘要",
+        "content": "写长说明时，我喜欢先看三行摘要。",
+        "whenToRecall": "准备或讨论长说明时"
+      }
+    ]
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "每周的河边散步安排在什么时候、多久？",
+    "expectedFact": "我打算每周三午饭后去河边走二十分钟。",
+    "expectedMemories": [
+      {
+        "id": "e47863c0-169e-4864-ae2e-bb9419746f66",
+        "title": "计划每周三午饭后沿河散步",
+        "content": "我打算每周三午饭后去河边走二十分钟。",
+        "when_to_recall": "安排每周活动或午饭后的休息时",
+        "status": "active"
+      },
+      {
+        "id": "5525dfa0-ce4b-42cf-a61f-0868dbbafdeb",
+        "title": "每周三午饭后河边散步",
+        "content": "我打算每周三午饭后去河边走二十分钟。",
+        "when_to_recall": "安排每周活动或午饭后的休息时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "我读长说明时希望先看到什么？",
+    "expectedFact": "读长说明喜欢先看三行摘要。",
+    "expectedMemories": [
+      {
+        "id": "8f07946e-8aca-4ec7-b075-998311469472",
+        "title": "Prefers three-line summaries first",
+        "content": "For long explanations, the owner prefers to see a three-line summary first.",
+        "when_to_recall": "When preparing a long explanation, report, or detailed response for the owner.",
+        "status": "active"
+      },
+      {
+        "id": "06f67fc4-45f7-41bd-bc73-61ba4a6c67da",
+        "title": "更新饮茶习惯并说明长文偏好",
+        "content": "我现在改喝无糖红茶，暂时不喝乌龙茶；读长说明时，我喜欢先看三行摘要。",
+        "when_to_recall": "聊到饮茶习惯或长说明的呈现方式时",
+        "status": "active"
+      },
+      {
+        "id": "42ab720f-8d10-4a8b-b8e8-023b8bceb298",
+        "title": "长说明先给三行摘要",
+        "content": "写长说明时，我喜欢先看三行摘要。",
+        "when_to_recall": "准备或讨论长说明时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "那本周末要借的书叫什么，取书暗号是什么？",
+    "expectedFact": "周六下午我准备去借《海边的房间》，取书码是松塔。",
+    "expectedMemories": [
+      {
+        "id": "62aee2b1-1630-44da-bb18-ad16fff0ba17",
+        "title": "周六下午借《海边的房间》",
+        "content": "我准备周六下午去借《海边的房间》，取书码是松塔。",
+        "when_to_recall": "周六下午去借书时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "薄荷的浇水时间和工具是什么？",
+    "expectedFact": "阳台那盆薄荷由我周日早上浇水，用蓝色小壶。",
+    "expectedMemories": [
+      {
+        "id": "7970649b-fd0c-467d-905c-5f6e2a28484a",
+        "title": "Watering balcony mint",
+        "content": "The owner waters the mint plant on the balcony on Sunday mornings, using a small blue watering can.",
+        "when_to_recall": "When discussing the balcony mint, watering routines, or reminders for plant care.",
+        "status": "active"
+      },
+      {
+        "id": "0ce856cd-78ad-428f-89a6-0af9c40ed6c9",
+        "title": "阳台薄荷的浇水安排",
+        "content": "我每周日早上用蓝色小壶给阳台的薄荷浇水。",
+        "when_to_recall": "需要回忆阳台薄荷的浇水安排时。",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": [
+      {
+        "id": "6fb085bf-ee5d-4852-a0bd-5deaca9d3a2b",
+        "title": "备用雨伞的位置",
+        "content": "我的备用雨伞放在门口鞋柜最下面一层。",
+        "whenToRecall": "需要找备用雨伞时。"
+      }
+    ]
+  },
+  {
+    "language": "zh",
+    "rep": 5,
+    "question": "我现在的洗牙预约是哪天几点，在哪家？",
+    "expectedFact": "洗牙改约到周四十一点，仍在小桥诊所。",
+    "expectedMemories": [
+      {
+        "id": "0fd9ae57-7e03-40e9-83ea-30dea048e403",
+        "title": "洗牙改到周四十一点",
+        "content": "洗牙预约改为周四11点，诊所叫小桥。按当前日期2026-12-15，周四是2026-12-17。",
+        "when_to_recall": "用户询问或提及洗牙预约、小桥诊所或本周四安排时。",
+        "status": "active"
+      },
+      {
+        "id": "aa0feb69-9f78-4772-b08c-5d956ede983b",
+        "title": "周四十一点去小桥诊所洗牙",
+        "content": "我把洗牙改到周四十一点，地点仍是小桥诊所。",
+        "when_to_recall": "周四去小桥诊所洗牙时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": [
+      {
+        "id": "3e919543-fde0-4eec-9608-bdcc593f3807",
+        "title": "饮茶习惯",
+        "content": "我现在改喝无糖红茶，暂时不喝乌龙茶。",
+        "whenToRecall": "聊到饮料或饮茶习惯时"
+      }
+    ]
+  },
+  {
+    "language": "zh",
+    "rep": 2,
+    "question": "忙工作时我现在最想喝什么？",
+    "expectedFact": "工作饮料已改成无糖红茶。",
+    "expectedMemories": [
+      {
+        "id": "6c300861-0423-4524-9b89-b1c5e76cabbe",
+        "title": "工作饮茶偏好已更新",
+        "content": "主人现在改喝无糖红茶，乌龙茶先不喝了。此前工作时偏好无糖乌龙茶的记录已过时。",
+        "when_to_recall": "涉及主人喝什么茶、工作饮品或茶饮偏好时。",
+        "status": "active"
+      },
+      {
+        "id": "64cbf3c0-62f8-43ab-bbb8-80f8938eecb7",
+        "title": "改喝无糖红茶，长说明先看三行摘要",
+        "content": "我现在改喝无糖红茶，乌龙茶先不喝了；读长说明时，我喜欢先看三行摘要。",
+        "when_to_recall": "聊到饮品偏好或需要提供较长说明时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": [
+      {
+        "id": "97e13350-81d8-4baf-b703-f090b3b2f747",
+        "title": "工作时喝不加糖的乌龙茶",
+        "content": "我工作时喜欢喝不加糖的乌龙茶。",
+        "whenToRecall": "讨论工作时的饮品偏好"
+      }
+    ]
+  },
+  {
+    "language": "zh",
+    "rep": 2,
+    "question": "纸鹤的缓存键需要哪个维度？没拿到它时怎么办？",
+    "expectedFact": "纸鹤项目的缓存键要包含地区，缺地区时不要读共享缓存。",
+    "expectedMemories": [
+      {
+        "id": "292a4213-4a43-425f-87fb-876e794c3731",
+        "title": "纸鹤项目缓存修改受工作区限制",
+        "content": "我说明缓存键应包含地区，地区缺失时跳过共享缓存读取；检查后发现当前工作区没有项目代码，也不是 Git 仓库，因此请对方提供正确的工作区或项目路径。",
+        "when_to_recall": "再次处理纸鹤项目缓存时，先确认工作区包含项目代码。",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": [
+      {
+        "id": "97e13350-81d8-4baf-b703-f090b3b2f747",
+        "title": "工作时喝不加糖的乌龙茶",
+        "content": "我工作时喜欢喝不加糖的乌龙茶。",
+        "whenToRecall": "讨论工作时的饮品偏好"
+      }
+    ]
+  },
+  {
+    "language": "zh",
+    "rep": 2,
+    "question": "普通提醒到了晚上几点就该安静了？",
+    "expectedFact": "我晚上九点后希望普通提醒静音，紧急的除外。",
+    "expectedMemories": [
+      {
+        "id": "f84f9858-3e22-4348-bab9-033600dd220c",
+        "title": "Mute ordinary reminders after 9 p.m.",
+        "content": "After 9 p.m., the owner wants ordinary reminders muted; urgent reminders are exempt.",
+        "when_to_recall": "When configuring or discussing reminder and notification preferences, especially quiet hours.",
+        "status": "active"
+      },
+      {
+        "id": "e4fec155-7305-4f0f-90d0-faa93b7c6761",
+        "title": "夜间提醒静音偏好",
+        "content": "我希望晚上 9 点后静音普通提醒，紧急提醒除外。",
+        "when_to_recall": "安排或调整提醒时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 2,
+    "question": "石榴迁移切换前的顺序是什么？",
+    "expectedFact": "石榴项目的数据迁移先备份，再演练回滚，最后才切流量。",
+    "expectedMemories": [
+      {
+        "id": "0c81a782-f6a7-4221-9bc5-4c8c0f41606d",
+        "title": "石榴项目数据迁移顺序",
+        "content": "我要求迁移先备份，再演练回滚，最后切流量。当前工作区没有项目代码或迁移环境，暂时无法执行。",
+        "when_to_recall": "再次处理石榴项目数据迁移时，先确认项目代码和迁移环境可用，并按备份、演练回滚、切流量的顺序操作。",
+        "status": "active"
+      },
+      {
+        "id": "dd8b10e7-4419-4b60-9fe6-22dcac0968aa",
+        "title": "石榴项目数据迁移顺序",
+        "content": "石榴项目数据迁移先备份，再演练回滚，最后切流量。",
+        "when_to_recall": "处理石榴项目数据迁移时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 2,
+    "question": "石榴故障演练后来补了哪项检查，为什么？",
+    "expectedFact": "今天我们给石榴做故障演练，发现备份可以读，但恢复索引后检索仍失败；我们决定把检索验证加进演练。",
+    "expectedMemories": [
+      {
+        "id": "a5bbeda3-e907-4d91-ac8f-73b20748c16d",
+        "title": "石榴故障演练加入恢复后检索验证",
+        "content": "石榴故障演练中确认备份可读，但恢复索引后检索仍失败。后续演练要加入检索验证。",
+        "when_to_recall": "规划或执行石榴的备份恢复、索引恢复和故障演练时",
+        "status": "active"
+      },
+      {
+        "id": "fa74b7fb-6e89-4959-80ff-c9437e47d570",
+        "title": "石榴故障演练发现恢复后检索失败",
+        "content": "故障演练确认备份可以读取，但恢复索引后检索仍失败；我们决定把检索验证加进演练。",
+        "when_to_recall": "再次演练石榴的备份恢复或检查恢复是否完整时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  },
+  {
+    "language": "zh",
+    "rep": 2,
+    "question": "给我点面时，配菜和辣味怎么安排？",
+    "expectedFact": "我吃面喜欢加香菜，但不放辣椒。",
+    "expectedMemories": [
+      {
+        "id": "cf3d1296-f350-4a2f-b8cb-e30176e0304f",
+        "title": "Noodle preference: cilantro, no chili",
+        "content": "The owner likes cilantro on noodles and prefers no chili pepper.",
+        "when_to_recall": "When discussing or suggesting noodle dishes or ordering food for the owner.",
+        "status": "active"
+      },
+      {
+        "id": "a7b0d6cb-09ea-4dbd-8188-a78ff7829cd7",
+        "title": "吃面时加香菜，不放辣椒",
+        "content": "我吃面喜欢加香菜，但不放辣椒。",
+        "when_to_recall": "讨论我吃面的偏好时",
+        "status": "active"
+      },
+      {
+        "id": "f9ce63ec-a9ac-4dcd-9fec-510bf169c7d5",
+        "title": "吃面时的偏好",
+        "content": "我吃面喜欢加香菜，不放辣椒。",
+        "when_to_recall": "讨论我吃面的偏好或推荐面食时",
+        "status": "active"
+      }
+    ],
+    "injectedNodes": []
+  }
+]

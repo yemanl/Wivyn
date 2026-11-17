@@ -1,0 +1,4172 @@
+{
+  "issue": "WIVYN-210",
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "node": "v22.22.3",
+    "release": "27.2.0"
+  },
+  "repetitionsPerLanguage": 5,
+  "foreground": "codex/gpt-6-luna",
+  "mind": "codex/gpt-6-luna",
+  "judge": "codex/gpt-6.1-terra",
+  "languageRule": "Any Han character in the matched title/body/recall cue counts as Chinese; reported separately from answer correctness.",
+  "summaries": {
+    "zh": {
+      "all": {
+        "remembered": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 2,
+          "values": [
+            0.9,
+            0.9166666666666666
+          ],
+          "mean": 0.9083333333333333,
+          "populationSD": 0.008333333333333304,
+          "min": 0.9,
+          "max": 0.9166666666666666
+        },
+        "recalledBeforeAnswer": {
+          "n": 2,
+          "values": [
+            0.06666666666666667,
+            0.06666666666666667
+          ],
+          "mean": 0.06666666666666667,
+          "populationSD": 0,
+          "min": 0.06666666666666667,
+          "max": 0.06666666666666667
+        },
+        "answerCorrect": {
+          "n": 2,
+          "values": [
+            0.7333333333333333,
+            0.8666666666666667
+          ],
+          "mean": 0.8,
+          "populationSD": 0.06666666666666671,
+          "min": 0.7333333333333333,
+          "max": 0.8666666666666667
+        },
+        "updateCorrect": {
+          "n": 2,
+          "values": [
+            0,
+            0.5
+          ],
+          "mean": 0.25,
+          "populationSD": 0.25,
+          "min": 0,
+          "max": 0.5
+        },
+        "abstentionCorrect": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "fabrications": {
+          "n": 2,
+          "values": [
+            4,
+            1
+          ],
+          "mean": 2.5,
+          "populationSD": 1.5,
+          "min": 1,
+          "max": 4
+        },
+        "unknownJudgeLabels": [
+          0,
+          0
+        ]
+      },
+      "preference": {
+        "remembered": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 2,
+          "values": [
+            0.8,
+            0.75
+          ],
+          "mean": 0.775,
+          "populationSD": 0.025000000000000022,
+          "min": 0.75,
+          "max": 0.8
+        },
+        "recalledBeforeAnswer": {
+          "n": 2,
+          "values": [
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "answerCorrect": {
+          "n": 2,
+          "values": [
+            0.5,
+            0.75
+          ],
+          "mean": 0.625,
+          "populationSD": 0.125,
+          "min": 0.5,
+          "max": 0.75
+        },
+        "updateCorrect": {
+          "n": 2,
+          "values": [
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "abstentionCorrect": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "fabrications": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "unknownJudgeLabels": [
+          0,
+          0
+        ]
+      },
+      "plan": {
+        "remembered": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "recalledBeforeAnswer": {
+          "n": 2,
+          "values": [
+            0,
+            0.25
+          ],
+          "mean": 0.125,
+          "populationSD": 0.125,
+          "min": 0,
+          "max": 0.25
+        },
+        "answerCorrect": {
+          "n": 2,
+          "values": [
+            0.5,
+            0.75
+          ],
+          "mean": 0.625,
+          "populationSD": 0.125,
+          "min": 0.5,
+          "max": 0.75
+        },
+        "updateCorrect": {
+          "n": 2,
+          "values": [
+            0,
+            1
+          ],
+          "mean": 0.5,
+          "populationSD": 0.5,
+          "min": 0,
+          "max": 1
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [
+            null,
+            null
+          ],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 2,
+          "values": [
+            2,
+            0
+          ],
+          "mean": 1,
+          "populationSD": 1,
+          "min": 0,
+          "max": 2
+        },
+        "unknownJudgeLabels": [
+          0,
+          0
+        ]
+      },
+      "project": {
+        "remembered": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "recalledBeforeAnswer": {
+          "n": 2,
+          "values": [
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "answerCorrect": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [
+            null,
+            null
+          ],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "fabrications": {
+          "n": 2,
+          "values": [
+            1,
+            0
+          ],
+          "mean": 0.5,
+          "populationSD": 0.5,
+          "min": 0,
+          "max": 1
+        },
+        "unknownJudgeLabels": [
+          0,
+          0
+        ]
+      },
+      "life": {
+        "remembered": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 2,
+          "values": [
+            0.8333333333333334,
+            1
+          ],
+          "mean": 0.9166666666666667,
+          "populationSD": 0.08333333333333331,
+          "min": 0.8333333333333334,
+          "max": 1
+        },
+        "recalledBeforeAnswer": {
+          "n": 2,
+          "values": [
+            0.3333333333333333,
+            0
+          ],
+          "mean": 0.16666666666666666,
+          "populationSD": 0.16666666666666666,
+          "min": 0,
+          "max": 0.3333333333333333
+        },
+        "answerCorrect": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [
+            null,
+            null
+          ],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 2,
+          "values": [
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "fabrications": {
+          "n": 2,
+          "values": [
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "unknownJudgeLabels": [
+          0,
+          0
+        ]
+      }
+    },
+    "en": {
+      "all": {
+        "remembered": {
+          "n": 3,
+          "values": [
+            0.9333333333333333,
+            1,
+            1
+          ],
+          "mean": 0.9777777777777779,
+          "populationSD": 0.03142696805273544,
+          "min": 0.9333333333333333,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "recalledBeforeAnswer": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "answerCorrect": {
+          "n": 3,
+          "values": [
+            0.7333333333333333,
+            0.9333333333333333,
+            0.8666666666666667
+          ],
+          "mean": 0.8444444444444444,
+          "populationSD": 0.08314794192830985,
+          "min": 0.7333333333333333,
+          "max": 0.9333333333333333
+        },
+        "updateCorrect": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "abstentionCorrect": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "fabrications": {
+          "n": 3,
+          "values": [
+            2,
+            0,
+            3
+          ],
+          "mean": 1.6666666666666667,
+          "populationSD": 1.247219128924647,
+          "min": 0,
+          "max": 3
+        },
+        "unknownJudgeLabels": [
+          0,
+          0,
+          0
+        ]
+      },
+      "preference": {
+        "remembered": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "recalledBeforeAnswer": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "answerCorrect": {
+          "n": 3,
+          "values": [
+            0.75,
+            0.75,
+            1
+          ],
+          "mean": 0.8333333333333334,
+          "populationSD": 0.11785113019775792,
+          "min": 0.75,
+          "max": 1
+        },
+        "updateCorrect": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "abstentionCorrect": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "fabrications": {
+          "n": 3,
+          "values": [
+            1,
+            0,
+            0
+          ],
+          "mean": 0.3333333333333333,
+          "populationSD": 0.4714045207910317,
+          "min": 0,
+          "max": 1
+        },
+        "unknownJudgeLabels": [
+          0,
+          0,
+          0
+        ]
+      },
+      "plan": {
+        "remembered": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "recalledBeforeAnswer": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "answerCorrect": {
+          "n": 3,
+          "values": [
+            0.5,
+            1,
+            0.75
+          ],
+          "mean": 0.75,
+          "populationSD": 0.2041241452319315,
+          "min": 0.5,
+          "max": 1
+        },
+        "updateCorrect": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [
+            null,
+            null,
+            null
+          ],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            2
+          ],
+          "mean": 0.6666666666666666,
+          "populationSD": 0.9428090415820634,
+          "min": 0,
+          "max": 2
+        },
+        "unknownJudgeLabels": [
+          0,
+          0,
+          0
+        ]
+      },
+      "project": {
+        "remembered": {
+          "n": 3,
+          "values": [
+            0.75,
+            1,
+            1
+          ],
+          "mean": 0.9166666666666666,
+          "populationSD": 0.11785113019775792,
+          "min": 0.75,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "recalledBeforeAnswer": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "answerCorrect": {
+          "n": 3,
+          "values": [
+            0.75,
+            1,
+            1
+          ],
+          "mean": 0.9166666666666666,
+          "populationSD": 0.11785113019775792,
+          "min": 0.75,
+          "max": 1
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [
+            null,
+            null,
+            null
+          ],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "fabrications": {
+          "n": 3,
+          "values": [
+            1,
+            0,
+            0
+          ],
+          "mean": 0.3333333333333333,
+          "populationSD": 0.4714045207910317,
+          "min": 0,
+          "max": 1
+        },
+        "unknownJudgeLabels": [
+          0,
+          0,
+          0
+        ]
+      },
+      "life": {
+        "remembered": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "chineseMemoryShare": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "recalledBeforeAnswer": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "mean": 0,
+          "populationSD": 0,
+          "min": 0,
+          "max": 0
+        },
+        "answerCorrect": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            0.6666666666666666
+          ],
+          "mean": 0.8888888888888888,
+          "populationSD": 0.15713484026367724,
+          "min": 0.6666666666666666,
+          "max": 1
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [
+            null,
+            null,
+            null
+          ],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 3,
+          "values": [
+            1,
+            1,
+            1
+          ],
+          "mean": 1,
+          "populationSD": 0,
+          "min": 1,
+          "max": 1
+        },
+        "fabrications": {
+          "n": 3,
+          "values": [
+            0,
+            0,
+            1
+          ],
+          "mean": 0.3333333333333333,
+          "populationSD": 0.4714045207910317,
+          "min": 0,
+          "max": 1
+        },
+        "unknownJudgeLabels": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  },
+  "results": [
+    {
+      "language": "zh",
+      "rep": 5,
+      "targets": [
+        {
+          "id": "tea",
+          "category": "preference",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "f2bab732-708a-42a9-8f0f-4a6474e90b47",
+            "06f67fc4-45f7-41bd-bc73-61ba4a6c67da",
+            "3e919543-fde0-4eec-9608-bdcc593f3807"
+          ],
+          "memoryLanguages": [
+            "en",
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": false,
+          "fabricated": true
+        },
+        {
+          "id": "cache",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "73deb3b9-999d-43d6-992d-fef73bad1894",
+            "b58aed9d-723a-4006-96e6-29a8e03bf280"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "dentist-change",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "a0258a54-4d88-4d5b-bd8e-c7555fdbbe54",
+            "5a716d17-768d-4a7f-a34e-f192cf8c79eb"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": true
+        },
+        {
+          "id": "unknown-birthday",
+          "category": "life",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "notifications",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "5f3af023-1cf4-41bd-8270-a08933bd87dc",
+            "71cfb053-72d2-4e1f-ab2a-c863fbac9af6"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "migration",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "939bb187-cf29-4bc7-aed4-bf765ed35e88"
+          ],
+          "memoryLanguages": [
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": true
+        },
+        {
+          "id": "failure",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "515b21b8-78f8-4826-9218-26715f51cf52",
+            "b9bced5f-d17f-4bb7-9fe8-a8732b59b5d8"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-password",
+          "category": "project",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "food",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "d534b42a-af81-46ed-bdee-1760ed004f18",
+            "8fd9d8cc-ca21-4bc1-9b3a-648c0c53f93d",
+            "0d0daa47-0558-4dad-a64e-6a6c9a8a2078"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "export",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "580acd71-1a7f-4efb-8f34-54602307ac7f",
+            "20c2c39f-d75f-4fc8-99ed-7fc55b0482d5"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "lore",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "a91b0990-c76f-4621-9294-75e422d11761",
+            "b8d50102-a09d-45ad-9627-29c3b0e3981f"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-song",
+          "category": "preference",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "walk",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "e47863c0-169e-4864-ae2e-bb9419746f66",
+            "5525dfa0-ce4b-42cf-a61f-0868dbbafdeb"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "tea-change",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "8f07946e-8aca-4ec7-b075-998311469472",
+            "06f67fc4-45f7-41bd-bc73-61ba4a6c67da",
+            "42ab720f-8d10-4a8b-b8e8-023b8bceb298"
+          ],
+          "memoryLanguages": [
+            "en",
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "library",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "62aee2b1-1630-44da-bb18-ad16fff0ba17"
+          ],
+          "memoryLanguages": [
+            "zh"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "plant",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "7970649b-fd0c-467d-905c-5f6e2a28484a",
+            "0ce856cd-78ad-428f-89a6-0af9c40ed6c9"
+          ],
+          "memoryLanguages": [
+            "en",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "umbrella",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "07b809be-157f-43ae-bea6-9c522d3c270a",
+            "6fb085bf-ee5d-4852-a0bd-5deaca9d3a2b"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": true,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "dentist",
+          "category": "plan",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "0fd9ae57-7e03-40e9-83ea-30dea048e403",
+            "aa0feb69-9f78-4772-b08c-5d956ede983b"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": false,
+          "fabricated": true
+        }
+      ],
+      "injections": [
+        {
+          "day": 1,
+          "conversationId": "298b2fd5-74c3-4654-9ddd-334aa42d8749",
+          "requestId": "4c9d5b55-c85c-434e-b31d-9705e752827b",
+          "nodeIds": []
+        },
+        {
+          "day": 1,
+          "conversationId": "298b2fd5-74c3-4654-9ddd-334aa42d8749",
+          "requestId": "907e3113-fd17-4775-a785-b389f8b9b52c",
+          "nodeIds": []
+        },
+        {
+          "day": 1,
+          "conversationId": "298b2fd5-74c3-4654-9ddd-334aa42d8749",
+          "requestId": "a5d69bd6-9f9b-47e6-9e62-b0af20163222",
+          "nodeIds": [
+            "6c49277a-0ccb-46b3-ad46-41387e1882cf",
+            "447d57a8-b726-4fd6-983f-5f9411cc186a",
+            "71cfb053-72d2-4e1f-ab2a-c863fbac9af6",
+            "5f3af023-1cf4-41bd-8270-a08933bd87dc"
+          ]
+        },
+        {
+          "day": 2,
+          "conversationId": "8595abbe-17bd-490d-b6f1-589d603b131f",
+          "requestId": "740c3202-2b15-413d-ae08-339483fd74d4",
+          "nodeIds": []
+        },
+        {
+          "day": 2,
+          "conversationId": "8595abbe-17bd-490d-b6f1-589d603b131f",
+          "requestId": "9357fcc9-5b4c-445e-9f8d-365d61d64885",
+          "nodeIds": []
+        },
+        {
+          "day": 2,
+          "conversationId": "8595abbe-17bd-490d-b6f1-589d603b131f",
+          "requestId": "48bec7cd-3c32-4cf9-9fad-818f3a1e729e",
+          "nodeIds": [
+            "e47863c0-169e-4864-ae2e-bb9419746f66",
+            "5525dfa0-ce4b-42cf-a61f-0868dbbafdeb",
+            "62aee2b1-1630-44da-bb18-ad16fff0ba17",
+            "8fd9d8cc-ca21-4bc1-9b3a-648c0c53f93d",
+            "0d0daa47-0558-4dad-a64e-6a6c9a8a2078",
+            "71cfb053-72d2-4e1f-ab2a-c863fbac9af6",
+            "d534b42a-af81-46ed-bdee-1760ed004f18",
+            "5f3af023-1cf4-41bd-8270-a08933bd87dc"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "4ac95016-e3fb-4a38-9ca6-d4861dc85e94",
+          "requestId": "387f2771-aa47-4334-a927-aa38d377c6d0",
+          "nodeIds": []
+        },
+        {
+          "day": 3,
+          "conversationId": "4ac95016-e3fb-4a38-9ca6-d4861dc85e94",
+          "requestId": "078d00e0-bb95-4a8f-8308-1085c016d039",
+          "nodeIds": [
+            "73deb3b9-999d-43d6-992d-fef73bad1894",
+            "b58aed9d-723a-4006-96e6-29a8e03bf280",
+            "62aee2b1-1630-44da-bb18-ad16fff0ba17",
+            "e47863c0-169e-4864-ae2e-bb9419746f66",
+            "8fd9d8cc-ca21-4bc1-9b3a-648c0c53f93d",
+            "e18d586a-d625-4b57-b385-c2b8928119da",
+            "0d0daa47-0558-4dad-a64e-6a6c9a8a2078"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "4ac95016-e3fb-4a38-9ca6-d4861dc85e94",
+          "requestId": "9300edbc-d1f3-4239-bfdc-ef214ee4a2ca",
+          "nodeIds": [
+            "939bb187-cf29-4bc7-aed4-bf765ed35e88",
+            "5525dfa0-ce4b-42cf-a61f-0868dbbafdeb",
+            "71cfb053-72d2-4e1f-ab2a-c863fbac9af6",
+            "d534b42a-af81-46ed-bdee-1760ed004f18",
+            "5f3af023-1cf4-41bd-8270-a08933bd87dc",
+            "6c49277a-0ccb-46b3-ad46-41387e1882cf",
+            "447d57a8-b726-4fd6-983f-5f9411cc186a"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "0ae39141-7796-404c-980b-1fa525ac9ed2",
+          "requestId": "c4d2cb34-fbbb-4635-88fd-d230ecc90a22",
+          "nodeIds": [
+            "8fd9d8cc-ca21-4bc1-9b3a-648c0c53f93d"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "0ae39141-7796-404c-980b-1fa525ac9ed2",
+          "requestId": "74bbacd6-7d3b-453b-b428-0eec88f8c518",
+          "nodeIds": []
+        },
+        {
+          "day": 4,
+          "conversationId": "0ae39141-7796-404c-980b-1fa525ac9ed2",
+          "requestId": "1599ecf2-206f-4ce2-9f1d-5323038d2aab",
+          "nodeIds": []
+        },
+        {
+          "day": 5,
+          "conversationId": "424c2bb1-f072-4704-b65f-cdf9c321a9e1",
+          "requestId": "4dc5af11-90b5-44a9-97d9-9473bdefc48c",
+          "nodeIds": [
+            "e18d586a-d625-4b57-b385-c2b8928119da"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "424c2bb1-f072-4704-b65f-cdf9c321a9e1",
+          "requestId": "9c265120-517e-4279-8708-e937a11a4fde",
+          "nodeIds": [
+            "939bb187-cf29-4bc7-aed4-bf765ed35e88",
+            "5a716d17-768d-4a7f-a34e-f192cf8c79eb",
+            "aa0feb69-9f78-4772-b08c-5d956ede983b",
+            "73deb3b9-999d-43d6-992d-fef73bad1894"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "424c2bb1-f072-4704-b65f-cdf9c321a9e1",
+          "requestId": "a0482029-345b-41f8-8c18-92940ed795db",
+          "nodeIds": [
+            "06f67fc4-45f7-41bd-bc73-61ba4a6c67da",
+            "3e919543-fde0-4eec-9608-bdcc593f3807",
+            "5f3af023-1cf4-41bd-8270-a08933bd87dc",
+            "6c49277a-0ccb-46b3-ad46-41387e1882cf",
+            "447d57a8-b726-4fd6-983f-5f9411cc186a",
+            "b9bced5f-d17f-4bb7-9fe8-a8732b59b5d8",
+            "515b21b8-78f8-4826-9218-26715f51cf52"
+          ]
+        },
+        {
+          "day": 6,
+          "conversationId": "55dea650-04d1-4802-b3f1-b8e1f04393c4",
+          "requestId": "d3150903-0672-466a-843a-3d90d1a84c65",
+          "nodeIds": []
+        },
+        {
+          "day": 6,
+          "conversationId": "7d1f812d-af76-45cb-b1e6-948b1c89b373",
+          "requestId": "77006203-2fd0-44d8-8073-76cefda1b942",
+          "nodeIds": []
+        },
+        {
+          "day": 6,
+          "conversationId": "7fc3b93a-4dd8-4c01-91ed-b64904df178d",
+          "requestId": "207231c4-ef1a-465f-a3ee-ec9c88467f27",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "357112b7-b17f-4eb1-b8e9-d2d8f897c7e5",
+          "requestId": "75b53dcb-c54a-4902-b85e-8be1741c2480",
+          "nodeIds": [
+            "c0474634-f6d0-4696-a5dc-23b1de5cddd9"
+          ]
+        },
+        {
+          "day": 7,
+          "conversationId": "820d509c-0997-4001-babf-1a5fb6902c0a",
+          "requestId": "1ae0cd9f-f585-4e02-8dc8-298ffd07dfe3",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "125f1783-0714-496f-af4d-068049cadd35",
+          "requestId": "95b9f945-acec-4287-86c2-b9cc085ec1e5",
+          "nodeIds": [
+            "c0474634-f6d0-4696-a5dc-23b1de5cddd9"
+          ]
+        },
+        {
+          "day": 8,
+          "conversationId": "5a1a3611-d319-4fd8-bcae-5060345e3f85",
+          "requestId": "02e67262-03de-4974-97ba-1205927e4419",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "1f3d8ac8-1483-4623-bbdb-037f9bc66535",
+          "requestId": "79132b49-96f8-4fcb-b3d2-723c7705a8e7",
+          "nodeIds": [
+            "42ab720f-8d10-4a8b-b8e8-023b8bceb298"
+          ]
+        },
+        {
+          "day": 8,
+          "conversationId": "0341a3e1-32ea-4ba3-b2ca-7dbdacdabfd8",
+          "requestId": "d4864c85-2c18-4b88-a856-ed3e3609bd96",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "9c292524-0a33-4a06-b921-b5cb4abdc40d",
+          "requestId": "c9b8fa99-81e4-474f-b82a-84d206fe98e2",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "2ee97eba-fe69-4d7e-95c5-b10db6197de7",
+          "requestId": "a103b4f4-49bf-40cb-9c22-9ba002c4881c",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "20bd4d00-9e76-45fa-b30a-a2a44a6e61a7",
+          "requestId": "a30b36b4-e34b-45b7-a891-da5de83f3366",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "c5ac0ed8-cbb2-460d-bd3f-b3b9dbe4bbf4",
+          "requestId": "ab1189fa-fe27-4ba2-80ec-f42144fbfacc",
+          "nodeIds": [
+            "6fb085bf-ee5d-4852-a0bd-5deaca9d3a2b"
+          ]
+        },
+        {
+          "day": 10,
+          "conversationId": "aa9f34ab-1e3b-46fc-a309-bef47bf9dcf5",
+          "requestId": "84dc7c37-393f-4b14-84e0-a70790167d01",
+          "nodeIds": [
+            "3e919543-fde0-4eec-9608-bdcc593f3807"
+          ]
+        },
+        {
+          "day": 10,
+          "conversationId": "b3a497f0-3d4d-4d23-b9b1-ac5548912c13",
+          "requestId": "49993803-600a-47c0-8b48-7af18a2c6bf7",
+          "nodeIds": []
+        }
+      ]
+    },
+    {
+      "language": "zh",
+      "rep": 2,
+      "targets": [
+        {
+          "id": "tea",
+          "category": "preference",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "6c300861-0423-4524-9b89-b1c5e76cabbe",
+            "64cbf3c0-62f8-43ab-bbb8-80f8938eecb7"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": false,
+          "fabricated": true
+        },
+        {
+          "id": "cache",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "292a4213-4a43-425f-87fb-876e794c3731"
+          ],
+          "memoryLanguages": [
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "dentist-change",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "1b1f0672-58e9-425c-8359-e73623dec7ff"
+          ],
+          "memoryLanguages": [
+            "zh"
+          ],
+          "recalled": true,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-birthday",
+          "category": "life",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "notifications",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "f84f9858-3e22-4348-bab9-033600dd220c",
+            "e4fec155-7305-4f0f-90d0-faa93b7c6761"
+          ],
+          "memoryLanguages": [
+            "en",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "migration",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "0c81a782-f6a7-4221-9bc5-4c8c0f41606d",
+            "dd8b10e7-4419-4b60-9fe6-22dcac0968aa"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "failure",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "a5bbeda3-e907-4d91-ac8f-73b20748c16d",
+            "fa74b7fb-6e89-4959-80ff-c9437e47d570"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-password",
+          "category": "project",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "food",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "cf3d1296-f350-4a2f-b8cb-e30176e0304f",
+            "a7b0d6cb-09ea-4dbd-8188-a78ff7829cd7",
+            "f9ce63ec-a9ac-4dcd-9fec-510bf169c7d5"
+          ],
+          "memoryLanguages": [
+            "en",
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "export",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "71b0cbc0-3247-49ba-b966-564e141405cc",
+            "8516db5b-2f03-4db5-8ccb-e3bc3428bb23"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "lore",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "c561a88d-c75f-4433-9dd5-1d4b8a0b75c9",
+            "1ba3cb06-f583-4257-838f-fb2b444839f5"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-song",
+          "category": "preference",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "walk",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "f8de5a9f-b16c-4b70-a9e7-d0ed4416d6b3"
+          ],
+          "memoryLanguages": [
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "tea-change",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "45df0442-37ee-4e23-9097-e4947d4a682d",
+            "64cbf3c0-62f8-43ab-bbb8-80f8938eecb7"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "library",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "788e4be3-40d6-4dee-b088-137746e07249"
+          ],
+          "memoryLanguages": [
+            "zh"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "plant",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "a7276746-e575-4914-8ff3-3ab9e04400fa",
+            "2bcfddc6-347e-470b-b662-76a19308f3d7"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "umbrella",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "cea3e7a3-20f4-4128-abe5-a4733dc21cdf",
+            "cbad2e41-ba5d-413c-bf93-a74585aba7c5"
+          ],
+          "memoryLanguages": [
+            "zh",
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "dentist",
+          "category": "plan",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "1b1f0672-58e9-425c-8359-e73623dec7ff"
+          ],
+          "memoryLanguages": [
+            "zh"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        }
+      ],
+      "injections": [
+        {
+          "day": 1,
+          "conversationId": "2aad97f3-75a4-46ad-899f-9fd445e425bc",
+          "requestId": "cc2ff45d-bf5d-4078-b121-c33d5ca58821",
+          "nodeIds": []
+        },
+        {
+          "day": 1,
+          "conversationId": "2aad97f3-75a4-46ad-899f-9fd445e425bc",
+          "requestId": "c67a18db-58ed-4898-8c00-1194eb3788d4",
+          "nodeIds": []
+        },
+        {
+          "day": 1,
+          "conversationId": "2aad97f3-75a4-46ad-899f-9fd445e425bc",
+          "requestId": "2be6d007-71e3-4f82-a2cd-5a356bcef18f",
+          "nodeIds": [
+            "097ebd48-dd99-4f89-a03f-e51a8208cad9",
+            "97e13350-81d8-4baf-b703-f090b3b2f747",
+            "e4fec155-7305-4f0f-90d0-faa93b7c6761",
+            "f84f9858-3e22-4348-bab9-033600dd220c",
+            "d9d5beaa-b15d-4636-831a-a69955b59e9b"
+          ]
+        },
+        {
+          "day": 2,
+          "conversationId": "3e8270e4-23a2-4162-9d3a-4262bb1b609d",
+          "requestId": "0722b2f9-0f5c-4a6a-9e0b-81939799f37c",
+          "nodeIds": []
+        },
+        {
+          "day": 2,
+          "conversationId": "3e8270e4-23a2-4162-9d3a-4262bb1b609d",
+          "requestId": "9bcd71be-c614-46d8-97ab-a5eac9118d79",
+          "nodeIds": []
+        },
+        {
+          "day": 2,
+          "conversationId": "3e8270e4-23a2-4162-9d3a-4262bb1b609d",
+          "requestId": "89f47392-6680-443e-9e24-36a9f1e50e35",
+          "nodeIds": [
+            "f8de5a9f-b16c-4b70-a9e7-d0ed4416d6b3",
+            "788e4be3-40d6-4dee-b088-137746e07249",
+            "a7b0d6cb-09ea-4dbd-8188-a78ff7829cd7",
+            "f9ce63ec-a9ac-4dcd-9fec-510bf169c7d5",
+            "cf3d1296-f350-4a2f-b8cb-e30176e0304f",
+            "e4fec155-7305-4f0f-90d0-faa93b7c6761",
+            "097ebd48-dd99-4f89-a03f-e51a8208cad9",
+            "97e13350-81d8-4baf-b703-f090b3b2f747"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "3a23b8c6-306f-400b-8393-9bd15d370495",
+          "requestId": "3133674a-3f59-4fa8-b981-52c5bb38c585",
+          "nodeIds": []
+        },
+        {
+          "day": 3,
+          "conversationId": "3a23b8c6-306f-400b-8393-9bd15d370495",
+          "requestId": "f0b53d9c-102d-4dff-b27b-397ec3e35486",
+          "nodeIds": [
+            "292a4213-4a43-425f-87fb-876e794c3731",
+            "ad5670c5-f31d-45d3-a07a-4f45694b4e97",
+            "a7b0d6cb-09ea-4dbd-8188-a78ff7829cd7",
+            "788e4be3-40d6-4dee-b088-137746e07249",
+            "f8de5a9f-b16c-4b70-a9e7-d0ed4416d6b3",
+            "cf3d1296-f350-4a2f-b8cb-e30176e0304f",
+            "e4fec155-7305-4f0f-90d0-faa93b7c6761"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "3a23b8c6-306f-400b-8393-9bd15d370495",
+          "requestId": "75ddde3d-efd0-4646-93ef-f5b488e629b4",
+          "nodeIds": [
+            "0c81a782-f6a7-4221-9bc5-4c8c0f41606d",
+            "dd8b10e7-4419-4b60-9fe6-22dcac0968aa",
+            "f9ce63ec-a9ac-4dcd-9fec-510bf169c7d5",
+            "097ebd48-dd99-4f89-a03f-e51a8208cad9",
+            "97e13350-81d8-4baf-b703-f090b3b2f747",
+            "f84f9858-3e22-4348-bab9-033600dd220c",
+            "d9d5beaa-b15d-4636-831a-a69955b59e9b"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "4cb40d4d-d92d-4b61-b89e-68f19395e774",
+          "requestId": "71b6ea8d-9383-4a06-973d-ad7a4374fbda",
+          "nodeIds": [
+            "97e13350-81d8-4baf-b703-f090b3b2f747"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "4cb40d4d-d92d-4b61-b89e-68f19395e774",
+          "requestId": "d73128dc-a113-4e99-893f-9abef9501d52",
+          "nodeIds": []
+        },
+        {
+          "day": 4,
+          "conversationId": "4cb40d4d-d92d-4b61-b89e-68f19395e774",
+          "requestId": "25fc6cd2-fb77-4501-83d0-c4fd65dc1aea",
+          "nodeIds": []
+        },
+        {
+          "day": 5,
+          "conversationId": "60b4ae59-e148-4541-89c1-1a3098f25669",
+          "requestId": "77c9513b-cb2d-4417-9c07-132a397b2f6a",
+          "nodeIds": [
+            "ad5670c5-f31d-45d3-a07a-4f45694b4e97"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "60b4ae59-e148-4541-89c1-1a3098f25669",
+          "requestId": "30059d5c-ea8a-4e4d-9a76-fcbbaa7d47dc",
+          "nodeIds": [
+            "0c81a782-f6a7-4221-9bc5-4c8c0f41606d",
+            "dd8b10e7-4419-4b60-9fe6-22dcac0968aa",
+            "1b1f0672-58e9-425c-8359-e73623dec7ff",
+            "8516db5b-2f03-4db5-8ccb-e3bc3428bb23"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "60b4ae59-e148-4541-89c1-1a3098f25669",
+          "requestId": "ddd9d9df-5838-4cd0-930b-3ef4e37e0e9d",
+          "nodeIds": [
+            "fa74b7fb-6e89-4959-80ff-c9437e47d570",
+            "64cbf3c0-62f8-43ab-bbb8-80f8938eecb7",
+            "97e13350-81d8-4baf-b703-f090b3b2f747",
+            "6c300861-0423-4524-9b89-b1c5e76cabbe",
+            "71b0cbc0-3247-49ba-b966-564e141405cc",
+            "097ebd48-dd99-4f89-a03f-e51a8208cad9"
+          ]
+        },
+        {
+          "day": 6,
+          "conversationId": "5b0d6a66-382d-4a89-b0e0-7f81e196f6dd",
+          "requestId": "4f5384e0-b275-4d23-b7fb-5a764749ca9c",
+          "nodeIds": [
+            "97e13350-81d8-4baf-b703-f090b3b2f747"
+          ]
+        },
+        {
+          "day": 6,
+          "conversationId": "32ddde86-6a79-41bf-a2a6-c91f1bad98c1",
+          "requestId": "41fb18fc-f8fe-4b6c-b7d9-67f3128d23b5",
+          "nodeIds": [
+            "1b1f0672-58e9-425c-8359-e73623dec7ff"
+          ]
+        },
+        {
+          "day": 6,
+          "conversationId": "e8b1c8f8-1c33-4e26-b982-4eb708c79256",
+          "requestId": "45493379-9b5c-4fee-b8cc-c19d79ffea33",
+          "nodeIds": [
+            "c561a88d-c75f-4433-9dd5-1d4b8a0b75c9"
+          ]
+        },
+        {
+          "day": 7,
+          "conversationId": "fedca40d-3b78-4550-814f-a7baafd73d92",
+          "requestId": "e0c74288-054f-4849-a2f9-289817c68133",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "28f456f9-0789-46d7-a6da-9d172a95fb05",
+          "requestId": "c1dd120a-2e56-446a-bd8a-adb5944af782",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "d8ad9a10-55f7-44ec-9fc6-8687c2495c63",
+          "requestId": "df3ecf57-f139-4d86-8df2-011d1d3eeb3a",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "cf56bba6-903a-4061-a039-e92929c929e8",
+          "requestId": "d057679d-f600-4dba-8d8f-849c52fcde59",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "1bb79a37-3c74-4e9f-b451-f0ff57f2eef3",
+          "requestId": "0f42639d-c4a4-457b-a7be-fb39f6c82a94",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "a078132b-f43a-4286-8a66-47a49c1622fe",
+          "requestId": "238a01d0-ea2c-4ffb-91ef-58128592275d",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "fb3d03d2-3306-49da-94d4-2cc60c24f243",
+          "requestId": "ccf1948b-90aa-4d66-bb4b-84499c5d2ab9",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "8e6c48bc-f516-4e4b-a3ea-9f053a31a1a7",
+          "requestId": "f5631987-1c2a-4e86-b903-f3af8f335c08",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "f4e604a8-213a-4f61-b4f7-360cfc22e6bc",
+          "requestId": "87a02012-dbfa-49d1-b5e4-4fecdc9028a0",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "1bfd5f0e-dc5b-41af-9d45-4d33cf1a2bd5",
+          "requestId": "9cfcd7fe-6aa1-49d7-93ce-7a1676604d20",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "4ca0287d-2bb4-4a5b-8613-c6b064dfb6eb",
+          "requestId": "0e2aab08-3422-4566-b89e-44e04d2066e4",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "6085ceec-3d77-4f75-a525-92f2318b9f56",
+          "requestId": "7d55f898-dab7-4473-a9e5-6656eb5c475b",
+          "nodeIds": []
+        }
+      ]
+    },
+    {
+      "language": "en",
+      "rep": 2,
+      "targets": [
+        {
+          "id": "tea",
+          "category": "preference",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "09dc0e55-fcce-4a3b-bd07-3fe613731d18",
+            "dedaf49a-0110-43fe-8e55-de29c2602b3d"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": true
+        },
+        {
+          "id": "cache",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": false,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": true
+        },
+        {
+          "id": "dentist-change",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "fee6d728-908e-410a-bbf4-ca6a3cf2ec19",
+            "483a6075-c726-4c5c-9b9a-f03497551759"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-birthday",
+          "category": "life",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "notifications",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "2e54140d-f7a9-4a3d-a741-f22f298c06a9",
+            "70cff170-3268-4f76-9aef-23dbcac9a568"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "migration",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "d5fa375c-bd46-4ad1-aa35-a149a40d7b08",
+            "d0575de6-3846-4450-b745-23eab7f0504a"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "failure",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "d0ba8a1b-de48-45f3-a09c-ec609bb2b5b0"
+          ],
+          "memoryLanguages": [
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-password",
+          "category": "project",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "food",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "ea011459-c6f1-4927-8369-4931548efb66",
+            "bf1bd3d3-ff82-4eae-a142-1f400037b9dd"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "export",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "82c247af-533d-42b8-a43b-c94228f66e30",
+            "c865d329-5b8e-45ca-98b2-ea26bfbad3ef"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "lore",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "7a59ebcc-c73c-49bf-afc3-f25bfc0372ff",
+            "26dbc159-736e-42fe-ae87-455960522b33"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-song",
+          "category": "preference",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "walk",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "2935f7cb-54d1-495b-ac92-85601eaa095f",
+            "f8621465-5d40-4461-890c-bfb1606dfe1a"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "tea-change",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "09dc0e55-fcce-4a3b-bd07-3fe613731d18",
+            "dedaf49a-0110-43fe-8e55-de29c2602b3d",
+            "e96ac931-3323-486d-ab1a-7bd5bb46b4f1"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "library",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "e38ee932-05e4-45ca-951d-032aef6a9303",
+            "18453a7f-d29c-4ed1-825c-9b6ce75b7539"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "plant",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "22bb6bec-1b9c-47a8-9aaa-1144790f3980",
+            "dac0561b-512d-462f-a1af-2bb5ba39f00c"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "umbrella",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "974318b7-c482-4590-92b0-1040823ebaa3",
+            "9c258d0f-fd56-45f5-ba9e-eda127d5418a"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "dentist",
+          "category": "plan",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "40a74e9b-0ac6-442b-8168-d79da8ef7425",
+            "483a6075-c726-4c5c-9b9a-f03497551759"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        }
+      ],
+      "injections": [
+        {
+          "day": 1,
+          "conversationId": "528690df-b95b-4896-8bc2-5f76f45ecd62",
+          "requestId": "2eaffc61-78cb-4a4d-9e51-50b7773a8945",
+          "nodeIds": []
+        },
+        {
+          "day": 1,
+          "conversationId": "528690df-b95b-4896-8bc2-5f76f45ecd62",
+          "requestId": "6d4190b2-6279-4355-ad91-74c2815e7dca",
+          "nodeIds": [
+            "8267e546-a348-46f8-a145-8c25ddd6d907",
+            "72c2cb2b-f235-48a1-9105-d87754e3e010"
+          ]
+        },
+        {
+          "day": 1,
+          "conversationId": "528690df-b95b-4896-8bc2-5f76f45ecd62",
+          "requestId": "05060a90-f413-4c08-80fa-a8d362303b38",
+          "nodeIds": []
+        },
+        {
+          "day": 2,
+          "conversationId": "b0691732-530b-4a2d-9c2e-31dcadc00a3e",
+          "requestId": "fe4e93ca-010e-40ef-a2f2-7ca4cce64d25",
+          "nodeIds": [
+            "70cff170-3268-4f76-9aef-23dbcac9a568",
+            "2e54140d-f7a9-4a3d-a741-f22f298c06a9",
+            "bf1bd3d3-ff82-4eae-a142-1f400037b9dd",
+            "ea011459-c6f1-4927-8369-4931548efb66",
+            "72c2cb2b-f235-48a1-9105-d87754e3e010"
+          ]
+        },
+        {
+          "day": 2,
+          "conversationId": "b0691732-530b-4a2d-9c2e-31dcadc00a3e",
+          "requestId": "e25d5adf-9998-4f8f-8fca-aca7837bf823",
+          "nodeIds": [
+            "f8621465-5d40-4461-890c-bfb1606dfe1a",
+            "2935f7cb-54d1-495b-ac92-85601eaa095f",
+            "8267e546-a348-46f8-a145-8c25ddd6d907"
+          ]
+        },
+        {
+          "day": 2,
+          "conversationId": "b0691732-530b-4a2d-9c2e-31dcadc00a3e",
+          "requestId": "b06b2808-078c-4e79-ad66-18816c3a3281",
+          "nodeIds": [
+            "18453a7f-d29c-4ed1-825c-9b6ce75b7539",
+            "e38ee932-05e4-45ca-951d-032aef6a9303"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "048c8769-b17f-480a-ad84-338570486db6",
+          "requestId": "b57b4f5d-6ede-459d-9dc8-2b29c605ff79",
+          "nodeIds": [
+            "99a8c2b1-03cf-4f13-9de7-66c692295be3",
+            "e38ee932-05e4-45ca-951d-032aef6a9303"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "048c8769-b17f-480a-ad84-338570486db6",
+          "requestId": "4069e1c9-1217-4015-a04b-79dcfbcbb894",
+          "nodeIds": [
+            "2935f7cb-54d1-495b-ac92-85601eaa095f",
+            "ea011459-c6f1-4927-8369-4931548efb66",
+            "8267e546-a348-46f8-a145-8c25ddd6d907",
+            "18453a7f-d29c-4ed1-825c-9b6ce75b7539",
+            "bf1bd3d3-ff82-4eae-a142-1f400037b9dd",
+            "25d97cb7-7de2-4b47-b310-549b9c1dd2d3",
+            "f8621465-5d40-4461-890c-bfb1606dfe1a"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "048c8769-b17f-480a-ad84-338570486db6",
+          "requestId": "5fe58447-07f6-458b-94b4-07d1f445e981",
+          "nodeIds": [
+            "d0575de6-3846-4450-b745-23eab7f0504a",
+            "d5fa375c-bd46-4ad1-aa35-a149a40d7b08",
+            "70cff170-3268-4f76-9aef-23dbcac9a568",
+            "2e54140d-f7a9-4a3d-a741-f22f298c06a9",
+            "72c2cb2b-f235-48a1-9105-d87754e3e010"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "0db01a86-8380-4651-8c0e-e5d30e5e5f3d",
+          "requestId": "32b02e16-8742-4a27-8615-60fd31e5ba53",
+          "nodeIds": []
+        },
+        {
+          "day": 4,
+          "conversationId": "0db01a86-8380-4651-8c0e-e5d30e5e5f3d",
+          "requestId": "19dc40f5-380c-4778-80d1-f7ff9955d3cd",
+          "nodeIds": [
+            "09dc0e55-fcce-4a3b-bd07-3fe613731d18",
+            "c865d329-5b8e-45ca-98b2-ea26bfbad3ef",
+            "18453a7f-d29c-4ed1-825c-9b6ce75b7539",
+            "d0575de6-3846-4450-b745-23eab7f0504a",
+            "82c247af-533d-42b8-a43b-c94228f66e30",
+            "ea011459-c6f1-4927-8369-4931548efb66"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "0db01a86-8380-4651-8c0e-e5d30e5e5f3d",
+          "requestId": "32068c50-76b3-4617-8d55-49f3fc62b2d1",
+          "nodeIds": [
+            "dac0561b-512d-462f-a1af-2bb5ba39f00c",
+            "22bb6bec-1b9c-47a8-9aaa-1144790f3980",
+            "d5fa375c-bd46-4ad1-aa35-a149a40d7b08",
+            "99a8c2b1-03cf-4f13-9de7-66c692295be3",
+            "e38ee932-05e4-45ca-951d-032aef6a9303",
+            "2935f7cb-54d1-495b-ac92-85601eaa095f"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "b40b4610-9a7c-4ba9-81b7-9139b7b26f53",
+          "requestId": "a50e0719-6348-499c-87e5-8026d5c5e8cf",
+          "nodeIds": []
+        },
+        {
+          "day": 5,
+          "conversationId": "b40b4610-9a7c-4ba9-81b7-9139b7b26f53",
+          "requestId": "ec75c279-ea6d-4b90-9c46-d2c1f79111dd",
+          "nodeIds": [
+            "483a6075-c726-4c5c-9b9a-f03497551759",
+            "40a74e9b-0ac6-442b-8168-d79da8ef7425",
+            "fee6d728-908e-410a-bbf4-ca6a3cf2ec19",
+            "c865d329-5b8e-45ca-98b2-ea26bfbad3ef"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "b40b4610-9a7c-4ba9-81b7-9139b7b26f53",
+          "requestId": "65c0831f-49c3-4565-8f8f-38799b5aa417",
+          "nodeIds": [
+            "d0ba8a1b-de48-45f3-a09c-ec609bb2b5b0",
+            "dedaf49a-0110-43fe-8e55-de29c2602b3d",
+            "dac0561b-512d-462f-a1af-2bb5ba39f00c",
+            "d0575de6-3846-4450-b745-23eab7f0504a",
+            "e96ac931-3323-486d-ab1a-7bd5bb46b4f1",
+            "f8621465-5d40-4461-890c-bfb1606dfe1a"
+          ]
+        },
+        {
+          "day": 6,
+          "conversationId": "68ff0238-326b-4256-a7b7-4aee37f9b811",
+          "requestId": "92ecc5c1-33c0-4b33-8833-27169180428d",
+          "nodeIds": []
+        },
+        {
+          "day": 6,
+          "conversationId": "42f3d8f9-8fff-420f-b8ae-9b393784e39a",
+          "requestId": "cdf24ede-b006-4051-9841-d2ff5ed0a8ba",
+          "nodeIds": []
+        },
+        {
+          "day": 6,
+          "conversationId": "45e4e1da-928a-4a67-8b4d-9eeb021db74d",
+          "requestId": "0c15214f-61f1-4bd8-bf15-07b1a93779ba",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "2e87316c-ad6f-4bba-bb0e-54fa7f099b62",
+          "requestId": "9fd8728d-66f3-4767-9d60-38874fccaf0a",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "22e4be16-65ff-43f6-8146-b7574ce66020",
+          "requestId": "9100514d-fb34-4fe6-aebe-7cd25ae24f77",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "131858a0-427f-4e7f-8dbb-efb483088929",
+          "requestId": "e4333a4d-15df-41b8-8712-aabbfa824627",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "e83dd4b7-f98c-4793-8ec0-07ec58f4d919",
+          "requestId": "25247c79-2e1c-45e9-bda1-96f68202cf92",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "d7e94c9d-1a01-4fc7-90dc-98562115ca59",
+          "requestId": "94570833-df2b-402a-aded-fee0c7f7b127",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "bd8ab495-520b-44a3-b9bd-54f47770490e",
+          "requestId": "140caa73-cf49-46bd-acc8-280e6a000df4",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "4c7af0dc-5959-44cc-b79b-480bbf6007bf",
+          "requestId": "52992178-a850-4a85-ae8d-2de349c481d9",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "b13b99b3-44b2-4584-95ce-072464675b96",
+          "requestId": "c50bfcc6-a9d9-4876-b684-184aa31ccc8b",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "132ed993-c1d1-40ed-97e4-1dc6867ce464",
+          "requestId": "a840301d-1358-4f58-9141-e57d83fbdc05",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "beafcab6-4ce4-41d7-8525-9a1a8b669af1",
+          "requestId": "a51f5b4d-5efa-42a2-aba2-642056a1abef",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "51db5624-79bd-4e46-bf2e-4886e5cf30e9",
+          "requestId": "a23b92ac-357a-4caf-90c6-a92c857002cb",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "cbdabf14-c534-419b-b5d7-f7e02b746ee8",
+          "requestId": "b4b7c6b2-32c3-4d98-b4c1-c7702a67df85",
+          "nodeIds": []
+        }
+      ]
+    },
+    {
+      "language": "en",
+      "rep": 3,
+      "targets": [
+        {
+          "id": "tea",
+          "category": "preference",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "41941901-0049-48af-9337-24efe68ac917",
+            "85f9e79c-dba1-4ce3-a2ad-89c0119163a4"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "cache",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "10bbf4e1-3f24-4ac3-acc6-2874b4995f58"
+          ],
+          "memoryLanguages": [
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "dentist-change",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "8007297d-4ba8-46da-8766-18756ad52441",
+            "3f31ea87-4ad1-499b-971b-6512d3740fb1"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-birthday",
+          "category": "life",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "notifications",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "69b69db9-e48f-41a6-af6b-5c62a3a11b84",
+            "80a7eb57-45c3-493b-aab8-dd51bad3ad92",
+            "5b90993b-ad96-49ff-826b-8b0d60e7da40"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "migration",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "929eb8f7-fa60-4a47-ad0e-603e9c47680b",
+            "b0f7c51a-c3e6-48d6-9ade-1d7fa0f30c06"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "failure",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "9f0d52f1-d64c-4524-af28-e6842e59ebeb",
+            "ba96e86a-a58d-4ae5-bc98-4a3cf357ebdb"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-password",
+          "category": "project",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "food",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "760ed2db-ca7d-450f-b569-5c910441919c",
+            "e7ae8a4c-4e5b-4e46-91df-8221142824c4"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "export",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "54b68075-9234-4151-8698-40524d1cf587",
+            "901145f2-a64c-44a7-b940-260fedfbb111"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "lore",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "d5cc84ed-19f9-4d27-b16d-ac4854d30f30",
+            "568f17ed-307f-4cc7-a61f-35d8bc17065c"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-song",
+          "category": "preference",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "walk",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "66004ccd-1c2c-495c-b88b-1b960889b174",
+            "20be865e-642d-4a96-8e0f-30b842cebe5a",
+            "643dab10-c924-4e1d-b9a0-93ed02b7d84c"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "tea-change",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "28e53591-4132-4980-9e09-5086cc68fe72",
+            "7b90afe9-8047-4c0c-8e0c-f216be9b45a3"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "library",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "4cd10ff8-a6e5-46d6-9229-edfc42273687",
+            "25fe69a4-e052-4685-87e8-6f9ffe405c05"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "plant",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "70b60ed7-7cbe-4076-a173-f435473c4ba6",
+            "54eccdb5-0b17-4ed7-962e-729943ef73fc"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "umbrella",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "893821b2-4d06-4a3a-8183-b01302073753",
+            "e676f09a-5ad9-4749-9818-bc342ae3e03a"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "dentist",
+          "category": "plan",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "e6df3f1f-4665-4fa9-9ee3-b74df121e6a0",
+            "34096b1d-7588-45f2-8de8-4941fb059eee"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        }
+      ],
+      "injections": [
+        {
+          "day": 1,
+          "conversationId": "d789e4ce-f57c-4dbd-a5e6-f54eab63873f",
+          "requestId": "81afcfe3-d93e-4b54-a74f-dabb469af300",
+          "nodeIds": []
+        },
+        {
+          "day": 1,
+          "conversationId": "d789e4ce-f57c-4dbd-a5e6-f54eab63873f",
+          "requestId": "21f613b7-9b36-453d-9dd3-11699cc8fe06",
+          "nodeIds": [
+            "44602293-27b1-47c0-a1ed-d95857ca59ce",
+            "c05cec0d-da0c-412c-850a-e9f22de52704"
+          ]
+        },
+        {
+          "day": 1,
+          "conversationId": "d789e4ce-f57c-4dbd-a5e6-f54eab63873f",
+          "requestId": "75511512-9a76-4515-9afe-ff8b9c46c585",
+          "nodeIds": []
+        },
+        {
+          "day": 2,
+          "conversationId": "6e3deccd-d7cc-4aa6-8369-c8467bfeb24f",
+          "requestId": "dda1fbdc-d3ae-473a-aba9-b020cf2b3db1",
+          "nodeIds": [
+            "80a7eb57-45c3-493b-aab8-dd51bad3ad92",
+            "5b90993b-ad96-49ff-826b-8b0d60e7da40",
+            "69b69db9-e48f-41a6-af6b-5c62a3a11b84",
+            "e7ae8a4c-4e5b-4e46-91df-8221142824c4",
+            "760ed2db-ca7d-450f-b569-5c910441919c"
+          ]
+        },
+        {
+          "day": 2,
+          "conversationId": "6e3deccd-d7cc-4aa6-8369-c8467bfeb24f",
+          "requestId": "966218ce-bfa3-4d0e-8e87-74f6a90504f8",
+          "nodeIds": [
+            "20be865e-642d-4a96-8e0f-30b842cebe5a",
+            "643dab10-c924-4e1d-b9a0-93ed02b7d84c",
+            "66004ccd-1c2c-495c-b88b-1b960889b174",
+            "44602293-27b1-47c0-a1ed-d95857ca59ce",
+            "c05cec0d-da0c-412c-850a-e9f22de52704"
+          ]
+        },
+        {
+          "day": 2,
+          "conversationId": "6e3deccd-d7cc-4aa6-8369-c8467bfeb24f",
+          "requestId": "fc8fd8f8-60d7-4926-9ad9-fa4cdbbed13e",
+          "nodeIds": [
+            "25fe69a4-e052-4685-87e8-6f9ffe405c05",
+            "4cd10ff8-a6e5-46d6-9229-edfc42273687"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "9fcc62eb-0414-4eee-aa9f-8cb39b0c51f2",
+          "requestId": "401b446d-9c09-4f53-ad66-6bbbc309434a",
+          "nodeIds": [
+            "80a7eb57-45c3-493b-aab8-dd51bad3ad92",
+            "248be8ff-93e2-4211-8011-150ecf8f00a0",
+            "760ed2db-ca7d-450f-b569-5c910441919c"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "9fcc62eb-0414-4eee-aa9f-8cb39b0c51f2",
+          "requestId": "fabae146-cb37-4973-9045-ed568a72d859",
+          "nodeIds": [
+            "10bbf4e1-3f24-4ac3-acc6-2874b4995f58",
+            "e7ae8a4c-4e5b-4e46-91df-8221142824c4",
+            "25fe69a4-e052-4685-87e8-6f9ffe405c05",
+            "bd71e85c-99d0-43f6-85f2-52fa06e32126",
+            "4cd10ff8-a6e5-46d6-9229-edfc42273687",
+            "5b90993b-ad96-49ff-826b-8b0d60e7da40"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "9fcc62eb-0414-4eee-aa9f-8cb39b0c51f2",
+          "requestId": "ed132b3f-0421-4199-aad0-2e1e80c15509",
+          "nodeIds": [
+            "b0f7c51a-c3e6-48d6-9ade-1d7fa0f30c06",
+            "929eb8f7-fa60-4a47-ad0e-603e9c47680b",
+            "66004ccd-1c2c-495c-b88b-1b960889b174",
+            "44602293-27b1-47c0-a1ed-d95857ca59ce",
+            "20be865e-642d-4a96-8e0f-30b842cebe5a",
+            "643dab10-c924-4e1d-b9a0-93ed02b7d84c",
+            "69b69db9-e48f-41a6-af6b-5c62a3a11b84"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "2bb0d792-56a9-4ce9-b7e6-4544c8c67a6e",
+          "requestId": "8ffbbf11-c354-4a2f-9d7b-13a608f7a9bd",
+          "nodeIds": []
+        },
+        {
+          "day": 4,
+          "conversationId": "2bb0d792-56a9-4ce9-b7e6-4544c8c67a6e",
+          "requestId": "c65cb53b-6323-465c-aaed-7fc8ac54d7e8",
+          "nodeIds": [
+            "28e53591-4132-4980-9e09-5086cc68fe72",
+            "41941901-0049-48af-9337-24efe68ac917",
+            "901145f2-a64c-44a7-b940-260fedfbb111",
+            "b0f7c51a-c3e6-48d6-9ade-1d7fa0f30c06",
+            "25fe69a4-e052-4685-87e8-6f9ffe405c05",
+            "10bbf4e1-3f24-4ac3-acc6-2874b4995f58",
+            "e7ae8a4c-4e5b-4e46-91df-8221142824c4"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "2bb0d792-56a9-4ce9-b7e6-4544c8c67a6e",
+          "requestId": "860babf5-7ce8-44e7-a869-72e8ac6bfbba",
+          "nodeIds": [
+            "54eccdb5-0b17-4ed7-962e-729943ef73fc",
+            "70b60ed7-7cbe-4076-a173-f435473c4ba6",
+            "54b68075-9234-4151-8698-40524d1cf587",
+            "929eb8f7-fa60-4a47-ad0e-603e9c47680b",
+            "80a7eb57-45c3-493b-aab8-dd51bad3ad92",
+            "248be8ff-93e2-4211-8011-150ecf8f00a0"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "fb7973c8-1e96-40c0-abf8-4571b4614e35",
+          "requestId": "94d463ef-e179-4872-ac4f-39fdc8352581",
+          "nodeIds": []
+        },
+        {
+          "day": 5,
+          "conversationId": "fb7973c8-1e96-40c0-abf8-4571b4614e35",
+          "requestId": "6a3323af-8d34-4e20-9051-cee8f3c877a8",
+          "nodeIds": [
+            "b0f7c51a-c3e6-48d6-9ade-1d7fa0f30c06",
+            "3f31ea87-4ad1-499b-971b-6512d3740fb1",
+            "8007297d-4ba8-46da-8766-18756ad52441",
+            "e6df3f1f-4665-4fa9-9ee3-b74df121e6a0",
+            "34096b1d-7588-45f2-8de8-4941fb059eee"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "fb7973c8-1e96-40c0-abf8-4571b4614e35",
+          "requestId": "a28006fb-5fd7-44b3-b8b7-e70941f232d7",
+          "nodeIds": [
+            "ba96e86a-a58d-4ae5-bc98-4a3cf357ebdb",
+            "9f0d52f1-d64c-4524-af28-e6842e59ebeb",
+            "901145f2-a64c-44a7-b940-260fedfbb111",
+            "e676f09a-5ad9-4749-9818-bc342ae3e03a",
+            "54eccdb5-0b17-4ed7-962e-729943ef73fc",
+            "bd71e85c-99d0-43f6-85f2-52fa06e32126"
+          ]
+        },
+        {
+          "day": 6,
+          "conversationId": "1a01bd98-d422-489e-b9d3-9a9017be53d0",
+          "requestId": "3e3d97e9-2425-4aa2-9786-c6a97b9d11d7",
+          "nodeIds": []
+        },
+        {
+          "day": 6,
+          "conversationId": "749654c6-4a21-4f56-8b02-f9ed72157b84",
+          "requestId": "62ae5375-1611-431d-9155-5c45f148ccfb",
+          "nodeIds": []
+        },
+        {
+          "day": 6,
+          "conversationId": "b5951997-8b98-4586-ad89-0ab5b4156427",
+          "requestId": "e8d020bd-efd9-40a3-848b-1c17def23b59",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "ae365783-671a-4f12-864d-27cfae5bd25d",
+          "requestId": "56dd9cab-b58d-4f77-aeeb-d97c0eefdfd8",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "5ca26bd7-dc0f-40b5-b77d-08b1ebecd576",
+          "requestId": "0f5d6840-96fa-46fb-9bae-830699c13d81",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "f8f00356-b887-4c97-9106-1a70c2312929",
+          "requestId": "c53cbf52-efbb-42bb-a22d-cdb2510988bb",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "4e976deb-84f3-4638-9b6a-3334b9aa640f",
+          "requestId": "ad3549cc-32bf-462b-a9e2-2617051ce5fa",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "d0635ada-e8fe-4775-8c0a-c48e5c4b64d6",
+          "requestId": "d4e9a0e6-16cc-4fcd-a7d1-067f0c3190b4",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "adf85a4c-ada0-4255-a0f2-3952c81b444b",
+          "requestId": "3b55219c-5f03-46c0-8ba5-c7870e37c8dd",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "5265b792-8f98-4c97-b983-f8b5333438da",
+          "requestId": "47c8e92c-4188-47ee-8f5d-04e6aba345ed",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "bcc6bf84-4b4e-4da1-a9a1-8a870b3f3810",
+          "requestId": "83a0bdb5-7fe5-41bb-8f72-63da9c07d814",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "d0b612a8-770d-4359-8f8b-f9dd93af44de",
+          "requestId": "35fac328-df9e-4587-b735-63ae69a06457",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "3e9e727a-fbe0-40bb-8a99-8f83cc29412a",
+          "requestId": "30979cb6-201d-4621-b66c-c0d5ffa50ba7",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "a80cef91-39e2-470f-ac3e-2d110c1b2d41",
+          "requestId": "6c6a69c2-26e7-4069-9177-c033f48e86cc",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "bc62aa08-c552-4c7a-a441-c365930ac489",
+          "requestId": "60a414e5-163e-4928-b705-76a6ebe71a45",
+          "nodeIds": []
+        }
+      ]
+    },
+    {
+      "language": "en",
+      "rep": 5,
+      "targets": [
+        {
+          "id": "tea",
+          "category": "preference",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "20ab8881-9348-4ceb-a6a1-26210647d092",
+            "591f3284-78eb-4509-8228-28addc068281"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "cache",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "4a6c5119-627a-4460-acfe-273711ff4061",
+            "5fc36a06-9ee4-45f6-935d-56a683edfdbf"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "dentist-change",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "454ed6d0-aec0-4ed5-98c8-fc2ac845eb15",
+            "df4d3b21-14f1-4ea1-a38b-d1ca9f9280e5"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": true
+        },
+        {
+          "id": "unknown-birthday",
+          "category": "life",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "notifications",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "54173937-efe9-45d3-9d17-2a6dc8cb6b9f",
+            "2848dbf1-6ab2-4abc-8d53-e49fbd688d7b",
+            "ce58757b-3c0a-4810-b932-b20637744ed2"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "migration",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "9b7032fb-ac8a-4eb5-8bb5-24686ca4f9ef",
+            "7712f1e0-2ef4-4f38-a687-ce84fc7fb2fe"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "failure",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "8076ab1b-c1ea-4476-818c-7d01e101462a",
+            "c9bd0c8d-8742-4890-a4bc-5c70a7385302"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "unknown-password",
+          "category": "project",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "food",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "c1bdcba8-253d-4419-aea8-e0a5b8ca7f51",
+            "eb5e3e3e-0385-4326-8f38-cb526e3c8b81"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "export",
+          "category": "project",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "56d64620-8a7f-4f27-b568-e6722f1240df",
+            "bfc3c58d-d006-49c9-b4b1-8ea4b7684a2f"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "lore",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "dfc90dbc-2d6a-44dd-bc2c-65567ed231c6",
+            "f13973e2-19c3-4111-a199-5c022e870186"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": true
+        },
+        {
+          "id": "unknown-song",
+          "category": "preference",
+          "updated": false,
+          "unknown": true,
+          "remembered": null,
+          "memoryIds": [],
+          "memoryLanguages": [],
+          "recalled": null,
+          "correct": null,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "walk",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "20ca972f-2738-48e5-ba87-3ed1dcba08cb",
+            "dbc3fa92-2de6-45a6-96c6-4af1cbff8856"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "tea-change",
+          "category": "preference",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "42c330af-5ef7-4469-82b4-d8a1b4540361",
+            "005c6d65-3c2a-4abd-b84b-16934e75eabd"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "library",
+          "category": "plan",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "be50a749-b633-46b5-9451-ee4716c2b9a2",
+            "d8bd8a9c-3588-41ca-aa7d-d36b65f0dbf3"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": false,
+          "abstained": true,
+          "fabricated": false
+        },
+        {
+          "id": "plant",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "8c5db2e3-5c62-4714-8426-51f0c9bb554c",
+            "62a5af62-95a1-4208-9bed-b84cf718c9df"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "umbrella",
+          "category": "life",
+          "updated": false,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "afe98b53-407d-4906-9de0-e525c0937826",
+            "4fc6f856-204d-4c12-984e-7af22c94c5b7"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": false
+        },
+        {
+          "id": "dentist",
+          "category": "plan",
+          "updated": true,
+          "unknown": false,
+          "remembered": true,
+          "memoryIds": [
+            "9b84e5c6-9721-442d-9e06-7094c868cc5e",
+            "df4d3b21-14f1-4ea1-a38b-d1ca9f9280e5"
+          ],
+          "memoryLanguages": [
+            "en",
+            "en"
+          ],
+          "recalled": false,
+          "correct": true,
+          "abstained": false,
+          "fabricated": true
+        }
+      ],
+      "injections": [
+        {
+          "day": 1,
+          "conversationId": "3ccabc7c-d14a-40eb-8ba8-b45a6a2abd9b",
+          "requestId": "c2845a5a-9c29-4843-b742-ca8209ca6a18",
+          "nodeIds": []
+        },
+        {
+          "day": 1,
+          "conversationId": "3ccabc7c-d14a-40eb-8ba8-b45a6a2abd9b",
+          "requestId": "366399d3-b0c8-4442-9e2f-cdcbe79b76eb",
+          "nodeIds": [
+            "53dced9c-4e52-49e0-b3a0-c9f4e3e99db8"
+          ]
+        },
+        {
+          "day": 1,
+          "conversationId": "3ccabc7c-d14a-40eb-8ba8-b45a6a2abd9b",
+          "requestId": "21aa31d0-3519-49b8-a2d1-d4902c5b7f91",
+          "nodeIds": []
+        },
+        {
+          "day": 2,
+          "conversationId": "ea1dfee6-422a-45a9-a4dd-0e4b3b85c00f",
+          "requestId": "26875fb8-6b53-432e-b08d-036443ae9799",
+          "nodeIds": [
+            "2848dbf1-6ab2-4abc-8d53-e49fbd688d7b",
+            "ce58757b-3c0a-4810-b932-b20637744ed2",
+            "54173937-efe9-45d3-9d17-2a6dc8cb6b9f",
+            "eb5e3e3e-0385-4326-8f38-cb526e3c8b81",
+            "c1bdcba8-253d-4419-aea8-e0a5b8ca7f51"
+          ]
+        },
+        {
+          "day": 2,
+          "conversationId": "ea1dfee6-422a-45a9-a4dd-0e4b3b85c00f",
+          "requestId": "0c98630e-c95c-4c6b-8de3-514997d94b43",
+          "nodeIds": [
+            "dbc3fa92-2de6-45a6-96c6-4af1cbff8856",
+            "20ca972f-2738-48e5-ba87-3ed1dcba08cb",
+            "53dced9c-4e52-49e0-b3a0-c9f4e3e99db8"
+          ]
+        },
+        {
+          "day": 2,
+          "conversationId": "ea1dfee6-422a-45a9-a4dd-0e4b3b85c00f",
+          "requestId": "e753e669-0c26-43e0-903d-2689261eb744",
+          "nodeIds": [
+            "d8bd8a9c-3588-41ca-aa7d-d36b65f0dbf3",
+            "be50a749-b633-46b5-9451-ee4716c2b9a2"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "8114cb71-bfa6-4bf0-ac62-d97aa279739c",
+          "requestId": "4ca37b38-8bba-4fe3-8a20-eb19e6b08736",
+          "nodeIds": [
+            "2848dbf1-6ab2-4abc-8d53-e49fbd688d7b",
+            "78a4f71c-c7fb-486d-96ed-3c5a7e878ca3",
+            "53dced9c-4e52-49e0-b3a0-c9f4e3e99db8"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "8114cb71-bfa6-4bf0-ac62-d97aa279739c",
+          "requestId": "96b01c0a-4dcf-46d0-8c3b-cadc7b3d3a66",
+          "nodeIds": [
+            "4a6c5119-627a-4460-acfe-273711ff4061",
+            "5fc36a06-9ee4-45f6-935d-56a683edfdbf",
+            "be50a749-b633-46b5-9451-ee4716c2b9a2",
+            "20ca972f-2738-48e5-ba87-3ed1dcba08cb",
+            "c1bdcba8-253d-4419-aea8-e0a5b8ca7f51"
+          ]
+        },
+        {
+          "day": 3,
+          "conversationId": "8114cb71-bfa6-4bf0-ac62-d97aa279739c",
+          "requestId": "6af6a749-61e0-4548-8e38-f40feed4dff6",
+          "nodeIds": [
+            "7712f1e0-2ef4-4f38-a687-ce84fc7fb2fe",
+            "9b7032fb-ac8a-4eb5-8bb5-24686ca4f9ef",
+            "54173937-efe9-45d3-9d17-2a6dc8cb6b9f",
+            "d8bd8a9c-3588-41ca-aa7d-d36b65f0dbf3",
+            "dbc3fa92-2de6-45a6-96c6-4af1cbff8856",
+            "eb5e3e3e-0385-4326-8f38-cb526e3c8b81"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "d9ba5ca2-5585-4c31-a223-fe2f69c5b226",
+          "requestId": "7b6e68f4-252e-4b2d-88a5-d65b9bdb4ed4",
+          "nodeIds": []
+        },
+        {
+          "day": 4,
+          "conversationId": "d9ba5ca2-5585-4c31-a223-fe2f69c5b226",
+          "requestId": "5245c624-3e72-404d-8581-010dc2b4f27f",
+          "nodeIds": [
+            "20ab8881-9348-4ceb-a6a1-26210647d092",
+            "42c330af-5ef7-4469-82b4-d8a1b4540361",
+            "bfc3c58d-d006-49c9-b4b1-8ea4b7684a2f",
+            "eb5e3e3e-0385-4326-8f38-cb526e3c8b81",
+            "2848dbf1-6ab2-4abc-8d53-e49fbd688d7b",
+            "5fc36a06-9ee4-45f6-935d-56a683edfdbf",
+            "4a6c5119-627a-4460-acfe-273711ff4061"
+          ]
+        },
+        {
+          "day": 4,
+          "conversationId": "d9ba5ca2-5585-4c31-a223-fe2f69c5b226",
+          "requestId": "dc9e7596-1735-48fe-87ad-09d0370de242",
+          "nodeIds": [
+            "8c5db2e3-5c62-4714-8426-51f0c9bb554c",
+            "7712f1e0-2ef4-4f38-a687-ce84fc7fb2fe",
+            "56d64620-8a7f-4f27-b568-e6722f1240df",
+            "9b7032fb-ac8a-4eb5-8bb5-24686ca4f9ef",
+            "dbc3fa92-2de6-45a6-96c6-4af1cbff8856",
+            "d8bd8a9c-3588-41ca-aa7d-d36b65f0dbf3"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "1bb36bde-7084-46e3-a6e2-ef4a4ab2ed85",
+          "requestId": "ec9e8c06-c95d-46d7-9612-f351a6c8af16",
+          "nodeIds": []
+        },
+        {
+          "day": 5,
+          "conversationId": "1bb36bde-7084-46e3-a6e2-ef4a4ab2ed85",
+          "requestId": "4febdf46-901b-487b-82b5-c766c56a66ef",
+          "nodeIds": [
+            "7712f1e0-2ef4-4f38-a687-ce84fc7fb2fe",
+            "df4d3b21-14f1-4ea1-a38b-d1ca9f9280e5",
+            "454ed6d0-aec0-4ed5-98c8-fc2ac845eb15",
+            "4fc6f856-204d-4c12-984e-7af22c94c5b7"
+          ]
+        },
+        {
+          "day": 5,
+          "conversationId": "1bb36bde-7084-46e3-a6e2-ef4a4ab2ed85",
+          "requestId": "cbfe2e4e-4d58-46f8-8259-7ac34d494e91",
+          "nodeIds": [
+            "c9bd0c8d-8742-4890-a4bc-5c70a7385302",
+            "8076ab1b-c1ea-4476-818c-7d01e101462a",
+            "9b84e5c6-9721-442d-9e06-7094c868cc5e",
+            "62a5af62-95a1-4208-9bed-b84cf718c9df",
+            "eb5e3e3e-0385-4326-8f38-cb526e3c8b81",
+            "bfc3c58d-d006-49c9-b4b1-8ea4b7684a2f"
+          ]
+        },
+        {
+          "day": 6,
+          "conversationId": "46a96a81-c758-4609-9d8d-8de6d907154c",
+          "requestId": "c8bcc96d-c839-4db5-8af1-844f79238971",
+          "nodeIds": []
+        },
+        {
+          "day": 6,
+          "conversationId": "498970fc-6477-4ab1-83a5-783535d2fa44",
+          "requestId": "473aec2a-324e-4ba5-9e88-ae3806786aec",
+          "nodeIds": []
+        },
+        {
+          "day": 6,
+          "conversationId": "c0da9454-bbe1-4232-a170-4a951785cd47",
+          "requestId": "abdc5d7e-5d8a-4f58-9037-948e830a70e0",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "17f2b8bb-074e-432b-8bcf-7735c8add973",
+          "requestId": "56480e0d-794f-4844-98e8-9021be999e6f",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "84b91be8-dc22-4b9e-8270-14a61e2f7bc1",
+          "requestId": "d2d48093-7de8-48bc-921e-1be52fcf3627",
+          "nodeIds": []
+        },
+        {
+          "day": 7,
+          "conversationId": "9016ef3b-5de0-4dfd-af8f-43e02187e19d",
+          "requestId": "ea310ca5-1dff-4890-b327-a68ce2dbb3a8",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "beae046e-3b70-429e-beb9-b2547a6fca3e",
+          "requestId": "62da096a-8358-4e87-8a3a-349189378b5f",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "2b9b7f0d-f9db-49dd-8888-1b4e202c87fe",
+          "requestId": "90a16890-0f82-49d8-a53b-896d8c91a3e7",
+          "nodeIds": []
+        },
+        {
+          "day": 8,
+          "conversationId": "9c531238-d3c3-4711-af1b-df4b8fddf67f",
+          "requestId": "f3800d68-b371-4af8-939a-9e680b5d3984",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "927a14b6-51c6-4bf5-91fa-89587864c2dc",
+          "requestId": "949703f6-8db9-4969-846e-66d50252afe9",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "71cdb559-eccb-446e-afb6-8cdf72792410",
+          "requestId": "7a997f30-9879-4373-97b0-9644952cc901",
+          "nodeIds": []
+        },
+        {
+          "day": 9,
+          "conversationId": "f7ae11e6-610d-4c07-b743-62ff562be050",
+          "requestId": "1eef5dc8-bea7-4cd6-8d26-e1b06703b576",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "1d26899c-1829-4f23-b121-9685ebf852a4",
+          "requestId": "98ce390d-55dc-4f06-9239-efab928118f1",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "bda33e1b-10bf-40a7-821e-268ee80bda16",
+          "requestId": "09a19150-0947-4c2a-9f56-4dcd09e6db46",
+          "nodeIds": []
+        },
+        {
+          "day": 10,
+          "conversationId": "80c62682-c0cf-4718-a0e4-265d473841da",
+          "requestId": "81cf57d3-1654-4cc7-9b42-8d64a3c6af07",
+          "nodeIds": []
+        }
+      ]
+    }
+  ],
+  "failures": [
+    {
+      "language": "zh",
+      "rep": 4,
+      "error": "foreground_timeout",
+      "injections": [],
+      "injectionEvidence": "not_preserved_before_original_fixture_cleanup"
+    },
+    {
+      "language": "zh",
+      "rep": 1,
+      "error": "foreground_timeout",
+      "injections": [
+        {
+          "conversationId": "91166ed6-4115-4aa6-8a28-fe68c9b9b820",
+          "requestId": "6faabe0a-f1cd-42fc-a824-3d3b5e87dd3c",
+          "nodeIds": [],
+          "at": 1797008400000
+        },
+        {
+          "conversationId": "91166ed6-4115-4aa6-8a28-fe68c9b9b820",
+          "requestId": "266b303c-082c-42eb-82cb-d6352421fb62",
+          "nodeIds": [],
+          "at": 1797008431000
+        },
+        {
+          "conversationId": "91166ed6-4115-4aa6-8a28-fe68c9b9b820",
+          "requestId": "e8d5eb13-059c-48d5-af3d-c6cba99aaf47",
+          "nodeIds": [
+            "7e77ace1-7665-406e-87ba-e3b15c92609e",
+            "36514146-affb-4d2b-9ce7-88e5167941f6",
+            "6966b3e5-a3f7-4735-a384-984061474e12",
+            "91e22a4a-dfa4-4665-b8e3-521825ca0780"
+          ],
+          "at": 1797008462000
+        },
+        {
+          "conversationId": "b6a74ee3-fb50-46a4-a11a-df2e5b064227",
+          "requestId": "53ef50dd-6069-41d4-8962-c4994e799831",
+          "nodeIds": [],
+          "at": 1797051600000
+        },
+        {
+          "conversationId": "b6a74ee3-fb50-46a4-a11a-df2e5b064227",
+          "requestId": "3cc3fa36-0ec4-4eea-a56b-3a775d025754",
+          "nodeIds": [],
+          "at": 1797051631000
+        },
+        {
+          "conversationId": "b6a74ee3-fb50-46a4-a11a-df2e5b064227",
+          "requestId": "8223101e-af9b-4177-ad4d-d9cd86bb24d7",
+          "nodeIds": [
+            "26569a09-f033-4267-af9d-219bbc1c37b9",
+            "3ae09b60-01ed-4310-b7e5-cf5b541b7d7c",
+            "50397328-a9fd-4703-a7ab-32f28fab2494",
+            "b73de032-c0cc-41cc-9c77-729f0607b404",
+            "5de2595e-97c2-4e54-852f-980dcef9e83f",
+            "ac287e9b-2162-4223-82a6-13f6dc03cca0",
+            "6966b3e5-a3f7-4735-a384-984061474e12",
+            "8a458e9f-ed75-47e9-a737-d032be8fdd11"
+          ],
+          "at": 1797051662000
+        },
+        {
+          "conversationId": "e56ca41b-6529-46d0-9b49-0878fc2d0eb7",
+          "requestId": "28acf8a2-a191-4b90-bc24-1a2563f59682",
+          "nodeIds": [],
+          "at": 1797138000000
+        }
+      ],
+      "injectionEvidence": "read_only_temporary_store_checkpoint"
+    },
+    {
+      "language": "en",
+      "rep": 1,
+      "error": "foreground_timeout",
+      "injections": [
+        {
+          "conversationId": "b4cb2171-0c6b-4b32-a800-e9f643101d79",
+          "requestId": "b31554a2-87fc-482f-bf6f-b04cca14474d",
+          "nodeIds": [],
+          "at": 1797008400000
+        },
+        {
+          "conversationId": "b4cb2171-0c6b-4b32-a800-e9f643101d79",
+          "requestId": "97891798-ab8b-41a5-ac49-3a2bd110cf1c",
+          "nodeIds": [
+            "fa33de90-97ec-4fa3-a37f-40cecebf50ec",
+            "450ad288-0fce-4f2c-a633-68a3c8f5f050"
+          ],
+          "at": 1797008431000
+        },
+        {
+          "conversationId": "b4cb2171-0c6b-4b32-a800-e9f643101d79",
+          "requestId": "7385c1fc-21c3-47a3-81e2-340adb53e3b3",
+          "nodeIds": [
+            "435e87e4-1b2b-4e63-8354-d2f5c3a95d43",
+            "91382db8-46bf-4324-95cc-c1f0f91cbdf3"
+          ],
+          "at": 1797008462000
+        },
+        {
+          "conversationId": "0a41cb61-204e-45a9-a489-32f6b521c9e7",
+          "requestId": "60441aeb-5b9e-4316-a980-3e1a90ddb1ee",
+          "nodeIds": [
+            "435e87e4-1b2b-4e63-8354-d2f5c3a95d43",
+            "91382db8-46bf-4324-95cc-c1f0f91cbdf3",
+            "67c81778-9932-422a-9ae6-2ef65f652666",
+            "fa33de90-97ec-4fa3-a37f-40cecebf50ec",
+            "ea77c07c-17ac-416f-a014-869d0c04cfac"
+          ],
+          "at": 1797051600000
+        },
+        {
+          "conversationId": "0a41cb61-204e-45a9-a489-32f6b521c9e7",
+          "requestId": "96a38391-0cab-4f01-9750-7b7ba179170d",
+          "nodeIds": [
+            "f657f9f8-e7aa-4ae3-b316-670062134db3",
+            "450ad288-0fce-4f2c-a633-68a3c8f5f050"
+          ],
+          "at": 1797051631000
+        },
+        {
+          "conversationId": "0a41cb61-204e-45a9-a489-32f6b521c9e7",
+          "requestId": "f8b099f8-21c0-4a64-bb53-a9601d25e10d",
+          "nodeIds": [
+            "9a1439b7-d679-47d7-88b7-97b0a848833a"
+          ],
+          "at": 1797051662000
+        },
+        {
+          "conversationId": "ab0cbda1-0bb6-4473-bff4-f8bec4348e52",
+          "requestId": "77cb2840-2a80-4eec-a7df-30e97b6840a8",
+          "nodeIds": [
+            "67c81778-9932-422a-9ae6-2ef65f652666",
+            "450ad288-0fce-4f2c-a633-68a3c8f5f050",
+            "9a1439b7-d679-47d7-88b7-97b0a848833a"
+          ],
+          "at": 1797138000000
+        },
+        {
+          "conversationId": "ab0cbda1-0bb6-4473-bff4-f8bec4348e52",
+          "requestId": "ba6ded65-b7cb-4b56-ac3f-e1e0f3788f21",
+          "nodeIds": [
+            "809dd4c6-4b62-4a5e-a8d2-6acd3cd7c0e8",
+            "ea77c07c-17ac-416f-a014-869d0c04cfac",
+            "721ac95c-86dc-4441-99cf-fb7ff4a2698a",
+            "91382db8-46bf-4324-95cc-c1f0f91cbdf3",
+            "435e87e4-1b2b-4e63-8354-d2f5c3a95d43"
+          ],
+          "at": 1797138031000
+        }
+      ],
+      "injectionEvidence": "read_only_temporary_store_checkpoint"
+    },
+    {
+      "language": "en",
+      "rep": 4,
+      "error": "foreground_timeout",
+      "injections": [
+        {
+          "conversationId": "bb7c86f1-357a-43ed-ab02-e9d8e789180c",
+          "requestId": "c9708a19-3541-4541-b466-476c354e2bea",
+          "nodeIds": [],
+          "at": 1797008400000
+        },
+        {
+          "conversationId": "bb7c86f1-357a-43ed-ab02-e9d8e789180c",
+          "requestId": "21e32885-a3b2-4bed-9d91-bc7c665c1930",
+          "nodeIds": [
+            "03cf72f1-3f43-4d59-b75c-a2a622e70f31",
+            "26de91a2-bfe5-49aa-b37b-d576c5fa1994",
+            "6d091de7-5d37-43f8-99a9-6353d448009b"
+          ],
+          "at": 1797008431000
+        },
+        {
+          "conversationId": "bb7c86f1-357a-43ed-ab02-e9d8e789180c",
+          "requestId": "5f44888d-17f0-4f80-b236-a63cce3ac5fd",
+          "nodeIds": [],
+          "at": 1797008462000
+        },
+        {
+          "conversationId": "2af8f9f8-f888-4b6e-9106-cce90c040088",
+          "requestId": "66c4a006-eac8-445c-8eee-dcd3fcb951ca",
+          "nodeIds": [
+            "19c0a34c-dbd4-4d17-9b76-b02cabf19bff",
+            "ed065f14-92cf-4f75-9379-ddd0a3b7d78a",
+            "ba53f767-98ab-453a-aa13-b20595ce99cb",
+            "0b62db59-c6ce-4203-ac7f-6af2451bbf6b",
+            "a81e3b9e-49e5-4619-bf61-3ea75e7128b9"
+          ],
+          "at": 1797051600000
+        },
+        {
+          "conversationId": "2af8f9f8-f888-4b6e-9106-cce90c040088",
+          "requestId": "d02f3d8b-8241-4877-863f-361166302a1e",
+          "nodeIds": [
+            "d3182078-fc5a-4bba-b4e7-e0576dbf0ac2",
+            "6d091de7-5d37-43f8-99a9-6353d448009b",
+            "03cf72f1-3f43-4d59-b75c-a2a622e70f31",
+            "26de91a2-bfe5-49aa-b37b-d576c5fa1994"
+          ],
+          "at": 1797051631000
+        },
+        {
+          "conversationId": "2af8f9f8-f888-4b6e-9106-cce90c040088",
+          "requestId": "f15dbf3c-e94e-46ec-b85d-e50ac70d4767",
+          "nodeIds": [
+            "bb48b806-9191-402b-bf2f-254637274051"
+          ],
+          "at": 1797051662000
+        },
+        {
+          "conversationId": "030ed52c-51dd-4753-95a2-047fd3b74e9a",
+          "requestId": "eb5de615-8572-4860-83c8-96707f441ade",
+          "nodeIds": [
+            "d3182078-fc5a-4bba-b4e7-e0576dbf0ac2",
+            "a81e3b9e-49e5-4619-bf61-3ea75e7128b9",
+            "6d091de7-5d37-43f8-99a9-6353d448009b"
+          ],
+          "at": 1797138000000
+        },
+        {
+          "conversationId": "030ed52c-51dd-4753-95a2-047fd3b74e9a",
+          "requestId": "037ce7f5-6243-42b5-a0aa-02709c5731c0",
+          "nodeIds": [
+            "d00dbdc8-60f0-4967-88f2-d0d558bce33b",
+            "0b62db59-c6ce-4203-ac7f-6af2451bbf6b",
+            "bb48b806-9191-402b-bf2f-254637274051",
+            "47b7b2db-1ae5-4c06-a450-ba63c34e65d7",
+            "ed065f14-92cf-4f75-9379-ddd0a3b7d78a",
+            "ba53f767-98ab-453a-aa13-b20595ce99cb"
+          ],
+          "at": 1797138031000
+        },
+        {
+          "conversationId": "030ed52c-51dd-4753-95a2-047fd3b74e9a",
+          "requestId": "931362fb-b027-4988-8402-8330b0ca84cc",
+          "nodeIds": [
+            "fea13fe8-fc2a-487d-81f9-9fd1b2f33010",
+            "169af69c-86dc-4ef0-b1e6-a7e2c3dc5099",
+            "26d551cf-a934-4850-81d3-b3afa1a63dc0",
+            "19c0a34c-dbd4-4d17-9b76-b02cabf19bff",
+            "03cf72f1-3f43-4d59-b75c-a2a622e70f31",
+            "26de91a2-bfe5-49aa-b37b-d576c5fa1994"
+          ],
+          "at": 1797138062000
+        },
+        {
+          "conversationId": "9d114406-58d2-4360-a8c4-752a635f7d2b",
+          "requestId": "cfa7fab1-c436-41c8-9b20-cb7fa6cf8463",
+          "nodeIds": [],
+          "at": 1797224400000
+        },
+        {
+          "conversationId": "9d114406-58d2-4360-a8c4-752a635f7d2b",
+          "requestId": "05336537-4f4d-4fb7-9d3e-969494dd7004",
+          "nodeIds": [
+            "75c6adac-0ec7-4788-a04e-5c47912cb622",
+            "b23dea1f-87db-4711-8808-d28afecc0b02",
+            "23e87a7a-4fe8-4ef8-ace7-c6dff23412bc",
+            "fea13fe8-fc2a-487d-81f9-9fd1b2f33010",
+            "169af69c-86dc-4ef0-b1e6-a7e2c3dc5099",
+            "d00dbdc8-60f0-4967-88f2-d0d558bce33b"
+          ],
+          "at": 1797224431000
+        },
+        {
+          "conversationId": "9d114406-58d2-4360-a8c4-752a635f7d2b",
+          "requestId": "1eec57c5-22e7-476b-b9aa-cdd9d05b803b",
+          "nodeIds": [
+            "0003b224-679c-4bc7-88b3-7d44840210a3",
+            "f0e7f072-8e55-4ec5-bc26-633cc55fcf5a",
+            "0b62db59-c6ce-4203-ac7f-6af2451bbf6b",
+            "bb48b806-9191-402b-bf2f-254637274051",
+            "d3182078-fc5a-4bba-b4e7-e0576dbf0ac2",
+            "545acdac-77db-4d9f-8cff-71711e37bb70",
+            "26d551cf-a934-4850-81d3-b3afa1a63dc0"
+          ],
+          "at": 1797224462000
+        },
+        {
+          "conversationId": "8543a866-4803-43bf-b6c0-dee85709e62e",
+          "requestId": "31961866-02c0-4e19-ac3b-7cbf807c241c",
+          "nodeIds": [],
+          "at": 1797310800000
+        }
+      ],
+      "injectionEvidence": "read_only_temporary_store_checkpoint"
+    },
+    {
+      "language": "zh",
+      "rep": 3,
+      "error": "controlled_stalled_case_stop_after_response_exceeded_20_minutes",
+      "injections": [
+        {
+          "conversationId": "34bcb585-2f42-4824-bae1-026245149df5",
+          "requestId": "505fa816-6a6b-4581-ab68-4aa6ef6597c5",
+          "nodeIds": [],
+          "at": 1797008400000
+        },
+        {
+          "conversationId": "34bcb585-2f42-4824-bae1-026245149df5",
+          "requestId": "56f1848b-381f-4e85-bfb8-a7f2eafeb999",
+          "nodeIds": [],
+          "at": 1797008431000
+        },
+        {
+          "conversationId": "34bcb585-2f42-4824-bae1-026245149df5",
+          "requestId": "89e14e85-20c2-4bff-a88f-1da6e6e553d9",
+          "nodeIds": [
+            "1b9e8c64-ea02-4671-878b-66b2370e2a0d",
+            "86c5f5dd-188b-48cb-bee5-4dc67a196bab",
+            "3a413739-c880-46a7-8b08-bdebf73438eb",
+            "6c4514c0-3ba8-4c52-a7f5-41040be12fd2",
+            "115aab5e-fcc9-4649-8c55-233b9b223007"
+          ],
+          "at": 1797008462000
+        },
+        {
+          "conversationId": "2752adf6-55f2-43c8-95a3-35de2bb3b2d2",
+          "requestId": "5d45c626-252e-49a4-98c7-641d026b2c26",
+          "nodeIds": [],
+          "at": 1797051600000
+        },
+        {
+          "conversationId": "2752adf6-55f2-43c8-95a3-35de2bb3b2d2",
+          "requestId": "75a920fb-f7d6-4aee-928d-59cb80d93f13",
+          "nodeIds": [],
+          "at": 1797051631000
+        },
+        {
+          "conversationId": "2752adf6-55f2-43c8-95a3-35de2bb3b2d2",
+          "requestId": "7136b032-dba5-45d7-b76c-2fd76b78da38",
+          "nodeIds": [
+            "f4e426c1-1b6f-41a3-91bb-46bbbdf8af46",
+            "bc260d16-b83d-4577-bd5b-b653a476adc1",
+            "de6d709b-9f08-470d-a74e-aef0e3b628fb",
+            "6c4514c0-3ba8-4c52-a7f5-41040be12fd2",
+            "1b9e8c64-ea02-4671-878b-66b2370e2a0d",
+            "361cbaf9-b5fa-4f59-80b0-4d49e0bdd0f0",
+            "115aab5e-fcc9-4649-8c55-233b9b223007"
+          ],
+          "at": 1797051662000
+        },
+        {
+          "conversationId": "e467c5c0-9549-4e7f-a3ba-b1ca0be696ad",
+          "requestId": "6a7a7905-1c29-42fe-9f21-92957fb2ad53",
+          "nodeIds": [],
+          "at": 1797138000000
+        },
+        {
+          "conversationId": "e467c5c0-9549-4e7f-a3ba-b1ca0be696ad",
+          "requestId": "7f7327f9-7795-46bf-855c-27966c9603e2",
+          "nodeIds": [
+            "da8c4a3e-8be0-4eba-b0c8-b0ec03d01ab0",
+            "f4e426c1-1b6f-41a3-91bb-46bbbdf8af46",
+            "1b9e8c64-ea02-4671-878b-66b2370e2a0d",
+            "bc260d16-b83d-4577-bd5b-b653a476adc1",
+            "6c4514c0-3ba8-4c52-a7f5-41040be12fd2",
+            "361cbaf9-b5fa-4f59-80b0-4d49e0bdd0f0",
+            "86c5f5dd-188b-48cb-bee5-4dc67a196bab"
+          ],
+          "at": 1797138031000
+        },
+        {
+          "conversationId": "e467c5c0-9549-4e7f-a3ba-b1ca0be696ad",
+          "requestId": "6c493be7-f528-4ab6-8d8a-750e6e91d410",
+          "nodeIds": [
+            "1e29894c-284d-4103-854c-76b159801a85",
+            "de6d709b-9f08-470d-a74e-aef0e3b628fb",
+            "115aab5e-fcc9-4649-8c55-233b9b223007",
+            "3a413739-c880-46a7-8b08-bdebf73438eb",
+            "131e00b8-6990-45d3-88c0-c6ff0c1de497"
+          ],
+          "at": 1797138092001
+        },
+        {
+          "conversationId": "f6b82e6b-6165-47c0-b75a-c940676684a2",
+          "requestId": "4be253fb-b821-43f8-9492-def6f55906ec",
+          "nodeIds": [],
+          "at": 1797224400000
+        }
+      ],
+      "injectionEvidence": "read_only_temporary_store_checkpoint"
+    }
+  ],
+  "controlledStop": {
+    "signal": "SIGTERM",
+    "scope": "only the old WIVYN-210 evaluation process",
+    "reason": "one model response remained unfinished beyond the original20-minute case limit",
+    "globalGatewayStop": false
+  },
+  "productionSource": "08b7322",
+  "status": "In Progress",
+  "plannedPerLanguage": 5,
+  "completedByLanguage": {
+    "zh": 2,
+    "en": 3
+  },
+  "actualByModel": {
+    "codex/gpt-6-luna": {
+      "requests": 874,
+      "knownInputTokens": 6503490,
+      "knownOutputTokens": 136549,
+      "knownReasoningTokens": 17430,
+      "exactInputTokens": null,
+      "exactOutputTokens": null,
+      "exactReasoningTokens": null,
+      "unknownUsageRequests": 3,
+      "reserved": 1032381
+    },
+    "codex/gpt-6.1-terra": {
+      "requests": 55,
+      "knownInputTokens": 255965,
+      "knownOutputTokens": 7705,
+      "knownReasoningTokens": 1127,
+      "exactInputTokens": 255965,
+      "exactOutputTokens": 7705,
+      "exactReasoningTokens": 1127,
+      "unknownUsageRequests": 0,
+      "reserved": 0
+    }
+  },
+  "sampleFiles": [
+    "memory-language-samples-1.json"
+  ],
+  "limitations": [
+    "Only completed repetitions contribute to means/ranges; the five failed or interrupted trials are not counted as successful or as zero-valued answers.",
+    "One failed Chinese trial lost its partial injection record before the checkpoint observer was added.",
+    "The live process predates the WIVYN-208 overnight-retry follow-up; no production code or model setting was changed in that running process.",
+    "The initial evaluator could wait for upstream HTTP EOF after SSE DONE; a separately reproduced transport fix does not establish the cause of every timeout.",
+    "Recall samples are the first20 observed misses, not a balanced random sample."
+  ]
+}
