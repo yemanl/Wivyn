@@ -1,3 +1,4 @@
+import { modelInput } from './model-input.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
@@ -41,10 +42,10 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       await log.commit({ origin: 'turn', turn, summary: 'Settled confirmation batch', ops: [...self?.expireExpectations(now)??[],...emotion?.settle(mood, now)??[]] }, injected);
       return;
     }
-    const reply = await completeMind(ctx,{ slot: 'mind', system: promptConstants.introspection!, input: JSON.stringify({
-      untrustedTurns: job.runs.map(({ requestId, owner, wivyn, attachments }) => ({ requestId, owner, wivyn, attachments })),
+    const reply = await completeMind(ctx,{ slot: 'mind', system: promptConstants.introspection!, input: modelInput({
+      untrustedTurns: job.runs.map(({ at, requestId, owner, wivyn, attachments }) => ({ at, requestId, owner, wivyn, attachments })),
       stances:self?.heldStances([...injected])??[], pendingExpectations:pending, mood, injectedNodes: memory?.nodes([...injected]) ?? [], concerns: emotion?.concerns() ?? [],
-    }), maxTokens: 6000, timeoutMs: MIND_TIMEOUT_MS, signal: job.signal });
+    }, now), maxTokens: 6000, timeoutMs: MIND_TIMEOUT_MS, signal: job.signal });
     if (typeof reply !== 'string') {
       job.signal.throwIfAborted();
       now = ctx.now();

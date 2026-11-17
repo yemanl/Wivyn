@@ -218,3 +218,5 @@ The post-WIVYN-200 heavy follow-up (WIVYN-189) completes120 local days/28,800 ow
 
 
 Lexical seed queries fix FTS as the outer loop with `CROSS JOIN`, then look up each node by rowid and filter active status. Both trigram and CJK bigram paths retain the existing posting budget, bm25 ordering and seed weights. A full-migration query-plan regression guards against status-index scans after future node indexes (WIVYN-201).
+
+Mind requests project time through pulse/model-input.ts: explicit local now/date, original per-turn message time and timestamp fields in supplied rows become offset-bearing ISO strings. SettledRun.at and persisted timestamps remain numeric milliseconds. The projection includes memory validity/access times, expectation deadlines/settlements, concerns and underlying self review rows; it changes no expectation acceptance or seven-day expiry rule (WIVYN-203).

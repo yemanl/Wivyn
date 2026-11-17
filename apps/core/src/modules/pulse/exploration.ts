@@ -1,3 +1,4 @@
+import { modelInput } from './model-input.js';
 import { explorationObservation } from './exploration-observation.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -97,7 +98,7 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
    const prior=run.request_id?(await ctx.use('conversations').turns(conversationId)).find(turn=>turn.requestId===run!.request_id):undefined;
    const requestId=prior?.status==='pending'?String(run.request_id):randomUUID();
    db.prepare('UPDATE exploration_runs SET request_id=? WHERE job_id=?').run(requestId,job.id);
-   const message=`${promptConstants.exploration}\n${JSON.stringify({question:curiosity.question,sandbox:cwd,remainingTokens:Math.max(0,Number(run.token_limit)-Number(run.tokens))})}`;
+   const message=`${promptConstants.exploration}\n${modelInput({question:curiosity.question,sandbox:cwd,remainingTokens:Math.max(0,Number(run.token_limit)-Number(run.tokens))},ctx.now())}`;
    timer=setInterval(()=>{void monitor();},25);timer.unref();
    job.signal.throwIfAborted();
    if(!canRun())stop('owner');

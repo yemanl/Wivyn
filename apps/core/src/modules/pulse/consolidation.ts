@@ -1,3 +1,4 @@
+import { modelInput } from './model-input.js';
 import { estimateTokens } from '../../runtime/mind-tokens.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { Op, Rejection } from '../../runtime/mind.js';
@@ -13,7 +14,7 @@ export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
   if(modelNeeded===false)return {ops:await memory.archive(now,signal),data:{replayed:[]}};
   const input=memory.replay(since,now);
   const episodes=[...input.episodes],neighbors=[...input.neighbors];
-  const serialize=()=>JSON.stringify({episodes,neighbors});
+  const serialize=()=>modelInput({episodes,neighbors},now);
   while(estimateTokens(promptConstants.consolidation!+serialize())>SLEEP_INPUT_TOKEN_LIMIT-1000){
    if(neighbors.length)neighbors.pop();else if(episodes.length)episodes.pop();else throw new Error('sleep_prompt_exceeds_budget');
   }

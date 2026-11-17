@@ -15,7 +15,7 @@ export type { ConversationMessage } from './transcript.js';
 export type { InputContribution, InputPart } from './input.js';
 
 export type WorkingActivity = {origin:'owner'|'pulse';ownerMessage?:boolean};
-export type SettledRun = { requestId: string; entry: number; throughEntry: number; text: string; tokens: number; owner: string; wivyn: string; attachments: boolean };
+export type SettledRun = { at: number; requestId: string; entry: number; throughEntry: number; text: string; tokens: number; owner: string; wivyn: string; attachments: boolean };
 
 /** What other Modules get from `use('conversations')`. */
 export type ConversationsApi = {
@@ -579,7 +579,7 @@ export default defineModule(ctx => {
           const throughEntry = range.at(-1)?.id ?? request.entry;
           const text = messages.filter(m => m.entry >= request.entry! && m.entry <= throughEntry).map(m => m.text).join('\n');
           const wivyn = stripInner(messages.filter(m => m.entry >= request.entry! && m.entry <= throughEntry && m.role === 'wivyn').map(m => m.text).join('\n\n'));
-          result.push({ requestId: request.requestId, entry: request.entry, throughEntry, text, tokens: Buffer.byteLength(text, 'utf8'), owner: stored.requests.find(row=>row.requestId===request.requestId)?.origin==='pulse'?'':stripInner(request.message), wivyn, attachments: Boolean(request.images || request.files?.length) });
+          result.push({ at: Date.parse(messages.find(message => message.entry === request.entry && message.role === 'owner')!.at), requestId: request.requestId, entry: request.entry, throughEntry, text, tokens: Buffer.byteLength(text, 'utf8'), owner: stored.requests.find(row=>row.requestId===request.requestId)?.origin==='pulse'?'':stripInner(request.message), wivyn, attachments: Boolean(request.images || request.files?.length) });
         }
         return result;
       },
