@@ -13,10 +13,10 @@ export const introspectionSchemas = {
     z.strictObject({ op: z.literal('hold'), stance: text, topic: text, position: text, attribution: z.enum(['new_evidence','better_argument','social_pressure']).optional(), evidence: z.array(quote).min(1).max(8) }),
     z.strictObject({ op: z.literal('revise'), stance: text, topic: text, position: text, attribution: z.enum(['new_evidence','better_argument','social_pressure']).optional(), evidence: z.array(quote).min(1).max(8) }),
   ]),
-  expectations: z.strictObject({ about: z.enum(['owner','world','self']), claim: text, confidence: z.union([z.literal(1),z.literal(2),z.literal(3)]), settleBy: z.iso.datetime() }),
+  expectations: z.strictObject({ about: z.enum(['owner','world','self']), claim: text, confidence: z.union([z.literal(1),z.literal(2),z.literal(3)]), settleBy: z.iso.datetime({ offset: true }) }),
   settled: z.strictObject({ id: text, outcome: z.boolean(), evidence: z.array(quote).min(1).max(8) }),
   ownerState: z.strictObject({ energy: ordinal, load: ordinal, mode: z.enum(['exploring','delivering','venting','chatting','unknown']), note: text }).nullable(),
-  concerns: z.strictObject({ op: z.enum(['open','resolve','release']), id: text.optional(), summary: text, whenToSurface: text, horizonAt: z.iso.datetime().optional() }),
+  concerns: z.strictObject({ op: z.enum(['open','resolve','release']), id: text.optional(), summary: text, whenToSurface: text, horizonAt: z.iso.datetime({ offset: true }).optional() }),
   curiosities: z.strictObject({question:z.string().trim().min(1).max(4000),intensity:z.union([z.literal(1),z.literal(2),z.literal(3)])}),
   used: z.string().min(1).max(200),
 };

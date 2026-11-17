@@ -202,3 +202,47 @@ test('opening an old failed queue migrates it to pending and executes the preser
   assert.throws(()=>migrated.prepare("UPDATE jobs SET state='failed'").run(),/CHECK/);migrated.close();
  }finally{await f.close();}
 });
+
+test('admission clock follows the core for owner and pulse; legacy roots never enter introspection',async()=>{
+  const f=await fixture();
+  try{
+    f.advance(Date.now()+31*86400000-f.now);
+    const first=f.now;
+    await f.say('Synthetic first future-clock turn');
+    f.advance(1000);
+    await f.say('Synthetic second future-clock turn');
+    const id=await f.core.root();
+    const runs=await f.context.use('conversations').settledRuns(id);
+    assert.deepEqual(runs.map(run=>run.at),[first,first+1000]);
+    const { Admissions }=await import('../conversations/registry.js');
+    const native=await f.context.use('conversations').resolve(id);
+    await native.commit(async tx=>{const doc=await tx.doc(Admissions,native.id);for(const row of doc.requests)delete row.admittedAt;},BACKGROUND_CONTEXT);
+    assert.deepEqual(await f.context.use('conversations').settledRuns(id),[]);
+    await f.reopen();
+    assert.deepEqual(await f.context.use('conversations').settledRuns(id),[]);
+    const explorationId=randomUUID();
+    await f.context.use('conversations').exploration({conversationId:explorationId,cwd:f.root,title:'Synthetic clock'});
+    await f.context.use('conversations').appendExploration({conversationId:explorationId,requestId:randomUUID(),message:'Synthetic exploration clock'});
+    await import('../../testing/core.js').then(({until})=>until(async()=>(await f.context.use('conversations').settledRuns(explorationId)).length===1));
+    assert.equal((await f.context.use('conversations').settledRuns(explorationId))[0]!.at,f.now);
+  }finally{await f.close();}
+});
+
+test('real admissions and introspection share the advanced core clock',async()=>{
+  const f=await fixture();
+  const db=new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
+  try{
+    f.advance(Date.now()+31*86400000-f.now);
+    const first=f.now;
+    await f.say('Synthetic first observation');f.advance(1000);
+    await f.say('Synthetic second observation');f.advance(30000);
+    let input:any;
+    f.context.use('models').complete=async request=>{input=JSON.parse(request.input);return JSON.stringify({scene:'Synthetic observations',appraisal:null,episodes:[],facts:[],stances:[],expectations:[],settled:[],ownerState:null,concerns:[],used:[]});};
+    const { introspection }=await import('./introspection.js');
+    f.setRunner(introspection(db,f.context,f.pulse as unknown as import('./log.js').MindLog).run);
+    assert.equal(await f.pulse.drainDue(),1);
+    assert.deepEqual(input.untrustedTurns.map((turn:any)=>Date.parse(turn.at)),[first,first+1000]);
+    assert.equal(Date.parse(input.now),f.now);
+    assert.ok(input.untrustedTurns.every((turn:any)=>turn.at.slice(0,10)===input.now.slice(0,10)));
+  }finally{db.close();await f.close();}
+});

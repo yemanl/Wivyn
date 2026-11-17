@@ -79,3 +79,23 @@ test('local time offsets follow the machine timezone at each instant, including 
     assert.equal(JSON.parse(modelInput({}, Date.parse('2026-03-09T02:30:00Z'))).localDate, '2026-03-08');
   } finally { if (timezone === undefined) delete process.env.TZ; else process.env.TZ = timezone; }
 });
+
+for(const offset of ['+08:00','-05:00','Z'])test(`offset dates ${offset} persist UTC milliseconds through introspection`,async()=>{
+  const root=await mkdtemp(join(tmpdir(),'wivyn-offset-'));
+  const now=Date.parse('2026-12-01T00:00:00Z');
+  let ctx!:ModuleContext;
+  const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'offset-fixture',start(){ctx=c;}}))]});
+  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+  const self=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
+  const emotion=new DatabaseSync(join(root,'data/modules/emotion/emotion.sqlite'));
+  try{
+    const pulse=ctx.use('pulse');await pulse.whenReady();
+    const date=`2026-12-02T12:00:00${offset}`;
+    ctx.use('models').complete=async()=>JSON.stringify({scene:'Synthetic dates',appraisal:null,episodes:[],facts:[],stances:[],settled:[],ownerState:null,used:[],expectations:[{about:'world',claim:'Synthetic future',confidence:2,settleBy:date},{about:'world',claim:'Invalid date',confidence:2,settleBy:'not-a-date'}],concerns:[{op:'open',summary:'Synthetic concern',whenToSurface:'Synthetic result',horizonAt:date},{op:'open',summary:'Invalid concern',whenToSurface:'Synthetic result',horizonAt:'not-a-date'}]});
+    await introspection(db,ctx,pulse as unknown as MindLog).run({kind:'introspect',id:'offset',conversationId:'synthetic',signal:new AbortController().signal,checkpoint(){},runs:[{at:now,requestId:'turn',entry:1,throughEntry:1,text:'Synthetic future outcome',tokens:10,owner:'Synthetic future outcome',wivyn:'I will check.',attachments:false}]});
+    assert.deepEqual(self.prepare('SELECT settle_by FROM expectations').all().map(row=>row.settle_by),[Date.parse(date)]);
+    assert.deepEqual(emotion.prepare('SELECT horizon_at FROM concerns').all().map(row=>row.horizon_at),[Date.parse(date)]);
+    const rejected=JSON.parse(String(db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").get()!.rejected));
+    assert.equal(rejected.filter((r:any)=>r.reason==='invalid_fields').length,2);
+  }finally{emotion.close();self.close();db.close();await core.close();await rm(root,{recursive:true,force:true});}
+});

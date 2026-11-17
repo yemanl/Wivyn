@@ -394,6 +394,7 @@ export default defineModule(ctx => {
         const parsedThinking = ThinkingLevelSchema.safeParse(agentDoc.thinkingLevel);
         doc.requests.push({
           requestId: input.requestId,
+          admittedAt: ctx.now(),
           message: input.message,
           ...(input.images?.length ? { images: input.images.length } : {}),
           ...(input.files?.length ? { files: input.files } : {}),
@@ -520,7 +521,7 @@ export default defineModule(ctx => {
       },'creations'),
       async appendExploration({conversationId,requestId,message}){
         const {entry,conversation}=await find(conversationId);if(entry.origin!=='pulse')throw new Error('not_exploration');
-        await conversation.commit(async tx=>{const doc=await tx.doc(Admissions,conversation.id);if(!doc.requests.some(row=>row.requestId===requestId))doc.requests.push({requestId,message,origin:'pulse'});},context);
+        await conversation.commit(async tx=>{const doc=await tx.doc(Admissions,conversation.id);if(!doc.requests.some(row=>row.requestId===requestId))doc.requests.push({requestId,message,origin:'pulse',admittedAt:ctx.now()});},context);
         return conversation.submit({type:'input',content:message,requestId},context);
       },
       rootOf,
@@ -573,13 +574,15 @@ export default defineModule(ctx => {
         for (let i = 0; i < admitted.length; i++) {
           const request = admitted[i]!;
           if (request.status === 'pending') break;
-          if (request.entry === undefined || inherited.has(request.requestId)) continue;
+          const admission = stored.requests.find(row => row.requestId === request.requestId);
+          // Pre-mind admissions cannot become evidence through startup reconciliation.
+          if (request.entry === undefined || inherited.has(request.requestId) || admission?.admittedAt === undefined) continue;
           const next = admitted.slice(i + 1).find(r => r.entry !== undefined)?.entry ?? Infinity;
           const range = entries.filter(e => e.id >= request.entry! && e.id < next);
           const throughEntry = range.at(-1)?.id ?? request.entry;
           const text = messages.filter(m => m.entry >= request.entry! && m.entry <= throughEntry).map(m => m.text).join('\n');
           const wivyn = stripInner(messages.filter(m => m.entry >= request.entry! && m.entry <= throughEntry && m.role === 'wivyn').map(m => m.text).join('\n\n'));
-          result.push({ at: Date.parse(messages.find(message => message.entry === request.entry && message.role === 'owner')!.at), requestId: request.requestId, entry: request.entry, throughEntry, text, tokens: Buffer.byteLength(text, 'utf8'), owner: stored.requests.find(row=>row.requestId===request.requestId)?.origin==='pulse'?'':stripInner(request.message), wivyn, attachments: Boolean(request.images || request.files?.length) });
+          result.push({ at: admission.admittedAt, requestId: request.requestId, entry: request.entry, throughEntry, text, tokens: Buffer.byteLength(text, 'utf8'), owner: stored.requests.find(row=>row.requestId===request.requestId)?.origin==='pulse'?'':stripInner(request.message), wivyn, attachments: Boolean(request.images || request.files?.length) });
         }
         return result;
       },

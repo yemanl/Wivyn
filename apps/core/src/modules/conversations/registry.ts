@@ -26,6 +26,7 @@ export const AdmittedSnapshotSchema = z.strictObject({
 });
 
 export const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.shape.conversationId, requests: z.array(z.strictObject({
+  admittedAt: z.number().int().optional(),
   requestId: SubmissionSchema.shape.requestId,
   message: SubmissionSchema.shape.message,
   images: z.number().int().positive().optional(),
@@ -34,7 +35,7 @@ export const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.sh
   snapshot: AdmittedSnapshotSchema.optional(),
   origin:z.literal('pulse').optional(),
 })) });
-export const Admissions = defineDoc<{ conversationId: string; requests: { requestId: string; message: string; images?: number; files?: string[]; origin?:'pulse'; inherited?: Inherited; snapshot?: AdmittedSnapshot }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
+export const Admissions = defineDoc<{ conversationId: string; requests: { admittedAt?: number; requestId: string; message: string; images?: number; files?: string[]; origin?:'pulse'; inherited?: Inherited; snapshot?: AdmittedSnapshot }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
   initial: () => ({ conversationId: randomUUID(), requests: [] }),
 });
