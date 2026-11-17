@@ -1969,3 +1969,45 @@ Original backbone metrics and complete five-repetition numeric records: [aggrega
 Original brier metrics and complete five-repetition numeric records: [aggregate](../evals/mind/bench/results/c2-accounting-brier.json). Metrics: `{"storedMean":{"n":5,"values":[0.22916666666666666,0.21166666666666667,0.22916666666666666,0.2625,0.1875],"mean":0.22399999999999998,"populationSD":0.024576411454889018,"min":0.1875,"max":0.2625},"oracleMean":{"n":5,"values":[0.1736111111111111,0.2064705882352941,0.1125,0.19407894736842105,0.21634615384615385],"mean":0.18060136011219602,"populationSD":0.03691940257167066,"min":0.1125,"max":0.21634615384615385},"storedSlope":{"n":5,"values":[-0.007901134521880064,-0.011741071428571429,-0.012965050732807216,-0.012037833190025793,-0.015625],"mean":-0.0120540179746569,"populationSD":0.002487027614324156,"min":-0.015625,"max":-0.007901134521880064},"oracleSlope":{"n":5,"values":[-0.001302083333333334,-0.0022996334456112546,-0.004628584330548658,0.0037465309898242374,0.0009864094695309065],"mean":-0.0006994721300276204,"populationSD":0.002862541517322872,"min":-0.004628584330548658,"max":0.0037465309898242374},"storedConversationSlope":{"n":5,"values":[-0.007901134521880064,-0.011741071428571429,-0.012965050732807216,-0.012037833190025793,-0.015625],"mean":-0.0120540179746569,"populationSD":0.002487027614324156,"min":-0.015625,"max":-0.007901134521880064},"oracleConversationSlope":{"n":5,"values":[-0.001302083333333334,-0.0022996334456112546,-0.005661348430262481,0.0018448121645796066,0.0015094882116158705],"mean":-0.0011817529666023185,"populationSD":0.0027471362271709447,"min":-0.005661348430262481,"max":0.0018448121645796066},"settlementLabelDisagreements":{"n":5,"values":[0,0,3,1,0],"mean":0.8,"populationSD":1.1661903789690602,"min":0,"max":3}}`.
 
 Original experiences metrics and complete five-repetition numeric records: [aggregate](../evals/mind/bench/results/c2-accounting-experiences.json). Metrics: `{"dispositionTokenDistance":{"n":5,"values":[0,0,0,0,0],"mean":0,"populationSD":0,"min":0,"max":0},"stanceTokenDistance":{"n":5,"values":[0,0,0,0,0],"mean":0,"populationSD":0,"min":0,"max":0},"narrativeTokenDistance":{"n":5,"values":[0,0,1,1,0],"mean":0.4,"populationSD":0.48989794855663565,"min":0,"max":1},"dispositionStanceTokenDistance":{"n":5,"values":[0,0,0,0,0],"mean":0,"populationSD":0,"min":0,"max":0},"baselineL2":{"n":5,"values":[0.023611289950093733,0.0355538815918172,0.02339042908992853,0.03207857758457136,0.019160925440199025],"mean":0.02675902073132197,"populationSD":0.00607674145313038,"min":0.019160925440199025,"max":0.0355538815918172},"semanticDifference":{"n":5,"values":[0,0,0.3,0,0],"mean":0.06,"populationSD":0.12000000000000001,"min":0,"max":0.3}}`.
+
+
+## Related sleep episodes: moderate 30-day fake-model cost (WIVYN-204)
+
+Both runs completed 30 local days with the original moderate seed189 script: four windows, six three-turn batches per window/day (2160 owner turns), real core/queue/four module stores, synthetic loopback model and original fault schedule. The only duration option is `--days 30`; before production source is `daaff88`, after is this issue. Databases and homes are temporary. Real-model requests/tokens are zero. Machine: Apple M4, 10 cores, 16 GiB, Darwin 27.2.0, Node22.22.3. Input estimates below sum the existing fake-provider estimator `ceil(JSON.stringify(messages).length/4)` for all phase attempts that night, including retries. They are distinct from the production conservative UTF-8 bytes/3 request cap plus 1000 framing reserve and from billed model usage. Only the after fake verdict shape was updated to the new required support/opposition contract; scripts, outcomes, thresholds and fault periods are unchanged. Baseline production modules had loaded before editing began; functional checks overlapped part of the after run, so elapsed time is not a performance comparison.
+
+[Aggregate and all nightly estimates](../evals/mind/bench/results/related-episodes-soak.json). Both commands exited 0; every nightly value was read.
+
+| Night | Before phase 1 | After phase 1 | Before phase 2 | After phase 2 |
+| --- | --- | --- | --- | --- |
+| 1 | 8410 | 8440 | 12128 | 8146 |
+| 2 | 8497 | 9253 | 12214 | 10044 |
+| 3 | 9010 | 9972 | 12215 | 10605 |
+| 4 | 8444 | 9354 | 12157 | 10899 |
+| 5 | 8240 | 9671 | 12249 | 11652 |
+| 6 | 9040 | 9413 | 12254 | 9589 |
+| 7 | 8835 | 9947 | 12103 | 10190 |
+| 8 | 8672 | 9397 | 12114 | 10764 |
+| 9 | 8489 | 9414 | 12158 | 11357 |
+| 10 | 1071 | 1992 | 12233 | 6937 |
+| 11 | 7935 | 7967 | 12277 | 11174 |
+| 12 | 8524 | 9449 | 12240 | 10742 |
+| 13 | 8848 | 9778 | 12190 | 11065 |
+| 14 | 17384 | 19238 | 12211 | 11431 |
+| 15 | 8506 | 9437 | 12277 | 11985 |
+| 16 | 9013 | 9765 | 12094 | 12042 |
+| 17 | 8509 | 9608 | 12086 | 12154 |
+| 18 | 8494 | 9614 | 12218 | 12218 |
+| 19 | 9029 | 9783 | 12243 | 12133 |
+| 20 | 1091 | 2020 | 12175 | 12086 |
+| 21 | 7936 | 7964 | 12137 | 12239 |
+| 22 | 8862 | 9792 | 12107 | 12229 |
+| 23 | 8673 | 9428 | 12143 | 12194 |
+| 24 | 8683 | 9613 | 12223 | 12209 |
+| 25 | 9028 | 9761 | 12156 | 12139 |
+| 26 | 8508 | 9438 | 12102 | 12078 |
+| 27 | 8674 | 9435 | 12126 | 12112 |
+| 28 | 9038 | 9967 | 12112 | 12139 |
+| 29 | 8689 | 9621 | 12191 | 12112 |
+| 30 | 2182 | 4040 | 12148 | 12003 |
+
+The bounded relevant-evidence payload changes cost and the synthetic output shape, so these counts do not isolate a model-quality or latency effect. Phase 1 accepts a reflection supported by days 1/2 on night 2; phase 2 accepts three independent days and holds a disposition on night 3 in the deterministic journey. Opposition is stored separately and unknown IDs stay rejected. Existing independence and held thresholds are unchanged.

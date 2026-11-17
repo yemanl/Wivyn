@@ -143,7 +143,7 @@ function review(data:any){
  const drop=!!existing&&day%9===0;
  const freshIds=(fresh?.support??[]).filter((id:string)=>ids.includes(id));
  const summary=[...new Set([...support,...freshIds])];
- return {verdicts:candidates.map((c:any)=>({candidate:c.id,decision:drop&&c.id===existing?.id?'drop':'keep'})),
+ return {verdicts:candidates.map((c:any)=>({candidate:c.id,decision:drop&&c.id===existing?.id?'drop':'keep',supportingEpisodes:summary.filter((id:string)=>ids.includes(id)),opposingEpisodes:[]})),
   dispositions:candidate&&support.length&&!drop?[{candidate:candidate.id,kind:'habit',statement:'I check synthetic queue recovery before relying on an acknowledgement.',episodes:support}]:[],
   autobiography:freshIds.length?[{candidate:fresh.id,text:'I verified a synthetic queue result with the owner.',episodes:freshIds}]:[],
   relationshipEvents:freshIds.length?[{candidate:fresh.id,kind:'shared_win',text:'We checked a synthetic result together.',episodes:freshIds,impact:{trust:1,ease:day%2?1:-1,resonance:0}}]:[],beliefs:[],narrative:summary.length?'I remember checking synthetic queue recovery.':'',relationshipSummary:summary.length?'We have checked synthetic verification results together.':'',summaryEpisodes:summary};

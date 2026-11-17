@@ -20,7 +20,7 @@ try {
  ctx.use('models').complete=async request=>{
   const data=JSON.parse(request.input),phase=request.system===promptConstants.consolidation?'sleep1':request.system===promptConstants.review?'sleep2':'sleep4';
   const existing=new Set(ctx.use('self').reviewState().dispositions.map(row=>String(row.id)));
-  const answer=phase==='sleep1'?{reflections:[]}:phase==='sleep2'?{verdicts:capture?data.candidates.map((c:any)=>({candidate:c.id,decision:'keep'})):[]}: {concerns:[],curiosity:null,presence:null};
+  const answer=phase==='sleep1'?{reflections:[]}:phase==='sleep2'?{verdicts:capture?data.candidates.map((c:any)=>({candidate:c.id,decision:'keep',supportingEpisodes:c.support,opposingEpisodes:[]})):[]}: {concerns:[],curiosity:null,presence:null};
   const serialized=JSON.stringify(answer);
   if(capture)calls.push({phase,inputTokens:estimateTokens(request.system+request.input),candidates:data.candidates?.length??0,existing:data.candidates?.filter((c:any)=>existing.has(c.id)).length??0,fresh:data.candidates?.filter((c:any)=>!existing.has(c.id)).length??0,outputTokens:estimateTokens(serialized)});
   return serialized;
@@ -28,8 +28,8 @@ try {
  await addEpisodes(0,20);
  const episodes=ctx.use('memory').episodeBasis(Array.from({length:20},(_,i)=>`episode-${i}`));
  for(let start=0;start<20;start+=8){
-  const candidates=episodes.slice(start,start+8).map(e=>({id:e.id,statement:content(Number(e.id.split('-')[1])),support:[e.id],counter:[]}));
-  const planned=ctx.use('self').reviewPlan({verdicts:candidates.map(c=>({candidate:c.id,decision:'keep'})),dispositions:candidates.map(c=>({candidate:c.id,kind:'habit',statement:c.statement,episodes:c.support}))},{now,candidates,episodes});
+  const candidates=episodes.slice(start,start+8).map(e=>({id:e.id,statement:content(Number(e.id.split('-')[1])),support:[e.id],related:[]}));
+  const planned=ctx.use('self').reviewPlan({verdicts:candidates.map(c=>({candidate:c.id,decision:'keep',supportingEpisodes:c.support,opposingEpisodes:[]})),dispositions:candidates.map(c=>({candidate:c.id,kind:'habit',statement:c.statement,episodes:c.support}))},{now,candidates,episodes});
   const committed=await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic existing candidates',ops:planned.ops});
   if(committed.rejected.length)throw Error('review_fixture_candidate_rejected');
  }

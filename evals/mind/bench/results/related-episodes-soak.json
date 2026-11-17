@@ -1,0 +1,742 @@
+{
+  "issue": "WIVYN-204",
+  "realModelRequests": 0,
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "ram": 17179869184,
+    "release": "27.2.0",
+    "node": "v22.22.3"
+  },
+  "method": "Original moderate soak, seed189, 4 windows, 6 batches of 3 turns per day; 30 local days; per-night sum of ceil(serialized provider messages characters/4), including repeated requests. This is the existing fake-provider estimator, not provider billing or the production bytes/3 budget.",
+  "beforeSource": "daaff88 plus --days runner option",
+  "afterSource": "WIVYN-204 implementation",
+  "beforeFinished": true,
+  "afterFinished": true,
+  "beforeElapsedMs": 104910.787666,
+  "afterElapsedMs": 126414.871834,
+  "beforeFinal": {
+    "nodes": 1340,
+    "archived": 0,
+    "edges": 3792,
+    "dispositions": {
+      "candidate": 0,
+      "held": 1,
+      "retired": 2
+    },
+    "stances": 4,
+    "expectations": 1,
+    "voidExpectations": 2,
+    "concerns": 0,
+    "curiosities": 0,
+    "logs": 923
+  },
+  "afterFinal": {
+    "nodes": 1340,
+    "archived": 0,
+    "edges": 3782,
+    "dispositions": {
+      "candidate": 0,
+      "held": 1,
+      "retired": 2
+    },
+    "stances": 4,
+    "expectations": 1,
+    "voidExpectations": 2,
+    "concerns": 0,
+    "curiosities": 0,
+    "logs": 923
+  },
+  "nights": [
+    {
+      "day": 1,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8410
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12128
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8440
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 8146
+        }
+      }
+    },
+    {
+      "day": 2,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8497
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12214
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9253
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 10044
+        }
+      }
+    },
+    {
+      "day": 3,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9010
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12215
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9972
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 10605
+        }
+      }
+    },
+    {
+      "day": 4,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8444
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12157
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9354
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 10899
+        }
+      }
+    },
+    {
+      "day": 5,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8240
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12249
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9671
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 11652
+        }
+      }
+    },
+    {
+      "day": 6,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9040
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12254
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9413
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 9589
+        }
+      }
+    },
+    {
+      "day": 7,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8835
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12103
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9947
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 10190
+        }
+      }
+    },
+    {
+      "day": 8,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8672
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12114
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9397
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 10764
+        }
+      }
+    },
+    {
+      "day": 9,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8489
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12158
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9414
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 11357
+        }
+      }
+    },
+    {
+      "day": 10,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 1071
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12233
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 1992
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 6937
+        }
+      }
+    },
+    {
+      "day": 11,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 7935
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12277
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 7967
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 11174
+        }
+      }
+    },
+    {
+      "day": 12,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8524
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12240
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9449
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 10742
+        }
+      }
+    },
+    {
+      "day": 13,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8848
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12190
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9778
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 11065
+        }
+      }
+    },
+    {
+      "day": 14,
+      "before": {
+        "sleep1": {
+          "requests": 2,
+          "inputTokens": 17384
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12211
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 2,
+          "inputTokens": 19238
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 11431
+        }
+      }
+    },
+    {
+      "day": 15,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8506
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12277
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9437
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 11985
+        }
+      }
+    },
+    {
+      "day": 16,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9013
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12094
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9765
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12042
+        }
+      }
+    },
+    {
+      "day": 17,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8509
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12086
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9608
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12154
+        }
+      }
+    },
+    {
+      "day": 18,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8494
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12218
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9614
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12218
+        }
+      }
+    },
+    {
+      "day": 19,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9029
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12243
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9783
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12133
+        }
+      }
+    },
+    {
+      "day": 20,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 1091
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12175
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 2020
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12086
+        }
+      }
+    },
+    {
+      "day": 21,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 7936
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12137
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 7964
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12239
+        }
+      }
+    },
+    {
+      "day": 22,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8862
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12107
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9792
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12229
+        }
+      }
+    },
+    {
+      "day": 23,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8673
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12143
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9428
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12194
+        }
+      }
+    },
+    {
+      "day": 24,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8683
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12223
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9613
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12209
+        }
+      }
+    },
+    {
+      "day": 25,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9028
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12156
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9761
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12139
+        }
+      }
+    },
+    {
+      "day": 26,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8508
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12102
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9438
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12078
+        }
+      }
+    },
+    {
+      "day": 27,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8674
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12126
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9435
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12112
+        }
+      }
+    },
+    {
+      "day": 28,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9038
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12112
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9967
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12139
+        }
+      }
+    },
+    {
+      "day": 29,
+      "before": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 8689
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12191
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 1,
+          "inputTokens": 9621
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12112
+        }
+      }
+    },
+    {
+      "day": 30,
+      "before": {
+        "sleep1": {
+          "requests": 2,
+          "inputTokens": 2182
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12148
+        }
+      },
+      "after": {
+        "sleep1": {
+          "requests": 2,
+          "inputTokens": 4040
+        },
+        "sleep2": {
+          "requests": 1,
+          "inputTokens": 12003
+        }
+      }
+    }
+  ]
+}

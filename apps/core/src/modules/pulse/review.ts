@@ -8,6 +8,7 @@ import type { SleepPhase } from './sleep.js';
 import { promptConstants } from './prompts.js';
 import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
 import { SLEEP_INPUT_TOKEN_LIMIT } from './consolidation.js';
+export const REVIEW_RELATED_EPISODE_LIMIT=32;
 export const REVIEW_QUEUE_SCHEMA='CREATE TABLE candidate_reviews(id TEXT PRIMARY KEY, at INTEGER NOT NULL);';
 export const reviewTables={candidate_reviews:{keys:['id'],columns:['id','at']}};
 export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
@@ -17,25 +18,26 @@ export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
   if(modelNeeded===false||!ctx.has('memory'))return maintenance();
   const times=Object.fromEntries(db().prepare('SELECT id,at FROM candidate_reviews').all().map(row=>[String(row.id),Number(row.at)]));
   const self=ctx.use('self'),memory=ctx.use('memory'),state=self.reviewState(times),replay=memory.replay(since,now);
-  const fresh:ReviewCandidate[]=replay.episodes.map(node=>({id:node.id,statement:node.content,support:[node.id],counter:[]}));
-  const existing:ReviewCandidate[]=[...state.dispositions.map(row=>({id:String(row.id),statement:String(row.statement),support:JSON.parse(String(row.support)) as string[],counter:[]})),...memory.reviewBeliefs(times).map(candidate=>({...candidate,counter:[]}))].sort((a,b)=>(times[a.id]??-1)-(times[b.id]??-1)||a.id.localeCompare(b.id));
+  const fresh:ReviewCandidate[]=replay.episodes.map(node=>({id:node.id,statement:node.content,support:[node.id],related:[]}));
+  const existing:ReviewCandidate[]=[...state.dispositions.map(row=>({id:String(row.id),statement:String(row.statement),support:JSON.parse(String(row.support)) as string[],related:[]})),...memory.reviewBeliefs(times).map(candidate=>({...candidate,related:[]}))].sort((a,b)=>(times[a.id]??-1)-(times[b.id]??-1)||a.id.localeCompare(b.id));
   const candidates:ReviewCandidate[]=[];
   for(let i=0;i<Math.max(existing.length,fresh.length);i++){if(existing[i])candidates.push(existing[i]!);if(fresh[i])candidates.push(fresh[i]!);}
   const unique=[...new Map(candidates.map(candidate=>[candidate.id,candidate])).values()].slice(0,24);
-  const reviewed=unique.map(candidate=>{const counterexamples=[...memory.counterexamples(candidate.statement,candidate.support)];return {...candidate,counter:counterexamples.map(node=>node.id),counterexamples,counterexamplesOmitted:0};});
-  const episodes=memory.episodeBasis([...new Set([...replay.episodes.map(node=>node.id),...unique.flatMap(candidate=>candidate.support),...state.basisIds])]);
+  const retrieved=[...new Map(unique.flatMap(candidate=>memory.relatedEpisodes(candidate.statement,candidate.support,now,8)).sort((a,b)=>b.score-a.score||a.node.id.localeCompare(b.node.id)).map(row=>[row.node.id,row])).values()].slice(0,REVIEW_RELATED_EPISODE_LIMIT);
+  const reviewed=unique.map(candidate=>({...candidate,related:memory.relatedEpisodes(candidate.statement,candidate.support,now,8).filter(row=>retrieved.some(kept=>kept.node.id===row.node.id)).map(row=>row.node.id)}));
+  const episodes=memory.episodeBasis([...new Set([...replay.episodes.map(node=>node.id),...unique.flatMap(candidate=>candidate.support),...state.basisIds,...retrieved.map(row=>row.node.id)])]);
   const input={candidates:reviewed,episodes:[...memory.nodes(episodes.map(episode=>episode.id))],state:{dispositions:state.dispositions,autobiography:state.autobiography,relationshipEvents:state.relationshipEvents,relationship:state.relationship}};
   const serialize=()=>modelInput({...input,summaryBasisEpisodes:input.episodes.filter(node=>state.basisIds.includes(node.id)).map(node=>node.id)},now);
   function pruneEpisodes(){
-   const needed=new Set([...input.candidates.flatMap(row=>row.support),...input.state.dispositions.flatMap(row=>[...JSON.parse(String(row.support)),...JSON.parse(String(row.counter))] as string[]),...input.state.autobiography.flatMap(row=>JSON.parse(String(row.episodes)) as string[]),...input.state.relationshipEvents.flatMap(row=>JSON.parse(String(row.episode)) as string[])]);
+   const needed=new Set([...input.candidates.flatMap(row=>[...row.support,...row.related]),...input.state.dispositions.flatMap(row=>[...JSON.parse(String(row.support)),...JSON.parse(String(row.counter))] as string[]),...input.state.autobiography.flatMap(row=>JSON.parse(String(row.episodes)) as string[]),...input.state.relationshipEvents.flatMap(row=>JSON.parse(String(row.episode)) as string[])]);
    input.episodes=input.episodes.filter(node=>needed.has(node.id));
   }
   while(estimateTokens(promptConstants.review!+serialize())>SLEEP_INPUT_TOKEN_LIMIT-1000){
-   const counter=[...input.candidates].reverse().find(row=>row.counterexamples.length>0);
-   if(input.state.relationshipEvents.length)input.state.relationshipEvents.pop();
+   const related=retrieved.pop();
+   if(related){for(const row of input.candidates)row.related=row.related.filter(id=>id!==related.node.id);}
+   else if(input.state.relationshipEvents.length)input.state.relationshipEvents.pop();
    else if(input.state.autobiography.length)input.state.autobiography.pop();
    else if(input.state.dispositions.length)input.state.dispositions.pop();
-   else if(counter){counter.counterexamples.pop();counter.counter=counter.counterexamples.map(node=>node.id);counter.counterexamplesOmitted++;}
    else if(input.candidates.length)input.candidates.pop();
    else if(input.episodes.length)input.episodes.pop();
    else throw new Error('review_prompt_exceeds_budget');

@@ -40,7 +40,7 @@ export type Cue = { nodeId: string; text: string; textHash: string; embedded: { 
 export interface MemoryApi {
   editPlan(id:string,changes:{title?:string|undefined;content?:string|undefined;whenToRecall?:string|undefined},now:number):{ops:readonly Op[];nodeId:string};
   reviewBeliefs(reviewed?:Readonly<Record<string,number>>):readonly {id:string;statement:string;support:readonly string[]}[];
-  counterexamples(statement:string,excluded:readonly string[]):readonly MemoryNode[];
+  relatedEpisodes(statement:string,excluded:readonly string[],before:number,limit:number):readonly Recalled[];
   reappraise(ids:readonly string[],now:number):readonly Op[];
   replay(since:number,now:number):{episodes:readonly MemoryNode[];neighbors:readonly (MemoryNode|{id:string;kind:NodeKind;source:string;generation:number})[]};
   archive(now:number,signal?:AbortSignal):Promise<readonly Op[]>;

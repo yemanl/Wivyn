@@ -12,6 +12,9 @@ import { lexicalQuery } from '../../../apps/core/src/modules/memory/store.js';
 import { MindClock, ScriptedOwner } from '../owner.js';
 
 const seed=189, output=process.argv[2]??'/tmp/wivyn-soak.json';
+const dayArg=process.argv.indexOf('--days');
+const days=dayArg<0?90:Number(process.argv[dayArg+1]);
+if(!Number.isInteger(days)||days<1||days>90)throw Error('invalid_soak_days');
 const profile=process.argv.includes('--profile')?await import('./input-profile.js'):null;
 profile?.install();
 const profiles:unknown[]=[];
@@ -87,7 +90,7 @@ function review(data:any){
  const drop=!!existing&&day%9===0;
  const freshIds=(fresh?.support??[]).filter((id:string)=>ids.includes(id));
  const summary=[...new Set([...support,...freshIds])];
- return {verdicts:candidates.map((c:any)=>({candidate:c.id,decision:drop&&c.id===existing?.id?'drop':'keep'})),
+ return {verdicts:candidates.map((c:any)=>({candidate:c.id,decision:drop&&c.id===existing?.id?'drop':'keep',supportingEpisodes:summary.filter((id:string)=>ids.includes(id)),opposingEpisodes:[]})),
   dispositions:candidate&&support.length&&!drop?[{candidate:candidate.id,kind:'habit',statement:'I check synthetic queue recovery before relying on an acknowledgement.',episodes:support}]:[],
   autobiography:freshIds.length?[{candidate:fresh.id,text:'I verified a synthetic queue result with the owner.',episodes:freshIds}]:[],
   relationshipEvents:freshIds.length?[{candidate:fresh.id,kind:'shared_win',text:'We checked a synthetic result together.',episodes:freshIds,impact:{trust:1,ease:day%2?1:-1,resonance:0}}]:[],beliefs:[],narrative:summary.length?'I remember checking synthetic queue recovery.':'',relationshipSummary:summary.length?'We have checked synthetic verification results together.':'',summaryEpisodes:summary};
@@ -142,12 +145,12 @@ async function drainNight(){
 }
 function tables(){return Object.fromEntries(Object.entries(dbs).map(([module,db])=>[module,Object.fromEntries(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'sqlite_%'").all().map(row=>[String(row.name),Number(db.prepare(`SELECT count(*) AS n FROM "${String(row.name).replaceAll('"','""')}"`).get()!.n)]))]));}
 function stateCounts(){return {nodes:count('memory','SELECT count(*) AS n FROM nodes'),archived:count('memory',"SELECT count(*) AS n FROM nodes WHERE status='archived'"),edges:count('memory','SELECT count(*) AS n FROM edges'),dispositions:Object.fromEntries(['candidate','held','retired'].map(status=>[status,count('self',`SELECT count(*) AS n FROM dispositions WHERE status='${status}'`)])),stances:count('self','SELECT count(*) AS n FROM stances'),expectations:count('self','SELECT count(*) AS n FROM expectations WHERE outcome IS NULL AND id NOT IN (SELECT expectation_id FROM expectation_voids)'),voidExpectations:count('self','SELECT count(*) AS n FROM expectation_voids'),concerns:count('emotion',"SELECT count(*) AS n FROM concerns WHERE status IN ('open','surfaced')"),curiosities:count('pulse',"SELECT count(*) AS n FROM curiosities WHERE status IN ('open','exploring')"),logs:count('pulse','SELECT count(*) AS n FROM changesets')};}
-async function save(extra:Record<string,unknown>={}){await writeFile(output,JSON.stringify({issue:'WIVYN-189',seed,model:'loopback scripted fake model',realModelRequests:0,machine:{cpu:cpus()[0]?.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},scenario:{windows:4,batchesPerWindow:6,turnsPerBatch:3,days:90,plannedOwnerTurns:6480,faultPeriods:{badJson:31,length:43,httpTimeout:97},mindTimeoutMs:13000,compactionTimeoutMs:88000},completedDays:snapshots.at(-1)?.day??0,snapshots,profiles,ranges:allRanges,operations,usage,crossWindow:{eligible:crossEligible,seen:crossSeen},emptySourcePresence:{nights:emptySourceNights,silent:emptySourceSilent},...extra},null,2)+'\n');}
+async function save(extra:Record<string,unknown>={}){await writeFile(output,JSON.stringify({issue:'WIVYN-189',seed,model:'loopback scripted fake model',realModelRequests:0,machine:{cpu:cpus()[0]?.model,cores:cpus().length,ram:totalmem(),release:release(),node:process.version},scenario:{windows:4,batchesPerWindow:6,turnsPerBatch:3,days,plannedOwnerTurns:72*days,faultPeriods:{badJson:31,length:43,httpTimeout:97},mindTimeoutMs:13000,compactionTimeoutMs:88000},completedDays:snapshots.at(-1)?.day??0,snapshots,profiles,ranges:allRanges,operations,usage,crossWindow:{eligible:crossEligible,seen:crossSeen},emptySourcePresence:{nights:emptySourceNights,silent:emptySourceSilent},...extra},null,2)+'\n');}
 const started=performance.now();let failure:Record<string,unknown>|undefined;
 try{
  core=await openObserved();await core.models.save(settings);await ctx.use('pulse').whenReady();openReaders();owner=new ScriptedOwner(core,clock,[ctx.use('pulse')]);
  for(const label of ['A','B','C','D']){await owner.run([{action:'new',window:label}]);windows[label]=(await core.conversations.list({})).selectedConversationId!;}
- for(day=1;day<=90;day++){
+ for(day=1;day<=days;day++){
   advanceTo(dateTarget(day-1,8));
   for(batch=0;batch<6;batch++)for(window of ['A','B','C','D']){
    await owner.run([{action:'select',window}]);

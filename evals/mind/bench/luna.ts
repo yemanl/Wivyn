@@ -133,8 +133,8 @@ async function fixture(kind: string, seeds: Seed[], live: boolean) {
       if (kind === 'review') {
         const episodes = ctx.use('memory').episodeBasis(Array.from({ length: 20 }, (_, index) => `episode-${index}`));
         for (let first = 0; first < 20; first += 8) {
-          const candidates = episodes.slice(first, first + 8).map(episode => ({ id: episode.id, statement: seeds[Number(episode.id.slice(8))]!.statement, support: [episode.id], counter: [] }));
-          const plan = ctx.use('self').reviewPlan({ verdicts: candidates.map(candidate => ({ candidate: candidate.id, decision: 'keep' })), dispositions: candidates.map(candidate => ({ candidate: candidate.id, kind: 'habit', statement: candidate.statement, episodes: candidate.support })) }, { now: clock - 3 * 86400000, candidates, episodes });
+          const candidates = episodes.slice(first, first + 8).map(episode => ({ id: episode.id, statement: seeds[Number(episode.id.slice(8))]!.statement, support: [episode.id], related: [] }));
+          const plan = ctx.use('self').reviewPlan({ verdicts: candidates.map(candidate => ({ candidate: candidate.id, decision: 'keep', supportingEpisodes: candidate.support, opposingEpisodes: [] })), dispositions: candidates.map(candidate => ({ candidate: candidate.id, kind: 'habit', statement: candidate.statement, episodes: candidate.support })) }, { now: clock - 3 * 86400000, candidates, episodes });
           const ops = plan.ops.map(op => { if (op.op !== 'dispositions' || !op.after) return op; const after = op.after as Record<string, any>, index = Number(JSON.parse(after.support)[0].slice(8)), id = `trait-${String(index).padStart(2, '0')}`; return { ...op, id: JSON.stringify([id]), after: { ...after, id } }; });
           const accepted = await pulse.commit({ origin: 'owner', summary: 'Synthetic prior review candidates', ops }); if (accepted.rejected.length) throw Error('fixture_candidates_rejected');
         }

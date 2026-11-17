@@ -26,3 +26,4 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0022: A continuous mind with four coordinated modules, accepted](0022-mind.md)
 - [ADR-0023: Bounded cue weaving and derived row digests, accepted](0023-bounded-cue-weaving.md)
 - [ADR-0025: Atomic operation groups for curiosity replacement, accepted](0025-atomic-operation-groups.md)
+- [ADR-0026: Related episodes are citable sleep evidence, accepted](0026-related-sleep-episodes.md)

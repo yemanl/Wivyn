@@ -6,7 +6,7 @@ import { localDay } from '../../runtime/local-day.js';
 import type { MindValue,Op,Rejection } from '../../runtime/mind.js';
 export const REVIEW_SCHEMA=`CREATE TABLE ground_basis(kind TEXT NOT NULL CHECK(kind IN ('narrative','relationship')),version INTEGER NOT NULL,episode_id TEXT NOT NULL,PRIMARY KEY(kind,version,episode_id));
 CREATE TABLE relationship_impacts(event_id TEXT PRIMARY KEY REFERENCES relationship_events(id),trust INTEGER NOT NULL,ease INTEGER NOT NULL,resonance INTEGER NOT NULL);`;
-export type ReviewCandidate={id:string;statement:string;support:readonly string[];counter:readonly string[]};
+export type ReviewCandidate={id:string;statement:string;support:readonly string[];related:readonly string[]};
 export type ReviewContext={now:number;candidates:readonly ReviewCandidate[];episodes:readonly EpisodeBasis[]};
 const text=z.string().min(1).max(4000),ids=z.array(z.string().min(1)).min(1).max(40);
 const disposition=z.strictObject({candidate:z.string(),kind:z.enum(['taste','habit','value','aversion']),statement:text,episodes:ids});
@@ -46,10 +46,16 @@ export function selfReview(db:DatabaseSync){
   const dispositions=new Map<string,DispositionRow>([...original].map(([id,row])=>[id,{...row,...row.last_evidence_at===null&&row.status!=='retired'?{last_evidence_at:Number(row.updated_at)}:{}}]));
   const reject=(id:string,value:unknown,reason:string)=>rejected.push({op:{module:'self',op:'review',id,before:null,after:JSON.stringify(value)??null},reason});
   const verdicts=new Map<string,'keep'|'weaken'|'drop'>();
+  const positions=new Map<string,{supportingEpisodes:string[];opposingEpisodes:string[]}>();
   // Finish the entire verdict pass before examining any proposal.
   for(const value of Array.isArray(data.verdicts)?data.verdicts:[]){
-   const parsed=z.strictObject({candidate:z.string(),decision:z.enum(['keep','weaken','drop'])}).safeParse(value);
-   if(parsed.success&&context.candidates.some(candidate=>candidate.id===parsed.data.candidate)&&!verdicts.has(parsed.data.candidate))verdicts.set(parsed.data.candidate,parsed.data.decision);
+   const parsed=z.strictObject({candidate:z.string(),decision:z.enum(['keep','weaken','drop']),supportingEpisodes:z.array(z.string()),opposingEpisodes:z.array(z.string())}).safeParse(value);
+   if(!parsed.success){reject('verdicts',value,'invalid_verdict');continue;}
+   const verdict=parsed.data;
+   if(!context.candidates.some(candidate=>candidate.id===verdict.candidate)||verdicts.has(verdict.candidate)){reject('verdicts',value,'unknown_or_duplicate_candidate');continue;}
+   if([...verdict.supportingEpisodes,...verdict.opposingEpisodes].some(id=>!context.episodes.some(episode=>episode.id===id))){reject('verdicts',value,'unknown_episode_basis');continue;}
+   if(verdict.supportingEpisodes.some(id=>verdict.opposingEpisodes.includes(id))){reject('verdicts',value,'conflicting_episode_positions');continue;}
+   verdicts.set(verdict.candidate,verdict.decision);positions.set(verdict.candidate,verdict);
   }
   for(const [id,decision] of verdicts){
    const before=dispositions.get(id);
@@ -72,6 +78,8 @@ export function selfReview(db:DatabaseSync){
     try{
      valid(value.candidate,value.episodes);
      const evidence=[...new Set(value.episodes)];
+     const position=positions.get(value.candidate)!;
+     if(evidence.some(id=>!position.supportingEpisodes.includes(id)))throw new Error('episode_not_listed_as_support');
      if(field==='dispositions'){
       if(seen.has(value.candidate))throw new Error('duplicate_disposition');seen.add(value.candidate);
       const proposed=disposition.parse(value),source=dispositions.get(value.candidate);
@@ -79,14 +87,14 @@ export function selfReview(db:DatabaseSync){
       const matching=[...dispositions.values()].filter(row=>row.status!=='retired'&&normalizeStatement(row.statement)===normalized).sort((a,b)=>Number(b.status==='held')-Number(a.status==='held')||a.first_seen-b.first_seen||a.id.localeCompare(b.id));
       const before=matching[0]??(source?.status!=='retired'?source:undefined);
       const priorSupport=new Set(before?jsonIds(before.support):[]);
-      const support=[...new Set([...priorSupport,...(source&&source.status!=='retired'?jsonIds(source.support):[]),...evidence])];
+      const support=[...new Set([...priorSupport,...(source&&source.status!=='retired'?jsonIds(source.support):[]),...evidence])].filter(id=>!position.opposingEpisodes.includes(id));
       const basis=context.episodes.filter(episode=>support.includes(episode.id));
       const decision=before?verdicts.get(before.id)??verdicts.get(value.candidate):verdicts.get(value.candidate);
       const held=decision==='keep'&&(before?.status==='held'||eligible(basis));
       const added=!before||support.some(id=>!priorSupport.has(id));
       const id=before?.id??randomUUID();
       const strength=decision==='weaken'&&before?Number(original.get(id)?.strength??before.strength)*0.5:Math.min(1,independentEpisodes(basis).length/6)*(decision==='weaken'?0.5:1);
-      dispositions.set(id,{id,kind:proposed.kind,statement:before&&normalizeStatement(before.statement)===normalized?before.statement:proposed.statement,strength,status:held?'held':'candidate',support:JSON.stringify(support),counter:JSON.stringify([...new Set([...(before?jsonIds(before.counter):[]),...context.candidates.find(candidate=>candidate.id===value.candidate)!.counter])]),first_seen:before?.first_seen??context.now,updated_at:context.now,last_evidence_at:added?context.now:before!.last_evidence_at});
+      dispositions.set(id,{id,kind:proposed.kind,statement:before&&normalizeStatement(before.statement)===normalized?before.statement:proposed.statement,strength,status:held?'held':'candidate',support:JSON.stringify(support),counter:JSON.stringify([...new Set([...(before?jsonIds(before.counter):[]),...position.opposingEpisodes])].filter(id=>!position.supportingEpisodes.includes(id))),first_seen:before?.first_seen??context.now,updated_at:context.now,last_evidence_at:added?context.now:before!.last_evidence_at});
       if(source&&source.id!==id&&source.status!=='retired'&&normalizeStatement(source.statement)===normalized)dispositions.set(source.id,{...source,status:'retired',updated_at:context.now});
      }else if(field==='autobiography'){
       if(!evidence.some(id=>!recorded.autobiography.has(id)))throw new Error('duplicate_episode_support');

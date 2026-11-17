@@ -38,7 +38,7 @@ test('three local nights merge normalized statements and union evidence into one
    assert.ok(estimateTokens(request.system+request.input)+1000<=SLEEP_INPUT_TOKEN_LIMIT);
    if(request.system===promptConstants.consolidation)return '{"reflections":[]}';
    const data=JSON.parse(request.input),id=`source-${night}`;
-   return JSON.stringify({verdicts:data.candidates.map((c:{id:string})=>({candidate:c.id,decision:'keep'})),dispositions:[{candidate:id,kind:'habit',statement:statements[night],episodes:[id]}]});
+   return JSON.stringify({verdicts:data.candidates.map((c:{id:string})=>({candidate:c.id,decision:'keep',supportingEpisodes:data.episodes.map((e:{id:string})=>e.id),opposingEpisodes:[]})),dispositions:[{candidate:id,kind:'habit',statement:statements[night],episodes:[id]}]});
   };
   for(night=0;night<3;night++){
    f.advance(1);await f.commit(episode(`source-${night}`,f.now));f.advance(86400000+1200000);await f.ctx.use('pulse').drainDue();
@@ -53,8 +53,8 @@ test('two normalized proposals coalesce into one journal operation with the unio
  const f=await fixture();
  try{
   await f.commit([...episode('a',f.now),...episode('b',f.now-86400000),...episode('c',f.now-2*86400000)]);
-  const candidates=['a','b'].map(id=>({id,statement:id,support:[id],counter:[]}));
-  const planned=f.ctx.use('self').reviewPlan({verdicts:candidates.map(c=>({candidate:c.id,decision:'keep'})),dispositions:[{candidate:'a',kind:'habit',statement:'I check the queue.',episodes:['a']},{candidate:'b',kind:'habit',statement:' i CHECK the queue! ',episodes:['b','c']}]},{now:f.now,candidates,episodes:f.ctx.use('memory').episodeBasis(['a','b','c'])});
+  const candidates=['a','b'].map(id=>({id,statement:id,support:[id],related:[]}));
+  const planned=f.ctx.use('self').reviewPlan({verdicts:candidates.map(c=>({candidate:c.id,decision:'keep',supportingEpisodes:['a','b','c'],opposingEpisodes:[]})),dispositions:[{candidate:'a',kind:'habit',statement:'I check the queue.',episodes:['a']},{candidate:'b',kind:'habit',statement:' i CHECK the queue! ',episodes:['b','c']}]},{now:f.now,candidates,episodes:f.ctx.use('memory').episodeBasis(['a','b','c'])});
   assert.equal(planned.ops.filter(op=>op.op==='dispositions').length,1);await f.commit(planned.ops);
   const rows=f.db.prepare('SELECT * FROM dispositions').all();assert.equal(rows.length,1);assert.equal(rows[0]!.status,'held');assert.deepEqual(JSON.parse(String(rows[0]!.support)),['a','b','c']);
  }finally{await f.close();}
@@ -66,8 +66,8 @@ test('weaken does not refresh evidence age; day30 survives, day31 retires in pha
   await f.commit([disposition('aging',start),disposition('held',start,{status:'held'})]);
   f.ctx.use('models').complete=async()=>{requests++;throw Error('code-only review must not call a model');};
   f.advance(29*86400000);
-  const candidate={id:'aging',statement:'Preference aging',support:[],counter:[]};
-  const weakened=f.ctx.use('self').reviewPlan({verdicts:[{candidate:'aging',decision:'weaken'}]},{now:f.now,candidates:[candidate],episodes:[]});
+  const candidate={id:'aging',statement:'Preference aging',support:[],related:[]};
+  const weakened=f.ctx.use('self').reviewPlan({verdicts:[{candidate:'aging',decision:'weaken',supportingEpisodes:[],opposingEpisodes:[]}]},{now:f.now,candidates:[candidate],episodes:[]});
   await f.commit(weakened.ops);
   assert.equal(f.db.prepare("SELECT last_evidence_at FROM dispositions WHERE id='aging'").get()!.last_evidence_at,start);
   f.advance(86400000);await f.ctx.use('pulse').drainDue();
@@ -115,7 +115,7 @@ test('long existing/fresh candidates remain balanced under the token cap and all
    const old=data.candidates.filter((c:{id:string})=>oldIds.has(c.id)),fresh=data.candidates.filter((c:{id:string})=>!oldIds.has(c.id));
    assert.ok(old.length>0&&fresh.length>0);assert.ok(Math.abs(old.length-fresh.length)<=1);assert.ok(data.candidates.length<24,'the long fixture actually exhausts its input budget');
    old.forEach((c:{id:string})=>seen.add(c.id));
-   return JSON.stringify({verdicts:data.candidates.map((c:{id:string})=>({candidate:c.id,decision:'keep'}))});
+   return JSON.stringify({verdicts:data.candidates.map((c:{id:string})=>({candidate:c.id,decision:'keep',supportingEpisodes:data.episodes.map((e:{id:string})=>e.id),opposingEpisodes:[]}))});
   };
   f.advance(1200000);await f.ctx.use('pulse').drainDue();measuring=true;
   for(let night=0;night<5;night++){
