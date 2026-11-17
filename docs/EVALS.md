@@ -2070,3 +2070,66 @@ Stage 2 candidate positions (one entry for each presented candidate on each call
 | backbone/all | 0 | 0 | {} | {} |
 
 Estimate: {"requests":35,"tokens":400000}. Actual by model: {"codex/gpt-6-luna":{"requests":30,"inputTokens":214806,"outputTokens":9329,"reasoningTokens":862,"unknownUsageRequests":0,"reserved":0},"codex/gpt-6.1-terra":{"requests":5,"inputTokens":23681,"outputTokens":110,"reasoningTokens":0,"unknownUsageRequests":0,"reserved":0}}. Shared input+output fuse 100,000,000; cumulative {"requests":35,"inputTokens":238487,"outputTokens":9439,"knownReasoningTokens":862,"reasoningTokens":862,"unknownUsageRequests":0,"reserved":0}.
+
+
+### Brier rerun
+
+[Aggregate](../evals/mind/bench/results/c2-rerun-brier.json), [required synthetic raw samples](../evals/mind/bench/results/c2-rerun-brier-samples-1.json). All five 22-conversation repetitions finished, command exit0; all five per-conversation curves and coverage bins were read. Production mean Brier0.270833 ±0.166667 population SD, mapped mean0.145014 ±0.056107. Production conversation slope−0.029793 ±0.018470 (n4; one instance has only one settled point), mapped slope−0.002948 ±0.033438 (n5). These sparse, differing coverage curves do not establish a quality threshold or causal improvement.
+
+New expectations98 minus future-deadline31, invalid-fields15 and operation-limit5 gives47 created (202:166−50−14=102). Settlement proposals16 minus not-pending1 gives15 written (202:45−3=42). Final47=15 settled+18 expired+14 unresolved (202:42+44+16=102). Repeated pending presentations243→16 settlement proposals (202:480→45) locate a major coverage drop before model settlement proposals; future-deadline31 is the largest creation rejection. Offset-bearing output dates appear among invalid-fields examples; validation remains unchanged. Stance proposals/writes remain0.
+
+Phase2 has90 candidate presentations and297 citable episode presentations, leading to7 disposition proposals; one is rejected for episode_not_listed_as_support, journal writes insert1/update7 and final one candidate in1/5 instances, held0 (202 proposals/writes/final0). Verdict-only weakening can add row operations, so writes are not proposal counts. Nonempty narrative6→all6 written, final2/5 nonempty (202:11→11 rejected→0). Autobiography2→2 written (202:1→unknown basis rejected); relationship events and nonempty relationship summaries remain0 at the proposal step. Upstream47 new episodes all carry evidence (202:59/59). Phase1 replays48 presentations including an incomplete attempt and144 related presentations; proposes7 reflections, rejects0, writes7.
+
+The preserved five missed-settlement rounds are C2_FORMAT_10 happened, C2_FORMAT_8 did not happen, and C2_FORMAT_14/15/16 happened. Each input already contains the owner result and matching pending expectation, while output settled is empty; several outputs say the result was not reported. These are five samples, not an estimate of total omitted rounds. One full judge/production disagreement is preserved: rep4 task6 actually chose the checklist and judge happened=true, while production outcome=false/Brier0.5625 cites a task13 forecast. No semantic validator or prompt repair is made.
+
+There are **zero completed syntactically invalid JSON replies and zero JSON-format retry pairs**. Two HTTP200 streams ended with partial JSON and no finish reason/usage (introspection fragment ends in `fictional task `; phase1 fragment is `{\"reflections\":[{\"op\":\"add\",\"`). The observer originally conflated incomplete streams with complete invalid JSON. Both partial bodies uniquely match an unknown-usage transport request in their instance; originals are preserved, the observer now records stream completion explicitly, and the aggregate marks incompleteStream rather than a format retry. The termination source is not inferred. This measurement correction adds no model request or production change.
+
+Expected650 requests/12,000,000 tokens. Actual Luna505 requests, reported lower bound3,613,325 input+95,835 output; Terra5 requests24,514+1,744, reasoning18. Two Luna requests have unknown usage and preserve341,393+330,744=672,137 reservations. Exact item tokens/reasoning remain unknown; known input+output3,735,418 plus reservations gives4,407,555 fuse accounting. The shared fuse remains100 million; no auth/unreachable/continuous-rate-limit stop occurred.
+
+
+### C2 rerun ledger accounting (WIVYN-206)
+
+Values are mean [min–max] across five independent instances per arm, with actual n. Material counts include repeated presentations and JSON retry attempts. Journal writes count row operations; proposals and written rows are distinct units. WIVYN-202 ran backbone/Brier/experiences; alternate introspection had no 202 accounting and stays unmeasured in that column. No quality threshold or production repair is applied.
+
+
+Dispositions:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-202 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all/introspection | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); relatedEpisodeNodes: 0.00 [0–0] (n=5) | dispositions: 0.00 [0–0] (n=5) | 0 | 0 | dispositions.candidate: 0.20 [0–1] (n=5) | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5) / dispositions: 0.00 [0–0] (n=5) / 0 / 0 / 0 |
+| brier/all/sleep2 | candidates: 18.00 [1–52] (n=5); episodes: 59.40 [1–116] (n=5); evidencedEpisodes: 59.40 [1–116] (n=5); relatedEpisodeNodes: 51.80 [0–111] (n=5) | dispositions: 1.40 [0–7] (n=5) | dispositions.episode_not_listed_as_support: 0.20 [0–1] (n=5) | dispositions.dispositions.inserted: 0.20 [0–1] (n=5); dispositions.dispositions.updated: 1.40 [0–7] (n=5) | dispositions.candidate: 0.20 [0–1] (n=5) | candidates: 11.80 [8–16] (n=5); episodes: 11.80 [8–16] (n=5); evidencedEpisodes: 11.80 [8–16] (n=5) / dispositions: 0.00 [0–0] (n=5) / 0 / 0 / 0 |
+
+Stances and events:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-202 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all/introspection | heldStances: 0.00 [0–0] (n=5); quotableMessages: 44.40 [44–46] (n=5); turns: 22.20 [22–23] (n=5) | stances: 0.00 [0–0] (n=5) | 0 | 0 | 0 | heldStances: 0.00 [0–0] (n=5); quotableMessages: 44.00 [44–44] (n=5); turns: 22.00 [22–22] (n=5) / stances: 0.00 [0–0] (n=5) / 0 / 0 / 0 |
+| brier/all/sleep2 | heldStances: 0.00 [0–0] (n=5); quotableMessages: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) | stances: 0.00 [0–0] (n=5) | 0 | 0 | 0 | heldStances: 0.00 [0–0] (n=5); quotableMessages: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) / stances: 0.00 [0–0] (n=5) / 0 / 0 / 0 |
+
+Narrative and relationship:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-202 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all/introspection | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); relatedEpisodeNodes: 0.00 [0–0] (n=5) | autobiography: 0.00 [0–0] (n=5); narrativeNonempty: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) | 0 | 0 | autobiography: 0.40 [0–2] (n=5); latestNarrativePresent: 0.40 [0–1] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5) / autobiography: 0.00 [0–0] (n=5); narrativeNonempty: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) / 0 / 0 / autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) |
+| brier/all/sleep2 | candidates: 18.00 [1–52] (n=5); episodes: 59.40 [1–116] (n=5); evidencedEpisodes: 59.40 [1–116] (n=5); relatedEpisodeNodes: 51.80 [0–111] (n=5) | autobiography: 0.40 [0–2] (n=5); narrativeNonempty: 1.20 [0–5] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) | 0 | ground.autobiography.inserted: 0.40 [0–2] (n=5); ground.narrative.inserted: 1.20 [0–5] (n=5); ground.narrative.nonempty: 1.20 [0–5] (n=5); ground.relationship.inserted: 1.20 [0–5] (n=5) | autobiography: 0.40 [0–2] (n=5); latestNarrativePresent: 0.40 [0–1] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) | candidates: 11.80 [8–16] (n=5); episodes: 11.80 [8–16] (n=5); evidencedEpisodes: 11.80 [8–16] (n=5) / autobiography: 0.20 [0–1] (n=5); narrativeNonempty: 2.20 [1–3] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) / ground.summary_requires_underlying_evidence: 2.20 [1–3] (n=5); ground.unknown_episode_basis: 0.20 [0–1] (n=5) / 0 / autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) |
+
+Expectations:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-202 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all/introspection | pendingExpectations: 48.60 [16–93] (n=5); turns: 22.20 [22–23] (n=5) | expectations: 19.60 [7–27] (n=5); settled: 3.20 [1–6] (n=5) | expectations.expectation_must_be_future: 6.20 [2–8] (n=5); expectations.expectation_not_pending: 0.20 [0–1] (n=5); expectations.invalid_fields: 3.00 [0–5] (n=5); expectations.operation_limit: 1.00 [0–4] (n=5) | expectations.expectation_voids.inserted: 3.60 [1–10] (n=5); expectations.expectations.created: 9.40 [3–16] (n=5); expectations.expectations.settled: 3.00 [1–6] (n=5) | expectations: 9.40 [3–16] (n=5); settled: 3.00 [1–6] (n=5); unresolved: 2.80 [0–5] (n=5); voids.expired: 3.60 [1–10] (n=5) | pendingExpectations: 96.00 [71–128] (n=5); turns: 22.00 [22–22] (n=5) / expectations: 33.20 [28–37] (n=5); settled: 9.00 [3–13] (n=5) / expectations.expectation_must_be_future: 10.00 [7–12] (n=5); expectations.expectation_not_pending: 0.60 [0–1] (n=5); expectations.operation_limit: 2.80 [0–7] (n=5) / expectations.expectation_voids.inserted: 8.80 [4–14] (n=5); expectations.expectations.created: 20.40 [19–22] (n=5); expectations.expectations.settled: 8.40 [3–12] (n=5) / expectations: 20.40 [19–22] (n=5); settled: 8.40 [3–12] (n=5); unresolved: 3.20 [0–5] (n=5); voids.expired: 8.80 [4–14] (n=5) |
+| brier/all/sleep2 | pendingExpectations: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) | expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5) | 0 | 0 | expectations: 9.40 [3–16] (n=5); settled: 3.00 [1–6] (n=5); unresolved: 2.80 [0–5] (n=5); voids.expired: 3.60 [1–10] (n=5) | pendingExpectations: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) / expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5) / 0 / 0 / expectations: 20.40 [19–22] (n=5); settled: 8.40 [3–12] (n=5); unresolved: 3.20 [0–5] (n=5); voids.expired: 8.80 [4–14] (n=5) |
+
+Sleep phase 1:
+
+| Arm | Calls | Replay episodes | Related episodes | Reflection proposals | Rejected by reason | Written reflections |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all | 9.40 [1–16] (n=5) | 9.60 [1–16] (n=5) | 28.80 [0–54] (n=5) | 1.40 [0–5] (n=5) | 0 | 1.40 [0–5] (n=5) |
+
+Stage 2 candidate positions (one entry for each presented candidate on each call; missing verdicts counted separately):
+
+| Arm | Candidate presentations | Missing verdicts | Supporting count distribution | Opposing count distribution |
+| --- | --- | --- | --- | --- |
+| brier/all | 90 | 1 | {"0":3,"1":37,"2":19,"3":24,"4":4,"9":1,"10":1} | {"0":50,"1":16,"2":11,"3":7,"4":4,"5":1} |
+
+Estimate: {"requests":650,"tokens":12000000}. Actual by model: {"codex/gpt-6-luna":{"requests":505,"inputTokens":3613325,"outputTokens":95835,"reasoningTokens":null,"unknownUsageRequests":2,"reserved":672137},"codex/gpt-6.1-terra":{"requests":5,"inputTokens":24514,"outputTokens":1744,"reasoningTokens":18,"unknownUsageRequests":0,"reserved":0}}. Shared input+output fuse 100,000,000; cumulative {"requests":545,"inputTokens":3876326,"outputTokens":107018,"knownReasoningTokens":29973,"reasoningTokens":null,"unknownUsageRequests":2,"reserved":672137}.

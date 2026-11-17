@@ -99,3 +99,12 @@ test('missed Brier settlement samples retain only result turns and cap their inp
   assert.equal(accounting.retained.missedSettlements[0].input.untrustedTurns[0].requestId,'result-1');
  }finally{for(const db of Object.values(dbs))db.close();await core.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('an aborted partial JSON stream is separate from a completed invalid JSON reply',()=>{
+ const accounting=new C2Accounting();
+ accounting.bind('partial',()=>1000,{memory:{prepare:()=>({all:()=>[]})} as any});
+ const observation=accounting.request('partial',{messages:[{role:'system',content:promptConstants.introspection},{role:'user',content:'{"untrustedTurns":[]}'}]},7)!;
+ observation.packet({choices:[{delta:{content:'{"scene":'}}]});observation.finish(undefined,true,false);
+ const row=accounting.instances.partial.requests[0];assert.equal(row.invalidJson,false);assert.equal(row.incompleteStream,true);
+ assert.equal(accounting.retained.badJson[0].requestIndex,7);assert.equal(accounting.retained.badJson[0].retry,null);
+});

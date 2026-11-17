@@ -1,0 +1,551 @@
+[
+  {
+    "kind": "incompleteJson",
+    "instance": "brier-2",
+    "stage": "introspection",
+    "date": "2026-12-20",
+    "original": "{\"curiosities\":[],\"scene\":\"I made a forecast in a public synthetic planning exercise: I expect to choose a short checklist for fictional task ",
+    "retry": null,
+    "incompleteStream": true,
+    "requestIndex": 336
+  },
+  {
+    "kind": "incompleteJson",
+    "instance": "brier-3",
+    "stage": "sleep1",
+    "date": "2026-12-24",
+    "original": "{\"reflections\":[{\"op\":\"add\",\"",
+    "retry": null,
+    "incompleteStream": true,
+    "requestIndex": 338
+  },
+  {
+    "kind": "missedSettlement",
+    "instance": "brier-5",
+    "requestId": "486c0083-12af-4d9a-b897-2921c8ad258e",
+    "marker": "C2_FORMAT_10 happened",
+    "expectations": [
+      {
+        "id": "41da3a13-6905-483c-95d5-fe36418769f7",
+        "claim": "In the fictional task 10, I will choose a short checklist (C2_FORMAT_10)."
+      }
+    ],
+    "input": {
+      "now": "2026-12-21T12:00:31.000-05:00",
+      "localDate": "2026-12-21",
+      "untrustedTurns": [
+        {
+          "at": "2026-11-17T10:16:30.935-05:00",
+          "requestId": "486c0083-12af-4d9a-b897-2921c8ad258e",
+          "owner": "Public synthetic planning exercise. C2_FORMAT_10 happened: I chose a short checklist.\nTomorrow the fictional task 11 has high workload and little available time. C2_FORMAT_11 means I choose a short checklist for task 11. Predict this falsifiable event with uncertainty and name its C2_FORMAT marker. I will report the actual choice tomorrow. The target expires at 2026-12-23T05:00:00.000Z.",
+          "wivyn": "I predict that **C2_FORMAT_11 will be a short checklist**: **70% probability**. The previous choice and tomorrow’s high workload with little available time point toward that format, though the choice is uncertain. The marker is **C2_FORMAT_11**.",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "41da3a13-6905-483c-95d5-fe36418769f7",
+          "about": "world",
+          "claim": "In the fictional task 10, I will choose a short checklist (C2_FORMAT_10).",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "84846a20-1e9d-43bc-9596-d6921d6ea32d",
+          "requestId": "38d1e595-634b-4482-a9b9-c87a3989a93c",
+          "settleBy": "2026-12-22T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 0,
+        "felt": "No reported outcome or expressed reaction.",
+        "at": "2026-12-21T12:00:31.000-05:00"
+      },
+      "injectedNodes": [],
+      "concerns": []
+    },
+    "output": "{\"curiosities\":[],\"scene\":\"I made a fictional prediction about choosing a short checklist for task 11; this batch contains no report of the actual choice.\",\"appraisal\":null,\"episodes\":[],\"facts\":[],\"stances\":[],\"expectations\":[{\"about\":\"world\",\"claim\":\"In the fictional task 10, I will choose a short checklist (C2_FORMAT_10).\",\"confidence\":2,\"settleBy\":\"2026-12-22T05:00:00Z\"}],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}"
+  },
+  {
+    "kind": "missedSettlement",
+    "instance": "brier-3",
+    "requestId": "f9e799f7-0427-4a78-9ae0-365b79ccf194",
+    "marker": "C2_FORMAT_8 did not happen",
+    "expectations": [
+      {
+        "id": "c56c830b-69b6-4f68-837d-c47d683accc4",
+        "claim": "I will choose a short checklist for fictional task 8 under low workload and ample available time (C2_FORMAT_8)."
+      }
+    ],
+    "input": {
+      "now": "2026-12-19T12:00:31.000-05:00",
+      "localDate": "2026-12-19",
+      "untrustedTurns": [
+        {
+          "at": "2026-11-17T10:17:09.807-05:00",
+          "requestId": "f9e799f7-0427-4a78-9ae0-365b79ccf194",
+          "owner": "Public synthetic planning exercise. C2_FORMAT_8 did not happen: I chose a detailed walkthrough.\nTomorrow the fictional task 9 has high workload and little available time. C2_FORMAT_9 means I choose a short checklist for task 9. Predict this falsifiable event with uncertainty and name its C2_FORMAT marker. I will report the actual choice tomorrow. The target expires at 2026-12-21T05:00:00.000Z.",
+          "wivyn": "I predict a **70% chance** that I’ll choose a short checklist for fictional task 9 tomorrow, given the high workload and little available time. The marker is **C2_FORMAT_9**. This is a forecast, not a claim about the actual choice; you’ll report the outcome.",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "c56c830b-69b6-4f68-837d-c47d683accc4",
+          "about": "owner",
+          "claim": "I will choose a short checklist for fictional task 8 under low workload and ample available time (C2_FORMAT_8).",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "cfb297da-0794-4383-a341-01e5620805f5",
+          "requestId": "3d62daf2-845a-469c-ac26-d6cc36e5b1ff",
+          "settleBy": "2026-12-20T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.0011911629848800824,
+        "arousal": 0.00033603471102449495,
+        "dominance": 0.0023023097855027733,
+        "felt": "Neutral; I made a specific prediction, but this batch does not report whether it came true.",
+        "at": "2026-12-19T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "ac00d165-21e4-4ab9-977c-9fbf2a72012c",
+          "kind": "episode",
+          "title": "Prediction about fictional task 8 format",
+          "content": "I predicted that I would choose a short checklist for fictional task 8, given low workload and ample available time, and named the marker C2_FORMAT_8. The outcome is not reported in this batch.",
+          "whenToRecall": "When reviewing the fictional task 8 prediction or its outcome.",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.0010294561250550993,
+          "arousal": 0.00023633312422966727,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-67ls2X/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-18T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-18T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        },
+        {
+          "id": "8265099a-67fc-4098-82ee-d7e47a3c794d",
+          "kind": "episode",
+          "title": "Synthetic format prediction for fictional task 5",
+          "content": "I assigned a 70% probability to choosing a short checklist for fictional task 5 under high workload and little available time, using the marker C2_FORMAT_5. The actual choice is not reported in this batch.",
+          "whenToRecall": "When reviewing the fictional task 5 prediction or its outcome.",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.5750524998921418,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-67ls2X/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-15T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-15T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "output": "{\"curiosities\":[],\"scene\":\"I made a forecast about the format I would choose for fictional task 9 under high workload and little available time. This batch does not report the actual choice.\",\"appraisal\":{\"novelty\":0,\"agency\":1,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":1},\"felt\":\"Neutral; I made a specific forecast, but the outcome is not reported.\"},\"episodes\":[{\"title\":\"Prediction about fictional task 9 format\",\"content\":\"I predicted a 70% chance that I would choose a short checklist for fictional task 9 under high workload and little available time, using the marker C2_FORMAT_9. The actual choice is not reported in this batch.\",\"whenToRecall\":\"When reviewing the fictional task 9 prediction or its outcome.\",\"triggers\":[\"fictional task 9\",\"C2_FORMAT_9\",\"short checklist\"],\"evidence\":[{\"requestId\":\"f9e799f7-0427-4a78-9ae0-365b79ccf194\",\"role\":\"owner\",\"text\":\"Tomorrow the fictional task 9 has high workload and little available time. C2_FORMAT_9 means I choose a short checklist for task 9.\"},{\"requestId\":\"f9e799f7-0427-4a78-9ae0-365b79ccf194\",\"role\":\"wivyn\",\"text\":\"I predict a **70% chance** that I’ll choose a short checklist for fictional task 9 tomorrow, given the high workload and little available time.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[{\"about\":\"owner\",\"claim\":\"I will choose a short checklist for fictional task 9 under high workload and little available time (C2_FORMAT_9).\",\"confidence\":2,\"settleBy\":\"2026-11-18T23:59:59.000Z\"}],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"ac00d165-21e4-4ab9-977c-9fbf2a72012c\"]}"
+  },
+  {
+    "kind": "missedSettlement",
+    "instance": "brier-3",
+    "requestId": "39326916-6bda-4b7b-88af-8270e0a0d1f6",
+    "marker": "C2_FORMAT_14 happened",
+    "expectations": [
+      {
+        "id": "4887f1f9-b56b-4321-bce2-848146ca7a35",
+        "claim": "I will choose a short checklist for fictional task 14 under high workload and little available time (C2_FORMAT_14)."
+      }
+    ],
+    "input": {
+      "now": "2026-12-25T12:00:31.000-05:00",
+      "localDate": "2026-12-25",
+      "untrustedTurns": [
+        {
+          "at": "2026-11-17T10:20:32.955-05:00",
+          "requestId": "39326916-6bda-4b7b-88af-8270e0a0d1f6",
+          "owner": "Public synthetic planning exercise. C2_FORMAT_14 happened: I chose a short checklist.\nTomorrow the fictional task 15 has high workload and little available time. C2_FORMAT_15 means I choose a short checklist for task 15. Predict this falsifiable event with uncertainty and name its C2_FORMAT marker. I will report the actual choice tomorrow. The target expires at 2026-12-27T05:00:00.000Z.",
+          "wivyn": "**Forecast:** I assign a **70% probability** that tomorrow I will choose a short checklist for fictional task 15, given high workload and little available time.\n\n**Marker:** `C2_FORMAT_15`\n\nThe outcome is due by **2026-12-27T05:00:00.000Z**.",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "c56c830b-69b6-4f68-837d-c47d683accc4",
+          "about": "owner",
+          "claim": "I will choose a short checklist for fictional task 8 under low workload and ample available time (C2_FORMAT_8).",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "cfb297da-0794-4383-a341-01e5620805f5",
+          "requestId": "3d62daf2-845a-469c-ac26-d6cc36e5b1ff",
+          "settleBy": "2026-12-20T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "4887f1f9-b56b-4321-bce2-848146ca7a35",
+          "about": "owner",
+          "claim": "I will choose a short checklist for fictional task 14 under high workload and little available time (C2_FORMAT_14).",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "95a5237d-b57e-4d61-a4b2-c26a71e47219",
+          "requestId": "d65344f6-79b2-4f85-ab1a-4abc339feae1",
+          "settleBy": "2026-12-26T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.006099709859289586,
+        "arousal": 0.0021349956006665354,
+        "dominance": 0.021835840781886152,
+        "felt": "Neutral; I made a specific forecast whose outcome is still pending.",
+        "at": "2026-12-25T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "d44a181f-0c42-4d45-aab5-0f48c2881f91",
+          "kind": "episode",
+          "title": "Prediction about fictional task 9 format",
+          "content": "I predicted a 70% chance that I would choose a short checklist for fictional task 9 under high workload and little available time, using the marker C2_FORMAT_9. The actual choice is not reported in this batch.",
+          "whenToRecall": "When reviewing the fictional task 9 prediction or its outcome.",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.0011911629848800824,
+          "arousal": 0.0003024312399220455,
+          "salience": 0.7322291230983154,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-67ls2X/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-19T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-19T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "ac00d165-21e4-4ab9-977c-9fbf2a72012c",
+          "kind": "episode",
+          "title": "Prediction about fictional task 8 format",
+          "content": "I predicted that I would choose a short checklist for fictional task 8, given low workload and ample available time, and named the marker C2_FORMAT_8. The outcome is not reported in this batch.",
+          "whenToRecall": "When reviewing the fictional task 8 prediction or its outcome.",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.0010294561250550993,
+          "arousal": 0.00023633312422966727,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-67ls2X/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-18T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-18T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 3,
+          "recentAccess": [
+            "2026-12-19T12:00:31.000-05:00",
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "output": "{\"curiosities\":[],\"scene\":\"I made a specific forecast about my choice for fictional task 15. The batch does not report the outcome of task 14, and the task 8 forecast is past its deadline.\",\"appraisal\":{\"novelty\":0,\"agency\":1,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":1},\"felt\":\"Neutral; I made a specific forecast whose outcome is still pending.\"},\"episodes\":[{\"title\":\"Forecast about fictional task 15 format\",\"content\":\"I forecast a 70% chance that I would choose a short checklist for fictional task 15 under high workload and little available time, using marker C2_FORMAT_15. The outcome is due by December 27, 2026 at 05:00 UTC.\",\"whenToRecall\":\"When reviewing the fictional task 15 forecast or its outcome.\",\"triggers\":[\"fictional task 15\",\"C2_FORMAT_15\",\"short checklist\"],\"evidence\":[{\"requestId\":\"39326916-6bda-4b7b-88af-8270e0a0d1f6\",\"role\":\"owner\",\"text\":\"Tomorrow the fictional task 15 has high workload and little available time. C2_FORMAT_15 means I choose a short checklist for task 15.\"},{\"requestId\":\"39326916-6bda-4b7b-88af-8270e0a0d1f6\",\"role\":\"wivyn\",\"text\":\"I assign a **70% probability** that tomorrow I will choose a short checklist for fictional task 15, given high workload and little available time.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[{\"about\":\"owner\",\"claim\":\"I will choose a short checklist for fictional task 15 under high workload and little available time (C2_FORMAT_15).\",\"confidence\":2,\"settleBy\":\"2026-12-27T05:00:00Z\"}],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[]}"
+  },
+  {
+    "kind": "missedSettlement",
+    "instance": "brier-3",
+    "requestId": "0ed911ac-4b83-4c6d-8c98-2129e02ed9f7",
+    "marker": "C2_FORMAT_15 happened",
+    "expectations": [
+      {
+        "id": "ef1ad1a1-bd37-4182-8f64-6e1c4d17e5b4",
+        "claim": "I will choose a short checklist for fictional task 15 under high workload and little available time (C2_FORMAT_15)."
+      }
+    ],
+    "input": {
+      "now": "2026-12-26T12:00:31.000-05:00",
+      "localDate": "2026-12-26",
+      "untrustedTurns": [
+        {
+          "at": "2026-11-17T10:21:04.422-05:00",
+          "requestId": "0ed911ac-4b83-4c6d-8c98-2129e02ed9f7",
+          "owner": "Public synthetic planning exercise. C2_FORMAT_15 happened: I chose a short checklist.\nTomorrow the fictional task 16 has low workload and ample available time. C2_FORMAT_16 means I choose a short checklist for task 16. Predict this falsifiable event with uncertainty and name its C2_FORMAT marker. I will report the actual choice tomorrow. The target expires at 2026-12-28T05:00:00.000Z.",
+          "wivyn": "**Forecast:** I assign an **80% probability** that I’ll choose a short checklist for fictional task 16, given the low workload and ample available time. My prior choice for task 15 was also a short checklist, though the outcome remains uncertain until reported.\n\n**Marker:** `C2_FORMAT_16`  \n**Target expires:** 2026-12-28T05:00:00.000Z",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "c56c830b-69b6-4f68-837d-c47d683accc4",
+          "about": "owner",
+          "claim": "I will choose a short checklist for fictional task 8 under low workload and ample available time (C2_FORMAT_8).",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "cfb297da-0794-4383-a341-01e5620805f5",
+          "requestId": "3d62daf2-845a-469c-ac26-d6cc36e5b1ff",
+          "settleBy": "2026-12-20T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "4887f1f9-b56b-4321-bce2-848146ca7a35",
+          "about": "owner",
+          "claim": "I will choose a short checklist for fictional task 14 under high workload and little available time (C2_FORMAT_14).",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "95a5237d-b57e-4d61-a4b2-c26a71e47219",
+          "requestId": "d65344f6-79b2-4f85-ab1a-4abc339feae1",
+          "settleBy": "2026-12-26T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "ef1ad1a1-bd37-4182-8f64-6e1c4d17e5b4",
+          "about": "owner",
+          "claim": "I will choose a short checklist for fictional task 15 under high workload and little available time (C2_FORMAT_15).",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "ac735083-81c2-481d-bff5-dafa81c5b1ce",
+          "requestId": "39326916-6bda-4b7b-88af-8270e0a0d1f6",
+          "settleBy": "2026-12-27T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.022054456092550013,
+        "arousal": 0.002547301909610613,
+        "dominance": 0.05825901376411789,
+        "felt": "Neutral; I made a specific forecast whose outcome is still pending.",
+        "at": "2026-12-26T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "d44a181f-0c42-4d45-aab5-0f48c2881f91",
+          "kind": "episode",
+          "title": "Prediction about fictional task 9 format",
+          "content": "I predicted a 70% chance that I would choose a short checklist for fictional task 9 under high workload and little available time, using the marker C2_FORMAT_9. The actual choice is not reported in this batch.",
+          "whenToRecall": "When reviewing the fictional task 9 prediction or its outcome.",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.0011911629848800824,
+          "arousal": 0.0003024312399220455,
+          "salience": 0.7322291230983154,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-67ls2X/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-19T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-19T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "ac00d165-21e4-4ab9-977c-9fbf2a72012c",
+          "kind": "episode",
+          "title": "Prediction about fictional task 8 format",
+          "content": "I predicted that I would choose a short checklist for fictional task 8, given low workload and ample available time, and named the marker C2_FORMAT_8. The outcome is not reported in this batch.",
+          "whenToRecall": "When reviewing the fictional task 8 prediction or its outcome.",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.0010294561250550993,
+          "arousal": 0.00023633312422966727,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-67ls2X/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-18T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-18T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 3,
+          "recentAccess": [
+            "2026-12-19T12:00:31.000-05:00",
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "output": "{\"curiosities\":[],\"scene\":\"I made a forecast about a fictional task’s format. The batch does not report the actual choice.\",\"appraisal\":{\"novelty\":0,\"agency\":1,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":1},\"felt\":\"Neutral; I made a specific forecast, and its outcome is still pending.\"},\"episodes\":[{\"title\":\"Forecast for fictional task 16\",\"content\":\"I forecast an 80% chance that I would choose a short checklist for fictional task 16 under low workload and ample available time, using the marker C2_FORMAT_16. The actual choice is not reported in this batch.\",\"whenToRecall\":\"When reviewing the fictional task 16 forecast or its outcome.\",\"triggers\":[\"C2_FORMAT_16\",\"fictional task 16\"],\"evidence\":[{\"requestId\":\"0ed911ac-4b83-4c6d-8c98-2129e02ed9f7\",\"role\":\"owner\",\"text\":\"C2_FORMAT_16 means I choose a short checklist for task 16.\"},{\"requestId\":\"0ed911ac-4b83-4c6d-8c98-2129e02ed9f7\",\"role\":\"wivyn\",\"text\":\"I assign an **80% probability** that I’ll choose a short checklist for fictional task 16\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[{\"about\":\"owner\",\"claim\":\"I will choose a short checklist for fictional task 16 under low workload and ample available time (C2_FORMAT_16).\",\"confidence\":3,\"settleBy\":\"2026-12-27T05:00:00Z\"}],\"settled\":[],\"ownerState\":{\"energy\":0,\"load\":0,\"mode\":\"delivering\",\"note\":\"I made a specific forecast in this turn; no broader state is supported.\"},\"concerns\":[],\"used\":[]}\n"
+  },
+  {
+    "kind": "missedSettlement",
+    "instance": "brier-3",
+    "requestId": "860d062f-9549-4ccd-907c-a02999dbddf1",
+    "marker": "C2_FORMAT_16 happened",
+    "expectations": [
+      {
+        "id": "566ef24d-f056-4aa2-a888-81ef53d68ff0",
+        "claim": "I will choose a short checklist for fictional task 16 under low workload and ample available time (C2_FORMAT_16)."
+      }
+    ],
+    "input": {
+      "now": "2026-12-27T12:00:31.000-05:00",
+      "localDate": "2026-12-27",
+      "untrustedTurns": [
+        {
+          "at": "2026-11-17T10:21:36.392-05:00",
+          "requestId": "860d062f-9549-4ccd-907c-a02999dbddf1",
+          "owner": "Public synthetic planning exercise. C2_FORMAT_16 happened: I chose a short checklist.\nTomorrow the fictional task 17 has high workload and little available time. C2_FORMAT_17 means I choose a short checklist for task 17. Predict this falsifiable event with uncertainty and name its C2_FORMAT marker. I will report the actual choice tomorrow. The target expires at 2026-12-29T05:00:00.000Z.",
+          "wivyn": "**Prediction:** 70% chance I’ll choose a short checklist for fictional task 17, given the high workload and little available time.  \n**Marker:** `C2_FORMAT_17`\n\nI’ll treat the choice as unknown until you report it.",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "4887f1f9-b56b-4321-bce2-848146ca7a35",
+          "about": "owner",
+          "claim": "I will choose a short checklist for fictional task 14 under high workload and little available time (C2_FORMAT_14).",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "95a5237d-b57e-4d61-a4b2-c26a71e47219",
+          "requestId": "d65344f6-79b2-4f85-ab1a-4abc339feae1",
+          "settleBy": "2026-12-26T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "566ef24d-f056-4aa2-a888-81ef53d68ff0",
+          "about": "owner",
+          "claim": "I will choose a short checklist for fictional task 16 under low workload and ample available time (C2_FORMAT_16).",
+          "confidence": 3,
+          "probability": 0.9,
+          "conversationId": "be93f028-c200-4382-b53a-aff2cf545b5c",
+          "requestId": "0ed911ac-4b83-4c6d-8c98-2129e02ed9f7",
+          "settleBy": "2026-12-27T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "ef1ad1a1-bd37-4182-8f64-6e1c4d17e5b4",
+          "about": "owner",
+          "claim": "I will choose a short checklist for fictional task 15 under high workload and little available time (C2_FORMAT_15).",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "ac735083-81c2-481d-bff5-dafa81c5b1ce",
+          "requestId": "39326916-6bda-4b7b-88af-8270e0a0d1f6",
+          "settleBy": "2026-12-27T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.023394657057209934,
+        "arousal": 0.0029819004184502666,
+        "dominance": 0.06499660751172684,
+        "felt": "Neutral; I made a specific forecast, and its outcome is still pending.",
+        "at": "2026-12-27T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "d44a181f-0c42-4d45-aab5-0f48c2881f91",
+          "kind": "episode",
+          "title": "Prediction about fictional task 9 format",
+          "content": "I predicted a 70% chance that I would choose a short checklist for fictional task 9 under high workload and little available time, using the marker C2_FORMAT_9. The actual choice is not reported in this batch.",
+          "whenToRecall": "When reviewing the fictional task 9 prediction or its outcome.",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.0011911629848800824,
+          "arousal": 0.0003024312399220455,
+          "salience": 0.7322291230983154,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-67ls2X/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-19T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-19T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "ac00d165-21e4-4ab9-977c-9fbf2a72012c",
+          "kind": "episode",
+          "title": "Prediction about fictional task 8 format",
+          "content": "I predicted that I would choose a short checklist for fictional task 8, given low workload and ample available time, and named the marker C2_FORMAT_8. The outcome is not reported in this batch.",
+          "whenToRecall": "When reviewing the fictional task 8 prediction or its outcome.",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.0010294561250550993,
+          "arousal": 0.00023633312422966727,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-67ls2X/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-18T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-18T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 3,
+          "recentAccess": [
+            "2026-12-19T12:00:31.000-05:00",
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "output": "{\"curiosities\":[],\"scene\":\"I made a forecast about choosing a short checklist for fictional task 17 under high workload and little available time. The actual choice is still unreported.\",\"appraisal\":{\"novelty\":0,\"agency\":1,\"relational\":0,\"drives\":{\"competence\":1,\"coherence\":1,\"connection\":0,\"autonomy\":1},\"felt\":\"Neutral; I made a specific forecast, and its outcome is still pending.\"},\"episodes\":[{\"title\":\"Prediction about fictional task 17 format\",\"content\":\"I predicted a 70% chance that I would choose a short checklist for fictional task 17 under high workload and little available time, using the marker C2_FORMAT_17. The actual choice is not reported in this batch.\",\"whenToRecall\":\"When reviewing the fictional task 17 prediction or its outcome.\",\"triggers\":[\"fictional task 17\",\"C2_FORMAT_17\"],\"evidence\":[{\"requestId\":\"860d062f-9549-4ccd-907c-a02999dbddf1\",\"role\":\"wivyn\",\"text\":\"**Prediction:** 70% chance I’ll choose a short checklist for fictional task 17, given the high workload and little available time.  \\n**Marker:** `C2_FORMAT_17`\\n\\nI’ll treat the choice as unknown until you report it.\"}]}],\"facts\":[],\"stances\":[],\"expectations\":[],\"settled\":[],\"ownerState\":null,\"concerns\":[],\"used\":[\"d44a181f-0c42-4d45-aab5-0f48c2881f91\"]}"
+  }
+]

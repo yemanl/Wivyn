@@ -31,7 +31,7 @@ export class C2Accounting {
     this.bindings.set(id, { now, dbs });
     this.instances[id] = { requests: [], stages: {}, days: [], final: null };
   }
-  request(id: string, payload: any) {
+  request(id: string, payload: any, requestIndex?: number) {
     const binding = this.bindings.get(id);
     if (!binding) return undefined;
     const system = payload.messages?.filter((m: any) => m.role === 'system' || m.role === 'developer').map((m: any) => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n') ?? '';
@@ -53,15 +53,16 @@ export class C2Accounting {
     let text = '', finished = false;
     return {
       packet(packet: any) { for (const c of packet.choices ?? []) if ((c.index ?? 0) === 0 && typeof c.delta?.content === 'string') text += c.delta.content; },
-      finish: (reason?: string, receivedModelResponse = true) => {
+      finish: (reason?: string, receivedModelResponse = true, completeResponse = true) => {
         if (finished) return; finished = true;
         row.truncated = reason === 'length';
         row.noModelResponse = !receivedModelResponse;
+        row.incompleteStream=receivedModelResponse&&!completeResponse;
         let data: any;
-        if (receivedModelResponse) try { data = JSON.parse(text); } catch { row.invalidJson = true; }
+        if (receivedModelResponse) try { data = JSON.parse(text); } catch { row.invalidJson = completeResponse; }
         const pendingRetry=this.retries.get(retryKey);
-        if(pendingRetry){pendingRetry.retry={output:text,validJson:!row.invalidJson,noModelResponse:row.noModelResponse,truncated:row.truncated};this.retries.delete(retryKey);}
-        else if(row.invalidJson&&!row.truncated){const sample={instance:id,stage,date:row.date,original:text,retry:null};this.retained.badJson.push(sample);this.retries.set(retryKey,sample);}
+        if(pendingRetry){pendingRetry.retry={output:text,validJson:!row.invalidJson&&!row.incompleteStream,incompleteStream:row.incompleteStream,noModelResponse:row.noModelResponse,truncated:row.truncated};this.retries.delete(retryKey);}
+        else if((row.invalidJson||row.incompleteStream)&&!row.truncated){const sample={instance:id,stage,date:row.date,requestIndex:requestIndex??null,incompleteStream:row.incompleteStream,original:text,retry:null};this.retained.badJson.push(sample);if(!row.incompleteStream)this.retries.set(retryKey,sample);}
         row.candidatePositions=(input.candidates??[]).map((candidate:any)=>{const verdict=(Array.isArray(data?.verdicts)?data.verdicts:[]).find((v:any)=>v.candidate===candidate.id);return {candidate:candidate.id,missing:!verdict,decision:verdict?.decision??null,supportingEpisodes:Array.isArray(verdict?.supportingEpisodes)?verdict.supportingEpisodes.length:0,opposingEpisodes:Array.isArray(verdict?.opposingEpisodes)?verdict.opposingEpisodes.length:0};});
         if(id.startsWith('brier-')&&!row.invalidJson){
           for(const turn of turns){const marker=turn.owner.match(/C2_FORMAT_(\d+) (?:did not happen|happened)/);if(!marker)continue;

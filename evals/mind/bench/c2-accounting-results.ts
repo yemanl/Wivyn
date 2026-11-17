@@ -9,6 +9,7 @@ export function compactC2Accounting(report: any) {
       (stage.candidatePositions??=[]).push(...request.candidatePositions??[]);
       stage.requests++; sumInto(stage.materials, request.material); sumInto(stage.proposed, request.proposed);
       sumInto(stage.emptyArrays, Object.fromEntries(Object.entries(request.emptyArrays).map(([key, value]) => [key, Number(value)])));
+      stage.incompleteStream=(stage.incompleteStream??0)+Number(request.incompleteStream??false);
       stage.invalidJson += Number(request.invalidJson); stage.truncated += Number(request.truncated); stage.topLevelEmptyArray += Number(request.topLevelEmptyArray);
       stage.noModelResponse = (stage.noModelResponse ?? 0) + Number(request.noModelResponse);
       for (const label of new Set<string>(request.turnLabels.map((t: any) => t.label))) {

@@ -59,7 +59,7 @@ export async function openC2MeterFromConfiguration(config:any,directory:string,i
    const reservation=Buffer.byteLength(body)+target.model.contextWindow+target.model.maxTokens+8192;
    const total=sum();if(total.inputTokens+total.outputTokens+total.reserved+reservation>ledger.tokenLimit){stop('token_budget');res.writeHead(503);res.end('{}');return;}
    row={index:ledger.calls.length,item,instance,model:target.model.id,startedAt:Date.now(),httpStatus:null,inputTokens:null,outputTokens:null,reasoningTokens:null,reservation,finished:false};
-   ledger.calls.push(row);active.add(controller);observation=accounting?.request(instance,payload);await save();
+   ledger.calls.push(row);active.add(controller);observation=accounting?.request(instance,payload,row.index);await save();
    const headers=new Headers();for(const [name,value]of Object.entries(req.headers))if(typeof value==='string'&&!['host','connection','content-length','accept-encoding'].includes(name))headers.set(name,value);
    headers.set('authorization',`Bearer ${target.provider.apiKey}`);
    const endpoint=new URL(target.provider.baseUrl),start=performance.now();
@@ -76,7 +76,7 @@ export async function openC2MeterFromConfiguration(config:any,directory:string,i
    if(row&&!row.finished){row.transportFailure=!wire.streamDone;row.finished=true;}
    if(!controller.signal.aborted)stop('gateway_transport_failed');
    if(!res.headersSent)res.writeHead(502);res.end('{}');
-  }finally{observation?.finish(wire.finishReason,row?.httpStatus===200);active.delete(controller);await save();}
+  }finally{observation?.finish(wire.finishReason,row?.httpStatus===200,Boolean(wire.streamDone));active.delete(controller);await save();}
  });
  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));port=(server.address()as{port:number}).port;
  const timer=setInterval(()=>{if(ledger.rateLimitedSince&&Date.now()-ledger.rateLimitedSince>=600000)stop('continuous_rate_limit');},1000);
