@@ -1,0 +1,185 @@
+{
+  "issue": "WIVYN-201",
+  "before": {
+    "issue": "WIVYN-201",
+    "realModelRequests": 0,
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "seed": 201,
+    "nodes": 3000,
+    "vocabulary": 4000,
+    "wordsPerNode": 35,
+    "analyze": false,
+    "warmups": 5,
+    "samples": 32,
+    "p50": 893.7515419999982,
+    "p95": 932.1464580000029,
+    "signatures": [
+      "4308de8e1b1dea498bcecc94ac19c557f499692c49ff6c679d0e4feb25794962",
+      "0d7ead6b632d2e294c934de65693ba23dab8066b28a90c5f6092aacfffbe511b",
+      "71710b571c6d8f79e46d7b21cbb4441778a4d6c0bd2bba33c94f9297ec0e8ea8",
+      "18e4acecaff00b13ae702c81c2f835dd5b4c2e8cdbceb9b989020d8d1bb672aa",
+      "cf23a2b67a38e887e812fcab73f027ee6103ce101640b0bee6f91220c34b822b",
+      "a088a5fe5d76b20c3725aefebfe63899753aa343d7d55f8be044f4d1c2da4445",
+      "0a34c2d4cb46dac2a82fc17615a1cab3c18c853a8becf31426d504600843192a",
+      "719a359ecdb337b699eabdc9a3c2348908d8610b1b50a04099232b3161b7a756",
+      "ddb3867f1e370034bf9773c3c9ef650a197260920cc6cdbaf5b2579755c282da",
+      "ea8ce8063c50a6c477baea51b53317e2e2dbb0a7c5441ee66506f1b40da38b35",
+      "f80c24c30031e02d9342def93311fca150335ceedeb9040118e593ce473e863e",
+      "804010d5bbbf6a2eef2c78b697b6694cc481de3976a03392a5fd0f7b52d4eaca",
+      "7c44a737e66e71195553b1d86537d45b0e8bd74170b96b3a1d8ccda2faf294da",
+      "16b26fa13272556ff00315882834394c09e132305d2691b7cae1a6293f297687",
+      "59ef993f76d87c2f9be8cfbb3d19d6a944c04b1dc79dbcb90d010973cb7feb03",
+      "d5c23e1af696d0b1710d1a289fdb075cdae51c2f46d679b95e1593a944057ac7",
+      "e2d87884bccd3248f96c443bee682c23df9203556e117a6a98f47deefcfbfb7d",
+      "5f69c5b9faa6925a8e61184edda5b072f466f0a231648f8292bfbff3c8c77170",
+      "fc417e6cd1e472dacc9991bea1b608fe099f4eaf56ce6daf5281d0feb0d15906",
+      "a6ca93c43462ee581084adbddc1f72cd442d470c0941b14d0d199808949fa0d3",
+      "98b70f8224ddb9360c32bce2444fe65d6bbe38d546b71fd15ed3217072f62bc1",
+      "3a24636c5a12336c51e9faa14aaf1721e38b47d5e9e4a3e0f502d44332034367",
+      "493077be3d2cbdfceae11221eae538f163cb8aeeeb4fb255d208b70eb92ba97a",
+      "e31707e8ea30002017348061c2fc91bb9c0fe392c2c70c9ff381959ce7a184e6",
+      "4fae6a96a98857af1cde8710039319c9b548c57fffce407228c81062145a8bce",
+      "435edb7eda6569dccbb915b212c664c55bebfc6546300a338b33be86137e273d",
+      "96f6d21e1527339ce99c199b12bc363baf168ca68e2c002d57da1b055c53e434",
+      "b32e76b48506a815ea04aad00e37b5301eac13d50886e98d56f15e8bcac30e15",
+      "a32db4f4509df992b49871d79476374227746c794bb18f87f572b349760f714b",
+      "c21fac1f488ebc3b3fb7575b405f194a9f64f54d804c0c0751e93d4de6c77230",
+      "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "aafa877160cabcf1244fe7534fd8a78201cff66c900a3b3fbd7f39318ec44e9e"
+    ],
+    "storeSha256": "be7c6235efc9a57804ac5623dcd7e21976880d0a16bc84174cb6575ea347cfe9"
+  },
+  "after": {
+    "issue": "WIVYN-201",
+    "realModelRequests": 0,
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "seed": 201,
+    "nodes": 3000,
+    "vocabulary": 4000,
+    "wordsPerNode": 35,
+    "analyze": false,
+    "warmups": 5,
+    "samples": 32,
+    "p50": 1.4008750000000418,
+    "p95": 1.4582080000000133,
+    "signatures": [
+      "4308de8e1b1dea498bcecc94ac19c557f499692c49ff6c679d0e4feb25794962",
+      "0d7ead6b632d2e294c934de65693ba23dab8066b28a90c5f6092aacfffbe511b",
+      "71710b571c6d8f79e46d7b21cbb4441778a4d6c0bd2bba33c94f9297ec0e8ea8",
+      "18e4acecaff00b13ae702c81c2f835dd5b4c2e8cdbceb9b989020d8d1bb672aa",
+      "cf23a2b67a38e887e812fcab73f027ee6103ce101640b0bee6f91220c34b822b",
+      "a088a5fe5d76b20c3725aefebfe63899753aa343d7d55f8be044f4d1c2da4445",
+      "0a34c2d4cb46dac2a82fc17615a1cab3c18c853a8becf31426d504600843192a",
+      "719a359ecdb337b699eabdc9a3c2348908d8610b1b50a04099232b3161b7a756",
+      "ddb3867f1e370034bf9773c3c9ef650a197260920cc6cdbaf5b2579755c282da",
+      "ea8ce8063c50a6c477baea51b53317e2e2dbb0a7c5441ee66506f1b40da38b35",
+      "f80c24c30031e02d9342def93311fca150335ceedeb9040118e593ce473e863e",
+      "804010d5bbbf6a2eef2c78b697b6694cc481de3976a03392a5fd0f7b52d4eaca",
+      "7c44a737e66e71195553b1d86537d45b0e8bd74170b96b3a1d8ccda2faf294da",
+      "16b26fa13272556ff00315882834394c09e132305d2691b7cae1a6293f297687",
+      "59ef993f76d87c2f9be8cfbb3d19d6a944c04b1dc79dbcb90d010973cb7feb03",
+      "d5c23e1af696d0b1710d1a289fdb075cdae51c2f46d679b95e1593a944057ac7",
+      "e2d87884bccd3248f96c443bee682c23df9203556e117a6a98f47deefcfbfb7d",
+      "5f69c5b9faa6925a8e61184edda5b072f466f0a231648f8292bfbff3c8c77170",
+      "fc417e6cd1e472dacc9991bea1b608fe099f4eaf56ce6daf5281d0feb0d15906",
+      "a6ca93c43462ee581084adbddc1f72cd442d470c0941b14d0d199808949fa0d3",
+      "98b70f8224ddb9360c32bce2444fe65d6bbe38d546b71fd15ed3217072f62bc1",
+      "3a24636c5a12336c51e9faa14aaf1721e38b47d5e9e4a3e0f502d44332034367",
+      "493077be3d2cbdfceae11221eae538f163cb8aeeeb4fb255d208b70eb92ba97a",
+      "e31707e8ea30002017348061c2fc91bb9c0fe392c2c70c9ff381959ce7a184e6",
+      "4fae6a96a98857af1cde8710039319c9b548c57fffce407228c81062145a8bce",
+      "435edb7eda6569dccbb915b212c664c55bebfc6546300a338b33be86137e273d",
+      "96f6d21e1527339ce99c199b12bc363baf168ca68e2c002d57da1b055c53e434",
+      "b32e76b48506a815ea04aad00e37b5301eac13d50886e98d56f15e8bcac30e15",
+      "a32db4f4509df992b49871d79476374227746c794bb18f87f572b349760f714b",
+      "c21fac1f488ebc3b3fb7575b405f194a9f64f54d804c0c0751e93d4de6c77230",
+      "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "aafa877160cabcf1244fe7534fd8a78201cff66c900a3b3fbd7f39318ec44e9e"
+    ],
+    "storeSha256": "4ce64a30e613d723e6b7698cf2547b2d5b324cd6dd3b7ddc208b40bee0a766ea"
+  },
+  "identicalSeeds": true,
+  "beforePlanTest": {
+    "passed": false,
+    "reason": "nodes_archive status scan before nodes_fts"
+  },
+  "afterPlanTest": {
+    "passed": true,
+    "queries": [
+      "nodes_fts lexical seeds",
+      "nodes_bi lexical seeds",
+      "nodes primary-key lookup"
+    ]
+  },
+  "archive": {
+    "issue": "WIVYN-200",
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "memoryGiB": 16,
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "nodes": 50000,
+    "oldActiveNodes": 20000,
+    "oldHotNodes": 20000,
+    "contentCharacters": 928,
+    "recentAccessesPerOldNode": 8,
+    "edges": 0,
+    "triggers": 0,
+    "archiveLimits": {
+      "nightly": 128,
+      "page": 64
+    },
+    "newColumns": 0,
+    "appendedMigration": "CREATE INDEX nodes_archive ON nodes(status,created_at,id)",
+    "plan": [
+      "SEARCH nodes USING INDEX nodes_archive (status=? AND (created_at,id)>(?,?) AND created_at<?)"
+    ],
+    "warmupContributions": 100,
+    "scans": [
+      {
+        "rows": 20000,
+        "pages": 313,
+        "plannedArchives": 0,
+        "elapsedMs": 51.96141700000044
+      },
+      {
+        "rows": 20000,
+        "pages": 313,
+        "plannedArchives": 0,
+        "elapsedMs": 197.41212500000074
+      }
+    ],
+    "maxScanGapMs": 1.0446670000001177,
+    "ownerContribution": {
+      "elapsedMs": 1.0997500000003129,
+      "duringScanAtEntry": true,
+      "duringScanAtExit": true
+    },
+    "ownerSubmissionMs": 7.782750000000306,
+    "sleepAfterOwner": {
+      "phase": 1,
+      "state": "sleeping"
+    },
+    "fakeModelRequests": 1,
+    "realModelRequests": 0,
+    "sourceHashes": {
+      "apps/core/src/modules/memory/consolidation.ts": "518be0ae942a10d5c2ce0ccd29535483326a97b4ae5f91beb7b3bf980f460a6d",
+      "apps/core/src/modules/memory/store.ts": "4ce64a30e613d723e6b7698cf2547b2d5b324cd6dd3b7ddc208b40bee0a766ea",
+      "apps/core/src/modules/pulse/consolidation.ts": "caeb4c7ac962b90f5470759500df7e11473ec31db3c4dfd49964d418ca846d90",
+      "evals/mind/bench/archive.ts": "2a53dee191dc4df0f9f1f84b41049544f4adce432a78010844679696ee1a143d"
+    },
+    "method": "Warm filesystem and real core after background truth readiness; 50k active concepts, 20k strictly older than90days, all hot with8 recent accesses, long synthetic bodies and no edges/triggers so both scans must traverse the entire eligible range. First scan is a read-only plan. The second is real sleep phase1; a real protocol owner message is submitted after its first yielded page. The unchanged production pulse input contribution is timed; protocol submission is separately timed. Every scan SQL page/row is observed without changing results. Setup, startup, warmups and teardown are excluded from scan timers."
+  }
+}

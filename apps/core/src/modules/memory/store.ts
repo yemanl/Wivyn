@@ -133,7 +133,8 @@ export function lexicalQuery(db: import('node:sqlite').DatabaseSync) {
       const query = queries[table].sort((a,b) => a.order - b.order).map(candidate => `"${candidate.term.replaceAll('"', '""')}"`).join(' OR ');
       if (!query) continue;
       const weights = table === 'nodes_fts' ? '2,2,1' : '2,1';
-      for (const row of db.prepare(`SELECT n.id,bm25(${table},${weights}) AS rank FROM ${table} JOIN nodes n ON n.rowid=${table}.rowid WHERE ${table} MATCH ? AND n.status='active' ORDER BY rank,n.id LIMIT ?`).all(query, limit)) scores.set(String(row.id), (scores.get(String(row.id)) ?? 0) + 1);
+      // Keep bounded FTS postings outermost even when node status indexes look cheaper to SQLite.
+      for (const row of db.prepare(`SELECT n.id,bm25(${table},${weights}) AS rank FROM ${table} CROSS JOIN nodes n ON n.rowid=${table}.rowid WHERE ${table} MATCH ? AND n.status='active' ORDER BY rank,n.id LIMIT ?`).all(query, limit)) scores.set(String(row.id), (scores.get(String(row.id)) ?? 0) + 1);
     }
     return scores;
   }

@@ -215,3 +215,6 @@ Pulse turns HTTP 4xx other than 401/403/408/429 into a durable `model_http_rejec
 
 
 The post-WIVYN-200 heavy follow-up (WIVYN-189) completes120 local days/28,800 owner turns with zero real-model calls and a clean command/cleanup exit. Eligible cold backlog stays0 through the late window;2,505 nodes are archived by day120. Whole pre-turn contribution p95 is781.908250ms at day90 and1101.536000ms at day120, failing the original <15ms gates. WIVYN-189 stays In Progress: this workload exposes an unresolved latency regression even though the independent archive-scan insertion fixture passes. No attribution, production repair or parameter calibration is claimed; see EVALS and the benchmark README for source, full aggregates and limits.
+
+
+Lexical seed queries fix FTS as the outer loop with `CROSS JOIN`, then look up each node by rowid and filter active status. Both trigram and CJK bigram paths retain the existing posting budget, bm25 ordering and seed weights. A full-migration query-plan regression guards against status-index scans after future node indexes (WIVYN-201).
