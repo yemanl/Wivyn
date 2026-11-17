@@ -118,7 +118,7 @@ test('30 nights without new episodes or blank summaries make zero model requests
  try{
   await f.addEpisode('old-source');
   await f.ctx.use('pulse').commit({origin:'owner',summary:'Existing self content',ops:[{module:'self',op:'dispositions',id:'["existing"]',before:null,after:{id:'existing',kind:'value',statement:'Synthetic retained preference',strength:0.2,status:'candidate',support:'["old-source"]',counter:'[]',first_seen:f.now,updated_at:f.now,last_evidence_at:f.now}}]});
-  f.ctx.use('models').complete=async request=>{calls++;return request.system===promptConstants.consolidation?'{"reflections":[]}':JSON.stringify({verdicts:[{candidate:'existing',decision:'keep',supportingEpisodes:['old-source'],opposingEpisodes:[]}],narrative:'',relationshipSummary:'',summaryEpisodes:['old-source']});};
+  f.ctx.use('models').complete=async request=>{calls++;const input=JSON.parse(request.input);return request.system===promptConstants.consolidation?'{"reflections":[]}':JSON.stringify({verdicts:input.candidates.map((candidate:any)=>({candidate:candidate.id,decision:'keep',supportingEpisodes:candidate.support,opposingEpisodes:[]})),narrative:'',relationshipSummary:'',summaryEpisodes:['old-source']});};
   f.advance(86400000);await f.ctx.use('pulse').drainDue();assert.equal(calls,2);calls=0;
   for(let night=0;night<30;night++){f.advance(86400000);await f.ctx.use('pulse').drainDue();}
   assert.equal(calls,0);assert.equal(f.ctx.use('pulse').sleeps().length,31);assert.ok(f.ctx.use('pulse').sleeps().every(row=>row.state==='completed'));

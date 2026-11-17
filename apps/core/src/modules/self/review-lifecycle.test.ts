@@ -110,7 +110,7 @@ test('long existing/fresh candidates remain balanced under the token cap and all
    assert.ok(estimateTokens(request.system+request.input)+1000<=SLEEP_INPUT_TOKEN_LIMIT);
    if(request.system===promptConstants.consolidation)return '{"reflections":[]}';
    const data=JSON.parse(request.input);
-   if(!measuring)return '{"verdicts":[]}';
+   if(!measuring)return JSON.stringify({verdicts:data.candidates.map((c:{id:string;support:string[]})=>({candidate:c.id,decision:'keep',supportingEpisodes:c.support,opposingEpisodes:[]}))});
    reviewCalls++;
    const existing=new Set(data.candidates.filter((row:{id:string;statement:string})=>row.statement.codePointAt(0)!-0x4e00<20).map((row:{id:string})=>row.id));
    const old=data.candidates.filter((c:{id:string})=>existing.has(c.id)),fresh=data.candidates.filter((c:{id:string})=>!existing.has(c.id));

@@ -11,6 +11,15 @@ import { SLEEP_INPUT_TOKEN_LIMIT } from './consolidation.js';
 export const REVIEW_RELATED_EPISODE_LIMIT=32;
 export const REVIEW_QUEUE_SCHEMA='CREATE TABLE candidate_reviews(id TEXT PRIMARY KEY, at INTEGER NOT NULL);';
 export const reviewTables={candidate_reviews:{keys:['id'],columns:['id','at']}};
+export function pendingReviewCandidates(ctx:ModuleContext,db:DatabaseSync):string[]{
+ const row=db.prepare('SELECT rejected FROM changesets WHERE sleep_phase=2 ORDER BY seq DESC LIMIT 1').get();
+ const missing=(JSON.parse(String(row?.rejected??'[]')) as {op:{id:string};reason:string}[]).filter(item=>item.reason==='missing_candidate_verdict').map(item=>item.op.id);
+ if(!missing.length)return [];
+ const reviewed=Object.fromEntries(db.prepare('SELECT id,at FROM candidate_reviews').all().map(item=>[String(item.id),Number(item.at)]));
+ const dispositions=new Set(ctx.has('self')?ctx.use('self').reviewState(reviewed).dispositions.map(item=>String(item.id)):[]);
+ const nodes=ctx.has('memory')?ctx.use('memory').nodes(missing):[];
+ return missing.filter(id=>dispositions.has(id)||nodes.some(node=>node.id===id&&node.status==='active'&&(node.kind==='episode'||node.kind==='belief'&&['inferred','reflected'].includes(node.source))));
+}
 export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
  return {phase:2,async plan({since,now,signal,modelNeeded}){
   if(!ctx.has('self'))return {ops:[]};
@@ -18,11 +27,13 @@ export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
   if(modelNeeded===false||!ctx.has('memory'))return maintenance();
   const times=Object.fromEntries(db().prepare('SELECT id,at FROM candidate_reviews').all().map(row=>[String(row.id),Number(row.at)]));
   const self=ctx.use('self'),memory=ctx.use('memory'),state=self.reviewState(times),replay=memory.replay(since,now);
-  const fresh:ReviewCandidate[]=replay.episodes.map(node=>({id:node.id,statement:node.content,support:[node.id],related:[]}));
+  const pending=new Set(pendingReviewCandidates(ctx,db()));
+  const retry=memory.nodes([...pending]).filter(node=>node.kind==='episode'&&memory.episodeBasis([node.id]).length>0);
+  const fresh:ReviewCandidate[]=[...new Map([...retry,...replay.episodes].map(node=>[node.id,node])).values()].map(node=>({id:node.id,statement:node.content,support:[node.id],related:[]}));
   const existing:ReviewCandidate[]=[...state.dispositions.map(row=>({id:String(row.id),statement:String(row.statement),support:JSON.parse(String(row.support)) as string[],related:[]})),...memory.reviewBeliefs(times).map(candidate=>({...candidate,related:[]}))].sort((a,b)=>(times[a.id]??-1)-(times[b.id]??-1)||a.id.localeCompare(b.id));
   const candidates:ReviewCandidate[]=[];
   for(let i=0;i<Math.max(existing.length,fresh.length);i++){if(existing[i])candidates.push(existing[i]!);if(fresh[i])candidates.push(fresh[i]!);}
-  const unique=[...new Map(candidates.map(candidate=>[candidate.id,candidate])).values()].slice(0,24);
+  const unique=[...new Map(candidates.map(candidate=>[candidate.id,candidate])).values()].sort((a,b)=>Number(pending.has(b.id))-Number(pending.has(a.id))).slice(0,24);
   const retrieved=[...new Map(unique.flatMap(candidate=>memory.relatedEpisodes(candidate.statement,candidate.support,now,8)).sort((a,b)=>b.score-a.score||a.node.id.localeCompare(b.node.id)).map(row=>[row.node.id,row])).values()].slice(0,REVIEW_RELATED_EPISODE_LIMIT);
   const reviewed=unique.map(candidate=>({...candidate,related:memory.relatedEpisodes(candidate.statement,candidate.support,now,8).filter(row=>retrieved.some(kept=>kept.node.id===row.node.id)).map(row=>row.node.id)}));
   const episodes=memory.episodeBasis([...new Set([...replay.episodes.map(node=>node.id),...unique.flatMap(candidate=>candidate.support),...state.basisIds,...retrieved.map(row=>row.node.id)])]);

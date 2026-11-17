@@ -239,3 +239,6 @@ Mind prompt language follows the source conversation owner language for all natu
 
 
 `prepareMindCompletion` is the sole production request projection used by completeMind. `mindCompletionView` exposes its canonical input/restoration to evaluation instrumentation through a WeakMap keyed by the actual internal completion request; it does not alter the request body, module validators, journal or prompts. The single-step evaluation seeds temporary stores and invokes the existing production handlers (WIVYN-211).
+
+
+`pendingReviewCandidates` derives outstanding verdict IDs from the latest phase2 journal record. Existing review selection remains oldest-first, with outstanding IDs prioritized; fresh episodes missing a verdict are reloaded across the sleep watermark. Phase2 retries them on a quiet next night, then returns to zero model calls after complete review. Candidate review timestamps still record only valid verdicts (WIVYN-208 follow-up).

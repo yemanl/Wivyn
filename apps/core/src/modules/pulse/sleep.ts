@@ -1,3 +1,4 @@
+import { pendingReviewCandidates } from './review.js';
 import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import type { DatabaseSync } from 'node:sqlite';
@@ -63,7 +64,7 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
    const at=ctx.now(),changesetId=randomUUID();
    const phaseHandler=ctx.contributions('pulse.sleep').flat().filter(handler=>handler.phase===phase).at(-1);
    const since=lastEnd();
-   const modelNeeded=(phase!==1&&phase!==2)||(ctx.has('memory')&&ctx.use('memory').replay(since,at).episodes.length>0)||(ctx.has('self')&&ctx.use('self').reviewState().needsRebuild);
+   const modelNeeded=(phase===2&&pendingReviewCandidates(ctx,db).length>0)||(phase!==1&&phase!==2)||(ctx.has('memory')&&ctx.use('memory').replay(since,at).episodes.length>0)||(ctx.has('self')&&ctx.use('self').reviewState().needsRebuild);
    const planned=await phaseHandler?.plan({id:job.id,phase,changesetId,since,now:at,signal:job.signal,modelNeeded})??{ops:[]};
    job.signal.throwIfAborted();
    row=db.prepare('SELECT * FROM sleeps WHERE id=?').get(job.id)!;

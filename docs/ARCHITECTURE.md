@@ -261,3 +261,6 @@ The introspection and sleep-1/2/4 prompt constants require all generated natural
 
 
 `pulse/completion.ts` exports `prepareMindCompletion` and a weakly held `mindCompletionView(request)` for observing the canonical input and the exact production ID restoration function at the model boundary. Production still uses one preparation/parse/validation path. Evaluations can reconcile wire aliases with real database IDs without guessing or copying ID logic; this introduces no protocol field or persisted state (WIVYN-211).
+
+
+Pulse reconstructs unresolved review IDs from the latest phase2 journal rejections, filters removed/retired sources, and prioritizes them before ordinary candidate selection. Missing fresh episode candidates are retrieved by their real IDs beyond replay(since, now). Only phase2 treats these unresolved decisions as a model trigger; phase1 keeps the original new-evidence gate. No queue table or module dependency is added (WIVYN-208 follow-up).

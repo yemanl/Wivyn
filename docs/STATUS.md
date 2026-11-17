@@ -221,3 +221,6 @@ Mind-generated natural-language fields now follow the source owner conversation 
 
 
 A 44-case Chinese single-step mind evaluation now drives the production introspection and sleep handlers. Fake-model checks distinguish correct, incorrect and missing decisions and verify all fixtures actually make their intended call. Luna/Terra five-repeat live measurements are pending (WIVYN-211).
+
+
+Missing sleep-review verdicts now survive the completed sleep watermark: the next night re-presents still-existing candidates and runs phase2 even without new episodes. Once all verdicts are present, old evidence no longer triggers repeated model calls (WIVYN-208 follow-up).
