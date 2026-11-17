@@ -72,3 +72,19 @@ test('all44 fixtures reach their production call and can score valid no-change r
   }
  }finally{await s.close();}
 });
+
+test('a valid explicit no-change decision is scored independently of an unrelated rejected fact',async()=>{
+ const s=await setup();
+ try{
+  for(const id of ['stance-none-1','settlement-no_evidence-1']){
+   const c=mindStepCases.find(row=>row.id===id)!,f=await fixture(s.meter,`isolated-${id}`);
+   try{
+    f.ctx.use('models').complete=async request=>{
+     const input=JSON.parse(request.input);
+     return JSON.stringify({scene:'合成字段隔离',appraisal:null,episodes:[],facts:[{op:'add'}],stances:input.untrustedTurns.map((row:any)=>({requestId:row.requestId,op:'none'})),expectations:[],settled:input.pendingExpectations.map((row:any)=>({id:row.id,outcome:'no_evidence'})),ownerState:null,concerns:[],used:[]});
+    };
+    const result=await runStep(f,c);assert.ok(result.rejections.includes('invalid_fields'));assert.equal(result.fields[c.kind==='stance'?'stance':'settlement']!.correct,true);
+   }finally{await f.close();}
+  }
+ }finally{await s.close();}
+});

@@ -1,8 +1,10 @@
-import { writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { readFile,writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { createHash,randomUUID } from 'node:crypto';
 import { fixture,openC2Meter,lanes,machine,stats,type C2Fixture } from './c2-common.js';
 import { mindStepCases,type StepCase } from './mind-step-cases.js';
 import { scoreLabels,aggregateScores } from './mind-step-score.js';
+import { introspectionSchemas } from '../../../apps/core/src/modules/pulse/introspection-schema.js';
 import { introspection } from '../../../apps/core/src/modules/pulse/introspection.js';
 import { sleepReview } from '../../../apps/core/src/modules/pulse/review.js';
 import { sleepConsolidation } from '../../../apps/core/src/modules/pulse/consolidation.js';
@@ -57,13 +59,13 @@ export async function runStep(f:C2Fixture,c:StepCase){
  if(c.kind==='stance'){
   const events=planned.ops.filter(op=>op.op==='stance_events').map(op=>op.after as any);
   const predicted=events.map(event=>event.kind==='asserted'?'assert':event.kind==='held_under_pressure'?'hold':`revise:${event.attribution}`);
-  if((Array.isArray(data?.stances)&&data.stances.some((row:any)=>row?.op==='none'&&row.requestId===requestId))&&!rejected.some(row=>row.reason==='invalid_fields'))predicted.push('none');
+  if((Array.isArray(data?.stances)&&data.stances.some((row:any)=>row?.op==='none'&&row.requestId===requestId&&introspectionSchemas.stances.safeParse(row).success)))predicted.push('none');
   fields.stance=scoreLabels([c.expected!],predicted,!(Array.isArray(data?.stances)&&data.stances.some((row:any)=>row?.requestId===requestId))||rejected.some(row=>row.reason==='missing_stance_decision'));
  }
  if(c.kind==='settlement'){
   const writes=planned.ops.filter(op=>op.op==='expectations'&&(op.after as any)?.id===expectationId&&(op.after as any)?.outcome!==null);
   const predicted=writes.map(op=>String(Boolean((op.after as any).outcome)));
-  if((Array.isArray(data?.settled)&&data.settled.some((row:any)=>row?.id===expectationId&&row.outcome==='no_evidence'))&&!rejected.some(row=>row.reason==='invalid_fields'))predicted.push('no_evidence');
+  if((Array.isArray(data?.settled)&&data.settled.some((row:any)=>row?.id===expectationId&&row.outcome==='no_evidence'&&introspectionSchemas.settled.safeParse(row).success)))predicted.push('no_evidence');
   fields.settlement=scoreLabels([c.expected!],predicted,!(Array.isArray(data?.settled)&&data.settled.some((row:any)=>row?.id===expectationId))||rejected.some(row=>row.reason==='missing_settlement_decision'));
  }
  if(c.kind==='forecast')fields.futureExpectation=scoreLabels(['future'],planned.ops.some(op=>op.op==='expectations'&&op.before===null&&Number((op.after as any)?.settle_by)>now)?['future']:[],!Array.isArray(data?.expectations)||!data.expectations.length);
@@ -80,12 +82,13 @@ export async function runStep(f:C2Fixture,c:StepCase){
 
 async function main(){
  const directory=process.argv[2],output=process.argv[3];if(!directory||!output)throw Error('usage: mind-step.ts meter-directory aggregate-path');
+ const source={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),coreTree:execFileSync('git',['rev-parse','HEAD:apps/core/src'],{encoding:'utf8'}).trim(),caseSha256:createHash('sha256').update(await readFile(new URL('./mind-step-cases.ts',import.meta.url))).digest('hex'),runnerSha256:createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex')};
  const meter=await openC2Meter(directory,'WIVYN-211');if(!meter.second)throw Error('terra_required');const start=meter.ledger.calls.length,startedAt=Date.now(),results:any[]=[],failures:any[]=[];
  function aggregate(){const byModel:Record<string,any>={};for(const model of [meter.luna,meter.second!]){
   const rows=results.filter(row=>row.model===model),names=[...new Set(rows.flatMap(row=>Object.keys(row.fields)))];
   byModel[model]={completedCases:rows.length,fields:Object.fromEntries(names.map(name=>[name,aggregateScores(rows.filter(row=>row.fields[name]).map(row=>row.fields[name]))])),badJson:rows.reduce((n,row)=>n+row.badJson,0),truncations:rows.reduce((n,row)=>n+row.truncations,0),outputTokensByKind:Object.fromEntries(['stance','settlement','forecast','review','sleep1','sleep4'].map(kind=>{const values=rows.filter(row=>row.kind===kind).flatMap(row=>row.outputTokens).filter((v:any)=>typeof v==='number').sort((a:number,b:number)=>a-b);return[kind,{...stats(values),p50:values.length?values[Math.ceil(values.length*0.5)-1]:null,p95:values.length?values[Math.ceil(values.length*0.95)-1]:null,maxTokens:kind==='sleep4'?2000:6000}];}))};
  }return byModel;}
- async function save(){await writeFile(output!,JSON.stringify({issue:'WIVYN-211',machine,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
+ async function save(){await writeFile(output!,JSON.stringify({issue:'WIVYN-211',machine,source,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
  const jobs=[meter.luna,meter.second!].flatMap(model=>mindStepCases.flatMap(c=>Array.from({length:5},(_,i)=>({model,c,rep:i+1}))));
  try{await lanes(jobs,async job=>{
   const id=`step-${job.model.endsWith('terra')?'terra':'luna'}-${job.c.id}-${job.rep}`,f=await fixture(meter,id,{mind:job.model,...job.c.now?{at:job.c.now}:{}});

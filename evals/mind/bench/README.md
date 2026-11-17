@@ -450,3 +450,6 @@ Canonical observations restore IDs before database accounting. None/no-evidence 
 
 
 WIVYN-210's first live matrix remains incomplete: Chinese2/5 and English3/5 completed. The aggregate records all five failed/interrupted attempts, actual model-separated usage and the one unavailable failed injection checkpoint. Completed-only means/ranges and up to20 missed-recall samples are in EVALS/results; failed trials are not replaced or scored as zeros. The runner now serializes each turn checkpoint and recovers admitted-but-failed injection rows before fixture cleanup.
+
+
+Single-step scoring validates explicit none/no-evidence items with the shared production schemas independently of unrelated rejected fields. A rejected fact cannot turn a valid no-change stance/settlement decision into a false negative. The live aggregate records the source commit/core tree and case/runner hashes.
