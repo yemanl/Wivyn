@@ -69,6 +69,23 @@ export function c2AccountingMarkdown(report: any, includeExamples = true) {
     const dates = instances.flatMap(i => i.days);
     sections.push(`| ${arm} | ${fmt(totals)} | ${fmt(evidence)} | ${fmt(dates.map(d => d.episodes))} | ${evidence.reduce((a,b) => a+b,0)}/${totals.reduce((a,b) => a+b,0)} |`);
   }
+  sections.push('\nDaily introspection episode writes:\n\n| Item / arm / local date | Episodes | Evidence-backed | Evidence fraction |\n| --- | --- | --- | --- |');
+  for (const [arm, instances] of Object.entries(groups)) {
+    const dates = [...new Set<string>(instances.flatMap(i => i.days.map((d: any) => d.date)))].sort();
+    for (const date of dates) {
+      const rows = instances.map(i => i.days.find((d: any) => d.date === date)).filter(Boolean);
+      const total = rows.reduce((s, d) => s + d.episodes, 0), evidenced = rows.reduce((s, d) => s + d.evidenced, 0);
+      sections.push(`| ${arm} / ${date} | ${fmt(rows.map(d => d.episodes))} | ${fmt(rows.map(d => d.evidenced))} | ${evidenced}/${total}${total ? ` (${(100 * evidenced / total).toFixed(1)}%)` : ' (undefined)'} |`);
+    }
+  }
+  sections.push('\nNightly model inputs:\n\n| Item / arm / local date | Stage1 replayed episodes | Stage2 calls / skipped instances | Candidates per actual call | Episodes per actual call |\n| --- | --- | --- | --- | --- |');
+  for (const [arm, instances] of Object.entries(groups)) {
+    const dates = [...new Set<string>(instances.flatMap(i => i.sleepInputs.map((n: any) => n.day)))].sort();
+    for (const date of dates) {
+      const nights = instances.map(i => i.sleepInputs.find((n: any) => n.day === date)).filter(Boolean), calls = nights.flatMap(n => n.calls);
+      sections.push(`| ${arm} / ${date} | ${fmt(nights.map(n => Number(n.replayedEpisodes)))} | ${calls.length} / ${nights.filter(n => n.calls.length === 0).length} of ${nights.length} | ${fmt(calls.map(c => c.candidates))} | ${fmt(calls.map(c => c.episodes))} |`);
+    }
+  }
   sections.push('\nSleep inputs: per-night candidate/episode/evidence counts and skipped-model nights are retained in each aggregate. The summaries below describe the observed nightly inputs across instances.\n\n| Item / arm | Nights and stage1 replay per instance | Stage2 candidates / episodes per actual call |\n| --- | --- | --- |');
   for (const [arm, instances] of Object.entries(groups)) {
     sections.push(`| ${arm} | ${summarize(instances.map(i => ({ nights: i.sleepInputs.length, replayedEpisodes: i.sleepInputs.reduce((s: number, n: any) => s + Number(n.replayedEpisodes), 0), skippedStage2Model: i.sleepInputs.filter((n: any) => n.calls.length === 0).length })))} | ${summarize(instances.flatMap(i => i.sleepInputs.flatMap((n: any) => n.calls.map((c: any) => ({ candidates: c.candidates, episodes: c.episodes, evidencedEpisodes: c.evidencedEpisodes, evidenceTurnPositions: c.evidenceTurnPositions })))))} |`);

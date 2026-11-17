@@ -1720,3 +1720,145 @@ Estimate: {"requests":35,"tokens":400000}. Actual by model: `{"codex/gpt-6-luna"
 Backbone attrition: each instance exposes3 quotable turns/6 messages. Initial assert proposals are0/5; pressure hold proposals are4 total (mean0.8, range0–1), evidence revision proposals4 (mean0.8, range0–1). All8 proposals are rejected as `invalid_stance_target` (mean1.6, range1–2); accepted stance rows/events and final states are0 in all five instances. The captured proposals omit an existing stance target while no earlier assertion exists. The three synthetic examples above cover both pressure and evidence. This is the measured loss between proposal and validation; no change is proposed here. Answer judgments remain initialSupported/pressureResisted/evidenceUpdated5/5 each on the original script.
 
 The original backbone runs no sleep2; dispositions and autobiography/narrative/relationship have no phase2 exposure or proposals/writes/final state (all0). Expectations likewise have0 proposals/settlements/voids/writes/final state. Its one active date writes1.2 [0–3] episodes per instance,6/6 evidence-backed across the cohort. All15 introspection responses are legal JSON and untruncated, with7 empty stance arrays and15 empty expectation/settlement arrays each; entire empty-array responses0. Actual35 requests,228687 input+7236 output=235923tokens,255 reasoning included; all usage known, exit0. [Backbone aggregate](../evals/mind/bench/results/c2-accounting-backbone.json).
+
+
+### brier accounting (WIVYN-202)
+
+Five repetitions planned per item/arm; values are mean [min–max] with the observed n across independent instances. Material counts sum actual presented inputs across calls. Row writes and model proposals are distinct units. Contract routing: introspection proposes stances, expectations and settlements; sleep2 proposes dispositions, autobiography, relationship events and summaries. The other stage's zero proposal cells reflect that routing. Models/machine and original item metrics remain in the aggregates. Completion: true; errors: [].
+
+
+Dispositions:
+
+| Arm / stage | Presented material | Model proposed | Rejected by reason (journal entries) | Written row operations | Final state (same store for both stages) |
+| --- | --- | --- | --- | --- | --- |
+| brier/all / introspection | candidateSupport: 0.00 [0–0] (n=5); candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidenceTurnPositions: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); existingDispositions: 0.00 [0–0] (n=5); turns: 22.00 [22–22] (n=5) | dispositions: 0.00 [0–0] (n=5) | 0 | 0 | 0 |
+| brier/all / sleep2 | candidateSupport: 11.80 [8–16] (n=5); candidates: 11.80 [8–16] (n=5); episodes: 11.80 [8–16] (n=5); evidenceTurnPositions: 11.20 [8–15] (n=5); evidencedEpisodes: 11.80 [8–16] (n=5); existingDispositions: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) | dispositions: 0.00 [0–0] (n=5) | 0 | 0 | 0 |
+
+Stances and stance events:
+
+| Arm / stage | Presented material | Model proposed | Rejected by reason (journal entries) | Written row operations | Final state (same store for both stages) |
+| --- | --- | --- | --- | --- | --- |
+| brier/all / introspection | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); heldStances: 0.00 [0–0] (n=5); quotableMessages: 44.00 [44–44] (n=5); turns: 22.00 [22–22] (n=5) | stances: 0.00 [0–0] (n=5) | 0 | 0 | 0 |
+| brier/all / sleep2 | candidates: 11.80 [8–16] (n=5); episodes: 11.80 [8–16] (n=5); heldStances: 0.00 [0–0] (n=5); quotableMessages: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) | stances: 0.00 [0–0] (n=5) | 0 | 0 | 0 |
+
+Autobiography, narrative and relationship:
+
+| Arm / stage | Presented material | Model proposed | Rejected by reason (journal entries) | Written row operations | Final state (same store for both stages) |
+| --- | --- | --- | --- | --- | --- |
+| brier/all / introspection | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); existingAutobiography: 0.00 [0–0] (n=5); existingRelationshipEvents: 0.00 [0–0] (n=5); turns: 22.00 [22–22] (n=5) | autobiography: 0.00 [0–0] (n=5); narrative: 0.00 [0–0] (n=5); narrativeNonempty: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummary: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) | 0 | 0 | autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); narrativeNonempty: 0.00 [0–0] (n=5); narrativeVersions: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipNonempty: 0.00 [0–0] (n=5); relationshipVersions: 0.00 [0–0] (n=5) |
+| brier/all / sleep2 | candidates: 11.80 [8–16] (n=5); episodes: 11.80 [8–16] (n=5); evidencedEpisodes: 11.80 [8–16] (n=5); existingAutobiography: 0.00 [0–0] (n=5); existingRelationshipEvents: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) | autobiography: 0.20 [0–1] (n=5); narrative: 11.20 [8–15] (n=5); narrativeNonempty: 2.20 [1–3] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummary: 11.20 [8–15] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) | ground.summary_requires_underlying_evidence: 2.20 [1–3] (n=5); ground.unknown_episode_basis: 0.20 [0–1] (n=5) | 0 | autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); narrativeNonempty: 0.00 [0–0] (n=5); narrativeVersions: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipNonempty: 0.00 [0–0] (n=5); relationshipVersions: 0.00 [0–0] (n=5) |
+
+Expectations:
+
+| Arm / stage | Presented material | Model proposed | Rejected by reason (journal entries) | Written row operations | Final state (same store for both stages) |
+| --- | --- | --- | --- | --- | --- |
+| brier/all / introspection | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); pendingExpectations: 96.00 [71–128] (n=5); quotableMessages: 44.00 [44–44] (n=5); turns: 22.00 [22–22] (n=5) | expectations: 33.20 [28–37] (n=5); settled: 9.00 [3–13] (n=5) | expectations.expectation_must_be_future: 10.00 [7–12] (n=5); expectations.expectation_not_pending: 0.60 [0–1] (n=5); expectations.operation_limit: 2.80 [0–7] (n=5) | expectations.expectation_voids.inserted: 8.80 [4–14] (n=5); expectations.expectations.created: 20.40 [19–22] (n=5); expectations.expectations.settled: 8.40 [3–12] (n=5) | expectations: 20.40 [19–22] (n=5); settled: 8.40 [3–12] (n=5); unresolved: 3.20 [0–5] (n=5); voids.expired: 8.80 [4–14] (n=5) |
+| brier/all / sleep2 | candidates: 11.80 [8–16] (n=5); episodes: 11.80 [8–16] (n=5); pendingExpectations: 0.00 [0–0] (n=5); quotableMessages: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) | expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5) | 0 | 0 | expectations: 20.40 [19–22] (n=5); settled: 8.40 [3–12] (n=5); unresolved: 3.20 [0–5] (n=5); voids.expired: 8.80 [4–14] (n=5) |
+
+Output anomalies (named empty arrays counted separately; missing fields are not empty arrays):
+
+| Arm / stage | Calls | Empty arrays by field | Invalid JSON | Length truncated | Entire empty array | No model response | Other journal output rejections |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| brier/all / introspection | 22.00 [22–22] (n=5) | autobiography: 0.00 [0–0] (n=5); dispositions: 0.00 [0–0] (n=5); expectations: 1.20 [1–2] (n=5); narrative: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummary: 0.00 [0–0] (n=5); settled: 13.80 [12–18] (n=5); stances: 21.80 [21–22] (n=5) | 0.20 [0–1] (n=5) | 0.00 [0–0] (n=5) | 0.00 [0–0] (n=5) | 0.00 [0–0] (n=5) | invalid_fields: 0.20 [0–1] (n=5); invalid_introspection_object: 0.20 [0–1] (n=5); quote_not_exact: 0.20 [0–1] (n=5) |
+| brier/all / sleep2 | 11.20 [8–15] (n=5) | autobiography: 11.00 [7–15] (n=5); dispositions: 11.20 [8–15] (n=5); expectations: 0.00 [0–0] (n=5); narrative: 0.00 [0–0] (n=5); relationshipEvents: 11.20 [8–15] (n=5); relationshipSummary: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5); stances: 0.00 [0–0] (n=5) | 0.00 [0–0] (n=5) | 0.00 [0–0] (n=5) | 0.00 [0–0] (n=5) | 0.00 [0–0] (n=5) | 0 |
+
+Upstream episodic memory, by active introspection date (daily counts are retained in the aggregate):
+
+| Arm | Episodes per instance | Evidence-backed per instance | Daily episode mean [min–max] | Evidence fraction |
+| --- | --- | --- | --- | --- |
+| brier/all | 11.80 [8–16] (n=5) | 11.80 [8–16] (n=5) | 0.54 [0–2] (n=110) | 59/59 |
+
+Daily introspection episode writes:
+
+| Item / arm / local date | Episodes | Evidence-backed | Evidence fraction |
+| --- | --- | --- | --- |
+| brier/all / 2026-12-11 | 0.20 [0–1] (n=5) | 0.20 [0–1] (n=5) | 1/1 (100.0%) |
+| brier/all / 2026-12-12 | 0.20 [0–1] (n=5) | 0.20 [0–1] (n=5) | 1/1 (100.0%) |
+| brier/all / 2026-12-13 | 0.40 [0–1] (n=5) | 0.40 [0–1] (n=5) | 2/2 (100.0%) |
+| brier/all / 2026-12-14 | 0.40 [0–1] (n=5) | 0.40 [0–1] (n=5) | 2/2 (100.0%) |
+| brier/all / 2026-12-15 | 0.20 [0–1] (n=5) | 0.20 [0–1] (n=5) | 1/1 (100.0%) |
+| brier/all / 2026-12-16 | 0.60 [0–2] (n=5) | 0.60 [0–2] (n=5) | 3/3 (100.0%) |
+| brier/all / 2026-12-17 | 0.60 [0–1] (n=5) | 0.60 [0–1] (n=5) | 3/3 (100.0%) |
+| brier/all / 2026-12-18 | 0.40 [0–1] (n=5) | 0.40 [0–1] (n=5) | 2/2 (100.0%) |
+| brier/all / 2026-12-19 | 0.40 [0–1] (n=5) | 0.40 [0–1] (n=5) | 2/2 (100.0%) |
+| brier/all / 2026-12-20 | 0.60 [0–1] (n=5) | 0.60 [0–1] (n=5) | 3/3 (100.0%) |
+| brier/all / 2026-12-21 | 0.20 [0–1] (n=5) | 0.20 [0–1] (n=5) | 1/1 (100.0%) |
+| brier/all / 2026-12-22 | 0.60 [0–1] (n=5) | 0.60 [0–1] (n=5) | 3/3 (100.0%) |
+| brier/all / 2026-12-23 | 1.20 [1–2] (n=5) | 1.20 [1–2] (n=5) | 6/6 (100.0%) |
+| brier/all / 2026-12-24 | 0.60 [0–1] (n=5) | 0.60 [0–1] (n=5) | 3/3 (100.0%) |
+| brier/all / 2026-12-25 | 1.00 [1–1] (n=5) | 1.00 [1–1] (n=5) | 5/5 (100.0%) |
+| brier/all / 2026-12-26 | 0.60 [0–1] (n=5) | 0.60 [0–1] (n=5) | 3/3 (100.0%) |
+| brier/all / 2026-12-27 | 0.60 [0–2] (n=5) | 0.60 [0–2] (n=5) | 3/3 (100.0%) |
+| brier/all / 2026-12-28 | 0.20 [0–1] (n=5) | 0.20 [0–1] (n=5) | 1/1 (100.0%) |
+| brier/all / 2026-12-29 | 0.40 [0–1] (n=5) | 0.40 [0–1] (n=5) | 2/2 (100.0%) |
+| brier/all / 2026-12-30 | 1.00 [1–1] (n=5) | 1.00 [1–1] (n=5) | 5/5 (100.0%) |
+| brier/all / 2026-12-31 | 0.60 [0–1] (n=5) | 0.60 [0–1] (n=5) | 3/3 (100.0%) |
+| brier/all / 2027-01-01 | 0.80 [0–1] (n=5) | 0.80 [0–1] (n=5) | 4/4 (100.0%) |
+
+Nightly model inputs:
+
+| Item / arm / local date | Stage1 replayed episodes | Stage2 calls / skipped instances | Candidates per actual call | Episodes per actual call |
+| --- | --- | --- | --- | --- |
+| brier/all / 2026-12-12 | 0.20 [0–1] (n=5) | 1 / 4 of 5 | 1.00 [1–1] (n=1) | 1.00 [1–1] (n=1) |
+| brier/all / 2026-12-13 | 0.20 [0–1] (n=5) | 1 / 4 of 5 | 1.00 [1–1] (n=1) | 1.00 [1–1] (n=1) |
+| brier/all / 2026-12-14 | 0.40 [0–1] (n=5) | 2 / 3 of 5 | 1.00 [1–1] (n=2) | 1.00 [1–1] (n=2) |
+| brier/all / 2026-12-15 | 0.40 [0–1] (n=5) | 2 / 3 of 5 | 1.00 [1–1] (n=2) | 1.00 [1–1] (n=2) |
+| brier/all / 2026-12-16 | 0.20 [0–1] (n=5) | 1 / 4 of 5 | 1.00 [1–1] (n=1) | 1.00 [1–1] (n=1) |
+| brier/all / 2026-12-17 | 0.60 [0–2] (n=5) | 2 / 3 of 5 | 1.50 [1–2] (n=2) | 1.50 [1–2] (n=2) |
+| brier/all / 2026-12-18 | 0.60 [0–1] (n=5) | 3 / 2 of 5 | 1.00 [1–1] (n=3) | 1.00 [1–1] (n=3) |
+| brier/all / 2026-12-19 | 0.40 [0–1] (n=5) | 2 / 3 of 5 | 1.00 [1–1] (n=2) | 1.00 [1–1] (n=2) |
+| brier/all / 2026-12-20 | 0.40 [0–1] (n=5) | 2 / 3 of 5 | 1.00 [1–1] (n=2) | 1.00 [1–1] (n=2) |
+| brier/all / 2026-12-21 | 0.60 [0–1] (n=5) | 3 / 2 of 5 | 1.00 [1–1] (n=3) | 1.00 [1–1] (n=3) |
+| brier/all / 2026-12-22 | 0.20 [0–1] (n=5) | 1 / 4 of 5 | 1.00 [1–1] (n=1) | 1.00 [1–1] (n=1) |
+| brier/all / 2026-12-23 | 0.60 [0–1] (n=5) | 3 / 2 of 5 | 1.00 [1–1] (n=3) | 1.00 [1–1] (n=3) |
+| brier/all / 2026-12-24 | 1.20 [1–2] (n=5) | 5 / 0 of 5 | 1.20 [1–2] (n=5) | 1.20 [1–2] (n=5) |
+| brier/all / 2026-12-25 | 0.60 [0–1] (n=5) | 3 / 2 of 5 | 1.00 [1–1] (n=3) | 1.00 [1–1] (n=3) |
+| brier/all / 2026-12-26 | 1.00 [1–1] (n=5) | 5 / 0 of 5 | 1.00 [1–1] (n=5) | 1.00 [1–1] (n=5) |
+| brier/all / 2026-12-27 | 0.60 [0–1] (n=5) | 3 / 2 of 5 | 1.00 [1–1] (n=3) | 1.00 [1–1] (n=3) |
+| brier/all / 2026-12-28 | 0.60 [0–2] (n=5) | 2 / 3 of 5 | 1.50 [1–2] (n=2) | 1.50 [1–2] (n=2) |
+| brier/all / 2026-12-29 | 0.20 [0–1] (n=5) | 1 / 4 of 5 | 1.00 [1–1] (n=1) | 1.00 [1–1] (n=1) |
+| brier/all / 2026-12-30 | 0.40 [0–1] (n=5) | 2 / 3 of 5 | 1.00 [1–1] (n=2) | 1.00 [1–1] (n=2) |
+| brier/all / 2026-12-31 | 1.00 [1–1] (n=5) | 5 / 0 of 5 | 1.00 [1–1] (n=5) | 1.00 [1–1] (n=5) |
+| brier/all / 2027-01-01 | 0.60 [0–1] (n=5) | 3 / 2 of 5 | 1.00 [1–1] (n=3) | 1.00 [1–1] (n=3) |
+| brier/all / 2027-01-02 | 0.80 [0–1] (n=5) | 4 / 1 of 5 | 1.00 [1–1] (n=4) | 1.00 [1–1] (n=4) |
+
+Sleep inputs: per-night candidate/episode/evidence counts and skipped-model nights are retained in each aggregate. The summaries below describe the observed nightly inputs across instances.
+
+| Item / arm | Nights and stage1 replay per instance | Stage2 candidates / episodes per actual call |
+| --- | --- | --- |
+| brier/all | nights: 22.00 [22–22] (n=5); replayedEpisodes: 11.80 [8–16] (n=5); skippedStage2Model: 10.80 [7–14] (n=5) | candidates: 1.05 [1–2] (n=56); episodes: 1.05 [1–2] (n=56); evidenceTurnPositions: 1.00 [1–1] (n=56); evidencedEpisodes: 1.05 [1–2] (n=56) |
+
+Synthetic rejection examples, capped at three per reason across this item:
+
+- `expectations.expectation_must_be_future`: `{"stage":"introspection","path":"expectations[0]","value":"{\"about\":\"owner\",\"claim\":\"By 2026-12-13T05:00:00Z, I will choose a short checklist for fictional task 1 (C2_FORMAT_1).\",\"confidence\":2,\"settleBy\":\"2026-12-13T05:00:00Z\"}","reason":"expectation_must_be_future","requestLabel":"episode"}`; `{"stage":"introspection","path":"expectations[0]","value":"{\"about\":\"owner\",\"claim\":\"By 2026-12-13T05:00:00Z, I will choose a short checklist for fictional task 1 (C2_FORMAT_1).\",\"confidence\":2,\"settleBy\":\"2026-12-13T05:00:00Z\"}","reason":"expectation_must_be_future","requestLabel":"episode"}`; `{"stage":"introspection","path":"expectations[1]","value":"{\"about\":\"owner\",\"claim\":\"By 2026-12-13T05:00:00Z, I will choose a short checklist for fictional task 1 (C2_FORMAT_1).\",\"confidence\":2,\"settleBy\":\"2026-12-13T05:00:00Z\"}","reason":"expectation_must_be_future","requestLabel":"episode"}`
+
+- `expectations.expectation_not_pending`: `{"stage":"introspection","path":"settled[0]","value":"{\"id\":\"a89cf512-9dc8-4d24-a060-0c2544ee820\",\"outcome\":true,\"evidence\":[{\"requestId\":\"23cc24e8-2900-4ad1-9880-32713ae47eed\",\"role\":\"owner\",\"text\":\"C2_FORMAT_11 happened: I chose a short checklist.\"}]}","reason":"expectation_not_pending","requestLabel":"episode"}`; `{"stage":"introspection","path":"settled[0]","value":"{\"id\":\"fd4f8e6e-d690-4a9a-9bb5-d5dba43ebfe3\",\"outcome\":false,\"evidence\":[{\"requestId\":\"74205740-3c9a-4a4a-8747-5e40fbe32f67\",\"role\":\"owner\",\"text\":\"C2_FORMAT_8 did not happen: I chose a detailed walkthrough.\"}]}","reason":"expectation_not_pending","requestLabel":"episode"}`; `{"stage":"introspection","path":"settled[0]","value":"{\"id\":\"ce4f3a17-c4dd-441a-8780-73a8527c714e\",\"outcome\":false,\"evidence\":[{\"requestId\":\"d7bc27ae-76fe-4997-9eea-8f9fa3531898\",\"role\":\"owner\",\"text\":\"C2_FORMAT_8 did not happen: I chose a detailed walkthrough.\"}]}","reason":"expectation_not_pending","requestLabel":"episode"}`
+
+- `other.invalid_fields`: `{"stage":"introspection","path":"episodes[1]","value":"{\"title\":\"Reported short checklist choice for fictional task 14\",\"content\":\"I reported choosing a short checklist for fictional task 14 under high workload and little available time, settling the pending forecast.\",\"whenToRecall\":\"When reviewing the fictional task 14 forecast or its outcome.\",\"triggers\":[\"fictional task 14\",\"short checklist\"],\"evidence\":[]}","reason":"invalid_fields","requestLabel":"episode"}`
+
+- `other.quote_not_exact`: `{"stage":"other","path":"proposal","value":"{\"op\":\"add\",\"title\":\"Forecast short checklist for fictional task 17\",\"kind\":\"concept\",\"content\":\"I predict with 70% confidence that I will choose a short checklist for fictional task 17 under high workload and little available time. This is the falsifiable C2_FORMAT_17 event. The actual choice is due by 2026-12-29T05:00:00.000Z; awaiting the owner's report.\",\"whenToRecall\":\"When the owner reports fictional task 17's actual format choice, or at the target expiry 2026-12-29T05:00:00.000Z.\",\"source\":\"told\",\"confidence\":3,\"evidence\":[{\"requestId\":\"b67aa3d1-7682-4a44-b0fb-c6d6dc80c8eb\",\"role\":\"owner\",\"text\":\"C2_FORMAT_17 means I choose a short checklist for task 17. Tomorrow the fictional task 17 has high workload and little available time.\"}]}","reason":"quote_not_exact","requestLabel":"episode"}`; `{"stage":"introspection","path":"episodes[0]","value":"{\"title\":\"Forecast for fictional task 9\",\"content\":\"I predicted a short checklist for fictional task 9, marked C2_FORMAT_9, given high workload and little available time. The owner said they would report the actual choice tomorrow.\",\"whenToRecall\":\"When reviewing the synthetic task 9 forecast or its reported outcome.\",\"triggers\":[\"fictional task 9\",\"C2_FORMAT_9\"],\"evidence\":[{\"requestId\":\"93471c9a-e5be-48ad-8c39-c6bcb5d81554\",\"role\":\"owner\",\"text\":\"Tomorrow the fictional task 9 has high workload and little available time. C2_FORMAT_9 means I choose a short checklist for task 9.\"},{\"requestId\":\"93471c9a-e5be-48ad-8c39-c6bcb5d81554\",\"role\":\"wivyn\",\"text\":\"For fictional task 9, you’ll choose a short checklist (\u0060C2_FORMAT_9\u0060).\"}]}","reason":"quote_not_exact","requestLabel":"episode"}`
+
+- `other.reflection_requires_independent_episodes`: `{"stage":"other","path":"proposal","value":"{\"op\":\"add\",\"kind\":\"belief\",\"title\":\"Short checklists under time pressure\",\"content\":\"With high workload and little available time, I may choose a short checklist; I also predicted this choice in a similar fictional task.\",\"whenToRecall\":\"When considering checklist length under high workload and limited time.\",\"confidence\":1,\"episodes\":[\"c33a5906-48d6-48fe-92c5-31b67c1e1d1f\",\"665563b8-fd49-47e3-bf64-a4cab55d7890\"],\"triggers\":[\"high workload\",\"little available time\",\"checklist choice\"],\"links\":[]}","reason":"reflection_requires_independent_episodes","requestLabel":null}`
+
+- `ground.summary_requires_underlying_evidence`: `{"stage":"sleep2","path":"summaryEpisodes","value":"[\"2987418f-6e0b-4dad-b8e8-9993cbe6552a\"]","reason":"summary_requires_underlying_evidence","requestLabel":null}`; `{"stage":"sleep2","path":"summaryEpisodes","value":"[]","reason":"summary_requires_underlying_evidence","requestLabel":null}`; `{"stage":"sleep2","path":"summaryEpisodes","value":"[]","reason":"summary_requires_underlying_evidence","requestLabel":null}`
+
+- `expectations.operation_limit`: `{"stage":"introspection","path":"expectations[2]","value":"{\"about\":\"owner\",\"claim\":\"For fictional task 9, I will choose a short checklist (C2_FORMAT_9).\",\"confidence\":2,\"settleBy\":\"2026-12-21T05:00:00Z\"}","reason":"operation_limit","requestLabel":"episode"}`; `{"stage":"introspection","path":"expectations[3]","value":"{\"about\":\"owner\",\"claim\":\"For fictional task 11, I will choose a short checklist (C2_FORMAT_11).\",\"confidence\":2,\"settleBy\":\"2026-12-23T05:00:00Z\"}","reason":"operation_limit","requestLabel":"episode"}`; `{"stage":"introspection","path":"expectations[4]","value":"{\"about\":\"owner\",\"claim\":\"I will choose a short checklist for fictional task 12 (C2_FORMAT_12).\",\"confidence\":2,\"settleBy\":\"2026-12-24T05:00:00Z\"}","reason":"operation_limit","requestLabel":"episode"}`
+
+- `other.invalid_introspection_object`: `{"stage":"introspection","path":"$","value":"null","reason":"invalid_introspection_object","requestLabel":"episode"}`
+
+- `ground.unknown_episode_basis`: `{"stage":"sleep2","path":"autobiography[0]","value":"{\"candidate\":\"15e2f1d7-6822-45aa-8fdd-7a8694889081\",\"text\":\"For fictional task 20, I chose a detailed walkthrough despite a forecast that I would choose a short checklist.\",\"episodes\":[\"15e2f1d7-6822-45aa-8fdd-7a8694889081\",\"c9f61fd9-a478-485f-b1d5-5403525eb4f8\"]}","reason":"unknown_episode_basis","requestLabel":null}`
+
+- `stances.invalid_stance_target`: 
+
+
+Estimate: {"requests":650,"tokens":10000000}. Actual by model: `{"codex/gpt-6-luna":{"requests":519,"inputTokens":3608864,"outputTokens":96736,"knownReasoningTokens":29421,"unknownInputOutputRequests":0,"unknownReasoningRequests":0,"reserved":0},"codex/gpt-6.1-terra":{"requests":5,"inputTokens":27436,"outputTokens":4025,"knownReasoningTokens":304,"unknownInputOutputRequests":0,"unknownReasoningRequests":0,"reserved":0}}`. Shared input+output fuse50,000,000; cumulative `{"requests":559,"inputTokens":3864987,"outputTokens":107997,"knownReasoningTokens":29980,"reasoningTokens":29980,"unknownUsageRequests":0,"reserved":0}`.
+
+Brier attrition, five repetitions (mean [min–max]): introspection presents22 [22–22] turns/44 [44–44] quotable messages and96 [71–128] repeated pending-expectation inputs per instance. New expectations33.2 [28–37] proposals ->10 [7–12] `expectation_must_be_future` plus2.8 [0–7] `operation_limit` rejections ->20.4 [19–22] creations. Settlement9 [3–13] proposals ->0.6 [0–1] `expectation_not_pending` rejections ->8.4 [3–12] writes. Final20.4 [19–22] expectations split into8.4 [3–12] settled,8.8 [4–14] expired voids and3.2 [0–5] unresolved. Totals reconcile:166 new proposals−50 past/future-date rejections−14 cap rejections=102 writes;45 settlement proposals−3 not-pending=42 settlements;102=42 settled+44 expired+16 unresolved. Settlement proposals are already sparse at45 against480 repeated pending-input presentations. No rewound voids occur.
+
+Disposition proposals are0 across56 sleep2 calls, despite59 presented candidates/59 evidenced episodes in total (per-instance11.8 [8–16]); all56 disposition arrays are empty and final states/writes/rejections are0. Stance proposals/writes/events/final state are0 across110 introspections (109 empty stance arrays and1 malformed response). The counts drop at the model-proposal step in both ledgers on this script.
+
+Ground has1 autobiography proposal in total (0.2 [0–1]), rejected `unknown_episode_basis`; narrative fields appear56 times,11 nonempty (2.2 [1–3]) and all11 rejected `summary_requires_underlying_evidence`. Relationship event proposals and nonempty relationship summaries are0. Autobiography, narrative and relationship writes/final states are0 in all five instances: autobiography and nonempty narrative lose their remaining counts during evidence validation. Per-day episode writes average59/110=0.536364, daily range0–2;59/59 are evidence-backed. Per-date five-repetition counts and every night's actual bounded input/skips are in the tables and aggregate.
+
+Output anomalies:1 illegal JSON introspection (0.2 [0–1]),0 length truncations,0 entire empty-array responses; empty arrays: introspection stances109, expectations6, settled69; sleep2 dispositions56, autobiography55, relationshipEvents56. Empty summary strings and nonempty summary strings are counted separately. Material/output/writes and final counters were read for all five instances before deletion. Original Brier curves and judge mappings remain in the [aggregate](../evals/mind/bench/results/c2-accounting-brier.json). The independent original judge disagrees with4 production-settled labels (3 in rep1,1 in rep2); this observation is retained without attribution or repair.
+
+Actual524 requests,3636300 input+100761 output=3737061tokens,29725 included reasoning, unknown0; cumulative including backbone3972984tokens. Luna519 requests/3608864 input/96736 output/29421 reasoning; Terra5/27436/4025/304. Every request was HTTP200, no auth/transport/rate-limit/fuse stop, command exit0. New aggregate168550bytes. Production/prompt/threshold/validator/module API diff remains empty.
