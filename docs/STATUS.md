@@ -220,7 +220,7 @@ Mind introspection and sleep phases 1/2/4 now request JSON object mode on OpenAI
 Mind-generated natural-language fields now follow the source owner conversation language; evidence quotes retain the original words. Deterministic Chinese pre-turn activation and both sleep related-episode retrieval paths pass. The new paired ten-day Chinese/English memory evaluation measures storage, injection, answers, updates and abstention separately; the first live matrix is incomplete: two Chinese and three English repetitions completed, with five failed/interrupted trials retained separately (WIVYN-210).
 
 
-A 44-case Chinese single-step mind evaluation now drives the production introspection and sleep handlers. Fake-model checks distinguish correct, incorrect and missing decisions and verify all fixtures actually make their intended call. Luna/Terra five-repeat live measurements are pending (WIVYN-211).
+A 44-case Chinese single-step mind evaluation now drives the production introspection and sleep handlers. Fake-model checks distinguish correct, incorrect and missing decisions and verify all fixtures actually make their intended call. Luna and Terra each completed220 live cases (five repetitions per case), with zero invalid JSON or truncation; per-field recall/precision and observed production rejections are recorded without a quality threshold (WIVYN-211).
 
 
 Missing sleep-review verdicts now survive the completed sleep watermark: the next night re-presents still-existing candidates and runs phase2 even without new episodes. Once all verdicts are present, old evidence no longer triggers repeated model calls (WIVYN-208 follow-up).

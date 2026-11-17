@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash,randomUUID } from 'node:crypto';
 import { fixture,openC2Meter,lanes,machine,stats,type C2Fixture } from './c2-common.js';
 import { mindStepCases,type StepCase } from './mind-step-cases.js';
+import { fakeC2Meter } from './c2-fake.js';
 import { scoreLabels,aggregateScores } from './mind-step-score.js';
 import { introspectionSchemas } from '../../../apps/core/src/modules/pulse/introspection-schema.js';
 import { introspection } from '../../../apps/core/src/modules/pulse/introspection.js';
@@ -83,18 +84,24 @@ export async function runStep(f:C2Fixture,c:StepCase){
 async function main(){
  const directory=process.argv[2],output=process.argv[3];if(!directory||!output)throw Error('usage: mind-step.ts meter-directory aggregate-path');
  const source={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),coreTree:execFileSync('git',['rev-parse','HEAD:apps/core/src'],{encoding:'utf8'}).trim(),caseSha256:createHash('sha256').update(await readFile(new URL('./mind-step-cases.ts',import.meta.url))).digest('hex'),runnerSha256:createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex')};
- const meter=await openC2Meter(directory,'WIVYN-211');if(!meter.second)throw Error('terra_required');const start=meter.ledger.calls.length,startedAt=Date.now(),results:any[]=[],failures:any[]=[];
+ const fake=process.argv.includes('--fake'),fakeHost=fake?await fakeC2Meter(directory,'fake-step'):undefined;
+ const meter=fakeHost?.meter??await openC2Meter(directory,'WIVYN-211');if(!meter.second)throw Error('terra_required');const start=meter.ledger.calls.length,startedAt=Date.now(),results:any[]=[],failures:any[]=[];
  function aggregate(){const byModel:Record<string,any>={};for(const model of [meter.luna,meter.second!]){
   const rows=results.filter(row=>row.model===model),names=[...new Set(rows.flatMap(row=>Object.keys(row.fields)))];
   byModel[model]={completedCases:rows.length,fields:Object.fromEntries(names.map(name=>[name,aggregateScores(rows.filter(row=>row.fields[name]).map(row=>row.fields[name]))])),badJson:rows.reduce((n,row)=>n+row.badJson,0),truncations:rows.reduce((n,row)=>n+row.truncations,0),outputTokensByKind:Object.fromEntries(['stance','settlement','forecast','review','sleep1','sleep4'].map(kind=>{const values=rows.filter(row=>row.kind===kind).flatMap(row=>row.outputTokens).filter((v:any)=>typeof v==='number').sort((a:number,b:number)=>a-b);return[kind,{...stats(values),p50:values.length?values[Math.ceil(values.length*0.5)-1]:null,p95:values.length?values[Math.ceil(values.length*0.95)-1]:null,maxTokens:kind==='sleep4'?2000:6000}];}))};
  }return byModel;}
- async function save(){await writeFile(output!,JSON.stringify({issue:'WIVYN-211',machine,source,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
+ async function save(){await writeFile(output!,JSON.stringify({issue:'WIVYN-211',fake,machine,source,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
  const jobs=[meter.luna,meter.second!].flatMap(model=>mindStepCases.flatMap(c=>Array.from({length:5},(_,i)=>({model,c,rep:i+1}))));
  try{await lanes(jobs,async job=>{
   const id=`step-${job.model.endsWith('terra')?'terra':'luna'}-${job.c.id}-${job.rep}`,f=await fixture(meter,id,{mind:job.model,...job.c.now?{at:job.c.now}:{}});
   try{const result=await runStep(f,job.c),calls=meter.ledger.calls.filter((row:any)=>row.instance===id);results.push({model:job.model,case:job.c.id,kind:job.c.kind,rep:job.rep,...result,requests:calls.length,outputTokens:calls.map((row:any)=>row.outputTokens),truncations:calls.filter((row:any)=>row.finishReason==='length').length});}
   catch(error){failures.push({model:job.model,case:job.c.id,rep:job.rep,error:error instanceof Error?error.message:'unknown'});meter.check();}
   finally{await f.close();await save();}console.log(JSON.stringify({case:job.c.id,model:job.model,rep:job.rep,complete:true}));
- },5);}finally{await meter.close();await save();}if(failures.length)process.exitCode=1;
+ },5);}finally{await meter.close();await fakeHost?.close();await save();}if(failures.length)process.exitCode=1;
 }
-if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1])await main();
+if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
+ await main();
+ // Provider keepalive handles must not outlive a fully saved, closed evaluation.
+ await new Promise<void>(resolve=>process.stdout.write('',()=>resolve()));
+ process.exit(process.exitCode??0);
+}

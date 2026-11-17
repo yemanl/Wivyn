@@ -2425,3 +2425,48 @@ Rates below are percent mean [min–max] over the indicated completed repetition
 All five completed runs retain30 injection rows and18 scored targets each. Failed Chinese repetitions1 and3 and English repetitions1 and4 retain read-only temporary-store injection checkpoints of7/10/8/13 rows respectively. Chinese4 had already been cleaned up before that observer began; its partial injection record is unavailable and is explicitly marked. The runner now serializes per-turn checkpoints and recovers admitted-but-failed injection rows before cleanup. The initial proxy could wait for upstream HTTP EOF after SSE DONE; WIVYN-212 has a separately reproduced and tested transport fix. No claim attributes every timeout to that one issue. The live process remained on08b7322 and predates the later WIVYN-208 cross-night follow-up.
 
 Actual929 requests: Luna874, reported6503490 input/136549 output/17430 reasoning, three unknown-usage calls reserving1032381; Terra55,255965/7705/1127, all known. Known input+output6903709, plus reservation7936090 fuse accounting. Exact Luna/batch tokens remain unknown; reasoning is included in output. Expected Luna1100/14000000, Terra110/2000000. With WIVYN-209, batch known7292660 plus1032381 reserved=8325041 of300000000, fatal=null. Only the old210 process was stopped; no gateway-unreachable/auth/continuous-rate-limit stop occurred. All results/sample files are below1MB; all stores were temporary and remaining stopped roots were removed. No quality threshold is set.
+
+
+## Chinese single-step measurement (WIVYN-211)
+
+[Aggregate](../evals/mind/bench/results/mind-step.json), [44 labeled cases](../evals/mind/bench/mind-step-cases.ts), [entry](../evals/mind/bench/mind-step.ts). Both Nightly models completed each case five times:220 results each,440 total, no failed case execution. Source d4b5f43, core tree128509d9ff72a0eeed246181ffd60bbf5daf4066; case/runner hashes and Apple M4/Darwin27.2/Node22.22.3 environment are in the aggregate. Every request used JSON object mode. Production handlers, rejection policy and shared schemas determined accepted labels; no second admission/settlement implementation is used.
+
+The seven scored fields cover stance action/revision attribution, settlement decision, accepted future deadline, verdict coverage/support/opposition, and production validation. Natural-language claim meaning is not comprehensively scored. Future-expectation success means an accepted expectation with a future deadline. Explicit no-change decisions are validated per item, so an unrelated rejected fact does not invalidate them. No model-quality pass line is imposed.
+
+| Model | Field | n | TP / FP / FN | Precision% | Recall% | Missing decisions% | Exact matches |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| codex/gpt-6-luna | stance | 80 | 57/21/23 | 73.08 | 71.25 | 0.00 | 57 |
+| codex/gpt-6-luna | settlement | 60 | 51/9/9 | 85.00 | 85.00 | 0.00 | 51 |
+| codex/gpt-6-luna | futureExpectation | 30 | 30/0/0 | 100.00 | 100.00 | 0.00 | 30 |
+| codex/gpt-6-luna | verdictCoverage | 30 | 120/0/0 | 100.00 | 100.00 | 0.00 | 30 |
+| codex/gpt-6-luna | supportingEpisodes | 30 | 60/0/0 | 100.00 | 100.00 | 0.00 | 30 |
+| codex/gpt-6-luna | opposingEpisodes | 30 | 30/0/0 | 100.00 | 100.00 | 0.00 | 30 |
+| codex/gpt-6-luna | productionValidation | 20 | 15/0/5 | 100.00 | 75.00 | 0.00 | 15 |
+| codex/gpt-6.1-terra | stance | 80 | 76/4/4 | 95.00 | 95.00 | 0.00 | 76 |
+| codex/gpt-6.1-terra | settlement | 60 | 60/0/0 | 100.00 | 100.00 | 0.00 | 60 |
+| codex/gpt-6.1-terra | futureExpectation | 30 | 30/0/0 | 100.00 | 100.00 | 0.00 | 30 |
+| codex/gpt-6.1-terra | verdictCoverage | 30 | 120/0/0 | 100.00 | 100.00 | 0.00 | 30 |
+| codex/gpt-6.1-terra | supportingEpisodes | 30 | 60/0/0 | 100.00 | 100.00 | 0.00 | 30 |
+| codex/gpt-6.1-terra | opposingEpisodes | 30 | 30/0/0 | 100.00 | 100.00 | 0.00 | 30 |
+| codex/gpt-6.1-terra | productionValidation | 20 | 15/0/5 | 100.00 | 75.00 | 0.00 | 15 |
+
+Both models: invalid JSON0, truncation0. Consolidation production validation10/10 each; waking5/10 each. All five concern-source waking repetitions on both models were rejected with presence_requires_worthy_source. Luna's initial assertions matched5/20, holds14/20, revisions18/20, no-stance20/20; Terra20/20,20/20,16/20,20/20. Luna used no_evidence correctly in6/15 no-result-report cases and15/15 other-task distractors; observed true/false outcomes30/30. Terra settlements60/60. Terra's audited-architecture revision case matched1/5; aggregate scores do not identify its exact wrong action/attribution. Luna has3 quote_not_exact rejections, potentially in fields outside the scored stance. These are observed adherence problems, not proof of a unique prompt root cause. No production prompt was changed after measurement.
+
+Reported completion tokens (reasoning included when reported), per actual call type:
+
+| Model | Call | n | Mean | Min | p50 | p95 | Max | Requested limit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| codex/gpt-6-luna | introspection | 170 | 221.08 | 77 | 208 | 390 | 504 | 6000 |
+| codex/gpt-6-luna | sleep1 | 10 | 180.80 | 159 | 172 | 231 | 231 | 6000 |
+| codex/gpt-6-luna | review | 30 | 336.73 | 124 | 350 | 577 | 625 | 6000 |
+| codex/gpt-6-luna | sleep4 | 10 | 122.40 | 55 | 98 | 242 | 242 | 2000 |
+| codex/gpt-6.1-terra | introspection | 170 | 234.02 | 110 | 203 | 462 | 584 | 6000 |
+| codex/gpt-6.1-terra | sleep1 | 10 | 130.90 | 112 | 119 | 149 | 149 | 6000 |
+| codex/gpt-6.1-terra | review | 30 | 275.27 | 165 | 292 | 326 | 326 | 6000 |
+| codex/gpt-6.1-terra | sleep4 | 10 | 76.70 | 46 | 70 | 98 | 98 | 2000 |
+
+Maxima625/6000 for review and242/2000 for waking leave headroom in these small cases; this is not worst-case output stress. No truncation or format retry occurred. The full per-case-kind distributions are also retained.
+
+Expected Luna230 requests/2000000 input-plus-output tokens, Terra230/2000000. Actual Luna220/1445920 input/50717 output/10623 reasoning; Terra220/1583860/50118/3774. All440 usages known,3130615 input+output total. Matrix result writes completed after674806ms. The old live process stayed alive after all results and all meter calls finished and was terminated with SIGTERM; its shell exit code was not captured. The CLI now exits after closing fixtures/meter and awaiting saved output. A separate full440-case fake-provider entry check exited0 with0 real requests; live model cases were not rerun, replaced or modified. That cleanup fix changes neither labels nor production. Model response text is not retained; per-case scores/rejection reasons are.
+
+Cumulative with209/210:1473 requests,10423275 known input+output plus1032381 unknown-use reservation=11455656/300000000 fuse accounting, fatal=null. Exact batch tokens remain unknown because of210's three missing usages. Results276838B, below1MB. All four required repository checks pass; no protocol/macOS change, so Swift and GUI checks are not run.

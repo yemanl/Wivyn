@@ -163,3 +163,7 @@ try{
  report.complete=true;
 }catch(error){report.stopped=meter.ledger.fatal??(error instanceof Error&&/^[a-z_]+$/.test(error.message)?error.message:(error as NodeJS.ErrnoException)?.code??(error instanceof Error?error.name:'Error'));process.exitCode=1;}
 finally{await meter.save();await persist();await meter.close();await fakeServer?.close();}
+
+// All fixtures, metering and result writes are complete before terminating provider keepalives.
+await new Promise<void>(resolve=>process.stdout.write('',()=>resolve()));
+process.exit(process.exitCode??0);
