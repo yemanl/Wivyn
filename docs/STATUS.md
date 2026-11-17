@@ -212,3 +212,6 @@ Mind turn timestamps now use the core admission clock for owner and pulse reques
 
 
 Mind batches require explicit decisions for every pending expectation and turn stance, and sleep review requires every presented candidate verdict. Missing decisions remain pending and are journaled separately; explicit no-evidence and no-stance decisions produce no state changes (WIVYN-208).
+
+
+Mind introspection and sleep phases 1/2/4 now request JSON object mode on OpenAI completions and use short call-local identifiers. Validators still receive original IDs; exact evidence and schemas are unchanged (WIVYN-209).

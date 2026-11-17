@@ -2381,3 +2381,13 @@ Model usage (reasoning is already included in output; unknown totals remain null
 | codex/gpt-6.1-terra | 434 | 3222133 | 177162 | 9538 | 0 | 0 |
 
 Known input+output 15362328, unknown reservation 1344106, fuse accounting 16706434/100000000. Report completion true; this is not a quality verdict.
+
+## Mind JSON mode and call-local IDs (WIVYN-209)
+
+[Aggregate](../evals/mind/bench/results/json-mode.json). Apple M4/10 cores, Darwin 27.2.0, Node22.22.3. Nightly Luna/Terra only, local OpenAI completions gateway, temporary core stores and a shared 300-million input+output fuse. Four minimal streamed requests each asked `Return JSON only: {"ok":true}.`, with 256 max tokens, either `response_format.type=json_object` or a strict object schema requiring boolean `ok=true`. Both models returned HTTP200 and the correct JSON in both modes. This establishes acceptance and the observed response, not a proof that the gateway enforces every schema. Strict schema mode is not implemented.
+
+Production enables JSON object mode through pi-ai onPayload only on OpenAI completions. The production waking prompt with one supported reflected insight was run against Luna fifty times per mode, interleaved, same aliased input, maxTokens2000, original timeout, zero format retries. Completed invalid JSON: **off10/50, on0/50**, no call errors. These counts describe this fixed input, not a universal failure probability. Existing production same-input invalid-JSON retry remains; schemas are unchanged and no JSON repair is performed.
+
+The 24-candidate deterministic fixture (three supporting and three opposing episodes per verdict, eight disposition/eight autobiography/eight relationship proposals and two summaries) estimates input **5754→1734** and output **4929→1883** tokens, using ceil(UTF-8 bytes/3), excluding the unchanged system prompt. This is a populated 24-candidate fixture, not an input padded to the 16000 budget or a theoretical maximum natural-language output. The output is the WIVYN-208 fixture. Call-local `i1`, `i2`, ... identifiers cover structured ID fields and JSON-encoded support/counter/episode arrays; parsed output restores original IDs before validators. Exact quotes and natural-language text retain their bytes. Unknown aliases receive opaque unknown UUIDs and fail the original unknown-ID rules; they do not enter the journal as aliases.
+
+Actual104 requests: Luna102, input375567/output5139/reasoning47; Terra2, input8221/output24/reasoning0. Total input383788+output5163=**388951**, all known; reasoning is included in output. This includes all four probes and all100 A/B calls, below the200-request limit. No global stop occurred. All tests use temporary stores and fake providers; Stable and Nightly data were not opened or modified.

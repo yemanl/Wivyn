@@ -58,8 +58,8 @@ test('one introspection call encodes a merged batch, rejects individual proposal
     assert.equal(memory.nodes(['a'])[0]!.accessCount, 1);
     assert.equal(graph.prepare("SELECT count(*) AS n FROM edges WHERE kind='co_activated'").get()!.n, 2);
     assert.doesNotMatch(mindInputs[0]!, /Not evidence|<inner>/);
-    assert.match(mindInputs[0]!, new RegExp(first));
-    assert.match(mindInputs[0]!, new RegExp(second));
+    assert.doesNotMatch(mindInputs[0]!, new RegExp(first));
+    assert.doesNotMatch(mindInputs[0]!, new RegExp(second));
     const third = randomUUID();
     await core.conversations.submit({ schemaVersion: 1, conversationId, requestId: third, message: 'I now drink coffee.' });
     await settled(core, conversationId);

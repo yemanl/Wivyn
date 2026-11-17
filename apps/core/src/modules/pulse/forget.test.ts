@@ -20,13 +20,12 @@ test('forgetting blocks every old conversation, edits only injected nodes and su
   let memory!: MemoryApi, pulse!: PulseApi, harness!: Harness, resolve!: (id: string) => Promise<Conversation>;
   const calls: string[] = [];
   let failEdit = false;
-  const originalEvidence=new Set<string>();
   const model = await gateway((body,response) => {
     response.writeHead(200, {'Content-Type':'text/event-stream'});
     const raw = body.messages.at(-1)?.content;
     let data: { untrustedTurns?: { requestId: string; owner: string }[] } = {};
     try { data = JSON.parse(typeof raw === 'string' ? raw : JSON.stringify(raw)); } catch {}
-    if (data.untrustedTurns) response.end(streamed(JSON.stringify({ ...blank, facts: data.untrustedTurns.filter(turn=>originalEvidence.has(turn.requestId)).slice(0,4).map(turn => ({ op:'add',kind:'concept',title:'Orchard plan',content:'SYNTHETIC_FORGOTTEN_ORCHID',whenToRecall:'orchard',source:'told',confidence:3,evidence:[{requestId:turn.requestId,role:'owner',text:turn.owner}] })) })));
+    if (data.untrustedTurns) response.end(streamed(JSON.stringify({ ...blank, facts: data.untrustedTurns.filter((turn,index)=>index===0&&turn.owner==='Please recall the orchard plan.').slice(0,4).map(turn => ({ op:'add',kind:'concept',title:'Orchard plan',content:'SYNTHETIC_FORGOTTEN_ORCHID',whenToRecall:'orchard',source:'told',confidence:3,evidence:[{requestId:turn.requestId,role:'owner',text:turn.owner}] })) })));
     else { calls.push(JSON.stringify(body.messages)); response.end(streamed('Understood.')); }
   });
   const extra = [defineModule(ctx => ({name:'fixture-forget',start(){
@@ -52,7 +51,7 @@ test('forgetting blocks every old conversation, edits only injected nodes and su
     await core.models.save({providers:[{id:'fixture',name:'Fixture',baseUrl:`http://127.0.0.1:${model.port}/v1`,enabled:true,apiKey:'synthetic',models:[{id:'small',contextWindow:8192,maxTokens:1024,reasoning:false,images:false}]}],defaultModel:{provider:'fixture',modelId:'small'},compaction:{enabled:true,thresholdPercent:85}});
     const ids = [(await core.conversations.create({conversationId:randomUUID()})).conversationId,(await core.conversations.create({conversationId:randomUUID()})).conversationId];
     const originals: [string,string][] = [];
-    for(const id of ids) {const request=await send(id,'Please recall the orchard plan.');originals.push([id,request]);originalEvidence.add(request);}
+    for(const id of ids) {const request=await send(id,'Please recall the orchard plan.');originals.push([id,request]);}
     const node = nodeRow('forgotten',{kind:'concept',title:'Orchard plan',content:'SYNTHETIC_FORGOTTEN_ORCHID',when_to_recall:'orchard'});
     const kept = nodeRow('kept',{kind:'concept',title:'Orchard detail',content:'SYNTHETIC_KEPT_DETAIL',when_to_recall:'orchard'});
     await pulse.commit({origin:'owner',summary:'Synthetic memories',ops:[memoryOp('nodes',node),memoryOp('nodes',kept),...['forgotten','kept'].map(node_id=>memoryOp('triggers',{term:'orchard',node_id})),...originals.map(([conversation_id,request_id])=>memoryOp('evidence',{node_id:'forgotten',conversation_id,request_id,role:'owner',quote:'Please recall the orchard plan.',start:0,end:31}))]});

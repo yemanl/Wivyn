@@ -71,9 +71,10 @@ test('64 dispositions and 24 beliefs leave room for new episodes; verdicts persi
    if(request.system===promptConstants.consolidation)return '{"reflections":[]}';
    calls++;const input=JSON.parse(request.input);
    assert.ok(input.candidates.length<=24);
-   const fresh=input.candidates.find((c:{id:string})=>c.id===`fresh-${calls}`);assert.ok(fresh);
-   if(calls>1)assert.ok(!input.candidates.some((c:{id:string})=>c.id==='a-d-00'));
-   return JSON.stringify({verdicts:[{candidate:fresh.id,decision:'keep',supportingEpisodes:[fresh.id],opposingEpisodes:[]},...input.candidates.filter((c:{id:string})=>c.id==='a-d-00'||c.id==='a-d-01').map((c:{id:string})=>({candidate:c.id,decision:c.id==='a-d-00'?'drop':'weaken',supportingEpisodes:[],opposingEpisodes:[]}))],dispositions:[{candidate:fresh.id,kind:'habit',statement:'Synthetic new habit',episodes:[fresh.id]}]});
+   const fresh=input.candidates.find((c:{id:string;support:string[]})=>c.support.includes(c.id));assert.ok(fresh);
+   const retiredAlias=input.state.dispositions[0]?.id, weakenedAlias=input.state.dispositions[1]?.id;
+   if(calls>1)assert.equal(f.db.prepare("SELECT status FROM dispositions WHERE id='a-d-00'").get()!.status,'retired');
+   return JSON.stringify({verdicts:[{candidate:fresh.id,decision:'keep',supportingEpisodes:[fresh.id],opposingEpisodes:[]},...input.candidates.filter((c:{id:string})=>c.id===retiredAlias||c.id===weakenedAlias).map((c:{id:string})=>({candidate:c.id,decision:c.id===retiredAlias?'drop':'weaken',supportingEpisodes:[],opposingEpisodes:[]}))],dispositions:[{candidate:fresh.id,kind:'habit',statement:'Synthetic new habit',episodes:[fresh.id]}]});
   };
   await f.addEpisode('fresh-1');f.advance(86400000);await f.ctx.use('pulse').drainDue();
   assert.equal(f.db.prepare("SELECT status FROM dispositions WHERE id='a-d-00'").get()!.status,'retired');

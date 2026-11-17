@@ -1,3 +1,4 @@
+import { modelAliases } from './model-aliases.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { Rejection } from '../../runtime/mind.js';
 import type { CompletionRequest } from '../models/index.js';
@@ -7,11 +8,13 @@ import { CompletionLengthError, CompletionHttpError } from '../models/completion
 export const MIND_TIMEOUT_MS = 192000;
 
 export async function completeMind(ctx: ModuleContext, request: CompletionRequest): Promise<string | Rejection> {
+  const aliases=modelAliases(request.input);
+  const projected={...request,input:aliases.input,jsonObject:true};
   try {
     for (let attempt = 0; ; attempt++) {
-      const text = await ctx.use('models').complete(request);
+      const text = await ctx.use('models').complete(projected);
       if (text === undefined) throw new Error('mind_model_unavailable');
-      try { JSON.parse(text); return text; } catch {
+      try { JSON.parse(text); return aliases.restore(text); } catch {
         if (attempt === 1) return text;
         request.signal.throwIfAborted();
       }

@@ -1,0 +1,137 @@
+{
+  "issue": "WIVYN-209",
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "node": "v22.22.3",
+    "release": "27.2.0"
+  },
+  "probe": [
+    {
+      "model": "codex/gpt-6-luna",
+      "response_format": {
+        "type": "json_object"
+      },
+      "status": 200,
+      "text": "{\"ok\":true}",
+      "valid": true
+    },
+    {
+      "model": "codex/gpt-6-luna",
+      "response_format": {
+        "type": "json_schema",
+        "json_schema": {
+          "name": "probe",
+          "strict": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "ok"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "status": 200,
+      "text": "{\"ok\":true}",
+      "valid": true
+    },
+    {
+      "model": "codex/gpt-6.1-terra",
+      "response_format": {
+        "type": "json_object"
+      },
+      "status": 200,
+      "text": "{\"ok\":true}",
+      "valid": true
+    },
+    {
+      "model": "codex/gpt-6.1-terra",
+      "response_format": {
+        "type": "json_schema",
+        "json_schema": {
+          "name": "probe",
+          "strict": true,
+          "schema": {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "required": [
+              "ok"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "status": 200,
+      "text": "{\"ok\":true}",
+      "valid": true
+    }
+  ],
+  "comparison": {
+    "model": "codex/gpt-6-luna",
+    "inputShape": "one reflected insight; no concerns or curiosities",
+    "retries": 0,
+    "groups": [
+      {
+        "jsonObject": false,
+        "requests": 50,
+        "completed": 50,
+        "invalidJson": 10,
+        "errors": 0
+      },
+      {
+        "jsonObject": true,
+        "requests": 50,
+        "completed": 50,
+        "invalidJson": 0,
+        "errors": 0
+      }
+    ]
+  },
+  "estimates": {
+    "method": "ceil(UTF8 bytes/3)",
+    "candidates": 24,
+    "supportPerVerdict": 3,
+    "oppositionPerVerdict": 3,
+    "proposalCounts": [
+      8,
+      8,
+      8
+    ],
+    "inputBefore": 5754,
+    "inputAfter": 1734,
+    "outputBefore": 4929,
+    "outputAfter": 1883
+  },
+  "byModel": {
+    "codex/gpt-6-luna": {
+      "requests": 102,
+      "inputTokens": 375567,
+      "outputTokens": 5139,
+      "reasoningTokens": 47
+    },
+    "codex/gpt-6.1-terra": {
+      "requests": 2,
+      "inputTokens": 8221,
+      "outputTokens": 24,
+      "reasoningTokens": 0
+    }
+  },
+  "requests": 104,
+  "fatal": null
+}

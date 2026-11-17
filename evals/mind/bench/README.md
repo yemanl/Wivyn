@@ -421,3 +421,8 @@ Run `pnpm exec tsx --conditions=development evals/mind/bench/c2.ts <item> /tmp/w
 After all four items, `c2-rerun-final.ts <markdown-output>` writes the combined four-book baseline comparison, phase/position/anomaly tables, nonempty coverage, model-separated usage and distance comparison. Its summary preserves unknown totals separately from known lower bounds and conservative reservations.
 
 The completed [WIVYN-206 summary](results/c2-rerun-summary.json) records all four items, nonempty coverage, model-separated known/unknown usage and the metric-by-metric distance comparison. Four required-sample categories are distinguished: complete bad JSON with retry, incomplete JSON stream fragments, at most five missed Brier settlements, and all judge/production settlement-label disagreements. Original baseline comparisons and limitations remain in EVALS; completion is report delivery, not a quality pass.
+
+
+## Mind JSON mode comparison (WIVYN-209)
+
+`pnpm exec tsx --conditions=development evals/mind/bench/json-mode.ts /tmp/wivyn-batch14 /tmp/json-mode.json` runs the production stage-4 prompt and model completion boundary against one supported synthetic reflected insight, JSON mode off/on fifty times each, interleaved, without format retries. It reads Nightly configuration only through the existing meter, shares its ledger/fuse and stores only aggregate validity/usage, not responses or credentials. The meter ledger must already carry the owner-authorized batch fuse. Minimal gateway probes and this comparison count toward the same issue and batch totals. The short-ID deterministic fixture reports conservative UTF-8 bytes/3 estimates, not provider-token measurements.

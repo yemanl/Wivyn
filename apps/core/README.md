@@ -230,3 +230,6 @@ Mind evidence turns use the persisted core admission timestamp (`admittedAt`) fo
 
 
 Introspection requires a `settled` decision per pending expectation (boolean with exact evidence, or `no_evidence` without evidence), and a `stances` decision per turn (`requestId`, with none/assert/hold/revise). One operation per turn replaces the two-per-batch stance limit. Missing decisions are rejected individually before append; missing candidate verdicts remain available for another night (WIVYN-208).
+
+
+`completeMind` uses a per-call `i1`, `i2`, ... identifier map across input and output, including ID arrays stored as JSON strings. Restoration happens before module validators and journal planning; unknown aliases become opaque unknown UUIDs. Model-generated bodies and exact quotes are not translated. `models.complete` accepts internal `jsonObject`, applied through `onPayload` exclusively for OpenAI completions; other module calls and protocols retain their format (WIVYN-209).

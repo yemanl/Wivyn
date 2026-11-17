@@ -21,6 +21,7 @@ export type CompletionRequest = {
   timeoutMs: number;
   signal: AbortSignal;
   temperature?: number;
+  jsonObject?: boolean;
 };
 
 export type ModelsApi = {
@@ -116,7 +117,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           const model=current.model && current.models.getModel(current.model.provider,current.model.modelId);
           return readiness() === 'ready' && model ? {contextWindow:model.contextWindow,maxTokens:model.maxTokens} : null;
         },
-        async complete({ slot, system, input, maxTokens, timeoutMs, signal, temperature = 0.2 }) {
+        async complete({ slot, system, input, maxTokens, timeoutMs, signal, temperature = 0.2, jsonObject = false }) {
           if (readiness() !== 'ready' || !current.model) return undefined;
           const chosen = slot && current.slots[slot];
           const model = (chosen && current.models.getModel(chosen.provider, chosen.modelId)) ?? current.models.getModel(current.model.provider, current.model.modelId);
@@ -124,7 +125,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           const response: { status?: number } = {};
           let result: Awaited<ReturnType<typeof current.models.completeSimple>>;
           try {
-            result = await completionResponse.run(response, () => current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0 }));
+            result = await completionResponse.run(response, () => current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0, ...(jsonObject && model.api === 'openai-completions' ? { onPayload: (payload: unknown) => ({ ...(payload as object), response_format: { type: 'json_object' } }) } : {}) }));
           } catch (error) {
             signal.throwIfAborted();
             if (response.status !== undefined && response.status >= 400) throw new CompletionHttpError(response.status);

@@ -252,3 +252,6 @@ Conversations persist `admittedAt` from `ctx.now()` on owner and pulse admission
 
 
 Pulse checks decision coverage before the journal: `missing_settlement_decision`, `missing_stance_decision` and `missing_candidate_verdict`. Settlement output adds `outcome: "no_evidence"`; stance output carries `requestId` and adds `op: "none"`. Stance limits are one per turn (at most six per merged batch). Review only checkpoints candidates with accepted verdicts (WIVYN-208).
+
+
+`pulse/completeMind` projects identifier fields through `model-aliases.ts` after time serialization, then restores the parsed result before deterministic module validation. JSON-encoded support/counter/episode arrays are included, while evidence text is unchanged. Unknown alias references map to a call-local opaque unknown UUID and fail the existing validator without alias leakage. `CompletionRequest.jsonObject` enables `response_format: {type: "json_object"}` via pi-ai `onPayload` only for `openai-completions`. Invalid JSON retains one identical-input retry; no JSON repair or schema relaxation (WIVYN-209).
