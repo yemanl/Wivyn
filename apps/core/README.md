@@ -233,3 +233,6 @@ Introspection requires a `settled` decision per pending expectation (boolean wit
 
 
 `completeMind` uses a per-call `i1`, `i2`, ... identifier map across input and output, including ID arrays stored as JSON strings. Restoration happens before module validators and journal planning; unknown aliases become opaque unknown UUIDs. Model-generated bodies and exact quotes are not translated. `models.complete` accepts internal `jsonObject`, applied through `onPayload` exclusively for OpenAI completions; other module calls and protocols retain their format (WIVYN-209).
+
+
+Mind prompt language follows the source conversation owner language for all natural-language output fields. Chinese lexical activation and related retrieval in sleep phases 1/2 use the existing bigram index and trigger automaton without embedding or algorithm changes (WIVYN-210).

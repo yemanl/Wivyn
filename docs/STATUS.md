@@ -215,3 +215,6 @@ Mind batches require explicit decisions for every pending expectation and turn s
 
 
 Mind introspection and sleep phases 1/2/4 now request JSON object mode on OpenAI completions and use short call-local identifiers. Validators still receive original IDs; exact evidence and schemas are unchanged (WIVYN-209).
+
+
+Mind-generated natural-language fields now follow the source owner conversation language; evidence quotes retain the original words. Deterministic Chinese pre-turn activation and both sleep related-episode retrieval paths pass. The new paired ten-day Chinese/English memory evaluation measures storage, injection, answers, updates and abstention separately; live results are pending (WIVYN-210).

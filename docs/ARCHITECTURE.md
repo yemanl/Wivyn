@@ -255,3 +255,6 @@ Pulse checks decision coverage before the journal: `missing_settlement_decision`
 
 
 `pulse/completeMind` projects identifier fields through `model-aliases.ts` after time serialization, then restores the parsed result before deterministic module validation. JSON-encoded support/counter/episode arrays are included, while evidence text is unchanged. Unknown alias references map to a call-local opaque unknown UUID and fail the existing validator without alias leakage. `CompletionRequest.jsonObject` enables `response_format: {type: "json_object"}` via pi-ai `onPayload` only for `openai-completions`. Invalid JSON retains one identical-input retry; no JSON repair or schema relaxation (WIVYN-209).
+
+
+The introspection and sleep-1/2/4 prompt constants require all generated natural language to use the source owner conversation language, including recall cues and triggers; they remain English constants. Exact evidence quotes are unchanged. The paired memory-language evaluation observes each admission injection from the pulse database and uses independent Terra judgment of stored fact associations and answers; all evaluation stores are temporary (WIVYN-210).
