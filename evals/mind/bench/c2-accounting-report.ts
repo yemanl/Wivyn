@@ -13,13 +13,17 @@ result.usageByModel = Object.fromEntries([...new Set<string>(ledger.calls.filter
   const rows = ledger.calls.filter((r: any) => r.item === item && r.model === model);
   return [model, { requests: rows.length, inputTokens: rows.reduce((s: number, r: any) => s + (r.inputTokens ?? 0), 0), outputTokens: rows.reduce((s: number, r: any) => s + (r.outputTokens ?? 0), 0), knownReasoningTokens: rows.reduce((s: number, r: any) => s + (r.reasoningTokens ?? 0), 0), unknownInputOutputRequests: rows.filter((r: any) => r.inputTokens === null || r.outputTokens === null).length, unknownReasoningRequests: rows.filter((r: any) => r.reasoningTokens === null).length, reserved: rows.filter((r: any) => r.inputTokens === null || r.outputTokens === null).reduce((s: number, r: any) => s + r.reservation, 0) }];
 }));
-// Retain at most three examples per reason across all three completed item artifacts.
+// The three items share one sample allowance even when a reason crosses ledger boundaries.
 const priorExamples: Record<string, number> = {};
 for (const prior of ['backbone', 'brier', 'experiences'].slice(0, ['backbone', 'brier', 'experiences'].indexOf(item))) {
   const previous = JSON.parse(await readFile(`evals/mind/bench/results/c2-accounting-${prior}.json`, 'utf8'));
-  for (const [reason, examples] of Object.entries(previous.rejectionExamples) as [string, any[]][]) priorExamples[reason] = (priorExamples[reason] ?? 0) + examples.length;
+  for (const examples of Object.values(previous.rejectionExamples) as any[][]) for (const example of examples) priorExamples[example.reason] = (priorExamples[example.reason] ?? 0) + 1;
 }
-for (const [reason, count] of Object.entries(priorExamples)) result.rejectionExamples[reason] = (result.rejectionExamples[reason] ?? []).slice(0, Math.max(0, 3 - count));
+for (const [key, examples] of Object.entries(result.rejectionExamples) as [string, any[]][]) result.rejectionExamples[key] = examples.filter(example => {
+  const count = priorExamples[example.reason] ?? 0;
+  if (count >= 3) return false;
+  priorExamples[example.reason] = count + 1; return true;
+});
 const encoded = JSON.stringify(result, null, 2) + '\n';
 assert.ok(Buffer.byteLength(encoded) <= 1000000);
 await writeFile(`evals/mind/bench/results/c2-accounting-${item}.json`, encoded);

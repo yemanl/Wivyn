@@ -1,0 +1,47 @@
+{
+  "issue": "WIVYN-202",
+  "baselineProduction": "36d66b9",
+  "lastProductionChange": "b411472",
+  "tokenLimit": 50000000,
+  "estimates": {
+    "backbone": {
+      "requests": 35,
+      "tokens": 400000
+    },
+    "brier": {
+      "requests": 650,
+      "tokens": 10000000
+    },
+    "experiences": {
+      "requests": 1300,
+      "tokens": 20000000
+    }
+  },
+  "byModel": {
+    "codex/gpt-6-luna": {
+      "requests": 1413,
+      "inputTokens": 9176212,
+      "outputTokens": 207293,
+      "knownReasoningTokens": 44381,
+      "unknownInputOutputRequests": 0,
+      "reserved": 0
+    },
+    "codex/gpt-6.1-terra": {
+      "requests": 15,
+      "inputTokens": 72947,
+      "outputTokens": 4380,
+      "knownReasoningTokens": 493,
+      "unknownInputOutputRequests": 0,
+      "reserved": 0
+    }
+  },
+  "totals": {
+    "requests": 1428,
+    "inputTokens": 9249159,
+    "outputTokens": 211673,
+    "knownReasoningTokens": 44874,
+    "unknownInputOutputRequests": 0,
+    "reserved": 0,
+    "knownInputOutput": 9460832
+  }
+}

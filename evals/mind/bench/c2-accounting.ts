@@ -94,7 +94,7 @@ export class C2Accounting {
     result.stages = stages;
     result.nights = dbs.pulse!.prepare("SELECT s.day,s.started_at,s.ended_at,s.phase,s.state,coalesce((SELECT json_array_length(json_extract(c.sleep_data,'$.replayed')) FROM changesets c WHERE c.sleep_id=s.id AND c.sleep_phase=1),0) AS replayedEpisodes FROM sleeps s ORDER BY s.started_at").all();
     const episodes = dbs.memory!.prepare("SELECT date(n.created_at/1000,'unixepoch','localtime') AS date,count(*) AS episodes,sum(EXISTS(SELECT 1 FROM evidence e WHERE e.node_id=n.id)) AS evidenced FROM nodes n WHERE n.kind='episode' GROUP BY date ORDER BY date").all();
-    // Episode text is immutable; the journal distinguishes introspection insertions from later status updates.
+    // Journal insertions prevent later status changes from inflating daily episode counts.
     const daily: Record<string, { date: string; episodes: number; evidenced: number }> = {};
     for (const record of dbs.pulse!.prepare("SELECT ops,created_at FROM changesets WHERE origin='turn' ORDER BY seq").all()) {
       const ops = JSON.parse(String(record.ops));

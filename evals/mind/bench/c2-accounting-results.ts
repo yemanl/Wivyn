@@ -1,7 +1,7 @@
 import { stats } from './c2-common.js';
 const sumInto = (target: Record<string, number>, source: Record<string, number>) => { for (const [key, n] of Object.entries(source)) target[key] = (target[key] ?? 0) + n; };
 export function compactC2Accounting(report: any) {
-  const rejectionExamples: Record<string, any[]> = {};
+  const rejectionExamples: Record<string, any[]> = {}, exampleCounts: Record<string, number> = {};
   const instances = Object.fromEntries(Object.entries(report.accounting ?? {}).map(([id, raw]: [string, any]) => {
     const stages: Record<string, any> = {};
     for (const request of raw.requests) {
@@ -18,7 +18,9 @@ export function compactC2Accounting(report: any) {
       const stage = stages[name] ??= { requests: 0, materials: {}, proposed: {}, emptyArrays: {}, invalidJson: 0, truncated: 0, topLevelEmptyArray: 0, turnLabels: {} };
       for (const [reason, samples] of Object.entries(stored.rejectionExamples) as [string, any[]][]) {
         const list = rejectionExamples[reason] ??= [];
-        for (const sample of samples) if (list.length < 3) list.push({ stage: name, ...sample });
+        for (const sample of samples) if ((exampleCounts[sample.reason] ?? 0) < 3) {
+          list.push({ stage: name, ...sample }); exampleCounts[sample.reason] = (exampleCounts[sample.reason] ?? 0) + 1;
+        }
       }
       Object.assign(stage, { writes: stored.writes, rejections: stored.rejections, changesets: stored.changesets, outputRejections: stored.outputRejections, journalTurnLabels: stored.turnLabels });
     }

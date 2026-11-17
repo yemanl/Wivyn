@@ -57,3 +57,12 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
     assert.ok(compact.accounting.probe.sleepInputs.length > 0);
   } finally { if (!closed) await f.close(); await meter.close(); source.closeAllConnections(); await new Promise<void>(resolve => source.close(() => resolve())); await rm(root, { recursive: true, force: true }); }
 });
+
+test('C2 aggregate bounds raw examples per rejection reason across books without losing rejection totals', () => {
+  const examples = Array.from({ length: 3 }, (_, i) => ({ path: `synthetic[${i}]`, value: JSON.stringify({ synthetic: i }), reason: 'invalid_fields' }));
+  const rejections = { 'stances.invalid_fields': 3, 'other.invalid_fields': 3 };
+  const source = { accounting: { fixture: { requests: [], days: [], nights: [], final: {}, stages: { introspection: { writes: {}, rejections, rejectionExamples: { 'stances.invalid_fields': examples, 'other.invalid_fields': examples }, changesets: 1, outputRejections: {}, turnLabels: {} } } } } };
+  const result = compactC2Accounting(source);
+  assert.equal(Object.values(result.rejectionExamples).flat().length, 3);
+  assert.deepEqual(result.accounting.fixture.stages.introspection.rejections, rejections);
+});
