@@ -73,13 +73,14 @@ export async function openC2MeterFromConfiguration(config:any,directory:string,i
    if(upstream.status===429){ledger.rateLimitedSince??=Date.now();}else ledger.rateLimitedSince=null;
    if(!upstream.ok){await upstream.body?.cancel().catch(()=>{});row.finished=true;res.writeHead(upstream.status,{'content-type':'application/json'});res.end(JSON.stringify({error:{message:`HTTP ${upstream.status}`,type:'evaluation_upstream_error'}}));return;}
    res.writeHead(upstream.status,{'content-type':upstream.headers.get('content-type')??'text/event-stream'});
-   await forwardMeteredCompletion(upstream.body,chunk=>{Object.assign(row,{reportedModel:wire.reportedModel??null,inputTokens:wire.inputTokens??null,outputTokens:wire.outputTokens??null,reasoningTokens:wire.reasoningTokens??null,finishReason:wire.finishReason??null});if(wire.streamDone){observation?.finish(wire.finishReason);row.finished=true;void save();const used=sum();if(used.inputTokens+used.outputTokens>=ledger.tokenLimit)stop('token_budget');}if(!res.destroyed&&!res.writableEnded)res.write(chunk);if(wire.streamDone){row.elapsedMs=performance.now()-start;if(!res.writableEnded)res.end();controller.abort();}},wire,packet=>observation?.packet(packet));
+   await forwardMeteredCompletion(upstream.body,chunk=>{Object.assign(row,{reportedModel:wire.reportedModel??null,inputTokens:wire.inputTokens??null,outputTokens:wire.outputTokens??null,reasoningTokens:wire.reasoningTokens??null,finishReason:wire.finishReason??null});if(wire.streamDone){observation?.finish(wire.finishReason);row.finished=true;void save();const used=sum();if(used.inputTokens+used.outputTokens>=ledger.tokenLimit)stop('token_budget');}if(!res.destroyed&&!res.writableEnded)res.write(chunk);if(wire.streamDone){row.elapsedMs=performance.now()-start;if(!res.writableEnded)res.end();controller.abort();}},wire,packet=>observation?.packet(packet),controller.signal);
    Object.assign(row,{reportedModel:wire.reportedModel??null,inputTokens:wire.inputTokens??null,outputTokens:wire.outputTokens??null,reasoningTokens:wire.reasoningTokens??null,finishReason:wire.finishReason??null,elapsedMs:performance.now()-start,finished:true});res.end();
    const actual=sum();if(actual.inputTokens+actual.outputTokens>=ledger.tokenLimit)stop('token_budget');
   }catch{
    if(row&&!row.finished){row.transportFailure=!wire.streamDone;row.finished=true;}
    if(!controller.signal.aborted)stop('gateway_transport_failed');
-   if(!res.headersSent)res.writeHead(502);if(!res.writableEnded&&!res.destroyed)res.end('{}');
+   if(controller.signal.aborted&&res.headersSent&&!wire.streamDone){res.destroy();}
+   else{if(!res.headersSent)res.writeHead(502);if(!res.writableEnded&&!res.destroyed)res.end('{}');}
   }finally{observation?.finish(wire.finishReason,row?.httpStatus===200,Boolean(wire.streamDone));active.delete(controller);instances.delete(controller);clearTimeout(deadline);await save();}
  });
  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));port=(server.address()as{port:number}).port;

@@ -1,7 +1,7 @@
 export type CompletionMeter = { startedAt?: number; firstTokenMs?: number; firstTextMs?: number; finishMs?: number; reportedModel?: string; inputTokens?: number; outputTokens?: number; reasoningTokens?: number | null; finishReason?: string; streamDone?: boolean };
 
 /** Observe complete SSE lines before the client sees DONE, without waiting for HTTP EOF. */
-export async function forwardMeteredCompletion(body: ReadableStream<Uint8Array> | null, send: (chunk: Uint8Array) => void, observed: CompletionMeter, packetObserver?: (packet: any) => void) {
+export async function forwardMeteredCompletion(body: ReadableStream<Uint8Array> | null, send: (chunk: Uint8Array) => void, observed: CompletionMeter, packetObserver?: (packet: any) => void, signal?:AbortSignal) {
   let pending = ''; const decoder = new TextDecoder();
   function observe(line: string) {
     if (!line.startsWith('data:')) return;
@@ -20,10 +20,21 @@ export async function forwardMeteredCompletion(body: ReadableStream<Uint8Array> 
       }
     } catch {}
   }
-  if (body) for await (const chunk of body) {
-    pending += decoder.decode(chunk, { stream: true });
-    let end: number; while ((end = pending.indexOf('\n')) >= 0) { observe(pending.slice(0, end)); pending = pending.slice(end + 1); }
-    send(chunk);
+  if (body) {
+    const reader=body.getReader();
+    // Cancel closes pending reads immediately; an upstream cancel hook may never resolve.
+    const cancel=()=>{void reader.cancel().catch(()=>{});};
+    signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();
+    try{
+      while(true){
+        const part=await reader.read();if(part.done)break;const chunk=part.value;
+        pending += decoder.decode(chunk, { stream: true });
+        let end: number; while ((end = pending.indexOf('\n')) >= 0) { observe(pending.slice(0, end)); pending = pending.slice(end + 1); }
+        send(chunk);
+        if(observed.streamDone){cancel();break;}
+      }
+    }finally{signal?.removeEventListener('abort',cancel);reader.releaseLock();}
   }
   observe(pending + decoder.decode());
+  if(signal?.aborted&&!observed.streamDone)throw signal.reason??new Error('evaluation_stream_aborted');
 }

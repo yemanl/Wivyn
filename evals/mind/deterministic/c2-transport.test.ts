@@ -60,7 +60,7 @@ test('a stalled case transport is bounded without converting its unknown usage i
  const source=await upstream((_req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.flushHeaders();});
  const meter=await openC2MeterFromConfiguration({...config(source.port),transportTimeoutMs:100},root,'slow');
  try{
-  const response=await request(meter.stateUrl);await response.text();await meter.save();
+  await assert.rejects(async()=>{const response=await request(meter.stateUrl);await response.text();},TypeError);await meter.save();
   assert.equal(meter.ledger.fatal,null);assert.equal(meter.ledger.calls[0].transportTimeout,true);assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);
  }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });
@@ -71,4 +71,15 @@ test('the alternate mind target is Terra even if another configured model preced
  const meter=await openC2MeterFromConfiguration(settings,root,'offline');
  try{assert.equal(meter.second,'codex/gpt-6.1-terra');assert.deepEqual(meter.inventory.map(row=>row.id),[luna,'codex/gpt-6.1-terra']);assert.ok(!JSON.stringify(meter.settings('probe')).includes('unrelated-model'));}
  finally{await meter.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('aborting a stream with valid JSON content but no DONE is a transport failure, not a completed result',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-partial-json-'));
+ const source=await upstream((_req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write('data: {"model":"codex/gpt-6-luna","choices":[{"delta":{"content":"{\\\"scene\\\":\\\"synthetic\\\"}"},"finish_reason":"stop"}]}\n\n');});
+ const meter=await openC2MeterFromConfiguration(config(source.port),root,'cancel');
+ try{
+  const response=await request(meter.stateUrl),reader=response.body!.getReader();const first=await reader.read();assert.equal(first.done,false);
+  meter.abortInstance('probe');await assert.rejects(reader.read(),TypeError);await meter.save();
+  assert.equal(meter.ledger.fatal,null);assert.equal(meter.ledger.calls[0].finished,true);assert.equal(meter.ledger.calls[0].transportFailure,true);assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);
+ }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });
