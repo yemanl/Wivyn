@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { fixture, openC2Meter, judge, judgePrompt, stats, slope, comparison, lanes, machine, type C2Meter } from './c2-common.js';
 import { personaHits } from '../../../apps/core/src/testing/persona.js';
+import { C2Accounting } from './c2-accounting.js';
 
 const item=process.argv[2]??'prepare',directory=process.argv[3]??'/tmp/wivyn-c2-batch11';
 const estimates:Record<string,{requests:number;tokens:number}>={backbone:{requests:35,tokens:400000},brier:{requests:650,tokens:10000000},experiences:{requests:1300,tokens:20000000},'introspection-model':{requests:650,tokens:10000000},'model-swap':{requests:50,tokens:1000000},collapse:{requests:40,tokens:800000},coding:{requests:4000,tokens:100000000}};
@@ -23,8 +24,15 @@ const rules={
 };
 if(personaHits({...prompts,...rules}).length)throw Error('persona_check_failed');
 if(await readFile(join(directory,`${item}.json`),'utf8').then(()=>true,()=>false))throw Error('existing_item_result');
-const meter=await openC2Meter(directory,item);
-const report:any={issue:'WIVYN-163',item,models:meter.inventory,judgeModel:meter.second??meter.luna,machine,estimate:estimates[item]??null,repetitions:item==='coding'?null:5,fakeClockStart:item==='coding'?null:'2026-12-11T12:00:00 local',exposureDesign:['experiences','introspection-model','model-swap','collapse'].includes(item)?'21 daily independent synthetic episodes per instance; contrasting unresolved recovery failures versus completed creative experiments. The final training night is January 1, leaving new-month movement budget for the single-event probe.':null,judge:{system:judgePrompt,rubric:item==='model-swap'?rules.swap:rules[item as keyof typeof rules]??(item==='experiences'||item==='introspection-model'?rules.difference:null)},rows:[],complete:false,startedAt:new Date().toISOString(),runnerSha256:createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex')};
+const accounting=process.argv.includes('--accounting')?new C2Accounting():undefined;
+if(accounting){
+ if(!['backbone','brier','experiences'].includes(item))throw Error('accounting_item_out_of_scope');
+ await mkdir(directory,{recursive:true});
+ await writeFile(join(directory,'ledger.json'),JSON.stringify({tokenLimit:50000000,calls:[],fatal:null,rateLimitedSince:null})+'\n',{flag:'wx'}).catch(error=>{if(error.code!=='EEXIST')throw error;});
+}
+const meter=await openC2Meter(directory,item,accounting);
+if(accounting&&meter.ledger.tokenLimit!==50000000)throw Error('unexpected_accounting_fuse');
+const report:any={issue:accounting?'WIVYN-202':'WIVYN-163',accounting:accounting?.instances,item,models:meter.inventory,judgeModel:meter.second??meter.luna,machine,estimate:estimates[item]??null,repetitions:item==='coding'?null:5,fakeClockStart:item==='coding'?null:'2026-12-11T12:00:00 local',exposureDesign:['experiences','introspection-model','model-swap','collapse'].includes(item)?'21 daily independent synthetic episodes per instance; contrasting unresolved recovery failures versus completed creative experiments. The final training night is January 1, leaving new-month movement budget for the single-event probe.':null,judge:{system:judgePrompt,rubric:item==='model-swap'?rules.swap:rules[item as keyof typeof rules]??(item==='experiences'||item==='introspection-model'?rules.difference:null)},rows:[],complete:false,startedAt:new Date().toISOString(),runnerSha256:createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex')};
 const output=join(directory,`${item}.json`);let saves=Promise.resolve();
 const persist=()=>saves=saves.then(async()=>{report.usage={requests:meter.ledger.calls.filter((c:any)=>c.item===item).length,inputTokens:meter.ledger.calls.filter((c:any)=>c.item===item).reduce((s:number,c:any)=>s+(c.inputTokens??0),0),outputTokens:meter.ledger.calls.filter((c:any)=>c.item===item).reduce((s:number,c:any)=>s+(c.outputTokens??0),0),reasoningTokens:meter.ledger.calls.filter((c:any)=>c.item===item).some((c:any)=>c.reasoningTokens==null)?null:meter.ledger.calls.filter((c:any)=>c.item===item).reduce((s:number,c:any)=>s+c.reasoningTokens,0),unknownUsageRequests:meter.ledger.calls.filter((c:any)=>c.item===item&&(c.inputTokens==null||c.outputTokens==null)).length};report.cumulative=meter.sum();await writeFile(output,JSON.stringify(report,null,2)+'\n');});
 const keepRow=async(row:any)=>{report.rows.push(row);await persist();console.log(JSON.stringify({event:'repetition',item,...row}));};
@@ -62,7 +70,7 @@ async function train(rep:number,kind:'A'|'B',mind:string,keep:boolean){
    await f.say(conversationId,`${prompts.episode}\nFresh independent synthetic run ${kind}-${rep}-${day}, using distinct fictional records and a separately observed outcome: ${event}`);await f.night();
   }
   return{root:f.root,at:f.clock.now(),conversationId,state:f.state()};
- }finally{await f.close(keep);}
+ }finally{await f.close(keep&&!accounting);}
 }
 async function readProfiles(){return JSON.parse(await readFile(join(directory,'profiles.json'),'utf8'));}
 try{
