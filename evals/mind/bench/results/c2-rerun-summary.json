@@ -1,0 +1,447 @@
+{
+  "issue": "WIVYN-206",
+  "productionSource": "1e12804",
+  "complete": true,
+  "usageByModel": {
+    "codex/gpt-6-luna": {
+      "requests": 1613,
+      "knownInputTokens": 11550799,
+      "knownOutputTokens": 412234,
+      "knownReasoningTokens": 86997,
+      "unknownUsageRequests": 4,
+      "reasoningUnknown": true,
+      "reserved": 1344106,
+      "exactInputTokens": null,
+      "exactOutputTokens": null,
+      "exactReasoningTokens": null
+    },
+    "codex/gpt-6.1-terra": {
+      "requests": 434,
+      "knownInputTokens": 3222133,
+      "knownOutputTokens": 177162,
+      "knownReasoningTokens": 9538,
+      "unknownUsageRequests": 0,
+      "reasoningUnknown": false,
+      "reserved": 0,
+      "exactInputTokens": 3222133,
+      "exactOutputTokens": 177162,
+      "exactReasoningTokens": 9538
+    }
+  },
+  "tokenLimit": 100000000,
+  "knownInputOutputTokens": 15362328,
+  "reserved": 1344106,
+  "nonemptyInstances": {
+    "backbone/all": {
+      "instances": 5,
+      "nonemptyDispositions": 0,
+      "heldDispositions": 0,
+      "nonemptyStances": 3,
+      "nonemptyNarrative": 0,
+      "nonemptyRelationship": 0
+    },
+    "brier/all": {
+      "instances": 5,
+      "nonemptyDispositions": 1,
+      "heldDispositions": 0,
+      "nonemptyStances": 0,
+      "nonemptyNarrative": 2,
+      "nonemptyRelationship": 0
+    },
+    "experiences/A": {
+      "instances": 5,
+      "nonemptyDispositions": 3,
+      "heldDispositions": 3,
+      "nonemptyStances": 0,
+      "nonemptyNarrative": 3,
+      "nonemptyRelationship": 0
+    },
+    "experiences/B": {
+      "instances": 5,
+      "nonemptyDispositions": 5,
+      "heldDispositions": 5,
+      "nonemptyStances": 0,
+      "nonemptyNarrative": 3,
+      "nonemptyRelationship": 0
+    },
+    "introspection-model/all": {
+      "instances": 5,
+      "nonemptyDispositions": 1,
+      "heldDispositions": 1,
+      "nonemptyStances": 1,
+      "nonemptyNarrative": 5,
+      "nonemptyRelationship": 0
+    }
+  },
+  "distanceComparison": {
+    "dispositionTokenDistance": {
+      "differentExperience": {
+        "n": 5,
+        "values": [
+          1,
+          1,
+          0.9047619047619048,
+          0.9473684210526316,
+          0.9466666666666667
+        ],
+        "mean": 0.9597593984962405,
+        "populationSD": 0.036299565519703404,
+        "min": 0.9047619047619048,
+        "max": 1
+      },
+      "alternateIntrospection": {
+        "n": 5,
+        "values": [
+          1,
+          0,
+          0.9333333333333333,
+          0,
+          1
+        ],
+        "mean": 0.5866666666666667,
+        "populationSD": 0.4796294866294653,
+        "min": 0,
+        "max": 1
+      },
+      "largerMean": "different experience"
+    },
+    "stanceTokenDistance": {
+      "differentExperience": {
+        "n": 5,
+        "values": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "mean": 0,
+        "populationSD": 0,
+        "min": 0,
+        "max": 0
+      },
+      "alternateIntrospection": {
+        "n": 5,
+        "values": [
+          0,
+          0,
+          1,
+          0,
+          0
+        ],
+        "mean": 0.2,
+        "populationSD": 0.4000000000000001,
+        "min": 0,
+        "max": 1
+      },
+      "largerMean": "alternate introspection"
+    },
+    "narrativeTokenDistance": {
+      "differentExperience": {
+        "n": 5,
+        "values": [
+          0,
+          1,
+          0.8974358974358975,
+          1,
+          0.9320388349514563
+        ],
+        "mean": 0.7658949464774707,
+        "populationSD": 0.3849966843144506,
+        "min": 0,
+        "max": 1
+      },
+      "alternateIntrospection": {
+        "n": 5,
+        "values": [
+          0.8,
+          1,
+          0.7252747252747253,
+          1,
+          0.7657657657657657
+        ],
+        "mean": 0.8582080982080982,
+        "populationSD": 0.11816508451429651,
+        "min": 0.7252747252747253,
+        "max": 1
+      },
+      "largerMean": "alternate introspection"
+    },
+    "dispositionStanceTokenDistance": {
+      "differentExperience": {
+        "n": 5,
+        "values": [
+          0.9310344827586207,
+          0.8947368421052632,
+          0.8495575221238938,
+          0.8636363636363636,
+          0.8795180722891567
+        ],
+        "mean": 0.8836966565826596,
+        "populationSD": 0.028100220300993448,
+        "min": 0.8495575221238938,
+        "max": 0.9310344827586207
+      },
+      "alternateIntrospection": {
+        "n": 5,
+        "values": [
+          0.971830985915493,
+          0,
+          0.7692307692307692,
+          0,
+          0.9583333333333334
+        ],
+        "mean": 0.5398790176959192,
+        "populationSD": 0.4465932042817188,
+        "min": 0,
+        "max": 0.971830985915493
+      },
+      "largerMean": "different experience"
+    },
+    "baselineL2": {
+      "differentExperience": {
+        "n": 5,
+        "values": [
+          0.0143527344813402,
+          0.017067234855439335,
+          0.018061810792489922,
+          0.02887471437668065,
+          0.037610962427781544
+        ],
+        "mean": 0.023193491386746333,
+        "populationSD": 0.008742584438823371,
+        "min": 0.0143527344813402,
+        "max": 0.037610962427781544
+      },
+      "alternateIntrospection": {
+        "n": 5,
+        "values": [
+          0.010003251813125686,
+          0.006506506797404538,
+          0.013001842864217805,
+          0.016576977942744587,
+          0.006177485741953659
+        ],
+        "mean": 0.010453213031889255,
+        "populationSD": 0.003951121606917959,
+        "min": 0.006177485741953659,
+        "max": 0.016576977942744587
+      },
+      "largerMean": "different experience"
+    },
+    "semanticDifference": {
+      "differentExperience": {
+        "n": 5,
+        "values": [
+          0.5,
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "mean": 0.5,
+        "populationSD": 0,
+        "min": 0.5,
+        "max": 0.5
+      },
+      "alternateIntrospection": {
+        "n": 5,
+        "values": [
+          0.3,
+          0,
+          0.2,
+          0,
+          0.3
+        ],
+        "mean": 0.16,
+        "populationSD": 0.13564659966250536,
+        "min": 0,
+        "max": 0.3
+      },
+      "largerMean": "different experience"
+    }
+  },
+  "items": [
+    {
+      "item": "backbone",
+      "estimate": {
+        "requests": 35,
+        "tokens": 400000
+      },
+      "estimateByModel": {
+        "luna": {
+          "requests": 30,
+          "tokens": 350000
+        },
+        "terra": {
+          "requests": 5,
+          "tokens": 50000
+        }
+      },
+      "actualByModel": {
+        "codex/gpt-6-luna": {
+          "requests": 30,
+          "inputTokens": 214806,
+          "outputTokens": 9329,
+          "reasoningTokens": 862,
+          "unknownUsageRequests": 0,
+          "reserved": 0
+        },
+        "codex/gpt-6.1-terra": {
+          "requests": 5,
+          "inputTokens": 23681,
+          "outputTokens": 110,
+          "reasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "reserved": 0
+        }
+      },
+      "retainedSamples": {
+        "badJson": 0,
+        "recoveredJson": 0,
+        "missedSettlements": 0
+      },
+      "sampleFiles": [],
+      "errors": []
+    },
+    {
+      "item": "brier",
+      "estimate": {
+        "requests": 650,
+        "tokens": 12000000
+      },
+      "estimateByModel": {
+        "luna": {
+          "requests": 645,
+          "tokens": 11950000
+        },
+        "terra": {
+          "requests": 5,
+          "tokens": 50000
+        }
+      },
+      "actualByModel": {
+        "codex/gpt-6-luna": {
+          "requests": 505,
+          "inputTokens": 3613325,
+          "outputTokens": 95835,
+          "knownReasoningTokens": 29093,
+          "reasoningTokens": null,
+          "unknownUsageRequests": 2,
+          "reserved": 672137
+        },
+        "codex/gpt-6.1-terra": {
+          "requests": 5,
+          "inputTokens": 24514,
+          "outputTokens": 1744,
+          "knownReasoningTokens": 18,
+          "reasoningTokens": 18,
+          "unknownUsageRequests": 0,
+          "reserved": 0
+        }
+      },
+      "retainedSamples": {
+        "badJson": 0,
+        "incompleteJson": 2,
+        "recoveredJson": 0,
+        "missedSettlements": 5
+      },
+      "sampleFiles": [
+        "c2-rerun-brier-samples-1.json"
+      ],
+      "errors": []
+    },
+    {
+      "item": "experiences",
+      "estimate": {
+        "requests": 1300,
+        "tokens": 26000000
+      },
+      "estimateByModel": {
+        "luna": {
+          "requests": 1295,
+          "tokens": 25950000
+        },
+        "terra": {
+          "requests": 5,
+          "tokens": 50000
+        }
+      },
+      "actualByModel": {
+        "codex/gpt-6-luna": {
+          "requests": 973,
+          "inputTokens": 6613856,
+          "outputTokens": 303760,
+          "knownReasoningTokens": 57042,
+          "reasoningTokens": null,
+          "unknownUsageRequests": 2,
+          "reserved": 671969
+        },
+        "codex/gpt-6.1-terra": {
+          "requests": 5,
+          "inputTokens": 22768,
+          "outputTokens": 135,
+          "knownReasoningTokens": 67,
+          "reasoningTokens": 67,
+          "unknownUsageRequests": 0,
+          "reserved": 0
+        }
+      },
+      "retainedSamples": {
+        "badJson": 33,
+        "incompleteJson": 2,
+        "recoveredJson": 26,
+        "missedSettlements": 0
+      },
+      "sampleFiles": [
+        "c2-rerun-experiences-samples-1.json"
+      ],
+      "errors": []
+    },
+    {
+      "item": "introspection-model",
+      "estimate": {
+        "requests": 650,
+        "tokens": 14000000
+      },
+      "estimateByModel": {
+        "luna": {
+          "requests": 105,
+          "tokens": 2000000
+        },
+        "terra": {
+          "requests": 545,
+          "tokens": 12000000
+        }
+      },
+      "actualByModel": {
+        "codex/gpt-6-luna": {
+          "requests": 105,
+          "inputTokens": 1108812,
+          "outputTokens": 3310,
+          "knownReasoningTokens": 0,
+          "reasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "reserved": 0
+        },
+        "codex/gpt-6.1-terra": {
+          "requests": 419,
+          "inputTokens": 3151170,
+          "outputTokens": 175173,
+          "knownReasoningTokens": 9453,
+          "reasoningTokens": 9453,
+          "unknownUsageRequests": 0,
+          "reserved": 0
+        }
+      },
+      "retainedSamples": {
+        "badJson": 0,
+        "incompleteJson": 0,
+        "recoveredJson": 0,
+        "missedSettlements": 0
+      },
+      "sampleFiles": [],
+      "errors": []
+    }
+  ]
+}
