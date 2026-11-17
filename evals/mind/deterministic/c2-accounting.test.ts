@@ -12,6 +12,7 @@ import { promptConstants } from '../../../apps/core/src/modules/pulse/prompts.js
 
 test('C2 accounting reconciles proxy proposals, journal rejections and evidence writes before temporary cleanup', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-c2-accounting-'));
+  let introspectionCalls=0;
   const source = createServer(async (req, res) => {
     const chunks: Buffer[] = []; for await (const chunk of req) chunks.push(chunk);
     const payload = JSON.parse(Buffer.concat(chunks).toString());
@@ -22,6 +23,7 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
       text = JSON.stringify({ scene: 'Synthetic observation', appraisal: null, episodes: [{ title: 'Observed fixture', content: 'I observed the complete synthetic fixture.', whenToRecall: 'When counting synthetic evidence', triggers: [], evidence: [{ requestId: turn.requestId, role: 'owner', text: turn.owner }] }], facts: [], stances: [{ op: 'assert' }], expectations: [], settled: [], concerns: [], used: [], curiosities: [], ownerState: null });
     } else if (system.includes(promptConstants.review!)) text = JSON.stringify({ verdicts: [], dispositions: [{ statement: 'Malformed synthetic proposal' }], autobiography: [], relationshipEvents: [], narrative: 'Unsupported synthetic summary', summaryEpisodes: [] });
     else if (system.includes(promptConstants.consolidation!)) text = JSON.stringify({ reflections: [] });
+    if(system.includes(promptConstants.introspection!)&&++introspectionCalls===1)text='```json\n{';
     const packet = { choices: [{ index: 0, delta: { content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20, completion_tokens_details: { reasoning_tokens: 0 } } };
     res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: ' + JSON.stringify(packet) + '\n\ndata: [DONE]\n\n');
   });
@@ -37,8 +39,14 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
     await f.close(); closed = true;
     await assert.rejects(readFile(join(f.root, 'data/modules/self/self.sqlite')));
     const result = accounting.instances.probe;
-    assert.equal(result.requests.filter((r: any) => r.stage === 'introspection').length, 1);
-    assert.equal(result.requests.find((r: any) => r.stage === 'introspection').proposed.stances, 1);
+    assert.equal(result.requests.filter((r: any) => r.stage === 'introspection').length, 2);
+    assert.equal(result.requests.filter((r: any) => r.stage === 'introspection').at(-1).proposed.stances, 1);
+    assert.equal(accounting.retained.badJson.length,1);
+    assert.equal(accounting.retained.badJson[0].original,'```json\n{');
+    assert.equal(accounting.retained.badJson[0].retry.validJson,true);
+    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').material.replayedEpisodes,1);
+    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').proposed.reflections,0);
+    assert.equal(result.requests.find((r:any)=>r.stage==='sleep2').candidatePositions[0].missing,true);
     assert.equal(result.stages.introspection.rejections['stances.invalid_fields'], 1);
     assert.equal(result.requests.find((r: any) => r.stage === 'sleep2').proposed.dispositions, 1);
     assert.equal(result.stages.sleep2.rejections['dispositions.invalid_review_proposal'], 1);
@@ -53,7 +61,7 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
     assert.equal(compact.accounting.probe.stages.introspection.proposed.stances, 1);
     assert.equal(compact.accounting.probe.stages.introspection.emptyArrays.expectations, 1);
     assert.equal(compact.accounting.probe.stages.sleep2.materials.candidates, result.requests.find((r: any) => r.stage === 'sleep2').material.candidates);
-    assert.equal(compact.accounting.probe.stages.introspection.invalidJson, 0);
+    assert.equal(compact.accounting.probe.stages.introspection.invalidJson, 1);
     assert.ok(compact.accounting.probe.sleepInputs.length > 0);
   } finally { if (!closed) await f.close(); await meter.close(); source.closeAllConnections(); await new Promise<void>(resolve => source.close(() => resolve())); await rm(root, { recursive: true, force: true }); }
 });
@@ -65,4 +73,29 @@ test('C2 aggregate bounds raw examples per rejection reason across books without
   const result = compactC2Accounting(source);
   assert.equal(Object.values(result.rejectionExamples).flat().length, 3);
   assert.deepEqual(result.accounting.fixture.stages.introspection.rejections, rejections);
+});
+
+test('missed Brier settlement samples retain only result turns and cap their input/output evidence at five',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {openCore}=await import('../../../apps/core/src/testing/core.js');
+ const {defineModule}=await import('../../../apps/core/src/runtime/module.js');
+ let ctx!:import('../../../apps/core/src/runtime/module.js').ModuleContext;
+ const root=await mkdtemp(join(tmpdir(),'wivyn-brier-samples-')),now=new Date(2026,11,12,12).getTime();
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'brier-sample-fixture',start(){ctx=c;}}))]});
+ const dbs=Object.fromEntries(['memory','self','emotion','pulse'].map(name=>[name,new DatabaseSync(join(root,`data/modules/${name}/${name}.sqlite`),{readOnly:true})]));
+ try{
+  await ctx.use('pulse').whenReady();
+  await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic Brier expectation',ops:[ctx.use('self').expect({about:'world',claim:'C2_FORMAT_1 means the short checklist occurs.',confidence:2,settleBy:new Date(now+86400000).toISOString()},{conversationId:'source',requestId:'forecast'},now)]});
+  const accounting=new C2Accounting();accounting.bind('brier-probe',()=>now,dbs);
+  for(let i=0;i<7;i++){
+   const input={untrustedTurns:[{requestId:`result-${i}`,owner:i===0?'No result has been reported.':'C2_FORMAT_1 happened: I chose a short checklist.',wivyn:'Synthetic response.'}],pendingExpectations:[]};
+   const observation=accounting.request('brier-probe',{messages:[{role:'system',content:promptConstants.introspection},{role:'user',content:JSON.stringify(input)}]})!;
+   observation.packet({choices:[{delta:{content:'{"settled":[]}'}}]});observation.finish('stop');
+  }
+  accounting.capture('brier-probe');
+  assert.equal(accounting.retained.missedSettlements.length,5);
+  assert.ok(accounting.retained.missedSettlements.every(sample=>sample.requestId!=='result-0'&&sample.expectations.length===1));
+  assert.equal(accounting.retained.missedSettlements[0].output,'{"settled":[]}');
+  assert.equal(accounting.retained.missedSettlements[0].input.untrustedTurns[0].requestId,'result-1');
+ }finally{for(const db of Object.values(dbs))db.close();await core.close();await rm(root,{recursive:true,force:true});}
 });

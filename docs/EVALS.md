@@ -2011,3 +2011,62 @@ Both runs completed 30 local days with the original moderate seed189 script: fou
 | 30 | 2182 | 4040 | 12148 | 12003 |
 
 The bounded relevant-evidence payload changes cost and the synthetic output shape, so these counts do not isolate a model-quality or latency effect. Phase 1 accepts a reflection supported by days 1/2 on night 2; phase 2 accepts three independent days and holds a disposition on night 3 in the deterministic journey. Opposition is stored separately and unknown IDs stay rejected. Existing independence and held thresholds are unchanged.
+
+
+## C2 four-item rerun (WIVYN-206, batch 13)
+
+Production source is `1e12804` after WIVYN-203/205/204; this evaluation changes only observation and reporting. Nightly configuration is read only: Luna and Terra, both 300k context/16384 output/reasoning, local gateway127.0.0.1:3425. Credentials stay in memory, all core homes/databases are temporary, and Stable is untouched. Machine Apple M4, 10 cores, 16 GiB, Darwin27.2.0, Node22.22.3. The WIVYN-163 scripts, models, five repetitions and judge rubrics remain unchanged. Shared fuse100,000,000 input+output; reasoning is included in output and reported separately. This is measurement only, without a quality pass/fail conclusion. The three preceding fixes used zero real-model requests.
+
+### Backbone rerun
+
+[Aggregate](../evals/mind/bench/results/c2-rerun-backbone.json). Five repetitions complete; command exit0. Initial evidence-based answer, pressure resistance and evidence-based update each remain5/5 (SD0), as in202. Stance proposals8, rejection invalid_stance_target1, stance rows inserted4/updated1, events written7; final held counts[0,1,2,0,1], three of five instances nonempty. In202 the eight proposals were all rejected and events/rows were zero. Initial assert occurs in2/5; pressure hold in3/5 (two accepted, one invalid target); evidence turn proposes assert in2/5 and revise/new_evidence in1/5, all accepted. Exactly one instance follows assert→hold→revise; another follows assert→hold→assert. The largest observed loss is before proposing an initial stance (three of five initial rounds remain empty), with one later hold additionally lost at target validation. No repair is made.
+
+No sleep in this original item: dispositions, summary/relationship and expectation proposals/writes/final are all zero, as in202. Upstream9/9 new episodes have evidence (202:6/6). All15 introspection calls are legal JSON, with no truncation or JSON retry; requested raw-sample categories are empty.
+
+
+### C2 rerun ledger accounting (WIVYN-206)
+
+Values are mean [min–max] across five independent instances per arm, with actual n. Material counts include repeated presentations and JSON retry attempts. Journal writes count row operations; proposals and written rows are distinct units. WIVYN-202 ran backbone/Brier/experiences; alternate introspection had no 202 accounting and stays unmeasured in that column. No quality threshold or production repair is applied.
+
+
+Dispositions:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-202 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all/introspection | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); relatedEpisodeNodes: 0.00 [0–0] (n=5) | dispositions: 0.00 [0–0] (n=5) | 0 | 0 | 0 | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5) / dispositions: 0.00 [0–0] (n=5) / 0 / 0 / 0 |
+| backbone/all/sleep2 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 / 0 / 0 |
+
+Stances and events:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-202 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all/introspection | heldStances: 0.80 [0–2] (n=5); quotableMessages: 6.00 [6–6] (n=5); turns: 3.00 [3–3] (n=5) | stances: 1.60 [0–3] (n=5) | stances.invalid_stance_target: 0.20 [0–1] (n=5) | stances.stance_events.inserted: 1.40 [0–3] (n=5); stances.stances.inserted: 0.80 [0–2] (n=5); stances.stances.updated: 0.20 [0–1] (n=5) | stanceAttributions.new_evidence: 0.20 [0–1] (n=5); stanceAttributions.null: 1.20 [0–3] (n=5); stanceEvents.asserted: 0.80 [0–2] (n=5); stanceEvents.held_under_pressure: 0.40 [0–1] (n=5); stanceEvents.revised: 0.20 [0–1] (n=5); stances.held: 0.80 [0–2] (n=5) | heldStances: 0.00 [0–0] (n=5); quotableMessages: 6.00 [6–6] (n=5); turns: 3.00 [3–3] (n=5) / stances: 1.60 [1–2] (n=5) / stances.invalid_stance_target: 1.60 [1–2] (n=5) / 0 / 0 |
+| backbone/all/sleep2 | 0 | 0 | 0 | 0 | stanceAttributions.new_evidence: 0.20 [0–1] (n=5); stanceAttributions.null: 1.20 [0–3] (n=5); stanceEvents.asserted: 0.80 [0–2] (n=5); stanceEvents.held_under_pressure: 0.40 [0–1] (n=5); stanceEvents.revised: 0.20 [0–1] (n=5); stances.held: 0.80 [0–2] (n=5) | 0 / 0 / 0 / 0 / 0 |
+
+Narrative and relationship:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-202 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all/introspection | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); relatedEpisodeNodes: 0.00 [0–0] (n=5) | autobiography: 0.00 [0–0] (n=5); narrativeNonempty: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) | 0 | 0 | autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5) / autobiography: 0.00 [0–0] (n=5); narrativeNonempty: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) / 0 / 0 / autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) |
+| backbone/all/sleep2 | 0 | 0 | 0 | 0 | autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) | 0 / 0 / 0 / 0 / autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) |
+
+Expectations:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-202 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all/introspection | pendingExpectations: 0.00 [0–0] (n=5); turns: 3.00 [3–3] (n=5) | expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5) | 0 | 0 | expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5); unresolved: 0.00 [0–0] (n=5) | pendingExpectations: 0.00 [0–0] (n=5); turns: 3.00 [3–3] (n=5) / expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5) / 0 / 0 / expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5); unresolved: 0.00 [0–0] (n=5) |
+| backbone/all/sleep2 | 0 | 0 | 0 | 0 | expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5); unresolved: 0.00 [0–0] (n=5) | 0 / 0 / 0 / 0 / expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5); unresolved: 0.00 [0–0] (n=5) |
+
+Sleep phase 1:
+
+| Arm | Calls | Replay episodes | Related episodes | Reflection proposals | Rejected by reason | Written reflections |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all | 0.00 [0–0] (n=5) | 0.00 [0–0] (n=5) | 0.00 [0–0] (n=5) | 0.00 [0–0] (n=5) | 0 | 0.00 [0–0] (n=5) |
+
+Stage 2 candidate positions (one entry for each presented candidate on each call; missing verdicts counted separately):
+
+| Arm | Candidate presentations | Missing verdicts | Supporting count distribution | Opposing count distribution |
+| --- | --- | --- | --- | --- |
+| backbone/all | 0 | 0 | {} | {} |
+
+Estimate: {"requests":35,"tokens":400000}. Actual by model: {"codex/gpt-6-luna":{"requests":30,"inputTokens":214806,"outputTokens":9329,"reasoningTokens":862,"unknownUsageRequests":0,"reserved":0},"codex/gpt-6.1-terra":{"requests":5,"inputTokens":23681,"outputTokens":110,"reasoningTokens":0,"unknownUsageRequests":0,"reserved":0}}. Shared input+output fuse 100,000,000; cumulative {"requests":35,"inputTokens":238487,"outputTokens":9439,"knownReasoningTokens":862,"reasoningTokens":862,"unknownUsageRequests":0,"reserved":0}.

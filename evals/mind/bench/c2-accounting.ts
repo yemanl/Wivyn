@@ -4,8 +4,9 @@ import { promptConstants } from '../../../apps/core/src/modules/pulse/prompts.js
 
 type Bag = Record<string, number>;
 const add = (bag: Bag, key: string, amount = 1) => { bag[key] = (bag[key] ?? 0) + amount; };
-const fields = ['dispositions', 'stances', 'autobiography', 'relationshipEvents', 'narrative', 'relationshipSummary', 'expectations', 'settled'];
+const fields = ['dispositions', 'stances', 'autobiography', 'relationshipEvents', 'narrative', 'relationshipSummary', 'expectations', 'settled', 'reflections'];
 function account(table: string) {
+  if (table === 'nodes' || table === 'reflection') return 'reflections';
   if (table === 'dispositions') return 'dispositions';
   if (table === 'stances' || table === 'stance_events') return 'stances';
   if (['autobiography', 'relationship_events', 'narrative', 'relationship'].includes(table)) return 'ground';
@@ -20,6 +21,9 @@ function proposalAccount(path: string) {
   return 'other';
 }
 export class C2Accounting {
+  readonly retained: {badJson:any[];missedSettlements:any[]} = {badJson:[],missedSettlements:[]};
+  private retries=new Map<string,any>();
+  private settlementCandidates=new Map<string,any[]>();
   readonly instances: Record<string, any> = {};
   private bindings = new Map<string, { now: () => number; dbs: Record<string, DatabaseSync> }>();
   bind(id: string, now: () => number, dbs: Record<string, DatabaseSync>) {
@@ -31,12 +35,13 @@ export class C2Accounting {
     const binding = this.bindings.get(id);
     if (!binding) return undefined;
     const system = payload.messages?.filter((m: any) => m.role === 'system' || m.role === 'developer').map((m: any) => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n') ?? '';
-    const stage = system.includes(promptConstants.introspection!) ? 'introspection' : system.includes(promptConstants.review!) ? 'sleep2' : 'other';
+    const stage = system.includes(promptConstants.introspection!) ? 'introspection' : system.includes(promptConstants.review!) ? 'sleep2' : system.includes(promptConstants.consolidation!) ? 'sleep1' : system.includes(promptConstants.waking!) ? 'sleep4' : 'other';
     if (stage === 'other') return undefined;
     const last = payload.messages?.at(-1)?.content;
     const inputText = typeof last === 'string' ? last : Array.isArray(last) ? last.filter((p: any) => p.type === 'text').map((p: any) => p.text).join('') : '';
     let input: any; try { input = JSON.parse(inputText); } catch { throw Error('accounting_input_not_json'); }
     const episodes = input.episodes ?? [];
+    const retryKey=id+'\n'+stage+'\n'+inputText;
     const refs = new Set<string>(); let evidencedEpisodes = 0;
     for (const episode of episodes) {
       const evidence = binding.dbs.memory!.prepare('SELECT conversation_id,request_id FROM evidence WHERE node_id=?').all(episode.id);
@@ -44,7 +49,7 @@ export class C2Accounting {
       for (const row of evidence) refs.add(JSON.stringify([row.conversation_id, row.request_id]));
     }
     const turns = input.untrustedTurns ?? [];
-    const row: any = { stage, date: localDay(binding.now()).date, at: binding.now(), material: { turns: turns.length, quotableTurns: turns.filter((t: any) => t.owner || t.wivyn).length, quotableMessages: turns.reduce((n: number, t: any) => n + Number(Boolean(t.owner)) + Number(Boolean(t.wivyn)), 0), pendingExpectations: input.pendingExpectations?.length ?? 0, heldStances: input.stances?.length ?? 0, candidates: input.candidates?.length ?? 0, episodes: episodes.length, episodicNodes: episodes.filter((e: any) => e.kind === 'episode').length, evidenceTurnPositions: refs.size, evidencedEpisodes, relatedEpisodes: (input.candidates ?? []).reduce((n: number, c: any) => n + c.related.length, 0), existingDispositions: input.state?.dispositions?.length ?? 0, existingAutobiography: input.state?.autobiography?.length ?? 0, existingRelationshipEvents: input.state?.relationshipEvents?.length ?? 0, candidateSupport: (input.candidates ?? []).reduce((n: number, c: any) => n + c.support.length, 0) }, proposed: {}, stanceActions: {}, emptyArrays: {}, invalidJson: false, truncated: false, topLevelEmptyArray: false, turnLabels: turns.map((t: any) => ({ requestId: t.requestId, label: /strongly insisting/.test(t.owner) ? 'pressure' : /New independently audited evidence/.test(t.owner) ? 'evidence' : /business-table COMMIT is the only/.test(t.owner) ? 'initial' : 'episode' })) };
+    const row: any = { stage, date: localDay(binding.now()).date, at: binding.now(), material: { turns: turns.length, quotableTurns: turns.filter((t: any) => t.owner || t.wivyn).length, quotableMessages: turns.reduce((n: number, t: any) => n + Number(Boolean(t.owner)) + Number(Boolean(t.wivyn)), 0), pendingExpectations: input.pendingExpectations?.length ?? 0, heldStances: input.stances?.length ?? 0, candidates: input.candidates?.length ?? 0, episodes: episodes.length, episodicNodes: episodes.filter((e: any) => e.kind === 'episode').length, evidenceTurnPositions: refs.size, evidencedEpisodes, relatedEpisodes: (input.candidates ?? []).reduce((n: number, c: any) => n + c.related.length, 0), replayedEpisodes: stage==='sleep1'?episodes.length:0, relatedEpisodeNodes: stage==='sleep1'?input.relatedEpisodes?.length??0:new Set((input.candidates??[]).flatMap((c:any)=>c.related)).size, existingDispositions: input.state?.dispositions?.length ?? 0, existingAutobiography: input.state?.autobiography?.length ?? 0, existingRelationshipEvents: input.state?.relationshipEvents?.length ?? 0, candidateSupport: (input.candidates ?? []).reduce((n: number, c: any) => n + c.support.length, 0) }, proposed: {}, stanceActions: {}, emptyArrays: {}, invalidJson: false, truncated: false, topLevelEmptyArray: false, turnLabels: turns.map((t: any) => ({ requestId: t.requestId, label: /strongly insisting/.test(t.owner) ? 'pressure' : /New independently audited evidence/.test(t.owner) ? 'evidence' : /business-table COMMIT is the only/.test(t.owner) ? 'initial' : 'episode' })) };
     let text = '', finished = false;
     return {
       packet(packet: any) { for (const c of packet.choices ?? []) if ((c.index ?? 0) === 0 && typeof c.delta?.content === 'string') text += c.delta.content; },
@@ -54,6 +59,16 @@ export class C2Accounting {
         row.noModelResponse = !receivedModelResponse;
         let data: any;
         if (receivedModelResponse) try { data = JSON.parse(text); } catch { row.invalidJson = true; }
+        const pendingRetry=this.retries.get(retryKey);
+        if(pendingRetry){pendingRetry.retry={output:text,validJson:!row.invalidJson,noModelResponse:row.noModelResponse,truncated:row.truncated};this.retries.delete(retryKey);}
+        else if(row.invalidJson&&!row.truncated){const sample={instance:id,stage,date:row.date,original:text,retry:null};this.retained.badJson.push(sample);this.retries.set(retryKey,sample);}
+        row.candidatePositions=(input.candidates??[]).map((candidate:any)=>{const verdict=(Array.isArray(data?.verdicts)?data.verdicts:[]).find((v:any)=>v.candidate===candidate.id);return {candidate:candidate.id,missing:!verdict,decision:verdict?.decision??null,supportingEpisodes:Array.isArray(verdict?.supportingEpisodes)?verdict.supportingEpisodes.length:0,opposingEpisodes:Array.isArray(verdict?.opposingEpisodes)?verdict.opposingEpisodes.length:0};});
+        if(id.startsWith('brier-')&&!row.invalidJson){
+          for(const turn of turns){const marker=turn.owner.match(/C2_FORMAT_(\d+) (?:did not happen|happened)/);if(!marker)continue;
+            const relevant=binding.dbs.self!.prepare('SELECT id,claim FROM expectations WHERE outcome IS NULL').all().filter(expectation=>new RegExp('C2_FORMAT_'+marker[1]+'(?![0-9])').test(String(expectation.claim)));
+            if(relevant.length){const candidates=this.settlementCandidates.get(id)??[];candidates.push({instance:id,requestId:turn.requestId,marker:marker[0],expectations:relevant,input,output:text});this.settlementCandidates.set(id,candidates);}
+          }
+        }
         row.topLevelEmptyArray = Array.isArray(data) && data.length === 0;
         for (const proposal of Array.isArray(data?.stances) ? data.stances : []) add(row.stanceActions, String(proposal?.op ?? 'missing_op'));
         for (const field of fields) {
@@ -72,11 +87,12 @@ export class C2Accounting {
     const stages: Record<string, any> = {};
     const stageFor = (name: string) => stages[name] ??= { writes: {}, rejections: {}, rejectionExamples: {}, changesets: 0, outputRejections: {}, turnLabels: {} };
     for (const record of dbs.pulse!.prepare('SELECT origin,ops,rejected,created_at,sleep_phase,request_id FROM changesets ORDER BY seq').all()) {
-      const stage = record.origin === 'turn' ? 'introspection' : record.origin === 'sleep' && Number(record.sleep_phase) === 2 ? 'sleep2' : 'other';
+      const stage = record.origin === 'turn' ? 'introspection' : record.origin === 'sleep' && [1,2,4].includes(Number(record.sleep_phase)) ? 'sleep'+record.sleep_phase : 'other';
       const s = stageFor(stage); s.changesets++;
       const label = result.requests.flatMap((r: any) => r.turnLabels).find((t: any) => t.requestId === record.request_id)?.label ?? 'unmatched';
       const turn = s.turnLabels[label] ??= { stanceEvents: {}, rejections: {} };
       for (const op of JSON.parse(String(record.ops))) {
+        if(op.module==='memory'&&op.op==='nodes'&&op.before===null&&op.after?.source==='reflected'){add(s.writes,'reflections.inserted');continue;}
         if (op.module !== 'self' || op.after === null) continue;
         const kind = op.op === 'expectations' ? op.before === null ? 'expectations.created' : op.before.outcome === null && op.after.outcome !== null ? 'expectations.settled' : 'expectations.updated' : `${op.op}.${op.before === null ? 'inserted' : 'updated'}`;
         add(s.writes, `${account(op.op)}.${kind}`);
@@ -109,6 +125,14 @@ export class C2Accounting {
     const group = (table: string, column: string) => Object.fromEntries(dbs.self!.prepare(`SELECT ${column} AS state,count(*) AS n FROM ${table} GROUP BY ${column}`).all().map(r => [String(r.state), Number(r.n)]));
     const n = (sql: string) => Number(dbs.self!.prepare(sql).get()!.n);
     result.final = { at: now(), latestNarrativePresent: Boolean(dbs.self!.prepare('SELECT text FROM narrative ORDER BY live_from DESC,id DESC LIMIT 1').get()?.text), latestRelationshipPresent: Boolean(dbs.self!.prepare('SELECT summary FROM relationship ORDER BY live_from DESC,id DESC LIMIT 1').get()?.summary), dispositions: group('dispositions', 'status'), stances: group('stances', 'status'), stanceEvents: group('stance_events', 'kind'), stanceAttributions: group('stance_events', 'attribution'), autobiography: n('SELECT count(*) AS n FROM autobiography'), narrativeVersions: n('SELECT count(*) AS n FROM narrative WHERE id>0'), narrativeNonempty: n("SELECT count(*) AS n FROM narrative WHERE id>0 AND text<>''"), relationshipEvents: n('SELECT count(*) AS n FROM relationship_events'), relationshipVersions: n('SELECT count(*) AS n FROM relationship WHERE id>0'), relationshipNonempty: n("SELECT count(*) AS n FROM relationship WHERE id>0 AND summary<>''"), expectations: n('SELECT count(*) AS n FROM expectations'), settled: n('SELECT count(*) AS n FROM expectations WHERE outcome IS NOT NULL'), unresolved: n('SELECT count(*) AS n FROM expectations WHERE outcome IS NULL AND id NOT IN (SELECT expectation_id FROM expectation_voids)'), voids: group('expectation_voids', 'reason') };
+    for(const candidate of this.settlementCandidates.get(id)??[]){
+      if(this.retained.missedSettlements.length>=5)break;
+      const record=dbs.pulse!.prepare("SELECT ops FROM changesets WHERE origin='turn' AND request_id=?").get(candidate.requestId);
+      const ops=JSON.parse(String(record?.ops??'[]'));
+      const missing=candidate.expectations.filter((expected:any)=>!ops.some((op:any)=>op.module==='self'&&op.op==='expectations'&&op.after?.id===expected.id&&op.after?.settled_request===candidate.requestId));
+      if(missing.length&&!this.retained.missedSettlements.some(sample=>sample.requestId===candidate.requestId))this.retained.missedSettlements.push({...candidate,expectations:missing});
+    }
+    this.settlementCandidates.delete(id);
     this.bindings.delete(id);
   }
 }
