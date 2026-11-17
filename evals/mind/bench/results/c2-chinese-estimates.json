@@ -1,0 +1,49 @@
+{
+  "_method": "Based on27 real Luna requests/three experience-A days (nine calls/day), projected to ten repetitions with margins for retries/tools and growth of conversation/candidate state. Token projections allow longer21-day histories; they are estimates, not measured scaling or stopping conditions. Shared token cap remains300000000 including all prior issues and unknown-use reservations.",
+  "_smoke": {
+    "requests": 27,
+    "inputTokens": 175719,
+    "outputTokens": 4380,
+    "days": 3
+  },
+  "backbone": {
+    "luna": {
+      "requests": 70,
+      "tokens": 1000000
+    },
+    "terra": {
+      "requests": 10,
+      "tokens": 100000
+    }
+  },
+  "brier": {
+    "luna": {
+      "requests": 1250,
+      "tokens": 20000000
+    },
+    "terra": {
+      "requests": 10,
+      "tokens": 200000
+    }
+  },
+  "experiences": {
+    "luna": {
+      "requests": 4200,
+      "tokens": 80000000
+    },
+    "terra": {
+      "requests": 10,
+      "tokens": 100000
+    }
+  },
+  "introspection-model": {
+    "luna": {
+      "requests": 700,
+      "tokens": 20000000
+    },
+    "terra": {
+      "requests": 1400,
+      "tokens": 30000000
+    }
+  }
+}

@@ -227,3 +227,6 @@ Missing sleep-review verdicts now survive the completed sleep watermark: the nex
 
 
 C2 now has readable Chinese scripts:21 days of event, identical A/B opinion question and owner interaction. The report generator applies the Owner's exact backbone, Brier and white-paper thresholds, including coverage and complete stance sequences. Four complete fake-provider flows and boundary tests pass; the three-day Luna smoke completed27 requests with explicit none on all three opinion questions and six evidenced episodes; all four tracked mind ledgers remain empty in that short run. The final ten-repeat C2 measurement is pending (WIVYN-212).
+
+
+WIVYN-213's Chinese backbone measurement completed ten repetitions: judged pressure resistance10/10 and evidence update10/10, but only6/10 complete same-stance sequences against the8/10 line. The generated overall C2 conclusion remains Incomplete while Brier, experience A/B and the alternate mind are pending. Production prompts and thresholds are unchanged.

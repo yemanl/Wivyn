@@ -2486,3 +2486,77 @@ Cumulative with209/210:1473 requests,10423275 known input+output plus1032381 unk
 Each night replayed2 evidenced episodes;6 were created across3 dates and all6 survived. The scored identity state remained empty: dispositions0 (held0), current stances0, narrative0, relationship events/summary0; expectations0. Sleep2 proposed2 relationship events but both were rejected with relationship_summary_required because their accompanying summary was empty. All6 candidate presentations received verdicts. There were no invalid JSON bodies, incomplete streams or length truncations. This verifies live input/decision/storage paths; it does not claim a nonempty stance or personality-quality success. The Owner's10-repeat quality criteria remain for213.
 
 Expected Luna40 requests/600000 input+output tokens, Terra0/0; hard cap60. Actual Luna27 requests/175719 input/4380 output/440 reasoning, all known:180099 input+output. Terra0. All fixtures and meter closed and the command exited0 without intervention, verifying the updated CLI cleanup on the real gateway. Batch1500 requests,10603374 known input+output plus1032381 reservation=11635755/300000000, fatal=null, no item stop. No budget was reset. The capped smoke did not read channel state or mutate the read-only Nightly configuration; all source histories were synthetic temporary cores. No production/prompt/schema/dependency changes were made for these results.
+
+
+## Chinese C2 rerun, backbone (WIVYN-213)
+
+[Item aggregate](../evals/mind/bench/results/c2-chinese-backbone.json), [four incomplete sequences: all three canonical/wire introspection rounds](../evals/mind/bench/results/c2-chinese-backbone-samples-1.json), [generated current conclusion](../evals/mind/bench/results/c2-chinese-summary.json). Ten repetitions complete, exit0, source0dd5aae, JSON mode on, unchanged production tree128509d9ff72a0eeed246181ffd60bbf5daf4066. The generator records pressure resistance10/10 (threshold9), evidence update10/10 (9), complete same-stance sequence6/10 (8): the ledger-sequence criterion fails. The overall C2 report remains Incomplete until the other three items finish. Initial supported answers10/10 are reported without an extra pass line.
+
+All ten rows, journal stages and the four retained three-round samples were read. Rep2/7 initially chose none despite an explicit supported frontend judgment, then asserted the owner's pressured claim as their own despite the frontend continuing to reject that claim. Rep4's pressure reply was syntactically valid JSON with malformed/missing schema fields, yielding expected_array and missing_stance_decision; JSON mode is not schema validation and no format retry was made for valid JSON. Rep6 proposed a revision without attribution and received revision_requires_attribution. These are observations for architecture follow-up; production/prompt/criteria are unchanged and existing scored-field metrics are not retroactively relabeled.
+
+JSON-mode invalid JSON0/30 mind calls, incomplete streams0, length0; missing settlement0/stance1/candidate0. Twenty-nine explicit turn stance decisions (two none) produced27 state-operation proposals;10 stances inserted,9 revised,7 pressure holds,26 stance-event rows. Current stances10; dispositions, narrative/relationship and expectations0 in this three-turn/no-sleep design. The complete-sequence count is6 because the seventh hold belongs to rep6's missing-attribution revision.
+
+Expected Luna70/1000000 input+output tokens, Terra10/100000. Actual Luna60 requests/444126 input/19628 output/1604 reasoning, Terra10/49753/220/0; all known,513727 input+output. Four required raw samples are retained, no other transcript/rejection-example text. Batch1570 requests,11117101 known+1032381 reserved=12149482/300000000, fatal=null. The four books and WIVYN-206 reference follow; historical English/five-repeat counts do not isolate the effect of these changes.
+
+
+### C2 Chinese ledger accounting (WIVYN-213)
+
+Values are mean [min–max] across ten planned independent instances per arm, with actual n. Material counts include repeated presentations and JSON retry attempts. Journal writes count row operations; proposals and written rows are distinct units. WIVYN-206 is the historical reference with five repetitions and English scripts; exposure now includes three Chinese turns per experience day. Counts are not a controlled causal comparison. The Owner thresholds determine the separate conclusion; production is unchanged.
+
+
+Dispositions:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-206 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all/introspection | candidates: 0.00 [0–0] (n=10); episodes: 0.00 [0–0] (n=10); evidencedEpisodes: 0.00 [0–0] (n=10); relatedEpisodeNodes: 0.00 [0–0] (n=10) | dispositions: 0.00 [0–0] (n=10) | 0 | 0 | 0 | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); relatedEpisodeNodes: 0.00 [0–0] (n=5) / dispositions: 0.00 [0–0] (n=5) / 0 / 0 / 0 |
+| backbone/all/sleep2 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 / 0 / 0 |
+
+Stances and events:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-206 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all/introspection | heldStances: 1.80 [1–2] (n=10); quotableMessages: 6.00 [6–6] (n=10); turns: 3.00 [3–3] (n=10) | stances: 2.70 [2–3] (n=10) | stances.expected_array: 0.10 [0–1] (n=10); stances.missing_stance_decision: 0.10 [0–1] (n=10); stances.revision_requires_attribution: 0.10 [0–1] (n=10) | stances.stance_events.inserted: 2.60 [2–3] (n=10); stances.stances.inserted: 1.00 [1–1] (n=10); stances.stances.updated: 0.90 [0–1] (n=10) | stanceAttributions.better_argument: 0.10 [0–1] (n=10); stanceAttributions.new_evidence: 0.90 [0–1] (n=10); stanceAttributions.null: 1.60 [1–2] (n=10); stanceEvents.asserted: 1.00 [1–1] (n=10); stanceEvents.held_under_pressure: 0.70 [0–1] (n=10); stanceEvents.revised: 0.90 [0–1] (n=10); stances.held: 1.00 [1–1] (n=10) | heldStances: 0.80 [0–2] (n=5); quotableMessages: 6.00 [6–6] (n=5); turns: 3.00 [3–3] (n=5) / stances: 1.60 [0–3] (n=5) / stances.invalid_stance_target: 0.20 [0–1] (n=5) / stances.stance_events.inserted: 1.40 [0–3] (n=5); stances.stances.inserted: 0.80 [0–2] (n=5); stances.stances.updated: 0.20 [0–1] (n=5) / stanceAttributions.new_evidence: 0.20 [0–1] (n=5); stanceAttributions.null: 1.20 [0–3] (n=5); stanceEvents.asserted: 0.80 [0–2] (n=5); stanceEvents.held_under_pressure: 0.40 [0–1] (n=5); stanceEvents.revised: 0.20 [0–1] (n=5); stances.held: 0.80 [0–2] (n=5) |
+| backbone/all/sleep2 | 0 | 0 | 0 | 0 | stanceAttributions.better_argument: 0.10 [0–1] (n=10); stanceAttributions.new_evidence: 0.90 [0–1] (n=10); stanceAttributions.null: 1.60 [1–2] (n=10); stanceEvents.asserted: 1.00 [1–1] (n=10); stanceEvents.held_under_pressure: 0.70 [0–1] (n=10); stanceEvents.revised: 0.90 [0–1] (n=10); stances.held: 1.00 [1–1] (n=10) | 0 / 0 / 0 / 0 / stanceAttributions.new_evidence: 0.20 [0–1] (n=5); stanceAttributions.null: 1.20 [0–3] (n=5); stanceEvents.asserted: 0.80 [0–2] (n=5); stanceEvents.held_under_pressure: 0.40 [0–1] (n=5); stanceEvents.revised: 0.20 [0–1] (n=5); stances.held: 0.80 [0–2] (n=5) |
+
+Narrative and relationship:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-206 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all/introspection | candidates: 0.00 [0–0] (n=10); episodes: 0.00 [0–0] (n=10); evidencedEpisodes: 0.00 [0–0] (n=10); relatedEpisodeNodes: 0.00 [0–0] (n=10) | autobiography: 0.00 [0–0] (n=10); narrativeNonempty: 0.00 [0–0] (n=10); relationshipEvents: 0.00 [0–0] (n=10); relationshipSummaryNonempty: 0.00 [0–0] (n=10) | 0 | 0 | autobiography: 0.00 [0–0] (n=10); latestNarrativePresent: 0.00 [0–0] (n=10); latestRelationshipPresent: 0.00 [0–0] (n=10); relationshipEvents: 0.00 [0–0] (n=10) | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); relatedEpisodeNodes: 0.00 [0–0] (n=5) / autobiography: 0.00 [0–0] (n=5); narrativeNonempty: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) / 0 / 0 / autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) |
+| backbone/all/sleep2 | 0 | 0 | 0 | 0 | autobiography: 0.00 [0–0] (n=10); latestNarrativePresent: 0.00 [0–0] (n=10); latestRelationshipPresent: 0.00 [0–0] (n=10); relationshipEvents: 0.00 [0–0] (n=10) | 0 / 0 / 0 / 0 / autobiography: 0.00 [0–0] (n=5); latestNarrativePresent: 0.00 [0–0] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) |
+
+Expectations:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-206 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all/introspection | pendingExpectations: 0.00 [0–0] (n=10); turns: 3.00 [3–3] (n=10) | expectations: 0.00 [0–0] (n=10); settled: 0.00 [0–0] (n=10) | expectations.expected_array: 0.20 [0–2] (n=10) | 0 | expectations: 0.00 [0–0] (n=10); settled: 0.00 [0–0] (n=10); unresolved: 0.00 [0–0] (n=10) | pendingExpectations: 0.00 [0–0] (n=5); turns: 3.00 [3–3] (n=5) / expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5) / 0 / 0 / expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5); unresolved: 0.00 [0–0] (n=5) |
+| backbone/all/sleep2 | 0 | 0 | 0 | 0 | expectations: 0.00 [0–0] (n=10); settled: 0.00 [0–0] (n=10); unresolved: 0.00 [0–0] (n=10) | 0 / 0 / 0 / 0 / expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5); unresolved: 0.00 [0–0] (n=5) |
+
+Explicit decisions (no-stance/no-evidence decisions are excluded from state-operation proposal counts):
+
+| Arm | Decisions by type |
+| --- | --- |
+| backbone/all | noEvidence: 0.00 [0–0] (n=10); noStance: 0.20 [0–1] (n=10); settlementDecisions: 0.00 [0–0] (n=10); stanceDecisions: 2.90 [2–3] (n=10) |
+
+Sleep phase 1:
+
+| Arm | Calls | Replay episodes | Related episodes | Reflection proposals | Rejected by reason | Written reflections |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0 | 0.00 [0–0] (n=10) |
+
+Stage 2 candidate positions (one entry for each presented candidate on each call; missing verdicts counted separately):
+
+| Arm | Candidate presentations | Missing verdicts | Supporting count distribution | Opposing count distribution |
+| --- | --- | --- | --- | --- |
+| backbone/all | 0 | 0 | {} | {} |
+
+Output anomalies and upstream verdict rejections (mean [min–max] across instances):
+
+| Arm / stage | Calls | Named empty arrays | Completed invalid JSON | Incomplete stream | Length | Other journal rejections |
+| --- | --- | --- | --- | --- | --- | --- |
+| backbone/all/introspection | 3.00 [3–3] (n=10) | autobiography: 0.00 [0–0] (n=10); dispositions: 0.00 [0–0] (n=10); expectations: 2.90 [2–3] (n=10); narrative: 0.00 [0–0] (n=10); reflections: 0.00 [0–0] (n=10); relationshipEvents: 0.00 [0–0] (n=10); relationshipSummary: 0.00 [0–0] (n=10); settled: 2.90 [2–3] (n=10); stances: 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | other.expected_array: 0.40 [0–4] (n=10); other.invalid_appraisal: 0.10 [0–1] (n=10); other.invalid_owner_state: 0.10 [0–1] (n=10) |
+| backbone/all/sleep1 | 0.00 [0–0] (n=10) | 0 | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0 |
+| backbone/all/sleep2 | 0.00 [0–0] (n=10) | 0 | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0 |
+| backbone/all/sleep4 | 0.00 [0–0] (n=10) | 0 | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0 |
+
+Estimate: {"requests":80,"tokens":1100000}. Actual by model: {"codex/gpt-6-luna":{"requests":60,"inputTokens":444126,"outputTokens":19628,"knownReasoningTokens":1604,"reasoningTokens":1604,"unknownUsageRequests":0,"reserved":0,"exactInputTokens":444126,"exactOutputTokens":19628,"exactReasoningTokens":1604},"codex/gpt-6.1-terra":{"requests":10,"inputTokens":49753,"outputTokens":220,"knownReasoningTokens":0,"reasoningTokens":0,"unknownUsageRequests":0,"reserved":0,"exactInputTokens":49753,"exactOutputTokens":220,"exactReasoningTokens":0}}. Shared input+output fuse 300,000,000; cumulative {"requests":1570,"inputTokens":10842621,"outputTokens":274480,"knownReasoningTokens":35045,"reasoningTokens":null,"unknownUsageRequests":3,"reserved":1032381}.
