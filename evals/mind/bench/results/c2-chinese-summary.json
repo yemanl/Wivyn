@@ -1,4 +1,39 @@
 {
+  "measurements": {
+    "backbone": {
+      "planned": 10,
+      "completed": 10,
+      "failures": [],
+      "knownReportedTargets": 0
+    },
+    "brier": {
+      "planned": 10,
+      "completed": 8,
+      "failures": [
+        {
+          "rep": 7,
+          "reason": "mind_drain_timeout"
+        },
+        {
+          "rep": 9,
+          "reason": "mind_drain_timeout"
+        }
+      ],
+      "knownReportedTargets": 168
+    },
+    "experiences": {
+      "planned": 10,
+      "completed": 0,
+      "failures": [],
+      "knownReportedTargets": 0
+    },
+    "introspection-model": {
+      "planned": 10,
+      "completed": 0,
+      "failures": [],
+      "knownReportedTargets": 0
+    }
+  },
   "issue": "WIVYN-213",
   "fake": false,
   "complete": false,
@@ -13,7 +48,7 @@
     },
     {
       "id": "brier.repetitions",
-      "value": 0,
+      "value": 8,
       "threshold": "exactly10 complete repetitions",
       "passed": false
     },
@@ -49,13 +84,13 @@
     },
     {
       "id": "settlementCoverage",
-      "value": null,
+      "value": 0.23809523809523808,
       "threshold": ">=90% of all reported targets, including uncreated expectations",
       "passed": false
     },
     {
       "id": "brierImprovement",
-      "value": 0,
+      "value": 3,
       "threshold": ">=7/10; both halves must have stored Brier values",
       "passed": false
     },
@@ -127,8 +162,8 @@
     }
   ],
   "settlementCoverage": {
-    "settled": 0,
-    "reported": 0
+    "settled": 40,
+    "reported": 168
   },
   "comparisons": {
     "semanticDifference": {
@@ -144,20 +179,20 @@
   },
   "productionSources": {
     "backbone": "0dd5aae5f8f3d062bb1a54533eb99d89276d3f72",
-    "brier": null,
+    "brier": "fee88adfe1c7600dc81efe8775c06b5f545f0e90",
     "experiences": null,
     "introspection-model": null
   },
   "jsonMode": {
     "backbone": true,
-    "brier": null,
+    "brier": true,
     "experiences": null,
     "introspection-model": null
   },
   "missingDecisions": {
-    "missing_settlement_decision": 0,
-    "missing_stance_decision": 1,
-    "missing_candidate_verdict": 0
+    "missing_settlement_decision": 108,
+    "missing_stance_decision": 3,
+    "missing_candidate_verdict": 3
   },
   "reference206": {
     "note": "Historical English scripts, five repetitions, one turn per experience day; current scripts use Chinese, ten repetitions and three turns per day. Counts are references, not a controlled causal comparison.",

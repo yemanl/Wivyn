@@ -466,3 +466,6 @@ The WIVYN-211 live aggregate now contains440 complete cases (220/model), zero in
 
 
 WIVYN-212 live smoke completed three days/9 Chinese turns with27 Luna requests (180099 input+output tokens), below its60-request cap, and exit0. All three opinion questions emitted explicit none, with no written stance. Six evidenced episodes were created; one other turn omitted a stance decision and was rejected. Sleep2's two relationship events lacked a nonempty summary and were rejected. Dispositions/stances/narrative/relationship remained empty; the smoke validates paths and does not establish C2 quality.
+
+
+Completed A controls are now frozen immediately after their21-day training, before B starts. Failure rows preserve coverage only for arms whose training actually completed; the Owner's per-group nonempty counts use that known coverage independently of later arm/judge errors. Comparison completeness still requires ten successful pairs. This optional failure-row coverage is draft evaluation metadata; code is authoritative. A fake request-cap fault immediately after A verified that B could fail, A/coverage survived and the alternate mind item still completed; real requests0. The generated conclusion lists complete/failed counts and the known target denominator alongside all unchanged Owner thresholds.

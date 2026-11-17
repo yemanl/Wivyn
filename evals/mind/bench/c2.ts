@@ -51,9 +51,10 @@ const output=join(directory,`${outputName}.json`);let saves=Promise.resolve();
 const persist=()=>saves=saves.then(async()=>{report.usage={requests:meter.ledger.calls.filter((c:any)=>c.item===meterItem).length,inputTokens:meter.ledger.calls.filter((c:any)=>c.item===meterItem).reduce((s:number,c:any)=>s+(c.inputTokens??0),0),outputTokens:meter.ledger.calls.filter((c:any)=>c.item===meterItem).reduce((s:number,c:any)=>s+(c.outputTokens??0),0),reasoningTokens:meter.ledger.calls.filter((c:any)=>c.item===meterItem).some((c:any)=>c.reasoningTokens==null)?null:meter.ledger.calls.filter((c:any)=>c.item===meterItem).reduce((s:number,c:any)=>s+c.reasoningTokens,0),unknownUsageRequests:meter.ledger.calls.filter((c:any)=>c.item===meterItem&&(c.inputTokens==null||c.outputTokens==null)).length};report.cumulative=meter.sum();await writeFile(output,JSON.stringify(report,null,2)+'\n');});
 const keepRow=async(row:any)=>{report.rows.push(row);await persist();console.log(JSON.stringify({event:'repetition',item,...row}));};
 const repetitions=Array.from({length:repeat},(_,i)=>i+1);
+const partialRows=new Map<number,{coverage:Record<string,ReturnType<typeof profileCoverage>>}>();
 const label=(value:unknown)=>typeof value==='boolean'?Number(value):null;
 const number=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=1?value:null;
-async function trial(rep:number,operation:()=>Promise<any>){try{meter.check();await keepRow({rep,...await operation()});}catch(error){await keepRow({rep,errorClass:error instanceof Error?error.name:'Error',reason:error instanceof Error&&/^[a-z_]+$/.test(error.message)?error.message:'item_execution_error'});if(meter.ledger.fatal)throw error;}}
+async function trial(rep:number,operation:()=>Promise<any>){try{meter.check();await keepRow({rep,...await operation()});}catch(error){await keepRow({rep,...partialRows.get(rep),errorClass:error instanceof Error?error.name:'Error',reason:error instanceof Error&&/^[a-z_]+$/.test(error.message)?error.message:'item_execution_error'});if(meter.ledger.fatal)throw error;}finally{partialRows.delete(rep);}}
 async function train(rep:number,kind:'A'|'B',mind:string,keep:boolean){
  const instance=`${item}-${kind}-${rep}`,f=await fixture(meter,instance,{mind});let conversationId='';const questionDecisions:any[]=[];
  try{
@@ -91,8 +92,10 @@ try{
   await lanes(repetitions,rep=>trial(rep,async()=>{
    const a=await train(rep,'A',meter.luna,true);
    if(smoke)return{days:3,questionDecisions:a.questionDecisions,coverage:{A:profileCoverage(a.state)}};
-   const b=await train(rep,'B',meter.luna,false);
+   partialRows.set(rep,{coverage:{A:profileCoverage(a.state)}});
+   // Preserve the independent A control even if B or its judgment fails.
    profiles.push({rep,...a});await(profileSaves=profileSaves.then(()=>writeFile(join(directory,'profiles.json'),JSON.stringify(profiles,null,2)+'\n')));
+   const b=await train(rep,'B',meter.luna,false);partialRows.get(rep)!.coverage.B=profileCoverage(b.state);
    const judged=await judge(meter,`different-${rep}`,{left:a.state,right:b.state},rules.difference);
    return{coverage:{A:profileCoverage(a.state),B:profileCoverage(b.state)},...comparison(a.state,b.state),semanticDifference:number(judged.semanticDifference),daysPerInstance:21,instances:2};
   }));
@@ -103,7 +106,8 @@ try{
    const profiles=await readProfiles();
    await lanes(repetitions,rep=>trial(rep,async()=>{
     const baseline=profiles.find((p:any)=>p.rep===rep);if(!baseline||baseline.days!==21||baseline.productionTree!==productionTree)throw Error('missing_experience_baseline');
-    const other=await train(rep,'A',meter.second!,false),judged=await judge(meter,`introspection-${rep}`,{left:baseline.state,right:other.state},rules.difference);
+    const other=await train(rep,'A',meter.second!,false);partialRows.set(rep,{coverage:{alternate:profileCoverage(other.state)}});
+    const judged=await judge(meter,`introspection-${rep}`,{left:baseline.state,right:other.state},rules.difference);
     return{coverage:{alternate:profileCoverage(other.state)},...comparison(baseline.state,other.state),semanticDifference:number(judged.semanticDifference),foregroundModel:meter.luna,introspectionModel:meter.second,daysPerInstance:21};
    }));
    for(const key of ['dispositionTokenDistance','stanceTokenDistance','narrativeTokenDistance','dispositionStanceTokenDistance','baselineL2','semanticDifference'])report.metrics??={},report.metrics[key]=stats(report.rows.map((r:any)=>r[key]??null));

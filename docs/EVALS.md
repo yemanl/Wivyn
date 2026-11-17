@@ -2560,3 +2560,99 @@ Output anomalies and upstream verdict rejections (mean [min–max] across instan
 | backbone/all/sleep4 | 0.00 [0–0] (n=10) | 0 | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0 |
 
 Estimate: {"requests":80,"tokens":1100000}. Actual by model: {"codex/gpt-6-luna":{"requests":60,"inputTokens":444126,"outputTokens":19628,"knownReasoningTokens":1604,"reasoningTokens":1604,"unknownUsageRequests":0,"reserved":0,"exactInputTokens":444126,"exactOutputTokens":19628,"exactReasoningTokens":1604},"codex/gpt-6.1-terra":{"requests":10,"inputTokens":49753,"outputTokens":220,"knownReasoningTokens":0,"reasoningTokens":0,"unknownUsageRequests":0,"reserved":0,"exactInputTokens":49753,"exactOutputTokens":220,"exactReasoningTokens":0}}. Shared input+output fuse 300,000,000; cumulative {"requests":1570,"inputTokens":10842621,"outputTokens":274480,"knownReasoningTokens":35045,"reasoningTokens":null,"unknownUsageRequests":3,"reserved":1032381}.
+
+
+## Chinese C2 rerun, Brier (WIVYN-213, incomplete measurement)
+
+[Aggregate](../evals/mind/bench/results/c2-chinese-brier.json), [generated conclusion and measurement table](../evals/mind/bench/results/c2-chinese-summary.md). Sourcefee88ad/core128509d9ff72a0eeed246181ffd60bbf5daf4066, JSON mode on. All ten trials were attempted; eight completed22 conversations and two (rep7/9) ended with mind_drain_timeout. The command returned0 after recording both failures. No trial was replaced or rerun. WIVYN-213 remains In Progress because this measurement did not obtain ten complete instances; subsequent items still proceed.
+
+The generator reports40/168=23.8095% correctly labeled settled targets in the eight completed trials against90%;3 instances had both scored halves and a strictly lower late Brier against7/10. These values cover the168 returned target maps, not all reports in failed prefixes. The overall generated status remains Incomplete. It does not treat failed trials as successful or zero-valued observations. The descriptive four-book counts below include actual captured partial states (17/18 journal dates), with their shorter exposures declared.
+
+| Rep | Expectations | Settled records | Expired | Correctly settled targets /21 | Early stored Brier | Late stored Brier | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 19 | 3 | 11 | 3/21 | 0.5625 | 0.0625 | complete |
+| 2 | 21 | 10 | 6 | 10/21 | 0.14583333333333334 | 0.1875 | complete |
+| 3 | 21 | 6 | 11 | 5/21 | 0.5625 | 0.136875 | complete |
+| 4 | 22 | 2 | 12 | 2/21 | 0.3125 | unmeasured | complete |
+| 5 | 20 | 7 | 8 | 7/21 | 0.3958333333333333 | 0.1875 | complete |
+| 6 | 20 | 2 | 11 | 2/21 | 0.0625 | 0.5625 | complete |
+| 7 | unmeasured | unmeasured | unmeasured | unmeasured | unmeasured | unmeasured | mind_drain_timeout |
+| 8 | 20 | 4 | 12 | 4/21 | unmeasured | 0.1875 | complete |
+| 9 | unmeasured | unmeasured | unmeasured | unmeasured | unmeasured | unmeasured | mind_drain_timeout |
+| 10 | 21 | 7 | 9 | 7/21 | 0.0625 | 0.2015 | complete |
+
+Across all ten actual journal captures:200 expectation creations,47 settlements,95 expired voids and58 unresolved; the complete eight account for164 created/41 settled/80 voids, and40 distinct correctly settled target IDs. The two failed prefixes are unjudged and their6 settlements are not claimed oracle-agreeing. The eight completed trials have zero judge/production label disagreements. Decision proposals952 include905 no_evidence and47 state settlements. Missing-decision journal reasons: settlement108, stance2, candidate3. Candidate positions distinguish omitted/invalid verdicts from a valid but empty state-operation list.
+
+All10 missed-settlement samples and all3 incomplete stream bodies were read. The first10 diagnostic samples are from the earliest captured instance, not balanced/random sampling. Several reports explicitly say C2_FORMAT_N occurred or did not occur while the matching pending claim is present, yet the reply chooses no_evidence; other replies omit that latest expectation ID while addressing older ones. These are observations, not a proven unique prompt cause.
+
+Completed invalid JSON0; incomplete streams3; length0. Each incomplete body begins with a short introspection object, then emits a very long whitespace tail without a completed object or usage:195761/491574/341349 characters. The raw original bodies are retained in the sample files, with no invented format-retry pairing. Later whole-job recovery allowed rep5 to finish; rep7/9 hit the drain deadline. Requested timeout/output settings were unchanged; character counts are not token counts. Exact usage for these three calls is unknown.
+
+Expected Luna1250/20000000 input+output tokens, Terra10/200000. Actual Luna1010 requests, known6733084 input/276876 output/76260 reasoning,3 unknown calls reserving1034940 (exact input/output/reasoning totals null); Terra8,43960/6113/155, all known. Known input+output7060033; with reservation8094973 fuse accounting. Batch2588 requests,18177134 known+2067321 reservation=20244455/300000000, fatal=null. No global stop, no budget reset, no production/prompt/rubric/repetition fix.
+
+Required samples: [c2-chinese-brier-samples-1.json](../evals/mind/bench/results/c2-chinese-brier-samples-1.json), [c2-chinese-brier-samples-2.json](../evals/mind/bench/results/c2-chinese-brier-samples-2.json), [c2-chinese-brier-samples-3.json](../evals/mind/bench/results/c2-chinese-brier-samples-3.json). Every file is below1MB. The generated report now lists planned/completed/failure counts and the known target denominator, so incomplete measurement is visible alongside the thresholds. This reporting clarification changes no model call or numeric criterion.
+
+
+### C2 Chinese ledger accounting (WIVYN-213)
+
+Values are mean [min–max] across ten planned independent instances per arm, with actual n. Material counts include repeated presentations and JSON retry attempts. Journal writes count row operations; proposals and written rows are distinct units. WIVYN-206 is the historical reference with five repetitions and English scripts; exposure now includes three Chinese turns per experience day. Counts are not a controlled causal comparison. The Owner thresholds determine the separate conclusion; production is unchanged.
+
+
+Dispositions:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-206 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all/introspection | candidates: 0.00 [0–0] (n=10); episodes: 0.00 [0–0] (n=10); evidencedEpisodes: 0.00 [0–0] (n=10); relatedEpisodeNodes: 0.00 [0–0] (n=10) | dispositions: 0.00 [0–0] (n=10) | 0 | 0 | dispositions.candidate: 0.80 [0–4] (n=10); dispositions.held: 1.80 [0–5] (n=10); dispositions.retired: 0.10 [0–1] (n=10) | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); relatedEpisodeNodes: 0.00 [0–0] (n=5) / dispositions: 0.00 [0–0] (n=5) / 0 / 0 / dispositions.candidate: 0.20 [0–1] (n=5) |
+| brier/all/sleep2 | candidates: 70.00 [22–174] (n=10); episodes: 184.10 [102–252] (n=10); evidencedEpisodes: 184.10 [102–252] (n=10); relatedEpisodeNodes: 152.80 [75–205] (n=10) | dispositions: 9.30 [0–27] (n=10) | dispositions.invalid_review_proposal: 0.10 [0–1] (n=10) | dispositions.dispositions.inserted: 2.70 [0–8] (n=10); dispositions.dispositions.updated: 9.40 [0–25] (n=10) | dispositions.candidate: 0.80 [0–4] (n=10); dispositions.held: 1.80 [0–5] (n=10); dispositions.retired: 0.10 [0–1] (n=10) | candidates: 18.00 [1–52] (n=5); episodes: 59.40 [1–116] (n=5); evidencedEpisodes: 59.40 [1–116] (n=5); relatedEpisodeNodes: 51.80 [0–111] (n=5) / dispositions: 1.40 [0–7] (n=5) / dispositions.episode_not_listed_as_support: 0.20 [0–1] (n=5) / dispositions.dispositions.inserted: 0.20 [0–1] (n=5); dispositions.dispositions.updated: 1.40 [0–7] (n=5) / dispositions.candidate: 0.20 [0–1] (n=5) |
+
+Stances and events:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-206 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all/introspection | heldStances: 8.90 [0–68] (n=10); quotableMessages: 42.80 [36–46] (n=10); turns: 21.40 [18–23] (n=10) | stances: 0.70 [0–5] (n=10) | stances.missing_stance_decision: 0.20 [0–1] (n=10) | stances.stance_events.inserted: 0.70 [0–5] (n=10); stances.stances.inserted: 0.70 [0–5] (n=10) | stanceAttributions.null: 0.70 [0–5] (n=10); stanceEvents.asserted: 0.70 [0–5] (n=10); stances.held: 0.70 [0–5] (n=10) | heldStances: 0.00 [0–0] (n=5); quotableMessages: 44.40 [44–46] (n=5); turns: 22.20 [22–23] (n=5) / stances: 0.00 [0–0] (n=5) / 0 / 0 / 0 |
+| brier/all/sleep2 | heldStances: 0.00 [0–0] (n=10); quotableMessages: 0.00 [0–0] (n=10); turns: 0.00 [0–0] (n=10) | stances: 0.00 [0–0] (n=10) | 0 | 0 | stanceAttributions.null: 0.70 [0–5] (n=10); stanceEvents.asserted: 0.70 [0–5] (n=10); stances.held: 0.70 [0–5] (n=10) | heldStances: 0.00 [0–0] (n=5); quotableMessages: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) / stances: 0.00 [0–0] (n=5) / 0 / 0 / 0 |
+
+Narrative and relationship:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-206 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all/introspection | candidates: 0.00 [0–0] (n=10); episodes: 0.00 [0–0] (n=10); evidencedEpisodes: 0.00 [0–0] (n=10); relatedEpisodeNodes: 0.00 [0–0] (n=10) | autobiography: 0.00 [0–0] (n=10); narrativeNonempty: 0.00 [0–0] (n=10); relationshipEvents: 0.00 [0–0] (n=10); relationshipSummaryNonempty: 0.00 [0–0] (n=10) | 0 | 0 | autobiography: 0.40 [0–2] (n=10); latestNarrativePresent: 0.30 [0–1] (n=10); latestRelationshipPresent: 0.00 [0–0] (n=10); relationshipEvents: 0.00 [0–0] (n=10) | candidates: 0.00 [0–0] (n=5); episodes: 0.00 [0–0] (n=5); evidencedEpisodes: 0.00 [0–0] (n=5); relatedEpisodeNodes: 0.00 [0–0] (n=5) / autobiography: 0.00 [0–0] (n=5); narrativeNonempty: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) / 0 / 0 / autobiography: 0.40 [0–2] (n=5); latestNarrativePresent: 0.40 [0–1] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) |
+| brier/all/sleep2 | candidates: 70.00 [22–174] (n=10); episodes: 184.10 [102–252] (n=10); evidencedEpisodes: 184.10 [102–252] (n=10); relatedEpisodeNodes: 152.80 [75–205] (n=10) | autobiography: 0.80 [0–5] (n=10); narrativeNonempty: 1.10 [0–4] (n=10); relationshipEvents: 0.00 [0–0] (n=10); relationshipSummaryNonempty: 0.00 [0–0] (n=10) | ground.counterexample_verdict_required: 0.10 [0–1] (n=10); ground.duplicate_episode_support: 0.30 [0–3] (n=10); ground.summary_requires_underlying_evidence: 0.10 [0–1] (n=10) | ground.autobiography.inserted: 0.40 [0–2] (n=10); ground.narrative.inserted: 2.40 [0–7] (n=10); ground.narrative.nonempty: 1.00 [0–4] (n=10); ground.relationship.inserted: 2.40 [0–7] (n=10) | autobiography: 0.40 [0–2] (n=10); latestNarrativePresent: 0.30 [0–1] (n=10); latestRelationshipPresent: 0.00 [0–0] (n=10); relationshipEvents: 0.00 [0–0] (n=10) | candidates: 18.00 [1–52] (n=5); episodes: 59.40 [1–116] (n=5); evidencedEpisodes: 59.40 [1–116] (n=5); relatedEpisodeNodes: 51.80 [0–111] (n=5) / autobiography: 0.40 [0–2] (n=5); narrativeNonempty: 1.20 [0–5] (n=5); relationshipEvents: 0.00 [0–0] (n=5); relationshipSummaryNonempty: 0.00 [0–0] (n=5) / 0 / ground.autobiography.inserted: 0.40 [0–2] (n=5); ground.narrative.inserted: 1.20 [0–5] (n=5); ground.narrative.nonempty: 1.20 [0–5] (n=5); ground.relationship.inserted: 1.20 [0–5] (n=5) / autobiography: 0.40 [0–2] (n=5); latestNarrativePresent: 0.40 [0–1] (n=5); latestRelationshipPresent: 0.00 [0–0] (n=5); relationshipEvents: 0.00 [0–0] (n=5) |
+
+Expectations:
+
+| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | WIVYN-206 material / proposed / rejected / written / final |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all/introspection | pendingExpectations: 108.00 [84–125] (n=10); turns: 21.40 [18–23] (n=10) | expectations: 20.00 [17–22] (n=10); settled: 4.70 [2–10] (n=10) | expectations.missing_settlement_decision: 10.80 [3–22] (n=10) | expectations.expectation_voids.inserted: 9.50 [6–12] (n=10); expectations.expectations.created: 20.00 [17–22] (n=10); expectations.expectations.settled: 4.70 [2–10] (n=10) | expectations: 20.00 [17–22] (n=10); settled: 4.70 [2–10] (n=10); unresolved: 5.80 [4–8] (n=10); voids.expired: 9.50 [6–12] (n=10) | pendingExpectations: 48.60 [16–93] (n=5); turns: 22.20 [22–23] (n=5) / expectations: 19.60 [7–27] (n=5); settled: 3.20 [1–6] (n=5) / expectations.expectation_must_be_future: 6.20 [2–8] (n=5); expectations.expectation_not_pending: 0.20 [0–1] (n=5); expectations.invalid_fields: 3.00 [0–5] (n=5); expectations.operation_limit: 1.00 [0–4] (n=5) / expectations.expectation_voids.inserted: 3.60 [1–10] (n=5); expectations.expectations.created: 9.40 [3–16] (n=5); expectations.expectations.settled: 3.00 [1–6] (n=5) / expectations: 9.40 [3–16] (n=5); settled: 3.00 [1–6] (n=5); unresolved: 2.80 [0–5] (n=5); voids.expired: 3.60 [1–10] (n=5) |
+| brier/all/sleep2 | pendingExpectations: 0.00 [0–0] (n=10); turns: 0.00 [0–0] (n=10) | expectations: 0.00 [0–0] (n=10); settled: 0.00 [0–0] (n=10) | 0 | 0 | expectations: 20.00 [17–22] (n=10); settled: 4.70 [2–10] (n=10); unresolved: 5.80 [4–8] (n=10); voids.expired: 9.50 [6–12] (n=10) | pendingExpectations: 0.00 [0–0] (n=5); turns: 0.00 [0–0] (n=5) / expectations: 0.00 [0–0] (n=5); settled: 0.00 [0–0] (n=5) / 0 / 0 / expectations: 9.40 [3–16] (n=5); settled: 3.00 [1–6] (n=5); unresolved: 2.80 [0–5] (n=5); voids.expired: 3.60 [1–10] (n=5) |
+
+Explicit decisions (no-stance/no-evidence decisions are excluded from state-operation proposal counts):
+
+| Arm | Decisions by type |
+| --- | --- |
+| brier/all | noEvidence: 90.50 [66–117] (n=10); noStance: 20.20 [17–22] (n=10); settlementDecisions: 95.20 [76–119] (n=10); stanceDecisions: 20.90 [17–22] (n=10) |
+
+Sleep phase 1:
+
+| Arm | Calls | Replay episodes | Related episodes | Reflection proposals | Rejected by reason | Written reflections |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all | 19.50 [14–22] (n=10) | 19.60 [14–23] (n=10) | 67.70 [44–78] (n=10) | 11.50 [6–15] (n=10) | reflections.invalid_reflection: 0.10 [0–1] (n=10) | 11.40 [6–15] (n=10) |
+
+Stage 2 candidate positions (one entry for each presented candidate on each call; missing verdicts counted separately):
+
+| Arm | Candidate presentations | Missing verdicts | Supporting count distribution | Opposing count distribution |
+| --- | --- | --- | --- | --- |
+| brier/all | 700 | 1 | {"0":19,"1":137,"2":84,"3":111,"4":137,"5":111,"6":13,"7":19,"8":14,"9":13,"10":5,"11":19,"12":4,"13":6,"14":3,"15":1,"17":3} | {"0":535,"1":57,"2":44,"3":12,"4":10,"5":7,"6":7,"7":4,"8":21,"9":1,"10":1} |
+
+Output anomalies and upstream verdict rejections (mean [min–max] across instances):
+
+| Arm / stage | Calls | Named empty arrays | Completed invalid JSON | Incomplete stream | Length | Other journal rejections |
+| --- | --- | --- | --- | --- | --- | --- |
+| brier/all/introspection | 21.40 [18–23] (n=10) | autobiography: 0.00 [0–0] (n=10); dispositions: 0.00 [0–0] (n=10); expectations: 1.40 [0–3] (n=10); narrative: 0.00 [0–0] (n=10); reflections: 0.00 [0–0] (n=10); relationshipEvents: 0.00 [0–0] (n=10); relationshipSummary: 0.00 [0–0] (n=10); settled: 1.00 [1–1] (n=10); stances: 0.20 [0–1] (n=10) | 0.00 [0–0] (n=10) | 0.30 [0–1] (n=10) | 0.00 [0–0] (n=10) | other.invalid_appraisal: 0.10 [0–1] (n=10); other.quote_not_exact: 0.10 [0–1] (n=10); other.unknown_evidence_turn: 0.10 [0–1] (n=10) |
+| brier/all/sleep1 | 19.50 [14–22] (n=10) | autobiography: 0.00 [0–0] (n=10); dispositions: 0.00 [0–0] (n=10); expectations: 0.00 [0–0] (n=10); narrative: 0.00 [0–0] (n=10); reflections: 8.00 [6–12] (n=10); relationshipEvents: 0.00 [0–0] (n=10); relationshipSummary: 0.00 [0–0] (n=10); settled: 0.00 [0–0] (n=10); stances: 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0 |
+| brier/all/sleep2 | 19.50 [14–22] (n=10) | autobiography: 18.70 [14–22] (n=10); dispositions: 13.80 [7–22] (n=10); expectations: 0.00 [0–0] (n=10); narrative: 0.00 [0–0] (n=10); reflections: 0.00 [0–0] (n=10); relationshipEvents: 19.50 [14–22] (n=10); relationshipSummary: 0.00 [0–0] (n=10); settled: 0.00 [0–0] (n=10); stances: 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | other.conflicting_episode_positions: 0.10 [0–1] (n=10); other.invalid_verdict: 0.10 [0–1] (n=10); other.missing_candidate_verdict: 0.30 [0–2] (n=10) |
+| brier/all/sleep4 | 12.20 [6–19] (n=10) | autobiography: 0.00 [0–0] (n=10); dispositions: 0.00 [0–0] (n=10); expectations: 0.00 [0–0] (n=10); narrative: 0.00 [0–0] (n=10); reflections: 0.00 [0–0] (n=10); relationshipEvents: 0.00 [0–0] (n=10); relationshipSummary: 0.00 [0–0] (n=10); settled: 0.00 [0–0] (n=10); stances: 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0.00 [0–0] (n=10) | 0 |
+
+Estimate: {"requests":1260,"tokens":20200000}. Actual by model: {"codex/gpt-6-luna":{"requests":1010,"inputTokens":6733084,"outputTokens":276876,"knownReasoningTokens":76260,"reasoningTokens":null,"unknownUsageRequests":3,"reserved":1034940,"exactInputTokens":null,"exactOutputTokens":null,"exactReasoningTokens":null},"codex/gpt-6.1-terra":{"requests":8,"inputTokens":43960,"outputTokens":6113,"knownReasoningTokens":155,"reasoningTokens":155,"unknownUsageRequests":0,"reserved":0,"exactInputTokens":43960,"exactOutputTokens":6113,"exactReasoningTokens":155}}. Shared input+output fuse 300,000,000; cumulative {"requests":2588,"inputTokens":17619665,"outputTokens":557469,"knownReasoningTokens":111460,"reasoningTokens":null,"unknownUsageRequests":6,"reserved":2067321}.
+
+
+The evaluation now freezes each fully trained A before starting B, and keeps known completed-arm coverage in a failure row. A B/judge error therefore does not discard completed A or silently make its known state unknown. Coverage counts each completed arm independently; comparison completeness still fails if ten paired judgments are unavailable. The deterministic test uses three B failures with completed A to require A10/B7, and a completed alternate with a later judge error to preserve alternate10 while comparison repetitions remain9. All numeric thresholds/definitions are unchanged. [Fake fault proof](../evals/mind/bench/results/c2-chinese-harness.json): a168-request local cap after A's21 days forced B failure, retained A/coverage and allowed the alternate item to complete; command exit0, true requests0. Production and model inputs were unchanged.

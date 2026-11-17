@@ -67,3 +67,14 @@ test('Brier coverage requires label agreement and half assignment uses mapped ta
  assert.deepEqual(result.reportedTargets.map(row=>row.settledAgrees),[true,true,false,false,false]);assert.equal(result.earlyBrier,0.09);assert.equal(result.lateBrier,(0.04+0.5625)/2);
  assert.equal(brierAccounting([],[],{'1':true}).lateBrier,null);
 });
+
+test('completed arm coverage survives a different arm or later judge failure while comparison completeness still fails',()=>{
+ const input:any=passing();
+ for(let i=0;i<3;i++)input.experiences.rows[i]={reason:'B_failed',coverage:{A:coverage()}};
+ input['introspection-model'].rows[0]={reason:'judge_invalid_json',coverage:{alternate:coverage()}};
+ const report=c2Criteria(input);
+ assert.equal(gate(report,'A.dispositions').value,10);assert.equal(gate(report,'A.narrative').passed,true);
+ assert.equal(gate(report,'B.dispositions').value,7);assert.equal(gate(report,'B.dispositions').passed,false);
+ assert.equal(gate(report,'alternate.narrative').value,10);
+ assert.equal(gate(report,'experiences.repetitions').value,7);assert.equal(gate(report,'introspection-model.repetitions').value,9);assert.equal(report.passed,false);
+});

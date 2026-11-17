@@ -230,3 +230,6 @@ C2 now has readable Chinese scripts:21 days of event, identical A/B opinion ques
 
 
 WIVYN-213's Chinese backbone measurement completed ten repetitions: judged pressure resistance10/10 and evidence update10/10, but only6/10 complete same-stance sequences against the8/10 line. The generated overall C2 conclusion remains Incomplete while Brier, experience A/B and the alternate mind are pending. Production prompts and thresholds are unchanged.
+
+
+WIVYN-213 Brier attempted ten trials: eight complete and two mind_drain_timeout prefixes. The generator reports40/168 correctly settled known targets (23.81%, line90%) and3 improving halves (line7/10); the overall measurement is Incomplete. Failed prefixes remain unmeasured for target scoring, with actual partial ledger counts retained. Three whitespace-heavy incomplete streams have unknown usage retained as reservations. No production fix was made.

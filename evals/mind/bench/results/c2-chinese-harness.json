@@ -1,0 +1,15 @@
+{
+  "issue": "WIVYN-213",
+  "fake": true,
+  "purpose": "Verify that an already completed21-day A control and known coverage survive a B failure, allowing the alternate mind item to continue. No model quality inference.",
+  "injectedFailure": "Local fake item request cap168 exactly after A; no true request",
+  "observedFailure": "item_request_budget",
+  "frozenA": 1,
+  "completedDays": 21,
+  "knownCoverageRetained": true,
+  "alternateCompleted": true,
+  "commandExitCode": 0,
+  "realModelRequests": 0,
+  "runnerSha256": "94399e20fc5e676ab30adf21fc9d6f7c67a58212f0dd243508a64d5753e3ebb7",
+  "productionTree": "128509d9ff72a0eeed246181ffd60bbf5daf4066"
+}

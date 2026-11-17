@@ -33,7 +33,7 @@ export function c2Criteria(reports:Record<string,any>){
  const targets=brier.flatMap((row:any)=>row.reportedTargets??[]),settled=targets.filter((row:any)=>row.settledAgrees===true).length;
  add('settlementCoverage',targets.length?settled/targets.length:null,'>=90% of all reported targets, including uncreated expectations',targets.length>0&&settled*10>=targets.length*9);
  const improved=brier.filter((row:any)=>number(row.earlyBrier)&&number(row.lateBrier)&&row.lateBrier<row.earlyBrier).length;add('brierImprovement',improved,'>=7/10; both halves must have stored Brier values',improved>=7);
- for(const [arm,rows]of [['A',experience],['B',experience],['alternate',alternate]] as const)for(const field of ['dispositions','stances','narrative']){
+ for(const [arm,rows]of [['A',reports.experiences?.rows??[]],['B',reports.experiences?.rows??[]],['alternate',reports['introspection-model']?.rows??[]]] as const)for(const field of ['dispositions','stances','narrative']){
   const n=rows.filter((row:any)=>field==='narrative'?row.coverage?.[arm]?.narrative===true:Number(row.coverage?.[arm]?.[field]??0)>0).length;
   add(`${arm}.${field}`,n,'>=8/10 nonempty',n>=8);
  }
