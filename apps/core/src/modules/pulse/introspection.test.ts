@@ -42,7 +42,7 @@ test('one introspection call encodes a merged batch, rejects individual proposal
       await settled(core, conversationId);
       now += 1000;
     }
-    output = { ...empty(), appraisal, facts: [fact(first, 'I drink tea')], episodes: [{ title: 'Desk conversation', content: 'We discussed a lamp.', whenToRecall: 'Talking about the desk', triggers: ['desk'], evidence: [{ requestId: second, role: 'owner', text: 'The desk has a lamp.' }] }], concerns: [{ op: 'open', summary: 'Return to the desk layout.', whenToSurface: 'desk' }], used: ['a','b'] };
+    output = { ...empty(), stances: [first,second].map(requestId=>({requestId,op:'none'})), appraisal, facts: [fact(first, 'I drink tea')], episodes: [{ title: 'Desk conversation', content: 'We discussed a lamp.', whenToRecall: 'Talking about the desk', triggers: ['desk'], evidence: [{ requestId: second, role: 'owner', text: 'The desk has a lamp.' }] }], concerns: [{ op: 'open', summary: 'Return to the desk layout.', whenToSurface: 'desk' }], used: ['a','b'] };
     now += 30_000;
     assert.equal(await pulse.drainDue(), 1);
     assert.equal(mindInputs.length, 1);

@@ -84,11 +84,17 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       try{
         if(!self)throw new Error('self_unavailable');
         if(handledSettlements.has(parsed.data.id))throw new Error('duplicate_settlement');
+        handledSettlements.add(parsed.data.id);
+        if(parsed.data.outcome==='no_evidence'){
+          if(!pending.some(row=>row.id===parsed.data.id))throw new Error('expectation_not_pending');
+          continue;
+        }
         const result=self.settleExpectation(parsed.data,{conversationId:job.conversationId,turns:job.runs,now});
         ops.push(result.op);handledSettlements.add(parsed.data.id);
         if(result.missed)salience=Math.min(1,salience+0.25);
       }catch(error){reject(`settled[${index}]`,item,error instanceof Error?error.message:'invalid_settlement');}
     }
+    for(const item of pending)if(!handledSettlements.has(item.id))reject(`settled:${item.id}`,{id:item.id},'missing_settlement_decision');
     const encoding: MemoryEncodingContext = { conversationId: job.conversationId, turns: job.runs, now, scope: conversations.find(c => c.conversationId === job.conversationId)?.project?.cwd ?? null, valence: mood.valence, arousal: mood.arousal, salience };
     const targets = new Set<string>();
     const used: string[] = [];
@@ -127,14 +133,18 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     }
     if(!Array.isArray(data.stances))reject('stances',data.stances,'expected_array');
     const stanceTargets=new Set<string>();
+    const stanceTurns=new Set<string>();
     if(Array.isArray(data.stances))for(const [index,item] of data.stances.entries()){
       const path=`stances[${index}]`;
-      if(index>=2){reject(path,item,'operation_limit');continue;}
       const parsed=introspectionSchemas.stances.safeParse(item);
       if(!parsed.success){reject(path,item,'invalid_fields');continue;}
+      const proposal=parsed.data;
+      if(!job.runs.some(run=>run.requestId===proposal.requestId)){reject(path,item,'unknown_stance_turn');continue;}
+      if(stanceTurns.has(proposal.requestId)){reject(path,item,'operation_limit');continue;}
+      stanceTurns.add(proposal.requestId);
+      if(proposal.op==='none')continue;
       try{
         if(!self)throw new Error('self_unavailable');
-        const proposal=parsed.data;
         if(proposal.stance&&stanceTargets.has(proposal.stance))throw new Error('duplicate_stance_change');
         const refs=proposal.evidence.map(quote=>({conversationId:job.conversationId,requestId:quote.requestId}));
         const basis=new Set(memory?.evidenceNodes(refs)??[]);
@@ -148,6 +158,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
         if(result.rejection)reject(path,item,result.rejection);
       }catch(error){reject(path,item,error instanceof Error?error.message:'invalid_stance');}
     }
+    for(const run of job.runs)if(!stanceTurns.has(run.requestId))reject(`stances:${run.requestId}`,{requestId:run.requestId},'missing_stance_decision');
     const ownerState = introspectionSchemas.ownerState.safeParse(data.ownerState);
     if (!ownerState.success) reject('ownerState', data.ownerState, 'invalid_owner_state');
     else if(ownerState.data&&!exploring){

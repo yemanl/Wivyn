@@ -35,7 +35,7 @@ test('successive nights cite older related episodes, grow a held disposition and
       assert.ok(input.candidates.every((row:any)=>Array.isArray(row.related)&&!Object.hasOwn(row,'counterexamples')));
       if(day!==3)return JSON.stringify({verdicts:input.candidates.map((row:any)=>({candidate:row.id,decision:'keep',supportingEpisodes:row.support,opposingEpisodes:[]}))});
       for(const id of ['day-1','day-2','day-3'])assert.ok(input.episodes.some((row:any)=>row.id===id));
-      return JSON.stringify({verdicts:[{candidate:'day-3',decision:'keep',supportingEpisodes:['day-1','day-2','day-3'],opposingEpisodes:['opposition']}],dispositions:[{candidate:'day-3',kind:'habit',statement:'I verify orchard queue recovery.',episodes:['day-1','day-2','day-3']}]});
+      return JSON.stringify({verdicts:input.candidates.map((row:any)=>row.id==='day-3'?{candidate:row.id,decision:'keep',supportingEpisodes:['day-1','day-2','day-3'],opposingEpisodes:['opposition']}:{candidate:row.id,decision:'keep',supportingEpisodes:row.support,opposingEpisodes:[]}),dispositions:[{candidate:'day-3',kind:'habit',statement:'I verify orchard queue recovery.',episodes:['day-1','day-2','day-3']}]});
     };
     let since=now-86400000;
     for(day=1;day<=3;day++){

@@ -227,3 +227,6 @@ WIVYN-204 gives sleep 1 citable old episodes before graph edges exist (four matc
 
 
 Mind evidence turns use the persisted core admission timestamp (`admittedAt`) for owner and pulse submissions. Legacy root admissions without it remain readable but never enter `settledRuns` or startup introspection. Offset ISO expectation and concern dates parse to UTC milliseconds; future/expiry validation is unchanged (WIVYN-207).
+
+
+Introspection requires a `settled` decision per pending expectation (boolean with exact evidence, or `no_evidence` without evidence), and a `stances` decision per turn (`requestId`, with none/assert/hold/revise). One operation per turn replaces the two-per-batch stance limit. Missing decisions are rejected individually before append; missing candidate verdicts remain available for another night (WIVYN-208).

@@ -52,6 +52,7 @@ export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||!Array.isArray((raw as {verdicts?:unknown}).verdicts)){const planned=maintenance();return {ops:planned.ops,rejected:[...planned.rejected,{op:{module:'self',op:'review',id:'output',before:null,after:JSON.stringify(raw)},reason:'invalid_review_object'}]};}
   const context={now:ctx.now(),candidates:input.candidates,episodes:memory.episodeBasis(episodes.map(episode=>episode.id)).filter(episode=>input.episodes.some(node=>node.id===episode.id)||state.basisIds.includes(episode.id))};
   const planned=self.reviewPlan(raw,context);
+  for(const candidate of input.candidates)if(!planned.verdicts.has(candidate.id))planned.rejected.push({op:{module:'self',op:'review',id:candidate.id,before:null,after:JSON.stringify({candidate:candidate.id})},reason:'missing_candidate_verdict'});
   const beliefs=(raw as {beliefs?:unknown})?.beliefs;
   if(Array.isArray(beliefs))for(const [index,item]of beliefs.entries()){
    const candidate=(item as {target?:string})?.target;

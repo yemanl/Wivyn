@@ -209,3 +209,6 @@ WIVYN-206 is measuring the four original C2 items on production 1e12804 with a s
 
 
 Mind turn timestamps now use the core admission clock for owner and pulse requests. Pre-mind admissions without this clock are excluded from introspection, including startup reconciliation. Expectation and concern output dates accept ISO timezone offsets while retaining future-deadline and seven-day-expiry rules (WIVYN-207).
+
+
+Mind batches require explicit decisions for every pending expectation and turn stance, and sleep review requires every presented candidate verdict. Missing decisions remain pending and are journaled separately; explicit no-evidence and no-stance decisions produce no state changes (WIVYN-208).

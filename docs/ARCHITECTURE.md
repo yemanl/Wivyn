@@ -249,3 +249,6 @@ WIVYN-204 replaces phase 2's implicit lexical counterexamples with citable relat
 
 
 Conversations persist `admittedAt` from `ctx.now()` on owner and pulse admission. `settledRuns` requires this field and excludes legacy admissions rather than reading transcript timestamps; startup reconciliation uses the same boundary. Pulse accepts offset ISO dates for `settleBy` and `horizonAt`, persisting UTC milliseconds (WIVYN-207).
+
+
+Pulse checks decision coverage before the journal: `missing_settlement_decision`, `missing_stance_decision` and `missing_candidate_verdict`. Settlement output adds `outcome: "no_evidence"`; stance output carries `requestId` and adds `op: "none"`. Stance limits are one per turn (at most six per merged batch). Review only checkpoints candidates with accepted verdicts (WIVYN-208).
