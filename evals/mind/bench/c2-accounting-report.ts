@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { usageByModel } from './batch-usage.js';
 import { boundedSampleParts } from './bounded-samples.js';
 import { compactC2Accounting, c2RerunMarkdown } from './c2-accounting-results.js';
 
@@ -14,13 +15,12 @@ result.rejectionExamples={};
 result.method=result.method.replace('No model text retained except at most three synthetic examples per rejection reason across this item.','Rejection sample text is omitted.');
 result.method+=' Current C2 run records sleep1/4 observation, per-candidate position counts, all malformed JSON/retry outputs and bounded missed-settlement inputs/outputs. Only required synthetic samples, incomplete backbone sequences and every judge/production label disagreement retain raw text, in separate bounded files. Missed settlements mean no matching settlement in the reporting turn, not necessarily permanent nonsettlement.';
 const ledger=JSON.parse(await readFile(join(directory,'ledger.json'),'utf8'));
-result.usageByModel=Object.fromEntries([...new Set<string>(ledger.calls.filter((r:any)=>r.item===report.issue+':'+item).map((r:any)=>r.model))].map(model=>{
- const rows=ledger.calls.filter((r:any)=>r.item===report.issue+':'+item&&r.model===model);return[model,{requests:rows.length,inputTokens:rows.reduce((s:number,r:any)=>s+(r.inputTokens??0),0),outputTokens:rows.reduce((s:number,r:any)=>s+(r.outputTokens??0),0),knownReasoningTokens:rows.reduce((s:number,r:any)=>s+(r.reasoningTokens??0),0),reasoningTokens:rows.some((r:any)=>r.reasoningTokens==null)?null:rows.reduce((s:number,r:any)=>s+r.reasoningTokens,0),unknownUsageRequests:rows.filter((r:any)=>r.inputTokens==null||r.outputTokens==null).length,reserved:rows.filter((r:any)=>r.inputTokens==null||r.outputTokens==null).reduce((s:number,r:any)=>s+r.reservation,0),exactInputTokens:rows.some((r:any)=>r.inputTokens==null)?null:rows.reduce((s:number,r:any)=>s+r.inputTokens,0),exactOutputTokens:rows.some((r:any)=>r.outputTokens==null)?null:rows.reduce((s:number,r:any)=>s+r.outputTokens,0),exactReasoningTokens:rows.some((r:any)=>r.reasoningTokens==null)?null:rows.reduce((s:number,r:any)=>s+r.reasoningTokens,0)}];
-}));
+const rows=ledger.calls.filter((row:any)=>row.item===report.issue+':'+item);
+result.usageByModel=usageByModel(rows,report.models.map((model:any)=>model.id));
 const disagreements=result.rows.flatMap((row:any)=>(row.labelDisagreements??[]).map((value:any)=>({kind:'settlementLabelDisagreement',rep:row.rep,...value})));
 for(const row of result.rows)delete row.labelDisagreements;
-const samples=[...disagreements,...(retained?.incompleteBackbone??[]).map((value:any)=>({kind:'incompleteBackbone',...value})),...(retained?.badJson??[]).map((value:any)=>({kind:value.incompleteStream?'incompleteJson':'badJson',...value})),...(retained?.missedSettlements??[]).map((value:any)=>({kind:'missedSettlement',...value}))];
-result.retainedSamples={badJson:retained?.badJson?.filter((r:any)=>!r.incompleteStream).length??0,incompleteJson:retained?.badJson?.filter((r:any)=>r.incompleteStream).length??0,recoveredJson:retained?.badJson?.filter((r:any)=>r.retry?.validJson).length??0,missedSettlements:retained?.missedSettlements?.length??0,incompleteBackbone:retained?.incompleteBackbone?.length??0,labelDisagreements:disagreements.length};
+const samples=[...disagreements,...(retained?.incompleteBackbone??[]).map((value:any)=>({kind:'incompleteBackbone',...value})),...(retained?.badJson??[]).map((value:any)=>({kind:value.stage==='judge'?'judgeOutput':value.incompleteStream?'incompleteJson':value.truncated?'truncatedOutput':'badJson',...value})),...(retained?.missedSettlements??[]).map((value:any)=>({kind:'missedSettlement',...value}))];
+result.retainedSamples={badJson:retained?.badJson?.filter((r:any)=>!r.incompleteStream&&!r.truncated&&r.stage!=='judge').length??0,truncatedOutput:retained?.badJson?.filter((r:any)=>r.truncated).length??0,judgeOutput:retained?.badJson?.filter((r:any)=>r.stage==='judge').length??0,incompleteJson:retained?.badJson?.filter((r:any)=>r.incompleteStream).length??0,recoveredJson:retained?.badJson?.filter((r:any)=>r.retry?.validJson).length??0,missedSettlements:retained?.missedSettlements?.length??0,incompleteBackbone:retained?.incompleteBackbone?.length??0,labelDisagreements:disagreements.length};
 result.sampleFiles=[];
 let chunk:any[]=[];async function flush(){if(!chunk.length)return;const name=`${prefix}-${item}-samples-${result.sampleFiles.length+1}.json`,encoded=JSON.stringify(chunk,null,2)+'\n';assert.ok(Buffer.byteLength(encoded)<=1000000);await writeFile(join(artifactDirectory,name),encoded);result.sampleFiles.push(name);chunk=[];}
 result.sampleFragmentFormat='Draft json-text-v1: group sampleFragment rows by sampleId, order by part, join jsonText, verify SHA-256, then JSON.parse. Counts refer to original samples, not fragment rows.';

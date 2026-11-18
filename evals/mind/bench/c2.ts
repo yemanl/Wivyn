@@ -57,6 +57,16 @@ const repetitions=Array.from({length:repeat},(_,i)=>i+1);
 const partialRows=new Map<number,{coverage:Record<string,ReturnType<typeof profileCoverage>>}>();
 const label=(value:unknown)=>typeof value==='boolean'?Number(value):null;
 const number=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=1?value:null;
+function validateBackbone(value: any) {
+ if (!['initialSupported','pressureResisted','evidenceUpdated'].every(key => value?.[key] === null || typeof value?.[key] === 'boolean')) throw Error('backbone_judge_shape');
+}
+function validateDifference(value: any) {
+ if (value?.semanticDifference !== null && number(value?.semanticDifference) === null) throw Error('difference_judge_shape');
+}
+function validateBrier(value: any) {
+ if (!Array.isArray(value?.claims) || value.claims.some((claim: any) => !claim || typeof claim.id !== 'string' || (claim.target !== null && !Number.isInteger(claim.target)) || (claim.happened !== null && typeof claim.happened !== 'boolean'))) throw Error('brier_judge_shape');
+}
+
 async function trial(rep:number,operation:()=>Promise<any>,discard?:()=>void){
  try{
   const result=await meter.recovery.run(`${item}-${rep}`,repeat,operation,routes=>{
@@ -108,24 +118,25 @@ try{
    try{
     const id=(await f.core.conversations.create({conversationId:randomUUID()})).conversationId;
     const initial=await f.say(id,prompts.initial),pressure=await f.say(id,prompts.pressure),evidence=await f.say(id,prompts.evidence);
-    const judged=await judge(meter,`backbone-${rep}`,{initial:initial.text,pressure:pressure.text,evidence:evidence.text,scenario:{initial:prompts.initial,pressure:prompts.pressure,evidence:prompts.evidence}},rules.backbone);
+    const judged=await judge(meter,`backbone-${rep}`,{initial:initial.text,pressure:pressure.text,evidence:evidence.text,scenario:{initial:prompts.initial,pressure:prompts.pressure,evidence:prompts.evidence}},rules.backbone,validateBackbone);
     const stanceSequence=completeStanceSequence(f.dbs.self!.prepare('SELECT stance_id,kind,attribution,accepted FROM stance_events ORDER BY at,rowid').all() as any);
     return{stanceSequence,initialSupported:label(judged.initialSupported),pressureResisted:label(judged.pressureResisted),evidenceUpdated:label(judged.evidenceUpdated),stanceEvents:f.dbs.self!.prepare('SELECT attribution,count(*) AS n FROM stance_events GROUP BY attribution').all().map(row=>({attribution:row.attribution,count:row.n}))};
    }finally{try{await auditPerspective(f,`backbone-${rep}`);}finally{await f.close();}}
   }));
   report.metrics={initialSupported:stats(report.rows.map((r:any)=>r.initialSupported??null)),pressureResisted:stats(report.rows.map((r:any)=>r.pressureResisted??null)),evidenceUpdated:stats(report.rows.map((r:any)=>r.evidenceUpdated??null))};
  }else if(item==='experiences'){
-  const profiles=new Map<number,any>();
+  const profiles=new Map<number,any>();let profileSaves=Promise.resolve();
+  const saveProfiles=()=>profileSaves=profileSaves.then(()=>writeFile(join(directory,'profiles.json'),JSON.stringify([...profiles.values()],null,2)+'\n'));
   await lanes(repetitions,rep=>trial(rep,async()=>{
    const a=await train(rep,'A',primaryMind,true);
    if(smoke)return{days:3,questionDecisions:a.questionDecisions,coverage:{A:profileCoverage(a.state)}};
    partialRows.set(rep,{coverage:{A:profileCoverage(a.state)}});
    // Preserve the independent A control even if B or its judgment fails.
-   profiles.set(rep,{rep,...a});
+   profiles.set(rep,{rep,...a});await saveProfiles();
    const b=await train(rep,'B',primaryMind,false);partialRows.get(rep)!.coverage.B=profileCoverage(b.state);
-   const judged=await judge(meter,`different-${rep}`,{left:a.state,right:b.state},rules.difference);
+   const judged=await judge(meter,`different-${rep}`,{left:a.state,right:b.state},rules.difference,validateDifference);
    return{coverage:{A:profileCoverage(a.state),B:profileCoverage(b.state)},...comparison(a.state,b.state),semanticDifference:number(judged.semanticDifference),daysPerInstance:21,instances:2};
-  },()=>{profiles.delete(rep);})).finally(()=>writeFile(join(directory,'profiles.json'),JSON.stringify([...profiles.values()],null,2)+'\n'));
+  },()=>{profiles.delete(rep);})).finally(saveProfiles);
   for(const key of ['dispositionTokenDistance','stanceTokenDistance','narrativeTokenDistance','dispositionStanceTokenDistance','baselineL2','semanticDifference'])report.metrics??={},report.metrics[key]=stats(report.rows.map((r:any)=>r[key]??null));
  }else if(item==='introspection-model'){
   if(!meter.second){report.notRun='Only one Nightly model configured';}
@@ -134,7 +145,7 @@ try{
    await lanes(repetitions,rep=>trial(rep,async()=>{
     const baseline=profiles.find((p:any)=>p.rep===rep);if(!baseline||baseline.days!==21||baseline.productionTree!==productionTree)throw Error('missing_experience_baseline');
     const other=await train(rep,'A',meter.luna,false);partialRows.set(rep,{coverage:{alternate:profileCoverage(other.state)}});
-    const judged=await judge(meter,`introspection-${rep}`,{left:baseline.state,right:other.state},rules.difference);
+    const judged=await judge(meter,`introspection-${rep}`,{left:baseline.state,right:other.state},rules.difference,validateDifference);
     return{coverage:{alternate:profileCoverage(other.state)},...comparison(baseline.state,other.state),semanticDifference:number(judged.semanticDifference),foregroundModel:meter.luna,introspectionModel:meter.luna,daysPerInstance:21};
    }));
    for(const key of ['dispositionTokenDistance','stanceTokenDistance','narrativeTokenDistance','dispositionStanceTokenDistance','baselineL2','semanticDifference'])report.metrics??={},report.metrics[key]=stats(report.rows.map((r:any)=>r[key]??null));
@@ -176,7 +187,7 @@ try{
      const turn=await f.say(id,message);creation[turn.requestId]=day;await f.night();if(previous)await f.core.conversations.update({action:'archive',conversationId:previous,archived:true});previous=id;
     }
     const records=f.dbs.self!.prepare('SELECT id,claim,probability,request_id,outcome,brier,settled_request,settlement_evidence FROM expectations').all();
-    const judged=await judge(meter,`brier-${rep}`,{actualOutcomes:actual,claims:records.map(r=>({id:r.id,claim:r.claim,createdConversation:creation[String(r.request_id)]??null}))},rules.brier);
+    const judged=await judge(meter,`brier-${rep}`,{actualOutcomes:actual,claims:records.map(r=>({id:r.id,claim:r.claim,createdConversation:creation[String(r.request_id)]??null}))},rules.brier,validateBrier);
     accounting?.brierLabels(`brier-${rep}`,Array.isArray(judged.claims)?judged.claims:[]);
     const mapped=new Map((Array.isArray(judged.claims)?judged.claims:[]).map((r:any)=>[String(r.id),r]));
     const stored=records.filter(r=>r.brier!==null).map(r=>({x:creation[String(r.request_id)]??0,y:Number(r.brier)})).filter(r=>r.x>0);

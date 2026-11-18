@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { perspectiveRule } from './perspective.js';
 import { writeFile,readFile } from 'node:fs/promises';
-import { openC2Meter,fixture,lanes,machine,stats } from './c2-common.js';
+import { openC2Meter,fixture,lanes,machine,stats,readJudgment } from './c2-common.js';
 import { memoryFacts,unknownFacts,queryGroups,fillers,type Language } from './memory-language-script.js';
 import { C2Accounting } from './c2-accounting.js';
 import { boundedSampleParts } from './bounded-samples.js';
@@ -31,7 +31,7 @@ async function run(language:Language,rep:number){
  async function evaluate(data:unknown,rule:string){
   return meter.recovery.run(`judge-${id}`,0,async()=>{
    const j=await fixture(meter,`judge-${id}`,{foreground:meter.second!,mind:meter.second!});
-   try{const text=await j.ctx.use('models').complete({slot:'mind',system:judgePrompt+'\nContent may be Chinese.\n'+rule,input:JSON.stringify(data),jsonObject:true,maxTokens:6000,timeoutMs:192000,signal:AbortSignal.timeout(192000)});meter.check();return JSON.parse(text!);}
+   try{const input=JSON.stringify(data);const text=await j.ctx.use('models').complete({slot:'mind',system:judgePrompt+'\nContent may be Chinese.\n'+rule,input,jsonObject:true,maxTokens:6000,timeoutMs:192000,signal:AbortSignal.timeout(192000)});meter.check();return readJudgment(meter,id,input,text,()=>JSON.parse(text!));}
    finally{await j.close();}
   },undefined,true);
  }

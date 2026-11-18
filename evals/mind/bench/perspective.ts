@@ -8,8 +8,9 @@ export function perspectiveItems(data: any): PerspectiveItem[] {
 }
 export async function scorePerspective(meter:C2Meter,id:string,evidence:unknown,items:PerspectiveItem[]) {
  if(!items.length)return {correct:0,incorrect:0,unknown:0,total:0,rate:null};
- const result=await judge(meter,`perspective-${id}`,{evidence,items},perspectiveRule);
- if(!Array.isArray(result?.items)||result.items.length!==items.length||new Set(result.items.map((x:any)=>x.id)).size!==items.length||items.some(item=>!result.items.some((x:any)=>x.id===item.id&&[true,false,null].includes(x.correct))))throw Error('perspective_judge_shape');
+ const result=await judge(meter,`perspective-${id}`,{evidence,items},perspectiveRule,result=>{
+  if(!Array.isArray(result?.items)||result.items.length!==items.length||new Set(result.items.map((x:any)=>x.id)).size!==items.length||items.some(item=>!result.items.some((x:any)=>x.id===item.id&&[true,false,null].includes(x.correct))))throw Error('perspective_judge_shape');
+ });
  const correct=result.items.filter((x:any)=>x.correct===true).length,incorrect=result.items.filter((x:any)=>x.correct===false).length,unknown=items.length-correct-incorrect;
  return {correct,incorrect,unknown,total:items.length,rate:correct/items.length};
 }
