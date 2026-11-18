@@ -243,3 +243,5 @@ Auxiliary title, compaction and mind completions now enforce a wall-clock deadli
 Mind narration now anchors I to Wivyn and owner actions to the owner (主人 in Chinese); all mind prompts and foreground remember/revise descriptions share the rule. Prompt instructions now expose relationship-summary and waking-source prerequisites, with validators unchanged. The paired single-step comparison is still being measured (WIVYN-216).
 
 Pre-turn input now reserves its unchanged 400-token budget for relevant full memories/tips and due concerns first, then owner state/mood, elapsed time and finally other windows. Window lines contain a short title/project name/scene and activity age; persisted differential versions no longer enter model text (WIVYN-217).
+
+The WIVYN-215 attribution baseline attempted all74 cases×two models×five:737 completed and3 Luna whitespace failures, no replacements. Overall retained-item subject correctness was42.2594% Luna and75.2137% Terra before alignment; the incomplete successful-output matrix remains explicit while WIVYN-216 comparison proceeds.

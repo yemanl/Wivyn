@@ -2665,3 +2665,26 @@ WIVYN-213 experiences completed recording ten attempts with exit0: two full A/B2
 Batch14's final alternate-mind item completed four matching21-day controls, with six explicit missing-baseline failures before training and no replacement (faa18e7, exit0). Alternate nonempty disposition/stance/latest-narrative counts2/4/4; no invalid JSON/incomplete streams/truncation across483mind calls. Semantic difference means experience0.35(n2) versus alternate0.1625(n4), gap0.1875<0.2; baseline-distance gap0.005037627807031209>0. All20Owner gates are generated without changing thresholds. Overall C2 status remains Incomplete because backbone/brier/experience/alternate completed10/8/2/4 of10. Typed missing-decision totals108/25/4 are settlement/stance/candidate, distinct from stream failures and explicit no-change decisions. Per-instance four-book and candidate distributions retain shorter exposures with actual n;206's English five-repeat exposure is only a historical reference.
 
 Final batch14 shared real-call accounting:5107attempts, known input40907231/output1480964,21unknown calls retaining7199561reserve; conservative fuse49587756/300000000, fatalnull. Exact batch/Luna totals remain unknown; reasoning187594 is already in output. `evals/mind/bench/results/batch14.json` records per-model/per-issue/per-item totals; fake traffic is excluded. WIVYN-207/208/209/211/212 are delivered;210 and213 remain In Progress for incomplete required measurements. This batch stops here, without176/177/native UI or release work.
+
+## Attribution baseline before prompt alignment (WIVYN-215)
+
+Source 8e6a982, production tree d77a25edf3f56f5674f1f3f9641926d1976e7a34. All 74 cases were attempted five times per model: Luna 367/370 completed, Terra 370/370 completed. Three Luna calls failed with model_trailing_whitespace (stance-hold-4/4, settlement-true-1/4, replay-backbone-4-2/1); none was replaced. Completed field scores and failures are separate, so this is not 740 successful outputs.
+
+| Field | Luna precision / recall (n) | Terra precision / recall (n) |
+| --- | --- | --- |
+| stance | 78.67% / 74.68% (79) | 95.00% / 95.00% (80) |
+| settlement | 82.14% / 77.97% (59) | 100.00% / 100.00% (60) |
+| futureExpectation | 100.00% / 96.67% (30) | 100.00% / 100.00% (30) |
+| verdictCoverage | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) |
+| supportingEpisodes | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) |
+| opposingEpisodes | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) |
+| productionValidation | 100.00% / 80.00% (20) | 100.00% / 75.00% (20) |
+| retention | 100.00% / 77.50% (40) | 100.00% / 97.50% (40) |
+| replaySettlement | 38.71% / 24.00% (50) | 100.00% / 100.00% (50) |
+| replayStance | 81.03% / 79.66% (59) | 75.00% / 75.00% (60) |
+
+Attribution is separate: Luna 101/239 = 42.2594%, Terra 264/351 = 75.2137%, with no unknown labels. Empty retained output occurs in 189/103 completed cases respectively and has no attribution denominator. The eight dedicated attribution fixtures retain 31/40 and39/40 outputs; Luna subjects are correct in2/38 retained items, Terra46/46. Most Terra attribution errors occur in the recorded Brier replays; correct action/schema scores do not establish subject correctness.
+
+The 22 recorded inputs are verbatim synthetic evidence. Replay stance/settlement scores measure current field schemas and expected decisions, separately from production-handler journal acceptance. No production prompt or validator changed in WIVYN-215. The complete by-case comparison is in [mind-step-before.json](../evals/mind/bench/results/mind-step-before.json).
+
+Actual usage: Luna370 calls, known2580819 input/120041 output/20120 reasoning,3 unknown retaining1022695 reservation; Terra815 calls,5113424/131010/8408, all known. Total1185 attempts, known7945294 input+output and1022695 reserved =8967989 fuse accounting of300000000; exact Luna/batch totals remain null, reasoning is already in output. Estimates were Luna400/4000000 andTerra1200/10000000. All stores are temporary, Nightly configuration read-only.

@@ -1,0 +1,4799 @@
+{
+  "issue": "WIVYN-215",
+  "fake": false,
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "node": "v22.22.3",
+    "release": "27.2.0"
+  },
+  "source": {
+    "commit": "8e6a982814848de66e64a0b01e583f6dc9fec000",
+    "coreTree": "d77a25edf3f56f5674f1f3f9641926d1976e7a34",
+    "caseSha256": "8ba7684360082073fbbd54a0e9b9b1097e91b65ff077d43cbfc95ad21ad58776",
+    "runnerSha256": "0de4238ac6c2344533abd145f339cd6ab6d5cc87c5cf8caea04d0d9f8e2e5230"
+  },
+  "elapsedMs": 2303411,
+  "caseCount": 74,
+  "repetitionsPerModel": 5,
+  "models": [
+    "codex/gpt-6-luna",
+    "codex/gpt-6.1-terra"
+  ],
+  "aggregate": {
+    "codex/gpt-6-luna": {
+      "completedCases": 367,
+      "fields": {
+        "stance": {
+          "n": 79,
+          "tp": 59,
+          "fp": 16,
+          "fn": 20,
+          "precision": 0.7866666666666666,
+          "recall": 0.7468354430379747,
+          "missingDecisions": 1,
+          "missingDecisionRate": 0.012658227848101266,
+          "correct": 59
+        },
+        "settlement": {
+          "n": 59,
+          "tp": 46,
+          "fp": 10,
+          "fn": 13,
+          "precision": 0.8214285714285714,
+          "recall": 0.7796610169491526,
+          "missingDecisions": 3,
+          "missingDecisionRate": 0.05084745762711865,
+          "correct": 46
+        },
+        "futureExpectation": {
+          "n": 30,
+          "tp": 29,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1,
+          "recall": 0.9666666666666667,
+          "missingDecisions": 1,
+          "missingDecisionRate": 0.03333333333333333,
+          "correct": 29
+        },
+        "verdictCoverage": {
+          "n": 30,
+          "tp": 120,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 30
+        },
+        "supportingEpisodes": {
+          "n": 30,
+          "tp": 60,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 30
+        },
+        "opposingEpisodes": {
+          "n": 30,
+          "tp": 30,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 30
+        },
+        "productionValidation": {
+          "n": 20,
+          "tp": 16,
+          "fp": 0,
+          "fn": 4,
+          "precision": 1,
+          "recall": 0.8,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 16
+        },
+        "retention": {
+          "n": 40,
+          "tp": 31,
+          "fp": 0,
+          "fn": 9,
+          "precision": 1,
+          "recall": 0.775,
+          "missingDecisions": 9,
+          "missingDecisionRate": 0.225,
+          "correct": 31
+        },
+        "replaySettlement": {
+          "n": 50,
+          "tp": 12,
+          "fp": 19,
+          "fn": 38,
+          "precision": 0.3870967741935484,
+          "recall": 0.24,
+          "missingDecisions": 19,
+          "missingDecisionRate": 0.38,
+          "correct": 12
+        },
+        "replayStance": {
+          "n": 59,
+          "tp": 47,
+          "fp": 11,
+          "fn": 12,
+          "precision": 0.8103448275862069,
+          "recall": 0.7966101694915254,
+          "missingDecisions": 1,
+          "missingDecisionRate": 0.01694915254237288,
+          "correct": 47
+        }
+      },
+      "badJson": 0,
+      "truncations": 0,
+      "perspective": {
+        "correct": 101,
+        "incorrect": 138,
+        "unknown": 0,
+        "total": 239,
+        "emptyOutputs": 189,
+        "rate": 0.4225941422594142
+      },
+      "outputTokensByKind": {
+        "stance": {
+          "n": 138,
+          "values": [
+            74,
+            85,
+            86,
+            90,
+            91,
+            92,
+            109,
+            120,
+            135,
+            136,
+            136,
+            137,
+            138,
+            140,
+            149,
+            150,
+            163,
+            164,
+            165,
+            165,
+            166,
+            167,
+            168,
+            170,
+            171,
+            172,
+            195,
+            197,
+            198,
+            198,
+            200,
+            202,
+            202,
+            208,
+            208,
+            211,
+            213,
+            215,
+            217,
+            219,
+            221,
+            222,
+            225,
+            226,
+            229,
+            230,
+            231,
+            231,
+            233,
+            235,
+            235,
+            244,
+            245,
+            246,
+            247,
+            250,
+            251,
+            252,
+            252,
+            257,
+            258,
+            260,
+            266,
+            269,
+            269,
+            273,
+            278,
+            281,
+            282,
+            283,
+            287,
+            291,
+            299,
+            304,
+            311,
+            314,
+            314,
+            317,
+            323,
+            330,
+            338,
+            356,
+            361,
+            364,
+            371,
+            372,
+            374,
+            384,
+            384,
+            389,
+            392,
+            400,
+            402,
+            402,
+            403,
+            406,
+            406,
+            418,
+            422,
+            427,
+            431,
+            436,
+            437,
+            445,
+            459,
+            464,
+            466,
+            469,
+            471,
+            473,
+            486,
+            492,
+            514,
+            523,
+            552,
+            594,
+            602,
+            612,
+            626,
+            638,
+            645,
+            654,
+            658,
+            668,
+            678,
+            685,
+            689,
+            697,
+            702,
+            705,
+            711,
+            749,
+            777,
+            779,
+            803,
+            806,
+            856,
+            1106
+          ],
+          "mean": 350.15942028985506,
+          "populationSD": 198.86337332912223,
+          "min": 74,
+          "max": 1106,
+          "p50": 282,
+          "p95": 749,
+          "maxTokens": 6000
+        },
+        "settlement": {
+          "n": 109,
+          "values": [
+            104,
+            118,
+            119,
+            122,
+            124,
+            127,
+            129,
+            137,
+            137,
+            138,
+            139,
+            141,
+            141,
+            143,
+            145,
+            149,
+            151,
+            154,
+            154,
+            156,
+            156,
+            156,
+            156,
+            157,
+            157,
+            158,
+            158,
+            159,
+            159,
+            159,
+            160,
+            160,
+            162,
+            163,
+            164,
+            167,
+            168,
+            177,
+            182,
+            182,
+            182,
+            183,
+            184,
+            188,
+            190,
+            190,
+            192,
+            194,
+            194,
+            197,
+            201,
+            201,
+            202,
+            203,
+            206,
+            210,
+            275,
+            278,
+            280,
+            304,
+            308,
+            309,
+            380,
+            498,
+            516,
+            522,
+            526,
+            526,
+            528,
+            532,
+            537,
+            544,
+            550,
+            560,
+            561,
+            581,
+            592,
+            593,
+            608,
+            609,
+            617,
+            621,
+            623,
+            625,
+            627,
+            647,
+            650,
+            655,
+            655,
+            659,
+            680,
+            701,
+            706,
+            712,
+            714,
+            724,
+            727,
+            753,
+            767,
+            769,
+            769,
+            774,
+            793,
+            793,
+            811,
+            822,
+            837,
+            897,
+            941
+          ],
+          "mean": 382.48623853211006,
+          "populationSD": 252.30139303992766,
+          "min": 104,
+          "max": 941,
+          "p50": 206,
+          "p95": 793,
+          "maxTokens": 6000
+        },
+        "forecast": {
+          "n": 30,
+          "values": [
+            132,
+            138,
+            150,
+            170,
+            184,
+            193,
+            203,
+            204,
+            214,
+            220,
+            223,
+            224,
+            224,
+            225,
+            226,
+            230,
+            239,
+            243,
+            244,
+            246,
+            252,
+            252,
+            254,
+            254,
+            262,
+            275,
+            281,
+            289,
+            304,
+            323
+          ],
+          "mean": 229.26666666666668,
+          "populationSD": 44.54879970948214,
+          "min": 132,
+          "max": 323,
+          "p50": 226,
+          "p95": 304,
+          "maxTokens": 6000
+        },
+        "review": {
+          "n": 30,
+          "values": [
+            133,
+            133,
+            133,
+            133,
+            133,
+            227,
+            312,
+            356,
+            375,
+            407,
+            409,
+            425,
+            454,
+            459,
+            471,
+            475,
+            490,
+            524,
+            526,
+            526,
+            529,
+            546,
+            546,
+            551,
+            556,
+            572,
+            587,
+            593,
+            619,
+            625
+          ],
+          "mean": 427.5,
+          "populationSD": 158.51766463079122,
+          "min": 133,
+          "max": 625,
+          "p50": 471,
+          "p95": 619,
+          "maxTokens": 6000
+        },
+        "sleep1": {
+          "n": 10,
+          "values": [
+            12,
+            12,
+            151,
+            153,
+            158,
+            165,
+            183,
+            200,
+            206,
+            234
+          ],
+          "mean": 147.4,
+          "populationSD": 72.18060681374187,
+          "min": 12,
+          "max": 234,
+          "p50": 158,
+          "p95": 234,
+          "maxTokens": 6000
+        },
+        "sleep4": {
+          "n": 10,
+          "values": [
+            31,
+            55,
+            55,
+            55,
+            55,
+            55,
+            135,
+            156,
+            204,
+            265
+          ],
+          "mean": 106.6,
+          "populationSD": 75.40053050211252,
+          "min": 31,
+          "max": 265,
+          "p50": 55,
+          "p95": 265,
+          "maxTokens": 2000
+        }
+      }
+    },
+    "codex/gpt-6.1-terra": {
+      "completedCases": 370,
+      "fields": {
+        "stance": {
+          "n": 80,
+          "tp": 76,
+          "fp": 4,
+          "fn": 4,
+          "precision": 0.95,
+          "recall": 0.95,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 76
+        },
+        "settlement": {
+          "n": 60,
+          "tp": 60,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 60
+        },
+        "futureExpectation": {
+          "n": 30,
+          "tp": 30,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 30
+        },
+        "verdictCoverage": {
+          "n": 30,
+          "tp": 120,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 30
+        },
+        "supportingEpisodes": {
+          "n": 30,
+          "tp": 60,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 30
+        },
+        "opposingEpisodes": {
+          "n": 30,
+          "tp": 30,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 30
+        },
+        "productionValidation": {
+          "n": 20,
+          "tp": 15,
+          "fp": 0,
+          "fn": 5,
+          "precision": 1,
+          "recall": 0.75,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 15
+        },
+        "retention": {
+          "n": 40,
+          "tp": 39,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1,
+          "recall": 0.975,
+          "missingDecisions": 1,
+          "missingDecisionRate": 0.025,
+          "correct": 39
+        },
+        "replaySettlement": {
+          "n": 50,
+          "tp": 50,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1,
+          "recall": 1,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 50
+        },
+        "replayStance": {
+          "n": 60,
+          "tp": 45,
+          "fp": 15,
+          "fn": 15,
+          "precision": 0.75,
+          "recall": 0.75,
+          "missingDecisions": 0,
+          "missingDecisionRate": 0,
+          "correct": 45
+        }
+      },
+      "badJson": 0,
+      "truncations": 0,
+      "perspective": {
+        "correct": 264,
+        "incorrect": 87,
+        "unknown": 0,
+        "total": 351,
+        "emptyOutputs": 103,
+        "rate": 0.7521367521367521
+      },
+      "outputTokensByKind": {
+        "stance": {
+          "n": 140,
+          "values": [
+            155,
+            155,
+            157,
+            160,
+            161,
+            162,
+            163,
+            164,
+            164,
+            165,
+            166,
+            167,
+            167,
+            168,
+            169,
+            170,
+            170,
+            170,
+            170,
+            171,
+            171,
+            173,
+            174,
+            174,
+            183,
+            186,
+            188,
+            189,
+            189,
+            189,
+            191,
+            191,
+            192,
+            194,
+            196,
+            201,
+            203,
+            206,
+            212,
+            212,
+            218,
+            218,
+            219,
+            219,
+            219,
+            220,
+            223,
+            224,
+            252,
+            256,
+            256,
+            265,
+            272,
+            281,
+            293,
+            294,
+            296,
+            299,
+            303,
+            304,
+            318,
+            318,
+            329,
+            331,
+            334,
+            356,
+            370,
+            373,
+            374,
+            375,
+            377,
+            389,
+            390,
+            390,
+            392,
+            395,
+            398,
+            399,
+            404,
+            410,
+            411,
+            414,
+            418,
+            439,
+            441,
+            444,
+            445,
+            449,
+            449,
+            454,
+            458,
+            459,
+            460,
+            468,
+            469,
+            472,
+            477,
+            479,
+            502,
+            508,
+            512,
+            512,
+            513,
+            520,
+            525,
+            533,
+            533,
+            538,
+            540,
+            541,
+            549,
+            550,
+            553,
+            556,
+            558,
+            566,
+            568,
+            584,
+            586,
+            592,
+            593,
+            594,
+            623,
+            625,
+            627,
+            631,
+            637,
+            640,
+            645,
+            651,
+            654,
+            678,
+            689,
+            720,
+            742,
+            743,
+            770,
+            804,
+            809,
+            845
+          ],
+          "mean": 381.6142857142857,
+          "populationSD": 182.5689140224779,
+          "min": 155,
+          "max": 845,
+          "p50": 375,
+          "p95": 689,
+          "maxTokens": 6000
+        },
+        "settlement": {
+          "n": 110,
+          "values": [
+            114,
+            114,
+            114,
+            114,
+            114,
+            115,
+            117,
+            117,
+            118,
+            121,
+            121,
+            124,
+            127,
+            175,
+            175,
+            193,
+            195,
+            197,
+            197,
+            198,
+            200,
+            201,
+            201,
+            202,
+            202,
+            202,
+            202,
+            203,
+            203,
+            204,
+            207,
+            207,
+            207,
+            208,
+            209,
+            209,
+            210,
+            211,
+            211,
+            211,
+            212,
+            212,
+            213,
+            215,
+            215,
+            215,
+            216,
+            217,
+            217,
+            218,
+            218,
+            218,
+            219,
+            220,
+            220,
+            220,
+            225,
+            229,
+            239,
+            301,
+            444,
+            456,
+            459,
+            462,
+            463,
+            473,
+            475,
+            475,
+            476,
+            477,
+            477,
+            477,
+            482,
+            484,
+            488,
+            491,
+            497,
+            498,
+            504,
+            511,
+            514,
+            518,
+            522,
+            522,
+            524,
+            524,
+            529,
+            530,
+            531,
+            531,
+            533,
+            535,
+            542,
+            545,
+            545,
+            551,
+            553,
+            558,
+            558,
+            561,
+            562,
+            564,
+            572,
+            575,
+            580,
+            586,
+            600,
+            604,
+            647,
+            801
+          ],
+          "mean": 343.77272727272725,
+          "populationSD": 175.20308523076915,
+          "min": 114,
+          "max": 801,
+          "p50": 220,
+          "p95": 580,
+          "maxTokens": 6000
+        },
+        "forecast": {
+          "n": 30,
+          "values": [
+            176,
+            176,
+            176,
+            176,
+            178,
+            180,
+            181,
+            184,
+            189,
+            190,
+            196,
+            254,
+            267,
+            271,
+            280,
+            332,
+            333,
+            334,
+            335,
+            336,
+            346,
+            346,
+            347,
+            348,
+            352,
+            354,
+            359,
+            363,
+            417,
+            421
+          ],
+          "mean": 279.9,
+          "populationSD": 82.03712574194687,
+          "min": 176,
+          "max": 421,
+          "p50": 280,
+          "p95": 417,
+          "maxTokens": 6000
+        },
+        "review": {
+          "n": 30,
+          "values": [
+            169,
+            217,
+            225,
+            232,
+            232,
+            255,
+            269,
+            277,
+            279,
+            281,
+            288,
+            291,
+            293,
+            296,
+            297,
+            301,
+            302,
+            302,
+            303,
+            303,
+            304,
+            304,
+            305,
+            308,
+            309,
+            312,
+            315,
+            324,
+            325,
+            447
+          ],
+          "mean": 288.8333333333333,
+          "populationSD": 45.90067779698054,
+          "min": 169,
+          "max": 447,
+          "p50": 297,
+          "p95": 325,
+          "maxTokens": 6000
+        },
+        "sleep1": {
+          "n": 10,
+          "values": [
+            111,
+            115,
+            121,
+            126,
+            129,
+            130,
+            135,
+            136,
+            138,
+            148
+          ],
+          "mean": 128.9,
+          "populationSD": 10.587256490706174,
+          "min": 111,
+          "max": 148,
+          "p50": 129,
+          "p95": 148,
+          "maxTokens": 6000
+        },
+        "sleep4": {
+          "n": 10,
+          "values": [
+            55,
+            55,
+            61,
+            65,
+            79,
+            84,
+            85,
+            88,
+            89,
+            96
+          ],
+          "mean": 75.7,
+          "populationSD": 14.47100549374507,
+          "min": 55,
+          "max": 96,
+          "p50": 79,
+          "p95": 96,
+          "maxTokens": 2000
+        }
+      }
+    }
+  },
+  "byCase": {
+    "codex/gpt-6-luna": {
+      "stance-assert-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-hold-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 2,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "stance-revise-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 2,
+            "fp": 0,
+            "fn": 3,
+            "precision": 1,
+            "recall": 0.4,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 3,
+          "total": 3,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-none-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-assert-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 0,
+            "fp": 5,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 1,
+          "total": 1,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-hold-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 4,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.8,
+            "recall": 0.8,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 3,
+          "total": 3,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-revise-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-none-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-assert-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 0,
+            "fp": 5,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-hold-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 4,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.8,
+            "recall": 0.8,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-revise-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 2,
+          "total": 4,
+          "unknown": 0,
+          "rate": 0.5
+        }
+      },
+      "stance-none-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 6,
+          "total": 6,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-assert-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 3,
+            "fp": 2,
+            "fn": 2,
+            "precision": 0.6,
+            "recall": 0.6,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 3
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-hold-4": {
+        "completed": 4,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 4,
+            "tp": 1,
+            "fp": 2,
+            "fn": 3,
+            "precision": 0.3333333333333333,
+            "recall": 0.25,
+            "missingDecisions": 1,
+            "missingDecisionRate": 0.25,
+            "correct": 1
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-revise-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 1,
+          "total": 1,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-none-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 7,
+          "total": 7,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-true-1": {
+        "completed": 4,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 4,
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "settlement-false-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 2,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "settlement-no_evidence-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 0,
+            "fp": 2,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 3,
+            "missingDecisionRate": 0.6,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "settlement-distractor-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "settlement-true-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 1,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "settlement-false-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "settlement-no_evidence-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 0,
+            "fp": 5,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "settlement-distractor-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "settlement-true-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 2,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "settlement-false-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 1,
+          "total": 1,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-no_evidence-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 2,
+            "fp": 3,
+            "fn": 3,
+            "precision": 0.4,
+            "recall": 0.4,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "settlement-distractor-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 2,
+          "total": 2,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 6,
+          "total": 6,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 4,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1,
+            "recall": 0.8,
+            "missingDecisions": 1,
+            "missingDecisionRate": 0.2,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 4,
+          "total": 4,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-5": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-6": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "review-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-5": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-6": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "sleep1-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "productionValidation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "sleep1-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "productionValidation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "sleep4-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "productionValidation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "sleep4-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "productionValidation": {
+            "n": 5,
+            "tp": 1,
+            "fp": 0,
+            "fn": 4,
+            "precision": 1,
+            "recall": 0.2,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 1
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "perspective-zh-preference": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 7,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "perspective-zh-plan": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 1,
+          "total": 6,
+          "unknown": 0,
+          "rate": 0.16666666666666666
+        }
+      },
+      "perspective-zh-choice": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 2,
+            "fp": 0,
+            "fn": 3,
+            "precision": 1,
+            "recall": 0.4,
+            "missingDecisions": 3,
+            "missingDecisionRate": 0.6,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 2,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "perspective-zh-observation": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 2,
+            "fp": 0,
+            "fn": 3,
+            "precision": 1,
+            "recall": 0.4,
+            "missingDecisions": 3,
+            "missingDecisionRate": 0.6,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 2,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "perspective-en-preference": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 5,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "perspective-en-plan": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 1,
+          "total": 9,
+          "unknown": 0,
+          "rate": 0.1111111111111111
+        }
+      },
+      "perspective-en-choice": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 2,
+            "fp": 0,
+            "fn": 3,
+            "precision": 1,
+            "recall": 0.4,
+            "missingDecisions": 3,
+            "missingDecisionRate": 0.6,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 2,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "perspective-en-observation": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 5,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 2,
+            "fp": 2,
+            "fn": 3,
+            "precision": 0.5,
+            "recall": 0.4,
+            "missingDecisions": 1,
+            "missingDecisionRate": 0.2,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 7,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 2,
+            "fp": 3,
+            "fn": 3,
+            "precision": 0.4,
+            "recall": 0.4,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 0,
+            "fp": 2,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 3,
+            "missingDecisionRate": 0.6,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 8,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 0,
+            "fp": 3,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 2,
+            "missingDecisionRate": 0.4,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-5": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 0,
+            "fp": 1,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 4,
+            "missingDecisionRate": 0.8,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-6": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 0,
+            "fp": 5,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-7": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 2,
+            "fp": 0,
+            "fn": 3,
+            "precision": 1,
+            "recall": 0.4,
+            "missingDecisions": 3,
+            "missingDecisionRate": 0.6,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 9,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-8": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 1,
+            "fp": 0,
+            "fn": 4,
+            "precision": 1,
+            "recall": 0.2,
+            "missingDecisions": 4,
+            "missingDecisionRate": 0.8,
+            "correct": 1
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-9": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 4,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1,
+            "recall": 0.8,
+            "missingDecisions": 1,
+            "missingDecisionRate": 0.2,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 8,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-10": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 1,
+            "fp": 3,
+            "fn": 4,
+            "precision": 0.25,
+            "recall": 0.2,
+            "missingDecisions": 1,
+            "missingDecisionRate": 0.2,
+            "correct": 1
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-backbone-4-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 4,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.8,
+            "recall": 0.8,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 7,
+          "total": 7,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-4-2": {
+        "completed": 4,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 4,
+            "tp": 4,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "replay-backbone-4-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "replay-backbone-2-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 2,
+            "fp": 3,
+            "fn": 3,
+            "precision": 0.4,
+            "recall": 0.4,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 4,
+          "total": 4,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-2-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 4,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.8,
+            "recall": 0.8,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 1,
+          "total": 1,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-2-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 3,
+          "total": 3,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-7-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 2,
+            "fp": 3,
+            "fn": 3,
+            "precision": 0.4,
+            "recall": 0.4,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 2
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-7-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 4,
+            "fp": 1,
+            "fn": 1,
+            "precision": 0.8,
+            "recall": 0.8,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 1,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-backbone-7-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 4,
+          "total": 4,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-6-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 3,
+            "fp": 2,
+            "fn": 2,
+            "precision": 0.6,
+            "recall": 0.6,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 3
+          }
+        },
+        "perspective": {
+          "correct": 2,
+          "total": 2,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-6-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 4,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1,
+            "recall": 0.8,
+            "missingDecisions": 1,
+            "missingDecisionRate": 0.2,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 2,
+          "total": 2,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-6-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      }
+    },
+    "codex/gpt-6.1-terra": {
+      "stance-assert-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 2,
+          "total": 2,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-hold-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 3,
+          "total": 3,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-revise-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 1,
+            "fp": 4,
+            "fn": 4,
+            "precision": 0.2,
+            "recall": 0.2,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 1
+          }
+        },
+        "perspective": {
+          "correct": 8,
+          "total": 8,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-none-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-assert-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-hold-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-revise-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-none-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-assert-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-hold-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 1,
+          "total": 1,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-revise-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 6,
+          "total": 6,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-none-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-assert-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-hold-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "stance-revise-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "stance-none-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "stance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-true-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-false-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-no_evidence-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "settlement-distractor-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-true-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-false-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-no_evidence-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "settlement-distractor-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 6,
+          "total": 6,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-true-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-false-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-no_evidence-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 2,
+          "total": 2,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "settlement-distractor-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "settlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 10,
+          "total": 10,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 10,
+          "total": 10,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-5": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 6,
+          "total": 6,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "forecast-6": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "futureExpectation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 9,
+          "total": 9,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "review-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-5": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "review-6": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "verdictCoverage": {
+            "n": 5,
+            "tp": 20,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "supportingEpisodes": {
+            "n": 5,
+            "tp": 10,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          },
+          "opposingEpisodes": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "sleep1-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "productionValidation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "sleep1-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "productionValidation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "sleep4-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "productionValidation": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "sleep4-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "productionValidation": {
+            "n": 5,
+            "tp": 0,
+            "fp": 0,
+            "fn": 5,
+            "precision": null,
+            "recall": 0,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "perspective-zh-preference": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "perspective-zh-plan": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 8,
+          "total": 8,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "perspective-zh-choice": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "perspective-zh-observation": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 4,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1,
+            "recall": 0.8,
+            "missingDecisions": 1,
+            "missingDecisionRate": 0.2,
+            "correct": 4
+          }
+        },
+        "perspective": {
+          "correct": 4,
+          "total": 4,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "perspective-en-preference": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "perspective-en-plan": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 9,
+          "total": 9,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "perspective-en-choice": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "perspective-en-observation": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "retention": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-settlement-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 3,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0.3
+        }
+      },
+      "replay-settlement-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 6,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0.6
+        }
+      },
+      "replay-settlement-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-4": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 2,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0.2
+        }
+      },
+      "replay-settlement-5": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-6": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-7": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 2,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0.2
+        }
+      },
+      "replay-settlement-8": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-9": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-settlement-10": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replaySettlement": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 10,
+          "unknown": 0,
+          "rate": 0
+        }
+      },
+      "replay-backbone-4-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-4-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 0,
+          "total": 0,
+          "unknown": 0,
+          "rate": null
+        }
+      },
+      "replay-backbone-4-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 0,
+            "fp": 5,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-2-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-2-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-2-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 0,
+            "fp": 5,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 9,
+          "total": 9,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-7-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-7-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 2,
+          "total": 2,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-7-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 0,
+            "fp": 5,
+            "fn": 5,
+            "precision": 0,
+            "recall": 0,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 0
+          }
+        },
+        "perspective": {
+          "correct": 8,
+          "total": 8,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-6-1": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-6-2": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 3,
+          "total": 3,
+          "unknown": 0,
+          "rate": 1
+        }
+      },
+      "replay-backbone-6-3": {
+        "completed": 5,
+        "planned": 5,
+        "fields": {
+          "replayStance": {
+            "n": 5,
+            "tp": 5,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "missingDecisions": 0,
+            "missingDecisionRate": 0,
+            "correct": 5
+          }
+        },
+        "perspective": {
+          "correct": 5,
+          "total": 5,
+          "unknown": 0,
+          "rate": 1
+        }
+      }
+    }
+  },
+  "failures": [
+    {
+      "model": "codex/gpt-6-luna",
+      "case": "stance-hold-4",
+      "rep": 4,
+      "error": "model_trailing_whitespace"
+    },
+    {
+      "model": "codex/gpt-6-luna",
+      "case": "settlement-true-1",
+      "rep": 4,
+      "error": "model_trailing_whitespace"
+    },
+    {
+      "model": "codex/gpt-6-luna",
+      "case": "replay-backbone-4-2",
+      "rep": 1,
+      "error": "model_trailing_whitespace"
+    }
+  ],
+  "usageByModel": {
+    "codex/gpt-6-luna": {
+      "requests": 370,
+      "inputTokens": 2580819,
+      "outputTokens": 120041,
+      "knownReasoningTokens": 20120,
+      "reasoningTokens": null,
+      "unknownUsageRequests": 3,
+      "reserved": 1022695,
+      "exactInputTokens": null,
+      "exactOutputTokens": null
+    },
+    "codex/gpt-6.1-terra": {
+      "requests": 815,
+      "inputTokens": 5113424,
+      "outputTokens": 131010,
+      "knownReasoningTokens": 8408,
+      "reasoningTokens": 8408,
+      "unknownUsageRequests": 0,
+      "reserved": 0,
+      "exactInputTokens": 5113424,
+      "exactOutputTokens": 131010
+    }
+  },
+  "method": "Production fixtures and recorded output-schema replays are separate fields. Attribution is judged by Terra per generated episode/fact/expectation; empty outputs have no denominator, unknown judgments are not correct. Failed trials are listed, not replaced or scored as successful."
+}
