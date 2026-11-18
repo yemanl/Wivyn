@@ -540,9 +540,7 @@ struct RewindSheet: View {
                 .padding(.vertical, 6)
             }
 
-            if session.design {
-              EraseMindRow(erase: Binding(get: { session.rewindSheet?.eraseMind ?? false }, set: { session.rewindSheet?.eraseMind = $0 }))
-            }
+            EraseMindRow(erase: Binding(get: { session.rewindSheet?.eraseMind ?? false }, set: { session.rewindSheet?.eraseMind = $0 }))
           }
         }
 

@@ -12,6 +12,8 @@ struct StartPage: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var arrived = false
   @State private var spoke = false
+  /// Her line as this page showed it: it stays while the page is open, though the core has it as seen by then.
+  @State private var line: String?
 
   var body: some View {
     Below {
@@ -20,7 +22,7 @@ struct StartPage: View {
           .font(Typeface.display(22)).tracking(1).foregroundStyle(Palette.ink)
         // What she woke up wanting to say takes the place of the line about her; with nothing to say, the page is
         // as it always was. It is hers, so it speaks in the italic voice, and comes into focus after the greeting.
-        if let line = session.presence {
+        if let line {
           Text(Typeface.voice(line, size: Metrics.body))
             .foregroundStyle(Palette.ink2)
             .multilineTextAlignment(.center).lineSpacing(4)
@@ -50,9 +52,18 @@ struct StartPage: View {
         .accessibilityHidden(true)
     }
     .onAppear {
+      hearPresence()
       withAnimation(Motion.enter) { arrived = true }
       withAnimation((Motion.spring(0.6) ?? Motion.enter).delay(Motion.reduce ? 0 : 0.35 * Motion.slow)) { spoke = true }
     }
+    // She can wake while the page is open; her line then comes in where the line about her was.
+    .onChange(of: session.presence) { withAnimation(Motion.spring(0.6) ?? Motion.enter) { hearPresence() } }
+  }
+
+  private func hearPresence() {
+    guard line == nil, let presence = session.presence else { return }
+    line = presence
+    session.presenceShown()
   }
 
   private var needsModelSetup: Bool {

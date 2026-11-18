@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { defineContract } from '../wire/contract.js';
+import { ConversationIdSchema, ConversationTitleSchema } from './conversations/schemas.js';
 import { ChangesetIdSchema, ChangesetSummarySchema, ExplorationBudgetSchema, MindCursorSchema, MindIdSchema, OpViewSchema, RejectedOpViewSchema, VisibilityEventSchema } from './mind.js';
 
 const PresenceSchema = z.strictObject({ text: z.string().max(2_000).nullable(),composedAt:z.iso.datetime().nullable() });
+/** One of her own explorations: a conversation she opened herself, kept out of the owner's list. `live` while it runs. */
+const ExplorationSchema = z.strictObject({ conversationId: ConversationIdSchema, title: ConversationTitleSchema, at: z.iso.datetime(), live: z.boolean() });
 export const pulse = defineContract({
   name: 'pulse',
   methods: {
@@ -20,6 +23,10 @@ export const pulse = defineContract({
     status: {
       input: z.strictObject({cursor:MindCursorSchema.optional()}),
       output: z.strictObject({ nextEvents:MindCursorSchema.nullable(),state: z.enum(['awake', 'sleeping', 'exploring']), lastSleepAt: z.iso.datetime().nullable(), events: z.array(VisibilityEventSchema).max(100) }),
+    },
+    explorations: {
+      input: z.strictObject({ cursor: MindCursorSchema.optional() }),
+      output: z.strictObject({ explorations: z.array(ExplorationSchema).max(100), next: MindCursorSchema.nullable() }),
     },
     settings: { input: z.strictObject({ budget: ExplorationBudgetSchema.optional() }), output: z.strictObject({ budget: ExplorationBudgetSchema }) },
   },

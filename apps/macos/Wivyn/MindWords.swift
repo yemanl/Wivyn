@@ -231,7 +231,7 @@ extension ChangesetSummary {
     if summary.hasPrefix("Reverted ") { return "你回滚了一步" }
     if summary.hasPrefix("memory_remember ") { return "她记下了一件事" }
     if summary.hasPrefix("memory_") { return "她改了一条记忆" }
-    if summary.hasPrefix("Curiosity ") { return summary.hasSuffix("done") ? "她弄明白了想弄明白的事" : "她出门去弄明白一件事" }
+    if summary.hasPrefix("Curiosity ") { return summary.hasSuffix("answered") ? "她弄明白了想弄明白的事" : "她出门去弄明白一件事" }
     if summary == "Forgot memory behind evidence barriers" {
       return switch origin {
       case .owner: "你让她忘了一件事"
@@ -286,6 +286,9 @@ extension OpView {
     if summary.spoken { return summary }
     return (before == nil ? "添了" : after == nil ? "去掉了" : "改了") + (Self.things[op] ?? module.word + "里的一处记录")
   }
+
+  /// The conversation of an exploration this op moved, for a curiosity she went out on.
+  var exploration: ConversationId? { op == "curiosities" ? after?.fields?["exploration"] : nil }
 
   var beforeText: String? { Self.text(before) }
   var afterText: String? { Self.text(after) }
