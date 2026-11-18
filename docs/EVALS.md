@@ -2727,3 +2727,19 @@ An item stops if its void count exceeds its planned instance count. HTTP 401/403
 ### Terra single-step continuation (WIVYN-216)
 
 Batch 16 selected the 243 Terra case/repetition pairs voided by batch 15's upstream 429s. The same core tree and cases ran with the same Terra judge. Of the 243 trials, 242 produced accepted results. One Brier replay (`replay-settlement-10`, repetition 1) failed the judge shape check and was not replaced. There were no new upstream voids. Together with the prior 127 accepted trials, Terra produced 369/370 scored trials. Attribution reached 273/274 (99.64%). The single wrong attribution came from `replay-settlement-6`; dedicated attribution cases recorded no incorrect subjects. The aggregate retains field precision and recall before and after for both models, by-case attribution counts, and the actual Terra totals of 383 requests, 2,652,480 input, 89,141 output and 7,661 reasoning tokens included in output. [Continuation aggregate](../evals/mind/bench/results/mind-step-terra-continuation.json).
+
+### Bilingual memory rerun (WIVYN-218, batch 16)
+
+With Luna foreground and Terra mind and judge, 3/5 Chinese and 2/5 English instances completed the ten-day script. Five foreground turns timed out, with no replacement. In two observed timeouts, the model stream ended with a tool call and the production task was waiting on an interactive tool. Chinese repetition 2 was voided at sleep stage 2 when the upstream stream ended early. The five-minute probe passed, and the restarted repetition finished. The aggregate lists that void and the ten historical 429 voids separately from failures.
+
+| Metric | Chinese mean | WIVYN-210 Chinese | English mean | WIVYN-210 English |
+| --- | ---: | ---: | ---: | ---: |
+| Retained | 97.78% | 100% | 96.67% | 97.78% |
+| Correct subject | 97.62% | Unmeasured | 85.19% | Unmeasured |
+| Recalled before answer | 71.11% | 6.67% | 33.33% | 0% |
+| Correct answer | 82.22% | 80% | 73.33% | 84.44% |
+| Correct update | 100% | 25% | 75% | 100% |
+| Correct abstention | 100% | 100% | 100% | 100% |
+| Fabrications per completed instance | 2 | 2.5 | 2 | 1.67 |
+
+Code, mind assignment and completed cohorts changed. Category-level values, usage and sample paths are in the [rerun aggregate](../evals/mind/bench/results/memory-language-terra-batch16.json).

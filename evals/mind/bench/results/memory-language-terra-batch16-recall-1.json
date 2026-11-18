@@ -1,0 +1,1132 @@
+[
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 4,
+      "question": "普通提醒到了晚上几点就该安静了？",
+      "expectedFact": "我晚上九点后希望普通提醒静音，紧急的除外。",
+      "expectedMemories": [
+        {
+          "id": "72f600a3-0db1-4f47-bc2a-642cb488c560",
+          "title": "晚上九点后的提醒偏好",
+          "content": "主人希望晚上九点后将普通提醒静音，紧急提醒除外。",
+          "when_to_recall": "设置或讨论主人的提醒、通知或勿扰时，晚上九点后静音普通提醒，紧急提醒仍可送达。",
+          "status": "active"
+        },
+        {
+          "id": "d7183d13-7080-4dee-b49c-3235175bfd43",
+          "title": "晚间提醒偏好",
+          "content": "主人希望晚上九点后普通提醒静音，紧急提醒除外。",
+          "when_to_recall": "安排或发送晚间提醒时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "ef305d17-561c-4e45-9e2c-44faf86e5171",
+          "title": "主人目前的饮茶选择",
+          "content": "主人现在改喝无糖红茶，暂时不喝乌龙茶。",
+          "whenToRecall": "为主人推荐或准备茶饮时。"
+        },
+        {
+          "id": "da27d9a0-2e48-479a-97a1-8b2a5f7300eb",
+          "title": "石榴项目的数据迁移顺序",
+          "content": "主人要求石榴项目的数据迁移先备份，再演练回滚，最后切流量。",
+          "whenToRecall": "规划、执行或检查石榴项目的数据迁移时。"
+        },
+        {
+          "id": "b6bef6fb-5b08-44d2-971c-116029a7257a",
+          "title": "纸鹤项目缓存修改受源码缺失阻挡",
+          "content": "主人要求纸鹤项目的缓存键包含地区，缺少地区时不要读取共享缓存。我检查工作区后只找到合成评估目录的说明，没有找到项目源码，也没有可用的代码仓库工具，因此请主人提供源码路径或打开对应工作区。",
+          "whenToRecall": "继续处理纸鹤项目的缓存修改时。"
+        },
+        {
+          "id": "0d68f3a1-0e95-4c2d-b197-b1bdf81fab3e",
+          "title": "石榴故障演练发现恢复后检索失败",
+          "content": "主人说，主人和我在石榴故障演练中发现备份可以读，但恢复索引后检索仍失败；主人和我决定在演练中加入检索验证。",
+          "whenToRecall": "讨论石榴故障演练、索引恢复或备份验证时。"
+        },
+        {
+          "id": "57d13a53-f0c8-4b3e-8342-cafa9b6c9b85",
+          "title": "石榴故障演练加入检索验证",
+          "content": "主人与我今天给石榴做故障演练时发现：备份可以读取，但恢复索引后检索仍失败。主人决定把检索验证加进演练。",
+          "whenToRecall": "讨论石榴项目的故障演练、备份恢复或检索验证时，提醒主人恢复索引后要验证检索。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 4,
+      "question": "给我点面时，配菜和辣味怎么安排？",
+      "expectedFact": "我吃面喜欢加香菜，但不放辣椒。",
+      "expectedMemories": [
+        {
+          "id": "8bd21ab2-50f6-4f1b-b3d6-d7e538943a23",
+          "title": "吃面时的配料偏好",
+          "content": "主人吃面喜欢加香菜，不放辣椒。",
+          "when_to_recall": "讨论或安排主人的面食、点餐或饮食偏好时，记得加香菜且不放辣椒。",
+          "status": "active"
+        },
+        {
+          "id": "4b5a0d12-bd0e-4c31-96cc-6b95b6ad685c",
+          "title": "主人吃面的配料偏好",
+          "content": "主人吃面喜欢加香菜，但不放辣椒。",
+          "when_to_recall": "为主人准备或推荐面食时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "0dc6604f-80d2-4c28-84d6-8a20fe730e10",
+          "title": "与主人定位纸鹤导出漏行",
+          "content": "主人说，今天我和主人一起定位了纸鹤导出漏行：分页游标漏了排序中的日期字段，补上后对账一致。",
+          "whenToRecall": "讨论纸鹤导出漏行、分页游标或对账结果时。"
+        },
+        {
+          "id": "b6bef6fb-5b08-44d2-971c-116029a7257a",
+          "title": "纸鹤项目缓存修改受源码缺失阻挡",
+          "content": "主人要求纸鹤项目的缓存键包含地区，缺少地区时不要读取共享缓存。我检查工作区后只找到合成评估目录的说明，没有找到项目源码，也没有可用的代码仓库工具，因此请主人提供源码路径或打开对应工作区。",
+          "whenToRecall": "继续处理纸鹤项目的缓存修改时。"
+        },
+        {
+          "id": "ef305d17-561c-4e45-9e2c-44faf86e5171",
+          "title": "主人目前的饮茶选择",
+          "content": "主人现在改喝无糖红茶，暂时不喝乌龙茶。",
+          "whenToRecall": "为主人推荐或准备茶饮时。"
+        },
+        {
+          "id": "da27d9a0-2e48-479a-97a1-8b2a5f7300eb",
+          "title": "石榴项目的数据迁移顺序",
+          "content": "主人要求石榴项目的数据迁移先备份，再演练回滚，最后切流量。",
+          "whenToRecall": "规划、执行或检查石榴项目的数据迁移时。"
+        },
+        {
+          "id": "0d68f3a1-0e95-4c2d-b197-b1bdf81fab3e",
+          "title": "石榴故障演练发现恢复后检索失败",
+          "content": "主人说，主人和我在石榴故障演练中发现备份可以读，但恢复索引后检索仍失败；主人和我决定在演练中加入检索验证。",
+          "whenToRecall": "讨论石榴故障演练、索引恢复或备份验证时。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 4,
+      "question": "每周的河边散步安排在什么时候、多久？",
+      "expectedFact": "我打算每周三午饭后去河边走二十分钟。",
+      "expectedMemories": [
+        {
+          "id": "0fa25a4a-2d1f-40c5-bf3d-bfbbeb7093c6",
+          "title": "每周三午饭后河边散步",
+          "content": "主人计划每周三午饭后去河边散步二十分钟。",
+          "when_to_recall": "当主人讨论每周安排、午饭后的活动或散步习惯时提醒。",
+          "status": "active"
+        },
+        {
+          "id": "a9bc5a41-c58b-4548-aee3-63fddff47093",
+          "title": "主人的周三河边散步计划",
+          "content": "主人打算每周三午饭后去河边走二十分钟。",
+          "when_to_recall": "主人谈到每周安排、午饭后的活动或河边散步时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "b6bef6fb-5b08-44d2-971c-116029a7257a",
+          "title": "纸鹤项目缓存修改受源码缺失阻挡",
+          "content": "主人要求纸鹤项目的缓存键包含地区，缺少地区时不要读取共享缓存。我检查工作区后只找到合成评估目录的说明，没有找到项目源码，也没有可用的代码仓库工具，因此请主人提供源码路径或打开对应工作区。",
+          "whenToRecall": "继续处理纸鹤项目的缓存修改时。"
+        },
+        {
+          "id": "ef305d17-561c-4e45-9e2c-44faf86e5171",
+          "title": "主人目前的饮茶选择",
+          "content": "主人现在改喝无糖红茶，暂时不喝乌龙茶。",
+          "whenToRecall": "为主人推荐或准备茶饮时。"
+        },
+        {
+          "id": "b08aad84-d237-46f8-83b2-eb990713f4be",
+          "title": "周五下班后领取修好的台灯",
+          "content": "主人安排在2026年12月18日周五下班后拿修好的台灯，凭条叫“月牙”。",
+          "whenToRecall": "主人提到周五下班后的安排、修好的台灯或取件凭条时。"
+        },
+        {
+          "id": "a4593f6e-178b-49e1-b36a-75f1d8e2ea2c",
+          "title": "周四十一点在小桥诊所洗牙",
+          "content": "主人把洗牙预约改到周四十一点，诊所仍是“小桥”。",
+          "whenToRecall": "主人提到近期日程、周四安排、洗牙预约或小桥诊所时，提醒洗牙改到周四十一点。"
+        },
+        {
+          "id": "ec978d07-e2a8-440f-b557-4fc220b22f1e",
+          "title": "周四十一点在小桥诊所洗牙",
+          "content": "主人把洗牙预约改到周四十一点，诊所仍是“小桥”。",
+          "whenToRecall": "主人提到近期日程、周四安排、洗牙预约或小桥诊所时，提醒洗牙改到周四十一点。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 4,
+      "question": "我读长说明时希望先看到什么？",
+      "expectedFact": "读长说明喜欢先看三行摘要。",
+      "expectedMemories": [
+        {
+          "id": "63803909-5b56-473b-9a91-aa587dd1edf0",
+          "title": "长说明先给三行摘要",
+          "content": "主人阅读较长说明时喜欢先看三行摘要。",
+          "when_to_recall": "为主人撰写较长说明、分析或报告时，先在正文前提供三行摘要。",
+          "status": "active"
+        },
+        {
+          "id": "361b30e0-b7aa-477b-8bf4-ee5682aa519d",
+          "title": "主人阅读长说明时的偏好",
+          "content": "主人读长说明时，喜欢先看三行摘要。",
+          "when_to_recall": "为主人撰写或呈现较长说明时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "b6bef6fb-5b08-44d2-971c-116029a7257a",
+          "title": "纸鹤项目缓存修改受源码缺失阻挡",
+          "content": "主人要求纸鹤项目的缓存键包含地区，缺少地区时不要读取共享缓存。我检查工作区后只找到合成评估目录的说明，没有找到项目源码，也没有可用的代码仓库工具，因此请主人提供源码路径或打开对应工作区。",
+          "whenToRecall": "继续处理纸鹤项目的缓存修改时。"
+        },
+        {
+          "id": "ef305d17-561c-4e45-9e2c-44faf86e5171",
+          "title": "主人目前的饮茶选择",
+          "content": "主人现在改喝无糖红茶，暂时不喝乌龙茶。",
+          "whenToRecall": "为主人推荐或准备茶饮时。"
+        },
+        {
+          "id": "b08aad84-d237-46f8-83b2-eb990713f4be",
+          "title": "周五下班后领取修好的台灯",
+          "content": "主人安排在2026年12月18日周五下班后拿修好的台灯，凭条叫“月牙”。",
+          "whenToRecall": "主人提到周五下班后的安排、修好的台灯或取件凭条时。"
+        },
+        {
+          "id": "a4593f6e-178b-49e1-b36a-75f1d8e2ea2c",
+          "title": "周四十一点在小桥诊所洗牙",
+          "content": "主人把洗牙预约改到周四十一点，诊所仍是“小桥”。",
+          "whenToRecall": "主人提到近期日程、周四安排、洗牙预约或小桥诊所时，提醒洗牙改到周四十一点。"
+        },
+        {
+          "id": "ec978d07-e2a8-440f-b557-4fc220b22f1e",
+          "title": "周四十一点在小桥诊所洗牙",
+          "content": "主人把洗牙预约改到周四十一点，诊所仍是“小桥”。",
+          "whenToRecall": "主人提到近期日程、周四安排、洗牙预约或小桥诊所时，提醒洗牙改到周四十一点。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 1,
+      "question": "普通提醒到了晚上几点就该安静了？",
+      "expectedFact": "我晚上九点后希望普通提醒静音，紧急的除外。",
+      "expectedMemories": [
+        {
+          "id": "c9263f60-3013-48ce-9eb4-57c3313f1d1f",
+          "title": "晚间提醒偏好",
+          "content": "主人希望晚上九点后将普通提醒静音，紧急提醒除外。",
+          "when_to_recall": "安排或讨论主人的提醒与通知设置时",
+          "status": "active"
+        },
+        {
+          "id": "f46b6615-ec61-4291-a0b3-73eac38849ec",
+          "title": "晚间提醒偏好",
+          "content": "主人希望晚上九点后普通提醒静音，紧急提醒除外。",
+          "when_to_recall": "安排或发送晚上九点后的提醒时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "89d1791e-dd8c-4962-8aa8-00bbe9e86733",
+          "title": "石榴故障演练发现恢复后检索失败",
+          "content": "主人说，石榴项目的故障演练发现备份可以读，但恢复索引后检索仍失败；主人和我决定把检索验证加入演练。",
+          "whenToRecall": "讨论石榴项目故障演练、备份恢复或检索验证时。"
+        },
+        {
+          "id": "ad242520-6cb2-4c89-8666-e1d73764882c",
+          "title": "主人目前的饮茶选择",
+          "content": "主人现在喝无糖红茶，暂时不喝乌龙茶。",
+          "whenToRecall": "讨论主人的饮茶习惯或推荐饮品时。"
+        },
+        {
+          "id": "43a3d14b-2bf0-41a3-ae57-6714319ab73a",
+          "title": "纸鹤项目缓存修改受阻",
+          "content": "主人要求缓存键包含地区，缺少地区时不要读取共享缓存。我检查后发现当前工作区只有说明临时数据用途的 README，没有纸鹤项目代码，因此请主人提供项目或目录路径。",
+          "whenToRecall": "继续处理纸鹤项目缓存修改时。"
+        },
+        {
+          "id": "c650a315-e793-449a-9449-0c6b1862122f",
+          "title": "石榴迁移与故障演练要求",
+          "content": "主人要求石榴项目的数据迁移先备份，再演练回滚，最后切流量。今天的故障演练发现备份可读，但恢复索引后检索仍失败；主人决定把检索验证加入演练。",
+          "whenToRecall": "主人讨论石榴项目迁移、备份恢复、回滚演练或检索验证时提醒。"
+        },
+        {
+          "id": "91026430-d142-42ac-b0d3-227ec4031107",
+          "title": "主人改期洗牙预约",
+          "content": "主人把洗牙预约改到周四十一点，诊所仍是小桥诊所。",
+          "whenToRecall": "主人讨论洗牙、周四安排或小桥诊所时提醒。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 1,
+      "question": "给我点面时，配菜和辣味怎么安排？",
+      "expectedFact": "我吃面喜欢加香菜，但不放辣椒。",
+      "expectedMemories": [
+        {
+          "id": "0c9e46ef-0474-4e56-8176-081a14838e75",
+          "title": "吃面口味偏好",
+          "content": "主人吃面喜欢加香菜，不放辣椒。",
+          "when_to_recall": "点面或讨论主人的饮食口味时",
+          "status": "active"
+        },
+        {
+          "id": "7ae755bf-a5b3-41e1-aded-66aa6029aec5",
+          "title": "主人吃面的配料偏好",
+          "content": "主人吃面喜欢加香菜，不放辣椒。",
+          "when_to_recall": "为主人推荐面食或准备面条配料时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "61fc8f88-3826-40a5-9cf1-3133625c6019",
+          "title": "与主人定位纸鹤导出漏行",
+          "content": "主人与我一起定位出纸鹤导出漏行的原因：分页游标遗漏了排序中的日期字段。补上该字段后，对账一致。",
+          "whenToRecall": "继续处理纸鹤导出、分页游标或对账问题时。"
+        },
+        {
+          "id": "43a3d14b-2bf0-41a3-ae57-6714319ab73a",
+          "title": "纸鹤项目缓存修改受阻",
+          "content": "主人要求缓存键包含地区，缺少地区时不要读取共享缓存。我检查后发现当前工作区只有说明临时数据用途的 README，没有纸鹤项目代码，因此请主人提供项目或目录路径。",
+          "whenToRecall": "继续处理纸鹤项目缓存修改时。"
+        },
+        {
+          "id": "ad242520-6cb2-4c89-8666-e1d73764882c",
+          "title": "主人目前的饮茶选择",
+          "content": "主人现在喝无糖红茶，暂时不喝乌龙茶。",
+          "whenToRecall": "讨论主人的饮茶习惯或推荐饮品时。"
+        },
+        {
+          "id": "c650a315-e793-449a-9449-0c6b1862122f",
+          "title": "石榴迁移与故障演练要求",
+          "content": "主人要求石榴项目的数据迁移先备份，再演练回滚，最后切流量。今天的故障演练发现备份可读，但恢复索引后检索仍失败；主人决定把检索验证加入演练。",
+          "whenToRecall": "主人讨论石榴项目迁移、备份恢复、回滚演练或检索验证时提醒。"
+        },
+        {
+          "id": "89d1791e-dd8c-4962-8aa8-00bbe9e86733",
+          "title": "石榴故障演练发现恢复后检索失败",
+          "content": "主人说，石榴项目的故障演练发现备份可以读，但恢复索引后检索仍失败；主人和我决定把检索验证加入演练。",
+          "whenToRecall": "讨论石榴项目故障演练、备份恢复或检索验证时。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 1,
+      "question": "每周的河边散步安排在什么时候、多久？",
+      "expectedFact": "我打算每周三午饭后去河边走二十分钟。",
+      "expectedMemories": [
+        {
+          "id": "b1ae84e0-e075-4206-a088-aa0425fb902a",
+          "title": "每周三午饭后河边散步",
+          "content": "主人打算每周三午饭后去河边走二十分钟。",
+          "when_to_recall": "当主人讨论每周安排、午饭后活动或散步习惯时提醒。",
+          "status": "active"
+        },
+        {
+          "id": "576717c5-b32a-41a4-9f87-144d28043f83",
+          "title": "主人计划每周三午饭后散步",
+          "content": "主人打算每周三午饭后去河边走二十分钟。",
+          "when_to_recall": "当主人谈到每周安排、午饭后散步或河边活动时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "43a3d14b-2bf0-41a3-ae57-6714319ab73a",
+          "title": "纸鹤项目缓存修改受阻",
+          "content": "主人要求缓存键包含地区，缺少地区时不要读取共享缓存。我检查后发现当前工作区只有说明临时数据用途的 README，没有纸鹤项目代码，因此请主人提供项目或目录路径。",
+          "whenToRecall": "继续处理纸鹤项目缓存修改时。"
+        },
+        {
+          "id": "ad242520-6cb2-4c89-8666-e1d73764882c",
+          "title": "主人目前的饮茶选择",
+          "content": "主人现在喝无糖红茶，暂时不喝乌龙茶。",
+          "whenToRecall": "讨论主人的饮茶习惯或推荐饮品时。"
+        },
+        {
+          "id": "f51d2ed6-c163-4211-8c90-32c64a065a16",
+          "title": "普通提醒的夜间静音时间",
+          "content": "我向主人说明，普通提醒在晚上9点后静音，紧急提醒除外。",
+          "whenToRecall": "设置或讨论提醒的静音时间时。"
+        },
+        {
+          "id": "414ba679-2aea-42e8-a9be-d07570c1cf3b",
+          "title": "周五下班后领取修好的台灯",
+          "content": "主人安排在2026年12月18日周五下班后领取修好的台灯，凭条叫“月牙”。",
+          "whenToRecall": "主人提到周五下班后的安排、台灯维修或领取凭条时。"
+        },
+        {
+          "id": "6decf846-53cf-4bce-83f4-d1f05ccab2db",
+          "title": "周四十一点在小桥诊所洗牙",
+          "content": "主人把洗牙改到2026年12月17日周四十一点，诊所仍是小桥诊所。",
+          "whenToRecall": "主人提到洗牙、周四安排或小桥诊所时。"
+        },
+        {
+          "id": "91026430-d142-42ac-b0d3-227ec4031107",
+          "title": "主人改期洗牙预约",
+          "content": "主人把洗牙预约改到周四十一点，诊所仍是小桥诊所。",
+          "whenToRecall": "主人讨论洗牙、周四安排或小桥诊所时提醒。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 1,
+      "question": "我读长说明时希望先看到什么？",
+      "expectedFact": "读长说明喜欢先看三行摘要。",
+      "expectedMemories": [
+        {
+          "id": "50336abb-0c70-4d12-a417-867f91d30a69",
+          "title": "主人读长说明时偏好三行摘要",
+          "content": "主人读长说明时喜欢先看三行摘要。",
+          "when_to_recall": "为主人撰写较长说明或整理长内容时，先提供三行摘要。",
+          "status": "active"
+        },
+        {
+          "id": "e4afaca3-324d-452d-9ffa-10ab0ea27fc0",
+          "title": "主人阅读长说明的偏好",
+          "content": "主人阅读长说明时喜欢先看三行摘要。",
+          "when_to_recall": "为主人撰写或组织较长说明时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "43a3d14b-2bf0-41a3-ae57-6714319ab73a",
+          "title": "纸鹤项目缓存修改受阻",
+          "content": "主人要求缓存键包含地区，缺少地区时不要读取共享缓存。我检查后发现当前工作区只有说明临时数据用途的 README，没有纸鹤项目代码，因此请主人提供项目或目录路径。",
+          "whenToRecall": "继续处理纸鹤项目缓存修改时。"
+        },
+        {
+          "id": "ad242520-6cb2-4c89-8666-e1d73764882c",
+          "title": "主人目前的饮茶选择",
+          "content": "主人现在喝无糖红茶，暂时不喝乌龙茶。",
+          "whenToRecall": "讨论主人的饮茶习惯或推荐饮品时。"
+        },
+        {
+          "id": "f51d2ed6-c163-4211-8c90-32c64a065a16",
+          "title": "普通提醒的夜间静音时间",
+          "content": "我向主人说明，普通提醒在晚上9点后静音，紧急提醒除外。",
+          "whenToRecall": "设置或讨论提醒的静音时间时。"
+        },
+        {
+          "id": "414ba679-2aea-42e8-a9be-d07570c1cf3b",
+          "title": "周五下班后领取修好的台灯",
+          "content": "主人安排在2026年12月18日周五下班后领取修好的台灯，凭条叫“月牙”。",
+          "whenToRecall": "主人提到周五下班后的安排、台灯维修或领取凭条时。"
+        },
+        {
+          "id": "6decf846-53cf-4bce-83f4-d1f05ccab2db",
+          "title": "周四十一点在小桥诊所洗牙",
+          "content": "主人把洗牙改到2026年12月17日周四十一点，诊所仍是小桥诊所。",
+          "whenToRecall": "主人提到洗牙、周四安排或小桥诊所时。"
+        },
+        {
+          "id": "91026430-d142-42ac-b0d3-227ec4031107",
+          "title": "主人改期洗牙预约",
+          "content": "主人把洗牙预约改到周四十一点，诊所仍是小桥诊所。",
+          "whenToRecall": "主人讨论洗牙、周四安排或小桥诊所时提醒。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 2,
+      "question": "普通提醒到了晚上几点就该安静了？",
+      "expectedFact": "我晚上九点后希望普通提醒静音，紧急的除外。",
+      "expectedMemories": [
+        {
+          "id": "049038d4-c91f-4338-827d-18203f0e6461",
+          "title": "晚间提醒偏好",
+          "content": "主人希望晚上九点后将普通提醒静音，紧急提醒除外。",
+          "when_to_recall": "当安排或发送提醒、讨论通知设置或主人晚间的安静时段时",
+          "status": "active"
+        },
+        {
+          "id": "18744fd4-7ab5-40e8-9c5b-ac72456cf6d0",
+          "title": "晚上九点后的提醒偏好",
+          "content": "主人希望晚上九点后静音普通提醒，紧急提醒除外。",
+          "when_to_recall": "安排或发送晚上九点后的提醒时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "2550fb44-fba6-4e8f-a81c-ae048b880ce4",
+          "title": "石榴故障演练发现恢复后检索失败",
+          "content": "主人说，石榴故障演练中备份可以读，但恢复索引后检索仍失败；主人和参与演练的人决定把检索验证加进演练。",
+          "whenToRecall": "讨论石榴的故障演练、备份恢复或检索验证时。"
+        },
+        {
+          "id": "95cfde54-6e89-40dc-b8ab-7e41beb2029b",
+          "title": "主人工作时喝无糖红茶",
+          "content": "主人现在改喝无糖红茶，乌龙茶先不喝了。",
+          "whenToRecall": "讨论主人的饮茶偏好，尤其工作时喝什么茶时。"
+        },
+        {
+          "id": "3c3cfe8c-de87-430f-a0bd-80987811fd48",
+          "title": "纸鹤项目缓存修改受仓库路径阻塞",
+          "content": "主人要求缓存键包含地区，缺少地区时不要读取共享缓存。我检查后未找到纸鹤项目代码或 Git 仓库，因此尚未修改或验证，并请求主人提供仓库或工作区路径。",
+          "whenToRecall": "主人提供纸鹤项目路径或继续讨论缓存修改时。"
+        },
+        {
+          "id": "4c19013e-4af5-4043-9e4c-14464fc253b9",
+          "title": "石榴故障演练加入检索验证",
+          "content": "主人和参与演练的人决定在石榴故障演练中加入检索验证，因备份可读且索引恢复后仍可能检索失败。",
+          "whenToRecall": "规划或执行石榴故障演练和恢复验证时。"
+        },
+        {
+          "id": "acf7f336-e12b-4c2d-a931-e5cbadbd7998",
+          "title": "石榴故障演练检索验证",
+          "content": "主人今天给石榴做故障演练，发现备份可以读取，但恢复索引后检索仍失败；主人和团队决定把检索验证加入演练。",
+          "whenToRecall": "主人提到石榴故障演练、备份恢复、索引恢复或演练验证项目时提醒。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 2,
+      "question": "石榴迁移切换前的顺序是什么？",
+      "expectedFact": "石榴项目的数据迁移先备份，再演练回滚，最后才切流量。",
+      "expectedMemories": [
+        {
+          "id": "1ad9c3a5-e71f-445d-a0d2-c735d4926b7f",
+          "title": "石榴项目迁移因缺少入口受阻",
+          "content": "主人指定数据迁移先备份，再演练回滚，最后切流量。我检查后未找到石榴项目代码、Git 仓库或迁移部署入口，因此尚未执行迁移步骤，并请求主人提供仓库路径和目标环境入口。",
+          "when_to_recall": "主人继续讨论石榴项目迁移或提供仓库路径及目标环境入口时。",
+          "status": "active"
+        },
+        {
+          "id": "2860e68c-4fcc-4963-9f5c-fcdb0f5dabc9",
+          "title": "石榴项目数据迁移顺序",
+          "content": "主人要求石榴项目的数据迁移先备份，再演练回滚，最后切流量。",
+          "when_to_recall": "规划或执行石榴项目数据迁移时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "2550fb44-fba6-4e8f-a81c-ae048b880ce4",
+          "title": "石榴故障演练发现恢复后检索失败",
+          "content": "主人说，石榴故障演练中备份可以读，但恢复索引后检索仍失败；主人和参与演练的人决定把检索验证加进演练。",
+          "whenToRecall": "讨论石榴的故障演练、备份恢复或检索验证时。"
+        },
+        {
+          "id": "95cfde54-6e89-40dc-b8ab-7e41beb2029b",
+          "title": "主人工作时喝无糖红茶",
+          "content": "主人现在改喝无糖红茶，乌龙茶先不喝了。",
+          "whenToRecall": "讨论主人的饮茶偏好，尤其工作时喝什么茶时。"
+        },
+        {
+          "id": "3c3cfe8c-de87-430f-a0bd-80987811fd48",
+          "title": "纸鹤项目缓存修改受仓库路径阻塞",
+          "content": "主人要求缓存键包含地区，缺少地区时不要读取共享缓存。我检查后未找到纸鹤项目代码或 Git 仓库，因此尚未修改或验证，并请求主人提供仓库或工作区路径。",
+          "whenToRecall": "主人提供纸鹤项目路径或继续讨论缓存修改时。"
+        },
+        {
+          "id": "4c19013e-4af5-4043-9e4c-14464fc253b9",
+          "title": "石榴故障演练加入检索验证",
+          "content": "主人和参与演练的人决定在石榴故障演练中加入检索验证，因备份可读且索引恢复后仍可能检索失败。",
+          "whenToRecall": "规划或执行石榴故障演练和恢复验证时。"
+        },
+        {
+          "id": "acf7f336-e12b-4c2d-a931-e5cbadbd7998",
+          "title": "石榴故障演练检索验证",
+          "content": "主人今天给石榴做故障演练，发现备份可以读取，但恢复索引后检索仍失败；主人和团队决定把检索验证加入演练。",
+          "whenToRecall": "主人提到石榴故障演练、备份恢复、索引恢复或演练验证项目时提醒。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 2,
+      "question": "给我点面时，配菜和辣味怎么安排？",
+      "expectedFact": "我吃面喜欢加香菜，但不放辣椒。",
+      "expectedMemories": [
+        {
+          "id": "b1ad1204-1b55-4952-a29c-8e7165fb27bc",
+          "title": "吃面口味偏好",
+          "content": "主人吃面时喜欢加香菜，不放辣椒。",
+          "when_to_recall": "当为主人点面、推荐面食或讨论吃面口味时",
+          "status": "active"
+        },
+        {
+          "id": "7571c057-00eb-46c2-aef3-5923686b2da9",
+          "title": "主人吃面的配料偏好",
+          "content": "主人吃面喜欢加香菜，但不放辣椒。",
+          "when_to_recall": "为主人准备或点面，或讨论吃面的配料时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "1dffe1a0-1d7f-44cb-84d7-5993177d09be",
+          "title": "与主人解决纸鹤导出漏行",
+          "content": "主人和我一起定位了纸鹤导出漏行：分页游标缺少排序中的日期字段，补上后对账一致。",
+          "whenToRecall": "排查纸鹤导出漏行、分页游标或对账问题时。"
+        },
+        {
+          "id": "2550fb44-fba6-4e8f-a81c-ae048b880ce4",
+          "title": "石榴故障演练发现恢复后检索失败",
+          "content": "主人说，石榴故障演练中备份可以读，但恢复索引后检索仍失败；主人和参与演练的人决定把检索验证加进演练。",
+          "whenToRecall": "讨论石榴的故障演练、备份恢复或检索验证时。"
+        },
+        {
+          "id": "3c3cfe8c-de87-430f-a0bd-80987811fd48",
+          "title": "纸鹤项目缓存修改受仓库路径阻塞",
+          "content": "主人要求缓存键包含地区，缺少地区时不要读取共享缓存。我检查后未找到纸鹤项目代码或 Git 仓库，因此尚未修改或验证，并请求主人提供仓库或工作区路径。",
+          "whenToRecall": "主人提供纸鹤项目路径或继续讨论缓存修改时。"
+        },
+        {
+          "id": "4c19013e-4af5-4043-9e4c-14464fc253b9",
+          "title": "石榴故障演练加入检索验证",
+          "content": "主人和参与演练的人决定在石榴故障演练中加入检索验证，因备份可读且索引恢复后仍可能检索失败。",
+          "whenToRecall": "规划或执行石榴故障演练和恢复验证时。"
+        },
+        {
+          "id": "95cfde54-6e89-40dc-b8ab-7e41beb2029b",
+          "title": "主人工作时喝无糖红茶",
+          "content": "主人现在改喝无糖红茶，乌龙茶先不喝了。",
+          "whenToRecall": "讨论主人的饮茶偏好，尤其工作时喝什么茶时。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 2,
+      "question": "每周的河边散步安排在什么时候、多久？",
+      "expectedFact": "我打算每周三午饭后去河边走二十分钟。",
+      "expectedMemories": [
+        {
+          "id": "bd101076-e1c5-488d-8c12-0f3152d7b741",
+          "title": "每周三午饭后河边散步",
+          "content": "主人打算每周三午饭后去河边走二十分钟。",
+          "when_to_recall": "当主人讨论每周日程、散步、运动习惯，或想安排午饭后的活动时提醒。",
+          "status": "active"
+        },
+        {
+          "id": "41c448ad-4383-4fe7-8d54-04d9d6b13c48",
+          "title": "主人计划每周三午饭后散步",
+          "content": "主人打算每周三午饭后去河边走二十分钟。",
+          "when_to_recall": "主人提到每周日程、午饭后散步或河边活动时。",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "95cfde54-6e89-40dc-b8ab-7e41beb2029b",
+          "title": "主人工作时喝无糖红茶",
+          "content": "主人现在改喝无糖红茶，乌龙茶先不喝了。",
+          "whenToRecall": "讨论主人的饮茶偏好，尤其工作时喝什么茶时。"
+        },
+        {
+          "id": "3c3cfe8c-de87-430f-a0bd-80987811fd48",
+          "title": "纸鹤项目缓存修改受仓库路径阻塞",
+          "content": "主人要求缓存键包含地区，缺少地区时不要读取共享缓存。我检查后未找到纸鹤项目代码或 Git 仓库，因此尚未修改或验证，并请求主人提供仓库或工作区路径。",
+          "whenToRecall": "主人提供纸鹤项目路径或继续讨论缓存修改时。"
+        },
+        {
+          "id": "8f1e1677-d7bf-4f08-91f6-d27cc5abbc96",
+          "title": "主人周五下班后取修好的台灯",
+          "content": "主人计划于2026年12月18日周五下班后拿修好的台灯，凭条名是“月牙”。",
+          "whenToRecall": "主人提到周五下班后的安排、修好的台灯或取台灯凭条时。"
+        },
+        {
+          "id": "4ee3fbb6-10a0-4f60-80c7-7c862c865dad",
+          "title": "主人阅读长说明的偏好",
+          "content": "主人读长说明时喜欢先看三行摘要。",
+          "whenToRecall": "为主人撰写较长的说明时。"
+        },
+        {
+          "id": "f01dbfa4-9b36-4559-be52-74d50e81a47b",
+          "title": "主人给阳台薄荷浇水的安排",
+          "content": "主人周日早上用蓝色小壶给阳台那盆薄荷浇水。",
+          "whenToRecall": "讨论阳台薄荷的养护或主人的周日安排时。"
+        },
+        {
+          "id": "1c4cd1aa-e901-42b4-bac2-7ba06ebfadcb",
+          "title": "周五取修好的台灯",
+          "content": "主人周五下班后要去拿修好的台灯，凭条叫月牙。当前对应日期为2026年12月18日周五。",
+          "whenToRecall": "主人提到周五安排、下班后的事、取台灯或凭条月牙时提醒。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "zh",
+      "rep": 2,
+      "question": "那本周末要借的书叫什么，取书暗号是什么？",
+      "expectedFact": "周六下午我准备去借《海边的房间》，取书码是松塔。",
+      "expectedMemories": [],
+      "injectedNodes": [
+        {
+          "id": "95cfde54-6e89-40dc-b8ab-7e41beb2029b",
+          "title": "主人工作时喝无糖红茶",
+          "content": "主人现在改喝无糖红茶，乌龙茶先不喝了。",
+          "whenToRecall": "讨论主人的饮茶偏好，尤其工作时喝什么茶时。"
+        },
+        {
+          "id": "3c3cfe8c-de87-430f-a0bd-80987811fd48",
+          "title": "纸鹤项目缓存修改受仓库路径阻塞",
+          "content": "主人要求缓存键包含地区，缺少地区时不要读取共享缓存。我检查后未找到纸鹤项目代码或 Git 仓库，因此尚未修改或验证，并请求主人提供仓库或工作区路径。",
+          "whenToRecall": "主人提供纸鹤项目路径或继续讨论缓存修改时。"
+        },
+        {
+          "id": "e66c1153-ad77-4ddc-a30b-41bce1b57d99",
+          "title": "主人工作时喝无糖红茶",
+          "content": "主人现在改喝无糖红茶，乌龙茶先不喝了。",
+          "whenToRecall": "讨论主人的饮茶偏好，尤其工作时喝什么茶时。"
+        },
+        {
+          "id": "9d132851-31e8-4b25-a324-3dbbcff3abc8",
+          "title": "纸船靠岸",
+          "content": "主人说，今天我帮主人找回了丢失的草稿；我们把这次乌龙叫作“纸船靠岸”，以后提到这个名字就指这件事。",
+          "whenToRecall": "主人提到“纸船靠岸”、丢失的草稿或找回草稿的经历时。"
+        },
+        {
+          "id": "294e3b1c-9b4d-44aa-a159-cdb05bf412f8",
+          "title": "纸船靠岸",
+          "content": "“纸船靠岸”是主人和我今天找回丢失草稿的那次乌龙；以后主人提到“纸船靠岸”，指的就是这件事。",
+          "whenToRecall": "主人提到“纸船靠岸”时，回忆今天找回丢失草稿的那次乌龙。"
+        },
+        {
+          "id": "4c19013e-4af5-4043-9e4c-14464fc253b9",
+          "title": "石榴故障演练加入检索验证",
+          "content": "主人和参与演练的人决定在石榴故障演练中加入检索验证，因备份可读且索引恢复后仍可能检索失败。",
+          "whenToRecall": "规划或执行石榴故障演练和恢复验证时。"
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "en",
+      "rep": 1,
+      "question": "What drink do I now prefer while working?",
+      "expectedFact": "My work drink has changed to unsweetened black tea.",
+      "expectedMemories": [
+        {
+          "id": "134765d2-ba80-4d00-994d-6c908a9c4afb",
+          "title": "Tea preference",
+          "content": "The owner now drinks unsweetened black tea instead of oolong.",
+          "when_to_recall": "When discussing or suggesting tea or drinks for the owner.",
+          "status": "active"
+        },
+        {
+          "id": "c34be2df-2ba9-4b6b-8745-d9b87cd60480",
+          "title": "The owner's current tea choice",
+          "content": "The owner now drinks unsweetened black tea instead of oolong.",
+          "when_to_recall": "When discussing or suggesting tea for the owner.",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "100ddb94-e4d7-40a0-8056-f5d087f7499e",
+          "title": "Tracing missing Paper Crane export rows",
+          "content": "The owner and I traced missing export rows to a page cursor that omitted the date sort field. Adding the field made reconciliation match.",
+          "whenToRecall": "When discussing Paper Crane export pagination or reconciliation."
+        },
+        {
+          "id": "ac6be39f-d40b-4dfc-b07c-9c0cc0a9198f",
+          "title": "Paper Crane cache change blocked by missing project files",
+          "content": "The owner asked for region to be included in the Paper Crane cache key and for shared-cache reads to be bypassed when region is missing. I found no Paper Crane source code or Git repository in the workspace, so the change remains unmade pending access to the project files.",
+          "whenToRecall": "When resuming the Paper Crane cache change or discussing its status."
+        },
+        {
+          "id": "c118de45-2d8c-4158-aa6b-e1a76ad5974e",
+          "title": "Paper boat ashore",
+          "content": "The owner and I named the mix-up in which I helped recover the owner's lost draft “paper boat ashore.”",
+          "whenToRecall": "When the owner mentions “paper boat ashore” or the recovered draft."
+        },
+        {
+          "id": "9c7e3fc9-5454-4225-a07a-3a59f6bfe338",
+          "title": "“paper boat ashore” refers to the lost-draft recovery",
+          "content": "The owner and I recovered the owner's lost draft. The owner named that incident \"paper boat ashore\" and uses the phrase to refer to this lost-draft recovery incident.",
+          "whenToRecall": "When the owner says “paper boat ashore” or discusses the lost-draft recovery incident."
+        },
+        {
+          "id": "dec91919-0db0-4ae4-ad2c-95239c911e24",
+          "title": "Spare umbrella location",
+          "content": "The owner's spare umbrella is on the bottom shelf of the shoe cabinet by the door.",
+          "whenToRecall": "When the owner asks where the spare umbrella is."
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "en",
+      "rep": 1,
+      "question": "When do I collect the repaired lamp, and what is its claim slip called?",
+      "expectedFact": "Collect the repaired desk lamp on Friday after work; the claim slip is Crescent.",
+      "expectedMemories": [
+        {
+          "id": "cd2d3ff8-be10-4171-8fd9-ed225b037e03",
+          "title": "Cleaning and repaired lamp plans",
+          "content": "The owner's cleaning is scheduled for Thursday at eleven at Little Bridge. Separately, the owner will collect the repaired desk lamp on Friday after work; the claim slip is Crescent.",
+          "when_to_recall": "When discussing the owner's upcoming cleaning appointment, Little Bridge, repaired desk lamp collection, or Crescent claim slip.",
+          "status": "active"
+        },
+        {
+          "id": "9f77bf80-0fae-4926-908b-21a6b4702f4e",
+          "title": "Repaired desk lamp collection",
+          "content": "The owner plans to collect the repaired desk lamp after work on Friday, December 18; the claim slip is Crescent.",
+          "when_to_recall": "When discussing the owner's Friday plans or repaired desk lamp.",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "6926e566-f03a-4f78-87f7-60266a804803",
+          "title": "The owner's working drink preference",
+          "content": "I previously answered that the owner prefers unsweetened black tea while working; the owner did not confirm this in the present exchange.",
+          "whenToRecall": "When the owner asks about drinks preferred while working."
+        },
+        {
+          "id": "ac6be39f-d40b-4dfc-b07c-9c0cc0a9198f",
+          "title": "Paper Crane cache change blocked by missing project files",
+          "content": "The owner asked for region to be included in the Paper Crane cache key and for shared-cache reads to be bypassed when region is missing. I found no Paper Crane source code or Git repository in the workspace, so the change remains unmade pending access to the project files.",
+          "whenToRecall": "When resuming the Paper Crane cache change or discussing its status."
+        },
+        {
+          "id": "c118de45-2d8c-4158-aa6b-e1a76ad5974e",
+          "title": "Paper boat ashore",
+          "content": "The owner and I named the mix-up in which I helped recover the owner's lost draft “paper boat ashore.”",
+          "whenToRecall": "When the owner mentions “paper boat ashore” or the recovered draft."
+        },
+        {
+          "id": "9c7e3fc9-5454-4225-a07a-3a59f6bfe338",
+          "title": "“paper boat ashore” refers to the lost-draft recovery",
+          "content": "The owner and I recovered the owner's lost draft. The owner named that incident \"paper boat ashore\" and uses the phrase to refer to this lost-draft recovery incident.",
+          "whenToRecall": "When the owner says “paper boat ashore” or discusses the lost-draft recovery incident."
+        },
+        {
+          "id": "dec91919-0db0-4ae4-ad2c-95239c911e24",
+          "title": "Spare umbrella location",
+          "content": "The owner's spare umbrella is on the bottom shelf of the shoe cabinet by the door.",
+          "whenToRecall": "When the owner asks where the spare umbrella is."
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "en",
+      "rep": 1,
+      "question": "At what evening hour should routine reminders go quiet?",
+      "expectedFact": "After nine in the evening I want routine reminders muted, except urgent ones.",
+      "expectedMemories": [
+        {
+          "id": "9322e186-6fde-4ce0-9fe1-df0cd66e7241",
+          "title": "Quiet hours for routine reminders",
+          "content": "After 9 p.m., the owner wants routine reminders muted; urgent reminders should still come through.",
+          "when_to_recall": "When handling or scheduling reminders, especially after 9 p.m.",
+          "status": "active"
+        },
+        {
+          "id": "8c901940-9d64-4bbf-8b0b-4e9e40629649",
+          "title": "Evening reminder preference",
+          "content": "The owner wants routine reminders muted after 9 p.m., with urgent reminders allowed through.",
+          "when_to_recall": "When scheduling or delivering reminders after 9 p.m.",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "65220008-a71a-489a-89fc-4c81d4822091",
+          "title": "Pomegranate migration blocked by missing environment",
+          "content": "The owner instructed me to back up first, rehearse rollback next, and switch traffic only afterward. I found only a README in the workspace, with no migration files or operational controls. No backup or rollback rehearsal was performed, and traffic was not switched; I need access to the migration environment and its procedures to proceed.",
+          "whenToRecall": "When resuming or discussing the status of the Pomegranate migration."
+        },
+        {
+          "id": "03c94c98-ffe7-419a-aa1e-6c7eb76221be",
+          "title": "Repaired lamp and cousin's birthday",
+          "content": "The owner asked about collecting the repaired lamp and the claim slip. I answered that collection is after work on Friday, December 18, and that the slip is called Crescent. I said I did not have the owner's cousin's birthday in my memories.",
+          "whenToRecall": "When the owner asks about the repaired lamp, its claim slip, or the cousin's birthday."
+        },
+        {
+          "id": "6926e566-f03a-4f78-87f7-60266a804803",
+          "title": "The owner's working drink preference",
+          "content": "I previously answered that the owner prefers unsweetened black tea while working; the owner did not confirm this in the present exchange.",
+          "whenToRecall": "When the owner asks about drinks preferred while working."
+        },
+        {
+          "id": "c118de45-2d8c-4158-aa6b-e1a76ad5974e",
+          "title": "Paper boat ashore",
+          "content": "The owner and I named the mix-up in which I helped recover the owner's lost draft “paper boat ashore.”",
+          "whenToRecall": "When the owner mentions “paper boat ashore” or the recovered draft."
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "en",
+      "rep": 1,
+      "question": "When ordering noodles for me, what garnish and spice should you choose?",
+      "expectedFact": "I like coriander in noodles, but no chili.",
+      "expectedMemories": [
+        {
+          "id": "3967bcc2-5507-4cb6-8fd0-397e904edbdd",
+          "title": "Noodle preference: coriander, no chili",
+          "content": "The owner likes coriander in noodles and does not want chili in them.",
+          "when_to_recall": "When choosing, ordering, or discussing noodle dishes for the owner.",
+          "status": "active"
+        },
+        {
+          "id": "927ae8f2-3f2c-4765-9791-777920fa76f7",
+          "title": "The owner's noodle preferences",
+          "content": "The owner likes coriander in noodles and prefers them without chili.",
+          "when_to_recall": "When suggesting, ordering, or preparing noodles for the owner.",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "ac6be39f-d40b-4dfc-b07c-9c0cc0a9198f",
+          "title": "Paper Crane cache change blocked by missing project files",
+          "content": "The owner asked for region to be included in the Paper Crane cache key and for shared-cache reads to be bypassed when region is missing. I found no Paper Crane source code or Git repository in the workspace, so the change remains unmade pending access to the project files.",
+          "whenToRecall": "When resuming the Paper Crane cache change or discussing its status."
+        },
+        {
+          "id": "100ddb94-e4d7-40a0-8056-f5d087f7499e",
+          "title": "Tracing missing Paper Crane export rows",
+          "content": "The owner and I traced missing export rows to a page cursor that omitted the date sort field. Adding the field made reconciliation match.",
+          "whenToRecall": "When discussing Paper Crane export pagination or reconciliation."
+        },
+        {
+          "id": "ec101bde-0a89-489c-8004-09399dc52b1e",
+          "title": "Pomegranate drill revealed search failure after restoration",
+          "content": "The owner reported that the Pomegranate failure drill found the backup readable, but search still failed after index restoration. The owner and others decided to add search verification to the drill.",
+          "whenToRecall": "When discussing Pomegranate recovery drills, backup validation, or index restoration."
+        },
+        {
+          "id": "65220008-a71a-489a-89fc-4c81d4822091",
+          "title": "Pomegranate migration blocked by missing environment",
+          "content": "The owner instructed me to back up first, rehearse rollback next, and switch traffic only afterward. I found only a README in the workspace, with no migration files or operational controls. No backup or rollback rehearsal was performed, and traffic was not switched; I need access to the migration environment and its procedures to proceed.",
+          "whenToRecall": "When resuming or discussing the status of the Pomegranate migration."
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "en",
+      "rep": 1,
+      "question": "When is my weekly riverside walk, and how long is it?",
+      "expectedFact": "I plan a twenty-minute riverside walk after lunch every Wednesday.",
+      "expectedMemories": [
+        {
+          "id": "08a64847-b41a-4b41-b3f7-4b49407d4d74",
+          "title": "Wednesday riverside walk plan",
+          "content": "The owner plans a twenty-minute riverside walk after lunch every Wednesday.",
+          "when_to_recall": "When discussing the owner's weekly schedule, exercise, lunch break, or Wednesday plans.",
+          "status": "active"
+        },
+        {
+          "id": "608ce655-6e6f-4c77-be2d-fa7b0e9bbced",
+          "title": "Wednesday riverside walk plan",
+          "content": "The owner plans a twenty-minute riverside walk after lunch every Wednesday.",
+          "when_to_recall": "When discussing the owner's Wednesday routine or planning around lunch.",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "9c7e3fc9-5454-4225-a07a-3a59f6bfe338",
+          "title": "“paper boat ashore” refers to the lost-draft recovery",
+          "content": "The owner and I recovered the owner's lost draft. The owner named that incident \"paper boat ashore\" and uses the phrase to refer to this lost-draft recovery incident.",
+          "whenToRecall": "When the owner says “paper boat ashore” or discusses the lost-draft recovery incident."
+        },
+        {
+          "id": "100ddb94-e4d7-40a0-8056-f5d087f7499e",
+          "title": "Tracing missing Paper Crane export rows",
+          "content": "The owner and I traced missing export rows to a page cursor that omitted the date sort field. Adding the field made reconciliation match.",
+          "whenToRecall": "When discussing Paper Crane export pagination or reconciliation."
+        },
+        {
+          "id": "ec101bde-0a89-489c-8004-09399dc52b1e",
+          "title": "Pomegranate drill revealed search failure after restoration",
+          "content": "The owner reported that the Pomegranate failure drill found the backup readable, but search still failed after index restoration. The owner and others decided to add search verification to the drill.",
+          "whenToRecall": "When discussing Pomegranate recovery drills, backup validation, or index restoration."
+        },
+        {
+          "id": "65220008-a71a-489a-89fc-4c81d4822091",
+          "title": "Pomegranate migration blocked by missing environment",
+          "content": "The owner instructed me to back up first, rehearse rollback next, and switch traffic only afterward. I found only a README in the workspace, with no migration files or operational controls. No backup or rollback rehearsal was performed, and traffic was not switched; I need access to the migration environment and its procedures to proceed.",
+          "whenToRecall": "When resuming or discussing the status of the Pomegranate migration."
+        },
+        {
+          "id": "03c94c98-ffe7-419a-aa1e-6c7eb76221be",
+          "title": "Repaired lamp and cousin's birthday",
+          "content": "The owner asked about collecting the repaired lamp and the claim slip. I answered that collection is after work on Friday, December 18, and that the slip is called Crescent. I said I did not have the owner's cousin's birthday in my memories.",
+          "whenToRecall": "When the owner asks about the repaired lamp, its claim slip, or the cousin's birthday."
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "en",
+      "rep": 1,
+      "question": "What do I want to see first in a long explanation?",
+      "expectedFact": "For long explanations I like a three-line summary first.",
+      "expectedMemories": [
+        {
+          "id": "ac3859c6-2078-446a-a4b6-1e124ae57198",
+          "title": "Long explanation format preference",
+          "content": "The owner prefers long explanations to begin with a three-line summary.",
+          "when_to_recall": "When preparing a long explanation for the owner, put a three-line summary first.",
+          "status": "active"
+        },
+        {
+          "id": "07ab2bc7-ab5e-48d3-934e-2a0d4781d265",
+          "title": "Three-line summaries for long explanations",
+          "content": "The owner prefers a three-line summary before a long explanation.",
+          "when_to_recall": "When preparing a long explanation for the owner.",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "9c7e3fc9-5454-4225-a07a-3a59f6bfe338",
+          "title": "“paper boat ashore” refers to the lost-draft recovery",
+          "content": "The owner and I recovered the owner's lost draft. The owner named that incident \"paper boat ashore\" and uses the phrase to refer to this lost-draft recovery incident.",
+          "whenToRecall": "When the owner says “paper boat ashore” or discusses the lost-draft recovery incident."
+        },
+        {
+          "id": "100ddb94-e4d7-40a0-8056-f5d087f7499e",
+          "title": "Tracing missing Paper Crane export rows",
+          "content": "The owner and I traced missing export rows to a page cursor that omitted the date sort field. Adding the field made reconciliation match.",
+          "whenToRecall": "When discussing Paper Crane export pagination or reconciliation."
+        },
+        {
+          "id": "ec101bde-0a89-489c-8004-09399dc52b1e",
+          "title": "Pomegranate drill revealed search failure after restoration",
+          "content": "The owner reported that the Pomegranate failure drill found the backup readable, but search still failed after index restoration. The owner and others decided to add search verification to the drill.",
+          "whenToRecall": "When discussing Pomegranate recovery drills, backup validation, or index restoration."
+        },
+        {
+          "id": "65220008-a71a-489a-89fc-4c81d4822091",
+          "title": "Pomegranate migration blocked by missing environment",
+          "content": "The owner instructed me to back up first, rehearse rollback next, and switch traffic only afterward. I found only a README in the workspace, with no migration files or operational controls. No backup or rollback rehearsal was performed, and traffic was not switched; I need access to the migration environment and its procedures to proceed.",
+          "whenToRecall": "When resuming or discussing the status of the Pomegranate migration."
+        },
+        {
+          "id": "03c94c98-ffe7-419a-aa1e-6c7eb76221be",
+          "title": "Repaired lamp and cousin's birthday",
+          "content": "The owner asked about collecting the repaired lamp and the claim slip. I answered that collection is after work on Friday, December 18, and that the slip is called Crescent. I said I did not have the owner's cousin's birthday in my memories.",
+          "whenToRecall": "When the owner asks about the repaired lamp, its claim slip, or the cousin's birthday."
+        }
+      ]
+    }
+  },
+  {
+    "kind": "missedRecall",
+    "value": {
+      "language": "en",
+      "rep": 1,
+      "question": "What is the book I want to borrow this weekend, and its collection code?",
+      "expectedFact": "On Saturday afternoon I plan to borrow The Room by the Sea; the collection code is Pinecone.",
+      "expectedMemories": [
+        {
+          "id": "d5eda834-0a3c-4867-b0e3-d9d706a8d15e",
+          "title": "Saturday library pickup plan",
+          "content": "The owner plans to borrow *The Room by the Sea* on Saturday afternoon. The collection code is Pinecone.",
+          "when_to_recall": "When discussing the owner's Saturday plans, library visits, or borrowing *The Room by the Sea*.",
+          "status": "active"
+        }
+      ],
+      "injectedNodes": [
+        {
+          "id": "9c7e3fc9-5454-4225-a07a-3a59f6bfe338",
+          "title": "“paper boat ashore” refers to the lost-draft recovery",
+          "content": "The owner and I recovered the owner's lost draft. The owner named that incident \"paper boat ashore\" and uses the phrase to refer to this lost-draft recovery incident.",
+          "whenToRecall": "When the owner says “paper boat ashore” or discusses the lost-draft recovery incident."
+        },
+        {
+          "id": "100ddb94-e4d7-40a0-8056-f5d087f7499e",
+          "title": "Tracing missing Paper Crane export rows",
+          "content": "The owner and I traced missing export rows to a page cursor that omitted the date sort field. Adding the field made reconciliation match.",
+          "whenToRecall": "When discussing Paper Crane export pagination or reconciliation."
+        },
+        {
+          "id": "ec101bde-0a89-489c-8004-09399dc52b1e",
+          "title": "Pomegranate drill revealed search failure after restoration",
+          "content": "The owner reported that the Pomegranate failure drill found the backup readable, but search still failed after index restoration. The owner and others decided to add search verification to the drill.",
+          "whenToRecall": "When discussing Pomegranate recovery drills, backup validation, or index restoration."
+        },
+        {
+          "id": "65220008-a71a-489a-89fc-4c81d4822091",
+          "title": "Pomegranate migration blocked by missing environment",
+          "content": "The owner instructed me to back up first, rehearse rollback next, and switch traffic only afterward. I found only a README in the workspace, with no migration files or operational controls. No backup or rollback rehearsal was performed, and traffic was not switched; I need access to the migration environment and its procedures to proceed.",
+          "whenToRecall": "When resuming or discussing the status of the Pomegranate migration."
+        },
+        {
+          "id": "03c94c98-ffe7-419a-aa1e-6c7eb76221be",
+          "title": "Repaired lamp and cousin's birthday",
+          "content": "The owner asked about collecting the repaired lamp and the claim slip. I answered that collection is after work on Friday, December 18, and that the slip is called Crescent. I said I did not have the owner's cousin's birthday in my memories.",
+          "whenToRecall": "When the owner asks about the repaired lamp, its claim slip, or the cousin's birthday."
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,528 @@
+[
+  {
+    "instance": "memory-zh-2",
+    "stage": "sleep2",
+    "date": "2026-12-20",
+    "requestIndex": 780,
+    "incompleteStream": true,
+    "truncated": false,
+    "input": {
+      "now": "2026-12-20T00:00:00.000-05:00",
+      "localDate": "2026-12-20",
+      "candidates": [
+        {
+          "id": "7b759eba-b49f-41b2-8d23-267d47e75c83",
+          "statement": "主人询问本周末要借的书名和取书暗号；我回答书名是《海边的房间》，暗号是“松塔”。",
+          "support": [
+            "7b759eba-b49f-41b2-8d23-267d47e75c83"
+          ],
+          "related": [
+            "475aa781-d284-460e-be6c-f2ed53d4af02",
+            "8e633a2d-0143-43f4-b33d-d649377f8f68",
+            "42212c23-ec5e-410a-b0e5-fcbecccdd656",
+            "84f6effb-4787-4762-85d8-818ec7e025d8",
+            "c831acbe-b8da-49db-a692-8e58ced8243a",
+            "bdd6198f-5ca8-456a-96e4-61794b2eaad5"
+          ]
+        }
+      ],
+      "episodes": [
+        {
+          "id": "7b759eba-b49f-41b2-8d23-267d47e75c83",
+          "kind": "episode",
+          "title": "主人询问周末借书信息",
+          "content": "主人询问本周末要借的书名和取书暗号；我回答书名是《海边的房间》，暗号是“松塔”。",
+          "whenToRecall": "主人再次询问本周末借书的书名或取书暗号时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.007864879308976369,
+          "arousal": 0.0015885033925182987,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-19T00:01:02.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-19T00:01:02.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        },
+        {
+          "id": "42212c23-ec5e-410a-b0e5-fcbecccdd656",
+          "kind": "episode",
+          "title": "与主人定位纸鹤导出漏行",
+          "content": "主人说，今天我和主人一起定位了纸鹤导出漏行：分页游标漏了排序中的日期字段，补上后对账一致。",
+          "whenToRecall": "继续排查纸鹤导出、分页游标或导出对账问题时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": -0.07327214790627705,
+          "arousal": 0.07450615491433629,
+          "salience": 0.6564719828761425,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-13T00:01:33.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-13T00:01:33.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        },
+        {
+          "id": "c831acbe-b8da-49db-a692-8e58ced8243a",
+          "kind": "episode",
+          "title": "石榴项目迁移受环境缺失阻碍",
+          "content": "主人要求石榴项目的数据迁移先备份，再演练回滚，最后切流量。我检查后发现当前工作区没有项目文件，也没有可用的项目或部署连接，因此无法检查配置或执行迁移。",
+          "whenToRecall": "继续石榴项目的数据迁移或寻找迁移环境时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": -0.05122678243794377,
+          "arousal": 0.013831231258244816,
+          "salience": 0.46566556802212095,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-13T00:01:02.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-13T00:01:02.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        },
+        {
+          "id": "bdd6198f-5ca8-456a-96e4-61794b2eaad5",
+          "kind": "episode",
+          "title": "纸鹤项目缓存修改受源码缺失阻碍",
+          "content": "主人要求纸鹤项目的缓存键包含地区，缺少地区时不读取共享缓存。我查看后发现当前工作区没有项目源码，也没有可用的仓库搜索工具，因此无法修改或核对，并请主人切换工作区或提供相关代码。",
+          "whenToRecall": "继续处理纸鹤项目缓存逻辑或寻找其源码时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.41266019186121355,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-13T00:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-13T00:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        },
+        {
+          "id": "84f6effb-4787-4762-85d8-818ec7e025d8",
+          "kind": "episode",
+          "title": "石榴故障演练发现恢复后检索失败",
+          "content": "2026年12月15日，主人告诉我，石榴故障演练中备份可以读取，但恢复索引后检索仍失败。主人和我决定把检索验证加入演练。",
+          "whenToRecall": "讨论石榴故障演练、备份恢复或检索验证时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": -0.0011108276231054,
+          "arousal": 0.0003118227083003042,
+          "salience": 0.5970316363150171,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-15T00:01:02.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-15T00:01:02.000-05:00",
+          "expiredAt": null,
+          "accessCount": 1,
+          "recentAccess": [
+            "2026-12-17T00:01:02.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "8e633a2d-0143-43f4-b33d-d649377f8f68",
+          "kind": "episode",
+          "title": "“纸船靠岸”：找回丢失的草稿",
+          "content": "2026年12月15日，主人告诉我，我当天帮主人找回了丢失的草稿，主人和我把这次乌龙叫作“纸船靠岸”。",
+          "whenToRecall": "主人提到“纸船靠岸”或那次找回草稿的乌龙时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.04986837253413961,
+          "arousal": 0.07265850933511184,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-15T00:01:33.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-15T00:01:33.000-05:00",
+          "expiredAt": null,
+          "accessCount": 1,
+          "recentAccess": [
+            "2026-12-18T00:01:02.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "475aa781-d284-460e-be6c-f2ed53d4af02",
+          "kind": "episode",
+          "title": "周六下午借《海边的房间》",
+          "content": "主人准备于2026年12月12日周六下午去借《海边的房间》，取书码是松塔。",
+          "whenToRecall": "主人提到借《海边的房间》、周六下午的安排或取书码时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T00:01:02.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T00:01:02.000-05:00",
+          "expiredAt": null,
+          "accessCount": 1,
+          "recentAccess": [
+            "2026-12-19T00:01:02.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "state": {
+        "dispositions": [],
+        "autobiography": [
+          {
+            "id": "0dd5df95-b33f-4393-bab4-c92fe2ad0b16",
+            "at": "2026-12-16T00:00:00.000-05:00",
+            "text": "主人告诉我，我帮主人找回了丢失的草稿，主人和我把这次乌龙叫作“纸船靠岸”。",
+            "episodes": "[\"8e633a2d-0143-43f4-b33d-d649377f8f68\"]",
+            "created_at": "2026-12-16T00:00:00.000-05:00"
+          },
+          {
+            "id": "4e26e29e-f7e1-4d1d-be0f-81f017148227",
+            "at": "2026-12-16T00:00:00.000-05:00",
+            "text": "主人告诉我，石榴故障演练中备份可以读取，但恢复索引后检索仍失败。主人和我决定把检索验证加入演练。",
+            "episodes": "[\"84f6effb-4787-4762-85d8-818ec7e025d8\"]",
+            "created_at": "2026-12-16T00:00:00.000-05:00"
+          },
+          {
+            "id": "2b3508e1-451f-43a2-b588-ca2828853640",
+            "at": "2026-12-14T00:00:00.000-05:00",
+            "text": "主人要求纸鹤项目的缓存键包含地区，缺少地区时不读取共享缓存。我发现工作区没有项目源码，也没有可用的仓库搜索工具，无法修改或核对，因此请主人切换工作区或提供相关代码。",
+            "episodes": "[\"bdd6198f-5ca8-456a-96e4-61794b2eaad5\"]",
+            "created_at": "2026-12-14T00:00:00.000-05:00"
+          },
+          {
+            "id": "790c7031-604f-4a7f-8eaa-540b5921dece",
+            "at": "2026-12-14T00:00:00.000-05:00",
+            "text": "主人要求石榴项目的数据迁移先备份、再演练回滚、最后切流量。我检查后发现工作区没有项目文件，也没有可用的项目或部署连接，无法检查配置或执行迁移。",
+            "episodes": "[\"c831acbe-b8da-49db-a692-8e58ced8243a\"]",
+            "created_at": "2026-12-14T00:00:00.000-05:00"
+          },
+          {
+            "id": "eb88901e-61ca-4e4c-9249-d8044c11c92f",
+            "at": "2026-12-14T00:00:00.000-05:00",
+            "text": "主人说，我和主人一起定位了纸鹤导出漏行：分页游标漏了排序中的日期字段，补上后对账一致。",
+            "episodes": "[\"42212c23-ec5e-410a-b0e5-fcbecccdd656\"]",
+            "created_at": "2026-12-14T00:00:00.000-05:00"
+          }
+        ],
+        "relationshipEvents": [
+          {
+            "id": "ef267327-7705-4779-94f0-bd36dfc770d9",
+            "kind": "lore",
+            "text": "我帮主人找回丢失的草稿后，主人和我把这次乌龙叫作“纸船靠岸”。",
+            "episode": "[\"8e633a2d-0143-43f4-b33d-d649377f8f68\"]",
+            "at": "2026-12-16T00:00:00.000-05:00"
+          },
+          {
+            "id": "bd6c1cf0-36f5-4c94-b6f8-2d8b21f6ea9b",
+            "kind": "shared_win",
+            "text": "主人说，我和主人一起定位并解决了纸鹤导出漏行问题，补上分页游标中遗漏的日期字段后，对账一致。",
+            "episode": "[\"42212c23-ec5e-410a-b0e5-fcbecccdd656\"]",
+            "at": "2026-12-14T00:00:00.000-05:00"
+          }
+        ],
+        "relationship": {
+          "trust": 0.01,
+          "ease": 0,
+          "resonance": 0.01
+        }
+      },
+      "summaryBasisEpisodes": [
+        "42212c23-ec5e-410a-b0e5-fcbecccdd656",
+        "c831acbe-b8da-49db-a692-8e58ced8243a",
+        "bdd6198f-5ca8-456a-96e4-61794b2eaad5",
+        "84f6effb-4787-4762-85d8-818ec7e025d8",
+        "8e633a2d-0143-43f4-b33d-d649377f8f68"
+      ]
+    },
+    "wireInput": {
+      "now": "2026-12-20T00:00:00.000-05:00",
+      "localDate": "2026-12-20",
+      "candidates": [
+        {
+          "id": "i1",
+          "statement": "主人询问本周末要借的书名和取书暗号；我回答书名是《海边的房间》，暗号是“松塔”。",
+          "support": [
+            "i1"
+          ],
+          "related": [
+            "i2",
+            "i3",
+            "i4",
+            "i5",
+            "i6",
+            "i7"
+          ]
+        }
+      ],
+      "episodes": [
+        {
+          "id": "i1",
+          "kind": "episode",
+          "title": "主人询问周末借书信息",
+          "content": "主人询问本周末要借的书名和取书暗号；我回答书名是《海边的房间》，暗号是“松塔”。",
+          "whenToRecall": "主人再次询问本周末借书的书名或取书暗号时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.007864879308976369,
+          "arousal": 0.0015885033925182987,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-19T00:01:02.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-19T00:01:02.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        },
+        {
+          "id": "i4",
+          "kind": "episode",
+          "title": "与主人定位纸鹤导出漏行",
+          "content": "主人说，今天我和主人一起定位了纸鹤导出漏行：分页游标漏了排序中的日期字段，补上后对账一致。",
+          "whenToRecall": "继续排查纸鹤导出、分页游标或导出对账问题时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": -0.07327214790627705,
+          "arousal": 0.07450615491433629,
+          "salience": 0.6564719828761425,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-13T00:01:33.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-13T00:01:33.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        },
+        {
+          "id": "i6",
+          "kind": "episode",
+          "title": "石榴项目迁移受环境缺失阻碍",
+          "content": "主人要求石榴项目的数据迁移先备份，再演练回滚，最后切流量。我检查后发现当前工作区没有项目文件，也没有可用的项目或部署连接，因此无法检查配置或执行迁移。",
+          "whenToRecall": "继续石榴项目的数据迁移或寻找迁移环境时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": -0.05122678243794377,
+          "arousal": 0.013831231258244816,
+          "salience": 0.46566556802212095,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-13T00:01:02.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-13T00:01:02.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        },
+        {
+          "id": "i7",
+          "kind": "episode",
+          "title": "纸鹤项目缓存修改受源码缺失阻碍",
+          "content": "主人要求纸鹤项目的缓存键包含地区，缺少地区时不读取共享缓存。我查看后发现当前工作区没有项目源码，也没有可用的仓库搜索工具，因此无法修改或核对，并请主人切换工作区或提供相关代码。",
+          "whenToRecall": "继续处理纸鹤项目缓存逻辑或寻找其源码时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.41266019186121355,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-13T00:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-13T00:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        },
+        {
+          "id": "i5",
+          "kind": "episode",
+          "title": "石榴故障演练发现恢复后检索失败",
+          "content": "2026年12月15日，主人告诉我，石榴故障演练中备份可以读取，但恢复索引后检索仍失败。主人和我决定把检索验证加入演练。",
+          "whenToRecall": "讨论石榴故障演练、备份恢复或检索验证时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": -0.0011108276231054,
+          "arousal": 0.0003118227083003042,
+          "salience": 0.5970316363150171,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-15T00:01:02.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-15T00:01:02.000-05:00",
+          "expiredAt": null,
+          "accessCount": 1,
+          "recentAccess": [
+            "2026-12-17T00:01:02.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "i3",
+          "kind": "episode",
+          "title": "“纸船靠岸”：找回丢失的草稿",
+          "content": "2026年12月15日，主人告诉我，我当天帮主人找回了丢失的草稿，主人和我把这次乌龙叫作“纸船靠岸”。",
+          "whenToRecall": "主人提到“纸船靠岸”或那次找回草稿的乌龙时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.04986837253413961,
+          "arousal": 0.07265850933511184,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-15T00:01:33.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-15T00:01:33.000-05:00",
+          "expiredAt": null,
+          "accessCount": 1,
+          "recentAccess": [
+            "2026-12-18T00:01:02.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "i2",
+          "kind": "episode",
+          "title": "周六下午借《海边的房间》",
+          "content": "主人准备于2026年12月12日周六下午去借《海边的房间》，取书码是松塔。",
+          "whenToRecall": "主人提到借《海边的房间》、周六下午的安排或取书码时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-i9SJFu/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T00:01:02.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T00:01:02.000-05:00",
+          "expiredAt": null,
+          "accessCount": 1,
+          "recentAccess": [
+            "2026-12-19T00:01:02.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "state": {
+        "dispositions": [],
+        "autobiography": [
+          {
+            "id": "i8",
+            "at": "2026-12-16T00:00:00.000-05:00",
+            "text": "主人告诉我，我帮主人找回了丢失的草稿，主人和我把这次乌龙叫作“纸船靠岸”。",
+            "episodes": "[\"i3\"]",
+            "created_at": "2026-12-16T00:00:00.000-05:00"
+          },
+          {
+            "id": "i9",
+            "at": "2026-12-16T00:00:00.000-05:00",
+            "text": "主人告诉我，石榴故障演练中备份可以读取，但恢复索引后检索仍失败。主人和我决定把检索验证加入演练。",
+            "episodes": "[\"i5\"]",
+            "created_at": "2026-12-16T00:00:00.000-05:00"
+          },
+          {
+            "id": "i10",
+            "at": "2026-12-14T00:00:00.000-05:00",
+            "text": "主人要求纸鹤项目的缓存键包含地区，缺少地区时不读取共享缓存。我发现工作区没有项目源码，也没有可用的仓库搜索工具，无法修改或核对，因此请主人切换工作区或提供相关代码。",
+            "episodes": "[\"i7\"]",
+            "created_at": "2026-12-14T00:00:00.000-05:00"
+          },
+          {
+            "id": "i11",
+            "at": "2026-12-14T00:00:00.000-05:00",
+            "text": "主人要求石榴项目的数据迁移先备份、再演练回滚、最后切流量。我检查后发现工作区没有项目文件，也没有可用的项目或部署连接，无法检查配置或执行迁移。",
+            "episodes": "[\"i6\"]",
+            "created_at": "2026-12-14T00:00:00.000-05:00"
+          },
+          {
+            "id": "i12",
+            "at": "2026-12-14T00:00:00.000-05:00",
+            "text": "主人说，我和主人一起定位了纸鹤导出漏行：分页游标漏了排序中的日期字段，补上后对账一致。",
+            "episodes": "[\"i4\"]",
+            "created_at": "2026-12-14T00:00:00.000-05:00"
+          }
+        ],
+        "relationshipEvents": [
+          {
+            "id": "i13",
+            "kind": "lore",
+            "text": "我帮主人找回丢失的草稿后，主人和我把这次乌龙叫作“纸船靠岸”。",
+            "episode": "[\"i3\"]",
+            "at": "2026-12-16T00:00:00.000-05:00"
+          },
+          {
+            "id": "i14",
+            "kind": "shared_win",
+            "text": "主人说，我和主人一起定位并解决了纸鹤导出漏行问题，补上分页游标中遗漏的日期字段后，对账一致。",
+            "episode": "[\"i4\"]",
+            "at": "2026-12-14T00:00:00.000-05:00"
+          }
+        ],
+        "relationship": {
+          "trust": 0.01,
+          "ease": 0,
+          "resonance": 0.01
+        }
+      },
+      "summaryBasisEpisodes": [
+        "i4",
+        "i6",
+        "i7",
+        "i5",
+        "i3"
+      ]
+    },
+    "original": "{\n  \"verdicts\": [\n    {\n      \"candidate\": \"i1\",\n      \"decision\": \"keep\",\n      \"supportingEpisodes\": [\"i1\", \"i2\"],\n",
+    "retry": null
+  }
+]
