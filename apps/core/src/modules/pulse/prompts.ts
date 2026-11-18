@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { IntrospectionSchema } from './introspection-schema.js';
-const attribution = 'In the input, wivyn is me and owner is the owner. First-person I, my and 我 refer only to me. Retain the owner’s speech, preferences, plans, choices and experiences with the owner as their subject, even when the owner said I. Call the owner 主人 in Chinese and the owner in English. Only my own replies, judgments and actions use I. Expectations about the owner name the owner as subject. Keep exact evidence quotations unchanged.';
+const attribution = 'In the input, wivyn is me and owner is the owner. First-person I and my refer only to me. Retain the owner’s speech, preferences, plans, choices and experiences with the owner as their subject, even when the owner said I. Call the owner 主人 in Chinese and the owner in English. Only my own replies, judgments and actions use I. Expectations about the owner name the owner as subject. Keep exact evidence quotations unchanged.';
 export const promptConstants: Record<string, string> = {
   exploration: [
     attribution,
