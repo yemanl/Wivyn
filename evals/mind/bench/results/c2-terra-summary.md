@@ -43,6 +43,17 @@ Partial fixture captures retain their actual journal/SQLite counts in the four-b
 | brier | brier-7 | 2026-11-18T07:17:40.058Z | http_429 | introspection |
 | brier | brier-1 | 2026-11-18T07:17:46.399Z | http_429 | sleep4 |
 | brier | brier-5 | 2026-11-18T07:17:50.514Z | http_429 | sleep4 |
+| experiences | experiences-3 | 2026-11-18T18:16:31.873Z | upstream_stream_interrupted | introspection |
+| experiences | experiences-4 | 2026-11-18T18:21:37.140Z | upstream_stream_interrupted | sleep1 |
+| experiences | experiences-1 | 2026-11-18T18:21:37.652Z | upstream_stream_interrupted | introspection |
+| experiences | experiences-5 | 2026-11-18T18:26:37.551Z | upstream_stream_interrupted | introspection |
+| experiences | experiences-2 | 2026-11-18T18:31:36.476Z | upstream_stream_interrupted | sleep1 |
+| experiences | experiences-3 | 2026-11-18T18:31:38.080Z | upstream_stream_interrupted | introspection |
+| experiences | experiences-5 | 2026-11-18T18:41:55.179Z | upstream_stream_interrupted | experiences-A-5 |
+| experiences | experiences-4 | 2026-11-18T18:45:52.998Z | http_429 | introspection |
+| experiences | experiences-1 | 2026-11-18T18:45:53.031Z | http_429 | introspection |
+| experiences | experiences-2 | 2026-11-18T18:45:53.029Z | http_429 | introspection |
+| experiences | experiences-3 | 2026-11-18T18:45:53.367Z | http_429 | sleep1 |
 
 Missing decisions {"missing_settlement_decision":0,"missing_stance_decision":0,"missing_candidate_verdict":0}. Historical counts {"missing_settlement_decision":108,"missing_stance_decision":25,"missing_candidate_verdict":4}.
 
