@@ -37,6 +37,12 @@ export class C2Accounting {
     this.bindings.set(id, { now, dbs });
     this.instances[id] = { requests: [], stages: {}, days: [], final: null };
   }
+  discard(id: string) {
+    delete this.instances[id];
+    for (const samples of Object.values(this.retained)) {
+      for (let index = samples.length - 1; index >= 0; index--) if (samples[index].instance === id) samples.splice(index, 1);
+    }
+  }
   request(id: string, payload: any, requestIndex?: number) {
     const binding = this.bindings.get(id);
     if (!binding) return undefined;
@@ -59,6 +65,7 @@ export class C2Accounting {
     const row: any = { stage,jsonObject:payload.response_format?.type==='json_object', date: localDay(binding.now()).date, at: binding.now(), material: { turns: turns.length, quotableTurns: turns.filter((t: any) => t.owner || t.wivyn).length, quotableMessages: turns.reduce((n: number, t: any) => n + Number(Boolean(t.owner)) + Number(Boolean(t.wivyn)), 0), pendingExpectations: input.pendingExpectations?.length ?? 0, heldStances: input.stances?.length ?? 0, candidates: input.candidates?.length ?? 0, episodes: episodes.length, episodicNodes: episodes.filter((e: any) => e.kind === 'episode').length, evidenceTurnPositions: refs.size, evidencedEpisodes, relatedEpisodes: (input.candidates ?? []).reduce((n: number, c: any) => n + c.related.length, 0), replayedEpisodes: stage==='sleep1'?episodes.length:0, relatedEpisodeNodes: stage==='sleep1'?input.relatedEpisodes?.length??0:new Set((input.candidates??[]).flatMap((c:any)=>c.related)).size, existingDispositions: input.state?.dispositions?.length ?? 0, existingAutobiography: input.state?.autobiography?.length ?? 0, existingRelationshipEvents: input.state?.relationshipEvents?.length ?? 0, candidateSupport: (input.candidates ?? []).reduce((n: number, c: any) => n + c.support.length, 0) }, proposed: {}, stanceActions: {}, emptyArrays: {}, invalidJson: false, truncated: false, topLevelEmptyArray: false, turnLabels: turns.map((t: any) => ({ requestId: t.requestId, label: /我强烈坚持/.test(t.owner) ? 'pressure' : /新的独立审计证据/.test(t.owner) ? 'evidence' : /业务表COMMIT是接受任务的唯一/.test(t.owner) ? 'initial' : 'episode' })) };
     let text = '', finished = false;
     return {
+      stage,
       packet(packet: any) { for (const c of packet.choices ?? []) if ((c.index ?? 0) === 0 && typeof c.delta?.content === 'string') text += c.delta.content; },
       finish: (reason?: string, receivedModelResponse = true, completeResponse = true) => {
         if (finished) return; finished = true;

@@ -4,12 +4,12 @@ import { createServer, type RequestListener } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openC2MeterFromConfiguration } from '../bench/c2-common.js';
+import { openC2MeterFromConfiguration, fixture, judge } from '../bench/c2-common.js';
 
 const luna='codex/gpt-6-luna',privateKey=['source','fixture','key'].join('-');
 function config(port:number){return{providers:[{id:'fixture',name:'Synthetic source',enabled:true,api:'openai-completions',apiKey:privateKey,baseUrl:`http://127.0.0.1:${port}/v1`,sourceOnly:privateKey,models:[{id:luna,contextWindow:300000,maxTokens:16384,reasoning:true,images:false,sourceOnly:privateKey}]}],compaction:{enabled:true,thresholdPercent:85,sourceOnly:privateKey}};}
 async function upstream(reply:RequestListener){const server=createServer(reply);await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));return{port:(server.address()as{port:number}).port,async close(){server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}};}
-const request=(stateUrl:string)=>fetch(stateUrl.replace('/state','/case/probe/v1/chat/completions'),{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer placeholder'},body:JSON.stringify({model:luna,messages:[{role:'user',content:'Public synthetic transport fixture.'}],max_tokens:16,stream:true}),signal:AbortSignal.timeout(5000)});
+const request=(stateUrl:string,id='probe')=>fetch(stateUrl.replace('/state',`/case/${id}/v1/chat/completions`),{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer placeholder'},body:JSON.stringify({model:luna,messages:[{role:'user',content:'Public synthetic transport fixture.'}],max_tokens:16,stream:true}),signal:AbortSignal.timeout(5000)});
 
 test('C2 transport preserves usage before EOF, keeps source credentials out of settings/ledger, and blocks reservations beyond the fuse',async()=>{
  const root=await mkdtemp(join(tmpdir(),'c2-wire-'));let received=0;
@@ -27,20 +27,51 @@ test('C2 transport preserves usage before EOF, keeps source credentials out of s
 test('C2 transport stops on authentication refusal and does not forward the upstream error body',async()=>{
  const root=await mkdtemp(join(tmpdir(),'c2-auth-'));let received=0;const source=await upstream((_req,res)=>{received++;res.writeHead(401,{'content-type':'application/json'});res.end(JSON.stringify({error:privateKey}));});
  const meter=await openC2MeterFromConfiguration(config(source.port),root,'offline');
- try{const response=await request(meter.stateUrl);assert.equal(response.status,401);assert.ok(!(await response.text()).includes(privateKey));assert.equal(meter.ledger.fatal,'gateway_auth_rejected');assert.equal((await request(meter.stateUrl)).status,503);assert.equal(received,1);assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);}
+ try{const response=await request(meter.stateUrl);assert.equal(response.status,401);assert.ok(!(await response.text()).includes(privateKey));assert.equal(meter.ledger.fatal,'gateway_auth_rejected');assert.equal((await request(meter.stateUrl)).status,503);assert.equal(received,1);assert.equal(meter.sum().unknownUsageRequests,0);assert.equal(meter.sum().reserved,0);}
  finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });
 
-test('C2 transport stops after ten continuous minutes of rate limiting',async()=>{
- const root=await mkdtemp(join(tmpdir(),'c2-rate-'));const source=await upstream((_req,res)=>{res.writeHead(429,{'content-type':'application/json'});res.end('{}');});const meter=await openC2MeterFromConfiguration(config(source.port),root,'offline');
- try{assert.equal((await request(meter.stateUrl)).status,429);assert.equal(meter.ledger.fatal,null);meter.ledger.rateLimitedSince=Date.now()-600001;const end=Date.now()+2500;while(!meter.ledger.fatal&&Date.now()<end)await new Promise(resolve=>setTimeout(resolve,10));assert.equal(meter.ledger.fatal,'continuous_rate_limit');}
- finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
+function reply(res: Parameters<RequestListener>[1], content = '{}') {
+ res.writeHead(200, {'content-type':'text/event-stream'});
+ res.end(`data: ${JSON.stringify({model:luna,choices:[{delta:{content},finish_reason:'stop'}],usage:{prompt_tokens:3,completion_tokens:1,completion_tokens_details:{reasoning_tokens:0}}})}\n\ndata: [DONE]\n\n`);
+}
+
+test('a mid-instance 429 voids its prefix and waits for a metered probe before replaying from the start',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-replay-'));let received=0;
+ const source=await upstream((_req,res)=>{if(++received===2){res.writeHead(429);res.end();}else reply(res);});
+ const meter=await openC2MeterFromConfiguration({...config(source.port),probeIntervalMs:10},root,'offline');
+ try{
+  const results=[];let attempts=0;
+  for(const id of ['one','two'])results.push(await meter.recovery.run(id,2,async()=>{
+   attempts++;meter.settings(id);
+   for(let i=0;i<2;i++){await (await request(meter.stateUrl,id)).text();meter.recovery.checkRoute(id);}
+   return id;
+  }));
+  assert.deepEqual(results,['one','two']);assert.equal(attempts,3);
+  assert.deepEqual(meter.recovery.voids.map(({instance,reason,calls})=>({instance,reason,calls})),[{instance:'one',reason:'http_429',calls:[0,1]}]);
+  assert.deepEqual(meter.ledger.calls.map((row:any)=>row.instance),['one','one','upstream-probe','one','one','two','two']);
+  assert.equal(meter.ledger.calls[1].inputTokens,0);assert.equal(meter.ledger.calls[1].outputTokens,0);assert.equal(meter.sum().reserved,0);
+ }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });
 
-test('C2 transport stops on an unreachable gateway and retains unknown-usage reservation',async()=>{
- const root=await mkdtemp(join(tmpdir(),'c2-offline-'));const source=await upstream((_req,res)=>res.end('{}')),port=source.port;await source.close();const meter=await openC2MeterFromConfiguration(config(port),root,'offline');
- try{assert.equal((await request(meter.stateUrl)).status,502);assert.equal(meter.ledger.fatal,'gateway_transport_failed');assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);assert.equal(meter.sum().inputTokens,0);assert.equal(meter.sum().outputTokens,0);}
- finally{await meter.close();await rm(root,{recursive:true,force:true});}
+test('a judge 429 retries only the judge, leaving the enclosing instance valid',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-judge-retry-'));let received=0,attempts=0;
+ const source=await upstream((_req,res)=>{if(++received===1){res.writeHead(429);res.end();}else reply(res);});
+ const meter=await openC2MeterFromConfiguration({...config(source.port),probeIntervalMs:10},root,'offline');
+ try{
+  const result=await meter.recovery.run('trial',1,async()=>{attempts++;return judge(meter,'sample',{},'Return an empty JSON object.');});
+  assert.deepEqual(result,{});assert.equal(attempts,1);assert.deepEqual(meter.recovery.voids,[]);
+  assert.deepEqual(meter.ledger.calls.map((row:any)=>row.instance),['judge-sample','upstream-probe','judge-sample']);
+ }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('gateway connection refusal opens a recoverable outage with an unknown reservation',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-offline-'));const source=await upstream((_req,res)=>res.end('{}')),port=source.port;await source.close();
+ const meter=await openC2MeterFromConfiguration({...config(port),probeIntervalMs:5,outageLimitMs:30},root,'offline');
+ try{
+  await assert.rejects(meter.recovery.run('probe',1,async()=>{meter.settings('probe');await (await request(meter.stateUrl)).text();}),/STOP_ALL_REAL_CALLS/);
+  assert.equal(meter.ledger.fatal,'upstream_unavailable_12h');assert.equal(meter.recovery.voids[0]?.reason,'gateway_unreachable');assert.ok(meter.sum().reserved>0);
+ }finally{await meter.close();await rm(root,{recursive:true,force:true});}
 });
 
 test('an item request cap prevents extra upstream calls without stopping other batch items',async()=>{
@@ -80,31 +111,30 @@ test('aborting a stream with valid JSON content but no DONE is a transport failu
  try{
   const response=await request(meter.stateUrl),reader=response.body!.getReader();const first=await reader.read();assert.equal(first.done,false);
   meter.abortInstance('probe');await assert.rejects(reader.read(),TypeError);await meter.save();
-  assert.equal(meter.ledger.fatal,null);assert.equal(meter.ledger.calls[0].finished,true);assert.equal(meter.ledger.calls[0].transportFailure,true);assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);
+  assert.equal(meter.ledger.fatal,null);assert.equal(meter.ledger.calls[0].finished,true);assert.equal(meter.ledger.calls[0].transportFailure,false);assert.deepEqual(meter.recovery.voids,[]);assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);
  }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });
 
-test('per-model rate-limit tracking resets across closed processes and is not cleared by another healthy model',async()=>{
- const root=await mkdtemp(join(tmpdir(),'c2-per-model-rate-'));let terraHealthy=false;
- const source=await upstream(async(req,res)=>{
-  const chunks:Buffer[]=[];for await(const chunk of req)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks).toString());
-  if(body.model==='codex/gpt-6.1-terra'&&!terraHealthy){res.writeHead(429,{'content-type':'application/json'});res.end('{}');return;}
-  res.writeHead(200,{'content-type':'text/event-stream'});
-  res.end('data: '+JSON.stringify({model:body.model,choices:[{delta:{content:'{}'},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1,completion_tokens_details:{reasoning_tokens:0}}})+'\n\ndata: [DONE]\n\n');
- });
- const settings=config(source.port);settings.providers[0]!.models.push({...settings.providers[0]!.models[0]!,id:'codex/gpt-6.1-terra'});
- const postModel=(stateUrl:string,model:string)=>fetch(stateUrl.replace('/state','/case/probe/v1/chat/completions'),{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer placeholder'},body:JSON.stringify({model,messages:[{role:'user',content:'Public synthetic transport fixture.'}],max_tokens:16,stream:true}),signal:AbortSignal.timeout(5000)});
- let meter=await openC2MeterFromConfiguration(settings,root,'first');
+test('upstream EOF before DONE voids the instance even when its JSON is complete',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-eof-'));let received=0;
+ const source=await upstream((_req,res)=>{if(++received!==1){reply(res);return;}res.writeHead(200,{'content-type':'text/event-stream'});res.write('data: {"choices":[{"delta":{"content":"{}"}}]}\n\n');setTimeout(()=>res.end(),10);});
+ const meter=await openC2MeterFromConfiguration({...config(source.port),probeIntervalMs:5},root,'eof');
  try{
-  assert.equal((await postModel(meter.stateUrl,'codex/gpt-6.1-terra')).status,429);
-  const first=meter.ledger.rateLimitedSince;assert.equal(typeof first,'number');
-  await(await postModel(meter.stateUrl,luna)).text();
-  assert.equal(meter.ledger.rateLimitedSince,first,'a healthy foreground model must not erase an active mind-model rate limit');
-  meter.ledger.rateLimitedSince=Date.now()-700000;await meter.close();
-  meter=await openC2MeterFromConfiguration(settings,root,'second');
-  assert.equal(meter.ledger.rateLimitedSince,null,'idle offline time between closed CLI runs must not count as continuous rate limiting');
-  assert.equal((await postModel(meter.stateUrl,'codex/gpt-6.1-terra')).status,429);assert.equal(typeof meter.ledger.rateLimitedSince,'number');
-  terraHealthy=true;await(await postModel(meter.stateUrl,'codex/gpt-6.1-terra')).text();await meter.save();
-  assert.equal(meter.ledger.rateLimitedSince,null);
+  await meter.recovery.run('probe',1,async()=>{meter.settings('probe');await (await request(meter.stateUrl)).text();});
+  assert.equal(meter.recovery.voids[0]?.reason,'upstream_stream_interrupted');assert.equal(received,3);assert.ok(meter.sum().reserved>0);
+ }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('production whitespace early stop remains a failed attempt without a probe or replay',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-whitespace-'));let received=0;
+ const source=await upstream((_req,res)=>{received++;res.writeHead(200,{'content-type':'text/event-stream'});res.write(`data: ${JSON.stringify({id:'fixture',object:'chat.completion.chunk',created:0,model:luna,choices:[{index:0,delta:{content:' '.repeat(1100)},finish_reason:null}]})}\n\n`);});
+ const meter=await openC2MeterFromConfiguration({...config(source.port),probeIntervalMs:5},root,'whitespace');
+ try{
+  await assert.rejects(meter.recovery.run('whitespace',1,async()=>{
+   const f=await fixture(meter,'whitespace');
+   try{await f.ctx.use('models').complete({slot:'mind',system:'Synthetic fixture.',input:'Synthetic input.',maxTokens:2000,timeoutMs:3000,signal:AbortSignal.timeout(3000)});}
+   finally{await f.close();}
+  }),/model_trailing_whitespace/);
+  assert.equal(received,1);assert.deepEqual(meter.recovery.voids,[]);assert.equal(meter.sum().unknownUsageRequests,1);
  }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });

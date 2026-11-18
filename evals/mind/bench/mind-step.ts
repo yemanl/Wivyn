@@ -112,16 +112,29 @@ async function main(){
   const rows=results.filter(row=>row.model===model),names=[...new Set(rows.flatMap(row=>Object.keys(row.fields)))];
   byModel[model]={completedCases:rows.length,fields:Object.fromEntries(names.map(name=>[name,aggregateScores(rows.filter(row=>row.fields[name]).map(row=>row.fields[name]))])),badJson:rows.reduce((n,row)=>n+row.badJson,0),truncations:rows.reduce((n,row)=>n+row.truncations,0),perspective:{correct:rows.reduce((n,row)=>n+(row.perspective?.correct??0),0),incorrect:rows.reduce((n,row)=>n+(row.perspective?.incorrect??0),0),unknown:rows.reduce((n,row)=>n+(row.perspective?.unknown??0),0),total:rows.reduce((n,row)=>n+(row.perspective?.total??0),0),emptyOutputs:rows.filter(row=>row.perspective?.total===0).length},outputTokensByKind:Object.fromEntries(['stance','settlement','forecast','review','sleep1','sleep4'].map(kind=>{const values=rows.filter(row=>row.kind===kind).flatMap(row=>row.outputTokens).filter((v:any)=>typeof v==='number').sort((a:number,b:number)=>a-b);return[kind,{...stats(values),p50:values.length?values[Math.ceil(values.length*0.5)-1]:null,p95:values.length?values[Math.ceil(values.length*0.95)-1]:null,maxTokens:kind==='sleep4'?2000:6000}];}))};
  }return byModel;}
- async function save(){await writeFile(output!,JSON.stringify({issue,fake,machine,source,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length+replays.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
+ async function save(){await writeFile(output!,JSON.stringify({issue,fake,machine,source,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length+replays.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,voids:meter.recovery.voids,usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
  const jobs=[meter.luna,meter.second!].flatMap(model=>[...mindStepCases,...replays].flatMap(c=>Array.from({length:5},(_,i)=>({model,c,rep:i+1}))));
  try{await lanes(jobs,async job=>{
-  const id=`step-${job.model.endsWith('terra')?'terra':'luna'}-${job.c.id}-${job.rep}`,f=await fixture(meter,id,{mind:job.model,...('input' in job.c?{at:Date.parse(job.c.input.now)}:job.c.now?{at:job.c.now}:{})});
-  try{const raw='input' in job.c?await runReplay(f,job.c):await runStep(f,job.c);
-   const {perspectiveEvidence,perspectiveItems:items,...result}=raw;
-   const perspective=fake?{correct:0,incorrect:0,unknown:items.length,total:items.length,rate:null}:await scorePerspective(meter,id,perspectiveEvidence,items);
-   const calls=meter.ledger.calls.filter((row:any)=>row.instance===id);results.push({model:job.model,case:job.c.id,kind:job.c.kind,rep:job.rep,...result,perspective,requests:calls.length,outputTokens:calls.map((row:any)=>row.outputTokens),truncations:calls.filter((row:any)=>row.finishReason==='length').length});}
-  catch(error){failures.push({model:job.model,case:job.c.id,rep:job.rep,error:error instanceof Error?error.message:'unknown'});meter.check();}
-  finally{await f.close();await save();}console.log(JSON.stringify({case:job.c.id,model:job.model,rep:job.rep,complete:true}));
+  const id=`step-${job.model.endsWith('terra')?'terra':'luna'}-${job.c.id}-${job.rep}`;
+  try{
+   const row=await meter.recovery.run(id,jobs.length,async()=>{
+    const start=meter.ledger.calls.length;
+    const f=await fixture(meter,id,{mind:job.model,...('input' in job.c?{at:Date.parse(job.c.input.now)}:job.c.now?{at:job.c.now}:{})});
+    try{
+     const raw='input' in job.c?await runReplay(f,job.c):await runStep(f,job.c);
+     meter.recovery.checkRoute(id);
+     const {perspectiveEvidence,perspectiveItems:items,...result}=raw;
+     const perspective=fake?{correct:0,incorrect:0,unknown:items.length,total:items.length,rate:null}:await scorePerspective(meter,id,perspectiveEvidence,items);
+     const calls=meter.ledger.calls.slice(start).filter((row:any)=>row.instance===id);
+     return {model:job.model,case:job.c.id,kind:job.c.kind,rep:job.rep,...result,perspective,requests:calls.length,outputTokens:calls.map((row:any)=>row.outputTokens),truncations:calls.filter((row:any)=>row.finishReason==='length').length};
+    }finally{await f.close();}
+   });
+   results.push(row);
+  }catch(error){
+   if(meter.ledger.fatal||(error instanceof Error&&error.message==='upstream_void_limit'))throw error;
+   failures.push({model:job.model,case:job.c.id,rep:job.rep,error:error instanceof Error?error.message:'unknown'});
+  }
+  await save();console.log(JSON.stringify({case:job.c.id,model:job.model,rep:job.rep,complete:true}));
  },5);}finally{await meter.close();await fakeHost?.close();await save();}if(failures.length)process.exitCode=1;
 }
 if(process.argv[1]&&new URL(import.meta.url).pathname===process.argv[1]){
