@@ -4,8 +4,8 @@
  * zero focus steal) against a deterministic loopback OpenAI-compatible fixture server and temporary `home`/`data`/`cwd`
  * directories, verifying first-run model setup, channel-isolated Skill draft paths, streaming, stop/cancel, failure +
  * retry, conversation switching, turn changes + rewind, the background process capsule, closing and reopening the window
- * on one core, clean quit + relaunch recovery, and a memory on the mind page: its evidence, the way back to its
- * conversation, and forgetting it.
+ * on one core, clean quit + relaunch recovery, a memory on the mind page (its evidence, the way back to its
+ * conversation, and forgetting it), and moving between the mind page's three facets.
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -385,9 +385,16 @@ try {
   await clickId(pid, windowId, 'mind.memory.confirmForget', 5_000);
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('她还没记住什么') ? true : null, 'memory empty after forgetting', 8_000);
 
+  // 10. The mind page moves between its three facets. Each is known by its own frame (a section title or its empty
+  // note), whatever her mind holds.
+  for (const [facet, marks] of [['thread', ['这些天', '这里还是空的']], ['prune', ['全部', '还没有变化']], ['memory', ['她还没记住什么']]] as const) {
+    await clickId(pid, windowId, `mind.facet.${facet}`, 5_000);
+    await waitForWindow(pid, windowId, s => marks.some(mark => (s.tree_markdown ?? '').includes(mark)) ? true : null, `mind facet ${facet}`, 5_000);
+  }
+
   await quitAppCleanly(pid, windowId);
   currentPid = 0;
-  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, relaunch recovery, and remembering + forgetting on the mind page verified in background.');
+  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, relaunch recovery, remembering + forgetting on the mind page, and its three facets verified in background.');
 } finally {
   if (currentPid && alive(currentPid)) {
     try { process.kill(currentPid, 'SIGTERM'); } catch {}

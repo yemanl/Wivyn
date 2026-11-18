@@ -29,7 +29,9 @@ struct PruneFacet: View {
         ForEach(days(entries), id: \.day) { group in
           MindSection(title: group.day) {
             VStack(alignment: .leading, spacing: 2) {
-              ForEach(group.entries) { entry in PruneRow(entry: entry) }
+              ForEach(group.entries) { entry in
+                PruneRow(entry: entry).onAppear { if entry.id == entries.last?.id { mind.findMoreChangesets() } }
+              }
             }
           }
           .padding(.bottom, -8)
@@ -71,10 +73,10 @@ private struct PruneRow: View {
   var body: some View {
     switch entry {
     case .event(let event): EventRow(event: event)
-    case .change(let change): fold(header: header(change.origin.symbol, change.summary, nil, change.reverted, change.origin == .explore), ids: [change.id], reverted: change.reverted)
+    case .change(let change): fold(header: header(change.origin.symbol, change.words, nil, change.reverted, change.origin == .explore), ids: [change.id], reverted: change.reverted)
     case .night(let phases):
       let reverted = phases.allSatisfy(\.reverted)
-      fold(header: header(ChangesetOrigin.sleep.symbol, "睡了一觉", phases.reversed().map(\.summary).joined(separator: "；"), reverted, false),
+      fold(header: header(ChangesetOrigin.sleep.symbol, "睡了一觉", phases.reversed().map(\.words).joined(separator: "；"), reverted, false),
         ids: phases.map(\.id), reverted: reverted)
     }
   }
@@ -142,6 +144,7 @@ private struct ChangeDetail: View {
   var body: some View {
     let mind = session.mind
     let phases = ids.reversed().compactMap { id in mind.changesets.first { $0.id == id } }
+    let loaded = phases.allSatisfy { mind.details[$0.id] != nil }
     let ops = phases.flatMap { mind.detail(of: $0.id).ops }
     let rejected = phases.flatMap { mind.detail(of: $0.id).rejected }
     VStack(alignment: .leading, spacing: 0) {
@@ -149,18 +152,13 @@ private struct ChangeDetail: View {
         if night {
           ForEach(Array(phases.enumerated()), id: \.element.id) { order, phase in
             VStack(alignment: .leading, spacing: 8) {
-              Text(phase.summary).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2)
-              ForEach(Array(mind.detail(of: phase.id).ops.enumerated()), id: \.offset) { index, op in
-                OpLine(op: op).modifier(Arrival(order: order * 2 + index))
-              }
+              Text(phase.words).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2)
+              if mind.details[phase.id] != nil { OpLines(ops: mind.detail(of: phase.id).ops, order: order * 2) }
             }
             .modifier(Arrival(order: order * 2))
           }
-        } else {
-          ForEach(Array(ops.enumerated()), id: \.offset) { index, op in OpLine(op: op).modifier(Arrival(order: index)) }
-          if ops.isEmpty {
-            Text("这一步没有留下能读的改动。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
-          }
+        } else if loaded {
+          OpLines(ops: ops, order: 0)
         }
       }
       .padding(.top, 6)
@@ -180,13 +178,35 @@ private struct ChangeDetail: View {
           }
           .buttonStyle(QuietButton())
           .accessibilityIdentifier("mind.prune.revert")
-          Text(night ? "一夜的睡眠是一起退回的：她会回到睡前的样子。" : "她的心智回到这一步之前；之后已经用上它的改动会留着，并在这里说明。")
-            .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-            .fixedSize(horizontal: false, vertical: true)
+          if let refused = ids.first.flatMap({ mind.refused[$0] }) {
+            Text(refused).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk)
+          } else {
+            Text(night ? "一夜的睡眠是一起退回的：她会回到睡前的样子。" : "她的心智回到这一步之前；之后已经用上它的改动会留着，并在这里说明。")
+              .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+              .fixedSize(horizontal: false, vertical: true)
+          }
         }
         .padding(.leading, -9)
         .padding(.top, 14)
       }
+    }
+    .onAppear { mind.readDetails(ids) }
+  }
+}
+
+/// The ops of a changeset that have words in them, then a quiet line for the links and indexes that changed with them.
+private struct OpLines: View {
+  let ops: [OpView]
+  let order: Int
+
+  var body: some View {
+    let readable = ops.filter(\.readable)
+    ForEach(Array(readable.enumerated()), id: \.offset) { index, op in OpLine(op: op).modifier(Arrival(order: order + index)) }
+    if readable.count < ops.count {
+      Text(readable.isEmpty ? "只动了她内部的联系和索引，没有能读的字。" : "还有她内部的联系和索引跟着变了。")
+        .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+    } else if ops.isEmpty {
+      Text("这一步没有留下能读的改动。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
     }
   }
 }
@@ -199,13 +219,15 @@ private struct OpLine: View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
       Text(op.module.word).font(Typeface.label(Metrics.meta)).tracking(1).foregroundStyle(Palette.ink4).frame(width: 30, alignment: .leading)
       VStack(alignment: .leading, spacing: 3) {
-        Text(op.summary).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
-        if let before = op.before {
+        let (before, after) = (op.beforeText, op.afterText)
+        Text(op.words).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
+        // A change that left the words as they were (a concern let go, say) shows them once.
+        if let before, before != after {
           Text(before).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink4)
-            .strikethrough(op.after != nil, color: Palette.ink4.opacity(0.6))
+            .strikethrough(after != nil, color: Palette.ink4.opacity(0.6))
             .lineLimit(3).fixedSize(horizontal: false, vertical: true)
         }
-        if let after = op.after {
+        if let after {
           Text(after).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink2).lineSpacing(2)
             .lineLimit(5).fixedSize(horizontal: false, vertical: true)
         }
@@ -255,8 +277,8 @@ private struct RejectedPile: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
               Seed(module: item.op.module).matchedGeometryEffect(id: index, in: space)
               VStack(alignment: .leading, spacing: 3) {
-                Text(item.op.after ?? item.op.before ?? item.op.summary).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink3)
-                Text(item.reason).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk).fixedSize(horizontal: false, vertical: true)
+                Text(item.op.afterText ?? item.op.beforeText ?? item.op.words).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink3)
+                Text(item.because).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk).fixedSize(horizontal: false, vertical: true)
               }
             }
             .modifier(Arrival(order: index))
@@ -294,8 +316,8 @@ private struct Skipped: View {
         Text("退回了，但这些没能退回：").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2)
         ForEach(Array(skipped.enumerated()), id: \.offset) { index, item in
           VStack(alignment: .leading, spacing: 3) {
-            Text(item.op.after ?? item.op.before ?? item.op.summary).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink2)
-            Text(item.reason).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
+            Text(item.op.afterText ?? item.op.beforeText ?? item.op.words).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink2)
+            Text(item.because).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).fixedSize(horizontal: false, vertical: true)
           }
           .modifier(Arrival(order: index))
         }
@@ -308,6 +330,7 @@ private struct Skipped: View {
 /// Something the owner must see, at the moment it happened: tampering and escape in rose, the rest quietly.
 private struct EventRow: View {
   let event: VisibilityEvent
+  @Environment(Session.self) private var session
 
   var body: some View {
     let alarming = event.kind.alarming
@@ -315,9 +338,17 @@ private struct EventRow: View {
       MindTile(symbol: event.kind.symbol, tone: alarming ? Palette.rose : Palette.fog, ground: alarming ? Palette.roseSoft : Palette.surface)
       VStack(alignment: .leading, spacing: 3) {
         Text(event.kind.word).font(.system(size: Metrics.ui, weight: alarming ? .medium : .regular)).foregroundStyle(alarming ? Palette.roseInk : Palette.ink2)
-        Text(event.detail).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).lineSpacing(2)
-          .fixedSize(horizontal: false, vertical: true)
-          .textSelection(.enabled)
+        if let account = event.account {
+          Text(account).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).lineSpacing(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+        }
+        if let conversationId = event.conversationId {
+          Button("看那段对话") { session.selection = conversationId }
+            .buttonStyle(.plain)
+            .font(.system(size: Metrics.meta, weight: .medium))
+            .foregroundStyle(Palette.wisteriaInk)
+        }
       }
       Spacer(minLength: 12)
       Text(MindWords.time(event.at)).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
