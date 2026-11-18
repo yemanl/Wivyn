@@ -13,7 +13,7 @@ struct MindPage: View {
       HStack(spacing: 16) {
         Choice(options: MindStore.Facet.allCases, selection: $mind.facet, identifier: { "mind.facet.\($0.rawValue)" }) { Text($0.title) }
         Spacer(minLength: 16)
-        if session.design { MindStateLine() }
+        MindStateLine()
       }
       .padding(.horizontal, 20)
       .padding(.top, 14)
@@ -100,7 +100,7 @@ private struct MindStateLine: View {
     switch mind.state {
     case .awake: "醒着 · " + (mind.lastSleepAt.map { MindWords.slept($0) + "睡过一觉" } ?? "还没睡过觉")
     case .sleeping: "睡着了 · 在把白天的事理一遍"
-    case .exploring: "出门探索了 · " + (mind.explorations.first(where: \.live)?.title ?? "")
+    case .exploring: "出门探索了" + (mind.explorations.first(where: \.live).map { " · " + $0.title } ?? "")
     }
   }
 }

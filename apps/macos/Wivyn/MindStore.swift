@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 import WivynKit
 
 typealias MindDay = Modules.Emotion.Thread.Output.Day
@@ -104,10 +105,13 @@ final class MindStore {
   // 修枝
   var origin: ChangesetOrigin?
   private(set) var changesets: [ChangesetSummary] = []
+  private(set) var moreChangesets: MindCursor?
   private(set) var details: [MindId: ChangesetDetail] = [:]
   var expanded: String?
   /// What a revert could not take back, by the changeset it was asked of.
   private(set) var skipped: [MindId: [RejectedOpView]] = [:]
+  /// Why the core would not take a changeset back, by the changeset it was asked of.
+  private(set) var refused: [MindId: String] = [:]
   private(set) var state = MindState.awake
   private(set) var lastSleepAt: String?
   private(set) var events: [VisibilityEvent] = []
@@ -119,21 +123,27 @@ final class MindStore {
   @ObservationIgnored private var sample = MindSample()
   @ObservationIgnored private var finding: Task<Void, Never>?
   @ObservationIgnored private var opening: Task<Void, Never>?
+  @ObservationIgnored private var reads: [String: Task<Void, Never>] = [:]
+  @ObservationIgnored private var readingDetails: Set<MindId> = []
 
   init(session: Session) { self.session = session }
 
-  var hasAnything: Bool { !days.isEmpty || !nodes.isEmpty || !changesets.isEmpty || !(portrait?.narrative.isEmpty ?? true) }
+  var hasAnything: Bool { days.contains { !$0.felt.isEmpty } || !nodes.isEmpty || !changesets.isEmpty || !(portrait?.narrative.isEmpty ?? true) }
 
   /// Unfinished concerns: what she still carries.
   var openConcerns: [ConcernView] { concerns.filter { [.open, .surfaced].contains($0.status) } }
 
   private var core: Core? { session.core }
+  /// Whether the core's word that something changed is worth reading again for: only while the page is in view, as it
+  /// reads everything afresh whenever it is opened.
+  private var watching: Bool { loaded && !session.design && session.place == .mind }
 
   func load() {
     guard session.design else {
-      // Live, the page reads afresh each time it is opened; the core says when it changes while open.
       loaded = true
       findNodes()
+      readThread()
+      readPrune()
       return
     }
     guard !loaded else { return }
@@ -160,9 +170,45 @@ final class MindStore {
   func release(_ concern: ConcernView) {
     guard let index = concerns.firstIndex(where: { $0.id == concern.id }) else { return }
     concerns[index].status = .released
-    record(.owner, "你让她放下了「\(concern.summary)」", ops: [
-      OpView(module: .emotion, op: "release", id: concern.id, summary: "放下的心事", before: concern.status.word, after: "放下了"),
-    ])
+    guard !session.design else {
+      return record(.owner, "你让她放下了「\(concern.summary)」", ops: [
+        OpView(module: .emotion, op: "release", id: concern.id, summary: "放下的心事", before: concern.status.word, after: "放下了"),
+      ])
+    }
+    guard let core else { return }
+    // Gone from the list at once; reading her concerns again brings it back if the core would not let it go.
+    Task {
+      _ = try? await core.call(Modules.Emotion.Release.self, .init(id: concern.id))
+      readThread()
+    }
+  }
+
+  /// The core's word that her feelings or her picture of herself changed.
+  func threadChanged() {
+    if watching { readThread() }
+  }
+
+  private func readThread() {
+    guard let core else { return }
+    read("thread") { [self] in
+      async let thread = core.call(Modules.Emotion.Thread.self, .init(days: Self.threadDays))
+      async let concerns = Self.every { cursor in
+        let page = try await core.call(Modules.Emotion.Concerns.self, .init(cursor: cursor))
+        return (page.concerns, page.next)
+      }
+      var portrait = try await core.call(Modules.SelfValue.Portrait.self, .init())
+      while let cursor = portrait.next {
+        let page = try await core.call(Modules.SelfValue.Portrait.self, .init(cursor: cursor))
+        portrait.dispositions += page.dispositions
+        portrait.next = page.next
+      }
+      let (read, carried) = try await (thread, concerns)
+      guard !Task.isCancelled else { return }
+      // Her days begin with the first one she felt anything in; the quiet before it was before her.
+      days = Array(read.days.drop(while: { $0.felt.isEmpty }).reversed())
+      self.concerns = carried
+      self.portrait = portrait
+    }
   }
 
   // MARK: 记忆
@@ -234,8 +280,7 @@ final class MindStore {
 
   /// The core's word that her memory changed: the list and the open node are read again.
   func memoryChanged() {
-    guard loaded, !session.design else { return }
-    refresh(selecting: selected)
+    if watching { refresh(selecting: selected) }
   }
 
   private func refresh(selecting id: MindId?) {
@@ -300,7 +345,33 @@ final class MindStore {
     case "episode_immutable": "经历是发生过的事，不能改写。"
     case "inactive_node": "这一条已经改写过了，改新的一版吧。"
     case "unknown_node": "她已经不记得这一条了。"
+    case "unknown_changeset": "这一步已经不在了。"
     default: "没能做成，过一会儿再试。"
+    }
+  }
+
+  /// How many days back 脉络 reads her moods.
+  private static let threadDays = 30
+
+  /// Every page of a listing the page shows whole.
+  private static func every<Item>(_ page: (MindCursor?) async throws -> ([Item], MindCursor?)) async throws -> [Item] {
+    var items: [Item] = [], cursor: MindCursor?
+    repeat {
+      let (more, next) = try await page(cursor)
+      items += more
+      cursor = next
+    } while cursor != nil
+    return items
+  }
+
+  /// Runs a read after a breath, in place of one of the same kind still waiting: the core's events come in bursts (a
+  /// night of sleep commits phase after phase), and one read answers them all.
+  private func read(_ key: String, _ work: @escaping @MainActor () async throws -> Void) {
+    reads[key]?.cancel()
+    reads[key] = Task {
+      try? await Task.sleep(for: .milliseconds(120))
+      guard !Task.isCancelled else { return }
+      try? await work()
     }
   }
 
@@ -385,8 +456,93 @@ final class MindStore {
 
   func detail(of id: MindId) -> ChangesetDetail { details[id] ?? ChangesetDetail(ops: [], rejected: []) }
 
-  /// Takes back one changeset, or a whole night when it is one of the night's phases.
+  /// The core's word that her mind changed: a new changeset, a revert, or something the owner must see.
+  func pulseChanged() {
+    if watching { readPrune() }
+  }
+
+  /// The next page of the timeline, asked for when its last row comes into view.
+  func findMoreChangesets() {
+    guard !session.design, let cursor = moreChangesets, let core, reads["prune-more"] == nil else { return }
+    reads["prune-more"] = Task {
+      defer { reads["prune-more"] = nil }
+      guard let page = try? await core.call(Modules.Pulse.Changesets.self, .init(cursor: cursor)), cursor == moreChangesets else { return }
+      changesets += page.changesets
+      moreChangesets = page.next
+    }
+  }
+
+  /// What the changesets of an opened row changed, read once each: a changeset never changes after it is made.
+  func readDetails(_ ids: [MindId]) {
+    guard !session.design, let core else { return }
+    for id in ids where details[id] == nil && readingDetails.insert(id).inserted {
+      Task {
+        defer { readingDetails.remove(id) }
+        guard let first = try? await core.call(Modules.Pulse.Changeset.self, .init(id: id)) else { return }
+        var detail = ChangesetDetail(ops: first.ops, rejected: first.rejected)
+        var (ops, rejected) = (first.nextOps, first.nextRejected)
+        while let cursor = ops, let page = try? await core.call(Modules.Pulse.Changeset.self, .init(id: id, opsCursor: cursor)) {
+          detail.ops += page.ops
+          ops = page.nextOps
+        }
+        while let cursor = rejected, let page = try? await core.call(Modules.Pulse.Changeset.self, .init(id: id, rejectedCursor: cursor)) {
+          detail.rejected += page.rejected
+          rejected = page.nextRejected
+        }
+        details[id] = detail
+      }
+    }
+  }
+
+  private func readPrune() {
+    guard let core else { return }
+    read("prune") { [self] in
+      async let status = core.call(Modules.Pulse.Status.self, .init())
+      async let page = core.call(Modules.Pulse.Changesets.self, .init())
+      let (now, head) = try await (status, page)
+      guard !Task.isCancelled else { return }
+      state = now.state
+      lastSleepAt = now.lastSleepAt
+      events = now.events
+      // Rows already scrolled into stay below the fresh head, so a new change does not throw the owner back to the top.
+      if head.next != nil, let last = head.changesets.last, let index = changesets.firstIndex(where: { $0.id == last.id }) {
+        changesets = head.changesets + changesets[(index + 1)...]
+      } else {
+        changesets = head.changesets
+        moreChangesets = head.next
+      }
+    }
+  }
+
+  /// Takes back one changeset, or a whole night when it is one of the night's phases: the core reverts the night
+  /// whichever of its phases it is asked of.
   func revert(_ ids: [MindId]) {
+    guard !session.design else { return revertSample(ids) }
+    guard let core, let first = ids.first else { return }
+    refused[first] = nil
+    Task {
+      do {
+        let result = try await core.call(Modules.Pulse.Revert.self, .init(id: first))
+        var skipped = result.skipped, next = result.nextSkipped
+        while let cursor = next {
+          let page = try await core.call(Modules.Pulse.Changeset.self, .init(id: result.changesetId, rejectedCursor: cursor))
+          skipped += page.rejected
+          next = page.nextRejected
+        }
+        withAnimation(Motion.spring(0.32) ?? Motion.leave) {
+          for id in ids {
+            if let index = changesets.firstIndex(where: { $0.id == id }) { changesets[index].reverted = true }
+          }
+          self.skipped[first] = skipped
+        }
+        readPrune()
+      } catch {
+        refused[first] = Self.refusal(error)
+      }
+    }
+  }
+
+  private func revertSample(_ ids: [MindId]) {
     for id in ids {
       guard let index = changesets.firstIndex(where: { $0.id == id }) else { continue }
       changesets[index].reverted = true

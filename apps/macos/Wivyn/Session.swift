@@ -339,8 +339,12 @@ final class Session {
       notify(notice)
       return
     }
-    if event.module == "memory", event.event == "changed" {
-      mind.memoryChanged()
+    if event.event == "changed", ["memory", "emotion", "self", "pulse"].contains(event.module) {
+      switch event.module {
+      case "memory": mind.memoryChanged()
+      case "pulse": mind.pulseChanged()
+      default: mind.threadChanged()
+      }
       return
     }
     if event.module == "conversations", ["changed", "projectsChanged"].contains(event.event) {

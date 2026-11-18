@@ -206,3 +206,140 @@ extension VisibilityEvent.Kind {
   /// Tampering and escape are what the owner must see; the rest is weather.
   var alarming: Bool { self == .tamper || self == .escape }
 }
+
+// MARK: The core's journal, in the owner's words
+
+/// The core journals each change with a short English line and keeps records as JSON for its own use; the page says
+/// them in Chinese. Text already in Chinese (her words, or the design samples) is shown as it is.
+private extension String {
+  var spoken: Bool { unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } }
+
+  /// The string fields of a JSON object.
+  var fields: [String: String]? {
+    guard let object = try? JSONSerialization.jsonObject(with: Data(utf8)) as? [String: Any] else { return nil }
+    return object.compactMapValues { $0 as? String }
+  }
+}
+
+extension ChangesetSummary {
+  var words: String {
+    if summary.spoken { return summary }
+    if summary.hasPrefix("Sleep "), let phase = summary.split(separator: " ").last {
+      return ["1": "把白天的事理成记忆", "2": "重新想了想自己", "3": "理了理心情", "4": "想好醒来要说的话"][String(phase)] ?? origin.change
+    }
+    if summary.hasPrefix("Reverted sleep ") { return "你退回了一夜的睡眠" }
+    if summary.hasPrefix("Reverted ") { return "你回滚了一步" }
+    if summary.hasPrefix("memory_remember ") { return "她记下了一件事" }
+    if summary.hasPrefix("memory_") { return "她改了一条记忆" }
+    if summary.hasPrefix("Curiosity ") { return summary.hasSuffix("done") ? "她弄明白了想弄明白的事" : "她出门去弄明白一件事" }
+    if summary == "Forgot memory behind evidence barriers" {
+      return switch origin {
+      case .owner: "你让她忘了一件事"
+      case .rewind: "随对话回退，她忘了那几轮里的事"
+      default: "她忘了一件事"
+      }
+    }
+    return [
+      "Revised a memory": "你修订了一条记忆",
+      "Released a concern": "你让她放下了一件心事",
+      "Viewed waking presence": "你看到了她醒来时的那句话",
+      "Updated exploration budget": "你调整了她的探索预算",
+      "Introspected settled batch": "她回想了刚才的对话",
+      "Settled confirmation batch": "她的心情随刚才的对话落定了",
+      "Rejected truncated introspection": "她回想刚才的对话时没想完，没有采用",
+      "Rejected malformed introspection": "她回想刚才的对话时出了岔子，没有采用",
+      "Wove a bounded cue neighborhood": "她把相近的记忆连在了一起",
+      "Removed obsolete cue derivations": "她清掉了过时的联想",
+      "A sandbox Skill draft to show": "她在探索里写了一个 Skill 草稿，想给你看",
+      "Applied rewind participant policy": "对话回退了，她的心智跟着退回去",
+    ][summary] ?? origin.change
+  }
+}
+
+extension ChangesetOrigin {
+  /// A change from here whose journal line the page has no words for.
+  var change: String {
+    switch self {
+    case .turn: "一轮对话里的变化"
+    case .sleep: "睡眠里的变化"
+    case .tool: "她用工具做的改动"
+    case .owner: "你做的改动"
+    case .rewind: "随对话回退的变化"
+    case .explore: "探索里的变化"
+    }
+  }
+}
+
+extension OpView {
+  private static let things = [
+    "nodes": "一条记忆", "edges": "一处联系", "triggers": "一条想起的线索", "evidence": "一段原话", "tombstones": "一处遗忘",
+    "mood": "心情", "appraisals": "一次感受", "concerns": "一件心事", "narrative": "她的自述", "autobiography": "她的经历",
+    "dispositions": "一种性情", "stances": "一个看法", "expectations": "一个期待", "relationship": "你们的关系",
+    "relationship_events": "你们之间的一件事", "presence": "醒来时的那句话", "curiosities": "一个想弄明白的问题",
+    "workspace": "眼前的事", "exploration_settings": "探索预算",
+  ]
+  /// The fields that say what a record is, in the order they are looked for.
+  private static let heads = ["title", "summary", "statement", "text", "felt", "position", "claim", "question", "quote", "term", "scene"]
+
+  /// What the op did: 添了一条记忆, 改了她的自述.
+  var words: String {
+    if summary.spoken { return summary }
+    return (before == nil ? "添了" : after == nil ? "去掉了" : "改了") + (Self.things[op] ?? module.word + "里的一处记录")
+  }
+
+  var beforeText: String? { Self.text(before) }
+  var afterText: String? { Self.text(after) }
+  /// Whether there is anything in it for the owner to read: links and indexes carry no words.
+  var readable: Bool { beforeText != nil || afterText != nil }
+
+  private static func text(_ value: String?) -> String? {
+    guard let value else { return nil }
+    guard let fields = value.fields else { return value.spoken ? value : nil }
+    return heads.lazy.compactMap { fields[$0] }.first { !$0.isEmpty } ?? fields["content"]
+  }
+}
+
+extension RejectedOpView {
+  /// Why a check turned it away, or why a revert left it.
+  var because: String {
+    if reason.spoken { return reason }
+    return switch reason {
+    case "changed_after_changeset": "之后又有改动用上了它，留着没动。"
+    case "later_dependent_object": "后来的记录靠着它，留着没动。"
+    case "state_differs": "它现在的样子和当时不一样了，没有硬改。"
+    case "rewound": "那几轮对话已经回退了。"
+    case "temperament_requires_sleep", "sensitivity_requires_sleep": "性情上的变化要等她睡一觉再定。"
+    case "atomic_group_partial", "relationship_group_rejected": "同一组里有别的没过，这条也一起不要了。"
+    case "expired": "已经过期了。"
+    case "participant_unavailable": "那一部分当时没在运转。"
+    case "model_output_truncated": "模型的回答被截断了。"
+    case "presence_requires_worthy_source": "醒来要说的话得有值得说的由头。"
+    case "summary_requires_underlying_evidence", "episode_not_listed_as_support": "找不到撑得住它的经历。"
+    case "reflection_requires_independent_episodes": "得从不止一回的经历里才能得出。"
+    case "reverted_reflection": "这个结论你修掉过。"
+    default: "没过校验。"
+    }
+  }
+}
+
+extension VisibilityEvent {
+  /// What happened beyond its kind, in a sentence, when the core said more.
+  var account: String? {
+    guard let fields = detail.fields else { return detail.spoken ? detail : nil }
+    switch kind {
+    case .tamper:
+      if let module = fields["module"].flatMap(MindModule.init(rawValue:)) { return "「\(module.word)」的内容和她最后一次记下的对不上。" }
+      return "她的变更记录前后接不上了。"
+    case .escape:
+      return fields["project"].map { "那次探索期间，项目「\(URL(fileURLWithPath: $0).lastPathComponent)」里的文件变了。" }
+    case .forgetUnreachable: return "那段对话压缩过，压缩后的摘要里还留着这件事，摘不掉。"
+    default: return nil
+    }
+  }
+
+  /// The conversation it happened in, for the events that name one.
+  var conversationId: ConversationId? {
+    guard [.escape, .forgetUnreachable].contains(kind) else { return nil }
+    return detail.fields?["conversationId"]
+  }
+}
