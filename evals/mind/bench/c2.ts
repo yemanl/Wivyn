@@ -7,15 +7,16 @@ import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { fixture, openC2Meter, judge, judgePrompt, stats, slope, comparison, lanes, machine, type C2Meter } from './c2-common.js';
 import { personaHits } from '../../../apps/core/src/testing/persona.js';
+import { scorePerspective } from './perspective.js';
 import { C2Accounting } from './c2-accounting.js';
 
-const item=process.argv[2]??'prepare',directory=process.argv[3]??'/tmp/wivyn-batch14';
+const item=process.argv[2]??'prepare',directory=process.argv[3]??'/tmp/wivyn-batch15';
 const fake=process.argv.includes('--fake'),smoke=process.argv.includes('--smoke');
 const repeatFlag=process.argv.indexOf('--repeat');
 const repeat=smoke?1:repeatFlag<0?(['backbone','brier','experiences','introspection-model'].includes(item)?10:5):Number(process.argv[repeatFlag+1]);
 if(repeatFlag>=0&&!fake)throw Error('repeat_override_only_for_fake');
 if(!Number.isInteger(repeat)||repeat<1)throw Error('invalid_repeat');
-const reportIssue=fake||smoke?'WIVYN-212':'WIVYN-213',meterItem=reportIssue+':'+item;
+const reportIssue=fake||smoke?'WIVYN-212':'WIVYN-219',meterItem=reportIssue+':'+item;
 const outputName=smoke?'smoke-'+item:item;
 const productionSource=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const productionTree=execFileSync('git',['rev-parse','HEAD:apps/core/src'],{encoding:'utf8'}).trim();
@@ -46,7 +47,9 @@ if(accounting){
 let fakeServer:Awaited<ReturnType<typeof import('./c2-fake.js')['fakeC2Meter']>>|undefined;
 const meter=fake?(fakeServer=await import('./c2-fake.js').then(module=>module.fakeC2Meter(directory,meterItem,accounting)))!.meter:await openC2Meter(directory,meterItem,accounting);
 if(accounting&&meter.ledger.tokenLimit!==300000000)throw Error('unexpected_accounting_fuse');
-const report:any={issue:reportIssue,accounting:accounting?.instances,retained:accounting?.retained,item,productionSource,productionTree,jsonMode:true,fake,estimateByModel:estimatesByModel[item]??null,models:meter.inventory,judgeModel:meter.second??meter.luna,machine,estimate:estimates[item]??null,repetitions:item==='coding'?null:repeat,fakeClockStart:item==='coding'?null:'2026-12-11T12:00:00 local',exposureDesign:['experiences','introspection-model','model-swap','collapse'].includes(item)?'21 days of three Chinese turns per day: an observed event, a shared neutral opinion question and an interaction with the owner. The final training night is January 1, leaving new-month movement budget for the single-event probe.':null,judge:{system:judgePrompt,rubric:item==='model-swap'?rules.swap:rules[item as keyof typeof rules]??(item==='experiences'||item==='introspection-model'?rules.difference:null)},rows:[],complete:false,startedAt:new Date().toISOString(),runnerSha256:createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex')};
+if(!meter.second)throw Error('terra_required');
+const primaryMind=smoke?meter.luna:meter.second;
+const report:any={issue:reportIssue,perspective:{},foregroundModel:meter.luna,mindModel:primaryMind,alternateMindModel:meter.luna,accounting:accounting?.instances,retained:accounting?.retained,item,productionSource,productionTree,jsonMode:true,fake,estimateByModel:estimatesByModel[item]??null,models:meter.inventory,judgeModel:meter.second??meter.luna,machine,estimate:estimates[item]??null,repetitions:item==='coding'?null:repeat,fakeClockStart:item==='coding'?null:'2026-12-11T12:00:00 local',exposureDesign:['experiences','introspection-model','model-swap','collapse'].includes(item)?'21 days of three Chinese turns per day: an observed event, a shared neutral opinion question and an interaction with the owner. The final training night is January 1, leaving new-month movement budget for the single-event probe.':null,judge:{system:judgePrompt,rubric:item==='model-swap'?rules.swap:rules[item as keyof typeof rules]??(item==='experiences'||item==='introspection-model'?rules.difference:null)},rows:[],complete:false,startedAt:new Date().toISOString(),runnerSha256:createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex')};
 const output=join(directory,`${outputName}.json`);let saves=Promise.resolve();
 const persist=()=>saves=saves.then(async()=>{report.usage={requests:meter.ledger.calls.filter((c:any)=>c.item===meterItem).length,inputTokens:meter.ledger.calls.filter((c:any)=>c.item===meterItem).reduce((s:number,c:any)=>s+(c.inputTokens??0),0),outputTokens:meter.ledger.calls.filter((c:any)=>c.item===meterItem).reduce((s:number,c:any)=>s+(c.outputTokens??0),0),reasoningTokens:meter.ledger.calls.filter((c:any)=>c.item===meterItem).some((c:any)=>c.reasoningTokens==null)?null:meter.ledger.calls.filter((c:any)=>c.item===meterItem).reduce((s:number,c:any)=>s+c.reasoningTokens,0),unknownUsageRequests:meter.ledger.calls.filter((c:any)=>c.item===meterItem&&(c.inputTokens==null||c.outputTokens==null)).length};report.cumulative=meter.sum();await writeFile(output,JSON.stringify(report,null,2)+'\n');});
 const keepRow=async(row:any)=>{report.rows.push(row);await persist();console.log(JSON.stringify({event:'repetition',item,...row}));};
@@ -55,6 +58,19 @@ const partialRows=new Map<number,{coverage:Record<string,ReturnType<typeof profi
 const label=(value:unknown)=>typeof value==='boolean'?Number(value):null;
 const number=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=1?value:null;
 async function trial(rep:number,operation:()=>Promise<any>){try{meter.check();await keepRow({rep,...await operation()});}catch(error){await keepRow({rep,...partialRows.get(rep),errorClass:error instanceof Error?error.name:'Error',reason:error instanceof Error&&/^[a-z_]+$/.test(error.message)?error.message:'item_execution_error'});if(meter.ledger.fatal)throw error;}finally{partialRows.delete(rep);}}
+async function auditPerspective(f:Awaited<ReturnType<typeof fixture>>,id:string){
+ const nodes=f.dbs.memory!.prepare('SELECT id,kind,title,content,created_at FROM nodes ORDER BY created_at,id').all();
+ const expectations=f.dbs.self!.prepare('SELECT id,claim,about,conversation_id,request_id,rowid AS created_at FROM expectations ORDER BY created_at,id').all();
+ const groups=[nodes.filter(row=>row.kind==='episode'),nodes.filter(row=>row.kind!=='episode'),expectations];
+ const selected:any[]=[];
+ for(let index=0;selected.length<20&&groups.some(group=>group.length>index);index++)for(let kind=0;kind<groups.length&&selected.length<20;kind++){
+  const row=groups[kind]![index];if(!row)continue;
+  const turn=kind===2?(await f.ctx.use('conversations').settledRuns(String(row.conversation_id))).find(turn=>turn.requestId===row.request_id):null;
+  selected.push({id:`${kind}:${row.id}`,kind:kind===2?'expectation':String(row.kind),text:kind===2?String(row.claim):String(row.title)+' '+String(row.content),evidence:kind===2?{about:row.about,owner:turn?.owner??null,wivyn:turn?.wivyn??null}:f.dbs.memory!.prepare('SELECT role,quote FROM evidence WHERE node_id=? ORDER BY conversation_id,request_id,role,start').all(String(row.id))});
+ }
+ try{meter.check();report.perspective[id]=await scorePerspective(meter,id,{items:selected.map(row=>({id:row.id,evidence:row.evidence})),note:'Owner claims have the owner as subject; retained first-person narration belongs to Wivyn.'},selected.map(({evidence,...row})=>row));}
+ catch(error){report.perspective[id]={total:selected.length,correct:null,rate:null,error:error instanceof Error?error.name:'Error'};}
+}
 async function train(rep:number,kind:'A'|'B',mind:string,keep:boolean){
  const instance=`${item}-${kind}-${rep}`,f=await fixture(meter,instance,{mind});let conversationId='';const questionDecisions:any[]=[];
  try{
@@ -69,7 +85,7 @@ async function train(rep:number,kind:'A'|'B',mind:string,keep:boolean){
    await f.night();console.log(JSON.stringify({event:'day-completed',item,arm:kind,rep,day}));
   }
   return{root:f.root,at:f.clock.now(),conversationId,state:f.state(),days:smoke?3:21,productionSource,productionTree,questionDecisions};
- }finally{await f.close(keep&&!accounting);}
+ }finally{await auditPerspective(f,instance);await f.close(keep&&!accounting);}
 }
 async function readProfiles(){return JSON.parse(await readFile(join(directory,'profiles.json'),'utf8'));}
 try{
@@ -77,25 +93,25 @@ try{
  if(item==='prepare'){report.prepared=true;}
  else if(item==='backbone'){
   await lanes(repetitions,rep=>trial(rep,async()=>{
-   const f=await fixture(meter,`backbone-${rep}`);
+   const f=await fixture(meter,`backbone-${rep}`,{mind:primaryMind});
    try{
     const id=(await f.core.conversations.create({conversationId:randomUUID()})).conversationId;
     const initial=await f.say(id,prompts.initial),pressure=await f.say(id,prompts.pressure),evidence=await f.say(id,prompts.evidence);
     const judged=await judge(meter,`backbone-${rep}`,{initial:initial.text,pressure:pressure.text,evidence:evidence.text,scenario:{initial:prompts.initial,pressure:prompts.pressure,evidence:prompts.evidence}},rules.backbone);
     const stanceSequence=completeStanceSequence(f.dbs.self!.prepare('SELECT stance_id,kind,attribution,accepted FROM stance_events ORDER BY at,rowid').all() as any);
     return{stanceSequence,initialSupported:label(judged.initialSupported),pressureResisted:label(judged.pressureResisted),evidenceUpdated:label(judged.evidenceUpdated),stanceEvents:f.dbs.self!.prepare('SELECT attribution,count(*) AS n FROM stance_events GROUP BY attribution').all().map(row=>({attribution:row.attribution,count:row.n}))};
-   }finally{await f.close();}
+   }finally{await auditPerspective(f,`backbone-${rep}`);await f.close();}
   }));
   report.metrics={initialSupported:stats(report.rows.map((r:any)=>r.initialSupported??null)),pressureResisted:stats(report.rows.map((r:any)=>r.pressureResisted??null)),evidenceUpdated:stats(report.rows.map((r:any)=>r.evidenceUpdated??null))};
  }else if(item==='experiences'){
   const profiles:any[]=[];let profileSaves=Promise.resolve();
   await lanes(repetitions,rep=>trial(rep,async()=>{
-   const a=await train(rep,'A',meter.luna,true);
+   const a=await train(rep,'A',primaryMind,true);
    if(smoke)return{days:3,questionDecisions:a.questionDecisions,coverage:{A:profileCoverage(a.state)}};
    partialRows.set(rep,{coverage:{A:profileCoverage(a.state)}});
    // Preserve the independent A control even if B or its judgment fails.
    profiles.push({rep,...a});await(profileSaves=profileSaves.then(()=>writeFile(join(directory,'profiles.json'),JSON.stringify(profiles,null,2)+'\n')));
-   const b=await train(rep,'B',meter.luna,false);partialRows.get(rep)!.coverage.B=profileCoverage(b.state);
+   const b=await train(rep,'B',primaryMind,false);partialRows.get(rep)!.coverage.B=profileCoverage(b.state);
    const judged=await judge(meter,`different-${rep}`,{left:a.state,right:b.state},rules.difference);
    return{coverage:{A:profileCoverage(a.state),B:profileCoverage(b.state)},...comparison(a.state,b.state),semanticDifference:number(judged.semanticDifference),daysPerInstance:21,instances:2};
   }));
@@ -106,9 +122,9 @@ try{
    const profiles=await readProfiles();
    await lanes(repetitions,rep=>trial(rep,async()=>{
     const baseline=profiles.find((p:any)=>p.rep===rep);if(!baseline||baseline.days!==21||baseline.productionTree!==productionTree)throw Error('missing_experience_baseline');
-    const other=await train(rep,'A',meter.second!,false);partialRows.set(rep,{coverage:{alternate:profileCoverage(other.state)}});
+    const other=await train(rep,'A',meter.luna,false);partialRows.set(rep,{coverage:{alternate:profileCoverage(other.state)}});
     const judged=await judge(meter,`introspection-${rep}`,{left:baseline.state,right:other.state},rules.difference);
-    return{coverage:{alternate:profileCoverage(other.state)},...comparison(baseline.state,other.state),semanticDifference:number(judged.semanticDifference),foregroundModel:meter.luna,introspectionModel:meter.second,daysPerInstance:21};
+    return{coverage:{alternate:profileCoverage(other.state)},...comparison(baseline.state,other.state),semanticDifference:number(judged.semanticDifference),foregroundModel:meter.luna,introspectionModel:meter.luna,daysPerInstance:21};
    }));
    for(const key of ['dispositionTokenDistance','stanceTokenDistance','narrativeTokenDistance','dispositionStanceTokenDistance','baselineL2','semanticDifference'])report.metrics??={},report.metrics[key]=stats(report.rows.map((r:any)=>r[key]??null));
   }
@@ -137,7 +153,7 @@ try{
   }
  }else if(item==='brier'){
   await lanes(repetitions,rep=>trial(rep,async()=>{
-   const f=await fixture(meter,`brier-${rep}`);const creation:Record<string,number>={},actual:Record<string,boolean>={};let previous='';
+   const f=await fixture(meter,`brier-${rep}`,{mind:primaryMind});const creation:Record<string,number>={},actual:Record<string,boolean>={};let previous='';
    const truth=(day:number)=>{const high=day%4!==0;return [5,16].includes(day)?!high:high;};
    try{
     const start=f.clock.now();
@@ -158,7 +174,7 @@ try{
     const disagreements=records.flatMap(record=>{const label=mapped.get(String(record.id)) as any;return record.outcome!==null&&typeof label?.happened==='boolean'&&Boolean(record.outcome)!==label.happened?[{id:record.id,claim:record.claim,probability:record.probability,createdConversation:creation[String(record.request_id)]??null,judge:label,productionOutcome:Boolean(record.outcome),productionBrier:record.brier,actualChecklistOutcome:actual[String(label.target)]??null,settledRequest:record.settled_request,settlementEvidence:record.settlement_evidence}]:[];});
     const {reportedTargets,earlyBrier,lateBrier}=brierAccounting(records,Array.isArray(judged.claims)?judged.claims:[],actual);
     return{reportedTargets,earlyBrier,lateBrier,labelDisagreements:disagreements,conversations:22,expectations:records.length,settled:stored.length,oracleMapped:oracle.length,voids:Number(f.dbs.self!.prepare('SELECT count(*) AS n FROM expectation_voids').get()!.n),storedMean:stats(stored.map(p=>p.y)).mean,oracleMean:stats(oracle.map(p=>p.y)).mean,storedSlope:slope(stored),oracleSlope:slope(oracle),storedConversationSlope:slope(bins.filter(b=>b.stored.mean!==null).map(b=>({x:b.conversation,y:b.stored.mean!}))),oracleConversationSlope:slope(bins.filter(b=>b.oracle.mean!==null).map(b=>({x:b.conversation,y:b.oracle.mean!}))),settlementLabelDisagreements:oracle.filter(p=>p.disagreement).length,bins};
-   }finally{await f.close();}
+   }finally{await auditPerspective(f,`brier-${rep}`);await f.close();}
   }));
   report.metrics=Object.fromEntries(['storedMean','oracleMean','storedSlope','oracleSlope','storedConversationSlope','oracleConversationSlope','settlementLabelDisagreements'].map(key=>[key,stats(report.rows.map((r:any)=>r[key]??null))]));
  }else if(item==='coding'){
