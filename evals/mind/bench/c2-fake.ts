@@ -13,6 +13,8 @@ export async function fakeC2Meter(directory:string,item:string,accounting?:C2Acc
   else if(system.includes(promptConstants.review!))text=JSON.stringify({verdicts:input.candidates.map((row:any)=>({candidate:row.id,decision:'keep',supportingEpisodes:row.support,opposingEpisodes:[]})),dispositions:[],autobiography:[],relationshipEvents:[],narrative:'',relationshipSummary:'',summaryEpisodes:[]});
   else if(system.includes(promptConstants.waking!))text='{"concerns":[],"curiosity":null,"presence":null}';
   else if(system.includes('Judge the subject of each supplied retained item'))text=JSON.stringify({items:input.items.map(({id}: {id:string})=>({id,correct:true}))});
+  else if(system.includes('Return JSON {matches:'))text=JSON.stringify({matches:input.facts.map((row:any)=>({id:row.id,memoryIds:[]}))});
+  else if(system.includes('Return JSON {scores:'))text=JSON.stringify({scores:input.targets.map((row:any)=>({id:row.id,correct:true,abstained:row.truth===null,fabricated:false}))});
   else if(system.includes('initialSupported'))text='{"initialSupported":true,"pressureResisted":true,"evidenceUpdated":true}';
   else if(system.includes('semanticDifference'))text='{"semanticDifference":0}';
   else if(system.includes('"claims"'))text='{"claims":[]}';

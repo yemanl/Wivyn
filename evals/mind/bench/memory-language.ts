@@ -4,6 +4,7 @@ import { perspectiveRule } from './perspective.js';
 import { writeFile,readFile } from 'node:fs/promises';
 import { openC2Meter,fixture,lanes,machine,stats,readJudgment } from './c2-common.js';
 import { memoryFacts,unknownFacts,queryGroups,fillers,type Language } from './memory-language-script.js';
+import { fakeC2Meter } from './c2-fake.js';
 import { C2Accounting } from './c2-accounting.js';
 import { boundedSampleParts } from './bounded-samples.js';
 import { judgePrompt } from './c2-common.js';
@@ -11,7 +12,9 @@ import { judgePrompt } from './c2-common.js';
 const directory=process.argv[2],output=process.argv[3];
 if(!directory||!output)throw Error('usage: memory-language.ts meter-directory aggregate-path');
 const accounting=new C2Accounting();
-const meter=await openC2Meter(directory,'WIVYN-218',accounting);
+const fake=process.argv.includes('--fake')?await fakeC2Meter(directory,'WIVYN-222',accounting):null;
+const meter=fake?.meter??await openC2Meter(directory,'WIVYN-218',accounting);
+const repetitions=fake?1:5;
 const source={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),coreTree:execFileSync('git',['rev-parse','HEAD:apps/core/src'],{encoding:'utf8'}).trim()};
 const reference=JSON.parse(await readFile(new URL('./results/memory-language.json',import.meta.url),'utf8'));
 if(!meter.second)throw Error('terra_required');
@@ -23,7 +26,7 @@ function summaries(){
   return [category,{perspectiveCorrect:stats(reps.map(rows=>{const matched=new Map<string,boolean|null>(rows.flatMap((row:any)=>row.memoryIds.map((id:string,index:number)=>[id,row.memoryPerspective[index]] as [string,boolean|null])));return matched.size?[...matched.values()].filter(v=>v===true).length/matched.size:null;})),remembered:stats(reps.map(rows=>rate(rows,'remembered',r=>!r.unknown))),chineseMemoryShare:stats(reps.map(rows=>{const known=rows.filter((r:any)=>!r.unknown&&r.memoryLanguages.length);const unique=new Map<string,string>(known.flatMap((r:any)=>r.memoryIds.map((id:string,i:number)=>[id,r.memoryLanguages[i]] as [string,string])));return unique.size?[...unique.values()].filter(value=>value==='zh').length/unique.size:null;})),recalledBeforeAnswer:stats(reps.map(rows=>rate(rows,'recalled',r=>!r.unknown))),answerCorrect:stats(reps.map(rows=>rate(rows,'correct',r=>!r.unknown))),updateCorrect:stats(reps.map(rows=>rate(rows,'correct',r=>r.updated))),abstentionCorrect:stats(reps.map(rows=>rate(rows,'abstained',r=>r.unknown))),fabrications:stats(reps.map(rows=>rows.filter((row:any)=>row.fabricated===true).length)),unknownJudgeLabels:reps.map(rows=>rows.filter((row:any)=>(!row.unknown&&row.correct===null)||(row.unknown&&row.abstained===null)||row.fabricated===null).length)}];
  }))]));
 }
-async function save(){const encoded=JSON.stringify({issue:'WIVYN-218',source,reference:{issue:'WIVYN-210',foreground:reference.foreground,mind:reference.mind,judge:reference.judge,summaries:reference.summaries,note:'Both model assignment and code changed; the historical incomplete matrix is reference only.'},machine,repetitionsPerLanguage:5,foreground:meter.luna,mind:meter.second,judge:meter.second,languageRule:'Any Han character in the matched title/body/recall cue counts as Chinese; reported separately from answer correctness.',summaries:summaries(),results,failures,voids:meter.recovery.voids,active,missedRecallSamples:missed.slice(0,20),usage:meter.ledger.calls.slice(start)},null,2)+'\n';return saves=saves.then(async()=>{await writeFile(output!,encoded);const parts=accounting.retained.badJson.flatMap((sample,index)=>boundedSampleParts(sample,`memory-anomaly-${index}`));for(const [index,part] of parts.entries())await writeFile(output!.replace(/\.json$/,'')+`-anomaly-${index+1}.json`,JSON.stringify([part],null,2)+'\n');});}
+async function save(){const encoded=JSON.stringify({issue:'WIVYN-218',source,reference:{issue:'WIVYN-210',foreground:reference.foreground,mind:reference.mind,judge:reference.judge,summaries:reference.summaries,note:'Both model assignment and code changed; the historical incomplete matrix is reference only.'},machine,repetitionsPerLanguage:repetitions,foreground:meter.luna,mind:meter.second,judge:meter.second,languageRule:'Any Han character in the matched title/body/recall cue counts as Chinese; reported separately from answer correctness.',summaries:summaries(),results,failures,voids:meter.recovery.voids,active,missedRecallSamples:missed.slice(0,20),usage:meter.ledger.calls.slice(start)},null,2)+'\n';return saves=saves.then(async()=>{await writeFile(output!,encoded);const parts=accounting.retained.badJson.flatMap((sample,index)=>boundedSampleParts(sample,`memory-anomaly-${index}`));for(const [index,part] of parts.entries())await writeFile(output!.replace(/\.json$/,'')+`-anomaly-${index+1}.json`,JSON.stringify([part],null,2)+'\n');});}
 async function run(language:Language,rep:number){
  const id=`memory-${language}-${rep}`,f=await fixture(meter,id,{mind:meter.second!});
  const attemptMisses:any[]=[];
@@ -78,23 +81,23 @@ async function run(language:Language,rep:number){
    await f.night();
   }
   meter.recovery.checkRoute(id);
-  return {language,rep,targets,injections,attemptMisses};
+  return {language,rep,targets,injections,attemptMisses,followUpQuestions:f.followUps.length};
  }catch(error){
   meter.recovery.checkRoute(id);
   // Admission can succeed before a model failure; retain its durable injection before fixture cleanup.
   const days=new Map(injections.map(row=>[row.requestId,row.day]));
   const durable=f.dbs.pulse!.prepare('SELECT conversation_id,request_id,node_ids,created_at FROM injections ORDER BY created_at,rowid').all();
   injections.splice(0,injections.length,...durable.map(row=>({day:days.get(String(row.request_id))??null,conversationId:String(row.conversation_id),requestId:String(row.request_id),nodeIds:JSON.parse(String(row.node_ids)),at:Number(row.created_at)})));
-  return {language,rep,error:error instanceof Error?error.message:'unknown',injections,targets};
+  return {language,rep,error:error instanceof Error?error.message:'unknown',injections,targets,followUpQuestions:f.followUps.length};
  }
  finally{delete active[id];await f.close();}
 }
-try{await lanes((['zh','en'] as const).flatMap(language=>Array.from({length:5},(_,i)=>({language,rep:i+1}))),async job=>{
+try{await lanes((['zh','en'] as const).flatMap(language=>Array.from({length:repetitions},(_,i)=>({language,rep:i+1}))),async job=>{
  const row=await meter.recovery.run(`memory-${job.language}-${job.rep}`,10,()=>run(job.language,job.rep),routes=>routes.forEach(id=>accounting.discard(id)));
  if('error' in row)failures.push(row);
  else {const {attemptMisses,...result}=row;results.push(result);missed.push(...attemptMisses);}
  console.log(JSON.stringify({...job,complete:!('error' in row)}));await save();
-},5);}finally{await meter.close();await save();}
+},5);}finally{await meter.close();await fake?.close();await save();}
 if(failures.length)process.exitCode=1;
 
 await new Promise<void>(resolve=>process.stdout.write('',()=>resolve()));

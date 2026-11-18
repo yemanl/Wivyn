@@ -51,6 +51,7 @@ await flushRecall();
 await writeBounded(output, {
   ...metadata, historicalVoids, sampleFiles,
   completedByLanguage: Object.fromEntries(['zh','en'].map(lang => [lang, results.filter((row: any) => row.language === lang).length])),
+  followUpQuestions: [...results, ...failures].map(({language, rep, followUpQuestions}: any) => ({language, rep, count: followUpQuestions ?? null})),
   failures: failures.map(({ language, rep, error, injections, targets }: any) => ({ language, rep, error, observedInjections: injections.length, judgedTargets: targets.length })),
   usageByModel: usageByModel(usage, [report.foreground, report.mind]),
 });

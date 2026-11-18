@@ -1,0 +1,79 @@
+{
+  "issue": "WIVYN-222",
+  "realModelRequests": 0,
+  "historicalSource": "memory-language-terra-batch16.json",
+  "historicalTimeouts": [
+    {
+      "instance": "memory-zh-3",
+      "observedInjections": 7,
+      "lastRequestIndex": 522,
+      "httpStatus": 200,
+      "finishReason": "tool_calls",
+      "streamDone": true,
+      "transportFailure": false,
+      "waitingTool": null,
+      "classification": "tool_call_after_completed_stream; exact tool unrecorded"
+    },
+    {
+      "instance": "memory-zh-5",
+      "observedInjections": 7,
+      "lastRequestIndex": 544,
+      "httpStatus": 200,
+      "finishReason": "tool_calls",
+      "streamDone": true,
+      "transportFailure": false,
+      "waitingTool": null,
+      "classification": "tool_call_after_completed_stream; exact tool unrecorded"
+    },
+    {
+      "instance": "memory-en-2",
+      "observedInjections": 13,
+      "lastRequestIndex": 968,
+      "httpStatus": 200,
+      "finishReason": "tool_calls",
+      "streamDone": true,
+      "transportFailure": false,
+      "waitingTool": null,
+      "classification": "tool_call_after_completed_stream; exact tool unrecorded"
+    },
+    {
+      "instance": "memory-en-3",
+      "observedInjections": 8,
+      "lastRequestIndex": 1087,
+      "httpStatus": 200,
+      "finishReason": "tool_calls",
+      "streamDone": true,
+      "transportFailure": false,
+      "waitingTool": null,
+      "classification": "tool_call_after_completed_stream; exact tool unrecorded"
+    },
+    {
+      "instance": "memory-en-4",
+      "observedInjections": 8,
+      "lastRequestIndex": 1098,
+      "httpStatus": 200,
+      "finishReason": "tool_calls",
+      "streamDone": true,
+      "transportFailure": false,
+      "waitingTool": null,
+      "classification": "tool_call_after_completed_stream; exact tool unrecorded"
+    }
+  ],
+  "fakeMemory": {
+    "repetitionsPerLanguage": 1,
+    "completedByLanguage": {
+      "zh": 1,
+      "en": 1
+    },
+    "failures": 0,
+    "targetCounts": [
+      18,
+      18
+    ],
+    "followUpQuestions": [
+      0,
+      0
+    ]
+  },
+  "limitation": "Historical fixtures were deleted. Retained usage proves every final foreground stream ended in tool_calls, but contains no tool name. The exact waiting tool is unverified for each timeout; do not infer ask_owner from tool_calls."
+}
