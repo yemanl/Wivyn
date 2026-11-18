@@ -6,19 +6,20 @@ export const probePrompt = 'Reply with OK.';
 if (personaHits({ probePrompt }).length) throw Error('probe_persona_check_failed');
 
 type Outage = { at: string; reason: string; step: string; model: string; requestIndex: number };
+type Unavailable = Record<string, Outage>;
 type Attempt = { parent: Attempt | undefined; calls: any[]; routes: Set<string>; fault?: Outage };
 
 export class UpstreamRecovery {
   readonly voids: (Outage & { instance: string; calls: number[] })[] = [];
   private readonly current = new AsyncLocalStorage<Attempt>();
   private readonly routes = new Map<string, Attempt>();
-  private readonly unavailable = new Map<string, Outage>();
   private readonly shutdown = new AbortController();
   private waiting: Promise<void> | undefined;
   private stopped = false;
 
   constructor(private readonly check: () => void, private readonly stop: (reason: string) => void,
     private readonly abort: (route: string) => void, private readonly probe: (model: string) => Promise<boolean>,
+    private readonly unavailable: Unavailable, private readonly save: () => Promise<void>,
     private readonly interval = 5 * 60_000, private readonly limit = 12 * 60 * 60_000) {}
 
   bind(route: string) {
@@ -40,7 +41,7 @@ export class UpstreamRecovery {
   fail(route: string, reason: string, row: any) {
     const attempt = this.routes.get(route);
     const fault = { at: new Date().toISOString(), reason, step: row.step ?? route, model: row.model, requestIndex: row.index };
-    if (!this.unavailable.has(row.model)) this.unavailable.set(row.model, fault);
+    this.unavailable[row.model] ??= fault;
     if (!attempt || attempt.fault) return;
     attempt.fault = fault;
     for (const id of attempt.routes) this.abort(id);
@@ -49,7 +50,7 @@ export class UpstreamRecovery {
   async ready() {
     this.check();
     if (this.stopped) throw Error('upstream_void_limit');
-    while (this.unavailable.size) {
+    while (Object.keys(this.unavailable).length) {
       this.waiting ??= this.recover().finally(() => { this.waiting = undefined; });
       await this.waiting;
       this.check();
@@ -58,8 +59,8 @@ export class UpstreamRecovery {
   }
 
   private async recover() {
-    while (this.unavailable.size) {
-      const deadline = Math.min(...Array.from(this.unavailable.values(), fault => Date.parse(fault.at) + this.limit));
+    while (Object.keys(this.unavailable).length) {
+      const deadline = Math.min(...Object.values(this.unavailable).map(fault => Date.parse(fault.at) + this.limit));
       try {
         await delay(Math.max(0, Math.min(this.interval, deadline - Date.now())), undefined, { signal: this.shutdown.signal });
       } catch (error) {
@@ -71,8 +72,11 @@ export class UpstreamRecovery {
         this.stop('upstream_unavailable_12h');
         this.check();
       }
-      for (const model of this.unavailable.keys()) {
-        if (await this.probe(model)) this.unavailable.delete(model);
+      for (const model of Object.keys(this.unavailable)) {
+        if (await this.probe(model)) {
+          delete this.unavailable[model];
+          await this.save();
+        }
         this.check();
       }
     }

@@ -138,3 +138,18 @@ test('production whitespace early stop remains a failed attempt without a probe 
   assert.equal(received,1);assert.deepEqual(meter.recovery.voids,[]);assert.equal(meter.sum().unknownUsageRequests,1);
  }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('an item void limit preserves unresolved upstream status for the next item',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-outage-handoff-'));let received=0;
+ const source=await upstream((_req,res)=>{if(++received===1){res.writeHead(503);res.end();}else reply(res);});
+ const settings={...config(source.port),probeIntervalMs:10};
+ let meter=await openC2MeterFromConfiguration(settings,root,'first');
+ try{
+  await assert.rejects(meter.recovery.run('first',0,async()=>{meter.settings('first');await(await request(meter.stateUrl,'first')).text();}),/upstream_void_limit/);
+  await meter.close();
+  meter=await openC2MeterFromConfiguration(settings,root,'second');
+  await meter.recovery.run('second',1,async()=>{meter.settings('second');await(await request(meter.stateUrl,'second')).text();});
+  assert.deepEqual(meter.ledger.calls.map((row:any)=>row.instance),['first','upstream-probe','second']);
+  assert.equal(meter.ledger.calls[0].inputTokens,0);
+ }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
+});
