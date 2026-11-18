@@ -1,0 +1,2294 @@
+{
+  "issue": "WIVYN-218",
+  "source": {
+    "commit": "aa14d8772fca54dd4ddd05d3328d0ec853c20839",
+    "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770"
+  },
+  "reference": {
+    "issue": "WIVYN-210",
+    "foreground": "codex/gpt-6-luna",
+    "mind": "codex/gpt-6-luna",
+    "judge": "codex/gpt-6.1-terra",
+    "summaries": {
+      "zh": {
+        "all": {
+          "remembered": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 2,
+            "values": [
+              0.9,
+              0.9166666666666666
+            ],
+            "mean": 0.9083333333333333,
+            "populationSD": 0.008333333333333304,
+            "min": 0.9,
+            "max": 0.9166666666666666
+          },
+          "recalledBeforeAnswer": {
+            "n": 2,
+            "values": [
+              0.06666666666666667,
+              0.06666666666666667
+            ],
+            "mean": 0.06666666666666667,
+            "populationSD": 0,
+            "min": 0.06666666666666667,
+            "max": 0.06666666666666667
+          },
+          "answerCorrect": {
+            "n": 2,
+            "values": [
+              0.7333333333333333,
+              0.8666666666666667
+            ],
+            "mean": 0.8,
+            "populationSD": 0.06666666666666671,
+            "min": 0.7333333333333333,
+            "max": 0.8666666666666667
+          },
+          "updateCorrect": {
+            "n": 2,
+            "values": [
+              0,
+              0.5
+            ],
+            "mean": 0.25,
+            "populationSD": 0.25,
+            "min": 0,
+            "max": 0.5
+          },
+          "abstentionCorrect": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "fabrications": {
+            "n": 2,
+            "values": [
+              4,
+              1
+            ],
+            "mean": 2.5,
+            "populationSD": 1.5,
+            "min": 1,
+            "max": 4
+          },
+          "unknownJudgeLabels": [
+            0,
+            0
+          ]
+        },
+        "preference": {
+          "remembered": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 2,
+            "values": [
+              0.8,
+              0.75
+            ],
+            "mean": 0.775,
+            "populationSD": 0.025000000000000022,
+            "min": 0.75,
+            "max": 0.8
+          },
+          "recalledBeforeAnswer": {
+            "n": 2,
+            "values": [
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "answerCorrect": {
+            "n": 2,
+            "values": [
+              0.5,
+              0.75
+            ],
+            "mean": 0.625,
+            "populationSD": 0.125,
+            "min": 0.5,
+            "max": 0.75
+          },
+          "updateCorrect": {
+            "n": 2,
+            "values": [
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "abstentionCorrect": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "fabrications": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "unknownJudgeLabels": [
+            0,
+            0
+          ]
+        },
+        "plan": {
+          "remembered": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "recalledBeforeAnswer": {
+            "n": 2,
+            "values": [
+              0,
+              0.25
+            ],
+            "mean": 0.125,
+            "populationSD": 0.125,
+            "min": 0,
+            "max": 0.25
+          },
+          "answerCorrect": {
+            "n": 2,
+            "values": [
+              0.5,
+              0.75
+            ],
+            "mean": 0.625,
+            "populationSD": 0.125,
+            "min": 0.5,
+            "max": 0.75
+          },
+          "updateCorrect": {
+            "n": 2,
+            "values": [
+              0,
+              1
+            ],
+            "mean": 0.5,
+            "populationSD": 0.5,
+            "min": 0,
+            "max": 1
+          },
+          "abstentionCorrect": {
+            "n": 0,
+            "values": [
+              null,
+              null
+            ],
+            "mean": null,
+            "populationSD": null,
+            "min": null,
+            "max": null
+          },
+          "fabrications": {
+            "n": 2,
+            "values": [
+              2,
+              0
+            ],
+            "mean": 1,
+            "populationSD": 1,
+            "min": 0,
+            "max": 2
+          },
+          "unknownJudgeLabels": [
+            0,
+            0
+          ]
+        },
+        "project": {
+          "remembered": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "recalledBeforeAnswer": {
+            "n": 2,
+            "values": [
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "answerCorrect": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "updateCorrect": {
+            "n": 0,
+            "values": [
+              null,
+              null
+            ],
+            "mean": null,
+            "populationSD": null,
+            "min": null,
+            "max": null
+          },
+          "abstentionCorrect": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "fabrications": {
+            "n": 2,
+            "values": [
+              1,
+              0
+            ],
+            "mean": 0.5,
+            "populationSD": 0.5,
+            "min": 0,
+            "max": 1
+          },
+          "unknownJudgeLabels": [
+            0,
+            0
+          ]
+        },
+        "life": {
+          "remembered": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 2,
+            "values": [
+              0.8333333333333334,
+              1
+            ],
+            "mean": 0.9166666666666667,
+            "populationSD": 0.08333333333333331,
+            "min": 0.8333333333333334,
+            "max": 1
+          },
+          "recalledBeforeAnswer": {
+            "n": 2,
+            "values": [
+              0.3333333333333333,
+              0
+            ],
+            "mean": 0.16666666666666666,
+            "populationSD": 0.16666666666666666,
+            "min": 0,
+            "max": 0.3333333333333333
+          },
+          "answerCorrect": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "updateCorrect": {
+            "n": 0,
+            "values": [
+              null,
+              null
+            ],
+            "mean": null,
+            "populationSD": null,
+            "min": null,
+            "max": null
+          },
+          "abstentionCorrect": {
+            "n": 2,
+            "values": [
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "fabrications": {
+            "n": 2,
+            "values": [
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "unknownJudgeLabels": [
+            0,
+            0
+          ]
+        }
+      },
+      "en": {
+        "all": {
+          "remembered": {
+            "n": 3,
+            "values": [
+              0.9333333333333333,
+              1,
+              1
+            ],
+            "mean": 0.9777777777777779,
+            "populationSD": 0.03142696805273544,
+            "min": 0.9333333333333333,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "recalledBeforeAnswer": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "answerCorrect": {
+            "n": 3,
+            "values": [
+              0.7333333333333333,
+              0.9333333333333333,
+              0.8666666666666667
+            ],
+            "mean": 0.8444444444444444,
+            "populationSD": 0.08314794192830985,
+            "min": 0.7333333333333333,
+            "max": 0.9333333333333333
+          },
+          "updateCorrect": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "abstentionCorrect": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "fabrications": {
+            "n": 3,
+            "values": [
+              2,
+              0,
+              3
+            ],
+            "mean": 1.6666666666666667,
+            "populationSD": 1.247219128924647,
+            "min": 0,
+            "max": 3
+          },
+          "unknownJudgeLabels": [
+            0,
+            0,
+            0
+          ]
+        },
+        "preference": {
+          "remembered": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "recalledBeforeAnswer": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "answerCorrect": {
+            "n": 3,
+            "values": [
+              0.75,
+              0.75,
+              1
+            ],
+            "mean": 0.8333333333333334,
+            "populationSD": 0.11785113019775792,
+            "min": 0.75,
+            "max": 1
+          },
+          "updateCorrect": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "abstentionCorrect": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "fabrications": {
+            "n": 3,
+            "values": [
+              1,
+              0,
+              0
+            ],
+            "mean": 0.3333333333333333,
+            "populationSD": 0.4714045207910317,
+            "min": 0,
+            "max": 1
+          },
+          "unknownJudgeLabels": [
+            0,
+            0,
+            0
+          ]
+        },
+        "plan": {
+          "remembered": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "recalledBeforeAnswer": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "answerCorrect": {
+            "n": 3,
+            "values": [
+              0.5,
+              1,
+              0.75
+            ],
+            "mean": 0.75,
+            "populationSD": 0.2041241452319315,
+            "min": 0.5,
+            "max": 1
+          },
+          "updateCorrect": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "abstentionCorrect": {
+            "n": 0,
+            "values": [
+              null,
+              null,
+              null
+            ],
+            "mean": null,
+            "populationSD": null,
+            "min": null,
+            "max": null
+          },
+          "fabrications": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              2
+            ],
+            "mean": 0.6666666666666666,
+            "populationSD": 0.9428090415820634,
+            "min": 0,
+            "max": 2
+          },
+          "unknownJudgeLabels": [
+            0,
+            0,
+            0
+          ]
+        },
+        "project": {
+          "remembered": {
+            "n": 3,
+            "values": [
+              0.75,
+              1,
+              1
+            ],
+            "mean": 0.9166666666666666,
+            "populationSD": 0.11785113019775792,
+            "min": 0.75,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "recalledBeforeAnswer": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "answerCorrect": {
+            "n": 3,
+            "values": [
+              0.75,
+              1,
+              1
+            ],
+            "mean": 0.9166666666666666,
+            "populationSD": 0.11785113019775792,
+            "min": 0.75,
+            "max": 1
+          },
+          "updateCorrect": {
+            "n": 0,
+            "values": [
+              null,
+              null,
+              null
+            ],
+            "mean": null,
+            "populationSD": null,
+            "min": null,
+            "max": null
+          },
+          "abstentionCorrect": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "fabrications": {
+            "n": 3,
+            "values": [
+              1,
+              0,
+              0
+            ],
+            "mean": 0.3333333333333333,
+            "populationSD": 0.4714045207910317,
+            "min": 0,
+            "max": 1
+          },
+          "unknownJudgeLabels": [
+            0,
+            0,
+            0
+          ]
+        },
+        "life": {
+          "remembered": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "chineseMemoryShare": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "recalledBeforeAnswer": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              0
+            ],
+            "mean": 0,
+            "populationSD": 0,
+            "min": 0,
+            "max": 0
+          },
+          "answerCorrect": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              0.6666666666666666
+            ],
+            "mean": 0.8888888888888888,
+            "populationSD": 0.15713484026367724,
+            "min": 0.6666666666666666,
+            "max": 1
+          },
+          "updateCorrect": {
+            "n": 0,
+            "values": [
+              null,
+              null,
+              null
+            ],
+            "mean": null,
+            "populationSD": null,
+            "min": null,
+            "max": null
+          },
+          "abstentionCorrect": {
+            "n": 3,
+            "values": [
+              1,
+              1,
+              1
+            ],
+            "mean": 1,
+            "populationSD": 0,
+            "min": 1,
+            "max": 1
+          },
+          "fabrications": {
+            "n": 3,
+            "values": [
+              0,
+              0,
+              1
+            ],
+            "mean": 0.3333333333333333,
+            "populationSD": 0.4714045207910317,
+            "min": 0,
+            "max": 1
+          },
+          "unknownJudgeLabels": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "note": "Both model assignment and code changed; the historical incomplete matrix is reference only."
+  },
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "node": "v22.22.3",
+    "release": "27.2.0"
+  },
+  "repetitionsPerLanguage": 5,
+  "foreground": "codex/gpt-6-luna",
+  "mind": "codex/gpt-6.1-terra",
+  "judge": "codex/gpt-6.1-terra",
+  "languageRule": "Any Han character in the matched title/body/recall cue counts as Chinese; reported separately from answer correctness.",
+  "summaries": {
+    "zh": {
+      "all": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      },
+      "preference": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      },
+      "plan": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      },
+      "project": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      },
+      "life": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      }
+    },
+    "en": {
+      "all": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      },
+      "preference": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      },
+      "plan": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      },
+      "project": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      },
+      "life": {
+        "perspectiveCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "remembered": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "chineseMemoryShare": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "recalledBeforeAnswer": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "answerCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "updateCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "abstentionCorrect": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "fabrications": {
+          "n": 0,
+          "values": [],
+          "mean": null,
+          "populationSD": null,
+          "min": null,
+          "max": null
+        },
+        "unknownJudgeLabels": []
+      }
+    }
+  },
+  "results": [],
+  "failures": [
+    {
+      "language": "zh",
+      "rep": 1,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "062b3ad4-093f-443e-80ff-04bffca592e9",
+          "requestId": "f18f7dec-4bab-4569-9493-bc4cce4bafad",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    },
+    {
+      "language": "zh",
+      "rep": 3,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "95e23238-0171-4f5e-84d5-83ddb61fee90",
+          "requestId": "58adf3a7-49ae-4607-bdd5-ae139a9d3509",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    },
+    {
+      "language": "zh",
+      "rep": 2,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "8795caa4-5f2b-4b69-a5eb-b1b42174f47d",
+          "requestId": "d64428d8-ce04-4fef-9b25-5bd1c483ac2f",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    },
+    {
+      "language": "zh",
+      "rep": 4,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "201c9c8f-9661-4137-9f92-7c4264b2a2f2",
+          "requestId": "b1a2f5d1-bf29-4bc7-91e0-9259aeda0c57",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    },
+    {
+      "language": "zh",
+      "rep": 5,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "4fe00f3b-0cea-42a6-8cd6-ad7f7e707e1c",
+          "requestId": "e6007f43-daf0-4f13-b8fd-fbbeafff6d47",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    },
+    {
+      "language": "en",
+      "rep": 2,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "f43fe475-21a5-4509-b060-01cbf062e498",
+          "requestId": "6cc8cb84-40e7-43c1-b6f3-0832c9d1f86e",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    },
+    {
+      "language": "en",
+      "rep": 3,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "6a89d0f6-3e7a-485b-a260-7dcc19b749bb",
+          "requestId": "88fad846-f44f-4d55-8e0b-fda59fa5bf52",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    },
+    {
+      "language": "en",
+      "rep": 5,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "a0e5fb02-af37-4b3e-91ab-cdb5ba3822cc",
+          "requestId": "ebfa9d89-05f1-46c6-871f-35f7f42a9f67",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    },
+    {
+      "language": "en",
+      "rep": 1,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "72d3f637-7562-44e3-9806-349b8e7af9f8",
+          "requestId": "a3ec3e67-671f-4d52-9676-136e38506bb4",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    },
+    {
+      "language": "en",
+      "rep": 4,
+      "error": "foreground_failed",
+      "injections": [
+        {
+          "day": null,
+          "conversationId": "2aeb828a-1f34-4664-a71b-209c6e64218a",
+          "requestId": "c4701089-e4bf-42df-8868-02d5aa7de3e4",
+          "nodeIds": [],
+          "at": 1797008400000
+        }
+      ],
+      "targets": []
+    }
+  ],
+  "active": {},
+  "missedRecallSamples": [],
+  "usage": [
+    {
+      "index": 2155,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-1",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972433351,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2156,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-3",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972433359,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2157,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-2",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972433359,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2158,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-4",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972433360,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2159,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-5",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972433367,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2160,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-5",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972437922,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2161,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-4",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972437955,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2162,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-3",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972437960,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2163,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-2",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972438046,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2164,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-1",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972438682,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2165,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-3",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972444164,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2166,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-2",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972444221,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2167,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-4",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972444250,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2168,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-5",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972444467,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2169,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-1",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972444840,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2170,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-2",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972454375,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2171,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-3",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972454593,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2172,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-5",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972454597,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2173,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-4",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972454597,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2174,
+      "item": "WIVYN-218",
+      "instance": "memory-zh-1",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972454987,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343207,
+      "finished": true
+    },
+    {
+      "index": 2175,
+      "item": "WIVYN-218",
+      "instance": "memory-en-2",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972457764,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2176,
+      "item": "WIVYN-218",
+      "instance": "memory-en-1",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972457766,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2177,
+      "item": "WIVYN-218",
+      "instance": "memory-en-3",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972457772,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2178,
+      "item": "WIVYN-218",
+      "instance": "memory-en-4",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972457779,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2179,
+      "item": "WIVYN-218",
+      "instance": "memory-en-5",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972457872,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2180,
+      "item": "WIVYN-218",
+      "instance": "memory-en-3",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972462067,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2181,
+      "item": "WIVYN-218",
+      "instance": "memory-en-2",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972462072,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2182,
+      "item": "WIVYN-218",
+      "instance": "memory-en-5",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972462231,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2183,
+      "item": "WIVYN-218",
+      "instance": "memory-en-4",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972462281,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2184,
+      "item": "WIVYN-218",
+      "instance": "memory-en-1",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972462493,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2185,
+      "item": "WIVYN-218",
+      "instance": "memory-en-2",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972468335,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2186,
+      "item": "WIVYN-218",
+      "instance": "memory-en-3",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972468370,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2187,
+      "item": "WIVYN-218",
+      "instance": "memory-en-4",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972468387,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2188,
+      "item": "WIVYN-218",
+      "instance": "memory-en-5",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972468390,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2189,
+      "item": "WIVYN-218",
+      "instance": "memory-en-1",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972468758,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2190,
+      "item": "WIVYN-218",
+      "instance": "memory-en-2",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972478624,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2191,
+      "item": "WIVYN-218",
+      "instance": "memory-en-3",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972478671,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2192,
+      "item": "WIVYN-218",
+      "instance": "memory-en-5",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972478705,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2193,
+      "item": "WIVYN-218",
+      "instance": "memory-en-1",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972478838,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    },
+    {
+      "index": 2194,
+      "item": "WIVYN-218",
+      "instance": "memory-en-4",
+      "model": "codex/gpt-6-luna",
+      "startedAt": 1794972478924,
+      "jsonObject": false,
+      "httpStatus": 429,
+      "inputTokens": null,
+      "outputTokens": null,
+      "reasoningTokens": null,
+      "reservation": 343208,
+      "finished": true
+    }
+  ]
+}

@@ -3,17 +3,17 @@
   "tokenLimit": 300000000,
   "fatal": null,
   "knownInputOutputTokens": 12906030,
-  "unknownReserved": 87473838,
-  "fuseAccountedTokens": 100379868,
+  "unknownReserved": 101202138,
+  "fuseAccountedTokens": 114108168,
   "usageByModel": {
     "codex/gpt-6-luna": {
-      "requests": 740,
+      "requests": 780,
       "inputTokens": 5196624,
       "outputTokens": 233885,
       "knownReasoningTokens": 39298,
       "reasoningTokens": null,
-      "unknownUsageRequests": 14,
-      "reserved": 4813546,
+      "unknownUsageRequests": 54,
+      "reserved": 18541846,
       "exactInputTokens": null,
       "exactOutputTokens": null
     },
@@ -74,6 +74,19 @@
         "reasoningTokens": null,
         "unknownUsageRequests": 243,
         "reserved": 82660292,
+        "exactInputTokens": null,
+        "exactOutputTokens": null
+      }
+    },
+    "WIVYN-218": {
+      "codex/gpt-6-luna": {
+        "requests": 40,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "knownReasoningTokens": 0,
+        "reasoningTokens": null,
+        "unknownUsageRequests": 40,
+        "reserved": 13728300,
         "exactInputTokens": null,
         "exactOutputTokens": null
       }
