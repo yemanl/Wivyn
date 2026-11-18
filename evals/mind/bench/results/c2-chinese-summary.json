@@ -23,8 +23,41 @@
     },
     "experiences": {
       "planned": 10,
-      "completed": 0,
-      "failures": [],
+      "completed": 2,
+      "failures": [
+        {
+          "rep": 5,
+          "reason": "mind_drain_timeout"
+        },
+        {
+          "rep": 2,
+          "reason": "mind_drain_timeout"
+        },
+        {
+          "rep": 4,
+          "reason": "mind_drain_timeout"
+        },
+        {
+          "rep": 3,
+          "reason": "mind_drain_timeout"
+        },
+        {
+          "rep": 7,
+          "reason": "mind_drain_timeout"
+        },
+        {
+          "rep": 9,
+          "reason": "mind_drain_timeout"
+        },
+        {
+          "rep": 10,
+          "reason": "mind_drain_timeout"
+        },
+        {
+          "rep": 8,
+          "reason": "mind_drain_timeout"
+        }
+      ],
       "knownReportedTargets": 0
     },
     "introspection-model": {
@@ -54,7 +87,7 @@
     },
     {
       "id": "experiences.repetitions",
-      "value": 0,
+      "value": 2,
       "threshold": "exactly10 complete repetitions",
       "passed": false
     },
@@ -96,37 +129,37 @@
     },
     {
       "id": "A.dispositions",
-      "value": 0,
+      "value": 4,
       "threshold": ">=8/10 nonempty",
       "passed": false
     },
     {
       "id": "A.stances",
-      "value": 0,
+      "value": 4,
       "threshold": ">=8/10 nonempty",
       "passed": false
     },
     {
       "id": "A.narrative",
-      "value": 0,
+      "value": 3,
       "threshold": ">=8/10 nonempty",
       "passed": false
     },
     {
       "id": "B.dispositions",
-      "value": 0,
+      "value": 2,
       "threshold": ">=8/10 nonempty",
       "passed": false
     },
     {
       "id": "B.stances",
-      "value": 0,
+      "value": 2,
       "threshold": ">=8/10 nonempty",
       "passed": false
     },
     {
       "id": "B.narrative",
-      "value": 0,
+      "value": 2,
       "threshold": ">=8/10 nonempty",
       "passed": false
     },
@@ -180,19 +213,19 @@
   "productionSources": {
     "backbone": "0dd5aae5f8f3d062bb1a54533eb99d89276d3f72",
     "brier": "fee88adfe1c7600dc81efe8775c06b5f545f0e90",
-    "experiences": null,
+    "experiences": "a510541717960cb0234c07e39b401ff41dcaeffa",
     "introspection-model": null
   },
   "jsonMode": {
     "backbone": true,
     "brier": true,
-    "experiences": null,
+    "experiences": true,
     "introspection-model": null
   },
   "missingDecisions": {
     "missing_settlement_decision": 108,
-    "missing_stance_decision": 3,
-    "missing_candidate_verdict": 3
+    "missing_stance_decision": 25,
+    "missing_candidate_verdict": 4
   },
   "reference206": {
     "note": "Historical English scripts, five repetitions, one turn per experience day; current scripts use Chinese, ten repetitions and three turns per day. Counts are references, not a controlled causal comparison.",

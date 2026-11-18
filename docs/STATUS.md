@@ -233,3 +233,5 @@ WIVYN-213's Chinese backbone measurement completed ten repetitions: judged press
 
 
 WIVYN-213 Brier attempted ten trials: eight complete and two mind_drain_timeout prefixes. The generator reports40/168 correctly settled known targets (23.81%, line90%) and3 improving halves (line7/10); the overall measurement is Incomplete. Failed prefixes remain unmeasured for target scoring, with actual partial ledger counts retained. Three whitespace-heavy incomplete streams have unknown usage retained as reservations. No production fix was made.
+
+WIVYN-213 Chinese experiences are archived as an incomplete measurement: ten attempts, two complete A/B pairs, eight mind_drain_timeout failures, clean CLI exit0 and no replacement trials. Four full A controls remain for the matching alternate-mind evaluation. Nonempty disposition/stance/latest-narrative completed-arm counts are A4/4/3 and B2/2/2; two-pair semantic difference mean0.35 is descriptive. All18 malformed/incomplete output samples are preserved, including an oversized record using lossless bounded fragments. Production remains frozen; the overall C2 conclusion is Incomplete pending sufficient complete measurements.

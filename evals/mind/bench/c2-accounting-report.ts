@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { boundedSampleParts } from './bounded-samples.js';
 import { compactC2Accounting, c2RerunMarkdown } from './c2-accounting-results.js';
 
 const item=process.argv[2]!,directory=process.argv[3]!;
@@ -20,7 +21,8 @@ const samples=[...disagreements,...(retained?.incompleteBackbone??[]).map((value
 result.retainedSamples={badJson:retained?.badJson?.filter((r:any)=>!r.incompleteStream).length??0,incompleteJson:retained?.badJson?.filter((r:any)=>r.incompleteStream).length??0,recoveredJson:retained?.badJson?.filter((r:any)=>r.retry?.validJson).length??0,missedSettlements:retained?.missedSettlements?.length??0,incompleteBackbone:retained?.incompleteBackbone?.length??0,labelDisagreements:disagreements.length};
 result.sampleFiles=[];
 let chunk:any[]=[];async function flush(){if(!chunk.length)return;const name=`c2-chinese-${item}-samples-${result.sampleFiles.length+1}.json`,encoded=JSON.stringify(chunk,null,2)+'\n';assert.ok(Buffer.byteLength(encoded)<=1000000);await writeFile(join('evals/mind/bench/results',name),encoded);result.sampleFiles.push(name);chunk=[];}
-for(const sample of samples){if(Buffer.byteLength(JSON.stringify([...chunk,sample],null,2))>900000)await flush();chunk.push(sample);}await flush();
+result.sampleFragmentFormat='Draft json-text-v1: group sampleFragment rows by sampleId, order by part, join jsonText, verify SHA-256, then JSON.parse. Counts refer to original samples, not fragment rows.';
+for(const [index,value] of samples.entries())for(const sample of boundedSampleParts(value,`${item}:${index+1}`)){if(Buffer.byteLength(JSON.stringify([...chunk,sample],null,2))>900000)await flush();chunk.push(sample);}await flush();
 const encoded=JSON.stringify(result,null,2)+'\n';assert.ok(Buffer.byteLength(encoded)<=1000000);
 await writeFile(`evals/mind/bench/results/c2-chinese-${item}.json`,encoded);
 const baseline=[JSON.parse(await readFile(`evals/mind/bench/results/c2-rerun-${item}.json`,'utf8'))];
