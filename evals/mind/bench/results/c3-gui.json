@@ -1,0 +1,36 @@
+{
+  "issue": "WIVYN-176",
+  "driver": "cua-driver 0.49.3",
+  "application": "Wivyn Dev",
+  "bundleId": "app.wivyn.Wivyn.dev",
+  "realInstance": { "pid": 98409, "windowId": 49600, "sourceCommit": null },
+  "sampleInstance": { "pid": 87505, "windowId": 50280, "designMode": true, "closedAndVerified": true },
+  "realChecks": [
+    { "check": "Open and switch thread, memory and prune facets", "result": "Passed", "state": "All three show their empty states" },
+    { "check": "Normal window layout", "result": "Passed", "widthPoints": 1180, "heightPoints": 780 },
+    { "check": "New conversation without a waking presence", "result": "Passed", "state": "Standard greeting and subtitle, no extra waking line" },
+    { "check": "Return the existing instance to its mind page", "result": "Passed" }
+  ],
+  "sampleChecks": [
+    { "check": "Memory list, selected node, recall cue, associations and evidence affordances", "result": "Passed" },
+    { "check": "Episode revision disabled; concept revision opens a form and can be canceled", "result": "Passed", "saved": false },
+    { "check": "Search field accepts text", "result": "Partial", "limitation": "Text was observed in the field; filtering was not independently verified" },
+    { "check": "Thread mood days, concerns, portrait and exploration entry points", "result": "Passed" },
+    { "check": "Prune event markers, grouped night, expanded phases and translated rejection reason", "result": "Passed" },
+    { "check": "Exploration entry", "result": "Partial", "limitation": "Sample entry opens a regular fixture conversation with a composer; sample mode cannot establish live exploration isolation" }
+  ],
+  "notVerified": [
+    "WIVYN-221 closed kind enumeration and exhaustive native mapping",
+    "Live exploration is read-only and has no composer or rewind/fork actions",
+    "Live evidence navigation scrolls to and highlights the cited turn",
+    "Real revise, forget, concern release and whole-night rollback",
+    "Rewind eraseMind switch default and both applied outcomes",
+    "Nonempty waking line and durable shown acknowledgment",
+    "Keyboard-only navigation and Reduce Motion",
+    "Owner acceptance"
+  ],
+  "checksNotRun": ["pnpm smoke:gui", "WivynKit swift test", "xcodebuild"],
+  "acceptance": "Incomplete",
+  "limitations": "The running real instance had empty mind data. Rich checks used a separate sample instance that never starts core. No sample result is presented as live persistence or WIVYN-221 acceptance. Native binary source provenance is unavailable. No real-channel messages, destructive mind operations or model configuration changes were made.",
+  "artifacts": "Raw accessibility snapshots and screenshots remain only in the temporary batch directory; no transcript or screenshot is committed."
+}

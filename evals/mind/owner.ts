@@ -30,7 +30,7 @@ export class ScriptedOwner {
   private readonly windows = new Map<string, string>();
   private selected: string | undefined;
   readonly snapshots: Snapshot[] = [];
-  readonly followUps: { requestId: string; callId: string; scripted: boolean }[] = [];
+  readonly followUps: { requestId: string; callId: string; scripted: boolean; answered: boolean }[] = [];
   constructor(readonly core: TestCore, readonly clock?: MindClock, private readonly queues: readonly DueQueue[] = [], private readonly wait: OwnerWait = {}) {}
 
   async settle(conversationId: string, requestId: string, step: Extract<OwnerStep, { action: 'say' }>) {
@@ -50,6 +50,8 @@ export class ScriptedOwner {
         const args = AskArgumentsSchema.parse(item.arguments);
         const scripted = step.answers?.[count];
         const answer = scripted ?? neutralAnswers[step.language ?? (/\p{Script=Han}/u.test(step.text) ? 'zh' : 'en')];
+        let observation = this.followUps.find(row => row.requestId === requestId && row.callId === item.callId);
+        if (!observation) { observation = { requestId, callId: item.callId, scripted: scripted !== undefined, answered: false }; this.followUps.push(observation); }
         if (args.allowText === false && args.options && !args.options.some(option => option.label === answer)) throw Error('foreground_wait_ask_requires_scripted_option');
         try { await this.core.ask.answer({ conversationId, callId: item.callId, answer }); }
         catch (error) {
@@ -57,7 +59,7 @@ export class ScriptedOwner {
           throw error;
         }
         answered.add(item.callId); count++;
-        this.followUps.push({ requestId, callId: item.callId, scripted: scripted !== undefined });
+        observation.answered = true;
       }
       if (Date.now() >= end) {
         await this.core.conversations.cancel({ conversationId, requestId });

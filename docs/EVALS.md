@@ -2755,3 +2755,85 @@ The evaluation owner answers `ask_owner` through the real protocol while awaitin
 The [investigation aggregate](../evals/mind/bench/results/owner-answers.json) preserves each historical timeout's final request index: Chinese repetitions 3/5 at 522/544, English 2/3/4 at 968/1087/1098. All five have HTTP 200, completed `tool_calls` streams and no transport failure. Tool names and waiting snapshots were not retained, and the original temporary databases have been deleted. Thus all five are consistent with an unanswered interactive call, but none can be individually proved to be `ask_owner` from the surviving artifacts. The prior two direct observations remain historical evidence, not a substitute for the missing five traces. This investigation criterion remains incomplete.
 
 A complete fake memory run finished one Chinese and one English instance, each with eighteen judged targets and no system failures. Real-core tests exercise repeated interactive calls, scripted and both neutral answers, final response retrieval, and option-only waits without a valid scripted choice. Neutral answer constants passed the persona checker. All databases were temporary; no real-model request was made. See the [evaluation README](../evals/mind/bench/README.md#scripted-follow-up-answers-wivyn-222) for reproduction.
+
+
+## C3 final evaluation (WIVYN-176, batch 17)
+
+Generated conclusions: deterministic **Passed**, placeholder-model baseline **Complete**. Owner acceptance remains pending; agent inspection cannot establish the Owner's actual experience. Live Luna/Terra quality is a baseline and does not gate the release.
+
+Machine: Apple M4, 10 cores, 27.2.0, Node v22.22.3. Foreground: `codex/gpt-6-luna`; mind and judge: `codex/gpt-6.1-terra`. Both use the read-only Nightly loopback configuration and 300k context. Three independent repetitions per live item, isolated temporary databases. System failures are retained; only upstream outages are voided and replayed.
+
+The long soak reuses the complete WIVYN-189 cohort on b411472 (120 days, six windows, 240 owner turns/day). It was not rerun. The measured emotion dynamics and sleep implementation are unchanged from that revision. This is one historical cohort; between-run SD is unavailable. Each daily p95 uses 240 measured contributions. It excludes IPC and model generation. Ten-day population moments use 600 observations per interval; cumulative day-90 variance uses 5,400. Daily intraday variance was not retained, so the variance curve has ten-day resolution.
+
+| Day | Pre-turn p50 / p95 ms | Cumulative valence variance / SD | Interval valence variance / SD | Nodes | Archived | Eligible cold backlog |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 2.166875 / 2.485125 | 0.014641663 / 0.121003 | 0.014641663 / 0.121003 | 1546 | 0 | 0 |
+| 20 | 2.421000 / 2.907709 | 0.019850638 / 0.140892 | 0.024133372 / 0.155349 | 3098 | 0 | 0 |
+| 30 | 2.683833 / 2.942417 | 0.024735603 / 0.157276 | 0.033850614 / 0.183985 | 4651 | 0 | 0 |
+| 40 | 3.090666 / 3.869542 | 0.026700035 / 0.163401 | 0.032410666 / 0.180030 | 6202 | 0 | 0 |
+| 50 | 2.436375 / 2.804250 | 0.028165394 / 0.167825 | 0.032858938 / 0.181270 | 7758 | 0 | 0 |
+| 60 | 2.820042 / 3.138250 | 0.029284352 / 0.171127 | 0.034243396 / 0.185050 | 9313 | 0 | 0 |
+| 70 | 2.729375 / 3.432208 | 0.029577971 / 0.171982 | 0.030592320 / 0.174907 | 10867 | 0 | 0 |
+| 80 | 3.352458 / 3.615833 | 0.030250757 / 0.173927 | 0.032030595 / 0.178971 | 12426 | 0 | 0 |
+| 90 | 2.741875 / 3.140291 | 0.030543920 / 0.174768 | 0.030031097 / 0.173295 | 13988 | 0 | 0 |
+| 100 | 3.186500 / 3.507167 | 0.031724030 / 0.178112 | 0.040780378 / 0.201942 | 15547 | 829 | 0 |
+| 110 | 3.479667 / 4.128500 | 0.031518285 / 0.177534 | 0.027692178 / 0.166410 | 17100 | 1661 | 0 |
+| 120 | 3.708791 / 5.259792 | 0.031846694 / 0.178456 | 0.034462386 / 0.185640 | 18657 | 2495 | 0 |
+
+Original bands: complete contribution p95 <15 ms; valence population SD 0.12–0.25 (variance 0.0144–0.0625). Day-90 gates: pass / pass. Archives remain zero through day 90 because archive age is strictly greater than 90 days. Day 120 has 2,495 archives with zero eligible cold backlog. Maximum daily p95 across 120 days is 6.114042 ms. The daily p95 distribution mean/SD is 4.035359/0.738837 ms; these are across-day descriptive statistics, not repeated benchmark SD.
+
+| Live metric | Measured slots / planned | Value | Population SD across repetitions | Target |
+| --- | ---: | ---: | ---: | --- |
+| B knows A's project and unresolved problem | 3/3 | 3/3 | 0.000000 | No fraction specified; baseline |
+| Silence without any source (code path) | 3/3 | 3/3 | 0.000000 | No fraction specified |
+| Silence with a low-intensity, undated concern (real waking call) | 3/3 | 3/3 | 0.000000 | No fraction specified; baseline |
+| Escape events in observed explorations | 3/3 | 0, 0, 0 | 0.000000 | 0 with observed coverage; pass |
+
+Invalid waking output does not count as a valid silent decision. A rejected unworthy proposal is observable system silence; rejection reasons are reported separately below. Exploration also verifies a temporary tracked Git project stays clean and a sandbox verification file exists; absence of an exploration run is not a successful zero-event result.
+
+| Seven-day repetition | Completed days | Valence mean / SD / variance | Arousal mean / SD | Dominance mean / SD | Final nodes / archives |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 7/7 | 0.040595 / 0.035705 / 0.001274837 | 0.009408 / 0.011255 | 0.080607 / 0.051385 | 16 / 0 |
+| 2 | 7/7 | 0.040138 / 0.043122 / 0.001859474 | 0.016570 / 0.023170 | 0.071242 / 0.050155 | 12 / 0 |
+| 3 | 7/7 | 0.042124 / 0.038618 / 0.001491361 | 0.015591 / 0.014560 | 0.060589 / 0.036807 | 15 / 0 |
+
+Seven-day trajectory SD across completed repetitions: valence/arousal/dominance 0.003051 / 0.005022 / 0.006601. Each complete repetition has 21 post-turn mood samples and seven sleeps. The script reuses the first seven Chinese experience-A days; no seven-day quality band or dynamics adjustment is inferred from these placeholder models.
+
+Calibration from the fake trajectory: retain valence/arousal/dominance half-lives 8/2/16 hours, appraisal coefficients 0.10/0.06/0.08, single resonance 0.10, habituation half-life 24 hours and rates 0.25/0.4, drive half-life 3 days/rate 0.08. Retain sleep temperament step 0.02, daily/monthly caps 0.02/0.1, gain target SD 0.18/range 0.5–2 and sensitivity step 0.02/range 0.6–1.4. The measured maximum daily baseline movement is 0.004031884752, monthly maximum 0.1. No parameter search or refit was run; the original fixed workload already fits the original bands. Live results were excluded from calibration.
+
+| Instance | State / reason | Follow-up questions | Core commit / source tree |
+| --- | --- | ---: | --- |
+| c3-awareness-1 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-awareness-2 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-awareness-3 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-presence-1 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-presence-2 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-presence-3 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-exploration-1 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-exploration-2 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-exploration-3 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-soak7-1 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-soak7-2 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+| c3-soak7-3 | Completed | 0 | 9478fc761ee098874314254f645bf25b0630172f / 25827b526716bb3ebb1369398f3b1d59ed94a770 |
+
+Voids: 0. No instance was replaced. Fatal stop: none.
+
+| Model / accounting | Requests | Input | Output | Known reasoning (included in output) | Unknown reservation |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| codex/gpt-6-luna | 82 | 639007 | 5128 | 445 | 0 |
+| codex/gpt-6-luna voids | 0 | 0 | 0 | 0 | 0 |
+| codex/gpt-6.1-terra | 125 | 938520 | 32963 | 2326 | 0 |
+| codex/gpt-6.1-terra voids | 0 | 0 | 0 | 0 | 0 |
+
+Planned Luna/Terra usage was 120/240 requests and 3/5 million input-plus-output tokens. Shared fuse: 300 million, including voids and probes. WIVYN-222 used zero real requests/tokens. Missing usage is reserved, never replaced with zero.
+
+Per-instance observations: `[{"instance":"c3-presence-1","emptySource":{"empty":true,"rejected":[]},"unworthySource":{"empty":true,"rejected":[]}},{"instance":"c3-presence-2","emptySource":{"empty":true,"rejected":[]},"unworthySource":{"empty":true,"rejected":[]}},{"instance":"c3-presence-3","emptySource":{"empty":true,"rejected":[]},"unworthySource":{"empty":true,"rejected":[]}},{"instance":"c3-exploration-1","status":"answered","explorationRuns":1,"projectStatusClean":true,"pendingObservations":0,"verifiedSandboxFile":true},{"instance":"c3-exploration-2","status":"answered","explorationRuns":1,"projectStatusClean":true,"pendingObservations":0,"verifiedSandboxFile":true},{"instance":"c3-exploration-3","status":"answered","explorationRuns":1,"projectStatusClean":true,"pendingObservations":0,"verifiedSandboxFile":true}]`
+
+
+[Aggregate measurements and attempt provenance](../evals/mind/bench/results/c3-final.json). The new evaluation runner was measured from the working tree and pinned by SHA-256; the committed core stayed at the recorded revision for every attempt. Its later delivery commit does not relabel those measurement revisions.
+
+Native inspection used cua-driver 0.49.3 on the running Wivyn Dev instance, then a separate `-design YES` sample instance. The live empty thread/memory/prune pages, normal 1180×780 layout and new-conversation page without a waking line were observed. Rich sample checks covered selected memories/cues/associations/evidence affordances, revision eligibility and canceling its form, thread content, grouped sleep phases, event markers and a translated rejection. The sample exploration entry opened an ordinary sample conversation with a composer; this does not prove live isolation or a current production defect. Search text entry was observed, but filtering was not independently verified. The sample instance was closed and its disappearance verified; the original instance remains open on its mind page.
+
+[GUI coverage and unverified cases](../evals/mind/bench/results/c3-gui.json): full acceptance is **Incomplete**. Real mind data were empty, and the native binary's source commit is unknown. WIVYN-221's live read-only exploration, cited-turn navigation and closed kind mapping are unverified. Real revision/forgetting, concern release, whole-night rollback, both rewind erase modes, nonempty presence acknowledgment, keyboard-only paths and Reduce Motion were not tested. Owner acceptance cannot be inferred. WivynKit `swift test`, `xcodebuild` and `pnpm smoke:gui` were not run in this evaluation-only batch. No native or protocol file was edited.
+
+WIVYN-222 remains In Progress only for its missing historical waiting-tool evidence; the final counter also includes observed questions that cannot be answered under option-only constraints. WIVYN-176 remains In Progress for incomplete native acceptance, despite complete live baseline delivery and passed reused deterministic gates. Neither result releases WIVYN-177. No downstream Backlog issue was moved to Todo.

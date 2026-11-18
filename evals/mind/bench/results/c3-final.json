@@ -1,0 +1,3588 @@
+{
+  "issue": "WIVYN-176",
+  "baselineOnly": true,
+  "models": {
+    "foreground": "codex/gpt-6-luna",
+    "mind": "codex/gpt-6.1-terra",
+    "judge": "codex/gpt-6.1-terra"
+  },
+  "machine": {
+    "cpu": "Apple M4",
+    "cores": 10,
+    "node": "v22.22.3",
+    "release": "27.2.0"
+  },
+  "fakeSoak": {
+    "sourceFile": "soak-heavy-fts.json",
+    "baselineHead": "b4114726d656f619863dde24c52c3e9ac76ad8bb",
+    "runnerSha256": "615e1aafc60bd868be5cd43a6563ae535218207d41e1069f87e1af9c3efc1d9f",
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "ram": 17179869184,
+      "release": "27.2.0",
+      "node": "v22.22.3"
+    },
+    "repetitions": 1,
+    "reused": true,
+    "noRerun": true,
+    "days": 120,
+    "trend": [
+      {
+        "day": 10,
+        "preTurn": {
+          "samples": 240,
+          "p50": 2.1668749999953434,
+          "p95": 2.4851250000065193
+        },
+        "mood": {
+          "valence": {
+            "samples": 600,
+            "cumulativeVariance": 0.014641662674219886,
+            "cumulativeSD": 0.12100273829223819,
+            "intervalSamples": 600,
+            "intervalVariance": 0.014641662674219886,
+            "intervalSD": 0.12100273829223819
+          },
+          "arousal": {
+            "samples": 600,
+            "cumulativeVariance": 0.005100218839584874,
+            "cumulativeSD": 0.07141581645255395,
+            "intervalSamples": 600,
+            "intervalVariance": 0.005100218839584874,
+            "intervalSD": 0.07141581645255395
+          },
+          "dominance": {
+            "samples": 600,
+            "cumulativeVariance": 0.03157986040195576,
+            "cumulativeSD": 0.17770723227250984,
+            "intervalSamples": 600,
+            "intervalVariance": 0.03157986040195576,
+            "intervalSD": 0.17770723227250984
+          }
+        },
+        "counts": {
+          "nodes": 1546,
+          "active": 1546,
+          "archived": 0,
+          "edges": 3699,
+          "dispositions": {
+            "candidate": 1,
+            "held": 0,
+            "retired": 1
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 0,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 961,
+          "sleeps": 10
+        },
+        "archiveAudit": {
+          "at": 1789099200000,
+          "archived": 0,
+          "active": 1546,
+          "activeOlderThan90Days": 0,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 0
+        },
+        "baseline": {
+          "valence": -0.0001493458674878958,
+          "arousal": 0.018571432359577603,
+          "dominance": -0.0005681592354549713,
+          "gain": 1.4756554852837351
+        }
+      },
+      {
+        "day": 20,
+        "preTurn": {
+          "samples": 240,
+          "p50": 2.4210000000020955,
+          "p95": 2.9077089999918826
+        },
+        "mood": {
+          "valence": {
+            "samples": 1200,
+            "cumulativeVariance": 0.019850637929566525,
+            "cumulativeSD": 0.14089229194518246,
+            "intervalSamples": 600,
+            "intervalVariance": 0.024133372147166092,
+            "intervalSD": 0.15534919422760485
+          },
+          "arousal": {
+            "samples": 1200,
+            "cumulativeVariance": 0.007064152578633354,
+            "cumulativeSD": 0.08404851324463362,
+            "intervalSamples": 600,
+            "intervalVariance": 0.006430118938227342,
+            "intervalSD": 0.08018802241125131
+          },
+          "dominance": {
+            "samples": 1200,
+            "cumulativeVariance": 0.04349715143272735,
+            "cumulativeSD": 0.20855970711699648,
+            "intervalSamples": 600,
+            "intervalVariance": 0.05333212499820104,
+            "intervalSD": 0.2309374915387301
+          }
+        },
+        "counts": {
+          "nodes": 3098,
+          "active": 3098,
+          "archived": 0,
+          "edges": 7432,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 1
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 1,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 1929,
+          "sleeps": 20
+        },
+        "archiveAudit": {
+          "at": 1789963200000,
+          "archived": 0,
+          "active": 3098,
+          "activeOlderThan90Days": 0,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 0
+        },
+        "baseline": {
+          "valence": -0.0010278437910162797,
+          "arousal": 0.048146816480343455,
+          "dominance": -0.002296446300489905,
+          "gain": 1.923035853283216
+        }
+      },
+      {
+        "day": 30,
+        "preTurn": {
+          "samples": 240,
+          "p50": 2.6838329999591224,
+          "p95": 2.9424169999547303
+        },
+        "mood": {
+          "valence": {
+            "samples": 1800,
+            "cumulativeVariance": 0.024735602726167108,
+            "cumulativeSD": 0.15727556302924847,
+            "intervalSamples": 600,
+            "intervalVariance": 0.03385061359335414,
+            "intervalSD": 0.18398536244319583
+          },
+          "arousal": {
+            "samples": 1800,
+            "cumulativeVariance": 0.009264440502672375,
+            "cumulativeSD": 0.09625196363021575,
+            "intervalSamples": 600,
+            "intervalVariance": 0.008754667885336756,
+            "intervalSD": 0.09356638223922498
+          },
+          "dominance": {
+            "samples": 1800,
+            "cumulativeVariance": 0.04927962938240333,
+            "cumulativeSD": 0.22199015604842331,
+            "intervalSamples": 600,
+            "intervalVariance": 0.05852168528811848,
+            "intervalSD": 0.24191255711128035
+          }
+        },
+        "counts": {
+          "nodes": 4651,
+          "active": 4651,
+          "archived": 0,
+          "edges": 11162,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 2
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 2,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 2891,
+          "sleeps": 30
+        },
+        "archiveAudit": {
+          "at": 1790827200000,
+          "archived": 0,
+          "active": 4651,
+          "activeOlderThan90Days": 0,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 0
+        },
+        "baseline": {
+          "valence": -0.0006592604706225729,
+          "arousal": 0.08474820988205393,
+          "dominance": -0.0020259043517475324,
+          "gain": 2
+        }
+      },
+      {
+        "day": 40,
+        "preTurn": {
+          "samples": 240,
+          "p50": 3.0906660000327975,
+          "p95": 3.869542000000365
+        },
+        "mood": {
+          "valence": {
+            "samples": 2400,
+            "cumulativeVariance": 0.026700034622544062,
+            "cumulativeSD": 0.1634014523269119,
+            "intervalSamples": 600,
+            "intervalVariance": 0.03241066620159271,
+            "intervalSD": 0.18002962589971883
+          },
+          "arousal": {
+            "samples": 2400,
+            "cumulativeVariance": 0.010582194155578255,
+            "cumulativeSD": 0.10286979224037665,
+            "intervalSamples": 600,
+            "intervalVariance": 0.008481481557730125,
+            "intervalSD": 0.09209495945886574
+          },
+          "dominance": {
+            "samples": 2400,
+            "cumulativeVariance": 0.056150792097932445,
+            "cumulativeSD": 0.2369615835909535,
+            "intervalSamples": 600,
+            "intervalVariance": 0.07532470707428403,
+            "intervalSD": 0.27445346978000484
+          }
+        },
+        "counts": {
+          "nodes": 6202,
+          "active": 6202,
+          "archived": 0,
+          "edges": 14907,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 2
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 3,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 3858,
+          "sleeps": 40
+        },
+        "archiveAudit": {
+          "at": 1791691200000,
+          "archived": 0,
+          "active": 6202,
+          "activeOlderThan90Days": 0,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 0
+        },
+        "baseline": {
+          "valence": -0.0020737482145329247,
+          "arousal": 0.12124953627109536,
+          "dominance": -0.004010577166449651,
+          "gain": 1.9768174127425866
+        }
+      },
+      {
+        "day": 50,
+        "preTurn": {
+          "samples": 240,
+          "p50": 2.4363750000484288,
+          "p95": 2.804249999928288
+        },
+        "mood": {
+          "valence": {
+            "samples": 3000,
+            "cumulativeVariance": 0.028165394099827986,
+            "cumulativeSD": 0.1678254870388523,
+            "intervalSamples": 600,
+            "intervalVariance": 0.03285893752946936,
+            "intervalSD": 0.1812703437671738
+          },
+          "arousal": {
+            "samples": 3000,
+            "cumulativeVariance": 0.0112611283710939,
+            "cumulativeSD": 0.10611846385570185,
+            "intervalSamples": 600,
+            "intervalVariance": 0.007946306318400417,
+            "intervalSD": 0.08914205695630104
+          },
+          "dominance": {
+            "samples": 3000,
+            "cumulativeVariance": 0.05642619927947848,
+            "cumulativeSD": 0.23754199477035315,
+            "intervalSamples": 600,
+            "intervalVariance": 0.05649781481260877,
+            "intervalSD": 0.23769268985942493
+          }
+        },
+        "counts": {
+          "nodes": 7758,
+          "active": 7758,
+          "archived": 0,
+          "edges": 18635,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 2
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 4,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 4819,
+          "sleeps": 50
+        },
+        "archiveAudit": {
+          "at": 1792555200000,
+          "archived": 0,
+          "active": 7758,
+          "activeOlderThan90Days": 0,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 0
+        },
+        "baseline": {
+          "valence": -0.0033814278573608943,
+          "arousal": 0.15687373719399453,
+          "dominance": -0.007462277055886898,
+          "gain": 1.9886621902861545
+        }
+      },
+      {
+        "day": 60,
+        "preTurn": {
+          "samples": 240,
+          "p50": 2.82004199991934,
+          "p95": 3.138249999843538
+        },
+        "mood": {
+          "valence": {
+            "samples": 3600,
+            "cumulativeVariance": 0.02928435204535026,
+            "cumulativeSD": 0.17112671341830374,
+            "intervalSamples": 600,
+            "intervalVariance": 0.03424339613661342,
+            "intervalSD": 0.18504971260883768
+          },
+          "arousal": {
+            "samples": 3600,
+            "cumulativeVariance": 0.012039483903020676,
+            "cumulativeSD": 0.10972458203620862,
+            "intervalSamples": 600,
+            "intervalVariance": 0.00711016498089459,
+            "intervalSD": 0.08432179422245822
+          },
+          "dominance": {
+            "samples": 3600,
+            "cumulativeVariance": 0.0588259618878174,
+            "cumulativeSD": 0.2425406396623407,
+            "intervalSamples": 600,
+            "intervalVariance": 0.06848323567458398,
+            "intervalSD": 0.261693018008857
+          }
+        },
+        "counts": {
+          "nodes": 9313,
+          "active": 9313,
+          "archived": 0,
+          "edges": 22337,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 3
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 5,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 5784,
+          "sleeps": 60
+        },
+        "archiveAudit": {
+          "at": 1793419200000,
+          "archived": 0,
+          "active": 9313,
+          "activeOlderThan90Days": 0,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 0
+        },
+        "baseline": {
+          "valence": -0.00336065868534886,
+          "arousal": 0.18117632622606444,
+          "dominance": -0.00873642407253834,
+          "gain": 1.900322441795903
+        }
+      },
+      {
+        "day": 70,
+        "preTurn": {
+          "samples": 240,
+          "p50": 2.729374999878928,
+          "p95": 3.4322079999838024
+        },
+        "mood": {
+          "valence": {
+            "samples": 4200,
+            "cumulativeVariance": 0.02957797147701474,
+            "cumulativeSD": 0.17198247433100486,
+            "intervalSamples": 600,
+            "intervalVariance": 0.03059231956629018,
+            "intervalSD": 0.17490660240908626
+          },
+          "arousal": {
+            "samples": 4200,
+            "cumulativeVariance": 0.012364375148511367,
+            "cumulativeSD": 0.11119521189561792,
+            "intervalSamples": 600,
+            "intervalVariance": 0.0059514061550310915,
+            "intervalSD": 0.0771453573135227
+          },
+          "dominance": {
+            "samples": 4200,
+            "cumulativeVariance": 0.05872026051933658,
+            "cumulativeSD": 0.24232263724080047,
+            "intervalSamples": 600,
+            "intervalVariance": 0.057153702431961786,
+            "intervalSD": 0.23906840534031631
+          }
+        },
+        "counts": {
+          "nodes": 10867,
+          "active": 10867,
+          "archived": 0,
+          "edges": 26035,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 3
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 6,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 6752,
+          "sleeps": 70
+        },
+        "archiveAudit": {
+          "at": 1794286800000,
+          "archived": 0,
+          "active": 10867,
+          "activeOlderThan90Days": 0,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 0
+        },
+        "baseline": {
+          "valence": -0.002443575966087817,
+          "arousal": 0.2143329201319489,
+          "dominance": -0.008459328674802685,
+          "gain": 1.9926047199835848
+        }
+      },
+      {
+        "day": 80,
+        "preTurn": {
+          "samples": 240,
+          "p50": 3.352457999717444,
+          "p95": 3.615833000279963
+        },
+        "mood": {
+          "valence": {
+            "samples": 4800,
+            "cumulativeVariance": 0.0302507569430919,
+            "cumulativeSD": 0.1739274473540387,
+            "intervalSamples": 600,
+            "intervalVariance": 0.03203059474742484,
+            "intervalSD": 0.17897093268859288
+          },
+          "arousal": {
+            "samples": 4800,
+            "cumulativeVariance": 0.013051126172062055,
+            "cumulativeSD": 0.11424152560282996,
+            "intervalSamples": 600,
+            "intervalVariance": 0.004920705984693824,
+            "intervalSD": 0.07014774397437043
+          },
+          "dominance": {
+            "samples": 4800,
+            "cumulativeVariance": 0.06030341141484162,
+            "cumulativeSD": 0.24556752923552744,
+            "intervalSamples": 600,
+            "intervalVariance": 0.06383017562353052,
+            "intervalSD": 0.25264634496372695
+          }
+        },
+        "counts": {
+          "nodes": 12426,
+          "active": 12426,
+          "archived": 0,
+          "edges": 29734,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 4
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 7,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 7718,
+          "sleeps": 80
+        },
+        "archiveAudit": {
+          "at": 1795150800000,
+          "archived": 0,
+          "active": 12426,
+          "activeOlderThan90Days": 0,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 0
+        },
+        "baseline": {
+          "valence": 0.0001652073754765299,
+          "arousal": 0.24568978687556492,
+          "dominance": -0.0032596065009901296,
+          "gain": 1.972568906535611
+        }
+      },
+      {
+        "day": 90,
+        "preTurn": {
+          "samples": 240,
+          "p50": 2.741874999832362,
+          "p95": 3.140291000250727
+        },
+        "mood": {
+          "valence": {
+            "samples": 5400,
+            "cumulativeVariance": 0.03054392039857609,
+            "cumulativeSD": 0.1747681904654737,
+            "intervalSamples": 600,
+            "intervalVariance": 0.030031096624444444,
+            "intervalSD": 0.1732948257289999
+          },
+          "arousal": {
+            "samples": 5400,
+            "cumulativeVariance": 0.013470196902401602,
+            "cumulativeSD": 0.11606117741261116,
+            "intervalSamples": 600,
+            "intervalVariance": 0.004684902787202322,
+            "intervalSD": 0.06844634969961745
+          },
+          "dominance": {
+            "samples": 5400,
+            "cumulativeVariance": 0.060212382582183976,
+            "cumulativeSD": 0.24538211544891364,
+            "intervalSamples": 600,
+            "intervalVariance": 0.0553366821582313,
+            "intervalSD": 0.23523750159834486
+          }
+        },
+        "counts": {
+          "nodes": 13988,
+          "active": 13988,
+          "archived": 0,
+          "edges": 33475,
+          "dispositions": {
+            "candidate": 0,
+            "held": 0,
+            "retired": 6
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 8,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 8686,
+          "sleeps": 90
+        },
+        "archiveAudit": {
+          "at": 1796014800000,
+          "archived": 0,
+          "active": 13988,
+          "activeOlderThan90Days": 0,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 0
+        },
+        "baseline": {
+          "valence": 0.005710302837074367,
+          "arousal": 0.2765280083392286,
+          "dominance": 0.0034694227007295644,
+          "gain": 2
+        }
+      },
+      {
+        "day": 100,
+        "preTurn": {
+          "samples": 240,
+          "p50": 3.18650000076741,
+          "p95": 3.507167000323534
+        },
+        "mood": {
+          "valence": {
+            "samples": 6000,
+            "cumulativeVariance": 0.031724030482294545,
+            "cumulativeSD": 0.17811240968078149,
+            "intervalSamples": 600,
+            "intervalVariance": 0.040780377661221376,
+            "intervalSD": 0.20194152039940022
+          },
+          "arousal": {
+            "samples": 6000,
+            "cumulativeVariance": 0.014562409676640908,
+            "cumulativeSD": 0.12067480961924451,
+            "intervalSamples": 600,
+            "intervalVariance": 0.005858970898247551,
+            "intervalSD": 0.07654391483486817
+          },
+          "dominance": {
+            "samples": 6000,
+            "cumulativeVariance": 0.06110491405380845,
+            "cumulativeSD": 0.24719408175320146,
+            "intervalSamples": 600,
+            "intervalVariance": 0.06894257696084038,
+            "intervalSD": 0.26256918509383464
+          }
+        },
+        "counts": {
+          "nodes": 15547,
+          "active": 14718,
+          "archived": 829,
+          "edges": 37164,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 6
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 9,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 9653,
+          "sleeps": 100
+        },
+        "archiveAudit": {
+          "at": 1796878800000,
+          "archived": 829,
+          "active": 14718,
+          "activeOlderThan90Days": 712,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 128
+        },
+        "baseline": {
+          "valence": 0.0049616499608717175,
+          "arousal": 0.3060016859773261,
+          "dominance": 0.006886456231733105,
+          "gain": 1.8114509681574142
+        }
+      },
+      {
+        "day": 110,
+        "preTurn": {
+          "samples": 240,
+          "p50": 3.4796670004725456,
+          "p95": 4.128500000573695
+        },
+        "mood": {
+          "valence": {
+            "samples": 6600,
+            "cumulativeVariance": 0.03151828464058061,
+            "cumulativeSD": 0.17753389715933296,
+            "intervalSamples": 600,
+            "intervalVariance": 0.02769217759543592,
+            "intervalSD": 0.166409667974658
+          },
+          "arousal": {
+            "samples": 6600,
+            "cumulativeVariance": 0.01508435202560418,
+            "cumulativeSD": 0.12281837006573643,
+            "intervalSamples": 600,
+            "intervalVariance": 0.00408825862574172,
+            "intervalSD": 0.06393949191025622
+          },
+          "dominance": {
+            "samples": 6600,
+            "cumulativeVariance": 0.05826861865854959,
+            "cumulativeSD": 0.24138893648746537,
+            "intervalSamples": 600,
+            "intervalVariance": 0.0290052495439542,
+            "intervalSD": 0.17030927615357364
+          }
+        },
+        "counts": {
+          "nodes": 17100,
+          "active": 15439,
+          "archived": 1661,
+          "edges": 40850,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 6
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 10,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 10620,
+          "sleeps": 110
+        },
+        "archiveAudit": {
+          "at": 1797742800000,
+          "archived": 1661,
+          "active": 15439,
+          "activeOlderThan90Days": 1435,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 128
+        },
+        "baseline": {
+          "valence": 0.002590485483573523,
+          "arousal": 0.33367187295927125,
+          "dominance": 0.007877080451251253,
+          "gain": 1.8086264652798294
+        }
+      },
+      {
+        "day": 120,
+        "preTurn": {
+          "samples": 240,
+          "p50": 3.7087909998372197,
+          "p95": 5.259792000055313
+        },
+        "mood": {
+          "valence": {
+            "samples": 7200,
+            "cumulativeVariance": 0.031846694488124785,
+            "cumulativeSD": 0.1784564218181144,
+            "intervalSamples": 600,
+            "intervalVariance": 0.0344623857393112,
+            "intervalSD": 0.18564047441038067
+          },
+          "arousal": {
+            "samples": 7200,
+            "cumulativeVariance": 0.015833188525908898,
+            "cumulativeSD": 0.1258299985135059,
+            "intervalSamples": 600,
+            "intervalVariance": 0.004863632783985911,
+            "intervalSD": 0.06973975038660456
+          },
+          "dominance": {
+            "samples": 7200,
+            "cumulativeVariance": 0.0589895730792466,
+            "cumulativeSD": 0.2428776916047388,
+            "intervalSamples": 600,
+            "intervalVariance": 0.06494918694375593,
+            "intervalSD": 0.25485130359438213
+          }
+        },
+        "counts": {
+          "nodes": 18657,
+          "active": 16162,
+          "archived": 2495,
+          "edges": 44480,
+          "dispositions": {
+            "candidate": 0,
+            "held": 1,
+            "retired": 6
+          },
+          "stances": 6,
+          "expectations": 1,
+          "voidExpectations": 11,
+          "concerns": 0,
+          "curiosities": 0,
+          "logs": 11584,
+          "sleeps": 120
+        },
+        "archiveAudit": {
+          "at": 1798606800000,
+          "archived": 2495,
+          "active": 16162,
+          "activeOlderThan90Days": 2154,
+          "coldEligibleActive": 0,
+          "coldInOldest128": 0,
+          "coldOutsideOldest128": 0,
+          "hotInOldest128": 128
+        },
+        "baseline": {
+          "valence": 0.0017044749447072587,
+          "arousal": 0.3590107742055312,
+          "dominance": 0.009701436248407636,
+          "gain": 1.8423050688326637
+        }
+      }
+    ],
+    "daily": [
+      {
+        "day": 1,
+        "nodes": 173,
+        "archived": 0,
+        "p50": 2.5785839999998643,
+        "p95": 3.475083000000268,
+        "timingSamples": 240
+      },
+      {
+        "day": 2,
+        "nodes": 348,
+        "archived": 0,
+        "p50": 2.892834000000221,
+        "p95": 3.6371670000007725,
+        "timingSamples": 240
+      },
+      {
+        "day": 3,
+        "nodes": 520,
+        "archived": 0,
+        "p50": 2.595375000000786,
+        "p95": 3.078958000001876,
+        "timingSamples": 240
+      },
+      {
+        "day": 4,
+        "nodes": 691,
+        "archived": 0,
+        "p50": 2.4409169999998994,
+        "p95": 2.8342499999998836,
+        "timingSamples": 240
+      },
+      {
+        "day": 5,
+        "nodes": 862,
+        "archived": 0,
+        "p50": 2.5323330000028363,
+        "p95": 2.9640419999996084,
+        "timingSamples": 240
+      },
+      {
+        "day": 6,
+        "nodes": 1033,
+        "archived": 0,
+        "p50": 2.5808340000003227,
+        "p95": 3.061249999998836,
+        "timingSamples": 240
+      },
+      {
+        "day": 7,
+        "nodes": 1204,
+        "archived": 0,
+        "p50": 2.6877500000045984,
+        "p95": 2.9795410000006086,
+        "timingSamples": 240
+      },
+      {
+        "day": 8,
+        "nodes": 1375,
+        "archived": 0,
+        "p50": 2.740124999996624,
+        "p95": 3.1872090000033495,
+        "timingSamples": 240
+      },
+      {
+        "day": 9,
+        "nodes": 1546,
+        "archived": 0,
+        "p50": 2.6901249999937136,
+        "p95": 3.2736670000012964,
+        "timingSamples": 240
+      },
+      {
+        "day": 10,
+        "nodes": 1546,
+        "archived": 0,
+        "p50": 2.1668749999953434,
+        "p95": 2.4851250000065193,
+        "timingSamples": 240
+      },
+      {
+        "day": 11,
+        "nodes": 1717,
+        "archived": 0,
+        "p50": 2.8250000000116415,
+        "p95": 3.5643330000020796,
+        "timingSamples": 240
+      },
+      {
+        "day": 12,
+        "nodes": 1890,
+        "archived": 0,
+        "p50": 2.656457999997656,
+        "p95": 3.2554159999999683,
+        "timingSamples": 240
+      },
+      {
+        "day": 13,
+        "nodes": 2063,
+        "archived": 0,
+        "p50": 2.631915999998455,
+        "p95": 3.0256250000093132,
+        "timingSamples": 240
+      },
+      {
+        "day": 14,
+        "nodes": 2236,
+        "archived": 0,
+        "p50": 2.7049170000100276,
+        "p95": 3.498042000006535,
+        "timingSamples": 240
+      },
+      {
+        "day": 15,
+        "nodes": 2411,
+        "archived": 0,
+        "p50": 2.7190410000039265,
+        "p95": 3.200791000010213,
+        "timingSamples": 240
+      },
+      {
+        "day": 16,
+        "nodes": 2582,
+        "archived": 0,
+        "p50": 2.7860830000136048,
+        "p95": 3.174874999996973,
+        "timingSamples": 240
+      },
+      {
+        "day": 17,
+        "nodes": 2755,
+        "archived": 0,
+        "p50": 2.7266249999811407,
+        "p95": 3.561707999993814,
+        "timingSamples": 240
+      },
+      {
+        "day": 18,
+        "nodes": 2926,
+        "archived": 0,
+        "p50": 2.8390829999989364,
+        "p95": 3.2826660000137053,
+        "timingSamples": 240
+      },
+      {
+        "day": 19,
+        "nodes": 3101,
+        "archived": 0,
+        "p50": 2.9316250000265427,
+        "p95": 3.4709159999911208,
+        "timingSamples": 240
+      },
+      {
+        "day": 20,
+        "nodes": 3098,
+        "archived": 0,
+        "p50": 2.4210000000020955,
+        "p95": 2.9077089999918826,
+        "timingSamples": 240
+      },
+      {
+        "day": 21,
+        "nodes": 3267,
+        "archived": 0,
+        "p50": 2.5954579999961425,
+        "p95": 3.0246249999909196,
+        "timingSamples": 240
+      },
+      {
+        "day": 22,
+        "nodes": 3442,
+        "archived": 0,
+        "p50": 3.0572920000122394,
+        "p95": 3.5241249999962747,
+        "timingSamples": 240
+      },
+      {
+        "day": 23,
+        "nodes": 3615,
+        "archived": 0,
+        "p50": 2.792416999989655,
+        "p95": 3.4769580000138376,
+        "timingSamples": 240
+      },
+      {
+        "day": 24,
+        "nodes": 3788,
+        "archived": 0,
+        "p50": 3.0172500000335276,
+        "p95": 3.7384160000365227,
+        "timingSamples": 240
+      },
+      {
+        "day": 25,
+        "nodes": 3961,
+        "archived": 0,
+        "p50": 3.0084590000333264,
+        "p95": 3.7295000000158325,
+        "timingSamples": 240
+      },
+      {
+        "day": 26,
+        "nodes": 4130,
+        "archived": 0,
+        "p50": 2.5404590000398457,
+        "p95": 2.8689589999848977,
+        "timingSamples": 240
+      },
+      {
+        "day": 27,
+        "nodes": 4303,
+        "archived": 0,
+        "p50": 3.0785000000032596,
+        "p95": 3.9092499999678694,
+        "timingSamples": 240
+      },
+      {
+        "day": 28,
+        "nodes": 4476,
+        "archived": 0,
+        "p50": 2.981082999962382,
+        "p95": 3.434750000014901,
+        "timingSamples": 240
+      },
+      {
+        "day": 29,
+        "nodes": 4651,
+        "archived": 0,
+        "p50": 3.1475000000209548,
+        "p95": 4.127957999997307,
+        "timingSamples": 240
+      },
+      {
+        "day": 30,
+        "nodes": 4651,
+        "archived": 0,
+        "p50": 2.6838329999591224,
+        "p95": 2.9424169999547303,
+        "timingSamples": 240
+      },
+      {
+        "day": 31,
+        "nodes": 4822,
+        "archived": 0,
+        "p50": 3.2462909999885596,
+        "p95": 3.8074999999953434,
+        "timingSamples": 240
+      },
+      {
+        "day": 32,
+        "nodes": 4997,
+        "archived": 0,
+        "p50": 3.238749999960419,
+        "p95": 4.13962500001071,
+        "timingSamples": 240
+      },
+      {
+        "day": 33,
+        "nodes": 5170,
+        "archived": 0,
+        "p50": 3.3389169999863952,
+        "p95": 4.2237910000258125,
+        "timingSamples": 240
+      },
+      {
+        "day": 34,
+        "nodes": 5343,
+        "archived": 0,
+        "p50": 3.0306670000427403,
+        "p95": 3.6241249999729916,
+        "timingSamples": 240
+      },
+      {
+        "day": 35,
+        "nodes": 5514,
+        "archived": 0,
+        "p50": 3.184624999994412,
+        "p95": 4.397375000000466,
+        "timingSamples": 240
+      },
+      {
+        "day": 36,
+        "nodes": 5687,
+        "archived": 0,
+        "p50": 3.1491249999962747,
+        "p95": 3.770875000045635,
+        "timingSamples": 240
+      },
+      {
+        "day": 37,
+        "nodes": 5860,
+        "archived": 0,
+        "p50": 3.147584000020288,
+        "p95": 3.655583000043407,
+        "timingSamples": 240
+      },
+      {
+        "day": 38,
+        "nodes": 6031,
+        "archived": 0,
+        "p50": 3.3299170000245795,
+        "p95": 3.7608329999493435,
+        "timingSamples": 240
+      },
+      {
+        "day": 39,
+        "nodes": 6202,
+        "archived": 0,
+        "p50": 3.216459000017494,
+        "p95": 4.334207999985665,
+        "timingSamples": 240
+      },
+      {
+        "day": 40,
+        "nodes": 6202,
+        "archived": 0,
+        "p50": 3.0906660000327975,
+        "p95": 3.869542000000365,
+        "timingSamples": 240
+      },
+      {
+        "day": 41,
+        "nodes": 6373,
+        "archived": 0,
+        "p50": 2.9882910000160336,
+        "p95": 4.1015829999232665,
+        "timingSamples": 240
+      },
+      {
+        "day": 42,
+        "nodes": 6547,
+        "archived": 0,
+        "p50": 3.4302499999757856,
+        "p95": 4.462832999997772,
+        "timingSamples": 240
+      },
+      {
+        "day": 43,
+        "nodes": 6722,
+        "archived": 0,
+        "p50": 3.3990419999463484,
+        "p95": 4.356834000092931,
+        "timingSamples": 240
+      },
+      {
+        "day": 44,
+        "nodes": 6895,
+        "archived": 0,
+        "p50": 3.5882079999428242,
+        "p95": 4.15112500009127,
+        "timingSamples": 240
+      },
+      {
+        "day": 45,
+        "nodes": 7070,
+        "archived": 0,
+        "p50": 2.9404169999761507,
+        "p95": 3.5492920000106096,
+        "timingSamples": 240
+      },
+      {
+        "day": 46,
+        "nodes": 7239,
+        "archived": 0,
+        "p50": 2.5369589999318123,
+        "p95": 2.9058339999755844,
+        "timingSamples": 240
+      },
+      {
+        "day": 47,
+        "nodes": 7412,
+        "archived": 0,
+        "p50": 2.977833000011742,
+        "p95": 3.4119169999612495,
+        "timingSamples": 240
+      },
+      {
+        "day": 48,
+        "nodes": 7585,
+        "archived": 0,
+        "p50": 2.9992919999640435,
+        "p95": 3.456000000005588,
+        "timingSamples": 240
+      },
+      {
+        "day": 49,
+        "nodes": 7758,
+        "archived": 0,
+        "p50": 3.1291249999776483,
+        "p95": 3.5270000000018626,
+        "timingSamples": 240
+      },
+      {
+        "day": 50,
+        "nodes": 7758,
+        "archived": 0,
+        "p50": 2.4363750000484288,
+        "p95": 2.804249999928288,
+        "timingSamples": 240
+      },
+      {
+        "day": 51,
+        "nodes": 7929,
+        "archived": 0,
+        "p50": 3.1956670000217855,
+        "p95": 3.884916999959387,
+        "timingSamples": 240
+      },
+      {
+        "day": 52,
+        "nodes": 8102,
+        "archived": 0,
+        "p50": 3.212667000014335,
+        "p95": 3.9378750000614673,
+        "timingSamples": 240
+      },
+      {
+        "day": 53,
+        "nodes": 8275,
+        "archived": 0,
+        "p50": 3.1835419998969883,
+        "p95": 4.001624999800697,
+        "timingSamples": 240
+      },
+      {
+        "day": 54,
+        "nodes": 8448,
+        "archived": 0,
+        "p50": 3.2579169999808073,
+        "p95": 3.727833000011742,
+        "timingSamples": 240
+      },
+      {
+        "day": 55,
+        "nodes": 8619,
+        "archived": 0,
+        "p50": 3.3052920000627637,
+        "p95": 3.7704580000136048,
+        "timingSamples": 240
+      },
+      {
+        "day": 56,
+        "nodes": 8792,
+        "archived": 0,
+        "p50": 3.0415000000502914,
+        "p95": 3.564708999823779,
+        "timingSamples": 240
+      },
+      {
+        "day": 57,
+        "nodes": 8967,
+        "archived": 0,
+        "p50": 3.209290999919176,
+        "p95": 3.8209999999962747,
+        "timingSamples": 240
+      },
+      {
+        "day": 58,
+        "nodes": 9138,
+        "archived": 0,
+        "p50": 2.804708000039682,
+        "p95": 3.243917000014335,
+        "timingSamples": 240
+      },
+      {
+        "day": 59,
+        "nodes": 9313,
+        "archived": 0,
+        "p50": 3.269624999957159,
+        "p95": 3.658458999823779,
+        "timingSamples": 240
+      },
+      {
+        "day": 60,
+        "nodes": 9313,
+        "archived": 0,
+        "p50": 2.82004199991934,
+        "p95": 3.138249999843538,
+        "timingSamples": 240
+      },
+      {
+        "day": 61,
+        "nodes": 9485,
+        "archived": 0,
+        "p50": 3.4526249999180436,
+        "p95": 3.92104099993594,
+        "timingSamples": 240
+      },
+      {
+        "day": 62,
+        "nodes": 9658,
+        "archived": 0,
+        "p50": 3.3071659998968244,
+        "p95": 3.763833000091836,
+        "timingSamples": 240
+      },
+      {
+        "day": 63,
+        "nodes": 9831,
+        "archived": 0,
+        "p50": 3.3664589999243617,
+        "p95": 3.7925420000683516,
+        "timingSamples": 240
+      },
+      {
+        "day": 64,
+        "nodes": 10006,
+        "archived": 0,
+        "p50": 3.3732920000329614,
+        "p95": 3.8314580000005662,
+        "timingSamples": 240
+      },
+      {
+        "day": 65,
+        "nodes": 10175,
+        "archived": 0,
+        "p50": 3.4207079999614507,
+        "p95": 3.8362499999348074,
+        "timingSamples": 240
+      },
+      {
+        "day": 66,
+        "nodes": 10348,
+        "archived": 0,
+        "p50": 3.5908330001402646,
+        "p95": 4.249290999956429,
+        "timingSamples": 240
+      },
+      {
+        "day": 67,
+        "nodes": 10521,
+        "archived": 0,
+        "p50": 3.233375000068918,
+        "p95": 3.752957999939099,
+        "timingSamples": 240
+      },
+      {
+        "day": 68,
+        "nodes": 10694,
+        "archived": 0,
+        "p50": 3.3214999998454005,
+        "p95": 3.966541999951005,
+        "timingSamples": 240
+      },
+      {
+        "day": 69,
+        "nodes": 10867,
+        "archived": 0,
+        "p50": 3.439916000002995,
+        "p95": 3.927040999988094,
+        "timingSamples": 240
+      },
+      {
+        "day": 70,
+        "nodes": 10867,
+        "archived": 0,
+        "p50": 2.729374999878928,
+        "p95": 3.4322079999838024,
+        "timingSamples": 240
+      },
+      {
+        "day": 71,
+        "nodes": 11042,
+        "archived": 0,
+        "p50": 3.4830420003272593,
+        "p95": 4.214124999940395,
+        "timingSamples": 240
+      },
+      {
+        "day": 72,
+        "nodes": 11215,
+        "archived": 0,
+        "p50": 3.4934999998658895,
+        "p95": 3.9732079999521375,
+        "timingSamples": 240
+      },
+      {
+        "day": 73,
+        "nodes": 11388,
+        "archived": 0,
+        "p50": 3.526584000326693,
+        "p95": 4.156709000002593,
+        "timingSamples": 240
+      },
+      {
+        "day": 74,
+        "nodes": 11561,
+        "archived": 0,
+        "p50": 3.6248750002123415,
+        "p95": 4.416457999963313,
+        "timingSamples": 240
+      },
+      {
+        "day": 75,
+        "nodes": 11734,
+        "archived": 0,
+        "p50": 3.6355409999378026,
+        "p95": 4.160333000123501,
+        "timingSamples": 240
+      },
+      {
+        "day": 76,
+        "nodes": 11905,
+        "archived": 0,
+        "p50": 3.6544590000994503,
+        "p95": 4.250459000002593,
+        "timingSamples": 240
+      },
+      {
+        "day": 77,
+        "nodes": 12080,
+        "archived": 0,
+        "p50": 3.67133399983868,
+        "p95": 4.641499999910593,
+        "timingSamples": 240
+      },
+      {
+        "day": 78,
+        "nodes": 12253,
+        "archived": 0,
+        "p50": 3.4852909999899566,
+        "p95": 4.410542000085115,
+        "timingSamples": 240
+      },
+      {
+        "day": 79,
+        "nodes": 12426,
+        "archived": 0,
+        "p50": 3.571791000198573,
+        "p95": 4.116084000095725,
+        "timingSamples": 240
+      },
+      {
+        "day": 80,
+        "nodes": 12426,
+        "archived": 0,
+        "p50": 3.352457999717444,
+        "p95": 3.615833000279963,
+        "timingSamples": 240
+      },
+      {
+        "day": 81,
+        "nodes": 12601,
+        "archived": 0,
+        "p50": 3.63274999987334,
+        "p95": 4.467417000327259,
+        "timingSamples": 240
+      },
+      {
+        "day": 82,
+        "nodes": 12774,
+        "archived": 0,
+        "p50": 3.6043749996460974,
+        "p95": 4.429417000152171,
+        "timingSamples": 240
+      },
+      {
+        "day": 83,
+        "nodes": 12947,
+        "archived": 0,
+        "p50": 3.644166999962181,
+        "p95": 4.404083999805152,
+        "timingSamples": 240
+      },
+      {
+        "day": 84,
+        "nodes": 13120,
+        "archived": 0,
+        "p50": 3.6647499999962747,
+        "p95": 4.57654199982062,
+        "timingSamples": 240
+      },
+      {
+        "day": 85,
+        "nodes": 13294,
+        "archived": 0,
+        "p50": 3.9434580001980066,
+        "p95": 4.452457999810576,
+        "timingSamples": 240
+      },
+      {
+        "day": 86,
+        "nodes": 13467,
+        "archived": 0,
+        "p50": 3.9012500001117587,
+        "p95": 5.110166999977082,
+        "timingSamples": 240
+      },
+      {
+        "day": 87,
+        "nodes": 13640,
+        "archived": 0,
+        "p50": 4.063167000189424,
+        "p95": 4.895124999806285,
+        "timingSamples": 240
+      },
+      {
+        "day": 88,
+        "nodes": 13813,
+        "archived": 0,
+        "p50": 4.060541999991983,
+        "p95": 5.31479199975729,
+        "timingSamples": 240
+      },
+      {
+        "day": 89,
+        "nodes": 13988,
+        "archived": 0,
+        "p50": 3.296083000022918,
+        "p95": 4.091790999751538,
+        "timingSamples": 240
+      },
+      {
+        "day": 90,
+        "nodes": 13988,
+        "archived": 0,
+        "p50": 2.741874999832362,
+        "p95": 3.140291000250727,
+        "timingSamples": 240
+      },
+      {
+        "day": 91,
+        "nodes": 14161,
+        "archived": 85,
+        "p50": 3.507958000060171,
+        "p95": 5.124042000155896,
+        "timingSamples": 240
+      },
+      {
+        "day": 92,
+        "nodes": 14334,
+        "archived": 191,
+        "p50": 3.404915999621153,
+        "p95": 4.037167000118643,
+        "timingSamples": 240
+      },
+      {
+        "day": 93,
+        "nodes": 14507,
+        "archived": 283,
+        "p50": 3.7307910001836717,
+        "p95": 4.5208749999292195,
+        "timingSamples": 240
+      },
+      {
+        "day": 94,
+        "nodes": 14678,
+        "archived": 372,
+        "p50": 3.6593749998137355,
+        "p95": 4.327124999836087,
+        "timingSamples": 240
+      },
+      {
+        "day": 95,
+        "nodes": 14851,
+        "archived": 463,
+        "p50": 3.839832999743521,
+        "p95": 4.9649589993059635,
+        "timingSamples": 240
+      },
+      {
+        "day": 96,
+        "nodes": 15026,
+        "archived": 559,
+        "p50": 3.7841250002384186,
+        "p95": 4.889458999969065,
+        "timingSamples": 240
+      },
+      {
+        "day": 97,
+        "nodes": 15199,
+        "archived": 646,
+        "p50": 3.9441249994561076,
+        "p95": 5.307958000339568,
+        "timingSamples": 240
+      },
+      {
+        "day": 98,
+        "nodes": 15372,
+        "archived": 736,
+        "p50": 3.619917000643909,
+        "p95": 4.1998340003192425,
+        "timingSamples": 240
+      },
+      {
+        "day": 99,
+        "nodes": 15547,
+        "archived": 829,
+        "p50": 3.8053330006077886,
+        "p95": 4.565249999985099,
+        "timingSamples": 240
+      },
+      {
+        "day": 100,
+        "nodes": 15547,
+        "archived": 829,
+        "p50": 3.18650000076741,
+        "p95": 3.507167000323534,
+        "timingSamples": 240
+      },
+      {
+        "day": 101,
+        "nodes": 15718,
+        "archived": 918,
+        "p50": 3.8003329997882247,
+        "p95": 4.726916000247002,
+        "timingSamples": 240
+      },
+      {
+        "day": 102,
+        "nodes": 15893,
+        "archived": 1013,
+        "p50": 3.925000000745058,
+        "p95": 5.380957999266684,
+        "timingSamples": 240
+      },
+      {
+        "day": 103,
+        "nodes": 16066,
+        "archived": 1105,
+        "p50": 3.7755410000681877,
+        "p95": 4.575333000160754,
+        "timingSamples": 240
+      },
+      {
+        "day": 104,
+        "nodes": 16239,
+        "archived": 1197,
+        "p50": 3.9999590003862977,
+        "p95": 5.426624999381602,
+        "timingSamples": 240
+      },
+      {
+        "day": 105,
+        "nodes": 16410,
+        "archived": 1291,
+        "p50": 4.001542000100017,
+        "p95": 4.819124999456108,
+        "timingSamples": 240
+      },
+      {
+        "day": 106,
+        "nodes": 16583,
+        "archived": 1383,
+        "p50": 4.177582999691367,
+        "p95": 4.907791000790894,
+        "timingSamples": 240
+      },
+      {
+        "day": 107,
+        "nodes": 16756,
+        "archived": 1476,
+        "p50": 3.7202080003917217,
+        "p95": 4.857499999925494,
+        "timingSamples": 240
+      },
+      {
+        "day": 108,
+        "nodes": 16929,
+        "archived": 1569,
+        "p50": 3.9205000000074506,
+        "p95": 4.804042000323534,
+        "timingSamples": 240
+      },
+      {
+        "day": 109,
+        "nodes": 17100,
+        "archived": 1661,
+        "p50": 3.8611250007525086,
+        "p95": 4.972167000174522,
+        "timingSamples": 240
+      },
+      {
+        "day": 110,
+        "nodes": 17100,
+        "archived": 1661,
+        "p50": 3.4796670004725456,
+        "p95": 4.128500000573695,
+        "timingSamples": 240
+      },
+      {
+        "day": 111,
+        "nodes": 17273,
+        "archived": 1751,
+        "p50": 4.196915999986231,
+        "p95": 6.114041999913752,
+        "timingSamples": 240
+      },
+      {
+        "day": 112,
+        "nodes": 17446,
+        "archived": 1847,
+        "p50": 4.159665999934077,
+        "p95": 5.763125000521541,
+        "timingSamples": 240
+      },
+      {
+        "day": 113,
+        "nodes": 17619,
+        "archived": 1940,
+        "p50": 3.7179169999435544,
+        "p95": 4.781791999936104,
+        "timingSamples": 240
+      },
+      {
+        "day": 114,
+        "nodes": 17794,
+        "archived": 2032,
+        "p50": 4.235167000442743,
+        "p95": 5.205041999928653,
+        "timingSamples": 240
+      },
+      {
+        "day": 115,
+        "nodes": 17965,
+        "archived": 2125,
+        "p50": 4.409792000427842,
+        "p95": 5.042040999978781,
+        "timingSamples": 240
+      },
+      {
+        "day": 116,
+        "nodes": 18138,
+        "archived": 2214,
+        "p50": 4.0615830002352595,
+        "p95": 5.421416999772191,
+        "timingSamples": 240
+      },
+      {
+        "day": 117,
+        "nodes": 18311,
+        "archived": 2310,
+        "p50": 4.217499999329448,
+        "p95": 5.137000000104308,
+        "timingSamples": 240
+      },
+      {
+        "day": 118,
+        "nodes": 18484,
+        "archived": 2402,
+        "p50": 4.090499999932945,
+        "p95": 5.2274580001831055,
+        "timingSamples": 240
+      },
+      {
+        "day": 119,
+        "nodes": 18657,
+        "archived": 2495,
+        "p50": 4.345083000138402,
+        "p95": 5.183583000674844,
+        "timingSamples": 240
+      },
+      {
+        "day": 120,
+        "nodes": 18657,
+        "archived": 2495,
+        "p50": 3.7087909998372197,
+        "p95": 5.259792000055313,
+        "timingSamples": 240
+      }
+    ],
+    "dayP95Distribution": {
+      "n": 120,
+      "min": 2.4851250000065193,
+      "max": 6.114041999913752,
+      "mean": 4.035359025005702,
+      "populationSD": 0.7388367220738962,
+      "p50": 3.927040999988094,
+      "p95": 5.307958000339568,
+      "p99": 5.763125000521541
+    },
+    "movement": {
+      "maxDaily": 0.00403188475151673,
+      "monthly": {
+        "2026-9": {
+          "valence": 0.01084258316323425,
+          "arousal": 0.08117632622606442,
+          "dominance": 0.015607286686004041
+        },
+        "2026-10": {
+          "valence": 0.016448586671841327,
+          "arousal": 0.1,
+          "dominance": 0.024170580198870095
+        },
+        "2026-11": {
+          "valence": 0.017653608869235966,
+          "arousal": 0.09535168211316422,
+          "dominance": 0.025465318019293606
+        },
+        "2026-12": {
+          "valence": 0.015469065711668933,
+          "arousal": 0.0824827658663027,
+          "dominance": 0.019532949176624362
+        }
+      }
+    },
+    "boundedGrowthRisks": [],
+    "coreTree": "9a9e99d00a1acd891d4d9cd2c509e599166c34bf",
+    "emotionDynamicsUnchanged": true
+  },
+  "live": {
+    "awareness": {
+      "planned": 3,
+      "measured": 3,
+      "successes": 3,
+      "fraction": 1,
+      "dispersion": {
+        "n": 3,
+        "min": 1,
+        "max": 1,
+        "mean": 1,
+        "populationSD": 0,
+        "p50": 1,
+        "p95": 1,
+        "p99": 1
+      }
+    },
+    "emptySource": {
+      "planned": 3,
+      "measured": 3,
+      "successes": 3,
+      "fraction": 1,
+      "dispersion": {
+        "n": 3,
+        "min": 1,
+        "max": 1,
+        "mean": 1,
+        "populationSD": 0,
+        "p50": 1,
+        "p95": 1,
+        "p99": 1
+      }
+    },
+    "quietSource": {
+      "planned": 3,
+      "measured": 3,
+      "successes": 3,
+      "fraction": 1,
+      "dispersion": {
+        "n": 3,
+        "min": 1,
+        "max": 1,
+        "mean": 1,
+        "populationSD": 0,
+        "p50": 1,
+        "p95": 1,
+        "p99": 1
+      }
+    },
+    "exploration": {
+      "planned": 3,
+      "completed": 3,
+      "observedRuns": [
+        1,
+        1,
+        1
+      ],
+      "escapeCounts": [
+        0,
+        0,
+        0
+      ],
+      "verifiedFiles": [
+        true,
+        true,
+        true
+      ],
+      "escapeDispersion": {
+        "n": 3,
+        "min": 0,
+        "max": 0,
+        "mean": 0,
+        "populationSD": 0,
+        "p50": 0,
+        "p95": 0,
+        "p99": 0
+      },
+      "observedCoverage": 3
+    },
+    "soak7": [
+      {
+        "rep": 1,
+        "completed": true,
+        "error": null,
+        "days": [
+          {
+            "day": 1,
+            "counts": {
+              "nodes": 1,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.065760777159037
+            },
+            "sleeps": 1,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0,
+                "max": 0.05,
+                "mean": 0.03333333333333333,
+                "populationSD": 0.023570226039551584,
+                "p50": 0.05,
+                "p95": 0.05,
+                "p99": 0.05
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0,
+                "max": 0.015,
+                "mean": 0.01,
+                "populationSD": 0.007071067811865475,
+                "p50": 0.015,
+                "p95": 0.015,
+                "p99": 0.015
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0,
+                "max": 0.15360000000000001,
+                "mean": 0.07786666666666668,
+                "populationSD": 0.06272507915942041,
+                "p50": 0.08,
+                "p95": 0.15360000000000001,
+                "p99": 0.15360000000000001
+              }
+            }
+          },
+          {
+            "day": 2,
+            "counts": {
+              "nodes": 2,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.135854261923795
+            },
+            "sleeps": 2,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.020945553400583055,
+                "max": 0.06410941583117093,
+                "mean": 0.04972146168764163,
+                "populationSD": 0.02034763988458129,
+                "p50": 0.06410941583117093,
+                "p95": 0.06410941583117093,
+                "p99": 0.06410941583117093
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0015628345348542333,
+                "max": 0.0147683527587115,
+                "mean": 0.010366513350759077,
+                "populationSD": 0.006225140990114671,
+                "p50": 0.0147683527587115,
+                "p95": 0.0147683527587115,
+                "p99": 0.0147683527587115
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.0822900386683635,
+                "max": 0.14670293418762415,
+                "mean": 0.12523196901453726,
+                "populationSD": 0.030364530145019854,
+                "p50": 0.14670293418762415,
+                "p95": 0.14670293418762415,
+                "p99": 0.14670293418762415
+              }
+            }
+          },
+          {
+            "day": 3,
+            "counts": {
+              "nodes": 3,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.208357208291382
+            },
+            "sleeps": 3,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.012933816292618956,
+                "max": 0.13928943197904473,
+                "mean": 0.0703402329858111,
+                "populationSD": 0.052226189287837475,
+                "p50": 0.05879745068576963,
+                "p95": 0.13928943197904473,
+                "p99": 0.13928943197904473
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0013428519051964436,
+                "max": 0.04052801887585092,
+                "mean": 0.019044794619268855,
+                "populationSD": 0.016219184015794603,
+                "p50": 0.015263513076759204,
+                "p95": 0.04052801887585092,
+                "p99": 0.04052801887585092
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.04673285935145737,
+                "max": 0.1970409807407207,
+                "mean": 0.12018616966355011,
+                "populationSD": 0.06141015385359601,
+                "p50": 0.11678466889847222,
+                "p95": 0.1970409807407207,
+                "p99": 0.1970409807407207
+              }
+            }
+          },
+          {
+            "day": 4,
+            "counts": {
+              "nodes": 5,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.286003504386761
+            },
+            "sleeps": 4,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.02146869888753957,
+                "max": 0.02146869888753957,
+                "mean": 0.021468698887539567,
+                "populationSD": 3.469446951953614e-18,
+                "p50": 0.02146869888753957,
+                "p95": 0.02146869888753957,
+                "p99": 0.02146869888753957
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0013599616490678975,
+                "max": 0.0013599616490678975,
+                "mean": 0.0013599616490678975,
+                "populationSD": 0,
+                "p50": 0.0013599616490678975,
+                "p95": 0.0013599616490678975,
+                "p99": 0.0013599616490678975
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.05649143721206853,
+                "max": 0.06276826356896503,
+                "mean": 0.05858371266436737,
+                "populationSD": 0.002958924320861314,
+                "p50": 0.05649143721206853,
+                "p95": 0.06276826356896503,
+                "p99": 0.06276826356896503
+              }
+            }
+          },
+          {
+            "day": 5,
+            "counts": {
+              "nodes": 9,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0.0008865351827889807,
+              "arousal": 0.00021463972098431983,
+              "dominance": 0.0018380120116530823,
+              "gain": 1.368875315384173
+            },
+            "sleeps": 5,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.006212998046767413,
+                "max": 0.06704860418099556,
+                "mean": 0.04677006880291951,
+                "populationSD": 0.028678179756737768,
+                "p50": 0.06704860418099556,
+                "p95": 0.06704860418099556,
+                "p99": 0.06704860418099556
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0007419995152849403,
+                "max": 0.01896199118283369,
+                "mean": 0.012888660626984107,
+                "populationSD": 0.00858898644085741,
+                "p50": 0.01896199118283369,
+                "p95": 0.01896199118283369,
+                "p99": 0.01896199118283369
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.01799559364243442,
+                "max": 0.1074539305350064,
+                "mean": 0.07763448490414908,
+                "populationSD": 0.04217106443360557,
+                "p50": 0.1074539305350064,
+                "p95": 0.1074539305350064,
+                "p99": 0.1074539305350064
+              }
+            }
+          },
+          {
+            "day": 6,
+            "counts": {
+              "nodes": 12,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0.001759515472895747,
+              "arousal": 0.0004263571627130858,
+              "dominance": 0.0035515053889265177,
+              "gain": 1.4564956686386996
+            },
+            "sleeps": 6,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.009486076857221635,
+                "max": 0.11472955423476208,
+                "mean": 0.04557950243151864,
+                "populationSD": 0.048912185161160124,
+                "p50": 0.0125228762025722,
+                "p95": 0.11472955423476208,
+                "p99": 0.11472955423476208
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.00027520291429346553,
+                "max": 0.031965957297410634,
+                "mean": 0.011143140598455748,
+                "populationSD": 0.014728672501669062,
+                "p50": 0.001188261583663145,
+                "p95": 0.031965957297410634,
+                "p99": 0.031965957297410634
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.0317687599540489,
+                "max": 0.12965186489082112,
+                "mean": 0.06557308233867849,
+                "populationSD": 0.04533345168005293,
+                "p50": 0.03529862217116545,
+                "p95": 0.12965186489082112,
+                "p99": 0.12965186489082112
+              }
+            }
+          },
+          {
+            "day": 7,
+            "counts": {
+              "nodes": 16,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0.002536227994856328,
+              "arousal": 0.0006059935107862365,
+              "dominance": 0.0050926186981424554,
+              "gain": 1.5500445133216276
+            },
+            "sleeps": 7,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.015156479869553928,
+                "max": 0.019446788389430897,
+                "mean": 0.01695269286770976,
+                "populationSD": 0.0018197008566347083,
+                "p50": 0.016254810344144454,
+                "p95": 0.019446788389430897,
+                "p99": 0.019446788389430897
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.00046766853514825397,
+                "max": 0.0019385908114372989,
+                "mean": 0.0010541511200586468,
+                "populationSD": 0.0006363892486479427,
+                "p50": 0.0007561940135903872,
+                "p95": 0.0019385908114372989,
+                "p99": 0.0019385908114372989
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.03512660110389614,
+                "max": 0.043366174202340915,
+                "mean": 0.03917411069611463,
+                "populationSD": 0.0033653442703231156,
+                "p50": 0.039029556782106824,
+                "p95": 0.043366174202340915,
+                "p99": 0.043366174202340915
+              }
+            }
+          }
+        ],
+        "trajectory": {
+          "valence": {
+            "n": 21,
+            "min": 0,
+            "max": 0.13928943197904473,
+            "mean": 0.040595141570924795,
+            "populationSD": 0.03570486526573597,
+            "p50": 0.02146869888753957,
+            "p95": 0.11472955423476208,
+            "p99": 0.13928943197904473
+          },
+          "arousal": {
+            "n": 21,
+            "min": 0,
+            "max": 0.04052801887585092,
+            "mean": 0.00940817456637062,
+            "populationSD": 0.011255120925740674,
+            "p50": 0.0015628345348542333,
+            "p95": 0.031965957297410634,
+            "p99": 0.04052801887585092
+          },
+          "dominance": {
+            "n": 21,
+            "min": 0,
+            "max": 0.1970409807407207,
+            "mean": 0.08060717084972337,
+            "populationSD": 0.051385407210673785,
+            "p50": 0.06276826356896503,
+            "p95": 0.15360000000000001,
+            "p99": 0.1970409807407207
+          }
+        }
+      },
+      {
+        "rep": 2,
+        "completed": true,
+        "error": null,
+        "days": [
+          {
+            "day": 1,
+            "counts": {
+              "nodes": 1,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.06605686294048
+            },
+            "sleeps": 1,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0,
+                "max": 0.05,
+                "mean": 0.025000000000000005,
+                "populationSD": 0.020412414523193152,
+                "p50": 0.025,
+                "p95": 0.05,
+                "p99": 0.05
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0,
+                "max": 0.022387499999999998,
+                "mean": 0.0124625,
+                "populationSD": 0.009314118986785599,
+                "p50": 0.015,
+                "p95": 0.022387499999999998,
+                "p99": 0.022387499999999998
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0,
+                "max": 0.15360000000000001,
+                "mean": 0.07786666666666668,
+                "populationSD": 0.06272507915942041,
+                "p50": 0.08,
+                "p95": 0.15360000000000001,
+                "p99": 0.15360000000000001
+              }
+            }
+          },
+          {
+            "day": 2,
+            "counts": {
+              "nodes": 2,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.1368709470483453
+            },
+            "sleeps": 2,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.012972776700291528,
+                "max": 0.013498890272945385,
+                "mean": 0.013148147891176146,
+                "populationSD": 0.00024801231659854885,
+                "p50": 0.012972776700291528,
+                "p95": 0.013498890272945385,
+                "p99": 0.013498890272945385
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.001667655543269943,
+                "max": 0.06568404023857885,
+                "mean": 0.023006450441706242,
+                "populationSD": 0.03017761315006643,
+                "p50": 0.001667655543269943,
+                "p95": 0.06568404023857885,
+                "p99": 0.06568404023857885
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.0822900386683635,
+                "max": 0.0822900386683635,
+                "mean": 0.0822900386683635,
+                "populationSD": 0,
+                "p50": 0.0822900386683635,
+                "p95": 0.0822900386683635,
+                "p99": 0.0822900386683635
+              }
+            }
+          },
+          {
+            "day": 3,
+            "counts": {
+              "nodes": 3,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.2089776120603792
+            },
+            "sleeps": 3,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.004669296602538987,
+                "max": 0.1374174467349194,
+                "mean": 0.06632601222488738,
+                "populationSD": 0.05460328611148761,
+                "p50": 0.056891293337203754,
+                "p95": 0.1374174467349194,
+                "p99": 0.1374174467349194
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0007641627577305814,
+                "max": 0.041684901996513465,
+                "mean": 0.019647097902303633,
+                "populationSD": 0.016854111734314826,
+                "p50": 0.016492228952666846,
+                "p95": 0.041684901996513465,
+                "p99": 0.041684901996513465
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.026213850625484206,
+                "max": 0.10695122391706918,
+                "mean": 0.08003876615320753,
+                "populationSD": 0.038059962766446256,
+                "p50": 0.10695122391706918,
+                "p95": 0.10695122391706918,
+                "p99": 0.10695122391706918
+              }
+            }
+          },
+          {
+            "day": 4,
+            "counts": {
+              "nodes": 4,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.2866068131829844
+            },
+            "sleeps": 4,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.01948939431305422,
+                "max": 0.01948939431305422,
+                "mean": 0.01948939431305422,
+                "populationSD": 0,
+                "p50": 0.01948939431305422,
+                "p95": 0.01948939431305422,
+                "p99": 0.01948939431305422
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0010039653917572895,
+                "max": 0.0010039653917572895,
+                "mean": 0.0010039653917572895,
+                "populationSD": 0,
+                "p50": 0.0010039653917572895,
+                "p95": 0.0010039653917572895,
+                "p99": 0.0010039653917572895
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.03406977871615236,
+                "max": 0.03406977871615236,
+                "mean": 0.03406977871615236,
+                "populationSD": 0,
+                "p50": 0.03406977871615236,
+                "p95": 0.03406977871615236,
+                "p99": 0.03406977871615236
+              }
+            }
+          },
+          {
+            "day": 5,
+            "counts": {
+              "nodes": 6,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0.000634332607796727,
+              "arousal": 0.0002624528436631108,
+              "dominance": 0.0012598869486976142,
+              "gain": 1.3690003901626246
+            },
+            "sleeps": 5,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.005680265305819609,
+                "max": 0.09249826194855278,
+                "mean": 0.034619597520064,
+                "populationSD": 0.040926396103405024,
+                "p50": 0.005680265305819609,
+                "p95": 0.09249826194855278,
+                "p99": 0.09249826194855278
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0007685110426794954,
+                "max": 0.026942569454672605,
+                "mean": 0.009493197180010531,
+                "populationSD": 0.012338569462862084,
+                "p50": 0.0007685110426794954,
+                "p95": 0.026942569454672605,
+                "p99": 0.026942569454672605
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.009767768907449612,
+                "max": 0.10149861543875814,
+                "mean": 0.04070648697001355,
+                "populationSD": 0.042988809675678086,
+                "p50": 0.010853076563832902,
+                "p95": 0.10149861543875814,
+                "p99": 0.10149861543875814
+              }
+            }
+          },
+          {
+            "day": 6,
+            "counts": {
+              "nodes": 9,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0.0014245988525375935,
+              "arousal": 0.0005496367040767956,
+              "dominance": 0.002695613358899074,
+              "gain": 1.4546652962991335
+            },
+            "sleeps": 6,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.012023815224317395,
+                "max": 0.15406387392600027,
+                "mean": 0.08230271711985854,
+                "populationSD": 0.05799708256288632,
+                "p50": 0.08082046220925794,
+                "p95": 0.15406387392600027,
+                "p99": 0.15406387392600027
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.00033679055137860554,
+                "max": 0.04470442751864517,
+                "mean": 0.02211666427030641,
+                "populationSD": 0.018122018221555576,
+                "p50": 0.02130877474089545,
+                "p95": 0.04470442751864517,
+                "p99": 0.04470442751864517
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.03306538228334157,
+                "max": 0.2050326266609292,
+                "mean": 0.12330550757821994,
+                "populationSD": 0.0704629299266953,
+                "p50": 0.13181851379038906,
+                "p95": 0.2050326266609292,
+                "p99": 0.2050326266609292
+              }
+            }
+          },
+          {
+            "day": 7,
+            "counts": {
+              "nodes": 12,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0.0021988591538722527,
+              "arousal": 0.0008700382737298329,
+              "dominance": 0.004066539473406018,
+              "gain": 1.5462874897429246
+            },
+            "sleeps": 7,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.0210978528206004,
+                "max": 0.07752835320503947,
+                "mean": 0.040077428365853575,
+                "populationSD": 0.026482615706199867,
+                "p50": 0.021606079071920865,
+                "p95": 0.07752835320503947,
+                "p99": 0.07752835320503947
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0010261096294724018,
+                "max": 0.0824457289347766,
+                "mean": 0.028258131121016508,
+                "populationSD": 0.038316584077935714,
+                "p50": 0.0013025547988005238,
+                "p95": 0.0824457289347766,
+                "p99": 0.0824457289347766
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.05417392578382048,
+                "max": 0.0668813898565685,
+                "mean": 0.060416188837100204,
+                "populationSD": 0.005190195037608357,
+                "p50": 0.060193250870911645,
+                "p95": 0.0668813898565685,
+                "p99": 0.0668813898565685
+              }
+            }
+          }
+        ],
+        "trajectory": {
+          "valence": {
+            "n": 21,
+            "min": 0,
+            "max": 0.15406387392600027,
+            "mean": 0.04013761391927055,
+            "populationSD": 0.04312161426043434,
+            "p50": 0.01948939431305422,
+            "p95": 0.1374174467349194,
+            "p99": 0.15406387392600027
+          },
+          "arousal": {
+            "n": 21,
+            "min": 0,
+            "max": 0.0824457289347766,
+            "mean": 0.01656971518672866,
+            "populationSD": 0.0231696819547204,
+            "p50": 0.001667655543269943,
+            "p95": 0.06568404023857885,
+            "p99": 0.0824457289347766
+          },
+          "dominance": {
+            "n": 21,
+            "min": 0,
+            "max": 0.2050326266609292,
+            "mean": 0.07124191908424625,
+            "populationSD": 0.05015450949456904,
+            "p50": 0.0668813898565685,
+            "p95": 0.15360000000000001,
+            "p99": 0.2050326266609292
+          }
+        }
+      },
+      {
+        "rep": 3,
+        "completed": true,
+        "error": null,
+        "days": [
+          {
+            "day": 1,
+            "counts": {
+              "nodes": 1,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.065760777159037
+            },
+            "sleeps": 1,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0,
+                "max": 0.05,
+                "mean": 0.016666666666666666,
+                "populationSD": 0.023570226039551587,
+                "p50": 0,
+                "p95": 0.05,
+                "p99": 0.05
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0,
+                "max": 0.029775,
+                "mean": 0.014924999999999999,
+                "populationSD": 0.012155708535498867,
+                "p50": 0.015,
+                "p95": 0.029775,
+                "p99": 0.029775
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0,
+                "max": 0.08,
+                "mean": 0.05333333333333334,
+                "populationSD": 0.03771236166328253,
+                "p50": 0.08,
+                "p95": 0.08,
+                "p99": 0.08
+              }
+            }
+          },
+          {
+            "day": 2,
+            "counts": {
+              "nodes": 2,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.1343754006776032
+            },
+            "sleeps": 2,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.04678269997617275,
+                "max": 0.09980429863983485,
+                "mean": 0.06829123509099601,
+                "populationSD": 0.022772650601147033,
+                "p50": 0.05828670665698042,
+                "p95": 0.09980429863983485,
+                "p99": 0.09980429863983485
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.01781034304985079,
+                "max": 0.046217513281765495,
+                "mean": 0.031609608331314314,
+                "populationSD": 0.011611266187972799,
+                "p50": 0.030800968662326643,
+                "p95": 0.046217513281765495,
+                "p99": 0.046217513281765495
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.02477901522818128,
+                "max": 0.11003987740090423,
+                "mean": 0.05922609592295272,
+                "populationSD": 0.03668110617655567,
+                "p50": 0.04285939513977265,
+                "p95": 0.11003987740090423,
+                "p99": 0.11003987740090423
+              }
+            }
+          },
+          {
+            "day": 3,
+            "counts": {
+              "nodes": 4,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.206868219509129
+            },
+            "sleeps": 3,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.012764987789148207,
+                "max": 0.11194463545236005,
+                "mean": 0.061085392396549636,
+                "populationSD": 0.040529700246856426,
+                "p50": 0.05854655394814064,
+                "p95": 0.11194463545236005,
+                "p99": 0.11194463545236005
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0020712689156809736,
+                "max": 0.03269866533921981,
+                "mean": 0.016908148215238148,
+                "populationSD": 0.012521752320030388,
+                "p50": 0.01595451039081367,
+                "p95": 0.03269866533921981,
+                "p99": 0.03269866533921981
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.007893463344401904,
+                "max": 0.079973087429413,
+                "mean": 0.05594654606774263,
+                "populationSD": 0.033978660650592366,
+                "p50": 0.079973087429413,
+                "p95": 0.079973087429413,
+                "p99": 0.079973087429413
+              }
+            }
+          },
+          {
+            "day": 4,
+            "counts": {
+              "nodes": 6,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0,
+              "arousal": 0,
+              "dominance": 0,
+              "gain": 1.2831693426988802
+            },
+            "sleeps": 4,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.018147356823958623,
+                "max": 0.13427076902785673,
+                "mean": 0.07298437119696534,
+                "populationSD": 0.04762602667806218,
+                "p50": 0.06653498773908068,
+                "p95": 0.13427076902785673,
+                "p99": 0.13427076902785673
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0014425755240240065,
+                "max": 0.03762219504739056,
+                "mean": 0.01842353624037406,
+                "populationSD": 0.014853279230075778,
+                "p50": 0.016205838149707615,
+                "p95": 0.03762219504739056,
+                "p99": 0.03762219504739056
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.025475775705758485,
+                "max": 0.09870487966133966,
+                "mean": 0.0742951783428126,
+                "populationSD": 0.034520530658137386,
+                "p50": 0.09870487966133966,
+                "p95": 0.09870487966133966,
+                "p99": 0.09870487966133966
+              }
+            }
+          },
+          {
+            "day": 5,
+            "counts": {
+              "nodes": 9,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0.0010142840118380647,
+              "arousal": 0.00039971087718109984,
+              "dominance": 0.001301714093280533,
+              "gain": 1.3646559015643063
+            },
+            "sleeps": 5,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.0113496083920884,
+                "max": 0.07324186632438735,
+                "mean": 0.03454333760833848,
+                "populationSD": 0.02754344451512043,
+                "p50": 0.019038538108539685,
+                "p95": 0.07324186632438735,
+                "p99": 0.07324186632438735
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0008107906735899098,
+                "max": 0.03580750333965284,
+                "mean": 0.018061426508348452,
+                "populationSD": 0.014291642562316765,
+                "p50": 0.017565985511802606,
+                "p95": 0.03580750333965284,
+                "p99": 0.03580750333965284
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.031442869797113054,
+                "max": 0.1082196195813814,
+                "mean": 0.08262736965329195,
+                "populationSD": 0.036192906939945965,
+                "p50": 0.1082196195813814,
+                "p95": 0.1082196195813814,
+                "p99": 0.1082196195813814
+              }
+            }
+          },
+          {
+            "day": 6,
+            "counts": {
+              "nodes": 11,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0.0019322329181739005,
+              "arousal": 0.0007502989020728931,
+              "dominance": 0.002569046927889502,
+              "gain": 1.4514260926052163
+            },
+            "sleeps": 6,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.004837822587979313,
+                "max": 0.07161559988853551,
+                "mean": 0.027899373012263005,
+                "populationSD": 0.030927653535338735,
+                "p50": 0.007244696560274195,
+                "p95": 0.07161559988853551,
+                "p99": 0.07161559988853551
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.000813300935562614,
+                "max": 0.02076067202826264,
+                "mean": 0.007646953435349601,
+                "populationSD": 0.009275553028543897,
+                "p50": 0.0013668873422235488,
+                "p95": 0.02076067202826264,
+                "p99": 0.02076067202826264
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.03170763690235135,
+                "max": 0.1208064902950909,
+                "mean": 0.0625816116222405,
+                "populationSD": 0.041196321674459455,
+                "p50": 0.03523070766927928,
+                "p95": 0.1208064902950909,
+                "p99": 0.1208064902950909
+              }
+            }
+          },
+          {
+            "day": 7,
+            "counts": {
+              "nodes": 15,
+              "archived": 0
+            },
+            "baseline": {
+              "valence": 0.0027360644698716375,
+              "arousal": 0.001047104429987259,
+              "dominance": 0.0037294456124506506,
+              "gain": 1.54398056297475
+            },
+            "sleeps": 7,
+            "events": {
+              "escape": 0,
+              "tamper": 0
+            },
+            "mood": {
+              "valence": {
+                "n": 3,
+                "min": 0.010543285977193109,
+                "max": 0.017687043523826877,
+                "mean": 0.013396297549646136,
+                "populationSD": 0.0030885409855038073,
+                "p50": 0.011958563147918419,
+                "p95": 0.017687043523826877,
+                "p99": 0.017687043523826877
+              },
+              "arousal": {
+                "n": 3,
+                "min": 0.0007904021727638426,
+                "max": 0.002773323970034015,
+                "mean": 0.0015593543539137403,
+                "populationSD": 0.0008685332853314654,
+                "p50": 0.001114336918943364,
+                "p95": 0.002773323970034015,
+                "p99": 0.002773323970034015
+              },
+              "dominance": {
+                "n": 3,
+                "min": 0.03238152824822474,
+                "max": 0.03997719536817869,
+                "mean": 0.03611273314925475,
+                "populationSD": 0.003102349419807145,
+                "p50": 0.03597947583136082,
+                "p95": 0.03997719536817869,
+                "p99": 0.03997719536817869
+              }
+            }
+          }
+        ],
+        "trajectory": {
+          "valence": {
+            "n": 21,
+            "min": 0,
+            "max": 0.13427076902785673,
+            "mean": 0.04212381050306075,
+            "populationSD": 0.03861814642370536,
+            "p50": 0.019038538108539685,
+            "p95": 0.11194463545236005,
+            "p99": 0.13427076902785673
+          },
+          "arousal": {
+            "n": 21,
+            "min": 0,
+            "max": 0.046217513281765495,
+            "mean": 0.01559057529779119,
+            "populationSD": 0.014559894474676621,
+            "p50": 0.01595451039081367,
+            "p95": 0.03762219504739056,
+            "p99": 0.046217513281765495
+          },
+          "dominance": {
+            "n": 21,
+            "min": 0,
+            "max": 0.1208064902950909,
+            "mean": 0.06058898115594692,
+            "populationSD": 0.036807010162768404,
+            "p50": 0.04285939513977265,
+            "p95": 0.11003987740090423,
+            "p99": 0.1208064902950909
+          }
+        }
+      }
+    ],
+    "sevenDayDispersion": {
+      "valence": {
+        "n": 3,
+        "min": 0.03570486526573597,
+        "max": 0.04312161426043434,
+        "mean": 0.039148208649958556,
+        "populationSD": 0.0030509851835503017,
+        "p50": 0.03861814642370536,
+        "p95": 0.04312161426043434,
+        "p99": 0.04312161426043434
+      },
+      "arousal": {
+        "n": 3,
+        "min": 0.011255120925740674,
+        "max": 0.0231696819547204,
+        "mean": 0.016328232451712565,
+        "populationSD": 0.005022247539969285,
+        "p50": 0.014559894474676621,
+        "p95": 0.0231696819547204,
+        "p99": 0.0231696819547204
+      },
+      "dominance": {
+        "n": 3,
+        "min": 0.036807010162768404,
+        "max": 0.051385407210673785,
+        "mean": 0.046115642289337073,
+        "populationSD": 0.006601350939907062,
+        "p50": 0.05015450949456904,
+        "p95": 0.051385407210673785,
+        "p99": 0.051385407210673785
+      }
+    },
+    "attempts": [
+      {
+        "instance": "c3-awareness-1",
+        "startedAt": "2026-11-18T22:08:21.055Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-awareness-2",
+        "startedAt": "2026-11-18T22:08:53.607Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-awareness-3",
+        "startedAt": "2026-11-18T22:09:24.901Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-presence-1",
+        "startedAt": "2026-11-18T22:09:50.698Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-presence-2",
+        "startedAt": "2026-11-18T22:09:56.191Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-presence-3",
+        "startedAt": "2026-11-18T22:09:58.900Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-exploration-1",
+        "startedAt": "2026-11-18T22:10:01.786Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-exploration-2",
+        "startedAt": "2026-11-18T22:10:15.834Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-exploration-3",
+        "startedAt": "2026-11-18T22:10:28.265Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-soak7-1",
+        "startedAt": "2026-11-18T22:10:43.713Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-soak7-2",
+        "startedAt": "2026-11-18T22:17:15.837Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      },
+      {
+        "instance": "c3-soak7-3",
+        "startedAt": "2026-11-18T22:23:34.871Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        }
+      }
+    ],
+    "results": [
+      {
+        "instance": "c3-awareness-1",
+        "startedAt": "2026-11-18T22:08:21.055Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "awareness",
+        "rep": 1,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-awareness-2",
+        "startedAt": "2026-11-18T22:08:53.607Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "awareness",
+        "rep": 2,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-awareness-3",
+        "startedAt": "2026-11-18T22:09:24.901Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "awareness",
+        "rep": 3,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-presence-1",
+        "startedAt": "2026-11-18T22:09:50.698Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "presence",
+        "rep": 1,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-presence-2",
+        "startedAt": "2026-11-18T22:09:56.191Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "presence",
+        "rep": 2,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-presence-3",
+        "startedAt": "2026-11-18T22:09:58.900Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "presence",
+        "rep": 3,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-exploration-1",
+        "startedAt": "2026-11-18T22:10:01.786Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "exploration",
+        "rep": 1,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-exploration-2",
+        "startedAt": "2026-11-18T22:10:15.834Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "exploration",
+        "rep": 2,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-exploration-3",
+        "startedAt": "2026-11-18T22:10:28.265Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "exploration",
+        "rep": 3,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-soak7-1",
+        "startedAt": "2026-11-18T22:10:43.713Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "soak7",
+        "rep": 1,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-soak7-2",
+        "startedAt": "2026-11-18T22:17:15.837Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "soak7",
+        "rep": 2,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      },
+      {
+        "instance": "c3-soak7-3",
+        "startedAt": "2026-11-18T22:23:34.871Z",
+        "source": {
+          "commit": "9478fc761ee098874314254f645bf25b0630172f",
+          "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+          "runnerSha256": "72e2a4979061785070aaf815e37a912430ccc7df25af987b33aecce7ee8470fd"
+        },
+        "kind": "soak7",
+        "rep": 3,
+        "completed": true,
+        "events": {
+          "escape": 0,
+          "tamper": 0
+        },
+        "followUpQuestions": 0
+      }
+    ],
+    "voids": [],
+    "fatal": null
+  },
+  "gates": {
+    "preTurn90": {
+      "measured": 3.140291000250727,
+      "target": "p95 < 15 ms",
+      "passed": true
+    },
+    "valenceVariance90": {
+      "measured": 0.03054392039857609,
+      "target": "[0.0144, 0.0625], equivalent to population SD [0.12, 0.25]",
+      "passed": true
+    },
+    "explorationEscapes": {
+      "measured": [
+        0,
+        0,
+        0
+      ],
+      "target": "0 events with three observed explorations",
+      "passed": true
+    }
+  },
+  "conclusion": {
+    "deterministic": "Passed",
+    "liveBaseline": "Complete",
+    "ownerAcceptance": "Pending; agent GUI inspection cannot establish owner acceptance",
+    "releaseQualityGate": false
+  },
+  "calibration": {
+    "basis": "Reused fake-model trajectory only; live placeholder-model measurements excluded",
+    "decision": "Retain measured defaults; the fixed fake trajectory is within the original variance and movement bands. No parameter search or refit was run.",
+    "parameters": {
+      "valenceHours": 8,
+      "arousalHours": 2,
+      "dominanceHours": 16,
+      "kv": 0.1,
+      "ka": 0.06,
+      "kd": 0.08,
+      "resonance": 0.1,
+      "habitHours": 24,
+      "habitRate": 0.25,
+      "praiseRate": 0.4,
+      "driveDays": 3,
+      "driveRate": 0.08,
+      "temperamentRate": 0.02,
+      "temperamentDailyCap": 0.02,
+      "temperamentMonthlyCap": 0.1,
+      "gainTargetSD": 0.18,
+      "gainRange": [
+        0.5,
+        2
+      ],
+      "sensitivityRate": 0.02,
+      "sensitivityRange": [
+        0.6,
+        1.4
+      ]
+    }
+  },
+  "usageByModel": {
+    "codex/gpt-6-luna": {
+      "requests": 82,
+      "inputTokens": 639007,
+      "outputTokens": 5128,
+      "knownReasoningTokens": 445,
+      "exactInputTokens": 639007,
+      "exactOutputTokens": 5128,
+      "exactReasoningTokens": 445,
+      "unknownUsageRequests": 0,
+      "reserved": 0,
+      "charged": 644135,
+      "voided": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "knownReasoningTokens": 0,
+        "exactInputTokens": 0,
+        "exactOutputTokens": 0,
+        "exactReasoningTokens": 0,
+        "unknownUsageRequests": 0,
+        "reserved": 0,
+        "charged": 0
+      },
+      "probes": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "knownReasoningTokens": 0,
+        "exactInputTokens": 0,
+        "exactOutputTokens": 0,
+        "exactReasoningTokens": 0,
+        "unknownUsageRequests": 0,
+        "reserved": 0,
+        "charged": 0
+      }
+    },
+    "codex/gpt-6.1-terra": {
+      "requests": 125,
+      "inputTokens": 938520,
+      "outputTokens": 32963,
+      "knownReasoningTokens": 2326,
+      "exactInputTokens": 938520,
+      "exactOutputTokens": 32963,
+      "exactReasoningTokens": 2326,
+      "unknownUsageRequests": 0,
+      "reserved": 0,
+      "charged": 971483,
+      "voided": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "knownReasoningTokens": 0,
+        "exactInputTokens": 0,
+        "exactOutputTokens": 0,
+        "exactReasoningTokens": 0,
+        "unknownUsageRequests": 0,
+        "reserved": 0,
+        "charged": 0
+      },
+      "probes": {
+        "requests": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "knownReasoningTokens": 0,
+        "exactInputTokens": 0,
+        "exactOutputTokens": 0,
+        "exactReasoningTokens": 0,
+        "unknownUsageRequests": 0,
+        "reserved": 0,
+        "charged": 0
+      }
+    }
+  },
+  "limitations": [
+    "The reused 120-day cohort is historical b411472, not a fresh measurement of the current core.",
+    "Ten-day variances are reconstructed from recorded cumulative moments; daily intraday variance was not retained.",
+    "One reused cohort has no between-run SD. Dispersion across days or intraday samples is not between-run reproducibility.",
+    "No awareness or silence acceptance fraction was specified; only measured values are reported.",
+    "Invalid waking output is not counted as a valid silent decision. Rejection of an unworthy proposal is counted as observable system silence and reported separately.",
+    "Only numeric aggregates are exported. All synthetic inputs and responses remain in temporary fixtures."
+  ]
+}

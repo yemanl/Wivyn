@@ -48,6 +48,7 @@ test('option-only asks require a matching scripted choice and report the unsuppo
   try {
     const owner = new ScriptedOwner(core);
     await assert.rejects(owner.run([{ action: 'new', window: 'A' }, { action: 'say', text: 'Synthetic option without a supplied choice.' }]), /foreground_wait_ask_requires_scripted_option/);
-    assert.equal(owner.followUps.length, 0);
+    assert.equal(owner.followUps.length, 1);
+    assert.equal(owner.followUps[0]!.answered, false);
   } finally { await core.close(); await server.close(); await rm(root, { recursive: true, force: true }); }
 });
