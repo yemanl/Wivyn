@@ -241,3 +241,5 @@ Batch14 has stopped real calls after the final alternate-mind item: four valid21
 Auxiliary title, compaction and mind completions now enforce a wall-clock deadline through stream completion and abort after more than 1,000 consecutive trailing whitespace characters. Deadline/whitespace failures leave the task signal untouched and use queue backoff; caller cancellation retains pending-task recovery (WIVYN-214).
 
 Mind narration now anchors I to Wivyn and owner actions to the owner (主人 in Chinese); all mind prompts and foreground remember/revise descriptions share the rule. Prompt instructions now expose relationship-summary and waking-source prerequisites, with validators unchanged. The paired single-step comparison is still being measured (WIVYN-216).
+
+Pre-turn input now reserves its unchanged 400-token budget for relevant full memories/tips and due concerns first, then owner state/mood, elapsed time and finally other windows. Window lines contain a short title/project name/scene and activity age; persisted differential versions no longer enter model text (WIVYN-217).

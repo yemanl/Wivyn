@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { promptConstants } from './prompts.js';
-type Row = {node_ids: unknown; content: unknown; created_at: unknown};
+type Row = {node_ids: unknown; content: unknown; created_at: unknown; window_versions:unknown};
 type Summary = {excluded: Set<string>; windows: Map<string,string>; ownerLine: string | undefined; version: number; external: number; epoch: number; lastAt: number};
 export function injectionHistory(db: DatabaseSync) {
  // Temporary invalidation follows SQL transactions, including compensation and validation rollback.
@@ -13,7 +13,7 @@ export function injectionHistory(db: DatabaseSync) {
  INSERT INTO injection_versions VALUES(old.conversation_id,old.epoch,1) ON CONFLICT(conversation,epoch) DO UPDATE SET version=version+1;
  INSERT INTO injection_versions SELECT new.conversation_id,new.epoch,1 WHERE old.conversation_id<>new.conversation_id OR old.epoch<>new.epoch ON CONFLICT(conversation,epoch) DO UPDATE SET version=version+1; END;`);
  const versions=db.prepare('SELECT version FROM injection_versions WHERE conversation=? AND epoch=?');
- const history=db.prepare('SELECT node_ids,content,created_at FROM injections WHERE conversation_id=? AND epoch=? ORDER BY created_at,rowid');
+ const history=db.prepare('SELECT node_ids,content,created_at,window_versions FROM injections WHERE conversation_id=? AND epoch=? ORDER BY created_at,rowid');
  const caches=new Map<string,Summary>();
  const version=(conversation:string,epoch:number)=>Number(versions.get(conversation,epoch)?.version??0);
  const dataVersion=db.prepare('PRAGMA data_version');
@@ -21,7 +21,7 @@ export function injectionHistory(db: DatabaseSync) {
  function absorb(state:Summary,row:Row) {
   for(const id of JSON.parse(String(row.node_ids)) as string[])state.excluded.add(id);
   const lines=String(row.content).split('\n');
-  for(const line of lines){const id=line.match(/^<window id="([^"]+)"/);if(id)state.windows.set(id[1]!,line);}
+  for(const [id,version] of Object.entries(JSON.parse(String(row.window_versions)) as Record<string,string>))state.windows.set(id,version);
   const owner=lines.find(line=>line.startsWith(`${promptConstants.ownerState}:`));
   if(owner)state.ownerLine=owner;
   state.lastAt=Number(row.created_at);

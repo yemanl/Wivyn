@@ -39,7 +39,7 @@ test('mind inputs project row times without changing persisted units; a next-day
       memoryOp('evidence', { node_id: 'dated', conversation_id: 'source', request_id: 'source-turn', role: 'owner', quote: 'Synthetic result', start: 0, end: 16 }),
       ctx.use('emotion').concern({ id: 'dated-concern', status: 'open', summary: 'Synthetic next result', horizonAt: now + 1000 }, now),
     ] });
-    db.prepare('INSERT INTO injections VALUES (?,?,?,?,?,?,?,?,?)').run('conversation', 'turn', '["dated"]', 0, '{}', now, 0, 0, '');
+    db.prepare('INSERT INTO injections (conversation_id,request_id,node_ids,tokens,mood,created_at,epoch,mood_written,content) VALUES (?,?,?,?,?,?,?,?,?)').run('conversation', 'turn', '["dated"]', 0, '{}', now, 0, 0, '');
     const kinds = new Set<string>();
     let introspectionCalls = 0;
     ctx.use('models').complete = async request => {

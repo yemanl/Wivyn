@@ -13,7 +13,7 @@ export const FORGET_SCHEMA = `CREATE TABLE context_edits(
 );`;
 export const forgetTables = {
   context_edits: { digest:false as const,keys: ['id'], columns: ['id','conversation_id','request_id','entry_id','messages','state','created_at'] },
-  injections: { digest:false as const,keys: ['conversation_id','request_id'], columns: ['conversation_id','request_id','node_ids','tokens','mood','created_at','epoch','mood_written','content'] },
+  injections: { digest:false as const,keys: ['conversation_id','request_id'], columns: ['conversation_id','request_id','node_ids','tokens','mood','created_at','epoch','mood_written','content','window_versions'] },
 };
 const attribute = (value: string) => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 export function removeNodes(content: string, ids: ReadonlySet<string>): string {

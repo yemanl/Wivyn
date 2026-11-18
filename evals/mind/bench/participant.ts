@@ -21,7 +21,7 @@ async function seed(path:string,injections:number,full:boolean){
  const initial=await open(path);await initial.close();
  const directory=join(path,'data/modules');
  const pulse=new DatabaseSync(join(directory,'pulse/pulse.sqlite'));
- const injection=pulse.prepare('INSERT INTO injections VALUES (?,?,?,?,?,?,?,?,?)');
+ const injection=pulse.prepare('INSERT INTO injections (conversation_id,request_id,node_ids,tokens,mood,created_at,epoch,mood_written,content) VALUES (?,?,?,?,?,?,?,?,?)');
  pulse.exec('BEGIN');
  for(let i=0;i<injections;i++)injection.run('synthetic',String(i),'[]',240,'{}',now,0,0,'x'.repeat(700));
  pulse.exec('COMMIT');

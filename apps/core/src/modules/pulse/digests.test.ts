@@ -47,7 +47,7 @@ test('crash replay converges without digest false positives and runtime edits re
     assert.equal(ctx.use('memory').nodes(['crash-tail']).length,1);
     assert.deepEqual(new Set(ctx.contributions('pulse.participant').map(p=>p.appliedThrough())),new Set([2]));
     db.prepare("INSERT OR REPLACE INTO workspace VALUES ('runtime','Synthetic scene',1000)").run();
-    db.prepare("INSERT OR REPLACE INTO injections VALUES ('runtime','request','[]',0,'{}',1000,0,0,'')").run();
+    db.prepare("INSERT OR REPLACE INTO injections (conversation_id,request_id,node_ids,tokens,mood,created_at,epoch,mood_written,content) VALUES ('runtime','request','[]',0,'{}',1000,0,0,'')").run();
     for(const p of ctx.contributions('pulse.participant'))assert.equal(await p.checkDigest?.(),null);db.close();
    }finally{await core.close();}
   }

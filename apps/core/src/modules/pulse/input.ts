@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import type { workspaceActivity } from './workspace.js';
 import { localDay } from '../../runtime/local-day.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -14,6 +15,7 @@ export const INJECTIONS_SCHEMA=`CREATE TABLE injections (
  PRIMARY KEY(conversation_id,request_id)
 );
 CREATE INDEX injections_context ON injections(conversation_id,epoch,created_at);`;
+export const WINDOW_VERSIONS_SCHEMA = "ALTER TABLE injections ADD COLUMN window_versions TEXT NOT NULL DEFAULT '{}';";
 const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const band=(value:number)=>value<=-0.6?promptConstants.low:value<=-0.15?promptConstants.slightlyLow:value<0.15?promptConstants.even:value<0.6?promptConstants.slightlyHigh:promptConstants.high;
 const dimensions=['valence','arousal','dominance'] as const;
@@ -43,10 +45,15 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
       const windowLines=windows.filter(row=>row.conversationId!==input.conversationId).flatMap(row=>{
         const saved=db.prepare('SELECT w.scene,w.updated_at,a.last_owner_at,a.last_wivyn_at FROM workspace w JOIN workspace_activity a USING(conversation_id) WHERE conversation_id=?').get(row.conversationId);
         if(!saved||!saved.scene)return [];
-        const id=escape(row.conversationId);
-        const line=`<window id="${id}" at="${saved.updated_at}:${saved.last_owner_at}:${saved.last_wivyn_at}">${escape(row.title.slice(0,80))}${row.project?` (${escape(row.project.cwd.slice(0,120))})`:''}: ${escape(String(saved.scene).slice(0,240))}</window>`;
-        return priorWindows.get(id)===line?[]:[line];
-      });
+        const version=JSON.stringify([row.title,row.project?.cwd??null,saved.scene,saved.updated_at,saved.last_owner_at,saved.last_wivyn_at]);
+        if(priorWindows.get(row.conversationId)===version)return [];
+        const at=Math.max(Number(saved.updated_at),Number(saved.last_owner_at??0),Number(saved.last_wivyn_at??0));
+        const minutes=Math.floor(Math.max(0,now-at)/60000);
+        const age=minutes>=1440?`${Math.floor(minutes/1440)} ${promptConstants.days}`:minutes>=60?`${Math.floor(minutes/60)} ${promptConstants.hours}`:`${minutes} ${promptConstants.minutes}`;
+        const scene=String(saved.scene).replace(/\s+/gu,' ').split(/[。！？.!?]/u)[0]!.slice(0,48);
+        const line=`<window>${escape(row.title.slice(0,32))}${row.project?` (${escape(basename(row.project.cwd).slice(0,24))})`:''}: ${escape(scene)}; ${age} ${promptConstants.ago}</window>`;
+        return [{id:row.conversationId,version,line,at}];
+      }).sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id));
       const meaningful=windowLines.length>0||gap>=10800000||activation.focus.length>0||activation.tips.length>0||due.length>0||dimensions.some(d=>Math.abs(mood[d])>=0.15)||Boolean(mood.felt)||Boolean(owner);
       const moodGate=Boolean(emotion)&&meaningful&&(!oldMood||gap>=21600000||dimensions.some(d=>Math.abs(mood[d]-oldMood[d])>=0.15));
       const lines:string[]=[];
@@ -58,26 +65,26 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
         if(id)ids.push(id);
         return true;
       }
-      // Neutral blank state stays silent, including the first unrelated message.
-      if(gap>=10800000){
-        const days=Math.round((Date.parse(`${localDay(now).date}T00:00:00Z`)-Date.parse(`${localDay(Number(prior!.created_at)).date}T00:00:00Z`))/86400000);
-        add(`${promptConstants.elapsed}: ${days>0?`${days} ${promptConstants.days}`:`${Math.floor(gap/3600000)} ${promptConstants.hours}`}.`);
-      }
-      for(const line of windowLines)add(line);
-      const wroteMood=moodGate&&add(`${promptConstants.mood}: ${promptConstants.valence} ${band(mood.valence)}, ${promptConstants.arousal} ${band(mood.arousal)}, ${promptConstants.control} ${band(mood.dominance)}.${gap<10800000&&mood.felt?` ${promptConstants.lastFelt}: ${escape(mood.felt)}.`:''}`);
-      if(owner){
-        const words=[promptConstants.low,promptConstants.slightlyLow,promptConstants.even,promptConstants.slightlyHigh,promptConstants.high];
-        const line=`${promptConstants.ownerState}: ${promptConstants.energy} ${words[owner.energy+2]}, ${promptConstants.load} ${words[owner.load+2]}, ${promptConstants.mode} ${promptConstants[owner.mode]}.`;
-        if(line!==priorOwnerLine)add(line);
-      }
       for(const {node} of activation.focus){
         if(!add(`<m id="${escape(node.id)}" at="${localDay(node.createdAt).date}">${escape(node.content)}</m>`,node.id))add(`<tip id="${escape(node.id)}">${escape(node.title)}: ${escape(node.whenToRecall)}</tip>`,node.id);
       }
       for(const tip of activation.tips)add(`<tip id="${escape(tip.id)}">${escape(tip.title)}: ${escape(tip.whenToRecall)}</tip>`,tip.id);
       for(const concern of due)add(`<concern id="${escape(concern.id)}">${escape(concern.summary)}</concern>`);
+      if(owner){
+        const words=[promptConstants.low,promptConstants.slightlyLow,promptConstants.even,promptConstants.slightlyHigh,promptConstants.high];
+        const line=`${promptConstants.ownerState}: ${promptConstants.energy} ${words[owner.energy+2]}, ${promptConstants.load} ${words[owner.load+2]}, ${promptConstants.mode} ${promptConstants[owner.mode]}.`;
+        if(line!==priorOwnerLine)add(line);
+      }
+      const wroteMood=moodGate&&add(`${promptConstants.mood}: ${promptConstants.valence} ${band(mood.valence)}, ${promptConstants.arousal} ${band(mood.arousal)}, ${promptConstants.control} ${band(mood.dominance)}.${gap<10800000&&mood.felt?` ${promptConstants.lastFelt}: ${escape(mood.felt)}.`:''}`);
+      if(gap>=10800000){
+        const days=Math.round((Date.parse(`${localDay(now).date}T00:00:00Z`)-Date.parse(`${localDay(Number(prior!.created_at)).date}T00:00:00Z`))/86400000);
+        add(`${promptConstants.elapsed}: ${days>0?`${days} ${promptConstants.days}`:`${Math.floor(gap/3600000)} ${promptConstants.hours}`}.`);
+      }
+      const renderedWindows:Record<string,string>={};
+      for(const window of windowLines)if(add(window.line))renderedWindows[window.id]=window.version;
       const content=lines.length?wrap():'';
-      db.prepare('INSERT INTO injections VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(conversation_id,request_id) DO UPDATE SET node_ids=excluded.node_ids,tokens=excluded.tokens,mood=excluded.mood,created_at=excluded.created_at,epoch=excluded.epoch,mood_written=excluded.mood_written,content=excluded.content').run(input.conversationId,input.requestId,JSON.stringify(ids),content?estimateTokens(content):0,JSON.stringify(mood),now,state.epoch,Number(wroteMood),content);
-      history.append(input.conversationId,state.epoch,{node_ids:JSON.stringify(ids),content,created_at:now});
+      db.prepare('INSERT INTO injections (conversation_id,request_id,node_ids,tokens,mood,created_at,epoch,mood_written,content,window_versions) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(conversation_id,request_id) DO UPDATE SET node_ids=excluded.node_ids,tokens=excluded.tokens,mood=excluded.mood,created_at=excluded.created_at,epoch=excluded.epoch,mood_written=excluded.mood_written,content=excluded.content,window_versions=excluded.window_versions').run(input.conversationId,input.requestId,JSON.stringify(ids),content?estimateTokens(content):0,JSON.stringify(mood),now,state.epoch,Number(wroteMood),content,JSON.stringify(renderedWindows));
+      history.append(input.conversationId,state.epoch,{node_ids:JSON.stringify(ids),content,created_at:now,window_versions:JSON.stringify(renderedWindows)});
       return content?[{type:'text',text:content} satisfies InputPart]:[];
     }catch(error){
       console.error('pulse input failed',error instanceof Error?error.name:'Error');

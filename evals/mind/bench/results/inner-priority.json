@@ -1,0 +1,59 @@
+{
+  "issue": "WIVYN-217",
+  "realModelRequests": 0,
+  "baselineCommit": "403a79d",
+  "reproduction": {
+    "before": "failed: matching lamp-plan absent; one long window and mood exhausted the 400-token budget",
+    "after": "passed: matching lamp-plan precedes remaining windows; unchanged scenes stop repeating"
+  },
+  "measurementNote": "Independent warm-core process samples. A separate live single-step evaluation was running on the same host; these measurements do not isolate a causal speed change. No other local tests or benchmarks ran during either timing command.",
+  "before": {
+    "ownerState": true,
+    "mode": "complete pulse input contribution, warm core, fresh conversation state",
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "ram": 17179869184,
+      "platform": "darwin",
+      "release": "27.2.0",
+      "arch": "arm64",
+      "node": "v22.22.3"
+    },
+    "nodes": 10000,
+    "edges": 79857,
+    "seed": 140,
+    "warmup": 100,
+    "samples": 500,
+    "cache": "warm application and filesystem; generated isolated store reopened through core",
+    "p50": 2.095708000000741,
+    "p95": 2.5492919999996957,
+    "contributionsReturned": 500,
+    "prototypeP95": 1.179,
+    "target": 15
+  },
+  "after": {
+    "ownerState": true,
+    "mode": "complete pulse input contribution, warm core, fresh conversation state",
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "ram": 17179869184,
+      "platform": "darwin",
+      "release": "27.2.0",
+      "arch": "arm64",
+      "node": "v22.22.3"
+    },
+    "nodes": 10000,
+    "edges": 79857,
+    "seed": 140,
+    "warmup": 100,
+    "samples": 500,
+    "cache": "warm application and filesystem; generated isolated store reopened through core",
+    "p50": 2.0525830000005953,
+    "p95": 2.47524999999996,
+    "contributionsReturned": 500,
+    "prototypeP95": 1.179,
+    "target": 15
+  },
+  "queryPlan": "WIVYN-201 query-plan.test.ts passed after change; no index or lexical parameter changed."
+}
