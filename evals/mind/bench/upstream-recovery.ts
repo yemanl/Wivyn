@@ -60,7 +60,12 @@ export class UpstreamRecovery {
   private async recover() {
     while (this.unavailable.size) {
       const deadline = Math.min(...Array.from(this.unavailable.values(), fault => Date.parse(fault.at) + this.limit));
-      await delay(Math.max(0, Math.min(this.interval, deadline - Date.now())), undefined, { signal: this.shutdown.signal });
+      try {
+        await delay(Math.max(0, Math.min(this.interval, deadline - Date.now())), undefined, { signal: this.shutdown.signal });
+      } catch (error) {
+        this.check();
+        throw error;
+      }
       this.check();
       if (Date.now() >= deadline) {
         this.stop('upstream_unavailable_12h');

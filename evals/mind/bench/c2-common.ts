@@ -46,7 +46,7 @@ export async function openC2MeterFromConfiguration(config:any,directory:string,i
  const active=new Set<AbortController>(),instances=new Map<AbortController,string>();
  const sum=()=>({requests:ledger.calls.length,inputTokens:ledger.calls.reduce((s:number,c:any)=>s+(c.inputTokens??0),0),outputTokens:ledger.calls.reduce((s:number,c:any)=>s+(c.outputTokens??0),0),knownReasoningTokens:ledger.calls.reduce((s:number,c:any)=>s+(c.reasoningTokens??0),0),reasoningTokens:ledger.calls.some((c:any)=>c.reasoningTokens==null)?null:ledger.calls.reduce((s:number,c:any)=>s+c.reasoningTokens,0),unknownUsageRequests:ledger.calls.filter((c:any)=>c.inputTokens==null||c.outputTokens==null).length,reserved:ledger.calls.reduce((s:number,c:any)=>s+(c.inputTokens==null||c.outputTokens==null?c.reservation:0),0)});
  const save=()=>saves=saves.then(()=>writeFile(ledgerPath,JSON.stringify(ledger,null,2)+'\n'));
- function stop(reason:string){ledger.fatal??=reason;for(const controller of active)controller.abort();void save();}
+ function stop(reason:string){ledger.fatal??=reason;recovery.close();for(const controller of active)controller.abort();void save();}
  const check=()=>{if(ledger.fatal)throw Error('STOP_ALL_REAL_CALLS');if(ledger.itemStops?.[item])throw Error('item_request_budget');};
  const server=createServer(async(req,res)=>{
   if(req.url==='/state'){res.setHeader('content-type','application/json');res.end(JSON.stringify({fatal:ledger.fatal}));return;}
