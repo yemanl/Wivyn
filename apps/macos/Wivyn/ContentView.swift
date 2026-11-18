@@ -156,6 +156,7 @@ struct ContentView: View {
     switch session.place {
     case .conversation: session.selected?.title ?? ""
     case .settings: "设置 · " + session.section.title
+    case .mind: "心智 · " + session.mind.facet.title
     }
   }
 
@@ -169,6 +170,7 @@ struct ContentView: View {
       case (.running, .conversation):
         // A conversation gets its own view, so one never opens at another's scroll position.
         ConversationView(conversation: session.conversation).id(session.selection)
+      case (.running, .mind): MindPage()
       }
     }
   }
@@ -180,6 +182,7 @@ struct ContentView: View {
     case (.starting, _): .growing
     case (.failed, _): .withered
     case (.running, .conversation): session.conversation.items.isEmpty ? .alive : nil
+    case (.running, .mind): nil
     }
   }
 }

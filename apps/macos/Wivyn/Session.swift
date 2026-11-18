@@ -29,12 +29,14 @@ struct RewindSheetState: Equatable {
   var applying = false
   var preview: RewindPreview?
   var mode: RewindMode = .conversationAndFiles
+  /// Whether the mind records the undone turns made go with them, rather than staying, weighed less.
+  var eraseMind = false
   var decisions: [String: RewindConflictDecision] = [:]
   var error: String?
 }
 
-/// What the page shows: a conversation or settings, which also take the sidebar.
-enum Place { case conversation, settings }
+/// What the page shows: a conversation, her mind, or settings, which also take the sidebar.
+enum Place { case conversation, mind, settings }
 
 /// The app's live connection to the core and what the window shows from it.
 @MainActor @Observable
@@ -78,6 +80,9 @@ final class Session {
   /// Words for the next composer to open with, put there by a page that sends the owner off to ask for something.
   var draft: String?
   @ObservationIgnored private(set) lazy var settings = SettingsStore(session: self)
+  @ObservationIgnored private(set) lazy var mind = MindStore(session: self)
+  /// What she woke up wanting to say, shown once on a new conversation's page; nothing when she has nothing to say.
+  private(set) var presence: String?
   var selection: ConversationId? {
     didSet {
       // Choosing a conversation leaves settings, also when it is the one already open.
@@ -195,6 +200,8 @@ final class Session {
     pins = DesignFixtures.pins
     working = DesignFixtures.working
     finished = DesignFixtures.finished
+    presence = UserDefaults.standard.string(forKey: "presence") == "none" ? nil : DesignFixtures.mind.presence
+    mind.load()
     // The background sample ends after a while, so the bud can be watched opening.
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(10))
@@ -210,6 +217,10 @@ final class Session {
     case "settings":
       phase = .running
       openSettings(UserDefaults.standard.string(forKey: "section").flatMap(SettingsSection.init(rawValue:)))
+    // `-page mind -mind <state> -facet thread|memory|prune` opens her mind on one of its sample states.
+    case "mind":
+      phase = .running
+      openMind()
     case "starting": return
     case "failed": phase = .failed(.init(lost: false, detail: "The file “node” doesn’t exist."))
     case "lost": phase = .failed(.init(lost: true, detail: "core_exited"))
@@ -223,6 +234,8 @@ final class Session {
         guard fence.acceptsConnection(generation) else { return }
       }
       phase = .running
+      // `-sheet rewind` opens the rewind sheet over the sample conversation.
+      if !restarted, UserDefaults.standard.string(forKey: "sheet") == "rewind" { openRewind(requestId: "r1") }
     }
   }
 
@@ -393,6 +406,17 @@ final class Session {
     if let section { self.section = section }
     place = .settings
     settings.load()
+  }
+
+  func openMind(_ facet: MindStore.Facet? = nil) {
+    if let facet { mind.facet = facet }
+    place = .mind
+    mind.load()
+  }
+
+  /// One of her explorations, opened as the conversation it is.
+  func openExploration(_ conversationId: ConversationId) {
+    selection = conversationId
   }
 
   func back() {

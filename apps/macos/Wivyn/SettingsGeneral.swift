@@ -8,6 +8,8 @@ import WivynKit
 struct GeneralSettings: View {
   @Environment(Session.self) private var session
   @State private var access: NotificationAccess?
+  @State private var perRunTokens = "80000"
+  @State private var dailyTokens = "300000"
 
   var body: some View {
     @Bindable var session = session
@@ -35,6 +37,19 @@ struct GeneralSettings: View {
         if session.hotKeyEnabled {
           SettingsRow(title: "组合键", note: session.hotKeyTaken ? "这个组合键被别的应用占着了，换一个。" : "点一下，然后按下想用的组合键；至少带 ⌘、⌥ 或 ⌃。") {
             ShortcutRecorder(combo: $session.hotKeyCombo)
+          }
+        }
+      }
+
+      // Her explorations spend tokens of the owner's; the figures belong here, among the settings, and never on the
+      // mind page, which only says where to find them.
+      if session.design {
+        SettingsGroup(title: "她的探索") {
+          SettingsRow(title: "每次探索", note: "她自己出门弄明白一件事时，一次最多花这么多 Token。") {
+            Field(prompt: "80000", text: $perRunTokens, mono: true).frame(width: 110)
+          }
+          SettingsRow(title: "每天", note: "一天里所有探索加起来的上限；用完了，这天就不再出门。你来找她时，她总是先停下探索。") {
+            Field(prompt: "300000", text: $dailyTokens, mono: true).frame(width: 110)
           }
         }
       }

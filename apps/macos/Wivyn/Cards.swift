@@ -471,6 +471,7 @@ extension RewindConflictDecision: @retroactive Identifiable {
 
 struct RewindSheet: View {
   @Environment(Session.self) private var session
+  @State private var filesHeight: CGFloat = 0
 
   var body: some View {
     if let current = session.rewindSheet {
@@ -527,14 +528,20 @@ struct RewindSheet: View {
                   .padding(.horizontal, 10)
                   .background(Palette.paper, in: .rect(cornerRadius: 9))
                   .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line, lineWidth: 0.5))
+                  .onGeometryChange(for: CGFloat.self, of: \.size.height) { filesHeight = $0 }
                 }
-                .frame(maxHeight: 220)
+                // A short list keeps its own height instead of the scroll view's whole allowance.
+                .frame(height: min(max(filesHeight, 1), 220))
               }
             } else {
               Text("磁盘上的文件保持现在这样不动，只从这 \(preview.undoneTurns) 轮之前分叉出新对话。")
                 .font(.system(size: Metrics.label))
                 .foregroundStyle(Palette.ink3)
                 .padding(.vertical, 6)
+            }
+
+            if session.design {
+              EraseMindRow(erase: Binding(get: { session.rewindSheet?.eraseMind ?? false }, set: { session.rewindSheet?.eraseMind = $0 }))
             }
           }
         }
@@ -611,5 +618,31 @@ struct RewindSheet: View {
       }
     }
     .padding(.vertical, 9)
+  }
+}
+
+/// Off, she keeps the undone turns and only weighs them less; on, what they left in her mind goes with them. The line
+/// under it says which, in the owner's words, as the switch moves.
+private struct EraseMindRow: View {
+  @Binding var erase: Bool
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 14) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text("连同被回退轮次产生的心智记录一并抹除").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
+        Text(erase ? "这几轮里她记下的事、生出的心事和推断都会抹掉，她不会再想起。心境是连着的，不跟着退。" : "关着时，她会记得这几轮发生过，只是不再那么当真。")
+          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).lineSpacing(2)
+          .fixedSize(horizontal: false, vertical: true)
+          .id(erase)
+          .transition(.asymmetric(insertion: .mist(blur: 4, y: 4), removal: .opacity))
+      }
+      Spacer(minLength: 8)
+      Switch(isOn: $erase).accessibilityIdentifier("rewind.eraseMind")
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 10)
+    .background(Palette.paper, in: .rect(cornerRadius: 9))
+    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line, lineWidth: 0.5))
+    .animation(Motion.spring(0.3) ?? Motion.leave, value: erase)
   }
 }

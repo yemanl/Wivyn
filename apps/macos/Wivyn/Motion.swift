@@ -274,7 +274,7 @@ struct SlipTrack: ViewModifier {
 // MARK: Buttons
 
 enum ButtonKind: String, CaseIterable, Identifiable {
-  case primary = "主要", quiet = "安静", key = "方键"
+  case primary = "主要", quiet = "安静", key = "方键", danger = "不可撤回"
   var id: Self { self }
 }
 
@@ -301,6 +301,11 @@ struct QuietButton: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View { PressableLabel(configuration: configuration, kind: .quiet) }
 }
 
+/// The one act that cannot be taken back, such as forgetting: built as the primary button, in rose.
+struct DangerButton: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View { PressableLabel(configuration: configuration, kind: .danger) }
+}
+
 /// A square key holding one symbol.
 struct KeyButton: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View { PressableLabel(configuration: configuration, kind: .key) }
@@ -317,15 +322,16 @@ private struct PressableLabel: View {
     let hovered = forced == nil ? over && enabled : forced == .hover
     let pressed = configuration.isPressed || forced == .pressed
     let focused = forced == .focus
-    let radius: CGFloat = kind == .key ? 8 : kind == .primary ? 7 : 6
-    let lifted = kind == .primary && enabled
+    let filled = kind == .primary || kind == .danger
+    let radius: CGFloat = kind == .key ? 8 : filled ? 7 : 6
+    let lifted = filled && enabled
     configuration.label
       .font(.system(size: kind == .key ? 13 : Metrics.label, weight: .medium))
       .foregroundStyle(ink(hovered))
-      .padding(.horizontal, kind == .key ? 0 : kind == .primary ? 12 : 9)
-      .frame(width: kind == .key ? Metrics.key : nil, height: kind == .key ? Metrics.key : kind == .primary ? 26 : 24)
-      .background(kind == .primary ? (pressed ? Palette.wisteriaPressed : hovered ? Palette.wisteriaHover : Palette.wisteria) : .clear, in: .rect(cornerRadius: radius))
-      .modifier(Haze(radius: radius, pressed: pressed, forced: forced == .hover, active: kind != .primary && enabled))
+      .padding(.horizontal, kind == .key ? 0 : filled ? 12 : 9)
+      .frame(width: kind == .key ? Metrics.key : nil, height: kind == .key ? Metrics.key : filled ? 26 : 24)
+      .background(fill(hovered: hovered, pressed: pressed), in: .rect(cornerRadius: radius))
+      .modifier(Haze(radius: radius, pressed: pressed, forced: forced == .hover, active: !filled && enabled))
       .shadow(color: Palette.shadow.opacity(lifted ? (pressed ? 0 : hovered ? 0.30 : 0.18) : 0), radius: pressed ? 0 : hovered ? 5 : 1.5, y: pressed ? 0 : hovered ? 2.5 : 1)
       .overlay { RoundedRectangle(cornerRadius: radius + 3).strokeBorder(Palette.wisteria.opacity(focused ? 0.55 : 0), lineWidth: 2).padding(-3.5) }
       .contentShape(.rect)
@@ -335,10 +341,18 @@ private struct PressableLabel: View {
       .animation(pressed ? Motion.pressIn : Motion.release, value: pressed)
   }
 
+  private func fill(hovered: Bool, pressed: Bool) -> Color {
+    switch kind {
+    case .primary: pressed ? Palette.wisteriaPressed : hovered ? Palette.wisteriaHover : Palette.wisteria
+    case .danger: pressed || hovered ? Palette.roseInk : Palette.rose
+    case .quiet, .key: .clear
+    }
+  }
+
   /// In the haze the words take its colour too.
   private func ink(_ hovered: Bool) -> Color {
     switch kind {
-    case .primary: Palette.paper
+    case .primary, .danger: Palette.paper
     case .quiet: !enabled ? Palette.ink4 : hovered ? Palette.wisteriaInk : Palette.ink2
     case .key: !enabled ? Palette.ink4 : hovered ? Palette.wisteriaInk : Palette.ink3
     }

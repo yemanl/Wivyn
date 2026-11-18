@@ -36,6 +36,10 @@ struct Sidebar: View {
       .scrollIndicators(.never)
 
       VStack(spacing: 1) {
+        if session.design {
+          SidebarAction(title: "心智", symbol: "camera.macro", shortcut: "⇧⌘M", selected: session.place == .mind, note: mindNote) { session.openMind() }
+            .accessibilityIdentifier("sidebar.mind")
+        }
         SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { session.openSettings() }
           .accessibilityIdentifier("sidebar.settings")
       }
@@ -48,6 +52,16 @@ struct Sidebar: View {
     .alert("项目操作未完成", isPresented: Binding(get: { session.sidebarError != nil }, set: { if !$0 { session.sidebarError = nil } })) {
       Button("好", role: .cancel) { session.sidebarError = nil }
     } message: { Text(session.sidebarError ?? "") }
+  }
+
+  /// Asleep or out exploring, she says so beside her mind's row.
+  private var mindNote: String? {
+    guard session.mind.loaded else { return nil }
+    return switch session.mind.state {
+    case .awake: nil
+    case .sleeping: "睡着了"
+    case .exploring: "探索中"
+    }
   }
 
   private var groups: some View {
@@ -390,6 +404,8 @@ struct SidebarAction: View {
   let shortcut: String?
   /// The page this row opens is the one showing: it carries the slip a selected conversation does.
   var selected = false
+  /// A word at the end of the row; the shortcut takes its place under the pointer.
+  var note: String?
   let action: () -> Void
   @State private var hovered = false
   @State private var nudges = 0
@@ -405,7 +421,11 @@ struct SidebarAction: View {
           .frame(width: 18)
         Text(title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
         Spacer(minLength: 0)
-        if let shortcut, hovered { Keycap(text: shortcut) }
+        if let shortcut, hovered {
+          Keycap(text: shortcut)
+        } else if let note {
+          Text(note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).transition(.mist(blur: 3))
+        }
       }
       .padding(.horizontal, Metrics.sidebarInset)
       .frame(height: Metrics.sidebarRow)

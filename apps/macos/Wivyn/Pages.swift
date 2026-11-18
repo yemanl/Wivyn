@@ -11,13 +11,26 @@ struct StartPage: View {
   @Environment(Session.self) private var session
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var arrived = false
+  @State private var spoke = false
 
   var body: some View {
     Below {
       VStack(spacing: 7) {
         Text(Self.greeting(Date()))
           .font(Typeface.display(22)).tracking(1).foregroundStyle(Palette.ink)
-        Text("Wivyn 记得你们之前说过的事。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
+        // What she woke up wanting to say takes the place of the line about her; with nothing to say, the page is
+        // as it always was. It is hers, so it speaks in the italic voice, and comes into focus after the greeting.
+        if let line = session.presence {
+          Text(Typeface.voice(line, size: Metrics.body))
+            .foregroundStyle(Palette.ink2)
+            .multilineTextAlignment(.center).lineSpacing(4)
+            .frame(maxWidth: 440).fixedSize(horizontal: false, vertical: true)
+            .modifier(Mist(blur: spoke ? 0 : 6, scale: spoke ? 1 : 0.98, opacity: spoke ? 1 : 0))
+            .accessibilityLabel("她醒来想说：" + line)
+            .accessibilityIdentifier("start.presence")
+        } else {
+          Text("Wivyn 记得你们之前说过的事。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
+        }
       }
       .padding(.bottom, 22)
       .padding(.top, 18)
@@ -36,7 +49,10 @@ struct StartPage: View {
         .foregroundStyle(Palette.ink4).padding(.bottom, 14)
         .accessibilityHidden(true)
     }
-    .onAppear { withAnimation(Motion.enter) { arrived = true } }
+    .onAppear {
+      withAnimation(Motion.enter) { arrived = true }
+      withAnimation((Motion.spring(0.6) ?? Motion.enter).delay(Motion.reduce ? 0 : 0.35 * Motion.slow)) { spoke = true }
+    }
   }
 
   private var needsModelSetup: Bool {

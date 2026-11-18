@@ -37,6 +37,11 @@ struct WivynApp: App {
       CommandGroup(after: .textEditing) {
         Button("搜索对话") { session.searching = true }.keyboardShortcut("k")
       }
+      CommandGroup(before: .sidebar) {
+        if session.design {
+          Button("心智") { session.openMind() }.keyboardShortcut("m", modifiers: [.command, .shift])
+        }
+      }
     }
   }
 }

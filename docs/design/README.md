@@ -162,6 +162,18 @@ Built like an instrument, not a chat box (`Composer.swift`, `ComposerInput.swift
 - **Suggestions** float above the tray at its width: `@` lists the project's files (name, then folder), `/` as the first word lists Skills. ↑↓ move, Return or Tab takes one, Escape puts them away.
 - **Panels** are drawn by the app (`surface`, hairline, the pop shadow), stand 8pt above what opened them and close on a press outside or Escape; no system popovers. In a list the `select` highlight follows the pointer, as in a menu, and the current choice is told by a tick. A text view lying under a panel does not show its I-beam through it (`PanelCover`). Icons are SF Symbols outlines at one weight.
 
+### The mind page
+
+Her mind, looked at by the owner (WIVYN-172; `MindPage.swift`, `MindThread.swift`, `MindMemory.swift`, `MindPrune.swift`, state in `MindStore.swift`, words in `MindWords.swift`). It opens from 心智 at the foot of the sidebar (⇧⌘M) and has three facets in a `Choice` (⌘1–3). The sample states are `-page mind -mind empty|first|long|events|sleeping|exploring -facet thread|memory|prune`.
+
+- **No figures on the page.** No counts, scores, bars, gauges or clock times, and no graph of nodes. Days are named as one says them (今天, 前天, 星期二, 十一月九日) and times by the part of the day (凌晨, 夜里). Token budgets are numbers, so they live in 设置 · 通用 and the page only points there.
+- **Her own words speak in the italic voice** (`Typeface.voice`): Kaiti for the Chinese, New York italic for the Latin, set run by run so full-width punctuation keeps one em. Labels, dates and the owner's controls stay in the sans.
+- **State line**, top right: 醒着 with when she last slept, a breathing moon while she sleeps, the bud while she explores (with 去看看). Tampering or an escape adds a `rose` 有异样 that leads to 修枝.
+- **脉络** is a hairline vine of days, newest first, seven at a time. Each day is a knot (bright a wisteria bead, even an ink dot, low a hollow fog ring) with her lines beside it; runs of empty days fold into 这几天很安静. Below: the concerns she still carries (when she means to raise each, its horizon, and 已释怀), her portrait and 我们之间, the dispositions grouped by kind, and her own explorations.
+- **记忆** is a list (search, kind filter, ↑↓, ⌘F) beside the node. The node's title is in Songti; under it an obi band in `wisteria-soft` says when she recalls it. Links and evidence follow; following a link leaves a one-step 回到「…」. Revising is a form; forgetting asks once, with 先不了 as the default and the danger button (`rose`) for 遗忘.
+- **修枝** is the journal by day: one row per changeset, a whole night of sleep folded into 睡了一觉. A row opens into a `well` like a trace: the operations grouped by phase, rejected operations with their reasons in `rose`, and a revert; what a revert could not take back is listed under it. Visibility events stand at their time; tampering and escape are `rose`.
+- **Entries elsewhere.** The new-conversation page shows the line she woke up with in place of its subtitle, coming into focus after the greeting. The rewind sheet has a switch, off by default, to erase what the undone turns left in her mind; the line under it says which way it goes.
+
 ## Banned (墨紫 rules, kept by the owner)
 
 - Gold, amber or "lamp" warmth in any form.

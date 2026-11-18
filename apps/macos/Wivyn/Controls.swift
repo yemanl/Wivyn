@@ -153,6 +153,8 @@ struct Choice<Value: Hashable, Label: View>: View {
 struct FieldRing: ViewModifier {
   let lit: Bool
   var invalid = false
+  /// A line of text is one height; a box of several lines takes the height of what is in it.
+  var height: CGFloat? = 28
   @State private var shakes = 0
 
   func body(content: Content) -> some View {
@@ -160,7 +162,8 @@ struct FieldRing: ViewModifier {
     let tone = invalid ? Palette.rose : Palette.wisteria
     content
       .padding(.horizontal, 9)
-      .frame(height: 28)
+      .padding(.vertical, height == nil ? 7 : 0)
+      .frame(height: height)
       .background(Palette.paper, in: .rect(cornerRadius: 7))
       .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(on ? tone : Palette.line2, lineWidth: on ? 1 : 0.5))
       .background(RoundedRectangle(cornerRadius: on ? 10 : 7).fill(tone.opacity(on ? 0.16 : 0)).padding(on ? -3 : 0))

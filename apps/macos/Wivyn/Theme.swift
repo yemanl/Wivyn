@@ -162,12 +162,43 @@ enum Typeface {
   static func italic(_ size: CGFloat) -> Font { Font(italicFont(size)) }
 
   static func italicFont(_ size: CGFloat) -> NSFont {
-    let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? NSFont.systemFont(ofSize: size).fontDescriptor
-    let figures: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberCaseType, .selectorIdentifier: kLowerCaseNumbersSelector]
-    let italic = serif.withSymbolicTraits(.italic).addingAttributes([.featureSettings: [figures]])
+    let italic = serifItalic(size)
     let kaiti = NSFont(name: "STKaitiSC-Regular", size: size)?.fontDescriptor.withMatrix(AffineTransform(scale: 1.05))
     let descriptor = kaiti.map { italic.addingAttributes([.cascadeList: [$0]]) } ?? italic
     return NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size)
+  }
+
+  /// Her own words in the italic voice, for running Chinese prose. The fonts are set run by run instead of through
+  /// the cascade, because behind the serif in a cascade list CoreText gives Kaiti's full-width punctuation an em and
+  /// a half, which opens a hole after every comma.
+  static func voice(_ text: String, size: CGFloat) -> AttributedString {
+    let latin = Font(NSFont(descriptor: serifItalic(size), size: size) ?? .systemFont(ofSize: size))
+    let han = Font.custom("STKaitiSC-Regular", fixedSize: size * 1.05)
+    var result = AttributedString()
+    var run = "", runIsHan = false
+    func flush() {
+      guard !run.isEmpty else { return }
+      var piece = AttributedString(run)
+      piece.font = runIsHan ? han : latin
+      result += piece
+      run = ""
+    }
+    for character in text {
+      let isHan = character.unicodeScalars.contains { scalar in hanRanges.contains { $0.contains(scalar.value) } }
+      if isHan != runIsHan, !run.isEmpty { flush() }
+      runIsHan = isHan
+      run.append(character)
+    }
+    flush()
+    return result
+  }
+
+  private static let hanRanges: [ClosedRange<UInt32>] = [0x2014...0x2026, 0x2E80...0x9FFF, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFFEF]
+
+  private static func serifItalic(_ size: CGFloat) -> NSFontDescriptor {
+    let serif = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) ?? NSFont.systemFont(ofSize: size).fontDescriptor
+    let figures: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberCaseType, .selectorIdentifier: kLowerCaseNumbersSelector]
+    return serif.withSymbolicTraits(.italic).addingAttributes([.featureSettings: [figures]])
   }
 
   static let title = italic(12.5)

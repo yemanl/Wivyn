@@ -116,6 +116,7 @@ private struct ButtonSpecimens: View {
       case .primary: Text("保存")
       case .quiet: Text("取消")
       case .key: Image(systemName: "paperclip")
+      case .danger: Text("遗忘")
       }
     }
   }
