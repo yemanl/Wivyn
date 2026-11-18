@@ -9,7 +9,6 @@ test('implemented mind reads coexist with unserved later contracts and removed f
   const root = await mkdtemp(join(tmpdir(), 'wivyn-mind-contracts-'));
   const core = await openCore(root);
   try {
-    await core.memory.search({query:'synthetic'});
     await assert.rejects(core.host.call({module:'memory',method:'files',input:{}}),/unknown_method/);
     assert.equal((await core.pulse.status({})).state,'awake');
     assert.equal((await core.self.portrait({})).narrative,'');

@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
-import { createClient, conversations, memory, models, processes, SubmissionSchema } from '@wivyn/protocol';
+import { createClient, conversations, models, processes, SubmissionSchema } from '@wivyn/protocol';
 import { builtInModules } from '../modules/index.js';
 import { gateway, settled, streamed, toolCalls, until } from '../testing/core.js';
 import { defaultChannelPaths, migrateLegacyCheckoutData, validateRuntimePaths } from './channels.js';
 import { lockDataDirectory } from './lock.js';
+import { defineModule } from './module.js';
 import { openRuntime } from './runtime.js';
 import { seedChannelHome } from './seed.js';
 import { startCore } from './serve.js';
@@ -185,12 +186,15 @@ test('Stable and Nightly run concurrently with isolated processes, FTS indexes, 
     }
   });
 
+  // Each channel's own session_search, which only her tool reaches.
+  const searches: Record<string, (query: string) => Promise<{ sessions: unknown[] }>> = {};
+  const searchOf = (channel: string) => defineModule(ctx => ({ name: 'fixture-session-search', start() { searches[channel] = query => ctx.use('memory').search(query); } }));
   let stableHost = await openRuntime({
     home: stablePaths.home,
     dataDirectory: stablePaths.dataDirectory,
     channel: 'stable',
     userHome,
-    modules: builtInModules({ env: server.env() }),
+    modules: [...builtInModules({ env: server.env() }), searchOf('stable')],
     off: ['title'],
   });
   let nightlyHost = await openRuntime({
@@ -198,7 +202,7 @@ test('Stable and Nightly run concurrently with isolated processes, FTS indexes, 
     dataDirectory: nightlyPaths.dataDirectory,
     channel: 'nightly',
     userHome,
-    modules: builtInModules({ env: server.env() }),
+    modules: [...builtInModules({ env: server.env() }), searchOf('nightly')],
     off: ['title'],
   });
 
@@ -206,7 +210,6 @@ test('Stable and Nightly run concurrently with isolated processes, FTS indexes, 
     const transport = () => ({ call: (module: string, method: string, input: unknown) => host.call({ module, method, input }), on: () => () => {} });
     return {
       conversations: createClient(conversations, transport),
-      memory: createClient(memory, transport),
       models: createClient(models, transport),
       processes: createClient(processes, transport),
     };
@@ -248,14 +251,14 @@ test('Stable and Nightly run concurrently with isolated processes, FTS indexes, 
       dataDirectory: nightlyPaths.dataDirectory,
       channel: 'nightly',
       userHome,
-      modules: builtInModules({ env: server.env() }),
+      modules: [...builtInModules({ env: server.env() }), searchOf('nightly')],
       off: ['title'],
     });
     nightly = clientSet(nightlyHost);
     assert.ok(alive(stablePid), 'Stable background process stays alive across Nightly restart');
 
-    assert.equal((await nightly.memory.search({ query: 'Nightly 沙盒守护' })).sessions.length, 1);
-    assert.equal((await stable.memory.search({ query: 'Nightly 沙盒守护' })).sessions.length, 0);
+    assert.equal((await searches.nightly!('Nightly 沙盒守护')).sessions.length, 1);
+    assert.equal((await searches.stable!('Nightly 沙盒守护')).sessions.length, 0);
   } finally {
     await nightlyHost.close().catch(() => {});
     await stableHost.close().catch(() => {});

@@ -22,7 +22,7 @@ test('mind contracts round-trip views and refuse raw mood values at every output
   }
 });
 
-test('mind methods enforce bounded strict inputs and reject file-shaped session search replies', () => {
+test('mind methods enforce bounded strict inputs', () => {
   assert.ok(memory.methods.nodes.input.safeParse({ kind: 'episode' }).success);
   assert.ok(memory.methods.revise.input.safeParse({ id: 'node-1', whenToRecall: 'When revisiting the design.' }).success);
   for (const input of [{ id: 'node-1' }, { id: 'node-1', content: '' }, { id: 'node-1', valence: 0.2 }]) {
@@ -30,5 +30,4 @@ test('mind methods enforce bounded strict inputs and reject file-shaped session 
   }
   assert.equal(emotion.methods.thread.input.safeParse({ days: 367 }).success, false);
   assert.equal(pulse.methods.settings.input.safeParse({ budget: { perRunTokens: 0, dailyTokens: 30_000 } }).success, false);
-  assert.equal(memory.methods.search.output.safeParse({sessions:[],memory:[]}).success,false);
 });

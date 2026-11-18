@@ -1292,20 +1292,23 @@ public struct EdgeView: Codable, Hashable, Sendable {
   public var from: WivynKit.MindId
   public var to: WivynKit.MindId
   public var kind: WivynKit.EdgeKind
+  public var other: WivynKit.NodeSummary
 
-  public init(from: WivynKit.MindId, to: WivynKit.MindId, kind: WivynKit.EdgeKind) {
+  public init(from: WivynKit.MindId, to: WivynKit.MindId, kind: WivynKit.EdgeKind, other: WivynKit.NodeSummary) {
     self.from = from
     self.to = to
     self.kind = kind
+    self.other = other
   }
 
-  enum CodingKeys: String, CodingKey { case from; case to; case kind }
+  enum CodingKeys: String, CodingKey { case from; case to; case kind; case other }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     from = try container.decode(WivynKit.MindId.self, forKey: .from)
     to = try container.decode(WivynKit.MindId.self, forKey: .to)
     kind = try container.decode(WivynKit.EdgeKind.self, forKey: .kind)
+    other = try container.decode(WivynKit.NodeSummary.self, forKey: .other)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -1313,6 +1316,7 @@ public struct EdgeView: Codable, Hashable, Sendable {
     try container.encode(from, forKey: .from)
     try container.encode(to, forKey: .to)
     try container.encode(kind, forKey: .kind)
+    try container.encode(other, forKey: .other)
   }
 }
 
@@ -2588,51 +2592,6 @@ public struct RewindPreviewInput: Codable, Hashable, Sendable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(conversationId, forKey: .conversationId)
     try container.encode(requestId, forKey: .requestId)
-  }
-}
-
-public struct SessionHit: Codable, Hashable, Sendable {
-  public var conversationId: WivynKit.ConversationId
-  public var title: String
-  public var project: String?
-  public var role: Role
-  public var at: String
-  public var snippet: String
-
-  public init(conversationId: WivynKit.ConversationId, title: String, project: String? = nil, role: Role, at: String, snippet: String) {
-    self.conversationId = conversationId
-    self.title = title
-    self.project = project
-    self.role = role
-    self.at = at
-    self.snippet = snippet
-  }
-
-  enum CodingKeys: String, CodingKey { case conversationId; case title; case project; case role; case at; case snippet }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
-    title = try container.decode(String.self, forKey: .title)
-    project = try container.decodeIfPresent(String.self, forKey: .project)
-    role = try container.decode(Role.self, forKey: .role)
-    at = try container.decode(String.self, forKey: .at)
-    snippet = try container.decode(String.self, forKey: .snippet)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(conversationId, forKey: .conversationId)
-    try container.encode(title, forKey: .title)
-    try container.encode(project, forKey: .project)
-    try container.encode(role, forKey: .role)
-    try container.encode(at, forKey: .at)
-    try container.encode(snippet, forKey: .snippet)
-  }
-
-  public enum Role: String, Codable, Hashable, Sendable, CaseIterable {
-    case owner = "owner"
-    case wivyn = "wivyn"
   }
 }
 
@@ -4395,55 +4354,6 @@ public enum Modules {
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(id, forKey: .id)
-        }
-      }
-    }
-
-    public enum Search: Method {
-      public static let module = "memory"
-      public static let method = "search"
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var query: String
-        public var project: String?
-
-        public init(query: String, project: String? = nil) {
-          self.query = query
-          self.project = project
-        }
-
-        enum CodingKeys: String, CodingKey { case query; case project }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          query = try container.decode(String.self, forKey: .query)
-          project = try container.decodeIfPresent(String.self, forKey: .project)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(query, forKey: .query)
-          try container.encodeIfPresent(project, forKey: .project)
-        }
-      }
-
-      public struct Output: Codable, Hashable, Sendable {
-        public var sessions: [WivynKit.SessionHit]
-
-        public init(sessions: [WivynKit.SessionHit]) {
-          self.sessions = sessions
-        }
-
-        enum CodingKeys: String, CodingKey { case sessions }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          sessions = try container.decode([WivynKit.SessionHit].self, forKey: .sessions)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(sessions, forKey: .sessions)
         }
       }
     }

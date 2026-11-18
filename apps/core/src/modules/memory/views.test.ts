@@ -35,6 +35,7 @@ test('memory and emotion protocol methods page pure views and journal owner acti
   let edgeCursor:string|undefined,evidenceCursor:string|undefined,edges=0,evidence=0,unavailable=0;
   do{
    const detail=await core.memory.node({id:'anchor',...edgeCursor?{edgesCursor:edgeCursor}:{}});edges+=detail.edges.length;
+   assert.ok(detail.edges.every(edge=>edge.other.id===(edge.from==='anchor'?edge.to:edge.from)&&edge.other.title.length>0),'each edge names the node at its far end');
    assert.doesNotMatch(JSON.stringify(detail),/"(?:valence|arousal|salience|confidence|weight)"/);edgeCursor=detail.nextEdges??undefined;
   }while(edgeCursor);
   do{
@@ -44,7 +45,6 @@ test('memory and emotion protocol methods page pure views and journal owner acti
   const concerns=await core.emotion.concerns({});assert.equal(concerns.concerns.length,100);assert.equal((await core.emotion.concerns({cursor:concerns.next!})).concerns.length,20);
   const thread=await core.emotion.thread({days:3});assert.equal(thread.days.length,3);assert.equal(thread.days.at(-1)!.tone,'bright');assert.deepEqual(thread.days.at(-1)!.felt,['I noticed the synthetic result.']);
   assert.doesNotMatch(JSON.stringify({concerns,thread}),/"(?:valence|arousal|dominance|intensity|trust|ease|resonance)"/);
-  await core.memory.search({query:'no transcript'});
   assert.equal(Number(db.prepare('SELECT count(*) AS n FROM changesets').get()!.n),before,'read methods cannot create mind changesets');
   const revised=await core.memory.revise({id:'anchor',content:'The owner explicitly revised this concept.'});assert.equal((await core.memory.node({id:revised.nodeId})).node.content,'The owner explicitly revised this concept.');assert.equal((await core.memory.node({id:'anchor'})).node.supersededBy,revised.nodeId);
   await assert.rejects(core.memory.revise({id:'episode',content:'Cannot change an episode.'}),/episode_immutable/);

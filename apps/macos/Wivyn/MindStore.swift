@@ -94,6 +94,8 @@ final class MindStore {
   var query = "" { didSet { if query != oldValue { findNodes() } } }
   var kind: NodeKind? { didSet { if kind != oldValue { findNodes() } } }
   private(set) var nodes: [NodeSummary] = []
+  /// Where the next page of the list starts, while there is one.
+  private(set) var moreNodes: MindCursor?
   private(set) var selected: MindId?
   private(set) var detail: NodeDetail?
   /// The nodes left behind by following links, so the way back is one step.
@@ -110,9 +112,13 @@ final class MindStore {
   private(set) var lastSleepAt: String?
   private(set) var events: [VisibilityEvent] = []
 
-  var form: Form?
+  var form: Form? { didSet { formError = nil } }
+  /// Why the core refused what the form asked, in the owner's words.
+  private(set) var formError: String?
   private(set) var loaded = false
   @ObservationIgnored private var sample = MindSample()
+  @ObservationIgnored private var finding: Task<Void, Never>?
+  @ObservationIgnored private var opening: Task<Void, Never>?
 
   init(session: Session) { self.session = session }
 
@@ -121,24 +127,30 @@ final class MindStore {
   /// Unfinished concerns: what she still carries.
   var openConcerns: [ConcernView] { concerns.filter { [.open, .surfaced].contains($0.status) } }
 
+  private var core: Core? { session.core }
+
   func load() {
+    guard session.design else {
+      // Live, the page reads afresh each time it is opened; the core says when it changes while open.
+      loaded = true
+      findNodes()
+      return
+    }
     guard !loaded else { return }
     loaded = true
-    if session.design {
-      sample = DesignFixtures.mind
-      days = sample.days.reversed()
-      concerns = sample.concerns
-      portrait = sample.portrait
-      explorations = sample.explorations
-      changesets = sample.changesets
-      details = sample.details
-      state = sample.state
-      lastSleepAt = sample.lastSleepAt
-      events = sample.events
-      findNodes()
-      if let first = nodes.first, UserDefaults.standard.string(forKey: "node") != "none" {
-        select(UserDefaults.standard.string(forKey: "node") ?? first.id)
-      }
+    sample = DesignFixtures.mind
+    days = sample.days.reversed()
+    concerns = sample.concerns
+    portrait = sample.portrait
+    explorations = sample.explorations
+    changesets = sample.changesets
+    details = sample.details
+    state = sample.state
+    lastSleepAt = sample.lastSleepAt
+    events = sample.events
+    findNodes()
+    if let first = nodes.first, UserDefaults.standard.string(forKey: "node") != "none" {
+      select(UserDefaults.standard.string(forKey: "node") ?? first.id)
     }
   }
 
@@ -158,14 +170,12 @@ final class MindStore {
   func select(_ id: MindId?, following: Bool = false) {
     if following, let current = detail?.node { trail.append(summary(of: current)) }
     if !following { trail = [] }
-    selected = id
-    detail = id.flatMap(detail(for:))
+    open(id)
   }
 
   func back() {
     guard let last = trail.popLast() else { return }
-    selected = last.id
-    detail = detail(for: last.id)
+    open(last.id)
   }
 
   /// Moves the selection through the list, for the arrow keys.
@@ -175,7 +185,133 @@ final class MindStore {
     select(nodes[index].id)
   }
 
+  /// The next page of the list, asked for when its last row comes into view.
+  func findMoreNodes() {
+    guard !session.design, let cursor = moreNodes, let core, finding == nil else { return }
+    let (query, kind) = (self.query, self.kind)
+    finding = Task {
+      defer { finding = nil }
+      guard let page = try? await core.call(Modules.Memory.Nodes.self, .init(query: Self.words(query), kind: kind, cursor: cursor)),
+        query == self.query, kind == self.kind else { return }
+      nodes += page.nodes
+      moreNodes = page.next
+    }
+  }
+
   func revise(_ node: NodeView, title: String, whenToRecall: String, content: String) {
+    guard !session.design else { return reviseSample(node, title: title, whenToRecall: whenToRecall, content: content) }
+    guard let core else { return }
+    Task {
+      do {
+        // Only what changed goes to the core, so the journal says what the owner actually did.
+        let revised = try await core.call(Modules.Memory.Revise.self, .init(id: node.id, title: title == node.title ? nil : title,
+          content: content == node.content ? nil : content, whenToRecall: whenToRecall == node.whenToRecall ? nil : whenToRecall))
+        form = nil
+        trail = []
+        refresh(selecting: revised.nodeId)
+      } catch {
+        formError = Self.refusal(error)
+      }
+    }
+  }
+
+  func forget(_ node: NodeView) {
+    guard !session.design else { return forgetSample(node) }
+    guard let core else { return }
+    let index = nodes.firstIndex { $0.id == node.id } ?? 0
+    Task {
+      do {
+        _ = try await core.call(Modules.Memory.Forget.self, .init(id: node.id))
+        form = nil
+        trail = []
+        nodes.removeAll { $0.id == node.id }
+        refresh(selecting: nodes.isEmpty ? nil : nodes[min(index, nodes.count - 1)].id)
+      } catch {
+        formError = Self.refusal(error)
+      }
+    }
+  }
+
+  /// The core's word that her memory changed: the list and the open node are read again.
+  func memoryChanged() {
+    guard loaded, !session.design else { return }
+    refresh(selecting: selected)
+  }
+
+  private func refresh(selecting id: MindId?) {
+    selected = id
+    findNodes()
+  }
+
+  private func findNodes() {
+    guard !session.design else { return findSampleNodes() }
+    guard let core else { return }
+    finding?.cancel()
+    let (query, kind) = (self.query, self.kind)
+    finding = Task {
+      // Typing settles before the search goes out; changing the kind or coming back is answered at once.
+      if Self.words(query) != nil { try? await Task.sleep(for: .milliseconds(180)) }
+      guard !Task.isCancelled else { return }
+      let page = try? await core.call(Modules.Memory.Nodes.self, .init(query: Self.words(query), kind: kind))
+      guard !Task.isCancelled else { return }
+      finding = nil
+      guard let page else { return }
+      nodes = page.nodes
+      moreNodes = page.next
+      // The open node stays open while it still exists, also when a search leaves it out of the list.
+      open(selected ?? nodes.first?.id, fallback: nodes.first?.id)
+    }
+  }
+
+  private func open(_ id: MindId?, fallback: MindId? = nil) {
+    guard !session.design else {
+      selected = id
+      detail = id.flatMap(sampleDetail(for:))
+      return
+    }
+    opening?.cancel()
+    selected = id
+    guard let id, let core else {
+      detail = nil
+      return
+    }
+    opening = Task {
+      do {
+        let read = try await core.call(Modules.Memory.Node.self, .init(id: id))
+        guard !Task.isCancelled else { return }
+        detail = NodeDetail(node: read.node, links: read.edges.map { NodeDetail.Link(edge: $0, other: $0.other, outgoing: $0.from == id) }, evidence: read.evidence)
+      } catch {
+        guard !Task.isCancelled else { return }
+        // Forgotten while open, or gone some other way: the page moves on rather than showing what is not there.
+        if (error as? CoreError)?.code == "unknown_node", let fallback, fallback != id { return open(fallback) }
+        selected = nil
+        detail = nil
+      }
+    }
+  }
+
+  private static func words(_ query: String) -> String? {
+    let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    return words.isEmpty ? nil : String(words.prefix(200))
+  }
+
+  private static func refusal(_ error: Error) -> String {
+    switch (error as? CoreError)?.code {
+    case "episode_immutable": "经历是发生过的事，不能改写。"
+    case "inactive_node": "这一条已经改写过了，改新的一版吧。"
+    case "unknown_node": "她已经不记得这一条了。"
+    default: "没能做成，过一会儿再试。"
+    }
+  }
+
+  private func summary(of node: NodeView) -> NodeSummary {
+    NodeSummary(id: node.id, kind: node.kind, title: node.title, whenToRecall: node.whenToRecall, scope: node.scope, status: NodeSummary.Status(rawValue: node.status.rawValue) ?? .active,
+      source: node.source, rewound: node.rewound, createdAt: node.createdAt)
+  }
+
+  // MARK: 记忆 on sample data
+
+  private func reviseSample(_ node: NodeView, title: String, whenToRecall: String, content: String) {
     guard let index = sample.nodes.firstIndex(where: { $0.id == node.id }) else { return }
     var revised = node
     revised.id = node.id + "-r"
@@ -185,17 +321,17 @@ final class MindStore {
     sample.nodes.insert(revised, at: index)
     sample.evidence[revised.id] = sample.evidence[node.id]
     sample.edges = sample.edges.map { edge in
-      EdgeView(from: edge.from == node.id ? revised.id : edge.from, to: edge.to == node.id ? revised.id : edge.to, kind: edge.kind)
+      SampleEdge(from: edge.from == node.id ? revised.id : edge.from, to: edge.to == node.id ? revised.id : edge.to, kind: edge.kind)
     }
     record(.owner, "你修订了「\(node.title)」", ops: [
       OpView(module: .memory, op: "revise", id: revised.id, summary: "你修订了一条\(node.kind.word)", before: node.title == title ? node.content : node.title, after: node.title == title ? content : title),
     ])
     form = nil
-    findNodes()
+    findSampleNodes()
     select(revised.id)
   }
 
-  func forget(_ node: NodeView) {
+  private func forgetSample(_ node: NodeView) {
     sample.nodes.removeAll { $0.id == node.id }
     sample.edges.removeAll { $0.from == node.id || $0.to == node.id }
     sample.evidence[node.id] = nil
@@ -204,11 +340,11 @@ final class MindStore {
     ])
     form = nil
     let index = nodes.firstIndex { $0.id == node.id } ?? 0
-    findNodes()
+    findSampleNodes()
     select(nodes.isEmpty ? nil : nodes[min(index, nodes.count - 1)].id)
   }
 
-  private func findNodes() {
+  private func findSampleNodes() {
     let words = query.trimmingCharacters(in: .whitespaces)
     nodes = sample.nodes
       .filter { kind == nil || $0.kind == kind }
@@ -218,19 +354,15 @@ final class MindStore {
     if let selected, !nodes.contains(where: { $0.id == selected }) { select(nodes.first?.id) }
   }
 
-  private func detail(for id: MindId) -> NodeDetail? {
+  private func sampleDetail(for id: MindId) -> NodeDetail? {
     guard let node = sample.nodes.first(where: { $0.id == id }) else { return nil }
     let links = sample.edges.compactMap { edge -> NodeDetail.Link? in
       let outgoing = edge.from == id
       guard outgoing || edge.to == id, let other = sample.nodes.first(where: { $0.id == (outgoing ? edge.to : edge.from) }) else { return nil }
-      return NodeDetail.Link(edge: edge, other: summary(of: other), outgoing: outgoing)
+      let summary = summary(of: other)
+      return NodeDetail.Link(edge: EdgeView(from: edge.from, to: edge.to, kind: edge.kind, other: summary), other: summary, outgoing: outgoing)
     }
     return NodeDetail(node: node, links: links, evidence: sample.evidence[id] ?? [])
-  }
-
-  private func summary(of node: NodeView) -> NodeSummary {
-    NodeSummary(id: node.id, kind: node.kind, title: node.title, whenToRecall: node.whenToRecall, scope: node.scope, status: NodeSummary.Status(rawValue: node.status.rawValue) ?? .active,
-      source: node.source, rewound: node.rewound, createdAt: node.createdAt)
   }
 
   // MARK: 修枝

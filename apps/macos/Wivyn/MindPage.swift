@@ -11,10 +11,9 @@ struct MindPage: View {
     @Bindable var mind = session.mind
     VStack(spacing: 0) {
       HStack(spacing: 16) {
-        Choice(options: MindStore.Facet.allCases, selection: $mind.facet) { Text($0.title) }
-          .accessibilityIdentifier("mind.facets")
+        Choice(options: MindStore.Facet.allCases, selection: $mind.facet, identifier: { "mind.facet.\($0.rawValue)" }) { Text($0.title) }
         Spacer(minLength: 16)
-        MindStateLine()
+        if session.design { MindStateLine() }
       }
       .padding(.horizontal, 20)
       .padding(.top, 14)

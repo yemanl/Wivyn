@@ -213,7 +213,7 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 - **Skills** ([skills.ts](../packages/protocol/src/modules/skills.ts)): `list({ conversationId?, cwd? })` returns up to 256 `FileSkill` metadata entries without instructions; `read({ name, conversationId?, cwd? })` returns the full `FileSkill`. Errors: `unknown_skill`, `invalid_metadata`, `skill_too_large`.
 - **MCP** ([mcp.ts](../packages/protocol/src/modules/mcp.ts)): `list({})` returns startup server states (`connected` | `failed`); `save({ json })` and `remove({ name })` update `mcp.json` and return `{ servers, pending, stale }` so the app can prompt for an in-place core restart. Errors: `invalid_mcp_config`.
 - **Web** ([web.ts](../packages/protocol/src/modules/web.ts)): `settings({})` and `save({ provider, apiKey?, baseUrl? })` return `{ provider, configured, source, baseUrl? }` without returning any key. Errors: `invalid_web_config`, `key_required`.
-- **Memory** ([memory.ts](../packages/protocol/src/modules/memory.ts)): `search({ query, project? })` returns `{ sessions }` over original conversation text. File listing/read/write/remove and file-search replies are deleted. Graph methods are implemented as described below.
+- **Memory** ([memory.ts](../packages/protocol/src/modules/memory.ts)): the graph methods described below. Original-message session search is her own `session_search` tool and has no protocol method (removed in WIVYN-173, when the mind page had no place for it). File listing/read/write/remove and file-search replies are deleted.
 - **Todo** ([todo.ts](../packages/protocol/src/modules/todo.ts)): `read({ conversationId })` returns `{ conversationId, todos }` (`unknown_conversation` if unregistered); `changed({ conversationId })` announces task list updates.
 
 ## Desktop contract (`desktop.ts`, legacy)
@@ -222,11 +222,11 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 
 ## Mind contracts (WIVYN-138, WIVYN-170, WIVYN-171)
 
-Memory and emotion methods are served by the core and included in generated Swift. Self and pulse methods are also served. The existing memory.search still returns original-message sessions only; removed file methods remain absent.
+Memory and emotion methods are served by the core and included in generated Swift. Self and pulse methods are also served. Removed file methods remain absent. `memory.nodes` lists what she holds now first and the newest first, and each edge of `memory.node` carries `other`, the summary of the node at its far end, so the mind page names a link without another call; an edge whose far end is gone is left out (WIVYN-173).
 
 | Contract | Methods | Events |
 | --- | --- | --- |
-| `memory` | `nodes({query?,kind?,scope?,cursor?})` → `{nodes,next}`; `node({id,edgesCursor?,evidenceCursor?})` → `{node,edges,evidence,nextEdges,nextEvidence}`; `revise({id,title?,content?,whenToRecall?})` → `{changesetId,nodeId}`; `forget({id})` → `{changesetId}` | existing `changed` |
+| `memory` | `nodes({query?,kind?,scope?,cursor?})` → `{nodes,next}`; `node({id,edgesCursor?,evidenceCursor?})` → `{node,edges:[{from,to,kind,other}],evidence,nextEdges,nextEvidence}`; `revise({id,title?,content?,whenToRecall?})` → `{changesetId,nodeId}`; `forget({id})` → `{changesetId}` | existing `changed` |
 | `emotion` | `thread({days})` → daily `date`, `tone` (`low/even/bright`) and `felt`; `concerns({cursor?})` → `{concerns,next}`; `release({id})` → `{changesetId}` | `changed` |
 | `self` | `portrait({cursor?})` → `{narrative,dispositions,relationship:{summary},next}` | `changed` |
 | `pulse` | `presence({})` → `{text,composedAt}`; `presenceShown({composedAt})` → `null`; `changesets({cursor?})` → `{changesets,next}`; `changeset({id,opsCursor?,rejectedCursor?})` → summary, origin, operations, rejections, nextOps/nextRejected and reverted state; `revert({id})` → `{changesetId,skipped,nextSkipped}`; `status({cursor?})` → state, last sleep time, visibility events and nextEvents; `settings({budget?})` → `{budget}` | `changed`, `presence` |

@@ -1,6 +1,13 @@
 import Foundation
 import WivynKit
 
+/// An edge of the sample graph; the far end's summary is filled in when a node is opened, as the core does.
+struct SampleEdge {
+  var from: MindId
+  var to: MindId
+  var kind: EdgeKind
+}
+
 /// Everything the mind page shows, held together for the sample: `-mind rich|empty|first|long|events|sleeping|exploring`.
 struct MindSample {
   var days: [MindDay] = []
@@ -8,7 +15,7 @@ struct MindSample {
   var portrait = Portrait(narrative: "", dispositions: [], relationship: .init(summary: ""))
   var explorations: [Exploration] = []
   var nodes: [NodeView] = []
-  var edges: [EdgeView] = []
+  var edges: [SampleEdge] = []
   var evidence: [MindId: [EvidenceView]] = [:]
   /// Newest first.
   var changesets: [ChangesetSummary] = []
@@ -91,19 +98,19 @@ extension DesignFixtures {
     ]
     sample.nodes = richNodes
     sample.edges = [
-      EdgeView(from: "n-stdio", to: "n-linebuffer", kind: .causedBy),
-      EdgeView(from: "n-stdio", to: "n-checks", kind: .relatesTo),
-      EdgeView(from: "n-stdio", to: "n-late", kind: .coActivated),
-      EdgeView(from: "n-linebuffer", to: "n-stdio", kind: .evokes),
-      EdgeView(from: "n-snow", to: "n-tunnel", kind: .evokes),
-      EdgeView(from: "n-snow", to: "n-latebooks", kind: .refines),
-      EdgeView(from: "n-latebooks", to: "n-late", kind: .contradicts),
-      EdgeView(from: "n-kamakura", to: "n-enoden", kind: .evokes),
-      EdgeView(from: "n-kamakura", to: "n-crowd", kind: .relatesTo),
-      EdgeView(from: "n-gift", to: "n-feel", kind: .causedBy),
-      EdgeView(from: "n-mutex", to: "n-short", kind: .causedBy),
-      EdgeView(from: "n-mutex", to: "n-mutexmac", kind: .refines),
-      EdgeView(from: "n-lease", to: "n-money", kind: .causedBy),
+      SampleEdge(from: "n-stdio", to: "n-linebuffer", kind: .causedBy),
+      SampleEdge(from: "n-stdio", to: "n-checks", kind: .relatesTo),
+      SampleEdge(from: "n-stdio", to: "n-late", kind: .coActivated),
+      SampleEdge(from: "n-linebuffer", to: "n-stdio", kind: .evokes),
+      SampleEdge(from: "n-snow", to: "n-tunnel", kind: .evokes),
+      SampleEdge(from: "n-snow", to: "n-latebooks", kind: .refines),
+      SampleEdge(from: "n-latebooks", to: "n-late", kind: .contradicts),
+      SampleEdge(from: "n-kamakura", to: "n-enoden", kind: .evokes),
+      SampleEdge(from: "n-kamakura", to: "n-crowd", kind: .relatesTo),
+      SampleEdge(from: "n-gift", to: "n-feel", kind: .causedBy),
+      SampleEdge(from: "n-mutex", to: "n-short", kind: .causedBy),
+      SampleEdge(from: "n-mutex", to: "n-mutexmac", kind: .refines),
+      SampleEdge(from: "n-lease", to: "n-money", kind: .causedBy),
     ]
     sample.evidence = [
       "n-stdio": [

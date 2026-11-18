@@ -20,7 +20,8 @@ export const NodeSummarySchema = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 export const NodeViewSchema = NodeSummarySchema.extend({ content: z.string().max(100_000), supersededBy: MindIdSchema.nullable() });
-export const EdgeViewSchema = z.strictObject({ from: MindIdSchema, to: MindIdSchema, kind: EdgeKindSchema });
+/** An edge of the node asked about; `other` is the node at its far end, so a link can be named without a second call. */
+export const EdgeViewSchema = z.strictObject({ from: MindIdSchema, to: MindIdSchema, kind: EdgeKindSchema, other: NodeSummarySchema });
 export const EvidenceViewSchema = z.strictObject({
   conversationId: z.uuid(), requestId: z.uuid(), role: z.enum(['owner', 'wivyn']),
   quote: z.string().max(20_000), start: z.number().int().nonnegative(), end: z.number().int().nonnegative(),

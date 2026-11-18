@@ -47,7 +47,10 @@ private struct NodeList: View {
       ScrollViewReader { proxy in
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 1) {
-            ForEach(mind.nodes, id: \.id) { node in NodeRow(node: node).id(node.id) }
+            ForEach(mind.nodes, id: \.id) { node in
+              NodeRow(node: node).id(node.id)
+                .onAppear { if node.id == mind.nodes.last?.id { mind.findMoreNodes() } }
+            }
             if mind.nodes.isEmpty {
               Text("没有找到。换个说法试试。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).padding(.horizontal, 10).padding(.top, 8)
             }
@@ -251,6 +254,7 @@ private struct EvidenceRow: View {
             .buttonStyle(.plain)
             .font(.system(size: Metrics.meta, weight: .medium))
             .foregroundStyle(Palette.wisteriaInk)
+            .accessibilityIdentifier("mind.memory.evidence")
         } else {
           Text("那段对话已经不在了").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
         }
@@ -314,7 +318,8 @@ private struct ReviseForm: View {
       }
       Hairline().padding(.top, 18).padding(.bottom, 12).padding(.horizontal, -22)
       HStack(spacing: 8) {
-        Spacer()
+        if let refusal = session.mind.formError { FormRefusal(text: refusal) }
+        Spacer(minLength: 0)
         Button("取消") { session.mind.form = nil }.buttonStyle(QuietButton())
         Button("保存修订") {
           session.mind.revise(node, title: title.trimmingCharacters(in: .whitespacesAndNewlines), whenToRecall: whenToRecall.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -353,7 +358,8 @@ private struct ForgetForm: View {
         .padding(.top, 8)
       Hairline().padding(.top, 18).padding(.bottom, 12).padding(.horizontal, -22)
       HStack(spacing: 8) {
-        Spacer()
+        if let refusal = session.mind.formError { FormRefusal(text: refusal) }
+        Spacer(minLength: 0)
         Button("先不了") { session.mind.form = nil }.buttonStyle(QuietButton()).keyboardShortcut(.defaultAction)
         Button("遗忘") { withAnimation(Motion.spring(0.3) ?? Motion.leave) { session.mind.forget(node) } }
           .buttonStyle(DangerButton())
@@ -364,5 +370,15 @@ private struct ForgetForm: View {
     .padding(.top, 20)
     .padding(.bottom, 14)
     .frame(width: 440)
+  }
+}
+
+/// What the core would not do, said beside the form's buttons.
+private struct FormRefusal: View {
+  let text: String
+
+  var body: some View {
+    Text(text).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk).lineLimit(2)
+      .transition(.mist(blur: 4, y: 3))
   }
 }

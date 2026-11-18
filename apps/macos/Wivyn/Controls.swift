@@ -117,6 +117,8 @@ struct Switch: View {
 struct Choice<Value: Hashable, Label: View>: View {
   let options: [Value]
   @Binding var selection: Value
+  /// Names each choice for the accessibility tree, so a smoke run can pick one.
+  var identifier: ((Value) -> String)?
   @ViewBuilder let label: (Value) -> Label
   @State private var hovered: Value?
 
@@ -135,6 +137,7 @@ struct Choice<Value: Hashable, Label: View>: View {
         .slipMark(option == selection ? option : nil)
         .onHover { hovered = $0 ? option : hovered == option ? nil : hovered }
         .accessibilityAddTraits(option == selection ? .isSelected : [])
+        .accessibilityIdentifier(identifier?(option) ?? "")
       }
     }
     .modifier(SlipTrack(axis: .horizontal))

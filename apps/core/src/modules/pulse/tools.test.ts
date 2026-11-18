@@ -49,7 +49,7 @@ test('explicit remember, recall and revise tools use durable evidence and ignore
     assert.equal(db.prepare("SELECT count(*) AS n FROM nodes WHERE title='Forged'").get()!.n,0);
     assert.match(String(log.prepare("SELECT rejected FROM changesets WHERE origin='tool' ORDER BY seq DESC LIMIT 1").get()!.rejected),/quote_not_exact/);
     assert.ok(systems.every(system=>!system.includes('LEGACY_PRIVATE_MUST_NOT_BE_IMPORTED')));
-    assert.deepEqual((await core.memory.search({query:'LEGACY_PRIVATE_MUST_NOT_BE_IMPORTED'})).sessions,[]);
+    assert.deepEqual((await memory.search('LEGACY_PRIVATE_MUST_NOT_BE_IMPORTED')).sessions,[]);
     assert.equal(db.prepare("SELECT count(*) AS n FROM nodes WHERE content LIKE '%LEGACY_PRIVATE%'").get()!.n,0);
     assert.equal(log.prepare("SELECT count(*) AS n FROM changesets WHERE origin='tool'").get()!.n,3);
   }finally{await core.close();db.close();log.close();await model.close();await rm(root,{recursive:true,force:true});}

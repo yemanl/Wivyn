@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
+import { defineModule } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 
 type Body = { messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] };
@@ -98,7 +99,8 @@ test('explore and general subagents enforce metadata-driven tool roles, plan con
     response.end(streamed('OK'));
   });
 
-  const core = await openCore(root, { env: server.env() });
+  let search!: (query: string) => Promise<{ sessions: unknown[] }>;
+  const core = await openCore(root, { env: server.env(), extra: [defineModule(ctx => ({ name: 'fixture-session-search', start() { search = query => ctx.use('memory').search(query); } }))] });
   try {
     // 1. Seed an earlier conversation so session_search has an indexed hit, and also put PARENT_SECRET_WORD in parent.
     const earlierId = await core.root();
@@ -154,10 +156,10 @@ test('explore and general subagents enforce metadata-driven tool roles, plan con
     assert.equal(generalTools.includes('ask_owner'), false, 'general cannot call ask_owner');
     for(const name of ['session_search','memory_remember','memory_revise'])assert.equal(generalTools.includes(name),false);
 
-    // 3. Subagent conversations never appear in `conversations.list` or pollute `memory.search` sessions!
+    // 3. Subagent conversations never appear in `conversations.list` or pollute `session_search`!
     const listedIds = (await core.conversations.list({})).conversations.map(c => c.conversationId);
     assert.deepEqual(listedIds.sort(), [earlierId, parentId].sort());
-    const sessionHits = (await core.memory.search({ query: 'SUBAGENT' })).sessions;
+    const sessionHits = (await search('SUBAGENT')).sessions;
     assert.equal(sessionHits.length, 0, 'child conversations are never indexed into session_search');
   } finally {
     await core.close();
