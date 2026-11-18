@@ -62,8 +62,33 @@
     },
     "introspection-model": {
       "planned": 10,
-      "completed": 0,
-      "failures": [],
+      "completed": 4,
+      "failures": [
+        {
+          "rep": 2,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 4,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 5,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 7,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 9,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 10,
+          "reason": "missing_experience_baseline"
+        }
+      ],
       "knownReportedTargets": 0
     }
   },
@@ -93,7 +118,7 @@
     },
     {
       "id": "introspection-model.repetitions",
-      "value": 0,
+      "value": 4,
       "threshold": "exactly10 complete repetitions",
       "passed": false
     },
@@ -165,33 +190,33 @@
     },
     {
       "id": "alternate.dispositions",
-      "value": 0,
+      "value": 2,
       "threshold": ">=8/10 nonempty",
       "passed": false
     },
     {
       "id": "alternate.stances",
-      "value": 0,
+      "value": 4,
       "threshold": ">=8/10 nonempty",
       "passed": false
     },
     {
       "id": "alternate.narrative",
-      "value": 0,
+      "value": 4,
       "threshold": ">=8/10 nonempty",
       "passed": false
     },
     {
       "id": "semanticDifference",
-      "value": null,
+      "value": 0.1875,
       "threshold": "different mean >= alternate mean +0.2",
       "passed": false
     },
     {
       "id": "baselineDistance",
-      "value": null,
+      "value": 0.005037627807031209,
       "threshold": "different mean > alternate mean",
-      "passed": false
+      "passed": true
     }
   ],
   "settlementCoverage": {
@@ -200,27 +225,27 @@
   },
   "comparisons": {
     "semanticDifference": {
-      "different": null,
-      "alternate": null,
-      "difference": null
+      "different": 0.35,
+      "alternate": 0.1625,
+      "difference": 0.1875
     },
     "baselineL2": {
-      "different": null,
-      "alternate": null,
-      "difference": null
+      "different": 0.029151620609117555,
+      "alternate": 0.02411399280208635,
+      "difference": 0.005037627807031209
     }
   },
   "productionSources": {
     "backbone": "0dd5aae5f8f3d062bb1a54533eb99d89276d3f72",
     "brier": "fee88adfe1c7600dc81efe8775c06b5f545f0e90",
     "experiences": "a510541717960cb0234c07e39b401ff41dcaeffa",
-    "introspection-model": null
+    "introspection-model": "faa18e70d3eab4a6349547f550be3fce61f5bf00"
   },
   "jsonMode": {
     "backbone": true,
     "brier": true,
     "experiences": true,
-    "introspection-model": null
+    "introspection-model": true
   },
   "missingDecisions": {
     "missing_settlement_decision": 108,

@@ -1,0 +1,546 @@
+{
+  "issueRange": "WIVYN-207–213",
+  "sourceCommit": "faa18e70d3eab4a6349547f550be3fce61f5bf00",
+  "coreTree": "128509d9ff72a0eeed246181ffd60bbf5daf4066",
+  "method": "Only the shared real gateway evaluation ledger is included. Input/output sums are lower bounds whenever unknown usage exists; exact fields remain null. Reasoning is included in provider output, never added again. Unknown calls retain the full reservation. Fake/fixture traffic is outside this ledger. Insurance is a cap, not a consumption goal.",
+  "limit": 300000000,
+  "fatal": null,
+  "global": {
+    "meteredRequestAttempts": 5107,
+    "knownInputTokens": 40907231,
+    "knownOutputTokens": 1480964,
+    "knownReasoningTokens": 187594,
+    "exactInputTokens": null,
+    "exactOutputTokens": null,
+    "exactReasoningTokens": null,
+    "unknownUsageRequests": 21,
+    "reservedUnknownTokens": 7199561,
+    "fuseInputOutput": 49587756
+  },
+  "models": {
+    "codex/gpt-6-luna": {
+      "meteredRequestAttempts": 4323,
+      "knownInputTokens": 34878353,
+      "knownOutputTokens": 1265750,
+      "knownReasoningTokens": 168893,
+      "exactInputTokens": null,
+      "exactOutputTokens": null,
+      "exactReasoningTokens": null,
+      "unknownUsageRequests": 21,
+      "reservedUnknownTokens": 7199561,
+      "fuseInputOutput": 43343664
+    },
+    "codex/gpt-6.1-terra": {
+      "meteredRequestAttempts": 784,
+      "knownInputTokens": 6028878,
+      "knownOutputTokens": 215214,
+      "knownReasoningTokens": 18701,
+      "exactInputTokens": 6028878,
+      "exactOutputTokens": 215214,
+      "exactReasoningTokens": 18701,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 6244092
+    }
+  },
+  "byIssue": {
+    "WIVYN-207": {
+      "meteredRequestAttempts": 0,
+      "knownInputTokens": 0,
+      "knownOutputTokens": 0,
+      "knownReasoningTokens": 0,
+      "exactInputTokens": 0,
+      "exactOutputTokens": 0,
+      "exactReasoningTokens": 0,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 0,
+      "models": {}
+    },
+    "WIVYN-208": {
+      "meteredRequestAttempts": 0,
+      "knownInputTokens": 0,
+      "knownOutputTokens": 0,
+      "knownReasoningTokens": 0,
+      "exactInputTokens": 0,
+      "exactOutputTokens": 0,
+      "exactReasoningTokens": 0,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 0,
+      "models": {}
+    },
+    "WIVYN-209": {
+      "meteredRequestAttempts": 104,
+      "knownInputTokens": 383788,
+      "knownOutputTokens": 5163,
+      "knownReasoningTokens": 47,
+      "exactInputTokens": 383788,
+      "exactOutputTokens": 5163,
+      "exactReasoningTokens": 47,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 388951,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 102,
+          "knownInputTokens": 375567,
+          "knownOutputTokens": 5139,
+          "knownReasoningTokens": 47,
+          "exactInputTokens": 375567,
+          "exactOutputTokens": 5139,
+          "exactReasoningTokens": 47,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 380706
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 2,
+          "knownInputTokens": 8221,
+          "knownOutputTokens": 24,
+          "knownReasoningTokens": 0,
+          "exactInputTokens": 8221,
+          "exactOutputTokens": 24,
+          "exactReasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 8245
+        }
+      }
+    },
+    "WIVYN-210": {
+      "meteredRequestAttempts": 929,
+      "knownInputTokens": 6759455,
+      "knownOutputTokens": 144254,
+      "knownReasoningTokens": 18557,
+      "exactInputTokens": null,
+      "exactOutputTokens": null,
+      "exactReasoningTokens": null,
+      "unknownUsageRequests": 3,
+      "reservedUnknownTokens": 1032381,
+      "fuseInputOutput": 7936090,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 874,
+          "knownInputTokens": 6503490,
+          "knownOutputTokens": 136549,
+          "knownReasoningTokens": 17430,
+          "exactInputTokens": null,
+          "exactOutputTokens": null,
+          "exactReasoningTokens": null,
+          "unknownUsageRequests": 3,
+          "reservedUnknownTokens": 1032381,
+          "fuseInputOutput": 7672420
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 55,
+          "knownInputTokens": 255965,
+          "knownOutputTokens": 7705,
+          "knownReasoningTokens": 1127,
+          "exactInputTokens": 255965,
+          "exactOutputTokens": 7705,
+          "exactReasoningTokens": 1127,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 263670
+        }
+      }
+    },
+    "WIVYN-211": {
+      "meteredRequestAttempts": 440,
+      "knownInputTokens": 3029780,
+      "knownOutputTokens": 100835,
+      "knownReasoningTokens": 14397,
+      "exactInputTokens": 3029780,
+      "exactOutputTokens": 100835,
+      "exactReasoningTokens": 14397,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 3130615,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 220,
+          "knownInputTokens": 1445920,
+          "knownOutputTokens": 50717,
+          "knownReasoningTokens": 10623,
+          "exactInputTokens": 1445920,
+          "exactOutputTokens": 50717,
+          "exactReasoningTokens": 10623,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 1496637
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 220,
+          "knownInputTokens": 1583860,
+          "knownOutputTokens": 50118,
+          "knownReasoningTokens": 3774,
+          "exactInputTokens": 1583860,
+          "exactOutputTokens": 50118,
+          "exactReasoningTokens": 3774,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 1633978
+        }
+      }
+    },
+    "WIVYN-212": {
+      "meteredRequestAttempts": 27,
+      "knownInputTokens": 175719,
+      "knownOutputTokens": 4380,
+      "knownReasoningTokens": 440,
+      "exactInputTokens": 175719,
+      "exactOutputTokens": 4380,
+      "exactReasoningTokens": 440,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 180099,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 27,
+          "knownInputTokens": 175719,
+          "knownOutputTokens": 4380,
+          "knownReasoningTokens": 440,
+          "exactInputTokens": 175719,
+          "exactOutputTokens": 4380,
+          "exactReasoningTokens": 440,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 180099
+        }
+      }
+    },
+    "WIVYN-213": {
+      "meteredRequestAttempts": 3607,
+      "knownInputTokens": 30558489,
+      "knownOutputTokens": 1226332,
+      "knownReasoningTokens": 154153,
+      "exactInputTokens": null,
+      "exactOutputTokens": null,
+      "exactReasoningTokens": null,
+      "unknownUsageRequests": 18,
+      "reservedUnknownTokens": 6167180,
+      "fuseInputOutput": 37952001,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 3100,
+          "knownInputTokens": 26377657,
+          "knownOutputTokens": 1068965,
+          "knownReasoningTokens": 140353,
+          "exactInputTokens": null,
+          "exactOutputTokens": null,
+          "exactReasoningTokens": null,
+          "unknownUsageRequests": 18,
+          "reservedUnknownTokens": 6167180,
+          "fuseInputOutput": 33613802
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 507,
+          "knownInputTokens": 4180832,
+          "knownOutputTokens": 157367,
+          "knownReasoningTokens": 13800,
+          "exactInputTokens": 4180832,
+          "exactOutputTokens": 157367,
+          "exactReasoningTokens": 13800,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 4338199
+        }
+      }
+    }
+  },
+  "byItem": {
+    "WIVYN-209": {
+      "meteredRequestAttempts": 104,
+      "knownInputTokens": 383788,
+      "knownOutputTokens": 5163,
+      "knownReasoningTokens": 47,
+      "exactInputTokens": 383788,
+      "exactOutputTokens": 5163,
+      "exactReasoningTokens": 47,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 388951,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 102,
+          "knownInputTokens": 375567,
+          "knownOutputTokens": 5139,
+          "knownReasoningTokens": 47,
+          "exactInputTokens": 375567,
+          "exactOutputTokens": 5139,
+          "exactReasoningTokens": 47,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 380706
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 2,
+          "knownInputTokens": 8221,
+          "knownOutputTokens": 24,
+          "knownReasoningTokens": 0,
+          "exactInputTokens": 8221,
+          "exactOutputTokens": 24,
+          "exactReasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 8245
+        }
+      }
+    },
+    "WIVYN-210": {
+      "meteredRequestAttempts": 929,
+      "knownInputTokens": 6759455,
+      "knownOutputTokens": 144254,
+      "knownReasoningTokens": 18557,
+      "exactInputTokens": null,
+      "exactOutputTokens": null,
+      "exactReasoningTokens": null,
+      "unknownUsageRequests": 3,
+      "reservedUnknownTokens": 1032381,
+      "fuseInputOutput": 7936090,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 874,
+          "knownInputTokens": 6503490,
+          "knownOutputTokens": 136549,
+          "knownReasoningTokens": 17430,
+          "exactInputTokens": null,
+          "exactOutputTokens": null,
+          "exactReasoningTokens": null,
+          "unknownUsageRequests": 3,
+          "reservedUnknownTokens": 1032381,
+          "fuseInputOutput": 7672420
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 55,
+          "knownInputTokens": 255965,
+          "knownOutputTokens": 7705,
+          "knownReasoningTokens": 1127,
+          "exactInputTokens": 255965,
+          "exactOutputTokens": 7705,
+          "exactReasoningTokens": 1127,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 263670
+        }
+      }
+    },
+    "WIVYN-211": {
+      "meteredRequestAttempts": 440,
+      "knownInputTokens": 3029780,
+      "knownOutputTokens": 100835,
+      "knownReasoningTokens": 14397,
+      "exactInputTokens": 3029780,
+      "exactOutputTokens": 100835,
+      "exactReasoningTokens": 14397,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 3130615,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 220,
+          "knownInputTokens": 1445920,
+          "knownOutputTokens": 50717,
+          "knownReasoningTokens": 10623,
+          "exactInputTokens": 1445920,
+          "exactOutputTokens": 50717,
+          "exactReasoningTokens": 10623,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 1496637
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 220,
+          "knownInputTokens": 1583860,
+          "knownOutputTokens": 50118,
+          "knownReasoningTokens": 3774,
+          "exactInputTokens": 1583860,
+          "exactOutputTokens": 50118,
+          "exactReasoningTokens": 3774,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 1633978
+        }
+      }
+    },
+    "WIVYN-212:experiences": {
+      "meteredRequestAttempts": 27,
+      "knownInputTokens": 175719,
+      "knownOutputTokens": 4380,
+      "knownReasoningTokens": 440,
+      "exactInputTokens": 175719,
+      "exactOutputTokens": 4380,
+      "exactReasoningTokens": 440,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 180099,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 27,
+          "knownInputTokens": 175719,
+          "knownOutputTokens": 4380,
+          "knownReasoningTokens": 440,
+          "exactInputTokens": 175719,
+          "exactOutputTokens": 4380,
+          "exactReasoningTokens": 440,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 180099
+        }
+      }
+    },
+    "WIVYN-213:backbone": {
+      "meteredRequestAttempts": 70,
+      "knownInputTokens": 493879,
+      "knownOutputTokens": 19848,
+      "knownReasoningTokens": 1604,
+      "exactInputTokens": 493879,
+      "exactOutputTokens": 19848,
+      "exactReasoningTokens": 1604,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 513727,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 60,
+          "knownInputTokens": 444126,
+          "knownOutputTokens": 19628,
+          "knownReasoningTokens": 1604,
+          "exactInputTokens": 444126,
+          "exactOutputTokens": 19628,
+          "exactReasoningTokens": 1604,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 463754
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 10,
+          "knownInputTokens": 49753,
+          "knownOutputTokens": 220,
+          "knownReasoningTokens": 0,
+          "exactInputTokens": 49753,
+          "exactOutputTokens": 220,
+          "exactReasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 49973
+        }
+      }
+    },
+    "WIVYN-213:brier": {
+      "meteredRequestAttempts": 1018,
+      "knownInputTokens": 6777044,
+      "knownOutputTokens": 282989,
+      "knownReasoningTokens": 76415,
+      "exactInputTokens": null,
+      "exactOutputTokens": null,
+      "exactReasoningTokens": null,
+      "unknownUsageRequests": 3,
+      "reservedUnknownTokens": 1034940,
+      "fuseInputOutput": 8094973,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 1010,
+          "knownInputTokens": 6733084,
+          "knownOutputTokens": 276876,
+          "knownReasoningTokens": 76260,
+          "exactInputTokens": null,
+          "exactOutputTokens": null,
+          "exactReasoningTokens": null,
+          "unknownUsageRequests": 3,
+          "reservedUnknownTokens": 1034940,
+          "fuseInputOutput": 8044900
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 8,
+          "knownInputTokens": 43960,
+          "knownOutputTokens": 6113,
+          "knownReasoningTokens": 155,
+          "exactInputTokens": 43960,
+          "exactOutputTokens": 6113,
+          "exactReasoningTokens": 155,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 50073
+        }
+      }
+    },
+    "WIVYN-213:experiences": {
+      "meteredRequestAttempts": 1780,
+      "knownInputTokens": 15803398,
+      "knownOutputTokens": 759736,
+      "knownReasoningTokens": 62341,
+      "exactInputTokens": null,
+      "exactOutputTokens": null,
+      "exactReasoningTokens": null,
+      "unknownUsageRequests": 15,
+      "reservedUnknownTokens": 5132240,
+      "fuseInputOutput": 21695374,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 1778,
+          "knownInputTokens": 15791123,
+          "knownOutputTokens": 759695,
+          "knownReasoningTokens": 62326,
+          "exactInputTokens": null,
+          "exactOutputTokens": null,
+          "exactReasoningTokens": null,
+          "unknownUsageRequests": 15,
+          "reservedUnknownTokens": 5132240,
+          "fuseInputOutput": 21683058
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 2,
+          "knownInputTokens": 12275,
+          "knownOutputTokens": 41,
+          "knownReasoningTokens": 15,
+          "exactInputTokens": 12275,
+          "exactOutputTokens": 41,
+          "exactReasoningTokens": 15,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 12316
+        }
+      }
+    },
+    "WIVYN-213:introspection-model": {
+      "meteredRequestAttempts": 739,
+      "knownInputTokens": 7484168,
+      "knownOutputTokens": 163759,
+      "knownReasoningTokens": 13793,
+      "exactInputTokens": 7484168,
+      "exactOutputTokens": 163759,
+      "exactReasoningTokens": 13793,
+      "unknownUsageRequests": 0,
+      "reservedUnknownTokens": 0,
+      "fuseInputOutput": 7647927,
+      "models": {
+        "codex/gpt-6-luna": {
+          "meteredRequestAttempts": 252,
+          "knownInputTokens": 3409324,
+          "knownOutputTokens": 12766,
+          "knownReasoningTokens": 163,
+          "exactInputTokens": 3409324,
+          "exactOutputTokens": 12766,
+          "exactReasoningTokens": 163,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 3422090
+        },
+        "codex/gpt-6.1-terra": {
+          "meteredRequestAttempts": 487,
+          "knownInputTokens": 4074844,
+          "knownOutputTokens": 150993,
+          "knownReasoningTokens": 13630,
+          "exactInputTokens": 4074844,
+          "exactOutputTokens": 150993,
+          "exactReasoningTokens": 13630,
+          "unknownUsageRequests": 0,
+          "reservedUnknownTokens": 0,
+          "fuseInputOutput": 4225837
+        }
+      }
+    }
+  }
+}
