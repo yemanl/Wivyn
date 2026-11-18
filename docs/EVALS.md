@@ -2688,3 +2688,26 @@ Attribution is separate: Luna 101/239 = 42.2594%, Terra 264/351 = 75.2137%, with
 The 22 recorded inputs are verbatim synthetic evidence. Replay stance/settlement scores measure current field schemas and expected decisions, separately from production-handler journal acceptance. No production prompt or validator changed in WIVYN-215. The complete by-case comparison is in [mind-step-before.json](../evals/mind/bench/results/mind-step-before.json).
 
 Actual usage: Luna370 calls, known2580819 input/120041 output/20120 reasoning,3 unknown retaining1022695 reservation; Terra815 calls,5113424/131010/8408, all known. Total1185 attempts, known7945294 input+output and1022695 reserved =8967989 fuse accounting of300000000; exact Luna/batch totals remain null, reasoning is already in output. Estimates were Luna400/4000000 andTerra1200/10000000. All stores are temporary, Nightly configuration read-only.
+
+## Post-alignment single-step comparison (WIVYN-216)
+
+Source 727fbce, production tree 25827b526716bb3ebb1369398f3b1d59ed94a770 (includes WIVYN-214/216/217). All 74 cases were attempted five times per model without replacement: Luna 359/370 completed (11 model_trailing_whitespace early aborts), Terra 127/370 completed (243 HTTP 429 / Codex usage-limit failures after 127 cases). Unmeasured Terra categories remain explicit rather than zero-filled.
+
+| Field | Luna before (n) | Luna after (n) | Terra before (n) | Terra after (n) |
+| --- | --- | --- | --- | --- |
+| stance | 78.67% / 74.68% (79) | 98.75% / 98.75% (80) | 95.00% / 95.00% (80) | 96.25% / 96.25% (80) |
+| settlement | 82.14% / 77.97% (59) | 84.21% / 82.76% (58) | 100.00% / 100.00% (60) | 100.00% / 100.00% (47) |
+| futureExpectation | 100.00% / 96.67% (30) | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) | unmeasured (0) |
+| verdictCoverage | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) | unmeasured (0) |
+| supportingEpisodes | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) | unmeasured (0) |
+| opposingEpisodes | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) | 100.00% / 100.00% (30) | unmeasured (0) |
+| productionValidation | 100.00% / 80.00% (20) | 100.00% / 95.00% (20) | 100.00% / 75.00% (20) | unmeasured (0) |
+| retention | 100.00% / 77.50% (40) | 100.00% / 82.50% (40) | 100.00% / 97.50% (40) | unmeasured (0) |
+| replaySettlement | 38.71% / 24.00% (50) | 26.67% / 19.05% (42) | 100.00% / 100.00% (50) | unmeasured (0) |
+| replayStance | 81.03% / 79.66% (59) | 92.45% / 83.05% (59) | 75.00% / 75.00% (60) | unmeasured (0) |
+
+Attribution (Terra judge, same rubric): Luna rises from 101/239 = 42.2594% to 191/192 = 99.4792% (dedicated eight attribution cases 2/38 to 35/35; recorded Brier settlement replays 0/92 to 76/77, single remaining error in replay-settlement-3 rep 4; empty outputs 207). Terra completed outputs score 75/75 = 100.0000% (empty outputs 53, zero unknown), but 243/370 Terra attempts hit upstream 429 before forecast, review, sleep, dedicated attribution and recorded replay cases completed, so WIVYN-216 remains In Progress.
+
+Initial stance assertion (stance-assert-1..4) rises on Luna from 8/20 (40.00%) to 19/20 (95.00%), and recorded backbone round-1 assertion rises from 11/20 to 17/20; Terra remains 20/20 on completed stance-assert fixtures. Production settlement on Luna rises from 46/59 to 48/58 (no-evidence 2/15 to 6/15), while recorded two-action Brier settlement remains low on Luna (8/42 completed outputs, plus 8 whitespace aborts). Waking validation (sleep4-2) on Luna rises from 1/5 to 4/5 after documenting the open/due concern source rule. Full aggregate: [mind-step-after.json](../evals/mind/bench/results/mind-step-after.json).
+
+Actual usage for WIVYN-216: Luna 370 calls, known 2615805 input / 113844 output / 19178 reasoning, 11 unknown retaining 3790851 reservation; Terra 600 calls, known 2196184 input / 34903 output / 1624 reasoning, 243 unknown (5 SSE 429 + 238 HTTP 429) retaining 82660292 reservation. Issue total: 970 calls, known 4960736 input+output plus 86451143 reserved. Cumulative shared fuse across WIVYN-215..216: 2155 calls, known 12906030 input+output plus 87473838 reserved = 100379868 / 300000000; exact totals remain null and reasoning is already in output. Estimates were Luna 400 / 5000000 and Terra 1200 / 12000000.

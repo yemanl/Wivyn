@@ -2,31 +2,31 @@
   "batch": 15,
   "tokenLimit": 300000000,
   "fatal": null,
-  "knownInputOutputTokens": 7945294,
-  "unknownReserved": 1022695,
-  "fuseAccountedTokens": 8967989,
+  "knownInputOutputTokens": 12906030,
+  "unknownReserved": 87473838,
+  "fuseAccountedTokens": 100379868,
   "usageByModel": {
     "codex/gpt-6-luna": {
-      "requests": 370,
-      "inputTokens": 2580819,
-      "outputTokens": 120041,
-      "knownReasoningTokens": 20120,
+      "requests": 740,
+      "inputTokens": 5196624,
+      "outputTokens": 233885,
+      "knownReasoningTokens": 39298,
       "reasoningTokens": null,
-      "unknownUsageRequests": 3,
-      "reserved": 1022695,
+      "unknownUsageRequests": 14,
+      "reserved": 4813546,
       "exactInputTokens": null,
       "exactOutputTokens": null
     },
     "codex/gpt-6.1-terra": {
-      "requests": 815,
-      "inputTokens": 5113424,
-      "outputTokens": 131010,
-      "knownReasoningTokens": 8408,
-      "reasoningTokens": 8408,
-      "unknownUsageRequests": 0,
-      "reserved": 0,
-      "exactInputTokens": 5113424,
-      "exactOutputTokens": 131010
+      "requests": 1415,
+      "inputTokens": 7309608,
+      "outputTokens": 165913,
+      "knownReasoningTokens": 10032,
+      "reasoningTokens": null,
+      "unknownUsageRequests": 243,
+      "reserved": 82660292,
+      "exactInputTokens": null,
+      "exactOutputTokens": null
     }
   },
   "usageByIssue": {
@@ -52,6 +52,30 @@
         "reserved": 0,
         "exactInputTokens": 5113424,
         "exactOutputTokens": 131010
+      }
+    },
+    "WIVYN-216": {
+      "codex/gpt-6-luna": {
+        "requests": 370,
+        "inputTokens": 2615805,
+        "outputTokens": 113844,
+        "knownReasoningTokens": 19178,
+        "reasoningTokens": null,
+        "unknownUsageRequests": 11,
+        "reserved": 3790851,
+        "exactInputTokens": null,
+        "exactOutputTokens": null
+      },
+      "codex/gpt-6.1-terra": {
+        "requests": 600,
+        "inputTokens": 2196184,
+        "outputTokens": 34903,
+        "knownReasoningTokens": 1624,
+        "reasoningTokens": null,
+        "unknownUsageRequests": 243,
+        "reserved": 82660292,
+        "exactInputTokens": null,
+        "exactOutputTokens": null
       }
     }
   },
