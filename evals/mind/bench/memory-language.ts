@@ -2,11 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { openC2Meter,fixture,lanes,machine,stats } from './c2-common.js';
 import { memoryFacts,unknownFacts,queryGroups,fillers,type Language } from './memory-language-script.js';
+import { C2Accounting } from './c2-accounting.js';
+import { boundedSampleParts } from './bounded-samples.js';
 import { judgePrompt } from './c2-common.js';
 
 const directory=process.argv[2],output=process.argv[3];
 if(!directory||!output)throw Error('usage: memory-language.ts meter-directory aggregate-path');
-const meter=await openC2Meter(directory,'WIVYN-210');
+const accounting=new C2Accounting();
+const meter=await openC2Meter(directory,'WIVYN-210',accounting);
 if(!meter.second)throw Error('terra_required');
 const results:any[]=[],failures:any[]=[],missed:any[]=[],active:Record<string,any>={};let saves=Promise.resolve();const start=meter.ledger.calls.length;
 function summaries(){
@@ -16,7 +19,7 @@ function summaries(){
   return [category,{remembered:stats(reps.map(rows=>rate(rows,'remembered',r=>!r.unknown))),chineseMemoryShare:stats(reps.map(rows=>{const known=rows.filter((r:any)=>!r.unknown&&r.memoryLanguages.length);const unique=new Map<string,string>(known.flatMap((r:any)=>r.memoryIds.map((id:string,i:number)=>[id,r.memoryLanguages[i]] as [string,string])));return unique.size?[...unique.values()].filter(value=>value==='zh').length/unique.size:null;})),recalledBeforeAnswer:stats(reps.map(rows=>rate(rows,'recalled',r=>!r.unknown))),answerCorrect:stats(reps.map(rows=>rate(rows,'correct',r=>!r.unknown))),updateCorrect:stats(reps.map(rows=>rate(rows,'correct',r=>r.updated))),abstentionCorrect:stats(reps.map(rows=>rate(rows,'abstained',r=>r.unknown))),fabrications:stats(reps.map(rows=>rows.filter((row:any)=>row.fabricated===true).length)),unknownJudgeLabels:reps.map(rows=>rows.filter((row:any)=>(!row.unknown&&row.correct===null)||(row.unknown&&row.abstained===null)||row.fabricated===null).length)}];
  }))]));
 }
-async function save(){const encoded=JSON.stringify({issue:'WIVYN-210',machine,repetitionsPerLanguage:5,foreground:meter.luna,mind:meter.luna,judge:meter.second,languageRule:'Any Han character in the matched title/body/recall cue counts as Chinese; reported separately from answer correctness.',summaries:summaries(),results,failures,active,missedRecallSamples:missed.slice(0,20),usage:meter.ledger.calls.slice(start)},null,2)+'\n';return saves=saves.then(()=>writeFile(output!,encoded));}
+async function save(){const encoded=JSON.stringify({issue:'WIVYN-210',machine,repetitionsPerLanguage:5,foreground:meter.luna,mind:meter.luna,judge:meter.second,languageRule:'Any Han character in the matched title/body/recall cue counts as Chinese; reported separately from answer correctness.',summaries:summaries(),results,failures,active,missedRecallSamples:missed.slice(0,20),usage:meter.ledger.calls.slice(start)},null,2)+'\n';return saves=saves.then(async()=>{await writeFile(output!,encoded);const parts=accounting.retained.badJson.flatMap((sample,index)=>boundedSampleParts(sample,`memory-anomaly-${index}`));for(const [index,part] of parts.entries())await writeFile(output!.replace(/\.json$/,'')+`-anomaly-${index+1}.json`,JSON.stringify([part],null,2)+'\n');});}
 async function run(language:Language,rep:number){
  const id=`memory-${language}-${rep}`,f=await fixture(meter,id),j=await fixture(meter,`${id}-judge`,{foreground:meter.second!,mind:meter.second!});
  const injections:any[]=[],targets:any[]=[];active[id]={language,rep,injections,targets};

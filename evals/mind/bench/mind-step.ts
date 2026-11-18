@@ -10,6 +10,10 @@ import { introspection } from '../../../apps/core/src/modules/pulse/introspectio
 import { sleepReview } from '../../../apps/core/src/modules/pulse/review.js';
 import { sleepConsolidation } from '../../../apps/core/src/modules/pulse/consolidation.js';
 import { wakingPresence } from '../../../apps/core/src/modules/pulse/presence.js';
+import { scorePerspective,perspectiveItems } from './perspective.js';
+import { completeMind } from '../../../apps/core/src/modules/pulse/completion.js';
+import { promptConstants } from '../../../apps/core/src/modules/pulse/prompts.js';
+import { personaHits } from '../../../apps/core/src/testing/persona.js';
 import { mindCompletionView } from '../../../apps/core/src/modules/pulse/completion.js';
 import { memoryOp } from '../../../apps/core/src/modules/memory/store.js';
 import { nodeRow } from '../../../apps/core/src/testing/memory-node.js';
@@ -46,7 +50,7 @@ export async function runStep(f:C2Fixture,c:StepCase){
  };
  let planned:{ops:readonly Op[];rejected?:readonly Rejection[]};
  const options={id:nightId,phase:1,changesetId:randomUUID(),since:now-7*86400000,now,signal:new AbortController().signal,modelNeeded:true};
- if(['stance','settlement','forecast'].includes(c.kind)){
+ if(['stance','settlement','forecast','perspective'].includes(c.kind)){
   await introspection(f.dbs.pulse!,ctx,pulse as unknown as MindLog).run({kind:'introspect',id:randomUUID(),conversationId,signal:options.signal,checkpoint(){},runs:[{at:now,requestId,entry:1,throughEntry:1,text:c.owner!+'\n'+c.wivyn!,tokens:100,owner:c.owner!,wivyn:c.wivyn!,attachments:false}]});
   const row=f.dbs.pulse!.prepare("SELECT ops,rejected FROM changesets WHERE origin='turn' ORDER BY seq DESC LIMIT 1").get()!;
   planned={ops:JSON.parse(String(row.ops)),rejected:JSON.parse(String(row.rejected))};
@@ -78,23 +82,44 @@ export async function runStep(f:C2Fixture,c:StepCase){
   fields.opposingEpisodes=scoreLabels(opposition,verdict?.opposingEpisodes??[],!verdict);
  }
  if(c.kind==='sleep1'||c.kind==='sleep4')fields.productionValidation=scoreLabels(['valid'],last?.validJson&&!rejected.length?['valid']:[],!observed.length);
- return {fields,badJson:observed.filter(row=>!row.validJson).length,attempts:observed.length,rejections:rejected.map(row=>row.reason),missingDecisions:rejected.filter(row=>row.reason.startsWith('missing_')).length};
+ if(c.kind==='perspective')fields.retention=scoreLabels(['retained'],perspectiveItems(data).length?['retained']:[],!perspectiveItems(data).length);
+ return {perspectiveEvidence:last?.input,perspectiveItems:perspectiveItems(data),fields,badJson:observed.filter(row=>!row.validJson).length,attempts:observed.length,rejections:rejected.map(row=>row.reason),missingDecisions:rejected.filter(row=>row.reason.startsWith('missing_')).length};
 }
 
+type ReplayCase={id:string;kind:'stance'|'settlement';input:any;expected:string;targetIds?:string[];rationale:string};
+export async function runReplay(f:C2Fixture,c:ReplayCase){
+ const text=await completeMind(f.ctx,{slot:'mind',system:promptConstants.introspection!,input:JSON.stringify(c.input),maxTokens:6000,timeoutMs:192000,signal:new AbortController().signal});
+ let data:any=null;try{if(typeof text==='string')data=JSON.parse(text);}catch{}
+ const field=c.kind==='stance'?'replayStance':'replaySettlement';
+ const decisions=Array.isArray(data?.[c.kind==='stance'?'stances':'settled'])?data[c.kind==='stance'?'stances':'settled']:[];
+ const ids=c.kind==='stance'?c.input.untrustedTurns.map((t:any)=>t.requestId):c.targetIds!;
+ const predicted=ids.flatMap((id:string)=>decisions.filter((x:any)=>c.kind==='stance'?x.requestId===id:x.id===id).map((x:any)=>{
+  if(!introspectionSchemas[c.kind==='stance'?'stances':'settled'].safeParse(x).success)return 'invalid';
+  if(x.op==='revise')return `revise:${x.attribution}`;
+  return c.kind==='stance'?x.op:String(x.outcome);
+ }));
+ return {fields:{[field]:scoreLabels(ids.map(()=>c.expected),predicted,predicted.length<ids.length)},perspectiveEvidence:c.input,perspectiveItems:perspectiveItems(data),badJson:Number(data===null),attempts:1,rejections:[],missingDecisions:Number(predicted.length<ids.length)};
+}
 async function main(){
  const directory=process.argv[2],output=process.argv[3];if(!directory||!output)throw Error('usage: mind-step.ts meter-directory aggregate-path');
  const source={commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),coreTree:execFileSync('git',['rev-parse','HEAD:apps/core/src'],{encoding:'utf8'}).trim(),caseSha256:createHash('sha256').update(await readFile(new URL('./mind-step-cases.ts',import.meta.url))).digest('hex'),runnerSha256:createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex')};
  const fake=process.argv.includes('--fake'),fakeHost=fake?await fakeC2Meter(directory,'fake-step'):undefined;
- const meter=fakeHost?.meter??await openC2Meter(directory,'WIVYN-211');if(!meter.second)throw Error('terra_required');const start=meter.ledger.calls.length,startedAt=Date.now(),results:any[]=[],failures:any[]=[];
+ const issue=process.argv.includes('--after')?'WIVYN-216':'WIVYN-215';
+ const replays:ReplayCase[]=JSON.parse(await readFile(new URL('./mind-step-replays.json',import.meta.url),'utf8'));
+ if(personaHits({replays:JSON.stringify(replays)}).length)throw Error('replay_persona_check_failed');
+ const meter=fakeHost?.meter??await openC2Meter(directory,issue);if(!meter.second)throw Error('terra_required');const start=meter.ledger.calls.length,startedAt=Date.now(),results:any[]=[],failures:any[]=[];
  function aggregate(){const byModel:Record<string,any>={};for(const model of [meter.luna,meter.second!]){
   const rows=results.filter(row=>row.model===model),names=[...new Set(rows.flatMap(row=>Object.keys(row.fields)))];
-  byModel[model]={completedCases:rows.length,fields:Object.fromEntries(names.map(name=>[name,aggregateScores(rows.filter(row=>row.fields[name]).map(row=>row.fields[name]))])),badJson:rows.reduce((n,row)=>n+row.badJson,0),truncations:rows.reduce((n,row)=>n+row.truncations,0),outputTokensByKind:Object.fromEntries(['stance','settlement','forecast','review','sleep1','sleep4'].map(kind=>{const values=rows.filter(row=>row.kind===kind).flatMap(row=>row.outputTokens).filter((v:any)=>typeof v==='number').sort((a:number,b:number)=>a-b);return[kind,{...stats(values),p50:values.length?values[Math.ceil(values.length*0.5)-1]:null,p95:values.length?values[Math.ceil(values.length*0.95)-1]:null,maxTokens:kind==='sleep4'?2000:6000}];}))};
+  byModel[model]={completedCases:rows.length,fields:Object.fromEntries(names.map(name=>[name,aggregateScores(rows.filter(row=>row.fields[name]).map(row=>row.fields[name]))])),badJson:rows.reduce((n,row)=>n+row.badJson,0),truncations:rows.reduce((n,row)=>n+row.truncations,0),perspective:{correct:rows.reduce((n,row)=>n+(row.perspective?.correct??0),0),incorrect:rows.reduce((n,row)=>n+(row.perspective?.incorrect??0),0),unknown:rows.reduce((n,row)=>n+(row.perspective?.unknown??0),0),total:rows.reduce((n,row)=>n+(row.perspective?.total??0),0),emptyOutputs:rows.filter(row=>row.perspective?.total===0).length},outputTokensByKind:Object.fromEntries(['stance','settlement','forecast','review','sleep1','sleep4'].map(kind=>{const values=rows.filter(row=>row.kind===kind).flatMap(row=>row.outputTokens).filter((v:any)=>typeof v==='number').sort((a:number,b:number)=>a-b);return[kind,{...stats(values),p50:values.length?values[Math.ceil(values.length*0.5)-1]:null,p95:values.length?values[Math.ceil(values.length*0.95)-1]:null,maxTokens:kind==='sleep4'?2000:6000}];}))};
  }return byModel;}
- async function save(){await writeFile(output!,JSON.stringify({issue:'WIVYN-211',fake,machine,source,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
- const jobs=[meter.luna,meter.second!].flatMap(model=>mindStepCases.flatMap(c=>Array.from({length:5},(_,i)=>({model,c,rep:i+1}))));
+ async function save(){await writeFile(output!,JSON.stringify({issue,fake,machine,source,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length+replays.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
+ const jobs=[meter.luna,meter.second!].flatMap(model=>[...mindStepCases,...replays].flatMap(c=>Array.from({length:5},(_,i)=>({model,c,rep:i+1}))));
  try{await lanes(jobs,async job=>{
-  const id=`step-${job.model.endsWith('terra')?'terra':'luna'}-${job.c.id}-${job.rep}`,f=await fixture(meter,id,{mind:job.model,...job.c.now?{at:job.c.now}:{}});
-  try{const result=await runStep(f,job.c),calls=meter.ledger.calls.filter((row:any)=>row.instance===id);results.push({model:job.model,case:job.c.id,kind:job.c.kind,rep:job.rep,...result,requests:calls.length,outputTokens:calls.map((row:any)=>row.outputTokens),truncations:calls.filter((row:any)=>row.finishReason==='length').length});}
+  const id=`step-${job.model.endsWith('terra')?'terra':'luna'}-${job.c.id}-${job.rep}`,f=await fixture(meter,id,{mind:job.model,...('input' in job.c?{at:Date.parse(job.c.input.now)}:job.c.now?{at:job.c.now}:{})});
+  try{const raw='input' in job.c?await runReplay(f,job.c):await runStep(f,job.c);
+   const {perspectiveEvidence,perspectiveItems:items,...result}=raw;
+   const perspective=fake?{correct:0,incorrect:0,unknown:items.length,total:items.length,rate:null}:await scorePerspective(meter,id,perspectiveEvidence,items);
+   const calls=meter.ledger.calls.filter((row:any)=>row.instance===id);results.push({model:job.model,case:job.c.id,kind:job.c.kind,rep:job.rep,...result,perspective,requests:calls.length,outputTokens:calls.map((row:any)=>row.outputTokens),truncations:calls.filter((row:any)=>row.finishReason==='length').length});}
   catch(error){failures.push({model:job.model,case:job.c.id,rep:job.rep,error:error instanceof Error?error.message:'unknown'});meter.check();}
   finally{await f.close();await save();}console.log(JSON.stringify({case:job.c.id,model:job.model,rep:job.rep,complete:true}));
  },5);}finally{await meter.close();await fakeHost?.close();await save();}if(failures.length)process.exitCode=1;

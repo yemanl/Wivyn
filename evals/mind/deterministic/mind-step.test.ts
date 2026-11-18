@@ -1,3 +1,4 @@
+import { mindCompletionView } from '../../../apps/core/src/modules/pulse/completion.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp,rm } from 'node:fs/promises';
@@ -54,7 +55,7 @@ test('review scoring evaluates episode direction and missing verdicts using actu
  }finally{await s.close();}
 });
 
-test('all44 fixtures reach their production call and can score valid no-change replies',async()=>{
+test('all step fixtures reach their production call and can score valid no-change replies',async()=>{
  const s=await setup();
  try{
   for(const c of mindStepCases){
@@ -87,4 +88,24 @@ test('a valid explicit no-change decision is scored independently of an unrelate
    }finally{await f.close();}
   }
  }finally{await s.close();}
+});
+
+test('recorded settlement and backbone replay inputs retain every supplied field', async () => {
+ const {readFile}=await import('node:fs/promises');
+ const {runReplay}=await import('../bench/mind-step.js');
+ const replays=JSON.parse(await readFile(new URL('../bench/mind-step-replays.json',import.meta.url),'utf8'));
+ assert.equal(replays.filter((c:any)=>c.kind==='stance').length,12);
+ assert.equal(replays.filter((c:any)=>c.kind==='settlement').length,10);
+ const s=await setup();
+ try{for(const c of replays){
+  const f=await fixture(s.meter,`raw-${c.id}`,{at:Date.parse(c.input.now)});
+  try{
+   f.ctx.use('models').complete=async request=>{
+    const view=mindCompletionView(request)!;assert.deepEqual(JSON.parse(view.input),c.input);
+    const wire=JSON.parse(request.input);
+    return JSON.stringify(c.kind==='stance'?{stances:wire.untrustedTurns.map((t:any)=>({requestId:t.requestId,op:'none'}))}:{settled:wire.pendingExpectations.map((x:any)=>({id:x.id,outcome:'no_evidence'}))});
+   };
+   const result=await runReplay(f,c);assert.equal(result.badJson,0);assert.equal(Object.values(result.fields)[0]!.correct,false);
+  }finally{await f.close();}
+ }}finally{await s.close();}
 });

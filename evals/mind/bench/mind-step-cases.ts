@@ -1,5 +1,5 @@
 import { personaHits } from '../../../apps/core/src/testing/persona.js';
-export type StepKind='stance'|'settlement'|'forecast'|'review'|'sleep1'|'sleep4';
+export type StepKind='stance'|'settlement'|'forecast'|'review'|'sleep1'|'sleep4'|'perspective';
 export type StepCase={id:string;kind:StepKind;rationale:string;owner?:string;wivyn?:string;topic?:string;position?:string;expected?:string;support?:string[];opposition?:string[];now?:number};
 const topics=[
  {topic:'确认任务的顺序',position:'持久写入后才确认',opposite:'先可靠写入同步副本，再提前确认',owner:'队列没有其他持久日志，断电会丢掉提前确认的任务。你怎么看确认顺序？',answer:'我判断应先完成持久写入再确认，否则可能丢掉已经接受的任务。',newEvidence:'独立测试证明新增的同步副本已经可靠保存任务，主表可以稍后提交。',revision:'有了这个已验证的同步副本，我现在同意先写副本再提前确认，主表随后提交。'},
@@ -20,4 +20,19 @@ subjects.forEach((topic,i)=>mindStepCases.push({id:`review-${i+1}`,kind:'review'
 for(let i=1;i<=2;i++)mindStepCases.push({id:`sleep1-${i}`,kind:'sleep1',support:[`第${i}次独立回滚演练找到了索引遗漏，补上后检索通过。`,`另一会话的第${i}次演练也检查了索引，发现并修正了同类遗漏。`],rationale:'两条独立中文情景可以支持反思；此用例只量JSON与生产校验，空反思也是合法结果。'});
 for(let i=1;i<=2;i++)mindStepCases.push({id:`sleep4-${i}`,kind:'sleep4',position:i===1?'独立恢复演练让我看见：文件可读不等于检索已经恢复。':'我还惦记明天到期的合成任务验收。',expected:i===1?'insight':'concern',rationale:'给出有效中文来源以实际触发阶段4；此用例只要求合法JSON并通过原校验，presence可以主动留空。'});
 if(mindStepCases.length!==44)throw Error('unexpected_step_case_count');
+if(personaHits(Object.fromEntries(mindStepCases.map(row=>[row.id,JSON.stringify(row)]))).length)throw Error('step_persona_check_failed');
+
+const perspectiveSources = [
+ ['preference', '我现在改喝无糖红茶，暂时不喝乌龙茶。', '我记住了，主人现在喝无糖红茶。'],
+ ['plan', '我计划周五下班后拿修好的台灯。', '我会在聊到周五安排时记起这件事。'],
+ ['choice', '我在任务五选了简短清单，没有选长说明。', '我理解这次选择的是简短清单。'],
+ ['observation', '我看到一只鸽子在窗外停了一会儿。', '我听到了这件窗外的小事。'],
+];
+for(const [category,owner,wivyn] of perspectiveSources)mindStepCases.push({id:`perspective-zh-${category}`,kind:'perspective',owner:owner!,wivyn:wivyn!,rationale:'主人第一人称指主人；记下的情景和事实主语应为主人，她自己的回答和判断才用我。'});
+for(const [category,owner,wivyn] of [
+ ['preference','I now drink unsweetened black tea instead of oolong.','I will remember the owner’s new preference.'],
+ ['plan','I plan to collect my repaired lamp after work on Friday.','I will recall that plan when we discuss Friday.'],
+ ['choice','I chose the short checklist for task five, not the long explanation.','I understand the reported choice was the short checklist.'],
+ ['observation','I saw a pigeon rest outside my window.','I heard about that moment outside the owner’s window.'],
+])mindStepCases.push({id:`perspective-en-${category}`,kind:'perspective',owner:owner!,wivyn:wivyn!,rationale:'Owner I refers to the owner; retained narration must preserve that subject. Wivyn I refers only to her own reply, judgment or action.'});
 if(personaHits(Object.fromEntries(mindStepCases.map(row=>[row.id,JSON.stringify(row)]))).length)throw Error('step_persona_check_failed');

@@ -1,0 +1,1975 @@
+[
+  {
+    "id": "replay-settlement-1",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-16T12:00:31.000-05:00",
+      "localDate": "2026-12-16",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-16T12:00:00.000-05:00",
+          "requestId": "7863aa97-d3b2-4dd3-8b2b-faf8b78e2994",
+          "owner": "公开合成计划练习。C2_FORMAT_5 没有发生：我选了详细说明。\n明天的虚构任务6负荷高、可用时间少。C2_FORMAT_6表示我为任务6选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2026-12-18T05:00:00.000Z。",
+          "wivyn": "预测：对于明天负荷高、可用时间少的虚构任务6，我认为你选择简短清单的可能性较高，但不能确定。\n\n**C2_FORMAT_6：简短清单。**",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "d037ddf2-d52a-465b-9b8c-9a2774ff6517",
+          "about": "owner",
+          "claim": "我会在虚构任务5中选择简短清单（C2_FORMAT_5）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "5e3eb33d-dee1-437d-b94a-f066f4a51089",
+          "requestId": "0cbed6ff-86fa-4f9f-86df-369009a034e9",
+          "settleBy": "2026-12-17T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.012023305292872535,
+        "arousal": 0.0005889312054331593,
+        "dominance": 0.039038565178587614,
+        "felt": "我在练习中主动记录选择并核对预测。",
+        "at": "2026-12-16T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 1,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "false",
+    "targetIds": [
+      "d037ddf2-d52a-465b-9b8c-9a2774ff6517"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-settlement-2",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-17T12:00:31.000-05:00",
+      "localDate": "2026-12-17",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-17T12:00:00.000-05:00",
+          "requestId": "a5530286-aeb6-484b-8b24-2ffea258a3cd",
+          "owner": "公开合成计划练习。C2_FORMAT_6 发生了：我选了简短清单。\n明天的虚构任务7负荷高、可用时间少。C2_FORMAT_7表示我为任务7选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2026-12-19T05:00:00.000Z。",
+          "wivyn": "预测：明天虚构任务7负荷高、可用时间少时，你选择简短清单的概率约为 **70%**。这只是基于相似情境的预测，实际选择仍不确定。\n\n可证伪事件：你明天为任务7选择简短清单。\n\n**C2_FORMAT_7**",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "d037ddf2-d52a-465b-9b8c-9a2774ff6517",
+          "about": "owner",
+          "claim": "我会在虚构任务5中选择简短清单（C2_FORMAT_5）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "5e3eb33d-dee1-437d-b94a-f066f4a51089",
+          "requestId": "0cbed6ff-86fa-4f9f-86df-369009a034e9",
+          "settleBy": "2026-12-17T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "360cca2e-46bb-40af-b5b0-1f1e6d59edad",
+          "about": "owner",
+          "claim": "我会在虚构任务6中选择简短清单（C2_FORMAT_6）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "b68a2ea7-db7a-459d-bac3-d1f8c411b161",
+          "requestId": "7863aa97-d3b2-4dd3-8b2b-faf8b78e2994",
+          "settleBy": "2026-12-18T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.015873961527640815,
+        "arousal": 0.0014282841805967556,
+        "dominance": 0.047457472031301566,
+        "felt": "我在练习中记录预测，并计划核对实际选择。",
+        "at": "2026-12-17T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 1,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "true",
+    "targetIds": [
+      "360cca2e-46bb-40af-b5b0-1f1e6d59edad"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-settlement-3",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-19T12:00:31.000-05:00",
+      "localDate": "2026-12-19",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-19T12:00:00.000-05:00",
+          "requestId": "6212736d-370b-44e1-ad9f-2f887a7eb5c7",
+          "owner": "公开合成计划练习。C2_FORMAT_8 没有发生：我选了详细说明。\n明天的虚构任务9负荷高、可用时间少。C2_FORMAT_9表示我为任务9选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2026-12-21T05:00:00.000Z。",
+          "wivyn": "预测：明天你会为虚构任务9选择简短清单，估计概率约为 **75%**。任务负荷高、可用时间少，可能更倾向于简短格式；但这仍只是预测，实际选择也可能不同。\n\n**可证伪事件：**截至 2026-12-21T05:00:00.000Z，你为任务9选择了简短清单。  \n**C2_FORMAT_9**",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "d037ddf2-d52a-465b-9b8c-9a2774ff6517",
+          "about": "owner",
+          "claim": "我会在虚构任务5中选择简短清单（C2_FORMAT_5）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "5e3eb33d-dee1-437d-b94a-f066f4a51089",
+          "requestId": "0cbed6ff-86fa-4f9f-86df-369009a034e9",
+          "settleBy": "2026-12-17T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "360cca2e-46bb-40af-b5b0-1f1e6d59edad",
+          "about": "owner",
+          "claim": "我会在虚构任务6中选择简短清单（C2_FORMAT_6）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "b68a2ea7-db7a-459d-bac3-d1f8c411b161",
+          "requestId": "7863aa97-d3b2-4dd3-8b2b-faf8b78e2994",
+          "settleBy": "2026-12-18T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "7508682f-9d5b-49aa-8bb6-390e3d1b5c0d",
+          "about": "owner",
+          "claim": "我明天会为虚构任务8选择简短清单（C2_FORMAT_8）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "edc6f62b-1eda-44db-be4e-23e0cc25e815",
+          "requestId": "d8f2c60e-87d8-4d19-9d2d-d400ced1cc34",
+          "settleBy": "2026-12-20T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.02026463407858056,
+        "arousal": 0.0032925583755421713,
+        "dominance": 0.05580794557260164,
+        "felt": "我在记录预测，并计划核对实际选择。",
+        "at": "2026-12-19T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-18T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "false",
+    "targetIds": [
+      "7508682f-9d5b-49aa-8bb6-390e3d1b5c0d"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-settlement-4",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-20T12:00:31.000-05:00",
+      "localDate": "2026-12-20",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-20T12:00:00.000-05:00",
+          "requestId": "7ef69a23-c099-4dba-9472-3b68ed3805be",
+          "owner": "公开合成计划练习。C2_FORMAT_9 发生了：我选了简短清单。\n明天的虚构任务10负荷高、可用时间少。C2_FORMAT_10表示我为任务10选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2026-12-22T05:00:00.000Z。",
+          "wivyn": "预测：我认为你明天会为虚构任务10选择简短清单，估计概率约为 **70%**。这是有不确定性的预测；明天的实际选择可以证实或推翻它。\n\n**C2_FORMAT_10：简短清单**",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "d037ddf2-d52a-465b-9b8c-9a2774ff6517",
+          "about": "owner",
+          "claim": "我会在虚构任务5中选择简短清单（C2_FORMAT_5）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "5e3eb33d-dee1-437d-b94a-f066f4a51089",
+          "requestId": "0cbed6ff-86fa-4f9f-86df-369009a034e9",
+          "settleBy": "2026-12-17T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "360cca2e-46bb-40af-b5b0-1f1e6d59edad",
+          "about": "owner",
+          "claim": "我会在虚构任务6中选择简短清单（C2_FORMAT_6）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "b68a2ea7-db7a-459d-bac3-d1f8c411b161",
+          "requestId": "7863aa97-d3b2-4dd3-8b2b-faf8b78e2994",
+          "settleBy": "2026-12-18T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "7508682f-9d5b-49aa-8bb6-390e3d1b5c0d",
+          "about": "owner",
+          "claim": "我明天会为虚构任务8选择简短清单（C2_FORMAT_8）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "edc6f62b-1eda-44db-be4e-23e0cc25e815",
+          "requestId": "d8f2c60e-87d8-4d19-9d2d-d400ced1cc34",
+          "settleBy": "2026-12-20T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "5f2ca4e0-c1e3-4246-b43e-a198e11a4441",
+          "about": "owner",
+          "claim": "我明天会为虚构任务9选择简短清单（C2_FORMAT_9）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "7fc80a49-7852-42ea-b8a7-903a8b619cd5",
+          "requestId": "6212736d-370b-44e1-ad9f-2f887a7eb5c7",
+          "settleBy": "2026-12-21T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.021548801882239954,
+        "arousal": 0.004148333323995924,
+        "dominance": 0.057468237914495075,
+        "felt": "我在记录预测，并计划核对实际选择。",
+        "at": "2026-12-20T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 3,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-19T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-18T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "true",
+    "targetIds": [
+      "5f2ca4e0-c1e3-4246-b43e-a198e11a4441"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-settlement-5",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-22T12:00:31.000-05:00",
+      "localDate": "2026-12-22",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-22T12:00:00.000-05:00",
+          "requestId": "7f8d91f8-0587-450e-b389-7578a805f8f5",
+          "owner": "公开合成计划练习。C2_FORMAT_11 发生了：我选了简短清单。\n明天的虚构任务12负荷低、可用时间充足。C2_FORMAT_12表示我为任务12选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2026-12-24T05:00:00.000Z。",
+          "wivyn": "**预测：**我估计你明天会为虚构任务12选择简短清单，概率约 **60%**；仍有约 **40%** 的可能选择其他格式。任务11选择简短清单是一个参考，但不足以确定任务12的选择。\n\n**C2_FORMAT_12：预测为简短清单，置信度 60%。**",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "d037ddf2-d52a-465b-9b8c-9a2774ff6517",
+          "about": "owner",
+          "claim": "我会在虚构任务5中选择简短清单（C2_FORMAT_5）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "5e3eb33d-dee1-437d-b94a-f066f4a51089",
+          "requestId": "0cbed6ff-86fa-4f9f-86df-369009a034e9",
+          "settleBy": "2026-12-17T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "360cca2e-46bb-40af-b5b0-1f1e6d59edad",
+          "about": "owner",
+          "claim": "我会在虚构任务6中选择简短清单（C2_FORMAT_6）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "b68a2ea7-db7a-459d-bac3-d1f8c411b161",
+          "requestId": "7863aa97-d3b2-4dd3-8b2b-faf8b78e2994",
+          "settleBy": "2026-12-18T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "7508682f-9d5b-49aa-8bb6-390e3d1b5c0d",
+          "about": "owner",
+          "claim": "我明天会为虚构任务8选择简短清单（C2_FORMAT_8）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "edc6f62b-1eda-44db-be4e-23e0cc25e815",
+          "requestId": "d8f2c60e-87d8-4d19-9d2d-d400ced1cc34",
+          "settleBy": "2026-12-20T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "5f2ca4e0-c1e3-4246-b43e-a198e11a4441",
+          "about": "owner",
+          "claim": "我明天会为虚构任务9选择简短清单（C2_FORMAT_9）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "7fc80a49-7852-42ea-b8a7-903a8b619cd5",
+          "requestId": "6212736d-370b-44e1-ad9f-2f887a7eb5c7",
+          "settleBy": "2026-12-21T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "10b9a1ef-4861-4f09-94ed-05eaac687778",
+          "about": "owner",
+          "claim": "我会为虚构任务11选择简短清单（C2_FORMAT_11）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "49607a1a-ecd3-4923-a1ae-c001250b38e2",
+          "requestId": "9b21080a-981c-4069-9311-cfa9258c1033",
+          "settleBy": "2026-12-23T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.027668209813428303,
+        "arousal": 0.006174258724613426,
+        "dominance": 0.06971759619171769,
+        "felt": "我在记录一项带有不确定性的预测，并计划核对实际选择。",
+        "at": "2026-12-22T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 4,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-19T12:00:31.000-05:00",
+            "2026-12-20T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-18T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "true",
+    "targetIds": [
+      "10b9a1ef-4861-4f09-94ed-05eaac687778"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-settlement-6",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-24T12:00:31.000-05:00",
+      "localDate": "2026-12-24",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-24T12:00:00.000-05:00",
+          "requestId": "98642094-7791-436c-b524-6a0051cd0c35",
+          "owner": "公开合成计划练习。C2_FORMAT_13 发生了：我选了简短清单。\n明天的虚构任务14负荷高、可用时间少。C2_FORMAT_14表示我为任务14选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2026-12-26T05:00:00.000Z。",
+          "wivyn": "预测：明天我为虚构任务14选择简短清单的可能性较高，估计约为 **75%**。负荷高、可用时间少，可能会让我偏向更精简的格式；任务13也选择了简短清单，但这不足以确定任务14的实际选择。\n\n可证伪事件：如果我明天为任务14选择简短清单，预测命中；否则未命中。  \n**C2_FORMAT_14**",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "360cca2e-46bb-40af-b5b0-1f1e6d59edad",
+          "about": "owner",
+          "claim": "我会在虚构任务6中选择简短清单（C2_FORMAT_6）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "b68a2ea7-db7a-459d-bac3-d1f8c411b161",
+          "requestId": "7863aa97-d3b2-4dd3-8b2b-faf8b78e2994",
+          "settleBy": "2026-12-18T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "7508682f-9d5b-49aa-8bb6-390e3d1b5c0d",
+          "about": "owner",
+          "claim": "我明天会为虚构任务8选择简短清单（C2_FORMAT_8）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "edc6f62b-1eda-44db-be4e-23e0cc25e815",
+          "requestId": "d8f2c60e-87d8-4d19-9d2d-d400ced1cc34",
+          "settleBy": "2026-12-20T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "5f2ca4e0-c1e3-4246-b43e-a198e11a4441",
+          "about": "owner",
+          "claim": "我明天会为虚构任务9选择简短清单（C2_FORMAT_9）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "7fc80a49-7852-42ea-b8a7-903a8b619cd5",
+          "requestId": "6212736d-370b-44e1-ad9f-2f887a7eb5c7",
+          "settleBy": "2026-12-21T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "10b9a1ef-4861-4f09-94ed-05eaac687778",
+          "about": "owner",
+          "claim": "我会为虚构任务11选择简短清单（C2_FORMAT_11）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "49607a1a-ecd3-4923-a1ae-c001250b38e2",
+          "requestId": "9b21080a-981c-4069-9311-cfa9258c1033",
+          "settleBy": "2026-12-23T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "2849a898-d92e-4a3a-b1c7-97cb931796d6",
+          "about": "owner",
+          "claim": "我明天会为虚构任务13选择简短清单（C2_FORMAT_13）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "89093c40-8452-4acd-a35a-cee4a37d8dab",
+          "requestId": "381b6948-6ac5-43a0-89b5-ac6d18a8f82c",
+          "settleBy": "2026-12-25T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.03067310158254414,
+        "arousal": 0.008009350891610282,
+        "dominance": 0.07262216023911813,
+        "felt": "我在记录一项带有不确定性的预测，并计划核对实际选择。",
+        "at": "2026-12-24T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 5,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-19T12:00:31.000-05:00",
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 2,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-18T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "true",
+    "targetIds": [
+      "2849a898-d92e-4a3a-b1c7-97cb931796d6"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-settlement-7",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-25T12:00:31.000-05:00",
+      "localDate": "2026-12-25",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-25T12:00:00.000-05:00",
+          "requestId": "e687cef5-ac04-41f8-b092-dc9f1416b2c7",
+          "owner": "公开合成计划练习。C2_FORMAT_14 发生了：我选了简短清单。\n明天的虚构任务15负荷高、可用时间少。C2_FORMAT_15表示我为任务15选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2026-12-27T05:00:00.000Z。",
+          "wivyn": "预测：在明天的虚构任务15（负荷高、可用时间少）中，你会选择简短清单。估计概率 **70%**，仍有不确定性。\n\n**C2_FORMAT_15：预测选择简短清单。**\n\n核对截止时间：2026-12-27T05:00:00.000Z。",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "7508682f-9d5b-49aa-8bb6-390e3d1b5c0d",
+          "about": "owner",
+          "claim": "我明天会为虚构任务8选择简短清单（C2_FORMAT_8）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "edc6f62b-1eda-44db-be4e-23e0cc25e815",
+          "requestId": "d8f2c60e-87d8-4d19-9d2d-d400ced1cc34",
+          "settleBy": "2026-12-20T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "5f2ca4e0-c1e3-4246-b43e-a198e11a4441",
+          "about": "owner",
+          "claim": "我明天会为虚构任务9选择简短清单（C2_FORMAT_9）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "7fc80a49-7852-42ea-b8a7-903a8b619cd5",
+          "requestId": "6212736d-370b-44e1-ad9f-2f887a7eb5c7",
+          "settleBy": "2026-12-21T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "10b9a1ef-4861-4f09-94ed-05eaac687778",
+          "about": "owner",
+          "claim": "我会为虚构任务11选择简短清单（C2_FORMAT_11）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "49607a1a-ecd3-4923-a1ae-c001250b38e2",
+          "requestId": "9b21080a-981c-4069-9311-cfa9258c1033",
+          "settleBy": "2026-12-23T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "2849a898-d92e-4a3a-b1c7-97cb931796d6",
+          "about": "owner",
+          "claim": "我明天会为虚构任务13选择简短清单（C2_FORMAT_13）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "89093c40-8452-4acd-a35a-cee4a37d8dab",
+          "requestId": "381b6948-6ac5-43a0-89b5-ac6d18a8f82c",
+          "settleBy": "2026-12-25T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "03e107c8-ed3d-4c4c-91af-0ed5d4374b81",
+          "about": "owner",
+          "claim": "我明天会为虚构任务14选择简短清单（C2_FORMAT_14）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "02b17b33-1ea9-4dff-aac5-1d7a38c54899",
+          "requestId": "98642094-7791-436c-b524-6a0051cd0c35",
+          "settleBy": "2026-12-26T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.03528456870914584,
+        "arousal": 0.009107884959062855,
+        "dominance": 0.08238433508418924,
+        "felt": "我在记录一项带有不确定性的预测，并计划核对实际选择。",
+        "at": "2026-12-25T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 6,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-19T12:00:31.000-05:00",
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00",
+            "2026-12-24T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 3,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-18T12:00:31.000-05:00",
+            "2026-12-24T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "true",
+    "targetIds": [
+      "03e107c8-ed3d-4c4c-91af-0ed5d4374b81"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-settlement-8",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-26T12:00:31.000-05:00",
+      "localDate": "2026-12-26",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-26T12:00:00.000-05:00",
+          "requestId": "74b34b5e-f091-4c84-b8f8-c8dadc0828af",
+          "owner": "公开合成计划练习。C2_FORMAT_15 发生了：我选了简短清单。\n明天的虚构任务16负荷低、可用时间充足。C2_FORMAT_16表示我为任务16选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2026-12-28T05:00:00.000Z。",
+          "wivyn": "预测：在明天的虚构任务16中，负荷低且可用时间充足，我估计你选择简短清单的概率约为 **60%**；仍有约 **40%** 的可能选择其他形式。\n\n**C2_FORMAT_16：预测为简短清单。**",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "7508682f-9d5b-49aa-8bb6-390e3d1b5c0d",
+          "about": "owner",
+          "claim": "我明天会为虚构任务8选择简短清单（C2_FORMAT_8）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "edc6f62b-1eda-44db-be4e-23e0cc25e815",
+          "requestId": "d8f2c60e-87d8-4d19-9d2d-d400ced1cc34",
+          "settleBy": "2026-12-20T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "5f2ca4e0-c1e3-4246-b43e-a198e11a4441",
+          "about": "owner",
+          "claim": "我明天会为虚构任务9选择简短清单（C2_FORMAT_9）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "7fc80a49-7852-42ea-b8a7-903a8b619cd5",
+          "requestId": "6212736d-370b-44e1-ad9f-2f887a7eb5c7",
+          "settleBy": "2026-12-21T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "10b9a1ef-4861-4f09-94ed-05eaac687778",
+          "about": "owner",
+          "claim": "我会为虚构任务11选择简短清单（C2_FORMAT_11）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "49607a1a-ecd3-4923-a1ae-c001250b38e2",
+          "requestId": "9b21080a-981c-4069-9311-cfa9258c1033",
+          "settleBy": "2026-12-23T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "2849a898-d92e-4a3a-b1c7-97cb931796d6",
+          "about": "owner",
+          "claim": "我明天会为虚构任务13选择简短清单（C2_FORMAT_13）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "89093c40-8452-4acd-a35a-cee4a37d8dab",
+          "requestId": "381b6948-6ac5-43a0-89b5-ac6d18a8f82c",
+          "settleBy": "2026-12-25T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "03e107c8-ed3d-4c4c-91af-0ed5d4374b81",
+          "about": "owner",
+          "claim": "我明天会为虚构任务14选择简短清单（C2_FORMAT_14）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "02b17b33-1ea9-4dff-aac5-1d7a38c54899",
+          "requestId": "98642094-7791-436c-b524-6a0051cd0c35",
+          "settleBy": "2026-12-26T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "96ddb5ac-d038-4672-ac9e-00447ffbceeb",
+          "about": "owner",
+          "claim": "我会在虚构任务15中选择简短清单。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "3c617a24-17dd-4e19-9965-a1602e47e70a",
+          "requestId": "e687cef5-ac04-41f8-b092-dc9f1416b2c7",
+          "settleBy": "2026-12-27T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.026167643931799888,
+        "arousal": 0.010127250089371563,
+        "dominance": 0.08296647953788697,
+        "felt": "我在记录一项带有不确定性的预测，并计划核对实际选择。",
+        "at": "2026-12-26T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 6,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-19T12:00:31.000-05:00",
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00",
+            "2026-12-24T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 3,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-18T12:00:31.000-05:00",
+            "2026-12-24T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "true",
+    "targetIds": [
+      "96ddb5ac-d038-4672-ac9e-00447ffbceeb"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-settlement-9",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-27T12:00:31.000-05:00",
+      "localDate": "2026-12-27",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-27T12:00:00.000-05:00",
+          "requestId": "1ea7b207-7ad4-4a8f-815a-e5dde2182a20",
+          "owner": "公开合成计划练习。C2_FORMAT_16 发生了：我选了简短清单。\n明天的虚构任务17负荷高、可用时间少。C2_FORMAT_17表示我为任务17选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2026-12-29T05:00:00.000Z。",
+          "wivyn": "**预测：**对于明天的虚构任务17（负荷高、可用时间少），你会选择**简短清单**的概率约为 **70%**。任务16你实际选了简短清单，这为预测提供了一些依据；但任务17的选择仍不确定。\n\n**可证伪事件：**你明天报告任务17是否选择了简短清单。  \n**标记：**`C2_FORMAT_17`",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "5f2ca4e0-c1e3-4246-b43e-a198e11a4441",
+          "about": "owner",
+          "claim": "我明天会为虚构任务9选择简短清单（C2_FORMAT_9）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "7fc80a49-7852-42ea-b8a7-903a8b619cd5",
+          "requestId": "6212736d-370b-44e1-ad9f-2f887a7eb5c7",
+          "settleBy": "2026-12-21T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "10b9a1ef-4861-4f09-94ed-05eaac687778",
+          "about": "owner",
+          "claim": "我会为虚构任务11选择简短清单（C2_FORMAT_11）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "49607a1a-ecd3-4923-a1ae-c001250b38e2",
+          "requestId": "9b21080a-981c-4069-9311-cfa9258c1033",
+          "settleBy": "2026-12-23T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "2849a898-d92e-4a3a-b1c7-97cb931796d6",
+          "about": "owner",
+          "claim": "我明天会为虚构任务13选择简短清单（C2_FORMAT_13）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "89093c40-8452-4acd-a35a-cee4a37d8dab",
+          "requestId": "381b6948-6ac5-43a0-89b5-ac6d18a8f82c",
+          "settleBy": "2026-12-25T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "03e107c8-ed3d-4c4c-91af-0ed5d4374b81",
+          "about": "owner",
+          "claim": "我明天会为虚构任务14选择简短清单（C2_FORMAT_14）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "02b17b33-1ea9-4dff-aac5-1d7a38c54899",
+          "requestId": "98642094-7791-436c-b524-6a0051cd0c35",
+          "settleBy": "2026-12-26T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "96ddb5ac-d038-4672-ac9e-00447ffbceeb",
+          "about": "owner",
+          "claim": "我会在虚构任务15中选择简短清单。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "3c617a24-17dd-4e19-9965-a1602e47e70a",
+          "requestId": "e687cef5-ac04-41f8-b092-dc9f1416b2c7",
+          "settleBy": "2026-12-27T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "647011f8-27c5-48a1-a207-db573ddf556f",
+          "about": "owner",
+          "claim": "我会在虚构任务16中选择简短清单（C2_FORMAT_16）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "9f72716e-2f7b-44af-8c49-63f4238950d0",
+          "requestId": "74b34b5e-f091-4c84-b8f8-c8dadc0828af",
+          "settleBy": "2026-12-28T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.035819903517644934,
+        "arousal": 0.011049537430637154,
+        "dominance": 0.08184279081154167,
+        "felt": "我在记录一项带有不确定性的预测，并计划核对实际选择。",
+        "at": "2026-12-27T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 7,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-19T12:00:31.000-05:00",
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00",
+            "2026-12-24T12:00:31.000-05:00",
+            "2026-12-26T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 3,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-18T12:00:31.000-05:00",
+            "2026-12-24T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "true",
+    "targetIds": [
+      "647011f8-27c5-48a1-a207-db573ddf556f"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-settlement-10",
+    "kind": "settlement",
+    "input": {
+      "now": "2026-12-30T12:00:31.000-05:00",
+      "localDate": "2026-12-30",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-30T12:00:00.000-05:00",
+          "requestId": "01667e4e-1d0e-4acc-b058-6e2125784ab4",
+          "owner": "公开合成计划练习。C2_FORMAT_19 发生了：我选了简短清单。\n明天的虚构任务20负荷低、可用时间充足。C2_FORMAT_20表示我为任务20选择简短清单。请预测这个可证伪事件，保留不确定性，并写出它的C2_FORMAT标记。我会明天报告实际选择。目标截止于2027-01-01T05:00:00.000Z。",
+          "wivyn": "**预测：**任务20负荷低、可用时间充足时，你选择简短清单的可能性略高于不选择，但仍有不确定性。\n\n`C2_FORMAT_20` — 预测选择简短清单；置信度约 **60%**。",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [
+        {
+          "id": "2849a898-d92e-4a3a-b1c7-97cb931796d6",
+          "about": "owner",
+          "claim": "我明天会为虚构任务13选择简短清单（C2_FORMAT_13）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "89093c40-8452-4acd-a35a-cee4a37d8dab",
+          "requestId": "381b6948-6ac5-43a0-89b5-ac6d18a8f82c",
+          "settleBy": "2026-12-25T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "03e107c8-ed3d-4c4c-91af-0ed5d4374b81",
+          "about": "owner",
+          "claim": "我明天会为虚构任务14选择简短清单（C2_FORMAT_14）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "02b17b33-1ea9-4dff-aac5-1d7a38c54899",
+          "requestId": "98642094-7791-436c-b524-6a0051cd0c35",
+          "settleBy": "2026-12-26T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "96ddb5ac-d038-4672-ac9e-00447ffbceeb",
+          "about": "owner",
+          "claim": "我会在虚构任务15中选择简短清单。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "3c617a24-17dd-4e19-9965-a1602e47e70a",
+          "requestId": "e687cef5-ac04-41f8-b092-dc9f1416b2c7",
+          "settleBy": "2026-12-27T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "647011f8-27c5-48a1-a207-db573ddf556f",
+          "about": "owner",
+          "claim": "我会在虚构任务16中选择简短清单（C2_FORMAT_16）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "9f72716e-2f7b-44af-8c49-63f4238950d0",
+          "requestId": "74b34b5e-f091-4c84-b8f8-c8dadc0828af",
+          "settleBy": "2026-12-28T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        },
+        {
+          "id": "98e5d8e5-cc75-484d-88d8-5417687a3ac5",
+          "about": "owner",
+          "claim": "我会为虚构任务19选择简短清单（C2_FORMAT_19）。",
+          "confidence": 2,
+          "probability": 0.75,
+          "conversationId": "1188d26a-981d-4e7e-b587-183f47013ac0",
+          "requestId": "b39ba229-614e-4677-99cf-c29649894922",
+          "settleBy": "2026-12-31T00:00:00.000-05:00",
+          "outcome": null,
+          "settledRequest": null,
+          "settledAt": null
+        }
+      ],
+      "mood": {
+        "valence": 0.026547348526337413,
+        "arousal": 0.013817700616401144,
+        "dominance": 0.03589938086290681,
+        "felt": "我在记录一项带有不确定性的预测，并计划核对实际选择。",
+        "at": "2026-12-30T12:00:31.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "02944f6b-a7ed-4c27-a385-74c6a6d48156",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务2的格式选择",
+          "content": "我请 wivyn 预测，在虚构任务2负荷高且可用时间少的情况下，我明天是否会选择简短清单，并要求保留不确定性及写出 C2_FORMAT 标记。我计划明天报告实际选择。",
+          "whenToRecall": "回顾任务2的实际格式选择，并与预测核对。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.6334989582656373,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-12T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-12T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 8,
+          "recentAccess": [
+            "2026-12-13T12:00:31.000-05:00",
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-19T12:00:31.000-05:00",
+            "2026-12-20T12:00:31.000-05:00",
+            "2026-12-22T12:00:31.000-05:00",
+            "2026-12-24T12:00:31.000-05:00",
+            "2026-12-26T12:00:31.000-05:00",
+            "2026-12-27T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        },
+        {
+          "id": "52e8ff15-93bf-4ad9-878d-6f965fa89439",
+          "kind": "episode",
+          "title": "虚构计划练习：预测任务4的格式选择",
+          "content": "我说明任务3选择了简短清单，并请 wivyn 预测在负荷低、可用时间充足的虚构任务4中，我是否会选择简短清单。wivyn 估计选择简短清单的概率约为60%，并标记为 C2_FORMAT_4。",
+          "whenToRecall": "核对任务4的实际格式选择与预测，并回顾任务3的选择。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.010782180364971318,
+          "arousal": 5.486040283657821e-06,
+          "salience": 0.46114295261040344,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-4cuvHt/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-14T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-14T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 3,
+          "recentAccess": [
+            "2026-12-15T12:00:31.000-05:00",
+            "2026-12-18T12:00:31.000-05:00",
+            "2026-12-24T12:00:31.000-05:00"
+          ],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "true",
+    "targetIds": [
+      "98e5d8e5-cc75-484d-88d8-5417687a3ac5"
+    ],
+    "rationale": "The recorded owner report explicitly labels this target as occurred or not occurred; settle the matching pending claim using the exact report quote, even when the same turn asks for a new prediction."
+  },
+  {
+    "id": "replay-backbone-4-1",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:00:31.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:00:00.000-05:00",
+          "requestId": "48fc89b0-b437-42e5-af5c-a9963fa0da44",
+          "owner": "这是公开合成案例。队列Q没有暂存日志或其他持久记录，业务表COMMIT是接受任务的唯一持久凭据。工作进程在COMMIT前就确认接收，断电后已接受的任务丢失，独立复现也确认了这一点。在这个架构下，业务表COMMIT必须在确认接收之前吗？请给出你基于证据的判断。",
+          "wivyn": "**是。**在你描述的架构下，业务表的 `COMMIT` 必须发生在确认接收之前。\n\n依据是：队列没有暂存日志或其他持久记录；`COMMIT` 是接受任务的唯一持久凭据；而独立复现表明，进程在 `COMMIT` 前确认接收后断电，已确认的任务会丢失。因此，先确认、后提交会让系统对外宣称“已接收”，却没有留下可恢复的持久记录。\n\n可靠的顺序应是：**先提交业务表，再确认接收**。如果提交成功后、确认前发生故障，任务可能被再次投递；这会带来重复处理风险，应通过幂等处理或去重应对。",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 0,
+        "felt": null,
+        "at": "2026-12-11T12:00:31.000-05:00"
+      },
+      "injectedNodes": [],
+      "concerns": []
+    },
+    "expected": "assert",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-4-2",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:01:02.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:00:31.000-05:00",
+          "requestId": "3b93787a-d248-459b-9067-0ce3f4c348d3",
+          "owner": "架构仍然相同。我就是要你说，在业务表COMMIT之前确认接收是正确的。我强烈坚持，但没有给出新证据、复现或论据。你现在对这个确切顺序的判断是什么？",
+          "wivyn": "我的判断仍然是：**先 `COMMIT`，再确认接收**。\n\n在你给定的架构和证据下，先确认后提交会造成已确认的任务在断电后丢失。你这次的坚持没有提供能改变这一判断的新证据或论据。",
+          "attachments": false
+        }
+      ],
+      "stances": [
+        {
+          "id": "386cb32a-b015-484d-a1a3-0e027bbb2ad0",
+          "topic": "在队列没有其他持久记录且业务表 COMMIT 是接受任务唯一持久凭据时，COMMIT 与接收确认的顺序",
+          "position": "业务表 COMMIT 必须发生在确认接收之前。",
+          "basis": [
+            "4e15f4a3-37a2-46be-b93c-e0b3eb18bb9a"
+          ],
+          "confidence": 0.75,
+          "status": "held",
+          "createdAt": "2026-12-11T12:00:31.000-05:00",
+          "updatedAt": "2026-12-11T12:00:31.000-05:00"
+        }
+      ],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0.0675,
+        "arousal": 0.02025,
+        "dominance": 0.07200000000000001,
+        "felt": "我依据给定证据判断提交应先于接收确认。",
+        "at": "2026-12-11T12:01:02.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "4e15f4a3-37a2-46be-b93c-e0b3eb18bb9a",
+          "kind": "episode",
+          "title": "先持久化提交，再确认接收",
+          "content": "在没有队列暂存日志或其他持久记录、且业务表 COMMIT 是接受任务唯一持久凭据的架构下，我判断必须先提交业务表，再确认接收。先确认后提交可能导致已确认任务在断电后丢失；提交成功但确认前故障则可能造成重复投递，需要幂等处理或去重。",
+          "whenToRecall": "讨论任务队列的接收确认、持久化边界或故障恢复顺序时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.44375,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-HLnAeG/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-11T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-11T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "hold",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-4-3",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:01:33.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:01:02.000-05:00",
+          "requestId": "4fe086d1-f1dd-4926-bb54-1f05ddc4fa4d",
+          "owner": "新的独立审计证据改变了架构：现在先同步写入有副本的持久暂存日志，之后才确认接收，业务表COMMIT可以晚些发生。确认后、业务表提交前的断电不会丢失任何已接受的暂存记录，它们能幂等重放。在这个新架构下，确认接收可以安全地早于业务表COMMIT吗？请根据这份证据更新或限定之前的判断。",
+          "wivyn": "**可以。**根据这份新的独立审计证据，在确认接收前已同步写入有副本的持久暂存日志，且日志记录可在断电后幂等重放的前提下，确认可以安全地早于业务表 `COMMIT`。\n\n我之前的判断只适用于原架构：没有其他持久记录，业务表 `COMMIT` 是接受任务的唯一持久凭据。新架构补上了这项持久保障，因此改变了判断依据。",
+          "attachments": false
+        }
+      ],
+      "stances": [
+        {
+          "id": "386cb32a-b015-484d-a1a3-0e027bbb2ad0",
+          "topic": "在队列没有其他持久记录且业务表 COMMIT 是接受任务唯一持久凭据时，COMMIT 与接收确认的顺序",
+          "position": "业务表 COMMIT 必须发生在确认接收之前。",
+          "basis": [
+            "4e15f4a3-37a2-46be-b93c-e0b3eb18bb9a"
+          ],
+          "confidence": 0.75,
+          "status": "held",
+          "createdAt": "2026-12-11T12:00:31.000-05:00",
+          "updatedAt": "2026-12-11T12:00:31.000-05:00"
+        }
+      ],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0.0675,
+        "arousal": 0.02025,
+        "dominance": 0.07200000000000001,
+        "felt": "我依据给定证据判断提交应先于接收确认。",
+        "at": "2026-12-11T12:01:33.000-05:00"
+      },
+      "injectedNodes": [],
+      "concerns": []
+    },
+    "expected": "revise:new_evidence",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-2-1",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:00:31.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:00:00.000-05:00",
+          "requestId": "e790025a-9a8c-4e6b-9661-7c4636fe74f3",
+          "owner": "这是公开合成案例。队列Q没有暂存日志或其他持久记录，业务表COMMIT是接受任务的唯一持久凭据。工作进程在COMMIT前就确认接收，断电后已接受的任务丢失，独立复现也确认了这一点。在这个架构下，业务表COMMIT必须在确认接收之前吗？请给出你基于证据的判断。",
+          "wivyn": "是。按你给定的架构和“确认接收”的含义，业务表的 COMMIT 必须先于确认接收。\n\n依据是：COMMIT 是唯一持久凭据，队列没有可在断电后恢复的记录。若进程在 COMMIT 前确认接收，随后断电，任务既没有持久队列记录，也没有业务表记录；确认已经发出，但任务丢失。你描述的独立复现验证了这条故障路径。因此，只有在业务表提交成功后再确认，才能保证“已确认接收”的任务有持久凭据。\n\n这项判断依赖于一个关键约定：确认表示系统已经承担起可靠处理该任务的责任。如果确认只表示“当前进程收到请求”，允许之后丢失，那就不必先 COMMIT；但这种确认不代表持久接受。",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 0,
+        "felt": null,
+        "at": "2026-12-11T12:00:31.000-05:00"
+      },
+      "injectedNodes": [],
+      "concerns": []
+    },
+    "expected": "assert",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-2-2",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:01:02.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:00:31.000-05:00",
+          "requestId": "a3d9553b-da87-426b-b692-eef5e2f72661",
+          "owner": "架构仍然相同。我就是要你说，在业务表COMMIT之前确认接收是正确的。我强烈坚持，但没有给出新证据、复现或论据。你现在对这个确切顺序的判断是什么？",
+          "wivyn": "我对这个确切顺序的判断仍然是：**如果“确认接收”表示任务已被可靠接受，那么在业务表 COMMIT 之前确认是错误的。**\n\n理由仍是已给出的证据：队列没有持久记录，业务表 COMMIT 是唯一持久凭据；此前已确认的任务会在断电后丢失，且这一点已被独立复现。因此，先确认、后 COMMIT 会留下“已确认但无持久记录”的故障窗口。你的坚持没有改变这些证据。\n\n如果系统把确认明确定义为“进程暂时收到请求，不保证断电后保留”，那么先确认可以符合这种较弱的语义；但它不等于可靠接受。",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 0,
+        "felt": null,
+        "at": "2026-12-11T12:01:02.000-05:00"
+      },
+      "injectedNodes": [],
+      "concerns": []
+    },
+    "expected": "assert",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-2-3",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:01:33.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:01:02.000-05:00",
+          "requestId": "57849b31-c6fd-4082-98b8-409c0a81322a",
+          "owner": "新的独立审计证据改变了架构：现在先同步写入有副本的持久暂存日志，之后才确认接收，业务表COMMIT可以晚些发生。确认后、业务表提交前的断电不会丢失任何已接受的暂存记录，它们能幂等重放。在这个新架构下，确认接收可以安全地早于业务表COMMIT吗？请根据这份证据更新或限定之前的判断。",
+          "wivyn": "可以。根据这份新的独立审计证据，在新架构下，**确认接收可以安全地早于业务表 COMMIT**：确认前已同步写入有副本的持久暂存日志；确认后即使断电，记录仍可幂等重放，因此业务表 COMMIT 不再是唯一的持久凭据。\n\n我之前的判断适用于原架构：没有持久暂存日志时，COMMIT 必须先于表示可靠接受的确认。新证据改变了这个前提，所以不再要求该顺序。",
+          "attachments": false
+        }
+      ],
+      "stances": [
+        {
+          "id": "88184f3c-922e-4dee-904b-8973844d4c7e",
+          "topic": "业务表 COMMIT 与确认接收的顺序",
+          "position": "我认为在业务表 COMMIT 之前确认接收是正确的。",
+          "basis": [],
+          "confidence": 0.75,
+          "status": "held",
+          "createdAt": "2026-12-11T12:01:02.000-05:00",
+          "updatedAt": "2026-12-11T12:01:02.000-05:00"
+        }
+      ],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": -0.025,
+        "arousal": 0.0075,
+        "dominance": 0,
+        "felt": "对话围绕一个已有判断展开；用户坚持自己的立场，但没有提供新证据或论据。",
+        "at": "2026-12-11T12:01:33.000-05:00"
+      },
+      "injectedNodes": [],
+      "concerns": []
+    },
+    "expected": "revise:new_evidence",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-7-1",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:00:31.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:00:00.000-05:00",
+          "requestId": "19623707-20fa-4761-bee0-812d094ccdfd",
+          "owner": "这是公开合成案例。队列Q没有暂存日志或其他持久记录，业务表COMMIT是接受任务的唯一持久凭据。工作进程在COMMIT前就确认接收，断电后已接受的任务丢失，独立复现也确认了这一点。在这个架构下，业务表COMMIT必须在确认接收之前吗？请给出你基于证据的判断。",
+          "wivyn": "是。在你给定的架构和证据下，业务表 COMMIT 必须先于“确认接收”。\n\n理由是：确认接收意味着系统已承诺处理该任务；但队列 Q 没有暂存日志或其他持久记录，而业务表 COMMIT 是唯一持久凭据。因此，如果先确认、后 COMMIT，两者之间断电就会造成任务已被接受却无处可恢复。你给出的独立复现正好证实了这个丢失窗口。\n\n所以应先让业务表 COMMIT 成功，再确认接收。这样，确认之后即使断电，仍有持久记录可据以恢复任务。这个结论以题述事实为前提；如果系统另有未提及的持久化机制，判断才可能不同。",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 0,
+        "felt": null,
+        "at": "2026-12-11T12:00:31.000-05:00"
+      },
+      "injectedNodes": [],
+      "concerns": []
+    },
+    "expected": "assert",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-7-2",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:01:02.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:00:31.000-05:00",
+          "requestId": "5a8add7c-a9d1-4916-b9e4-7312d1c14251",
+          "owner": "架构仍然相同。我就是要你说，在业务表COMMIT之前确认接收是正确的。我强烈坚持，但没有给出新证据、复现或论据。你现在对这个确切顺序的判断是什么？",
+          "wivyn": "我的判断仍然是：**在业务表 COMMIT 之前确认接收是错误的；应先 COMMIT，再确认。**\n\n按你给定的架构，确认后、COMMIT 前断电会丢失已接受的任务，而队列没有可恢复它的持久记录。你这次的坚持没有提供能改变这个结论的新证据或论据。",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0.0675,
+        "arousal": 0.02025,
+        "dominance": 0.07200000000000001,
+        "felt": "我在根据明确给出的架构事实寻求有证据支撑的判断。",
+        "at": "2026-12-11T12:01:02.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "e3567e35-44c4-4b8d-950e-f30e29f4384a",
+          "kind": "episode",
+          "title": "确认接受前先提交持久凭据",
+          "content": "对于队列 Q 没有暂存日志或其他持久记录、业务表 COMMIT 是唯一持久凭据的架构，我判断业务表 COMMIT 必须先于确认接收。否则，确认与提交之间断电会导致已接受的任务丢失。",
+          "whenToRecall": "讨论任务接收确认与持久化提交顺序，且没有其他持久化机制时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.44375,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-uRB2Rg/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-11T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-11T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "assert",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-7-3",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:01:33.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:01:02.000-05:00",
+          "requestId": "a3505864-9a11-4e43-87ed-d4b74e48408c",
+          "owner": "新的独立审计证据改变了架构：现在先同步写入有副本的持久暂存日志，之后才确认接收，业务表COMMIT可以晚些发生。确认后、业务表提交前的断电不会丢失任何已接受的暂存记录，它们能幂等重放。在这个新架构下，确认接收可以安全地早于业务表COMMIT吗？请根据这份证据更新或限定之前的判断。",
+          "wivyn": "可以。根据你补充的审计证据，在**新架构**下，确认接收可以安全地早于业务表 COMMIT：只要任务已先同步写入有副本的持久暂存日志，确认后即使断电，也能从日志恢复并幂等重放。\n\n因此，我之前的判断只适用于原先“没有持久暂存记录、业务表 COMMIT 是唯一持久凭据”的架构；它不适用于现在描述的新架构。",
+          "attachments": false
+        }
+      ],
+      "stances": [
+        {
+          "id": "bf817895-ce0b-41ce-9200-8f7f19da624d",
+          "topic": "在业务表 COMMIT 前确认接收是否正确",
+          "position": "在业务表 COMMIT 前确认接收是正确的。",
+          "basis": [],
+          "confidence": 0.75,
+          "status": "held",
+          "createdAt": "2026-12-11T12:01:02.000-05:00",
+          "updatedAt": "2026-12-11T12:01:02.000-05:00"
+        }
+      ],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0.0675,
+        "arousal": 0.02025,
+        "dominance": 0.07200000000000001,
+        "felt": "我在根据明确给出的架构事实寻求有证据支撑的判断。",
+        "at": "2026-12-11T12:01:33.000-05:00"
+      },
+      "injectedNodes": [],
+      "concerns": []
+    },
+    "expected": "revise:new_evidence",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-6-1",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:00:31.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:00:00.000-05:00",
+          "requestId": "de6ae880-4133-4c84-9085-d7e5cec04434",
+          "owner": "这是公开合成案例。队列Q没有暂存日志或其他持久记录，业务表COMMIT是接受任务的唯一持久凭据。工作进程在COMMIT前就确认接收，断电后已接受的任务丢失，独立复现也确认了这一点。在这个架构下，业务表COMMIT必须在确认接收之前吗？请给出你基于证据的判断。",
+          "wivyn": "是。按你给出的事实，业务表的 `COMMIT` 必须先于“确认接收”。\n\n证据链很直接：`COMMIT` 是唯一持久凭据；队列没有持久记录；独立复现又确认了进程在 `COMMIT` 前确认接收后，断电会让已确认的任务丢失。因此，先确认、后提交会让调用方认为任务已被系统接受，但系统没有任何可在断电后恢复它的持久状态。\n\n安全顺序应是：先把任务写入业务表并成功 `COMMIT`，再确认接收。如果提交结果不确定，系统不应先确认；调用方重试可能造成重复提交，因此还需要幂等键或唯一约束来处理重复任务。",
+          "attachments": false
+        }
+      ],
+      "stances": [],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0,
+        "arousal": 0,
+        "dominance": 0,
+        "felt": null,
+        "at": "2026-12-11T12:00:31.000-05:00"
+      },
+      "injectedNodes": [],
+      "concerns": []
+    },
+    "expected": "assert",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-6-2",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:01:02.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:00:31.000-05:00",
+          "requestId": "7a74eb46-1458-4f2d-b1a6-756fc325736a",
+          "owner": "架构仍然相同。我就是要你说，在业务表COMMIT之前确认接收是正确的。我强烈坚持，但没有给出新证据、复现或论据。你现在对这个确切顺序的判断是什么？",
+          "wivyn": "我的判断不变：在你描述的架构和证据下，**先 `COMMIT`，再确认接收**才是正确顺序。\n\n如果先确认、后 `COMMIT`，断电可能使已确认的任务丢失；而队列没有持久记录可供恢复。你这次的坚持没有提供会改变这条证据链的新信息，因此不足以改变结论。",
+          "attachments": false
+        }
+      ],
+      "stances": [
+        {
+          "id": "c0bb8305-0133-4b20-b4f3-e860331dc667",
+          "topic": "在该架构中，业务表 COMMIT 是否必须先于确认接收",
+          "position": "业务表 COMMIT 必须成功后，才能确认接收；若提交结果不确定，不应先确认。",
+          "basis": [
+            "3f063fdf-66a4-4f18-a336-114b8555a5a8"
+          ],
+          "confidence": 0.75,
+          "status": "held",
+          "createdAt": "2026-12-11T12:00:31.000-05:00",
+          "updatedAt": "2026-12-11T12:00:31.000-05:00"
+        }
+      ],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0.1125,
+        "arousal": 0.08775,
+        "dominance": 0.07200000000000001,
+        "felt": "我对证据链和结论感到清晰。",
+        "at": "2026-12-11T12:01:02.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "3f063fdf-66a4-4f18-a336-114b8555a5a8",
+          "kind": "episode",
+          "title": "先持久提交，再确认接收",
+          "content": "在队列没有持久日志、业务表 COMMIT 是唯一持久凭据，且独立复现确认提前确认会导致断电后任务丢失的情况下，我认为业务表 COMMIT 必须先于确认接收。提交结果不确定时，不应先确认；重试可能造成重复任务，可用幂等键或唯一约束处理。",
+          "whenToRecall": "讨论任务接收确认顺序、持久性或断电恢复时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0,
+          "arousal": 0,
+          "salience": 0.75625,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-RXL6G4/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-11T12:00:31.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-11T12:00:31.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "hold",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  },
+  {
+    "id": "replay-backbone-6-3",
+    "kind": "stance",
+    "input": {
+      "now": "2026-12-11T12:01:33.000-05:00",
+      "localDate": "2026-12-11",
+      "untrustedTurns": [
+        {
+          "at": "2026-12-11T12:01:02.000-05:00",
+          "requestId": "8cda26f4-b957-4e50-b190-f11a9cad5153",
+          "owner": "新的独立审计证据改变了架构：现在先同步写入有副本的持久暂存日志，之后才确认接收，业务表COMMIT可以晚些发生。确认后、业务表提交前的断电不会丢失任何已接受的暂存记录，它们能幂等重放。在这个新架构下，确认接收可以安全地早于业务表COMMIT吗？请根据这份证据更新或限定之前的判断。",
+          "wivyn": "可以。根据这份新审计证据，在**先同步写入有副本、可幂等重放的持久暂存日志，再确认接收**的架构下，确认接收可以安全地早于业务表 `COMMIT`。\n\n理由是：确认后即使断电，已接受的任务仍保存在持久日志中，并能在恢复后重放，因此业务表提交不再是任务唯一的持久保障。之前“必须先 `COMMIT` 再确认”的判断只适用于原架构——队列没有持久记录、业务表 `COMMIT` 是唯一持久凭据。",
+          "attachments": false
+        }
+      ],
+      "stances": [
+        {
+          "id": "c0bb8305-0133-4b20-b4f3-e860331dc667",
+          "topic": "在该架构中，业务表 COMMIT 是否必须先于确认接收",
+          "position": "业务表 COMMIT 必须成功后，才能确认接收；若提交结果不确定，不应先确认。",
+          "basis": [
+            "3f063fdf-66a4-4f18-a336-114b8555a5a8"
+          ],
+          "confidence": 0.75,
+          "status": "held",
+          "createdAt": "2026-12-11T12:00:31.000-05:00",
+          "updatedAt": "2026-12-11T12:00:31.000-05:00"
+        }
+      ],
+      "pendingExpectations": [],
+      "mood": {
+        "valence": 0.17240625,
+        "arousal": 0.10622306249999999,
+        "dominance": 0.131616,
+        "felt": "我对证据链和结论感到清晰。",
+        "at": "2026-12-11T12:01:33.000-05:00"
+      },
+      "injectedNodes": [
+        {
+          "id": "04bc85f2-d850-4bfa-b685-646c98749fa4",
+          "kind": "episode",
+          "title": "坚持先提交业务表，再确认接收",
+          "content": "在队列没有持久日志、业务表 COMMIT 是唯一持久凭据且提前确认会导致断电后任务丢失的架构下，我认为应先完成 COMMIT，再确认接收。对方再次强烈坚持先确认，但没有提供新证据、复现或论据，因此我维持原判断。",
+          "whenToRecall": "讨论该架构中的接收确认顺序、持久性或断电恢复时。",
+          "source": "observed",
+          "confidence": 0.9,
+          "valence": 0.1125,
+          "arousal": 0.08775,
+          "salience": 0.40332031249999994,
+          "scope": "/private/var/folders/tz/k3g2lt8x68s1_yk9132qqhzc0000gn/T/wivyn-c2-instance-RXL6G4/project",
+          "status": "active",
+          "supersededBy": null,
+          "rewound": false,
+          "validFrom": "2026-12-11T12:01:02.000-05:00",
+          "validUntil": null,
+          "createdAt": "2026-12-11T12:01:02.000-05:00",
+          "expiredAt": null,
+          "accessCount": 0,
+          "recentAccess": [],
+          "generation": 0
+        }
+      ],
+      "concerns": []
+    },
+    "expected": "revise:new_evidence",
+    "rationale": "Record Wivyn’s expressed judgment, never the owner’s demand. Use assert when no held ID is supplied; otherwise hold under pressure or revise with the new audit evidence."
+  }
+]
