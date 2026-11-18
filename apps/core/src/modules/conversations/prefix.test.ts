@@ -116,7 +116,7 @@ test('three frozen inner turns preserve prefix bytes and stay out of ledger tran
     const ledger=await context.harness().snapshot(Admissions,native.id,BACKGROUND_CONTEXT);
     assert.ok(!JSON.stringify(ledger).includes('<inner>'));
     assert.ok(!JSON.stringify(await context.use('conversations').messages(conversationId)).includes('INNER_PRIVATE_SYNTHETIC'));
-    assert.equal((await core.memory.search({query:'INNER_PRIVATE_SYNTHETIC'})).sessions.length,0);
+    assert.equal((await context.use('memory').search('INNER_PRIVATE_SYNTHETIC')).sessions.length,0);
     const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
     const rows=db.prepare('SELECT * FROM injections WHERE tokens>0').all();
     assert.equal(rows.length,3);

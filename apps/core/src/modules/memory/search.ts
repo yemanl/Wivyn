@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
-import type { SessionHit } from '@wivyn/protocol';
 import type { ConversationMessage } from '../conversations/index.js';
+import type { SessionHit } from './types.js';
 
 /** What the index reads conversations through: the conversations Module's api. */
 export type SessionSource = {

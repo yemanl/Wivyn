@@ -36,10 +36,8 @@ struct Sidebar: View {
       .scrollIndicators(.never)
 
       VStack(spacing: 1) {
-        if session.design {
-          SidebarAction(title: "心智", symbol: "camera.macro", shortcut: "⇧⌘M", selected: session.place == .mind, note: mindNote) { session.openMind() }
-            .accessibilityIdentifier("sidebar.mind")
-        }
+        SidebarAction(title: "心智", symbol: "camera.macro", shortcut: "⇧⌘M", selected: session.place == .mind, note: mindNote) { session.openMind() }
+          .accessibilityIdentifier("sidebar.mind")
         SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { session.openSettings() }
           .accessibilityIdentifier("sidebar.settings")
       }

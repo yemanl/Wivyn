@@ -1,6 +1,8 @@
 import type { EpisodeBasis } from '../../runtime/mind-episodes.js';
-import type { SessionHit } from '@wivyn/protocol';
 import type { Op, Pad, Rejection, MemoryEncodingContext, TurnRef } from '../../runtime/mind.js';
+
+/** A message of a past conversation that matched her `session_search`. */
+export type SessionHit = { conversationId: string; title: string; project: string | null; role: 'owner' | 'wivyn'; at: string; snippet: string };
 
 export type NodeKind = 'episode' | 'concept' | 'belief' | 'procedure';
 export type EdgeKind = 'evokes' | 'caused_by' | 'refines' | 'contradicts' | 'relates_to' | 'similar_cue' | 'co_activated';

@@ -25,10 +25,12 @@ async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-edit-'));
   let harness!: () => Harness;
   let resolve!: (conversationId: string) => Promise<Conversation>;
+  let search!: (query: string) => Promise<{ sessions: unknown[] }>;
   // Adds the marked piece to the owner's messages that ask for it, as a 0.3.0 module would add its `<inner>`.
   const probe = defineModule(ctx => {
     harness = () => ctx.harness();
     resolve = id => ctx.use('conversations').resolve(id);
+    search = query => ctx.use('memory').search(query);
     return {
       name: 'probe',
       contributes: { 'conversations.input': async ({ message }) => message.includes('REMEMBER') ? [{ type: 'text', text: INNER }] : [] },
@@ -66,6 +68,7 @@ async function fixture() {
     },
     native: () => resolve(conversationId),
     harness: () => harness(),
+    search: (query: string) => search(query),
     async close() { await core.close(); await server.close(); await rm(root, { recursive: true, force: true }); },
   };
 }
@@ -98,8 +101,8 @@ test('a ContextEdit rewrites only the marked piece of an owner turn, durably, an
     // Neither the transcript nor session_search ever held the piece: both read the message as the owner typed it.
     const typed = (await run.core.conversations.snapshot({ conversationId: run.conversationId })).items.find(item => item.type === 'message' && item.role === 'owner');
     assert.equal(typed?.type === 'message' && typed.text, 'REMEMBER OWNER_TYPED_THIS');
-    assert.equal((await run.core.memory.search({ query: 'SECRET_NODE' })).sessions.length, 0);
-    assert.equal((await run.core.memory.search({ query: 'OWNER_TYPED_THIS' })).sessions.length, 1);
+    assert.equal((await run.search('SECRET_NODE')).sessions.length, 0);
+    assert.equal((await run.search('OWNER_TYPED_THIS')).sessions.length, 1);
 
     assert.equal(await edit(native, marked), 'done');
     await run.send('Third turn.');

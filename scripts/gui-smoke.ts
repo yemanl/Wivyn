@@ -4,7 +4,8 @@
  * zero focus steal) against a deterministic loopback OpenAI-compatible fixture server and temporary `home`/`data`/`cwd`
  * directories, verifying first-run model setup, channel-isolated Skill draft paths, streaming, stop/cancel, failure +
  * retry, conversation switching, turn changes + rewind, the background process capsule, closing and reopening the window
- * on one core, and clean quit + relaunch recovery.
+ * on one core, clean quit + relaunch recovery, and a memory on the mind page: its evidence, the way back to its
+ * conversation, and forgetting it.
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -91,6 +92,19 @@ async function startFixtureGateway(rewindTarget: string) {
       } else {
         const args = JSON.stringify({ path: rewindTarget, content: 'smoke-v1\n' });
         res.write(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_rewind', type: 'function', function: { name: 'write', arguments: args } }] }));
+        res.write(chunk({}, 'tool_calls'));
+      }
+      res.end('data: [DONE]\n\n');
+      return;
+    }
+    // Only her own turn offers the memory tool; the core's background calls about this turn must not remember again.
+    if (lastUserText.includes('TURN-M') && JSON.stringify(body).includes('"memory_remember"')) {
+      if (body.messages?.at(-1)?.role === 'tool') {
+        res.write(chunk({ role: 'assistant', content: '记下了。' }));
+        res.write(chunk({}, 'stop'));
+      } else {
+        const args = JSON.stringify({ title: '主人喝咖啡不加糖', content: '主人喝咖啡从来不加糖。', whenToRecall: '说到咖啡或者点饮料的时候', quote: '我喝咖啡从来不加糖' });
+        res.write(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_remember', type: 'function', function: { name: 'memory_remember', arguments: args } }] }));
         res.write(chunk({}, 'tool_calls'));
       }
       res.end('data: [DONE]\n\n');
@@ -347,9 +361,33 @@ try {
 
   ({ pid, windowId } = await launchIsolatedApp());
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('第二段会话的独立回复。'), 'Persisted conversation restored on relaunch', 12_000);
+
+  // 9. What she remembers shows on the mind page with the owner's words, leads back to that conversation, and can be
+  // forgotten after the one confirmation.
+  await sendComposerMessage(pid, windowId, 'TURN-M 我喝咖啡从来不加糖');
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('记下了。'), 'Turn M reply after memory_remember', 10_000);
+  await clickId(pid, windowId, 'sidebar.mind', 5_000);
+  await clickId(pid, windowId, 'mind.facet.memory', 5_000);
+  await waitForWindow(
+    pid,
+    windowId,
+    s => {
+      const md = s.tree_markdown ?? '';
+      return md.includes('主人喝咖啡不加糖') && md.includes('说到咖啡或者点饮料的时候') && md.includes('我喝咖啡从来不加糖') ? true : null;
+    },
+    'remembered node with its cue and evidence',
+    10_000,
+  );
+  await clickId(pid, windowId, 'mind.memory.evidence', 5_000);
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('记下了。') && !findTokenById(s, 'mind.memory.evidence') ? true : null, 'back in the source conversation', 8_000);
+  await clickId(pid, windowId, 'sidebar.mind', 5_000);
+  await clickId(pid, windowId, 'mind.memory.forget', 8_000);
+  await clickId(pid, windowId, 'mind.memory.confirmForget', 5_000);
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('她还没记住什么') ? true : null, 'memory empty after forgetting', 8_000);
+
   await quitAppCleanly(pid, windowId);
   currentPid = 0;
-  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, and relaunch recovery verified in background.');
+  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, relaunch recovery, and remembering + forgetting on the mind page verified in background.');
 } finally {
   if (currentPid && alive(currentPid)) {
     try { process.kill(currentPid, 'SIGTERM'); } catch {}

@@ -166,7 +166,7 @@ private func posixPermissions(at url: URL) throws -> Int {
   #expect(gateway.recordedChatRequests()[3].json?["reasoning_effort"] == nil)
 }
 
-@Test func liveSkillsMcpWebAndSessionSearchRoundTripThroughCore() async throws {
+@Test func liveSkillsMcpAndWebRoundTripThroughCore() async throws {
   let root = FileManager.default.temporaryDirectory.appending(path: "wivyn-settings-tools-\(UUID().uuidString)")
   let home = root.appending(path: "home")
   let project = root.appending(path: "project")
@@ -217,11 +217,6 @@ private func posixPermissions(at url: URL) throws -> Int {
   }
   """.write(to: mcpScript, atomically: true, encoding: .utf8)
 
-  let gateway = try LoopbackGateway(replies: [
-    LoopbackGateway.streamedAnswer("紫藤在五月开花。"),
-  ])
-  defer { gateway.close() }
-
   let command = makeUnconfiguredCoreCommand(root: root)
   let core1 = try Core(command)
   var core1Closed = false
@@ -260,34 +255,7 @@ private func posixPermissions(at url: URL) throws -> Int {
   let savedSearx = try await core1.call(Modules.Web.Save.self, WebInput(provider: .searxng, baseUrl: "http://127.0.0.1:8888/searx"))
   #expect(savedSearx == WebSettingsValue(provider: .searxng, configured: true, source: .file, baseUrl: "http://127.0.0.1:8888/searx"))
 
-  // 3. Session search through the core
-  _ = try await core1.call(Modules.Models.Save.self, ModelInput(
-    providers: [
-      ProviderInput(
-        id: "local",
-        name: "Local",
-        baseUrl: gateway.baseUrl,
-        enabled: true,
-        apiKey: "k",
-        models: [ConfiguredModel(id: "offline", contextWindow: 64_000, maxTokens: 8_192, reasoning: false, images: false)]
-      ),
-    ],
-    defaultModel: DefaultModelRef(provider: "local", modelId: "offline"),
-    compaction: CompactionPreference(enabled: true, thresholdPercent: .v85)
-  ))
-  let convId = UUID().uuidString.lowercased()
-  _ = try await core1.call(Modules.Conversations.Create.self, .init(conversationId: convId, cwd: project.path))
-  let reqId = UUID().uuidString.lowercased()
-  _ = try await core1.call(Modules.Conversations.Submit.self, .init(requestId: reqId, conversationId: convId, message: "记一下紫藤的花期"))
-  try await waitForSettingsCondition {
-    let snap = try await core1.call(Modules.Conversations.Snapshot.self, .init(conversationId: convId))
-    return snap.turns.first(where: { $0.requestId == reqId })?.status == .answered
-  }
-
-  let searchHits = try await core1.call(Modules.Memory.Search.self, .init(query: "紫藤"))
-  #expect(searchHits.sessions.contains(where: { $0.conversationId == convId }))
-
-  // 4. MCP save -> pending before restart -> connected with tool count after restart -> remove
+  // 3. MCP save -> pending before restart -> connected with tool count after restart -> remove
   let nodePath = try #require(
     [
       ProcessInfo.processInfo.environment["WIVYN_NODE"],

@@ -18,8 +18,11 @@ export function memoryViews(store:()=>MemoryStore,ctx:ModuleContext){
  return {
   nodes:async(input:z.input<typeof memory.methods.nodes.input>)=>{
    const {cursor,...filter}=input,scope=['nodes',filter],position=mindPosition(cursor,scope);
-   if(position!==null&&typeof position!=='string')throw new ModuleError('invalid_cursor');
-   const where=['n.id>?'],values:SQLInputValue[]=[position as string|null??''];
+   if(position!==null&&(!Array.isArray(position)||position.length!==3||!Number.isInteger(position[0])||!Number.isInteger(position[1])||typeof position[2]!=='string'))throw new ModuleError('invalid_cursor');
+   // What she holds now comes first and the newest of it on top, the way the owner reads her memory.
+   const rank="CASE WHEN n.status='active' THEN 0 ELSE 1 END";
+   const where:string[]=[],values:SQLInputValue[]=[];
+   if(position){where.push(`(${rank},-n.created_at,n.id)>(?,?,?)`);values.push(...position as [number,number,string]);}
    if(input.kind){where.push('n.kind=?');values.push(input.kind);}
    if(input.scope!==undefined){where.push('n.scope=?');values.push(input.scope);}
    if(input.query){
@@ -33,8 +36,9 @@ export function memoryViews(store:()=>MemoryStore,ctx:ModuleContext){
     if(!searches.length)return {nodes:[],next:null};
     where.push(`n.rowid IN (${searches.join(' UNION ')})`);
    }
-   const rows=store().db.prepare(`SELECT n.* FROM nodes n WHERE ${where.join(' AND ')} ORDER BY n.id LIMIT 101`).all(...values);
-   return {nodes:rows.slice(0,100).map(summary),next:rows.length>100?mindCursor(scope,String(rows[99]!.id)):null};
+   const rows=store().db.prepare(`SELECT n.*,${rank} AS rank FROM nodes n ${where.length?`WHERE ${where.join(' AND ')}`:''} ORDER BY rank,n.created_at DESC,n.id LIMIT 101`).all(...values);
+   const last=rows[99];
+   return {nodes:rows.slice(0,100).map(summary),next:rows.length>100?mindCursor(scope,[Number(last!.rank),-Number(last!.created_at),String(last!.id)]):null};
   },
   node:async({id,edgesCursor,evidenceCursor}:z.input<typeof memory.methods.node.input>)=>{
    const db=store().db,row=db.prepare('SELECT * FROM nodes WHERE id=?').get(id);if(!row)throw new ModuleError('unknown_node');
@@ -47,6 +51,8 @@ export function memoryViews(store:()=>MemoryStore,ctx:ModuleContext){
    const edge=(row:Record<string,unknown>,direction:'out'|'in')=>({src:String(row.src),dst:String(row.dst),kind:row.kind as EdgeKind,direction});
    const edges=[...out.map(row=>edge(row,'out')),...inward.map(row=>edge(row,'in'))];
    const last=edges[99];
+   const page=edges.slice(0,100),far=(row:typeof page[number])=>row.direction==='out'?row.dst:row.src;
+   const others=new Map(db.prepare('SELECT n.* FROM nodes n JOIN json_each(?) j ON n.id=j.value').all(JSON.stringify([...new Set(page.map(far))])).map(row=>[String(row.id),summary(row)]));
    const evidencePosition=mindPosition(evidenceCursor,['evidence',id]);
    if(evidencePosition!==null&&(!Array.isArray(evidencePosition)||evidencePosition.length!==4||evidencePosition.slice(0,3).some(item=>typeof item!=='string')||!Number.isInteger(evidencePosition[3])))throw new ModuleError('invalid_cursor');
    const start=(evidencePosition??['','','',-1]) as SQLInputValue[];
@@ -54,7 +60,8 @@ export function memoryViews(store:()=>MemoryStore,ctx:ModuleContext){
    const exists=new Set(await ctx.use('conversations').ids(undefined,{includeExploration:true}));
    const tail=evidence[99];
    return {node:{...summary(row),content:String(row.content),supersededBy:row.superseded_by as string|null} satisfies NodeView,
-    edges:edges.slice(0,100).map(row=>({from:String(row.src),to:String(row.dst),kind:row.kind})),
+    // An edge whose far end is gone has nothing to name, so it is left out.
+    edges:page.flatMap(row=>{const other=others.get(far(row));return other?[{from:row.src,to:row.dst,kind:row.kind,other}]:[];}),
     evidence:evidence.slice(0,100).map(row=>({conversationId:String(row.conversation_id),requestId:String(row.request_id),role:row.role as 'owner'|'wivyn',quote:String(row.quote),start:Number(row.start),end:Number(row.end),available:exists.has(String(row.conversation_id))})),
     nextEdges:edges.length>100?mindCursor(['edges',id],[last!.direction,last!.direction==='out'?last!.dst:last!.src,last!.kind]):null,
     nextEvidence:evidence.length>100?mindCursor(['evidence',id],[tail!.conversation_id,tail!.request_id,tail!.role,tail!.start]):null};

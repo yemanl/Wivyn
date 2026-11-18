@@ -339,6 +339,10 @@ final class Session {
       notify(notice)
       return
     }
+    if event.module == "memory", event.event == "changed" {
+      mind.memoryChanged()
+      return
+    }
     if event.module == "conversations", ["changed", "projectsChanged"].contains(event.event) {
       _ = try? await reload(from: core, connectionGeneration: connectionGeneration)
       if let payload = event.decode(Modules.Conversations.ChangedEvent.self),
