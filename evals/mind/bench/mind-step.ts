@@ -112,8 +112,17 @@ async function main(){
   const rows=results.filter(row=>row.model===model),names=[...new Set(rows.flatMap(row=>Object.keys(row.fields)))];
   byModel[model]={completedCases:rows.length,fields:Object.fromEntries(names.map(name=>[name,aggregateScores(rows.filter(row=>row.fields[name]).map(row=>row.fields[name]))])),badJson:rows.reduce((n,row)=>n+row.badJson,0),truncations:rows.reduce((n,row)=>n+row.truncations,0),perspective:{correct:rows.reduce((n,row)=>n+(row.perspective?.correct??0),0),incorrect:rows.reduce((n,row)=>n+(row.perspective?.incorrect??0),0),unknown:rows.reduce((n,row)=>n+(row.perspective?.unknown??0),0),total:rows.reduce((n,row)=>n+(row.perspective?.total??0),0),emptyOutputs:rows.filter(row=>row.perspective?.total===0).length},outputTokensByKind:Object.fromEntries(['stance','settlement','forecast','review','sleep1','sleep4'].map(kind=>{const values=rows.filter(row=>row.kind===kind).flatMap(row=>row.outputTokens).filter((v:any)=>typeof v==='number').sort((a:number,b:number)=>a-b);return[kind,{...stats(values),p50:values.length?values[Math.ceil(values.length*0.5)-1]:null,p95:values.length?values[Math.ceil(values.length*0.95)-1]:null,maxTokens:kind==='sleep4'?2000:6000}];}))};
  }return byModel;}
- async function save(){await writeFile(output!,JSON.stringify({issue,fake,machine,source,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length+replays.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,voids:meter.recovery.voids,usage:meter.ledger.calls.slice(start)},null,2)+'\n');}
- const jobs=[meter.luna,meter.second!].flatMap(model=>[...mindStepCases,...replays].flatMap(c=>Array.from({length:5},(_,i)=>({model,c,rep:i+1}))));
+ let saves=Promise.resolve();
+ async function save(){return saves=saves.then(()=>writeFile(output!,JSON.stringify({issue,fake,machine,source,elapsedMs:Date.now()-startedAt,caseCount:mindStepCases.length+replays.length,repetitionsPerModel:5,models:[meter.luna,meter.second],aggregate:aggregate(),results,failures,voids:meter.recovery.voids,usage:meter.ledger.calls.slice(start)},null,2)+'\n'));}
+ let jobs=[meter.luna,meter.second!].flatMap(model=>[...mindStepCases,...replays].flatMap(c=>Array.from({length:5},(_,i)=>({model,c,rep:i+1}))));
+ const continuation=process.argv.includes('--complete-terra');
+ if(continuation){
+  const prior=JSON.parse(await readFile(new URL('./results/mind-step-after.json',import.meta.url),'utf8'));
+  if(issue!=='WIVYN-216'||source.coreTree!=='25827b526716bb3ebb1369398f3b1d59ed94a770'||prior.source.coreTree!==source.coreTree||prior.source.caseSha256!==source.caseSha256)throw Error('continuation_source_mismatch');
+  const keys=new Set<string>(prior.failures.filter((row:any)=>row.model===meter.second&&/429/.test(row.error)).map((row:any)=>`${row.case}:${row.rep}`));
+  jobs=jobs.filter(job=>job.model===meter.second&&keys.has(`${job.c.id}:${job.rep}`));
+  if(keys.size!==243||jobs.length!==243||prior.aggregate[meter.second!].completedCases!==127)throw Error('continuation_matrix_mismatch');
+ }
  try{await lanes(jobs,async job=>{
   const id=`step-${job.model.endsWith('terra')?'terra':'luna'}-${job.c.id}-${job.rep}`;
   try{
