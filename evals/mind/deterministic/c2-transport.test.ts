@@ -83,3 +83,28 @@ test('aborting a stream with valid JSON content but no DONE is a transport failu
   assert.equal(meter.ledger.fatal,null);assert.equal(meter.ledger.calls[0].finished,true);assert.equal(meter.ledger.calls[0].transportFailure,true);assert.equal(meter.sum().unknownUsageRequests,1);assert.ok(meter.sum().reserved>0);
  }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('per-model rate-limit tracking resets across closed processes and is not cleared by another healthy model',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'c2-per-model-rate-'));let terraHealthy=false;
+ const source=await upstream(async(req,res)=>{
+  const chunks:Buffer[]=[];for await(const chunk of req)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks).toString());
+  if(body.model==='codex/gpt-6.1-terra'&&!terraHealthy){res.writeHead(429,{'content-type':'application/json'});res.end('{}');return;}
+  res.writeHead(200,{'content-type':'text/event-stream'});
+  res.end('data: '+JSON.stringify({model:body.model,choices:[{delta:{content:'{}'},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1,completion_tokens_details:{reasoning_tokens:0}}})+'\n\ndata: [DONE]\n\n');
+ });
+ const settings=config(source.port);settings.providers[0]!.models.push({...settings.providers[0]!.models[0]!,id:'codex/gpt-6.1-terra'});
+ const postModel=(stateUrl:string,model:string)=>fetch(stateUrl.replace('/state','/case/probe/v1/chat/completions'),{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer placeholder'},body:JSON.stringify({model,messages:[{role:'user',content:'Public synthetic transport fixture.'}],max_tokens:16,stream:true}),signal:AbortSignal.timeout(5000)});
+ let meter=await openC2MeterFromConfiguration(settings,root,'first');
+ try{
+  assert.equal((await postModel(meter.stateUrl,'codex/gpt-6.1-terra')).status,429);
+  const first=meter.ledger.rateLimitedSince;assert.equal(typeof first,'number');
+  await(await postModel(meter.stateUrl,luna)).text();
+  assert.equal(meter.ledger.rateLimitedSince,first,'a healthy foreground model must not erase an active mind-model rate limit');
+  meter.ledger.rateLimitedSince=Date.now()-700000;await meter.close();
+  meter=await openC2MeterFromConfiguration(settings,root,'second');
+  assert.equal(meter.ledger.rateLimitedSince,null,'idle offline time between closed CLI runs must not count as continuous rate limiting');
+  assert.equal((await postModel(meter.stateUrl,'codex/gpt-6.1-terra')).status,429);assert.equal(typeof meter.ledger.rateLimitedSince,'number');
+  terraHealthy=true;await(await postModel(meter.stateUrl,'codex/gpt-6.1-terra')).text();await meter.save();
+  assert.equal(meter.ledger.rateLimitedSince,null);
+ }finally{await meter.close();await source.close();await rm(root,{recursive:true,force:true});}
+});
