@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT as context, defineModule, type ModuleFactory } from 
 import { openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
 import { embed } from './embedding.js';
-import { CompletionLengthError, CompletionHttpError, completionResponse } from './completion.js';
+import { CompletionLengthError, CompletionHttpError, CompletionTimeoutError, CompletionWhitespaceError, completionResponse } from './completion.js';
 import { ModelProbeError, probeModel } from './probe.js';
 
 type ModelRef = { provider: string; modelId: string };
@@ -18,6 +18,7 @@ export type CompletionRequest = {
   /** The one user message. Untrusted text goes inside JSON in it, and the system prompt says so. */
   input: string;
   maxTokens: number;
+  /** Wall-clock limit for the entire request, from dispatch through the end of the stream. */
   timeoutMs: number;
   signal: AbortSignal;
   temperature?: number;
@@ -124,12 +125,43 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           if (!model) return undefined;
           const response: { status?: number } = {};
           let result: Awaited<ReturnType<typeof current.models.completeSimple>>;
+          const controller = new AbortController();
+          const combined = AbortSignal.any([signal, controller.signal]);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          let onAbort: (() => void) | undefined;
           try {
-            result = await completionResponse.run(response, () => current.models.completeSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0, ...(jsonObject && model.api === 'openai-completions' ? { onPayload: (payload: unknown) => ({ ...(payload as object), response_format: { type: 'json_object' } }) } : {}) }));
+            signal.throwIfAborted();
+            const stopped = new Promise<never>((_resolve, reject) => {
+              onAbort = () => reject(combined.reason);
+              combined.addEventListener('abort', onAbort, { once: true });
+              timer = setTimeout(() => controller.abort(new CompletionTimeoutError()), timeoutMs);
+            });
+            const consume = completionResponse.run(response, async () => {
+              const stream = current.models.streamSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal: combined, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0, ...(jsonObject && model.api === 'openai-completions' ? { onPayload: (payload: unknown) => ({ ...(payload as object), response_format: { type: 'json_object' } }) } : {}) });
+              let whitespace = 0;
+              for await (const event of stream) {
+                combined.throwIfAborted();
+                if (event.type !== 'text_delta') continue;
+                for (const character of event.delta) {
+                  whitespace = /\s/u.test(character) ? whitespace + 1 : 0;
+                  if (whitespace > 1000) {
+                    const error = new CompletionWhitespaceError();
+                    controller.abort(error);
+                    throw error;
+                  }
+                }
+              }
+              return stream.result();
+            });
+            result = await Promise.race([consume, stopped]);
           } catch (error) {
             signal.throwIfAborted();
+            if (controller.signal.aborted) throw controller.signal.reason;
             if (response.status !== undefined && response.status >= 400) throw new CompletionHttpError(response.status);
             throw error;
+          } finally {
+            clearTimeout(timer);
+            if (onAbort) combined.removeEventListener('abort', onAbort);
           }
           signal.throwIfAborted();
           if (result.stopReason !== 'stop' && response.status !== undefined && response.status >= 400) throw new CompletionHttpError(response.status);

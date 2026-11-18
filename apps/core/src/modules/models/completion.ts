@@ -1,5 +1,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+export class CompletionTimeoutError extends Error {
+  constructor() { super('model_completion_timeout'); this.name = 'CompletionTimeoutError'; }
+}
+
+export class CompletionWhitespaceError extends Error {
+  constructor() { super('model_trailing_whitespace'); this.name = 'CompletionWhitespaceError'; }
+}
+
 export class CompletionLengthError extends Error {
   constructor() { super('model_output_truncated'); this.name = 'CompletionLengthError'; }
 }

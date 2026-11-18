@@ -245,3 +245,5 @@ Mind prompt language follows the source conversation owner language for all natu
 
 
 The Chinese C2 scripts and Owner-threshold generator live in evals/mind/bench. Opinion questions are identical across A/B and the alternative mind model uses the same A script. An evaluation-only completion wrapper observes the original production ID projection; no module validation is duplicated and no protocol interface changes (WIVYN-212).
+
+Auxiliary `models.complete` calls enforce `timeoutMs` over the entire stream. A separate controller aborts on deadline or more than 1,000 consecutive trailing whitespace characters; typed completion errors leave the caller signal intact for queue retry classification. Normal text is returned unchanged (WIVYN-214).

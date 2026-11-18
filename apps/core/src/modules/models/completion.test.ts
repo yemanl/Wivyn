@@ -55,3 +55,36 @@ test('reasoning auxiliary completions preserve the existing caller output caps o
     assert.deepEqual(caps,[6000,2000,4096]);
   }finally{await core.close();await server.close();await rm(root,{recursive:true,force:true});}
 });
+
+for (const mode of ['whitespace', 'timeout', 'abort', 'normal'] as const) {
+  test(`auxiliary stream ${mode} preserves the whole-call boundary`, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'wivyn-completion-stream-'));
+    let ctx!: ModuleContext;
+    const { chunk } = await import('../../testing/core.js');
+    const { CompletionTimeoutError, CompletionWhitespaceError } = await import('./completion.js');
+    const normal = ' '.repeat(700) + 'Synthetic text' + '\n'.repeat(700) + ' final\n';
+    let closed!: () => void;
+    const disconnected = new Promise<void>(resolve => { closed = resolve; });
+    const server = await gateway((_body, response) => {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (mode === 'normal') { response.end(streamed(normal)); return; }
+      response.write(chunk({ role: 'assistant', content: '{"appraisal":{"felt":"synthetic","},"' }));
+      const interval = setInterval(() => response.write(chunk({ content: mode === 'whitespace' ? ' \n'.repeat(100) : 'ordinary text ' })), 5);
+      response.on('close', () => { clearInterval(interval); closed(); });
+    });
+    const core = await openCore(root, { env: server.env(), extra: [defineModule(c => ({ name: 'stream-observer', start() { ctx = c; } }))] });
+    const task = new AbortController();
+    const timer = mode === 'abort' ? setTimeout(() => task.abort(new Error('synthetic task cancelled')), 60) : undefined;
+    try {
+      const before = performance.now();
+      const call = ctx.use('models').complete({ system: 'Synthetic data.', input: 'Synthetic stream.', maxTokens: 4096, timeoutMs: mode === 'timeout' ? 80 : 2000, signal: task.signal });
+      if (mode === 'normal') assert.equal(await call, normal);
+      else {
+        await assert.rejects(call, mode === 'abort' ? { message: 'synthetic task cancelled' } : mode === 'timeout' ? CompletionTimeoutError : CompletionWhitespaceError);
+        assert.equal(task.signal.aborted, mode === 'abort');
+        assert.ok(performance.now() - before < 1500);
+        await Promise.race([disconnected, new Promise<never>((_, reject) => setTimeout(() => reject(Error('stream not disconnected')), 1500).unref())]);
+      }
+    } finally { clearTimeout(timer); await core.close(); await server.close(); await rm(root, { recursive: true, force: true }); }
+  });
+}

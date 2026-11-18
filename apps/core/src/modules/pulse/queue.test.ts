@@ -79,6 +79,11 @@ test('worker checkpoint resumes without replaying completed ranges and shutdown 
     await f.say('First checkpoint');await f.say('Second checkpoint');f.advance(30000);
     const draining=f.pulse.drainDue();await began;
     await f.reopen();await draining;
+    const interrupted = new DatabaseSync(join(f.root,'data/modules/pulse/pulse.sqlite'));
+    try {
+      const row = interrupted.prepare("SELECT state,attempts FROM jobs WHERE kind='introspect' AND state='pending'").get()!;
+      assert.equal(row.state,'pending'); assert.equal(row.attempts,0);
+    } finally { interrupted.close(); }
     f.setRunner(async job=>{seen.push(...job.runs.map(run=>run.requestId));});
     assert.equal(await f.pulse.drainDue(),1);
     assert.equal(seen.length,2);assert.equal(new Set(seen).size,2);
@@ -245,4 +250,22 @@ test('real admissions and introspection share the advanced core clock',async()=>
     assert.equal(Date.parse(input.now),f.now);
     assert.ok(input.untrustedTurns.every((turn:any)=>turn.at.slice(0,10)===input.now.slice(0,10)));
   }finally{db.close();await f.close();}
+});
+
+for (const kind of ['timeout', 'whitespace'] as const) test(`${kind} completion failure backs off without aborting its queue task`, async () => {
+  const f = await fixture();
+  const { CompletionTimeoutError, CompletionWhitespaceError } = await import('../models/completion.js');
+  f.setRunner(async job => {
+    assert.equal(job.signal.aborted, false);
+    throw kind === 'timeout' ? new CompletionTimeoutError() : new CompletionWhitespaceError();
+  });
+  try {
+    await f.say('Synthetic retry boundary'); f.advance(30000);
+    await f.pulse.drainDue();
+    const db = new DatabaseSync(join(f.root, 'data/modules/pulse/pulse.sqlite'));
+    try {
+      const row = db.prepare("SELECT state,attempts,not_before FROM jobs WHERE kind='introspect'").get()!;
+      assert.equal(row.state, 'pending'); assert.equal(row.attempts, 1); assert.equal(row.not_before, f.now + 30000);
+    } finally { db.close(); }
+  } finally { await f.close(); }
 });

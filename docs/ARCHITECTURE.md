@@ -267,3 +267,5 @@ Pulse reconstructs unresolved review IDs from the latest phase2 journal rejectio
 
 
 C2 evaluation separates canonical model observations from wire aliases using the production completion view. Candidate support/opposition is stored as aggregate distributions; explicit none/no-evidence decisions do not inflate state-operation proposal counts. Criteria use mapped target sequence for Brier halves and include uncreated expectations in settlement coverage. Chinese lexical comparison reuses memory bigrams. Evaluation transport closes completed SSE at DONE, bounds stalled requests by the existing20-minute case limit and can abort one fixture without stopping unrelated items; production completion limits are unchanged (WIVYN-212).
+
+The models auxiliary completion adapter consumes streaming deltas with a separate request abort controller. Its wall-clock timer covers dispatch through stream termination; a suffix of more than 1,000 whitespace characters fails immediately. Neither failure aborts the caller task signal, so pulse distinguishes retryable completion failures from task cancellation (WIVYN-214).
