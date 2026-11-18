@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir, cpus, release } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { INJECTIONS_SCHEMA, WINDOW_VERSIONS_SCHEMA } from '../../../apps/core/src/modules/pulse/input.js';
+import { INJECTIONS_SCHEMA, WINDOW_VERSIONS_SCHEMA, WINDOW_VERSIONS_NULLABLE_SCHEMA } from '../../../apps/core/src/modules/pulse/input.js';
 import { injectionHistory } from '../../../apps/core/src/modules/pulse/injection-history.js';
 import { TriggerIndex } from '../../../apps/core/src/modules/memory/lexical.js';
 const root=await mkdtemp(join(tmpdir(),'wivyn-history-bench-'));
@@ -10,7 +10,7 @@ const median=(values:number[])=>values.sort((a,b)=>a-b)[Math.ceil(values.length/
 const results=[];
 try {
  for(const size of [20,2000]) {
-  const db=new DatabaseSync(join(root,`${size}.sqlite`));db.exec(INJECTIONS_SCHEMA+WINDOW_VERSIONS_SCHEMA);
+  const db=new DatabaseSync(join(root,`${size}.sqlite`));db.exec(INJECTIONS_SCHEMA+WINDOW_VERSIONS_SCHEMA+WINDOW_VERSIONS_NULLABLE_SCHEMA);
   const history=injectionHistory(db),put=db.prepare('INSERT INTO injections (conversation_id,request_id,node_ids,tokens,mood,created_at,epoch,mood_written,content) VALUES (?,?,?,?,?,?,?,?,?)');
   for(let i=0;i<size;i++)put.run('synthetic',String(i),JSON.stringify([`node-${i%64}`]),20,'{}',i,0,0,`<window id="b" at="${i}">Synthetic scene</window>\nOwner state: even`);
   const values=[];

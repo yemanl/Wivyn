@@ -273,3 +273,5 @@ The models auxiliary completion adapter consumes streaming deltas with a separat
 Pulse owns one attribution paragraph reused by introspection, sleep, exploration and memory-write descriptions. The prompt/validator audit in MIND-PROMPT-VALIDATION.md documents model-visible requirements and code-only concurrency/state checks; no schema or validator changed (WIVYN-216).
 
 Pulse appends a migration for injections.window_versions, runtime-only JSON holding versions of successfully rendered windows. injectionHistory reconstructs that metadata by epoch and keeps existing transactional/external invalidation. Rendering prioritizes memories and due concerns, owner state/mood, elapsed time, then newest windows in remaining budget; the mood_written gate still records successful insertion only (WIVYN-217).
+
+The injections.window_versions migration is followed by an appended migration to nullable/no-default storage, preserving existing JSON. Historical injection journal rows can therefore apply and compensate through ADR-0024 without inventing a version. NULL represents no recorded rendered-window metadata.

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { INJECTIONS_SCHEMA, WINDOW_VERSIONS_SCHEMA } from './input.js';
+import { INJECTIONS_SCHEMA, WINDOW_VERSIONS_SCHEMA, WINDOW_VERSIONS_NULLABLE_SCHEMA } from './input.js';
 import { injectionHistory } from './injection-history.js';
 
 // The oracle deliberately scans persisted rows instead of sharing the incremental reducer.
@@ -13,14 +13,14 @@ function oracle(db: DatabaseSync, conversation: string, epoch: number) {
  let ownerLine: string | undefined;
  for (const row of db.prepare('SELECT node_ids,content,window_versions FROM injections WHERE conversation_id=? AND epoch=? ORDER BY created_at,rowid').all(conversation, epoch)) {
   JSON.parse(String(row.node_ids)).forEach((id:string)=>excluded.add(id));
-  for(const [id,version] of Object.entries(JSON.parse(String(row.window_versions)) as Record<string,string>))windows.set(id,version);
+  for(const [id,version] of Object.entries(JSON.parse(String(row.window_versions??'{}')) as Record<string,string>))windows.set(id,version);
   const line = String(row.content).split('\n').find(line=>line.startsWith('Owner state:')); if(line) ownerLine=line;
  }
  return {excluded, windows, ownerLine};
 }
 test('incremental injection state equals a full scan after append, edit, compensation, compaction and restart', async()=>{
  const root=await mkdtemp(join(tmpdir(),'wivyn-injection-history-')), path=join(root,'pulse.sqlite');
- let db=new DatabaseSync(path); db.exec(INJECTIONS_SCHEMA+WINDOW_VERSIONS_SCHEMA);
+ let db=new DatabaseSync(path); db.exec(INJECTIONS_SCHEMA+WINDOW_VERSIONS_SCHEMA+WINDOW_VERSIONS_NULLABLE_SCHEMA);
  let history=injectionHistory(db);
  const check=(conversation='a',epoch=0)=>{
   const actual=history.read(conversation,epoch), expected=oracle(db,conversation,epoch);

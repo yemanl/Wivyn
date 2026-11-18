@@ -16,6 +16,11 @@ export const INJECTIONS_SCHEMA=`CREATE TABLE injections (
 );
 CREATE INDEX injections_context ON injections(conversation_id,epoch,created_at);`;
 export const WINDOW_VERSIONS_SCHEMA = "ALTER TABLE injections ADD COLUMN window_versions TEXT NOT NULL DEFAULT '{}';";
+// Historical journal row images omit this runtime field; nullable columns project to NULL on replay.
+export const WINDOW_VERSIONS_NULLABLE_SCHEMA = `ALTER TABLE injections RENAME COLUMN window_versions TO saved_window_versions;
+ALTER TABLE injections ADD COLUMN window_versions TEXT;
+UPDATE injections SET window_versions=saved_window_versions;
+ALTER TABLE injections DROP COLUMN saved_window_versions;`;
 const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const band=(value:number)=>value<=-0.6?promptConstants.low:value<=-0.15?promptConstants.slightlyLow:value<0.15?promptConstants.even:value<0.6?promptConstants.slightlyHigh:promptConstants.high;
 const dimensions=['valence','arousal','dominance'] as const;

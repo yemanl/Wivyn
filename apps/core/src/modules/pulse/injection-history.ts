@@ -21,7 +21,7 @@ export function injectionHistory(db: DatabaseSync) {
  function absorb(state:Summary,row:Row) {
   for(const id of JSON.parse(String(row.node_ids)) as string[])state.excluded.add(id);
   const lines=String(row.content).split('\n');
-  for(const [id,version] of Object.entries(JSON.parse(String(row.window_versions)) as Record<string,string>))state.windows.set(id,version);
+  for(const [id,version] of Object.entries(JSON.parse(String(row.window_versions??'{}')) as Record<string,string>))state.windows.set(id,version);
   const owner=lines.find(line=>line.startsWith(`${promptConstants.ownerState}:`));
   if(owner)state.ownerLine=owner;
   state.lastAt=Number(row.created_at);

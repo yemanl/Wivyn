@@ -49,11 +49,36 @@
     "warmup": 100,
     "samples": 500,
     "cache": "warm application and filesystem; generated isolated store reopened through core",
+    "p50": 2.517291000000114,
+    "p95": 3.633042000000387,
+    "contributionsReturned": 500,
+    "prototypeP95": 1.179,
+    "target": 15
+  },
+  "queryPlan": "WIVYN-201 query-plan.test.ts passed after change; no index or lexical parameter changed.",
+  "firstAfter": {
+    "ownerState": true,
+    "mode": "complete pulse input contribution, warm core, fresh conversation state",
+    "machine": {
+      "cpu": "Apple M4",
+      "cores": 10,
+      "ram": 17179869184,
+      "platform": "darwin",
+      "release": "27.2.0",
+      "arch": "arm64",
+      "node": "v22.22.3"
+    },
+    "nodes": 10000,
+    "edges": 79857,
+    "seed": 140,
+    "warmup": 100,
+    "samples": 500,
+    "cache": "warm application and filesystem; generated isolated store reopened through core",
     "p50": 2.0525830000005953,
     "p95": 2.47524999999996,
     "contributionsReturned": 500,
     "prototypeP95": 1.179,
     "target": 15
   },
-  "queryPlan": "WIVYN-201 query-plan.test.ts passed after change; no index or lexical parameter changed."
+  "durability": "Historical row images replay with absent window_versions projected to NULL; current proposals still require the full current shape."
 }

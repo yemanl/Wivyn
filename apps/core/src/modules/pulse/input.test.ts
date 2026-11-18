@@ -165,3 +165,32 @@ test('a fresh conversation recalls its matching memory before three long Chinese
   try{assert.ok(Number(db.prepare('SELECT max(tokens) AS n FROM injections').get()!.n)<=400);}finally{db.close();}
  }finally{await core.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('historical injection row images without window metadata remain replayable and compensatable',async()=>{
+ const {openMindStore,APPLIED_SCHEMA}=await import('../../runtime/mind-store.js');
+ const {rowParticipant}=await import('../../runtime/mind-rows.js');
+ const {INJECTIONS_SCHEMA,WINDOW_VERSIONS_SCHEMA,WINDOW_VERSIONS_NULLABLE_SCHEMA}=await import('./input.js');
+ const {forgetTables}=await import('./forget.js');
+ const root=await mkdtemp(join(tmpdir(),'wivyn-inner-old-row-')),path=join(root,'pulse.sqlite');
+ let db=await openMindStore(path,[INJECTIONS_SCHEMA+APPLIED_SCHEMA]);
+ const before={conversation_id:'historical',request_id:'historical-turn',node_ids:'[]',tokens:0,mood:'{}',created_at:1000,epoch:0,mood_written:0,content:''};
+ const record=(seq:number,from:typeof before|null,to:typeof before|null):import('../../runtime/mind.js').ChangesetRecord=>({id:`old-${seq}`,seq,origin:'owner',summary:'Historical injection shape',createdAt:1000,ops:[{module:'pulse',op:'injections',id:JSON.stringify(['historical','historical-turn']),before:from,after:to}],rejected:[],prevHash:new Uint8Array(32),hash:new Uint8Array(32)});
+ try{
+  const old=await rowParticipant(db,'pulse',{injections:{keys:['conversation_id','request_id'],columns:Object.keys(before)}},()=>1000);
+  old.participant.apply(record(1,null,before));db.close();
+  db=await openMindStore(path,[INJECTIONS_SCHEMA+APPLIED_SCHEMA,WINDOW_VERSIONS_SCHEMA]);
+  const required=await rowParticipant(db,'pulse',{injections:forgetTables.injections},()=>1000);
+  assert.throws(()=>required.participant.apply(record(2,before,{...before,created_at:2000})),/invalid_column_value/);
+  db.close();
+  db=await openMindStore(path,[INJECTIONS_SCHEMA+APPLIED_SCHEMA,WINDOW_VERSIONS_SCHEMA,WINDOW_VERSIONS_NULLABLE_SCHEMA]);
+  const current=await rowParticipant(db,'pulse',{injections:forgetTables.injections},()=>1000);
+  const updated={...before,created_at:2000},historical=record(2,before,updated);
+  current.participant.apply(historical);
+  assert.equal(db.prepare('SELECT created_at FROM injections').get()!.created_at,2000);
+  assert.deepEqual(current.participant.conflicts(historical),[]);
+  current.participant.apply(record(3,updated,before));
+  assert.equal(db.prepare('SELECT created_at FROM injections').get()!.created_at,1000);
+  assert.equal(db.prepare('SELECT window_versions FROM injections').get()!.window_versions,null);
+  assert.equal(current.participant.validate(record(4,before,updated).ops,{origin:'owner',now:1000,injected:new Set()})[0]!.reason,'invalid_row_columns');
+ }finally{db.close();await rm(root,{recursive:true,force:true});}
+});

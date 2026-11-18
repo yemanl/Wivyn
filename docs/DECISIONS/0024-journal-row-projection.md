@@ -33,3 +33,8 @@ Self appends nullable `dispositions.last_evidence_at` because `updated_at` also 
 A phase-2 plan converts an uninitialized historical clock to its last known `updated_at`, a conservative upper bound when an old weakening has obscured the actual addition time. That choice is made before append and joins the same changeset as any expiry/cap decision. Every subsequent support addition explicitly updates the clock; weakening retains it. Compensation restores the before-image, including NULL when undoing initial clock establishment. Thus a cold replay applies the original old rows, then the logged clock/retirement decision, with no new migration-time decision or rewritten history.
 
 Tests rebuild historical rows after the nullable addition, compare the final evidence clock/retirement row after replay, and compensate a historical creation while its appended field is NULL. New missing-field proposals remain rejected. A required column with a non-NULL SQL default still fails historical application rather than silently selecting a new value.
+
+
+## Runtime window versions (WIVYN-217)
+
+The appended injections.window_versions field follows the same nullable/no-default rule. The initial non-NULL default could not be materialized by historical injection row images. A subsequent migration preserves existing version JSON while making an absent field SQL NULL; prior migrations remain unchanged. NULL means no rendered window version was recorded. Historical apply and compensation use the existing generic projection, while a new proposal omitting the current field is still rejected. The incremental history reducer treats NULL as no window metadata, without rendering or parsing retired window-version tags.
