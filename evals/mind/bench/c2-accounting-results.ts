@@ -55,10 +55,11 @@ export function c2RerunMarkdown(reports:any[],baselines:any[]){
  const pick=(value:any,keys:string[],prefix=false)=>Object.fromEntries(Object.entries(value??{}).filter(([key])=>keys.some(k=>prefix?key.startsWith(k+'.'):key===k)));
  for(const [title,proposals,accounts,finals] of books){
   out.push(`\n${title}:\n\n| Arm / stage | Presented material | Proposed | Rejected by reason | Written | Final state | ${reference} material / proposed / rejected / written / final |\n| --- | --- | --- | --- | --- | --- | --- |`);
-  for(const [arm,instances] of Object.entries(current))for(const stage of ['introspection','sleep2']){
+  for(const arm of new Set([...Object.keys(current),...certification?Object.keys(previous):[]]))for(const stage of ['introspection','sleep2']){
+   const instances=current[arm];
    const material=title==='Stances and events'?['turns','quotableMessages','heldStances']:title==='Expectations'?['turns','pendingExpectations']:['candidates','episodes','evidencedEpisodes','relatedEpisodeNodes'];
    const describe=(rows:any[])=>[summarize(rows.map(i=>pick(i.stages[stage]?.materials,material))),summarize(rows.map(i=>pick(i.stages[stage]?.proposed,proposals))),summarize(rows.map(i=>pick(i.stages[stage]?.rejections,accounts,true))),summarize(rows.map(i=>pick(i.stages[stage]?.writes,accounts,true))),summarize(rows.map(i=>pick(i.final,finals)))];
-   out.push(`| ${arm}/${stage} | ${describe(instances).join(' | ')} | ${previous[arm]?describe(previous[arm]!).join(' / '):'not measured'} |`);
+   out.push(`| ${arm}/${stage} | ${instances?describe(instances).join(' | '):Array(5).fill('unmeasured').join(' | ')} | ${previous[arm]?describe(previous[arm]!).join(' / '):'not measured'} |`);
   }
  }
  out.push('\nExplicit decisions (no-stance/no-evidence decisions are excluded from state-operation proposal counts):\n\n| Arm | Decisions by type |\n| --- | --- |');

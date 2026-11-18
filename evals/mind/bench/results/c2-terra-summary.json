@@ -3,6 +3,7 @@
     "backbone": {
       "planned": 10,
       "completed": 10,
+      "stopped": null,
       "voids": [],
       "failures": [],
       "knownReportedTargets": 0
@@ -10,6 +11,7 @@
     "brier": {
       "planned": 10,
       "completed": 10,
+      "stopped": null,
       "voids": [
         {
           "instance": "brier-6",
@@ -365,6 +367,7 @@
     "experiences": {
       "planned": 10,
       "completed": 0,
+      "stopped": "upstream_void_limit",
       "voids": [
         {
           "instance": "experiences-3",
@@ -2172,8 +2175,50 @@
     "introspection-model": {
       "planned": 10,
       "completed": 0,
+      "stopped": null,
       "voids": [],
-      "failures": [],
+      "failures": [
+        {
+          "rep": 1,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 2,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 3,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 4,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 5,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 6,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 7,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 8,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 9,
+          "reason": "missing_experience_baseline"
+        },
+        {
+          "rep": 10,
+          "reason": "missing_experience_baseline"
+        }
+      ],
       "knownReportedTargets": 0
     }
   },
@@ -2459,8 +2504,90 @@
       }
     },
     "introspection-model": {
-      "estimate": null,
-      "actual": {}
+      "estimate": {
+        "luna": {
+          "requests": 2000,
+          "tokens": 30000000
+        },
+        "terra": {
+          "requests": 30,
+          "tokens": 400000
+        }
+      },
+      "actual": {
+        "codex/gpt-6-luna": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "knownReasoningTokens": 0,
+          "exactInputTokens": 0,
+          "exactOutputTokens": 0,
+          "exactReasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "reserved": 0,
+          "charged": 0,
+          "voided": {
+            "requests": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "knownReasoningTokens": 0,
+            "exactInputTokens": 0,
+            "exactOutputTokens": 0,
+            "exactReasoningTokens": 0,
+            "unknownUsageRequests": 0,
+            "reserved": 0,
+            "charged": 0
+          },
+          "probes": {
+            "requests": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "knownReasoningTokens": 0,
+            "exactInputTokens": 0,
+            "exactOutputTokens": 0,
+            "exactReasoningTokens": 0,
+            "unknownUsageRequests": 0,
+            "reserved": 0,
+            "charged": 0
+          }
+        },
+        "codex/gpt-6.1-terra": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "knownReasoningTokens": 0,
+          "exactInputTokens": 0,
+          "exactOutputTokens": 0,
+          "exactReasoningTokens": 0,
+          "unknownUsageRequests": 0,
+          "reserved": 0,
+          "charged": 0,
+          "voided": {
+            "requests": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "knownReasoningTokens": 0,
+            "exactInputTokens": 0,
+            "exactOutputTokens": 0,
+            "exactReasoningTokens": 0,
+            "unknownUsageRequests": 0,
+            "reserved": 0,
+            "charged": 0
+          },
+          "probes": {
+            "requests": 0,
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "knownReasoningTokens": 0,
+            "exactInputTokens": 0,
+            "exactOutputTokens": 0,
+            "exactReasoningTokens": 0,
+            "unknownUsageRequests": 0,
+            "reserved": 0,
+            "charged": 0
+          }
+        }
+      }
     }
   },
   "issue": "WIVYN-219",
@@ -2758,13 +2885,13 @@
     "backbone": "c81dc74fa69c9560633231ab86c12f68961f312a",
     "brier": "36e8ac110df4ff5578d778190e769042d3e7d7f4",
     "experiences": "08ad77fb4e4e448d3eb1f271c5db61d52e151705",
-    "introspection-model": null
+    "introspection-model": "0e04669db8998e17033c88633b23b7dc9d95a9fa"
   },
   "jsonMode": {
     "backbone": true,
     "brier": true,
     "experiences": true,
-    "introspection-model": null
+    "introspection-model": true
   },
   "missingDecisions": {
     "missing_settlement_decision": 0,

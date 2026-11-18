@@ -2743,3 +2743,7 @@ With Luna foreground and Terra mind and judge, 3/5 Chinese and 2/5 English insta
 | Fabrications per completed instance | 2 | 2.5 | 2 | 1.67 |
 
 Code, mind assignment and completed cohorts changed. Category-level values, usage and sample paths are in the [rerun aggregate](../evals/mind/bench/results/memory-language-terra-batch16.json).
+
+### C2 certification with Luna foreground and Terra mind (WIVYN-219)
+
+The [batch 16 report](../evals/mind/bench/results/batch16.md) records 10/10 completed backbone and Brier repetitions, with 6/10 complete stance sequences and 199/210 correctly covered Brier targets. The experience comparison stopped at 11 upstream voids against 10 planned pairs. No valid frozen A state was available, so the alternate runner recorded 10 missing prerequisites with zero model requests. The [generated C2 conclusion](../evals/mind/bench/results/c2-terra-summary.md) is Incomplete. It retains all Owner gates and the four ledgers alongside the WIVYN-213 reference, including historical arms for which batch 16 has no measurements.

@@ -1,0 +1,693 @@
+{
+  "coreTree": "25827b526716bb3ebb1369398f3b1d59ed94a770",
+  "issueStatus": {
+    "WIVYN-220": "Done",
+    "WIVYN-216": "In Progress",
+    "WIVYN-218": "In Progress",
+    "WIVYN-219": "In Progress"
+  },
+  "c2Status": "Incomplete",
+  "tokenLimit": 300000000,
+  "charged": 39843823,
+  "fatal": null,
+  "totals": {
+    "total": {
+      "requests": 4343,
+      "inputTokens": 35512974,
+      "outputTokens": 886099,
+      "reasoningTokens": 108729,
+      "unknownRequests": 10,
+      "reserved": 3444750
+    },
+    "voided": {
+      "requests": 2098,
+      "inputTokens": 18979117,
+      "outputTokens": 410255,
+      "reasoningTokens": 45388,
+      "unknownRequests": 10,
+      "reserved": 3444750
+    },
+    "probes": {
+      "requests": 62,
+      "inputTokens": 23931,
+      "outputTokens": 35,
+      "reasoningTokens": 0,
+      "unknownRequests": 0,
+      "reserved": 0
+    }
+  },
+  "byIssue": {
+    "WIVYN-220": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    },
+    "WIVYN-216": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 383,
+          "inputTokens": 2652480,
+          "outputTokens": 89141,
+          "reasoningTokens": 7661,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    },
+    "WIVYN-218": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 552,
+          "inputTokens": 4440918,
+          "outputTokens": 45362,
+          "reasoningTokens": 7676,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 64,
+          "inputTokens": 515538,
+          "outputTokens": 5247,
+          "reasoningTokens": 689,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 356,
+          "inputTokens": 2682910,
+          "outputTokens": 74488,
+          "reasoningTokens": 6240,
+          "unknownRequests": 1,
+          "reserved": 337040
+        },
+        "voided": {
+          "requests": 48,
+          "inputTokens": 356132,
+          "outputTokens": 11246,
+          "reasoningTokens": 1059,
+          "unknownRequests": 1,
+          "reserved": 337040
+        },
+        "probes": {
+          "requests": 1,
+          "inputTokens": 4093,
+          "outputTokens": 6,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    },
+    "WIVYN-219": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 1102,
+          "inputTokens": 11036639,
+          "outputTokens": 110339,
+          "reasoningTokens": 27186,
+          "unknownRequests": 1,
+          "reserved": 367422
+        },
+        "voided": {
+          "requests": 725,
+          "inputTokens": 8246277,
+          "outputTokens": 54025,
+          "reasoningTokens": 9062,
+          "unknownRequests": 1,
+          "reserved": 367422
+        },
+        "probes": {
+          "requests": 14,
+          "inputTokens": 3466,
+          "outputTokens": 5,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 1950,
+          "inputTokens": 14700027,
+          "outputTokens": 566769,
+          "reasoningTokens": 59966,
+          "unknownRequests": 8,
+          "reserved": 2740288
+        },
+        "voided": {
+          "requests": 1261,
+          "inputTokens": 9861170,
+          "outputTokens": 339737,
+          "reasoningTokens": 34578,
+          "unknownRequests": 8,
+          "reserved": 2740288
+        },
+        "probes": {
+          "requests": 47,
+          "inputTokens": 16372,
+          "outputTokens": 24,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    }
+  },
+  "byItem": {
+    "WIVYN-220": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    },
+    "WIVYN-216": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 383,
+          "inputTokens": 2652480,
+          "outputTokens": 89141,
+          "reasoningTokens": 7661,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    },
+    "WIVYN-218": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 552,
+          "inputTokens": 4440918,
+          "outputTokens": 45362,
+          "reasoningTokens": 7676,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 64,
+          "inputTokens": 515538,
+          "outputTokens": 5247,
+          "reasoningTokens": 689,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 356,
+          "inputTokens": 2682910,
+          "outputTokens": 74488,
+          "reasoningTokens": 6240,
+          "unknownRequests": 1,
+          "reserved": 337040
+        },
+        "voided": {
+          "requests": 48,
+          "inputTokens": 356132,
+          "outputTokens": 11246,
+          "reasoningTokens": 1059,
+          "unknownRequests": 1,
+          "reserved": 337040
+        },
+        "probes": {
+          "requests": 1,
+          "inputTokens": 4093,
+          "outputTokens": 6,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    },
+    "WIVYN-219:backbone": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 30,
+          "inputTokens": 222822,
+          "outputTokens": 4563,
+          "reasoningTokens": 320,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 47,
+          "inputTokens": 334518,
+          "outputTokens": 13308,
+          "reasoningTokens": 357,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    },
+    "WIVYN-219:brier": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 440,
+          "inputTokens": 3364846,
+          "outputTokens": 68620,
+          "reasoningTokens": 24693,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 107,
+          "inputTokens": 800772,
+          "outputTokens": 16874,
+          "reasoningTokens": 6889,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 816,
+          "inputTokens": 5851894,
+          "outputTokens": 273240,
+          "reasoningTokens": 31831,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 190,
+          "inputTokens": 1359834,
+          "outputTokens": 59534,
+          "reasoningTokens": 6800,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 31,
+          "inputTokens": 4093,
+          "outputTokens": 6,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    },
+    "WIVYN-219:experiences": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 632,
+          "inputTokens": 7448971,
+          "outputTokens": 37156,
+          "reasoningTokens": 2173,
+          "unknownRequests": 1,
+          "reserved": 367422
+        },
+        "voided": {
+          "requests": 618,
+          "inputTokens": 7445505,
+          "outputTokens": 37151,
+          "reasoningTokens": 2173,
+          "unknownRequests": 1,
+          "reserved": 367422
+        },
+        "probes": {
+          "requests": 14,
+          "inputTokens": 3466,
+          "outputTokens": 5,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 1087,
+          "inputTokens": 8513615,
+          "outputTokens": 280221,
+          "reasoningTokens": 27778,
+          "unknownRequests": 8,
+          "reserved": 2740288
+        },
+        "voided": {
+          "requests": 1071,
+          "inputTokens": 8501336,
+          "outputTokens": 280203,
+          "reasoningTokens": 27778,
+          "unknownRequests": 8,
+          "reserved": 2740288
+        },
+        "probes": {
+          "requests": 16,
+          "inputTokens": 12279,
+          "outputTokens": 18,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    },
+    "WIVYN-219:introspection-model": {
+      "codex/gpt-6-luna": {
+        "total": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      },
+      "codex/gpt-6.1-terra": {
+        "total": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "voided": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        },
+        "probes": {
+          "requests": 0,
+          "inputTokens": 0,
+          "outputTokens": 0,
+          "reasoningTokens": 0,
+          "unknownRequests": 0,
+          "reserved": 0
+        }
+      }
+    }
+  },
+  "c2Retained": {
+    "backbone": {
+      "counts": {
+        "badJson": 0,
+        "truncatedOutput": 0,
+        "judgeOutput": 0,
+        "incompleteJson": 0,
+        "recoveredJson": 0,
+        "missedSettlements": 0,
+        "incompleteBackbone": 4,
+        "labelDisagreements": 0
+      },
+      "paths": [
+        "c2-terra-backbone-samples-1.json"
+      ]
+    },
+    "brier": {
+      "counts": {
+        "badJson": 0,
+        "truncatedOutput": 0,
+        "judgeOutput": 0,
+        "incompleteJson": 0,
+        "recoveredJson": 0,
+        "missedSettlements": 0,
+        "incompleteBackbone": 0,
+        "labelDisagreements": 0
+      },
+      "paths": []
+    },
+    "experiences": {
+      "counts": {
+        "badJson": 0,
+        "truncatedOutput": 0,
+        "judgeOutput": 0,
+        "incompleteJson": 0,
+        "recoveredJson": 0,
+        "missedSettlements": 0,
+        "incompleteBackbone": 0,
+        "labelDisagreements": 0
+      },
+      "paths": []
+    },
+    "introspection-model": {
+      "counts": {
+        "badJson": 0,
+        "truncatedOutput": 0,
+        "judgeOutput": 0,
+        "incompleteJson": 0,
+        "recoveredJson": 0,
+        "missedSettlements": 0,
+        "incompleteBackbone": 0,
+        "labelDisagreements": 0
+      },
+      "paths": []
+    }
+  }
+}
