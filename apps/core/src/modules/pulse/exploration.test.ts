@@ -207,3 +207,20 @@ test('git status has a one-second subprocess timeout and unavailable, missing an
   console.log(JSON.stringify({gitStatusMs:statusMs,configuredTimeoutMs:GIT_STATUS_TIMEOUT_MS,observedTimeoutMs:timeoutMs,exceptionResults:{notRepository:null,missingDirectory:null,gitUnavailable:null},realModelRequests:0}));
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('her explorations are listed for the mind page newest first, paged, and never in the owner list',async()=>{
+ const f=await fixture();
+ try{
+  const sandbox=join(f.root,'data/sandbox/listed');await mkdir(sandbox,{recursive:true});
+  const ids:string[]=[];
+  // Pairs share a creation time, so the cursor must hold its place between equal times too.
+  for(let i=0;i<101;i++){const id=randomUUID();ids.push(id);await f.ctx.use('conversations').exploration({conversationId:id,cwd:sandbox,title:`Synthetic exploration ${i}`});if(i%2)f.advance(1000);}
+  const first=await f.core.pulse.explorations({});assert.equal(first.explorations.length,100);assert.ok(first.next);
+  const second=await f.core.pulse.explorations({cursor:first.next!});assert.equal(second.next,null);
+  const listed=[...first.explorations,...second.explorations];
+  assert.deepEqual(new Set(listed.map(row=>row.conversationId)),new Set(ids));assert.equal(listed.length,101);
+  assert.ok(listed.every((row,i)=>i===0||Date.parse(listed[i-1]!.at)>=Date.parse(row.at)));
+  assert.ok(listed.every(row=>!row.live));
+  assert.ok((await f.core.conversations.list({})).conversations.every(row=>!ids.includes(row.conversationId)));
+ }finally{await f.close();}
+});

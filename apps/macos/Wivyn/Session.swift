@@ -83,6 +83,8 @@ final class Session {
   @ObservationIgnored private(set) lazy var mind = MindStore(session: self)
   /// What she woke up wanting to say, shown once on a new conversation's page; nothing when she has nothing to say.
   private(set) var presence: String?
+  /// When that line was composed, which is what the core is told back once the owner has seen it.
+  @ObservationIgnored private var presenceComposedAt: String?
   var selection: ConversationId? {
     didSet {
       // Choosing a conversation leaves settings, also when it is the one already open.
@@ -253,6 +255,9 @@ final class Session {
       guard isCurrentConnection(spawned, generation) else { return }
       readiness = latestReadiness
       hadConnectedCore = true
+      if let line = try? await spawned.call(Modules.Pulse.Presence.self, .init()), isCurrentConnection(spawned, generation) {
+        hear(text: line.text, composedAt: line.composedAt)
+      }
 
       let persistedSelection = try await reload(from: spawned, connectionGeneration: generation)
       guard isCurrentConnection(spawned, generation) else { return }
@@ -339,6 +344,10 @@ final class Session {
       notify(notice)
       return
     }
+    if let line = event.decode(Modules.Pulse.PresenceEvent.self) {
+      hear(text: line.text, composedAt: line.composedAt)
+      return
+    }
     if event.event == "changed", ["memory", "emotion", "self", "pulse"].contains(event.module) {
       switch event.module {
       case "memory": mind.memoryChanged()
@@ -420,6 +429,18 @@ final class Session {
     if let facet { mind.facet = facet }
     place = .mind
     mind.load()
+  }
+
+  private func hear(text: String?, composedAt: String?) {
+    presence = text
+    presenceComposedAt = text == nil ? nil : composedAt
+  }
+
+  /// A new conversation's page showed her line: the core marks it seen, so she says it once.
+  func presenceShown() {
+    guard !design, let core, let composedAt = presenceComposedAt else { return }
+    presenceComposedAt = nil
+    Task { _ = try? await core.call(Modules.Pulse.PresenceShown.self, .init(composedAt: composedAt)) }
   }
 
   /// One of her explorations, opened as the conversation it is.
@@ -1908,6 +1929,7 @@ final class Session {
             requestId: sheet.requestId,
             previewToken: preview.previewToken,
             mode: sheet.mode,
+            eraseMind: sheet.eraseMind,
             conflictDecisions: sheet.mode == .conversationAndFiles ? sheet.decisions : nil
           )
         )

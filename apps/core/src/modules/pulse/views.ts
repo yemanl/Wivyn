@@ -20,7 +20,7 @@ function visibilityDetail(raw:string){
 }
 const visibleFields:Record<string,readonly string[]>={
  nodes:['title','content','when_to_recall','kind','status','source','scope'],edges:['src','dst','kind'],triggers:['term','node_id'],evidence:['quote','role','conversation_id','request_id'],tombstones:['scope'],
- mood:['felt'],appraisals:['felt'],concerns:['summary','when_to_surface','status'],narrative:['text'],autobiography:['text'],dispositions:['kind','statement','status'],stances:['topic','position','status'],expectations:['about','claim'],relationship:['summary'],relationship_events:['kind','text'],presence:['text'],curiosities:['question','status'],workspace:['scene'],
+ mood:['felt'],appraisals:['felt'],concerns:['summary','when_to_surface','status'],narrative:['text'],autobiography:['text'],dispositions:['kind','statement','status'],stances:['topic','position','status'],expectations:['about','claim'],relationship:['summary'],relationship_events:['kind','text'],presence:['text'],curiosities:['question','status','exploration'],workspace:['scene'],
 };
 export function operationView(op:Op):OpView{
  const display=(value:MindValue)=>{
@@ -69,6 +69,16 @@ export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog
    const last=db().prepare("SELECT ended_at FROM sleeps WHERE state='completed' ORDER BY ended_at DESC LIMIT 1").get();
    return {state:asleep?'sleeping' as const:exploring?'exploring' as const:'awake' as const,lastSleepAt:last?new Date(Number(last.ended_at)).toISOString():null,
     events:rows.slice(0,100).map(row=>({id:String(row.id),kind:row.kind as 'tamper'|'escape'|'mind_backoff'|'mind_recovered'|'compaction_degraded'|'forget_unreachable',detail:visibilityDetail(String(row.detail)),at:new Date(Number(row.at)).toISOString()})),nextEvents:rows.length>100?mindCursor(['events'],[Number(rows[99]!.at),String(rows[99]!.id)]):null};
+  },
+  explorations:async({cursor}:z.input<typeof pulse.methods.explorations.input>)=>{
+   const position=mindPosition(cursor,['explorations']);if(position!==null&&(!Array.isArray(position)||position.length!==2||!Number.isSafeInteger(position[0])||typeof position[1]!=='string'))throw new ModuleError('invalid_cursor');
+   const conversations=ctx.use('conversations');
+   // Newest first; ties keep a fixed order by id so the cursor can stand between them.
+   const rows=(await conversations.workspaces()).filter(entry=>entry.origin==='pulse').map(entry=>({...entry,at:Date.parse(entry.createdAt)}))
+    .sort((a,b)=>b.at-a.at||(a.conversationId<b.conversationId?1:a.conversationId>b.conversationId?-1:0));
+   const [at,id]=(position??[Number.MAX_SAFE_INTEGER,'\uffff']) as [number,string];
+   const after=rows.filter(row=>row.at<at||(row.at===at&&row.conversationId<id)),page=after.slice(0,100);
+   return {explorations:page.map(row=>({conversationId:row.conversationId,title:row.title,at:row.createdAt,live:conversations.isWorking(row.conversationId)})),next:after.length>100?mindCursor(['explorations'],[page[99]!.at,page[99]!.conversationId]):null};
   },
   settings:async({budget:requested}:z.input<typeof pulse.methods.settings.input>)=>{
    if(requested){const before=db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();const result=await log().commit({origin:'owner',summary:'Updated exploration budget',ops:[{module:'pulse',op:'exploration_settings',id:'[1]',before:(before??null) as MindValue,after:{id:1,per_run_tokens:requested.perRunTokens,daily_tokens:requested.dailyTokens,updated_at:ctx.now()}}]});if(result.rejected.length)throw new ModuleError('mind_change_rejected');}

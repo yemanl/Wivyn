@@ -9,12 +9,9 @@ typealias MindState = Modules.Pulse.Status.Output.State
 
 /// One of her own explorations: a conversation she opened herself, looked at from the mind page and never listed in
 /// the sidebar.
-struct Exploration: Hashable, Identifiable {
-  let conversationId: ConversationId
-  let title: String
-  let at: String
-  var live = false
-  var id: ConversationId { conversationId }
+typealias Exploration = Modules.Pulse.Explorations.Output.Exploration
+extension Exploration: Identifiable {
+  public var id: ConversationId { conversationId }
 }
 
 /// A node with what hangs off it: the nodes tied to it, and the words it was taken from.
@@ -456,6 +453,14 @@ final class MindStore {
 
   func detail(of id: MindId) -> ChangesetDetail { details[id] ?? ChangesetDetail(ops: [], rejected: []) }
 
+  /// The exploration a changeset of hers moved on, once its ops are read; the sample has one only to show.
+  func exploration(of change: ChangesetSummary) -> Exploration? {
+    guard change.origin == .explore else { return nil }
+    if session.design { return explorations.first }
+    guard let id = detail(of: change.id).ops.lazy.compactMap(\.exploration).first else { return nil }
+    return explorations.first { $0.conversationId == id }
+  }
+
   /// The core's word that her mind changed: a new changeset, a revert, or something the owner must see.
   func pulseChanged() {
     if watching { readPrune() }
@@ -499,11 +504,16 @@ final class MindStore {
     read("prune") { [self] in
       async let status = core.call(Modules.Pulse.Status.self, .init())
       async let page = core.call(Modules.Pulse.Changesets.self, .init())
-      let (now, head) = try await (status, page)
+      async let outings = Self.every { cursor in
+        let page = try await core.call(Modules.Pulse.Explorations.self, .init(cursor: cursor))
+        return (page.explorations, page.next)
+      }
+      let (now, head, explored) = try await (status, page, outings)
       guard !Task.isCancelled else { return }
       state = now.state
       lastSleepAt = now.lastSleepAt
       events = now.events
+      explorations = explored
       // Rows already scrolled into stay below the fresh head, so a new change does not throw the owner back to the top.
       if head.next != nil, let last = head.changesets.last, let index = changesets.firstIndex(where: { $0.id == last.id }) {
         changesets = head.changesets + changesets[(index + 1)...]

@@ -73,10 +73,13 @@ private struct PruneRow: View {
   var body: some View {
     switch entry {
     case .event(let event): EventRow(event: event)
-    case .change(let change): fold(header: header(change.origin.symbol, change.words, nil, change.reverted, change.origin == .explore), ids: [change.id], reverted: change.reverted)
+    case .change(let change):
+      fold(header: header(change.origin.symbol, change.words, nil, change.reverted, session.mind.exploration(of: change)), ids: [change.id], reverted: change.reverted)
+        // What an exploration row leads to is in its ops, so they are read before it is opened.
+        .onAppear { if change.origin == .explore { session.mind.readDetails([change.id]) } }
     case .night(let phases):
       let reverted = phases.allSatisfy(\.reverted)
-      fold(header: header(ChangesetOrigin.sleep.symbol, "睡了一觉", phases.reversed().map(\.words).joined(separator: "；"), reverted, false),
+      fold(header: header(ChangesetOrigin.sleep.symbol, "睡了一觉", phases.reversed().map(\.words).joined(separator: "；"), reverted, nil),
         ids: phases.map(\.id), reverted: reverted)
     }
   }
@@ -101,7 +104,7 @@ private struct PruneRow: View {
     .animation(open ? Motion.spring(0.34) ?? Motion.leave : Motion.spring(0.24) ?? Motion.leave, value: open)
   }
 
-  private func header(_ symbol: String, _ summary: String, _ note: String?, _ reverted: Bool, _ explore: Bool) -> some View {
+  private func header(_ symbol: String, _ summary: String, _ note: String?, _ reverted: Bool, _ exploration: Exploration?) -> some View {
     HStack(alignment: .center, spacing: 10) {
       MindTile(symbol: symbol, tone: reverted ? Palette.ink4 : Palette.wisteriaInk)
       VStack(alignment: .leading, spacing: 2) {
@@ -117,7 +120,7 @@ private struct PruneRow: View {
       }
       Spacer(minLength: 12)
       if reverted { Tag(text: "已回滚") }
-      if explore, let exploration = session.mind.explorations.first, !open {
+      if let exploration, !open {
         Button("看这次探索") { session.openExploration(exploration.conversationId) }
           .buttonStyle(.plain)
           .font(.system(size: Metrics.meta, weight: .medium))

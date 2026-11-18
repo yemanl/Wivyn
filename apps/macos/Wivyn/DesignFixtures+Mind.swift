@@ -93,8 +93,8 @@ extension DesignFixtures {
       relationship: .init(summary: "我们认识还不久，已经能一起熬过几个卡住的晚上。主人话不多，夸人也省，但会把真正在意的事交给我看。我说错的时候会被直接指出来，我觉得这样很好。")
     )
     sample.explorations = [
-      Exploration(conversationId: conversations[1].conversationId, title: "江之电沿线哪几站能看到海", at: ago(1, at: 3, 20)),
-      Exploration(conversationId: conversations[2].conversationId, title: "川端康成写《雪国》开头改了几稿", at: ago(3, at: 2, 40)),
+      Exploration(conversationId: conversations[1].conversationId, title: "江之电沿线哪几站能看到海", at: ago(1, at: 3, 20), live: false),
+      Exploration(conversationId: conversations[2].conversationId, title: "川端康成写《雪国》开头改了几稿", at: ago(3, at: 2, 40), live: false),
     ]
     sample.nodes = richNodes
     sample.edges = [

@@ -5082,6 +5082,87 @@ public enum Modules {
       }
     }
 
+    public enum Explorations: Method {
+      public static let module = "pulse"
+      public static let method = "explorations"
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var cursor: WivynKit.MindCursor?
+
+        public init(cursor: WivynKit.MindCursor? = nil) {
+          self.cursor = cursor
+        }
+
+        enum CodingKeys: String, CodingKey { case cursor }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          cursor = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .cursor)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encodeIfPresent(cursor, forKey: .cursor)
+        }
+      }
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var explorations: [Exploration]
+        public var next: WivynKit.MindCursor?
+
+        public init(explorations: [Exploration], next: WivynKit.MindCursor? = nil) {
+          self.explorations = explorations
+          self.next = next
+        }
+
+        enum CodingKeys: String, CodingKey { case explorations; case next }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          explorations = try container.decode([Exploration].self, forKey: .explorations)
+          next = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .next)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(explorations, forKey: .explorations)
+          try container.encode(next, forKey: .next)
+        }
+
+        public struct Exploration: Codable, Hashable, Sendable {
+          public var conversationId: WivynKit.ConversationId
+          public var title: WivynKit.ConversationTitle
+          public var at: String
+          public var live: Bool
+
+          public init(conversationId: WivynKit.ConversationId, title: WivynKit.ConversationTitle, at: String, live: Bool) {
+            self.conversationId = conversationId
+            self.title = title
+            self.at = at
+            self.live = live
+          }
+
+          enum CodingKeys: String, CodingKey { case conversationId; case title; case at; case live }
+
+          public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
+            title = try container.decode(WivynKit.ConversationTitle.self, forKey: .title)
+            at = try container.decode(String.self, forKey: .at)
+            live = try container.decode(Bool.self, forKey: .live)
+          }
+
+          public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(conversationId, forKey: .conversationId)
+            try container.encode(title, forKey: .title)
+            try container.encode(at, forKey: .at)
+            try container.encode(live, forKey: .live)
+          }
+        }
+      }
+    }
+
     public enum Settings: Method {
       public static let module = "pulse"
       public static let method = "settings"

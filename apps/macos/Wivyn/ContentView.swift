@@ -154,7 +154,8 @@ struct ContentView: View {
 
   private var title: String {
     switch session.place {
-    case .conversation: session.selected?.title ?? ""
+    // Her explorations are not in the owner's list; their names come from the mind page.
+    case .conversation: session.selected?.title ?? session.mind.explorations.first { $0.conversationId == session.selection }?.title ?? ""
     case .settings: "设置 · " + session.section.title
     case .mind: "心智 · " + session.mind.facet.title
     }
