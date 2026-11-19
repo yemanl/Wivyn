@@ -19,6 +19,9 @@ struct Conversation {
   /// Whether older transcript items exist before the loaded window (`Snapshot.page.before != nil`).
   var hasMoreHistory = false
   var isLoadingOlder = false
+  /// False until the core's snapshot arrives: an empty transcript before then is not a blank conversation,
+  /// and the start page would spend her waking line on it.
+  var loaded = false
 }
 
 struct RewindSheetState: Equatable {
@@ -813,6 +816,7 @@ final class Session {
       var frame = frame
       frame.composer = DesignFixtures.composer(index)
       frame.skills = DesignFixtures.skills
+      frame.loaded = true
       return frame
     }
     conversation = dress(sample.first)
@@ -872,7 +876,8 @@ final class Session {
       composer: composer,
       skills: skills ?? [],
       hasMoreHistory: transcriptState.hasMoreHistory,
-      isLoadingOlder: transcriptState.isLoadingOlder
+      isLoadingOlder: transcriptState.isLoadingOlder,
+      loaded: true
     )
 
     while !Task.isCancelled, isCurrent(activeCore, token) {

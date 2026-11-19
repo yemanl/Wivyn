@@ -30,7 +30,7 @@ struct ConversationView: View {
     }
     VStack(spacing: 0) {
       if conversation.items.isEmpty && !readOnly {
-        StartPage(conversation: conversation)
+        if conversation.loaded { StartPage(conversation: conversation) } else { Spacer() }
       } else {
         ScrollViewReader { reader in
           ScrollView {

@@ -157,16 +157,20 @@ async function startFixtureGateway(rewindTarget: string) {
 }
 
 /**
- * One of her explorations, made the way pulse makes one, while the app is quit: explorations only start after a night
- * of sleep, which a smoke cannot wait for. Its one message is all the page needs; closing this core stops its turn.
+ * What a night of sleep leaves, made the way pulse makes it, while the app is quit: a smoke cannot wait for a night.
+ * The exploration's one message is all its page needs; closing this core stops its turn. The waking line is phase 4's.
  */
-async function seedExploration(root: string, cwd: string) {
+async function seedNight(root: string, cwd: string) {
   let ctx!: ModuleContext;
   const core = await openCore(root, { extra: [defineModule(c => ({ name: 'smoke-exploration', start() { ctx = c; } }))] });
   try {
     const conversations = ctx.use('conversations'), conversationId = randomUUID();
     await conversations.exploration({ conversationId, cwd, title: '去弄明白江之电哪几站能看到海' });
     await conversations.appendExploration({ conversationId, requestId: randomUUID(), message: 'EXPLORE 江之电沿线哪几站能看到海？' });
+    await ctx.use('pulse').commit({
+      origin: 'sleep', kind: 'sleep_presence', summary: 'Smoke waking line',
+      ops: [{ module: 'pulse', op: 'presence', id: '[1]', before: null, after: { id: 1, text: 'WAKE 昨晚想到一件事', source: null, composed_at: Date.now(), shown_at: null } }],
+    });
   } finally { await core.close(); }
 }
 
@@ -375,12 +379,16 @@ try {
   currentPid = 0;
   assert.equal(existsSync(join(dataDir, 'engine.lock')), false, 'engine.lock released after quit');
   assert.equal(existsSync(join(homeDir, 'home.lock')), false, 'home.lock released after quit');
-  await seedExploration(tempRoot, cwdDir);
+  await seedNight(tempRoot, cwdDir);
 
   ({ pid, windowId } = await launchIsolatedApp());
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('第二段会话的独立回复。'), 'Persisted conversation restored on relaunch', 12_000);
+  // Her waking line waits for a blank page: reopening on a conversation must not spend it, and the next new one shows it.
+  await sleep(1_000);
+  await cua('hotkey', { target: { kind: 'window', pid, window_id: windowId }, keys: ['cmd', 'n'], session });
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('WAKE 昨晚想到一件事') ? true : null, 'waking line on the first new conversation', 8_000);
 
-  // 9. What she remembers shows on the mind page with the owner's words, leads back to that conversation, and can be
+  // 9. (In that new conversation.) What she remembers shows on the mind page with the owner's words, leads back to that conversation, and can be
   // forgotten after the one confirmation.
   await sendComposerMessage(pid, windowId, 'TURN-M 我喝咖啡从来不加糖');
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('记下了。'), 'Turn M reply after memory_remember', 10_000);
