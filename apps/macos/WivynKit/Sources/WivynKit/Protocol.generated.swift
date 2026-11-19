@@ -5484,5 +5484,12 @@ public enum Modules {
       public typealias Input = WivynKit.WebInput
       public typealias Output = WivynKit.WebSettingsValue
     }
+
+    public enum Clear: Method {
+      public static let module = "web"
+      public static let method = "clear"
+      public typealias Input = Empty
+      public typealias Output = WivynKit.WebSettingsValue
+    }
   }
 }

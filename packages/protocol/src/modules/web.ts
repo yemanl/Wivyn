@@ -34,5 +34,6 @@ export const web = defineContract({
   methods: {
     settings: { input: z.strictObject({}), output: WebSettingsValueSchema },
     save: { input: WebInputSchema, output: WebSettingsValueSchema },
+    clear: { input: z.strictObject({}), output: WebSettingsValueSchema },
   },
 });

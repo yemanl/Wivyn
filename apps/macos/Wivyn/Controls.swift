@@ -220,6 +220,20 @@ struct Field: View {
             .transition(.mist(blur: 3).combined(with: .offset(x: 8)))
         }
       }
+      if !text.isEmpty {
+        Button {
+          text = ""
+          focused = true
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .font(.system(size: 11))
+            .foregroundStyle(Palette.ink4)
+        }
+        .buttonStyle(.plain)
+        .help("清空")
+        .accessibilityLabel("清空")
+        .transition(.mist(blur: 3, scale: 0.7))
+      }
       if valid {
         Image(systemName: "checkmark").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Palette.moss)
           .transition(.mist(blur: 4, scale: 0.5))

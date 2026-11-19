@@ -113,12 +113,24 @@ final class SettingsStore {
   private var savedWeb = WebSettings()
   private(set) var webSource = WebSettingsValue.Source.none
   var webNotice: String?
+  private(set) var webFeedback: String?
+  @ObservationIgnored private var webFeedbackTask: Task<Void, Never>?
   var webSaved: Bool { web == savedWeb }
   /// Whether the currently selected provider can reuse the already-saved API key on disk.
   var hasSavedWebKey: Bool {
     web.provider != .searxng && savedWeb.hasKey && savedWeb.provider == web.provider
       && savedWeb.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines) == web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
   }
+  /// Whether the currently selected provider already has a saved, active configuration.
+  var isCurrentWebConfigured: Bool {
+    if web.provider == .searxng {
+      return savedWeb.provider == .searxng && !savedWeb.baseUrl.isEmpty
+        && savedWeb.baseUrl == web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    return hasSavedWebKey
+  }
+  /// Whether a saved `web.json` exists on disk and can be cleared.
+  var canClearWeb: Bool { webSource == .file }
   var canSaveWeb: Bool {
     guard !webSaved else { return false }
     if web.provider == .searxng {
@@ -490,6 +502,8 @@ final class SettingsStore {
       }
       web.apiKey = ""
       savedWeb = web
+      webSource = .file
+      flashWebFeedback("已保存")
       return
     }
     guard let core else { return }
@@ -504,9 +518,44 @@ final class SettingsStore {
       do {
         let saved = try await core.call(Modules.Web.Save.self, input)
         applyWeb(saved)
+        flashWebFeedback("已保存")
       } catch {
         webNotice = "没能保存：\((error as? CoreError)?.code ?? error.localizedDescription)"
       }
+    }
+  }
+
+  func clearWeb() {
+    guard canClearWeb else { return }
+    webNotice = nil
+    let selectedProvider = web.provider
+    if design {
+      web = WebSettings(provider: selectedProvider)
+      savedWeb = web
+      webSource = .none
+      flashWebFeedback("已清除")
+      return
+    }
+    guard let core else { return }
+    Task {
+      do {
+        let cleared = try await core.call(Modules.Web.Clear.self)
+        applyWeb(cleared)
+        web.provider = selectedProvider
+        flashWebFeedback("已清除")
+      } catch {
+        webNotice = "没能清除：\((error as? CoreError)?.code ?? error.localizedDescription)"
+      }
+    }
+  }
+
+  private func flashWebFeedback(_ text: String) {
+    webFeedbackTask?.cancel()
+    webFeedback = text
+    webFeedbackTask = Task {
+      try? await Task.sleep(for: .seconds(2.2))
+      guard !Task.isCancelled else { return }
+      webFeedback = nil
     }
   }
 }

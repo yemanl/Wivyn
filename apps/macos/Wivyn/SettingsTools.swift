@@ -283,24 +283,58 @@ struct WebSettingsPage: View {
         Banner(symbol: "exclamationmark.triangle", text: notice, tone: Palette.rose).padding(.bottom, 18)
       }
       SettingsGroup(title: "搜索") {
+        if store.isCurrentWebConfigured {
+          Tag(text: "已配置", tone: Palette.moss)
+        }
+      } content: {
         SettingsRow(title: "用哪家搜") {
           Choice(options: WebSettings.Provider.allCases, selection: $store.web.provider) { Text($0.title) }
         }
         if store.web.provider == .searxng {
           SettingsRow(title: "实例地址", note: "你自己的或信得过的 SearXNG。") {
-            Field(prompt: "https://…", text: $store.web.baseUrl, mono: true).frame(width: 280)
+            Field(
+              prompt: "https://…",
+              text: $store.web.baseUrl,
+              mono: true,
+              valid: store.isCurrentWebConfigured,
+              accessibilityId: "web.baseUrl"
+            )
+            .frame(width: 280)
           }
         } else {
           SettingsRow(title: "Key", note: store.hasSavedWebKey ? "已保存，不会回显。" : "去 \(store.web.provider.title) 的控制台要一个。") {
-            Field(prompt: store.hasSavedWebKey ? "已保存，留空就沿用" : "贴在这里", text: $store.web.apiKey, secret: true, mono: true).frame(width: 280)
+            Field(
+              prompt: store.hasSavedWebKey ? "已保存，留空就沿用" : "贴在这里",
+              text: $store.web.apiKey,
+              secret: true,
+              mono: true,
+              valid: store.hasSavedWebKey && store.web.apiKey.isEmpty,
+              accessibilityId: "web.apiKey"
+            )
+            .frame(width: 280)
           }
         }
       }
-      HStack {
+      HStack(spacing: 10) {
+        if let feedback = store.webFeedback {
+          Label(feedback, systemImage: "checkmark")
+            .font(.system(size: Metrics.meta))
+            .foregroundStyle(Palette.moss)
+            .transition(.mist(blur: 4, scale: 0.9))
+        }
         Spacer()
-        Button("保存") { store.saveWeb() }.buttonStyle(PrimaryButton())
-          .disabled(!store.canSaveWeb).opacity(!store.canSaveWeb ? 0.45 : 1)
+        if store.canClearWeb {
+          Button("清除配置") { store.clearWeb() }
+            .buttonStyle(QuietButton())
+            .accessibilityIdentifier("web.clear")
+        }
+        Button("保存") { store.saveWeb() }
+          .buttonStyle(PrimaryButton())
+          .disabled(!store.canSaveWeb)
+          .opacity(!store.canSaveWeb ? 0.45 : 1)
+          .accessibilityIdentifier("web.save")
       }
+      .animation(Motion.hoverOut, value: store.webFeedback)
       .padding(.top, -10).padding(.bottom, 24)
 
       SettingsGroup(title: "读网页") {

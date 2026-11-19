@@ -327,7 +327,14 @@ private struct ProviderForm: View {
             }
           }
           Labeled(label: "Key", note: keyNote(draft.wrappedValue)) {
-            Field(prompt: draft.wrappedValue.hasKey && !draft.wrappedValue.needsKey ? "已保存，留空就沿用" : "sk-…", text: draft.apiKey, secret: true, mono: true, accessibilityId: "provider.apiKey")
+            Field(
+              prompt: draft.wrappedValue.hasKey && !draft.wrappedValue.needsKey ? "已保存，留空就沿用" : "sk-…",
+              text: draft.apiKey,
+              secret: true,
+              mono: true,
+              valid: draft.wrappedValue.hasKey && !draft.wrappedValue.needsKey && draft.wrappedValue.apiKey.isEmpty,
+              accessibilityId: "provider.apiKey"
+            )
           }
           models(draft)
         }

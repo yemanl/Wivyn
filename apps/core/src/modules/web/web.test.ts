@@ -135,6 +135,10 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
         query: 'wivyn',
         results: [{ title: 'SearX Result', url: 'https://example.org/searx', snippet: 'Local instance snippet' }],
       });
+
+      const cleared = await host.call({ module: 'web', method: 'clear', input: {} }) as WebSettingsValue;
+      assert.deepEqual(cleared, { provider: 'brave', configured: false, source: 'none' });
+      await assert.rejects(stat(join(home, 'web.json')));
     } finally {
       await host.close();
     }
