@@ -52,7 +52,7 @@ The native macOS app ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). It 
 
 | Mode | Flag | Behaviour |
 | --- | --- | --- |
-| **Real mode** (default) | omitted or `-design NO` | Starts the real `Core` child process under the active channel ([ADR-0020](../../docs/DECISIONS/0020-packaging-and-channels.md)): packaged `Release` (`app.wivyn.Wivyn`, Stable) and `Nightly` (`app.wivyn.Wivyn.nightly`) run their bundled `Contents/Resources/bin/node` + `Contents/Resources/core/dist/main.js` with bounded login-shell `PATH` recovery (`LoginEnvironment.swift`); `Debug` (`app.wivyn.Wivyn.dev`) spawns `<repo>/apps/core/dist/main.js` on `~/.wivyn-dev` and `<repo>/data`. Run `pnpm app:stable` / `pnpm app:nightly` to install self-contained bundles into `/Applications`, and `pnpm nightly:seed` to copy Stable's home files one way into Nightly |
+| **Real mode** (default) | omitted or `-design NO` | Starts the real `Core` child process under the active channel ([ADR-0020](../../docs/DECISIONS/0020-packaging-and-channels.md)): packaged `Release` (`app.wivyn.Wivyn`, Stable) and `Nightly` (`app.wivyn.Wivyn.nightly`) run their bundled `Contents/Resources/bin/node` + `Contents/Resources/core/dist/main.js` with bounded login-shell `PATH` recovery (`LoginEnvironment.swift`); `Debug` (`app.wivyn.Wivyn.dev`) spawns `<repo>/apps/core/dist/main.js` on `~/.wivyn-dev` and `<repo>/data`. Run `pnpm app:stable` / `pnpm app:nightly` to install self-contained bundles into `/Applications`, and `pnpm nightly:seed` for the Owner-operated one-way home and mind snapshot export into Nightly |
 | **Sample mode** | `-design YES` | Never starts or contacts `Core`, and never touches `~/.wivyn` or `data/`. Renders local sample fixtures (`DesignFixtures.swift`) for visual and motion review only |
 
 ### Launching in real mode
@@ -63,7 +63,7 @@ The native macOS app ([ADR-0019](../../docs/DECISIONS/0019-native-core.md)). It 
   open apps/macos/Wivyn.xcodeproj
   ```
 
-  Select the shared **`Wivyn`** scheme (`My Mac`), verify `-design YES` is **not** enabled under *Edit Scheme → Run → Arguments*, and press **⌘R**. On a fresh machine without `~/.wivyn/config.json` or `WIVYN_MODEL_*`, click **配置模型** on the start page (or press **⌘,** → **模型** → **添加服务商**), fill in an OpenAI-compatible provider (or local Ollama), click **获取模型** and **测试连接**, then **保存**.
+  Select the shared **`Wivyn`** scheme (`My Mac`), verify `-design YES` is **not** enabled under *Edit Scheme → Run → Arguments*, and press **⌘R**. On a fresh channel without `<WIVYN_HOME>/config.json` or `WIVYN_MODEL_*`, click **配置模型** on the start page (or press **⌘,** → **模型** → **添加服务商**), fill in an OpenAI-compatible provider (or local Ollama), click **获取模型** and **测试连接**, then **保存**.
 
 - **From the command line**:
 
@@ -98,6 +98,8 @@ pnpm smoke:gui
 
 No third-party Swift packages: each needs the owner's approval first.
 
-The old file-memory page, store, project menu and sidebar entry are removed (WIVYN-150). There is no replacement page before the native mind-view slice.
+The old file-memory page, store, project menu and sidebar entry are removed (WIVYN-150). The native mind page is live through the protocol in all three facets (WIVYN-172–175, WIVYN-221).
 
-`rewind.apply` accepts optional `eraseMind` (default false); generated Swift carries the field. The core journals the choice and coordinates mind effects after restoring/forking. The confirmation switch is a later UI slice (WIVYN-162).
+`rewind.apply` accepts optional `eraseMind` (default false); generated Swift carries the field. The core journals the choice and coordinates mind effects after restoring/forking. The rewind sheet exposes the switch, off by default (WIVYN-175).
+
+Explorations open read-only without a composer or rewind/retry actions; evidence navigation loads older pages until the referenced turn is visible. Changeset kinds come from the core and are rendered in Chinese. A waking line is acknowledged only when the blank page actually shows it. Owner acceptance in the running app remains the release gate; see the [0.3.0 checklist](../../docs/RELEASE-030.md).

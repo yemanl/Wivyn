@@ -14,12 +14,12 @@ Status: **owner-selected reference (2026-10-21); foundation, T-8 shell, T-9 conv
 
 ## Scope
 
-- **Chinese UI.** Every label, button, status, placeholder and message is Simplified Chinese (owner decision, 2026-10-23). Keep technical terms as they are: Wivyn, Agent, MCP, Skill, Web, Token, model names and file paths, and Wivyn's part names from the glossary (deleted in WIVYN-89) (Heartwood, Hiraeth, Vines, Graft …).
-- **Light theme only** (owner decision, 2026-10-23; replaces the earlier dark-only rule). Do not build a dark theme or a theme switcher.
-- **Desktop Electron only.** No mobile or tablet layouts. Do not add breakpoints below the desktop minimum window.
-- **Library-first, then branding.** Build the product from mature component libraries. Deep branding began with WIVYN-48 (2026-10-25): the 小藤团子 mascot, the bud progress glyph and bespoke motion ([BRAND](../BRAND.md#小藤团子-and-the-runtime-wivyn-48-owner-approved-2026-10-25)).
+- **Chinese UI.** Every label, button, status, placeholder and message is Simplified Chinese (owner decision, 2026-10-23). Keep technical terms as they are: Wivyn, Agent, MCP, Skill, Web, Token, model names and file paths, and plain module names.
+- **Light and dark themes.** The native app uses its theme tokens and supports following the system.
+- **Native macOS only.** SwiftUI/AppKit own the desktop window and controls (ADR-0019).
+- **Native components and tokens.** Build app components from system controls with shared tokens; visual history below is not a runtime dependency or persona.
 
-## How to build: libraries first, the demo as visual reference
+## Historical Electron references (superseded by ADR-0019)
 
 **Function first.** The demo predates much of the implemented product, and its screens and flows differ from what the app actually does. The implemented features decide **what** each screen contains and how it behaves: its structure, navigation, flows, states and copy. The demo only guides **how it looks**: type, density, spacing and component shapes. Colour comes from the [tokens](#tokens) below, not from the demo, which is still dark. When they differ, follow the implemented feature and give it the demo's look. Never drop, hide, reorder or reshape a working feature to match the demo, and never add a demo element the product doesn't back.
 

@@ -11,7 +11,8 @@ Start with [ARCHITECTURE](ARCHITECTURE.md) for where things live and [STATUS](ST
 | [design](design/README.md) | The visual baseline: the 藤雾 palette and the shell (partly outdated) | Visual direction changes |
 | [ARCHITECTURE](ARCHITECTURE.md) | Processes, the repository map, modules, and where to look | Structure changes |
 | [PROTOCOL](PROTOCOL.md) | Every method and event between the app and the core | A contract changes |
-| [CONFIGURATION](CONFIGURATION.md) | The home files: model, Skills, memory, Web and MCP | A home file changes |
+| [CONFIGURATION](CONFIGURATION.md) | Channel storage, mind databases, model, Skills, Web and MCP | A home file changes |
+| [RELEASE-030](RELEASE-030.md) | Owner upgrade steps and 0.3.0 verification | Release preparation |
 | [STATUS](STATUS.md) | What works on `main` today | Every change to what Wivyn can do |
 | [WORKFLOW](WORKFLOW.md) | Linear issue → commits on `main` → acceptance | The process changes |
 | [EVALS](EVALS.md) | The coding evaluation and baselines | An evaluation changes |
@@ -40,6 +41,6 @@ Use Linear as the task backlog and progress tracker; commits on `main` are the i
 ## Workflow roles
 
 - **Product owner:** chooses priorities, gives design feedback and accepts finished issues.
-- **Claude:** turns requests into Linear issues, implements them on `main`, tests, documents, pushes and updates Linear.
+- **Implementer:** turns requests into Linear issues, implements them on `main`, tests, documents, pushes and updates Linear.
 
 See [WORKFLOW](WORKFLOW.md) for the exact contract.

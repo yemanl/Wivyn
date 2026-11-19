@@ -2,6 +2,14 @@
 
 Status: **evaluation policy accepted**. The coding evaluation (WIVYN-57, below) is implemented, with a first real-model baseline run through the app (WIVYN-120), and so is a prompt cache baseline (WIVYN-121). Issue #19 includes a small deterministic tool-correctness baseline. App performance budgets remain unverified; the mind activation prototype has a measured baseline below.
 
+## 0.3.0 release interpretation (WIVYN-177)
+
+Owner decision: Luna and Terra are placeholder models. Their live single-step, memory-language and C2 results are baselines, not 0.3.0 release gates. Backbone's complete same-stance sequence is 6/10; different-experience stopped after 11 upstream voids; alternate-mind lacks all ten matched frozen A baselines. These gaps remain unverified and WIVYN-223 reruns the measurements after model replacement. Existing thresholds, failed samples and Incomplete conclusions below are retained.
+
+WIVYN-176 is Done in Linear. Its reused 120-day synthetic cohort passes day-90 complete admission p95 (3.140291 ms) and valence population SD (0.174768190465); its twelve live C3 slots are measured placeholder baselines. Native mind UI is now implemented on main, while WIVYN-172–175 and WIVYN-221 remain In Review for Owner acceptance. Earlier batch statements about those slices being unstarted describe their measurement dates. General GUI latency, natural long-term quality and Owner use on Stable remain unverified. WIVYN-177 performs fixture verification only; no new live calls or soak reruns.
+
+The [release checklist](RELEASE-030.md) records the Owner upgrade boundary. Detailed historical measurements below retain their source revisions and do not establish performance or model quality on every later revision.
+
 ## Two independent scorecards
 
 ### System performance

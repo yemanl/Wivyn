@@ -1083,30 +1083,6 @@ public struct ConversationPins: Codable, Hashable, Sendable {
   }
 }
 
-public struct ConversationPinsReorder: Codable, Hashable, Sendable {
-  public var expectedRevision: Int
-  public var conversationIds: [String]
-
-  public init(expectedRevision: Int, conversationIds: [String]) {
-    self.expectedRevision = expectedRevision
-    self.conversationIds = conversationIds
-  }
-
-  enum CodingKeys: String, CodingKey { case expectedRevision; case conversationIds }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    expectedRevision = try container.decode(Int.self, forKey: .expectedRevision)
-    conversationIds = try container.decode([String].self, forKey: .conversationIds)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(expectedRevision, forKey: .expectedRevision)
-    try container.encode(conversationIds, forKey: .conversationIds)
-  }
-}
-
 public struct ConversationProject: Codable, Hashable, Sendable {
   public var cwd: String
   public var branch: String?
@@ -2014,26 +1990,6 @@ public struct OpView: Codable, Hashable, Sendable {
     try container.encode(summary, forKey: .summary)
     try container.encode(before, forKey: .before)
     try container.encode(after, forKey: .after)
-  }
-}
-
-public struct OpenLinkRequest: Codable, Hashable, Sendable {
-  public var target: String
-
-  public init(target: String) {
-    self.target = target
-  }
-
-  enum CodingKeys: String, CodingKey { case target }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    target = try container.decode(String.self, forKey: .target)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(target, forKey: .target)
   }
 }
 
@@ -3892,64 +3848,6 @@ public enum Modules {
     }
   }
 
-  public enum Desktop {
-    public enum ChooseDirectory: Method {
-      public static let module = "desktop"
-      public static let method = "chooseDirectory"
-      public typealias Output = String?
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var defaultPath: String?
-
-        public init(defaultPath: String? = nil) {
-          self.defaultPath = defaultPath
-        }
-
-        enum CodingKeys: String, CodingKey { case defaultPath }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          defaultPath = try container.decodeIfPresent(String.self, forKey: .defaultPath)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encodeIfPresent(defaultPath, forKey: .defaultPath)
-        }
-      }
-    }
-
-    public enum OpenLink: Method {
-      public static let module = "desktop"
-      public static let method = "openLink"
-      public typealias Output = Nothing
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var target: String
-        public var cwd: String?
-
-        public init(target: String, cwd: String? = nil) {
-          self.target = target
-          self.cwd = cwd
-        }
-
-        enum CodingKeys: String, CodingKey { case target; case cwd }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          target = try container.decode(String.self, forKey: .target)
-          cwd = try container.decodeIfPresent(String.self, forKey: .cwd)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(target, forKey: .target)
-          try container.encode(cwd, forKey: .cwd)
-        }
-      }
-    }
-  }
-
   public enum Emotion {
     public enum Thread: Method {
       public static let module = "emotion"
@@ -4549,13 +4447,6 @@ public enum Modules {
       public static let module = "pins"
       public static let method = "set"
       public typealias Input = WivynKit.ConversationPinSet
-      public typealias Output = WivynKit.ConversationPins
-    }
-
-    public enum Reorder: Method {
-      public static let module = "pins"
-      public static let method = "reorder"
-      public typealias Input = WivynKit.ConversationPinsReorder
       public typealias Output = WivynKit.ConversationPins
     }
   }

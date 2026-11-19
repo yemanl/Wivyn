@@ -32,7 +32,7 @@ test('BUILT_IN_MODULE_NAMES matches builtInModules() in exact install order and 
 
     assert.deepEqual(validateOffModules(undefined), ['title']);
     assert.deepEqual(validateOffModules('memory,task'), ['title', 'memory', 'task']);
-    assert.throws(() => validateOffModules('hiraeth,vesper'), /Unknown module\(s\).*hiraeth, vesper/);
+    assert.throws(() => validateOffModules('unknown-one,unknown-two'), /Unknown module\(s\).*unknown-one, unknown-two/);
     assert.throws(() => validateOffModules('conversations'), /Cannot disable required eval module\(s\).*conversations/);
   } finally {
     await rm(root, { recursive: true, force: true });

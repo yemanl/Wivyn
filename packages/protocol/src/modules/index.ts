@@ -1,4 +1,4 @@
-// One entry per module the app calls, named as in apps/core/src/modules; `desktop` is served by the app itself.
+// Protocol names follow apps/core/src/modules.
 export * from './memory.js';
 export * from './tools.js';
 export * from './todo.js';
@@ -16,7 +16,6 @@ export * from './models.js';
 export * from './pins.js';
 export * from './activity.js';
 export * from './conversations/index.js';
-export * from './desktop.js';
 export * from './mind.js';
 export * from './emotion.js';
 export * from './self.js';

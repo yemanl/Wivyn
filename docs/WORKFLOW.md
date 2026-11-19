@@ -5,7 +5,7 @@ Wivyn is a personal project. Linear plans the work and tracks progress; developm
 ## Roles
 
 - **Owner:** sets priorities in Linear, gives design feedback and accepts finished issues.
-- **Claude:** turns requests into Linear issues, implements them on `main`, verifies, documents, pushes, keeps the issue status current and reports what was and was not verified.
+- **Implementer:** turns requests into Linear issues, implements them on `main`, verifies, documents, pushes, keeps the issue status current and reports what was and was not verified.
 
 ## Where things live
 
@@ -30,7 +30,7 @@ Request
   -> Done once the Done criteria are verified, or the owner accepts it
 ```
 
-Claude moves the status in Linear as part of the work. Decisions and design feedback go in the issue's comments, so the next step starts from them.
+The implementer moves the status in Linear as part of the work. Decisions and design feedback go in the issue's comments, so the next step starts from them.
 
 ## Commits
 

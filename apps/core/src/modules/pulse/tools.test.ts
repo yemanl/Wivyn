@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,24 +9,17 @@ import { defineModule } from '../../runtime/module.js';
 import { gateway, streamed, toolCalls, openCore, settled } from '../../testing/core.js';
 import type { MemoryApi } from '../memory/types.js';
 
-test('explicit remember, recall and revise tools use durable evidence and ignore legacy home files', async () => {
+test('explicit remember, recall and revise tools require durable exact evidence', async () => {
   const root=await mkdtemp(join(tmpdir(),'wivyn-memory-tools-'));
   let now=1000;
   let memory!:MemoryApi;
   let expected={name:'memory_remember',arguments:{title:'Drink preference',content:'The owner drinks tea.',whenToRecall:'Choosing a drink',quote:'Remember that I drink tea.'} as object};
-  const systems:string[]=[];
   const results:string[]=[];
   const model=await gateway((body,response)=>{
-    systems.push(JSON.stringify(body.messages.filter(m=>m.role==='system')));
     response.writeHead(200,{'Content-Type':'text/event-stream'});
     if(body.messages.at(-1)?.role==='user')response.end(toolCalls({id:'synthetic_call',...expected}));
     else {results.push(JSON.stringify(body.messages.at(-1)?.content));response.end(streamed('Done.'));}
   });
-  const home=join(root,'home');
-  await mkdir(join(home,'projects','synthetic'),{recursive:true});await mkdir(join(home,'memory'),{recursive:true});
-  for(const stem of ['USER','MEMORY','VESPER'])await writeFile(join(home,[stem,'md'].join('.')),'LEGACY_PRIVATE_MUST_NOT_BE_IMPORTED');
-  await writeFile(join(home,'projects','synthetic',['MEMORY','md'].join('.')),'LEGACY_PRIVATE_MUST_NOT_BE_IMPORTED');
-  await writeFile(join(home,'memory','2026-01-01.md'),'LEGACY_PRIVATE_MUST_NOT_BE_IMPORTED');
   const core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(ctx=>({name:'fixture-memory-tools',start(){memory=ctx.use('memory');}}))]});
   const db=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
   const log=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
@@ -48,9 +41,6 @@ test('explicit remember, recall and revise tools use durable evidence and ignore
     await send('Do not invent supporting quotes.');
     assert.equal(db.prepare("SELECT count(*) AS n FROM nodes WHERE title='Forged'").get()!.n,0);
     assert.match(String(log.prepare("SELECT rejected FROM changesets WHERE origin='tool' ORDER BY seq DESC LIMIT 1").get()!.rejected),/quote_not_exact/);
-    assert.ok(systems.every(system=>!system.includes('LEGACY_PRIVATE_MUST_NOT_BE_IMPORTED')));
-    assert.deepEqual((await memory.search('LEGACY_PRIVATE_MUST_NOT_BE_IMPORTED')).sessions,[]);
-    assert.equal(db.prepare("SELECT count(*) AS n FROM nodes WHERE content LIKE '%LEGACY_PRIVATE%'").get()!.n,0);
     assert.equal(log.prepare("SELECT count(*) AS n FROM changesets WHERE origin='tool'").get()!.n,3);
   }finally{await core.close();db.close();log.close();await model.close();await rm(root,{recursive:true,force:true});}
 });

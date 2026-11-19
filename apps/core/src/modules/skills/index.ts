@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { FileSkillSchema, skills, serve, ModuleError, type FileSkill } from '@wivyn/protocol';
 import { defineModule, section } from '../../runtime/module.js';
@@ -8,19 +7,11 @@ import { parseMetadata } from './metadata.js';
 const SKILL_BYTES = 131_072;
 const MAX_SKILLS = 256;
 
-export type SkillDraft = { name: string; description: string; instructions: string; origin: string };
-
 export type SkillsApi = {
   /** Every valid Skill's metadata, without instructions. */
   list(options?: { conversationId?: string | undefined; cwd?: string | undefined }): Promise<Omit<FileSkill, 'instructions'>[]>;
   /** One Skill with its instructions; `unknown_skill` when there is none by that name. */
   read(name: string, options?: { conversationId?: string | undefined; cwd?: string | undefined }): Promise<FileSkill>;
-  /**
-   * Write a Skill a Module drafted, marked with that Module as its `origin`: a new one, or one the same origin drafted
-   * before. Any other Skill in that folder, the owner's above all, is never replaced: `skill_exists`. A draft that would
-   * not be a valid Skill is refused with `invalid_metadata` or `skill_too_large`.
-   */
-  draft(skill: SkillDraft): Promise<void>;
 };
 
 declare module '../../runtime/module.js' {
@@ -151,23 +142,6 @@ export default defineModule(async ctx => {
     return Array.from(skills.values());
   }
 
-  async function draft({ name, description, instructions, origin }: SkillDraft) {
-    const header = `---\nname: ${name}\ndescription: ${JSON.stringify(description.replace(/\s+/g, ' ').trim())}\norigin: ${origin}\n---\n`;
-    const metadata = parseMetadata(header);
-    if (metadata.name !== name || metadata.origin !== origin) throw new ModuleError('invalid_metadata');
-    const text = `${header}${instructions.trim()}\n`;
-    if (Buffer.byteLength(text) > SKILL_BYTES) throw new ModuleError('skill_too_large');
-    const folder = join(root, name);
-    // A folder holding anything but this origin's valid Skill is not this origin's to replace.
-    const existing = await read(name).catch(() => undefined);
-    const taken = existing ? existing.origin !== origin : await stat(folder).then(() => true, () => false);
-    if (taken) throw new ModuleError('skill_exists');
-    await mkdir(folder, { recursive: true, mode: 0o700 });
-    const temporary = join(folder, `.SKILL.md.${randomUUID()}.tmp`);
-    await writeFile(temporary, text, { mode: 0o600 });
-    await rename(temporary, join(folder, 'SKILL.md'));
-  }
-
   return {
     name: 'skills',
     description: `File Skills: reusable workflows in ${root} and project .agents/skills.`,
@@ -187,6 +161,6 @@ export default defineModule(async ctx => {
       list: async input => list(input),
       read: async ({ name, ...options }) => read(name, options),
     }),
-    api: { list, read, draft } satisfies SkillsApi,
+    api: { list, read } satisfies SkillsApi,
   };
 });

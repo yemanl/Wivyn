@@ -81,7 +81,7 @@ export async function invoke(methods: MethodTable, name: string, input: unknown)
   return output.data;
 }
 
-/** The serving half of a contract outside the core, such as Main's `desktop` Module or a preview. */
+/** Validates calls and replies at a contract boundary. */
 export type Implementation = { readonly name: string; call(method: string, input: unknown): Promise<unknown> };
 
 export function implement<C extends Contract>(contract: C, handlers: Handlers<C>): Implementation {

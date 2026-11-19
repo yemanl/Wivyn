@@ -20,7 +20,7 @@ Module names match `^[a-z][a-z0-9-]{0,39}$`, method and event names `^[a-z][A-Za
 
 Channel failures: `invalid_call` (a line that is not a well-formed call but names its `id`; one without an `id` is logged and dropped), `call_too_large`, `unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`, `reply_too_large`, `module_failed` (an unexpected exception), `runtime_unavailable` (the runtime failed to open, or the core is closing). Each method adds its own codes below.
 
-A built-in module's methods and events are declared once in `packages/protocol/src/modules/<name>.ts` (or `<name>/index.ts` for `conversations`) with `defineContract`. A core module serves its contract as a method table with `serve(contract, handlers)`, while `@wivyn/protocol` also declares the `desktop` contract (currently unused on the wire, as `apps/macos` handles panels and links natively via AppKit/SwiftUI); the runtime checks every call against the named module's table (`unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`). `createClient(contract, transport)` gives typed calls that validate the input before sending and the reply before returning it; `readEvent` narrows an event to one of a contract's events. The core's tests use a client for every contract the protocol exports, under its export name; the native app uses Swift types generated from the same schemas (`pnpm swift`, [apps/macos](../apps/macos/README.md)).
+A built-in module's methods and events are declared once in `packages/protocol/src/modules/<name>.ts` (or `<name>/index.ts` for `conversations`) with `defineContract`. A core module serves its contract as a method table with `serve(contract, handlers)`; the runtime checks every call against the named module's table (`unknown_module`, `unknown_method`, `invalid_input`, `invalid_output`). `createClient(contract, transport)` gives typed calls that validate the input before sending and the reply before returning it; `readEvent` narrows an event to one of a contract's events. The core's tests use a client for every contract the protocol exports, under its export name; the native app uses Swift types generated from the same schemas (`pnpm swift`, [apps/macos](../apps/macos/README.md)).
 
 `models.readiness({})` answers `ready`, `not_configured`, `misconfigured` or `unavailable` (the Harness has closed); the app polls it to tell a missing model from a lost core. `mcp.list({})` lists the servers as `{ name, description, status: 'connected' | 'failed', tools?, error? }`. `conversations.list({})` also names the conversations that are `working`: those with a live run of their own or of a subagent's, read from Pi Durable's task graph. Each one that starts or stops working sends `changed`.
 
@@ -28,21 +28,23 @@ A built-in module's methods and events are declared once in `packages/protocol/s
 | --- | --- | --- | --- |
 | `conversations` | The core | `list`, `select`, `create`, `project`, `update`, `snapshot`, `submit`, `cancel` | `changed`, `projectsChanged` |
 | `models` | The core | `readiness`, `settings`, `save`, `discover`, `test`, `composer`, `choose`, `thinking` | |
-| `pins` | The core | `read`, `set`, `reorder` | |
+| `pins` | The core | `read`, `set` | |
 | `activity` | The core | `attach`, `poll`, `detach` | |
 | `notifications` | The core | | `posted` |
 | `ask` | The core | `answer` | |
 | `skills` | The core | `list`, `read` | |
 | `mcp` | The core | `list`, `save`, `remove` | |
 | `web` | The core | `settings`, `save` | |
-| `memory` | The core | `search`, `nodes`, `node`, `revise`, `forget` | `changed` |
+| `memory` | The core | `nodes`, `node`, `revise`, `forget` | `changed` |
 | `todo` | The core | `read` | `changed` |
 | `plan` | The core | `read`, `set` | `changed` |
 | `changes` | The core | `list` | `changed` |
 | `rewind` | The core | `preview`, `apply` | |
 | `processes` | The core | `list`, `output`, `kill` | `changed`, `output` |
 | `tools` | The core | `files` | |
-| `desktop` | The app | `chooseDirectory`, `openLink` | |
+| `emotion` | The core | `thread`, `concerns`, `release` | `changed` |
+| `self` | The core | `portrait` | `changed` |
+| `pulse` | The core | `presence`, `presenceShown`, `changesets`, `changeset`, `revert`, `status`, `settings`, `explorations` | `changed`, `presence` |
 
 ## Conversations
 
@@ -104,63 +106,9 @@ The attach handshake pins stream identity before the first poll. Events carry th
 
 ## Pins (Issue #83)
 
-The `pins` module has `read({})`, `set({conversationId, pinned})` and
-`reorder({expectedRevision, conversationIds})` (T-13 / Issue #136). `set` takes a
-public UUID and a boolean desired state; there is no toggle. `reorder` requires a
-safe expected revision and a unique full order of the current pinned UUIDs; it
-cannot add or remove pins. Each returns `{revision, conversationIds, manualOrder?}`.
-The optional literal-true marker records an explicit owner-selected ordering
-mode. Absence means the existing registry-order presentation remains authoritative.
-The revision is a nonnegative safe integer; the UUID array is unique and bounded
-to 32. Failures are `unknown_conversation`, `capacity`, `pins_conflict`,
-`pins_unavailable` or `runtime_unavailable`. Pins have no model operation.
+`pins.read({})` and `pins.set({conversationId,pinned})` return the current revision and unique public UUID sequence, bounded to 32. Set expresses a desired state; retrying it does not toggle or increment twice. Unknown conversations, capacity overflow and corrupt/unregistered saved pins reject without changing the document. Reads share the short mutation queue, so a read after a lost acknowledgement observes earlier commits. The native app uses confirmed pins first in each project group and sorts the remaining conversations by update time; pin writes require no model.
 
-The core's version-1 native Session document `wivyn.conversation-pins` is the
-only authority. An absent document reads as revision zero and no pins without
-creating a document. A write checks the ordinary conversation registry and
-validates all saved pins in the native transaction. Unknown UUIDs, hidden task
-identities, corrupt/duplicate/unregistered saved pins and extra fields reject;
-corrupt state is preserved and does not disable valid chat. At 32 pins a new pin
-returns `capacity` without changing state; unpin and same-desired-state retries
-remain possible. A real change increments revision once; a repeated desired
-state returns the current revision. Registry/admission documents, timestamps,
-archive flags, messages and native/public mappings keep their existing formats.
-
-Pin reads and writes share a short core queue. A reconciliation read issued
-after a mutation reply or timeout waits for earlier mutation processing. Client
-mutation epochs, read ordering and revisions fence stale replies. Presentation uses
-only confirmed state: pinned rows first and original registry order inside each
-set until an explicit reorder selects manual order. Manual pins use the confirmed
-UUID sequence; unpinned rows keep registry order. The title filter runs afterwards. Current metadata, selection fallback,
-and history lookup still use the original full list. Archive is
-independent and Restore remains necessary before new messages.
-
-Reorder uses the same core queue and one native transaction. Expected revision
-and complete current membership must match, otherwise `pins_conflict` leaves the
-document unchanged. A repeat of the already-confirmed manual order returns current
-state without another revision, allowing lost-ACK reconciliation. Set/unset keep
-existing semantics; in manual mode a newly pinned UUID appends and unpin removes
-only that UUID. Filtered drags replace visible slots in the complete order, leaving
-hidden pins in their current slots. No provider, model tool or separate app
-storage is added.
-
-An uncertain reorder captures the complete original operation. A fresh read can
-confirm it, authorize only an explicit original retry at the unchanged revision,
-or retire it with a safe changed-pins explanation. Saving/unavailable/uncertain
-operations serialize with regular set/unset. No automatic mutation replay or
-revision rebasing occurs; only confirmed core state ranks the actual rows.
-
-A failed first read reports unavailable and disables pin writes. A later failure
-retains the last confirmed presentation with a warning. An ambiguous write keeps
-the captured original UUID and desired boolean, reconciles without replay, and
-offers only an explicit same-desired-state retry if a subsequent authoritative
-read does not confirm it. While that read is pending, retry is disabled and guarded against duplicate calls.
-Unavailable reconciliation disables writes. A confirming read removes retry
-without replay. The retry identifies its original conversation even
-when selection has changed. Disconnection disables writes and preserves loaded
-history/presentation. Pin management is keyless and never requests a provider.
-Unconfirmed operations live only in memory; after quit, core state is read
-again. See the acceptance record for execution limits.
+The native Session document `wivyn.conversation-pins` remains the authority. The optional stored `manualOrder` marker may remain on records created by older builds; current presentation uses the UUID sequence and has no separate ordering mode. The unused reorder method and its input schema are removed (WIVYN-177). No protocol mutation rewrites historical documents just to drop that marker. An absent document reads empty without writing; same-desired-state set returns its current revision. Failures are `unknown_conversation`, `capacity`, `pins_unavailable` and `runtime_unavailable`.
 
 ## Ask (WIVYN-40)
 
@@ -216,9 +164,7 @@ Composer receives the required nullable `ConversationMetadata.project` and binds
 - **Memory** ([memory.ts](../packages/protocol/src/modules/memory.ts)): the graph methods described below. Original-message session search is her own `session_search` tool and has no protocol method (removed in WIVYN-173, when the mind page had no place for it). File listing/read/write/remove and file-search replies are deleted.
 - **Todo** ([todo.ts](../packages/protocol/src/modules/todo.ts)): `read({ conversationId })` returns `{ conversationId, todos }` (`unknown_conversation` if unregistered); `changed({ conversationId })` announces task list updates.
 
-## Desktop contract (`desktop.ts`, legacy)
-
-`@wivyn/protocol` still declares `desktop.chooseDirectory({ defaultPath? })` and `desktop.openLink({ target, cwd })` ([desktop.ts](../packages/protocol/src/modules/desktop.ts)), which share the link-parsing helpers (`linkTarget`, `codePath`, `MAX_LINK_LENGTH` = 2048). `apps/macos` does not serve `desktop.*` over stdio: it opens folders with `NSOpenPanel` and opens external/file links through SwiftUI/AppKit directly.
+Folder picking and link opening use native AppKit/SwiftUI directly. They have no wire methods.
 
 ## Mind contracts (WIVYN-138, WIVYN-170, WIVYN-171)
 
@@ -233,7 +179,7 @@ Memory and emotion methods are served by the core and included in generated Swif
 
 The internal journal now records hash mismatches as durable `tamper` events and continues startup (WIVYN-179); those events are now available through pulse.status. No wire schema changed in that slice. WIVYN-148 adds internal `pulse.forget({nodeId}|{turns})` and `forget_unreachable` events in the local store, now also used by the owner-facing memory.forget method. Forgetting changes the model/mind channel; immutable stored entries are retained. WIVYN-149 adds internal sanitized compaction and local `compaction_degraded` events; there is no new wire method.
 
-Views contain words, enums and bounded lists. Mood, temperament, relationship strength and activation scores never cross this boundary as floats. Evidence includes the original quote, turn identity and offsets, plus whether the source conversation is available. Operation views carry readable before/after text, not raw database records. Exploration settings use integer per-run and daily token counts. The `mind` model slot is implemented for queued post-turn introspection (WIVYN-147); `rewind.apply.eraseMind` is an optional Boolean (default false): after restoring files/forking, pulse either retains and downweights withdrawn evidence or erases it through turn forgetting and selected compensations. The UI switch remains a later slice.
+Views contain words, enums and bounded lists. Mood, temperament, relationship strength and activation scores never cross this boundary as floats. Evidence includes the original quote, turn identity and offsets, plus whether the source conversation is available. Operation views carry readable before/after text, not raw database records. Exploration settings use integer per-run and daily token counts. The `mind` model slot is implemented for queued post-turn introspection (WIVYN-147); `rewind.apply.eraseMind` is an optional Boolean (default false): after restoring files/forking, pulse either retains and downweights withdrawn evidence or erases it through turn forgetting and selected compensations. The native rewind sheet exposes this switch, off by default (WIVYN-175).
 
 Child mind isolation (WIVYN-152) is enforced internally at task selection and wrapped execution/replay. Root-only sections are omitted; child memory recall is restricted to concepts/procedures. This adds no wire schema or method.
 
@@ -245,4 +191,4 @@ Memory/emotion reads are pure mind views. Node browsing and unfinished concerns 
 Emotion thread covers requested local calendar dates, oldest first. Tone uses the last sample in each local day: valence <= -0.15 is low, >= 0.15 bright, otherwise even; a day without samples is even. Felt contains the last 100 original appraisal sentences in chronological order. Indexed date ranges and keyed pages avoid unbounded truth-table reads. Changed events follow actual participant application, including compensation. No continuous affect, relationship values or graph scores are exposed. Cursor strings allow 2,000 characters, and concern text 4,000, matching current internal bounds (WIVYN-170).
 
 
-Self portrait returns effective local-day narrative/relationship summaries and held dispositions only, in 100-row pages. It omits relationship metrics and disposition strength. Pulse presence reads do not mark a line seen; presenceShown is a separate timestamp-checked owner action. The presence event includes composedAt. Pulse timeline, detail operations/rejections and visibility events are paged at 100. Operation before/after strings are projections of explicitly allowed text fields, never serialized raw rows; visibility detail also uses an explicit textual allowlist. Revert returns skipped operations with reasons; nextSkipped can be used as changeset.rejectedCursor on the returned changesetId. Selecting a sleep phase compensates the whole night and stores a final receipt containing all skipped reasons, so timeline and sleep status agree. Budget settings persist through owner-origin journal writes; reads return the default 80,000 per run / 300,000 daily until changed. This does not start exploration. Changed events follow journal commits and actual self applications; no native mind UI is included (WIVYN-171). The mind page reads all of these since WIVYN-174; operation before/after strings are JSON objects of those allowed fields, which the app puts into words. Curiosity operations allow `exploration` (the conversation it was explored in) so a 修枝 row can open it. Every changeset summary carries `kind`, a closed enum the core names at each commit point (the four sleep phases, single-step/night/night-phase/rewind reverts, rewind policy, remembering, revisions, forgetting, releasing a concern, seeing the waking line, the exploration budget, turn introspection and its settled, truncated or malformed outcomes, cue weaving and pruning, Skill drafts and curiosity states); `summary` is the core's English log line and the app never reads it. An unknown kind fails the output boundary. Changesets journaled before kinds existed get theirs derived once by migration into a column outside the hash chain (WIVYN-221). `pulse.explorations` (WIVYN-175) lists her `origin: 'pulse'` conversations newest first, 100 a page, as `{conversationId,title,at,live}`, where `live` is whether one is working now; `conversations.list` keeps excluding them.
+Self portrait returns effective local-day narrative/relationship summaries and held dispositions only, in 100-row pages. It omits relationship metrics and disposition strength. Pulse presence reads do not mark a line seen; presenceShown is a separate timestamp-checked owner action. The presence event includes composedAt. Pulse timeline, detail operations/rejections and visibility events are paged at 100. Operation before/after strings are projections of explicitly allowed text fields, never serialized raw rows; visibility detail also uses an explicit textual allowlist. Revert returns skipped operations with reasons; nextSkipped can be used as changeset.rejectedCursor on the returned changesetId. Selecting a sleep phase compensates the whole night and stores a final receipt containing all skipped reasons, so timeline and sleep status agree. Budget settings persist through owner-origin journal writes; reads return the default 80,000 per run / 300,000 daily until changed. This does not start exploration. Changed events follow journal commits and actual self applications. The mind page reads all of these since WIVYN-174; operation before/after strings are JSON objects of those allowed fields, which the app puts into words. Curiosity operations allow `exploration` (the conversation it was explored in) so a 修枝 row can open it. Every changeset summary carries `kind`, a closed enum the core names at each commit point (the four sleep phases, single-step/night/night-phase/rewind reverts, rewind policy, remembering, revisions, forgetting, releasing a concern, seeing the waking line, the exploration budget, turn introspection and its settled, truncated or malformed outcomes, cue weaving and pruning, Skill drafts and curiosity states); `summary` is the core's English log line and the app never reads it. An unknown kind fails the output boundary. Changesets journaled before kinds existed get theirs derived once by migration into a column outside the hash chain (WIVYN-221). `pulse.explorations` (WIVYN-175) lists her `origin: 'pulse'` conversations newest first, 100 a page, as `{conversationId,title,at,live}`, where `live` is whether one is working now; `conversations.list` keeps excluding them.

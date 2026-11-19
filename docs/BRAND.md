@@ -1,6 +1,6 @@
 # Wivyn brand and interaction identity
 
-Status: **brand direction decided; assets not implemented**.
+Status: **native brand assets and motion implemented**. Earlier Electron references below are historical; current native behavior is described in STATUS.
 
 ## Essence
 
@@ -20,7 +20,7 @@ Status: **brand direction decided; assets not implemented**.
 
 This is a **design language**, not a mandate to use flower icons for every control. Library components are a temporary scaffold for building fast; Wivyn will replace them with its own brand component family. Those components should stay simple: the wisteria is not literal decoration on every control. The meaning behind it (高贵、温柔、思念、清冷) is in [PRODUCT](PRODUCT.md#brand-commitments).
 
-## Desktop redesign baseline (2026-10-21)
+## Historical desktop redesign baseline (2026-10-21; superseded by ADR-0019)
 
 The owner selected [`docs/design/wisteria-elements.html`](design/wisteria-elements.html) as the visual reference for the full desktop UI/UX redesign (desktop only; its dark colours are superseded by the light tokens in the baseline). The product is built library-first from shadcn/ui, AI Elements, prompt-kit and Cult UI; deep branding comes in a later phase. The reference is cleaned to the 墨紫 banned list: no gold, glow, noise, photos, glass, bubbles or pills. Tokens, banned elements and the required component stack are in the [redesign baseline](design/README.md). It supersedes the temporary MonoCode-inspired shell from [Issue #18](https://github.com/Yeman-sker/Wivyn/issues/18) (historical scope, captures). Keep Wivyn's name, the native Electron titlebar, visible keyboard focus and accurate local-history/provider disclosure. Add no fictitious panels.
 

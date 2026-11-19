@@ -13,7 +13,7 @@ If a request conflicts with an invariant below, stop and say so instead of worki
 ## Invariants
 
 - Wivyn is a **native macOS desktop app**, not a website ([ADR-0019](docs/DECISIONS/0019-native-core.md)). **Pi Durable is the only Agent runtime** and its only kernel ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md)).
-- The core is a **fixed set of modules, not a plugin platform**: no plugin host, module switches or code extensions loaded at run time. Wivyn extends itself with Skills, scripts and MCP. Parts have **plain industry names, no aliases**; the old wisteria names in code are being removed ([ADR-0019](docs/DECISIONS/0019-native-core.md)).
+- The core is a **fixed set of modules, not a plugin platform**: no plugin host, module switches or code extensions loaded at run time. Wivyn extends itself with Skills, scripts and MCP. Parts have **plain industry names, no aliases**; old wisteria names remain only in historical records ([ADR-0019](docs/DECISIONS/0019-native-core.md)).
 - The agent is not gated: writes, shell commands, network access and tool use run without approval. Do not add permission layers, approval flows or capability ceilings.
 - Skills and extensions remain files in the Wivyn home (`~/.wivyn`); identity and mind state (self, memory, emotion and pulse) have their source of truth in core-owned module SQLite databases ([ADR-0022](docs/DECISIONS/0022-mind.md)).
 - Only the core process (today `apps/core`) owns and writes the SQLite database. The app never depends on Pi Durable or the schema, and talks to the core only through the protocol package.
