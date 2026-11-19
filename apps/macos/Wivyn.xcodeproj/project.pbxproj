@@ -330,7 +330,9 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = WivynKit;
 		};
-/* End XCSwiftPackageProductDependency section */
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
 		A10000000000000000000020 /* WivynKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WivynKit;
