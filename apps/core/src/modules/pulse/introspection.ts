@@ -39,7 +39,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     const owner = job.runs.map(run => run.owner.replace(/\s/g, '')).join('');
     if (!pending.length && [...owner].length < 6 && job.runs.every(run => confirmations.has(run.owner.replace(/[\s.!。！]/g, '').toLowerCase())) && !job.runs.some(run => run.attachments)) {
       job.signal.throwIfAborted();
-      await log.commit({ origin: 'turn', turn, summary: 'Settled confirmation batch', ops: [...self?.expireExpectations(now)??[],...emotion?.settle(mood, now)??[]] }, injected);
+      await log.commit({ origin: 'turn', kind: 'settle', turn, summary: 'Settled confirmation batch', ops: [...self?.expireExpectations(now)??[],...emotion?.settle(mood, now)??[]] }, injected);
       return;
     }
     const reply = await completeMind(ctx,{ slot: 'mind', system: promptConstants.introspection!, input: modelInput({
@@ -49,7 +49,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     if (typeof reply !== 'string') {
       job.signal.throwIfAborted();
       now = ctx.now();
-      await log.commit({ origin:'turn', turn, summary:'Rejected truncated introspection', ops:[...self?.expireExpectations(now)??[],...emotion?.settle(mood,now)??[]], rejected:[reply] },injected);
+      await log.commit({ origin:'turn', kind:'introspection_truncated', turn, summary:'Rejected truncated introspection', ops:[...self?.expireExpectations(now)??[],...emotion?.settle(mood,now)??[]], rejected:[reply] },injected);
       return;
     }
     let output: unknown;
@@ -61,7 +61,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     const data = output !== null && typeof output === 'object' && !Array.isArray(output) ? output as Record<string, unknown> : {};
     if (data !== output) {
       reject('$', output, 'invalid_introspection_object');
-      await log.commit({ origin:'turn', turn, summary:'Rejected malformed introspection', ops:[...self?.expireExpectations(now)??[],...emotion?.settle(mood,now)??[]], rejected },injected);
+      await log.commit({ origin:'turn', kind:'introspection_malformed', turn, summary:'Rejected malformed introspection', ops:[...self?.expireExpectations(now)??[],...emotion?.settle(mood,now)??[]], rejected },injected);
       return;
     }
     for (const key of Object.keys(data)) if (!Object.hasOwn(introspectionSchemas, key)) reject(key, data[key], 'unknown_field');
@@ -187,7 +187,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       } else ops.push(op);
     }
     job.signal.throwIfAborted();
-    await log.commit({ origin: 'turn', turn, summary: 'Introspected settled batch', ops, rejected }, injected);
+    await log.commit({ origin: 'turn', kind: 'introspect', turn, summary: 'Introspected settled batch', ops, rejected }, injected);
   }
   return { kind: 'introspect', run };
 }

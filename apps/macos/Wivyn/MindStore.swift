@@ -168,7 +168,7 @@ final class MindStore {
     guard let index = concerns.firstIndex(where: { $0.id == concern.id }) else { return }
     concerns[index].status = .released
     guard !session.design else {
-      return record(.owner, "你让她放下了「\(concern.summary)」", ops: [
+      return record(.owner, .releaseConcern, "你让她放下了「\(concern.summary)」", ops: [
         OpView(module: .emotion, op: "release", id: concern.id, summary: "放下的心事", before: concern.status.word, after: "放下了"),
       ])
     }
@@ -391,7 +391,7 @@ final class MindStore {
     sample.edges = sample.edges.map { edge in
       SampleEdge(from: edge.from == node.id ? revised.id : edge.from, to: edge.to == node.id ? revised.id : edge.to, kind: edge.kind)
     }
-    record(.owner, "你修订了「\(node.title)」", ops: [
+    record(.owner, .ownerRevise, "你修订了「\(node.title)」", ops: [
       OpView(module: .memory, op: "revise", id: revised.id, summary: "你修订了一条\(node.kind.word)", before: node.title == title ? node.content : node.title, after: node.title == title ? content : title),
     ])
     form = nil
@@ -403,7 +403,7 @@ final class MindStore {
     sample.nodes.removeAll { $0.id == node.id }
     sample.edges.removeAll { $0.from == node.id || $0.to == node.id }
     sample.evidence[node.id] = nil
-    record(.owner, "你让她忘了「\(node.title)」", ops: [
+    record(.owner, .forget, "你让她忘了「\(node.title)」", ops: [
       OpView(module: .memory, op: "forget", id: node.id, summary: "遗忘", before: node.title, after: nil),
     ])
     form = nil
@@ -564,13 +564,13 @@ final class MindStore {
       ? [RejectedOpView(op: OpView(module: .emotion, op: "order_concerns", id: "concern-lease", summary: "心事的先后", after: "排到最前：月底前要和房东谈"), reason: "后来你在对话里又提到了房东，这一步已经被之后的回合用上了，留着没动。")]
       : []
     let what = night ? "那一夜的睡眠" : "「\(changesets.first { $0.id == first }?.summary ?? "")」"
-    record(.owner, "你回滚了\(what)", ops: [OpView(module: .pulse, op: "revert", id: first, summary: "回滚", before: what, after: "退回到那之前")])
+    record(.owner, night ? .revertNight : .revert, "你回滚了\(what)", ops: [OpView(module: .pulse, op: "revert", id: first, summary: "回滚", before: what, after: "退回到那之前")])
   }
 
   /// A change the owner made, put at the head of the timeline as the core would journal it.
-  private func record(_ origin: ChangesetOrigin, _ summary: String, ops: [OpView]) {
+  private func record(_ origin: ChangesetOrigin, _ kind: ChangesetKind, _ summary: String, ops: [OpView]) {
     let id = "c-owner-\(UUID().uuidString.prefix(8))"
-    changesets.insert(ChangesetSummary(id: id, summary: summary, origin: origin, createdAt: Self.now, reverted: false), at: 0)
+    changesets.insert(ChangesetSummary(id: id, kind: kind, summary: summary, origin: origin, createdAt: Self.now, reverted: false), at: 0)
     details[id] = ChangesetDetail(ops: ops, rejected: [])
   }
 

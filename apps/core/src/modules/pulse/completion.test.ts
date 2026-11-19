@@ -34,7 +34,7 @@ test('length responses finish introspection and all model sleep phases with one 
     const rejected = JSON.parse(String(db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").get()!.rejected));
     assert.equal(rejected.length, 1);
     assert.equal(rejected[0].reason, 'model_output_truncated');
-    await ctx.use('pulse').commit({ origin:'owner', summary:'Synthetic sleep evidence', ops:[memoryOp('nodes',nodeRow('length-episode',{kind:'episode',content:'Synthetic queue evidence',created_at:now,salience:1})),memoryOp('evidence',{node_id:'length-episode',conversation_id:conversationId,request_id:'sleep-evidence',role:'owner',quote:'Synthetic queue evidence',start:0,end:24}),{module:'pulse',op:'curiosities',id:'["length-curiosity"]',before:null,after:{id:'length-curiosity',question:'How does the synthetic queue recover?',origin_conversation:null,origin_request:null,intensity:1,status:'open',exploration:null,created_at:now,updated_at:now}}] });
+    await ctx.use('pulse').commit({ origin:'owner',kind:'owner_revise', summary:'Synthetic sleep evidence', ops:[memoryOp('nodes',nodeRow('length-episode',{kind:'episode',content:'Synthetic queue evidence',created_at:now,salience:1})),memoryOp('evidence',{node_id:'length-episode',conversation_id:conversationId,request_id:'sleep-evidence',role:'owner',quote:'Synthetic queue evidence',start:0,end:24}),{module:'pulse',op:'curiosities',id:'["length-curiosity"]',before:null,after:{id:'length-curiosity',question:'How does the synthetic queue recover?',origin_conversation:null,origin_request:null,intensity:1,status:'open',exploration:null,created_at:now,updated_at:now}}] });
     now += 86400000;
     await ctx.use('pulse').drainDue();
     assert.equal(ctx.use('pulse').sleeps().at(-1)!.state, 'completed');

@@ -42,7 +42,7 @@ test('reverting a night from the mind page returns the page and her behaviour to
         summaryEpisodes: ['orchard-1', 'orchard-2'],
       });
     };
-    await pulse.commit({ origin: 'owner', summary: 'Synthetic day before the night', ops: [
+    await pulse.commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic day before the night', ops: [
       ...['orchard-1', 'orchard-2'].flatMap(id => [
         memoryOp('nodes', nodeRow(id, { title: 'Orchard queue recovery', content: 'I verified orchard queue recovery.', when_to_recall: 'Orchard queue recovery', created_at: now, salience: 1 })),
         memoryOp('evidence', { node_id: id, conversation_id: randomUUID(), request_id: randomUUID(), role: 'owner', quote: 'Orchard result', start: 0, end: 14 }),

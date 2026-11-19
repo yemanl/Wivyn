@@ -12,7 +12,7 @@ const makeLog: typeof mindLog = process.argv[3] ? (await import(pathToFileURL(re
 const results = [];
 try {
   for (const size of [0, 10_000, 50_000]) {
-    const db = await openMindStore(join(root, `${size}/pulse.sqlite`), [(await import('../../../apps/core/src/modules/pulse/log.js')).LOG_SCHEMA]);
+    const db = await openMindStore(join(root, `${size}/pulse.sqlite`), await import('../../../apps/core/src/modules/pulse/log.js').then(log => [log.LOG_SCHEMA, log.KIND_SCHEMA]));
     const stores = await Promise.all(['memory', 'emotion', 'self'].map(name => openMindStore(join(root, `${size}/${name}.sqlite`), [APPLIED_SCHEMA])));
     const participants = stores.map((store, i): MindParticipant => ({
       name: (['memory', 'emotion', 'self'] as const)[i]!,
@@ -22,13 +22,13 @@ try {
     }));
     // Seed with the candidate path so the baseline measures commits, not quadratic fixture creation.
     const seed = mindLog(db, () => participants, () => 1234);
-    for (let i = 0; i < size; i++) seed.commit({ origin: 'owner', summary: 'Synthetic journal benchmark', ops: [] });
+    for (let i = 0; i < size; i++) seed.commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic journal benchmark', ops: [] });
     const log = makeLog(db, () => participants, () => 1234);
     log.replay();
     const times: number[] = [];
     for (let i = 0; i < 600; i++) {
       const start = performance.now();
-      log.commit({ origin: 'owner', summary: 'Synthetic journal benchmark', ops: [] });
+      log.commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic journal benchmark', ops: [] });
       if (i >= 100) times.push(performance.now() - start);
     }
     times.sort((a, b) => a - b);

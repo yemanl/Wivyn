@@ -6,18 +6,18 @@ import { test } from 'node:test';
 import { activationEngine, activationParameters } from './activation.js';
 import { memoryOp, openMemoryStore } from './store.js';
 import { nodeRow } from '../../testing/memory-node.js';
-import { mindLog, LOG_SCHEMA } from '../pulse/log.js';
+import { mindLog, LOG_SCHEMA,KIND_SCHEMA } from '../pulse/log.js';
 import { openMindStore } from '../../runtime/mind-store.js';
 
 test('activation abstains, follows nonlexical edges/triggers, excludes injected nodes and reinforces only confirmed use', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-activate-'));
   const store = await openMemoryStore(root, () => 1000);
-  const db = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA]);
+  const db = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA,KIND_SCHEMA]);
   const log = mindLog(db, () => [store.participant], () => 1000);
   const engine = await activationEngine(store);
   try {
     const rows = ['seed', 'hidden', 'triggered', 'hub', ...Array.from({length: 15},(_,i) => `n${i}`)].map(id => nodeRow(id, { title: id === 'seed' ? 'Compiler anchor' : id, content: id, when_to_recall: id, access_count: id === 'n14' ? 0 : 100 }));
-    log.commit({ origin: 'owner', summary: 'Fixture graph', ops: [
+    log.commit({ origin: 'owner',kind:'owner_revise', summary: 'Fixture graph', ops: [
       ...rows.map(row => memoryOp('nodes', row)),
       memoryOp('triggers', { term: 'special signal', node_id: 'triggered' }),
       memoryOp('edges', { src: 'seed', dst: 'hidden', kind: 'co_activated', weight: 1, updated_at: 1000 }),
@@ -36,7 +36,7 @@ test('activation abstains, follows nonlexical edges/triggers, excludes injected 
     assert.ok(!engine.activate({...cue('Compiler'), exclude:new Set(ids)}).focus.some(r=>ids.includes(r.node.id)));
     assert.equal(store.nodes(['seed'])[0]!.accessCount, 100, 'read path never reinforces');
     const used = engine.used({ used:['seed','hidden','triggered'], injected:new Set(['seed','hidden']), now:2000 });
-    log.commit({ origin:'owner', summary:'Confirmed use', ops:used });
+    log.commit({ origin:'owner',kind:'owner_revise', summary:'Confirmed use', ops:used });
     assert.equal(store.nodes(['seed'])[0]!.accessCount, 101);
     assert.equal(store.nodes(['triggered'])[0]!.accessCount, 100);
     assert.ok(store.db.prepare("SELECT 1 FROM edges WHERE src='hidden' AND dst='seed' AND kind='co_activated'").get());

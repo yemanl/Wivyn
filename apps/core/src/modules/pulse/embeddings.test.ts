@@ -29,7 +29,7 @@ test('cue embeddings are optional, weave top-eight edges offline, rebuild by fin
   const configuration=(embedding?:string,key='synthetic'):ModelInput=>({providers:[{id:'fixture',name:'Fixture',baseUrl:`http://127.0.0.1:${server.port}/v1`,enabled:true,apiKey:key,models:[{id:'chat',contextWindow:32768,maxTokens:4096,reasoning:false,images:false}]}],defaultModel:{provider:'fixture',modelId:'chat'},compaction:{enabled:false,thresholdPercent:85},...embedding?{embedding:{provider:'fixture',modelId:embedding,dimensions:2}}:{}});
   try{
     await core.models.save(configuration());
-    await pulse.commit({origin:'owner',summary:'Synthetic cue graph',ops:Array.from({length:12},(_,index)=>memoryOp('nodes',nodeRow(`node-${index}`,{kind:'concept',title:`Cue ${index}`,when_to_recall:`bookcue${index}`,content:'BODY_MUST_NOT_BE_EMBEDDED'})))});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic cue graph',ops:Array.from({length:12},(_,index)=>memoryOp('nodes',nodeRow(`node-${index}`,{kind:'concept',title:`Cue ${index}`,when_to_recall:`bookcue${index}`,content:'BODY_MUST_NOT_BE_EMBEDDED'})))});
     await pulse.drainDue();assert.equal(requests.length,0);
     assert.equal(db.prepare("SELECT count(*) AS n FROM edges WHERE kind='similar_cue'").get()!.n,0);
     await core.models.save(configuration('embed-one'));
@@ -45,12 +45,12 @@ test('cue embeddings are optional, weave top-eight edges offline, rebuild by fin
     assert.equal(requests.length,1);models.embed=embed;
     await pulse.drainDue();assert.equal(requests.length,1);
     const before=db.prepare("SELECT * FROM nodes WHERE id='node-0'").get()!;
-    await pulse.commit({origin:'owner',summary:'Body-only change',ops:[memoryOp('nodes',{...before,content:'A body-only revision'} as never,before as never)]});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Body-only change',ops:[memoryOp('nodes',{...before,content:'A body-only revision'} as never,before as never)]});
     await pulse.drainDue();assert.equal(requests.length,1);
     const changed=db.prepare("SELECT * FROM nodes WHERE id='node-0'").get()!;
     const weave=memory.weaveBatches;let incremental:readonly string[]|null=null;
     memory.weaveBatches=async function*(input){incremental=input.nodeIds;yield* weave(input);};
-    await pulse.commit({origin:'owner',summary:'Recall cue change',ops:[memoryOp('nodes',{...changed,when_to_recall:'A revised book cue'} as never,changed as never)]});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Recall cue change',ops:[memoryOp('nodes',{...changed,when_to_recall:'A revised book cue'} as never,changed as never)]});
     await pulse.drainDue();assert.equal(requests.length,2);assert.equal(requests[1]!.input.length,1);assert.deepEqual(incremental,['node-0']);memory.weaveBatches=weave;
     const recalled=await memory.recall({text:'Semantically related but lexically absent'});
     assert.equal(recalled.length,12);assert.equal(requests.length,3);
@@ -89,7 +89,7 @@ test('weaving resumes its durable source cursor after SIGKILL and discards a swi
   const graph=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
   const journal=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
   try{
-    await pulse.commit({origin:'owner',summary:'Crash fixture nodes',ops:Array.from({length:12},(_,i)=>memoryOp('nodes',nodeRow(`node-${String(i).padStart(2,'0')}`,{kind:'concept'})))});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Crash fixture nodes',ops:Array.from({length:12},(_,i)=>memoryOp('nodes',nodeRow(`node-${String(i).padStart(2,'0')}`,{kind:'concept'})))});
     await core.models.save(configuration('first'));await core.close();
     await new Promise<void>((resolve,reject)=>{
       const child=spawn(process.execPath,['--import','tsx','--conditions=development','apps/core/src/testing/mind-weave-crash.ts',root],{stdio:['ignore','ignore','pipe']});let errors='';child.stderr.on('data',data=>errors+=data);child.on('error',reject);child.on('exit',(code,signal)=>signal==='SIGKILL'?resolve():reject(new Error(`${code}: ${errors}`)));

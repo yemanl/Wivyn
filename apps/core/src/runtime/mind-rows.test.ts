@@ -7,16 +7,16 @@ import { APPLIED_SCHEMA,openMindStore } from './mind-store.js';
 import { rowParticipant } from './mind-rows.js';
 import { MEMORY_SCHEMA,memoryTables,openMemoryStore } from '../modules/memory/store.js';
 import { memoryEncoding } from '../modules/memory/encoding.js';
-import { LOG_SCHEMA,mindLog } from '../modules/pulse/log.js';
+import { LOG_SCHEMA,KIND_SCHEMA,mindLog } from '../modules/pulse/log.js';
 test('historical rows survive column removal, cold replay and compensation while new writes reject removed columns',async()=>{
  const root=await mkdtemp(join(tmpdir(),'wivyn-removed-column-'));
- const journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA]);
+ const journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA,KIND_SCHEMA]);
  const path=join(root,'memory/memory.sqlite');
  try{
   const old=await openMindStore(path,[MEMORY_SCHEMA,'CREATE TABLE evidence_order(conversation_id TEXT,request_id TEXT,entry INTEGER,PRIMARY KEY(conversation_id,request_id));']);
   const participant=(await rowParticipant(old,'memory',{...memoryTables,tombstones:{keys:['id'],columns:['id','scope','spans','simhash','created_at']}},()=>1000)).participant;
   const row={id:'historical',scope:'turns',spans:'[["synthetic","old"]]',simhash:null,created_at:1000};
-  const record=mindLog(journal,()=>[participant],()=>1000).commit({origin:'owner',summary:'Synthetic historical barrier',ops:[{module:'memory',op:'tombstones',id:'["historical"]',before:null,after:row}]});
+  const record=mindLog(journal,()=>[participant],()=>1000).commit({origin:'owner',kind:'owner_revise',summary:'Synthetic historical barrier',ops:[{module:'memory',op:'tombstones',id:'["historical"]',before:null,after:row}]});
   old.close();for(const suffix of ['','-wal','-shm'])await rm(path+suffix,{force:true});
   const current=await openMemoryStore(join(root,'memory'),()=>1000);
   try{
@@ -25,7 +25,7 @@ test('historical rows survive column removal, cold replay and compensation while
    assert.equal(Object.hasOwn(current.db.prepare('SELECT * FROM tombstones').get()!,'simhash'),false);
    assert.deepEqual(log.revert(record.changesetId).skipped,[]);
    assert.equal(current.db.prepare('SELECT count(*) AS n FROM tombstones').get()!.n,0);
-   const rejected=log.commit({origin:'owner',summary:'Reject removed schema field',ops:[{module:'memory',op:'tombstones',id:'["new"]',before:null,after:{...row,id:'new'}}]});
+   const rejected=log.commit({origin:'owner',kind:'owner_revise',summary:'Reject removed schema field',ops:[{module:'memory',op:'tombstones',id:'["new"]',before:null,after:{...row,id:'new'}}]});
    assert.equal(rejected.rejected[0]!.reason,'invalid_row_columns');
   }finally{current.close();}
  }finally{journal.close();await rm(root,{recursive:true,force:true});}
@@ -34,20 +34,20 @@ test('historical rows survive column removal, cold replay and compensation while
 test('historical images give appended nullable columns SQL NULL, compensate correctly, and never relax new proposals or infer required defaults',async()=>{
  const root=await mkdtemp(join(tmpdir(),'wivyn-nullable-column-'));
  const schema=`CREATE TABLE records(id TEXT PRIMARY KEY,body TEXT NOT NULL); ${APPLIED_SCHEMA}`;
- const path=join(root,'self.sqlite'),journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA]);
+ const path=join(root,'self.sqlite'),journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA,KIND_SCHEMA]);
  let db=await openMindStore(path,[schema]);
  let participant=(await rowParticipant(db,'self',{records:{keys:['id'],columns:['id','body']}},()=>1000)).participant;
  const log=mindLog(journal,()=>[participant],()=>1000);
  try{
   const row={id:'historical',body:'Synthetic historical value'};
-  const created=log.commit({origin:'owner',summary:'Historical two-column row',ops:[{module:'self',op:'records',id:'["historical"]',before:null,after:row}]});
+  const created=log.commit({origin:'owner',kind:'owner_revise',summary:'Historical two-column row',ops:[{module:'self',op:'records',id:'["historical"]',before:null,after:row}]});
   const historical=log.records()[0]!;
   db.close();for(const suffix of ['','-wal','-shm'])await rm(path+suffix,{force:true});
   db=await openMindStore(path,[schema,'ALTER TABLE records ADD COLUMN added_at INTEGER;']);
   participant=(await rowParticipant(db,'self',{records:{keys:['id'],columns:['id','body','added_at']}},()=>1000)).participant;
   log.replay();assert.deepEqual({...db.prepare('SELECT * FROM records').get()!},{...row,added_at:null});
   assert.deepEqual(log.revert(created.changesetId).skipped,[]);assert.equal(db.prepare('SELECT count(*) AS n FROM records').get()!.n,0);
-  const rejected=log.commit({origin:'owner',summary:'New rows require the current complete image',ops:[{module:'self',op:'records',id:'["new"]',before:null,after:{...row,id:'new'}}]});
+  const rejected=log.commit({origin:'owner',kind:'owner_revise',summary:'New rows require the current complete image',ops:[{module:'self',op:'records',id:'["new"]',before:null,after:{...row,id:'new'}}]});
   assert.equal(rejected.rejected[0]!.reason,'invalid_row_columns');
   const required=await openMindStore(join(root,'required.sqlite'),[schema,"ALTER TABLE records ADD COLUMN required_value TEXT NOT NULL DEFAULT 'fixed';"]);
   try{

@@ -1,4 +1,4 @@
-import { LOG_SCHEMA } from './log.js';
+import { LOG_SCHEMA,KIND_SCHEMA } from './log.js';
 import { REWIND_SCHEMA } from './rewind.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ import type { ModuleContext } from '../../runtime/module.js';
 test('a recovered run settling during the initial history scan is not lost',async t=>{
  t.mock.timers.enable({apis:['setInterval']});
  const root=await mkdtemp(join(tmpdir(),'wivyn-startup-settlement-')),db=new DatabaseSync(join(root,'pulse.sqlite'));
- db.exec(LOG_SCHEMA+QUEUE_SCHEMA+REWIND_SCHEMA);let now=1000,initial=true,handled=0,listener:((id:string,working:boolean)=>void)|undefined;
+ db.exec(LOG_SCHEMA+KIND_SCHEMA+QUEUE_SCHEMA+REWIND_SCHEMA);let now=1000,initial=true,handled=0,listener:((id:string,working:boolean)=>void)|undefined;
  const run={requestId:'synthetic-request',entry:1,throughEntry:2,tokens:1,owner:'Synthetic',wivyn:'Answer',text:'Synthetic answer',attachments:false};
  const conversations={workspaces:async()=>[{conversationId:'session'}],onWorking(fn:typeof listener){listener=fn;return()=>{listener=undefined;};},async settledRuns(){
   if(initial){initial=false;listener?.('session',false);return [];}

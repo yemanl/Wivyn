@@ -34,7 +34,7 @@ test('one introspection call encodes a merged batch, rejects individual proposal
   const feelings = new DatabaseSync(join(root, 'data/modules/emotion/emotion.sqlite'));
   try {
     await core.models.save({ providers: [{ id: 'fixture', name: 'Fixture', baseUrl: `http://127.0.0.1:${model.port}/v1`, enabled: true, apiKey: 'synthetic', models: ['main','mind'].map(id => ({ id, contextWindow: 32768, maxTokens: 8192, reasoning: false, images: false })) }], defaultModel: { provider: 'fixture', modelId: 'main' }, slots: { mind: { provider: 'fixture', modelId: 'mind' } }, compaction: { enabled: false, thresholdPercent: 85 } });
-    await pulse.commit({ origin: 'owner', summary: 'Synthetic context', ops: ['a','b'].flatMap(id => [memoryOp('nodes', nodeRow(id, { kind: 'concept', content: `Synthetic anchor ${id}`, title: 'lamp anchor' })), memoryOp('triggers', { term: 'lamp', node_id: id })]) });
+    await pulse.commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic context', ops: ['a','b'].flatMap(id => [memoryOp('nodes', nodeRow(id, { kind: 'concept', content: `Synthetic anchor ${id}`, title: 'lamp anchor' })), memoryOp('triggers', { term: 'lamp', node_id: id })]) });
     const conversationId = (await core.conversations.create({ conversationId: randomUUID() })).conversationId;
     const first = randomUUID(), second = randomUUID();
     for (const [requestId,message] of [[first,'I drink tea by the lamp.'],[second,'The desk has a lamp.']]) {
@@ -128,13 +128,13 @@ test('memory proposals require later evidence for replacement and traverse the t
     const context = { conversationId: 'synthetic', turns: [{ requestId: 'earlier', entry: 10, owner: 'I drink tea.', wivyn: '' }, { requestId: 'later', entry: 20, owner: 'I drink coffee.', wivyn: '' }], now: 1000, scope: null, valence: 0, arousal: 0, salience: 0 };
     const initial = memory.propose(fact('earlier', 'I drink tea.'), context);
     assert.deepEqual(initial.rejected, []);
-    await pulse.commit({ origin: 'owner', summary: 'Synthetic fact', ops: initial.ops });
+    await pulse.commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic fact', ops: initial.ops });
     const target = (initial.ops[0]!.after as { id: string }).id;
     const stale = memory.propose(fact('earlier', 'I drink tea.', { op: 'supersede', target }), context);
     assert.equal(stale.rejected[0]!.reason, 'supersession_requires_later_evidence');
     const later = memory.propose(fact('later', 'I drink coffee.', { op: 'supersede', target, content: 'The owner drinks coffee.' }), {...context,conversationId:'another-synthetic-session'});
     assert.deepEqual(later.rejected, []);
-    await pulse.commit({ origin: 'owner', summary: 'Later evidence', ops: later.ops });
+    await pulse.commit({ origin: 'owner',kind:'owner_revise', summary: 'Later evidence', ops: later.ops });
     assert.equal(memory.nodes([target])[0]!.status, 'superseded');
     assert.equal(memory.propose(fact('later', 'I drink coffee.', { source: 'reflected' }), context).rejected[0]!.reason, 'invalid_memory_proposal');
     db.exec('DELETE FROM evidence_order');
@@ -155,7 +155,7 @@ test('a schema-rejected used ID is not reinforced even when a manual store injec
   const core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(ctx=>({name:'fixture-used-schema',start(){pulse=ctx.use('pulse');memory=ctx.use('memory');}}))]});
   const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
   try{
-    await pulse.commit({origin:'owner',summary:'Manual long ID fixture',ops:[memoryOp('nodes',nodeRow(id,{kind:'concept',title:'lamp',content:'A synthetic recollection'})),memoryOp('triggers',{term:'lamp',node_id:id})]});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Manual long ID fixture',ops:[memoryOp('nodes',nodeRow(id,{kind:'concept',title:'lamp',content:'A synthetic recollection'})),memoryOp('triggers',{term:'lamp',node_id:id})]});
     const conversationId=await core.root(),requestId=randomUUID();
     await core.conversations.submit({schemaVersion:1,conversationId,requestId,message:'Please recall the lamp.'});
     await settled(core,conversationId);

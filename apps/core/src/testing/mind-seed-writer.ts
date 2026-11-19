@@ -11,7 +11,7 @@ await ctx.use('pulse').whenReady();
 const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
 async function write(){
  const id=`synthetic-${++sequence}`;now++;
- await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic export concurrency',ops:[memoryOp('nodes',nodeRow(id,{created_at:now})),{module:'pulse',op:'workspace',id:JSON.stringify([id]),before:null,after:{conversation_id:id,scene:'Synthetic runtime scene',updated_at:now}}]});
+ await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic export concurrency',ops:[memoryOp('nodes',nodeRow(id,{created_at:now})),{module:'pulse',op:'workspace',id:JSON.stringify([id]),before:null,after:{conversation_id:id,scene:'Synthetic runtime scene',updated_at:now}}]});
 }
 await write();
 db.exec(`INSERT INTO jobs VALUES ('source-job','explore','source',0,NULL,NULL,'done',0,1000,1000,1000);

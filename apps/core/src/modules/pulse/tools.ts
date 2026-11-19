@@ -31,7 +31,7 @@ export function memoryTools(database: () => DatabaseSync, ctx: ModuleContext, lo
         const prepared=ctx.use('memory').propose({op:kind==='revise'?'supersede':'add',...fields,kind:input.kind??'concept',source:'told',confidence:3,evidence:[{requestId:turn.requestId,role:'owner',text:quote}]}, {conversationId:turn.conversationId,turns:turns.filter(t=>t.requestId===turn.requestId),now,scope:listed.find(c=>c.conversationId===turn.conversationId)?.project?.cwd??null,valence:0,arousal:0,salience:0});
         const rejected=[...prepared.rejected];
         if(kind==='revise'&&!input.target)rejected.push({op:{module:'memory',op:'proposal',id:'target',before:null,after:null},reason:'revision_target_required'});
-        const result=await log().commit({origin:'tool',turn,summary,ops:rejected.length?[]:prepared.ops,rejected});
+        const result=await log().commit({origin:'tool',kind:`memory_${kind}`,turn,summary,ops:rejected.length?[]:prepared.ops,rejected});
         return {output:[{type:'text',text:JSON.stringify({...result,nodes:result.rejected.length?[]:prepared.ops.filter(op=>op.op==='nodes'&&op.before===null).map(op=>(op.after as {id:string}).id)})}]};
       },
     }),effect:'none',mutatesState:true,

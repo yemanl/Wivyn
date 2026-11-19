@@ -23,7 +23,7 @@ async function fixture(cold: number, hot = 0) {
     created_at: now - (i < hot ? 150 : 120) * day + Math.floor(i / 3),
     recent_access: i < hot ? JSON.stringify([now]) : '[]',
   }));
-  const seeded = await ctx.use('pulse').commit({ origin: 'owner', summary: 'Synthetic archival fixture', ops: rows.map(row => memoryOp('nodes', row)) });
+  const seeded = await ctx.use('pulse').commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic archival fixture', ops: rows.map(row => memoryOp('nodes', row)) });
   assert.deepEqual(seeded.rejected, []);
   return {
     ctx, db, journal,
@@ -95,7 +95,7 @@ test('archive planning retains the existing strict age and activation predicates
       nodeRow('old-superseded', { kind: 'concept', created_at: now - 150 * day, status: 'superseded' }),
       nodeRow('old-archived', { kind: 'concept', created_at: now - 150 * day, status: 'archived' }),
     ];
-    assert.deepEqual((await f.ctx.use('pulse').commit({ origin: 'owner', summary: 'Synthetic archival predicate boundaries', ops: rows.map(row => memoryOp('nodes', row)) })).rejected, []);
+    assert.deepEqual((await f.ctx.use('pulse').commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic archival predicate boundaries', ops: rows.map(row => memoryOp('nodes', row)) })).rejected, []);
     const before = f.db.prepare('SELECT * FROM nodes ORDER BY id').all();
     const planned = await f.ctx.use('memory').archive(now);
     assert.deepEqual(planned.map(op => JSON.parse(op.id)[0]).sort(), ['old-dormant', 'old-unused']);

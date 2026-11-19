@@ -11,7 +11,7 @@ import { openCore, gateway, settled, streamed } from '../../testing/core.js';
 import { OPEN_CURIOSITY_LIMIT } from './curiosities.js';
 import { openMindStore, APPLIED_SCHEMA } from '../../runtime/mind-store.js';
 import { rowParticipant } from '../../runtime/mind-rows.js';
-import { mindLog, LOG_SCHEMA } from './log.js';
+import { mindLog, LOG_SCHEMA,KIND_SCHEMA } from './log.js';
 import { PRESENCE_SCHEMA, presenceTables } from './presence.js';
 
 async function fixture() {
@@ -73,7 +73,7 @@ test('phase four drops weakest then oldest, protects its choice and active explo
   const f=await fixture();
   try {
     const at=f.now;
-    await f.ctx.use('pulse').commit({origin:'owner',summary:'Synthetic overfull imported queue',ops:[
+    await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic overfull imported queue',ops:[
       ...Array.from({length:38},(_,i)=>row(`q-${String(i).padStart(2,'0')}`,at+i,{intensity:i===37?0.3:0.5})),
       row('selected',at-40*86400000,{intensity:0.5}),row('exploring',at-40*86400000,{intensity:0.1,status:'exploring',exploration:'synthetic-run'}),
     ]});
@@ -94,7 +94,7 @@ test('expiry uses more than thirty local dates and excludes previously explored 
   const f=await fixture();
   try {
     const today=new Date(2026,10,15,12),old=new Date(today);old.setDate(old.getDate()-31);const boundary=new Date(today);boundary.setDate(boundary.getDate()-30);
-    await f.ctx.use('pulse').commit({origin:'owner',summary:'Synthetic expiry boundaries',ops:[row('old',old.getTime()),row('boundary',boundary.getTime()),row('experienced',old.getTime(),{exploration:'prior-exploration'})]});
+    await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic expiry boundaries',ops:[row('old',old.getTime()),row('boundary',boundary.getTime()),row('experienced',old.getTime(),{exploration:'prior-exploration'})]});
     f.setNow(today.getTime());await f.ctx.use('pulse').drainDue();
     assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='old'").get()!.status,'dropped');
     for(const id of ['boundary','experienced'])assert.equal(f.db.prepare('SELECT status FROM curiosities WHERE id=?').get(id)!.status,'open');
@@ -104,7 +104,7 @@ test('expiry uses more than thirty local dates and excludes previously explored 
 for(const eraseMind of [false,true])test(`strong curiosity replaces the oldest weakest atomically and ${eraseMind?'erase rewind restores both rows':'remember rewind retains the replacement'}`,async()=>{
  const f=await fixture();
  try{
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Synthetic full weak queue',ops:Array.from({length:32},(_,i)=>row(`weak-${String(i).padStart(2,'0')}`,f.now+i,{intensity:1/3}))});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic full weak queue',ops:Array.from({length:32},(_,i)=>row(`weak-${String(i).padStart(2,'0')}`,f.now+i,{intensity:1/3}))});
   const requestId=await f.propose('A new stronger synthetic question?',3);
   const added=f.db.prepare('SELECT * FROM curiosities WHERE origin_request=?').get(requestId)!;
   assert.ok(added);assert.equal(f.count(),32);assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='weak-00'").get()!.status,'dropped');
@@ -123,7 +123,7 @@ for(const eraseMind of [false,true])test(`strong curiosity replaces the oldest w
 test('a weaker new curiosity leaves a full strong queue unchanged',async()=>{
  const f=await fixture();
  try{
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Synthetic full strong queue',ops:Array.from({length:32},(_,i)=>row(`strong-${i}`,f.now+i,{intensity:1}))});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic full strong queue',ops:Array.from({length:32},(_,i)=>row(`strong-${i}`,f.now+i,{intensity:1}))});
   const before=f.db.prepare('SELECT * FROM curiosities ORDER BY id').all();await f.propose('A weaker synthetic question?',1);
   assert.deepEqual(f.db.prepare('SELECT * FROM curiosities ORDER BY id').all(),before);assert.equal(f.count(),32);
   assert.ok(JSON.parse(String(f.db.prepare("SELECT rejected FROM changesets WHERE origin='turn' ORDER BY seq DESC LIMIT 1").get()!.rejected)).some((r:{reason:string})=>r.reason==='curiosity_capacity'));
@@ -133,7 +133,7 @@ test('a weaker new curiosity leaves a full strong queue unchanged',async()=>{
 test('an exploring minimum is protected without raising admission threshold; the next weakest oldest open row is replaced',async()=>{
  const f=await fixture();
  try{
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Synthetic protected exploration',ops:[row('active',f.now-86400000,{intensity:0.1,status:'exploring',exploration:'synthetic-run'}),...Array.from({length:31},(_,i)=>row(`open-${String(i).padStart(2,'0')}`,f.now+i,{intensity:0.5}))]});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic protected exploration',ops:[row('active',f.now-86400000,{intensity:0.1,status:'exploring',exploration:'synthetic-run'}),...Array.from({length:31},(_,i)=>row(`open-${String(i).padStart(2,'0')}`,f.now+i,{intensity:0.5}))]});
   await f.propose('A current synthetic question while exploration continues?',1);
   assert.equal(f.count(),32);assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='active'").get()!.status,'exploring');
   assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='open-00'").get()!.status,'dropped');
@@ -144,17 +144,17 @@ test('an exploring minimum is protected without raising admission threshold; the
 test('a curiosity replacement group rejects together and a later conflict cannot partially restore an over-cap queue',async()=>{
  const f=await fixture();
  try{
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Synthetic full queue for atomic conflicts',ops:Array.from({length:32},(_,i)=>row(`q-${i}`,f.now+i))});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic full queue for atomic conflicts',ops:Array.from({length:32},(_,i)=>row(`q-${i}`,f.now+i))});
   const before=f.db.prepare("SELECT * FROM curiosities WHERE id='q-0'").get() as Record<string,MindValue>;
   const dropped={...before,status:'dropped',updated_at:f.now};
   const drop:Op={module:'pulse',op:'curiosities',id:'["q-0"]',group:'replacement-fixture',before,after:dropped};
   const added={...row('replacement',f.now),group:'replacement-fixture'};
-  const invalid=await f.ctx.use('pulse').commit({origin:'owner',summary:'Reject the complete stale replacement',ops:[{...drop,before:{...before,intensity:0.9}},added]});
+  const invalid=await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Reject the complete stale replacement',ops:[{...drop,before:{...before,intensity:0.9}},added]});
   assert.equal(invalid.rejected.length,2);assert.ok(invalid.rejected.some(r=>r.reason==='atomic_group_rejected'));assert.equal(f.count(),32);
   assert.equal(f.db.prepare("SELECT * FROM curiosities WHERE id='replacement'").get(),undefined);
-  const accepted=await f.ctx.use('pulse').commit({origin:'owner',summary:'Accept a complete replacement',ops:[drop,added]});assert.deepEqual(accepted.rejected,[]);assert.equal(f.count(),32);
+  const accepted=await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Accept a complete replacement',ops:[drop,added]});assert.deepEqual(accepted.rejected,[]);assert.equal(f.count(),32);
   const current=f.db.prepare("SELECT * FROM curiosities WHERE id='replacement'").get() as Record<string,MindValue>;
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Later exploration is a real conflict',ops:[{module:'pulse',op:'curiosities',id:'["replacement"]',before:current,after:{...current,status:'exploring',exploration:'later-synthetic-run'}}]});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Later exploration is a real conflict',ops:[{module:'pulse',op:'curiosities',id:'["replacement"]',before:current,after:{...current,status:'exploring',exploration:'later-synthetic-run'}}]});
   const reverted=await f.ctx.use('pulse').revert(accepted.changesetId);
   assert.equal(reverted.skipped.length,2);assert.ok(reverted.skipped.some(r=>r.reason==='atomic_group_conflict'));
   assert.equal(f.count(),32);assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='q-0'").get()!.status,'dropped');
@@ -164,15 +164,15 @@ test('a curiosity replacement group rejects together and a later conflict cannot
 
 test('selecting one member of a replacement group cannot partially compensate it',async()=>{
  const root=await mkdtemp(join(tmpdir(),'wivyn-curiosity-partial-'));
- const db=await openMindStore(join(root,'pulse.sqlite'),[`${LOG_SCHEMA}${PRESENCE_SCHEMA}${APPLIED_SCHEMA}`]);
+ const db=await openMindStore(join(root,'pulse.sqlite'),[`${LOG_SCHEMA}${KIND_SCHEMA}${PRESENCE_SCHEMA}${APPLIED_SCHEMA}`]);
  const participant=(await rowParticipant(db,'pulse',{curiosities:presenceTables.curiosities},()=>1000)).participant;
  const log=mindLog(db,()=>[participant],()=>1000);
  try{
-  log.commit({origin:'owner',summary:'Original synthetic question',ops:[row('original',1000)]});
+  log.commit({origin:'owner',kind:'owner_revise',summary:'Original synthetic question',ops:[row('original',1000)]});
   const before=db.prepare("SELECT * FROM curiosities WHERE id='original'").get() as Record<string,MindValue>;
   const drop:Op={module:'pulse',op:'curiosities',id:'["original"]',group:'pair',before,after:{...before,status:'dropped'}};
   const added={...row('replacement',1000),group:'pair'};
-  const accepted=log.commit({origin:'owner',summary:'One atomic replacement',ops:[drop,added]});assert.deepEqual(accepted.rejected,[]);
+  const accepted=log.commit({origin:'owner',kind:'owner_revise',summary:'One atomic replacement',ops:[drop,added]});assert.deepEqual(accepted.rejected,[]);
   const partial=log.revert(accepted.changesetId,[],[drop]);assert.equal(partial.skipped.length,1);assert.equal(partial.skipped[0]!.reason,'atomic_group_partial');
   assert.equal(db.prepare("SELECT status FROM curiosities WHERE id='original'").get()!.status,'dropped');assert.ok(db.prepare("SELECT * FROM curiosities WHERE id='replacement'").get());
   assert.deepEqual(log.revert(accepted.changesetId).skipped,[]);assert.equal(db.prepare("SELECT status FROM curiosities WHERE id='original'").get()!.status,'open');assert.equal(db.prepare("SELECT * FROM curiosities WHERE id='replacement'").get(),undefined);

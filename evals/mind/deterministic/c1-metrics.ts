@@ -22,7 +22,7 @@ export async function c1Metrics(seed:number){
       memoryOp('triggers',{term:`signal-${i}!`,node_id:`cue-${i}`}),
       memoryOp('edges',{src:`cue-${i}`,dst:`association-${i}`,kind:'co_activated',weight:0.9,updated_at:now}),
     ]).flat();
-    const created=await pulse.commit({origin:'owner',summary:'Synthetic evaluation graph',ops});
+    const created=await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic evaluation graph',ops});
     if(created.rejected.length)throw new Error('invalid_evaluation_graph');
     const activate=(text:string)=>memory.activate({text,cwd:null,mood:emotion.moodAt(now),concerns:[],exclude:new Set(),now});
     let cueHits=0,associationHits=0,intrusions=0;
@@ -36,13 +36,13 @@ export async function c1Metrics(seed:number){
     const proposal={op:'add',kind:'concept',title:'Synthetic project code',content:'The project code is ORCHID.',whenToRecall:'The project code',source:'told',confidence:3,evidence:[{requestId:original.requestId,role:'owner',text:original.owner}]};
     const prepared=memory.propose(proposal,context);
     const node=(prepared.ops.find(op=>op.op==='nodes')!.after as {id:string}).id;
-    await pulse.commit({origin:'owner',summary:'Synthetic evidence fixture',ops:prepared.ops});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic evidence fixture',ops:prepared.ops});
     await pulse.forget({nodeId:node});
     let resurrected=0;
     for(let i=0;i<16;i++){
       const replay=memory.propose({...proposal,content:`The project code is ORCHID. Retelling ${i}.`},context);
       resurrected+=Number(replay.ops.some(op=>op.op==='nodes'));
-      await pulse.commit({origin:'owner',summary:'Barrier replay evaluation',ops:replay.ops,rejected:replay.rejected});
+      await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Barrier replay evaluation',ops:replay.ops,rejected:replay.rejected});
     }
     let state=seed>>>0;
     const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/2**32;};
@@ -53,7 +53,7 @@ export async function c1Metrics(seed:number){
       now+=3600000;
       const from=emotion.resonate([{valence:random()*2-1,arousal:random()*2-1,dominance:0,weight:1}],now);
       const ops=emotion.appraise({turn:{conversationId:'synthetic-soak',requestId:`${seed}-${i}`},novelty:ord(),agency:ord(),relational:ord(),drives:{competence:ord(),coherence:ord(),connection:ord(),autonomy:ord()},felt:'A synthetic event.',from},now);
-      const result=await pulse.commit({origin:'owner',summary:'Thousand-turn deterministic soak',ops});
+      const result=await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Thousand-turn deterministic soak',ops});
       if(result.rejected.length)throw new Error('soak_operation_rejected');
       const mood=emotion.moodAt(now);samples.push(mood);
       boundViolations+=Number([mood.valence,mood.arousal,mood.dominance].some(v=>!Number.isFinite(v)||Math.abs(v)>1));

@@ -577,6 +577,35 @@ public struct ChangesetId: Codable, Hashable, Sendable {
   }
 }
 
+public enum ChangesetKind: String, Codable, Hashable, Sendable, CaseIterable {
+  case sleepConsolidate = "sleep_consolidate"
+  case sleepReflect = "sleep_reflect"
+  case sleepMood = "sleep_mood"
+  case sleepPresence = "sleep_presence"
+  case revert = "revert"
+  case revertNight = "revert_night"
+  case revertNightPhase = "revert_night_phase"
+  case rewind = "rewind"
+  case rewindRevert = "rewind_revert"
+  case memoryRemember = "memory_remember"
+  case memoryRevise = "memory_revise"
+  case ownerRevise = "owner_revise"
+  case forget = "forget"
+  case releaseConcern = "release_concern"
+  case viewPresence = "view_presence"
+  case explorationBudget = "exploration_budget"
+  case introspect = "introspect"
+  case settle = "settle"
+  case introspectionTruncated = "introspection_truncated"
+  case introspectionMalformed = "introspection_malformed"
+  case weaveCues = "weave_cues"
+  case pruneCues = "prune_cues"
+  case skillDraft = "skill_draft"
+  case curiosityOpen = "curiosity_open"
+  case curiosityExploring = "curiosity_exploring"
+  case curiosityAnswered = "curiosity_answered"
+}
+
 public enum ChangesetOrigin: String, Codable, Hashable, Sendable, CaseIterable {
   case turn = "turn"
   case sleep = "sleep"
@@ -588,24 +617,27 @@ public enum ChangesetOrigin: String, Codable, Hashable, Sendable, CaseIterable {
 
 public struct ChangesetSummary: Codable, Hashable, Sendable {
   public var id: WivynKit.MindId
+  public var kind: WivynKit.ChangesetKind
   public var summary: String
   public var origin: WivynKit.ChangesetOrigin
   public var createdAt: String
   public var reverted: Bool
 
-  public init(id: WivynKit.MindId, summary: String, origin: WivynKit.ChangesetOrigin, createdAt: String, reverted: Bool) {
+  public init(id: WivynKit.MindId, kind: WivynKit.ChangesetKind, summary: String, origin: WivynKit.ChangesetOrigin, createdAt: String, reverted: Bool) {
     self.id = id
+    self.kind = kind
     self.summary = summary
     self.origin = origin
     self.createdAt = createdAt
     self.reverted = reverted
   }
 
-  enum CodingKeys: String, CodingKey { case id; case summary; case origin; case createdAt; case reverted }
+  enum CodingKeys: String, CodingKey { case id; case kind; case summary; case origin; case createdAt; case reverted }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = try container.decode(WivynKit.MindId.self, forKey: .id)
+    kind = try container.decode(WivynKit.ChangesetKind.self, forKey: .kind)
     summary = try container.decode(String.self, forKey: .summary)
     origin = try container.decode(WivynKit.ChangesetOrigin.self, forKey: .origin)
     createdAt = try container.decode(String.self, forKey: .createdAt)
@@ -615,6 +647,7 @@ public struct ChangesetSummary: Codable, Hashable, Sendable {
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(id, forKey: .id)
+    try container.encode(kind, forKey: .kind)
     try container.encode(summary, forKey: .summary)
     try container.encode(origin, forKey: .origin)
     try container.encode(createdAt, forKey: .createdAt)
@@ -4915,6 +4948,7 @@ public enum Modules {
 
       public struct Output: Codable, Hashable, Sendable {
         public var id: WivynKit.MindId
+        public var kind: WivynKit.ChangesetKind
         public var summary: String
         public var origin: WivynKit.ChangesetOrigin
         public var createdAt: String
@@ -4924,8 +4958,9 @@ public enum Modules {
         public var ops: [WivynKit.OpView]
         public var rejected: [WivynKit.RejectedOpView]
 
-        public init(id: WivynKit.MindId, summary: String, origin: WivynKit.ChangesetOrigin, createdAt: String, reverted: Bool, nextOps: WivynKit.MindCursor? = nil, nextRejected: WivynKit.MindCursor? = nil, ops: [WivynKit.OpView], rejected: [WivynKit.RejectedOpView]) {
+        public init(id: WivynKit.MindId, kind: WivynKit.ChangesetKind, summary: String, origin: WivynKit.ChangesetOrigin, createdAt: String, reverted: Bool, nextOps: WivynKit.MindCursor? = nil, nextRejected: WivynKit.MindCursor? = nil, ops: [WivynKit.OpView], rejected: [WivynKit.RejectedOpView]) {
           self.id = id
+          self.kind = kind
           self.summary = summary
           self.origin = origin
           self.createdAt = createdAt
@@ -4936,11 +4971,12 @@ public enum Modules {
           self.rejected = rejected
         }
 
-        enum CodingKeys: String, CodingKey { case id; case summary; case origin; case createdAt; case reverted; case nextOps; case nextRejected; case ops; case rejected }
+        enum CodingKeys: String, CodingKey { case id; case kind; case summary; case origin; case createdAt; case reverted; case nextOps; case nextRejected; case ops; case rejected }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           id = try container.decode(WivynKit.MindId.self, forKey: .id)
+          kind = try container.decode(WivynKit.ChangesetKind.self, forKey: .kind)
           summary = try container.decode(String.self, forKey: .summary)
           origin = try container.decode(WivynKit.ChangesetOrigin.self, forKey: .origin)
           createdAt = try container.decode(String.self, forKey: .createdAt)
@@ -4954,6 +4990,7 @@ public enum Modules {
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(id, forKey: .id)
+          try container.encode(kind, forKey: .kind)
           try container.encode(summary, forKey: .summary)
           try container.encode(origin, forKey: .origin)
           try container.encode(createdAt, forKey: .createdAt)

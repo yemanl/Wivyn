@@ -38,7 +38,7 @@ try {
   const core = await openCore(root,{now:()=>now,extra:[defineModule(context=>({name:'fixture-benchmark',start(){ctx=context;memory=ctx.use('memory');input=ctx.contributions('conversations.input').at(-1)!;}}))]});
   try {
     const conversationId=await core.root();
-    if(process.argv.includes('--owner-state'))await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic owner-state benchmark',ops:[ctx.use('self').proposeOwnerState({energy:-1,load:2,mode:'delivering',note:'Synthetic note'},{conversationId,requestId:'synthetic-state'},now)]});
+    if(process.argv.includes('--owner-state'))await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic owner-state benchmark',ops:[ctx.use('self').proposeOwnerState({energy:-1,load:2,mode:'delivering',note:'Synthetic note'},{conversationId,requestId:'synthetic-state'},now)]});
     const injectionDb=inner?new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite')):null;
     const samples:number[]=[];
     let returned=0;

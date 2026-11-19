@@ -198,20 +198,20 @@ extension DesignFixtures {
 
   private static var richChangesets: [ChangesetSummary] {
     [
-      ChangesetSummary(id: "c-turn-4", summary: "记下了 stdio 通了的那一刻，心境回升", origin: .turn, createdAt: ago(0, at: 23, 50), reverted: false),
-      ChangesetSummary(id: "c-tool-2", summary: "自己记下：管道读到的不一定是整行", origin: .tool, createdAt: ago(0, at: 23, 12), reverted: false),
-      ChangesetSummary(id: "c-turn-3", summary: "惦记上「这几晚都弄到很晚」", origin: .turn, createdAt: ago(0, at: 22, 40), reverted: false),
-      ChangesetSummary(id: "c-sleep-4", summary: "醒来前想好了要说的一句话", origin: .sleep, createdAt: ago(0, at: 4, 12), reverted: false),
-      ChangesetSummary(id: "c-sleep-3", summary: "心境的底子随这几天轻轻挪了挪", origin: .sleep, createdAt: ago(0, at: 4, 9), reverted: false),
-      ChangesetSummary(id: "c-sleep-2", summary: "重新写了「她眼里的自己」和「我们之间」", origin: .sleep, createdAt: ago(0, at: 4, 7), reverted: false),
-      ChangesetSummary(id: "c-sleep-1", summary: "重温了白天的事，想通了：主人在深夜更愿意聊书", origin: .sleep, createdAt: ago(0, at: 4, 5), reverted: false),
-      ChangesetSummary(id: "c-explore-1", summary: "去弄明白江之电沿线哪几站能看到海", origin: .explore, createdAt: ago(1, at: 3, 30), reverted: false),
-      ChangesetSummary(id: "c-turn-2", summary: "记下一起读《雪国》的开头", origin: .turn, createdAt: ago(1, at: 22, 20), reverted: false),
-      ChangesetSummary(id: "c-owner-1", summary: "你把「主人不喜欢人挤人的地方」改成了「出门想避开最挤的时段」", origin: .owner, createdAt: ago(5, at: 20), reverted: false),
-      ChangesetSummary(id: "c-turn-1", summary: "推断：主人挑东西先想对方用起来的样子", origin: .turn, createdAt: ago(3, at: 20, 2), reverted: false),
-      ChangesetSummary(id: "c-rewind-1", summary: "回退了挑礼物那段对话的后两轮，相关记忆不再那么当真", origin: .rewind, createdAt: ago(3, at: 20, 30), reverted: false),
-      ChangesetSummary(id: "c-turn-0", summary: "以为主人想买的是羊绒，记成了偏好", origin: .turn, createdAt: ago(3, at: 19, 50), reverted: true),
-      ChangesetSummary(id: "c-turn-lease", summary: "惦记上租约里提前退租的违约金", origin: .turn, createdAt: ago(6, at: 8, 40), reverted: false),
+      ChangesetSummary(id: "c-turn-4", kind: .introspect, summary: "记下了 stdio 通了的那一刻，心境回升", origin: .turn, createdAt: ago(0, at: 23, 50), reverted: false),
+      ChangesetSummary(id: "c-tool-2", kind: .memoryRemember, summary: "自己记下：管道读到的不一定是整行", origin: .tool, createdAt: ago(0, at: 23, 12), reverted: false),
+      ChangesetSummary(id: "c-turn-3", kind: .introspect, summary: "惦记上「这几晚都弄到很晚」", origin: .turn, createdAt: ago(0, at: 22, 40), reverted: false),
+      ChangesetSummary(id: "c-sleep-4", kind: .sleepPresence, summary: "醒来前想好了要说的一句话", origin: .sleep, createdAt: ago(0, at: 4, 12), reverted: false),
+      ChangesetSummary(id: "c-sleep-3", kind: .sleepMood, summary: "心境的底子随这几天轻轻挪了挪", origin: .sleep, createdAt: ago(0, at: 4, 9), reverted: false),
+      ChangesetSummary(id: "c-sleep-2", kind: .sleepReflect, summary: "重新写了「她眼里的自己」和「我们之间」", origin: .sleep, createdAt: ago(0, at: 4, 7), reverted: false),
+      ChangesetSummary(id: "c-sleep-1", kind: .sleepConsolidate, summary: "重温了白天的事，想通了：主人在深夜更愿意聊书", origin: .sleep, createdAt: ago(0, at: 4, 5), reverted: false),
+      ChangesetSummary(id: "c-explore-1", kind: .curiosityExploring, summary: "去弄明白江之电沿线哪几站能看到海", origin: .explore, createdAt: ago(1, at: 3, 30), reverted: false),
+      ChangesetSummary(id: "c-turn-2", kind: .introspect, summary: "记下一起读《雪国》的开头", origin: .turn, createdAt: ago(1, at: 22, 20), reverted: false),
+      ChangesetSummary(id: "c-owner-1", kind: .ownerRevise, summary: "你把「主人不喜欢人挤人的地方」改成了「出门想避开最挤的时段」", origin: .owner, createdAt: ago(5, at: 20), reverted: false),
+      ChangesetSummary(id: "c-turn-1", kind: .introspect, summary: "推断：主人挑东西先想对方用起来的样子", origin: .turn, createdAt: ago(3, at: 20, 2), reverted: false),
+      ChangesetSummary(id: "c-rewind-1", kind: .rewind, summary: "回退了挑礼物那段对话的后两轮，相关记忆不再那么当真", origin: .rewind, createdAt: ago(3, at: 20, 30), reverted: false),
+      ChangesetSummary(id: "c-turn-0", kind: .introspect, summary: "以为主人想买的是羊绒，记成了偏好", origin: .turn, createdAt: ago(3, at: 19, 50), reverted: true),
+      ChangesetSummary(id: "c-turn-lease", kind: .introspect, summary: "惦记上租约里提前退租的违约金", origin: .turn, createdAt: ago(6, at: 8, 40), reverted: false),
     ]
   }
 
@@ -286,9 +286,9 @@ extension DesignFixtures {
     sample.nodes = Array(richNodes.filter { ["n-stdio", "n-checks", "n-linebuffer"].contains($0.id) })
     sample.evidence = rich.evidence.filter { ["n-stdio", "n-checks"].contains($0.key) }
     sample.changesets = [
-      ChangesetSummary(id: "c-turn-4", summary: "记下了 stdio 通了的那一刻，心境回升", origin: .turn, createdAt: ago(0, at: 23, 50), reverted: false),
-      ChangesetSummary(id: "c-tool-2", summary: "自己记下：管道读到的不一定是整行", origin: .tool, createdAt: ago(0, at: 23, 12), reverted: false),
-      ChangesetSummary(id: "c-first", summary: "第一次记下一件事：提交前先跑四项检查", origin: .turn, createdAt: ago(0, at: 15, 2), reverted: false),
+      ChangesetSummary(id: "c-turn-4", kind: .introspect, summary: "记下了 stdio 通了的那一刻，心境回升", origin: .turn, createdAt: ago(0, at: 23, 50), reverted: false),
+      ChangesetSummary(id: "c-tool-2", kind: .memoryRemember, summary: "自己记下：管道读到的不一定是整行", origin: .tool, createdAt: ago(0, at: 23, 12), reverted: false),
+      ChangesetSummary(id: "c-first", kind: .introspect, summary: "第一次记下一件事：提交前先跑四项检查", origin: .turn, createdAt: ago(0, at: 15, 2), reverted: false),
     ]
     sample.details = richDetails
     return sample
@@ -310,7 +310,7 @@ extension DesignFixtures {
     }
     sample.changesets = rich.changesets + (0..<90).map { index in
       let origin: ChangesetOrigin = [.turn, .turn, .tool, .turn, .sleep, .owner, .explore][index % 7]
-      return ChangesetSummary(id: "c-long-\(index)", summary: origin == .sleep ? "睡了一觉，把那天的事理了一遍" : "记下" + topics[index % topics.count],
+      return ChangesetSummary(id: "c-long-\(index)", kind: [.introspect, .introspect, .memoryRemember, .introspect, .sleepConsolidate, .ownerRevise, .curiosityExploring][index % 7], summary: origin == .sleep ? "睡了一觉，把那天的事理了一遍" : "记下" + topics[index % topics.count],
         origin: origin, createdAt: ago(7 + index / 3, at: 21 - (index % 3) * 5), reverted: index % 17 == 0)
     }
     return sample

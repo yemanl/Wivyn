@@ -34,7 +34,7 @@ test('mind inputs project row times without changing persisted units; a next-day
   const self = new DatabaseSync(join(root, 'data/modules/self/self.sqlite'));
   try {
     const pulse = ctx.use('pulse'); await pulse.whenReady();
-    await pulse.commit({ origin: 'owner', summary: 'Synthetic dated evidence', ops: [
+    await pulse.commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic dated evidence', ops: [
       memoryOp('nodes', nodeRow('dated', { created_at: now - 1000, recent_access: JSON.stringify([now - 500]) })),
       memoryOp('evidence', { node_id: 'dated', conversation_id: 'source', request_id: 'source-turn', role: 'owner', quote: 'Synthetic result', start: 0, end: 16 }),
       ctx.use('emotion').concern({ id: 'dated-concern', status: 'open', summary: 'Synthetic next result', horizonAt: now + 1000 }, now),

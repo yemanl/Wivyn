@@ -30,7 +30,7 @@ test('waking is optional, a supported line is seen once, and the complete fourth
    return JSON.stringify({concerns:[{id:'settle',status:'resolved'},{id:'sleep',status:'dormant'}],curiosity:'curious',presence:{text:'A synthetic unresolved result is ready to revisit.',source:{kind:'concern',id:'due'}}});
   };
   f.advance(86400000);await pulse.drainDue();assert.equal(calls,0);assert.equal(pulse.presence().text,null);
-  await pulse.commit({origin:'owner',summary:'Waking sources',ops:[...['settle','sleep','due'].map(id=>emotion.concern({id,status:'open',summary:`Synthetic ${id}`,horizonAt:f.now-1},f.now)),{module:'pulse',op:'curiosities',id:'["curious"]',before:null,after:{id:'curious',question:'Synthetic open question',origin_conversation:null,origin_request:null,intensity:0.7,status:'open',exploration:null,created_at:f.now,updated_at:f.now}}]});
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Waking sources',ops:[...['settle','sleep','due'].map(id=>emotion.concern({id,status:'open',summary:`Synthetic ${id}`,horizonAt:f.now-1},f.now)),{module:'pulse',op:'curiosities',id:'["curious"]',before:null,after:{id:'curious',question:'Synthetic open question',origin_conversation:null,origin_request:null,intensity:0.7,status:'open',exploration:null,created_at:f.now,updated_at:f.now}}]});
   f.advance(86400000);await pulse.drainDue();assert.equal(calls,1);
   const night=pulse.sleeps().at(-1)!;assert.equal(night.state,'completed');assert.equal((night.changesets as unknown[]).length,4);
   assert.equal(emotion.concerns().find(row=>row.id==='sleep')!.status,'dormant');
@@ -53,7 +53,7 @@ test('waking is optional, a supported line is seen once, and the complete fourth
 for(const malformed of [false,true])test(`phase four ${malformed?'rejects malformed output':'rejects an unworthy presence'} without blocking sleep`,async()=>{
  const f=await fixture();
  try{
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Low intensity concern',ops:[f.ctx.use('emotion').concern({id:'quiet',status:'open',summary:'Synthetic low intensity concern',intensity:0.1},f.now)]});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Low intensity concern',ops:[f.ctx.use('emotion').concern({id:'quiet',status:'open',summary:'Synthetic low intensity concern',intensity:0.1},f.now)]});
   let attempts=0;
   f.ctx.use('models').complete=async()=>{attempts++;if(attempts===1)throw new Error('synthetic disconnected');return malformed?'not JSON':JSON.stringify({concerns:[],curiosity:null,presence:{text:'Nothing new to report.',source:{kind:'concern',id:'quiet'}}});};
   f.advance(86400000);await f.ctx.use('pulse').drainDue();assert.equal(f.ctx.use('pulse').sleeps()[0]!.phase,3);

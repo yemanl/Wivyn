@@ -31,3 +31,10 @@ test('mind methods enforce bounded strict inputs', () => {
   assert.equal(emotion.methods.thread.input.safeParse({ days: 367 }).success, false);
   assert.equal(pulse.methods.settings.input.safeParse({ budget: { perRunTokens: 0, dailyTokens: 30_000 } }).success, false);
 });
+
+test('changeset kinds round-trip and an unknown kind is refused at the output boundary', () => {
+  const page = { changesets: [{ id: 'c-1', kind: 'revert_night', summary: 'Reverted sleep s-1', origin: 'owner', createdAt: '2026-11-18T00:00:00.000Z', reverted: false }], next: null };
+  assert.deepEqual(pulse.methods.changesets.output.parse(JSON.parse(JSON.stringify(page))), page);
+  assert.equal(pulse.methods.changesets.output.safeParse({ ...page, changesets: [{ ...page.changesets[0], kind: 'renamed_in_core' }] }).success, false);
+  assert.equal(pulse.methods.changesets.output.safeParse({ ...page, changesets: [{ ...page.changesets[0], kind: undefined }] }).success, false);
+});

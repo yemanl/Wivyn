@@ -35,7 +35,7 @@ async function seed(path:string,injections:number,full:boolean){
   for(let i=0;i<10000;i++)for(let j=1;j<=8;j++)edge.run(String(i),String((i+j)%10000),now);
   memory.exec('COMMIT');memory.close();
   const log=mindLog(pulse,()=>[],()=>now);
-  for(let i=0;i<50000;i++)log.commit({origin:'owner',summary:'Synthetic startup log',ops:[]});
+  for(let i=0;i<50000;i++)log.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic startup log',ops:[]});
   const last=log.records().at(-1)!;
   for(const name of ['memory','emotion','self','pulse']){
    const db=name==='pulse'?pulse:new DatabaseSync(join(directory,`${name}/${name}.sqlite`));
@@ -58,7 +58,7 @@ try{
     const ops=[...ctx.use('emotion').appraise({turn,from:ctx.use('emotion').moodAt(now),novelty:1,agency:0,relational:0,drives:{competence:1,coherence:0,connection:0,autonomy:0},felt:'Synthetic appraisal'},now),ctx.use('self').proposeOwnerState({energy:0,load:0,mode:'unknown',note:''},turn,now)];
     const before=(db.prepare("SELECT * FROM workspace WHERE conversation_id='synthetic-commit'").get()??null) as MindValue;
     ops.push({module:'pulse',op:'workspace',id:'["synthetic-commit"]',before,after:{conversation_id:'synthetic-commit',scene:`Synthetic scene ${i}`,updated_at:now}});
-    const at=performance.now();const result=await ctx.use('pulse').commit({origin:'turn',turn,summary:'Synthetic introspection commit',ops});
+    const at=performance.now();const result=await ctx.use('pulse').commit({origin:'turn',kind:'introspect',turn,summary:'Synthetic introspection commit',ops});
     const elapsed=performance.now()-at;if(result.rejected.length)throw new Error(JSON.stringify(result.rejected));if(i>=0)values.push(elapsed);
    }
    values.sort((a,b)=>a-b);const result={injections:size,warmup:100,samples:500,p50:values[249],p95:values[474]};results.push(result);console.log(result);

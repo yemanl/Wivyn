@@ -44,7 +44,7 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
    const original=String(row.id);
    if(!db.prepare('SELECT 1 FROM changesets WHERE reverts=?').get(original)){
     const reverted=db.prepare('SELECT o.id AS original,c.id AS compensation FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=?').all(id);
-    await log.revert(original,reverted.flatMap(row=>[String(row.original),String(row.compensation)]));
+    await log.revert(original,reverted.flatMap(row=>[String(row.original),String(row.compensation)]),undefined,[],'revert_night_phase');
    }
    await setImmediate();
   }
@@ -70,7 +70,7 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
    row=db.prepare('SELECT * FROM sleeps WHERE id=?').get(job.id)!;
    if(row.state!=='sleeping')return {paused:true};
    // A running phase finishes; foreground activity stops the next phase at this boundary.
-   await log.commit({origin:'sleep',id:changesetId,sleep:{id:job.id,phase,...'data' in planned?{data:planned.data}:{}},summary:`Sleep ${job.id} phase ${phase}`,ops:planned.ops,...planned.rejected?{rejected:planned.rejected}:{}});
+   await log.commit({origin:'sleep',id:changesetId,sleep:{id:job.id,phase,...'data' in planned?{data:planned.data}:{}},kind:(['sleep_consolidate','sleep_reflect','sleep_mood','sleep_presence'] as const)[phase-1]!,summary:`Sleep ${job.id} phase ${phase}`,ops:planned.ops,...planned.rejected?{rejected:planned.rejected}:{}});
    await setImmediate();
    if(phase<4&&(interrupted||!idle()))return {paused:true};
   }

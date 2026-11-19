@@ -41,11 +41,11 @@ async function fixture(){
  };
  ctx.use('models').complete=complete;
  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
- const curiosity=async(id:string)=>{await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic curiosity',ops:[{module:'pulse',op:'curiosities',id:JSON.stringify([id]),before:null,after:{id,question:`Synthetic question ${id}`,origin_conversation:null,origin_request:null,intensity:0.8,status:'open',exploration:null,created_at:now,updated_at:now}}]});};
+ const curiosity=async(id:string)=>{await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic curiosity',ops:[{module:'pulse',op:'curiosities',id:JSON.stringify([id]),before:null,after:{id,question:`Synthetic question ${id}`,origin_conversation:null,origin_request:null,intensity:0.8,status:'open',exploration:null,created_at:now,updated_at:now}}]});};
  const selected=async(id:string,index:number)=>{
   await curiosity(id);const sleepId=`night-${index}`;
   db.prepare("INSERT INTO sleeps VALUES (?,?,?,NULL,0,'sleeping')").run(sleepId,`2000-01-${String(index).padStart(2,'0')}`,now);
-  await ctx.use('pulse').commit({origin:'sleep',sleep:{id:sleepId,phase:4,data:{curiosity:id}},summary:'Selected synthetic curiosity',ops:[]});
+  await ctx.use('pulse').commit({origin:'sleep',kind:'sleep_consolidate',sleep:{id:sleepId,phase:4,data:{curiosity:id}},summary:'Selected synthetic curiosity',ops:[]});
  };
  return {root,get ctx(){return ctx;},get core(){return core;},db,prompts,curiosity,selected,get now(){return now;},get requests(){return requests;},get titleCalls(){return titleCalls;},get closedAt(){return closedAt;},advance(ms:number){now+=ms;},setMode(value:typeof mode){mode=value;},setEscape(path:string){escapePath=path;},onEntered(fn:()=>void){entered=fn;},async reopen(){await core.close();core=await open();ctx.use('models').complete=complete;await ctx.use('pulse').whenReady();},async close(){await core.close();db.close();await server.close();await rm(root,{recursive:true,force:true});}};
 }

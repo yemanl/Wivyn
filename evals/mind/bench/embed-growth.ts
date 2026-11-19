@@ -9,7 +9,7 @@ import { openEmotionStore } from '../../../apps/core/src/modules/emotion/store.j
 import { openSelfStore } from '../../../apps/core/src/modules/self/store.js';
 import { openMindStore } from '../../../apps/core/src/runtime/mind-store.js';
 import { rowParticipant } from '../../../apps/core/src/runtime/mind-rows.js';
-import { LOG_SCHEMA,mindLog } from '../../../apps/core/src/modules/pulse/log.js';
+import { LOG_SCHEMA,KIND_SCHEMA,mindLog } from '../../../apps/core/src/modules/pulse/log.js';
 import { QUEUE_SCHEMA,mindQueue } from '../../../apps/core/src/modules/pulse/queue.js';
 import { WORKSPACE_SCHEMA } from '../../../apps/core/src/modules/pulse/introspection.js';
 import { REWIND_SCHEMA } from '../../../apps/core/src/modules/pulse/rewind.js';
@@ -17,7 +17,7 @@ import { cueJobs,CUE_JOB_INDEX_SCHEMA } from '../../../apps/core/src/modules/pul
 import type { ModuleContext } from '../../../apps/core/src/runtime/module.js';
 const root=await mkdtemp(join(tmpdir(),'wivyn-embed-growth-')),now=1794672000000,nodes=10000,dimensions=1536;
 let memory=await openMemoryStore(join(root,'memory'),()=>now);
-const path=join(root,'pulse.sqlite'),journal=await openMindStore(path,[LOG_SCHEMA,QUEUE_SCHEMA,WORKSPACE_SCHEMA,REWIND_SCHEMA,CUE_JOB_INDEX_SCHEMA]);
+const path=join(root,'pulse.sqlite'),journal=await openMindStore(path,[LOG_SCHEMA,KIND_SCHEMA,QUEUE_SCHEMA,WORKSPACE_SCHEMA,REWIND_SCHEMA,CUE_JOB_INDEX_SCHEMA]);
 const emotion=await openEmotionStore(join(root,'emotion'),()=>now),self=await openSelfStore(join(root,'self'),()=>now),pulse=(await rowParticipant(journal,'pulse',{},()=>now)).participant;
 try{
  const columns=memoryTables.nodes.columns,insert=memory.db.prepare(`INSERT INTO nodes(${columns.join(',')}) VALUES (${columns.map(()=>'?').join(',')})`);

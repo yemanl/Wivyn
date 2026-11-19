@@ -9,7 +9,7 @@ import { defineModule } from '../../runtime/module.js';
 import type { MindParticipant, Op } from '../../runtime/mind.js';
 import { openCore } from '../../testing/core.js';
 import { testParticipant } from '../../testing/mind-participant.js';
-import { mindLog, LOG_SCHEMA } from './log.js';
+import { mindLog, LOG_SCHEMA,KIND_SCHEMA } from './log.js';
 import { APPLIED_SCHEMA, appliedThrough, applyOnce, hash, openMindStore } from '../../runtime/mind-store.js';
 
 test('changesets persist rejections, invert once, record conflicts before replay and detect tampering', async () => {
@@ -26,15 +26,15 @@ test('changesets persist rejections, invert once, record conflicts before replay
   const op = (after: string | null, before: string | null = null): Op => ({ module: 'self', op: 'object', id: 'one', before, after });
   try {
     await api.whenReady();
-    const rejected = await api.commit({ origin: 'owner', summary: 'Rejected fixture', ops: [op('reject')] });
+    const rejected = await api.commit({ origin: 'owner',kind:'owner_revise', summary: 'Rejected fixture', ops: [op('reject')] });
     assert.equal(rejected.rejected[0]?.reason, 'fixture_rejection');
-    const first = await api.commit({ origin: 'owner', summary: 'First', ops: [op('saved')] });
+    const first = await api.commit({ origin: 'owner',kind:'owner_revise', summary: 'First', ops: [op('saved')] });
     assert.equal(read('one'), 'saved');
     const restored = await api.revert(first.changesetId);
     assert.deepEqual(restored.skipped, []);
     assert.equal(read('one'), null);
-    const next = await api.commit({ origin: 'owner', summary: 'Next', ops: [op('new')] });
-    await api.commit({ origin: 'owner', summary: 'Later', ops: [op('later', 'new')] });
+    const next = await api.commit({ origin: 'owner',kind:'owner_revise', summary: 'Next', ops: [op('new')] });
+    await api.commit({ origin: 'owner',kind:'owner_revise', summary: 'Later', ops: [op('later', 'new')] });
     const conflict = await api.revert(next.changesetId);
     assert.equal(conflict.skipped[0]?.reason, 'changed_after_changeset');
     assert.equal(read('one'), 'later');
@@ -64,7 +64,7 @@ test('changesets persist rejections, invert once, record conflicts before replay
     assert.equal(events.length, 1);
     assert.deepEqual(JSON.parse(String(events[0]!.detail)), { reason: 'mind_hash_chain_mismatch', seq: 1 });
     inspect.close();
-    await api.commit({ origin: 'owner', summary: 'After tampering', ops: [op('continues', 'later')] });
+    await api.commit({ origin: 'owner',kind:'owner_revise', summary: 'After tampering', ops: [op('continues', 'later')] });
     assert.equal(read('one'), 'continues');
   } finally { await core.close(); await rm(root, { recursive: true, force: true }); }
 });
@@ -92,7 +92,7 @@ test('SIGKILL after the log commit replays participants before conversation reco
 
 test('a failed participant catches up from the cached durable tail before the next commit', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-pulse-apply-'));
-  const journal = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA]);
+  const journal = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA,KIND_SCHEMA]);
   const store = await openMindStore(join(root, 'self.sqlite'), [APPLIED_SCHEMA]);
   let fail = true;
   const seen: number[] = [];
@@ -106,8 +106,8 @@ test('a failed participant catches up from the cached durable tail before the ne
   };
   try {
     const log = mindLog(journal, () => [participant], () => 1234);
-    assert.throws(() => log.commit({ origin: 'owner', summary: 'Durable before failure', ops: [] }), /injected_application_failure/);
-    log.commit({ origin: 'owner', summary: 'Catch up then append', ops: [] });
+    assert.throws(() => log.commit({ origin: 'owner',kind:'owner_revise', summary: 'Durable before failure', ops: [] }), /injected_application_failure/);
+    log.commit({ origin: 'owner',kind:'owner_revise', summary: 'Catch up then append', ops: [] });
     assert.deepEqual(seen, [1, 2]);
     log.replay();
     assert.deepEqual(seen, [1, 2]);
@@ -120,16 +120,16 @@ test('a failed participant catches up from the cached durable tail before the ne
 
 test('background verification yields, includes concurrent appends and reports a late corrupted record',async()=>{
  const root=await mkdtemp(join(tmpdir(),'wivyn-chain-background-'));
- const db=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA]);
+ const db=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA,KIND_SCHEMA]);
  const log=mindLog(db,()=>[],()=>1234);
  try{
-  for(let i=0;i<1000;i++)log.commit({origin:'owner',summary:'Synthetic chain',ops:[]});
+  for(let i=0;i<1000;i++)log.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic chain',ops:[]});
   let completed=false;
   const verification=log.startVerification().then(()=>{completed=true;});
   assert.equal(completed,false);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(completed,false);
-  log.commit({origin:'owner',summary:'Appended during verification',ops:[]});
+  log.commit({origin:'owner',kind:'owner_revise',summary:'Appended during verification',ops:[]});
   db.prepare("UPDATE changesets SET summary='corrupt appended record' WHERE seq=1001").run();
   await verification;
   const events=db.prepare("SELECT detail FROM events WHERE kind='tamper'").all();
@@ -138,7 +138,7 @@ test('background verification yields, includes concurrent appends and reports a 
   // A fresh intact chain can be appended to while verification is yielding without a false positive.
   db.prepare("UPDATE changesets SET summary='Appended during verification' WHERE seq=1001").run();
   const intact=log.verify();
-  for(let i=0;i<5;i++){await new Promise(resolve=>setImmediate(resolve));log.commit({origin:'owner',summary:'Concurrent valid append',ops:[]});}
+  for(let i=0;i<5;i++){await new Promise(resolve=>setImmediate(resolve));log.commit({origin:'owner',kind:'owner_revise',summary:'Concurrent valid append',ops:[]});}
   await intact;
   assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE kind='tamper'").get()!.n,0);
  }finally{await log.close();db.close();await rm(root,{recursive:true,force:true});}

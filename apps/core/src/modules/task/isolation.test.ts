@@ -48,7 +48,7 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
   let graph=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
   let emotion=new DatabaseSync(join(root,'data/modules/emotion/emotion.sqlite'));
   try{
-    await pulse.commit({origin:'owner',summary:'Synthetic graph',ops:(['episode','belief','concept','procedure'] as const).map(kind=>memoryOp('nodes',nodeRow(kind,{kind,title:'orchard',when_to_recall:'orchard',content:`${kind.toUpperCase()}_MARKER`})))});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic graph',ops:(['episode','belief','concept','procedure'] as const).map(kind=>memoryOp('nodes',nodeRow(kind,{kind,title:'orchard',when_to_recall:'orchard',content:`${kind.toUpperCase()}_MARKER`})))});
     const id=await core.root();
     await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'Delegate an orchard investigation.'});
     await until(()=>entered,'legacy child intent reached');

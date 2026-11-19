@@ -61,7 +61,7 @@ export function wakingPresence(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>Min
  return {phase,read,notify(){const value=read();ctx.emit('presence',{text:value.text,composedAt:value.composedAt===null?null:new Date(value.composedAt).toISOString()});},
   async markShown(composedAt:number){
    const row=current();if(!row||row.composed_at!==composedAt||row.shown_at!==null||!row.text)return;
-   await log().commit({origin:'owner',summary:'Viewed waking presence',ops:[{module:'pulse',op:'presence',id:'[1]',before:row as MindValue,after:{...row,shown_at:ctx.now()} as MindValue}]});
+   await log().commit({origin:'owner',kind:'view_presence',summary:'Viewed waking presence',ops:[{module:'pulse',op:'presence',id:'[1]',before:row as MindValue,after:{...row,shown_at:ctx.now()} as MindValue}]});
   },
  };
 }

@@ -60,7 +60,7 @@ export function explorationObservation(db:DatabaseSync,ctx:ModuleContext,log:{co
    if(db.prepare('SELECT 1 FROM changesets WHERE id=?').get(id))continue;
    const turn={conversationId:String(observation.conversation_id),requestId:String(observation.request_id)};
    const op=ctx.use('emotion').concern({id:randomUUID(),summary:`I have a Skill draft I want to show you: ${join(String(observation.cwd),draft.path)}.`,whenToSurface:'Skill draft',horizonAt:ctx.now(),intensity:0.6,status:'open',turn},ctx.now());
-   const result=await log.commit({id,origin:'explore',turn,summary:'A sandbox Skill draft to show',ops:[op]});
+   const result=await log.commit({id,origin:'explore',kind:'skill_draft',turn,summary:'A sandbox Skill draft to show',ops:[op]});
    if(result.rejected.length)throw new Error('skill_draft_concern_rejected');
   }
   db.prepare('DELETE FROM exploration_observations WHERE job_id=?').run(jobId);

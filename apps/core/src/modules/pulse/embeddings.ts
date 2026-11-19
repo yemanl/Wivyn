@@ -40,7 +40,7 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:MindLog){
         const ops=memory.clearCueEdges(CUE_OP_LIMIT);
         const removed=memory.clearCueVectors(model,CUE_OP_LIMIT);
         if(!ops.length&&!removed)break;
-        if(ops.length)await log.commit({origin:'tool',summary:'Removed obsolete cue derivations',ops});
+        if(ops.length)await log.commit({origin:'tool',kind:'prune_cues',summary:'Removed obsolete cue derivations',ops});
         await yieldLoop();
       }
       if(!active()||model===null)return;
@@ -65,7 +65,7 @@ export function cueJobs(db:DatabaseSync,ctx:ModuleContext,log:MindLog){
     for await(const batch of memory.weaveBatches({model,nodeIds:progress.full?null:progress.changed,after:progress.cursor,now:ctx.now(),signal:job.signal})){
       if(!active())return;
       if(batch.ops.length>CUE_OP_LIMIT)throw new Error('cue_operation_limit');
-      if(batch.ops.length)await log.commit({origin:'tool',summary:'Wove a bounded cue neighborhood',ops:batch.ops});
+      if(batch.ops.length)await log.commit({origin:'tool',kind:'weave_cues',summary:'Wove a bounded cue neighborhood',ops:batch.ops});
       progress.cursor=batch.cursor;checkpoint();
       await yieldLoop();
     }

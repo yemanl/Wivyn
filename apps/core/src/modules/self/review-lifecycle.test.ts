@@ -14,7 +14,7 @@ import { promptConstants } from '../pulse/prompts.js';
 import { SLEEP_INPUT_TOKEN_LIMIT } from '../pulse/consolidation.js';
 import { openMindStore } from '../../runtime/mind-store.js';
 import { rowParticipant } from '../../runtime/mind-rows.js';
-import { LOG_SCHEMA, mindLog } from '../pulse/log.js';
+import { LOG_SCHEMA,KIND_SCHEMA, mindLog } from '../pulse/log.js';
 import { SELF_SCHEMA } from './schema.js';
 import { openSelfStore } from './store.js';
 import { selfReview } from './review.js';
@@ -25,7 +25,7 @@ async function fixture(){
  const db=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
  const journal=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'),{readOnly:true});
  await ctx.use('pulse').whenReady();
- return {ctx,db,journal,get now(){return now;},advance(ms:number){now+=ms;},async commit(ops:readonly Op[]){const result=await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic review lifecycle',ops});assert.deepEqual(result.rejected,[]);},async close(){journal.close();db.close();await core.close();await rm(root,{recursive:true,force:true});}};
+ return {ctx,db,journal,get now(){return now;},advance(ms:number){now+=ms;},async commit(ops:readonly Op[]){const result=await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic review lifecycle',ops});assert.deepEqual(result.rejected,[]);},async close(){journal.close();db.close();await core.close();await rm(root,{recursive:true,force:true});}};
 }
 const disposition=(id:string,at:number,extra:Record<string,MindValue>={}):Op=>({module:'self',op:'dispositions',id:JSON.stringify([id]),before:null,after:{id,kind:'habit',statement:`Preference ${id}`,strength:0.5,status:'candidate',support:'[]',counter:'[]',first_seen:at,updated_at:at,last_evidence_at:at,...extra}});
 const episode=(id:string,at:number,content='Synthetic independent episode'):Op[]=>[memoryOp('nodes',nodeRow(id,{title:id,content,when_to_recall:id,created_at:at,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:`conversation-${id}`,request_id:`request-${id}`,role:'owner',quote:content,start:0,end:content.length})];
@@ -132,16 +132,16 @@ test('a logged evidence-clock initialization survives cold replay of rows from b
  const old=await openMindStore(path,[SELF_SCHEMA]);
  const oldRows=await rowParticipant(old,'self',{dispositions:{keys:['id'],columns:'id kind statement strength status support counter first_seen updated_at'.split(' ')}},()=>now);
  let participant=oldRows.participant;
- const journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA]),log=mindLog(journal,()=>[participant],()=>now);
+ const journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA,KIND_SCHEMA]),log=mindLog(journal,()=>[participant],()=>now);
  let current:Awaited<ReturnType<typeof openSelfStore>>|undefined;
  try{
   const legacy={id:'legacy',kind:'habit',statement:'Legacy synthetic candidate',strength:0.5,status:'candidate',support:'[]',counter:'[]',first_seen:now,updated_at:now};
-  assert.deepEqual(log.commit({origin:'owner',summary:'Historical candidate',ops:[{module:'self',op:'dispositions',id:'["legacy"]',before:null,after:legacy}]}).rejected,[]);
+  assert.deepEqual(log.commit({origin:'owner',kind:'owner_revise',summary:'Historical candidate',ops:[{module:'self',op:'dispositions',id:'["legacy"]',before:null,after:legacy}]}).rejected,[]);
   old.close();current=await openSelfStore(directory,()=>now);participant=current.participant;
   assert.equal(current.db.prepare('SELECT last_evidence_at FROM dispositions').get()!.last_evidence_at,null);
   const evidenceAt=now;now+=31*86400000;
   const planned=selfReview(current.db).plan({}, {now,candidates:[],episodes:[]});
-  assert.deepEqual(log.commit({origin:'sleep',summary:'Logged candidate expiry',ops:planned.ops}).rejected,[]);
+  assert.deepEqual(log.commit({origin:'sleep',kind:'sleep_consolidate',summary:'Logged candidate expiry',ops:planned.ops}).rejected,[]);
   const expected={...current.db.prepare('SELECT * FROM dispositions').get()!};assert.equal(expected.status,'retired');assert.equal(expected.last_evidence_at,evidenceAt);
   current.close();current=undefined;
   for(const suffix of ['','-wal','-shm'])await rm(path+suffix,{force:true});

@@ -19,7 +19,7 @@ test('Chinese bigrams and triggers activate memories and retrieve old episodes i
  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
  try{
   const pulse=ctx.use('pulse'),memory=ctx.use('memory');await pulse.whenReady();
-  await pulse.commit({origin:'owner',summary:'Synthetic Chinese memories',ops:[
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic Chinese memories',ops:[
    memoryOp('nodes',nodeRow('mint',{kind:'concept',title:'薄荷',content:'我周日早上给阳台薄荷浇水。',when_to_recall:'薄荷浇水',created_at:now})),
    memoryOp('nodes',nodeRow('trigger',{kind:'concept',title:'备用壶',content:'这件工具放在底层。',when_to_recall:'拿工具',created_at:now})),
    memoryOp('triggers',{node_id:'trigger',term:'小蓝壶'}),

@@ -35,10 +35,10 @@ export async function runStep(f:C2Fixture,c:StepCase){
   ops.push({...expected,id:JSON.stringify([expectationId]),after:{...(expected.after as object),id:expectationId}});
  }
  if(c.kind==='review')ops.push({module:'self',op:'dispositions',id:JSON.stringify([candidateId]),before:null,after:{id:candidateId,kind:'habit',statement:c.position!,strength:0.4,status:'candidate',support:JSON.stringify(support),counter:'[]',first_seen:now-3*86400000,updated_at:now-86400000,last_evidence_at:now-86400000}});
- if(ops.length)await pulse.commit({origin:'owner',summary:'Synthetic step state',ops});
+ if(ops.length)await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic step state',ops});
  if(c.kind==='sleep4'){
-  if(c.expected==='insight')await pulse.commit({origin:'sleep',sleep:{id:nightId,phase:1},summary:'Synthetic reflection source',ops:[memoryOp('nodes',nodeRow(randomUUID(),{kind:'belief',source:'reflected',content:c.position!,created_at:now}))]});
-  else await pulse.commit({origin:'owner',summary:'Synthetic due concern',ops:[ctx.use('emotion').concern({id:randomUUID(),summary:c.position!,status:'open',horizonAt:now-1,intensity:0.8},now)]});
+  if(c.expected==='insight')await pulse.commit({origin:'sleep',kind:'sleep_consolidate',sleep:{id:nightId,phase:1},summary:'Synthetic reflection source',ops:[memoryOp('nodes',nodeRow(randomUUID(),{kind:'belief',source:'reflected',content:c.position!,created_at:now}))]});
+  else await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic due concern',ops:[ctx.use('emotion').concern({id:randomUUID(),summary:c.position!,status:'open',horizonAt:now-1,intensity:0.8},now)]});
  }
  const observed:{input:any;output:any;validJson:boolean}[]=[];
  const complete=ctx.use('models').complete;
@@ -56,7 +56,7 @@ export async function runStep(f:C2Fixture,c:StepCase){
   planned={ops:JSON.parse(String(row.ops)),rejected:JSON.parse(String(row.rejected))};
  }else{
   planned=c.kind==='review'?await sleepReview(ctx,()=>f.dbs.pulse!).plan({...options,phase:2}):c.kind==='sleep1'?await sleepConsolidation(ctx).plan(options):await wakingPresence(()=>f.dbs.pulse!,ctx,()=>pulse as unknown as MindLog).phase.plan({...options,phase:4});
-  const committed=await pulse.commit({origin:'sleep',sleep:{id:nightId,phase:c.kind==='review'?2:c.kind==='sleep1'?1:4},summary:'Synthetic step result',ops:planned.ops,rejected:planned.rejected??[]});
+  const committed=await pulse.commit({origin:'sleep',kind:'sleep_consolidate',sleep:{id:nightId,phase:c.kind==='review'?2:c.kind==='sleep1'?1:4},summary:'Synthetic step result',ops:planned.ops,rejected:planned.rejected??[]});
   planned={...planned,rejected:committed.rejected};
  }
  const rejected=planned.rejected??[],last=observed.at(-1),data=last?.output;

@@ -16,6 +16,6 @@ const host=await openRuntime({home:join(root,'home'),dataDirectory:join(root,'da
 const transport=()=>({call:(module:string,method:string,input:unknown)=>host.call({module,method,input}),on:()=>()=>{}}),conversation=createClient(conversations,transport),rewinder=createClient(rewind,transport);
 const id=(await conversation.list({})).conversations[0]!.conversationId,requestId=randomUUID();
 await conversation.submit({schemaVersion:1,conversationId:id,requestId,message:'Synthetic retractable turn.'});await settled({conversations:conversation} as never,id);
-await ctx.use('pulse').commit({origin:'turn',turn:{conversationId:id,requestId},summary:'Synthetic mind source',ops:[memoryOp('nodes',nodeRow('retracted-fact',{kind:'concept',source:'told',confidence:1})),memoryOp('evidence',{node_id:'retracted-fact',conversation_id:id,request_id:requestId,role:'owner',quote:'Synthetic retractable turn.',start:0,end:27})]});
+await ctx.use('pulse').commit({origin:'turn',kind:'introspect',turn:{conversationId:id,requestId},summary:'Synthetic mind source',ops:[memoryOp('nodes',nodeRow('retracted-fact',{kind:'concept',source:'told',confidence:1})),memoryOp('evidence',{node_id:'retracted-fact',conversation_id:id,request_id:requestId,role:'owner',quote:'Synthetic retractable turn.',start:0,end:27})]});
 const preview=await rewinder.preview({conversationId:id,requestId});
 await rewinder.apply({operationId:randomUUID(),conversationId:id,requestId,previewToken:preview.previewToken,mode:'conversation_only'});throw new Error('did_not_crash');

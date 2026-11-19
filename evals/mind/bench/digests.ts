@@ -35,7 +35,7 @@ async function seed(path:string,injections:number,full:boolean){
   for(let i=0;i<10000;i++)for(let j=1;j<=8;j++)edge.run(String(i),String((i+j)%50000),now);
   memory.exec('COMMIT');memory.close();
   const log=mindLog(pulse,()=>[],()=>now);
-  for(let i=0;i<50000;i++)log.commit({origin:'owner',summary:'Synthetic startup log',ops:[]});
+  for(let i=0;i<50000;i++)log.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic startup log',ops:[]});
   const last=log.records().at(-1)!;
   for(const name of ['memory','emotion','self','pulse']){
    const db=name==='pulse'?pulse:new DatabaseSync(join(directory,`${name}/${name}.sqlite`));

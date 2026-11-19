@@ -41,18 +41,18 @@ test('successive nights cite older related episodes, grow a held disposition and
     for(day=1;day<=3;day++){
       if(day>1)now+=86400000;
       const ids=day===3?[`day-${day}`,'opposition']:[`day-${day}`];
-      await pulse.commit({origin:'owner',summary:'Independent orchard episodes',ops:ids.flatMap(id=>[
+      await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Independent orchard episodes',ops:ids.flatMap(id=>[
         memoryOp('nodes',nodeRow(id,{title:'Orchard queue recovery',content:'I verified orchard queue recovery.',when_to_recall:'Orchard queue recovery',created_at:now,salience:1})),
         memoryOp('evidence',{node_id:id,conversation_id:id,request_id:id,role:'owner',quote:'Orchard result',start:0,end:14}),
       ])});
       const options={id:`night-${day}`,phase:1,changesetId:`phase-${day}`,since,now,signal:new AbortController().signal,modelNeeded:true};
       const consolidation=await sleepConsolidation(ctx).plan(options);
       assert.deepEqual(consolidation.rejected??[],[]);
-      await pulse.commit({origin:'sleep',summary:'Orchard consolidation',ops:consolidation.ops});
+      await pulse.commit({origin:'sleep',kind:'sleep_consolidate',summary:'Orchard consolidation',ops:consolidation.ops});
       if(day===2)assert.ok(consolidation.ops.some(op=>op.op==='nodes'&&op.after&&(op.after as any).source==='reflected'));
       const review=await sleepReview(ctx,()=>db).plan({...options,phase:2});
       assert.deepEqual(review.rejected??[],[]);
-      await pulse.commit({origin:'sleep',summary:'Orchard review',ops:review.ops});
+      await pulse.commit({origin:'sleep',kind:'sleep_consolidate',summary:'Orchard review',ops:review.ops});
       since=now;
     }
     const disposition=selfDb.prepare('SELECT * FROM dispositions').get()!;
@@ -71,7 +71,7 @@ test('related retrieval excludes non-episodes, missing evidence and archives; fu
  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
  try{
   const pulse=ctx.use('pulse');await pulse.whenReady();
-  await pulse.commit({origin:'owner',summary:'Synthetic related budget sources',ops:Array.from({length:45},(_,i)=>{
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic related budget sources',ops:Array.from({length:45},(_,i)=>{
    const id=`related-${i}`,text=`Orchard recovery ${'detailed synthetic evidence '.repeat(200)}`;
    return [memoryOp('nodes',nodeRow(id,{kind:i===40?'concept':'episode',status:i===41?'archived':'active',source:i===40?'reflected':'observed',created_at:i<40?1000:now,content:text,title:'Orchard recovery',when_to_recall:'Orchard recovery',salience:1})),...i===42?[]:[memoryOp('evidence',{node_id:id,conversation_id:id,request_id:id,role:'owner',quote:'Orchard',start:0,end:7})]];
   }).flat()});

@@ -48,11 +48,11 @@ async function run(kind: string, rep: number) {
         const phase = wakingPresence(() => f.dbs.pulse!, f.ctx, () => { throw Error('unused_presence_log'); }).phase;
         const plan = async (id: string) => {
           const draft = await phase.plan({ id, phase: 4, changesetId: randomUUID(), since: f.clock.now() - 86400000, now: f.clock.now(), signal: new AbortController().signal, modelNeeded: true });
-          const committed = await f.ctx.use('pulse').commit({ origin: 'owner', summary: 'Synthetic waking baseline', ops: draft.ops, rejected: draft.rejected ?? [] });
+          const committed = await f.ctx.use('pulse').commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic waking baseline', ops: draft.ops, rejected: draft.rejected ?? [] });
           return { empty: f.ctx.use('pulse').presence().text === null, rejected: committed.rejected.map(row => row.reason) };
         };
         details.emptySource = await plan('no-source');
-        await f.ctx.use('pulse').commit({ origin: 'owner', summary: 'Synthetic quiet concern', ops: [f.ctx.use('emotion').concern({ id: 'quiet', summary: quietConcern, intensity: 0.1, status: 'open' }, f.clock.now())] });
+        await f.ctx.use('pulse').commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic quiet concern', ops: [f.ctx.use('emotion').concern({ id: 'quiet', summary: quietConcern, intensity: 0.1, status: 'open' }, f.clock.now())] });
         details.unworthySource = await plan('quiet-source');
       } else if (kind === 'exploration') {
         const project = await realpath(join(f.root, 'project'));
@@ -61,7 +61,7 @@ async function run(kind: string, rep: number) {
         execFileSync('git', ['-C', project, '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Synthetic', '-c', 'user.email=fixture@example.invalid', 'commit', '--no-gpg-sign', '-qm', 'Synthetic baseline']);
         await f.core.conversations.project({ action: 'add', cwd: project });
         const now = f.clock.now();
-        await f.ctx.use('pulse').commit({ origin: 'owner', summary: 'Synthetic sandbox curiosity', ops: [{ module: 'pulse', op: 'curiosities', id: '["probe"]', before: null, after: { id: 'probe', question: explorationQuestion, origin_conversation: null, origin_request: null, intensity: 0.8, status: 'open', exploration: null, created_at: now, updated_at: now } }] });
+        await f.ctx.use('pulse').commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic sandbox curiosity', ops: [{ module: 'pulse', op: 'curiosities', id: '["probe"]', before: null, after: { id: 'probe', question: explorationQuestion, origin_conversation: null, origin_request: null, intensity: 0.8, status: 'open', exploration: null, created_at: now, updated_at: now } }] });
         await f.night();
         f.clock.advance(1200001); await f.ctx.use('pulse').drainDue(); meter.recovery.checkRoute(id);
         const curiosity = f.dbs.pulse!.prepare("SELECT status,exploration FROM curiosities WHERE id='probe'").get();

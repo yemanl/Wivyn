@@ -32,7 +32,7 @@ export function operationView(op:Op):OpView{
  return {module:op.module,op:op.op.slice(0,100),id:op.id.slice(0,4000),summary:`${op.after===null?'Removed':op.before===null?'Added':'Updated'} ${op.module}.${op.op}`.slice(0,2000),before:display(op.before),after:display(op.after)};
 }
 export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog,sleep:()=>ReturnType<typeof mindSleep>,presence:()=>ReturnType<typeof wakingPresence>){
- const summary=(row:Record<string,unknown>):ChangesetSummary=>({id:String(row.id),summary:String(row.summary).slice(0,2000),origin:row.origin as ChangesetSummary['origin'],createdAt:new Date(Number(row.created_at)).toISOString(),reverted:!!db().prepare('SELECT 1 FROM changesets WHERE reverts=? LIMIT 1').get(String(row.id))});
+ const summary=(row:Record<string,unknown>):ChangesetSummary=>({id:String(row.id),kind:(row.kind??row.legacy_kind) as ChangesetSummary['kind'],summary:String(row.summary).slice(0,2000),origin:row.origin as ChangesetSummary['origin'],createdAt:new Date(Number(row.created_at)).toISOString(),reverted:!!db().prepare('SELECT 1 FROM changesets WHERE reverts=? LIMIT 1').get(String(row.id))});
  function operationPage(id:string,field:'ops'|'rejected',cursor?:string){
   const position=mindPosition(cursor,[field,id]);if(position!==null&&(!Number.isSafeInteger(position)||Number(position)<0))throw new ModuleError('invalid_cursor');
   const rows=db().prepare(`SELECT j.key,j.value FROM changesets c,json_each(c.${field}) j WHERE c.id=? AND j.key>? LIMIT 101`).all(id,position as number|null??-1);
@@ -45,18 +45,18 @@ export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog
   presenceShown:async({composedAt}:{composedAt:string})=>{await presence().markShown(Date.parse(composedAt));return null;},
   changesets:async({cursor}:z.input<typeof pulse.methods.changesets.input>)=>{
    const position=mindPosition(cursor,['changesets']);if(position!==null&&(!Number.isSafeInteger(position)||Number(position)<1))throw new ModuleError('invalid_cursor');
-   const rows=db().prepare('SELECT seq,id,summary,origin,created_at FROM changesets WHERE seq<? ORDER BY seq DESC LIMIT 101').all(position as number|null??Number.MAX_SAFE_INTEGER);
+   const rows=db().prepare('SELECT seq,id,kind,legacy_kind,summary,origin,created_at FROM changesets WHERE seq<? ORDER BY seq DESC LIMIT 101').all(position as number|null??Number.MAX_SAFE_INTEGER);
    return {changesets:rows.slice(0,100).map(summary),next:rows.length>100?mindCursor(['changesets'],Number(rows[99]!.seq)):null};
   },
   changeset:async({id,opsCursor,rejectedCursor}:z.input<typeof pulse.methods.changeset.input>)=>{
-   const row=db().prepare('SELECT id,summary,origin,created_at FROM changesets WHERE id=?').get(id);if(!row)throw new ModuleError('unknown_changeset');
+   const row=db().prepare('SELECT id,kind,legacy_kind,summary,origin,created_at FROM changesets WHERE id=?').get(id);if(!row)throw new ModuleError('unknown_changeset');
    const ops=operationPage(id,'ops',opsCursor),rejected=operationPage(id,'rejected',rejectedCursor);
    return {...summary(row),ops:(ops.rows as Op[]).map(operationView),rejected:(rejected.rows as Rejection[]).map(rejectionView),nextOps:ops.next,nextRejected:rejected.next};
   },
   revert:async({id}:{id:string})=>{
    const row=db().prepare('SELECT sleep_id FROM changesets WHERE id=?').get(id);if(!row)throw new ModuleError('unknown_changeset');
    let result:{changesetId:string;skipped:readonly Rejection[]};
-   if(row.sleep_id!==null){const reverted=await sleep().revert(String(row.sleep_id));const receipt=await log().commit({origin:'owner',summary:`Reverted sleep ${row.sleep_id}`,ops:[],rejected:reverted.skipped});result={changesetId:receipt.changesetId,skipped:reverted.skipped};}
+   if(row.sleep_id!==null){const reverted=await sleep().revert(String(row.sleep_id));const receipt=await log().commit({origin:'owner',kind:'revert_night',summary:`Reverted sleep ${row.sleep_id}`,ops:[],rejected:reverted.skipped});result={changesetId:receipt.changesetId,skipped:reverted.skipped};}
    else result=await log().revert(id);
    const skipped=operationPage(result.changesetId,'rejected');
    return {changesetId:result.changesetId,skipped:(skipped.rows as Rejection[]).map(rejectionView),nextSkipped:skipped.next};
@@ -81,7 +81,7 @@ export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog
    return {explorations:page.map(row=>({conversationId:row.conversationId,title:row.title,at:row.createdAt,live:conversations.isWorking(row.conversationId)})),next:after.length>100?mindCursor(['explorations'],[page[99]!.at,page[99]!.conversationId]):null};
   },
   settings:async({budget:requested}:z.input<typeof pulse.methods.settings.input>)=>{
-   if(requested){const before=db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();const result=await log().commit({origin:'owner',summary:'Updated exploration budget',ops:[{module:'pulse',op:'exploration_settings',id:'[1]',before:(before??null) as MindValue,after:{id:1,per_run_tokens:requested.perRunTokens,daily_tokens:requested.dailyTokens,updated_at:ctx.now()}}]});if(result.rejected.length)throw new ModuleError('mind_change_rejected');}
+   if(requested){const before=db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();const result=await log().commit({origin:'owner',kind:'exploration_budget',summary:'Updated exploration budget',ops:[{module:'pulse',op:'exploration_settings',id:'[1]',before:(before??null) as MindValue,after:{id:1,per_run_tokens:requested.perRunTokens,daily_tokens:requested.dailyTokens,updated_at:ctx.now()}}]});if(result.rejected.length)throw new ModuleError('mind_change_rejected');}
    return {budget:budget()};
   },
  };

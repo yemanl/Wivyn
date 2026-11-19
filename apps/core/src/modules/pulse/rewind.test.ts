@@ -26,9 +26,9 @@ for(const eraseMind of [false,true])test(`rewind ${eraseMind?'erase':'remember'}
   const stances=requests.slice(0,2).flatMap((requestId,i)=>self.proposeStance({op:'assert',topic:`Topic ${i}`,position:`Position ${i}`,evidence:[{requestId,role:'owner',text:`Synthetic request ${i}.`}]},{conversationId:id,turns,now,basis:[i?'b':'a']}).ops);
   const ops=[first,second,...stances,self.proposeOwnerState({energy:1,load:0,mode:'delivering',note:''},refs[1]!,now),...ctx.use('emotion').appraise({turn:refs[2]!,from:ctx.use('emotion').moodAt(now),novelty:1,agency:1,relational:0,drives:{competence:1,coherence:0,connection:0,autonomy:0},felt:'Synthetic'},now),ctx.use('emotion').concern({id:'kept',status:'open',summary:'Retained concern',turn:refs[0]!},now),ctx.use('emotion').concern({id:'withdrawn',status:'open',summary:'Withdrawn concern',turn:refs[1]!},now)];
   for(const [i,nodeId]of ['a','b'].entries())ops.push(memoryOp('nodes',nodeRow(nodeId,{created_at:1000+i*21600000,salience:1})),memoryOp('evidence',{node_id:nodeId,conversation_id:id,request_id:requests[i]!,role:'owner',quote:`Synthetic request ${i}.`,start:0,end:20}));
-  assert.deepEqual((await pulse.commit({origin:'turn',turn:refs[2]!,summary:'One merged batch across rewind cut',ops})).rejected,[]);
+  assert.deepEqual((await pulse.commit({origin:'turn',kind:'introspect',turn:refs[2]!,summary:'One merged batch across rewind cut',ops})).rejected,[]);
   const reflection=memory.reflect({op:'add',kind:'belief',title:'Shared reflection',content:'Shared synthetic pattern',whenToRecall:'Synthetic requests',confidence:1,episodes:['a','b']},['a','b'],now);
-  assert.deepEqual(reflection.rejected,[]);await pulse.commit({origin:'sleep',summary:'Reflection of both sides',ops:reflection.ops});
+  assert.deepEqual(reflection.rejected,[]);await pulse.commit({origin:'sleep',kind:'sleep_consolidate',summary:'Reflection of both sides',ops:reflection.ops});
   const reflectionId=String((reflection.ops.find(op=>op.op==='nodes'&&op.before===null)!.after as {id:string}).id);
   const mood={...emotion.prepare('SELECT * FROM mood').get()};
   const preview=await core.rewind.preview({conversationId:id,requestId:requests[1]!}),operationId=randomUUID();

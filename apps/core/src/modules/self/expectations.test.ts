@@ -58,7 +58,7 @@ test('early exact-quote settlement, deterministic expiry and bounded prioritized
   const id=await core.root(),turn={conversationId:id,requestId:'creation'};
   const self=ctx.use('self'),pulse=ctx.use('pulse');
   const early=self.expect({about:'world',claim:'Synthetic early claim',confidence:2,settleBy:new Date(now+86400000).toISOString()},turn,now);
-  await pulse.commit({origin:'owner',summary:'Early expectation',ops:[early]});
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Early expectation',ops:[early]});
   const requestId=randomUUID();
   output={...empty,settled:[{id:JSON.parse(early.id)[0],outcome:true,evidence:[{requestId,role:'owner',text:'The synthetic result is confirmed.'}]}]};
   assert.throws(()=>self.settleExpectation({id:JSON.parse(early.id)[0],outcome:true,evidence:[{requestId,role:'owner',text:'Invented quote'}]},{conversationId:id,turns:[{requestId,entry:1,owner:'The synthetic result is confirmed.',wivyn:''}],now}),/quote/);
@@ -66,11 +66,11 @@ test('early exact-quote settlement, deterministic expiry and bounded prioritized
   const scored=db.prepare('SELECT * FROM expectations WHERE id=?').get(JSON.parse(early.id)[0])!;
   assert.equal(scored.outcome,1);assert.equal(scored.brier,0.0625);assert.ok(Number(scored.settled_at)<Number(scored.settle_by));
   const expires=self.expect({about:'world',claim:'Expired synthetic claim',confidence:1,settleBy:new Date(now+1000).toISOString()},turn,now);
-  await pulse.commit({origin:'owner',summary:'Expiry fixture',ops:[expires]});
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Expiry fixture',ops:[expires]});
   now+=7*86400000+1001;
   const ops=Array.from({length:100},(_,i)=>self.expect({about:'world',claim:`Pending ${i}`,confidence:1,settleBy:new Date(now+100000+i*1000).toISOString()},turn,now));
   for(let i=0;i<100;i++)ops.push({module:'self',op:'stances',id:JSON.stringify([`stance-${i}`]),before:null,after:{id:`stance-${i}`,topic:`Topic ${i}`,position:`Position ${i}`,basis:JSON.stringify(i===0?['injected-node']:[]),confidence:0.75,status:'held',created_at:now,updated_at:now+i}});
-  const committed=await pulse.commit({origin:'owner',summary:'Large ledgers',ops});assert.deepEqual(committed.rejected,[]);
+  const committed=await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Large ledgers',ops});assert.deepEqual(committed.rejected,[]);
   assert.equal(self.heldStances(['injected-node'])[0]!.id,'stance-0');
   assert.equal(self.heldStances(['injected-node']).length,12);
   output=empty;

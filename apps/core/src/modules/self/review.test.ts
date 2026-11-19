@@ -20,7 +20,7 @@ test('review counts evidence and verdicts in code, rebuilds next-day ground and 
  const db=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
  try{
   const memory=ctx.use('memory'),self=ctx.use('self'),pulse=ctx.use('pulse');
-  await pulse.commit({origin:'owner',summary:'Source episodes',ops:['a','b','c'].flatMap((id,i)=>[memoryOp('nodes',nodeRow(id,{created_at:now-i*86400000,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:`c-${i}`,request_id:`r-${i}`,role:'owner',quote:`Quote ${i}`,start:0,end:7})])});
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Source episodes',ops:['a','b','c'].flatMap((id,i)=>[memoryOp('nodes',nodeRow(id,{created_at:now-i*86400000,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:`c-${i}`,request_id:`r-${i}`,role:'owner',quote:`Quote ${i}`,start:0,end:7})])});
   const candidates=[{id:'a',statement:'A synthetic candidate',support:['a'],related:[]}],episodes=memory.episodeBasis(['a','b','c']);
   const disposition={candidate:'a',kind:'value',statement:'A supported synthetic preference.',episodes:['a','b','c']};
   const unjudged=self.reviewPlan({dispositions:[disposition]},{now,candidates,episodes});assert.equal(unjudged.rejected[0]!.reason,'counterexample_verdict_required');
@@ -57,7 +57,7 @@ async function reviewFixture(){
  const root=await mkdtemp(join(tmpdir(),'wivyn-review-gaps-'));let now=new Date(2026,10,20,12).getTime(),ctx!:ModuleContext;
  const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-review-gaps',start(){ctx=c;}}))]});
  const db=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
- const addEpisode=async(id:string)=>ctx.use('pulse').commit({origin:'owner',summary:'Synthetic new episode',ops:[memoryOp('nodes',nodeRow(id,{created_at:now,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:id,request_id:id,role:'owner',quote:'Synthetic quote',start:0,end:15})]});
+ const addEpisode=async(id:string)=>ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic new episode',ops:[memoryOp('nodes',nodeRow(id,{created_at:now,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:id,request_id:id,role:'owner',quote:'Synthetic quote',start:0,end:15})]});
  return {ctx,db,addEpisode,get now(){return now;},advance(ms:number){now+=ms;},async close(){db.close();await core.close();await rm(root,{recursive:true,force:true});}};
 }
 
@@ -65,7 +65,7 @@ test('64 dispositions and 24 beliefs leave room for new episodes; verdicts persi
  const f=await reviewFixture();
  try{
   const dispositions=Array.from({length:64},(_,i)=>({id:`a-d-${String(i).padStart(2,'0')}`,kind:'value',statement:'Synthetic prior preference',strength:0.8,status:'held',support:'[]',counter:'[]',first_seen:f.now,updated_at:f.now,last_evidence_at:f.now}));
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Full existing candidates',ops:[...dispositions.map(row=>({module:'self' as const,op:'dispositions',id:JSON.stringify([row.id]),before:null,after:row})),...Array.from({length:24},(_,i)=>memoryOp('nodes',nodeRow(`belief-${i}`,{kind:'belief',source:'inferred',created_at:f.now})))]});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Full existing candidates',ops:[...dispositions.map(row=>({module:'self' as const,op:'dispositions',id:JSON.stringify([row.id]),before:null,after:row})),...Array.from({length:24},(_,i)=>memoryOp('nodes',nodeRow(`belief-${i}`,{kind:'belief',source:'inferred',created_at:f.now})))]});
   let calls=0;
   f.ctx.use('models').complete=async request=>{
    if(request.system===promptConstants.consolidation)return '{"reflections":[]}';
@@ -89,7 +89,7 @@ test('30 repeated relationship events change metrics once; invalid summary leave
  const f=await reviewFixture();
  try{
   await f.addEpisode('source');
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Persistent review candidate',ops:[{module:'self',op:'dispositions',id:'["review-source"]',before:null,after:{id:'review-source',kind:'value',statement:'Synthetic source candidate',strength:0.2,status:'candidate',support:'["source"]',counter:'[]',first_seen:f.now,updated_at:f.now,last_evidence_at:f.now}}]});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Persistent review candidate',ops:[{module:'self',op:'dispositions',id:'["review-source"]',before:null,after:{id:'review-source',kind:'value',statement:'Synthetic source candidate',strength:0.2,status:'candidate',support:'["source"]',counter:'[]',first_seen:f.now,updated_at:f.now,last_evidence_at:f.now}}]});
   const self=f.ctx.use('self'),context=()=>({now:f.now,candidates:[{id:'review-source',statement:'Synthetic',support:['source'],related:[]}],episodes:f.ctx.use('memory').episodeBasis(['source'])});
   const output={verdicts:[{candidate:'review-source',decision:'keep',supportingEpisodes:['source'],opposingEpisodes:[]}],autobiography:[{candidate:'review-source',text:'Synthetic autobiography',episodes:['source']}],relationshipEvents:[{candidate:'review-source',kind:'shared_win',text:'Synthetic event',episodes:['source'],impact:{trust:2,ease:-1,resonance:1}}],relationshipSummary:'Synthetic summary',summaryEpisodes:['source']};
   const rejected=self.reviewPlan({...output,summaryEpisodes:['unknown']},context());
@@ -117,7 +117,7 @@ test('30 nights without new episodes or blank summaries make zero model requests
  const f=await reviewFixture();let calls=0;
  try{
   await f.addEpisode('old-source');
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Existing self content',ops:[{module:'self',op:'dispositions',id:'["existing"]',before:null,after:{id:'existing',kind:'value',statement:'Synthetic retained preference',strength:0.2,status:'candidate',support:'["old-source"]',counter:'[]',first_seen:f.now,updated_at:f.now,last_evidence_at:f.now}}]});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Existing self content',ops:[{module:'self',op:'dispositions',id:'["existing"]',before:null,after:{id:'existing',kind:'value',statement:'Synthetic retained preference',strength:0.2,status:'candidate',support:'["old-source"]',counter:'[]',first_seen:f.now,updated_at:f.now,last_evidence_at:f.now}}]});
   f.ctx.use('models').complete=async request=>{calls++;const input=JSON.parse(request.input);return request.system===promptConstants.consolidation?'{"reflections":[]}':JSON.stringify({verdicts:input.candidates.map((candidate:any)=>({candidate:candidate.id,decision:'keep',supportingEpisodes:candidate.support,opposingEpisodes:[]})),narrative:'',relationshipSummary:'',summaryEpisodes:['old-source']});};
   f.advance(86400000);await f.ctx.use('pulse').drainDue();assert.equal(calls,2);calls=0;
   for(let night=0;night<30;night++){f.advance(86400000);await f.ctx.use('pulse').drainDue();}
@@ -131,7 +131,7 @@ test('commit-time summary rejection also rejects relationship events and impacts
   await f.addEpisode('boundary');
   const planned=f.ctx.use('self').reviewPlan({verdicts:[{candidate:'boundary',decision:'keep',supportingEpisodes:['boundary'],opposingEpisodes:[]}],relationshipEvents:[{candidate:'boundary',kind:'shared_win',text:'Synthetic boundary event',episodes:['boundary'],impact:{trust:2,ease:1,resonance:1}}],relationshipSummary:'Synthetic relationship',summaryEpisodes:['boundary']},{now:f.now,candidates:[{id:'boundary',statement:'Synthetic',support:['boundary'],related:[]}],episodes:f.ctx.use('memory').episodeBasis(['boundary'])});
   f.advance(86400000);
-  const result=await f.ctx.use('pulse').commit({origin:'sleep',summary:'Delayed boundary plan',ops:planned.ops});
+  const result=await f.ctx.use('pulse').commit({origin:'sleep',kind:'sleep_consolidate',summary:'Delayed boundary plan',ops:planned.ops});
   assert.ok(result.rejected.some(row=>row.reason==='ground_requires_new_next_day_version'));
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM relationship_events').get()!.n,0);
   assert.equal(f.db.prepare('SELECT count(*) AS n FROM relationship_impacts').get()!.n,0);
@@ -152,7 +152,7 @@ test('summary basis exposes only prior record evidence and accepted output recor
   const accepted=self.reviewPlan({...output,autobiography:[{candidate:'new-summary-source',text:'A supported synthetic event.',episodes:['new-summary-source']}]},context);
   assert.equal(accepted.rejected.length,0);
   assert.ok(accepted.ops.some(row=>row.op==='narrative'));
-  await f.ctx.use('pulse').commit({origin:'sleep',summary:'Accepted synthetic account',ops:accepted.ops});
+  await f.ctx.use('pulse').commit({origin:'sleep',kind:'sleep_consolidate',summary:'Accepted synthetic account',ops:accepted.ops});
   let calls=0;
   f.ctx.use('models').complete=async request=>{
    if(request.system===promptConstants.consolidation)return '{"reflections":[]}';

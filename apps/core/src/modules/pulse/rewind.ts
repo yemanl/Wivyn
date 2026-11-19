@@ -25,7 +25,7 @@ export function rewindMind(db:DatabaseSync,ctx:ModuleContext,log:MindLog,forgett
   const done=(step:string)=>Boolean(db.prepare('SELECT 1 FROM rewind_steps WHERE operation_id=? AND step=?').get(input.operationId,step));
   const marker=(step:string):Op=>({module:'pulse',op:'rewind_steps',id:JSON.stringify([input.operationId,step]),before:null,after:{operation_id:input.operationId,step,at:ctx.now()}});
   const participants=ctx.contributions('pulse.participant');
-  if(!done('participants'))await log.commit({origin:'rewind',summary:'Applied rewind participant policy',ops:[...input.turns.map(turn=>({module:'pulse' as const,op:'rewound_turns',id:JSON.stringify([turn.conversationId,turn.requestId]),before:(db.prepare('SELECT * FROM rewound_turns WHERE conversation_id=? AND request_id=?').get(turn.conversationId,turn.requestId)??null) as MindValue,after:{conversation_id:turn.conversationId,request_id:turn.requestId,mode:input.mode}})),...participants.flatMap(participant=>participant.onRewind?.(input.turns,input.mode)??[]),marker('participants')]});
+  if(!done('participants'))await log.commit({origin:'rewind',kind:'rewind',summary:'Applied rewind participant policy',ops:[...input.turns.map(turn=>({module:'pulse' as const,op:'rewound_turns',id:JSON.stringify([turn.conversationId,turn.requestId]),before:(db.prepare('SELECT * FROM rewound_turns WHERE conversation_id=? AND request_id=?').get(turn.conversationId,turn.requestId)??null) as MindValue,after:{conversation_id:turn.conversationId,request_id:turn.requestId,mode:input.mode}})),...participants.flatMap(participant=>participant.onRewind?.(input.turns,input.mode)??[]),marker('participants')]});
   if(input.mode==='erase'){
    const records=log.records().filter(record=>record.origin==='turn'||record.origin==='tool').reverse();
    const restored:string[]=[];
@@ -38,7 +38,7 @@ export function rewindMind(db:DatabaseSync,ctx:ModuleContext,log:MindLog,forgett
      const turn=owner(op,record);return turn&&input.turns.some(ref=>ref.conversationId===turn.conversationId&&ref.requestId===turn.requestId);
     });
     if(!selected.length)continue;
-    const result=await log.revert(record.id,restored,selected,[marker(step)]);restored.push(record.id,result.changesetId);
+    const result=await log.revert(record.id,restored,selected,[marker(step)],'rewind_revert');restored.push(record.id,result.changesetId);
    }
    if(!done('forget'))await forgetting.forgetUnlocked({turns:input.turns},[marker('forget')],'rewind');
   }

@@ -222,50 +222,40 @@ private extension String {
 }
 
 extension ChangesetSummary {
+  /// The core names what each changeset did; its English summary is only for the log.
   var words: String {
-    if summary.spoken { return summary }
-    if summary.hasPrefix("Sleep "), let phase = summary.split(separator: " ").last {
-      return ["1": "把白天的事理成记忆", "2": "重新想了想自己", "3": "理了理心情", "4": "想好醒来要说的话"][String(phase)] ?? origin.change
-    }
-    if summary.hasPrefix("Reverted sleep ") { return "你退回了一夜的睡眠" }
-    if summary.hasPrefix("Reverted ") { return "你回滚了一步" }
-    if summary.hasPrefix("memory_remember ") { return "她记下了一件事" }
-    if summary.hasPrefix("memory_") { return "她改了一条记忆" }
-    if summary.hasPrefix("Curiosity ") { return summary.hasSuffix("answered") ? "她弄明白了想弄明白的事" : "她出门去弄明白一件事" }
-    if summary == "Forgot memory behind evidence barriers" {
-      return switch origin {
+    switch kind {
+    case .sleepConsolidate: "把白天的事理成记忆"
+    case .sleepReflect: "重新想了想自己"
+    case .sleepMood: "理了理心情"
+    case .sleepPresence: "想好醒来要说的话"
+    case .revert: "你回滚了一步"
+    case .revertNight: "你退回了一夜的睡眠"
+    case .revertNightPhase: "你退回了那一夜里的一步"
+    case .rewind: "对话回退了，她的心智跟着退回去"
+    case .rewindRevert: "随对话回退，她退回了那几轮里的变化"
+    case .memoryRemember: "她记下了一件事"
+    case .memoryRevise: "她改了一条记忆"
+    case .ownerRevise: "你修订了一条记忆"
+    case .forget:
+      switch origin {
       case .owner: "你让她忘了一件事"
       case .rewind: "随对话回退，她忘了那几轮里的事"
       default: "她忘了一件事"
       }
-    }
-    return [
-      "Revised a memory": "你修订了一条记忆",
-      "Released a concern": "你让她放下了一件心事",
-      "Viewed waking presence": "你看到了她醒来时的那句话",
-      "Updated exploration budget": "你调整了她的探索预算",
-      "Introspected settled batch": "她回想了刚才的对话",
-      "Settled confirmation batch": "她的心情随刚才的对话落定了",
-      "Rejected truncated introspection": "她回想刚才的对话时没想完，没有采用",
-      "Rejected malformed introspection": "她回想刚才的对话时出了岔子，没有采用",
-      "Wove a bounded cue neighborhood": "她把相近的记忆连在了一起",
-      "Removed obsolete cue derivations": "她清掉了过时的联想",
-      "A sandbox Skill draft to show": "她在探索里写了一个 Skill 草稿，想给你看",
-      "Applied rewind participant policy": "对话回退了，她的心智跟着退回去",
-    ][summary] ?? origin.change
-  }
-}
-
-extension ChangesetOrigin {
-  /// A change from here whose journal line the page has no words for.
-  var change: String {
-    switch self {
-    case .turn: "一轮对话里的变化"
-    case .sleep: "睡眠里的变化"
-    case .tool: "她用工具做的改动"
-    case .owner: "你做的改动"
-    case .rewind: "随对话回退的变化"
-    case .explore: "探索里的变化"
+    case .releaseConcern: "你让她放下了一件心事"
+    case .viewPresence: "你看到了她醒来时的那句话"
+    case .explorationBudget: "你调整了她的探索预算"
+    case .introspect: "她回想了刚才的对话"
+    case .settle: "她的心情随刚才的对话落定了"
+    case .introspectionTruncated: "她回想刚才的对话时没想完，没有采用"
+    case .introspectionMalformed: "她回想刚才的对话时出了岔子，没有采用"
+    case .weaveCues: "她把相近的记忆连在了一起"
+    case .pruneCues: "她清掉了过时的联想"
+    case .skillDraft: "她在探索里写了一个 Skill 草稿，想给你看"
+    case .curiosityOpen: "她出门那趟被打断了，问题先留着"
+    case .curiosityExploring: "她出门去弄明白一件事"
+    case .curiosityAnswered: "她弄明白了想弄明白的事"
     }
   }
 }

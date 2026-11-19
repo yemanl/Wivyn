@@ -1,3 +1,5 @@
+import type { ChangesetKind } from '@wivyn/protocol';
+
 export type MindModule = 'memory' | 'emotion' | 'self' | 'pulse';
 export type Pad = { valence: number; arousal: number; dominance: number };
 export type Ord = -2 | -1 | 0 | 1 | 2;
@@ -16,6 +18,7 @@ export type Op = {
 export type Rejection = { op: Op; reason: string };
 export type ChangesetDraft = {
   origin: ChangesetOrigin;
+  kind: ChangesetKind;
   id?:string;
   sleep?: { id:string; phase:number; data?:MindValue };
   turn?: TurnRef;
@@ -24,7 +27,9 @@ export type ChangesetDraft = {
   rejected?: readonly Rejection[];
   reverts?: string;
 };
-export type ChangesetRecord = ChangesetDraft & {
+// Changesets journaled before kinds existed carry none, and their hash was taken without one.
+export type ChangesetRecord = Omit<ChangesetDraft, 'kind'> & {
+  kind?: ChangesetKind;
   id: string;
   seq: number;
   createdAt: number;

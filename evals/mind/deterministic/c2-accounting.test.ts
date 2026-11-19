@@ -88,7 +88,7 @@ test('missed Brier settlement samples retain only result turns and cap their inp
  const dbs=Object.fromEntries(['memory','self','emotion','pulse'].map(name=>[name,new DatabaseSync(join(root,`data/modules/${name}/${name}.sqlite`),{readOnly:true})]));
  try{
   await ctx.use('pulse').whenReady();
-  await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic Brier expectation',ops:[ctx.use('self').expect({about:'world',claim:'C2_FORMAT_1 means the short checklist occurs.',confidence:2,settleBy:new Date(now+86400000).toISOString()},{conversationId:'source',requestId:'forecast'},now)]});
+  await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic Brier expectation',ops:[ctx.use('self').expect({about:'world',claim:'C2_FORMAT_1 means the short checklist occurs.',confidence:2,settleBy:new Date(now+86400000).toISOString()},{conversationId:'source',requestId:'forecast'},now)]});
   const accounting=new C2Accounting();accounting.bind('brier-probe',()=>now,dbs);
   for(let i=0;i<13;i++){
    const input={untrustedTurns:[{requestId:`result-${i}`,owner:i===0?'No result has been reported.':'C2_FORMAT_1 发生了：我选了简短清单。',wivyn:'Synthetic response.'}],pendingExpectations:[]};

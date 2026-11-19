@@ -54,7 +54,7 @@ test('forgetting blocks every old conversation, edits only injected nodes and su
     for(const id of ids) {const request=await send(id,'Please recall the orchard plan.');originals.push([id,request]);}
     const node = nodeRow('forgotten',{kind:'concept',title:'Orchard plan',content:'SYNTHETIC_FORGOTTEN_ORCHID',when_to_recall:'orchard'});
     const kept = nodeRow('kept',{kind:'concept',title:'Orchard detail',content:'SYNTHETIC_KEPT_DETAIL',when_to_recall:'orchard'});
-    await pulse.commit({origin:'owner',summary:'Synthetic memories',ops:[memoryOp('nodes',node),memoryOp('nodes',kept),...['forgotten','kept'].map(node_id=>memoryOp('triggers',{term:'orchard',node_id})),...originals.map(([conversation_id,request_id])=>memoryOp('evidence',{node_id:'forgotten',conversation_id,request_id,role:'owner',quote:'Please recall the orchard plan.',start:0,end:31}))]});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic memories',ops:[memoryOp('nodes',node),memoryOp('nodes',kept),...['forgotten','kept'].map(node_id=>memoryOp('triggers',{term:'orchard',node_id})),...originals.map(([conversation_id,request_id])=>memoryOp('evidence',{node_id:'forgotten',conversation_id,request_id,role:'owner',quote:'Please recall the orchard plan.',start:0,end:31}))]});
     for(const id of ids) await send(id,'Please recall the orchard plan.');
     assert.match(calls.at(-1)!,/SYNTHETIC_FORGOTTEN_ORCHID/);
     failEdit=true;
@@ -118,7 +118,7 @@ test('forgetting removes all siblings, edits their other conversation injections
       memoryOp('evidence',{node_id:id,conversation_id:source,request_id:requestId,role:'owner',quote:'synthetic',start:0,end:9}),
     ]);
     ops.push(memoryOp('evidence',{node_id:'episode',conversation_id:source,request_id:'outside-scope',role:'owner',quote:'other',start:0,end:5}));
-    await pulse.commit({origin:'owner',summary:'Sibling fixtures',ops});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Sibling fixtures',ops});
     await core.conversations.submit({schemaVersion:1,conversationId:other,requestId:randomUUID(),message:'Recall orchard.'});await settled(core,other);
     assert.match(JSON.stringify((await(await resolve(other)).context(context)).messages),/Sibling episode/);
     const result=await pulse.forget({nodeId:'fact'});
@@ -132,7 +132,7 @@ test('forgetting removes all siblings, edits their other conversation injections
     const changes=JSON.parse(String(journal.prepare('SELECT ops FROM changesets WHERE id=?').get(result.changesetId)!.ops));
     assert.ok(changes.some((op:{op:string})=>op.op==='context_edits'));
     assert.equal(memory.blocked([{conversationId:source,requestId:'outside-scope'}]),false);
-    await pulse.commit({origin:'owner',summary:'Multi-evidence fixture',ops:[memoryOp('nodes',nodeRow('multi')), ...['target-turn','other-turn'].map(request_id=>memoryOp('evidence',{node_id:'multi',conversation_id:source,request_id,role:'owner',quote:'x',start:0,end:1}))]});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Multi-evidence fixture',ops:[memoryOp('nodes',nodeRow('multi')), ...['target-turn','other-turn'].map(request_id=>memoryOp('evidence',{node_id:'multi',conversation_id:source,request_id,role:'owner',quote:'x',start:0,end:1}))]});
     await pulse.forget({turns:[{conversationId:source,requestId:'target-turn'}]});
     assert.equal(memory.blocked([{conversationId:source,requestId:'other-turn'}]),false);
   }finally{graph.close();journal.close();await core.close();await server.close();await rm(root,{recursive:true,force:true});}
@@ -154,8 +154,8 @@ test('a sibling committed while context planning awaits joins the final forgetti
   const say=async(requestId:string)=>{await core.conversations.submit({schemaVersion:1,conversationId:id,requestId,message:'Recall orchard.'});await settled(core,id);};
   await say(source);
   const ops=(nodeId:string)=>[memoryOp('nodes',nodeRow(nodeId,{kind:'concept',title:'orchard',when_to_recall:'orchard'})),memoryOp('triggers',{term:'orchard',node_id:nodeId}),memoryOp('evidence',{node_id:nodeId,conversation_id:id,request_id:source,role:'owner',quote:'Recall orchard.',start:0,end:15})];
-  await pulse.commit({origin:'owner',summary:'Initial synthetic fact',ops:ops('initial')});await say(randomUUID());
-  installRace(async()=>{await pulse.commit({origin:'turn',turn:{conversationId:id,requestId:source},summary:'Concurrent evidence sibling',ops:ops('concurrent')});});
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Initial synthetic fact',ops:ops('initial')});await say(randomUUID());
+  installRace(async()=>{await pulse.commit({origin:'turn',kind:'introspect',turn:{conversationId:id,requestId:source},summary:'Concurrent evidence sibling',ops:ops('concurrent')});});
   const result=await pulse.forget({nodeId:'initial'});
   assert.deepEqual(result.rejected,[]);assert.deepEqual(new Set(result.nodeIds),new Set(['initial','concurrent']));
   assert.equal(memory.nodes(result.nodeIds).length,0);

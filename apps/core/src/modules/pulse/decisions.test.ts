@@ -28,7 +28,7 @@ for(const noEvidence of [false,true])test(`pending decisions preserve omissions 
  const f=await fixture();const {ctx,db,self,now}=f;
  try{
   const pulse=ctx.use('pulse');
-  await pulse.commit({origin:'owner',summary:'Synthetic expectations',ops:[1,2].map(i=>ctx.use('self').expect({about:'world',claim:`Synthetic result ${i}`,confidence:2,settleBy:new Date(now+86400000).toISOString()},{conversationId:'source',requestId:'source'},now))});
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic expectations',ops:[1,2].map(i=>ctx.use('self').expect({about:'world',claim:`Synthetic result ${i}`,confidence:2,settleBy:new Date(now+86400000).toISOString()},{conversationId:'source',requestId:'source'},now))});
   const ids=self.prepare('SELECT id FROM expectations ORDER BY id').all().map(row=>String(row.id));
   const runs=[{at:now,requestId:'turn',entry:1,throughEntry:1,text:'The result arrived.',tokens:10,owner:'The result arrived.',wivyn:'I see.',attachments:false}];
   ctx.use('models').complete=async()=>JSON.stringify({...empty,stances:[{requestId:'turn',op:'none'}],settled:[noEvidence?{id:ids[0],outcome:'no_evidence'}:{id:ids[0],outcome:true,evidence:[{requestId:'turn',role:'owner',text:'The result arrived.'}]}]});
@@ -70,7 +70,7 @@ test('a missing candidate is not checkpointed; complete 24-candidate output is m
  const f=await fixture();const {ctx,db,now}=f;
  try{
   const ids=Array.from({length:5},()=>randomUUID());
-  await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic candidates',ops:ids.flatMap(id=>[memoryOp('nodes',nodeRow(id,{created_at:now,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:id,request_id:id,role:'owner',quote:'Synthetic',start:0,end:9})])});
+  await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic candidates',ops:ids.flatMap(id=>[memoryOp('nodes',nodeRow(id,{created_at:now,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:id,request_id:id,role:'owner',quote:'Synthetic',start:0,end:9})])});
   let missing='';
   const { mindCompletionView }=await import('./completion.js');
   ctx.use('models').complete=async request=>{
@@ -83,7 +83,7 @@ test('a missing candidate is not checkpointed; complete 24-candidate output is m
   const options={id:'night',phase:2,changesetId:'phase',since:now-1000,now,signal:new AbortController().signal,modelNeeded:true};
   const plan=await phase.plan(options);
   assert.deepEqual(plan.rejected!.map(row=>row.reason),['missing_candidate_verdict']);
-  await ctx.use('pulse').commit({origin:'sleep',summary:'Synthetic partial review',ops:plan.ops,rejected:plan.rejected??[]});
+  await ctx.use('pulse').commit({origin:'sleep',kind:'sleep_consolidate',summary:'Synthetic partial review',ops:plan.ops,rejected:plan.rejected??[]});
   assert.equal(db.prepare('SELECT count(*) n FROM candidate_reviews WHERE id=?').get(missing)!.n,0);
   assert.equal(db.prepare('SELECT count(*) n FROM candidate_reviews').get()!.n,4);
   const episodes=Array.from({length:6},()=>randomUUID());
@@ -100,7 +100,7 @@ test('a missing fresh-episode verdict returns after the completed sleep watermar
   const { promptConstants }=await import('./prompts.js');
   const { mindCompletionView }=await import('./completion.js');
   const ids=Array.from({length:5},()=>randomUUID());let reviews=0,missing='';
-  await f.ctx.use('pulse').commit({origin:'owner',summary:'Synthetic pending overnight candidates',ops:ids.flatMap(id=>[memoryOp('nodes',nodeRow(id,{created_at:f.now,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:id,request_id:id,role:'owner',quote:'Synthetic',start:0,end:9})])});
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic pending overnight candidates',ops:ids.flatMap(id=>[memoryOp('nodes',nodeRow(id,{created_at:f.now,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:id,request_id:id,role:'owner',quote:'Synthetic',start:0,end:9})])});
   f.ctx.use('models').complete=async request=>{
    if(request.system===promptConstants.consolidation)return '{"reflections":[]}';
    if(request.system===promptConstants.waking)return '{"concerns":[],"curiosity":null,"presence":null}';

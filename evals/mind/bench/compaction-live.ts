@@ -5,7 +5,7 @@ import { parseEvalModelEnv,estimateMessageTokens } from '../../../apps/core/src/
 import { defineModule,BACKGROUND_CONTEXT,type ModuleContext } from '../../../apps/core/src/runtime/module.js';
 import { openCore } from '../../../apps/core/src/testing/core.js';
 import { mindCompaction,SUMMARIES_SCHEMA,cleanTranscript } from '../../../apps/core/src/modules/pulse/compaction.js';
-import { LOG_SCHEMA } from '../../../apps/core/src/modules/pulse/log.js';
+import { LOG_SCHEMA,KIND_SCHEMA } from '../../../apps/core/src/modules/pulse/log.js';
 import { openMindStore } from '../../../apps/core/src/runtime/mind-store.js';
 import { liveMeter } from '../live/meter.js';
 type HookArgs=Parameters<ReturnType<typeof mindCompaction>['beforeCompact']>;
@@ -14,7 +14,7 @@ type Message=HookArgs[0]['messages'][number];
 const configured=parseEvalModelEnv(process.env),root=await mkdtemp(join(tmpdir(),'wivyn-compaction-live-'));
 const meter=await liveMeter(configured.baseUrl,configured.api);let ctx!:ModuleContext;
 const core=await openCore(root,{off:['title','pulse'],extra:[defineModule(c=>({name:'fixture-live-compaction',start(){ctx=c;}}))]});
-const db=await openMindStore(join(root,'summaries.sqlite'),[LOG_SCHEMA,SUMMARIES_SCHEMA]);
+const db=await openMindStore(join(root,'summaries.sqlite'),[LOG_SCHEMA,KIND_SCHEMA,SUMMARIES_SCHEMA]);
 const window=1048576;
 const fixtures=[30000,120000,Math.floor(window*0.95)].map(target=>{
  const path=`/synthetic/src/task-${target}.ts`,error=`E_SYNTH_${target}`,next=`node scripts/verify-${target}.js`;

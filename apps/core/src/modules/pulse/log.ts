@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import type { DatabaseSync } from 'node:sqlite';
 import { canonical, hash, transaction } from '../../runtime/mind-store.js';
+import type { ChangesetKind } from '@wivyn/protocol';
 import type { ChangesetDraft, ChangesetRecord, MindParticipant, Rejection, Op } from '../../runtime/mind.js';
 
 export const LOG_SCHEMA = `CREATE TABLE changesets (
@@ -13,10 +14,39 @@ export const LOG_SCHEMA = `CREATE TABLE changesets (
   created_at INTEGER NOT NULL, prev_hash BLOB NOT NULL, hash BLOB NOT NULL
 );
 CREATE TABLE events (id TEXT PRIMARY KEY, kind TEXT NOT NULL, detail TEXT NOT NULL, at INTEGER NOT NULL);`;
+// Earlier changesets keep no kind in their hashed record, so their kind is derived once into a column outside it.
+export const KIND_SCHEMA = `ALTER TABLE changesets ADD COLUMN kind TEXT;
+ALTER TABLE changesets ADD COLUMN legacy_kind TEXT;
+UPDATE changesets SET legacy_kind = CASE
+  WHEN summary LIKE 'Sleep % phase 1' THEN 'sleep_consolidate' WHEN summary LIKE 'Sleep % phase 2' THEN 'sleep_reflect'
+  WHEN summary LIKE 'Sleep % phase 3' THEN 'sleep_mood' WHEN summary LIKE 'Sleep % phase 4' THEN 'sleep_presence'
+  WHEN summary LIKE 'Reverted sleep %' THEN 'revert_night'
+  WHEN reverts IS NOT NULL THEN 'revert'
+  WHEN summary LIKE 'memory\\_remember %' ESCAPE '\\' THEN 'memory_remember'
+  WHEN summary LIKE 'memory\\_revise %' ESCAPE '\\' THEN 'memory_revise'
+  WHEN summary = 'Curiosity open' THEN 'curiosity_open'
+  WHEN summary = 'Curiosity exploring' THEN 'curiosity_exploring'
+  WHEN summary = 'Curiosity answered' THEN 'curiosity_answered'
+  WHEN summary = 'Forgot memory behind evidence barriers' THEN 'forget'
+  WHEN summary = 'Revised a memory' THEN 'owner_revise'
+  WHEN summary = 'Released a concern' THEN 'release_concern'
+  WHEN summary = 'Viewed waking presence' THEN 'view_presence'
+  WHEN summary = 'Updated exploration budget' THEN 'exploration_budget'
+  WHEN summary = 'Settled confirmation batch' THEN 'settle'
+  WHEN summary = 'Rejected truncated introspection' THEN 'introspection_truncated'
+  WHEN summary = 'Rejected malformed introspection' THEN 'introspection_malformed'
+  WHEN summary = 'Wove a bounded cue neighborhood' THEN 'weave_cues'
+  WHEN summary = 'Removed obsolete cue derivations' THEN 'prune_cues'
+  WHEN summary = 'A sandbox Skill draft to show' THEN 'skill_draft'
+  WHEN summary = 'Applied rewind participant policy' THEN 'rewind'
+  WHEN origin = 'turn' THEN 'introspect' WHEN origin = 'sleep' THEN 'sleep_consolidate' WHEN origin = 'tool' THEN 'memory_remember'
+  WHEN origin = 'rewind' THEN 'rewind' WHEN origin = 'explore' THEN 'curiosity_exploring' ELSE 'owner_revise'
+END;`;
 const payload = ({ hash: _, ...record }: ChangesetRecord) => record;
 function decode(row: Record<string, unknown>): ChangesetRecord {
   return {
     id: String(row.id), seq: Number(row.seq), origin: row.origin as ChangesetRecord['origin'],
+    ...(row.kind == null ? {} : { kind: row.kind as ChangesetKind }),
     ...(row.conversation_id === null ? {} : { turn: { conversationId: String(row.conversation_id), requestId: String(row.request_id) } }),
     ...(row.sleep_id == null ? {} : { sleep: { id:String(row.sleep_id),phase:Number(row.sleep_phase),...row.sleep_data==null?{}:{data:JSON.parse(String(row.sleep_data))} } }),
     summary: String(row.summary), ops: JSON.parse(String(row.ops)), rejected: JSON.parse(String(row.rejected)),
@@ -77,8 +107,8 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const record = transaction(db, () => {
       const base = { ...draft, id: draft.id??randomUUID(), seq: tail.seq + 1, createdAt: now(), rejected, prevHash: tail.hash };
       const record = { ...base, hash: hash(base) };
-      db.prepare('INSERT INTO changesets (seq,id,origin,conversation_id,request_id,summary,ops,rejected,reverts,created_at,prev_hash,hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-        .run(record.seq, record.id, record.origin, record.turn?.conversationId ?? null, record.turn?.requestId ?? null, record.summary, canonical(record.ops), canonical(rejected), record.reverts ?? null, record.createdAt, record.prevHash, record.hash);
+      db.prepare('INSERT INTO changesets (seq,id,origin,kind,conversation_id,request_id,summary,ops,rejected,reverts,created_at,prev_hash,hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .run(record.seq, record.id, record.origin, record.kind, record.turn?.conversationId ?? null, record.turn?.requestId ?? null, record.summary, canonical(record.ops), canonical(rejected), record.reverts ?? null, record.createdAt, record.prevHash, record.hash);
       if(record.sleep){
         db.prepare('UPDATE changesets SET sleep_id=?,sleep_phase=? WHERE id=?').run(record.sleep.id,record.sleep.phase,record.id);
         if(record.sleep.data!==undefined)db.prepare('UPDATE changesets SET sleep_data=? WHERE id=?').run(JSON.stringify(record.sleep.data),record.id);
@@ -119,7 +149,7 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const ops = draft.ops.filter(op => !rejected.some(r => canonical(r.op) === canonical(op)));
     return { changesetId: append({ ...draft, ops }, rejected), rejected };
   }
-  function revert(id: string, restored:readonly string[] = [], selected?:readonly Op[],extra:readonly Op[] = []) {
+  function revert(id: string, restored:readonly string[] = [], selected?:readonly Op[],extra:readonly Op[] = [],kind:'revert'|'revert_night_phase'|'rewind_revert'='revert') {
     replay();
     const row = db.prepare('SELECT * FROM changesets WHERE id=?').get(id);
     if (!row) throw new Error('unknown_changeset');
@@ -150,7 +180,7 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     const ops: Op[] = [...original.ops].reverse().filter(op => !skipped.some(r => canonical(r.op) === canonical(op))).map(op => ({ ...op, before: op.after, after: op.before }));
     const candidate={...original,ops:original.ops.filter(op=>!skipped.some(r=>canonical(r.op)===canonical(op)))};
     const effects=available.flatMap(participant=>participant.revertEffects?.(candidate,now())??[]);
-    return { changesetId: append({ origin: 'owner', summary: `Reverted ${id}`, reverts: id, ops:[...ops,...effects,...extra] }, skipped), skipped };
+    return { changesetId: append({ origin: 'owner', kind, summary: `Reverted ${id}`, reverts: id, ops:[...ops,...effects,...extra] }, skipped), skipped };
   }
   return { commit, revert, replay, verify, records, startVerification() { verification ??= verify(); return verification; }, async close() { stopped = true; await verification; } };
 }

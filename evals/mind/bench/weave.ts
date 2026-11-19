@@ -12,14 +12,14 @@ import { openSelfStore } from '../../../apps/core/src/modules/self/store.js';
 import { QUEUE_SCHEMA } from '../../../apps/core/src/modules/pulse/queue.js';
 import { rowParticipant } from '../../../apps/core/src/runtime/mind-rows.js';
 import { openMindStore, APPLIED_SCHEMA } from '../../../apps/core/src/runtime/mind-store.js';
-import { mindLog, LOG_SCHEMA } from '../../../apps/core/src/modules/pulse/log.js';
+import { mindLog, LOG_SCHEMA,KIND_SCHEMA } from '../../../apps/core/src/modules/pulse/log.js';
 import { createHash } from 'node:crypto';
 const now=1794672000000,dimensions=1536,nodes=Number(process.env.WIVYN_BENCH_NODES??10000);
 const results:unknown[]=[];
 for(const identical of [false,true]){
  const root=await mkdtemp(join(tmpdir(),'wivyn-weave-bench-'));
  let store=await openMemoryStore(join(root,'memory'),()=>now);
- const journal=await openMindStore(join(root,'pulse/pulse.sqlite'),[LOG_SCHEMA,QUEUE_SCHEMA,APPLIED_SCHEMA]);
+ const journal=await openMindStore(join(root,'pulse/pulse.sqlite'),[LOG_SCHEMA,KIND_SCHEMA,QUEUE_SCHEMA,APPLIED_SCHEMA]);
  const emotion=await openEmotionStore(join(root,'emotion'),()=>now),self=await openSelfStore(join(root,'self'),()=>now);
  const pulse=(await rowParticipant(journal,'pulse',{},()=>now)).participant;
  try{
@@ -54,7 +54,7 @@ for(const identical of [false,true]){
    const observer=observe(),start=performance.now();
    for await(const batch of embeddings.weaveBatches({model:'synthetic-1536',nodeIds:single?[cue.nodeId]:null,after:null,now,signal:new AbortController().signal})){
     if(batch.ops.length>16)throw new Error('operation_limit');
-    if(batch.ops.length){const at=performance.now();const committed=log.commit({origin:'tool',summary:'Synthetic bounded cue weave',ops:batch.ops});commitMax=Math.max(commitMax,performance.now()-at);if(committed.rejected.length)throw new Error('rejected_weave');changesets++;operations+=batch.ops.length;}
+    if(batch.ops.length){const at=performance.now();const committed=log.commit({origin:'tool',kind:'memory_remember',summary:'Synthetic bounded cue weave',ops:batch.ops});commitMax=Math.max(commitMax,performance.now()-at);if(committed.rejected.length)throw new Error('rejected_weave');changesets++;operations+=batch.ops.length;}
     const cursorStart=performance.now();writeCursor.run(batch.cursor,JSON.stringify({model:'synthetic-1536',cursor:batch.cursor}),jobId);cursorMax=Math.max(cursorMax,performance.now()-cursorStart);
     sources++;if(!single&&sources%1000===0)console.error(`progress identical=${identical} sources=${sources}/${nodes}`);
    }

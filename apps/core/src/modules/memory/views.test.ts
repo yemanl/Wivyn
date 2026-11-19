@@ -25,7 +25,7 @@ test('memory and emotion protocol methods page pure views and journal owner acti
   ops.push(memoryOp('nodes',nodeRow('episode',{created_at:now})));
   ops.push(...Array.from({length:120},(_,i)=>ctx.use('emotion').concern({id:`concern-${String(i).padStart(3,'0')}`,status:'open',summary:'A synthetic unfinished concern'},now)));
   ops.push(...ctx.use('emotion').appraise({turn:{conversationId:conversation,requestId:randomUUID()},from:{valence:0.4,arousal:0,dominance:0,felt:null,at:now},novelty:1,agency:0,relational:0,drives:{competence:1,coherence:0,connection:0,autonomy:0},felt:'I noticed the synthetic result.'},now));
-  assert.deepEqual((await pulse.commit({origin:'owner',summary:'Protocol fixtures',ops})).rejected,[]);
+  assert.deepEqual((await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Protocol fixtures',ops})).rejected,[]);
   const before=Number(db.prepare('SELECT count(*) AS n FROM changesets').get()!.n);
   const first=await core.memory.nodes({kind:'concept',scope:'/synthetic'});assert.equal(first.nodes.length,100);assert.ok(first.next);
   const second=await core.memory.nodes({kind:'concept',scope:'/synthetic',cursor:first.next!});assert.equal(second.nodes.length,21);assert.equal(second.next,null);

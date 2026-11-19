@@ -50,7 +50,7 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
   if(!before||before.status==='dropped'||before.status==='answered')return;
   const exploration=conversationId??before.exploration as string|null;
   if(before.status===status&&before.exploration===exploration)return;
-  const result=await log.commit({origin:'explore',summary:`Curiosity ${status}`,ops:[{module:'pulse',op:'curiosities',id:JSON.stringify([id]),before:before as MindValue,after:{...before,status,exploration,updated_at:ctx.now()} as MindValue}]});
+  const result=await log.commit({origin:'explore',kind:`curiosity_${status}`,summary:`Curiosity ${status}`,ops:[{module:'pulse',op:'curiosities',id:JSON.stringify([id]),before:before as MindValue,after:{...before,status,exploration,updated_at:ctx.now()} as MindValue}]});
   if(result.rejected.length)throw new Error('curiosity_change_rejected');
  }
  function scan(){

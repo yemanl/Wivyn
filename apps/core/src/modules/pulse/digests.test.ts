@@ -16,7 +16,7 @@ test('sqlite3 truth edits are visible before sleep and at startup, deduplicated 
  let core=await openCore(root,options);
  const path=(name:string)=>join(root,`data/modules/${name}/${name}.sqlite`);
  try{
-  await ctx.use('pulse').commit({origin:'owner',summary:'Synthetic truth',ops:[memoryOp('nodes',nodeRow('a')),memoryOp('nodes',nodeRow('b')),memoryOp('edges',{src:'a',dst:'b',kind:'relates_to',weight:0.4,updated_at:now}),{module:'pulse',op:'curiosities',id:'["curious"]',before:null,after:{id:'curious',question:'Original question',origin_conversation:null,origin_request:null,intensity:0.2,status:'open',exploration:null,created_at:now,updated_at:now}}]});
+  await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Synthetic truth',ops:[memoryOp('nodes',nodeRow('a')),memoryOp('nodes',nodeRow('b')),memoryOp('edges',{src:'a',dst:'b',kind:'relates_to',weight:0.4,updated_at:now}),{module:'pulse',op:'curiosities',id:'["curious"]',before:null,after:{id:'curious',question:'Original question',origin_conversation:null,origin_request:null,intensity:0.2,status:'open',exploration:null,created_at:now,updated_at:now}}]});
   for(const [name,sql]of [['memory',"UPDATE edges SET weight=0.7"],['emotion','UPDATE mood SET valence=0.1'],['self',"UPDATE relationship SET summary='Outside edit'"],['pulse',"UPDATE curiosities SET question='Outside question'"]])execFileSync('sqlite3',[path(name!),sql!]);
   await core.close();core=await openCore(root,options);
   await ctx.use('pulse').whenReady();
@@ -73,7 +73,7 @@ test('startup admits protocol reads while tool and owner writes wait in the puls
   const write=tool.execute!({title:'Synthetic fact',content:'A synthetic fact.',whenToRecall:'Synthetic',quote:'Remember this synthetic fact.'},{conversationId:'synthetic',taskId:'task',callId:'call'} as never,{} as never).then(value=>{completed=true;return value;});
   // Let the tool finish its evidence reads and enter the same gate as all other writers.
   await new Promise<void>(resolve=>setImmediate(resolve));
-  const owner=ctx.use('pulse').commit({origin:'owner',summary:'After tool',ops:[memoryOp('nodes',nodeRow('after-tool'))]});
+  const owner=ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'After tool',ops:[memoryOp('nodes',nodeRow('after-tool'))]});
   await new Promise<void>(resolve=>setImmediate(resolve));assert.equal(completed,false);
   const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
   assert.equal(db.prepare('SELECT count(*) AS n FROM changesets').get()!.n,0);

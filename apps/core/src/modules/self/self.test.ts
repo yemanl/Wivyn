@@ -31,15 +31,15 @@ test(`ground versions activate at the local boundary in ${zone}, survive restart
   assert.deepEqual(ctx.use('self').ground(now),{base:promptConstants.base,narrative:'',relationship:''});
   await say();const before=calls.at(-1)!;
   const next=new Date(2026,10,15).getTime();
-  const committed=await ctx.use('pulse').commit({origin:'owner',summary:'Manual future ground',ops:version(1,next,'NARRATIVE_VERSION_ONE')});
+  const committed=await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Manual future ground',ops:version(1,next,'NARRATIVE_VERSION_ONE')});
   assert.deepEqual(committed.rejected,[]);
   await say();assert.doesNotMatch(calls.at(-1)!,/NARRATIVE_VERSION/);
   assert.match(before,/2026-11-14/);
   await core.close();core=await open();assert.equal(ctx.use('self').ground(now).narrative,'');
   now=next;await say();assert.match(calls.at(-1)!,/NARRATIVE_VERSION_ONE/);assert.match(calls.at(-1)!,/2026-11-15/);
-  await ctx.use('pulse').commit({origin:'owner',summary:'Next future version',ops:version(2,localDay(next).nextStart,'NARRATIVE_VERSION_TWO')});
+  await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Next future version',ops:version(2,localDay(next).nextStart,'NARRATIVE_VERSION_TWO')});
   await say();assert.doesNotMatch(calls.at(-1)!,/NARRATIVE_VERSION_TWO/);
-  const rejected=await ctx.use('pulse').commit({origin:'owner',summary:'Reject same-day rewrite',ops:version(3,next,'MUST_NOT_APPEAR')});
+  const rejected=await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Reject same-day rewrite',ops:version(3,next,'MUST_NOT_APPEAR')});
   assert.equal(rejected.rejected.length,2);
   const requestId=randomUUID();
   const child=await ctx.harness().commit(async tx=>{
@@ -68,7 +68,7 @@ test(`a local clock rollover in ${zone} between soul and environment causes one 
  const core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(c=>({name:'fixture-midnight',start(){ctx=c;}}))]});
  try{
   const next=new Date(2026,10,15).getTime(),id=await core.root();
-  await ctx.use('pulse').commit({origin:'owner',summary:'Future midnight ground',ops:version(1,next,'SYNTHETIC_MIDNIGHT_GROUND')});
+  await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Future midnight ground',ops:version(1,next,'SYNTHETIC_MIDNIGHT_GROUND')});
   const self=ctx.use('self'),ground=self.ground;
   self.ground=at=>{const result=ground(at);now=next;return result;};
   const say=async()=>{await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'Synthetic midnight work.'});await settled(core,id);};

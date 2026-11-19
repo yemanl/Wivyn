@@ -37,7 +37,7 @@ test('ordered read-only mind exports converge after live writes, clear runtime, 
  const w=await writer(source);
  const options={sourceHome:join(source,'home'),sourceDataDirectory:join(source,'data'),targetHome:join(target,'home'),targetDataDirectory:join(target,'data'),userHome:join(root,'user')};
  try{
-  const prior=await reopened(target);await prior.ctx.use('pulse').commit({origin:'owner',summary:'Prior target mind',ops:[]});await prior.core.close();
+  const prior=await reopened(target);await prior.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Prior target mind',ops:[]});await prior.core.close();
   await w.send('start');
   const order:string[]=[],sequences:number[]=[];
   const result=await seedChannelHome({...options,afterMindExport:async name=>{order.push(name);sequences.push(await w.send('tick'));}});

@@ -6,6 +6,14 @@ export const NodeKindSchema = z.enum(['episode', 'concept', 'belief', 'procedure
 export const NodeSourceSchema = z.enum(['told', 'observed', 'inferred', 'reflected']);
 export const EdgeKindSchema = z.enum(['evokes', 'caused_by', 'refines', 'contradicts', 'relates_to', 'similar_cue', 'co_activated']);
 export const ChangesetOriginSchema = z.enum(['turn', 'sleep', 'tool', 'owner', 'rewind', 'explore']);
+/** What a changeset did, named by the core at the point that commits it; `summary` is only the core's log line. */
+export const ChangesetKindSchema = z.enum([
+  'sleep_consolidate', 'sleep_reflect', 'sleep_mood', 'sleep_presence',
+  'revert', 'revert_night', 'revert_night_phase', 'rewind', 'rewind_revert',
+  'memory_remember', 'memory_revise', 'owner_revise', 'forget', 'release_concern', 'view_presence', 'exploration_budget',
+  'introspect', 'settle', 'introspection_truncated', 'introspection_malformed',
+  'weave_cues', 'prune_cues', 'skill_draft', 'curiosity_open', 'curiosity_exploring', 'curiosity_answered',
+]);
 export const MindModuleSchema = z.enum(['memory', 'emotion', 'self', 'pulse']);
 export const ChangesetIdSchema = z.strictObject({ changesetId: MindIdSchema });
 export const NodeSummarySchema = z.strictObject({
@@ -36,7 +44,7 @@ export const DispositionViewSchema = z.strictObject({
   status: z.enum(['candidate', 'held', 'retired']),
 });
 export const ChangesetSummarySchema = z.strictObject({
-  id: MindIdSchema, summary: z.string().max(2_000), origin: ChangesetOriginSchema,
+  id: MindIdSchema, kind: ChangesetKindSchema, summary: z.string().max(2_000), origin: ChangesetOriginSchema,
   createdAt: z.iso.datetime(), reverted: z.boolean(),
 });
 export const OpViewSchema = z.strictObject({
@@ -55,5 +63,6 @@ export type NodeSummary = z.infer<typeof NodeSummarySchema>;
 export type NodeView = z.infer<typeof NodeViewSchema>;
 export type ConcernView = z.infer<typeof ConcernViewSchema>;
 export type DispositionView = z.infer<typeof DispositionViewSchema>;
+export type ChangesetKind = z.infer<typeof ChangesetKindSchema>;
 export type ChangesetSummary = z.infer<typeof ChangesetSummarySchema>;
 export type OpView = z.infer<typeof OpViewSchema>;

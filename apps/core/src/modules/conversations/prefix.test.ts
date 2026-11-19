@@ -97,7 +97,7 @@ test('three frozen inner turns preserve prefix bytes and stay out of ledger tran
   try{
     const conversationId=await core.root();
     const words=['orchid','rivulet','quartz'];
-    await pulse.commit({origin:'owner',summary:'Synthetic memories',ops:words.map((word,i)=>memoryOp('nodes',nodeRow(word,{title:word,when_to_recall:word,content:`INNER_PRIVATE_SYNTHETIC_${i}: I recorded ${word}.`})))});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic memories',ops:words.map((word,i)=>memoryOp('nodes',nodeRow(word,{title:word,when_to_recall:word,content:`INNER_PRIVATE_SYNTHETIC_${i}: I recorded ${word}.`})))});
     const stream=await core.activity.attach({conversationId});
     for(const word of words){
       await core.conversations.submit(SubmissionSchema.parse({schemaVersion:1,conversationId,requestId:randomUUID(),message:`Recall ${word}`}));await settled(core,conversationId);
