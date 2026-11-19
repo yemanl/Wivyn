@@ -86,7 +86,9 @@ struct ConversationView: View {
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity)
           }
-          .defaultScrollAnchor(.bottom)
+          .defaultScrollAnchor(.top, for: .alignment)
+          .defaultScrollAnchor(.bottom, for: .initialOffset)
+          .defaultScrollAnchor(.bottom, for: .sizeChanges)
           .id(session.selection)
           .task(id: session.focus?.requestId) {
             guard let requestId = session.focus?.requestId else { return }
