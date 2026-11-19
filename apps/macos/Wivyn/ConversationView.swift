@@ -5,10 +5,16 @@ import WivynKit
 struct ConversationView: View {
   let conversation: Conversation
   @Environment(Session.self) private var session
+  /// The turn the evidence led to, kept for its marker; `glowing` is the brief light on it.
+  @State private var focused: String?
+  @State private var glowing = false
 
   private var busy: Bool {
     conversation.turns.contains { $0.status == .pending } || session.isSubmitting(session.selection)
   }
+
+  /// One of her explorations: hers, so it is read, not continued, rewound or forked.
+  private var readOnly: Bool { session.exploring != nil && session.exploring == session.selection }
 
   var body: some View {
     let blocks = TranscriptBlock.group(
@@ -23,7 +29,7 @@ struct ConversationView: View {
       }
     }
     VStack(spacing: 0) {
-      if conversation.items.isEmpty {
+      if conversation.items.isEmpty && !readOnly {
         StartPage(conversation: conversation)
       } else {
         ScrollViewReader { reader in
@@ -54,9 +60,21 @@ struct ConversationView: View {
                      let summary = conversation.turnChanges[reqId],
                      !summary.files.isEmpty
                   {
-                    TurnChangesNote(summary: summary, canRewind: !busy) {
+                    TurnChangesNote(summary: summary, canRewind: !busy && !readOnly) {
                       session.openRewind(requestId: reqId)
                     }
+                  }
+                }
+                .background {
+                  if glowing, let focused, block.turnRequestId == focused {
+                    RoundedRectangle(cornerRadius: Metrics.radius + 4).fill(Palette.wisteriaSoft.opacity(0.6)).padding(-10)
+                      .transition(.mist(blur: 8, scale: 0.98))
+                  }
+                }
+                .overlay(alignment: .topLeading) {
+                  if let focused, block.id == Self.firstBlock(of: focused, in: blocks)?.id {
+                    // A clear Text, because an empty view never reaches the accessibility tree.
+                    Text(" ").font(.system(size: 1)).foregroundStyle(.clear).accessibilityLabel("从记忆回到的这一轮")
                   }
                 }
                 .id(block.id)
@@ -70,13 +88,49 @@ struct ConversationView: View {
           }
           .defaultScrollAnchor(.bottom)
           .id(session.selection)
+          .task(id: session.focus?.requestId) {
+            guard let requestId = session.focus?.requestId else { return }
+            await land(on: requestId, reader: reader)
+          }
         }
-        Composer(conversation: conversation, todos: docked, placeholder: composerPlaceholder)
-          .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
+        if readOnly {
+          ExplorationNote().frame(maxWidth: Metrics.column).padding(.horizontal, 32).padding(.bottom, 16)
+        } else {
+          Composer(conversation: conversation, todos: docked, placeholder: composerPlaceholder)
+            .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
+        }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
+  }
+
+  private static func firstBlock(of requestId: String, in blocks: [TranscriptBlock]) -> TranscriptBlock? {
+    blocks.first { $0.turnRequestId == requestId }
+  }
+
+  /// The transcript as the session holds it now, which older pages loaded since this view was made have joined.
+  private var loadedBlocks: [TranscriptBlock] {
+    TranscriptBlock.group(session.conversation.items, turns: session.conversation.turns, confirmedAnswers: session.confirmedAnswers(for: session.selection))
+  }
+
+  /// Loads older pages until the turn is there, scrolls it to the middle and lights it briefly, the way things come
+  /// into focus in the app. A turn that never turns up leaves the conversation where it opened.
+  private func land(on requestId: String, reader: ScrollViewProxy) async {
+    var target = Self.firstBlock(of: requestId, in: loadedBlocks)
+    while target == nil, session.conversation.hasMoreHistory {
+      guard await session.loadOlderHistory() else { break }
+      target = Self.firstBlock(of: requestId, in: loadedBlocks)
+    }
+    guard let target, !Task.isCancelled else { return }
+    focused = requestId
+    await Task.yield()
+    withTransaction(Transaction(animation: nil)) { reader.scrollTo(target.id, anchor: .center) }
+    await Task.yield()
+    withTransaction(Transaction(animation: nil)) { reader.scrollTo(target.id, anchor: .center) }
+    withAnimation(Motion.reveal ?? Motion.enter) { glowing = true }
+    try? await Task.sleep(for: .seconds(1.6))
+    withAnimation(Motion.leave) { glowing = false }
   }
 
   @ViewBuilder
@@ -85,7 +139,7 @@ struct ConversationView: View {
     case .owner(let message):
       OwnerMessage(
         message: message,
-        canRewind: !busy && message.requestId != nil,
+        canRewind: !busy && !readOnly && message.requestId != nil,
         onRewind: {
           if let reqId = message.requestId {
             session.openRewind(requestId: reqId)
@@ -99,10 +153,10 @@ struct ConversationView: View {
       PlanCard(
         step: Step(tool),
         ready: session.isPlanActionable(callId: tool.callId),
-        busy: busy
+        busy: busy || readOnly
       )
     case .failed(_, let requestId):
-      FailureNote(canRetry: !busy) { session.retryFailedTurn(requestId) }
+      FailureNote(canRetry: !busy && !readOnly) { session.retryFailedTurn(requestId) }
     case .stopped: StoppedNote()
     }
   }
@@ -236,6 +290,20 @@ private struct OwnerMessage: View {
     .background(Palette.surface.opacity(0.76), in: .rect(cornerRadius: 6))
     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line, lineWidth: 0.5))
     .help(helpText ?? label)
+  }
+}
+
+/// Where the composer would be under one of her explorations: one line saying whose it is.
+private struct ExplorationNote: View {
+  var body: some View {
+    HStack(spacing: 6) {
+      Image(systemName: ChangesetOrigin.explore.symbol).font(.system(size: 10.5)).foregroundStyle(Palette.wisteriaInk)
+      Text("这是她自己出门去弄明白的事，在这里只能看。")
+        .font(.system(size: Metrics.label))
+        .foregroundStyle(Palette.ink3)
+    }
+    .frame(maxWidth: .infinity, minHeight: 32)
+    .accessibilityElement(children: .combine)
   }
 }
 

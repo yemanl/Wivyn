@@ -273,5 +273,6 @@ private struct ExplorationRow: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .accessibilityIdentifier("mind.exploration")
   }
 }

@@ -93,6 +93,8 @@ final class Session {
         finished.remove(selection)
       }
       guard selection != oldValue else { return }
+      if selection != exploring { exploring = nil }
+      if selection != focus?.conversationId { focus = nil }
       rewindSheet = nil
       processTails = [:]
       if let selection {
@@ -100,8 +102,9 @@ final class Session {
       }
       let token = fence.select(selection)
       beginConversationSubscription(preserveVisible: false, token: token)
-      // The core keeps the selection, so the app opens where the owner left it.
-      if let selection, let activeCore = core {
+      // The core keeps the selection, so the app opens where the owner left it; an exploration is only looked at
+      // from her mind page, so the app never opens on one.
+      if let selection, selection != exploring, let activeCore = core {
         Task { [weak self] in
           guard let self, self.isCurrent(activeCore, token) else { return }
           _ = try? await activeCore.call(Modules.Conversations.Select.self, .init(conversationId: selection))
@@ -443,8 +446,21 @@ final class Session {
     Task { _ = try? await core.call(Modules.Pulse.PresenceShown.self, .init(composedAt: composedAt)) }
   }
 
+  /// The turn a memory's evidence leads back to, which the transcript scrolls to and marks once it is loaded.
+  private(set) var focus: (conversationId: ConversationId, requestId: String)?
+
+  /// Back to the conversation a memory was taken from, at the turn its words were said in.
+  func openEvidence(_ evidence: EvidenceView) {
+    focus = (evidence.conversationId, evidence.requestId)
+    selection = evidence.conversationId
+  }
+
+  /// The exploration open now, which the owner reads but cannot write in, rewind or fork.
+  private(set) var exploring: ConversationId?
+
   /// One of her explorations, opened as the conversation it is.
   func openExploration(_ conversationId: ConversationId) {
+    exploring = conversationId
     selection = conversationId
   }
 

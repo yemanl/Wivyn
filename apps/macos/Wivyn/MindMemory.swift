@@ -250,7 +250,7 @@ private struct EvidenceRow: View {
         Text(evidence.role == .owner ? "你说" : "她说").font(Typeface.label(Metrics.meta)).tracking(1).foregroundStyle(Palette.ink3)
         Spacer(minLength: 8)
         if evidence.available {
-          Button("回到那段对话") { session.selection = evidence.conversationId }
+          Button("回到那段对话") { session.openEvidence(evidence) }
             .buttonStyle(.plain)
             .font(.system(size: Metrics.meta, weight: .medium))
             .foregroundStyle(Palette.wisteriaInk)

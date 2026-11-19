@@ -5,7 +5,8 @@
  * directories, verifying first-run model setup, channel-isolated Skill draft paths, streaming, stop/cancel, failure +
  * retry, conversation switching, turn changes + rewind, the background process capsule, closing and reopening the window
  * on one core, clean quit + relaunch recovery, a memory on the mind page (its evidence, the way back to its
- * conversation, and forgetting it), and moving between the mind page's three facets.
+ * conversation at the turn it was said in, and forgetting it), moving between the mind page's three facets, and one of
+ * her explorations opening read-only.
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -18,6 +19,8 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { alive, cua, driver, findTokenById } from './cua.js';
+import { openCore } from '../apps/core/src/testing/core.js';
+import { defineModule, type ModuleContext } from '../apps/core/src/runtime/module.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -151,6 +154,20 @@ async function startFixtureGateway(rewindTarget: string) {
       await new Promise<void>(resolve => server.close(() => resolve()));
     },
   };
+}
+
+/**
+ * One of her explorations, made the way pulse makes one, while the app is quit: explorations only start after a night
+ * of sleep, which a smoke cannot wait for. Its one message is all the page needs; closing this core stops its turn.
+ */
+async function seedExploration(root: string, cwd: string) {
+  let ctx!: ModuleContext;
+  const core = await openCore(root, { extra: [defineModule(c => ({ name: 'smoke-exploration', start() { ctx = c; } }))] });
+  try {
+    const conversations = ctx.use('conversations'), conversationId = randomUUID();
+    await conversations.exploration({ conversationId, cwd, title: '去弄明白江之电哪几站能看到海' });
+    await conversations.appendExploration({ conversationId, requestId: randomUUID(), message: 'EXPLORE 江之电沿线哪几站能看到海？' });
+  } finally { await core.close(); }
 }
 
 const session = `wivyn-smoke-${randomUUID().slice(0, 8)}`;
@@ -358,6 +375,7 @@ try {
   currentPid = 0;
   assert.equal(existsSync(join(dataDir, 'engine.lock')), false, 'engine.lock released after quit');
   assert.equal(existsSync(join(homeDir, 'home.lock')), false, 'home.lock released after quit');
+  await seedExploration(tempRoot, cwdDir);
 
   ({ pid, windowId } = await launchIsolatedApp());
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('第二段会话的独立回复。'), 'Persisted conversation restored on relaunch', 12_000);
@@ -380,6 +398,11 @@ try {
   );
   await clickId(pid, windowId, 'mind.memory.evidence', 5_000);
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('记下了。') && !findTokenById(s, 'mind.memory.evidence') ? true : null, 'back in the source conversation', 8_000);
+  // The marker stands at the head of the turn it landed on, so the next owner message after it is the remembered one.
+  await waitForWindow(pid, windowId, s => {
+    const md = s.tree_markdown ?? '', marker = md.indexOf('从记忆回到的这一轮');
+    return marker >= 0 && /id=transcript\.owner/.exec(md.slice(marker)) && md.slice(marker).split('id=transcript.owner')[0]!.includes('TURN-M') ? true : null;
+  }, 'landed on the turn the evidence was said in', 8_000);
   await clickId(pid, windowId, 'sidebar.mind', 5_000);
   await clickId(pid, windowId, 'mind.memory.forget', 8_000);
   await clickId(pid, windowId, 'mind.memory.confirmForget', 5_000);
@@ -392,9 +415,17 @@ try {
     await waitForWindow(pid, windowId, s => marks.some(mark => (s.tree_markdown ?? '').includes(mark)) ? true : null, `mind facet ${facet}`, 5_000);
   }
 
+  // 11. Her exploration opens from 脉络 as a conversation she alone writes in: no composer, a line saying whose it is.
+  await clickId(pid, windowId, 'mind.facet.thread', 5_000);
+  await clickId(pid, windowId, 'mind.exploration', 8_000);
+  await waitForWindow(pid, windowId, s => {
+    const md = s.tree_markdown ?? '';
+    return md.includes('EXPLORE 江之电沿线哪几站能看到海？') && md.includes('这是她自己出门去弄明白的事') && !findTokenById(s, 'composer.input') ? true : null;
+  }, 'exploration open read-only', 8_000);
+
   await quitAppCleanly(pid, windowId);
   currentPid = 0;
-  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, relaunch recovery, remembering + forgetting on the mind page, and its three facets verified in background.');
+  console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, relaunch recovery, remembering + forgetting on the mind page with evidence landing on its turn, its three facets, and a read-only exploration verified in background.');
 } finally {
   if (currentPid && alive(currentPid)) {
     try { process.kill(currentPid, 'SIGTERM'); } catch {}
