@@ -84,7 +84,23 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
       return saved ?? current.thinking.get(`${resolved.provider}/${resolved.id}`) ?? 'medium';
     };
 
-    async function composer(conversationId: string) {
+    async function composer(conversationId?: string) {
+      const models = current.models.getModels().map(item => ({
+        id: item.id, label: item.name, provider: item.provider,
+        providerName: current.models.getProvider(item.provider)?.name ?? item.provider,
+        contextWindow: item.contextWindow, reasoning: item.reasoning,
+      }));
+      if (!conversationId) {
+        return ComposerValueSchema.parse({
+          conversationId: null,
+          models,
+          current: current.model?.modelId ?? null,
+          currentProvider: current.model?.provider ?? null,
+          thinking: thinkingFor(current.model),
+          context: null,
+          images: seesImages(current.model),
+        });
+      }
       const conversation = await conversations().resolve(conversationId);
       const agent = await conversation.agent(context);
       const model = agent.model && current.models.getModel(agent.model.provider, agent.model.modelId);
@@ -92,11 +108,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
       const savedThinking = ThinkingLevelSchema.safeParse(agent.thinkingLevel);
       return ComposerValueSchema.parse({
         conversationId,
-        models: current.models.getModels().map(item => ({
-          id: item.id, label: item.name, provider: item.provider,
-          providerName: current.models.getProvider(item.provider)?.name ?? item.provider,
-          contextWindow: item.contextWindow, reasoning: item.reasoning,
-        })),
+        models,
         current: agent.model?.modelId ?? null,
         currentProvider: agent.model?.provider ?? null,
         thinking: thinkingFor(agent.model, savedThinking.success ? savedThinking.data : undefined),

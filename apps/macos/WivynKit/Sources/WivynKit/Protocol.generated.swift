@@ -802,7 +802,7 @@ public struct ComposerModel: Codable, Hashable, Sendable {
 }
 
 public struct ComposerValue: Codable, Hashable, Sendable {
-  public var conversationId: String
+  public var conversationId: String?
   public var models: [WivynKit.ComposerModel]
   public var current: String?
   public var currentProvider: String?
@@ -810,7 +810,7 @@ public struct ComposerValue: Codable, Hashable, Sendable {
   public var context: WivynKit.ComposerContext?
   public var images: Bool
 
-  public init(conversationId: String, models: [WivynKit.ComposerModel], current: String? = nil, currentProvider: String? = nil, thinking: WivynKit.ThinkingLevel? = nil, context: WivynKit.ComposerContext? = nil, images: Bool) {
+  public init(conversationId: String? = nil, models: [WivynKit.ComposerModel], current: String? = nil, currentProvider: String? = nil, thinking: WivynKit.ThinkingLevel? = nil, context: WivynKit.ComposerContext? = nil, images: Bool) {
     self.conversationId = conversationId
     self.models = models
     self.current = current
@@ -824,7 +824,7 @@ public struct ComposerValue: Codable, Hashable, Sendable {
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    conversationId = try container.decode(String.self, forKey: .conversationId)
+    conversationId = try container.decodeIfPresent(String.self, forKey: .conversationId)
     models = try container.decode([WivynKit.ComposerModel].self, forKey: .models)
     current = try container.decodeIfPresent(String.self, forKey: .current)
     currentProvider = try container.decodeIfPresent(String.self, forKey: .currentProvider)
@@ -4338,9 +4338,9 @@ public enum Modules {
       public typealias Output = WivynKit.ComposerValue
 
       public struct Input: Codable, Hashable, Sendable {
-        public var conversationId: String
+        public var conversationId: String?
 
-        public init(conversationId: String) {
+        public init(conversationId: String? = nil) {
           self.conversationId = conversationId
         }
 
@@ -4348,12 +4348,12 @@ public enum Modules {
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          conversationId = try container.decode(String.self, forKey: .conversationId)
+          conversationId = try container.decodeIfPresent(String.self, forKey: .conversationId)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(conversationId, forKey: .conversationId)
+          try container.encodeIfPresent(conversationId, forKey: .conversationId)
         }
       }
     }
@@ -5421,25 +5421,29 @@ public enum Modules {
       public static let method = "files"
 
       public struct Input: Codable, Hashable, Sendable {
-        public var conversationId: WivynKit.ConversationId
+        public var conversationId: WivynKit.ConversationId?
+        public var cwd: String?
         public var query: String
 
-        public init(conversationId: WivynKit.ConversationId, query: String) {
+        public init(conversationId: WivynKit.ConversationId? = nil, cwd: String? = nil, query: String) {
           self.conversationId = conversationId
+          self.cwd = cwd
           self.query = query
         }
 
-        enum CodingKeys: String, CodingKey { case conversationId; case query }
+        enum CodingKeys: String, CodingKey { case conversationId; case cwd; case query }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
+          conversationId = try container.decodeIfPresent(WivynKit.ConversationId.self, forKey: .conversationId)
+          cwd = try container.decodeIfPresent(String.self, forKey: .cwd)
           query = try container.decode(String.self, forKey: .query)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(conversationId, forKey: .conversationId)
+          try container.encodeIfPresent(conversationId, forKey: .conversationId)
+          try container.encodeIfPresent(cwd, forKey: .cwd)
           try container.encode(query, forKey: .query)
         }
       }

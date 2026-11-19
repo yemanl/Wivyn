@@ -309,7 +309,17 @@ try {
   assert.ok((retriedState.tree_markdown ?? '').includes('模型那边出错了，这一轮没有做完。'), 'Failed turn note stays preserved alongside retry');
 
   // 6. Second conversation & sidebar switching.
+  const rowsBeforeNew = (retriedState.tree_markdown ?? '').match(/\bid=sidebar\.conversation\./g)?.length ?? 0;
   await clickId(pid, windowId, 'sidebar.newConversation', 5_000);
+  const { state: newDraftState } = await waitForWindow(
+    pid,
+    windowId,
+    s => (s.tree_markdown ?? '').includes('Wivyn 记得你们之前说过的事。') ? true : null,
+    'unsent new conversation start page',
+    5_000,
+  );
+  const rowsOnDraft = (newDraftState.tree_markdown ?? '').match(/\bid=sidebar\.conversation\./g)?.length ?? 0;
+  assert.equal(rowsOnDraft, rowsBeforeNew, 'New conversation does not add a sidebar row before sending');
   await sendComposerMessage(pid, windowId, 'TURN-4');
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('第二段会话的独立回复。'), 'Turn 4 reply in second conversation', 10_000);
 

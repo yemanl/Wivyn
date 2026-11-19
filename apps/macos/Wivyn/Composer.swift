@@ -61,7 +61,7 @@ struct Composer: View {
     }
     return !submitting && hasInput
   }
-  private var project: ConversationProject? { session.selected?.project }
+  private var project: ConversationProject? { session.activeProject }
   private var model: ComposerModel? {
     guard let composer = conversation.composer else { return nil }
     return composer.models.first { $0.id == composer.current && (composer.currentProvider == nil || $0.provider == composer.currentProvider) }

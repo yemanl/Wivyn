@@ -171,7 +171,7 @@ export const ComposerContextSchema = z.strictObject({
   compacting: z.boolean(),
 });
 export const ComposerValueSchema = z.strictObject({
-  conversationId: z.uuid(),
+  conversationId: z.uuid().nullable(),
   models: z.array(ComposerModelSchema).max(256),
   current: z.string().min(1).max(200).nullable(),
   currentProvider: z.string().min(1).max(100).nullable().optional(),
@@ -193,7 +193,7 @@ export const models = defineContract({
     save: { input: ModelInputSchema, output: ModelSettingsSchema },
     discover: { input: ModelProbeInputSchema, output: z.array(z.string().min(1).max(200)).max(256) },
     test: { input: ModelProbeInputSchema.refine(value => value.modelId.length > 0), output: z.null() },
-    composer: { input: conversation, output: ComposerValueSchema },
+    composer: { input: z.strictObject({ conversationId: z.uuid().optional() }), output: ComposerValueSchema },
     choose: { input: conversation.extend({ modelId: z.string().min(1).max(200), provider: z.string().min(1).max(100).optional(), thinking: ThinkingLevelSchema.optional() }), output: ComposerValueSchema },
     thinking: { input: conversation.extend({ thinking: ThinkingLevelSchema }), output: ComposerValueSchema },
   },

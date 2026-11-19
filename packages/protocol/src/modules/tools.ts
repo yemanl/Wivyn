@@ -13,7 +13,11 @@ export const tools = defineContract({
   name: 'tools',
   methods: {
     files: {
-      input: z.strictObject({ conversationId: ConversationIdSchema, query: z.string().max(FILE_SEARCH_LIMITS.query) }),
+      input: z.strictObject({
+        conversationId: ConversationIdSchema.optional(),
+        cwd: z.string().min(1).max(4096).optional(),
+        query: z.string().max(FILE_SEARCH_LIMITS.query),
+      }),
       output: z.strictObject({ root: z.string().nullable(), files: z.array(z.string().min(1).max(4096)).max(FILE_SEARCH_LIMITS.files) }),
     },
   },

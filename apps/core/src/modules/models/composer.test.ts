@@ -102,6 +102,11 @@ test('conversation models reach actual requests, stay isolated and survive setti
     assert.equal((await core.conversations.list({})).conversations.find(item => item.conversationId === a)?.project?.cwd, await realpath(project));
     assert.equal((await core.models.composer({ conversationId: b })).current, 'first');
     assert.deepEqual((await core.models.composer({ conversationId: a })).context, usage);
+    const draftComposer = await core.models.composer({});
+    assert.equal(draftComposer.conversationId, null);
+    assert.equal(draftComposer.current, 'first');
+    assert.equal(draftComposer.context, null);
+    assert.deepEqual(draftComposer.models.map(item => item.id), ['first', 'second']);
     await send(a);
     assert.equal(calls.at(-1), 'second');
     await core.conversations.update({ action: 'project', conversationId: a, cwd: otherProject });

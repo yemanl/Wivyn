@@ -38,6 +38,9 @@ test('a held provider cannot redirect an admitted turn by changing or clearing i
   const core = await openCore(root, { env });
   try {
     const conversationId = await core.root();
+    const draftFiles = await core.tools.files({ cwd: project, query: 'AGENTS' });
+    assert.equal(draftFiles.root, await realpath(project));
+    assert.deepEqual(draftFiles.files, ['AGENTS.md']);
     await core.conversations.update({ action: 'project', conversationId, cwd: project });
     const admission = core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Write after waiting.' }));
     const immediateChange = core.conversations.update({ action: 'project', conversationId, cwd: other });

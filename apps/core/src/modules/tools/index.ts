@@ -1,3 +1,4 @@
+import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import { createCodingTools } from '@earendil-works/pi-durable/tools';
@@ -29,10 +30,18 @@ export default defineModule(ctx => {
     provides: { env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? homedir() }) },
     contributes: { 'conversations.input': ({ message, files, cwd }) => attachContext(message, files, cwd ?? homedir()) },
     methods: serve(tools, {
-      async files({ conversationId, query }) {
-        const conversation = (await ctx.use('conversations').workspaces()).find(item => item.conversationId === conversationId);
-        if (!conversation) throw new ModuleError('unknown_conversation');
-        const root = conversation.project?.cwd ?? null;
+      async files({ conversationId, cwd, query }) {
+        let root: string | null = null;
+        if (conversationId) {
+          const conversation = (await ctx.use('conversations').workspaces()).find(item => item.conversationId === conversationId);
+          if (!conversation) throw new ModuleError('unknown_conversation');
+          root = conversation.project?.cwd ?? null;
+        } else if (cwd) {
+          const resolved = await realpath(cwd).catch(() => null);
+          if (resolved && (await stat(resolved).catch(() => null))?.isDirectory()) {
+            root = resolved;
+          }
+        }
         return { root, files: root ? rankFiles(await listed(root).catch(() => []), query) : [] };
       },
     }),

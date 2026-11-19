@@ -173,6 +173,10 @@ final class Session {
   private var interactions: [ConversationId: ConversationInteractionState] = [:]
   private var attachmentDrafts: [ConversationId: [Attachment]] = [:]
   private var fallbackAttachments: [Attachment] = []
+  private(set) var draftProject: ConversationProject?
+  private var draftModel: (id: String, provider: String)?
+  private var draftThinking: ThinkingLevel?
+  private var draftPlanMode = false
   private var thinkingClock = 0
   private var pendingThinking: [ConversationId: (seq: Int, level: ThinkingLevel)] = [:]
   private var pollWaiter: (id: UUID, continuation: CheckedContinuation<Void, Never>)?
@@ -182,6 +186,7 @@ final class Session {
   private var restarted = false
 
   var selected: ConversationMetadata? { conversations.first { $0.conversationId == selection } }
+  var activeProject: ConversationProject? { selection != nil ? selected?.project : draftProject }
 
   func start() async {
     if design {
@@ -267,21 +272,12 @@ final class Session {
 
       let persistedSelection = try await reload(from: spawned, connectionGeneration: generation)
       guard isCurrentConnection(spawned, generation) else { return }
-      var restoredSelection: ConversationId? = if let persistedSelection,
+      let restoredSelection: ConversationId? = if let persistedSelection,
         conversations.contains(where: { $0.conversationId == persistedSelection && !$0.archived })
       {
         persistedSelection
       } else {
         conversations.filter { !$0.archived }.max(by: { $0.updatedAt < $1.updatedAt })?.conversationId
-      }
-      if restoredSelection == nil {
-        let freshId = UUID().uuidString.lowercased()
-        if let created = try? await spawned.call(Modules.Conversations.Create.self, .init(conversationId: freshId, cwd: nil)),
-          isCurrentConnection(spawned, generation)
-        {
-          if !conversations.contains(where: { $0.conversationId == freshId }) { conversations.append(created) }
-          restoredSelection = freshId
-        }
       }
       guard isCurrentConnection(spawned, generation) else { return }
 
@@ -545,6 +541,20 @@ final class Session {
         if let pending = pendingThinking[conversationId] { composer.thinking = pending.level }
         conversation.composer = composer
       }
+    } else {
+      let token = fence.token()
+      if let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: nil)),
+        isCurrent(activeCore, token)
+      {
+        var updated = Conversation(
+          plan: conversation.plan,
+          composer: composer,
+          skills: conversation.skills,
+          loaded: true
+        )
+        applyDraftModelAndThinking(to: &updated)
+        conversation = updated
+      }
     }
   }
 
@@ -570,53 +580,21 @@ final class Session {
     let initialDraft = draft
     draft = nil
     place = .conversation
-    // Already on a blank conversation for this folder: another would only add an empty row. The core names a new
-    // conversation "Conversation" until its first message; the sample data says 新对话.
-    if let selected, ["Conversation", "新对话"].contains(selected.title), selected.project?.cwd == cwd,
-      conversation.turns.isEmpty, conversation.items.isEmpty
-    {
-      if let initialDraft { setDraftText(initialDraft, for: selected.conversationId) }
+    if selection == nil {
+      if draftProject?.cwd != cwd {
+        setProject(cwd)
+      }
+      if let initialDraft { setDraftText(initialDraft, for: nil) }
       return
     }
-    if !design, creatingConversation {
-      if let initialDraft { draft = initialDraft }
-      return
-    }
-    let id = UUID().uuidString.lowercased()
+    draftProject = cwd.map { ConversationProject(cwd: $0, branch: nil) }
+    draftModel = nil
+    draftThinking = nil
+    draftPlanMode = false
     if let initialDraft {
-      submissions[id, default: .init()].setDraftText(initialDraft)
+      setDraftText(initialDraft, for: nil)
     }
-    if design {
-      let now = Date().formatted(.iso8601)
-      conversations.append(ConversationMetadata(conversationId: id, title: "新对话", createdAt: now, updatedAt: now, archived: false, project: cwd.map { ConversationProject(cwd: $0, branch: nil) }))
-      selection = id
-      return
-    }
-    guard let activeCore = core else {
-      if let initialDraft { draft = initialDraft }
-      return
-    }
-    creatingConversation = true
-    let expectedToken = fence.token()
-    Task { [weak self] in
-      guard let self else { return }
-      defer {
-        if self.fence.acceptsConnection(expectedToken.connection) {
-          self.creatingConversation = false
-        }
-      }
-      do {
-        let created = try await activeCore.call(Modules.Conversations.Create.self, .init(conversationId: id, cwd: cwd))
-        guard self.isCurrentConnection(activeCore, expectedToken.connection) else { return }
-        if !self.conversations.contains(where: { $0.conversationId == id }) { self.conversations.append(created) }
-        if self.fence.accepts(expectedToken) {
-          self.selection = id
-        }
-      } catch {
-        guard self.isCurrentConnection(activeCore, expectedToken.connection) else { return }
-        self.projectError(error)
-      }
-    }
+    selection = nil
   }
 
   private func consumePendingDraft(into id: ConversationId) {
@@ -793,7 +771,24 @@ final class Session {
     releaseSubscription(detachFrom: nil)
     transcriptState = TranscriptState()
     guard let conversationId = token.conversationId else {
-      conversation = Conversation()
+      if design {
+        var draftConversation = Conversation(
+          plan: draftPlanMode ? PlanState(conversationId: "", on: true, ready: nil) : nil,
+          composer: DesignFixtures.composer(0),
+          skills: DesignFixtures.skills,
+          loaded: true
+        )
+        applyDraftModelAndThinking(to: &draftConversation)
+        conversation = draftConversation
+        return
+      }
+      if !preserveVisible {
+        conversation = Conversation()
+      }
+      guard let activeCore = core else { return }
+      subscriptionTask = Task { [weak self] in
+        await self?.runDraftConversation(core: activeCore, token: token)
+      }
       return
     }
     if design {
@@ -807,6 +802,34 @@ final class Session {
     subscriptionTask = Task { [weak self] in
       await self?.runLiveConversation(core: activeCore, token: token)
     }
+  }
+
+  private func applyDraftModelAndThinking(to target: inout Conversation) {
+    if let draftModel,
+      target.composer?.models.contains(where: { $0.id == draftModel.id && $0.provider == draftModel.provider }) == true
+    {
+      target.composer?.current = draftModel.id
+      target.composer?.currentProvider = draftModel.provider
+    }
+    if let draftThinking {
+      target.composer?.thinking = draftThinking
+    }
+  }
+
+  private func runDraftConversation(core activeCore: Core, token: SessionGenerationFence.Token) async {
+    let cwd = draftProject?.cwd
+    async let composerCall = try? activeCore.call(Modules.Models.Composer.self, .init(conversationId: nil))
+    async let skillsCall = try? activeCore.call(Modules.Skills.List.self, .init(conversationId: nil, cwd: cwd))
+    let (composer, skills) = await (composerCall, skillsCall)
+    guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
+    var draftConversation = Conversation(
+      plan: draftPlanMode ? PlanState(conversationId: "", on: true, ready: nil) : nil,
+      composer: composer,
+      skills: skills ?? [],
+      loaded: true
+    )
+    applyDraftModelAndThinking(to: &draftConversation)
+    conversation = draftConversation
   }
 
   private func loadDesignTranscript(for conversationId: ConversationId, token: SessionGenerationFence.Token) {
@@ -1138,7 +1161,7 @@ final class Session {
   }
 
   func isSubmitting(_ id: ConversationId?) -> Bool {
-    guard let id else { return fallbackSubmission.isSubmitting }
+    guard let id else { return fallbackSubmission.isSubmitting || creatingConversation }
     return submissions[id]?.isSubmitting ?? false
   }
 
@@ -1358,7 +1381,12 @@ final class Session {
   }
 
   func setPlanMode(_ on: Bool) {
-    guard let conversationId = selection else { return }
+    guard let conversationId = selection else {
+      guard !isSubmitting(nil) else { return }
+      draftPlanMode = on
+      conversation.plan = on ? PlanState(conversationId: "", on: true, ready: nil) : nil
+      return
+    }
     guard !conversation.turns.contains(where: { $0.status == .pending }),
       !isSubmitting(conversationId),
       !isUpdatingPlan(conversationId)
@@ -1507,27 +1535,43 @@ final class Session {
   /// Files of the conversation's project for an `@` mention, best match first.
   func files(_ query: String) async -> [String] {
     let token = fence.token()
-    guard let conversationId = token.conversationId, selected?.project != nil else { return [] }
+    guard let projectCwd = activeProject?.cwd else { return [] }
     if design { return DesignFixtures.files.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) } }
     guard let activeCore = core else { return [] }
-    guard let reply = try? await activeCore.call(Modules.Tools.Files.self, .init(conversationId: conversationId, query: query)),
-      isCurrent(activeCore, token)
-    else { return [] }
+    let reply = if let conversationId = token.conversationId {
+      try? await activeCore.call(Modules.Tools.Files.self, .init(conversationId: conversationId, query: query))
+    } else {
+      try? await activeCore.call(Modules.Tools.Files.self, .init(cwd: projectCwd, query: query))
+    }
+    guard let reply, isCurrent(activeCore, token) else { return [] }
     return reply.files
   }
 
   func choose(_ model: ComposerModel) {
+    let configuredThinking = settings.models?.providers
+      .first { $0.id == model.provider }?
+      .models.first { $0.id == model.id }?.thinking
+    let nextThinking: ThinkingLevel = model.reasoning == false ? .off : (configuredThinking ?? .medium)
     if design {
+      if selection == nil {
+        draftModel = (model.id, model.provider)
+        draftThinking = nextThinking
+      }
       conversation.composer?.current = model.id
       conversation.composer?.currentProvider = model.provider
-      let configuredThinking = settings.models?.providers
-        .first { $0.id == model.provider }?
-        .models.first { $0.id == model.id }?.thinking
-      conversation.composer?.thinking = model.reasoning == false ? .off : (configuredThinking ?? .medium)
+      conversation.composer?.thinking = nextThinking
       return
     }
     let token = fence.token()
-    guard let activeCore = core, let conversationId = token.conversationId else { return }
+    guard let activeCore = core else { return }
+    guard let conversationId = token.conversationId else {
+      draftModel = (model.id, model.provider)
+      draftThinking = nextThinking
+      conversation.composer?.current = model.id
+      conversation.composer?.currentProvider = model.provider
+      conversation.composer?.thinking = nextThinking
+      return
+    }
     thinkingClock &+= 1
     pendingThinking[conversationId] = nil
     Task { [weak self] in
@@ -1544,11 +1588,18 @@ final class Session {
     let target = level.protocolLevel
     if design {
       guard conversation.composer?.thinking != target else { return }
+      if selection == nil { draftThinking = target }
       conversation.composer?.thinking = target
       return
     }
     let token = fence.token()
-    guard let activeCore = core, let conversationId = token.conversationId else { return }
+    guard let activeCore = core else { return }
+    guard let conversationId = token.conversationId else {
+      guard conversation.composer?.thinking != target else { return }
+      draftThinking = target
+      conversation.composer?.thinking = target
+      return
+    }
     guard conversation.composer?.thinking != target else { return }
     thinkingClock &+= 1
     let seq = thinkingClock
@@ -1595,33 +1646,62 @@ final class Session {
       guard !text.isEmpty || includesAttachments else { return false }
       let imageCount = currentAttachments.count(where: \.isImage)
       let fileNames = currentAttachments.filter { !$0.isImage }.map(\.name)
-      setDraftText("", for: targetId)
-      setAttachments([], for: targetId)
-      setComposerNotice(nil, for: targetId)
+      let destinationId: ConversationId
+      if let targetId {
+        destinationId = targetId
+        setDraftText("", for: targetId)
+        setAttachments([], for: targetId)
+        setComposerNotice(nil, for: targetId)
+      } else {
+        destinationId = UUID().uuidString.lowercased()
+        let now = Date().formatted(.iso8601)
+        conversations.append(ConversationMetadata(
+          conversationId: destinationId,
+          title: "新对话",
+          createdAt: now,
+          updatedAt: now,
+          archived: false,
+          project: draftProject
+        ))
+        fallbackSubmission = ConversationSubmissionState()
+        fallbackAttachments = []
+        draftProject = nil
+        draftModel = nil
+        draftThinking = nil
+        draftPlanMode = false
+        selection = destinationId
+      }
       playSampleTurn(
         message: text,
         images: imageCount > 0 ? imageCount : nil,
         files: fileNames.isEmpty ? nil : fileNames,
-        for: targetId
+        for: destinationId
       )
       return true
     }
 
-    guard let conversationId = targetId else { return false }
-    guard !conversation.turns.contains(where: { $0.status == .pending }), !isSubmitting(conversationId) else { return false }
+    guard !creatingConversation else { return false }
+    if let conversationId = targetId {
+      guard !conversation.turns.contains(where: { $0.status == .pending }), !isSubmitting(conversationId) else { return false }
+    }
     guard let activeCore = core, case .running = phase else {
-      submissions[conversationId, default: .init()].notice = ComposerNotice(
-        message: "核心当前不可用，草稿已保留；重新启动后再发送。",
-        action: .restartCore
+      setComposerNotice(
+        ComposerNotice(
+          message: "核心当前不可用，草稿已保留；重新启动后再发送。",
+          action: .restartCore
+        ),
+        for: targetId
       )
       return false
     }
 
     let attachmentIds = currentAttachments.map(\.id)
-    if let reused = submissions[conversationId, default: .init()].resumeUnconfirmedSendIfMatching(
-      conversationId: conversationId,
-      attachmentIds: attachmentIds
-    ) {
+    if let conversationId = targetId,
+      let reused = submissions[conversationId, default: .init()].resumeUnconfirmedSendIfMatching(
+        conversationId: conversationId,
+        attachmentIds: attachmentIds
+      )
+    {
       Task { [weak self] in await self?.submitAttempt(reused, on: activeCore) }
       return true
     }
@@ -1634,30 +1714,97 @@ final class Session {
       do {
         prepared = try AttachmentPreparation.prepare(
           currentAttachments,
-          projectCwd: selected?.project?.cwd,
+          projectCwd: activeProject?.cwd,
           imagesSupported: conversation.composer?.images,
           modelLabel: currentModelLabel
         )
       } catch let error as AttachmentPreparationError {
-        submissions[conversationId, default: .init()].notice = error.composerNotice
+        setComposerNotice(error.composerNotice, for: targetId)
         return false
       } catch {
-        submissions[conversationId, default: .init()].notice = ComposerNotice(message: "附件准备失败，草稿已保留。")
+        setComposerNotice(ComposerNotice(message: "附件准备失败，草稿已保留。"), for: targetId)
         return false
       }
     } else {
       prepared = PreparedAttachments()
     }
 
-    guard let attempt = submissions[conversationId, default: .init()].beginSend(
-      conversationId: conversationId,
-      attachmentIds: attachmentIds,
-      images: prepared.images,
-      files: prepared.files
-    ) else {
-      return false
+    if let conversationId = targetId {
+      guard let attempt = submissions[conversationId, default: .init()].beginSend(
+        conversationId: conversationId,
+        attachmentIds: attachmentIds,
+        images: prepared.images,
+        files: prepared.files
+      ) else {
+        return false
+      }
+      Task { [weak self] in await self?.submitAttempt(attempt, on: activeCore) }
+      return true
     }
-    Task { [weak self] in await self?.submitAttempt(attempt, on: activeCore) }
+
+    let trimmedDraft = fallbackSubmission.draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmedDraft.isEmpty || !attachmentIds.isEmpty else { return false }
+
+    let pendingDraftText = fallbackSubmission.draftText
+    let pendingAttachments = currentAttachments
+    let targetCwd = draftProject?.cwd
+    let targetModel = draftModel
+    let targetThinking = draftThinking
+    let targetPlan = draftPlanMode
+    let connectionGen = fence.connection
+    creatingConversation = true
+    Task { [weak self] in
+      guard let self else { return }
+      defer {
+        if self.fence.acceptsConnection(connectionGen) {
+          self.creatingConversation = false
+        }
+      }
+      do {
+        let newId = UUID().uuidString.lowercased()
+        let created = try await activeCore.call(Modules.Conversations.Create.self, .init(conversationId: newId, cwd: targetCwd))
+        if let targetModel {
+          _ = try? await activeCore.call(
+            Modules.Models.Choose.self,
+            .init(conversationId: newId, modelId: targetModel.id, provider: targetModel.provider, thinking: targetThinking)
+          )
+        } else if let targetThinking {
+          _ = try? await activeCore.call(
+            Modules.Models.Thinking.self,
+            .init(conversationId: newId, thinking: targetThinking)
+          )
+        }
+        if targetPlan {
+          _ = try? await activeCore.call(Modules.Plan.Set.self, .init(conversationId: newId, on: true))
+        }
+        guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+        self.submissions[newId, default: .init()].setDraftText(pendingDraftText)
+        self.attachmentDrafts[newId] = pendingAttachments
+        self.fallbackSubmission = ConversationSubmissionState()
+        self.fallbackAttachments = []
+        self.draftProject = nil
+        self.draftModel = nil
+        self.draftThinking = nil
+        self.draftPlanMode = false
+        if !self.conversations.contains(where: { $0.conversationId == newId }) {
+          self.conversations.append(created)
+        }
+        self.selection = newId
+        guard let attempt = self.submissions[newId, default: .init()].beginSend(
+          conversationId: newId,
+          attachmentIds: attachmentIds,
+          images: prepared.images,
+          files: prepared.files
+        ) else {
+          return
+        }
+        await self.submitAttempt(attempt, on: activeCore)
+      } catch {
+        guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+        let code = (error as? CoreError)?.code ?? error.localizedDescription
+        self.fallbackSubmission.notice = ComposerNotice(message: "新建对话失败（\(code)），草稿已保留。")
+      }
+    }
     return true
   }
 
@@ -1832,7 +1979,21 @@ final class Session {
   }
 
   func setProject(_ cwd: String?) {
-    guard let id = selection, let index = conversations.firstIndex(where: { $0.conversationId == id }) else { return }
+    guard let id = selection else {
+      draftProject = cwd.map { ConversationProject(cwd: $0, branch: nil) }
+      guard !design, let activeCore = core else { return }
+      let token = fence.token()
+      Task { [weak self] in
+        guard let self else { return }
+        if let skills = try? await activeCore.call(Modules.Skills.List.self, .init(conversationId: nil, cwd: cwd)),
+          self.isCurrent(activeCore, token)
+        {
+          self.conversation.skills = skills
+        }
+      }
+      return
+    }
+    guard let index = conversations.firstIndex(where: { $0.conversationId == id }) else { return }
     if design {
       conversations[index].project = cwd.map { ConversationProject(cwd: $0, branch: nil) }
       if let cwd { updateProject(.add(.init(cwd: cwd))) }
