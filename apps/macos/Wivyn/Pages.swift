@@ -9,6 +9,7 @@ import WivynKit
 struct StartPage: View {
   let conversation: Conversation
   let composerSpace: Namespace.ID
+  var onComposerFrame: (CGRect) -> Void = { _ in }
   @Environment(Session.self) private var session
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var arrived = false
@@ -42,6 +43,9 @@ struct StartPage: View {
       .offset(y: arrived || reduceMotion ? 0 : 6)
       Composer(conversation: conversation, roomy: true)
         .matchedGeometryEffect(id: "composer", in: composerSpace)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { frame in
+          if frame.width > 0, frame.height > 0 { onComposerFrame(frame) }
+        }
         .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed)
       if needsModelSetup {
         ModelSetupPrompt(misconfigured: session.readiness == .misconfigured).padding(.top, 12).opacity(arrived ? 1 : 0)

@@ -8,7 +8,18 @@ struct ConversationView: View {
   /// The turn the evidence led to, kept for its marker; `glowing` is the brief light on it.
   @State private var focused: String?
   @State private var glowing = false
+  @State private var composerFrame: CGRect = .zero
+  @State private var flight: SendFlight?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var composerSpace
+
+  private struct SendFlight: Equatable {
+    let requestId: String
+    let message: TranscriptItem.Message
+    let startCenter: CGPoint
+    var targetFrame: CGRect
+    var flying = false
+  }
 
   private var busy: Bool {
     conversation.turns.contains { $0.status == .pending } || session.isSubmitting(session.selection)
@@ -32,70 +43,94 @@ struct ConversationView: View {
     VStack(spacing: 0) {
       if conversation.items.isEmpty && !readOnly {
         if conversation.loaded {
-          StartPage(conversation: conversation, composerSpace: composerSpace)
-            .transition(.opacity)
+          StartPage(
+            conversation: conversation,
+            composerSpace: composerSpace,
+            onComposerFrame: { composerFrame = $0 }
+          )
+          .transition(.opacity)
         } else {
           Spacer()
         }
       } else {
         ScrollViewReader { reader in
           ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-              if conversation.hasMoreHistory || conversation.isLoadingOlder {
-                OlderHistoryHeader(loading: conversation.isLoadingOlder) {
-                  let anchorId = blocks.first?.id
-                  Task { @MainActor in
-                    let loaded = await session.loadOlderHistory()
-                    guard loaded, let anchorId else { return }
-                    withTransaction(Transaction(animation: nil)) {
-                      reader.scrollTo(anchorId, anchor: .top)
-                    }
-                    await Task.yield()
-                    withTransaction(Transaction(animation: nil)) {
-                      reader.scrollTo(anchorId, anchor: .top)
+            VStack(spacing: 0) {
+              VStack(alignment: .leading, spacing: 18) {
+                if conversation.hasMoreHistory || conversation.isLoadingOlder {
+                  OlderHistoryHeader(loading: conversation.isLoadingOlder) {
+                    let anchorId = blocks.first?.id
+                    Task { @MainActor in
+                      let loaded = await session.loadOlderHistory()
+                      guard loaded, let anchorId else { return }
+                      withTransaction(Transaction(animation: nil)) {
+                        reader.scrollTo(anchorId, anchor: .top)
+                      }
+                      await Task.yield()
+                      withTransaction(Transaction(animation: nil)) {
+                        reader.scrollTo(anchorId, anchor: .top)
+                      }
                     }
                   }
+                  .id("older-history-header")
                 }
-                .id("older-history-header")
+                ForEach(blocks) { block in
+                  VStack(alignment: .leading, spacing: 8) {
+                    blockView(block)
+                    if let reqId = block.turnRequestId,
+                       lastBlockForTurn[reqId] == block.id,
+                       let summary = conversation.turnChanges[reqId],
+                       !summary.files.isEmpty
+                    {
+                      TurnChangesNote(summary: summary, canRewind: !busy && !readOnly) {
+                        session.openRewind(requestId: reqId)
+                      }
+                    }
+                  }
+                  .background {
+                    if glowing, let focused, block.turnRequestId == focused {
+                      RoundedRectangle(cornerRadius: Metrics.radius + 4).fill(Palette.wisteriaSoft.opacity(0.6)).padding(-10)
+                        .transition(.mist(blur: 8, scale: 0.98))
+                    }
+                  }
+                  .overlay(alignment: .topLeading) {
+                    if let focused, block.id == Self.firstBlock(of: focused, in: blocks)?.id {
+                      // A clear Text, because an empty view never reaches the accessibility tree.
+                      Text(" ").font(.system(size: 1)).foregroundStyle(.clear).accessibilityLabel("从记忆回到的这一轮")
+                    }
+                  }
+                  .id(block.id)
+                }
               }
-              ForEach(blocks) { block in
-                VStack(alignment: .leading, spacing: 8) {
-                  blockView(block)
-                  if let reqId = block.turnRequestId,
-                     lastBlockForTurn[reqId] == block.id,
-                     let summary = conversation.turnChanges[reqId],
-                     !summary.files.isEmpty
-                  {
-                    TurnChangesNote(summary: summary, canRewind: !busy && !readOnly) {
-                      session.openRewind(requestId: reqId)
-                    }
-                  }
-                }
-                .background {
-                  if glowing, let focused, block.turnRequestId == focused {
-                    RoundedRectangle(cornerRadius: Metrics.radius + 4).fill(Palette.wisteriaSoft.opacity(0.6)).padding(-10)
-                      .transition(.mist(blur: 8, scale: 0.98))
-                  }
-                }
-                .overlay(alignment: .topLeading) {
-                  if let focused, block.id == Self.firstBlock(of: focused, in: blocks)?.id {
-                    // A clear Text, because an empty view never reaches the accessibility tree.
-                    Text(" ").font(.system(size: 1)).foregroundStyle(.clear).accessibilityLabel("从记忆回到的这一轮")
-                  }
-                }
-                .id(block.id)
-              }
+              .frame(maxWidth: Metrics.column)
+              .padding(.horizontal, 32)
+              .padding(.top, 28)
+              .padding(.bottom, 24)
+              .frame(maxWidth: .infinity)
+              Color.clear
+                .frame(height: 1)
+                .id("transcript-bottom")
             }
-            .frame(maxWidth: Metrics.column)
-            .padding(.horizontal, 32)
-            .padding(.top, 28)
-            .padding(.bottom, 24)
-            .frame(maxWidth: .infinity)
           }
           .defaultScrollAnchor(.top, for: .alignment)
           .defaultScrollAnchor(.bottom, for: .initialOffset)
           .defaultScrollAnchor(.bottom, for: .sizeChanges)
           .id(session.selection)
+          .onScrollGeometryChange(for: Int.self) { Int($0.visibleRect.height) } action: { _, _ in
+            guard flight != nil else { return }
+            reader.scrollTo("transcript-bottom", anchor: .bottom)
+          }
+          .task(id: flight?.requestId ?? session.justSentRequestId) {
+            guard (flight?.requestId ?? session.justSentRequestId) != nil else { return }
+            await Task.yield()
+            if reduceMotion {
+              reader.scrollTo("transcript-bottom", anchor: .bottom)
+            } else {
+              withAnimation(Motion.spring(0.32, bounce: 0.04) ?? Motion.leave) {
+                reader.scrollTo("transcript-bottom", anchor: .bottom)
+              }
+            }
+          }
           .task(id: session.focus?.requestId) {
             guard let requestId = session.focus?.requestId else { return }
             await land(on: requestId, reader: reader)
@@ -106,14 +141,33 @@ struct ConversationView: View {
         } else {
           Composer(conversation: conversation, todos: docked, placeholder: composerPlaceholder)
             .matchedGeometryEffect(id: "composer", in: composerSpace)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { frame in
+              if frame.width > 0, frame.height > 0 { composerFrame = frame }
+            }
             .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
         }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .coordinateSpace(name: "conversation")
+    .overlay(alignment: .topLeading) {
+      if let flight {
+        let target = flight.targetFrame
+        let currentCenter = flight.flying
+          ? CGPoint(x: target.midX, y: target.midY)
+          : flight.startCenter
+        OwnerBubbleContent(message: flight.message)
+          .frame(width: target.width, height: target.height, alignment: .trailing)
+          .scaleEffect(flight.flying ? 1 : 0.86, anchor: .center)
+          .opacity(flight.flying ? 1 : 0.92)
+          .position(currentCenter)
+          .allowsHitTesting(false)
+      }
+    }
     .onChange(of: session.selection) {
       focused = nil
       glowing = false
+      flight = nil
     }
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
   }
@@ -150,10 +204,16 @@ struct ConversationView: View {
   private func blockView(_ block: TranscriptBlock) -> some View {
     switch block {
     case .owner(let message):
+      let isJustSent = message.requestId != nil && message.requestId == session.justSentRequestId
+      let isFlying = message.requestId != nil && flight?.requestId == message.requestId
       OwnerMessage(
         message: message,
         canRewind: !busy && !readOnly && message.requestId != nil,
-        isJustSent: message.requestId != nil && message.requestId == session.justSentRequestId,
+        trackFlight: !reduceMotion && (isJustSent || isFlying),
+        hiddenForFlight: !reduceMotion && (isJustSent || isFlying),
+        onBubbleFrame: { rect in
+          handleOwnerBubbleFrame(message: message, targetFrame: rect)
+        },
         onRewind: {
           if let reqId = message.requestId {
             session.openRewind(requestId: reqId)
@@ -178,6 +238,46 @@ struct ConversationView: View {
     case .failed(_, let requestId):
       FailureNote(canRetry: !busy && !readOnly) { session.retryFailedTurn(requestId) }
     case .stopped: StoppedNote(readOnly: readOnly)
+    }
+  }
+  private func handleOwnerBubbleFrame(message: TranscriptItem.Message, targetFrame: CGRect) {
+    guard let reqId = message.requestId else { return }
+    if flight?.requestId == reqId {
+      if targetFrame.width > 0, targetFrame.height > 0 {
+        flight?.targetFrame = targetFrame
+      }
+      return
+    }
+    guard session.consumeJustSent(reqId) else { return }
+    guard !reduceMotion, targetFrame.width > 0, targetFrame.height > 0 else { return }
+
+    let startCenter: CGPoint
+    if composerFrame.width > 0, composerFrame.height > 0 {
+      // Launch from the input capsule inside the composer (above the ~32pt bottom toolbar, unaffected by docked todos).
+      let composerTextStartX = composerFrame.minX + 46 + targetFrame.width / 2
+      let startX = min(targetFrame.midX, max(composerFrame.minX + targetFrame.width / 2 + 12, composerTextStartX))
+      let startY = max(composerFrame.minY + 24, composerFrame.maxY - 54)
+      startCenter = CGPoint(x: startX, y: startY)
+    } else {
+      startCenter = CGPoint(x: targetFrame.midX, y: targetFrame.midY + 64)
+    }
+
+    flight = SendFlight(
+      requestId: reqId,
+      message: message,
+      startCenter: startCenter,
+      targetFrame: targetFrame,
+      flying: false
+    )
+    DispatchQueue.main.async {
+      guard flight?.requestId == reqId else { return }
+      withAnimation(Motion.spring(0.42, bounce: 0.16) ?? Motion.leave) {
+        flight?.flying = true
+      } completion: {
+        if flight?.requestId == reqId {
+          flight = nil
+        }
+      }
     }
   }
 }
@@ -221,34 +321,82 @@ private extension TranscriptBlock {
   }
 }
 
-/// The owner's words and any attached images/files: set apart by a quiet tinted ground on the right.
-private struct OwnerMessage: View {
+/// The owner's bubble surface, shared between the transcript row and the in-flight send overlay.
+private struct OwnerBubbleContent: View {
   let message: TranscriptItem.Message
-  var canRewind = false
-  var isJustSent = false
-  var onRewind: () -> Void = {}
-  @Environment(Session.self) private var session
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var hovered = false
-  @State private var arrived: Bool
-
-  init(
-    message: TranscriptItem.Message,
-    canRewind: Bool = false,
-    isJustSent: Bool = false,
-    onRewind: @escaping () -> Void = {}
-  ) {
-    self.message = message
-    self.canRewind = canRewind
-    self.isJustSent = isJustSent
-    self.onRewind = onRewind
-    _arrived = State(initialValue: !isJustSent)
-  }
 
   private var imageCount: Int { message.images ?? 0 }
   private var imagePaths: [String] { message.imagePaths ?? [] }
   private var files: [String] { message.files ?? [] }
   private var hasBadgeAttachments: Bool { (imagePaths.isEmpty && imageCount > 0) || !files.isEmpty }
+
+  var body: some View {
+    VStack(alignment: .trailing, spacing: 6) {
+      if !imagePaths.isEmpty {
+        OwnerImageThumbnails(paths: imagePaths)
+      }
+      if hasBadgeAttachments {
+        HStack(spacing: 6) {
+          if imagePaths.isEmpty && imageCount > 0 {
+            attachmentBadge(symbol: "photo", label: "\(imageCount) 张图片", helpText: nil)
+          }
+          ForEach(Array(files.enumerated()), id: \.offset) { _, path in
+            let isFolder = path.hasSuffix("/")
+            let cleaned = isFolder && path != "/" ? String(path.dropLast()) : path
+            let leaf = URL(filePath: cleaned).lastPathComponent
+            let display = leaf.isEmpty ? path : leaf
+            attachmentBadge(
+              symbol: isFolder ? "folder" : fileSymbol(for: display),
+              label: display,
+              helpText: path
+            )
+          }
+        }
+      }
+      if !message.text.isEmpty {
+        Text(message.text)
+          .font(.system(size: Metrics.body))
+          .lineSpacing(Metrics.bodyLeading)
+          .tracking(Metrics.bodyTracking)
+          .foregroundStyle(Palette.ink)
+          .textSelection(.enabled)
+          .accessibilityIdentifier("transcript.owner")
+      }
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
+  }
+
+  private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {
+    HStack(spacing: 4) {
+      Image(systemName: symbol)
+        .font(.system(size: 10.5))
+        .foregroundStyle(Palette.wisteriaInk)
+      Text(label)
+        .font(.system(size: Metrics.meta, weight: .medium))
+        .foregroundStyle(Palette.ink2)
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .frame(maxWidth: 160)
+    }
+    .padding(.horizontal, 7)
+    .padding(.vertical, 3.5)
+    .background(Palette.surface.opacity(0.76), in: .rect(cornerRadius: 6))
+    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line, lineWidth: 0.5))
+    .help(helpText ?? label)
+  }
+}
+
+/// The owner's words and any attached images/files: set apart by a quiet tinted ground on the right.
+private struct OwnerMessage: View {
+  let message: TranscriptItem.Message
+  var canRewind = false
+  var trackFlight = false
+  var hiddenForFlight = false
+  var onBubbleFrame: (CGRect) -> Void = { _ in }
+  var onRewind: () -> Void = {}
+  @State private var hovered = false
 
   var body: some View {
     HStack(alignment: .center, spacing: 8) {
@@ -270,87 +418,27 @@ private struct OwnerMessage: View {
         .accessibilityIdentifier("transcript.rewind.\(message.requestId ?? "")")
       }
       VStack(alignment: .trailing, spacing: 6) {
-        VStack(alignment: .trailing, spacing: 6) {
-          if !imagePaths.isEmpty {
-            OwnerImageThumbnails(paths: imagePaths)
-          }
-          if hasBadgeAttachments {
-            HStack(spacing: 6) {
-              if imagePaths.isEmpty && imageCount > 0 {
-                attachmentBadge(symbol: "photo", label: "\(imageCount) 张图片", helpText: nil)
-              }
-              ForEach(Array(files.enumerated()), id: \.offset) { _, path in
-                let isFolder = path.hasSuffix("/")
-                let cleaned = isFolder && path != "/" ? String(path.dropLast()) : path
-                let leaf = URL(filePath: cleaned).lastPathComponent
-                let display = leaf.isEmpty ? path : leaf
-                attachmentBadge(
-                  symbol: isFolder ? "folder" : fileSymbol(for: display),
-                  label: display,
-                  helpText: path
-                )
-              }
+        OwnerBubbleContent(message: message)
+          .opacity(hiddenForFlight ? 0 : 1)
+          .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { rect in
+            if trackFlight {
+              onBubbleFrame(rect)
             }
           }
-          if !message.text.isEmpty {
-            Text(message.text)
-              .font(.system(size: Metrics.body))
-              .lineSpacing(Metrics.bodyLeading)
-              .tracking(Metrics.bodyTracking)
-              .foregroundStyle(Palette.ink)
-              .textSelection(.enabled)
-              .accessibilityIdentifier("transcript.owner")
+          .contextMenu {
+            if canRewind {
+              Button("回退到此轮之前…", systemImage: "arrow.uturn.backward", action: onRewind)
+            }
           }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
-        .contextMenu {
-          if canRewind {
-            Button("回退到此轮之前…", systemImage: "arrow.uturn.backward", action: onRewind)
-          }
-        }
 
         if !message.text.isEmpty {
           LinkPreviewStrip(text: message.text, alignment: .trailing, maxWidth: 420)
+            .opacity(hiddenForFlight ? 0 : 1)
         }
       }
     }
     .onHover { hovered = $0 }
     .animation(Motion.hoverOut, value: hovered)
-    .opacity(arrived ? 1 : (reduceMotion ? 0 : 0.35))
-    .scaleEffect(arrived || reduceMotion ? 1 : 0.86, anchor: .bottomTrailing)
-    .offset(y: arrived || reduceMotion ? 0 : 44)
-    .onAppear {
-      guard !arrived else { return }
-      if let reqId = message.requestId {
-        _ = session.consumeJustSent(reqId)
-      }
-      DispatchQueue.main.async {
-        withAnimation(Motion.spring(0.38, bounce: 0.16) ?? Motion.leave) {
-          arrived = true
-        }
-      }
-    }
-  }
-
-  private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {
-    HStack(spacing: 4) {
-      Image(systemName: symbol)
-        .font(.system(size: 10.5))
-        .foregroundStyle(Palette.wisteriaInk)
-      Text(label)
-        .font(.system(size: Metrics.meta, weight: .medium))
-        .foregroundStyle(Palette.ink2)
-        .lineLimit(1)
-        .truncationMode(.middle)
-        .frame(maxWidth: 160)
-    }
-    .padding(.horizontal, 7)
-    .padding(.vertical, 3.5)
-    .background(Palette.surface.opacity(0.76), in: .rect(cornerRadius: 6))
-    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line, lineWidth: 0.5))
-    .help(helpText ?? label)
   }
 }
 
