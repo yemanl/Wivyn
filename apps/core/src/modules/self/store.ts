@@ -25,6 +25,7 @@ export const selfTables={
   relationship:config('id trust ease resonance summary live_from updated_at'),
   relationship_events:config('id kind text episode at'),
 };
+export const GROUND_BYTE_BUDGET = 6000;
 function bounded(text:string,bytes:number){let result='';for(const character of text){if(Buffer.byteLength(result+character)>bytes)break;result+=character;}return result;}
 export async function openSelfStore(directory:string,now:()=>number,changed:()=>void=()=>{}){
   const db=await openMindStore(join(directory,'self.sqlite'),[SELF_SCHEMA, `ALTER TABLE expectations ADD COLUMN probability REAL; ALTER TABLE expectations ADD COLUMN brier REAL; ALTER TABLE expectations ADD COLUMN settled_conversation TEXT; ALTER TABLE expectations ADD COLUMN settlement_evidence TEXT;`, `CREATE TABLE expectation_voids(expectation_id TEXT PRIMARY KEY REFERENCES expectations(id), reason TEXT NOT NULL CHECK(reason IN ('expired','rewound')), at INTEGER NOT NULL);`, REVIEW_SCHEMA, SELF_REWIND_SCHEMA,SELF_VIEW_SCHEMA,'ALTER TABLE dispositions ADD COLUMN last_evidence_at INTEGER;']);
@@ -50,9 +51,13 @@ export async function openSelfStore(directory:string,now:()=>number,changed:()=>
     const day=localDay(at).start;
     const narrative=String(db.prepare('SELECT text FROM narrative WHERE live_from<=? ORDER BY live_from DESC,id DESC LIMIT 1').get(day)?.text??'');
     const relationship=String(db.prepare('SELECT summary FROM relationship WHERE live_from<=? ORDER BY live_from DESC,id DESC LIMIT 1').get(day)?.summary??'');
-    const budget=Math.max(0,1800-Buffer.byteLength(promptConstants.base!)-4);
+    const budget=Math.max(0,GROUND_BYTE_BUDGET-Buffer.byteLength(promptConstants.base!)-4);
     const n=bounded(narrative,relationship?Math.floor(budget/2):budget);
     return {base:promptConstants.base!,narrative:n,relationship:bounded(relationship,budget-Buffer.byteLength(n))};
+  }
+  function heldDispositions(at:number){
+    const day=localDay(at).start;
+    return db.prepare("SELECT kind,statement FROM dispositions WHERE status='held' AND updated_at<? ORDER BY strength DESC,id ASC LIMIT 12").all(day).map(row=>({kind:String(row.kind),statement:String(row.statement)}));
   }
   function ownerState(at:number):OwnerState|null{
     const row=db.prepare('SELECT * FROM owner_state WHERE id=1').get();
@@ -63,5 +68,5 @@ export async function openSelfStore(directory:string,now:()=>number,changed:()=>
     if([state.energy,state.load].some(v=>!Number.isInteger(v)||v< -2||v>2))throw new Error('invalid_owner_ordinal');
     return {module:'self',op:'owner_state',id:'[1]',before:(db.prepare('SELECT * FROM owner_state WHERE id=1').get()??null) as MindValue,after:{id:1,energy:state.energy,load:state.load,mode:state.mode,note:state.note,conversation_id:turn.conversationId,request_id:turn.requestId,at}};
   }
-  return {db,participant:rows.participant,ground,ownerState,proposeOwnerState,close(){db.close();}};
+  return {db,participant:rows.participant,ground,heldDispositions,ownerState,proposeOwnerState,close(){db.close();}};
 }

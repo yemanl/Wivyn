@@ -194,3 +194,33 @@ test('historical injection row images without window metadata remain replayable 
   assert.equal(current.participant.validate(record(4,before,updated).ops,{origin:'owner',now:1000,injected:new Set()})[0]!.reason,'invalid_row_columns');
  }finally{db.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('mood renders ahead of memories, refreshes on felt changes, and inner respects expanded budget',async()=>{
+ const { INNER_TOKEN_BUDGET }=await import('./input.js');
+ const root=await mkdtemp(join(tmpdir(),'wivyn-inner-budget-'));
+ let now=1000,ctx!:import('../../runtime/module.js').ModuleContext;
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-budget',start(){ctx=c;}}))]});
+ try{
+  const conversationId=await core.root();
+  const emotion=ctx.use('emotion');
+  await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Long memories and mood',ops:[
+   ...emotion.appraise({turn:{conversationId,requestId:randomUUID()},novelty:1,agency:1,relational:1,drives:{competence:1,coherence:0,connection:1,autonomy:0},felt:'Feeling focused on orchid',from:emotion.moodAt(now)},now),
+   memoryOp('nodes',nodeRow('orchid-long-1',{title:'orchid note 1',when_to_recall:'orchid',content:`First orchid memory. ${'detail '.repeat(160)}`})),
+   memoryOp('nodes',nodeRow('orchid-long-2',{title:'orchid note 2',when_to_recall:'orchid',content:`Second orchid memory. ${'detail '.repeat(160)}`})),
+  ]});
+  const contribute=ctx.contributions('conversations.input').at(-1)!;
+  const input=(message:string)=>({conversationId,requestId:randomUUID(),message,files:[],cwd:null});
+  const first=JSON.stringify(await contribute(input('Tell me about orchid')));
+  assert.match(first,/Mood:.*Feeling focused on orchid/);
+  assert.match(first,/orchid-long-1/);
+  assert.ok(first.indexOf('Mood:')<first.indexOf('orchid-long-1'));
+  const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
+  try{
+   const tokens=Number(db.prepare('SELECT max(tokens) AS n FROM injections').get()!.n);
+   assert.ok(tokens>400&&tokens<=INNER_TOKEN_BUDGET,`expected tokens in (400, ${INNER_TOKEN_BUDGET}], got ${tokens}`);
+  }finally{db.close();}
+  await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Felt shift',ops:emotion.appraise({turn:{conversationId,requestId:randomUUID()},novelty:0,agency:0,relational:0,drives:{competence:0,coherence:0,connection:0,autonomy:0},felt:'Quietly relieved now',from:emotion.moodAt(now)},now)});
+  const second=JSON.stringify(await contribute(input('Unrelated zebras')));
+  assert.match(second,/Mood:.*Quietly relieved now/);
+ }finally{await core.close();await rm(root,{recursive:true,force:true});}
+});

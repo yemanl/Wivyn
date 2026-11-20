@@ -7,7 +7,7 @@ export const introspectionSchemas = {
   scene: text,
   appraisal: z.strictObject({ novelty: ordinal, agency: ordinal, relational: ordinal, drives: z.strictObject({ competence: ordinal, coherence: ordinal, connection: ordinal, autonomy: ordinal }), felt: text }).nullable(),
   episodes: MemoryProposalSchema.pick({ title: true, content: true, whenToRecall: true, triggers: true, evidence: true }),
-  facts: MemoryProposalSchema.omit({ triggers: true }).extend({ kind: z.enum(['concept','belief','procedure']) }),
+  facts: MemoryProposalSchema.extend({ kind: z.enum(['concept','belief','procedure']) }),
   stances: z.discriminatedUnion('op', [
     z.strictObject({ requestId: text, op: z.literal('none') }),
     z.strictObject({ requestId: text, op: z.literal('assert'), stance: z.never().optional(), topic: text, position: text, attribution: z.enum(['new_evidence','better_argument','social_pressure']).optional(), evidence: z.array(quote).min(1).max(8) }),

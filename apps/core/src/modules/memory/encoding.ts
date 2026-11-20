@@ -60,7 +60,7 @@ export function memoryEncoding(store: MemoryStore) {
     const node = {
       id, kind: proposal.kind, title: proposal.title, content: proposal.content, when_to_recall: proposal.whenToRecall,
       source: proposal.source, confidence: [0.6, 0.75, 0.9][proposal.confidence - 1]!,
-      valence: context.valence, arousal: context.arousal, salience: proposal.kind === 'episode' ? context.salience : 0,
+      valence: context.valence, arousal: context.arousal, salience: proposal.kind === 'episode' ? context.salience : proposal.kind === 'concept' ? context.salience * 0.3 : context.salience * 0.6,
       scope: context.scope, status: 'active', superseded_by: null, rewound: 0, valid_from: context.now, valid_until: null,
       created_at: context.now, expired_at: null, access_count: 0, recent_access: '[]', generation,
     };

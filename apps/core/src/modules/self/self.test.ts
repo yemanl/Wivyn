@@ -80,3 +80,34 @@ test(`a local clock rollover in ${zone} between soul and environment causes one 
 });
 
 }
+
+test('held dispositions enter root soul after local day boundary and ground supports expanded byte budget',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-self-dispositions-'));
+ let now=new Date(2026,10,14,12,0).getTime(),ctx!:ModuleContext;
+ const systems:string[]=[];
+ const model=await gateway((body,response)=>{systems.push(String(body.messages.find(message=>message.role==='system')?.content));response.writeHead(200,{'Content-Type':'text/event-stream'});response.end(streamed('Synthetic answer.'));});
+ const core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(c=>({name:'fixture-dispositions',start(){ctx=c;}}))]});
+ try{
+  const id=await core.root();
+  const next=new Date(2026,10,15,0,0).getTime();
+  const longNarrative='N'.repeat(1600);
+  const longRelationship='R'.repeat(1600);
+  const committed=await ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Dispositions and long ground',ops:[
+   ...version(1,next,longNarrative).slice(0,1),
+   {module:'self',op:'relationship',id:'[1]',before:null,after:{id:1,trust:0.2,ease:0.2,resonance:0.2,summary:longRelationship,live_from:next,updated_at:now}},
+   {module:'self',op:'dispositions',id:'["disp-1"]',before:null,after:{id:'disp-1',kind:'taste',statement:'Prefer direct technical explanations without fluff.',strength:0.8,status:'held',support:3,counter:0,first_seen:now,updated_at:now,last_evidence_at:now}},
+   {module:'self',op:'dispositions',id:'["disp-2"]',before:null,after:{id:'disp-2',kind:'habit',statement:'Candidate disposition should stay hidden.',strength:0.9,status:'candidate',support:1,counter:0,first_seen:now,updated_at:now,last_evidence_at:now}},
+  ]});
+  assert.deepEqual(committed.rejected,[]);
+  const say=async()=>{await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'Hello.'});await settled(core,id);};
+  await say();
+  assert.equal(systems.at(-1)!.includes('Prefer direct technical explanations without fluff.'),false);
+  now=next;
+  await say();
+  const soul=systems.at(-1)!;
+  assert.ok(soul.includes('- (taste) Prefer direct technical explanations without fluff.'));
+  assert.equal(soul.includes('Candidate disposition should stay hidden.'),false);
+  assert.ok(soul.includes(longNarrative));
+  assert.ok(soul.includes(longRelationship));
+ }finally{await core.close();await model.close();await rm(root,{recursive:true,force:true});}
+});

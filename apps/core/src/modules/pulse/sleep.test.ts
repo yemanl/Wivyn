@@ -10,6 +10,7 @@ import { openCore,gateway,streamed,settled,until } from '../../testing/core.js';
 import { defineModule,type ModuleContext } from '../../runtime/module.js';
 import { memoryOp } from '../memory/store.js';
 import { nodeRow } from '../../testing/memory-node.js';
+import { SLEEP_IDLE_MS } from './sleep.js';
 const pressure=(at:number)=>Array.from({length:3},(_,i)=>memoryOp('nodes',nodeRow(`pressure-${i}`,{salience:1,created_at:at})));
 
 test('sleep requires idle pressure or local crossing, drains introspection and yields only at a phase boundary',async()=>{
@@ -21,7 +22,7 @@ test('sleep requires idle pressure or local crossing, drains introspection and y
  let core=await openCore(root,{env:model.env(),now:()=>now,extra});
  try{
   const pulse=ctx.use('pulse');await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Pressure fixture',ops:pressure(now)});
-  now+=1199999;await pulse.drainDue();assert.equal(pulse.sleeps().length,0);
+  now+=SLEEP_IDLE_MS-1;await pulse.drainDue();assert.equal(pulse.sleeps().length,0);
   now++;const draining=pulse.drainDue();await until(()=>entered);
   const conversationId=await core.root();await core.conversations.submit({schemaVersion:1,conversationId,requestId:randomUUID(),message:'好'});
   await until(()=>ctx.use('conversations').isWorking(conversationId));release();await draining;await settled(core,conversationId);

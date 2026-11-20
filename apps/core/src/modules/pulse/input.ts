@@ -21,6 +21,7 @@ export const WINDOW_VERSIONS_NULLABLE_SCHEMA = `ALTER TABLE injections RENAME CO
 ALTER TABLE injections ADD COLUMN window_versions TEXT;
 UPDATE injections SET window_versions=saved_window_versions;
 ALTER TABLE injections DROP COLUMN saved_window_versions;`;
+export const INNER_TOKEN_BUDGET = 1200;
 const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const band=(value:number)=>value<=-0.6?promptConstants.low:value<=-0.15?promptConstants.slightlyLow:value<0.15?promptConstants.even:value<0.6?promptConstants.slightlyHigh:promptConstants.high;
 const dimensions=['valence','arousal','dominance'] as const;
@@ -45,7 +46,7 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
       const activation=ctx.has('memory')?ctx.use('memory').activate({text:input.message,cwd:input.cwd,mood:m0,concerns:due.map(c=>c.summary+' '+c.whenToSurface),exclude:excluded,now}):{focus:[],tips:[],markers:[]};
       const mood=emotion?.resonate(activation.markers,now)??m0;
       const owner=ctx.has('self')?ctx.use('self').ownerState(now):null;
-      const oldMood=previousMood?JSON.parse(String(previousMood.mood)) as Pad:null;
+      const oldMood=previousMood?JSON.parse(String(previousMood.mood)) as Pad&{felt?:string|null}:null;
       const gap=prior?Math.max(0,now-Number(prior.created_at)):0;
       const windowLines=windows.filter(row=>row.conversationId!==input.conversationId).flatMap(row=>{
         const saved=db.prepare('SELECT w.scene,w.updated_at,a.last_owner_at,a.last_wivyn_at FROM workspace w JOIN workspace_activity a USING(conversation_id) WHERE conversation_id=?').get(row.conversationId);
@@ -60,27 +61,28 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
         return [{id:row.conversationId,version,line,at}];
       }).sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id));
       const meaningful=windowLines.length>0||gap>=10800000||activation.focus.length>0||activation.tips.length>0||due.length>0||dimensions.some(d=>Math.abs(mood[d])>=0.15)||Boolean(mood.felt)||Boolean(owner);
-      const moodGate=Boolean(emotion)&&meaningful&&(!oldMood||gap>=21600000||dimensions.some(d=>Math.abs(mood[d]-oldMood[d])>=0.15));
+      const feltChanged=Boolean(mood.felt)&&mood.felt!==(oldMood?.felt??null);
+      const moodGate=Boolean(emotion)&&meaningful&&(!oldMood||gap>=3600000||feltChanged||dimensions.some(d=>Math.abs(mood[d]-oldMood[d])>=0.05));
       const lines:string[]=[];
       const ids:string[]=[];
       const wrap=()=>`<inner>\n${promptConstants.inner}\n${lines.join('\n')}\n</inner>`;
       function add(text:string,id?:string){
         lines.push(text);
-        if(estimateTokens(wrap())>400){lines.pop();return false;}
+        if(estimateTokens(wrap())>INNER_TOKEN_BUDGET){lines.pop();return false;}
         if(id)ids.push(id);
         return true;
       }
-      for(const {node} of activation.focus){
-        if(!add(`<m id="${escape(node.id)}" at="${localDay(node.createdAt).date}">${escape(node.content)}</m>`,node.id))add(`<tip id="${escape(node.id)}">${escape(node.title)}: ${escape(node.whenToRecall)}</tip>`,node.id);
-      }
-      for(const tip of activation.tips)add(`<tip id="${escape(tip.id)}">${escape(tip.title)}: ${escape(tip.whenToRecall)}</tip>`,tip.id);
-      for(const concern of due)add(`<concern id="${escape(concern.id)}">${escape(concern.summary)}</concern>`);
+      const wroteMood=moodGate&&add(`${promptConstants.mood}: ${promptConstants.valence} ${band(mood.valence)}, ${promptConstants.arousal} ${band(mood.arousal)}, ${promptConstants.control} ${band(mood.dominance)}.${gap<21600000&&mood.felt?` ${promptConstants.lastFelt}: ${escape(mood.felt)}.`:''}`);
       if(owner){
         const words=[promptConstants.low,promptConstants.slightlyLow,promptConstants.even,promptConstants.slightlyHigh,promptConstants.high];
         const line=`${promptConstants.ownerState}: ${promptConstants.energy} ${words[owner.energy+2]}, ${promptConstants.load} ${words[owner.load+2]}, ${promptConstants.mode} ${promptConstants[owner.mode]}.`;
         if(line!==priorOwnerLine)add(line);
       }
-      const wroteMood=moodGate&&add(`${promptConstants.mood}: ${promptConstants.valence} ${band(mood.valence)}, ${promptConstants.arousal} ${band(mood.arousal)}, ${promptConstants.control} ${band(mood.dominance)}.${gap<10800000&&mood.felt?` ${promptConstants.lastFelt}: ${escape(mood.felt)}.`:''}`);
+      for(const concern of due)add(`<concern id="${escape(concern.id)}">${escape(concern.summary)}</concern>`);
+      for(const {node} of activation.focus){
+        if(!add(`<m id="${escape(node.id)}" at="${localDay(node.createdAt).date}">${escape(node.content)}</m>`,node.id))add(`<tip id="${escape(node.id)}">${escape(node.title)}: ${escape(node.whenToRecall)}</tip>`,node.id);
+      }
+      for(const tip of activation.tips)add(`<tip id="${escape(tip.id)}">${escape(tip.title)}: ${escape(tip.whenToRecall)}</tip>`,tip.id);
       if(gap>=10800000){
         const days=Math.round((Date.parse(`${localDay(now).date}T00:00:00Z`)-Date.parse(`${localDay(Number(prior!.created_at)).date}T00:00:00Z`))/86400000);
         add(`${promptConstants.elapsed}: ${days>0?`${days} ${promptConstants.days}`:`${Math.floor(gap/3600000)} ${promptConstants.hours}`}.`);

@@ -16,12 +16,13 @@ CREATE TABLE sleep_activity(id INTEGER PRIMARY KEY CHECK(id=1), at INTEGER NOT N
 export type SleepPhaseContext={id:string;phase:number;changesetId:string;since:number;now:number;signal:AbortSignal;modelNeeded?:boolean};
 export type SleepPhase={phase:1|2|3|4;plan(context:SleepPhaseContext):Promise<{ops:readonly Op[];data?:MindValue;rejected?:readonly Rejection[]}>};
 declare module '../../runtime/module.js'{interface ContributionPoints{'pulse.sleep':readonly SleepPhase[]}}
+export const SLEEP_IDLE_MS = 600_000;
 export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDigests:()=>Promise<void>=async()=>{}){
  const active=new Set<string>();
  let interrupted=false,unsubscribe=()=>{};
  const lastEnd=()=>Number(db.prepare("SELECT max(ended_at) AS at FROM sleeps WHERE ended_at IS NOT NULL AND state<>'reverted'").get()?.at??-1);
  const activity=()=>db.prepare('SELECT * FROM sleep_activity WHERE id=1').get()!;
- const idle=()=>!active.size&&ctx.now()-Number(activity().at)>=1200000;
+ const idle=()=>!active.size&&ctx.now()-Number(activity().at)>=SLEEP_IDLE_MS;
  function scan(){
   if(!idle())return;
   const pending=db.prepare("SELECT 1 FROM sleeps WHERE state IN ('sleeping','rolling_back')").get();

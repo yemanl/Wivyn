@@ -28,8 +28,12 @@ export default defineModule(ctx => {
         if(!ctx.has('self'))return promptConstants.base;
         const conversations=ctx.use('conversations');
         if(await conversations.idOf(conversationId)!==await conversations.rootOf(conversationId))return promptConstants.base;
-        const ground=ctx.use('self').ground(promptNow(input));
-        return [ground.base,ground.narrative,ground.relationship].filter(Boolean).join('\n\n');
+        const at=promptNow(input);
+        const self=ctx.use('self');
+        const ground=self.ground(at);
+        const dispositions=self.heldDispositions(at);
+        const dispositionsText=dispositions.length?dispositions.map(item=>`- (${item.kind}) ${item.statement}`).join('\n'):'';
+        return [ground.base,ground.narrative,ground.relationship,dispositionsText].filter(Boolean).join('\n\n');
       }),
       section('project', async ({ env }) => {
         if (!env) return undefined;

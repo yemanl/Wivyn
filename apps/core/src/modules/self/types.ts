@@ -30,6 +30,7 @@ export interface SelfApi {
   expect(proposal:ExpectationProposal,turn:TurnRef,now:number):Op;
   settleExpectation(proposal:{id:string;outcome:boolean;evidence:readonly EvidenceQuote[]},context:{conversationId:string;turns:readonly EvidenceTurn[];now:number}):{op:Op;missed:boolean};
   ground(now: number): { base: string; narrative: string; relationship: string };
+  heldDispositions(now: number): readonly { kind: string; statement: string }[];
 
 }
 

@@ -1,8 +1,8 @@
 import type { Pad } from '../../runtime/mind.js';
 export const emotionParameters = Object.freeze({
-  valenceHours: 8, arousalHours: 2, dominanceHours: 16, // Ranges 6–12 / 1–3 / 12–24 hours.
-  kv: 0.10, ka: 0.06, kd: 0.08, // Ranges 0.06–0.14 / 0.04–0.10 / 0.05–0.12.
-  resonance: 0.10, // Range 0.05–0.15; hard maximum 0.15.
+  valenceHours: 10, arousalHours: 3, dominanceHours: 18, // Ranges 6–12 / 1–3 / 12–24 hours.
+  kv: 0.14, ka: 0.10, kd: 0.12, // Ranges 0.06–0.14 / 0.04–0.10 / 0.05–0.12.
+  resonance: 0.14, // Range 0.05–0.15; hard maximum 0.15.
   habitHours: 24, habitRate: 0.25, praiseRate: 0.4,
   driveDays: 3, driveRate: 0.08,
 });
