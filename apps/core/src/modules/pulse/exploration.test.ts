@@ -12,6 +12,8 @@ import { AgentDoc } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT,defineModule,type ModuleContext } from '../../runtime/module.js';
 import { localDay } from '../../runtime/local-day.js';
 import { chunk,gateway,openCore,settled,streamed,toolCalls,until } from '../../testing/core.js';
+import { memoryOp } from '../memory/store.js';
+import { nodeRow } from '../../testing/memory-node.js';
 const empty={scene:'Synthetic scene',appraisal:null,episodes:[],facts:[],stances:[],expectations:[],settled:[],ownerState:null,concerns:[],used:[],curiosities:[]};
 const withUsage=(body:string,tokens:number,cachedTokens=0)=>body.replace('data: [DONE]',`data: ${JSON.stringify({id:'offline',object:'chat.completion.chunk',created:1,model:'offline',choices:[],usage:{prompt_tokens:Math.max(1,tokens-1)+cachedTokens,completion_tokens:1,total_tokens:tokens+cachedTokens,...(cachedTokens?{prompt_tokens_details:{cached_tokens:cachedTokens}}:{})}})}\n\ndata: [DONE]`);
 async function fixture(){
@@ -112,17 +114,21 @@ test('single-run limits stop tool loops and daily scheduling caps apply across r
  }finally{await f.close();}
 });
 
-test('introspection accepts at most one curiosity and unresolved curiosity contributes 0.2 to sleep pressure',async()=>{
+test('introspection accepts at most one curiosity and unresolved curiosity contributes 0.2 to sleep pressure up to cap',async()=>{
  const f=await fixture();
  try{
   f.ctx.use('models').complete=async()=>JSON.stringify({...empty,curiosities:[{question:'First synthetic question',intensity:2},{question:'Must not be retained',intensity:3}]});
   const id=await f.core.root();await f.core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'A synthetic unresolved engineering question.'});await settled(f.core,id);
   f.advance(30000);await f.ctx.use('pulse').drainDue();assert.equal(f.db.prepare('SELECT count(*) AS n FROM curiosities').get()!.n,1);
   assert.match(String(f.db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").get()!.rejected),/operation_limit/);
-  // No episodes or concerns: fourteen unresolved questions are below 3.0; fifteen reach it.
-  for(let i=1;i<14;i++)await f.curiosity(`pressure-${i}`);
+  // Standing curiosities alone do not trigger same-day sleep without unconsolidated episodes.
+  for(let i=1;i<15;i++)await f.curiosity(`pressure-${i}`);
   f.advance(1200000);await f.ctx.use('pulse').drainDue();assert.equal(f.ctx.use('pulse').sleeps().length,0);
-  await f.curiosity('pressure-14');await f.ctx.use('pulse').drainDue();assert.equal(f.ctx.use('pulse').sleeps().length,1);
+  // With 15 curiosities capped at 1.0 standing pressure, 1.9 new salience stays below 3.0; 2.0 reaches it.
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'New episodes below threshold',ops:[memoryOp('nodes',nodeRow('curiosity-ep-1',{salience:1,created_at:f.now})),memoryOp('nodes',nodeRow('curiosity-ep-2',{salience:0.9,created_at:f.now}))]});
+  f.advance(1200000);await f.ctx.use('pulse').drainDue();assert.equal(f.ctx.use('pulse').sleeps().length,0);
+  await f.ctx.use('pulse').commit({origin:'owner',kind:'owner_revise',summary:'Reach threshold',ops:[memoryOp('nodes',nodeRow('curiosity-ep-3',{salience:0.1,created_at:f.now}))]});
+  f.advance(1200000);await f.ctx.use('pulse').drainDue();assert.equal(f.ctx.use('pulse').sleeps().length,1);
  }finally{await f.close();}
 });
 

@@ -26,6 +26,7 @@ export type SleepPhase={phase:1|2|3|4;plan(context:SleepPhaseContext):Promise<{o
 declare module '../../runtime/module.js'{interface ContributionPoints{'pulse.sleep':readonly SleepPhase[]}}
 export const SLEEP_IDLE_MS = 600_000;
 export const SLEEP_COOLDOWN_MS = 2 * 3_600_000;
+export const SLEEP_STANDING_PRESSURE_CAP = 1;
 export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDigests:()=>Promise<void>=async()=>{}){
  const active=new Set<string>();
  let interrupted=false,unsubscribe=()=>{};
@@ -54,10 +55,15 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
   const end=lastEnd();
   const cooled=end<0||at-end>=SLEEP_COOLDOWN_MS;
   const hasToday=Boolean(db.prepare("SELECT 1 FROM sleeps WHERE day=? AND state<>'reverted'").get(day));
-  const pressure=(ctx.has('memory')?ctx.use('memory').unconsolidated(at,end):0)+(ctx.has('emotion')?ctx.use('emotion').pressure(at):0)+0.2*Number(db.prepare("SELECT count(*) AS n FROM curiosities WHERE status IN ('open','exploring')").get()!.n);
+  const unconsolidated=ctx.has('memory')?ctx.use('memory').unconsolidated(at,end):0;
+  const standingPressure=Math.min(
+   SLEEP_STANDING_PRESSURE_CAP,
+   (ctx.has('emotion')?ctx.use('emotion').pressure(at):0)+0.2*Number(db.prepare("SELECT count(*) AS n FROM curiosities WHERE status IN ('open','exploring')").get()!.n),
+  );
+  const pressure=unconsolidated+standingPressure;
   const previous=end>=0?localDay(end).date:activity().day;
   const dayCrossed=previous!==day&&!hasToday;
-  if(!dayCrossed&&(!cooled||pressure<3))return;
+  if(!dayCrossed&&(!cooled||unconsolidated<=0||pressure<3))return;
   const id=randomUUID();
   transaction(db,()=>{
    db.prepare("INSERT INTO sleeps(id,day,started_at,state) VALUES (?,?,?,'sleeping')").run(id,day,at);

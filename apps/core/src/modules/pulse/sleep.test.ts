@@ -135,7 +135,43 @@ test('sleep allows multiple same-day cycles after cooldown when pressure is met'
   assert.equal(pulse.sleeps().length,2);
   assert.equal(pulse.sleeps()[0]!.day,pulse.sleeps()[1]!.day);
   // After cooldown with no new pressure, no third sleep runs on the same day.
+  now+=SLEEP_COOLDOWN_MS+SLEEP_IDLE_MS;await ctx.use('pulse').drainDue();
+  assert.equal(pulse.sleeps().length,2);
+ }finally{await core.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('standing concerns and curiosities alone never trigger sleep and their pressure contribution is capped',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-sleep-standing-'));let now=new Date(2026,10,20,10,0).getTime(),ctx!:ModuleContext;
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-sleep-standing',start(){ctx=c;},contributes:{'pulse.sleep':[1,2,3,4].map(phase=>({phase:phase as 1|2|3|4,async plan(){return {ops:[]};}}))}}))]});
+ try{
+  const pulse=ctx.use('pulse');
+  // 6 open concerns (raw 3.0) + 10 open curiosities (raw 2.0) = 5.0 raw standing pressure, but zero new episodes.
+  await pulse.commit({
+   origin:'owner',
+   kind:'owner_revise',
+   summary:'Standing concerns and curiosities',
+   ops:[
+    ...Array.from({length:6},(_,i)=>ctx.use('emotion').concern({id:`standing-concern-${i}`,status:'open',summary:`Concern ${i}`},now)),
+    ...Array.from({length:10},(_,i)=>({module:'pulse' as const,op:'curiosities',id:`["standing-curiosity-${i}"]`,before:null,after:{id:`standing-curiosity-${i}`,question:`Question ${i}`,origin_conversation:null,origin_request:null,intensity:0.7,status:'open',exploration:null,created_at:now,updated_at:now}})),
+   ],
+  });
+  // Repeated same-day cooldown intervals never trigger sleep when there are no new unconsolidated episodes.
+  now+=SLEEP_IDLE_MS+SLEEP_COOLDOWN_MS;await pulse.drainDue();
+  assert.equal(pulse.sleeps().length,0);
+  now+=SLEEP_COOLDOWN_MS*4;await pulse.drainDue();
+  assert.equal(pulse.sleeps().length,0);
+  // Establish a same-day baseline sleep via manual trigger, then verify standing pressure alone stays idle after cooldown.
+  const baseline=await core.pulse.sleep({});
+  await until(()=>pulse.sleeps().some(s=>s.id===baseline.sleepId&&s.state==='completed'));
   now+=SLEEP_COOLDOWN_MS+SLEEP_IDLE_MS;await pulse.drainDue();
+  assert.equal(pulse.sleeps().length,1);
+  // A tiny episode on the same day stays below 3 because standing pressure is capped at 1.0 (0.5 + 1.0 < 3).
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Small note after sleep',ops:[memoryOp('nodes',nodeRow('after-sleep-small',{salience:0.5,created_at:now}))]});
+  now+=SLEEP_IDLE_MS;await pulse.drainDue();
+  assert.equal(pulse.sleeps().length,1);
+  // Adding enough new unconsolidated salience (0.5 + 1.5 = 2.0, plus capped 1.0 standing = 3.0) triggers sleep.
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Enough new episodes',ops:[memoryOp('nodes',nodeRow('after-sleep-more-1',{salience:1,created_at:now})),memoryOp('nodes',nodeRow('after-sleep-more-2',{salience:0.5,created_at:now}))]});
+  now+=SLEEP_IDLE_MS;await pulse.drainDue();
   assert.equal(pulse.sleeps().length,2);
  }finally{await core.close();await rm(root,{recursive:true,force:true});}
 });
