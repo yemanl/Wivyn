@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import SwiftUI
 import WivynKit
 
 /// What one conversation shows: its items, how each turn stands, Wivyn's task list and whether it plans first.
@@ -168,6 +169,7 @@ final class Session {
   private var subscriptionTask: Task<Void, Never>?
   private var activeStream: (core: Core, streamId: String)?
   private var transcriptState = TranscriptState()
+  private(set) var justSentRequestId: String?
   private var submissions: [ConversationId: ConversationSubmissionState] = [:]
   private var fallbackSubmission = ConversationSubmissionState()
   private var interactions: [ConversationId: ConversationInteractionState] = [:]
@@ -957,6 +959,45 @@ final class Session {
     }
   }
 
+  func consumeJustSent(_ requestId: String) -> Bool {
+    guard justSentRequestId == requestId else { return false }
+    justSentRequestId = nil
+    return true
+  }
+
+  private func presentOptimisticSend(_ attempt: PendingSubmission, animated: Bool = true) {
+    guard selection == attempt.conversationId else { return }
+    justSentRequestId = attempt.requestId
+    transcriptState.setOptimisticOwnerMessage(
+      OptimisticOwnerMessage(
+        requestId: attempt.requestId,
+        text: attempt.submission.message,
+        images: attempt.submission.images?.count,
+        files: attempt.submission.files
+      )
+    )
+    if animated {
+      withAnimation(Motion.spring(0.34, bounce: 0.14) ?? Motion.leave) {
+        syncTranscriptView()
+      }
+    } else {
+      syncTranscriptView()
+    }
+  }
+
+  private func clearOptimisticSendIfNeeded(requestId: String, conversationId: ConversationId) {
+    if justSentRequestId == requestId {
+      justSentRequestId = nil
+    }
+    guard selection == conversationId,
+      transcriptState.optimisticOwnerMessage?.requestId == requestId
+    else { return }
+    transcriptState.setOptimisticOwnerMessage(nil)
+    withAnimation(Motion.leave) {
+      syncTranscriptView()
+    }
+  }
+
   private func syncTranscriptView() {
     conversation.turns = transcriptState.turns
     conversation.items = transcriptState.items
@@ -1670,12 +1711,23 @@ final class Session {
         draftPlanMode = false
         selection = destinationId
       }
-      playSampleTurn(
-        message: text,
-        images: imageCount > 0 ? imageCount : nil,
-        files: fileNames.isEmpty ? nil : fileNames,
-        for: destinationId
-      )
+      if targetId != nil {
+        playSampleTurn(
+          message: text,
+          images: imageCount > 0 ? imageCount : nil,
+          files: fileNames.isEmpty ? nil : fileNames,
+          for: destinationId
+        )
+      } else {
+        withAnimation(Motion.reveal ?? Motion.leave) {
+          playSampleTurn(
+            message: text,
+            images: imageCount > 0 ? imageCount : nil,
+            files: fileNames.isEmpty ? nil : fileNames,
+            for: destinationId
+          )
+        }
+      }
       return true
     }
 
@@ -1701,6 +1753,7 @@ final class Session {
         attachmentIds: attachmentIds
       )
     {
+      presentOptimisticSend(reused)
       Task { [weak self] in await self?.submitAttempt(reused, on: activeCore) }
       return true
     }
@@ -1737,6 +1790,7 @@ final class Session {
       ) else {
         return false
       }
+      presentOptimisticSend(attempt)
       Task { [weak self] in await self?.submitAttempt(attempt, on: activeCore) }
       return true
     }
@@ -1788,15 +1842,20 @@ final class Session {
         if !self.conversations.contains(where: { $0.conversationId == newId }) {
           self.conversations.append(created)
         }
-        self.selection = newId
-        guard let attempt = self.submissions[newId, default: .init()].beginSend(
-          conversationId: newId,
-          attachmentIds: attachmentIds,
-          images: prepared.images,
-          files: prepared.files
-        ) else {
-          return
+        var createdAttempt: PendingSubmission?
+        withAnimation(Motion.reveal ?? Motion.leave) {
+          self.selection = newId
+          if let attempt = self.submissions[newId, default: .init()].beginSend(
+            conversationId: newId,
+            attachmentIds: attachmentIds,
+            images: prepared.images,
+            files: prepared.files
+          ) {
+            createdAttempt = attempt
+            self.presentOptimisticSend(attempt, animated: false)
+          }
         }
+        guard let attempt = createdAttempt else { return }
         await self.submitAttempt(attempt, on: activeCore)
       } catch {
         guard self.isCurrentConnection(activeCore, connectionGen) else { return }
@@ -1859,8 +1918,11 @@ final class Session {
     let request = UUID().uuidString.lowercased()
     let seq = (conversation.items.last?.seq ?? 0) + 1
     let token = fence.token()
-    conversation.items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: message, images: images, files: files)))
-    conversation.turns.append(Turn(requestId: request, message: message, images: images, files: files, status: .pending))
+    justSentRequestId = request
+    withAnimation(Motion.spring(0.34, bounce: 0.14) ?? Motion.leave) {
+      conversation.items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: message, images: images, files: files)))
+      conversation.turns.append(Turn(requestId: request, message: message, images: images, files: files, status: .pending))
+    }
     if let conversationId { working.insert(conversationId) }
     arriving = Task { [weak self] in
       try? await Task.sleep(for: .seconds(4))
@@ -1913,12 +1975,14 @@ final class Session {
         }
         let lost = code == "core_exited" || !isCurrentConnection(activeCore, connectionGen)
         submissions[conversationId, default: .init()].markUncertain(attempt, coreLost: lost)
+        clearOptimisticSendIfNeeded(requestId: attempt.requestId, conversationId: conversationId)
       } else {
         if code == "agent_not_configured", isCurrentConnection(activeCore, connectionGen) {
           readiness = (try? await activeCore.call(Modules.Models.Readiness.self)) ?? readiness
         }
         let currentReadiness = isCurrentConnection(activeCore, connectionGen) ? readiness : nil
         submissions[conversationId, default: .init()].refuse(attempt, code: code, readiness: currentReadiness)
+        clearOptimisticSendIfNeeded(requestId: attempt.requestId, conversationId: conversationId)
       }
     }
   }

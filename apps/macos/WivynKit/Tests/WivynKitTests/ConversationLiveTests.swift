@@ -603,3 +603,69 @@ private func waitUntil(
   let directSettledBlocks = TranscriptBlock.group([owner, directReply], turns: [answeredTurn])
   #expect(directSettledBlocks.map(\.id) == ["m0", "m1"])
 }
+
+@Test func transcriptStateOptimisticOwnerMessageShowsImmediatelyAndDeduplicatesOnSnapshot() {
+  var state = TranscriptState()
+  let idleProgress = Snapshot.Progress(observedAt: "2026-11-12T00:00:00Z", agent: .ready, state: .idle)
+  let workingProgress = Snapshot.Progress(observedAt: "2026-11-12T00:00:01Z", agent: .ready, state: .working)
+  let priorItem = TranscriptItem.message(.init(seq: 0, requestId: "req-0", live: false, role: .owner, text: "上一句"))
+  let priorTurn = Turn(requestId: "req-0", message: "上一句", status: .answered)
+  state.apply(snapshot: Snapshot(
+    conversationId: "conv-1",
+    turns: [priorTurn],
+    items: [priorItem],
+    page: .init(before: nil),
+    progress: idleProgress
+  ))
+
+  state.setOptimisticOwnerMessage(OptimisticOwnerMessage(
+    requestId: "req-1",
+    text: "刚发的这句",
+    images: 1,
+    files: ["notes.md"]
+  ))
+  #expect(state.items.count == 2)
+  if case .message(let optMsg) = state.items.last {
+    #expect(optMsg.requestId == "req-1")
+    #expect(optMsg.role == .owner)
+    #expect(optMsg.text == "刚发的这句")
+    #expect(optMsg.images == 1)
+    #expect(optMsg.files == ["notes.md"])
+    #expect(optMsg.seq == 1)
+  } else {
+    Issue.record("Expected optimistic owner message at tail")
+  }
+
+  // Applying a snapshot that does not yet contain req-1 preserves the optimistic message.
+  state.apply(snapshot: Snapshot(
+    conversationId: "conv-1",
+    turns: [priorTurn],
+    items: [priorItem],
+    page: .init(before: nil),
+    progress: idleProgress
+  ))
+  #expect(state.optimisticOwnerMessage?.requestId == "req-1")
+  #expect(state.items.count == 2)
+
+  // Once snapshot includes req-1 (via turns or items), optimisticOwnerMessage clears without duplicating.
+  let admittedTurn = Turn(requestId: "req-1", message: "刚发的这句", images: 1, files: ["notes.md"], status: .pending)
+  let admittedItem = TranscriptItem.message(.init(
+    seq: 1,
+    requestId: "req-1",
+    live: false,
+    role: .owner,
+    text: "刚发的这句",
+    images: 1,
+    files: ["notes.md"]
+  ))
+  state.apply(snapshot: Snapshot(
+    conversationId: "conv-1",
+    turns: [priorTurn, admittedTurn],
+    items: [priorItem, admittedItem],
+    page: .init(before: nil),
+    progress: workingProgress
+  ))
+  #expect(state.optimisticOwnerMessage == nil)
+  #expect(state.items.count == 2)
+  #expect(state.items.map(\.requestId) == ["req-0", "req-1"])
+}

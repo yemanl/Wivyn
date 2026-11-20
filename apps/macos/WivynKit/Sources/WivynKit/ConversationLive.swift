@@ -178,6 +178,29 @@ public struct ActivityStreamTracker: Equatable, Sendable {
   }
 }
 
+/// An owner message shown immediately on send before the core snapshot confirms admission.
+public struct OptimisticOwnerMessage: Equatable, Sendable {
+  public let requestId: String
+  public let text: String
+  public let images: Int?
+  public let imagePaths: [String]?
+  public let files: [String]?
+
+  public init(
+    requestId: String,
+    text: String,
+    images: Int? = nil,
+    imagePaths: [String]? = nil,
+    files: [String]? = nil
+  ) {
+    self.requestId = requestId
+    self.text = text
+    self.images = images
+    self.imagePaths = imagePaths
+    self.files = files
+  }
+}
+
 /// Merges authoritative `conversations.snapshot` pages with bounded live `activity` projections without duplicating
 /// committed messages, dropping previously paginated older pages, or retaining stale provisional text.
 public struct TranscriptState: Equatable, Sendable {
@@ -187,6 +210,7 @@ public struct TranscriptState: Equatable, Sendable {
   public private(set) var isLoadingOlder = false
   public private(set) var progress: Snapshot.Progress?
   public private(set) var activity: ActivityProjection?
+  public private(set) var optimisticOwnerMessage: OptimisticOwnerMessage?
 
   public init() {}
 
@@ -209,6 +233,12 @@ public struct TranscriptState: Equatable, Sendable {
       isLoadingOlder = false
     }
     progress = snapshot.progress
+    if let opt = optimisticOwnerMessage,
+       snapshot.turns.contains(where: { $0.requestId == opt.requestId })
+       || snapshot.items.contains(where: { $0.requestId == opt.requestId })
+    {
+      optimisticOwnerMessage = nil
+    }
     if !snapshot.turns.contains(where: { $0.status == .pending }) {
       activity = nil
     } else {
@@ -263,12 +293,32 @@ public struct TranscriptState: Equatable, Sendable {
     activity = nil
   }
 
+  public mutating func setOptimisticOwnerMessage(_ message: OptimisticOwnerMessage?) {
+    optimisticOwnerMessage = message
+  }
+
   public var isWorking: Bool {
     turns.contains { $0.status == .pending } || progress?.state == .working
   }
 
   public var items: [TranscriptItem] {
     var merged = itemsWithUnplacedTailTurns()
+    if let opt = optimisticOwnerMessage,
+       !turns.contains(where: { $0.requestId == opt.requestId }),
+       !merged.contains(where: { $0.requestId == opt.requestId })
+    {
+      let nextSeq = (merged.last?.seq ?? -1) + 1
+      merged.append(.message(.init(
+        seq: nextSeq,
+        requestId: opt.requestId,
+        live: false,
+        role: .owner,
+        text: opt.text,
+        images: opt.images,
+        imagePaths: opt.imagePaths,
+        files: opt.files
+      )))
+    }
     guard let activity, [.running, .tools, .retrying].contains(activity.status),
       let provisional = activity.provisional, !provisional.text.isEmpty,
       !provisional.truncated, !provisional.text.contains("[redacted]"),

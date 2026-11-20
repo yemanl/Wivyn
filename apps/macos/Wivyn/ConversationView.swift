@@ -142,6 +142,7 @@ struct ConversationView: View {
       OwnerMessage(
         message: message,
         canRewind: !busy && !readOnly && message.requestId != nil,
+        isJustSent: message.requestId != nil && message.requestId == session.justSentRequestId,
         onRewind: {
           if let reqId = message.requestId {
             session.openRewind(requestId: reqId)
@@ -213,8 +214,25 @@ private extension TranscriptBlock {
 private struct OwnerMessage: View {
   let message: TranscriptItem.Message
   var canRewind = false
+  var isJustSent = false
   var onRewind: () -> Void = {}
+  @Environment(Session.self) private var session
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var hovered = false
+  @State private var arrived: Bool
+
+  init(
+    message: TranscriptItem.Message,
+    canRewind: Bool = false,
+    isJustSent: Bool = false,
+    onRewind: @escaping () -> Void = {}
+  ) {
+    self.message = message
+    self.canRewind = canRewind
+    self.isJustSent = isJustSent
+    self.onRewind = onRewind
+    _arrived = State(initialValue: !isJustSent)
+  }
 
   private var imageCount: Int { message.images ?? 0 }
   private var imagePaths: [String] { message.imagePaths ?? [] }
@@ -289,6 +307,18 @@ private struct OwnerMessage: View {
     }
     .onHover { hovered = $0 }
     .animation(Motion.hoverOut, value: hovered)
+    .opacity(arrived ? 1 : 0)
+    .scaleEffect(arrived || reduceMotion ? 1 : 0.92, anchor: .bottomTrailing)
+    .offset(y: arrived || reduceMotion ? 0 : 18)
+    .onAppear {
+      guard !arrived else { return }
+      if let reqId = message.requestId {
+        _ = session.consumeJustSent(reqId)
+      }
+      withAnimation(Motion.spring(0.34, bounce: 0.14) ?? Motion.leave) {
+        arrived = true
+      }
+    }
   }
 
   private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {
