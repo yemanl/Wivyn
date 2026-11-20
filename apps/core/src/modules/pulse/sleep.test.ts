@@ -10,7 +10,7 @@ import { openCore,gateway,streamed,settled,until } from '../../testing/core.js';
 import { defineModule,type ModuleContext } from '../../runtime/module.js';
 import { memoryOp } from '../memory/store.js';
 import { nodeRow } from '../../testing/memory-node.js';
-import { SLEEP_IDLE_MS } from './sleep.js';
+import { SLEEP_COOLDOWN_MS, SLEEP_IDLE_MS } from './sleep.js';
 const pressure=(at:number)=>Array.from({length:3},(_,i)=>memoryOp('nodes',nodeRow(`pressure-${i}`,{salience:1,created_at:at})));
 
 test('sleep requires idle pressure or local crossing, drains introspection and yields only at a phase boundary',async()=>{
@@ -115,4 +115,27 @@ test('sleep retries a model outage then commits malformed phase outputs and fini
   const records=db.prepare('SELECT sleep_phase,rejected FROM changesets WHERE sleep_id IS NOT NULL ORDER BY sleep_phase').all();
   assert.equal(records.length,4);for(const row of records.slice(0,2))assert.equal(JSON.parse(String(row.rejected)).length,1);
  }finally{db.close();await core.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('sleep allows multiple same-day cycles after cooldown when pressure is met',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-sleep-cooldown-'));let now=new Date(2026,10,20,10,0).getTime(),ctx!:ModuleContext;
+ const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'fixture-sleep-cooldown',start(){ctx=c;},contributes:{'pulse.sleep':[1,2,3,4].map(phase=>({phase:phase as 1|2|3|4,async plan(){return {ops:[]};}}))}}))]});
+ try{
+  const pulse=ctx.use('pulse');
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Batch 1',ops:pressure(now)});
+  now+=SLEEP_IDLE_MS;await pulse.drainDue();
+  assert.equal(pulse.sleeps().length,1);
+  // New pressure during cooldown does not trigger a second sleep yet.
+  now+=60_000;
+  await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Batch 2',ops:Array.from({length:3},(_,i)=>memoryOp('nodes',nodeRow(`pressure-b2-${i}`,{salience:1,created_at:now})))});
+  now+=SLEEP_IDLE_MS;await pulse.drainDue();
+  assert.equal(pulse.sleeps().length,1);
+  // Once cooldown has elapsed and idle, second same-day sleep runs.
+  now+=SLEEP_COOLDOWN_MS;await pulse.drainDue();
+  assert.equal(pulse.sleeps().length,2);
+  assert.equal(pulse.sleeps()[0]!.day,pulse.sleeps()[1]!.day);
+  // After cooldown with no new pressure, no third sleep runs on the same day.
+  now+=SLEEP_COOLDOWN_MS+SLEEP_IDLE_MS;await pulse.drainDue();
+  assert.equal(pulse.sleeps().length,2);
+ }finally{await core.close();await rm(root,{recursive:true,force:true});}
 });

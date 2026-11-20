@@ -29,8 +29,8 @@ export interface SelfApi {
   expireExpectations(now:number):readonly Op[];
   expect(proposal:ExpectationProposal,turn:TurnRef,now:number):Op;
   settleExpectation(proposal:{id:string;outcome:boolean;evidence:readonly EvidenceQuote[]},context:{conversationId:string;turns:readonly EvidenceTurn[];now:number}):{op:Op;missed:boolean};
-  ground(now: number): { base: string; narrative: string; relationship: string };
-  heldDispositions(now: number): readonly { kind: string; statement: string }[];
+  ground(now: number, conversationCreatedAt?: number): { base: string; narrative: string; relationship: string };
+  heldDispositions(now: number, conversationCreatedAt?: number): readonly { kind: string; statement: string }[];
 
 }
 

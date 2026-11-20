@@ -23,6 +23,8 @@ export type ConversationsApi = {
   resolve(conversationId: string): Promise<Conversation>;
   /** The public ID of a Pi Durable conversation; undefined for one that is not registered. */
   idOf(native: Conversation['id']): Promise<string | undefined>;
+  /** Creation timestamp (ms) of a registered conversation; undefined if not found. */
+  createdAtOf(native: Conversation['id']): Promise<number | undefined>;
   /**
    * The public ID of the owner's conversation a Pi Durable conversation works for: its own, or a child's top parent's,
    * so what a subagent leaves running shows where the owner looks. Undefined for one that is not registered.
@@ -508,6 +510,10 @@ export default defineModule(ctx => {
     api: {
       resolve: async conversationId => (await find(conversationId, true)).conversation,
       idOf: async native => (await registry()).conversations.find(entry => entry.nativeId === native)?.conversationId,
+      createdAtOf: async native => {
+        const created = (await registry()).conversations.find(entry => entry.nativeId === native)?.createdAt;
+        return created ? Date.parse(created) : undefined;
+      },
       exploration: input => serialize(async()=>{
         const existing=(await registry()).conversations.find(row=>row.conversationId===input.conversationId);
         if(existing){if(existing.origin!=='pulse')throw new Error('exploration_identity_conflict');return (await find(input.conversationId)).conversation;}

@@ -29,9 +29,10 @@ export default defineModule(ctx => {
         const conversations=ctx.use('conversations');
         if(await conversations.idOf(conversationId)!==await conversations.rootOf(conversationId))return promptConstants.base;
         const at=promptNow(input);
+        const created=await conversations.createdAtOf(conversationId);
         const self=ctx.use('self');
-        const ground=self.ground(at);
-        const dispositions=self.heldDispositions(at);
+        const ground=self.ground(at,created);
+        const dispositions=self.heldDispositions(at,created);
         const dispositionsText=dispositions.length?dispositions.map(item=>`- (${item.kind}) ${item.statement}`).join('\n'):'';
         return [ground.base,ground.narrative,ground.relationship,dispositionsText].filter(Boolean).join('\n\n');
       }),

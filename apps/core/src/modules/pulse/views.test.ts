@@ -23,7 +23,7 @@ test('self and pulse contracts page safe views, acknowledge presence separately 
   const rejected:Rejection[]=Array.from({length:120},(_,i)=>({op:{module:'emotion',op:'appraisals',id:`rejected-${i}`,before:null,after:{valence:0.923,arousal:0.812}},reason:'synthetic_rejection'}));
   const created=await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic safe-view fixture',ops,rejected});assert.equal(created.rejected.length,120);
   const count=()=>Number(db.prepare('SELECT count(*) AS n FROM changesets').get()!.n),before=count();
-  const portrait=await core.self.portrait({});assert.equal(portrait.narrative,'');assert.equal(portrait.dispositions.length,100);assert.equal((await core.self.portrait({cursor:portrait.next!})).dispositions.length,20);
+  const portrait=await core.self.portrait({});assert.equal(portrait.narrative,'A supported synthetic narrative.');assert.equal(portrait.dispositions.length,100);assert.equal((await core.self.portrait({cursor:portrait.next!})).dispositions.length,20);
   const detail=await core.pulse.changeset({id:created.changesetId});assert.equal(detail.ops.length,100);assert.ok(detail.nextOps);assert.equal(detail.rejected.length,100);assert.ok(detail.nextRejected);
   assert.equal((await core.pulse.changeset({id:created.changesetId,opsCursor:detail.nextOps!})).ops.length,22);
   assert.equal((await core.pulse.changeset({id:created.changesetId,rejectedCursor:detail.nextRejected!})).rejected.length,20);

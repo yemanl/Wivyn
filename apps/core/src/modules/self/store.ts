@@ -47,17 +47,19 @@ export async function openSelfStore(directory:string,now:()=>number,changed:()=>
     }
     return result;
   };
-  function ground(at:number){
+  function ground(at:number,conversationCreatedAt?:number){
     const day=localDay(at).start;
-    const narrative=String(db.prepare('SELECT text FROM narrative WHERE live_from<=? ORDER BY live_from DESC,id DESC LIMIT 1').get(day)?.text??'');
-    const relationship=String(db.prepare('SELECT summary FROM relationship WHERE live_from<=? ORDER BY live_from DESC,id DESC LIMIT 1').get(day)?.summary??'');
+    const cutoff=conversationCreatedAt!==undefined&&conversationCreatedAt<=at?conversationCreatedAt:-1;
+    const narrative=String(db.prepare('SELECT text FROM narrative WHERE live_from<=? OR (updated_at IS NOT NULL AND updated_at<=?) ORDER BY id DESC LIMIT 1').get(day,cutoff)?.text??'');
+    const relationship=String(db.prepare('SELECT summary FROM relationship WHERE live_from<=? OR (updated_at IS NOT NULL AND updated_at<=?) ORDER BY id DESC LIMIT 1').get(day,cutoff)?.summary??'');
     const budget=Math.max(0,GROUND_BYTE_BUDGET-Buffer.byteLength(promptConstants.base!)-4);
     const n=bounded(narrative,relationship?Math.floor(budget/2):budget);
     return {base:promptConstants.base!,narrative:n,relationship:bounded(relationship,budget-Buffer.byteLength(n))};
   }
-  function heldDispositions(at:number){
+  function heldDispositions(at:number,conversationCreatedAt?:number){
     const day=localDay(at).start;
-    return db.prepare("SELECT kind,statement FROM dispositions WHERE status='held' AND updated_at<? ORDER BY strength DESC,id ASC LIMIT 12").all(day).map(row=>({kind:String(row.kind),statement:String(row.statement)}));
+    const cutoff=Math.max(day,conversationCreatedAt!==undefined&&conversationCreatedAt<=at?conversationCreatedAt:0);
+    return db.prepare("SELECT kind,statement FROM dispositions WHERE status='held' AND updated_at<=? ORDER BY strength DESC,id ASC LIMIT 12").all(cutoff).map(row=>({kind:String(row.kind),statement:String(row.statement)}));
   }
   function ownerState(at:number):OwnerState|null{
     const row=db.prepare('SELECT * FROM owner_state WHERE id=1').get();

@@ -13,10 +13,18 @@ ALTER TABLE changesets ADD COLUMN sleep_phase INTEGER;
 CREATE UNIQUE INDEX changesets_sleep_phase ON changesets(sleep_id,sleep_phase);
 CREATE TABLE sleeps(id TEXT PRIMARY KEY, day TEXT NOT NULL UNIQUE, started_at INTEGER NOT NULL, ended_at INTEGER, phase INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL CHECK(state IN ('sleeping','completed','rolling_back','reverted')));
 CREATE TABLE sleep_activity(id INTEGER PRIMARY KEY CHECK(id=1), at INTEGER NOT NULL, day TEXT NOT NULL);`;
+export const SLEEP_COOLDOWN_SCHEMA=`CREATE TABLE sleeps_next(id TEXT PRIMARY KEY, day TEXT NOT NULL, started_at INTEGER NOT NULL, ended_at INTEGER, phase INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL CHECK(state IN ('sleeping','completed','rolling_back','reverted')));
+INSERT INTO sleeps_next SELECT id,day,started_at,ended_at,phase,state FROM sleeps;
+DROP TABLE sleeps;
+ALTER TABLE sleeps_next RENAME TO sleeps;
+CREATE INDEX sleeps_day_idx ON sleeps(day,started_at);
+CREATE INDEX sleeps_state_started ON sleeps(state,started_at DESC);
+CREATE INDEX sleeps_state_ended ON sleeps(state,ended_at DESC);`;
 export type SleepPhaseContext={id:string;phase:number;changesetId:string;since:number;now:number;signal:AbortSignal;modelNeeded?:boolean};
 export type SleepPhase={phase:1|2|3|4;plan(context:SleepPhaseContext):Promise<{ops:readonly Op[];data?:MindValue;rejected?:readonly Rejection[]}>};
 declare module '../../runtime/module.js'{interface ContributionPoints{'pulse.sleep':readonly SleepPhase[]}}
 export const SLEEP_IDLE_MS = 600_000;
+export const SLEEP_COOLDOWN_MS = 2 * 3_600_000;
 export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDigests:()=>Promise<void>=async()=>{}){
  const active=new Set<string>();
  let interrupted=false,unsubscribe=()=>{};
@@ -28,12 +36,13 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
   const pending=db.prepare("SELECT 1 FROM sleeps WHERE state IN ('sleeping','rolling_back')").get();
   if(pending)return;
   const at=ctx.now(),day=localDay(at).date;
-  if(db.prepare('SELECT 1 FROM sleeps WHERE day=?').get(day))return;
-  const pressure=(ctx.has('memory')?ctx.use('memory').unconsolidated(at,lastEnd()):0)+(ctx.has('emotion')?ctx.use('emotion').pressure(at):0)+0.2*Number(db.prepare("SELECT count(*) AS n FROM curiosities WHERE status IN ('open','exploring')").get()!.n);
-
   const end=lastEnd();
+  const cooled=end<0||at-end>=SLEEP_COOLDOWN_MS;
+  const hasToday=Boolean(db.prepare("SELECT 1 FROM sleeps WHERE day=? AND state<>'reverted'").get(day));
+  const pressure=(ctx.has('memory')?ctx.use('memory').unconsolidated(at,end):0)+(ctx.has('emotion')?ctx.use('emotion').pressure(at):0)+0.2*Number(db.prepare("SELECT count(*) AS n FROM curiosities WHERE status IN ('open','exploring')").get()!.n);
   const previous=end>=0?localDay(end).date:activity().day;
-  if(pressure<3&&previous===day)return;
+  const dayCrossed=previous!==day&&!hasToday;
+  if(!dayCrossed&&(!cooled||pressure<3))return;
   const id=randomUUID();
   transaction(db,()=>{
    db.prepare("INSERT INTO sleeps(id,day,started_at,state) VALUES (?,?,?,'sleeping')").run(id,day,at);
