@@ -181,7 +181,7 @@ const server=await gateway((body,response)=>{
  if(kind==='exploration'&&body.messages.at(-1)?.role==='user'){response.end(withUsage(toolCalls({id:`sandbox-${requestSequence}`,name:'write',arguments:{path:'verification.txt',content:'Synthetic sandbox verification.'}}),input,20));return;}
  response.end(withUsage(streamed(answer),input,outputTokens));
 });
-const settings={providers:[{id:'fixture',name:'Synthetic soak',api:'openai-completions' as const,baseUrl:`http://127.0.0.1:${server.port}/v1`,enabled:true,apiKey:'synthetic-soak-key',models:[{id:'offline',contextWindow:300000,maxTokens:16384,reasoning:true,images:false}]}],defaultModel:{provider:'fixture',modelId:'offline'},compaction:{enabled:true,thresholdPercent:85 as const}};
+const settings={gateway:{name:'Synthetic soak',api:'openai-completions' as const,baseUrl:`http://127.0.0.1:${server.port}/v1`,apiKey:'synthetic-soak-key',models:[{id:'offline',contextWindow:300000,maxTokens:16384,reasoning:true,images:false}]},defaultModel:'offline',compaction:{enabled:true,thresholdPercent:85 as const}};
 const allRanges:Record<string,{min:number;max:number;sum:number;squares:number;n:number}>={};
 function observeRange(key:string,value:number){const r=allRanges[key]??={min:value,max:value,sum:0,squares:0,n:0};r.min=Math.min(r.min,value);r.max=Math.max(r.max,value);r.sum+=value;r.squares+=value*value;r.n++;}
 const dateTarget=(offset:number,hour:number)=>{const d=new Date(startDate);d.setDate(d.getDate()+offset);d.setHours(hour,0,0,0);return d.getTime();};

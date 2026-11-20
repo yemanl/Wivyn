@@ -77,24 +77,22 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
     // Configure two models so we can select a non-default model + custom thinking (`high`) BEFORE Turn 1!
     const baseUrl = `http://127.0.0.1:${server.port}/v1`;
     await core.models.save({
-      providers: [{
-        id: 'local',
+      gateway: {
         name: 'Local',
         baseUrl,
-        enabled: true,
         apiKey: 'test-key',
         models: [
           { id: 'default-m', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
           { id: 'custom-reasoner', contextWindow: 128_000, maxTokens: 8_192, reasoning: true, thinking: 'low', images: false },
         ],
-      }],
-      defaultModel: { provider: 'local', modelId: 'default-m' },
+      },
+      defaultModel: 'default-m',
       compaction: { enabled: true, thresholdPercent: 85 },
     });
 
     const convId = await core.root();
     await core.conversations.update({ action: 'project', conversationId: convId, cwd: projectA });
-    await core.models.choose({ conversationId: convId, provider: 'local', modelId: 'custom-reasoner', thinking: 'high' });
+    await core.models.choose({ conversationId: convId, provider: 'wivyn-gateway', modelId: 'custom-reasoner', thinking: 'high' });
 
     const r1 = randomUUID();
     await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: r1, message: 'TURN_1' }));

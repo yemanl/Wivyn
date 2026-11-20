@@ -31,7 +31,7 @@ for (const mode of ['success','failure','timeout','length'] as const) test(`comp
   const core=await openCore(root,{now:()=>now,extra:[defineModule(ctx=>({name:'fixture-compaction',contributes:{'conversations.input':async({message})=>message.startsWith('FIRST')?[{type:'text',text:'<inner><m id="synthetic">PRIVATE_INJECTED_BODY</m></inner>'}]:[]},start(){harness=ctx.harness();resolve=id=>ctx.use('conversations').resolve(id);}}))]});
   const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
   try{
-    await core.models.save({providers:[{id:'fixture',name:'Fixture',baseUrl:`http://127.0.0.1:${gatewayServer.port}/v1`,enabled:true,apiKey:'synthetic',models:[{id:'small',contextWindow:8192,maxTokens:1024,reasoning:false,images:false}]}],defaultModel:{provider:'fixture',modelId:'small'},compaction:{enabled:false,thresholdPercent:85}});
+    await core.models.save({gateway:{name:'Fixture',baseUrl:`http://127.0.0.1:${gatewayServer.port}/v1`,apiKey:'synthetic',models:[{id:'small',contextWindow:8192,maxTokens:1024,reasoning:false,images:false}]},defaultModel:'small',compaction:{enabled:false,thresholdPercent:85}});
     const id=await core.root();
     for(const tag of ['FIRST','SECOND','THIRD']){await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:`${tag} ${'context '.repeat(480)}`});await settled(core,id);}
     const native=await resolve(id);

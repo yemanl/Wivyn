@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { EmbeddingModel, ModelInput } from '@wivyn/protocol';
-import { normalizedEndpoint } from './configuration.js';
+import { isLoopbackHttpEndpoint, normalizedEndpoint } from './configuration.js';
 
 /** Where and how to ask for vectors: resolved from the configuration, so the key never leaves the core. */
 export type EmbeddingTarget = { url: string; apiKey: string; modelId: string; dimensions: number };
@@ -8,16 +8,16 @@ export type EmbeddingTarget = { url: string; apiKey: string; modelId: string; di
 const ReplySchema = z.object({ data: z.array(z.object({ index: z.number().int().nonnegative(), embedding: z.array(z.number()) })) });
 
 /**
- * The Embedding model's endpoint, or undefined when there is none to call: no `embedding` in the configuration, or its
- * provider is gone, disabled, has no key, or does not speak an OpenAI-compatible protocol.
+ * The Embedding model's endpoint, or undefined when there is none to call: no `embedding` in the configuration, or the
+ * gateway has no key (when remote) or does not speak an OpenAI-compatible protocol.
  */
 export function embeddingTarget(input: ModelInput | string, embedding: EmbeddingModel | undefined): EmbeddingTarget | undefined {
   if (typeof input === 'string' || !embedding) return undefined;
-  const provider = input.providers.find(item => item.id === embedding.provider && item.enabled);
-  const api = provider?.api ?? 'openai-completions';
-  const apiKey = provider?.apiKey?.trim();
-  if (!provider || !apiKey || (api !== 'openai-completions' && api !== 'openai-responses')) return undefined;
-  return { url: `${normalizedEndpoint(provider.baseUrl, api)}/embeddings`, apiKey, modelId: embedding.modelId, dimensions: embedding.dimensions };
+  const gateway = input.gateway;
+  const api = gateway.api ?? 'openai-completions';
+  const apiKey = gateway.apiKey?.trim() || (isLoopbackHttpEndpoint(gateway.baseUrl) ? 'magpie-local' : undefined);
+  if (!apiKey || (api !== 'openai-completions' && api !== 'openai-responses')) return undefined;
+  return { url: `${normalizedEndpoint(gateway.baseUrl, api)}/embeddings`, apiKey, modelId: embedding.modelId, dimensions: embedding.dimensions };
 }
 
 /**

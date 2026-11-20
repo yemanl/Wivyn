@@ -67,9 +67,9 @@ test('scripted model separates the main conversation and models.complete slot JS
   const core = await openCore(root, { extra: [defineModule(ctx => { complete = request => ctx.use('models').complete(request); return { name: 'mind-eval-model' }; })] });
   try {
     await core.models.save({
-      providers: [{ id: 'fixture', name: 'Fixture', baseUrl: `http://127.0.0.1:${model.port}/v1`, enabled: true, apiKey: 'synthetic', models: ['main', 'auxiliary'].map(id => ({ id, contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false })) }],
-      defaultModel: { provider: 'fixture', modelId: 'main' },
-      slots: { title: { provider: 'fixture', modelId: 'auxiliary' } },
+      gateway: { name: 'Fixture', baseUrl: `http://127.0.0.1:${model.port}/v1`, apiKey: 'synthetic', models: ['main', 'auxiliary'].map(id => ({ id, contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false })) },
+      defaultModel: 'main',
+      slots: { title: 'auxiliary' },
       compaction: { enabled: true, thresholdPercent: 85 },
     });
     const owner = new ScriptedOwner(core);

@@ -33,26 +33,36 @@ enum SettingsSection: String, CaseIterable, Identifiable {
   }
 }
 
-/// A provider being added or changed. Nothing of it reaches the core until it is saved.
-struct ProviderDraft: Equatable {
-  var id: String
-  var name = ""
+/// The gateway being connected or updated. Nothing reaches the core until it is saved.
+struct GatewayDraft: Equatable {
+  var name = "Magpie"
   var api: ProviderApi = .openaiCompletions
-  var baseUrl = ""
-  /// Empty keeps the saved Key, which the core allows only while both the address and protocol stay the same.
+  var baseUrl = "http://127.0.0.1:3425/v1"
+  /// Empty keeps the saved Key (when address & protocol match) or uses key-less local loopback.
   var apiKey = ""
-  var models: [ConfiguredModel] = []
-  /// The address and protocol the saved Key belongs to; nil for a provider that is new.
+  var models: [GatewayModel] = []
+  var excludedModels: Set<String> = []
   var savedBaseUrl: String?
   var savedApi: ProviderApi?
   var hasKey = false
 
-  var isNew: Bool { savedBaseUrl == nil }
-  /// A changed address or protocol needs its own Key: the core will not send a saved Key elsewhere.
-  var needsKey: Bool {
-    apiKey.isEmpty && (!hasKey || savedBaseUrl != baseUrl.trimmingCharacters(in: .whitespaces) || savedApi != api)
+  var selectedModels: [GatewayModel] {
+    models.filter { !excludedModels.contains($0.id) }
   }
-  var ready: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && URL(string: baseUrl)?.host() != nil && !needsKey && !models.isEmpty }
+  var isNew: Bool { savedBaseUrl == nil }
+  var isLoopback: Bool {
+    guard let url = URL(string: baseUrl.trimmingCharacters(in: .whitespaces)),
+          url.scheme?.lowercased() == "http",
+          let host = url.host()?.lowercased() else { return false }
+    return ["127.0.0.1", "localhost", "::1"].contains(host)
+  }
+  /// A remote HTTPS gateway needs a Key unless one is already saved for this exact endpoint & protocol.
+  var needsKey: Bool {
+    !isLoopback && apiKey.isEmpty && (!hasKey || savedBaseUrl != baseUrl.trimmingCharacters(in: .whitespaces) || savedApi != api)
+  }
+  var ready: Bool {
+    !name.trimmingCharacters(in: .whitespaces).isEmpty && URL(string: baseUrl.trimmingCharacters(in: .whitespaces))?.host() != nil && !needsKey && !selectedModels.isEmpty
+  }
 }
 
 /// How a probe of a provider stands: fetching its models, or trying one of them.
@@ -93,12 +103,13 @@ final class SettingsStore {
   private(set) var models: ModelStatusValue?
   private(set) var source = ModelSettings.ModelSource.none
   private(set) var loaded = false
+  private(set) var detected: GatewayDetect?
   /// A change the core refused, in its own words.
   var notice: String?
-  var draft: ProviderDraft?
-  private(set) var found: [String]?
+  var draft: GatewayDraft?
   private(set) var discovery = Probe.idle
   private(set) var trial = Probe.idle
+  private(set) var syncing = false
 
   // MARK: Skills, MCP, web
 
@@ -161,6 +172,7 @@ final class SettingsStore {
         models = settings.model
         source = settings.modelSource
       }
+      detected = (try? await core.call(Modules.Models.Detect.self)) ?? nil
       skills = (try? await core.call(Modules.Skills.List.self, .init(cwd: projectCwd))) ?? []
       servers = (try? await core.call(Modules.Mcp.List.self)) ?? []
       if let webStatus = try? await core.call(Modules.Web.Settings.self) {
@@ -172,39 +184,54 @@ final class SettingsStore {
 
   // MARK: Changing models
 
-  /// Every change is the whole configuration saved again; a provider's Key is left out, which keeps the saved one.
+  /// Every change is the whole configuration saved again; an omitted Key keeps the saved one.
   private func save(_ change: (inout ModelInput) -> Void) async -> Bool {
+    guard let currentGateway = models?.gateway else { return false }
     var input = ModelInput(
-      providers: (models?.providers ?? []).map {
-        ProviderInput(id: $0.id, name: $0.name, api: $0.api, baseUrl: $0.baseUrl, enabled: $0.enabled, models: $0.models)
-      },
-      defaultModel: models?.defaultModel ?? DefaultModelRef(provider: "", modelId: ""),
+      gateway: GatewayInput(
+        name: currentGateway.name,
+        api: currentGateway.api,
+        baseUrl: currentGateway.baseUrl,
+        models: currentGateway.models,
+        excludedModels: currentGateway.excludedModels
+      ),
+      defaultModel: models?.defaultModel ?? currentGateway.models.first?.id ?? "",
       compaction: models?.compaction ?? CompactionPreference(enabled: true, thresholdPercent: .v85),
-      slots: models?.slots, embedding: models?.embedding
+      slots: models?.slots,
+      embedding: models?.embedding
     )
     change(&input)
-    // The default has to be a model that is still there and enabled.
-    let usable = input.providers.filter(\.enabled)
-    if !usable.contains(where: { $0.id == input.defaultModel.provider && $0.models.contains { $0.id == input.defaultModel.modelId } }),
-      let first = usable.first(where: { !$0.models.isEmpty }) {
-      input.defaultModel = DefaultModelRef(provider: first.id, modelId: first.models[0].id)
+    let availableIds = Set(input.gateway.models.map(\.id))
+    if !availableIds.contains(input.defaultModel), let first = input.gateway.models.first {
+      input.defaultModel = first.id
     }
+    if var slots = input.slots {
+      if let title = slots.title, !availableIds.contains(title) { slots.title = nil }
+      if let mind = slots.mind, !availableIds.contains(mind) { slots.mind = nil }
+      input.slots = slots
+    }
+    return await persist(input)
+  }
+
+  private func persist(_ input: ModelInput) async -> Bool {
     notice = nil
     if design {
-      let known = Set((models?.providers ?? []).filter(\.configured).map(\.id))
       models = ModelStatusValue(
-        providers: input.providers.map {
-          ProviderStatus(
-            id: $0.id,
-            name: $0.name,
-            api: $0.api ?? .openaiCompletions,
-            baseUrl: $0.baseUrl,
-            enabled: $0.enabled,
-            models: $0.models,
-            configured: $0.apiKey != nil || known.contains($0.id)
-          )
-        },
-        defaultModel: input.defaultModel, compaction: input.compaction, slots: input.slots, embedding: input.embedding, configured: true)
+        gateway: GatewayStatus(
+          name: input.gateway.name ?? "Magpie",
+          api: input.gateway.api ?? .openaiCompletions,
+          baseUrl: input.gateway.baseUrl,
+          models: input.gateway.models,
+          excludedModels: input.gateway.excludedModels,
+          configured: true,
+          hasKey: input.gateway.apiKey != nil || (models?.gateway.hasKey ?? false)
+        ),
+        defaultModel: input.defaultModel,
+        compaction: input.compaction,
+        slots: input.slots,
+        embedding: input.embedding,
+        configured: true
+      )
       return true
     }
     guard let core else { return false }
@@ -220,8 +247,8 @@ final class SettingsStore {
     }
   }
 
-  func setDefault(provider: String, model: String) {
-    Task { _ = await save { $0.defaultModel = DefaultModelRef(provider: provider, modelId: model) } }
+  func setDefault(model: String) {
+    Task { _ = await save { $0.defaultModel = model } }
   }
 
   func setCompaction(_ compaction: CompactionPreference) {
@@ -229,81 +256,169 @@ final class SettingsStore {
   }
 
   /// The model that names new conversations; nil follows the default model.
-  func setTitleModel(_ model: DefaultModelRef?) {
+  func setTitleModel(_ modelId: String?) {
     Task { _ = await save { input in
       var slots = input.slots ?? ModelSlots()
-      slots.title = model
+      slots.title = modelId
       input.slots = slots
     } }
   }
 
-  func setMindModel(_ model: DefaultModelRef?) {
+  func setMindModel(_ modelId: String?) {
     Task { _ = await save { input in
       var slots = input.slots ?? ModelSlots()
-      slots.mind = model
+      slots.mind = modelId
       input.slots = slots
     } }
   }
 
-  func update(_ model: ConfiguredModel, in provider: String) {
+  func setThinking(_ thinking: ThinkingLevel?, for modelId: String) {
     Task {
       _ = await save { input in
-        guard let p = input.providers.firstIndex(where: { $0.id == provider }), let m = input.providers[p].models.firstIndex(where: { $0.id == model.id }) else { return }
-        input.providers[p].models[m] = model
+        guard let idx = input.gateway.models.firstIndex(where: { $0.id == modelId }) else { return }
+        input.gateway.models[idx].thinking = thinking
       }
     }
   }
 
-  func remove(model: String, from provider: String) {
+  /// Removes a model from Wivyn and remembers it in `excludedModels` so background sync won't re-add it.
+  func removeModel(_ modelId: String) {
+    guard (models?.gateway.models.count ?? 0) > 1 else { return }
     Task {
       _ = await save { input in
-        guard let p = input.providers.firstIndex(where: { $0.id == provider }) else { return }
-        input.providers[p].models.removeAll { $0.id == model }
-        // An enabled provider must keep a model; one left with none rests until it gets one again.
-        if input.providers[p].models.isEmpty { input.providers[p].enabled = false }
+        input.gateway.models.removeAll { $0.id == modelId }
+        var excluded = input.gateway.excludedModels ?? []
+        if !excluded.contains(modelId) { excluded.append(modelId) }
+        input.gateway.excludedModels = excluded
       }
     }
   }
 
-  func setEnabled(_ enabled: Bool, provider: String) {
-    Task { _ = await save { input in if let p = input.providers.firstIndex(where: { $0.id == provider }) { input.providers[p].enabled = enabled } } }
+  /// Restores a previously removed model and re-syncs from the gateway.
+  func restoreModel(_ modelId: String) {
+    Task {
+      let ok = await save { input in
+        var excluded = input.gateway.excludedModels ?? []
+        excluded.removeAll { $0 == modelId }
+        input.gateway.excludedModels = excluded.isEmpty ? nil : excluded
+      }
+      if ok { syncGateway() }
+    }
   }
 
-  func remove(provider: String) {
-    Task { _ = await save { $0.providers.removeAll { $0.id == provider } } }
+  /// Restores all previously removed models and re-syncs from the gateway.
+  func restoreAllModels() {
+    Task {
+      let ok = await save { input in
+        input.gateway.excludedModels = nil
+      }
+      if ok { syncGateway() }
+    }
   }
 
-  // MARK: A provider's draft
-
-  func addProvider() {
-    start(ProviderDraft(id: ""))
+  /// Syncs models from the currently configured gateway and saves the updated metadata.
+  func syncGateway() {
+    guard let current = models, !syncing else { return }
+    syncing = true
+    notice = nil
+    Task {
+      defer { syncing = false }
+      let synced: [GatewayModel]
+      if design {
+        try? await Task.sleep(for: .seconds(0.6))
+        synced = DesignFixtures.discovered(current.gateway.baseUrl)
+      } else if let core {
+        do {
+          synced = try await core.call(
+            Modules.Models.Sync.self,
+            ModelProbeInput(api: current.gateway.api, baseUrl: current.gateway.baseUrl, modelId: "")
+          )
+        } catch {
+          notice = Probe.failed((error as? CoreError)?.code ?? error.localizedDescription).words ?? "同步失败"
+          return
+        }
+      } else { return }
+      guard !synced.isEmpty else {
+        notice = "网关没有返回可用模型。"
+        return
+      }
+      let excluded = Set(current.gateway.excludedModels ?? [])
+      let filtered = synced.filter { !excluded.contains($0.id) }
+      guard !filtered.isEmpty else {
+        notice = "网关返回的模型都已被移除，请恢复至少一个模型。"
+        return
+      }
+      _ = await save { input in
+        input.gateway.models = filtered
+      }
+    }
   }
 
-  func edit(_ provider: ProviderStatus) {
-    start(ProviderDraft(
-      id: provider.id,
-      name: provider.name,
-      api: provider.api,
-      baseUrl: provider.baseUrl,
-      models: provider.models,
-      savedBaseUrl: provider.baseUrl,
-      savedApi: provider.api,
-      hasKey: provider.configured
-    ))
+  /// One-click connect to local Magpie from the empty state.
+  func connectLocalMagpie() {
+    guard !syncing else { return }
+    syncing = true
+    notice = nil
+    Task {
+      defer { syncing = false }
+      let baseUrl = detected?.baseUrl ?? "http://127.0.0.1:3425/v1"
+      let synced: [GatewayModel]
+      if design {
+        try? await Task.sleep(for: .seconds(0.6))
+        synced = DesignFixtures.discovered(baseUrl)
+      } else if let core {
+        do {
+          let freshDetect = (try? await core.call(Modules.Models.Detect.self)) ?? nil
+          detected = freshDetect
+          let targetUrl = freshDetect?.baseUrl ?? baseUrl
+          synced = try await core.call(Modules.Models.Sync.self, ModelProbeInput(api: .openaiCompletions, baseUrl: targetUrl, modelId: ""))
+        } catch {
+          notice = Probe.failed((error as? CoreError)?.code ?? error.localizedDescription).words ?? "连接本机 Magpie 失败"
+          return
+        }
+      } else { return }
+      guard let first = synced.first else {
+        notice = "Magpie 还没有可用模型，请先在 Magpie 中登录或启用模型。"
+        return
+      }
+      let targetUrl = detected?.baseUrl ?? baseUrl
+      let input = ModelInput(
+        gateway: GatewayInput(name: "Magpie", api: .openaiCompletions, baseUrl: targetUrl, models: synced),
+        defaultModel: first.id,
+        compaction: CompactionPreference(enabled: true, thresholdPercent: .v85)
+      )
+      _ = await persist(input)
+    }
   }
 
-  private func start(_ draft: ProviderDraft) {
+  // MARK: Gateway draft
+
+  func configureGateway() {
+    if let gw = models?.gateway {
+      start(GatewayDraft(
+        name: gw.name,
+        api: gw.api,
+        baseUrl: gw.baseUrl,
+        models: gw.models,
+        excludedModels: Set(gw.excludedModels ?? []),
+        savedBaseUrl: gw.baseUrl,
+        savedApi: gw.api,
+        hasKey: gw.hasKey
+      ))
+    } else {
+      start(GatewayDraft(baseUrl: detected?.baseUrl ?? "http://127.0.0.1:3425/v1"))
+    }
+  }
+
+  private func start(_ draft: GatewayDraft) {
     self.draft = draft
-    found = nil
     discovery = .idle
     trial = .idle
   }
 
-  /// A probe answers for the draft it was asked about; one that comes back after the draft moved on is dropped.
   private func probe(_ modelId: String) -> ModelProbeInput? {
     guard let draft else { return nil }
     return ModelProbeInput(
-      provider: draft.name.isEmpty ? "provider" : draft.name,
       api: draft.api,
       baseUrl: draft.baseUrl.trimmingCharacters(in: .whitespaces),
       modelId: modelId,
@@ -311,34 +426,35 @@ final class SettingsStore {
     )
   }
 
-  func discover() {
+  func syncDraft() {
     guard let input = probe(""), let asked = draft else { return }
     discovery = .running
     Task {
-      let result: Result<[String], Error>
+      let result: Result<[GatewayModel], Error>
       if design {
-        try? await Task.sleep(for: .seconds(0.9))
-        result = asked.baseUrl.contains("localhost") ? .failure(CoreError("network")) : .success(DesignFixtures.discovered(asked.baseUrl))
+        try? await Task.sleep(for: .seconds(0.6))
+        result = .success(DesignFixtures.discovered(asked.baseUrl))
       } else if let core {
-        do { result = .success(try await core.call(Modules.Models.Discover.self, input)) } catch { result = .failure(error) }
+        do { result = .success(try await core.call(Modules.Models.Sync.self, input)) } catch { result = .failure(error) }
       } else { return }
       guard draft?.baseUrl == asked.baseUrl, draft?.api == asked.api, draft?.apiKey == asked.apiKey else { return }
       switch result {
-      case .success(let ids):
-        found = ids
-        discovery = .passed
-      case .failure(let error): discovery = .failed((error as? CoreError)?.code ?? error.localizedDescription)
+      case .success(let synced):
+        draft?.models = synced
+        discovery = synced.isEmpty ? .failed("invalid_response") : .passed
+      case .failure(let error):
+        discovery = .failed((error as? CoreError)?.code ?? error.localizedDescription)
       }
     }
   }
 
   func test() {
-    guard let model = draft?.models.first, let input = probe(model.id), let asked = draft else { return }
+    guard let model = draft?.selectedModels.first, let input = probe(model.id), let asked = draft else { return }
     trial = .running
     Task {
       var failure: String?
       if design {
-        try? await Task.sleep(for: .seconds(1.1))
+        try? await Task.sleep(for: .seconds(0.8))
       } else if let core {
         do { _ = try await core.call(Modules.Models.Test.self, input) } catch { failure = (error as? CoreError)?.code ?? error.localizedDescription }
       }
@@ -347,37 +463,39 @@ final class SettingsStore {
     }
   }
 
-  /// A change to where the draft points makes what was found there, and any test of it, stale.
   func draftMoved() {
-    found = nil
     discovery = .idle
-    trial = .idle
-  }
-
-  func toggle(found id: String) {
-    guard draft != nil else { return }
-    if let index = draft!.models.firstIndex(where: { $0.id == id }) { draft!.models.remove(at: index) }
-    else if draft!.models.count < 64 { draft!.models.append(ModelDefaults.model(id)) }
     trial = .idle
   }
 
   func saveDraft() {
     guard var draft, draft.ready else { return }
+    let chosen = draft.selectedModels
+    guard !chosen.isEmpty else { return }
     draft.name = draft.name.trimmingCharacters(in: .whitespaces)
     draft.baseUrl = draft.baseUrl.trimmingCharacters(in: .whitespaces)
-    if draft.id.isEmpty {
-      // The id only has to be stable and unique; it is made from the name once and never shown.
-      let slug = draft.name.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) && $0.isASCII ? String($0) : "-" }.joined()
-        .split(separator: "-").joined(separator: "-")
-      let taken = Set((models?.providers ?? []).map(\.id))
-      let base = slug.isEmpty ? "provider" : String(slug.prefix(80))
-      draft.id = ([base] + (2...99).map { "\(base)-\($0)" }).first { !taken.contains($0) } ?? UUID().uuidString
-    }
-    let entry = ProviderInput(id: draft.id, name: draft.name, api: draft.api, baseUrl: draft.baseUrl, enabled: true, apiKey: draft.apiKey.isEmpty ? nil : draft.apiKey, models: draft.models)
+    let chosenIds = Set(chosen.map(\.id))
+    let defaultId = (models?.defaultModel).flatMap { chosenIds.contains($0) ? $0 : nil } ?? chosen[0].id
+    var slots = models?.slots
+    if let title = slots?.title, !chosenIds.contains(title) { slots?.title = nil }
+    if let mind = slots?.mind, !chosenIds.contains(mind) { slots?.mind = nil }
+    let excluded = Array(draft.excludedModels).sorted()
+    let input = ModelInput(
+      gateway: GatewayInput(
+        name: draft.name,
+        api: draft.api,
+        baseUrl: draft.baseUrl,
+        apiKey: draft.apiKey.isEmpty ? nil : draft.apiKey,
+        models: chosen,
+        excludedModels: excluded.isEmpty ? nil : excluded
+      ),
+      defaultModel: defaultId,
+      compaction: models?.compaction ?? CompactionPreference(enabled: true, thresholdPercent: .v85),
+      slots: slots,
+      embedding: models?.embedding
+    )
     Task {
-      let saved = await save { input in
-        if let index = input.providers.firstIndex(where: { $0.id == entry.id }) { input.providers[index] = entry } else { input.providers.append(entry) }
-      }
+      let saved = await persist(input)
       if saved { self.draft = nil }
     }
   }
@@ -587,25 +705,6 @@ struct WebSettings: Equatable {
   var hasKey = false
 }
 
-/// What a model can take, guessed from its name when the provider only gives the name. The same guess the core makes
-/// (`inferModelCapabilities` in packages/protocol/src/modules/models.ts); the owner can correct every number.
-enum ModelDefaults {
-  static func model(_ id: String) -> ConfiguredModel {
-    let name = id.lowercased()
-    let words = Set(name.split { !$0.isLetter && !$0.isNumber }.map(String.init))
-    let has = { (keys: [String]) in keys.contains { name.contains($0) } }
-    let reasoning = !words.isDisjoint(with: ["o1", "o3", "o4", "r1", "qwq", "reasoner", "thinking"]) || has(["deepseek-r1", "kimi-k2"])
-    let images = !words.isDisjoint(with: ["vl", "vision", "4o", "claude", "gemini", "pixtral", "llava", "o3", "o4"]) || has(["gpt-5", "gpt-4.1", "grok-4", "glm-4v", "glm-4.5v"])
-    let window = has(["1m", "gemini-2.5", "gemini-2.0", "gemini-1.5", "gpt-4.1"]) ? 1_000_000
-      : has(["grok", "qwen3-coder"]) ? 256_000
-      : has(["claude", "o1", "o3", "o4", "codex", "200k"]) ? 200_000
-      : has(["64k", "deepseek"]) ? 64_000
-      : has(["32k"]) ? 32_768 : 128_000
-    let output = window <= 32_768 ? 4_096 : reasoning || window >= 200_000 ? 16_384 : 8_192
-    return ConfiguredModel(id: id, contextWindow: window, maxTokens: output, reasoning: reasoning, thinking: reasoning ? .medium : nil, images: images)
-  }
-}
-
 extension ProviderApi: @retroactive Identifiable {
   public var id: Self { self }
 
@@ -635,51 +734,4 @@ extension ProviderApi: @retroactive Identifiable {
     case .googleGenerativeAi: "Gemini v1beta 接口"
     }
   }
-}
-
-/// The services most people start from, so an address and protocol never have to be typed.
-enum ProviderPreset: String, CaseIterable, Identifiable {
-  case openai, anthropic, google, deepseek, openrouter, moonshot, dashscope, zhipu, ollama
-  var id: Self { self }
-
-  var name: String {
-    switch self {
-    case .openai: "OpenAI"
-    case .anthropic: "Anthropic"
-    case .google: "Google"
-    case .deepseek: "DeepSeek"
-    case .openrouter: "OpenRouter"
-    case .moonshot: "Moonshot"
-    case .dashscope: "阿里百炼"
-    case .zhipu: "智谱"
-    case .ollama: "Ollama"
-    }
-  }
-
-  var api: ProviderApi {
-    switch self {
-    case .openai: .openaiResponses
-    case .anthropic: .anthropicMessages
-    case .google: .googleGenerativeAi
-    case .deepseek, .openrouter, .moonshot, .dashscope, .zhipu, .ollama: .openaiCompletions
-    }
-  }
-
-  /// Each service's native or compatible base endpoint.
-  var baseUrl: String {
-    switch self {
-    case .openai: "https://api.openai.com/v1"
-    case .anthropic: "https://api.anthropic.com"
-    case .google: "https://generativelanguage.googleapis.com/v1beta"
-    case .deepseek: "https://api.deepseek.com/v1"
-    case .openrouter: "https://openrouter.ai/api/v1"
-    case .moonshot: "https://api.moonshot.cn/v1"
-    case .dashscope: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-    case .zhipu: "https://open.bigmodel.cn/api/paas/v4"
-    case .ollama: "http://localhost:11434/v1"
-    }
-  }
-
-  /// A stand-in the model marks know, so a preset shows its maker's mark.
-  var mark: ComposerModel { ComposerModel(id: rawValue == "dashscope" ? "qwen" : rawValue == "google" ? "gemini" : rawValue == "anthropic" ? "claude" : rawValue, label: name, provider: rawValue, providerName: name) }
 }

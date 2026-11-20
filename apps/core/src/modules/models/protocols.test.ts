@@ -30,7 +30,7 @@ async function startHttpFixture(handler: (req: IncomingMessage, body: string, re
   };
 }
 
-test('probeModel supports discover, pagination, pure-reasoning test and redirect blocking across all 4 pi-ai protocols', async () => {
+test('probeModel supports sync, pagination, pure-reasoning test and redirect blocking across all 4 pi-ai protocols', async () => {
   let redirectMode = false;
   let repeatGoogleToken = false;
   const seenRequests: { method: string; url: string; headers: IncomingMessage['headers'] }[] = [];
@@ -100,38 +100,38 @@ test('probeModel supports discover, pagination, pure-reasoning test and redirect
   try {
     // Anthropic (even when user enters trailing `/v1`, normalizedEndpoint strips `/v1` cleanly)
     assert.deepEqual(
-      await probeModel({ provider: 'anthropic', api: 'anthropic-messages', baseUrl: `${fixture.url}/anthropic/v1`, modelId: '', apiKey: 'ant-key' }, 'model_discover'),
+      (await probeModel({ api: 'anthropic-messages', baseUrl: `${fixture.url}/anthropic/v1`, modelId: '', apiKey: 'ant-key' }, 'model_sync')).map(m => m.id),
       ['claude-sonnet-4-5'],
     );
     assert.deepEqual(
-      await probeModel({ provider: 'anthropic', api: 'anthropic-messages', baseUrl: `${fixture.url}/anthropic/v1`, modelId: 'claude-sonnet-4-5', apiKey: 'ant-key' }, 'model_test'),
+      await probeModel({ api: 'anthropic-messages', baseUrl: `${fixture.url}/anthropic/v1`, modelId: 'claude-sonnet-4-5', apiKey: 'ant-key' }, 'model_test'),
       [],
     );
 
     // OpenAI Responses
     assert.deepEqual(
-      await probeModel({ provider: 'openai', api: 'openai-responses', baseUrl: `${fixture.url}/responses-gw/v1`, modelId: '', apiKey: 'oai-key' }, 'model_discover'),
+      (await probeModel({ api: 'openai-responses', baseUrl: `${fixture.url}/responses-gw/v1`, modelId: '', apiKey: 'oai-key' }, 'model_sync')).map(m => m.id),
       ['gpt-5'],
     );
     assert.deepEqual(
-      await probeModel({ provider: 'openai', api: 'openai-responses', baseUrl: `${fixture.url}/responses-gw/v1`, modelId: 'gpt-5', apiKey: 'oai-key' }, 'model_test'),
+      await probeModel({ api: 'openai-responses', baseUrl: `${fixture.url}/responses-gw/v1`, modelId: 'gpt-5', apiKey: 'oai-key' }, 'model_test'),
       [],
     );
 
     // Google Generative AI (bare host defaults to `/v1beta`, strips `models/`, paginates)
     assert.deepEqual(
-      await probeModel({ provider: 'google', api: 'google-generative-ai', baseUrl: fixture.url, modelId: '', apiKey: 'gem-key' }, 'model_discover'),
+      (await probeModel({ api: 'google-generative-ai', baseUrl: fixture.url, modelId: '', apiKey: 'gem-key' }, 'model_sync')).map(m => m.id),
       ['gemini-2.5-pro', 'gemini-2.5-flash'],
     );
     assert.deepEqual(
-      await probeModel({ provider: 'google', api: 'google-generative-ai', baseUrl: fixture.url, modelId: 'models/gemini-2.5-pro', apiKey: 'gem-key' }, 'model_test'),
+      await probeModel({ api: 'google-generative-ai', baseUrl: fixture.url, modelId: 'models/gemini-2.5-pro', apiKey: 'gem-key' }, 'model_test'),
       [],
     );
 
     // Repeated Google pagination token fails closed.
     repeatGoogleToken = true;
     await assert.rejects(
-      probeModel({ provider: 'google', api: 'google-generative-ai', baseUrl: fixture.url, modelId: '', apiKey: 'gem-key' }, 'model_discover'),
+      probeModel({ api: 'google-generative-ai', baseUrl: fixture.url, modelId: '', apiKey: 'gem-key' }, 'model_sync'),
       { message: 'invalid_response' },
     );
     repeatGoogleToken = false;
@@ -140,7 +140,7 @@ test('probeModel supports discover, pagination, pure-reasoning test and redirect
     redirectMode = true;
     for (const api of ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai'] as ProviderApi[]) {
       await assert.rejects(
-        probeModel({ provider: 'p', api, baseUrl: `${fixture.url}/v1`, modelId: 'm', apiKey: 'secret' }, 'model_test'),
+        probeModel({ api, baseUrl: `${fixture.url}/v1`, modelId: 'm', apiKey: 'secret' }, 'model_test'),
         { message: 'network' },
       );
     }
@@ -313,62 +313,48 @@ test('Anthropic, OpenAI Responses and Google Generative AI stream tools, images,
   const reopened = await openCore(root);
   try {
     const legacySettings = await reopened.models.settings({});
-    assert.equal(legacySettings.model?.providers[0]?.api, 'openai-completions', 'missing api defaults to openai-completions');
+    assert.equal(legacySettings.model?.gateway.api, 'openai-completions', 'missing api defaults to openai-completions');
 
-    // Changing `api` at the same `baseUrl` without supplying a new `apiKey` must reject (`key_required`).
+    // Changing `api` at the same HTTPS `baseUrl` without supplying a new `apiKey` must reject (`key_required`).
+    await reopened.models.save({
+      gateway: {
+        name: 'Remote Completions',
+        api: 'openai-completions',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'remote-key',
+        models: [{ id: 'legacy-m', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false }],
+      },
+      defaultModel: 'legacy-m',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
     await assert.rejects(
       reopened.models.save({
-        providers: [{
-          id: 'legacy',
-          name: 'Legacy Switched API',
+        gateway: {
+          name: 'Remote Switched API',
           api: 'openai-responses',
-          baseUrl: `${serverA.url}/v1`,
-          enabled: true,
+          baseUrl: 'https://api.example.com/v1',
           models: [{ id: 'legacy-m', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false }],
-        }],
-        defaultModel: { provider: 'legacy', modelId: 'legacy-m' },
+        },
+        defaultModel: 'legacy-m',
         compaction: { enabled: true, thresholdPercent: 85 },
       }),
       /key_required/,
     );
 
-    // Save multi-protocol configuration with Anthropic, OpenAI Responses, and Google Generative AI.
-    const multiConfig: ModelInput = {
-      providers: [
-        {
-          id: 'ant',
-          name: 'Anthropic',
-          api: 'anthropic-messages',
-          baseUrl: `${serverA.url}/v1`,
-          enabled: true,
-          apiKey: 'ant-secret',
-          models: [{ id: 'claude-sonnet-4-5', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, thinking: 'high', images: true }],
-        },
-        {
-          id: 'oai',
-          name: 'OpenAI',
-          api: 'openai-responses',
-          baseUrl: `${serverA.url}/v1`,
-          enabled: true,
-          apiKey: 'oai-secret',
-          models: [{ id: 'gpt-5', contextWindow: 400_000, maxTokens: 32_768, reasoning: true, thinking: 'medium', images: true }],
-        },
-        {
-          id: 'gem',
-          name: 'Google',
-          api: 'google-generative-ai',
-          baseUrl: `${serverA.url}/v1beta`,
-          enabled: true,
-          apiKey: 'gem-secret',
-          models: [{ id: 'gemini-2.5-pro', contextWindow: 1_000_000, maxTokens: 32_768, reasoning: true, thinking: 'medium', images: true }],
-        },
-      ],
-      defaultModel: { provider: 'ant', modelId: 'claude-sonnet-4-5' },
+    // 1. Anthropic turn + cache metrics + cross-backend signature replay protection
+    const antConfig: ModelInput = {
+      gateway: {
+        name: 'Anthropic',
+        api: 'anthropic-messages',
+        baseUrl: `${serverA.url}/v1`,
+        apiKey: 'ant-secret',
+        models: [{ id: 'claude-sonnet-4-5', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, thinking: 'high', images: true }],
+      },
+      defaultModel: 'claude-sonnet-4-5',
       compaction: { enabled: true, thresholdPercent: 85 },
     };
-    await reopened.models.save(multiConfig);
+    await reopened.models.save(antConfig);
 
-    // 1. Anthropic turn + cache metrics + cross-backend signature replay protection
     const convAnt = await reopened.root();
     await reopened.conversations.submit(SubmissionSchema.parse({
       schemaVersion: 1,
@@ -385,7 +371,7 @@ test('Anthropic, OpenAI Responses and Google Generative AI stream tools, images,
     assert.equal(composerAnt.context?.cacheRead, 400);
     assert.equal(composerAnt.context?.cacheWrite, 50);
 
-    // Same backend second turn keeps signature; switching `ant` to `serverB.url` strips `sig-ant-backend-a`!
+    // Same backend second turn keeps signature; switching gateway to `serverB.url` strips `sig-ant-backend-a`!
     await reopened.conversations.submit(SubmissionSchema.parse({
       schemaVersion: 1,
       conversationId: convAnt,
@@ -396,12 +382,8 @@ test('Anthropic, OpenAI Responses and Google Generative AI stream tools, images,
     assert.ok(JSON.stringify(anthropicBodies.at(-1)).includes('sig-ant-backend-a'), 'same backend keeps thinking signature');
 
     await reopened.models.save({
-      ...multiConfig,
-      providers: [
-        { ...multiConfig.providers[0]!, baseUrl: serverB.url, apiKey: 'ant-secret-b' },
-        multiConfig.providers[1]!,
-        multiConfig.providers[2]!,
-      ],
+      ...antConfig,
+      gateway: { ...antConfig.gateway, baseUrl: serverB.url, apiKey: 'ant-secret-b' },
     });
     await reopened.conversations.submit(SubmissionSchema.parse({
       schemaVersion: 1,
@@ -414,9 +396,20 @@ test('Anthropic, OpenAI Responses and Google Generative AI stream tools, images,
     assert.equal(JSON.stringify(anthropicBodies.at(-1)).includes('sig-ant-backend-a'), false, 'foreign backend signature is stripped');
 
     // 2. OpenAI Responses turn + cache metrics without double-counting reasoning
+    await reopened.models.save({
+      gateway: {
+        name: 'OpenAI',
+        api: 'openai-responses',
+        baseUrl: `${serverA.url}/v1`,
+        apiKey: 'oai-secret',
+        models: [{ id: 'gpt-5', contextWindow: 400_000, maxTokens: 32_768, reasoning: true, thinking: 'medium', images: true }],
+      },
+      defaultModel: 'gpt-5',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
     const convOai = randomUUID();
     await reopened.conversations.create({ conversationId: convOai });
-    await reopened.models.choose({ conversationId: convOai, provider: 'oai', modelId: 'gpt-5' });
+    await reopened.models.choose({ conversationId: convOai, modelId: 'gpt-5' });
     await reopened.conversations.submit(SubmissionSchema.parse({
       schemaVersion: 1,
       conversationId: convOai,
@@ -431,11 +424,21 @@ test('Anthropic, OpenAI Responses and Google Generative AI stream tools, images,
     assert.equal(composerOai.context?.cacheRead, 150);
 
     // 3. Google Generative AI tool call + image + thoughtSignature + 307 redirect block + mid-stream cancel
+    await reopened.models.save({
+      gateway: {
+        name: 'Google',
+        api: 'google-generative-ai',
+        baseUrl: `${serverA.url}/v1beta`,
+        apiKey: 'gem-secret',
+        models: [{ id: 'gemini-2.5-pro', contextWindow: 1_000_000, maxTokens: 32_768, reasoning: true, thinking: 'medium', images: true }],
+      },
+      defaultModel: 'gemini-2.5-pro',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
     const convGem = randomUUID();
-    const projectDir = join(root, 'gem-proj');
     await writeFile(join(root, 'dummy'), '');
     await reopened.conversations.create({ conversationId: convGem, cwd: root });
-    await reopened.models.choose({ conversationId: convGem, provider: 'gem', modelId: 'gemini-2.5-pro' });
+    await reopened.models.choose({ conversationId: convGem, modelId: 'gemini-2.5-pro' });
     await reopened.conversations.submit(SubmissionSchema.parse({
       schemaVersion: 1,
       conversationId: convGem,

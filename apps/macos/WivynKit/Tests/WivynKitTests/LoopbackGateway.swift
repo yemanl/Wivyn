@@ -26,6 +26,7 @@ final class LoopbackGateway: Sendable {
     var closed = false
     var scriptedReplies: [TurnReply] = []
     var dynamicHandler: (@Sendable (RecordedRequest, Int) -> TurnReply)?
+    var modelsPayload: String = #"{"object":"list","data":[{"id":"offline","object":"model"}]}"#
     var chatTurnIndex = 0
     var requests: [RecordedRequest] = []
     var clientSockets: Set<Int32> = []
@@ -37,6 +38,7 @@ final class LoopbackGateway: Sendable {
 
   init(
     replies: [TurnReply] = [],
+    modelsPayload: String = #"{"object":"list","data":[{"id":"offline","object":"model"}]}"#,
     handler: (@Sendable (RecordedRequest, Int) -> TurnReply)? = nil
   ) throws {
     let fd = socket(AF_INET, SOCK_STREAM, 0)
@@ -69,6 +71,7 @@ final class LoopbackGateway: Sendable {
     self.port = UInt16(bigEndian: bound.sin_port)
     state.withLock {
       $0.scriptedReplies = replies
+      $0.modelsPayload = modelsPayload
       $0.dynamicHandler = handler
     }
 
@@ -141,7 +144,7 @@ final class LoopbackGateway: Sendable {
     guard let (method, path, body) = readHTTPRequest(fd: fd) else { return }
 
     if method == "GET", path.hasSuffix("/models") {
-      let payload = #"{"object":"list","data":[{"id":"offline","object":"model"}]}"#
+      let payload = state.withLock { $0.modelsPayload }
       writeAll(fd: fd, string: "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(payload.utf8.count)\r\nConnection: close\r\n\r\n\(payload)")
       return
     }

@@ -13,7 +13,7 @@ export function emptyMindReply(system: unknown): string | undefined {
 /** Keep a strict foreground script separate from automatic pulse requests, with the real pulse installed. */
 export function offlineModelsWithMind(port: number): ModelInput {
   return {
-    providers: [{ id: 'fixture', name: 'Fixture', api: 'openai-completions', enabled: true, apiKey: 'offline-test-key', baseUrl: `http://127.0.0.1:${port}/v1`, models: ['offline', 'mind'].map(id => ({ id, contextWindow: 32768, maxTokens: 4096, reasoning: false, images: false })) }],
-    defaultModel: { provider: 'fixture', modelId: 'offline' }, slots: { mind: { provider: 'fixture', modelId: 'mind' } }, compaction: { enabled: true, thresholdPercent: 85 },
+    gateway: { name: 'Fixture', api: 'openai-completions', apiKey: 'offline-test-key', baseUrl: `http://127.0.0.1:${port}/v1`, models: ['offline', 'mind'].map(id => ({ id, contextWindow: 32768, maxTokens: 4096, reasoning: false, images: false })) },
+    defaultModel: 'offline', slots: { mind: 'mind' }, compaction: { enabled: true, thresholdPercent: 85 },
   };
 }

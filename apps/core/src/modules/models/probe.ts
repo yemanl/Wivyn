@@ -1,5 +1,17 @@
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { z } from 'zod';
-import { ModuleError, type ModelProbeCode, type ModelProbeInput, type ProviderApi } from '@wivyn/protocol';
+import {
+  inferModelCapabilities,
+  ModuleError,
+  type GatewayDetect,
+  type GatewayModel,
+  type ModelProbeCode,
+  type ModelProbeInput,
+  type ProviderApi,
+  type ThinkingLevel,
+} from '@wivyn/protocol';
 import { normalizedEndpoint } from './configuration.js';
 import { stripGoogleModelPrefix } from './google-adapter.js';
 
@@ -7,17 +19,39 @@ export class ModelProbeError extends ModuleError {
   constructor(override readonly code: ModelProbeCode) { super(code); }
 }
 
-const MAX_RESPONSE_BYTES = 262_144;
+const MAX_RESPONSE_BYTES = 524_288;
 const MAX_DISCOVERED_MODELS = 256;
-const MAX_DISCOVERED_JSON_BYTES = 60_000;
+const MAX_DISCOVERED_JSON_BYTES = 240_000;
 const ANTHROPIC_VERSION = '2023-06-01';
+const DEFAULT_MAGPIE_BASE_URL = 'http://127.0.0.1:3425/v1';
+
+const openAiModelEntry = z.object({
+  id: z.string().trim().min(1).max(200),
+  display_name: z.string().trim().min(1).max(200).optional(),
+  owned_by: z.string().trim().min(1).max(100).optional(),
+  context_window: z.number().int().positive().optional(),
+  context_length: z.number().int().positive().optional(),
+  max_input_tokens: z.number().int().positive().optional(),
+  max_output_tokens: z.number().int().positive().optional(),
+  reasoning: z.boolean().optional(),
+  reasoning_levels: z.array(z.string()).optional(),
+  modalities: z.object({
+    input: z.array(z.string()).optional(),
+  }).optional(),
+});
 
 const openAiModelList = z.object({
-  data: z.array(z.object({ id: z.string().trim().min(1).max(200) })).max(4096),
+  data: z.array(openAiModelEntry).max(4096),
 });
 
 const googleModelList = z.object({
-  models: z.array(z.object({ name: z.string().trim().min(1).max(240) })).max(4096).default([]),
+  models: z.array(z.object({
+    name: z.string().trim().min(1).max(240),
+    displayName: z.string().trim().min(1).max(200).optional(),
+    inputTokenLimit: z.number().int().positive().optional(),
+    outputTokenLimit: z.number().int().positive().optional(),
+    thinking: z.boolean().optional(),
+  })).max(4096).default([]),
   nextPageToken: z.string().trim().min(1).max(1024).optional(),
 });
 
@@ -85,10 +119,10 @@ async function readBoundedText(response: Response): Promise<string> {
   return Buffer.concat(parts).toString('utf8');
 }
 
-function mapHttpStatusToProbeCode(status: number, operation: 'model_discover' | 'model_test'): ModelProbeCode {
+function mapHttpStatusToProbeCode(status: number, operation: 'model_sync' | 'model_test'): ModelProbeCode {
   if (status === 401 || status === 403) return 'auth';
   if (status === 404 || status === 405 || status === 501) {
-    return operation === 'model_discover' ? 'unsupported' : 'model';
+    return operation === 'model_sync' ? 'unsupported' : 'model';
   }
   if (status === 400) return 'model';
   return 'network';
@@ -126,44 +160,98 @@ function parseSseFrames(text: string): { events: { event?: string; data: string 
   return { events };
 }
 
-function collectBoundedIds(ids: Iterable<string>): string[] {
-  const models: string[] = [];
-  for (const rawId of ids) {
-    const id = rawId.trim();
-    if (!id || id.length > 200 || models.includes(id)) continue;
-    if (models.length === MAX_DISCOVERED_MODELS || Buffer.byteLength(JSON.stringify([...models, id])) > MAX_DISCOVERED_JSON_BYTES) {
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, Math.trunc(value)));
+}
+
+function defaultThinkingFromLevels(levels?: string[]): ThinkingLevel {
+  if (!levels || levels.length === 0) return 'medium';
+  if (levels.includes('medium')) return 'medium';
+  if (levels.includes('high')) return 'high';
+  if (levels.includes('low')) return 'low';
+  if (levels.includes('max') || levels.includes('xhigh') || levels.includes('ultra')) return 'max';
+  return 'medium';
+}
+
+function groupForModel(id: string, ownedBy?: string): string | undefined {
+  const slash = id.indexOf('/');
+  if (slash > 0) {
+    const prefix = id.slice(0, slash).trim();
+    if (prefix === 'auto') return 'auto';
+    if (ownedBy?.trim()) return ownedBy.trim();
+    return prefix;
+  }
+  return ownedBy?.trim() || undefined;
+}
+
+function toGatewayModel(entry: z.infer<typeof openAiModelEntry>): GatewayModel {
+  const inferred = inferModelCapabilities(entry.id);
+  const rawContext = entry.context_window ?? entry.context_length ?? entry.max_input_tokens ?? inferred.contextWindow;
+  const contextWindow = clamp(rawContext, 4_096, 4_000_000);
+  const rawMaxTokens = entry.max_output_tokens ?? inferred.maxTokens;
+  const maxTokens = clamp(rawMaxTokens, 256, Math.min(256_000, contextWindow - 1));
+  const reasoning = typeof entry.reasoning === 'boolean'
+    ? entry.reasoning
+    : (Array.isArray(entry.reasoning_levels) && entry.reasoning_levels.some(level => level !== 'none')) || inferred.reasoning;
+  const images = Array.isArray(entry.modalities?.input)
+    ? entry.modalities.input.includes('image')
+    : inferred.images;
+  const label = entry.display_name && entry.display_name !== entry.id ? entry.display_name : undefined;
+  const group = groupForModel(entry.id, entry.owned_by);
+  const thinking = reasoning ? defaultThinkingFromLevels(entry.reasoning_levels) : undefined;
+
+  return {
+    id: entry.id,
+    ...(label ? { label } : {}),
+    ...(group ? { group } : {}),
+    contextWindow,
+    maxTokens,
+    reasoning,
+    ...(thinking ? { thinking } : {}),
+    images,
+  };
+}
+
+function collectBoundedModels(entries: Iterable<GatewayModel>): GatewayModel[] {
+  const models: GatewayModel[] = [];
+  const seen = new Set<string>();
+  for (const model of entries) {
+    if (!model.id || model.id.length > 200 || seen.has(model.id)) continue;
+    if (models.length === MAX_DISCOVERED_MODELS || Buffer.byteLength(JSON.stringify([...models, model])) > MAX_DISCOVERED_JSON_BYTES) {
       break;
     }
-    models.push(id);
+    seen.add(model.id);
+    models.push(model);
   }
   return models;
 }
 
-function headersForApi(api: ProviderApi, apiKey: string): Record<string, string> {
+function headersForApi(api: ProviderApi, apiKey?: string): Record<string, string> {
+  const key = apiKey?.trim();
   switch (api) {
     case 'anthropic-messages':
       return {
-        'x-api-key': apiKey,
+        ...(key ? { 'x-api-key': key } : {}),
         'anthropic-version': ANTHROPIC_VERSION,
         'Content-Type': 'application/json',
       };
     case 'google-generative-ai':
       return {
-        'x-goog-api-key': apiKey,
+        ...(key ? { 'x-goog-api-key': key } : {}),
         'Content-Type': 'application/json',
       };
     case 'openai-responses':
     case 'openai-completions':
       return {
-        Authorization: 'Bearer ' + apiKey,
+        ...(key ? { Authorization: `Bearer ${key}` } : {}),
         'Content-Type': 'application/json',
       };
   }
 }
 
-async function discoverGoogleModels(base: string, apiKey: string, signal: AbortSignal): Promise<string[]> {
+async function syncGoogleModels(base: string, apiKey: string | undefined, signal: AbortSignal): Promise<GatewayModel[]> {
   const seenTokens = new Set<string>();
-  const collected: string[] = [];
+  const collected: GatewayModel[] = [];
   let pageToken: string | undefined;
 
   for (let page = 0; page < 8 && collected.length < MAX_DISCOVERED_MODELS; page++) {
@@ -179,12 +267,25 @@ async function discoverGoogleModels(base: string, apiKey: string, signal: AbortS
     });
     if (!response.ok) {
       await response.body?.cancel();
-      throw new ModelProbeError(mapHttpStatusToProbeCode(response.status, 'model_discover'));
+      throw new ModelProbeError(mapHttpStatusToProbeCode(response.status, 'model_sync'));
     }
     const parsed = googleModelList.parse(JSON.parse(await readBoundedText(response)));
     for (const entry of parsed.models) {
-      const stripped = stripGoogleModelPrefix(entry.name);
-      if (stripped) collected.push(stripped);
+      const id = stripGoogleModelPrefix(entry.name);
+      if (!id) continue;
+      const inferred = inferModelCapabilities(id);
+      const contextWindow = clamp(entry.inputTokenLimit ?? inferred.contextWindow, 4_096, 4_000_000);
+      const maxTokens = clamp(entry.outputTokenLimit ?? inferred.maxTokens, 256, Math.min(256_000, contextWindow - 1));
+      const reasoning = typeof entry.thinking === 'boolean' ? entry.thinking : inferred.reasoning;
+      collected.push({
+        id,
+        ...(entry.displayName && entry.displayName !== id ? { label: entry.displayName } : {}),
+        contextWindow,
+        maxTokens,
+        reasoning,
+        ...(reasoning ? { thinking: 'medium' as const } : {}),
+        images: inferred.images,
+      });
     }
     if (!parsed.nextPageToken) break;
     if (seenTokens.has(parsed.nextPageToken)) throw new ModelProbeError('invalid_response');
@@ -192,22 +293,59 @@ async function discoverGoogleModels(base: string, apiKey: string, signal: AbortS
     pageToken = parsed.nextPageToken;
   }
 
-  return collectBoundedIds(collected);
+  return collectBoundedModels(collected);
+}
+
+/**
+ * Detects a local Magpie gateway from `~/.config/magpie/gateway.json` (or `127.0.0.1:3425`) and checks if `/models`
+ * responds. Returns `null` when no local Magpie config exists and the default port is unreachable.
+ */
+export async function detectLocalMagpieGateway(env: NodeJS.ProcessEnv = process.env): Promise<GatewayDetect | null> {
+  let baseUrl: string | undefined;
+  let hasConfig = false;
+  const configDir = env.MAGPIE_CONFIG_DIR?.trim() || join(homedir(), '.config', 'magpie');
+  try {
+    const raw = JSON.parse(await readFile(join(configDir, 'gateway.json'), 'utf8')) as { addr?: unknown };
+    if (typeof raw.addr === 'string' && raw.addr.trim()) {
+      const addr = raw.addr.trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+      baseUrl = `http://${addr}/v1`;
+      hasConfig = true;
+    }
+  } catch {
+    // Fall back to probing default Magpie port.
+  }
+
+  const target = baseUrl ?? DEFAULT_MAGPIE_BASE_URL;
+  let running = false;
+  try {
+    const response = await fetch(`${target}/models`, {
+      method: 'GET',
+      redirect: 'error',
+      signal: AbortSignal.timeout(1_200),
+    });
+    running = response.ok;
+    await response.body?.cancel();
+  } catch {
+    running = false;
+  }
+
+  if (!hasConfig && !running) return null;
+  return { baseUrl: target, name: 'Magpie', running };
 }
 
 export async function probeModel(
-  input: ModelProbeInput & { apiKey: string },
-  operation: 'model_discover' | 'model_test',
+  input: ModelProbeInput & { apiKey?: string | undefined },
+  operation: 'model_sync' | 'model_test',
   timeout = 10_000,
-): Promise<string[]> {
+): Promise<GatewayModel[]> {
   const api: ProviderApi = input.api ?? 'openai-completions';
   const base = normalizedEndpoint(input.baseUrl, api);
   const signal = AbortSignal.timeout(timeout);
 
   try {
-    if (operation === 'model_discover') {
+    if (operation === 'model_sync') {
       if (api === 'google-generative-ai') {
-        return await discoverGoogleModels(base, input.apiKey, signal);
+        return await syncGoogleModels(base, input.apiKey, signal);
       }
       const url = api === 'anthropic-messages' ? `${base}/v1/models` : `${base}/models`;
       const response = await fetch(url, {
@@ -218,10 +356,10 @@ export async function probeModel(
       });
       if (!response.ok) {
         await response.body?.cancel();
-        throw new ModelProbeError(mapHttpStatusToProbeCode(response.status, 'model_discover'));
+        throw new ModelProbeError(mapHttpStatusToProbeCode(response.status, 'model_sync'));
       }
       const parsed = openAiModelList.parse(JSON.parse(await readBoundedText(response)));
-      return collectBoundedIds(parsed.data.map(item => item.id));
+      return collectBoundedModels(parsed.data.map(toGatewayModel));
     }
 
     // `model_test`

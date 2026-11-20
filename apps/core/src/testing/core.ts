@@ -69,6 +69,11 @@ export const toolCalls = (...calls: { id: string; name: string; arguments: objec
 /** A loopback model gateway whose `handle` answers each request; the body is parsed for it. */
 export async function gateway(handle: (body: { model: string; messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] }, response: ServerResponse, request: IncomingMessage) => void | Promise<void>) {
   const server = createServer(async (request, response) => {
+    if (request.method === 'GET') {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
     let body = '';
     for await (const part of request) body += part;
     await handle(body ? JSON.parse(body) : {}, response, request);

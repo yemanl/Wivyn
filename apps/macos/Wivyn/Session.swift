@@ -1548,9 +1548,8 @@ final class Session {
   }
 
   func choose(_ model: ComposerModel) {
-    let configuredThinking = settings.models?.providers
-      .first { $0.id == model.provider }?
-      .models.first { $0.id == model.id }?.thinking
+    let configuredThinking = settings.models?.gateway.models
+      .first { $0.id == model.id }?.thinking
     let nextThinking: ThinkingLevel = model.reasoning == false ? .off : (configuredThinking ?? .medium)
     if design {
       if selection == nil {

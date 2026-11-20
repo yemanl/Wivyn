@@ -26,7 +26,7 @@ test('cue embeddings are optional, weave top-eight edges offline, rebuild by fin
   let core=await openCore(root,{now:()=>1000,extra});
   const path=join(root,'data/modules/memory/memory.sqlite');
   let db=new DatabaseSync(path);
-  const configuration=(embedding?:string,key='synthetic'):ModelInput=>({providers:[{id:'fixture',name:'Fixture',baseUrl:`http://127.0.0.1:${server.port}/v1`,enabled:true,apiKey:key,models:[{id:'chat',contextWindow:32768,maxTokens:4096,reasoning:false,images:false}]}],defaultModel:{provider:'fixture',modelId:'chat'},compaction:{enabled:false,thresholdPercent:85},...embedding?{embedding:{provider:'fixture',modelId:embedding,dimensions:2}}:{}});
+  const configuration=(embedding?:string,key='synthetic'):ModelInput=>({gateway:{name:'Fixture',api:'openai-completions',baseUrl:`http://127.0.0.1:${server.port}/v1`,apiKey:key,models:[{id:'chat',contextWindow:32768,maxTokens:4096,reasoning:false,images:false}]},defaultModel:'chat',compaction:{enabled:false,thresholdPercent:85},...embedding?{embedding:{modelId:embedding,dimensions:2}}:{}});
   try{
     await core.models.save(configuration());
     await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic cue graph',ops:Array.from({length:12},(_,index)=>memoryOp('nodes',nodeRow(`node-${index}`,{kind:'concept',title:`Cue ${index}`,when_to_recall:`bookcue${index}`,content:'BODY_MUST_NOT_BE_EMBEDDED'})))});
@@ -84,7 +84,7 @@ test('weaving resumes its durable source cursor after SIGKILL and discards a swi
   let memory!:MemoryApi,pulse!:PulseApi;
   const starts:(string|null)[]=[];
   const extra=[defineModule(ctx=>({name:'fixture-weave-restart',start(){memory=ctx.use('memory');pulse=ctx.use('pulse');const original=memory.weaveBatches;memory.weaveBatches=async function*(input){starts.push(input.after);yield* original(input);};}}))];
-  const configuration=(model:string):ModelInput=>({providers:[{id:'fixture',name:'Fixture',baseUrl:`http://127.0.0.1:${server.port}/v1`,enabled:true,apiKey:'synthetic',models:[{id:'chat',contextWindow:8192,maxTokens:1024,reasoning:false,images:false}]}],defaultModel:{provider:'fixture',modelId:'chat'},compaction:{enabled:false,thresholdPercent:85},embedding:{provider:'fixture',modelId:model,dimensions:2}});
+  const configuration=(model:string):ModelInput=>({gateway:{name:'Fixture',api:'openai-completions',baseUrl:`http://127.0.0.1:${server.port}/v1`,apiKey:'synthetic',models:[{id:'chat',contextWindow:8192,maxTokens:1024,reasoning:false,images:false}]},defaultModel:'chat',compaction:{enabled:false,thresholdPercent:85},embedding:{modelId:model,dimensions:2}});
   let core=await openCore(root,{now:()=>1000,extra});
   const graph=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
   const journal=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));

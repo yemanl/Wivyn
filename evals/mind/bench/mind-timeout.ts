@@ -56,7 +56,7 @@ async function fixture(){
   const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
   try{
     await ctx.use('pulse').whenReady();
-    await core.models.save({providers:[{...provider,apiKey:'isolated-meter-placeholder',baseUrl:`http://127.0.0.1:${port}/v1`,models:[{...model,contextWindow:300000}]}],defaultModel:ref,slots:{mind:ref},compaction:config.compaction});
+    await core.models.save({gateway:{name:provider.name,api:provider.api,apiKey:'isolated-meter-placeholder',baseUrl:`http://127.0.0.1:${port}/v1`,models:[{id:model.id,contextWindow:300000,maxTokens:model.maxTokens,reasoning:model.reasoning,images:Boolean(model.images)}]},defaultModel:model.id,slots:{mind:model.id},compaction:config.compaction});
     const complete=ctx.use('models').complete.bind(ctx.use('models'));
     ctx.use('models').complete=async(request:CompletionRequest)=>{
       while(true){

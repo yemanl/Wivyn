@@ -75,12 +75,12 @@ test('naming uses the title slot\'s model when one is set, and the default model
     response.end(streamed('Named'));
   });
   const core = await openCore(root, { off: [] });
-  const configuration = (slots?: { title: { provider: string; modelId: string } }) => ({
-    providers: [{ id: 'local', name: 'Local', baseUrl: `http://127.0.0.1:${model.port}/v1`, enabled: true, apiKey: 'synthetic', models: [
+  const configuration = (slots?: { title: string }) => ({
+    gateway: { name: 'Local', baseUrl: `http://127.0.0.1:${model.port}/v1`, apiKey: 'synthetic', models: [
       { id: 'big', contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: false },
       { id: 'small', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false },
-    ] }],
-    defaultModel: { provider: 'local', modelId: 'big' },
+    ] },
+    defaultModel: 'big',
     compaction: { enabled: true, thresholdPercent: 85 as const },
     ...(slots ? { slots } : {}),
   });
@@ -92,14 +92,14 @@ test('naming uses the title slot\'s model when one is set, and the default model
     return asked.splice(0).sort((a, b) => Number(a.naming) - Number(b.naming)).map(item => item.model);
   };
   try {
-    await core.models.save(configuration({ title: { provider: 'local', modelId: 'small' } }));
-    assert.deepEqual((await core.models.settings({})).model?.slots, { title: { provider: 'local', modelId: 'small' } });
+    await core.models.save(configuration({ title: 'small' }));
+    assert.deepEqual((await core.models.settings({})).model?.slots, { title: 'small' });
     assert.deepEqual(await named(), ['big', 'small'], 'the answer uses the default model, the name the slot\'s');
 
     await core.models.save(configuration());
     assert.deepEqual(await named(), ['big', 'big'], 'without a slot the name uses the default model');
 
-    await core.models.save(configuration({ title: { provider: 'local', modelId: 'gone' } }));
+    await core.models.save(configuration({ title: 'gone' }));
     assert.deepEqual(await named(), ['big', 'big'], 'a slot naming a model that is not there falls back to the default');
   } finally { await core.close(); await model.close(); await rm(root, { recursive: true, force: true }); }
 });

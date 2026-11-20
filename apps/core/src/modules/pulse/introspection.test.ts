@@ -33,7 +33,7 @@ test('one introspection call encodes a merged batch, rejects individual proposal
   const graph = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
   const feelings = new DatabaseSync(join(root, 'data/modules/emotion/emotion.sqlite'));
   try {
-    await core.models.save({ providers: [{ id: 'fixture', name: 'Fixture', baseUrl: `http://127.0.0.1:${model.port}/v1`, enabled: true, apiKey: 'synthetic', models: ['main','mind'].map(id => ({ id, contextWindow: 32768, maxTokens: 8192, reasoning: false, images: false })) }], defaultModel: { provider: 'fixture', modelId: 'main' }, slots: { mind: { provider: 'fixture', modelId: 'mind' } }, compaction: { enabled: false, thresholdPercent: 85 } });
+    await core.models.save({ gateway: { name: 'Fixture', baseUrl: `http://127.0.0.1:${model.port}/v1`, apiKey: 'synthetic', models: ['main','mind'].map(id => ({ id, contextWindow: 32768, maxTokens: 8192, reasoning: false, images: false })) }, defaultModel: 'main', slots: { mind: 'mind' }, compaction: { enabled: false, thresholdPercent: 85 } });
     await pulse.commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic context', ops: ['a','b'].flatMap(id => [memoryOp('nodes', nodeRow(id, { kind: 'concept', content: `Synthetic anchor ${id}`, title: 'lamp anchor' })), memoryOp('triggers', { term: 'lamp', node_id: id })]) });
     const conversationId = (await core.conversations.create({ conversationId: randomUUID() })).conversationId;
     const first = randomUUID(), second = randomUUID();

@@ -33,6 +33,7 @@ test('conversation models reach actual requests, stay isolated and survive setti
   const calls: string[] = [];
   const prompts: string[] = [];
   const server = createServer(async (request, response) => {
+    if (request.method === 'GET') { response.writeHead(404); response.end(); return; }
     let body = ''; for await (const chunk of request) body += chunk;
     const input = JSON.parse(body); calls.push(input.model); prompts.push(JSON.stringify(input.messages));
     const packet = (delta: object, finish_reason: string | null, usage?: object) => `data: ${JSON.stringify({ id: 'composer', object: 'chat.completion.chunk', created: 1, model: input.model, choices: [{ index: 0, delta, finish_reason }], ...(usage ? { usage } : {}) })}\n\n`;
@@ -45,18 +46,17 @@ test('conversation models reach actual requests, stay isolated and survive setti
   try {
     const baseUrl = `http://127.0.0.1:${address.port}/v1`;
     const model: ModelInput = {
-      providers: [{
-        id: 'local',
+      gateway: {
         name: 'Local',
+        api: 'openai-completions',
         baseUrl,
-        enabled: true,
         apiKey: 'synthetic',
         models: [
           { id: 'first', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false },
           { id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, images: true },
         ],
-      }],
-      defaultModel: { provider: 'local', modelId: 'first' },
+      },
+      defaultModel: 'first',
       compaction: { enabled: true, thresholdPercent: 85 },
     };
     await core.models.save(model);
@@ -69,7 +69,7 @@ test('conversation models reach actual requests, stay isolated and survive setti
     assert.equal(initial.context?.compaction.blockingAt, 28_672);
     assert.equal(initial.context?.compaction.backgroundAt, 24_576);
     assert.equal(initial.images, false, 'the first model does not see images');
-    await core.models.choose({ conversationId: a, modelId: 'second', provider: 'local' });
+    await core.models.choose({ conversationId: a, modelId: 'second' });
     await core.conversations.update({ action: 'project', conversationId: a, cwd: project });
     const afterSwitch = await core.models.composer({ conversationId: a });
     assert.equal(afterSwitch.current, 'second');
@@ -95,7 +95,7 @@ test('conversation models reach actual requests, stay isolated and survive setti
     assert.equal(usage.limit, 200_000);
     assert.equal(usage.compaction.blockingAt, 175_000);
     assert.equal(usage.compaction.backgroundAt, 150_000);
-    await core.models.save({ ...model, providers: model.providers.map(p => ({ ...p, apiKey: undefined })) });
+    await core.models.save({ ...model, gateway: { ...model.gateway, apiKey: undefined } });
     assert.equal((await core.models.composer({ conversationId: a })).current, 'second');
     await core.close(); core = await openCore(directory);
     assert.equal((await core.models.composer({ conversationId: a })).current, 'second');
@@ -119,7 +119,7 @@ test('conversation models reach actual requests, stay isolated and survive setti
     assert.equal((await core.conversations.list({})).conversations.find(item => item.conversationId === a)?.project, null);
     await core.models.save({
       ...model,
-      providers: [{ ...model.providers[0]!, apiKey: undefined, models: [model.providers[0]!.models[0]!] }],
+      gateway: { ...model.gateway, apiKey: undefined, models: [model.gateway.models[0]!] },
     });
     assert.equal((await core.models.composer({ conversationId: a })).current, 'first');
     assert.deepEqual((await core.models.composer({ conversationId: a })).models.map(item => item.id), ['first']);

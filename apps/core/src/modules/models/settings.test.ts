@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { models, SubmissionSchema, type ModelInput } from '@wivyn/protocol';
+import { models, ModelInputSchema, SubmissionSchema, type ModelInput } from '@wivyn/protocol';
 import { openCore, until } from '../../testing/core.js';
 
-test('model settings persist multi-provider configurations privately, isolate credentials and change the live Harness model', async () => {
+test('model settings persist single-gateway configurations privately, isolate credentials and change the live Harness model', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'wivyn-model-settings-'));
   const home = join(directory, 'home');
   const calls: { model: string; authorization: string | undefined; reasoningEffort: string | undefined }[] = [];
   const server = createServer(async (request, response) => {
+    if (request.method === 'GET') { response.writeHead(404); response.end(); return; }
     let body = ''; for await (const chunk of request) body += chunk;
     const input = JSON.parse(body); calls.push({ model: input.model, authorization: request.headers.authorization, reasoningEffort: input.reasoning_effort });
     const packet = (delta: object, finish_reason: string | null) => `data: ${JSON.stringify({ id: 'settings', object: 'chat.completion.chunk', created: 1, model: input.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
@@ -24,19 +25,23 @@ test('model settings persist multi-provider configurations privately, isolate cr
   let core = await openCore(directory);
   try {
     const keyA = 'synthetic-write-only-key-a';
-    const keyB = 'synthetic-write-only-key-b';
     const baseUrl = `http://127.0.0.1:${address.port}/v1`;
     const input: ModelInput = {
-      providers: [
-        { id: 'local-a', name: 'Local A', baseUrl, enabled: true, apiKey: keyA, models: [{ id: 'first', contextWindow: 64_000, maxTokens: 8_192, reasoning: false, images: false }] },
-        { id: 'local-b', name: 'Local B', baseUrl, enabled: true, apiKey: keyB, models: [{ id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, thinking: 'high', images: true }] },
-      ],
-      defaultModel: { provider: 'local-a', modelId: 'first' },
+      gateway: {
+        name: 'Local Gateway',
+        api: 'openai-completions',
+        baseUrl,
+        apiKey: keyA,
+        models: [
+          { id: 'first', contextWindow: 64_000, maxTokens: 8_192, reasoning: false, images: false },
+          { id: 'second', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, thinking: 'high', images: true },
+        ],
+      },
+      defaultModel: 'first',
       compaction: { enabled: true, thresholdPercent: 85 },
     };
     const result = await core.models.save(input);
     assert.equal(JSON.stringify(result).includes(keyA), false);
-    assert.equal(JSON.stringify(result).includes(keyB), false);
     assert.equal((await stat(join(home, 'config.json'))).mode & 0o777, 0o600);
     const id = await core.root();
     async function send(message: string) {
@@ -46,14 +51,14 @@ test('model settings persist multi-provider configurations privately, isolate cr
     await send('first');
     await core.models.save({
       ...input,
-      providers: input.providers.map(p => ({ ...p, apiKey: undefined })),
-      defaultModel: { provider: 'local-b', modelId: 'second' },
+      gateway: { ...input.gateway, apiKey: undefined },
+      defaultModel: 'second',
     });
-    const switchedComposer = await core.models.choose({ conversationId: id, modelId: 'second', provider: 'local-b' });
+    const switchedComposer = await core.models.choose({ conversationId: id, modelId: 'second' });
     assert.equal(switchedComposer.thinking, 'high');
     await send('second');
     assert.deepEqual(calls.map(call => call.model), ['first', 'second']);
-    assert.deepEqual(calls.map(call => call.authorization), [`Bearer ${keyA}`, `Bearer ${keyB}`]);
+    assert.deepEqual(calls.map(call => call.authorization), [`Bearer ${keyA}`, `Bearer ${keyA}`]);
     assert.deepEqual(calls.map(call => call.reasoningEffort), [undefined, 'high']);
     const lowered = await core.models.thinking({ conversationId: id, thinking: 'low' });
     assert.equal(lowered.thinking, 'low');
@@ -61,43 +66,253 @@ test('model settings persist multi-provider configurations privately, isolate cr
     assert.equal(calls.at(-1)?.reasoningEffort, 'low');
     await assert.rejects(core.models.save({
       ...input,
-      providers: [{ ...input.providers[0]!, baseUrl: `http://127.0.0.1:${address.port}/v2`, apiKey: undefined }],
-      defaultModel: { provider: 'local-a', modelId: 'first' },
-    }));
+      gateway: { ...input.gateway, baseUrl: 'https://api.example.com/v1', apiKey: undefined },
+      defaultModel: 'first',
+    }), /key_required/);
     await core.close();
     core = await openCore(directory);
     assert.equal(await core.models.readiness({}), 'ready');
-    assert.equal((await core.models.settings({})).model?.defaultModel.modelId, 'second');
-    assert.equal((await core.models.settings({})).model?.providers[1]?.models[0]?.thinking, 'high');
+    assert.equal((await core.models.settings({})).model?.defaultModel, 'second');
+    assert.equal((await core.models.settings({})).model?.gateway.models[1]?.thinking, 'high');
     assert.equal((await core.models.composer({ conversationId: id })).thinking, 'low');
     await send('reopened');
     assert.equal(calls.at(-1)?.model, 'second');
-    assert.equal(calls.at(-1)?.authorization, `Bearer ${keyB}`);
+    assert.equal(calls.at(-1)?.authorization, `Bearer ${keyA}`);
     assert.equal(calls.at(-1)?.reasoningEffort, 'low');
     await core.models.thinking({ conversationId: id, thinking: 'off' });
     await send('second-off');
     assert.equal(calls.at(-1)?.reasoningEffort, undefined);
-    assert.equal(models.methods.settings.output.safeParse({ ...result, model: { ...result.model!, providers: input.providers } }).success, false);
+    assert.equal(models.methods.settings.output.safeParse({ ...result, model: { ...result.model!, gateway: { ...result.model!.gateway, apiKey: keyA } } }).success, false);
   } finally { await core.close(); server.closeAllConnections(); await new Promise<void>(done => server.close(() => done())); await rm(directory, { recursive: true, force: true }); }
 });
 
-test('model settings save and reopen every supported loopback HTTP hostname', async () => {
+test('model settings save and reopen every supported loopback HTTP hostname without requiring an apiKey', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-loopback-model-'));
   let core = await openCore(root);
   try {
     for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
       const baseUrl = `http://${host}:1234/v1`;
       const input: ModelInput = {
-        providers: [{ id: 'local', name: 'Local', baseUrl, enabled: true, apiKey: 'synthetic-key', models: [{ id: 'fixture', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false }] }],
-        defaultModel: { provider: 'local', modelId: 'fixture' },
+        gateway: { name: 'Local', api: 'openai-completions', baseUrl, models: [{ id: 'fixture', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false }] },
+        defaultModel: 'fixture',
         compaction: { enabled: true, thresholdPercent: 85 },
       };
-      assert.equal((await core.models.save(input)).model?.providers[0]?.baseUrl, baseUrl);
+      const saved = await core.models.save(input);
+      assert.equal(saved.model?.gateway.baseUrl, baseUrl);
+      assert.equal(saved.model?.gateway.hasKey, false);
       assert.equal(await core.models.readiness({}), 'ready');
       await core.close();
       core = await openCore(root);
       assert.equal(await core.models.readiness({}), 'ready');
-      assert.equal((await core.models.settings({})).model?.providers[0]?.baseUrl, baseUrl);
+      assert.equal((await core.models.settings({})).model?.gateway.baseUrl, baseUrl);
     }
+    await assert.rejects(core.models.save({
+      gateway: { name: 'Remote', api: 'openai-completions', baseUrl: 'https://api.example.com/v1', models: [{ id: 'fixture', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false }] },
+      defaultModel: 'fixture',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    }), /key_required/);
   } finally { await core.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('models.sync maps Magpie /v1/models metadata accurately', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-magpie-sync-'));
+  const server = createServer((request, response) => {
+    assert.equal(request.url, '/v1/models');
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify({
+      data: [
+        {
+          id: 'anthropic/claude-sonnet-4-5',
+          display_name: 'Claude Sonnet 4.5',
+          owned_by: 'anthropic',
+          context_window: 200_000,
+          max_output_tokens: 16_384,
+          reasoning: true,
+          reasoning_levels: ['low', 'medium', 'high'],
+          modalities: { input: ['text', 'image'] },
+        },
+        {
+          id: 'openai/gpt-5',
+          display_name: 'GPT-5',
+          owned_by: 'openai',
+          context_window: 400_000,
+          max_output_tokens: 32_768,
+          reasoning: true,
+          reasoning_levels: ['high'],
+          modalities: { input: ['text'] },
+        },
+        {
+          id: 'auto/fast',
+          owned_by: 'magpie',
+          context_window: 64_000,
+          max_output_tokens: 4_096,
+          reasoning: false,
+          modalities: { input: ['text'] },
+        },
+      ],
+    }));
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const core = await openCore(root);
+  try {
+    const synced = await core.models.sync({
+      api: 'openai-completions',
+      baseUrl: `http://127.0.0.1:${address.port}/v1`,
+      modelId: '',
+    });
+    assert.deepEqual(synced, [
+      {
+        id: 'anthropic/claude-sonnet-4-5',
+        label: 'Claude Sonnet 4.5',
+        group: 'anthropic',
+        contextWindow: 200_000,
+        maxTokens: 16_384,
+        reasoning: true,
+        thinking: 'medium',
+        images: true,
+      },
+      {
+        id: 'openai/gpt-5',
+        label: 'GPT-5',
+        group: 'openai',
+        contextWindow: 400_000,
+        maxTokens: 32_768,
+        reasoning: true,
+        thinking: 'high',
+        images: false,
+      },
+      {
+        id: 'auto/fast',
+        group: 'auto',
+        contextWindow: 64_000,
+        maxTokens: 4_096,
+        reasoning: false,
+        images: false,
+      },
+    ]);
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('legacy multi-provider config.json is auto-migrated on load', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-legacy-migrate-'));
+  const home = join(root, 'home');
+  let core = await openCore(root);
+  await core.close();
+  await writeFile(
+    join(home, 'config.json'),
+    JSON.stringify({
+      providers: [
+        {
+          id: 'first',
+          name: 'First Provider',
+          baseUrl: 'http://127.0.0.1:4001/v1',
+          enabled: true,
+          apiKey: 'first-key',
+          models: [{ id: 'm1', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false }],
+        },
+        {
+          id: 'second',
+          name: 'Second Provider',
+          api: 'anthropic-messages',
+          baseUrl: 'https://api.example.com/v1',
+          enabled: true,
+          apiKey: 'second-key',
+          models: [
+            { id: 'm1', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
+            { id: 'm2', contextWindow: 200_000, maxTokens: 16_384, reasoning: true, thinking: 'high', images: true },
+          ],
+        },
+      ],
+      defaultModel: { provider: 'second', modelId: 'm2' },
+      compaction: { enabled: true, thresholdPercent: 75 },
+      slots: {
+        title: { provider: 'second', modelId: 'm1' },
+        mind: { provider: 'second', modelId: 'm2' },
+      },
+      embedding: { provider: 'second', modelId: 'embed-1', dimensions: 1536 },
+    }),
+    { mode: 0o600 },
+  );
+  core = await openCore(root);
+  try {
+    assert.equal(await core.models.readiness({}), 'ready');
+    const settings = await core.models.settings({});
+    assert.equal(settings.modelSource, 'file');
+    assert.equal(settings.model?.gateway.name, 'Second Provider');
+    assert.equal(settings.model?.gateway.api, 'anthropic-messages');
+    assert.equal(settings.model?.gateway.baseUrl, 'https://api.example.com/v1');
+    assert.equal(settings.model?.gateway.hasKey, true);
+    assert.equal(settings.model?.defaultModel, 'm2');
+    assert.deepEqual(settings.model?.compaction, { enabled: true, thresholdPercent: 75 });
+    assert.deepEqual(settings.model?.slots, { title: 'm1', mind: 'm2' });
+    assert.deepEqual(settings.model?.embedding, { modelId: 'embed-1', dimensions: 1536 });
+
+    const rewritten = JSON.parse(await readFile(join(home, 'config.json'), 'utf8')) as Record<string, unknown>;
+    assert.equal('providers' in rewritten, false);
+    assert.equal(ModelInputSchema.safeParse(rewritten).success, true);
+  } finally {
+    await core.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('excludedModels are persisted and not re-added by background sync on restart', async () => {
+  let syncCalls = 0;
+  const server = createServer((request, response) => {
+    if (request.method === 'GET' && request.url === '/v1/models') {
+      syncCalls += 1;
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({
+        object: 'list',
+        data: [
+          { id: 'keep-me', context_window: 128_000, max_output_tokens: 8_192 },
+          { id: 'skip-me', context_window: 128_000, max_output_tokens: 8_192 },
+          { id: 'brand-new', context_window: 200_000, max_output_tokens: 16_384 },
+        ],
+      }));
+      return;
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
+  const { port } = server.address() as { port: number };
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-excluded-models-'));
+  let core = await openCore(root);
+  try {
+    await core.models.save({
+      gateway: {
+        name: 'Magpie',
+        api: 'openai-completions',
+        baseUrl: `http://127.0.0.1:${port}/v1`,
+        models: [{ id: 'keep-me', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false }],
+        excludedModels: ['skip-me'],
+      },
+      defaultModel: 'keep-me',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+    await core.close();
+
+    core = await openCore(root);
+    // Give the background sync a moment to reach the local mock gateway.
+    for (let i = 0; i < 40 && syncCalls === 0; i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+
+    const settings = await core.models.settings({});
+    assert.deepEqual(settings.model?.gateway.excludedModels, ['skip-me']);
+    assert.deepEqual(settings.model?.gateway.models.map(m => m.id), ['keep-me', 'brand-new']);
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
 });

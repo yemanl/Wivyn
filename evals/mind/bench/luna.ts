@@ -122,7 +122,7 @@ async function fixture(kind: string, seeds: Seed[], live: boolean) {
     const pulse = ctx.use('pulse'); await pulse.whenReady();
     if (live) {
       // Only this temporary registration is tightened to the issue's 200k boundary. No real credential is saved.
-      await core.models.save({ providers: [{ ...provider, models: [{ ...model, contextWindow }], apiKey: 'isolated-meter-placeholder', baseUrl: `http://127.0.0.1:${proxyPort}/v1` }], defaultModel: ref, slots: { mind: ref }, compaction: config.compaction });
+      await core.models.save({ gateway: { name: provider.name, api: provider.api, apiKey: 'isolated-meter-placeholder', baseUrl: `http://127.0.0.1:${proxyPort}/v1`, models: [{ id: model.id, contextWindow, maxTokens: model.maxTokens, reasoning: model.reasoning, images: Boolean(model.images) }] }, defaultModel: model.id, slots: { mind: model.id }, compaction: config.compaction });
       meter(ctx);
     }
     if (seeds.length) {

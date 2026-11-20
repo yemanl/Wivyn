@@ -4,19 +4,20 @@ import { ComposerValueSchema, inferModelCapabilities, mcp, models, skills, web }
 import assert from 'node:assert/strict';
 
 test('model settings accept keys on the way in and never on the way out', () => {
-  const provider = { id: 'example', name: 'Example', baseUrl: 'https://example.com/v1', enabled: true, models: [{ id: 'example', contextWindow: 128_000, maxTokens: 8_192, reasoning: false }] };
-  const input = { providers: [{ ...provider, apiKey: 'synthetic-key' }], defaultModel: { provider: 'example', modelId: 'example' }, compaction: { enabled: true, thresholdPercent: 85 } };
+  const gateway = { name: 'Magpie', baseUrl: 'http://127.0.0.1:3425/v1', models: [{ id: 'example', contextWindow: 128_000, maxTokens: 8_192, reasoning: false }] };
+  const input = { gateway: { ...gateway, apiKey: 'synthetic-key' }, defaultModel: 'example', compaction: { enabled: true, thresholdPercent: 85 } };
   const save = models.methods.save.input;
   assert.ok(save.safeParse(input).success);
+  assert.ok(save.safeParse({ ...input, gateway }).success, 'local gateway allows omitting apiKey');
   for (const invalid of [
-    { ...input, providers: [{ ...provider, baseUrl: 'https://user:password@example.com/v1' }] },
-    { ...input, providers: [{ ...provider, baseUrl: 'http://remote.example/v1' }] },
-    { ...input, defaultModel: { provider: 'example', modelId: 'missing' } },
+    { ...input, gateway: { ...gateway, baseUrl: 'https://user:password@example.com/v1' } },
+    { ...input, gateway: { ...gateway, baseUrl: 'http://remote.example/v1' } },
+    { ...input, defaultModel: 'missing' },
     { ...input, arbitrary: true },
   ]) assert.equal(save.safeParse(invalid).success, false);
-  const value = { modelSource: 'file', model: { providers: [{ ...provider, configured: true }], defaultModel: { provider: 'example', modelId: 'example' }, compaction: { enabled: true, thresholdPercent: 85 }, configured: true } };
+  const value = { modelSource: 'file', model: { gateway: { ...gateway, api: 'openai-completions', configured: true, hasKey: true }, defaultModel: 'example', compaction: { enabled: true, thresholdPercent: 85 }, configured: true } };
   assert.ok(models.methods.settings.output.safeParse(value).success);
-  assert.equal(models.methods.settings.output.safeParse({ ...value, model: { ...value.model, providers: [{ ...provider, configured: true, apiKey: 'synthetic-key' }] } }).success, false);
+  assert.equal(models.methods.settings.output.safeParse({ ...value, model: { ...value.model, gateway: { ...value.model.gateway, apiKey: 'synthetic-key' } } }).success, false);
   assert.equal(skills.methods.read.input.safeParse({ name: '../config' }).success, false);
   assert.equal(inferModelCapabilities('claude-sonnet-4-5').contextWindow, 200_000);
   assert.equal(inferModelCapabilities('deepseek-r1').reasoning, true);
@@ -24,22 +25,22 @@ test('model settings accept keys on the way in and never on the way out', () => 
   for (const id of ['deepseek-chat', 'deepseek-r1', 'qwen3-coder', 'offline', 'kimi-k2']) assert.equal(inferModelCapabilities(id).images, false, id);
 });
 
-test('model probes take strict input and return bounded model lists', () => {
-  const input = { provider: 'fixture', baseUrl: 'https://example.com/v1', modelId: '' };
-  assert.ok(models.methods.discover.input.safeParse(input).success);
+test('model probes take strict input and return bounded gateway model lists', () => {
+  const input = { baseUrl: 'https://example.com/v1', modelId: '' };
+  assert.ok(models.methods.sync.input.safeParse(input).success);
   assert.equal(models.methods.test.input.safeParse(input).success, false, 'a test names a model');
-  for (const invalid of [{ ...input, extra: true }, { ...input, baseUrl: 'https://user:password@example.com/v1' }]) assert.equal(models.methods.discover.input.safeParse(invalid).success, false);
-  assert.ok(models.methods.discover.output.safeParse(['first']).success);
-  assert.equal(models.methods.discover.output.safeParse(Array(257).fill('first')).success, false);
+  for (const invalid of [{ ...input, extra: true }, { ...input, baseUrl: 'https://user:password@example.com/v1' }]) assert.equal(models.methods.sync.input.safeParse(invalid).success, false);
+  assert.ok(models.methods.sync.output.safeParse([{ id: 'first', contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: false }]).success);
+  assert.equal(models.methods.sync.output.safeParse(Array(257).fill({ id: 'first', contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: false })).success, false);
 });
 
 test('the composer model choice is strict and bounded, and its value carries no secrets', () => {
   const conversationId = randomUUID();
-  const input = { conversationId, provider: 'gateway', modelId: 'second' };
+  const input = { conversationId, modelId: 'second' };
   assert.ok(models.methods.choose.input.safeParse(input).success);
   assert.equal(models.methods.choose.input.safeParse({ ...input, apiKey: 'synthetic' }).success, false);
   assert.equal(models.methods.choose.input.safeParse({ ...input, modelId: '' }).success, false);
-  const value = ComposerValueSchema.parse({ conversationId, models: [{ id: 'second', label: 'second', provider: 'gateway', providerName: 'Gateway', contextWindow: 128_000, reasoning: true }], current: 'second', currentProvider: 'gateway', thinking: 'high', context: null, images: false });
+  const value = ComposerValueSchema.parse({ conversationId, models: [{ id: 'second', label: 'second', provider: 'wivyn-gateway', providerName: 'Magpie', contextWindow: 128_000, reasoning: true }], current: 'second', currentProvider: 'wivyn-gateway', thinking: 'high', context: null, images: false });
   assert.equal(models.methods.composer.output.safeParse({ ...value, apiKey: 'synthetic' }).success, false);
   assert.ok(models.methods.thinking.input.safeParse({ conversationId, thinking: 'max' }).success);
   assert.equal(models.methods.thinking.input.safeParse({ conversationId, thinking: 'extreme' }).success, false);

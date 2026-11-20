@@ -215,20 +215,17 @@ private func decodedPixelSize(of base64: String) throws -> (width: Int, height: 
   _ = try await activeCore.call(
     Modules.Models.Save.self,
     ModelInput(
-      providers: [
-        .init(
-          id: "local",
-          name: "Local",
-          baseUrl: gateway.baseUrl,
-          enabled: true,
-          apiKey: "offline-test-key",
-          models: [
-            .init(id: "sees", contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: true),
-            .init(id: "blind", contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: false),
-          ]
-        )
-      ],
-      defaultModel: .init(provider: "local", modelId: "sees"),
+      gateway: .init(
+        name: "Local",
+        api: .openaiCompletions,
+        baseUrl: gateway.baseUrl,
+        apiKey: "offline-test-key",
+        models: [
+          .init(id: "sees", contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: true),
+          .init(id: "blind", contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: false),
+        ]
+      ),
+      defaultModel: "sees",
       compaction: .init(enabled: true, thresholdPercent: .v85)
     )
   )

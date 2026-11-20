@@ -20,10 +20,10 @@ test('activity redacts provider and web keys saved through settings, also when t
   });
   const core = await openCore(root);
   const model = (apiKey: string): ModelInput => ({
-    providers: [{ id: 'local', name: 'Local', baseUrl: `http://127.0.0.1:${server.port}/v1`, enabled: true, apiKey, models: [
+    gateway: { name: 'Local', api: 'openai-completions', baseUrl: `http://127.0.0.1:${server.port}/v1`, apiKey, models: [
       { id: 'plain', contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: false },
-    ] }],
-    defaultModel: { provider: 'local', modelId: 'plain' },
+    ] },
+    defaultModel: 'plain',
     compaction: { enabled: true, thresholdPercent: 85 },
   });
   const events: ActivityEvent[] = [];

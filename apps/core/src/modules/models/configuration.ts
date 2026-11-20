@@ -24,10 +24,10 @@ import { embeddingTarget } from './embedding.js';
 import { googleGenerativeAiRedirectSafeApi, normalizeGoogleBaseUrl, redirectSafeFetch } from './google-adapter.js';
 
 export const GATEWAY_CONTEXT_WINDOW = 32_768;
-const GATEWAY = 'wivyn-gateway';
+export const GATEWAY = 'wivyn-gateway';
 const DEFAULT_COMPACTION: CompactionPreference = { enabled: true, thresholdPercent: 85 };
 
-/** The live model setup: the providers Pi AI can call and the default model for conversations. */
+/** The live model setup: the gateway Pi AI can call and the default model for conversations. */
 export type ProviderConfiguration = {
   models: Models;
   readiness: AgentReadiness;
@@ -35,6 +35,8 @@ export type ProviderConfiguration = {
   compaction: CompactionPreference;
   thinking: ReadonlyMap<string, ThinkingLevel>;
   slots: ModelSlots;
+  gatewayName: string;
+  groups: ReadonlyMap<string, string>;
 };
 
 /** Where the configuration came from: an input, or the reason there is none to use. */
@@ -69,8 +71,8 @@ function endpointSignatureTag(endpoint: string, api: ProviderApi): string {
 type TaggedAssistantMessage = AssistantMessage & { wivynEndpoint?: string };
 
 /**
- * `pi-ai`'s `transformMessages` checks `provider + api + model.id` without `baseUrl`. When the owner points an existing
- * provider at another backend URL, strip opaque signatures/redacted blocks bound to the old backend so the new backend
+ * `pi-ai`'s `transformMessages` checks `provider + api + model.id` without `baseUrl`. When the owner points the
+ * gateway at another backend URL, strip opaque signatures/redacted blocks bound to the old backend so the new backend
  * never receives foreign encrypted signatures.
  */
 function sanitizeTranscriptForEndpoint(
@@ -181,51 +183,65 @@ function createGuardedStreams(api: ProviderApi, providerId: string, endpointTag:
   };
 }
 
+function effectiveGatewayKey(baseUrl: string, apiKey?: string): string | undefined {
+  const explicit = apiKey?.trim();
+  if (explicit) return explicit;
+  return isLoopbackHttpEndpoint(baseUrl) ? 'magpie-local' : undefined;
+}
+
 export function providerConfiguration(input: Source): ProviderConfiguration {
   const models = createModels();
   const thinking = new Map<string, ThinkingLevel>();
+  const groups = new Map<string, string>();
   if (input === 'not_configured' || input === 'misconfigured') {
-    return { models, readiness: input, model: undefined, compaction: DEFAULT_COMPACTION, thinking, slots: {} };
+    return { models, readiness: input, model: undefined, compaction: DEFAULT_COMPACTION, thinking, slots: {}, gatewayName: 'Magpie', groups };
   }
-  const enabled = input.providers.filter(item => item.enabled);
-  const defaultProvider = enabled.find(item => item.id === input.defaultModel.provider);
-  if (!defaultProvider || !defaultProvider.models.some(item => item.id === input.defaultModel.modelId)) {
-    return { models, readiness: 'misconfigured', model: undefined, compaction: input.compaction, thinking, slots: {} };
+  const gw = input.gateway;
+  if (!gw.models.some(item => item.id === input.defaultModel)) {
+    return { models, readiness: 'misconfigured', model: undefined, compaction: input.compaction, thinking, slots: {}, gatewayName: gw.name, groups };
   }
-  if (!defaultProvider.apiKey?.trim()) {
-    return { models, readiness: 'not_configured', model: undefined, compaction: input.compaction, thinking, slots: {} };
+  const key = effectiveGatewayKey(gw.baseUrl, gw.apiKey);
+  if (!key) {
+    return { models, readiness: 'not_configured', model: undefined, compaction: input.compaction, thinking, slots: {}, gatewayName: gw.name, groups };
   }
 
-  for (const item of enabled) {
-    const key = item.apiKey?.trim();
-    if (!key) continue;
-    const api: ProviderApi = item.api ?? 'openai-completions';
-    const baseUrl = normalizedEndpoint(item.baseUrl, api);
-    const endpointTag = endpointSignatureTag(baseUrl, api);
-    for (const model of item.models) {
-      thinking.set(`${item.id}/${model.id}`, model.reasoning ? (model.thinking ?? 'medium') : 'off');
-    }
-    models.setProvider(createProvider({
-      id: item.id,
-      name: item.name,
-      baseUrl,
-      auth: { apiKey: { name: item.name + ' key', resolve: async () => ({ auth: { apiKey: key } }) } },
-      models: item.models.map(model => ({
-        id: model.id,
-        name: model.label ?? model.id,
-        api,
-        provider: item.id,
-        baseUrl,
-        reasoning: model.reasoning,
-        input: model.images ? ['text', 'image'] : ['text'],
-        contextWindow: model.contextWindow,
-        maxTokens: model.maxTokens,
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-      })),
-      api: createGuardedStreams(api, item.id, endpointTag),
-    }));
+  const api: ProviderApi = gw.api ?? 'openai-completions';
+  const baseUrl = normalizedEndpoint(gw.baseUrl, api);
+  const endpointTag = endpointSignatureTag(baseUrl, api);
+  for (const model of gw.models) {
+    thinking.set(`${GATEWAY}/${model.id}`, model.reasoning ? (model.thinking ?? 'medium') : 'off');
+    if (model.group) groups.set(model.id, model.group);
   }
-  return { models, readiness: 'ready', model: { ...input.defaultModel }, compaction: input.compaction, thinking, slots: input.slots ?? {} };
+  models.setProvider(createProvider({
+    id: GATEWAY,
+    name: gw.name,
+    baseUrl,
+    auth: { apiKey: { name: gw.name + ' key', resolve: async () => ({ auth: { apiKey: key } }) } },
+    models: gw.models.map(model => ({
+      id: model.id,
+      name: model.label ?? model.id,
+      api,
+      provider: GATEWAY,
+      baseUrl,
+      reasoning: model.reasoning,
+      input: model.images ? ['text', 'image'] : ['text'],
+      contextWindow: model.contextWindow,
+      maxTokens: model.maxTokens,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    })),
+    api: createGuardedStreams(api, GATEWAY, endpointTag),
+  }));
+
+  return {
+    models,
+    readiness: 'ready',
+    model: { provider: GATEWAY, modelId: input.defaultModel },
+    compaction: input.compaction,
+    thinking,
+    slots: input.slots ?? {},
+    gatewayName: gw.name,
+    groups,
+  };
 }
 
 /**
@@ -246,55 +262,140 @@ export function environmentSource(env: NodeJS.ProcessEnv): Source {
   if (base.username || base.password || base.search || base.hash ||
       (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)))) return 'misconfigured';
   let extra: string[];
-  try { extra = z.array(z.string().trim().min(1).max(200)).max(63).parse(JSON.parse(env.WIVYN_MODEL_IDS ?? '[]')); } catch { return 'misconfigured'; }
+  try { extra = z.array(z.string().trim().min(1).max(200)).max(255).parse(JSON.parse(env.WIVYN_MODEL_IDS ?? '[]')); } catch { return 'misconfigured'; }
   const apiKey = env.WIVYN_MODEL_API_KEY?.trim();
   const parsed = ModelInputSchema.safeParse({
-    providers: [{
-      id: GATEWAY,
+    gateway: {
       name: 'Wivyn gateway',
       api: parsedApi.data,
       baseUrl: base.href,
-      enabled: true,
       ...(apiKey ? { apiKey } : {}),
       models: [...new Set([modelId, ...extra])].map(id => ({ id, contextWindow: GATEWAY_CONTEXT_WINDOW, maxTokens: 4_096, reasoning: false })),
-    }],
-    defaultModel: { provider: GATEWAY, modelId },
+    },
+    defaultModel: modelId,
     compaction: DEFAULT_COMPACTION,
   });
   return parsed.success ? parsed.data : 'misconfigured';
 }
 
+const LegacyModelRefSchema = z.object({ provider: z.string(), modelId: z.string() });
+const LegacyConfigSchema = z.object({
+  providers: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    api: ProviderApiSchema.optional(),
+    baseUrl: z.string(),
+    enabled: z.boolean().default(true),
+    apiKey: z.string().optional(),
+    models: z.array(z.object({
+      id: z.string(),
+      label: z.string().optional(),
+      contextWindow: z.number(),
+      maxTokens: z.number(),
+      reasoning: z.boolean().default(false),
+      thinking: z.enum(['off', 'low', 'medium', 'high', 'max']).optional(),
+      images: z.boolean().default(false),
+    })),
+  })).min(1),
+  defaultModel: LegacyModelRefSchema,
+  compaction: z.object({ enabled: z.boolean(), thresholdPercent: z.union([z.literal(75), z.literal(85), z.literal(90)]) }).optional(),
+  slots: z.object({ title: LegacyModelRefSchema.optional(), mind: LegacyModelRefSchema.optional() }).optional(),
+  embedding: z.object({ provider: z.string(), modelId: z.string(), dimensions: z.number() }).optional(),
+});
+
+function migrateLegacyConfig(raw: unknown): ModelInput | undefined {
+  const legacy = LegacyConfigSchema.safeParse(raw);
+  if (!legacy.success) return undefined;
+  const data = legacy.data;
+  const chosen = data.providers.find(p => p.id === data.defaultModel.provider && p.enabled)
+    ?? data.providers.find(p => p.enabled)
+    ?? data.providers[0];
+  if (!chosen || chosen.models.length === 0) return undefined;
+  const defaultModel = chosen.models.some(m => m.id === data.defaultModel.modelId)
+    ? data.defaultModel.modelId
+    : chosen.models[0]!.id;
+  const migrated = ModelInputSchema.safeParse({
+    gateway: {
+      name: chosen.name,
+      api: chosen.api ?? 'openai-completions',
+      baseUrl: chosen.baseUrl,
+      ...(chosen.apiKey?.trim() ? { apiKey: chosen.apiKey.trim() } : {}),
+      models: chosen.models,
+    },
+    defaultModel,
+    ...(data.compaction ? { compaction: data.compaction } : {}),
+    ...(data.slots ? {
+      slots: {
+        ...(data.slots.title ? { title: data.slots.title.modelId } : {}),
+        ...(data.slots.mind ? { mind: data.slots.mind.modelId } : {}),
+      },
+    } : {}),
+    ...(data.embedding ? { embedding: { modelId: data.embedding.modelId, dimensions: data.embedding.dimensions } } : {}),
+  });
+  return migrated.success ? migrated.data : undefined;
+}
+
 /**
- * `<home>/config.json`, written atomically with mode 0600. A saved provider without a new key keeps the key it had
- * only when `id`, normalized `baseUrl` and `api` all match, so keys never migrate across endpoints or protocols.
+ * `<home>/config.json`, written atomically with mode 0600. A saved gateway without a new key keeps the key it had
+ * only when normalized `baseUrl` and `api` both match, so keys never migrate across endpoints or protocols.
  */
 export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
   const path = join(home, 'config.json');
   let file: ModelInput | undefined;
-  try { file = ModelInputSchema.parse(JSON.parse(await readFile(path, 'utf8'))); }
-  catch (error) { if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw new ModuleError('invalid_model_config'); }
+  let needsRewrite = false;
+  try {
+    const parsed = JSON.parse(await readFile(path, 'utf8'));
+    const direct = ModelInputSchema.safeParse(parsed);
+    if (direct.success) {
+      file = direct.data;
+    } else {
+      const migrated = migrateLegacyConfig(parsed);
+      if (!migrated) throw new ModuleError('invalid_model_config');
+      file = migrated;
+      needsRewrite = true;
+    }
+  } catch (error) {
+    if (error instanceof ModuleError) throw error;
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+      throw new ModuleError('invalid_model_config');
+    }
+  }
+
+  if (file && needsRewrite) {
+    const temporary = join(home, `.config.${randomUUID()}.tmp`);
+    await writeFile(temporary, JSON.stringify(file, null, 2) + '\n', { mode: 0o600 });
+    await rename(temporary, path);
+  }
+
   const environment = environmentSource(env);
   const effective = (): Source => file ?? environment;
   let queue = Promise.resolve();
 
-  function keyFor(providerId: string, baseUrl: string, api: ProviderApi = 'openai-completions', apiKey?: string): string | undefined {
+  function keyFor(baseUrl: string, api: ProviderApi = 'openai-completions', apiKey?: string): string | undefined {
     if (apiKey?.trim()) return apiKey.trim();
     const target = normalizedEndpoint(baseUrl, api);
     const previous = effective();
     if (typeof previous === 'string') return undefined;
-    const sameEndpointAndApi = (candidate: ModelInput['providers'][number]) =>
-      (candidate.api ?? 'openai-completions') === api && normalizedEndpoint(candidate.baseUrl, api) === target;
-    const matched = previous.providers.find(item => item.id === providerId && sameEndpointAndApi(item))
-      ?? (previous.providers.length === 1 && sameEndpointAndApi(previous.providers[0]!) ? previous.providers[0] : undefined);
-    return matched?.apiKey?.trim();
+    const prevApi = previous.gateway.api ?? 'openai-completions';
+    if (prevApi === api && normalizedEndpoint(previous.gateway.baseUrl, api) === target) {
+      return previous.gateway.apiKey?.trim();
+    }
+    return undefined;
   }
 
   return {
     keyFor,
+    /** Current stored input when backed by file or environment. */
+    currentInput(): ModelInput | undefined {
+      const current = effective();
+      return typeof current === 'string' ? undefined : current;
+    },
     /** Every key the effective configuration holds, saved or from the environment, for redaction inside the core. */
     keys(): string[] {
       const current = effective();
-      return typeof current === 'string' ? [] : current.providers.flatMap(item => item.apiKey?.trim() ? [item.apiKey.trim()] : []);
+      if (typeof current === 'string') return [];
+      const key = current.gateway.apiKey?.trim();
+      return key ? [key] : [];
     },
     configuration: () => providerConfiguration(effective()),
     /** Where the Embedding model is reached, with its key; undefined when none can be called. */
@@ -308,12 +409,14 @@ export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
       const current = effective();
       if (typeof current === 'string') return null;
       const configured = providerConfiguration(current).readiness === 'ready';
+      const { apiKey, ...gateway } = current.gateway;
       return {
-        providers: current.providers.map(({ apiKey, ...provider }) => ({
-          ...provider,
-          api: provider.api ?? 'openai-completions',
-          configured: Boolean(apiKey?.trim()),
-        })),
+        gateway: {
+          ...gateway,
+          api: gateway.api ?? 'openai-completions',
+          configured,
+          hasKey: Boolean(apiKey?.trim()),
+        },
         defaultModel: current.defaultModel,
         compaction: current.compaction,
         ...(current.slots ? { slots: current.slots } : {}),
@@ -323,18 +426,16 @@ export async function openConfigFile(home: string, env: NodeJS.ProcessEnv) {
     },
     save(input: ModelInput) {
       const next = queue.then(async () => {
-        const providers = input.providers.map(provider => {
-          const api: ProviderApi = provider.api ?? 'openai-completions';
-          const apiKey = keyFor(provider.id, provider.baseUrl, api, provider.apiKey);
-          if (provider.enabled && !apiKey) throw new ModuleError('key_required');
-          return {
-            ...provider,
-            api,
-            baseUrl: normalizedEndpoint(provider.baseUrl, api),
-            ...(apiKey ? { apiKey } : {}),
-          };
-        });
-        const saved = ModelInputSchema.parse({ ...input, providers });
+        const api: ProviderApi = input.gateway.api ?? 'openai-completions';
+        const apiKey = keyFor(input.gateway.baseUrl, api, input.gateway.apiKey);
+        if (!apiKey && !isLoopbackHttpEndpoint(input.gateway.baseUrl)) throw new ModuleError('key_required');
+        const gateway = {
+          ...input.gateway,
+          api,
+          baseUrl: normalizedEndpoint(input.gateway.baseUrl, api),
+          ...(apiKey ? { apiKey } : {}),
+        };
+        const saved = ModelInputSchema.parse({ ...input, gateway });
         const temporary = join(home, `.config.${randomUUID()}.tmp`);
         await writeFile(temporary, JSON.stringify(saved, null, 2) + '\n', { mode: 0o600 });
         await rename(temporary, path);

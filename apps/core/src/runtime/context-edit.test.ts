@@ -50,10 +50,10 @@ async function fixture() {
   const open = () => openCore(root, { extra: [probe], off: ['title','pulse'] });
   let core = await open();
   await core.models.save({
-    providers: [{ id: 'local', name: 'Local', baseUrl: `http://127.0.0.1:${server.port}/v1`, enabled: true, apiKey: 'synthetic', models: [
+    gateway: { name: 'Local', baseUrl: `http://127.0.0.1:${server.port}/v1`, apiKey: 'synthetic', models: [
       { id: 'small', contextWindow: 8_192, maxTokens: 1_024, reasoning: false, images: false },
-    ] }],
-    defaultModel: { provider: 'local', modelId: 'small' },
+    ] },
+    defaultModel: 'small',
     compaction: { enabled: true, thresholdPercent: 85 },
   });
   const conversationId = await core.root();

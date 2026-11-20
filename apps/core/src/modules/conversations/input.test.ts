@@ -25,11 +25,11 @@ test('an image and a mentioned file reach the provider request, and the transcri
   try {
     const baseUrl = `http://127.0.0.1:${server.port}/v1`;
     const model: ModelInput = {
-      providers: [{ id: 'local', name: 'Local', baseUrl, enabled: true, apiKey: 'synthetic', models: [
+      gateway: { name: 'Local', api: 'openai-completions', baseUrl, apiKey: 'synthetic', models: [
         { id: 'sees', contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: true },
         { id: 'blind', contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: false },
-      ] }],
-      defaultModel: { provider: 'local', modelId: 'sees' },
+      ] },
+      defaultModel: 'sees',
       compaction: { enabled: true, thresholdPercent: 85 },
     };
     await core.models.save(model);
@@ -47,7 +47,7 @@ test('an image and a mentioned file reach the provider request, and the transcri
     const owner = snapshot.items.find(item => item.type === 'message' && item.role === 'owner');
     assert.deepEqual(owner?.type === 'message' && { text: owner.text, images: owner.images }, { text: message, images: 1 });
 
-    await core.models.choose({ conversationId, modelId: 'blind', provider: 'local' });
+    await core.models.choose({ conversationId, modelId: 'blind', provider: 'wivyn-gateway' });
     assert.equal((await core.models.composer({ conversationId })).images, false);
     await assert.rejects(core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Again', images: [{ mediaType: 'image/png', data: PIXEL }] })),
       error => errorCode(error) === 'images_not_supported');
@@ -87,10 +87,10 @@ test('attachment-only sends, Chinese/space file paths, directories, /skill messa
   try {
     const baseUrl = `http://127.0.0.1:${server.port}/v1`;
     await core.models.save({
-      providers: [{ id: 'local', name: 'Local', baseUrl, enabled: true, apiKey: 'synthetic', models: [
+      gateway: { name: 'Local', baseUrl, apiKey: 'synthetic', models: [
         { id: 'sees', contextWindow: 128_000, maxTokens: 8_192, reasoning: false, images: true },
-      ] }],
-      defaultModel: { provider: 'local', modelId: 'sees' },
+      ] },
+      defaultModel: 'sees',
       compaction: { enabled: true, thresholdPercent: 85 },
     });
     const conversationId = await core.root();

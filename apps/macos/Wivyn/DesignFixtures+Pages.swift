@@ -6,33 +6,27 @@ extension DesignFixtures {
   // MARK: Models
 
   static let models = ModelStatusValue(
-    providers: [
-      ProviderStatus(id: "anthropic", name: "Anthropic", api: .anthropicMessages, baseUrl: "https://api.anthropic.com", enabled: true, models: [
-        ConfiguredModel(id: "claude-fable-5-2", label: "Fable 5.2", contextWindow: 1_000_000, maxTokens: 64_000, reasoning: true, thinking: .medium, images: true),
-        ConfiguredModel(id: "claude-opus-5-5", label: "Opus 5.5", contextWindow: 200_000, maxTokens: 32_000, reasoning: true, thinking: .high, images: true),
-        ConfiguredModel(id: "claude-haiku-5-5", label: "Haiku 5.5", contextWindow: 200_000, maxTokens: 16_384, reasoning: false, images: true),
-      ], configured: true),
-      ProviderStatus(id: "openai", name: "OpenAI", api: .openaiResponses, baseUrl: "https://api.openai.com/v1", enabled: true, models: [
-        ConfiguredModel(id: "gpt-5", label: "GPT-5", contextWindow: 400_000, maxTokens: 32_000, reasoning: true, thinking: .medium, images: true),
-      ], configured: true),
-      ProviderStatus(id: "deepseek", name: "DeepSeek", api: .openaiCompletions, baseUrl: "https://api.deepseek.com/v1", enabled: true, models: [
-        ConfiguredModel(id: "deepseek-reasoner", label: "DeepSeek R1", contextWindow: 64_000, maxTokens: 8_192, reasoning: true, thinking: .max, images: false),
-      ], configured: false),
-      ProviderStatus(id: "ollama", name: "本机 Ollama", api: .openaiCompletions, baseUrl: "http://localhost:11434/v1", enabled: false, models: [
-        ConfiguredModel(id: "qwen3-coder", contextWindow: 256_000, maxTokens: 16_384, reasoning: false, images: false),
-      ], configured: true),
-    ],
-    defaultModel: DefaultModelRef(provider: "anthropic", modelId: "claude-opus-5-5"),
+    gateway: GatewayStatus(
+      name: "Magpie",
+      api: .openaiCompletions,
+      baseUrl: "http://127.0.0.1:3425/v1",
+      models: [
+        GatewayModel(id: "auto/glm-5.3", label: "GLM-5.3", group: "auto", contextWindow: 1_000_000, maxTokens: 64_000, reasoning: true, thinking: .medium, images: false),
+        GatewayModel(id: "codex/gpt-6.1-terra", label: "GPT-6.1 Terra", group: "codex", contextWindow: 500_000, maxTokens: 128_000, reasoning: true, thinking: .medium, images: true),
+        GatewayModel(id: "agy-cli/gemini-4-hydrogen", label: "Gemini 4 Hydrogen", group: "agy-cli", contextWindow: 1_048_576, maxTokens: 65_536, reasoning: true, thinking: .medium, images: true),
+        GatewayModel(id: "agy-cli/gemini-4-argon", label: "Gemini 4 Argon", group: "agy-cli", contextWindow: 1_048_576, maxTokens: 65_536, reasoning: false, images: true),
+      ],
+      configured: true,
+      hasKey: false
+    ),
+    defaultModel: "agy-cli/gemini-4-hydrogen",
     compaction: CompactionPreference(enabled: true, thresholdPercent: .v85),
     configured: true
   )
 
-  /// What a provider says it offers, by its address.
-  static func discovered(_ baseUrl: String) -> [String] {
-    if baseUrl.contains("deepseek") { return ["deepseek-chat", "deepseek-reasoner"] }
-    if baseUrl.contains("anthropic") { return ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] }
-    if baseUrl.contains("openai.com") { return ["gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-4.1", "gpt-4.1-mini", "o3", "o4-mini", "gpt-4o", "gpt-4o-mini", "codex-mini-latest", "text-embedding-3-large", "whisper-1"] }
-    return ["qwen3-coder", "qwen3-max", "kimi-k2", "glm-4.6", "deepseek-r1", "gemini-2.5-pro", "gemini-2.5-flash", "grok-4", "llama-4-70b", "mistral-large", "codestral-latest", "minimax-m2"]
+  /// What the gateway says it offers, by its address.
+  static func discovered(_ baseUrl: String) -> [GatewayModel] {
+    models.gateway.models
   }
 
   // MARK: Skills and MCP

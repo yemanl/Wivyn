@@ -19,7 +19,7 @@ for (const api of ['openai-completions','openai-responses','anthropic-messages',
     });
     const core = await openCore(root, { env:{}, extra:[defineModule(c => ({ name:'fixture-http-status', start(){ ctx=c; } }))] });
     try {
-      await core.models.save({ providers:[{ id:'fixture', name:'Synthetic HTTP fixture', enabled:true, api, baseUrl:`http://127.0.0.1:${server.port}/v1`, apiKey:'isolated-fixture-placeholder', models:[{id:'fixture', contextWindow:32768, maxTokens:4096, reasoning:false, images:false}] }], defaultModel:{provider:'fixture',modelId:'fixture'} });
+      await core.models.save({ gateway: { name: 'Synthetic HTTP fixture', api, baseUrl: `http://127.0.0.1:${server.port}/v1`, apiKey: 'isolated-fixture-placeholder', models: [{ id: 'fixture', contextWindow: 32768, maxTokens: 4096, reasoning: false, images: false }] }, defaultModel: 'fixture', compaction: { enabled: true, thresholdPercent: 85 } });
       for (status of [400,413,422,500,408,429,401,403]) {
         const before = requests;
         await assert.rejects(() => ctx.use('models').complete({ system:'Return synthetic test data.', input:'Synthetic HTTP fixture.', maxTokens:100, timeoutMs:1000, signal:new AbortController().signal }), error => {
@@ -50,7 +50,7 @@ test('reasoning auxiliary completions preserve the existing caller output caps o
   });
   const core=await openCore(root,{env:{},extra:[defineModule(c=>({name:'fixture-output-caps',start(){ctx=c;}}))]});
   try{
-    await core.models.save({providers:[{id:'fixture',name:'Synthetic output fixture',enabled:true,api:'openai-completions',baseUrl:`http://127.0.0.1:${server.port}/v1`,apiKey:'isolated-fixture-placeholder',models:[{id:'codex/gpt-6-luna',contextWindow:300000,maxTokens:16384,reasoning:true,images:false}]}],defaultModel:{provider:'fixture',modelId:'codex/gpt-6-luna'}});
+    await core.models.save({gateway:{name:'Synthetic output fixture',api:'openai-completions',baseUrl:`http://127.0.0.1:${server.port}/v1`,apiKey:'isolated-fixture-placeholder',models:[{id:'codex/gpt-6-luna',contextWindow:300000,maxTokens:16384,reasoning:true,images:false}]},defaultModel:'codex/gpt-6-luna',compaction:{enabled:true,thresholdPercent:85}});
     for(const maxTokens of [6000,2000,4096])await ctx.use('models').complete({system:'Return synthetic data.',input:'Synthetic fixture.',maxTokens,timeoutMs:1000,signal:new AbortController().signal});
     assert.deepEqual(caps,[6000,2000,4096]);
   }finally{await core.close();await server.close();await rm(root,{recursive:true,force:true});}

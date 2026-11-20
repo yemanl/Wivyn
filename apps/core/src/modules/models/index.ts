@@ -1,12 +1,23 @@
 import { createHash } from 'node:crypto';
 import { LiveDoc } from '@earendil-works/pi-durable';
-import { ComposerValueSchema, models, serve, ModuleError, ThinkingLevelSchema, type AgentReadiness, type ModelProbeInput, type ModelSlot, type ThinkingLevel } from '@wivyn/protocol';
+import {
+  ComposerValueSchema,
+  models,
+  serve,
+  ModuleError,
+  ThinkingLevelSchema,
+  type AgentReadiness,
+  type GatewayModel,
+  type ModelProbeInput,
+  type ModelSlot,
+  type ThinkingLevel,
+} from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule, type ModuleFactory } from '../../runtime/module.js';
-import { openConfigFile } from './configuration.js';
+import { GATEWAY, isLoopbackHttpEndpoint, openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
 import { embed } from './embedding.js';
 import { CompletionLengthError, CompletionHttpError, CompletionTimeoutError, CompletionWhitespaceError, completionResponse } from './completion.js';
-import { ModelProbeError, probeModel } from './probe.js';
+import { detectLocalMagpieGateway, ModelProbeError, probeModel } from './probe.js';
 
 type ModelRef = { provider: string; modelId: string };
 
@@ -36,7 +47,7 @@ export type ModelsApi = {
   completionLimits(): { contextWindow: number; maxTokens: number } | null;
   /**
    * One vector per text from the Embedding model in `config.json`, or null when none is configured or it cannot be
-   * called (its provider is gone, disabled, keyless or not OpenAI-compatible). A request that fails throws.
+   * called (no key when remote or not OpenAI-compatible). A request that fails throws.
    */
   embed(texts: readonly string[], signal: AbortSignal): Promise<number[][] | null>;
   embeddingModel(): { fingerprint: string; dimensions: number } | null;
@@ -46,9 +57,9 @@ export type ModelsApi = {
   thinkingFor(model: ModelRef | undefined, saved?: ThinkingLevel): ThinkingLevel;
   /** Whether `model` sees images, so a message to it may carry them. */
   seesImages(model: ModelRef | undefined): boolean;
-  /** The provider keys in effect. Core-only: never crosses the protocol. */
+  /** The gateway keys in effect. Core-only: never crosses the protocol. */
   keys(): string[];
-  /** Called after the owner saves a new configuration, with each `provider/model`'s previous default thinking level. */
+  /** Called after the owner saves a new configuration or background sync updates models. */
   onChange(listener: (previousThinking: ReadonlyMap<string, ThinkingLevel>) => Promise<void>): void;
 };
 
@@ -56,9 +67,19 @@ declare module '../../runtime/module.js' {
   interface ModuleApis { models: ModelsApi }
 }
 
+function mergeThinkingPreferences(synced: GatewayModel[], previous?: readonly GatewayModel[]): GatewayModel[] {
+  if (!previous || previous.length === 0) return synced;
+  const savedThinking = new Map(previous.map(m => [m.id, m.thinking]));
+  return synced.map(model => {
+    const prev = savedThinking.get(model.id);
+    if (!model.reasoning || !prev) return model;
+    return { ...model, thinking: prev };
+  });
+}
+
 /**
- * Models: the providers Wivyn can call, the default model, compaction, and each conversation's model. The
- * configuration is `~/.wivyn/config.json`, or the gateway in the environment until that file exists.
+ * Models: the gateway Wivyn calls, the default model, compaction, and each conversation's model. The configuration is
+ * `~/.wivyn/config.json`, or the gateway in the environment until that file exists.
  */
 export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } = {}): ModuleFactory {
   return defineModule(async ctx => {
@@ -70,30 +91,42 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
     const conversations = () => ctx.use('conversations');
     const settings = () => ({ model: file.status(), modelSource: file.source() });
 
-    /** Reach a provider before saving it; the stored key is used when the window sends none. */
-    async function probe(input: ModelProbeInput, operation: 'model_discover' | 'model_test') {
-      const apiKey = file.keyFor(input.provider, input.baseUrl, input.api, input.apiKey);
-      if (!apiKey) throw new ModelProbeError('key_required');
-      return probeModel({ ...input, apiKey }, operation);
+    /** Reach a gateway before saving it; the stored key is used when the window sends none. */
+    async function probe(input: ModelProbeInput, operation: 'model_sync' | 'model_test') {
+      const apiKey = file.keyFor(input.baseUrl, input.api, input.apiKey);
+      if (!apiKey && !isLoopbackHttpEndpoint(input.baseUrl)) throw new ModelProbeError('key_required');
+      return probeModel({ ...input, ...(apiKey ? { apiKey } : {}) }, operation);
     }
 
-    const seesImages = (ref: ModelRef | undefined) => Boolean(ref && current.models.getModel(ref.provider, ref.modelId)?.input.includes('image'));
+    const resolveModel = (ref: ModelRef | undefined) =>
+      ref ? (current.models.getModel(ref.provider, ref.modelId) ?? current.models.getModel(GATEWAY, ref.modelId)) : undefined;
+
+    const seesImages = (ref: ModelRef | undefined) => Boolean(resolveModel(ref)?.input.includes('image'));
     const thinkingFor = (ref: ModelRef | undefined, saved?: ThinkingLevel): ThinkingLevel => {
-      const resolved = ref && current.models.getModel(ref.provider, ref.modelId);
+      const resolved = resolveModel(ref);
       if (!resolved?.reasoning) return 'off';
       return saved ?? current.thinking.get(`${resolved.provider}/${resolved.id}`) ?? 'medium';
     };
 
+    const resolveForSlot = (slot: ModelSlot | undefined) => {
+      const chosenId = slot ? current.slots[slot] : undefined;
+      return (chosenId ? current.models.getModel(GATEWAY, chosenId) : undefined)
+        ?? (current.model ? current.models.getModel(current.model.provider, current.model.modelId) : undefined);
+    };
+
     async function composer(conversationId?: string) {
-      const models = current.models.getModels().map(item => ({
-        id: item.id, label: item.name, provider: item.provider,
-        providerName: current.models.getProvider(item.provider)?.name ?? item.provider,
-        contextWindow: item.contextWindow, reasoning: item.reasoning,
+      const modelsList = current.models.getModels().map(item => ({
+        id: item.id,
+        label: item.name,
+        provider: item.provider,
+        providerName: current.groups.get(item.id) ?? current.gatewayName,
+        contextWindow: item.contextWindow,
+        reasoning: item.reasoning,
       }));
       if (!conversationId) {
         return ComposerValueSchema.parse({
           conversationId: null,
-          models,
+          models: modelsList,
           current: current.model?.modelId ?? null,
           currentProvider: current.model?.provider ?? null,
           thinking: thinkingFor(current.model),
@@ -103,23 +136,54 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
       }
       const conversation = await conversations().resolve(conversationId);
       const agent = await conversation.agent(context);
-      const model = agent.model && current.models.getModel(agent.model.provider, agent.model.modelId);
+      const model = resolveModel(agent.model);
       const live = await ctx.harness().snapshot(LiveDoc, conversation.id, context);
       const savedThinking = ThinkingLevelSchema.safeParse(agent.thinkingLevel);
+      const selected = model ? { provider: model.provider, modelId: model.id } : agent.model;
       return ComposerValueSchema.parse({
         conversationId,
-        models,
-        current: agent.model?.modelId ?? null,
-        currentProvider: agent.model?.provider ?? null,
-        thinking: thinkingFor(agent.model, savedThinking.success ? savedThinking.data : undefined),
+        models: modelsList,
+        current: selected?.modelId ?? null,
+        currentProvider: selected?.provider ?? null,
+        thinking: thinkingFor(selected, savedThinking.success ? savedThinking.data : undefined),
         context: model ? contextUsage(await conversation.context(context), model.contextWindow, Boolean(live?.compactions?.length), current.compaction) : null,
-        images: seesImages(agent.model),
+        images: seesImages(selected),
       });
+    }
+
+    async function syncConfiguredGatewayInBackground() {
+      if (closed || file.source() !== 'file') return;
+      const saved = file.currentInput();
+      if (!saved) return;
+      try {
+        const synced = await probeModel({
+          api: saved.gateway.api,
+          baseUrl: saved.gateway.baseUrl,
+          modelId: '',
+          ...(saved.gateway.apiKey ? { apiKey: saved.gateway.apiKey } : {}),
+        }, 'model_sync', 2_500);
+        if (closed || synced.length === 0) return;
+        const excluded = new Set(saved.gateway.excludedModels ?? []);
+        const filtered = synced.filter(m => !excluded.has(m.id));
+        if (filtered.length === 0) return;
+        const merged = mergeThinkingPreferences(filtered, saved.gateway.models);
+        if (JSON.stringify(merged) === JSON.stringify(saved.gateway.models)) return;
+        const defaultModel = merged.some(m => m.id === saved.defaultModel) ? saved.defaultModel : merged[0]!.id;
+        const previousThinking = new Map(current.thinking);
+        current = await file.save({
+          ...saved,
+          gateway: { ...saved.gateway, models: merged },
+          defaultModel,
+        });
+        for (const listener of listeners) await listener(previousThinking);
+      } catch {
+        // Gateway may be offline or restarting; keep cached models from config.json.
+      }
     }
 
     return {
       name: 'models',
-      description: 'Model providers, the default model and each conversation\'s model.',
+      description: 'Model gateway, the default model and each conversation\'s model.',
       provides: {
         models: () => current.models,
         settings: () => ({ compaction: compactionSettingsFor(current.models, current.compaction) }),
@@ -127,13 +191,12 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
       api: {
         readiness,
         completionLimits() {
-          const model=current.model && current.models.getModel(current.model.provider,current.model.modelId);
-          return readiness() === 'ready' && model ? {contextWindow:model.contextWindow,maxTokens:model.maxTokens} : null;
+          const model = current.model && current.models.getModel(current.model.provider, current.model.modelId);
+          return readiness() === 'ready' && model ? { contextWindow: model.contextWindow, maxTokens: model.maxTokens } : null;
         },
         async complete({ slot, system, input, maxTokens, timeoutMs, signal, temperature = 0.2, jsonObject = false }) {
           if (readiness() !== 'ready' || !current.model) return undefined;
-          const chosen = slot && current.slots[slot];
-          const model = (chosen && current.models.getModel(chosen.provider, chosen.modelId)) ?? current.models.getModel(current.model.provider, current.model.modelId);
+          const model = resolveForSlot(slot);
           if (!model) return undefined;
           const response: { status?: number } = {};
           let result: Awaited<ReturnType<typeof current.models.completeSimple>>;
@@ -182,14 +245,17 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           return result.content.map(block => block.type === 'text' ? block.text : '').join('');
         },
         embeddingModel() {
-          const target=closed?undefined:file.embedding();
-          return target?{fingerprint:createHash('sha256').update(JSON.stringify([target.url,target.modelId,target.dimensions])).digest('hex'),dimensions:target.dimensions}:null;
+          const target = closed ? undefined : file.embedding();
+          return target ? { fingerprint: createHash('sha256').update(JSON.stringify([target.url, target.modelId, target.dimensions])).digest('hex'), dimensions: target.dimensions } : null;
         },
         async embed(texts, signal) {
           const target = closed ? undefined : file.embedding();
           return target ? embed(target, texts, signal) : null;
         },
-        modelFor: saved => saved && current.models.getModel(saved.provider, saved.modelId) ? saved : current.model,
+        modelFor: saved => {
+          const resolved = resolveModel(saved);
+          return resolved ? { provider: resolved.provider, modelId: resolved.id } : current.model;
+        },
         thinkingFor,
         seesImages,
         keys: () => file.keys(),
@@ -204,12 +270,16 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           for (const listener of listeners) await listener(previousThinking);
           return settings();
         },
-        discover: input => probe(input, 'model_discover'),
+        sync: async input => {
+          const synced = await probe(input, 'model_sync');
+          return mergeThinkingPreferences(synced, file.currentInput()?.gateway.models);
+        },
+        detect: () => detectLocalMagpieGateway(env),
         test: async input => { await probe(input, 'model_test'); return null; },
         composer: ({ conversationId }) => composer(conversationId),
         async choose({ conversationId, modelId, provider, thinking }) {
           const conversation = await conversations().resolve(conversationId);
-          const model = provider ? current.models.getModel(provider, modelId) : current.models.getModels().find(item => item.id === modelId);
+          const model = resolveModel({ provider: provider ?? GATEWAY, modelId });
           if (!model) throw new ModuleError('unknown_model');
           const ref = { provider: model.provider, modelId: model.id };
           await conversation.configure({ model: ref, thinkingLevel: thinkingFor(ref, thinking) }, context);
@@ -222,7 +292,10 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           return composer(conversationId);
         },
       }),
-      start() { ctx.harness().subscribeClose(() => { closed = true; }); },
+      start() {
+        ctx.harness().subscribeClose(() => { closed = true; });
+        void syncConfiguredGatewayInBackground();
+      },
     };
   });
 }

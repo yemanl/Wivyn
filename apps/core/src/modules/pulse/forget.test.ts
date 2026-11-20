@@ -48,7 +48,7 @@ test('forgetting blocks every old conversation, edits only injected nodes and su
   const journal = new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
   const send = async (id:string,message:string) => { const requestId=randomUUID();await core.conversations.submit({schemaVersion:1,conversationId:id,requestId,message});await settled(core,id);now+=1000;return requestId; };
   try {
-    await core.models.save({providers:[{id:'fixture',name:'Fixture',baseUrl:`http://127.0.0.1:${model.port}/v1`,enabled:true,apiKey:'synthetic',models:[{id:'small',contextWindow:8192,maxTokens:1024,reasoning:false,images:false}]}],defaultModel:{provider:'fixture',modelId:'small'},compaction:{enabled:true,thresholdPercent:85}});
+    await core.models.save({gateway:{name:'Fixture',baseUrl:`http://127.0.0.1:${model.port}/v1`,apiKey:'synthetic',models:[{id:'small',contextWindow:8192,maxTokens:1024,reasoning:false,images:false}]},defaultModel:'small',compaction:{enabled:true,thresholdPercent:85}});
     const ids = [(await core.conversations.create({conversationId:randomUUID()})).conversationId,(await core.conversations.create({conversationId:randomUUID()})).conversationId];
     const originals: [string,string][] = [];
     for(const id of ids) {const request=await send(id,'Please recall the orchard plan.');originals.push([id,request]);}

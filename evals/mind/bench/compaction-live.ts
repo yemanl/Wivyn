@@ -39,7 +39,7 @@ const fixtures=[30000,120000,Math.floor(window*0.95)].map(target=>{
 const output=process.argv[2]??'/tmp/wivyn-compaction-live.json';
 const results:unknown[]=[];
 try{
- await core.models.save({providers:[{id:'fixture',name:'Live evaluation',baseUrl:meter.baseUrl,api:configured.api,enabled:true,apiKey:configured.key,models:[{id:configured.id,contextWindow:window,maxTokens:8192,reasoning:false,images:false}]}],defaultModel:{provider:'fixture',modelId:configured.id},compaction:{enabled:false,thresholdPercent:85}});
+ await core.models.save({gateway:{name:'Live evaluation',baseUrl:meter.baseUrl,api:configured.api,apiKey:configured.key,models:[{id:configured.id,contextWindow:window,maxTokens:8192,reasoning:false,images:false}]},defaultModel:configured.id,compaction:{enabled:false,thresholdPercent:85}});
  let sequence=0;
  const run=async(fixture:typeof fixtures[number],phase:string,repeat:number,deadline:number)=>{
   const before=meter.calls.length,start=performance.now();

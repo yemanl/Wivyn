@@ -34,10 +34,16 @@ test('embed returns one vector per text from the configured model, null without 
   const core = await openCore(root, { extra: [probe] });
   const signal = new AbortController().signal;
   const configuration = (extra: Partial<ModelInput> = {}, path = '/v1'): ModelInput => ({
-    providers: [{ id: 'local', name: 'Local', baseUrl: `http://127.0.0.1:${server.port}${path}`, enabled: true, apiKey: 'embedding-key', models: [
-      { id: 'chat', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false },
-    ] }],
-    defaultModel: { provider: 'local', modelId: 'chat' },
+    gateway: {
+      name: 'Local',
+      api: 'openai-completions',
+      baseUrl: `http://127.0.0.1:${server.port}${path}`,
+      apiKey: 'embedding-key',
+      models: [
+        { id: 'chat', contextWindow: 32_768, maxTokens: 4_096, reasoning: false, images: false },
+      ],
+    },
+    defaultModel: 'chat',
     compaction: { enabled: true, thresholdPercent: 85 },
     ...extra,
   });
@@ -45,18 +51,21 @@ test('embed returns one vector per text from the configured model, null without 
     await core.models.save(configuration());
     assert.equal(await models().embed(['a'], signal), null, 'no Embedding model configured');
 
-    await core.models.save(configuration({ embedding: { provider: 'local', modelId: 'embed-small', dimensions: 3 } }));
-    assert.deepEqual((await core.models.settings({})).model?.embedding, { provider: 'local', modelId: 'embed-small', dimensions: 3 });
+    await core.models.save(configuration({ embedding: { modelId: 'embed-small', dimensions: 3 } }));
+    assert.deepEqual((await core.models.settings({})).model?.embedding, { modelId: 'embed-small', dimensions: 3 });
     assert.deepEqual(await models().embed(['one', 'three'], signal), [[3, 0, 0.5], [5, 1, 0.5]]);
     assert.deepEqual(seen.at(-1), { path: '/v1/embeddings', auth: 'Bearer embedding-key', body: { model: 'embed-small', input: ['one', 'three'] } });
 
-    await core.models.save(configuration({ embedding: { provider: 'local', modelId: 'embed-small', dimensions: 8 } }));
+    await core.models.save(configuration({ embedding: { modelId: 'embed-small', dimensions: 8 } }));
     await assert.rejects(models().embed(['one'], signal), /does not match/, 'vectors of another length are refused');
 
-    await core.models.save(configuration({ embedding: { provider: 'gone', modelId: 'embed-small', dimensions: 3 } }));
-    assert.equal(await models().embed(['a'], signal), null, 'a provider that is not there means no Embedding model');
+    await core.models.save({
+      ...configuration({ embedding: { modelId: 'embed-small', dimensions: 3 } }),
+      gateway: { ...configuration().gateway, api: 'anthropic-messages' },
+    });
+    assert.equal(await models().embed(['a'], signal), null, 'a non-OpenAI protocol means no Embedding model');
 
-    await core.models.save(configuration({ embedding: { provider: 'local', modelId: 'embed-small', dimensions: 3 } }, '/moved'));
+    await core.models.save(configuration({ embedding: { modelId: 'embed-small', dimensions: 3 } }, '/moved'));
     await assert.rejects(models().embed(['a'], signal));
     assert.equal(leaked, false, 'the key never follows a redirect');
   } finally {

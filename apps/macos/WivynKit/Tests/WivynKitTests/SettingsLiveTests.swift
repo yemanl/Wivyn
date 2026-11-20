@@ -45,12 +45,15 @@ private func posixPermissions(at url: URL) throws -> Int {
   try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
   defer { try? FileManager.default.removeItem(at: root) }
 
-  let gateway = try LoopbackGateway(replies: [
-    LoopbackGateway.streamedAnswer("高强度思考回复"),
-    LoopbackGateway.streamedAnswer("低强度思考回复"),
-    LoopbackGateway.streamedAnswer("重启后仍然低强度"),
-    LoopbackGateway.streamedAnswer("非思考模型回复"),
-  ])
+  let gateway = try LoopbackGateway(
+    replies: [
+      LoopbackGateway.streamedAnswer("高强度思考回复"),
+      LoopbackGateway.streamedAnswer("低强度思考回复"),
+      LoopbackGateway.streamedAnswer("重启后仍然低强度"),
+      LoopbackGateway.streamedAnswer("非思考模型回复"),
+    ],
+    modelsPayload: #"{"object":"list","data":[{"id":"offline","object":"model"},{"id":"offline-r1","object":"model","display_name":"Offline R1","context_window":64000,"max_output_tokens":8192,"reasoning":true,"modalities":{"input":["text","image"]}},{"id":"offline-fast","object":"model","display_name":"Offline Fast","context_window":64000,"max_output_tokens":8192,"reasoning":false}]}"#
+  )
   defer { gateway.close() }
 
   let command = makeUnconfiguredCoreCommand(root: root)
@@ -68,37 +71,33 @@ private func posixPermissions(at url: URL) throws -> Int {
   #expect(initialSettings.model == nil)
   #expect(initialSettings.modelSource == .none)
 
-  // Discover & Test against the loopback provider before saving.
+  // Sync & Test against the loopback gateway before saving.
   let probeInput = ModelProbeInput(
-    provider: "Local",
     baseUrl: gateway.baseUrl,
     modelId: "offline",
     apiKey: "secret-local-key"
   )
-  let discovered = try await core1.call(Modules.Models.Discover.self, probeInput)
-  #expect(discovered == ["offline"])
+  let discovered = try await core1.call(Modules.Models.Sync.self, probeInput)
+  #expect(discovered.map(\.id) == ["offline", "offline-r1", "offline-fast"])
   _ = try await core1.call(Modules.Models.Test.self, probeInput)
 
   // Save a reasoning model (default thinking: high) and a non-reasoning model.
   let saved = try await core1.call(Modules.Models.Save.self, ModelInput(
-    providers: [
-      ProviderInput(
-        id: "local",
-        name: "Local",
-        baseUrl: gateway.baseUrl,
-        enabled: true,
-        apiKey: "secret-local-key",
-        models: [
-          ConfiguredModel(id: "offline-r1", label: "Offline R1", contextWindow: 64_000, maxTokens: 8_192, reasoning: true, thinking: .high, images: true),
-          ConfiguredModel(id: "offline-fast", label: "Offline Fast", contextWindow: 64_000, maxTokens: 8_192, reasoning: false, images: false),
-        ]
-      ),
-    ],
-    defaultModel: DefaultModelRef(provider: "local", modelId: "offline-r1"),
+    gateway: GatewayInput(
+      name: "Local",
+      api: .openaiCompletions,
+      baseUrl: gateway.baseUrl,
+      apiKey: "secret-local-key",
+      models: [
+        GatewayModel(id: "offline-r1", label: "Offline R1", contextWindow: 64_000, maxTokens: 8_192, reasoning: true, thinking: .high, images: true),
+        GatewayModel(id: "offline-fast", label: "Offline Fast", contextWindow: 64_000, maxTokens: 8_192, reasoning: false, images: false),
+      ]
+    ),
+    defaultModel: "offline-r1",
     compaction: CompactionPreference(enabled: true, thresholdPercent: .v85)
   ))
   #expect(saved.modelSource == .file)
-  #expect(saved.model?.providers.first?.models.first?.thinking == .high)
+  #expect(saved.model?.gateway.models.first?.thinking == .high)
   #expect(try posixPermissions(at: home.appending(path: "config.json")) == 0o600)
   #expect(try await core1.call(Modules.Models.Readiness.self) == .ready)
 

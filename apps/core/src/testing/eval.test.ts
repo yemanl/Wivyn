@@ -52,7 +52,7 @@ test('environmentSource and parseEvalModelEnv support WIVYN_MODEL_API across all
     assert.notEqual(src, 'not_configured');
     assert.notEqual(src, 'misconfigured');
     if (typeof src !== 'string') {
-      assert.equal(src.providers[0]?.api, api);
+      assert.equal(src.gateway.api, api);
     }
     const parsed = parseEvalModelEnv(env);
     assert.equal(parsed.api, api);

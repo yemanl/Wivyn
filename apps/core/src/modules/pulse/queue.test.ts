@@ -126,7 +126,7 @@ test('model settings wake a backoff task immediately',async()=>{
  f.setRunner(async()=>{if(++requests===1)throw new Error('synthetic offline');});
  try{
   await f.say('Settings retry');f.advance(30000);await f.pulse.drainDue();assert.equal(requests,1);
-  await f.core.models.save({providers:[{id:'fixture',name:'Fixture',baseUrl:`http://127.0.0.1:${f.port}/v1`,models:[{id:'offline',contextWindow:32768,maxTokens:4096}],apiKey:'synthetic'}],defaultModel:{provider:'fixture',modelId:'offline'}});
+  await f.core.models.save({gateway:{name:'Fixture',baseUrl:`http://127.0.0.1:${f.port}/v1`,models:[{id:'offline',contextWindow:32768,maxTokens:4096}],apiKey:'synthetic'},defaultModel:'offline'});
   await f.pulse.drainDue();assert.equal(requests,2);
  }finally{await f.close();}
 });
