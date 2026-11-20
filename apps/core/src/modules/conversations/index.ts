@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { AgentDoc, configure, LiveDoc, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
 import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, ModuleError, ThinkingLevelSchema, type ConversationMetadata, type ConversationUpdate, type MessageImage, type Submission, type ThinkingLevel, type TranscriptPage, type Turn } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
-import { inputOf, waitingImages } from './input.js';
+import { inputOf, storedImages, waitingImages } from './input.js';
 import { projectBranch, projectDirectory } from './project.js';
 import { projectList } from './projects.js';
 import { Admissions, DEFAULT_TITLE, LedgerSchema, newEntry, Registry, RegistrySchema, Selection, type AdmittedSnapshot, type Entry, type Inherited } from './registry.js';
@@ -184,6 +184,7 @@ export default defineModule(ctx => {
     })), context);
   }
   const waiting = waitingImages(() => ctx.directory);
+  const attachments = storedImages(() => ctx.directory);
   /** What the model reads of a message: its text, its images and what the Modules add for it. */
   async function contentOf(entry: Entry, requestId: string, message: string, images: readonly MessageImage[], files: readonly string[]) {
     const added = await Promise.all(ctx.contributions('conversations.input').map(contribute =>
@@ -364,7 +365,24 @@ export default defineModule(ctx => {
     const state = await conversation.viewState(context);
     let live: LiveState;
     try { live = structuredClone((state.value.docs['pi.live'] ?? {}) as LiveState); } finally { state.dispose(); }
-    const { turns, items } = projectTranscript({ entries, live, requests: admitted, tool: ctx.tool });
+    const requestOfEntry = new Map(admitted.flatMap(request => request.entry === undefined ? [] : [[request.entry, request.requestId] as const]));
+    for (const entry of entries) {
+      for (const message of entry.model ?? []) {
+        if (entry.kind !== 'pi.user' || message.role !== 'user' || !Array.isArray(message.content)) continue;
+        const imageBlocks = (message.content as Array<{ type?: string; data?: string; mimeType?: string }>)
+          .filter((b): b is { type: 'image'; data: string; mimeType: string } => b.type === 'image' && typeof b.data === 'string' && typeof b.mimeType === 'string');
+        if (!imageBlocks.length) continue;
+        const key = requestOfEntry.get(entry.id) ?? `${conversationId}-entry-${entry.id}`;
+        await attachments.materialize(key, imageBlocks).catch(() => {});
+      }
+    }
+    const { turns, items } = projectTranscript({
+      entries,
+      live,
+      requests: admitted,
+      tool: ctx.tool,
+      imagePathsFor: (requestId, entryId) => attachments.paths(requestId ?? `${conversationId}-entry-${entryId}`),
+    });
     const pending = turns.some(turn => turn.status === 'pending');
     const readiness = models().readiness();
     return SnapshotSchema.parse({ schemaVersion: 2, conversationId: stored.conversationId, turns, ...transcriptPage(items, page),
@@ -379,7 +397,10 @@ export default defineModule(ctx => {
     const prior = (await ledger(conversation)).requests.find(request => request.requestId === input.requestId);
     if (prior && !sameSubmission(prior, input)) throw new ModuleError('request_id_conflict');
     let first = false;
-    if (input.images && !prior) await waiting.keep(input.requestId, input.images);
+    if (input.images && !prior) {
+      await waiting.keep(input.requestId, input.images);
+      await attachments.save(input.requestId, input.images).catch(() => {});
+    }
     try {
       await conversation.commit(async tx => {
         const doc = await tx.doc(Admissions, conversation.id);

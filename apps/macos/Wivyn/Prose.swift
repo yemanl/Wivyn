@@ -287,7 +287,7 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     }
   }
 
-  /// Puts each code block and table over the room its attachment takes.
+  /// Puts each code block, table and image over the room its attachment takes.
   private func placeBlocks() {
     guard let storage = textStorage, let manager = textLayoutManager else { return }
     var placed: [NSView] = []
@@ -295,6 +295,10 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       guard let block = value as? BlockAttachment, let location = textRange(range)?.location,
         let fragment = manager.textLayoutFragment(for: location)
       else { return }
+      block.bindHeightChange { [weak self, weak block] in
+        guard let self, let block else { return }
+        self.invalidateAttachment(block)
+      }
       let origin = fragment.layoutFragmentFrame.origin
       let frame = fragment.frameForTextAttachment(at: location).offsetBy(dx: origin.x, dy: origin.y)
       if block.host.superview !== self { addSubview(block.host) }
@@ -302,6 +306,21 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       placed.append(block.host)
     }
     for view in subviews where view is NSHostingView<BlockView> && !placed.contains(view) { view.removeFromSuperview() }
+  }
+
+  private func invalidateAttachment(_ target: BlockAttachment) {
+    guard let storage = textStorage else { return }
+    var invalidated = false
+    storage.enumerateAttribute(.attachment, in: NSRange(0..<storage.length)) { value, range, stop in
+      guard (value as? BlockAttachment) === target, let textRange = textRange(range) else { return }
+      textLayoutManager?.invalidateLayout(for: textRange)
+      invalidated = true
+      stop.pointee = true
+    }
+    if invalidated {
+      heightCache.removeAll(keepingCapacity: true)
+      invalidateIntrinsicContentSize()
+    }
   }
 
   nonisolated func textLayoutManager(
@@ -442,7 +461,7 @@ final class ProseFragment: NSTextLayoutFragment {
       case .rule:
         style.minimumLineHeight = 9
         style.maximumLineHeight = 9
-      case .code, .table: break
+      case .code, .table, .image: break
       }
       var attributes: [NSAttributedString.Key: Any] = [.paragraphStyle: style]
       if block.quote > 0 {
@@ -461,7 +480,7 @@ final class ProseFragment: NSTextLayoutFragment {
     switch (block.kind, next.kind) {
     case (_, .heading(let level, _)): return level <= 2 ? 22 : 18
     case (.heading, _): return 6
-    case (.code, _), (_, .code), (.table, _), (_, .table), (.rule, _), (_, .rule): return 14
+    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.rule, _), (_, .rule): return 14
     default: return block.list.isEmpty || next.list.isEmpty ? 10 : 6
     }
   }
@@ -490,6 +509,8 @@ final class ProseFragment: NSTextLayoutFragment {
       out.append(attachment(.code(language: language, text: text), at: index))
     case .table(let table):
       out.append(attachment(.table(table), at: index))
+    case .image(let alt, let url):
+      out.append(attachment(.image(alt: alt, url: url), at: index))
     }
     return out
   }

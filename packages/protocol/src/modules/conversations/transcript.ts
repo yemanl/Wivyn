@@ -28,13 +28,14 @@ export const ToolContentTypeSchema = z.enum(['terminal', 'diff', 'file', 'search
 export type ToolContentType = z.infer<typeof ToolContentTypeSchema>;
 
 export const TranscriptItemSchema = z.discriminatedUnion('type', [
-  /** `images`: how many images an owner's message showed the model; `files`: paths explicitly attached with it. */
+  /** `images`: how many images an owner's message showed the model; `imagePaths`: local cached files for thumbnails; `files`: paths explicitly attached with it. */
   z.strictObject({
     ...base,
     type: z.literal('message'),
     role: z.enum(['owner', 'wivyn']),
     text: TextSchema,
     images: z.number().int().positive().optional(),
+    imagePaths: z.array(AttachmentPathSchema).min(1).max(4).optional(),
     files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
   }),
   z.strictObject({ ...base, type: z.literal('reasoning'), text: TextSchema }),

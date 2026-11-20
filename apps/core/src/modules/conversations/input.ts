@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -59,5 +60,57 @@ export function waitingImages(directory: () => string) {
     drop: (requestId: string) => rm(file(requestId), { force: true }),
     /** The request IDs with images waiting. */
     ids: async () => (await readdir(folder()).catch(() => [])).flatMap(name => name.endsWith('.json') ? [name.slice(0, -5)] : []),
+  };
+}
+
+const IMAGE_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+};
+
+/**
+ * Persists owner-sent images as local files so the native app can render real thumbnails and lightbox previews
+ * without shipping multi-megabyte base64 blobs on every transcript snapshot.
+ */
+export function storedImages(directory: () => string) {
+  const folder = () => join(directory(), 'attachments');
+  const cache = new Map<string, string[]>();
+  const sanitize = (key: string) => key.replace(/[^a-zA-Z0-9._-]/g, '_');
+
+  async function writeBlocks(key: string, blocks: readonly { data: string; mimeType: string }[]): Promise<string[]> {
+    if (!blocks.length) return [];
+    const safeKey = sanitize(key);
+    const dir = folder();
+    await mkdir(dir, { recursive: true });
+    const paths: string[] = [];
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i]!;
+      const ext = IMAGE_EXT[block.mimeType] ?? 'png';
+      const target = join(dir, `${safeKey}-${i}.${ext}`);
+      if (!existsSync(target)) {
+        const tmp = `${target}.tmp`;
+        await writeFile(tmp, Buffer.from(block.data, 'base64'));
+        await rename(tmp, target);
+      }
+      paths.push(target);
+    }
+    cache.set(key, paths);
+    return paths;
+  }
+
+  return {
+    save: (requestId: string, images: readonly MessageImage[]) =>
+      writeBlocks(requestId, images.map(img => ({ data: img.data, mimeType: img.mediaType }))),
+    materialize: async (key: string, blocks: readonly { data: string; mimeType: string }[]): Promise<string[]> => {
+      const hit = cache.get(key);
+      if (hit && hit.length === blocks.length && hit.every(p => existsSync(p))) return hit;
+      return writeBlocks(key, blocks);
+    },
+    paths: (key: string): string[] | undefined => {
+      const hit = cache.get(key);
+      return hit?.length ? hit : undefined;
+    },
   };
 }

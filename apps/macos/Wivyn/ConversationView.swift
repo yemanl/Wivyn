@@ -148,7 +148,13 @@ struct ConversationView: View {
           }
         }
       )
-    case .wivyn(let message): Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
+    case .wivyn(let message):
+      VStack(alignment: .leading, spacing: 8) {
+        Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
+        if !message.live {
+          LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480)
+        }
+      }
     case .trace(_, let steps, let turnThinking): TraceView(steps: steps, turnThinking: turnThinking).equatable()
     case .ask(let tool): AskCard(step: Step(tool))
     case .plan(let tool):
@@ -211,8 +217,9 @@ private struct OwnerMessage: View {
   @State private var hovered = false
 
   private var imageCount: Int { message.images ?? 0 }
+  private var imagePaths: [String] { message.imagePaths ?? [] }
   private var files: [String] { message.files ?? [] }
-  private var hasAttachments: Bool { imageCount > 0 || !files.isEmpty }
+  private var hasBadgeAttachments: Bool { (imagePaths.isEmpty && imageCount > 0) || !files.isEmpty }
 
   var body: some View {
     HStack(alignment: .center, spacing: 8) {
@@ -234,40 +241,49 @@ private struct OwnerMessage: View {
         .accessibilityIdentifier("transcript.rewind.\(message.requestId ?? "")")
       }
       VStack(alignment: .trailing, spacing: 6) {
-        if hasAttachments {
-          HStack(spacing: 6) {
-            if imageCount > 0 {
-              attachmentBadge(symbol: "photo", label: "\(imageCount) 张图片", helpText: nil)
-            }
-            ForEach(Array(files.enumerated()), id: \.offset) { _, path in
-              let isFolder = path.hasSuffix("/")
-              let cleaned = isFolder && path != "/" ? String(path.dropLast()) : path
-              let leaf = URL(filePath: cleaned).lastPathComponent
-              let display = leaf.isEmpty ? path : leaf
-              attachmentBadge(
-                symbol: isFolder ? "folder" : fileSymbol(for: display),
-                label: display,
-                helpText: path
-              )
+        VStack(alignment: .trailing, spacing: 6) {
+          if !imagePaths.isEmpty {
+            OwnerImageThumbnails(paths: imagePaths)
+          }
+          if hasBadgeAttachments {
+            HStack(spacing: 6) {
+              if imagePaths.isEmpty && imageCount > 0 {
+                attachmentBadge(symbol: "photo", label: "\(imageCount) 张图片", helpText: nil)
+              }
+              ForEach(Array(files.enumerated()), id: \.offset) { _, path in
+                let isFolder = path.hasSuffix("/")
+                let cleaned = isFolder && path != "/" ? String(path.dropLast()) : path
+                let leaf = URL(filePath: cleaned).lastPathComponent
+                let display = leaf.isEmpty ? path : leaf
+                attachmentBadge(
+                  symbol: isFolder ? "folder" : fileSymbol(for: display),
+                  label: display,
+                  helpText: path
+                )
+              }
             }
           }
+          if !message.text.isEmpty {
+            Text(message.text)
+              .font(.system(size: Metrics.body))
+              .lineSpacing(Metrics.bodyLeading)
+              .tracking(Metrics.bodyTracking)
+              .foregroundStyle(Palette.ink)
+              .textSelection(.enabled)
+              .accessibilityIdentifier("transcript.owner")
+          }
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
+        .contextMenu {
+          if canRewind {
+            Button("回退到此轮之前…", systemImage: "arrow.uturn.backward", action: onRewind)
+          }
+        }
+
         if !message.text.isEmpty {
-          Text(message.text)
-            .font(.system(size: Metrics.body))
-            .lineSpacing(Metrics.bodyLeading)
-            .tracking(Metrics.bodyTracking)
-            .foregroundStyle(Palette.ink)
-            .textSelection(.enabled)
-            .accessibilityIdentifier("transcript.owner")
-        }
-      }
-      .padding(.horizontal, 12)
-      .padding(.vertical, 8)
-      .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
-      .contextMenu {
-        if canRewind {
-          Button("回退到此轮之前…", systemImage: "arrow.uturn.backward", action: onRewind)
+          LinkPreviewStrip(text: message.text, alignment: .trailing, maxWidth: 420)
         }
       }
     }

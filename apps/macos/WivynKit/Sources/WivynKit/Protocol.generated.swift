@@ -2892,19 +2892,21 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
     public var role: Role
     public var text: String
     public var images: Int?
+    public var imagePaths: [WivynKit.AttachmentPath]?
     public var files: [WivynKit.AttachmentPath]?
 
-    public init(seq: Int, requestId: String? = nil, live: Bool, role: Role, text: String, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil) {
+    public init(seq: Int, requestId: String? = nil, live: Bool, role: Role, text: String, images: Int? = nil, imagePaths: [WivynKit.AttachmentPath]? = nil, files: [WivynKit.AttachmentPath]? = nil) {
       self.seq = seq
       self.requestId = requestId
       self.live = live
       self.role = role
       self.text = text
       self.images = images
+      self.imagePaths = imagePaths
       self.files = files
     }
 
-    enum CodingKeys: String, CodingKey { case seq; case requestId; case live; case type; case role; case text; case images; case files }
+    enum CodingKeys: String, CodingKey { case seq; case requestId; case live; case type; case role; case text; case images; case imagePaths; case files }
 
     public init(from decoder: any Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -2914,6 +2916,7 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
       role = try container.decode(Role.self, forKey: .role)
       text = try container.decode(String.self, forKey: .text)
       images = try container.decodeIfPresent(Int.self, forKey: .images)
+      imagePaths = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .imagePaths)
       files = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .files)
     }
 
@@ -2926,6 +2929,7 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
       try container.encode(role, forKey: .role)
       try container.encode(text, forKey: .text)
       try container.encodeIfPresent(images, forKey: .images)
+      try container.encodeIfPresent(imagePaths, forKey: .imagePaths)
       try container.encodeIfPresent(files, forKey: .files)
     }
 

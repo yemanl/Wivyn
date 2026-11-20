@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -46,6 +46,11 @@ test('an image and a mentioned file reach the provider request, and the transcri
     assert.equal(content[2]?.text, '<file path="docs/notes.md">\nMENTIONED_FILE_CONTENT\n\n</file>', 'the mention is attached without the comma after it');
     const owner = snapshot.items.find(item => item.type === 'message' && item.role === 'owner');
     assert.deepEqual(owner?.type === 'message' && { text: owner.text, images: owner.images }, { text: message, images: 1 });
+    assert.equal(owner?.type === 'message' ? owner.imagePaths?.length : 0, 1, 'owner image is persisted to a local file for thumbnails');
+    if (owner?.type === 'message' && owner.imagePaths?.[0]) {
+      const saved = await readFile(owner.imagePaths[0]);
+      assert.equal(saved.toString('base64'), PIXEL);
+    }
 
     await core.models.choose({ conversationId, modelId: 'blind', provider: 'wivyn-gateway' });
     assert.equal((await core.models.composer({ conversationId })).images, false);

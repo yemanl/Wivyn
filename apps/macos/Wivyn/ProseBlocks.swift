@@ -8,10 +8,11 @@ import WivynKit
   enum Content: Equatable {
     case code(language: String?, text: String)
     case table(MarkdownTable)
+    case image(alt: String, url: URL)
 
     func sameKind(as other: Content) -> Bool {
       switch (self, other) {
-      case (.code, .code), (.table, .table): true
+      case (.code, .code), (.table, .table), (.image, .image): true
       default: false
       }
     }
@@ -22,9 +23,13 @@ import WivynKit
       case .code(_, let text): text
       case .table(let table):
         ([table.header] + table.rows).map { $0.map { String($0.characters) }.joined(separator: "\t") }.joined(separator: "\n")
+      case .image(let alt, let url):
+        alt.isEmpty ? url.absoluteString : "![\(alt)](\(url.absoluteString))"
       }
     }
   }
+
+  var onLayoutChange: (@MainActor () -> Void)?
 
   var content: Content {
     didSet {
@@ -67,6 +72,7 @@ final class BlockHostView: NSHostingView<BlockView> {
 /// takes the room.
 final class BlockAttachment: NSTextAttachment {
   let model: BlockModel
+  var onHeightChange: (@MainActor () -> Void)?
   private var measuredContent: BlockModel.Content?
   private var heightsByWidth: [Int: CGFloat] = [:]
   private var lastMeasured: (width: CGFloat, height: CGFloat)?
@@ -89,6 +95,19 @@ final class BlockAttachment: NSTextAttachment {
     super.init(data: nil, ofType: nil)
     // Without an image TextKit draws its document icon under the view.
     image = NSImage(size: CGSize(width: 1, height: 1))
+  }
+
+  @MainActor func bindHeightChange(_ handler: @escaping @MainActor () -> Void) {
+    onHeightChange = handler
+    model.onLayoutChange = { [weak self] in
+      self?.invalidateHeight()
+    }
+  }
+
+  @MainActor private func invalidateHeight() {
+    heightsByWidth.removeAll(keepingCapacity: true)
+    lastMeasured = nil
+    onHeightChange?()
   }
 
   required init?(coder: NSCoder) { nil }
@@ -135,6 +154,7 @@ struct BlockView: View {
     switch model.content {
     case .code(let language, let text): CodeBlock(language: language, text: text, painted: model.painted)
     case .table(let table): TableBlock(table: table)
+    case .image(let alt, let url): ImageBlock(alt: alt, url: url, onLayoutChange: model.onLayoutChange)
     }
   }
 }

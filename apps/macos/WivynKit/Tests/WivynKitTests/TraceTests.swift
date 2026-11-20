@@ -24,6 +24,31 @@ private func tool(
   #expect(Step(tool("bash", status: .done, details: .object(["exitCode": .number(0)]))).meta.isEmpty)
 }
 
+@Test func imageGenerationMcpCallRecognizesPromptAndRatio() {
+  let step = Step(tool(
+    "tool_call",
+    [
+      "name": .string("generate_image"),
+      "arguments": .object([
+        "prompt": .string("A serene wisteria garden at dusk"),
+        "aspect_ratio": .string("16:9"),
+      ]),
+    ],
+    status: .running,
+    live: true
+  ))
+  #expect(step.isImageGeneration)
+  #expect(!step.isImageGenerationPoll)
+  #expect(step.doing == "Generating image")
+  #expect(step.imagePrompt == "A serene wisteria garden at dusk")
+  #expect(step.imageAspectRatio == "16:9")
+
+  let poll = Step(tool("tool_call", ["name": .string("generation_result")], status: .running, live: true))
+  #expect(poll.isImageGeneration)
+  #expect(poll.isImageGenerationPoll)
+  #expect(poll.doing == "Waiting for image")
+}
+
 @Test func diffLinesKeepTheirNumbersAndIndentation() {
   let lines = DiffLine.parse(" 9 import a\n-10   old()\n+10   new()\n+11 \n   ...\n 40 }")
   #expect(lines == [

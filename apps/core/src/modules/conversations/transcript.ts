@@ -5,7 +5,7 @@ import type { ModuleTool } from '../../runtime/module.js';
 
 type Item = TranscriptItem extends infer T ? T extends TranscriptItem ? Omit<T, 'seq'> : never : never;
 type ToolItem = Extract<Item, { type: 'tool' }>;
-type Block = { type: string; text?: string; thinking?: string; redacted?: boolean; id?: string; name?: string; arguments?: unknown };
+type Block = { type: string; text?: string; thinking?: string; redacted?: boolean; id?: string; name?: string; arguments?: unknown; data?: string; mimeType?: string };
 
 /** An admitted request: its message, attachments, how its turn settled, and the entry its message is in once placed. */
 export type Request = {
@@ -84,11 +84,12 @@ export function messagesOf(entries: readonly EntryRecord[], requests?: readonly 
  * generation and running tools from `pi.live`, marked `live`. `requests` are the admitted requests, oldest first;
  * `tool` finds an installed tool's metadata by name.
  */
-export function projectTranscript({ entries, live, requests, tool: toolNamed }: {
+export function projectTranscript({ entries, live, requests, tool: toolNamed, imagePathsFor }: {
   entries: readonly EntryRecord[];
   live: LiveState;
   requests: readonly Request[];
   tool: (name: string) => ModuleTool | undefined;
+  imagePathsFor?: (requestId: string | null, entryId: EntryId) => string[] | undefined;
 }): { turns: Turn[]; items: TranscriptItem[] } {
   const turns: Turn[] = requests.map(({ requestId, message, images, files, status }) => ({
     requestId,
@@ -141,6 +142,7 @@ export function projectTranscript({ entries, live, requests, tool: toolNamed }: 
         const content = message.content as string | Block[];
         const text = turn ? turn.message : typedText(content);
         const images = turn?.images ?? imagesIn(content);
+        const imagePaths = imagePathsFor?.(current, entry.id);
         const files = turn?.files;
         items.push({
           type: 'message',
@@ -149,6 +151,7 @@ export function projectTranscript({ entries, live, requests, tool: toolNamed }: 
           live: false,
           text: clip(text),
           ...(images ? { images } : {}),
+          ...(imagePaths?.length ? { imagePaths } : {}),
           ...(files?.length ? { files } : {}),
         });
       } else if (entry.kind === 'pi.assistant' && message.role === 'assistant') {

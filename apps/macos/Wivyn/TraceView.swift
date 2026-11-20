@@ -44,6 +44,14 @@ struct TraceView: View, Equatable {
         .accessibilityLabel(isExpanded ? "收起步骤" : "展开步骤")
         .accessibilityValue(title)
 
+      if let generating = running, generating.isImageGeneration {
+        ImageGenerationCard(step: generating)
+          .padding(.horizontal, 8)
+          .padding(.top, 6)
+          .padding(.bottom, isExpanded ? 6 : 2)
+          .transition(.mist(blur: 6, scale: 0.98))
+      }
+
       if isExpanded {
         VStack(alignment: .leading, spacing: 0) {
           ForEach(Array(steps.enumerated()), id: \.element.seq) { order, step in
@@ -196,7 +204,8 @@ private struct StepTile: View {
   }
 
   private var symbol: String {
-    switch step.kind {
+    if step.isImageGeneration { return "photo.artframe" }
+    return switch step.kind {
     case .read: "doc.text"
     case .write: "square.and.pencil"
     case .edit: "plusminus"

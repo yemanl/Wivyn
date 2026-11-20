@@ -77,8 +77,57 @@ public struct Step: Sendable {
   /// among paths and commands, and the owner asked for them so.
   public var doing: String { words.doing }
 
+  /// Whether this tool call is an image generation or image-generation polling step (e.g. `magpie-image`).
+  public var isImageGeneration: Bool {
+    imageGenerationToolName != nil
+  }
+
+  /// True when polling an in-flight image generation job rather than starting one.
+  public var isImageGenerationPoll: Bool {
+    imageGenerationToolName?.hasSuffix("generation_result") == true
+  }
+
+  private var imageGenerationToolName: String? {
+    let candidate: String? = if tool.name == "tool_call" {
+      tool.arguments["name"]?.string
+    } else {
+      tool.name
+    }
+    guard let name = candidate?.lowercased() else { return nil }
+    if name == "generate_image" || name == "generation_result"
+      || name.hasSuffix("_generate_image") || name.hasSuffix("_generation_result")
+      || name.hasSuffix(":generate_image") || name.hasSuffix(":generation_result")
+    {
+      return name
+    }
+    return nil
+  }
+
+  /// Prompt passed to an image generation tool, if present.
+  public var imagePrompt: String? {
+    guard isImageGeneration else { return nil }
+    let raw = tool.arguments["arguments"]?["prompt"]?.string
+      ?? tool.arguments["prompt"]?.string
+    let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  /// Requested aspect ratio (e.g. `"16:9"`, `"1:1"`), if present.
+  public var imageAspectRatio: String? {
+    guard isImageGeneration else { return nil }
+    let raw = tool.arguments["arguments"]?["aspect_ratio"]?.string
+      ?? tool.arguments["aspect_ratio"]?.string
+      ?? tool.arguments["arguments"]?["size"]?.string
+      ?? tool.arguments["size"]?.string
+    let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
   private var words: (done: String, doing: String) {
-    switch kind {
+    if isImageGeneration {
+      return isImageGenerationPoll ? ("Fetch image", "Waiting for image") : ("Generate image", "Generating image")
+    }
+    return switch kind {
     case .read: ("Read", "Reading")
     case .write: ("Write", "Writing")
     case .edit: ("Edit", "Editing")
@@ -116,7 +165,9 @@ public struct Step: Sendable {
     case .grep, .find: return arguments["pattern"]?.string ?? ""
     case .webSearch, .memory: return arguments["query"]?.string ?? ""
     case .webFetch: return Step.address(arguments["url"]?.string ?? "")
-    case .mcp: return arguments["name"]?.string ?? arguments["query"]?.string ?? ""
+    case .mcp:
+      if isImageGeneration { return Step.firstLine(imagePrompt ?? "") }
+      return arguments["name"]?.string ?? arguments["query"]?.string ?? ""
     case .task: return Step.firstLine(arguments["description"]?.string ?? "")
     case .todo, .ask, .plan: return ""
     case .other:

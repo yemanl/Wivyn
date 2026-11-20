@@ -7,6 +7,7 @@ public struct MarkdownBlock: Hashable, Sendable {
     case heading(Int, AttributedString)
     case code(language: String?, text: String)
     case table(MarkdownTable)
+    case image(alt: String, url: URL)
     case rule
   }
 
@@ -37,7 +38,8 @@ public enum Markdown {
   /// `live` text is still arriving: its unfinished emphasis, code and links are closed so they do not flash as symbols.
   public static func parse(_ text: String, live: Bool = false) -> [MarkdownBlock] {
     let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
-    guard let parsed = try? AttributedString(markdown: live ? mend(text) : text, options: options) else {
+    let prepared = normalizeEmptyImageAlt(live ? mend(text) : text)
+    guard let parsed = try? AttributedString(markdown: prepared, options: options) else {
       return [MarkdownBlock(kind: .paragraph(AttributedString(text)))]
     }
 
@@ -101,7 +103,11 @@ public enum Markdown {
         }
         blocks[blocks.count - 1].kind = .table(value)
         continue
-      default: block.kind = .paragraph(inline(parsed[range]))
+      default:
+        let split = paragraphBlocks(parsed[range], template: block)
+        openTable = nil
+        blocks.append(contentsOf: split)
+        continue
       }
       openTable = nil
       blocks.append(block)
@@ -117,6 +123,83 @@ public enum Markdown {
       block.kind = .table(table)
       return block
     }
+  }
+
+  /// Splits a paragraph containing Markdown images (`![alt](url)`) into text paragraphs and standalone image blocks.
+  private static func paragraphBlocks(_ slice: AttributedSubstring, template: MarkdownBlock) -> [MarkdownBlock] {
+    guard slice.runs.contains(where: { $0.imageURL != nil }) else {
+      var single = template
+      single.kind = .paragraph(inline(slice))
+      return [single]
+    }
+    var out: [MarkdownBlock] = []
+    var current = AttributedString()
+    var first = true
+
+    func flushText() {
+      let trimmed = String(current.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !trimmed.isEmpty else {
+        current = AttributedString()
+        return
+      }
+      var block = template
+      block.leadsItem = first ? template.leadsItem : false
+      block.kind = .paragraph(current)
+      out.append(block)
+      current = AttributedString()
+      first = false
+    }
+
+    for run in slice.runs {
+      if let rawURL = run.imageURL, let resolved = resolveImageURL(rawURL) {
+        flushText()
+        let alt = String(slice[run.range].characters)
+          .replacingOccurrences(of: "\u{200B}", with: "")
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        var block = template
+        block.leadsItem = first ? template.leadsItem : false
+        block.kind = .image(alt: alt, url: resolved)
+        out.append(block)
+        first = false
+      } else if run.inlinePresentationIntent?.contains(.softBreak) == true {
+        let characters = slice.characters
+        let before = run.range.lowerBound > slice.startIndex ? characters[characters.index(before: run.range.lowerBound)] : nil
+        let after = run.range.upperBound < slice.endIndex ? characters[run.range.upperBound] : nil
+        if !wide(before) && !wide(after) { current.append(AttributedString(" ")) }
+      } else {
+        var piece = AttributedString(slice[run.range])
+        piece.presentationIntent = nil
+        current.append(piece)
+      }
+    }
+    flushText()
+    return out
+  }
+
+  private static func resolveImageURL(_ raw: URL) -> URL? {
+    if let scheme = raw.scheme?.lowercased() {
+      if scheme == "http" || scheme == "https" || scheme == "file" { return raw }
+      return nil
+    }
+    let path = raw.path(percentEncoded: false)
+    if path.hasPrefix("/") { return URL(filePath: path) }
+    if path.hasPrefix("~/") { return URL(filePath: (path as NSString).expandingTildeInPath) }
+    return nil
+  }
+
+  /// Foundation's Markdown parser drops `![](url)` runs when alt text is empty; insert a zero-width placeholder
+  /// outside fenced code blocks and strip it back out when building `.image` blocks.
+  private static func normalizeEmptyImageAlt(_ text: String) -> String {
+    guard text.contains("![](") else { return text }
+    var inFence = false
+    return text.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+      let str = String(line)
+      if str.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+        inFence.toggle()
+        return str
+      }
+      return inFence ? str : str.replacingOccurrences(of: "![](" , with: "![\u{200B}](")
+    }.joined(separator: "\n")
   }
 
   /// A line break inside a paragraph reads as a space in Latin text, and as nothing next to a Chinese character.
@@ -150,7 +233,9 @@ public enum Markdown {
     while out.hasSuffix("*") { out.removeLast() }
     let tail = { (text: String) in text[(text.range(of: "\n\n", options: .backwards)?.upperBound ?? text.startIndex)...] }
 
-    if let open = out.range(of: #"\[([^\]\n]*)\]\([^)\n]*$"#, options: .regularExpression) {
+    if let open = out.range(of: #"!\[([^\]\n]*)\]\([^)\n]*$"#, options: .regularExpression) {
+      out.removeSubrange(open)
+    } else if let open = out.range(of: #"\[([^\]\n]*)\]\([^)\n]*$"#, options: .regularExpression) {
       let label = out[open].dropFirst().prefix { $0 != "]" }
       out.replaceSubrange(open, with: label)
     }
