@@ -16,8 +16,35 @@ const serversMapSchema = z.record(serverNameSchema, serverSchema);
 const configSchema = z.strictObject({ mcpServers: serversMapSchema.default({}) });
 type ServerEntry = z.infer<typeof serverSchema>;
 
-const text = (value: unknown) => ({ output: [{ type: 'text' as const, text: JSON.stringify(value) }] });
-const TIMEOUT_MS = { connect: 10_000, call: 60_000 };
+const TIMEOUT_MS = { connect: 10_000, call: 300_000 };
+
+type McpToolOutput = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
+type CallToolResult = {
+  content?: ReadonlyArray<{ type: string; text?: string; data?: string; mimeType?: string }>;
+  structuredContent?: unknown;
+  isError?: boolean;
+};
+
+function toToolResult(raw: unknown) {
+  const result = (raw && typeof raw === 'object' ? raw : {}) as CallToolResult;
+  const output: McpToolOutput[] = [];
+  for (const item of result.content ?? []) {
+    if (item.type === 'text' && typeof item.text === 'string') {
+      output.push({ type: 'text', text: item.text });
+    } else if (item.type === 'image' && typeof item.data === 'string' && typeof item.mimeType === 'string') {
+      output.push({ type: 'image', data: item.data, mimeType: item.mimeType });
+    } else {
+      output.push({ type: 'text', text: JSON.stringify(item) });
+    }
+  }
+  if (result.structuredContent !== undefined) {
+    output.push({ type: 'text', text: JSON.stringify(result.structuredContent) });
+  }
+  if (output.length === 0) {
+    output.push({ type: 'text', text: JSON.stringify(raw) });
+  }
+  return { output, ...(result.isError ? { isError: true } : {}) };
+}
 
 async function readConfig(home: string) {
   try { return configSchema.parse(JSON.parse(await readFile(join(home, 'mcp.json'), 'utf8'))); }
@@ -133,7 +160,7 @@ export default defineModule(async ({ home }) => {
   async function call(server: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal) {
     const client = clients.get(server);
     if (!client) throw new Error('mcp_unavailable');
-    return text(await client.request({ method: 'tools/call', params: { name: tool, arguments: args } }, specTypeSchemas.CallToolResult, { timeout: TIMEOUT_MS.call, ...(signal ? { signal } : {}) }));
+    return toToolResult(await client.request({ method: 'tools/call', params: { name: tool, arguments: args } }, specTypeSchemas.CallToolResult, { timeout: TIMEOUT_MS.call, ...(signal ? { signal } : {}) }));
   }
 
   const deferred: ModuleTool[] = [...catalog].map(([name, found]) => ({
@@ -148,7 +175,7 @@ export default defineModule(async ({ home }) => {
     async execute(args) {
       const terms = args.query.toLowerCase().split(/\s+/).filter(Boolean);
       const matches = [...catalog].filter(([name, value]) => terms.every(term => `${name} ${value.tool.description ?? ''}`.toLowerCase().includes(term))).slice(0, 20);
-      return { ...text(matches.map(([name, value]) => ({ name, description: value.tool.description, inputSchema: value.tool.inputSchema }))), control: { addTools: matches.map(([name]) => name) } };
+      return { output: [{ type: 'text' as const, text: JSON.stringify(matches.map(([name, value]) => ({ name, description: value.tool.description, inputSchema: value.tool.inputSchema }))) }], control: { addTools: matches.map(([name]) => name) } };
     },
   }), effect: 'none' };
   const callTool: ModuleTool = { ...defineTool({

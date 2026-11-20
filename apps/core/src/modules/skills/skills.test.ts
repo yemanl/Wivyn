@@ -91,7 +91,7 @@ PROJECT INSTRUCTIONS`);
   } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
 });
 
-test('Nightly home does not scan sibling ~/.agents/skills and refuses symlinked Skills', async () => {
+test('Nightly home does not scan sibling ~/.agents/skills while allowing explicit symlinked Skills', async () => {
   const userHome = await mkdtemp(join(tmpdir(), 'wivyn-skills-isolation-'));
   const nightlyHome = join(userHome, '.wivyn-nightly');
   const nightlyData = join(userHome, 'data-nightly');
@@ -106,9 +106,10 @@ test('Nightly home does not scan sibling ~/.agents/skills and refuses symlinked 
   const client = createClient(skills, () => ({ call: (module, method, input) => host.call({ module, method, input }), on: () => () => {} }));
   try {
     await symlink(stableSkill, join(nightlyHome, 'skills', 'stable-only'));
-    assert.deepEqual(await client.list({}), [], 'neither sibling ~/.agents/skills nor symlinked skill folders are listed');
+    const listed = await client.list({});
+    assert.deepEqual(listed.map(skill => skill.name), ['stable-only'], 'sibling ~/.agents/skills is not scanned, while explicit symlinked skill folders are listed');
     await assert.rejects(client.read({ name: 'shared-host-skill' }), error => errorCode(error) === 'unknown_skill');
-    await assert.rejects(client.read({ name: 'stable-only' }), error => errorCode(error) === 'unknown_skill');
+    assert.equal((await client.read({ name: 'stable-only' })).instructions, 'STABLE');
   } finally {
     await host.close();
     await rm(userHome, { recursive: true, force: true });

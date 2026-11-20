@@ -1,4 +1,4 @@
-import { lstat, mkdir, readFile, readdir } from 'node:fs/promises';
+import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { FileSkillSchema, skills, serve, ModuleError, type FileSkill } from '@wivyn/protocol';
 import { defineModule, section } from '../../runtime/module.js';
@@ -82,10 +82,10 @@ export default defineModule(async ctx => {
 
   async function readFromPath(path: string, expectedName: string, scope?: 'project' | 'global'): Promise<FileSkill> {
     const [folderInfo, fileInfo] = await Promise.all([
-      lstat(dirname(path)).catch(() => null),
-      lstat(path).catch(() => null),
+      stat(dirname(path)).catch(() => null),
+      stat(path).catch(() => null),
     ]);
-    if (!folderInfo?.isDirectory() || folderInfo.isSymbolicLink() || !fileInfo?.isFile() || fileInfo.isSymbolicLink()) {
+    if (!folderInfo?.isDirectory() || !fileInfo?.isFile()) {
       throw new ModuleError('unknown_skill');
     }
     const text = await readFile(path, 'utf8').catch(() => { throw new ModuleError('unknown_skill'); });
@@ -129,7 +129,7 @@ export default defineModule(async ctx => {
     for (const { dir, scope } of roots) {
       const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
       for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (!entry.isDirectory() || skills.has(entry.name) || skills.size >= MAX_SKILLS) continue;
+        if ((!entry.isDirectory() && !entry.isSymbolicLink()) || skills.has(entry.name) || skills.size >= MAX_SKILLS) continue;
         try {
           const fullSkill = await readFromPath(join(dir, entry.name, 'SKILL.md'), entry.name, scope);
           const { instructions: _, ...metadata } = fullSkill;

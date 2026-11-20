@@ -102,3 +102,23 @@ test('MCP save and remove write mcp.json privately, track pending restarts and c
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('MCP forwards image content blocks without stringifying them', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-image-mcp-'));
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+  const control = join(root, 'control.json'); const calls = join(root, 'calls'); const pid = join(root, 'pid');
+  await writeFile(control, JSON.stringify({ image: true }));
+  await writeFile(join(home, 'mcp.json'), JSON.stringify({ mcpServers: { fixture: { command: process.execPath, args: [join(import.meta.dirname, '../../testing/mcp-server.mjs'), control, calls, pid] } } }));
+  const host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: [mcpModule] });
+  try {
+    const extension = host.extension('mcp')!;
+    const call = extension.tools?.find(tool => tool.name === 'tool_call'); assert.ok(call);
+    const api = {} as Parameters<typeof call.execute>[1];
+    const result = await call.execute({ name: 'mcp_fixture_fixture_read', arguments: { text: 'look' } }, api, BACKGROUND_CONTEXT);
+    assert.deepEqual(result.output, [{ type: 'image', data: 'eA==', mimeType: 'image/png' }]);
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
