@@ -977,7 +977,7 @@ final class Session {
       )
     )
     if animated {
-      withAnimation(Motion.spring(0.34, bounce: 0.14) ?? Motion.leave) {
+      withAnimation(Motion.spring(0.38, bounce: 0.16) ?? Motion.leave) {
         syncTranscriptView()
       }
     } else {
@@ -1919,7 +1919,7 @@ final class Session {
     let seq = (conversation.items.last?.seq ?? 0) + 1
     let token = fence.token()
     justSentRequestId = request
-    withAnimation(Motion.spring(0.34, bounce: 0.14) ?? Motion.leave) {
+    withAnimation(Motion.spring(0.38, bounce: 0.16) ?? Motion.leave) {
       conversation.items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: message, images: images, files: files)))
       conversation.turns.append(Turn(requestId: request, message: message, images: images, files: files, status: .pending))
     }

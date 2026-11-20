@@ -8,6 +8,7 @@ struct ConversationView: View {
   /// The turn the evidence led to, kept for its marker; `glowing` is the brief light on it.
   @State private var focused: String?
   @State private var glowing = false
+  @Namespace private var composerSpace
 
   private var busy: Bool {
     conversation.turns.contains { $0.status == .pending } || session.isSubmitting(session.selection)
@@ -30,7 +31,12 @@ struct ConversationView: View {
     }
     VStack(spacing: 0) {
       if conversation.items.isEmpty && !readOnly {
-        if conversation.loaded { StartPage(conversation: conversation) } else { Spacer() }
+        if conversation.loaded {
+          StartPage(conversation: conversation, composerSpace: composerSpace)
+            .transition(.opacity)
+        } else {
+          Spacer()
+        }
       } else {
         ScrollViewReader { reader in
           ScrollView {
@@ -99,11 +105,16 @@ struct ConversationView: View {
           ExplorationNote().frame(maxWidth: Metrics.column).padding(.horizontal, 32).padding(.bottom, 16)
         } else {
           Composer(conversation: conversation, todos: docked, placeholder: composerPlaceholder)
+            .matchedGeometryEffect(id: "composer", in: composerSpace)
             .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
         }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .onChange(of: session.selection) {
+      focused = nil
+      glowing = false
+    }
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
   }
 
@@ -307,16 +318,18 @@ private struct OwnerMessage: View {
     }
     .onHover { hovered = $0 }
     .animation(Motion.hoverOut, value: hovered)
-    .opacity(arrived ? 1 : 0)
-    .scaleEffect(arrived || reduceMotion ? 1 : 0.92, anchor: .bottomTrailing)
-    .offset(y: arrived || reduceMotion ? 0 : 18)
+    .opacity(arrived ? 1 : (reduceMotion ? 0 : 0.35))
+    .scaleEffect(arrived || reduceMotion ? 1 : 0.86, anchor: .bottomTrailing)
+    .offset(y: arrived || reduceMotion ? 0 : 44)
     .onAppear {
       guard !arrived else { return }
       if let reqId = message.requestId {
         _ = session.consumeJustSent(reqId)
       }
-      withAnimation(Motion.spring(0.34, bounce: 0.14) ?? Motion.leave) {
-        arrived = true
+      DispatchQueue.main.async {
+        withAnimation(Motion.spring(0.38, bounce: 0.16) ?? Motion.leave) {
+          arrived = true
+        }
       }
     }
   }

@@ -101,6 +101,13 @@ struct Composer: View {
     .animation(Motion.hoverOut, value: dropping)
     .animation(Motion.reveal ?? Motion.leave, value: attachments.map(\.id))
     .onAppear(perform: preset)
+    .onChange(of: session.selection) {
+      panel = nil
+      suggestions = []
+      trigger = nil
+      hushed = false
+      attachmentNotice = nil
+    }
   }
 
   // MARK: The sheet

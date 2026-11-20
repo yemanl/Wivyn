@@ -169,8 +169,9 @@ struct ContentView: View {
       case (.starting, _): StartingPage()
       case (.failed(let failure), _): FailedPage(failure: failure)
       case (.running, .conversation):
-        // A conversation gets its own view, so one never opens at another's scroll position.
-        ConversationView(conversation: session.conversation).id(session.selection)
+        // ScrollViewReader inside ConversationView carries `.id(session.selection)` so scroll positions stay isolated
+        // while allowing the composer to glide smoothly from StartPage into the conversation on first send.
+        ConversationView(conversation: session.conversation)
       case (.running, .mind): MindPage()
       }
     }

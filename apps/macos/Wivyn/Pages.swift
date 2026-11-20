@@ -8,6 +8,7 @@ import WivynKit
 /// A new conversation: a greeting for the hour, the composer, and the way back to where the owner last was.
 struct StartPage: View {
   let conversation: Conversation
+  let composerSpace: Namespace.ID
   @Environment(Session.self) private var session
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var arrived = false
@@ -39,7 +40,9 @@ struct StartPage: View {
       .background { Veil().padding(.horizontal, -110).padding(.top, -24).padding(.bottom, -6) }
       .opacity(arrived ? 1 : 0)
       .offset(y: arrived || reduceMotion ? 0 : 6)
-      Composer(conversation: conversation, roomy: true).frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed)
+      Composer(conversation: conversation, roomy: true)
+        .matchedGeometryEffect(id: "composer", in: composerSpace)
+        .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed)
       if needsModelSetup {
         ModelSetupPrompt(misconfigured: session.readiness == .misconfigured).padding(.top, 12).opacity(arrived ? 1 : 0)
       }
