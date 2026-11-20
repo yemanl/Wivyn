@@ -13,9 +13,9 @@ import { BACKGROUND_CONTEXT,defineModule,type ModuleContext } from '../../runtim
 import { localDay } from '../../runtime/local-day.js';
 import { chunk,gateway,openCore,settled,streamed,toolCalls,until } from '../../testing/core.js';
 const empty={scene:'Synthetic scene',appraisal:null,episodes:[],facts:[],stances:[],expectations:[],settled:[],ownerState:null,concerns:[],used:[],curiosities:[]};
-const withUsage=(body:string,tokens:number)=>body.replace('data: [DONE]',`data: ${JSON.stringify({id:'offline',object:'chat.completion.chunk',created:1,model:'offline',choices:[],usage:{prompt_tokens:tokens-1,completion_tokens:1,total_tokens:tokens}})}\n\ndata: [DONE]`);
+const withUsage=(body:string,tokens:number,cachedTokens=0)=>body.replace('data: [DONE]',`data: ${JSON.stringify({id:'offline',object:'chat.completion.chunk',created:1,model:'offline',choices:[],usage:{prompt_tokens:Math.max(1,tokens-1)+cachedTokens,completion_tokens:1,total_tokens:tokens+cachedTokens,...(cachedTokens?{prompt_tokens_details:{cached_tokens:cachedTokens}}:{})}})}\n\ndata: [DONE]`);
 async function fixture(){
- const root=await mkdtemp(join(tmpdir(),'wivyn-exploration-'));let ctx!:ModuleContext,now=new Date(2026,10,20,12).getTime(),mode:'answer'|'hold'|'loop'|'escape'|'draft'='answer',escapePath='',requests=0,titleCalls=0,closedAt=0;
+ const root=await mkdtemp(join(tmpdir(),'wivyn-exploration-'));let ctx!:ModuleContext,now=new Date(2026,10,20,12).getTime(),mode:'answer'|'hold'|'loop'|'cached'|'escape'|'draft'='answer',escapePath='',requests=0,titleCalls=0,closedAt=0;
  let entered:()=>void=()=>{};
  const prompts:string[]=[];
  const server=await gateway((body,response)=>{
@@ -26,6 +26,10 @@ async function fixture(){
    if(mode==='hold'){response.write(chunk({role:'assistant',content:'Partial observation.'}));response.on('close',()=>{closedAt=performance.now();});return;}
    if((mode==='escape'||mode==='draft')&&body.messages.at(-1)?.role==='user'){response.end(withUsage(toolCalls({id:'synthetic-write',name:'write',arguments:{path:mode==='escape'?escapePath:'skills/example/SKILL.md',content:mode==='escape'?'A synthetic outside change.':'---\nname: example\ndescription: A synthetic reusable workflow.\n---\nRun the synthetic check.\n'}}),10));return;}
    if(mode==='loop'){response.end(withUsage(toolCalls({id:`write-${requests}`,name:'write',arguments:{path:'note.txt',content:'A synthetic sandbox observation.'}}),15));return;}
+   if(mode==='cached'){
+    if(requests<3){response.end(withUsage(toolCalls({id:`write-${requests}`,name:'write',arguments:{path:'note.txt',content:`Step ${requests}`}}),15,50000));return;}
+    response.end(withUsage(streamed('Finished within non-cached budget.'),15,50000));return;
+   }
    response.end(withUsage(streamed('I observed a synthetic sandbox result.'),40));
   }else response.end(streamed('Owner result.'));
  });
@@ -222,5 +226,46 @@ test('her explorations are listed for the mind page newest first, paged, and nev
   assert.ok(listed.every((row,i)=>i===0||Date.parse(listed[i-1]!.at)>=Date.parse(row.at)));
   assert.ok(listed.every(row=>!row.live));
   assert.ok((await f.core.conversations.list({})).conversations.every(row=>!ids.includes(row.conversationId)));
+ }finally{await f.close();}
+});
+
+test('exploration budget excludes cached prompt reads so multi-step tool loops do not burn out on cacheRead',async()=>{
+ const f=await fixture();
+ try{
+  await f.core.pulse.settings({budget:{perRunTokens:100,dailyTokens:500}});
+  await f.selected('cached',1);f.setMode('cached');f.advance(1200000);
+  await f.ctx.use('pulse').drainDue();
+  assert.equal(f.requests,3);
+  assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='cached'").get()!.status,'answered');
+  const spent=Number(f.db.prepare('SELECT tokens FROM budget WHERE day=?').get(localDay(f.now).date)!.tokens);
+  assert.ok(spent>0&&spent<100,`expected non-cached spend under 100, got ${spent}`);
+ }finally{await f.close();}
+});
+
+test('reverting curiosity_open does not leave pulse.status stuck exploring, and pulse.explore resumes an incomplete exploration on demand',async()=>{
+ const f=await fixture();
+ try{
+  await f.core.pulse.settings({budget:{perRunTokens:20,dailyTokens:500}});
+  await f.selected('resume',1);f.setMode('loop');f.advance(1200000);
+  await f.ctx.use('pulse').drainDue();
+  const row=f.db.prepare("SELECT status,exploration FROM curiosities WHERE id='resume'").get()!;
+  assert.equal(row.status,'open');
+  const conversationId=String(row.exploration);
+  // Revert curiosity_open so curiosity.status returns to 'exploring' even though no exploration is running.
+  const openChange=f.db.prepare("SELECT id FROM changesets WHERE kind='curiosity_open' ORDER BY seq DESC LIMIT 1").get()!;
+  await f.core.pulse.revert({id:String(openChange.id)});
+  assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='resume'").get()!.status,'exploring');
+  assert.equal((await f.core.pulse.status({})).state,'awake');
+  const before=(await f.core.pulse.explorations({})).explorations.find(item=>item.conversationId===conversationId)!;
+  assert.equal(before.live,false);assert.equal(before.status,'incomplete');
+
+  // Resume on demand without advancing the idle clock, with a higher per-run budget.
+  await f.core.pulse.settings({budget:{perRunTokens:100,dailyTokens:500}});
+  f.setMode('answer');
+  const triggered=await f.core.pulse.explore({conversationId});
+  assert.equal(triggered.status,'started');
+  await until(async()=>((await f.core.pulse.explorations({})).explorations.find(item=>item.conversationId===conversationId)?.status)==='done');
+  assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='resume'").get()!.status,'answered');
+  assert.equal((await f.core.pulse.status({})).state,'awake');
  }finally{await f.close();}
 });

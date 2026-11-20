@@ -240,6 +240,12 @@ private struct Explorations: View {
       Card {
         ForEach(session.mind.explorations) { exploration in ExplorationRow(exploration: exploration) }
       }
+      if let error = session.mind.explorationError {
+        Text(error)
+          .font(.system(size: Metrics.meta))
+          .foregroundStyle(Palette.roseInk)
+          .padding(.horizontal, 2)
+      }
       Button { session.openSettings(.general) } label: {
         Text("她能花多少 Token 去探索，在 设置 · 通用 里调")
           .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
@@ -254,25 +260,48 @@ private struct ExplorationRow: View {
   let exploration: Exploration
   @Environment(Session.self) private var session
 
+  private var resuming: Bool { session.mind.resumingExploration == exploration.conversationId }
+
   var body: some View {
-    Button { session.openExploration(exploration.conversationId) } label: {
-      HStack(spacing: 10) {
-        MindTile(symbol: ChangesetOrigin.explore.symbol, ground: exploration.live ? Palette.wisteriaSoft : Palette.surface)
-        Text(exploration.title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink).lineLimit(1)
-        Spacer(minLength: 8)
-        if exploration.live {
-          HStack(spacing: 5) { Bud(); Text("正在进行") }
-            .font(.system(size: Metrics.meta)).foregroundStyle(Palette.wisteriaInk)
-        } else {
-          Text(MindWords.day(exploration.at) + MindWords.time(exploration.at)).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+    HStack(spacing: 10) {
+      Button { session.openExploration(exploration.conversationId) } label: {
+        HStack(spacing: 10) {
+          MindTile(symbol: ChangesetOrigin.explore.symbol, ground: exploration.live ? Palette.wisteriaSoft : Palette.surface)
+          Text(exploration.title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink).lineLimit(1)
+          Spacer(minLength: 8)
         }
+        .frame(maxHeight: .infinity)
+        .contentShape(.rect)
       }
-      .padding(.horizontal, 12)
-      .frame(height: 40)
-      .modifier(Haze(radius: 0, instant: true))
-      .contentShape(.rect)
+      .buttonStyle(.plain)
+      if exploration.live {
+        HStack(spacing: 5) { Bud(); Text("正在进行") }
+          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.wisteriaInk)
+      } else {
+        if exploration.status == .incomplete {
+          Text("未完成")
+            .font(.system(size: Metrics.meta))
+            .foregroundStyle(Palette.ink4)
+          Button { session.mind.resumeExploration(exploration.conversationId) } label: {
+            Text(resuming ? "正在继续…" : "继续探索")
+              .font(.system(size: Metrics.meta, weight: .medium))
+              .foregroundStyle(Palette.wisteriaInk)
+              .padding(.horizontal, 8)
+              .frame(height: 22)
+              .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 6))
+              .contentShape(.rect)
+          }
+          .buttonStyle(Squish())
+          .disabled(session.mind.resumingExploration != nil || session.mind.state != .awake)
+          .accessibilityIdentifier("mind.exploration.resume")
+        }
+        Text(MindWords.day(exploration.at) + MindWords.time(exploration.at))
+          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+      }
     }
-    .buttonStyle(.plain)
+    .padding(.horizontal, 12)
+    .frame(height: 40)
+    .modifier(Haze(radius: 0, instant: true))
     .accessibilityIdentifier("mind.exploration")
   }
 }

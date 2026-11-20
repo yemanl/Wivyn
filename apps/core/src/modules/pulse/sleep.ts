@@ -103,7 +103,7 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
    if(phase<4&&(interrupted||!canRun(manual)))return {paused:true};
   }
  }};
- return {handler,scan,idle,trigger,async revert(id:string){this.requestRevert(id);await rollback(id);const row=db.prepare('SELECT c.id FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=? ORDER BY c.seq DESC LIMIT 1').get(id);return {changesetId:row?String(row.id):null,skipped:this.skipped(id)};},
+ return {handler,scan,idle,ownerBusy:()=>active.size>0,trigger,async revert(id:string){this.requestRevert(id);await rollback(id);const row=db.prepare('SELECT c.id FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=? ORDER BY c.seq DESC LIMIT 1').get(id);return {changesetId:row?String(row.id):null,skipped:this.skipped(id)};},
   records:()=>db.prepare('SELECT * FROM sleeps ORDER BY started_at,id').all().map(row=>({...row,changesets:db.prepare('SELECT id,sleep_phase FROM changesets WHERE sleep_id=? ORDER BY sleep_phase').all(String(row.id))})),
   requestRevert(id:string){
    if(!db.prepare('SELECT 1 FROM sleeps WHERE id=?').get(id))throw new Error('unknown_sleep');

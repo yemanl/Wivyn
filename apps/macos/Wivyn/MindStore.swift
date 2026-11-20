@@ -114,6 +114,8 @@ final class MindStore {
   private(set) var events: [VisibilityEvent] = []
   private(set) var triggeringSleep = false
   private(set) var sleepError: String?
+  private(set) var resumingExploration: ConversationId?
+  private(set) var explorationError: String?
 
   var form: Form? { didSet { formError = nil } }
   /// Why the core refused what the form asked, in the owner's words.
@@ -346,6 +348,10 @@ final class MindStore {
     case "unknown_node": "她已经不记得这一条了。"
     case "unknown_changeset": "这一步已经不在了。"
     case "sleep_busy": "还有对话在进行，等说完再睡。"
+    case "exploration_busy": "现在正忙着，等手头的事结束再继续探索。"
+    case "exploration_daily_budget": "今天的探索预算用完了，明天再继续，或调高每天上限。"
+    case "exploration_not_resumable": "这次探索已经结束了。"
+    case "exploration_model_unavailable": "还没有可用的模型，先在设置里配好模型。"
     default: "没能做成，过一会儿再试。"
     }
   }
@@ -518,12 +524,40 @@ final class MindStore {
       events = now.events
       explorations = explored
       if now.state == .sleeping { sleepError = nil }
+      if now.state == .exploring { explorationError = nil }
       // Rows already scrolled into stay below the fresh head, so a new change does not throw the owner back to the top.
       if head.next != nil, let last = head.changesets.last, let index = changesets.firstIndex(where: { $0.id == last.id }) {
         changesets = head.changesets + changesets[(index + 1)...]
       } else {
         changesets = head.changesets
         moreChangesets = head.next
+      }
+    }
+  }
+
+  /// Resumes an unfinished exploration on demand, bypassing the idle wait.
+  func resumeExploration(_ conversationId: ConversationId) {
+    guard resumingExploration == nil else { return }
+    explorationError = nil
+    guard !session.design else {
+      if let index = explorations.firstIndex(where: { $0.conversationId == conversationId }) {
+        explorations[index].live = true
+        explorations[index].status = .live
+      }
+      state = .exploring
+      return
+    }
+    guard let core else { return }
+    resumingExploration = conversationId
+    Task {
+      defer { resumingExploration = nil }
+      do {
+        _ = try await core.call(Modules.Pulse.Explore.self, .init(conversationId: conversationId))
+        state = .exploring
+        readThread()
+        readPrune()
+      } catch {
+        explorationError = Self.refusal(error)
       }
     }
   }

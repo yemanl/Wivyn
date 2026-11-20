@@ -4985,6 +4985,60 @@ public enum Modules {
       }
     }
 
+    public enum Explore: Method {
+      public static let module = "pulse"
+      public static let method = "explore"
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var conversationId: WivynKit.ConversationId
+
+        public init(conversationId: WivynKit.ConversationId) {
+          self.conversationId = conversationId
+        }
+
+        enum CodingKeys: String, CodingKey { case conversationId }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(conversationId, forKey: .conversationId)
+        }
+      }
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var jobId: WivynKit.MindId
+        public var status: Status
+
+        public init(jobId: WivynKit.MindId, status: Status) {
+          self.jobId = jobId
+          self.status = status
+        }
+
+        enum CodingKeys: String, CodingKey { case jobId; case status }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          jobId = try container.decode(WivynKit.MindId.self, forKey: .jobId)
+          status = try container.decode(Status.self, forKey: .status)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(jobId, forKey: .jobId)
+          try container.encode(status, forKey: .status)
+        }
+
+        public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
+          case started = "started"
+          case alreadyExploring = "already_exploring"
+        }
+      }
+    }
+
     public enum Status: Method {
       public static let module = "pulse"
       public static let method = "status"
@@ -5100,15 +5154,17 @@ public enum Modules {
           public var title: WivynKit.ConversationTitle
           public var at: String
           public var live: Bool
+          public var status: Status
 
-          public init(conversationId: WivynKit.ConversationId, title: WivynKit.ConversationTitle, at: String, live: Bool) {
+          public init(conversationId: WivynKit.ConversationId, title: WivynKit.ConversationTitle, at: String, live: Bool, status: Status) {
             self.conversationId = conversationId
             self.title = title
             self.at = at
             self.live = live
+            self.status = status
           }
 
-          enum CodingKeys: String, CodingKey { case conversationId; case title; case at; case live }
+          enum CodingKeys: String, CodingKey { case conversationId; case title; case at; case live; case status }
 
           public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -5116,6 +5172,7 @@ public enum Modules {
             title = try container.decode(WivynKit.ConversationTitle.self, forKey: .title)
             at = try container.decode(String.self, forKey: .at)
             live = try container.decode(Bool.self, forKey: .live)
+            status = try container.decode(Status.self, forKey: .status)
           }
 
           public func encode(to encoder: any Encoder) throws {
@@ -5124,6 +5181,13 @@ public enum Modules {
             try container.encode(title, forKey: .title)
             try container.encode(at, forKey: .at)
             try container.encode(live, forKey: .live)
+            try container.encode(status, forKey: .status)
+          }
+
+          public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
+            case live = "live"
+            case incomplete = "incomplete"
+            case done = "done"
           }
         }
       }

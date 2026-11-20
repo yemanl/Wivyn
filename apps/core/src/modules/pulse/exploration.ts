@@ -1,3 +1,4 @@
+import { ModuleError } from '@wivyn/protocol';
 import { modelInput } from './model-input.js';
 import { explorationObservation } from './exploration-observation.js';
 import { randomUUID } from 'node:crypto';
@@ -16,14 +17,19 @@ export const EXPLORATION_SCHEMA=`CREATE TABLE budget(day TEXT PRIMARY KEY,tokens
 CREATE TABLE exploration_runs(job_id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,request_id TEXT,tokens INTEGER NOT NULL,usage_cursor INTEGER NOT NULL,token_limit INTEGER NOT NULL,started_at INTEGER NOT NULL);
 CREATE TABLE exploration_responses(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,tokens INTEGER NOT NULL);
 CREATE INDEX exploration_responses_conversation ON exploration_responses(conversation_id);`;
-const sumUsage=(state:UsageState|undefined)=>state?Object.values(state.models).concat(Object.values(state.tools)).reduce((sum,usage)=>sum+usage.totalTokens,0):0;
-export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,idle:()=>boolean){
+const billableTokens=(usage:{input?:number;output?:number;cacheWrite?:number;cacheRead?:number;totalTokens?:number})=>{
+ const nonCached=(usage.input??0)+(usage.output??0)+(usage.cacheWrite??0);
+ return nonCached>0||(usage.cacheRead??0)>0?nonCached:(usage.totalTokens??0);
+};
+const sumUsage=(state:UsageState|undefined)=>state?Object.values(state.models).concat(Object.values(state.tools)).reduce((sum,usage)=>sum+billableTokens(usage),0):0;
+export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,idle:()=>boolean,ownerBusy:()=>boolean=()=>false){
  const observations=explorationObservation(db,ctx,log);
  let activeJob:string|undefined,activeId:string|undefined;
  let active:Conversation|undefined,stopReason:'owner'|'budget'|'stop'|undefined,abort:Promise<void>|undefined,unsubscribe=()=>{},stopped=false;
  const settings=()=>{const row=db.prepare('SELECT * FROM exploration_settings WHERE id=1').get();return {perRun:Number(row?.per_run_tokens??80000),daily:Number(row?.daily_tokens??300000)};};
  const spent=()=>Number(db.prepare('SELECT tokens FROM budget WHERE day=?').get(localDay(ctx.now()).date)?.tokens??0);
- const canRun=()=>idle()&&!db.prepare("SELECT 1 FROM sleeps WHERE state IN ('sleeping','rolling_back')").get();
+ const sleeping=()=>Boolean(db.prepare("SELECT 1 FROM sleeps WHERE state IN ('sleeping','rolling_back')").get());
+ const canRun=(manual=false)=>(manual?!ownerBusy():idle())&&!sleeping();
  function stop(reason:typeof stopReason){
   if(!active||stopReason)return;
   stopReason=reason;abort=active.abort(context);
@@ -62,10 +68,11 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
  }
  const handler:MindJobHandler={kind:'explore',async run(job){
   const checkpoint=db.prepare('SELECT checkpoint FROM jobs WHERE id=?').get(job.id);
-  const curiosityId=String((JSON.parse(String(checkpoint?.checkpoint)) as {curiosity:string}).curiosity);
+  const meta=JSON.parse(String(checkpoint?.checkpoint)) as {curiosity:string;manual?:boolean};
+  const curiosityId=String(meta.curiosity),manual=Boolean(meta.manual);
   let curiosity=db.prepare('SELECT * FROM curiosities WHERE id=?').get(curiosityId);
   if(!curiosity||!['open','exploring'].includes(String(curiosity.status)))return;
-  if(!canRun())return {paused:true};
+  if(!canRun(manual))return {paused:true};
   let run=db.prepare('SELECT * FROM exploration_runs WHERE job_id=?').get(job.id);
   const limits=settings();
   if(run&&Number(run.tokens)>=Number(run.token_limit))return;
@@ -86,9 +93,10 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
    run=db.prepare('SELECT * FROM exploration_runs WHERE job_id=?').get(job.id)!;
   }
   if(charge(job.id,await usage(conversationId))>=Number(run.token_limit))return;
-  if(!canRun()||spent()>=limits.daily)return {paused:true};
+  if(!canRun(manual)||spent()>=limits.daily)return {paused:true};
   await state(curiosityId,'exploring',conversationId);
   stopReason=undefined;abort=undefined;active=handle;activeJob=job.id;activeId=conversationId;
+  ctx.emit('changed',{});
   let monitoring=Promise.resolve(),timer:ReturnType<typeof setInterval>|undefined;
   const monitor=()=>{monitoring=monitoring.then(async()=>{if(active!==handle)return;if(charge(job.id,await usage(conversationId))>=Number(run!.token_limit))stop('budget');}).catch(()=>{stop('stop');});return monitoring;};
   const onAbort=()=>stop('stop');job.signal.addEventListener('abort',onAbort,{once:true});
@@ -101,7 +109,7 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
    const message=`${promptConstants.exploration}\n${modelInput({question:curiosity.question,sandbox:cwd,remainingTokens:Math.max(0,Number(run.token_limit)-Number(run.tokens))},ctx.now())}`;
    timer=setInterval(()=>{void monitor();},25);timer.unref();
    job.signal.throwIfAborted();
-   if(!canRun())stop('owner');
+   if(!canRun(manual))stop('owner');
    if(stopReason)return {paused:true};
    await observations.begin(job.id,conversationId,requestId,cwd);
    job.signal.throwIfAborted();if(stopReason)return {paused:true};
@@ -118,6 +126,7 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
    active=undefined;activeJob=undefined;activeId=undefined;job.signal.removeEventListener('abort',onAbort);
    await observations.finish(job.id);
    await state(curiosityId,answered?'answered':'open',conversationId);
+   ctx.emit('changed',{});
   }
  }};
  const beforeRequest:GenerationHooks['beforeRequest']=async(_request,api)=>{
@@ -133,11 +142,31 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
   if(!active||!activeJob||!activeId||await ctx.use('conversations').rootOf(api.conversationId)!==activeId||(await ctx.use('conversations').activeTurnOf(api.conversationId))?.origin!=='pulse')return;
   const live=await ctx.harness().snapshot(LiveDoc,api.conversationId,context);
   // Persist terminal spend before abort can prevent Pi Durable from placing the response entry.
-  db.prepare('INSERT OR IGNORE INTO exploration_responses VALUES (?,?,?)').run(JSON.stringify([api.taskId,live?.generation?.attempt??1]),activeId,message.usage.totalTokens);
+  db.prepare('INSERT OR IGNORE INTO exploration_responses VALUES (?,?,?)').run(JSON.stringify([api.taskId,live?.generation?.attempt??1]),activeId,billableTokens(message.usage));
   const row=db.prepare('SELECT * FROM exploration_runs WHERE job_id=?').get(activeJob)!;
   if(charge(activeJob,await usage(activeId))>=Number(row.token_limit))stop('budget');
  };
- return {handler,scan,beforeRequest,afterResponse,
+ function resume(conversationId:string):{jobId:string;status:'started'|'already_exploring'}{
+  const curiosity=db.prepare('SELECT * FROM curiosities WHERE exploration=? ORDER BY updated_at DESC LIMIT 1').get(conversationId);
+  if(!curiosity||!['open','exploring'].includes(String(curiosity.status)))throw new ModuleError('exploration_not_resumable');
+  if(activeId===conversationId&&activeJob)return {jobId:activeJob,status:'already_exploring'};
+  if(active||sleeping()||ownerBusy())throw new ModuleError('exploration_busy');
+  const existing=db.prepare("SELECT id,state FROM jobs WHERE kind='explore' AND state IN ('pending','running') AND json_extract(checkpoint,'$.curiosity')=? ORDER BY created_at DESC LIMIT 1").get(String(curiosity.id));
+  if(existing){
+   if(existing.state==='running')return {jobId:String(existing.id),status:'already_exploring'};
+   const at=ctx.now();
+   db.prepare('UPDATE jobs SET checkpoint=?,not_before=?,updated_at=? WHERE id=?').run(JSON.stringify({curiosity:String(curiosity.id),manual:true}),at,at,String(existing.id));
+   ctx.emit('changed',{});
+   return {jobId:String(existing.id),status:'started'};
+  }
+  if(spent()>=settings().daily)throw new ModuleError('exploration_daily_budget');
+  if(ctx.use('models').readiness()!=='ready')throw new ModuleError('exploration_model_unavailable');
+  const at=ctx.now(),jobId=`explore:manual:${randomUUID()}`;
+  db.prepare("INSERT INTO jobs VALUES (?,'explore',NULL,NULL,NULL,?,'pending',0,?,?,?)").run(jobId,JSON.stringify({curiosity:String(curiosity.id),manual:true}),at,at,at);
+  ctx.emit('changed',{});
+  return {jobId,status:'started'};
+ }
+ return {handler,scan,beforeRequest,afterResponse,resume,isRunning:()=>Boolean(active),activeConversationId:()=>activeId??null,
   async start(){
    unsubscribe=ctx.use('conversations').onWorking((_id,working,activity)=>{if(working&&(activity?.ownerMessage||activity?.origin!=='pulse'))stop('owner');});
    // Pending pulse work belongs to this scheduler, never to generic conversation recovery.

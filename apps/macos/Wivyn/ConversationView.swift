@@ -159,7 +159,7 @@ struct ConversationView: View {
       )
     case .failed(_, let requestId):
       FailureNote(canRetry: !busy && !readOnly) { session.retryFailedTurn(requestId) }
-    case .stopped: StoppedNote()
+    case .stopped: StoppedNote(readOnly: readOnly)
     }
   }
 }

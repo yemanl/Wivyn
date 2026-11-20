@@ -5,7 +5,7 @@ import { ChangesetIdSchema, ChangesetSummarySchema, ExplorationBudgetSchema, Min
 
 const PresenceSchema = z.strictObject({ text: z.string().max(2_000).nullable(),composedAt:z.iso.datetime().nullable() });
 /** One of her own explorations: a conversation she opened herself, kept out of the owner's list. `live` while it runs. */
-const ExplorationSchema = z.strictObject({ conversationId: ConversationIdSchema, title: ConversationTitleSchema, at: z.iso.datetime(), live: z.boolean() });
+const ExplorationSchema = z.strictObject({ conversationId: ConversationIdSchema, title: ConversationTitleSchema, at: z.iso.datetime(), live: z.boolean(), status: z.enum(['live', 'incomplete', 'done']) });
 export const pulse = defineContract({
   name: 'pulse',
   methods: {
@@ -23,6 +23,10 @@ export const pulse = defineContract({
     sleep: {
       input: z.strictObject({}),
       output: z.strictObject({ sleepId: MindIdSchema, status: z.enum(['started', 'already_sleeping']) }),
+    },
+    explore: {
+      input: z.strictObject({ conversationId: ConversationIdSchema }),
+      output: z.strictObject({ jobId: MindIdSchema, status: z.enum(['started', 'already_exploring']) }),
     },
     status: {
       input: z.strictObject({cursor:MindCursorSchema.optional()}),

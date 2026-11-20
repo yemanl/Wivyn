@@ -261,12 +261,14 @@ struct PlanCard: View {
     }
   }
 
-  /// A turn the owner stopped: what was written stays, and this marks where it ends.
+  /// A turn that was stopped before finishing: what was written stays, and this marks where it ends.
   struct StoppedNote: View {
+    var readOnly = false
+
     var body: some View {
       HStack(spacing: 6) {
         Image(systemName: "stop.circle").font(.system(size: 10.5))
-        Text("你停下了这一轮")
+        Text(readOnly ? "这次探索先停在这里了" : "你停下了这一轮")
           .accessibilityIdentifier("transcript.stoppedNote")
       }
       .font(.system(size: Metrics.meta))
