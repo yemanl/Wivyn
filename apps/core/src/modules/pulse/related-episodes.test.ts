@@ -26,12 +26,14 @@ test('successive nights cite older related episodes, grow a held disposition and
       const input=JSON.parse(request.input);
       if(request.system===promptConstants.consolidation){
         seen[day]={consolidation:input};
+        assert.ok(input.episodes.every((row:any)=>Array.isArray(row.quotes)&&row.quotes.length>0&&row.quotes[0].quote==='Orchard result'&&row.quotes[0].role==='owner'));
         if(day!==2)return '{"reflections":[]}';
         assert.ok(input.relatedEpisodes.some((row:any)=>Date.parse(row.createdAt)===now-86400000));
-        assert.ok(input.relatedEpisodes.every((row:any)=>row.kind==='episode'));
+        assert.ok(input.relatedEpisodes.every((row:any)=>row.kind==='episode'&&Array.isArray(row.quotes)&&row.quotes.length>0));
         return JSON.stringify({reflections:[{op:'add',kind:'belief',title:'Orchard recovery',content:'I observed orchard queue recovery in independent sessions.',whenToRecall:'Orchard queue recovery',confidence:2,episodes:['day-1','day-2'],triggers:[],links:[]}]});
       }
       seen[day].review=input;
+      assert.ok(input.episodes.every((row:any)=>Array.isArray(row.quotes)&&row.quotes.length>0&&row.quotes[0].quote==='Orchard result'&&row.quotes[0].role==='owner'));
       assert.ok(input.candidates.every((row:any)=>Array.isArray(row.related)&&!Object.hasOwn(row,'counterexamples')));
       if(day!==3)return JSON.stringify({verdicts:input.candidates.map((row:any)=>({candidate:row.id,decision:'keep',supportingEpisodes:row.support,opposingEpisodes:[]}))});
       for(const days of [0,1,2])assert.ok(input.episodes.some((row:any)=>Date.parse(row.createdAt)===now-days*86400000));

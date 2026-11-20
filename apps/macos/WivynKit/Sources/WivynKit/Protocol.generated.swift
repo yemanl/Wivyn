@@ -4950,6 +4950,41 @@ public enum Modules {
       }
     }
 
+    public enum Sleep: Method {
+      public static let module = "pulse"
+      public static let method = "sleep"
+      public typealias Input = Empty
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var sleepId: WivynKit.MindId
+        public var status: Status
+
+        public init(sleepId: WivynKit.MindId, status: Status) {
+          self.sleepId = sleepId
+          self.status = status
+        }
+
+        enum CodingKeys: String, CodingKey { case sleepId; case status }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          sleepId = try container.decode(WivynKit.MindId.self, forKey: .sleepId)
+          status = try container.decode(Status.self, forKey: .status)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(sleepId, forKey: .sleepId)
+          try container.encode(status, forKey: .status)
+        }
+
+        public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
+          case started = "started"
+          case alreadySleeping = "already_sleeping"
+        }
+      }
+    }
+
     public enum Status: Method {
       public static let module = "pulse"
       public static let method = "status"

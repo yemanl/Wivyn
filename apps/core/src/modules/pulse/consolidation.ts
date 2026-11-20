@@ -16,7 +16,9 @@ export function sleepConsolidation(ctx:ModuleContext):SleepPhase{
   const input=memory.replay(since,now);
   const episodes=[...input.episodes],neighbors=[...input.neighbors];
   const related=[...new Map(episodes.flatMap(episode=>memory.relatedEpisodes(episode.content,episodes.map(node=>node.id),since,4)).sort((a,b)=>b.score-a.score||a.node.id.localeCompare(b.node.id)).map(row=>[row.node.id,row])).values()].slice(0,RELATED_EPISODE_LIMIT);
-  const serialize=()=>modelInput({episodes,neighbors,relatedEpisodes:related.map(row=>row.node)},now);
+  const quotes=memory.evidenceQuotes([...episodes.map(node=>node.id),...related.map(row=>row.node.id)]);
+  const withQuotes=(node:(typeof episodes)[number])=>({...node,quotes:quotes[node.id]??[]});
+  const serialize=()=>modelInput({episodes:episodes.map(withQuotes),neighbors,relatedEpisodes:related.map(row=>withQuotes(row.node))},now);
   while(estimateTokens(promptConstants.consolidation!+serialize())>SLEEP_INPUT_TOKEN_LIMIT-1000){
    if(related.length)related.pop();else if(neighbors.length)neighbors.pop();else if(episodes.length)episodes.pop();else throw new Error('sleep_prompt_exceeds_budget');
   }

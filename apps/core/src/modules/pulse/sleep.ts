@@ -1,3 +1,4 @@
+import { ModuleError } from '@wivyn/protocol';
 import { pendingReviewCandidates } from './review.js';
 import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
@@ -31,6 +32,20 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
  const lastEnd=()=>Number(db.prepare("SELECT max(ended_at) AS at FROM sleeps WHERE ended_at IS NOT NULL AND state<>'reverted'").get()?.at??-1);
  const activity=()=>db.prepare('SELECT * FROM sleep_activity WHERE id=1').get()!;
  const idle=()=>!active.size&&ctx.now()-Number(activity().at)>=SLEEP_IDLE_MS;
+ const canRun=(manual:boolean)=>manual?!active.size:idle();
+ function trigger():{sleepId:string;status:'started'|'already_sleeping'}{
+  const pending=db.prepare("SELECT id FROM sleeps WHERE state IN ('sleeping','rolling_back') ORDER BY started_at DESC LIMIT 1").get();
+  if(pending)return {sleepId:String(pending.id),status:'already_sleeping'};
+  if(active.size>0)throw new ModuleError('sleep_busy');
+  const at=ctx.now(),day=localDay(at).date,id=randomUUID();
+  transaction(db,()=>{
+   db.prepare("UPDATE jobs SET not_before=min(not_before,?),updated_at=? WHERE kind='introspect' AND state='pending' AND attempts=0").run(at,at);
+   db.prepare("INSERT INTO sleeps(id,day,started_at,state) VALUES (?,?,?,'sleeping')").run(id,day,at);
+   db.prepare("INSERT INTO jobs VALUES (?,'sleep',NULL,NULL,'0',?,'pending',0,?,?,?)").run(id,JSON.stringify({sleepId:id,manual:true}),at,at,at);
+  });
+  ctx.emit('changed',{});
+  return {sleepId:id,status:'started'};
+ }
  function scan(){
   if(!idle())return;
   const pending=db.prepare("SELECT 1 FROM sleeps WHERE state IN ('sleeping','rolling_back')").get();
@@ -67,7 +82,10 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
   if(!row)throw new Error('unknown_sleep');
   if(row.state==='rolling_back'){await rollback(job.id);return;}
   if(row.state!=='sleeping')return;
-  if(!idle())return {paused:true};
+  const jobRow=db.prepare('SELECT checkpoint FROM jobs WHERE id=?').get(job.id);
+  let manual=false;
+  if(jobRow?.checkpoint){try{manual=Boolean((JSON.parse(String(jobRow.checkpoint)) as {manual?:boolean}).manual);}catch{manual=false;}}
+  if(!canRun(manual))return {paused:true};
   interrupted=false;
   await verifyDigests();
   for(let phase=Number(row.phase)+1;phase<=4;phase++){
@@ -82,10 +100,10 @@ export function mindSleep(db:DatabaseSync,ctx:ModuleContext,log:MindLog,verifyDi
    // A running phase finishes; foreground activity stops the next phase at this boundary.
    await log.commit({origin:'sleep',id:changesetId,sleep:{id:job.id,phase,...'data' in planned?{data:planned.data}:{}},kind:(['sleep_consolidate','sleep_reflect','sleep_mood','sleep_presence'] as const)[phase-1]!,summary:`Sleep ${job.id} phase ${phase}`,ops:planned.ops,...planned.rejected?{rejected:planned.rejected}:{}});
    await setImmediate();
-   if(phase<4&&(interrupted||!idle()))return {paused:true};
+   if(phase<4&&(interrupted||!canRun(manual)))return {paused:true};
   }
  }};
- return {handler,scan,idle,async revert(id:string){this.requestRevert(id);await rollback(id);const row=db.prepare('SELECT c.id FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=? ORDER BY c.seq DESC LIMIT 1').get(id);return {changesetId:row?String(row.id):null,skipped:this.skipped(id)};},
+ return {handler,scan,idle,trigger,async revert(id:string){this.requestRevert(id);await rollback(id);const row=db.prepare('SELECT c.id FROM changesets o JOIN changesets c ON c.reverts=o.id WHERE o.sleep_id=? ORDER BY c.seq DESC LIMIT 1').get(id);return {changesetId:row?String(row.id):null,skipped:this.skipped(id)};},
   records:()=>db.prepare('SELECT * FROM sleeps ORDER BY started_at,id').all().map(row=>({...row,changesets:db.prepare('SELECT id,sleep_phase FROM changesets WHERE sleep_id=? ORDER BY sleep_phase').all(String(row.id))})),
   requestRevert(id:string){
    if(!db.prepare('SELECT 1 FROM sleeps WHERE id=?').get(id))throw new Error('unknown_sleep');

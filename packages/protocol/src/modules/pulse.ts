@@ -20,6 +20,10 @@ export const pulse = defineContract({
       output: ChangesetSummarySchema.extend({ nextOps:MindCursorSchema.nullable(),nextRejected:MindCursorSchema.nullable(),ops: z.array(OpViewSchema).max(100), rejected: z.array(RejectedOpViewSchema).max(100) }),
     },
     revert: { input: z.strictObject({ id: MindIdSchema }), output: ChangesetIdSchema.extend({ nextSkipped:MindCursorSchema.nullable(),skipped: z.array(RejectedOpViewSchema).max(100) }) },
+    sleep: {
+      input: z.strictObject({}),
+      output: z.strictObject({ sleepId: MindIdSchema, status: z.enum(['started', 'already_sleeping']) }),
+    },
     status: {
       input: z.strictObject({cursor:MindCursorSchema.optional()}),
       output: z.strictObject({ nextEvents:MindCursorSchema.nullable(),state: z.enum(['awake', 'sleeping', 'exploring']), lastSleepAt: z.iso.datetime().nullable(), events: z.array(VisibilityEventSchema).max(100) }),

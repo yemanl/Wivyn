@@ -139,3 +139,37 @@ test('sleep allows multiple same-day cycles after cooldown when pressure is met'
   assert.equal(pulse.sleeps().length,2);
  }finally{await core.close();await rm(root,{recursive:true,force:true});}
 });
+
+test('manual pulse.sleep bypasses idle/cooldown/pressure, is idempotent while sleeping, and rejects when a conversation is active',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'wivyn-sleep-manual-'));let now=new Date(2026,10,20,14,0).getTime(),ctx!:ModuleContext;
+ let releaseModel:(()=>void)|undefined;
+ const model=await gateway((_body,res)=>{
+  res.writeHead(200,{'Content-Type':'text/event-stream'});
+  releaseModel=()=>res.end(streamed('Done'));
+ });
+ const called:number[]=[];
+ const core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(c=>({name:'fixture-manual-sleep',start(){ctx=c;},contributes:{'pulse.sleep':[1,2,3,4].map(phase=>({phase:phase as 1|2|3|4,async plan(){called.push(phase);return {ops:[]};}}))}}))]});
+ try{
+  const pulse=ctx.use('pulse');await pulse.whenReady();
+  // Active foreground conversation blocks manual sleep with sleep_busy.
+  const conversationId=await core.root();
+  await core.conversations.submit({schemaVersion:1,conversationId,requestId:randomUUID(),message:'好'});
+  await until(()=>ctx.use('conversations').isWorking(conversationId)&&Boolean(releaseModel));
+  await assert.rejects(()=>core.pulse.sleep({}),(err:any)=>err?.code==='sleep_busy');
+  releaseModel!();await settled(core,conversationId);
+  // Immediately after conversation settles (no idle wait, no pressure), manual sleep starts and runs to completion.
+  const first=await core.pulse.sleep({});
+  assert.equal(first.status,'started');
+  const second=await core.pulse.sleep({});
+  assert.equal(second.sleepId,first.sleepId);
+  await until(()=>pulse.sleeps().some(s=>s.id===first.sleepId&&s.state==='completed'));
+  assert.deepEqual(called,[1,2,3,4]);
+  // Immediately triggering again bypasses cooldown and starts a second sleep cycle.
+  called.length=0;
+  const third=await core.pulse.sleep({});
+  assert.equal(third.status,'started');
+  assert.notEqual(third.sleepId,first.sleepId);
+  await until(()=>pulse.sleeps().some(s=>s.id===third.sleepId&&s.state==='completed'));
+  assert.deepEqual(called,[1,2,3,4]);
+ }finally{releaseModel?.();await core.close();await model.close();await rm(root,{recursive:true,force:true});}
+});

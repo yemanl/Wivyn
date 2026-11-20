@@ -29,6 +29,7 @@ export type MemoryNode = {
   recentAccess: readonly number[];
   generation: number;
 };
+export type EvidenceQuote = { role: 'owner' | 'wivyn'; quote: string };
 export type Recalled = { node: MemoryNode; score: number };
 export type Tip = { id: string; title: string; whenToRecall: string };
 export type Activation = {
@@ -48,6 +49,7 @@ export interface MemoryApi {
   archive(now:number,signal?:AbortSignal):Promise<readonly Op[]>;
   reflect(raw:unknown,allowed:readonly string[],now:number):{ops:readonly Op[];rejected:readonly Rejection[]};
   episodeBasis(ids:readonly string[]):readonly EpisodeBasis[];
+  evidenceQuotes(ids:readonly string[]):Readonly<Record<string,readonly EvidenceQuote[]>>;
   evidenceNodes(turns:readonly TurnRef[]):readonly string[];
   cues(): readonly Cue[];
   hasCueData(): boolean;

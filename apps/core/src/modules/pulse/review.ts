@@ -38,7 +38,9 @@ export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
   const reviewed=unique.map(candidate=>({...candidate,related:memory.relatedEpisodes(candidate.statement,candidate.support,now,8).filter(row=>retrieved.some(kept=>kept.node.id===row.node.id)).map(row=>row.node.id)}));
   const episodes=memory.episodeBasis([...new Set([...replay.episodes.map(node=>node.id),...unique.flatMap(candidate=>candidate.support),...state.basisIds,...retrieved.map(row=>row.node.id)])]);
   const input={candidates:reviewed,episodes:[...memory.nodes(episodes.map(episode=>episode.id))],state:{dispositions:state.dispositions,autobiography:state.autobiography,relationshipEvents:state.relationshipEvents,relationship:state.relationship}};
-  const serialize=()=>modelInput({...input,summaryBasisEpisodes:input.episodes.filter(node=>state.basisIds.includes(node.id)).map(node=>node.id)},now);
+  const quotes=memory.evidenceQuotes(input.episodes.map(node=>node.id));
+  let includeQuotes=true;
+  const serialize=()=>modelInput({...input,episodes:input.episodes.map(node=>includeQuotes?{...node,quotes:quotes[node.id]??[]}:node),summaryBasisEpisodes:input.episodes.filter(node=>state.basisIds.includes(node.id)).map(node=>node.id)},now);
   function pruneEpisodes(){
    const needed=new Set([...input.candidates.flatMap(row=>[...row.support,...row.related]),...input.state.dispositions.flatMap(row=>[...JSON.parse(String(row.support)),...JSON.parse(String(row.counter))] as string[]),...input.state.autobiography.flatMap(row=>JSON.parse(String(row.episodes)) as string[]),...input.state.relationshipEvents.flatMap(row=>JSON.parse(String(row.episode)) as string[])]);
    input.episodes=input.episodes.filter(node=>needed.has(node.id));
@@ -49,6 +51,7 @@ export function sleepReview(ctx:ModuleContext,db:()=>DatabaseSync):SleepPhase{
    else if(input.state.relationshipEvents.length)input.state.relationshipEvents.pop();
    else if(input.state.autobiography.length)input.state.autobiography.pop();
    else if(input.state.dispositions.length)input.state.dispositions.pop();
+   else if(includeQuotes)includeQuotes=false;
    else if(input.candidates.length)input.candidates.pop();
    else if(input.episodes.length)input.episodes.pop();
    else throw new Error('review_prompt_exceeds_budget');

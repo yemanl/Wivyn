@@ -71,6 +71,13 @@ private struct MindStateLine: View {
         .help("去修枝里看")
         .transition(.mist(blur: 4, scale: 0.8))
       }
+      if let error = mind.sleepError {
+        Text(error)
+          .font(.system(size: Metrics.label))
+          .foregroundStyle(Palette.roseInk)
+          .lineLimit(1)
+          .transition(.mist(blur: 4, scale: 0.9))
+      }
       HStack(spacing: 7) {
         mark(mind.state).frame(width: 12)
         Text(words(mind)).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineLimit(1)
@@ -83,9 +90,28 @@ private struct MindStateLine: View {
       }
       .id(mind.state)
       .transition(.asymmetric(insertion: .mist(blur: 4, y: 5), removal: .mist(blur: 4, y: -5)))
+      if mind.state == .awake {
+        Button { session.mind.sleepNow() } label: {
+          HStack(spacing: 5) {
+            Image(systemName: "moon").font(.system(size: 10, weight: .medium))
+            Text("睡一觉")
+          }
+          .font(.system(size: Metrics.label, weight: .medium))
+          .foregroundStyle(Palette.wisteriaInk)
+          .padding(.horizontal, 8).frame(height: 22)
+          .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 6))
+          .contentShape(.rect)
+        }
+        .buttonStyle(Squish())
+        .disabled(mind.triggeringSleep)
+        .accessibilityIdentifier("mind.sleepNow")
+        .help("现在把最近的经历整理一遍")
+        .transition(.mist(blur: 4, scale: 0.9))
+      }
     }
     .animation(Motion.spring(0.3) ?? Motion.leave, value: mind.state)
-    .accessibilityElement(children: .combine)
+    .animation(Motion.spring(0.26) ?? Motion.leave, value: mind.sleepError)
+    .accessibilityElement(children: .contain)
   }
 
   @ViewBuilder private func mark(_ state: MindState) -> some View {

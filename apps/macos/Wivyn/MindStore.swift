@@ -112,6 +112,8 @@ final class MindStore {
   private(set) var state = MindState.awake
   private(set) var lastSleepAt: String?
   private(set) var events: [VisibilityEvent] = []
+  private(set) var triggeringSleep = false
+  private(set) var sleepError: String?
 
   var form: Form? { didSet { formError = nil } }
   /// Why the core refused what the form asked, in the owner's words.
@@ -343,6 +345,7 @@ final class MindStore {
     case "inactive_node": "这一条已经改写过了，改新的一版吧。"
     case "unknown_node": "她已经不记得这一条了。"
     case "unknown_changeset": "这一步已经不在了。"
+    case "sleep_busy": "还有对话在进行，等说完再睡。"
     default: "没能做成，过一会儿再试。"
     }
   }
@@ -514,12 +517,35 @@ final class MindStore {
       lastSleepAt = now.lastSleepAt
       events = now.events
       explorations = explored
+      if now.state == .sleeping { sleepError = nil }
       // Rows already scrolled into stay below the fresh head, so a new change does not throw the owner back to the top.
       if head.next != nil, let last = head.changesets.last, let index = changesets.firstIndex(where: { $0.id == last.id }) {
         changesets = head.changesets + changesets[(index + 1)...]
       } else {
         changesets = head.changesets
         moreChangesets = head.next
+      }
+    }
+  }
+
+  /// Lets the owner trigger sleep on demand, bypassing idle and cooldown waits.
+  func sleepNow() {
+    guard state != .sleeping, !triggeringSleep else { return }
+    sleepError = nil
+    guard !session.design else {
+      state = .sleeping
+      return
+    }
+    guard let core else { return }
+    triggeringSleep = true
+    Task {
+      defer { triggeringSleep = false }
+      do {
+        _ = try await core.call(Modules.Pulse.Sleep.self, .init())
+        state = .sleeping
+        readPrune()
+      } catch {
+        sleepError = Self.refusal(error)
       }
     }
   }

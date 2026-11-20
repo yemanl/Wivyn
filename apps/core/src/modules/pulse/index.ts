@@ -57,7 +57,7 @@ export default defineModule(ctx => {
     drainDue: async () => { await background; return queue.drainDue(); },
   };
   return {
-    name: 'pulse', rootOnly: true, api,methods:serve(contract,pulseViews(()=>store,ctx,()=>log,()=>sleep,()=>presence)),
+    name: 'pulse', rootOnly: true, api,methods:serve(contract,pulseViews(()=>store,ctx,()=>log,()=>sleep,()=>presence,()=>queue.drainDue())),
     tools: memoryTools(()=>store,ctx,()=>log),
     hooks: [hook(GenerationTask,{beforeRequest:(...args)=>exploration.beforeRequest(...args),afterResponse:(...args)=>exploration.afterResponse(...args)}),hook(CompactionTask,{ beforeCompact: (...args) => compaction.beforeCompact(...args) })],
     contributes: { 'conversations.recovery':async()=>{await background;}, 'memory.actions':ownerMindActions(ctx,()=>log,()=>forgetting).memory,'emotion.actions':ownerMindActions(ctx,()=>log,()=>forgetting).emotion, 'rewind.after':input=>{queue.invalidate(input.turns);return rewindMind(store,ctx,log,forgetting)(input);}, 'pulse.sleep':[sleepConsolidation(ctx),sleepReview(ctx,()=>store),{phase:3,plan:context=>sleepEmotion(store,ctx).plan(context)},{phase:4,plan:context=>presence.phase.plan(context)}], 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', checkDigest:initial=>participant.checkDigest!(initial), validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },

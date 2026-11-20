@@ -31,7 +31,7 @@ export function operationView(op:Op):OpView{
  };
  return {module:op.module,op:op.op.slice(0,100),id:op.id.slice(0,4000),summary:`${op.after===null?'Removed':op.before===null?'Added':'Updated'} ${op.module}.${op.op}`.slice(0,2000),before:display(op.before),after:display(op.after)};
 }
-export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog,sleep:()=>ReturnType<typeof mindSleep>,presence:()=>ReturnType<typeof wakingPresence>){
+export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog,sleep:()=>ReturnType<typeof mindSleep>,presence:()=>ReturnType<typeof wakingPresence>,drain:()=>Promise<number>=async()=>0){
  const summary=(row:Record<string,unknown>):ChangesetSummary=>({id:String(row.id),kind:(row.kind??row.legacy_kind) as ChangesetSummary['kind'],summary:String(row.summary).slice(0,2000),origin:row.origin as ChangesetSummary['origin'],createdAt:new Date(Number(row.created_at)).toISOString(),reverted:!!db().prepare('SELECT 1 FROM changesets WHERE reverts=? LIMIT 1').get(String(row.id))});
  function operationPage(id:string,field:'ops'|'rejected',cursor?:string){
   const position=mindPosition(cursor,[field,id]);if(position!==null&&(!Number.isSafeInteger(position)||Number(position)<0))throw new ModuleError('invalid_cursor');
@@ -60,6 +60,11 @@ export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog
    else result=await log().revert(id);
    const skipped=operationPage(result.changesetId,'rejected');
    return {changesetId:result.changesetId,skipped:(skipped.rows as Rejection[]).map(rejectionView),nextSkipped:skipped.next};
+  },
+  sleep:async()=>{
+   const result=sleep().trigger();
+   void drain().catch(error=>console.error('pulse manual sleep failed',error instanceof Error?error.name:'Error'));
+   return result;
   },
   status:async({cursor}:z.input<typeof pulse.methods.status.input>)=>{
    const position=mindPosition(cursor,['events']);if(position!==null&&(!Array.isArray(position)||position.length!==2||!Number.isSafeInteger(position[0])||typeof position[1]!=='string'))throw new ModuleError('invalid_cursor');
