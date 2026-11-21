@@ -52,7 +52,7 @@ test(`ground versions activate at the local boundary in ${zone}, survive restart
   await native!.submit({type:'input',requestId,content:'Child work.'},BACKGROUND_CONTEXT);
   await until(async()=>(await ctx.use('conversations').turns(child.id)).every(turn=>turn.status!=='pending'));
   assert.doesNotMatch(calls.at(-1)!,/NARRATIVE_VERSION/);
-  assert.ok(calls.at(-1)!.includes('I am Wivyn'));
+  assert.ok(calls.at(-1)!.includes('我是 Wivyn'));
   const db=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
   assert.deepEqual({...db.prepare('SELECT trust,ease,resonance,summary FROM relationship WHERE id=0').get()},{trust:0,ease:0,resonance:0,summary:''});db.close();
   now=localDay(next).nextStart;assert.equal(ctx.use('self').ground(now).narrative,'NARRATIVE_VERSION_TWO');

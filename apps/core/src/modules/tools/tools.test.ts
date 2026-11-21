@@ -105,7 +105,7 @@ test('saved project cwd survives keyless reopen and drives bash and project inst
     assert.equal(await readFile(target, 'utf8'), 'done');
     assert.deepEqual(['read', 'write', 'edit', 'bash'].filter(name => bodies[0]!.tools?.some(t => t.function.name === name)), ['read', 'write', 'edit', 'bash']);
     const system = JSON.stringify(bodies[0]!.messages.filter(m => m.role === 'system'));
-    assert.match(system, /I am Wivyn/);
+    assert.match(system, /我是 Wivyn/);
     assert.match(system, /Project-specific durable instructions/);
     assert.ok(system.includes(await realpath(project)));
     await core.conversations.update({ action: 'project', conversationId, cwd: null });

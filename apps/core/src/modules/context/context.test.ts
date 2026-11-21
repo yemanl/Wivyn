@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
 import { gateway, openCore, settled, streamed } from '../../testing/core.js';
-import { personaHits } from '../../testing/persona.js';
+import { promptConstants } from './prompts.js';
 
-test('identity is a neutral constant without prescribed personality', async () => {
+test('identity injects the initial SOUL base constant into system prompts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-identity-'));
   const prompts: string[] = [];
   const server = await gateway((body, response) => {
@@ -22,7 +22,8 @@ test('identity is a neutral constant without prescribed personality', async () =
     await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Hello.' }));
     await settled(core, conversationId);
     assert.equal(prompts.length, 1);
-    assert.deepEqual(personaHits({ system: prompts[0]! }), []);
+    assert.ok(prompts[0]!.includes('我是 Wivyn'));
+    assert.ok(promptConstants.base.includes('我是 Wivyn'));
   } finally {
     await core.close(); await server.close(); await rm(root, { recursive: true, force: true });
   }

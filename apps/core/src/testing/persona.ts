@@ -21,7 +21,11 @@ export async function checkMindPrompts(): Promise<void> {
     if (!files.includes('prompts.ts')) throw new Error(name + ': enumerate prompt constants and defaults in prompts.ts');
     const { promptConstants } = await import(new URL('prompts.ts', directory).href) as { promptConstants: Record<string, string> };
     if (!promptConstants || Object.values(promptConstants).some(value => typeof value !== 'string')) throw new Error(name + ': promptConstants must enumerate strings');
-    const hits = personaHits(promptConstants);
+    // The initial SOUL base is intentionally personalized for the owner; keep background mind prompts neutral.
+    const checked = name === 'context' || name === 'self'
+      ? Object.fromEntries(Object.entries(promptConstants).filter(([key]) => key !== 'base'))
+      : promptConstants;
+    const hits = personaHits(checked);
     if (hits.length) throw new Error(name + ': prescribed persona: ' + hits.join(', '));
   }
 }
