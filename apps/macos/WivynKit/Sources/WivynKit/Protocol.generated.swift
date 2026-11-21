@@ -1567,6 +1567,113 @@ public struct GatewayStatus: Codable, Hashable, Sendable {
   }
 }
 
+public struct LspActiveInstance: Codable, Hashable, Sendable {
+  public var root: String
+  public var openedDocs: Int
+  public var lastUsedAt: Int
+
+  public init(root: String, openedDocs: Int, lastUsedAt: Int) {
+    self.root = root
+    self.openedDocs = openedDocs
+    self.lastUsedAt = lastUsedAt
+  }
+
+  enum CodingKeys: String, CodingKey { case root; case openedDocs; case lastUsedAt }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    root = try container.decode(String.self, forKey: .root)
+    openedDocs = try container.decode(Int.self, forKey: .openedDocs)
+    lastUsedAt = try container.decode(Int.self, forKey: .lastUsedAt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(root, forKey: .root)
+    try container.encode(openedDocs, forKey: .openedDocs)
+    try container.encode(lastUsedAt, forKey: .lastUsedAt)
+  }
+}
+
+public struct LspOverview: Codable, Hashable, Sendable {
+  public var configPath: String
+  public var servers: [WivynKit.LspServerStatus]
+
+  public init(configPath: String, servers: [WivynKit.LspServerStatus]) {
+    self.configPath = configPath
+    self.servers = servers
+  }
+
+  enum CodingKeys: String, CodingKey { case configPath; case servers }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    configPath = try container.decode(String.self, forKey: .configPath)
+    servers = try container.decode([WivynKit.LspServerStatus].self, forKey: .servers)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(configPath, forKey: .configPath)
+    try container.encode(servers, forKey: .servers)
+  }
+}
+
+public struct LspServerStatus: Codable, Hashable, Sendable {
+  public var id: String
+  public var displayName: String
+  public var extensions: [String]
+  public var status: Status
+  public var binary: String?
+  public var installHint: String?
+  public var custom: Bool
+  public var instances: [WivynKit.LspActiveInstance]
+
+  public init(id: String, displayName: String, extensions: [String], status: Status, binary: String? = nil, installHint: String? = nil, custom: Bool, instances: [WivynKit.LspActiveInstance]) {
+    self.id = id
+    self.displayName = displayName
+    self.extensions = extensions
+    self.status = status
+    self.binary = binary
+    self.installHint = installHint
+    self.custom = custom
+    self.instances = instances
+  }
+
+  enum CodingKeys: String, CodingKey { case id; case displayName; case extensions; case status; case binary; case installHint; case custom; case instances }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    displayName = try container.decode(String.self, forKey: .displayName)
+    extensions = try container.decode([String].self, forKey: .extensions)
+    status = try container.decode(Status.self, forKey: .status)
+    binary = try container.decodeIfPresent(String.self, forKey: .binary)
+    installHint = try container.decodeIfPresent(String.self, forKey: .installHint)
+    custom = try container.decode(Bool.self, forKey: .custom)
+    instances = try container.decode([WivynKit.LspActiveInstance].self, forKey: .instances)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    try container.encode(displayName, forKey: .displayName)
+    try container.encode(extensions, forKey: .extensions)
+    try container.encode(status, forKey: .status)
+    try container.encode(binary, forKey: .binary)
+    try container.encode(installHint, forKey: .installHint)
+    try container.encode(custom, forKey: .custom)
+    try container.encode(instances, forKey: .instances)
+  }
+
+  public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
+    case active = "active"
+    case ready = "ready"
+    case missing = "missing"
+    case disabled = "disabled"
+  }
+}
+
 public struct McpMutation: Codable, Hashable, Sendable {
   public var servers: [WivynKit.McpServer]
   public var pending: [String]
@@ -5873,6 +5980,79 @@ public enum Modules {
           try container.encode(files, forKey: .files)
         }
       }
+    }
+
+    public enum LspStatus: Method {
+      public static let module = "tools"
+      public static let method = "lspStatus"
+      public typealias Input = Empty
+      public typealias Output = WivynKit.LspOverview
+    }
+
+    public enum LspToggle: Method {
+      public static let module = "tools"
+      public static let method = "lspToggle"
+      public typealias Output = WivynKit.LspOverview
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var id: String
+        public var enabled: Bool
+
+        public init(id: String, enabled: Bool) {
+          self.id = id
+          self.enabled = enabled
+        }
+
+        enum CodingKeys: String, CodingKey { case id; case enabled }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          id = try container.decode(String.self, forKey: .id)
+          enabled = try container.decode(Bool.self, forKey: .enabled)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(id, forKey: .id)
+          try container.encode(enabled, forKey: .enabled)
+        }
+      }
+    }
+
+    public enum LspStop: Method {
+      public static let module = "tools"
+      public static let method = "lspStop"
+      public typealias Output = WivynKit.LspOverview
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var id: String
+        public var root: String?
+
+        public init(id: String, root: String? = nil) {
+          self.id = id
+          self.root = root
+        }
+
+        enum CodingKeys: String, CodingKey { case id; case root }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          id = try container.decode(String.self, forKey: .id)
+          root = try container.decodeIfPresent(String.self, forKey: .root)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(id, forKey: .id)
+          try container.encodeIfPresent(root, forKey: .root)
+        }
+      }
+    }
+
+    public enum LspChangedEvent: Event {
+      public static let module = "tools"
+      public static let event = "lspChanged"
+      public typealias Payload = WivynKit.LspOverview
     }
   }
 

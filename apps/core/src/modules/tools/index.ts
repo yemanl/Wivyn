@@ -26,7 +26,20 @@ const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
  */
 export default defineModule(ctx => {
   const listed = fileLists();
-  const lsp = new LspManager({ home: ctx.home });
+  let stopped = false;
+  let emitQueued = false;
+  const emitLspChanged = () => {
+    if (stopped || emitQueued) return;
+    emitQueued = true;
+    queueMicrotask(() => {
+      emitQueued = false;
+      if (stopped) return;
+      void lsp.status().then(overview => {
+        if (!stopped) ctx.emit('lspChanged', overview);
+      }).catch(() => {});
+    });
+  };
+  const lsp = new LspManager({ home: ctx.home, onChange: emitLspChanged });
   const codingTools = (createCodingTools().tools ?? []).map((raw): ModuleTool => {
     const tool: ModuleTool = { ...raw, ...metadata[raw.name] };
     if (tool.name === 'read') return wrapReadTool(tool);
@@ -40,6 +53,7 @@ export default defineModule(ctx => {
     provides: { env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? homedir() }) },
     contributes: { 'conversations.input': ({ message, files, cwd }) => attachContext(message, files, cwd ?? homedir()) },
     async stop() {
+      stopped = true;
       await lsp.closeAll();
     },
     methods: serve(tools, {
@@ -57,6 +71,9 @@ export default defineModule(ctx => {
         }
         return { root, files: root ? rankFiles(await listed(root).catch(() => []), query) : [] };
       },
+      lspStatus: () => lsp.status(),
+      lspToggle: ({ id, enabled }) => lsp.setEnabled(id, enabled),
+      lspStop: ({ id, root }) => lsp.stopServer(id, root),
     }),
   };
 });

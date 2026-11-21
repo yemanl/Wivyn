@@ -1,8 +1,9 @@
-import { access, readFile, stat } from 'node:fs/promises';
+import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { LspActiveInstance, LspOverview, LspServerStatus } from '@wivyn/protocol';
 import { LspClient, type LspDiagnostic } from './lsp-client.js';
 
 export type ServerSpec = {
@@ -227,6 +228,7 @@ export type LspManagerOptions = {
   specs?: readonly ServerSpec[] | undefined;
   idleTtlMs?: number | undefined;
   postEditTimeoutMs?: number | undefined;
+  onChange?: (() => void) | undefined;
 };
 
 function mergeConfigSpecs(base: readonly ServerSpec[], raw: LspConfigFile): ServerSpec[] {
@@ -272,10 +274,11 @@ export class LspManager {
   private readonly configPath: string | undefined;
   private readonly idleTtlMs: number;
   private readonly postEditTimeoutMs: number;
+  private readonly onChange?: (() => void) | undefined;
   private readonly clients = new Map<string, Promise<LspClient>>();
   private readonly resolvedBins = new Map<string, string>();
   private readonly hintedMissing = new Set<string>();
-  private cachedConfig: { mtimeMs: number; specs: ServerSpec[] } | null = null;
+  private cachedConfig: { mtimeMs: number; raw: LspConfigFile; specs: ServerSpec[] } | null = null;
   private readonly sweeper: NodeJS.Timeout;
 
   constructor(options: LspManagerOptions = {}) {
@@ -283,32 +286,39 @@ export class LspManager {
     this.configPath = options.home ? join(options.home, 'lsp.json') : undefined;
     this.idleTtlMs = options.idleTtlMs ?? 5 * 60 * 1000;
     this.postEditTimeoutMs = options.postEditTimeoutMs ?? 2500;
+    this.onChange = options.onChange;
     this.sweeper = setInterval(() => { void this.evictIdle(); }, 60_000);
     this.sweeper.unref?.();
   }
 
-  async activeSpecs(): Promise<readonly ServerSpec[]> {
-    if (!this.configPath) return this.baseSpecs;
+  private async readConfigFile(): Promise<LspConfigFile> {
+    if (!this.configPath) return {};
     const info = await stat(this.configPath).catch(() => null);
     if (!info || !info.isFile()) {
       if (this.cachedConfig) {
         this.cachedConfig = null;
         this.resolvedBins.clear();
       }
-      return this.baseSpecs;
+      return {};
     }
     if (this.cachedConfig && this.cachedConfig.mtimeMs === info.mtimeMs) {
-      return this.cachedConfig.specs;
+      return this.cachedConfig.raw;
     }
     try {
       const parsed = JSON.parse(await readFile(this.configPath, 'utf8')) as LspConfigFile;
       const specs = mergeConfigSpecs(this.baseSpecs, parsed);
-      this.cachedConfig = { mtimeMs: info.mtimeMs, specs };
+      this.cachedConfig = { mtimeMs: info.mtimeMs, raw: parsed, specs };
       this.resolvedBins.clear();
-      return specs;
+      return parsed;
     } catch {
-      return this.baseSpecs;
+      return {};
     }
+  }
+
+  async activeSpecs(): Promise<readonly ServerSpec[]> {
+    if (!this.configPath) return this.baseSpecs;
+    await this.readConfigFile();
+    return this.cachedConfig ? this.cachedConfig.specs : this.baseSpecs;
   }
 
   async specFor(filePath: string): Promise<ServerSpec | undefined> {
@@ -359,9 +369,15 @@ export class LspManager {
     }
 
     pending = (async () => {
-      const client = new LspClient(bin, spec.args, root);
+      const client = new LspClient(bin, spec.args, root, () => {
+        if (this.clients.get(key) === pending) {
+          this.clients.delete(key);
+          this.onChange?.();
+        }
+      });
       try {
         await client.initialize();
+        this.onChange?.();
         return client;
       } catch (err) {
         await client.close().catch(() => {});
@@ -464,19 +480,157 @@ export class LspManager {
     }
   }
 
-  private async evictIdle(): Promise<void> {
-    const now = Date.now();
+  /** Snapshot of all built-in + custom language servers and their live running instances. */
+  async status(): Promise<LspOverview> {
+    const rawConfig = await this.readConfigFile();
+    const customMap = rawConfig.servers ?? {};
+    const active = await this.activeSpecs();
+    const activeById = new Map(active.map(s => [s.id, s]));
+
+    // Build ordered union of baseSpecs + custom specs (keeping disabled built-in specs visible in UI)
+    const orderedIds: string[] = [];
+    for (const s of this.baseSpecs) orderedIds.push(s.id);
+    for (const id of Object.keys(customMap)) {
+      if (!orderedIds.includes(id)) orderedIds.push(id);
+    }
+
+    // Collect live running instances grouped by server id
+    const runningById = new Map<string, LspActiveInstance[]>();
     for (const [key, pending] of [...this.clients.entries()]) {
       const client = await pending.catch(() => null);
       if (!client || client.isClosed) {
         this.clients.delete(key);
         continue;
       }
+      const sep = key.indexOf(':');
+      const id = sep > 0 ? key.slice(0, sep) : key;
+      const list = runningById.get(id) ?? [];
+      list.push({
+        root: client.rootPath,
+        openedDocs: client.openedDocCount,
+        lastUsedAt: Math.trunc(client.lastUsedAt),
+      });
+      runningById.set(id, list);
+    }
+
+    const servers: LspServerStatus[] = [];
+    for (const id of orderedIds) {
+      const customEntry = customMap[id];
+      const baseSpec = this.baseSpecs.find(s => s.id === id);
+      const isDisabled = Boolean(customEntry?.disabled);
+      const spec = activeById.get(id) ?? baseSpec;
+      if (!spec) {
+        // Custom-only disabled entry without full fields
+        if (customEntry && Array.isArray(customEntry.extensions) && customEntry.extensions.length > 0) {
+          servers.push({
+            id,
+            displayName: customEntry.displayName?.trim() || id,
+            extensions: customEntry.extensions,
+            status: 'disabled',
+            binary: null,
+            installHint: customEntry.installHint?.trim() || null,
+            custom: true,
+            instances: [],
+          });
+        }
+        continue;
+      }
+
+      const instances = (runningById.get(id) ?? []).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+      if (isDisabled) {
+        servers.push({
+          id: spec.id,
+          displayName: spec.displayName,
+          extensions: [...spec.extensions],
+          status: 'disabled',
+          binary: null,
+          installHint: spec.installHint ?? null,
+          custom: Boolean(customEntry),
+          instances: [],
+        });
+        continue;
+      }
+
+      const binary = await this.binaryFor(spec);
+      const status: LspServerStatus['status'] = instances.length > 0 ? 'active' : binary ? 'ready' : 'missing';
+      servers.push({
+        id: spec.id,
+        displayName: spec.displayName,
+        extensions: [...spec.extensions],
+        status,
+        binary,
+        installHint: spec.installHint ?? null,
+        custom: Boolean(customEntry),
+        instances,
+      });
+    }
+
+    return {
+      configPath: this.configPath ?? join(HOME, '.wivyn', 'lsp.json'),
+      servers,
+    };
+  }
+
+  /** Enable or disable a language server by id, persisting to `<WIVYN_HOME>/lsp.json`. */
+  async setEnabled(id: string, enabled: boolean): Promise<LspOverview> {
+    if (this.configPath) {
+      const current = await this.readConfigFile();
+      const servers: Record<string, CustomServerConfig> = { ...(current.servers ?? {}) };
+      const existing = { ...(servers[id] ?? {}) };
+      if (enabled) {
+        delete existing.disabled;
+        if (Object.keys(existing).length === 0) delete servers[id];
+        else servers[id] = existing;
+      } else {
+        servers[id] = { ...existing, disabled: true };
+      }
+      await mkdir(dirname(this.configPath), { recursive: true });
+      await writeFile(this.configPath, `${JSON.stringify({ ...current, servers }, null, 2)}\n`, 'utf8');
+      this.cachedConfig = null;
+      this.resolvedBins.clear();
+    }
+    if (!enabled) {
+      await this.stopServer(id, undefined, { notify: false });
+    }
+    this.onChange?.();
+    return this.status();
+  }
+
+  /** Stop one running instance (by `root`) or all running instances of server `id`. */
+  async stopServer(id: string, root?: string, { notify = true }: { notify?: boolean } = {}): Promise<LspOverview> {
+    const prefix = `${id}:`;
+    const toClose: Promise<LspClient>[] = [];
+    for (const [key, pending] of [...this.clients.entries()]) {
+      if (!key.startsWith(prefix)) continue;
+      if (root && key !== `${id}:${root}`) continue;
+      this.clients.delete(key);
+      toClose.push(pending);
+    }
+    await Promise.all(toClose.map(async p => {
+      const client = await p.catch(() => null);
+      await client?.close().catch(() => {});
+    }));
+    if (notify) this.onChange?.();
+    return this.status();
+  }
+
+  private async evictIdle(): Promise<void> {
+    const now = Date.now();
+    let changed = false;
+    for (const [key, pending] of [...this.clients.entries()]) {
+      const client = await pending.catch(() => null);
+      if (!client || client.isClosed) {
+        this.clients.delete(key);
+        changed = true;
+        continue;
+      }
       if (now - client.lastUsedAt > this.idleTtlMs) {
         this.clients.delete(key);
         await client.close().catch(() => {});
+        changed = true;
       }
     }
+    if (changed) this.onChange?.();
   }
 
   async closeAll(): Promise<void> {

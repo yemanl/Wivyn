@@ -92,6 +92,8 @@ final class Session {
   var draft: String?
   @ObservationIgnored private(set) lazy var settings = SettingsStore(session: self)
   @ObservationIgnored private(set) lazy var mind = MindStore(session: self)
+  /// Live LSP language-server overview (built-in + custom `lsp.json`, plus active instances).
+  private(set) var lsp: LspOverview?
   /// What she woke up wanting to say, shown once on a new conversation's page; nothing when she has nothing to say.
   private(set) var presence: String?
   /// When that line was composed, which is what the core is told back once the owner has seen it.
@@ -287,6 +289,7 @@ final class Session {
       }
       await refreshReminders(from: spawned, connectionGeneration: generation)
       await refreshQuietHours(from: spawned, connectionGeneration: generation)
+      await refreshLsp(from: spawned, connectionGeneration: generation)
 
       let persistedSelection = try await reload(from: spawned, connectionGeneration: generation)
       guard isCurrentConnection(spawned, generation) else { return }
@@ -412,6 +415,10 @@ final class Session {
     }
     if let payload = event.decode(Modules.Processes.OutputEvent.self) {
       if payload.conversationId == selection, watchingProcesses { await readProcessOutput(payload.id, in: payload.conversationId, from: core) }
+      return
+    }
+    if let overview = event.decode(Modules.Tools.LspChangedEvent.self) {
+      lsp = overview
       return
     }
     if let payload = event.decode(Modules.Changes.ChangedEvent.self),
@@ -2370,6 +2377,63 @@ final class Session {
       if let saved = try? await core.call(Modules.Pulse.QuietHours.self, .init(settings: next)) {
         quietHours = saved
       }
+    }
+  }
+
+  // MARK: LSP
+
+  /// Active (running) LSP servers relevant to `projectCwd` (or all running servers when unbound).
+  func activeLspServers(for projectCwd: String?) -> [LspServerStatus] {
+    guard let servers = lsp?.servers else { return [] }
+    let running = servers.filter { $0.status == .active && !$0.instances.isEmpty }
+    guard let projectCwd, !projectCwd.isEmpty else { return running }
+    return running.compactMap { server in
+      let matched = server.instances.filter { inst in
+        inst.root == projectCwd
+          || inst.root.hasPrefix(projectCwd + "/")
+          || projectCwd.hasPrefix(inst.root + "/")
+      }
+      guard !matched.isEmpty else { return nil }
+      var copy = server
+      copy.instances = matched
+      return copy
+    }
+  }
+
+  func refreshLsp() {
+    guard !design, let activeCore = core else { return }
+    let generation = fence.connection
+    Task { [weak self] in
+      await self?.refreshLsp(from: activeCore, connectionGeneration: generation)
+    }
+  }
+
+  private func refreshLsp(from activeCore: Core, connectionGeneration: Int) async {
+    guard let overview = try? await activeCore.call(Modules.Tools.LspStatus.self, .init()),
+          isCurrentConnection(activeCore, connectionGeneration)
+    else { return }
+    lsp = overview
+  }
+
+  func toggleLsp(_ id: String, enabled: Bool) {
+    guard !design, let activeCore = core else { return }
+    let generation = fence.connection
+    Task { [weak self] in
+      guard let overview = try? await activeCore.call(Modules.Tools.LspToggle.self, .init(id: id, enabled: enabled)),
+            let self, self.isCurrentConnection(activeCore, generation)
+      else { return }
+      self.lsp = overview
+    }
+  }
+
+  func stopLsp(_ id: String, root: String? = nil) {
+    guard !design, let activeCore = core else { return }
+    let generation = fence.connection
+    Task { [weak self] in
+      guard let overview = try? await activeCore.call(Modules.Tools.LspStop.self, .init(id: id, root: root)),
+            let self, self.isCurrentConnection(activeCore, generation)
+      else { return }
+      self.lsp = overview
     }
   }
 

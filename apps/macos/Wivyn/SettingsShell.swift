@@ -49,6 +49,7 @@ struct SettingsPages: View {
       case .models: ModelSettingsPage()
       case .skills: SkillSettings()
       case .mcp: McpSettings()
+      case .lsp: LspSettings()
       case .web: WebSettingsPage()
       case .motion: MotionLab()
       }

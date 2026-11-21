@@ -781,3 +781,75 @@ struct ProcessesPanel: View {
     text.split(separator: "\n", omittingEmptySubsequences: false).suffix(12).joined(separator: "\n").trimmingCharacters(in: .newlines)
   }
 }
+
+// MARK: Active LSP servers
+
+extension LspServerStatus {
+  /// Compact badge name shown on the composer rail capsule.
+  var shortBadge: String {
+    switch id {
+    case "typescript": "TS"
+    case "swift": "Swift"
+    case "rust": "Rust"
+    case "go": "Go"
+    case "python": "Python"
+    case "clangd": "C/C++"
+    default: displayName
+    }
+  }
+}
+
+/// Active language servers running for the current workspace: a quick live status check and one-click stop.
+struct LspPanel: View {
+  let servers: [LspServerStatus]
+  let manage: () -> Void
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      PanelLabel(text: "已激活的语言服务")
+      VStack(alignment: .leading, spacing: 8) {
+        ForEach(Array(servers.enumerated()), id: \.element.id) { index, server in
+          if index > 0 { Hairline() }
+          VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 7) {
+              Circle().fill(Palette.moss).frame(width: 6, height: 6)
+              Text(server.displayName)
+                .font(.system(size: Metrics.ui, weight: .medium))
+                .foregroundStyle(Palette.ink)
+              Spacer(minLength: 8)
+              Tag(text: "已激活", tone: Palette.moss)
+            }
+            ForEach(server.instances, id: \.root) { inst in
+              HStack(spacing: 8) {
+                Text(URL(filePath: inst.root).lastPathComponent)
+                  .font(.system(size: Metrics.meta, design: .monospaced))
+                  .foregroundStyle(Palette.ink2)
+                  .lineLimit(1)
+                  .truncationMode(.middle)
+                Text("· \(inst.openedDocs) 个文件")
+                  .font(.system(size: Metrics.meta).monospacedDigit())
+                  .foregroundStyle(Palette.ink4)
+                Spacer(minLength: 6)
+                Button("停止") { session.stopLsp(server.id, root: inst.root) }
+                  .buttonStyle(QuietButton())
+              }
+              .padding(.leading, 13)
+            }
+          }
+        }
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 6)
+
+      Hairline().padding(.vertical, 4)
+      PanelRow(action: manage) {
+        Image(systemName: "curlybraces").font(.system(size: 11)).foregroundStyle(Palette.ink3).frame(width: 14)
+        Text("管理 LSP…").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2)
+        Spacer(minLength: 0)
+      }
+    }
+    .padding(6)
+    .frame(width: 300)
+  }
+}

@@ -287,6 +287,23 @@ test('missing LSP binary surfaces install hint once per project, re-probes after
     const symsAfterInstall = await lspTool.execute({ action: 'symbols', path: 'main.rs' }, api, {} as never);
     assert.equal(firstText(symsAfterInstall), 'Function greet (L1-L2)');
 
+    // status() reports the running instance as active, and stopServer() transitions it back to ready
+    const activeOverview = await manager.status();
+    const rustActive = activeOverview.servers.find(s => s.id === 'rust');
+    assert.equal(rustActive?.status, 'active');
+    assert.equal(rustActive?.instances.length, 1);
+    assert.equal(rustActive?.instances[0]?.openedDocs, 1);
+
+    const afterStop = await manager.stopServer('rust', project);
+    assert.equal(afterStop.servers.find(s => s.id === 'rust')?.status, 'ready');
+    assert.equal(afterStop.servers.find(s => s.id === 'rust')?.instances.length, 0);
+
+    // setEnabled(false) persists disabled state to lsp.json and hides it from activeSpecs
+    const afterDisable = await manager.setEnabled('rust', false);
+    assert.equal(afterDisable.servers.find(s => s.id === 'rust')?.status, 'disabled');
+    const afterReenable = await manager.setEnabled('rust', true);
+    assert.equal(afterReenable.servers.find(s => s.id === 'rust')?.status, 'ready');
+
     // Custom ~/.wivyn/lsp.json can add a new language server and disable an existing one
     await writeFile(join(home, 'lsp.json'), JSON.stringify({
       servers: {

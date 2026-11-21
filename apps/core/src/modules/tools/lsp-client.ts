@@ -57,12 +57,15 @@ export class LspClient {
   private initialized = false;
   private supportsPullDiagnostics = false;
   public lastUsedAt = Date.now();
+  private readonly onExit?: (() => void) | undefined;
 
   constructor(
     public readonly command: string,
     public readonly args: readonly string[],
     public readonly rootPath: string,
+    onExit?: () => void,
   ) {
+    this.onExit = onExit;
     this.child = spawn(command, [...args], {
       cwd: rootPath,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -77,6 +80,10 @@ export class LspClient {
 
   get isClosed(): boolean {
     return this.closed;
+  }
+
+  get openedDocCount(): number {
+    return this.openedDocs.size;
   }
 
   async initialize(timeoutMs = 10_000): Promise<void> {
@@ -329,6 +336,7 @@ export class LspClient {
       for (const waiter of [...waiters]) waiter.resolve(this.diagnostics.get(uri)?.items ?? []);
     }
     this.diagWaiters.clear();
+    this.onExit?.();
   }
 }
 

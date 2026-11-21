@@ -18,7 +18,7 @@ struct Composer: View {
   /// The tray runs this far past the reading column on each side.
   static let bleed: CGFloat = 14
 
-  private enum Panel { case project, context, processes, model, thinking }
+  private enum Panel { case project, context, processes, lsp, model, thinking }
 
   @Environment(Session.self) private var session
   @State private var attachmentNotice: String?
@@ -278,6 +278,24 @@ struct Composer: View {
         .accessibilityLabel("\(liveProcesses) 个后台进程")
         .accessibilityIdentifier("composer.processes")
         .floating(panel == .processes, close: close) { ProcessesPanel(processes: conversation.processes) }
+        .transition(.mist(blur: 3, scale: 0.9))
+      }
+
+      // Only while an LSP server is active for this workspace: instant reassurance without clutter.
+      let activeLsp = session.activeLspServers(for: project?.cwd)
+      if !activeLsp.isEmpty {
+        RailRule()
+        let label = activeLsp.count == 1 ? activeLsp[0].shortBadge : "LSP · \(activeLsp.count)"
+        RailButton(active: panel == .lsp, help: "已激活的语言服务：查看工作区或停止", action: { toggle(.lsp) }) {
+          Circle().fill(Palette.moss).frame(width: 5, height: 5)
+          Image(systemName: "curlybraces").font(.system(size: 10.5))
+          Text(label).monospacedDigit()
+        }
+        .accessibilityLabel("已激活的 LSP：\(label)")
+        .accessibilityIdentifier("composer.lsp")
+        .floating(panel == .lsp, close: close) {
+          LspPanel(servers: activeLsp, manage: { panel = nil; session.openSettings(.lsp) })
+        }
         .transition(.mist(blur: 3, scale: 0.9))
       }
 

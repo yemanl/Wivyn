@@ -3,7 +3,7 @@ import Observation
 import WivynKit
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-  case general, appearance, models, skills, mcp, web
+  case general, appearance, models, skills, mcp, lsp, web
   /// The motion sample page; on sample data only.
   case motion
   var id: Self { self }
@@ -15,6 +15,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case .models: "模型"
     case .skills: "Skills"
     case .mcp: "MCP"
+    case .lsp: "LSP"
     case .web: "联网"
     case .motion: "动效样板"
     }
@@ -27,6 +28,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case .models: "sparkles"
     case .skills: "wand.and.stars"
     case .mcp: "point.3.connected.trianglepath.dotted"
+    case .lsp: "curlybraces"
     case .web: "globe"
     case .motion: "waveform.path"
     }
