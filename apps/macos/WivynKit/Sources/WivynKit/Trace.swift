@@ -214,6 +214,20 @@ public struct Step: Sendable {
     case .grep, .find:
       let count = tool.details?["matches"]?.number.map(Int.init) ?? hits.files.reduce(0) { $0 + max(1, $1.lines.count) }
       return [StepMeta(count == 0 ? "no matches" : Step.counted(count, kind == .grep ? "match" : "file"))]
+    case .lsp:
+      guard let count = tool.details?["count"]?.number.map(Int.init) else { return [] }
+      switch tool.arguments["action"]?.string {
+      case "diagnostics":
+        return [StepMeta(count == 0 ? "clean" : Step.counted(count, "issue"), count == 0 ? .quiet : .removed)]
+      case "symbols":
+        return [StepMeta(count == 0 ? "none" : Step.counted(count, "symbol"))]
+      case "references":
+        return [StepMeta(count == 0 ? "none" : Step.counted(count, "ref"))]
+      case "definition":
+        return [StepMeta(count == 0 ? "none" : Step.counted(count, "def"))]
+      default:
+        return []
+      }
     case .webSearch:
       let count = webResults.count
       return [StepMeta(count == 0 ? "no results" : Step.counted(count, "result"))]

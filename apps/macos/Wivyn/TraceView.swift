@@ -211,7 +211,14 @@ private struct StepTile: View {
     case .edit: "plusminus"
     case .command, .process: "terminal"
     case .grep, .find: "magnifyingglass"
-    case .lsp: "curlybraces"
+    case .lsp:
+      switch step.tool.arguments["action"]?.string {
+      case "definition": "arrow.turn.down.right"
+      case "references": "link"
+      case "symbols": "list.bullet.indent"
+      case "diagnostics": "checkmark.shield"
+      default: "curlybraces"
+      }
     case .webSearch, .webFetch: "globe"
     case .memory: "books.vertical"
     case .todo: "checklist"
