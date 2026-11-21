@@ -308,7 +308,15 @@ struct MenuBarView: View {
   }
 
   private var footer: some View {
-    HStack {
+    HStack(spacing: 12) {
+      Button("随手问") {
+        dismiss()
+        session.showQuickPanel()
+      }
+      .font(.system(size: 12, weight: .medium))
+      .foregroundStyle(Palette.wisteriaInk)
+      .buttonStyle(.plain)
+
       Button("新对话") {
         openMainWindow()
         session.newConversation()

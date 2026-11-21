@@ -71,10 +71,13 @@ struct GeneralSettings: View {
       }
 
       SettingsGroup(title: "全局快捷键") {
-        SettingsRow(title: "随时唤起", note: "在任何应用里按下它，Wivyn 到前面来、光标落在输入框；正在输入框里打字时再按一次，它退到后面。") {
+        SettingsRow(title: "随时唤起", note: "在任何应用里按下它，就能立刻喊我；再按一次或按 Esc 收起。") {
           Switch(isOn: $session.hotKeyEnabled).accessibilityIdentifier("general.hotKey")
         }
         if session.hotKeyEnabled {
+          SettingsRow(title: "悬浮小入口", note: "开启后按下快捷键只浮出轻巧输入条，可顺手带入剪贴板或截一帧，发完自动退回后台不抢主窗口；关闭则直接唤起主窗口。") {
+            Switch(isOn: $session.hotKeyOpensQuickPanel).accessibilityIdentifier("general.hotKeyQuickPanel")
+          }
           SettingsRow(title: "组合键", note: session.hotKeyTaken ? "这个组合键被别的应用占着了，换一个。" : "点一下，然后按下想用的组合键；至少带 ⌘、⌥ 或 ⌃。") {
             ShortcutRecorder(combo: $session.hotKeyCombo)
           }
