@@ -211,6 +211,7 @@ private struct StepTile: View {
     case .edit: "plusminus"
     case .command, .process: "terminal"
     case .grep, .find: "magnifyingglass"
+    case .lsp: "curlybraces"
     case .webSearch, .webFetch: "globe"
     case .memory: "books.vertical"
     case .todo: "checklist"
@@ -373,15 +374,23 @@ private struct Listing: View {
       SidewaysScroll {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
           ForEach(Array(shown.enumerated()), id: \.offset) { index, line in
+            let parsed = numbered ? Self.parseNumbered(line) : nil
+            let displayNumber = parsed?.number ?? (first + index)
+            let displayText = parsed?.text ?? line
             GridRow {
-              if numbered { Text(String(first + index)).foregroundStyle(Palette.ink4).gridColumnAlignment(.trailing) }
-              Text(line.isEmpty ? " " : line).foregroundStyle(failed ? Palette.roseInk : Palette.ink2).fixedSize()
+              if numbered { Text(String(displayNumber)).foregroundStyle(Palette.ink4).gridColumnAlignment(.trailing) }
+              Text(displayText.isEmpty ? " " : displayText).foregroundStyle(failed ? Palette.roseInk : Palette.ink2).fixedSize()
             }
           }
         }
       }
       if !tail && hidden > 0 { more(hidden, "more") }
     }
+  }
+
+  private static func parseNumbered(_ line: String) -> (number: Int, text: String)? {
+    guard let match = line.wholeMatch(of: /\s*(\d+)\| ?(.*)/), let number = Int(match.1) else { return nil }
+    return (number, String(match.2))
   }
 
   private func more(_ count: Int, _ which: String) -> some View {

@@ -63,5 +63,49 @@ test('results stop at their limit and say how many more there are', async () => 
     const grepped = await grepFiles(root, { pattern: 'hit' });
     assert.equal(grepped.matches, 205);
     assert.match(grepped.text, /…and 5 more lines; narrow the search\.$/);
+    const filesOnly = await grepFiles(root, { pattern: 'hit', filesOnly: true });
+    assert.equal(filesOnly.matches, 205);
+    assert.equal(filesOnly.text.split('\n').length, 201);
+    assert.equal(filesOnly.text.split('\n').at(-1), '…and 5 more files; narrow the search.');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('grep supports contextLines, filesOnly, and identical results across ripgrep and Node fallback', async () => {
+  const root = await project({
+    'src/app.ts': [
+      'const a = 1;',
+      'const targetOne = 2;',
+      'const b = 3;',
+      'const c = 4;',
+      'const d = 5;',
+      'const targetTwo = 6;',
+      'const e = 7;',
+      '',
+    ].join('\n'),
+    'src/other.ts': 'export const targetOther = true;\n',
+    'notes.md': 'no hits here\n',
+  });
+  try {
+    for (const useRipgrep of [true, false]) {
+      const withContext = await grepFiles(root, { pattern: 'target', glob: 'src/**/*.ts', contextLines: 1, useRipgrep });
+      assert.equal(withContext.matches, 3);
+      assert.equal(withContext.text, [
+        'src/app.ts:1- const a = 1;',
+        'src/app.ts:2: const targetOne = 2;',
+        'src/app.ts:3- const b = 3;',
+        '--',
+        'src/app.ts:5- const d = 5;',
+        'src/app.ts:6: const targetTwo = 6;',
+        'src/app.ts:7- const e = 7;',
+        'src/other.ts:1: export const targetOther = true;',
+      ].join('\n'));
+
+      const files = await grepFiles(root, { pattern: 'target', filesOnly: true, useRipgrep });
+      assert.deepEqual(files, { text: 'src/app.ts\nsrc/other.ts', matches: 2 });
+    }
+
+    // JS-only lookahead regex automatically falls back to Node when ripgrep rejects it.
+    const lookahead = await grepFiles(root, { pattern: 'target(?=One)' });
+    assert.deepEqual(lookahead, { text: 'src/app.ts:2: const targetOne = 2;', matches: 1 });
   } finally { await rm(root, { recursive: true, force: true }); }
 });

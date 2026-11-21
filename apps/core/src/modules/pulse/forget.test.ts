@@ -43,7 +43,7 @@ test('forgetting blocks every old conversation, edits only injected nodes and su
     };
     resolve=id=>conversations.resolve(id);
   }}))];
-  let core = await openCore(root,{extra,now:()=>now});
+  let core = await openCore(root,{extra,off:['skills'],now:()=>now});
   const graph = new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
   const journal = new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
   const send = async (id:string,message:string) => { const requestId=randomUUID();await core.conversations.submit({schemaVersion:1,conversationId:id,requestId,message});await settled(core,id);now+=1000;return requestId; };
@@ -62,7 +62,7 @@ test('forgetting blocks every old conversation, edits only injected nodes and su
     assert.ok(Number(journal.prepare("SELECT count(*) AS n FROM context_edits WHERE state='pending'").get()!.n)>0);
     const forgotten=journal.prepare("SELECT rejected FROM changesets ORDER BY seq DESC LIMIT 1").get()!;
     assert.deepEqual(JSON.parse(String(forgotten.rejected)),[]);
-    await core.close();core=await openCore(root,{extra,now:()=>now});
+    await core.close();core=await openCore(root,{extra,off:['skills'],now:()=>now});
     await pulse.whenReady();
     assert.equal(journal.prepare("SELECT count(*) AS n FROM context_edits WHERE state='pending'").get()!.n,0);
     assert.equal(memory.nodes(['forgotten']).length,0);
@@ -84,7 +84,7 @@ test('forgetting blocks every old conversation, edits only injected nodes and su
     const rejections=journal.prepare("SELECT rejected FROM changesets WHERE origin='turn'").all();
     assert.equal(rejections.length,2);
     assert.ok(rejections.every(row=>JSON.parse(String(row.rejected)).some((r:{reason:string})=>r.reason==='forgotten_evidence')));
-    await core.close();core=await openCore(root,{extra,now:()=>now});
+    await core.close();core=await openCore(root,{extra,off:['skills'],now:()=>now});
     assert.ok(memory.blocked(originals.map(([conversationId,requestId])=>({conversationId,requestId}))));
     await send(ids[0]!,'After restart.');assert.doesNotMatch(calls.at(-1)!,/SYNTHETIC_FORGOTTEN_ORCHID/);
     // The remaining node's original injection is now summarized and cannot be reached by ContextEdit.

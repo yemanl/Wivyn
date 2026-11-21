@@ -5,7 +5,10 @@ import { createCodingTools } from '@earendil-works/pi-durable/tools';
 import { serve, tools, ModuleError } from '@wivyn/protocol';
 import { defineModule, type Effect, type ToolContent, type ModuleTool } from '../../runtime/module.js';
 import { attachContext, fileLists, rankFiles } from './mentions.js';
+import { wrapReadTool } from './read-format.js';
 import { searchTools } from './search.js';
+import { LspManager } from './lsp-manager.js';
+import { createLspTool, wrapFileWriteWithDiagnostics } from './lsp-tool.js';
 
 /** What each coding tool does to files and how its output reads. `bash` can do anything. */
 const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
@@ -23,12 +26,22 @@ const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
  */
 export default defineModule(ctx => {
   const listed = fileLists();
+  const lsp = new LspManager();
+  const codingTools = (createCodingTools().tools ?? []).map((raw): ModuleTool => {
+    const tool: ModuleTool = { ...raw, ...metadata[raw.name] };
+    if (tool.name === 'read') return wrapReadTool(tool);
+    if (tool.name === 'write' || tool.name === 'edit') return wrapFileWriteWithDiagnostics(tool, lsp);
+    return tool;
+  });
   return {
     name: 'tools',
-    description: 'The computer: read, write, edit, bash, find and grep, and the files a message mentions.',
-    tools: [...(createCodingTools().tools ?? []).map((tool): ModuleTool => ({ ...tool, ...metadata[tool.name] })), ...searchTools],
+    description: 'The computer: read, write, edit, bash, find, grep and lsp, and the files a message mentions.',
+    tools: [...codingTools, ...searchTools, createLspTool(lsp)],
     provides: { env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? homedir() }) },
     contributes: { 'conversations.input': ({ message, files, cwd }) => attachContext(message, files, cwd ?? homedir()) },
+    async stop() {
+      await lsp.closeAll();
+    },
     methods: serve(tools, {
       async files({ conversationId, cwd, query }) {
         let root: string | null = null;

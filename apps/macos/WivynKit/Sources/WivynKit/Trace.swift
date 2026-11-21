@@ -2,7 +2,7 @@ import Foundation
 
 /// What kind of step a tool call is in the trace. A name the app does not know (a tool added later) is `.other`.
 public enum StepKind: Equatable, Sendable {
-  case read, write, edit, command, process, grep, find, webSearch, webFetch, memory, todo, ask, plan, task, mcp, other
+  case read, write, edit, command, process, grep, find, lsp, webSearch, webFetch, memory, todo, ask, plan, task, mcp, other
 
   public init(tool name: String) {
     switch name {
@@ -13,6 +13,7 @@ public enum StepKind: Equatable, Sendable {
     case "process_start", "process_output", "process_kill": self = .process
     case "grep": self = .grep
     case "find": self = .find
+    case "lsp": self = .lsp
     case "web_search": self = .webSearch
     case "web_fetch": self = .webFetch
     case "memory_recall", "memory_remember", "memory_revise", "session_search": self = .memory
@@ -140,6 +141,14 @@ public struct Step: Sendable {
       }
     case .grep: ("Search", "Searching")
     case .find: ("Find", "Finding")
+    case .lsp:
+      switch tool.arguments["action"]?.string {
+      case "definition": ("Find definition", "Finding definition")
+      case "references": ("Find references", "Finding references")
+      case "symbols": ("List symbols", "Listing symbols")
+      case "diagnostics": ("Check diagnostics", "Checking diagnostics")
+      default: ("Inspect", "Inspecting")
+      }
     case .webSearch: ("Search web", "Searching the web")
     case .webFetch: ("Open", "Opening")
     case .memory: tool.name == "session_search" ? ("Recall chats", "Recalling chats") : ("Recall", "Recalling")
@@ -159,7 +168,7 @@ public struct Step: Sendable {
   public var target: String {
     let arguments = tool.arguments
     switch kind {
-    case .read, .write, .edit: return arguments["path"]?.string ?? ""
+    case .read, .write, .edit, .lsp: return arguments["path"]?.string ?? ""
     case .command: return Step.firstLine(arguments["command"]?.string ?? "")
     case .process: return Step.firstLine(arguments["command"]?.string ?? arguments["id"]?.string ?? "")
     case .grep, .find: return arguments["pattern"]?.string ?? ""
@@ -179,7 +188,7 @@ public struct Step: Sendable {
   /// The target as short as it can be and still be recognised: a file's name rather than its path.
   public var shortTarget: String {
     switch kind {
-    case .read, .write, .edit: (target as NSString).lastPathComponent
+    case .read, .write, .edit, .lsp: (target as NSString).lastPathComponent
     default: target
     }
   }
@@ -294,6 +303,7 @@ public struct Step: Sendable {
       case .command: count("ran", "command", key)
       case .process: if tool.name == "process_start" { count("ran", "command", key) }
       case .grep, .find, .webSearch, .memory: count("searched", "time", key)
+      case .lsp: count("inspected", "time", key)
       case .webFetch: count("opened", "page", step.target)
       case .todo: count("updated tasks", "", "")
       case .task:
@@ -410,9 +420,9 @@ public struct SearchHits: Equatable, Sendable {
     for line in output.split(separator: "\n") {
       if let match = line.wholeMatch(of: /…and (\d+) more (lines|files).*/) {
         hits.more = "\(match.1) more \(match.2 == "lines" ? "matches" : "files") not listed"
-      } else if line.hasPrefix("No lines match") || line.hasPrefix("No files match") {
+      } else if line.hasPrefix("No lines match") || line.hasPrefix("No files match") || line == "--" {
         continue
-      } else if let match = line.wholeMatch(of: /(.+?):(\d+): ?(.*)/), let number = Int(match.2) {
+      } else if let match = line.wholeMatch(of: /(.+?):(\d+)[:\-] ?(.*)/), let number = Int(match.2) {
         let entry = Line(number: number, text: String(match.3))
         if hits.files.last?.path == String(match.1) { hits.files[hits.files.count - 1].lines.append(entry) } else { hits.files.append(File(path: String(match.1), lines: [entry])) }
       } else {

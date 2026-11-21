@@ -54,7 +54,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     assert.deepEqual(outcomes(bs)[0]?.outcome, { status: 'answered', answer: 'Answer: B independent' });
     assert.deepEqual(outcomes(cs)[0]?.outcome, { status: 'answered', answer: 'Answer: C isolated' });
     // Every installed Module's tools are offered: the host default selection, with no stored list.
-    for (const call of f.calls) { assert.equal(call.messages.filter(item => item.role === 'user').length, 1); assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), ['ask_owner', 'bash', 'edit', 'find', 'grep', 'memory_recall', 'memory_remember', 'memory_revise', 'process_kill', 'process_output', 'process_start', 'read', 'reminder_cancel', 'reminder_list', 'reminder_set', 'session_search', 'task', 'todo_write', 'tool_call', 'tool_search', 'web_fetch', 'web_search', 'write']); }
+    for (const call of f.calls) { assert.equal(call.messages.filter(item => item.role === 'user').length, 1); assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), ['ask_owner', 'bash', 'edit', 'find', 'grep', 'lsp', 'memory_recall', 'memory_remember', 'memory_revise', 'process_kill', 'process_output', 'process_start', 'read', 'reminder_cancel', 'reminder_list', 'reminder_set', 'session_search', 'task', 'todo_write', 'tool_call', 'tool_search', 'web_fetch', 'web_search', 'write']); }
     await assert.rejects(core.conversations.submit({ ...bi, message: 'changed' }), /request_id_conflict/);
     await assert.rejects(core.conversations.snapshot({ conversationId: randomUUID() }), /unknown_conversation/);
     await assert.rejects(core.conversations.submit(input(randomUUID(), 'Unknown')), /unknown_conversation/);
