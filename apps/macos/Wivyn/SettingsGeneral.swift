@@ -17,8 +17,46 @@ struct GeneralSettings: View {
     @Bindable var session = session
     SettingsPage(title: "通用", note: "你在别的应用里做事时，Wivyn 怎样找你、你怎样找回它。") {
       SettingsGroup(title: "通知") {
-        SettingsRow(title: "系统通知", note: "你不在看那段对话时，Wivyn 等你回答、计划写好、较长的一轮做完或出错，会发一条通知。点它回到那段对话。") {
+        SettingsRow(title: "系统通知", note: "你不在看那段对话时，Wivyn 等你回答、计划写好、较长的一轮做完、出错或定时提醒到点，会发一条通知。点它回到那段对话。") {
           Switch(isOn: $session.notificationsEnabled).accessibilityIdentifier("general.notifications")
+        }
+        SettingsRow(title: "菜单栏图标", note: "常驻在顶部菜单栏。平时素雅低调，有未读消息、待回复或到点提醒时亮起一点微光，关掉主窗口后也能随时找到她。") {
+          Switch(isOn: $session.menuBarEnabled).accessibilityIdentifier("general.menuBar")
+        }
+        SettingsRow(title: "免打扰时段", note: "后台轻声敲门会避开这段时间；你亲口定下的明确提醒仍会准点响。") {
+          Switch(isOn: Binding(
+            get: { session.quietHours.enabled },
+            set: { enabled in
+              var next = session.quietHours
+              next.enabled = enabled
+              session.updateQuietHours(next)
+            }
+          )).accessibilityIdentifier("general.quietHours")
+        }
+        if session.quietHours.enabled {
+          SettingsRow(title: "起止时间", note: "支持跨午夜，比如 23:00 到次日 08:00。") {
+            HStack(spacing: 8) {
+              HourPicker(minute: Binding(
+                get: { session.quietHours.startMinute },
+                set: { start in
+                  var next = session.quietHours
+                  next.startMinute = start
+                  session.updateQuietHours(next)
+                }
+              ))
+              Text("至")
+                .font(.system(size: Metrics.label))
+                .foregroundStyle(Palette.ink3)
+              HourPicker(minute: Binding(
+                get: { session.quietHours.endMinute },
+                set: { end in
+                  var next = session.quietHours
+                  next.endMinute = end
+                  session.updateQuietHours(next)
+                }
+              ))
+            }
+          }
         }
       }
       if session.notificationsEnabled, access == .denied {
@@ -132,5 +170,23 @@ private struct ShortcutRecorder: View {
   private func stop() {
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
+  }
+}
+
+/// Compact hour picker (00:00–23:00) for quiet hours start/end selection.
+private struct HourPicker: View {
+  @Binding var minute: Int
+
+  var body: some View {
+    Picker("", selection: Binding(
+      get: { (minute / 60) % 24 },
+      set: { minute = $0 * 60 }
+    )) {
+      ForEach(0..<24, id: \.self) { hour in
+        Text(String(format: "%02d:00", hour)).tag(hour)
+      }
+    }
+    .labelsHidden()
+    .frame(width: 82)
   }
 }

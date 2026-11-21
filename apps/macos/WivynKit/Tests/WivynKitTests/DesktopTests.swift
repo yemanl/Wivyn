@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 import WivynKit
 
@@ -35,4 +36,29 @@ private func notice(_ kind: Notice.Kind, _ id: String = "e1", conversation: Stri
   let straddling = CGRect(x: 1200, y: 100, width: 800, height: 600)
   #expect(WindowPlacement.fitted(straddling, screens: [laptop, external], minimum: minimum) == CGRect(x: 1440, y: 100, width: 800, height: 600))
   #expect(WindowPlacement.fitted(CGRect(x: 0, y: 0, width: 10, height: 10), screens: [laptop], minimum: minimum) == nil)
+}
+
+@Test func quietHoursHandlesOvernightDaytimeAndDisabledWindows() {
+  var calendar = Calendar(identifier: .gregorian)
+  calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+  func at(_ hour: Int, _ minute: Int) -> Date {
+    calendar.date(from: DateComponents(year: 2026, month: 11, day: 21, hour: hour, minute: minute))!
+  }
+
+  let overnight = QuietHours.default
+  #expect(!overnight.isQuiet(at: at(22, 59), calendar: calendar))
+  #expect(overnight.isQuiet(at: at(23, 0), calendar: calendar))
+  #expect(overnight.isQuiet(at: at(3, 15), calendar: calendar))
+  #expect(overnight.isQuiet(at: at(7, 59), calendar: calendar))
+  #expect(!overnight.isQuiet(at: at(8, 0), calendar: calendar))
+
+  let daytime = QuietHours(enabled: true, startMinute: 13 * 60, endMinute: 15 * 60)
+  #expect(!daytime.isQuiet(at: at(12, 59), calendar: calendar))
+  #expect(daytime.isQuiet(at: at(13, 0), calendar: calendar))
+  #expect(!daytime.isQuiet(at: at(15, 0), calendar: calendar))
+
+  let disabled = QuietHours(enabled: false, startMinute: 23 * 60, endMinute: 8 * 60)
+  #expect(!disabled.isQuiet(at: at(2, 0), calendar: calendar))
+  #expect(QuietHours.format(minute: 23 * 60) == "23:00")
+  #expect(QuietHours.format(minute: 8 * 60 + 5) == "08:05")
 }

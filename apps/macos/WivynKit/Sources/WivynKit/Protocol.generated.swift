@@ -2345,6 +2345,34 @@ public enum ProviderApi: String, Codable, Hashable, Sendable, CaseIterable {
   case googleGenerativeAi = "google-generative-ai"
 }
 
+public struct QuietHours: Codable, Hashable, Sendable {
+  public var enabled: Bool
+  public var startMinute: Int
+  public var endMinute: Int
+
+  public init(enabled: Bool, startMinute: Int, endMinute: Int) {
+    self.enabled = enabled
+    self.startMinute = startMinute
+    self.endMinute = endMinute
+  }
+
+  enum CodingKeys: String, CodingKey { case enabled; case startMinute; case endMinute }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    enabled = try container.decode(Bool.self, forKey: .enabled)
+    startMinute = try container.decode(Int.self, forKey: .startMinute)
+    endMinute = try container.decode(Int.self, forKey: .endMinute)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(enabled, forKey: .enabled)
+    try container.encode(startMinute, forKey: .startMinute)
+    try container.encode(endMinute, forKey: .endMinute)
+  }
+}
+
 public struct RejectedOpView: Codable, Hashable, Sendable {
   public var op: WivynKit.OpView
   public var reason: String
@@ -2367,6 +2395,65 @@ public struct RejectedOpView: Codable, Hashable, Sendable {
     try container.encode(op, forKey: .op)
     try container.encode(reason, forKey: .reason)
   }
+}
+
+public struct Reminder: Codable, Hashable, Sendable {
+  public var id: WivynKit.MindId
+  public var title: String
+  public var body: String
+  public var dueAt: String
+  public var conversationId: WivynKit.ConversationId?
+  public var status: WivynKit.ReminderStatus
+  public var respectQuietHours: Bool
+  public var createdAt: String
+  public var firedAt: String?
+
+  public init(id: WivynKit.MindId, title: String, body: String, dueAt: String, conversationId: WivynKit.ConversationId? = nil, status: WivynKit.ReminderStatus, respectQuietHours: Bool, createdAt: String, firedAt: String? = nil) {
+    self.id = id
+    self.title = title
+    self.body = body
+    self.dueAt = dueAt
+    self.conversationId = conversationId
+    self.status = status
+    self.respectQuietHours = respectQuietHours
+    self.createdAt = createdAt
+    self.firedAt = firedAt
+  }
+
+  enum CodingKeys: String, CodingKey { case id; case title; case body; case dueAt; case conversationId; case status; case respectQuietHours; case createdAt; case firedAt }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(WivynKit.MindId.self, forKey: .id)
+    title = try container.decode(String.self, forKey: .title)
+    body = try container.decode(String.self, forKey: .body)
+    dueAt = try container.decode(String.self, forKey: .dueAt)
+    conversationId = try container.decodeIfPresent(WivynKit.ConversationId.self, forKey: .conversationId)
+    status = try container.decode(WivynKit.ReminderStatus.self, forKey: .status)
+    respectQuietHours = try container.decode(Bool.self, forKey: .respectQuietHours)
+    createdAt = try container.decode(String.self, forKey: .createdAt)
+    firedAt = try container.decodeIfPresent(String.self, forKey: .firedAt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    try container.encode(title, forKey: .title)
+    try container.encode(body, forKey: .body)
+    try container.encode(dueAt, forKey: .dueAt)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(status, forKey: .status)
+    try container.encode(respectQuietHours, forKey: .respectQuietHours)
+    try container.encode(createdAt, forKey: .createdAt)
+    try container.encode(firedAt, forKey: .firedAt)
+  }
+}
+
+public enum ReminderStatus: String, Codable, Hashable, Sendable, CaseIterable {
+  case pending = "pending"
+  case fired = "fired"
+  case dismissed = "dismissed"
+  case cancelled = "cancelled"
 }
 
 public struct RewindApplyInput: Codable, Hashable, Sendable {
@@ -5242,6 +5329,209 @@ public enum Modules {
       }
     }
 
+    public enum Reminders: Method {
+      public static let module = "pulse"
+      public static let method = "reminders"
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var includeClosed: Bool?
+
+        public init(includeClosed: Bool? = nil) {
+          self.includeClosed = includeClosed
+        }
+
+        enum CodingKeys: String, CodingKey { case includeClosed }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          includeClosed = try container.decodeIfPresent(Bool.self, forKey: .includeClosed)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encodeIfPresent(includeClosed, forKey: .includeClosed)
+        }
+      }
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var reminders: [WivynKit.Reminder]
+
+        public init(reminders: [WivynKit.Reminder]) {
+          self.reminders = reminders
+        }
+
+        enum CodingKeys: String, CodingKey { case reminders }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          reminders = try container.decode([WivynKit.Reminder].self, forKey: .reminders)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(reminders, forKey: .reminders)
+        }
+      }
+    }
+
+    public enum ReminderCreate: Method {
+      public static let module = "pulse"
+      public static let method = "reminderCreate"
+      public typealias Output = WivynKit.Reminder
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var title: String
+        public var body: String?
+        public var dueAt: String
+        public var conversationId: WivynKit.ConversationId?
+        public var respectQuietHours: Bool?
+
+        public init(title: String, body: String? = nil, dueAt: String, conversationId: WivynKit.ConversationId? = nil, respectQuietHours: Bool? = nil) {
+          self.title = title
+          self.body = body
+          self.dueAt = dueAt
+          self.conversationId = conversationId
+          self.respectQuietHours = respectQuietHours
+        }
+
+        enum CodingKeys: String, CodingKey { case title; case body; case dueAt; case conversationId; case respectQuietHours }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          title = try container.decode(String.self, forKey: .title)
+          body = try container.decodeIfPresent(String.self, forKey: .body)
+          dueAt = try container.decode(String.self, forKey: .dueAt)
+          conversationId = try container.decodeIfPresent(WivynKit.ConversationId.self, forKey: .conversationId)
+          respectQuietHours = try container.decodeIfPresent(Bool.self, forKey: .respectQuietHours)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(title, forKey: .title)
+          try container.encodeIfPresent(body, forKey: .body)
+          try container.encode(dueAt, forKey: .dueAt)
+          try container.encodeIfPresent(conversationId, forKey: .conversationId)
+          try container.encodeIfPresent(respectQuietHours, forKey: .respectQuietHours)
+        }
+      }
+    }
+
+    public enum ReminderCancel: Method {
+      public static let module = "pulse"
+      public static let method = "reminderCancel"
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var id: WivynKit.MindId
+
+        public init(id: WivynKit.MindId) {
+          self.id = id
+        }
+
+        enum CodingKeys: String, CodingKey { case id }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          id = try container.decode(WivynKit.MindId.self, forKey: .id)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(id, forKey: .id)
+        }
+      }
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var cancelled: Bool
+
+        public init(cancelled: Bool) {
+          self.cancelled = cancelled
+        }
+
+        enum CodingKeys: String, CodingKey { case cancelled }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          cancelled = try container.decode(Bool.self, forKey: .cancelled)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(cancelled, forKey: .cancelled)
+        }
+      }
+    }
+
+    public enum ReminderDismiss: Method {
+      public static let module = "pulse"
+      public static let method = "reminderDismiss"
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var id: WivynKit.MindId
+
+        public init(id: WivynKit.MindId) {
+          self.id = id
+        }
+
+        enum CodingKeys: String, CodingKey { case id }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          id = try container.decode(WivynKit.MindId.self, forKey: .id)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(id, forKey: .id)
+        }
+      }
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var dismissed: Bool
+
+        public init(dismissed: Bool) {
+          self.dismissed = dismissed
+        }
+
+        enum CodingKeys: String, CodingKey { case dismissed }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          dismissed = try container.decode(Bool.self, forKey: .dismissed)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(dismissed, forKey: .dismissed)
+        }
+      }
+    }
+
+    public enum QuietHours: Method {
+      public static let module = "pulse"
+      public static let method = "quietHours"
+      public typealias Output = WivynKit.QuietHours
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var settings: WivynKit.QuietHours?
+
+        public init(settings: WivynKit.QuietHours? = nil) {
+          self.settings = settings
+        }
+
+        enum CodingKeys: String, CodingKey { case settings }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          settings = try container.decodeIfPresent(WivynKit.QuietHours.self, forKey: .settings)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encodeIfPresent(settings, forKey: .settings)
+        }
+      }
+    }
+
     public enum ChangedEvent: Event {
       public static let module = "pulse"
       public static let event = "changed"
@@ -5275,6 +5565,12 @@ public enum Modules {
           try container.encode(composedAt, forKey: .composedAt)
         }
       }
+    }
+
+    public enum ReminderEvent: Event {
+      public static let module = "pulse"
+      public static let event = "reminder"
+      public typealias Payload = WivynKit.Reminder
     }
   }
 

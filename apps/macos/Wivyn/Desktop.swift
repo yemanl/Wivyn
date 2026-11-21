@@ -13,28 +13,33 @@ import WivynKit
 /// sample data, which must not meet the system's prompt).
 enum NotificationAccess { case undetermined, allowed, denied, unavailable }
 
+struct NotificationTarget: Sendable {
+  var conversationId: ConversationId?
+  var reminderId: MindId?
+}
+
 @MainActor protocol NotificationBackend: AnyObject {
-  /// Opens a conversation from a notification the owner clicked.
-  var onOpen: ((ConversationId) -> Void)? { get set }
+  /// Opens a conversation or reminder target from a notification the owner clicked.
+  var onOpen: ((NotificationTarget) -> Void)? { get set }
   func access() async -> NotificationAccess
-  func post(id: String, title: String, body: String, conversationId: ConversationId)
+  func post(id: String, title: String, body: String, conversationId: ConversationId?, reminderId: MindId?)
 }
 
 /// For `UITest` and `-design YES`: chosen before anything touches `UNUserNotificationCenter`, so no authorization
 /// prompt ever blocks automation and an unsigned test host never meets the notification service.
 @MainActor final class NoOpNotificationBackend: NotificationBackend {
-  var onOpen: ((ConversationId) -> Void)?
+  var onOpen: ((NotificationTarget) -> Void)?
   func access() async -> NotificationAccess { .unavailable }
-  func post(id: String, title: String, body: String, conversationId: ConversationId) {}
+  func post(id: String, title: String, body: String, conversationId: ConversationId?, reminderId: MindId?) {}
 }
 
 /// The system's notification center. Authorization is asked once, the first time something is worth a notification.
 @MainActor final class SystemNotificationBackend: NSObject, NotificationBackend, UNUserNotificationCenterDelegate {
-  var onOpen: ((ConversationId) -> Void)? {
+  var onOpen: ((NotificationTarget) -> Void)? {
     didSet { if let onOpen, let pending { self.pending = nil; onOpen(pending) } }
   }
   /// A click that arrived before the session was ready for it, such as the one that launched Wivyn.
-  private var pending: ConversationId?
+  private var pending: NotificationTarget?
   private lazy var center: UNUserNotificationCenter = {
     let center = UNUserNotificationCenter.current()
     center.delegate = self
@@ -52,7 +57,7 @@ enum NotificationAccess { case undetermined, allowed, denied, unavailable }
     }
   }
 
-  func post(id: String, title: String, body: String, conversationId: ConversationId) {
+  func post(id: String, title: String, body: String, conversationId: ConversationId?, reminderId: MindId? = nil) {
     Task {
       var allowed = await access() == .allowed
       if !allowed, await access() == .undetermined {
@@ -62,16 +67,23 @@ enum NotificationAccess { case undetermined, allowed, denied, unavailable }
       let content = UNMutableNotificationContent()
       content.title = title
       content.body = body
-      content.threadIdentifier = conversationId
-      content.userInfo = ["conversationId": conversationId]
+      if let conversationId { content.threadIdentifier = conversationId }
+      var userInfo: [AnyHashable: Any] = [:]
+      if let conversationId { userInfo["conversationId"] = conversationId }
+      if let reminderId { userInfo["reminderId"] = reminderId }
+      content.userInfo = userInfo
       try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
   }
 
   nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-    guard let conversationId = response.notification.request.content.userInfo["conversationId"] as? String else { return }
+    let info = response.notification.request.content.userInfo
+    let conversationId = info["conversationId"] as? String
+    let reminderId = info["reminderId"] as? String
+    guard conversationId != nil || reminderId != nil else { return }
+    let target = NotificationTarget(conversationId: conversationId, reminderId: reminderId)
     await MainActor.run {
-      if let onOpen { onOpen(conversationId) } else { pending = conversationId }
+      if let onOpen { onOpen(target) } else { pending = target }
     }
   }
 

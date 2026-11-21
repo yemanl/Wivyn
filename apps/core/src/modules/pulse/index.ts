@@ -25,6 +25,7 @@ import { openMindStore } from '../../runtime/mind-store.js';
 import { mindLog, readyMindLog, LOG_SCHEMA, KIND_SCHEMA } from './log.js';
 import { mindQueue, QUEUE_SCHEMA, RETRY_SCHEMA } from './queue.js';
 import { mindInput, INJECTIONS_SCHEMA, WINDOW_VERSIONS_SCHEMA, WINDOW_VERSIONS_NULLABLE_SCHEMA } from './input.js';
+import { mindReminders, reminderTools, REMINDERS_SCHEMA } from './reminders.js';
 import type { InputContribution } from '../conversations/input.js';
 import type { PulseApi } from './types.js';
 
@@ -40,6 +41,7 @@ export default defineModule(ctx => {
   let exploration:ReturnType<typeof mindExploration>;
   let queue: ReturnType<typeof mindQueue>;
   let presence:ReturnType<typeof wakingPresence>;
+  let reminders:ReturnType<typeof mindReminders>;
   let input: InputContribution;
   let workspace:ReturnType<typeof workspaceActivity>;
   let compaction: ReturnType<typeof mindCompaction>;
@@ -57,13 +59,13 @@ export default defineModule(ctx => {
     drainDue: async () => { await background; return queue.drainDue(); },
   };
   return {
-    name: 'pulse', rootOnly: true, api,methods:serve(contract,pulseViews(()=>store,ctx,()=>log,()=>sleep,()=>presence,()=>exploration,()=>queue.drainDue())),
-    tools: memoryTools(()=>store,ctx,()=>log),
+    name: 'pulse', rootOnly: true, api,methods:serve(contract,pulseViews(()=>store,ctx,()=>log,()=>sleep,()=>presence,()=>exploration,()=>queue.drainDue(),()=>reminders)),
+    tools: [...memoryTools(()=>store,ctx,()=>log),...reminderTools(()=>reminders,ctx)],
     hooks: [hook(GenerationTask,{beforeRequest:(...args)=>exploration.beforeRequest(...args),afterResponse:(...args)=>exploration.afterResponse(...args)}),hook(CompactionTask,{ beforeCompact: (...args) => compaction.beforeCompact(...args) })],
     contributes: { 'conversations.recovery':async()=>{await background;}, 'memory.actions':ownerMindActions(ctx,()=>log,()=>forgetting).memory,'emotion.actions':ownerMindActions(ctx,()=>log,()=>forgetting).emotion, 'rewind.after':input=>{queue.invalidate(input.turns);return rewindMind(store,ctx,log,forgetting)(input);}, 'pulse.sleep':[sleepConsolidation(ctx),sleepReview(ctx,()=>store),{phase:3,plan:context=>sleepEmotion(store,ctx).plan(context)},{phase:4,plan:context=>presence.phase.plan(context)}], 'conversations.input': value => input(value), 'pulse.participant': { name: 'pulse', checkDigest:initial=>participant.checkDigest!(initial), validate: (ops,c) => participant.validate(ops,c), conflicts: r => participant.conflicts(r), apply: r => participant.apply(r), appliedThrough: () => participant.appliedThrough(), digest: () => participant.digest() } },
     async start() {
       const seed = await readMindSeed(resolve(ctx.directory, '../..'));
-      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA, FORGET_SCHEMA, SUMMARIES_SCHEMA, TOOL_INDEX_SCHEMA, "DELETE FROM jobs WHERE kind='embed';", CUE_JOB_INDEX_SCHEMA, SLEEP_SCHEMA, CONSOLIDATION_SCHEMA, REWIND_SCHEMA, RETRY_SCHEMA, REVIEW_QUEUE_SCHEMA, WORKSPACE_ACTIVITY_SCHEMA, PRESENCE_SCHEMA,PULSE_VIEW_SCHEMA,EXPLORATION_SCHEMA,EXPLORATION_OBSERVATION_SCHEMA,"CREATE INDEX injections_latest ON injections(conversation_id,created_at);",WINDOW_VERSIONS_SCHEMA,WINDOW_VERSIONS_NULLABLE_SCHEMA,KIND_SCHEMA,SLEEP_COOLDOWN_SCHEMA]);
+      store = await openMindStore(join(ctx.directory, 'pulse.sqlite'), [LOG_SCHEMA, QUEUE_SCHEMA, INJECTIONS_SCHEMA, WORKSPACE_SCHEMA, FORGET_SCHEMA, SUMMARIES_SCHEMA, TOOL_INDEX_SCHEMA, "DELETE FROM jobs WHERE kind='embed';", CUE_JOB_INDEX_SCHEMA, SLEEP_SCHEMA, CONSOLIDATION_SCHEMA, REWIND_SCHEMA, RETRY_SCHEMA, REVIEW_QUEUE_SCHEMA, WORKSPACE_ACTIVITY_SCHEMA, PRESENCE_SCHEMA,PULSE_VIEW_SCHEMA,EXPLORATION_SCHEMA,EXPLORATION_OBSERVATION_SCHEMA,"CREATE INDEX injections_latest ON injections(conversation_id,created_at);",WINDOW_VERSIONS_SCHEMA,WINDOW_VERSIONS_NULLABLE_SCHEMA,KIND_SCHEMA,SLEEP_COOLDOWN_SCHEMA,REMINDERS_SCHEMA]);
       participant = (await rowParticipant(store, 'pulse', { ...workspaceTables, ...forgetTables,...rewindTables,...reviewTables,...presenceTables,...pulseViewTables }, ctx.now,ops=>{const visible=(value:unknown)=>{const row=value as {text?:string|null;shown_at?:number|null}|null;return row&&row.shown_at==null?row.text??null:null;};if(ops.some(op=>op.op==='presence'&&visible(op.before)!==visible(op.after)))presence.notify();},true)).participant;
       const apply = participant.apply;
       if(seed && !seed.blank)participant.apply = record => apply(record.seq <= seed.logSeq ? {...record,ops:record.ops.filter(op=>op.module !== 'pulse' || !(PULSE_RUNTIME_TABLES as readonly string[]).includes(op.op))} : record);
@@ -71,12 +73,13 @@ export default defineModule(ctx => {
       initialize = () => startup ??= (async () => { await verifyDigests(true); journal.replay(); void journal.startVerification(); await forgetting.recover(); })();
       log = readyMindLog(journal, initialize);
       presence=wakingPresence(()=>store,ctx,()=>log);
+      reminders=mindReminders(()=>store,ctx);
       forgetting = mindForgetting(store, ctx, log);
       verifyDigests=mindDigests(store,ctx);
       sleep=mindSleep(store,ctx,log,verifyDigests);
       exploration=mindExploration(store,ctx,log,()=>sleep.idle(),()=>sleep.ownerBusy());
       const cues=cueJobs(store,ctx,log);
-      queue = mindQueue(store, ctx, [introspection(store, ctx, log),cues.handler,sleep.handler,exploration.handler],()=>{cues.scan();sleep.scan();exploration.scan();});
+      queue = mindQueue(store, ctx, [introspection(store, ctx, log),cues.handler,sleep.handler,exploration.handler],()=>{cues.scan();sleep.scan();exploration.scan();reminders.scan();});
       workspace=workspaceActivity(store,ctx);
       input = mindInput(store, ctx,workspace);
       compaction = mindCompaction(store, ctx);

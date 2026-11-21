@@ -70,11 +70,18 @@ final class Session {
   private(set) var pins: [ConversationId] = []
   /// Conversations with a run going, their own or a subagent's.
   private(set) var working: Set<ConversationId> = [] {
-    didSet { finished.formUnion(oldValue.subtracting(working).filter { $0 != selection || place != .conversation }) }
+    didSet {
+      let currentViewing = viewing
+      finished.formUnion(oldValue.subtracting(working).filter { $0 != currentViewing })
+    }
   }
   /// Runs that ended while the owner was looking elsewhere, until they open the conversation. The app keeps this
   /// itself, so it does not outlast a launch, and it cannot tell an answer from a failure.
   private(set) var finished: Set<ConversationId> = []
+  /// Active reminders (fired and pending) owned by the core's pulse module.
+  private(set) var reminders: [Reminder] = []
+  /// Quiet-hours schedule synced with core pulse.
+  private(set) var quietHours = QuietHours.default
   private(set) var conversation = Conversation()
   private(set) var place = Place.conversation
   /// The settings section last looked at; settings open there again.
@@ -132,6 +139,9 @@ final class Session {
   private static var remembers: Bool { !UserDefaults.standard.bool(forKey: "design") && !isolatedTest }
   var notificationsEnabled = UserDefaults.standard.object(forKey: "notifications.enabled") as? Bool ?? true {
     didSet { if Self.remembers { UserDefaults.standard.set(notificationsEnabled, forKey: "notifications.enabled") } }
+  }
+  var menuBarEnabled = !Session.isolatedTest && (UserDefaults.standard.object(forKey: "menuBar.enabled") as? Bool ?? true) {
+    didSet { if Self.remembers { UserDefaults.standard.set(menuBarEnabled, forKey: "menuBar.enabled") } }
   }
   var hotKeyEnabled = Session.remembers && UserDefaults.standard.bool(forKey: "hotKey.enabled") {
     didSet {
@@ -271,6 +281,8 @@ final class Session {
       if let line = try? await spawned.call(Modules.Pulse.Presence.self, .init()), isCurrentConnection(spawned, generation) {
         hear(text: line.text, composedAt: line.composedAt)
       }
+      await refreshReminders(from: spawned, connectionGeneration: generation)
+      await refreshQuietHours(from: spawned, connectionGeneration: generation)
 
       let persistedSelection = try await reload(from: spawned, connectionGeneration: generation)
       guard isCurrentConnection(spawned, generation) else { return }
@@ -352,10 +364,17 @@ final class Session {
       hear(text: line.text, composedAt: line.composedAt)
       return
     }
+    if let reminder = event.decode(Modules.Pulse.ReminderEvent.self) {
+      handleReminderFired(reminder)
+      return
+    }
     if event.event == "changed", ["memory", "emotion", "self", "pulse"].contains(event.module) {
       switch event.module {
       case "memory": mind.memoryChanged()
-      case "pulse": mind.pulseChanged()
+      case "pulse":
+        mind.pulseChanged()
+        await refreshReminders(from: core, connectionGeneration: connectionGeneration)
+        await refreshQuietHours(from: core, connectionGeneration: connectionGeneration)
       default: mind.threadChanged()
       }
       return
@@ -2269,9 +2288,109 @@ final class Session {
 
   // MARK: Desktop (WIVYN-111)
 
+  var firedReminders: [Reminder] {
+    reminders.filter { $0.status == .fired }
+  }
+
+  var pendingReminders: [Reminder] {
+    reminders.filter { $0.status == .pending }
+  }
+
+  var isWorkingAnything: Bool {
+    !working.isEmpty
+  }
+
+  var hasMenuBarAttention: Bool {
+    if !firedReminders.isEmpty || !finished.isEmpty { return true }
+    if presence != nil, !quietHours.isQuiet(), !NSApp.isActive { return true }
+    return false
+  }
+
+  private func refreshReminders(from activeCore: Core, connectionGeneration: Int) async {
+    guard let list = try? await activeCore.call(Modules.Pulse.Reminders.self, .init()),
+      isCurrentConnection(activeCore, connectionGeneration)
+    else { return }
+    reminders = list.reminders
+  }
+
+  private func refreshQuietHours(from activeCore: Core, connectionGeneration: Int) async {
+    guard let settings = try? await activeCore.call(Modules.Pulse.QuietHours.self, .init()),
+      isCurrentConnection(activeCore, connectionGeneration)
+    else { return }
+    quietHours = settings
+  }
+
+  private func handleReminderFired(_ reminder: Reminder) {
+    if let index = reminders.firstIndex(where: { $0.id == reminder.id }) {
+      reminders[index] = reminder
+    } else {
+      reminders.insert(reminder, at: 0)
+    }
+    guard notificationsEnabled else { return }
+    let prefix = runtimePaths.channel == .nightly ? "[Nightly] " : ""
+    let body = reminder.body.isEmpty ? "到点了，点开回到对话。" : reminder.body
+    Self.notifier.post(
+      id: "reminder:\(reminder.id)",
+      title: prefix + reminder.title,
+      body: body,
+      conversationId: reminder.conversationId,
+      reminderId: reminder.id
+    )
+  }
+
+  func openReminder(_ reminder: Reminder) {
+    dismissReminder(reminder.id)
+    if let conversationId = reminder.conversationId {
+      reveal(conversationId)
+    } else {
+      bringForward()
+    }
+  }
+
+  func dismissReminder(_ id: MindId) {
+    reminders.removeAll { $0.id == id && $0.status == .fired }
+    guard !design, let core else { return }
+    Task { _ = try? await core.call(Modules.Pulse.ReminderDismiss.self, .init(id: id)) }
+  }
+
+  func cancelReminder(_ id: MindId) {
+    reminders.removeAll { $0.id == id && $0.status == .pending }
+    guard !design, let core else { return }
+    Task { _ = try? await core.call(Modules.Pulse.ReminderCancel.self, .init(id: id)) }
+  }
+
+  func updateQuietHours(_ next: QuietHours) {
+    quietHours = next
+    guard !design, let core else { return }
+    Task {
+      if let saved = try? await core.call(Modules.Pulse.QuietHours.self, .init(settings: next)) {
+        quietHours = saved
+      }
+    }
+  }
+
+  func openMain() {
+    bringForward()
+    clearActiveFinished()
+  }
+
+  func clearActiveFinished() {
+    if let selection, place == .conversation {
+      finished.remove(selection)
+    }
+  }
+
   /// Wires the notifications, the global shortcut and the window to this session. Called once the window is up.
   func attachDesktop() {
-    Self.notifier.onOpen = { [weak self] conversationId in self?.reveal(conversationId) }
+    Self.notifier.onOpen = { [weak self] target in
+      guard let self else { return }
+      if let reminderId = target.reminderId { self.dismissReminder(reminderId) }
+      if let conversationId = target.conversationId {
+        self.reveal(conversationId)
+      } else {
+        self.openMain()
+      }
+    }
     hotKey.onPress = { [weak self] in self?.summon() }
     applyHotKey()
   }
@@ -2290,13 +2409,16 @@ final class Session {
     guard noticeGate.admit(notice, enabled: notificationsEnabled, viewing: viewing) else { return }
     let title = conversations.first { $0.conversationId == notice.conversationId }?.title ?? runtimePaths.channel.productName
     let prefix = runtimePaths.channel == .nightly ? "[Nightly] " : ""
-    Self.notifier.post(id: notice.eventId, title: prefix + title, body: notice.kind.line, conversationId: notice.conversationId)
+    Self.notifier.post(id: notice.eventId, title: prefix + title, body: notice.kind.line, conversationId: notice.conversationId, reminderId: nil)
   }
 
   /// From a notification: Wivyn in front, on that conversation.
   func reveal(_ conversationId: ConversationId) {
     bringForward()
-    if conversations.contains(where: { $0.conversationId == conversationId }) { selection = conversationId }
+    if conversations.contains(where: { $0.conversationId == conversationId }) {
+      finished.remove(conversationId)
+      selection = conversationId
+    }
   }
 
   /// The global shortcut: in front with the composer ready, or, when the owner is already typing there, out of the way.

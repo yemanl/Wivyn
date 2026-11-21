@@ -6,6 +6,26 @@ import { ChangesetIdSchema, ChangesetSummarySchema, ExplorationBudgetSchema, Min
 const PresenceSchema = z.strictObject({ text: z.string().max(2_000).nullable(),composedAt:z.iso.datetime().nullable() });
 /** One of her own explorations: a conversation she opened herself, kept out of the owner's list. `live` while it runs. */
 const ExplorationSchema = z.strictObject({ conversationId: ConversationIdSchema, title: ConversationTitleSchema, at: z.iso.datetime(), live: z.boolean(), status: z.enum(['live', 'incomplete', 'done']) });
+export const ReminderStatusSchema = z.enum(['pending', 'fired', 'dismissed', 'cancelled']);
+export const ReminderSchema = z.strictObject({
+  id: MindIdSchema,
+  title: z.string().min(1).max(200),
+  body: z.string().max(1_000),
+  dueAt: z.iso.datetime(),
+  conversationId: ConversationIdSchema.nullable(),
+  status: ReminderStatusSchema,
+  respectQuietHours: z.boolean(),
+  createdAt: z.iso.datetime(),
+  firedAt: z.iso.datetime().nullable(),
+});
+export const QuietHoursSchema = z.strictObject({
+  enabled: z.boolean(),
+  startMinute: z.number().int().min(0).max(1439),
+  endMinute: z.number().int().min(0).max(1439),
+});
+export type ReminderStatus = z.infer<typeof ReminderStatusSchema>;
+export type Reminder = z.infer<typeof ReminderSchema>;
+export type QuietHours = z.infer<typeof QuietHoursSchema>;
 export const pulse = defineContract({
   name: 'pulse',
   methods: {
@@ -37,6 +57,32 @@ export const pulse = defineContract({
       output: z.strictObject({ explorations: z.array(ExplorationSchema).max(100), next: MindCursorSchema.nullable() }),
     },
     settings: { input: z.strictObject({ budget: ExplorationBudgetSchema.optional() }), output: z.strictObject({ budget: ExplorationBudgetSchema }) },
+    reminders: {
+      input: z.strictObject({ includeClosed: z.boolean().optional() }),
+      output: z.strictObject({ reminders: z.array(ReminderSchema).max(200) }),
+    },
+    reminderCreate: {
+      input: z.strictObject({
+        title: z.string().min(1).max(200),
+        body: z.string().max(1_000).optional(),
+        dueAt: z.iso.datetime(),
+        conversationId: ConversationIdSchema.nullable().optional(),
+        respectQuietHours: z.boolean().optional(),
+      }),
+      output: ReminderSchema,
+    },
+    reminderCancel: {
+      input: z.strictObject({ id: MindIdSchema }),
+      output: z.strictObject({ cancelled: z.boolean() }),
+    },
+    reminderDismiss: {
+      input: z.strictObject({ id: MindIdSchema }),
+      output: z.strictObject({ dismissed: z.boolean() }),
+    },
+    quietHours: {
+      input: z.strictObject({ settings: QuietHoursSchema.optional() }),
+      output: QuietHoursSchema,
+    },
   },
-  events: { changed: z.strictObject({}), presence: PresenceSchema },
+  events: { changed: z.strictObject({}), presence: PresenceSchema, reminder: ReminderSchema },
 });

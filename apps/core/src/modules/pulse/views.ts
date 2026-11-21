@@ -8,6 +8,7 @@ import type { MindLog } from './log.js';
 import type { mindSleep } from './sleep.js';
 import type { mindExploration } from './exploration.js';
 import type { wakingPresence } from './presence.js';
+import type { mindReminders } from './reminders.js';
 export const PULSE_VIEW_SCHEMA=`CREATE TABLE exploration_settings(id INTEGER PRIMARY KEY CHECK(id=1),per_run_tokens INTEGER NOT NULL,daily_tokens INTEGER NOT NULL,updated_at INTEGER NOT NULL);
 CREATE INDEX events_page ON events(at DESC,id DESC);CREATE INDEX sleeps_state_started ON sleeps(state,started_at DESC);CREATE INDEX sleeps_state_ended ON sleeps(state,ended_at DESC);CREATE INDEX curiosities_state ON curiosities(status,id);CREATE INDEX changesets_reverts ON changesets(reverts);`;
 export const pulseViewTables={exploration_settings:{keys:['id'],columns:['id','per_run_tokens','daily_tokens','updated_at'],digest:false as const}};
@@ -32,7 +33,7 @@ export function operationView(op:Op):OpView{
  };
  return {module:op.module,op:op.op.slice(0,100),id:op.id.slice(0,4000),summary:`${op.after===null?'Removed':op.before===null?'Added':'Updated'} ${op.module}.${op.op}`.slice(0,2000),before:display(op.before),after:display(op.after)};
 }
-export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog,sleep:()=>ReturnType<typeof mindSleep>,presence:()=>ReturnType<typeof wakingPresence>,exploration:()=>ReturnType<typeof mindExploration>,drain:()=>Promise<number>=async()=>0){
+export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog,sleep:()=>ReturnType<typeof mindSleep>,presence:()=>ReturnType<typeof wakingPresence>,exploration:()=>ReturnType<typeof mindExploration>,drain:()=>Promise<number>=async()=>0,reminders?:()=>ReturnType<typeof mindReminders>){
  const summary=(row:Record<string,unknown>):ChangesetSummary=>({id:String(row.id),kind:(row.kind??row.legacy_kind) as ChangesetSummary['kind'],summary:String(row.summary).slice(0,2000),origin:row.origin as ChangesetSummary['origin'],createdAt:new Date(Number(row.created_at)).toISOString(),reverted:!!db().prepare('SELECT 1 FROM changesets WHERE reverts=? LIMIT 1').get(String(row.id))});
  function operationPage(id:string,field:'ops'|'rejected',cursor?:string){
   const position=mindPosition(cursor,[field,id]);if(position!==null&&(!Number.isSafeInteger(position)||Number(position)<0))throw new ModuleError('invalid_cursor');
@@ -100,6 +101,31 @@ export function pulseViews(db:()=>DatabaseSync,ctx:ModuleContext,log:()=>MindLog
   settings:async({budget:requested}:z.input<typeof pulse.methods.settings.input>)=>{
    if(requested){const before=db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();const result=await log().commit({origin:'owner',kind:'exploration_budget',summary:'Updated exploration budget',ops:[{module:'pulse',op:'exploration_settings',id:'[1]',before:(before??null) as MindValue,after:{id:1,per_run_tokens:requested.perRunTokens,daily_tokens:requested.dailyTokens,updated_at:ctx.now()}}]});if(result.rejected.length)throw new ModuleError('mind_change_rejected');}
    return {budget:budget()};
+  },
+  reminders:async({includeClosed}:z.input<typeof pulse.methods.reminders.input>)=>{
+   return {reminders:reminders?reminders().list(includeClosed??false):[]};
+  },
+  reminderCreate:async(input:z.input<typeof pulse.methods.reminderCreate.input>)=>{
+   if(!reminders)throw new ModuleError('reminders_unavailable');
+   const dueAt=Date.parse(input.dueAt);
+   if(!Number.isFinite(dueAt))throw new ModuleError('invalid_due_at');
+   return reminders().create({
+    title:input.title,
+    body:input.body,
+    dueAt,
+    conversationId:input.conversationId??null,
+    respectQuietHours:input.respectQuietHours??false,
+   });
+  },
+  reminderCancel:async({id}:z.input<typeof pulse.methods.reminderCancel.input>)=>{
+   return {cancelled:reminders?reminders().cancel(id):false};
+  },
+  reminderDismiss:async({id}:z.input<typeof pulse.methods.reminderDismiss.input>)=>{
+   return {dismissed:reminders?reminders().dismiss(id):false};
+  },
+  quietHours:async({settings}:z.input<typeof pulse.methods.quietHours.input>)=>{
+   if(!reminders)throw new ModuleError('reminders_unavailable');
+   return settings?reminders().setQuietHours(settings):reminders().getQuietHours();
   },
  };
 }

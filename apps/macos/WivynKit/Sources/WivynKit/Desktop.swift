@@ -56,3 +56,27 @@ public struct HotKeyCombo: Codable, Hashable, Sendable {
     self.display = display
   }
 }
+
+public extension QuietHours {
+  /// Default overnight quiet hours: 23:00 to 08:00 local time.
+  static let `default` = QuietHours(enabled: true, startMinute: 23 * 60, endMinute: 8 * 60)
+
+  /// Whether `date` falls inside this quiet-hours window in `calendar`. Supports overnight ranges such as 23:00–08:00.
+  func isQuiet(at date: Date = Date(), calendar: Calendar = .current) -> Bool {
+    guard enabled, startMinute != endMinute else { return false }
+    let components = calendar.dateComponents([.hour, .minute], from: date)
+    let minute = (components.hour ?? 0) * 60 + (components.minute ?? 0)
+    if startMinute < endMinute {
+      return minute >= startMinute && minute < endMinute
+    }
+    return minute >= startMinute || minute < endMinute
+  }
+
+  /// Formats a minute-of-day (0...1439) as HH:mm.
+  static func format(minute: Int) -> String {
+    let clamped = min(max(minute, 0), 1439)
+    let hour = clamped / 60
+    let minPart = clamped % 60
+    return String(format: "%02d:%02d", hour, minPart)
+  }
+}

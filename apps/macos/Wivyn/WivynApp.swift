@@ -19,6 +19,9 @@ struct WivynApp: App {
           (UserDefaults.standard.string(forKey: "look").flatMap(Appearance.init(rawValue:)) ?? appearance).apply()
         }
         .onChange(of: appearance) { appearance.apply() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+          session.clearActiveFinished()
+        }
         #if DEBUG
         .task { await Snapshot.takeIfAsked() }
         #endif
@@ -41,6 +44,18 @@ struct WivynApp: App {
         Button("心智") { session.openMind() }.keyboardShortcut("m", modifiers: [.command, .shift])
       }
     }
+
+    MenuBarExtra(isInserted: $session.menuBarEnabled) {
+      MenuBarView()
+        .environment(session)
+    } label: {
+      MenuBarLabel(
+        attention: session.hasMenuBarAttention,
+        working: session.isWorkingAnything,
+        quiet: session.quietHours.isQuiet()
+      )
+    }
+    .menuBarExtraStyle(.window)
   }
 }
 
