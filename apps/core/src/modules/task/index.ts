@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { configure, type ToolRegistration } from '@earendil-works/pi-durable';
+import { configure, type Conversation, type ToolRegistration } from '@earendil-works/pi-durable';
 import { TASK_LIMITS, TASK_TOOL, TaskDetailsSchema, type TaskKind } from '@wivyn/protocol';
 import {
   BACKGROUND_CONTEXT,
@@ -13,7 +13,12 @@ import {
   Type,
   type ModuleTool,
 } from '../../runtime/module.js';
-import { TurnWorkspaceManager, type WorkspaceFileEdit, type WorkspaceLease } from './workspace.js';
+import {
+  remapHostPathToWorkspace,
+  TurnWorkspaceManager,
+  type WorkspaceFileEdit,
+  type WorkspaceLease,
+} from './workspace.js';
 
 export type TaskApi = {
   /** Whether `cwd` points inside an active LayerFS subagent workspace managed by this core instance. */
@@ -78,6 +83,7 @@ const parameters = Type.Object({
 export default defineModule(ctx => {
   const conversations = () => ctx.use('conversations');
   const workspaces = new TurnWorkspaceManager(() => ctx.directory);
+  const childMounts = new Map<Conversation['id'], { projectCwd: string; mountPath: string }>();
 
   const applyDirectly = async (projectCwd: string, edits: readonly WorkspaceFileEdit[]): Promise<void> => {
     for (const edit of edits) {
@@ -194,6 +200,9 @@ export default defineModule(ctx => {
 
           const handle = await api.conversation(child.native, callCtx);
           if (!handle) throw new Error('Subagent conversation is unavailable.');
+          if (lease) {
+            childMounts.set(child.native, { projectCwd: lease.projectCwd, mountPath: lease.mountPath });
+          }
 
           const cleanupOnAbort = async () => {
             await handle.abort(BACKGROUND_CONTEXT).catch(() => {});
@@ -259,6 +268,7 @@ export default defineModule(ctx => {
             }
             throw error;
           } finally {
+            childMounts.delete(child.native);
             callCtx.abortSignal?.removeEventListener('abort', onAbort);
           }
         } finally {
@@ -291,7 +301,24 @@ export default defineModule(ctx => {
             if (!isPermittedForSubagent(sub.role, sub.parentPlanning, ctx.tool(tool.name))) {
               return { isError: true, output: [{ type: 'text', text: SUBAGENT_BLOCKED }] };
             }
-            const result = await tool.execute(args, call, callCtx);
+            const mount = childMounts.get(call.conversationId);
+            let effectiveArgs = args;
+            if (mount && args && typeof args === 'object' && !Array.isArray(args)) {
+              const obj = args as Record<string, unknown>;
+              const remapped: Record<string, unknown> = { ...obj };
+              let changed = false;
+              for (const key of ['path', 'cwd'] as const) {
+                if (typeof obj[key] === 'string') {
+                  const next = remapHostPathToWorkspace(obj[key], mount.projectCwd, mount.mountPath);
+                  if (next !== obj[key]) {
+                    remapped[key] = next;
+                    changed = true;
+                  }
+                }
+              }
+              if (changed) effectiveArgs = remapped;
+            }
+            const result = await tool.execute(effectiveArgs, call, callCtx);
             if (result.control?.addTools?.length) {
               const safeAdded = result.control.addTools.filter((name: string) => isPermittedForSubagent(sub.role!, sub.parentPlanning, ctx.tool(name)));
               return { ...result, control: { ...result.control, addTools: safeAdded } };

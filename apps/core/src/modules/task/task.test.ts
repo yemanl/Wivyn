@@ -339,8 +339,9 @@ test('parallel general subagents run in isolated LayerFS 2.0 workspaces, auto-me
         if (subBStarted) { releaseSubA(); releaseSubB(); }
         await subAReady;
         response.end(toolCalls(
-          { id: 'a_w1', name: 'write', arguments: { path: 'only-a.txt', content: 'from-a\n' } },
-          { id: 'a_w2', name: 'write', arguments: { path: 'shared.txt', content: 'shared-from-a\n' } },
+          // Deliberately pass host absolute paths to verify they are remapped into A's LayerFS workspace!
+          { id: 'a_w1', name: 'write', arguments: { path: join(project, 'only-a.txt'), content: 'from-a\n' } },
+          { id: 'a_w2', name: 'write', arguments: { path: join(project, 'shared.txt'), content: 'shared-from-a\n' } },
         ));
         return;
       }

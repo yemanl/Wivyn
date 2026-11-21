@@ -45,6 +45,21 @@ type TurnSession = {
 };
 
 /**
+ * Rewrites an absolute path inside `projectCwd` to its corresponding path inside `mountPath`
+ * so subagents given host paths by a parent prompt stay strictly inside their LayerFS workspace.
+ */
+export function remapHostPathToWorkspace(rawPath: string, projectCwd: string, mountPath: string): string {
+  if (!rawPath || !rawPath.startsWith('/')) return rawPath;
+  const normRaw = rawPath.replace(/^\/private(?=\/(?:tmp|var|etc)\/)/, '');
+  const normProj = projectCwd.replace(/^\/private(?=\/(?:tmp|var|etc)\/)/, '').replace(/\/+$/, '');
+  if (normRaw === normProj) return mountPath;
+  if (normRaw.startsWith(normProj + '/')) {
+    return join(mountPath, normRaw.slice(normProj.length + 1));
+  }
+  return rawPath;
+}
+
+/**
  * Excludes VCS internals and build-system lock/cache artifacts from host write-back and conflict detection,
  * while keeping source dotfiles like `.gitignore` and `.github/...`.
  */
