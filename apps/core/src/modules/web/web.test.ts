@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { WebSettingsValue } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
-import web from './index.js';
+import web, { extractHtml, isPrivateOrLocalHost } from './index.js';
 
 const open = (root: string) => openRuntime({ home: join(root, 'home'), dataDirectory: join(root, 'data'), modules: [web] });
 
@@ -147,4 +147,135 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
     await new Promise<void>(done => server.close(() => done()));
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips them for local hosts', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-web-fetch-provider-'));
+  let exaCalls = 0;
+  let tavilyCalls = 0;
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    const bodyText = Buffer.concat(chunks).toString('utf8');
+
+    if (url.pathname === '/exa/contents' && request.headers['x-api-key'] === 'synthetic-exa-key') {
+      exaCalls += 1;
+      const body = JSON.parse(bodyText) as { urls: string[] };
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({
+        results: [{
+          url: body.urls[0],
+          title: 'LayerFS on GitHub',
+          text: '# LayerFS\n\nEphemeral workspaces with durable shared history.',
+        }],
+      }));
+      return;
+    }
+    if (url.pathname === '/tavily/extract' && request.headers.authorization === 'Bearer synthetic-tavily-key') {
+      tavilyCalls += 1;
+      const body = JSON.parse(bodyText) as { urls: string[] };
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({
+        results: [{
+          url: body.urls[0],
+          title: 'Tavily Extracted',
+          raw_content: '# Extracted\n\nClean markdown body.',
+        }],
+      }));
+      return;
+    }
+    if (url.pathname === '/local-page') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end('<!doctype html><html><head><title>Local</title><meta name="description" content="Local page summary"></head><body><nav>Skip to content</nav><main><p>Real body.</p></main><footer>Copyright</footer></body></html>');
+      return;
+    }
+    response.writeHead(404);
+    response.end('not found');
+  });
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  try {
+    const host = await open(root);
+    try {
+      const fetchTool = host.extension('web')?.tools?.find(item => item.name === 'web_fetch');
+      assert.ok(fetchTool);
+      const api = {} as Parameters<typeof fetchTool.execute>[1];
+
+      await host.call({
+        module: 'web',
+        method: 'save',
+        input: {
+          provider: 'exa',
+          apiKey: 'synthetic-exa-key',
+          baseUrl: `http://127.0.0.1:${address.port}/exa/search`,
+        },
+      });
+      const exaRes = await fetchTool.execute({ url: 'https://github.com/Ephemeral-AI-Lab/layerfs' }, api, BACKGROUND_CONTEXT);
+      assert.equal(exaRes.isError, undefined);
+      assert.deepEqual(JSON.parse((exaRes.output?.[0] as { text: string }).text), {
+        url: 'https://github.com/Ephemeral-AI-Lab/layerfs',
+        title: 'LayerFS on GitHub',
+        provider: 'exa',
+        contentType: 'text/markdown',
+        content: '# LayerFS\n\nEphemeral workspaces with durable shared history.',
+        truncated: false,
+      });
+      assert.equal(exaCalls, 1);
+
+      // Localhost / loopback bypasses external provider and uses cleaned local HTML extraction.
+      const localRes = await fetchTool.execute({ url: `http://127.0.0.1:${address.port}/local-page` }, api, BACKGROUND_CONTEXT);
+      assert.equal(localRes.isError, undefined);
+      const parsedLocal = JSON.parse((localRes.output?.[0] as { text: string }).text);
+      assert.equal(exaCalls, 1);
+      assert.equal(parsedLocal.provider, undefined);
+      assert.equal(parsedLocal.description, 'Local page summary');
+      assert.equal(parsedLocal.content, 'Real body.');
+
+      await host.call({
+        module: 'web',
+        method: 'save',
+        input: {
+          provider: 'tavily',
+          apiKey: 'synthetic-tavily-key',
+          baseUrl: `http://127.0.0.1:${address.port}/tavily/search`,
+        },
+      });
+      const tavilyRes = await fetchTool.execute({ url: 'https://example.com/docs' }, api, BACKGROUND_CONTEXT);
+      assert.equal(tavilyRes.isError, undefined);
+      assert.deepEqual(JSON.parse((tavilyRes.output?.[0] as { text: string }).text), {
+        url: 'https://example.com/docs',
+        title: 'Tavily Extracted',
+        provider: 'tavily',
+        contentType: 'text/markdown',
+        content: '# Extracted\n\nClean markdown body.',
+        truncated: false,
+      });
+      assert.equal(tavilyCalls, 1);
+    } finally {
+      await host.close();
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(done => server.close(() => done()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('extractHtml strips nav chrome while falling back when header holds the only text, and isPrivateOrLocalHost classifies hosts', () => {
+  const cleaned = extractHtml('<html><head><title>Doc</title><meta property="og:description" content="OG summary"></head><body><header>Sign in</header><nav>Menu</nav><article><h1>Title</h1><p>Body</p></article><footer>Foot</footer></body></html>');
+  assert.equal(cleaned.description, 'OG summary');
+  assert.equal(cleaned.content, 'Title\n\nBody');
+
+  const headerOnly = extractHtml('<html><body><header><h1>Only Header</h1></header></body></html>');
+  assert.equal(headerOnly.content, 'Only Header');
+
+  assert.equal(isPrivateOrLocalHost(new URL('http://localhost:3000')), true);
+  assert.equal(isPrivateOrLocalHost(new URL('http://127.0.0.1:8080')), true);
+  assert.equal(isPrivateOrLocalHost(new URL('http://192.168.1.5/test')), true);
+  assert.equal(isPrivateOrLocalHost(new URL('http://10.0.0.2/test')), true);
+  assert.equal(isPrivateOrLocalHost(new URL('http://[::1]:4000')), true);
+  assert.equal(isPrivateOrLocalHost(new URL('https://github.com/Ephemeral-AI-Lab/layerfs')), false);
+  assert.equal(isPrivateOrLocalHost(new URL('http://183.87.142.6/')), false);
 });

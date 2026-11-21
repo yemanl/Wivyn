@@ -266,7 +266,13 @@ public struct Step: Sendable {
 
   public var webPage: WebResult? {
     guard let page = JSONValue(parsing: tool.output), let url = page["url"]?.string else { return nil }
-    return WebResult(title: page["title"]?.string ?? "", url: url, snippet: page["content"]?.string ?? "")
+    let rawSnippet = (page["description"]?.string).flatMap { $0.isEmpty ? nil : $0 } ?? page["content"]?.string ?? ""
+    let snippet = rawSnippet
+      .components(separatedBy: .newlines)
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty }
+      .joined(separator: "\n")
+    return WebResult(title: page["title"]?.string ?? "", url: url, snippet: snippet)
   }
 
   /// The list a `todo_write` wrote.
