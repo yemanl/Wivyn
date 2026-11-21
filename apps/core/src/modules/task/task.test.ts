@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
 import { defineModule } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
+import { resolveLayerFSBinaries } from './layerfs.js';
 
 type Body = { messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] };
 
@@ -419,6 +420,126 @@ test('parallel general subagents run in isolated LayerFS 2.0 workspaces, auto-me
     const paths = turn.files.map(f => f.displayPath).sort();
     assert.deepEqual(paths, ['only-a.txt', 'only-b.txt', 'shared.txt']);
     assert.ok(turn.files.every(f => f.viaSubagent === true));
+  } finally {
+    await core.close().catch(() => {});
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('single batch task({ tasks }) runs multiple general subagents concurrently on one shared LayerFS snapshot', async t => {
+  try {
+    await resolveLayerFSBinaries();
+  } catch (err) {
+    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-batch-layerfs-'));
+  const project = join(root, 'project');
+  await mkdir(project, { recursive: true });
+  await writeFile(join(project, 'shared.txt'), 'batch-base\n');
+
+  let releaseA!: () => void;
+  let releaseB!: () => void;
+  const readyA = new Promise<void>(r => { releaseA = r; });
+  const readyB = new Promise<void>(r => { releaseB = r; });
+  let startedA = false;
+  let startedB = false;
+
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('BATCH_SUB_A')) {
+      if (!toolMsgs.length) {
+        startedA = true;
+        if (startedB) { releaseA(); releaseB(); }
+        await readyA;
+        response.end(toolCalls(
+          { id: 'ba_w1', name: 'write', arguments: { path: join(project, 'batch-a.txt'), content: 'batch-a\n' } },
+          { id: 'ba_w2', name: 'write', arguments: { path: join(project, 'shared.txt'), content: 'batch-shared-a\n' } },
+        ));
+        return;
+      }
+      response.end(streamed('Batch A complete.'));
+      return;
+    }
+
+    if (lastUser.includes('BATCH_SUB_B')) {
+      if (!toolMsgs.length) {
+        startedB = true;
+        if (startedA) { releaseA(); releaseB(); }
+        await readyB;
+        response.end(toolCalls(
+          { id: 'bb_w1', name: 'write', arguments: { path: 'batch-b.txt', content: 'batch-b\n' } },
+          { id: 'bb_w2', name: 'write', arguments: { path: 'shared.txt', content: 'batch-shared-b\n' } },
+          { id: 'bb_chk', name: 'bash', arguments: { command: 'test ! -f batch-a.txt && echo BATCH_ISOLATED' } },
+        ));
+        return;
+      }
+      const isoOk = JSON.stringify(toolMsgs).includes('BATCH_ISOLATED');
+      response.end(streamed(isoOk ? 'Batch B complete (isolated).' : 'Batch B saw A!'));
+      return;
+    }
+
+    if (lastUser.includes('PARENT_BATCH_LAYERFS')) {
+      if (!toolMsgs.length) {
+        response.end(toolCalls({
+          id: 't_batch_1',
+          name: 'task',
+          arguments: {
+            tasks: [
+              { kind: 'general', description: 'Batch worker A', prompt: 'BATCH_SUB_A' },
+              { kind: 'general', description: 'Batch worker B', prompt: 'BATCH_SUB_B' },
+            ],
+          },
+        }));
+        return;
+      }
+      response.end(streamed('Parent batch finished.'));
+      return;
+    }
+
+    response.end(streamed('OK'));
+  });
+
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const convId = randomUUID();
+    await core.conversations.create({ conversationId: convId, cwd: project });
+
+    const reqId = randomUUID();
+    await core.conversations.submit(SubmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: reqId,
+      message: 'PARENT_BATCH_LAYERFS',
+    }));
+    const snap = await settled(core, convId);
+
+    assert.equal(await readFile(join(project, 'batch-a.txt'), 'utf8'), 'batch-a\n');
+    assert.equal(await readFile(join(project, 'batch-b.txt'), 'utf8'), 'batch-b\n');
+    const shared = await readFile(join(project, 'shared.txt'), 'utf8');
+    assert.ok(shared === 'batch-shared-a\n' || shared === 'batch-shared-b\n');
+
+    const batchItem = snap.items.find(i => i.type === 'tool' && i.name === 'task' && i.callId === 't_batch_1');
+    assert.ok(batchItem?.type === 'tool');
+    assert.ok(batchItem.output.includes('Batch A complete.'));
+    assert.ok(batchItem.output.includes('Batch B complete (isolated).'));
+    assert.ok(batchItem.output.includes('LayerFS merge conflicts'));
+
+    const details = batchItem.details as {
+      changedFiles?: string[];
+      conflictFiles?: string[];
+      tasks?: Array<{ description: string; conflictFiles?: string[] }>;
+    };
+    assert.equal(details.tasks?.length, 2);
+    assert.deepEqual(details.conflictFiles, ['shared.txt']);
+    assert.ok(details.changedFiles?.includes('batch-a.txt'));
+    assert.ok(details.changedFiles?.includes('batch-b.txt'));
   } finally {
     await core.close().catch(() => {});
     await server.close();

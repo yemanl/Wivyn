@@ -142,4 +142,30 @@ private func tool(
   #expect(general.verb == "Delegate")
   #expect(general.meta == [StepMeta("general"), StepMeta("2 files"), StepMeta("1 conflict", .failed)])
   #expect(Step.summary([.tool(explore.tool), .tool(general.tool)]) == "Explored once, delegated 1 task")
+
+  let batch = Step(tool(
+    "task",
+    [
+      "tasks": .array([
+        .object(["kind": .string("general"), "description": .string("Build parser"), "prompt": .string("Write parser")]),
+        .object(["kind": .string("general"), "description": .string("Build lexer"), "prompt": .string("Write lexer")]),
+        .object(["kind": .string("explore"), "description": .string("Check tests"), "prompt": .string("Inspect tests")]),
+      ]),
+    ],
+    status: .done,
+    output: "All done",
+    details: .object([
+      "tasks": .array([
+        .object(["conversationId": .string("00000000-0000-0000-0000-000000000010"), "kind": .string("general"), "description": .string("Build parser")]),
+        .object(["conversationId": .string("00000000-0000-0000-0000-000000000011"), "kind": .string("general"), "description": .string("Build lexer")]),
+        .object(["conversationId": .string("00000000-0000-0000-0000-000000000012"), "kind": .string("explore"), "description": .string("Check tests")]),
+      ]),
+      "changedFiles": .array([.string("parser.ts"), .string("lexer.ts")]),
+      "conflictFiles": .array([.string("index.ts")]),
+    ]),
+    seq: 2
+  ))
+  #expect(batch.verb == "Delegate")
+  #expect(batch.target == "Build parser · Build lexer +1")
+  #expect(batch.meta == [StepMeta("3 tasks"), StepMeta("2 files"), StepMeta("1 conflict", .failed)])
 }

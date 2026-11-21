@@ -156,7 +156,8 @@ public struct Step: Sendable {
     case .ask: ("Ask", "Waiting for you")
     case .plan: ("Plan", "Planning")
     case .task:
-      tool.arguments["kind"]?.string == "explore"
+      (tool.arguments["tasks"]?.array.flatMap { $0.isEmpty ? nil : $0.allSatisfy { $0["kind"]?.string == "explore" } }
+        ?? (tool.arguments["kind"]?.string == "explore"))
         ? ("Explore", "Exploring")
         : ("Delegate", "Delegating")
     case .mcp: tool.name == "tool_search" ? ("Find tools", "Finding tools") : ("Call", "Calling")
@@ -177,7 +178,16 @@ public struct Step: Sendable {
     case .mcp:
       if isImageGeneration { return Step.firstLine(imagePrompt ?? "") }
       return arguments["name"]?.string ?? arguments["query"]?.string ?? ""
-    case .task: return Step.firstLine(arguments["description"]?.string ?? "")
+    case .task:
+      if let description = arguments["description"]?.string, !description.isEmpty {
+        return Step.firstLine(description)
+      }
+      if let batch = arguments["tasks"]?.array, !batch.isEmpty {
+        let names = batch.compactMap { $0["description"]?.string }.map(Step.firstLine).filter { !$0.isEmpty }
+        if names.count <= 2 { return names.joined(separator: " · ") }
+        return "\(names.prefix(2).joined(separator: " · ")) +\(names.count - 2)"
+      }
+      return ""
     case .todo, .ask, .plan: return ""
     case .other:
       guard case .object(let object) = arguments else { return "" }
@@ -236,7 +246,9 @@ public struct Step: Sendable {
       return todos.isEmpty ? [] : [StepMeta("\(todos.count { $0.status == .completed })/\(todos.count)")]
     case .task:
       var items: [StepMeta] = []
-      if let kind = tool.details?["kind"]?.string ?? tool.arguments["kind"]?.string {
+      if let batch = tool.details?["tasks"]?.array ?? tool.arguments["tasks"]?.array, !batch.isEmpty {
+        items.append(StepMeta(Step.counted(batch.count, "task")))
+      } else if let kind = tool.details?["kind"]?.string ?? tool.arguments["kind"]?.string {
         items.append(StepMeta(kind))
       }
       if let changed = tool.details?["changedFiles"]?.array, !changed.isEmpty {

@@ -168,13 +168,19 @@ export async function collectTaskMetrics(
   for (const item of taskItems) {
     if (item.type !== 'tool') continue;
     const parsed = TaskDetailsSchema.safeParse(item.details);
-    if (!parsed.success || seen.has(parsed.data.conversationId)) continue;
-    seen.add(parsed.data.conversationId);
-    try {
-      const childItems = await readTranscript(parsed.data.conversationId);
-      subagentToolCalls += childItems.filter(child => child.type === 'tool').length;
-    } catch {
-      // Child conversation may not have been persisted if task aborted early.
+    if (!parsed.success) continue;
+    const childIds = parsed.data.tasks?.length
+      ? parsed.data.tasks.map(t => t.conversationId)
+      : (parsed.data.conversationId ? [parsed.data.conversationId] : []);
+    for (const childId of childIds) {
+      if (seen.has(childId)) continue;
+      seen.add(childId);
+      try {
+        const childItems = await readTranscript(childId);
+        subagentToolCalls += childItems.filter(child => child.type === 'tool').length;
+      } catch {
+        // Child conversation may not have been persisted if task aborted early.
+      }
     }
   }
   return { taskCalls: taskItems.length, subagentToolCalls };
