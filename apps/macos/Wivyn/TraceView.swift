@@ -481,10 +481,23 @@ private struct Page: View {
         Link(destination: url) { Text(page.title.isEmpty ? Step.address(page.url) : page.title).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.wisteriaInk).lineLimit(1) }
           .pointerStyle(.link)
       }
-      Text(Step.address(page.url)).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).lineLimit(1).truncationMode(.middle)
+      HStack(spacing: 4) {
+        Text(Step.address(page.url)).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).lineLimit(1).truncationMode(.middle)
+        if let provider = page.provider {
+          Text("· \(Self.providerLabel(provider))").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).fixedSize()
+        }
+      }
       if !page.snippet.isEmpty {
         Text(page.snippet).font(.system(size: Metrics.label)).lineSpacing(3.5).foregroundStyle(Palette.ink3).lineLimit(lines).textSelection(.enabled).padding(.top, 1)
       }
+    }
+  }
+
+  private static func providerLabel(_ raw: String) -> String {
+    switch raw.lowercased() {
+    case "exa": "Exa"
+    case "tavily": "Tavily"
+    default: raw.prefix(1).uppercased() + raw.dropFirst()
     }
   }
 }

@@ -338,7 +338,7 @@ struct WebSettingsPage: View {
       .padding(.top, -10).padding(.bottom, 24)
 
       SettingsGroup(title: "读网页") {
-        SettingsRow(title: "web_fetch", note: "把网页洗成能读的正文，不用 Key。") { Tag(text: "一直可用", tone: Palette.moss) }
+        SettingsRow(title: "web_fetch", note: "公网优先用已配的 Exa / Tavily 提取正文，其余自动回退本地抓取。") { Tag(text: "一直可用", tone: Palette.moss) }
       }
     }
   }
