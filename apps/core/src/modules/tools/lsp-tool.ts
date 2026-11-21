@@ -95,7 +95,7 @@ export function createLspTool(manager: LspManager): ModuleTool {
   return {
     ...defineTool({
       name: 'lsp',
-      description: 'Semantic code intelligence via Language Server Protocol (TypeScript/JavaScript and Swift). '
+      description: 'Semantic code intelligence via Language Server Protocol (built-in presets for TypeScript/JavaScript, Swift, Rust, Go, Python, C/C++, plus optional ~/.wivyn/lsp.json overrides). '
         + 'Actions: `definition` (jump to symbol definition), `references` (find all usages), `symbols` (file outline), '
         + 'and `diagnostics` (compiler/type errors and warnings for a file). Line and character coordinates are 1-based; '
         + 'for `definition`/`references`, you may pass `symbol` instead of `character` to locate the column automatically.',
@@ -117,22 +117,28 @@ export function createLspTool(manager: LspManager): ModuleTool {
         if (!cwd) throw new Error('this conversation has no environment for LSP');
         const absPath = resolve(cwd, path);
         const text = await readFile(absPath, 'utf8');
-        const session = await manager.clientFor(absPath, cwd, { requireProjectMarker: false });
-        if (!session) {
+        const lookup = await manager.lookupClient(absPath, cwd, { requireProjectMarker: false });
+        if (lookup.status === 'unsupported') {
           return {
-            output: [{ type: 'text', text: `No language server is available for ${path}.` }],
+            output: [{ type: 'text', text: `No language server is configured for ${path}. You can add custom servers in ~/.wivyn/lsp.json.` }],
+          };
+        }
+        if (lookup.status === 'missing_binary') {
+          const hint = manager.formatMissingHint(lookup.spec, lookup.root, { oncePerProject: false })!;
+          return {
+            output: [{ type: 'text', text: hint }],
           };
         }
 
-        const { uri, changed, diagSeqBefore } = await session.client.syncDocument(absPath, session.languageId, text);
+        const { uri, changed, diagSeqBefore } = await lookup.client.syncDocument(absPath, lookup.languageId, text);
 
         if (action === 'symbols') {
-          const symbols = await session.client.documentSymbols(uri);
+          const symbols = await lookup.client.documentSymbols(uri);
           return { output: [{ type: 'text', text: formatSymbols(symbols) }], details: { count: symbols.length } };
         }
 
         if (action === 'diagnostics') {
-          const items = await session.client.getDiagnostics(uri, {
+          const items = await lookup.client.getDiagnostics(uri, {
             waitForUpdateAfter: changed ? diagSeqBefore : undefined,
             timeoutMs: 4000,
           });
@@ -159,11 +165,11 @@ export function createLspTool(manager: LspManager): ModuleTool {
         const position = { line: zeroLine, character: zeroChar };
 
         if (action === 'definition') {
-          const locs = await session.client.definition(uri, position);
+          const locs = await lookup.client.definition(uri, position);
           return { output: [{ type: 'text', text: await formatLocations(locs, cwd, 20) }], details: { count: locs.length } };
         }
 
-        const refs = await session.client.references(uri, position, true);
+        const refs = await lookup.client.references(uri, position, true);
         return { output: [{ type: 'text', text: await formatLocations(refs, cwd, MAX_REFERENCES) }], details: { count: refs.length } };
       },
     }),

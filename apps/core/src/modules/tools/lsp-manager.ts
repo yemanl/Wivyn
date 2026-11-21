@@ -1,21 +1,42 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, stat } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LspClient, type LspDiagnostic } from './lsp-client.js';
 
 export type ServerSpec = {
   readonly id: string;
+  readonly displayName: string;
   readonly extensions: readonly string[];
   readonly binaries: readonly string[];
   readonly args: readonly string[];
   readonly rootMarkers: readonly string[];
+  readonly installHint?: string | undefined;
   readonly languageId: (ext: string) => string;
 };
+
+type CustomServerConfig = {
+  disabled?: boolean;
+  displayName?: string;
+  extensions?: string[];
+  command?: string;
+  args?: string[];
+  rootMarkers?: string[];
+  languageId?: string;
+  installHint?: string;
+};
+
+type LspConfigFile = {
+  servers?: Record<string, CustomServerConfig>;
+};
+
+const HOME = homedir();
 
 export const DEFAULT_SERVER_SPECS: readonly ServerSpec[] = [
   {
     id: 'typescript',
+    displayName: 'TypeScript/JavaScript',
     extensions: ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'],
     binaries: [
       'typescript-language-server',
@@ -24,6 +45,7 @@ export const DEFAULT_SERVER_SPECS: readonly ServerSpec[] = [
     ],
     args: ['--stdio'],
     rootMarkers: ['tsconfig.json', 'jsconfig.json', 'package.json'],
+    installHint: 'npm install -g typescript-language-server typescript',
     languageId(ext) {
       if (ext === '.tsx') return 'typescriptreact';
       if (ext === '.jsx') return 'javascriptreact';
@@ -33,11 +55,79 @@ export const DEFAULT_SERVER_SPECS: readonly ServerSpec[] = [
   },
   {
     id: 'swift',
+    displayName: 'Swift',
     extensions: ['.swift'],
     binaries: ['sourcekit-lsp', '/usr/bin/sourcekit-lsp'],
     args: [],
     rootMarkers: ['Package.swift', 'buildServer.json'],
+    installHint: 'xcode-select --install',
     languageId: () => 'swift',
+  },
+  {
+    id: 'rust',
+    displayName: 'Rust',
+    extensions: ['.rs'],
+    binaries: [
+      'rust-analyzer',
+      '/opt/homebrew/bin/rust-analyzer',
+      '/usr/local/bin/rust-analyzer',
+      join(HOME, '.cargo/bin/rust-analyzer'),
+    ],
+    args: [],
+    rootMarkers: ['Cargo.toml'],
+    installHint: 'rustup component add rust-analyzer (or brew install rust-analyzer)',
+    languageId: () => 'rust',
+  },
+  {
+    id: 'go',
+    displayName: 'Go',
+    extensions: ['.go'],
+    binaries: [
+      'gopls',
+      '/opt/homebrew/bin/gopls',
+      '/usr/local/bin/gopls',
+      join(HOME, 'go/bin/gopls'),
+    ],
+    args: [],
+    rootMarkers: ['go.mod', 'go.work'],
+    installHint: 'go install golang.org/x/tools/gopls@latest (or brew install gopls)',
+    languageId: () => 'go',
+  },
+  {
+    id: 'python',
+    displayName: 'Python',
+    extensions: ['.py', '.pyi'],
+    binaries: [
+      'basedpyright-langserver',
+      'pyright-langserver',
+      '/opt/homebrew/bin/basedpyright-langserver',
+      '/opt/homebrew/bin/pyright-langserver',
+      '/usr/local/bin/pyright-langserver',
+    ],
+    args: ['--stdio'],
+    rootMarkers: ['pyproject.toml', 'pyrightconfig.json', 'setup.py', 'requirements.txt'],
+    installHint: 'brew install pyright (or pipx install basedpyright)',
+    languageId: () => 'python',
+  },
+  {
+    id: 'clangd',
+    displayName: 'C/C++',
+    extensions: ['.c', '.h', '.cc', '.cpp', '.cxx', '.hpp', '.hh', '.m', '.mm'],
+    binaries: [
+      'clangd',
+      '/usr/bin/clangd',
+      '/opt/homebrew/opt/llvm/bin/clangd',
+      '/usr/local/opt/llvm/bin/clangd',
+    ],
+    args: [],
+    rootMarkers: ['compile_commands.json', 'CMakeLists.txt', 'Makefile', '.clangd'],
+    installHint: 'xcode-select --install (or brew install llvm)',
+    languageId(ext) {
+      if (ext === '.c') return 'c';
+      if (ext === '.m') return 'objective-c';
+      if (ext === '.mm') return 'objective-cpp';
+      return 'cpp';
+    },
   },
 ];
 
@@ -94,7 +184,6 @@ export async function findProjectRoot(
     if (current === absBoundary) break;
     const parent = dirname(current);
     if (parent === current) break;
-    // Do not walk above boundary if filePath is inside boundary
     if (!parent.startsWith(absBoundary) && absBoundary !== '/') break;
     current = parent;
   }
@@ -128,68 +217,143 @@ export function displayPathRelative(filePathOrUri: string, cwd: string): string 
   return rel && !rel.startsWith('..') ? rel : abs;
 }
 
+export type ClientLookup =
+  | { status: 'ready'; client: LspClient; spec: ServerSpec; root: string; languageId: string }
+  | { status: 'missing_binary'; spec: ServerSpec; root: string }
+  | { status: 'unsupported' };
+
 export type LspManagerOptions = {
+  home?: string | undefined;
   specs?: readonly ServerSpec[] | undefined;
   idleTtlMs?: number | undefined;
   postEditTimeoutMs?: number | undefined;
 };
 
+function mergeConfigSpecs(base: readonly ServerSpec[], raw: LspConfigFile): ServerSpec[] {
+  const servers = raw.servers;
+  if (!servers || typeof servers !== 'object') return [...base];
+  const byId = new Map<string, ServerSpec>(base.map(spec => [spec.id, spec]));
+  for (const [id, entry] of Object.entries(servers)) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (entry.disabled) {
+      byId.delete(id);
+      continue;
+    }
+    const existing = byId.get(id);
+    const extensions = Array.isArray(entry.extensions) && entry.extensions.length > 0
+      ? entry.extensions.map(e => (e.startsWith('.') ? e.toLowerCase() : `.${e.toLowerCase()}`))
+      : existing?.extensions;
+    const binaries = typeof entry.command === 'string' && entry.command.trim()
+      ? [entry.command.trim()]
+      : existing?.binaries;
+    if (!extensions?.length || !binaries?.length) continue;
+    const langIdStr = typeof entry.languageId === 'string' && entry.languageId.trim() ? entry.languageId.trim() : undefined;
+    byId.set(id, {
+      id,
+      displayName: typeof entry.displayName === 'string' && entry.displayName.trim() ? entry.displayName.trim() : (existing?.displayName ?? id),
+      extensions,
+      binaries,
+      args: Array.isArray(entry.args) ? entry.args.filter((a): a is string => typeof a === 'string') : (existing?.args ?? []),
+      rootMarkers: Array.isArray(entry.rootMarkers) ? entry.rootMarkers.filter((m): m is string => typeof m === 'string') : (existing?.rootMarkers ?? []),
+      installHint: typeof entry.installHint === 'string' && entry.installHint.trim() ? entry.installHint.trim() : existing?.installHint,
+      languageId: langIdStr ? () => langIdStr : (existing?.languageId ?? (() => id)),
+    });
+  }
+  return [...byId.values()];
+}
+
 /**
  * Pool of lazily-started language servers keyed by `(serverId, rootPath)`.
- * Evicts idle servers automatically and shuts everything down cleanly when Core stops.
+ * Supports built-in presets, optional `<WIVYN_HOME>/lsp.json` overrides, once-per-project missing-binary hints,
+ * idle eviction, and clean shutdown when Core stops.
  */
 export class LspManager {
-  private readonly specs: readonly ServerSpec[];
+  private readonly baseSpecs: readonly ServerSpec[];
+  private readonly configPath: string | undefined;
   private readonly idleTtlMs: number;
   private readonly postEditTimeoutMs: number;
   private readonly clients = new Map<string, Promise<LspClient>>();
-  private readonly resolvedBins = new Map<string, Promise<string | null>>();
+  private readonly resolvedBins = new Map<string, string>();
+  private readonly hintedMissing = new Set<string>();
+  private cachedConfig: { mtimeMs: number; specs: ServerSpec[] } | null = null;
   private readonly sweeper: NodeJS.Timeout;
 
   constructor(options: LspManagerOptions = {}) {
-    this.specs = options.specs ?? DEFAULT_SERVER_SPECS;
+    this.baseSpecs = options.specs ?? DEFAULT_SERVER_SPECS;
+    this.configPath = options.home ? join(options.home, 'lsp.json') : undefined;
     this.idleTtlMs = options.idleTtlMs ?? 5 * 60 * 1000;
     this.postEditTimeoutMs = options.postEditTimeoutMs ?? 2500;
     this.sweeper = setInterval(() => { void this.evictIdle(); }, 60_000);
     this.sweeper.unref?.();
   }
 
-  specFor(filePath: string): ServerSpec | undefined {
-    const ext = extname(filePath).toLowerCase();
-    return this.specs.find(spec => spec.extensions.includes(ext));
-  }
-
-  private binaryFor(spec: ServerSpec): Promise<string | null> {
-    let cached = this.resolvedBins.get(spec.id);
-    if (!cached) {
-      cached = resolveBinary(spec.binaries);
-      this.resolvedBins.set(spec.id, cached);
+  async activeSpecs(): Promise<readonly ServerSpec[]> {
+    if (!this.configPath) return this.baseSpecs;
+    const info = await stat(this.configPath).catch(() => null);
+    if (!info || !info.isFile()) {
+      if (this.cachedConfig) {
+        this.cachedConfig = null;
+        this.resolvedBins.clear();
+      }
+      return this.baseSpecs;
     }
-    return cached;
+    if (this.cachedConfig && this.cachedConfig.mtimeMs === info.mtimeMs) {
+      return this.cachedConfig.specs;
+    }
+    try {
+      const parsed = JSON.parse(await readFile(this.configPath, 'utf8')) as LspConfigFile;
+      const specs = mergeConfigSpecs(this.baseSpecs, parsed);
+      this.cachedConfig = { mtimeMs: info.mtimeMs, specs };
+      this.resolvedBins.clear();
+      return specs;
+    } catch {
+      return this.baseSpecs;
+    }
   }
 
-  async clientFor(
+  async specFor(filePath: string): Promise<ServerSpec | undefined> {
+    const ext = extname(filePath).toLowerCase();
+    const specs = await this.activeSpecs();
+    return specs.find(spec => spec.extensions.includes(ext));
+  }
+
+  /**
+   * Resolve an executable for `spec`. Only positive hits are cached so a newly installed
+   * language server is picked up immediately on the next call without restarting Core.
+   */
+  private async binaryFor(spec: ServerSpec): Promise<string | null> {
+    const cached = this.resolvedBins.get(spec.id);
+    if (cached && await isExecutable(cached)) return cached;
+    this.resolvedBins.delete(spec.id);
+    const found = await resolveBinary(spec.binaries);
+    if (found) this.resolvedBins.set(spec.id, found);
+    return found;
+  }
+
+  async lookupClient(
     filePath: string,
     cwd: string,
     { requireProjectMarker = false }: { requireProjectMarker?: boolean } = {},
-  ): Promise<{ client: LspClient; spec: ServerSpec; root: string; languageId: string } | null> {
-    if (process.env.WIVYN_LSP_DISABLE === '1') return null;
-    const spec = this.specFor(filePath);
-    if (!spec) return null;
+  ): Promise<ClientLookup> {
+    if (process.env.WIVYN_LSP_DISABLE === '1') return { status: 'unsupported' };
+    const spec = await this.specFor(filePath);
+    if (!spec) return { status: 'unsupported' };
 
     const { root, hasMarker } = await findProjectRoot(filePath, cwd, spec.rootMarkers);
-    if (requireProjectMarker && !hasMarker) return null;
+    if (requireProjectMarker && !hasMarker) return { status: 'unsupported' };
 
     const bin = await this.binaryFor(spec);
-    if (!bin) return null;
+    if (!bin) return { status: 'missing_binary', spec, root };
 
     const key = `${spec.id}:${root}`;
+    this.hintedMissing.delete(key);
+
     let pending = this.clients.get(key);
     if (pending) {
       const existing = await pending.catch(() => null);
       if (existing && !existing.isClosed) {
         existing.lastUsedAt = Date.now();
-        return { client: existing, spec, root, languageId: spec.languageId(extname(filePath).toLowerCase()) };
+        return { status: 'ready', client: existing, spec, root, languageId: spec.languageId(extname(filePath).toLowerCase()) };
       }
       this.clients.delete(key);
     }
@@ -209,9 +373,9 @@ export class LspManager {
     this.clients.set(key, pending);
     try {
       const client = await pending;
-      return { client, spec, root, languageId: spec.languageId(extname(filePath).toLowerCase()) };
+      return { status: 'ready', client, spec, root, languageId: spec.languageId(extname(filePath).toLowerCase()) };
     } catch {
-      return null;
+      return { status: 'unsupported' };
     }
   }
 
@@ -222,7 +386,7 @@ export class LspManager {
   async snapshotBaseline(filePath: string, cwd: string): Promise<Set<string> | null> {
     if (process.env.WIVYN_LSP_DISABLE === '1') return null;
     const absPath = resolve(cwd, filePath);
-    const spec = this.specFor(absPath);
+    const spec = await this.specFor(absPath);
     if (!spec) return null;
     const { root, hasMarker } = await findProjectRoot(absPath, cwd, spec.rootMarkers);
     if (!hasMarker) return null;
@@ -236,8 +400,24 @@ export class LspManager {
   }
 
   /**
+   * Format a missing-LSP guidance message. When `oncePerProject` is true, each `(spec, root)`
+   * is reported at most once per session so repeated edits never spam.
+   */
+  formatMissingHint(spec: ServerSpec, root: string, { oncePerProject = false }: { oncePerProject?: boolean } = {}): string | null {
+    const key = `${spec.id}:${root}`;
+    if (oncePerProject) {
+      if (this.hintedMissing.has(key)) return null;
+      this.hintedMissing.add(key);
+    }
+    const binName = spec.binaries[0] ?? spec.id;
+    const install = spec.installHint ? ` (e.g. \`${spec.installHint}\`)` : '';
+    return `LSP note: ${spec.displayName} language server (\`${binName}\`) is not installed. Ask the owner with \`ask_owner\` whether to install it${install} for semantic navigation and live diagnostics.`;
+  }
+
+  /**
    * Sync a newly written/edited file to its language server and return a compact summary of errors
-   * (plus any newly introduced warnings compared to `baseline`), or `null` when clean/unavailable.
+   * (plus any newly introduced warnings compared to `baseline`), a once-per-project missing-LSP hint,
+   * or `null` when clean/unavailable.
    */
   async diagnosticsAfterWrite(
     filePath: string,
@@ -246,13 +426,17 @@ export class LspManager {
   ): Promise<string | null> {
     try {
       const absPath = resolve(cwd, filePath);
-      const session = await this.clientFor(absPath, cwd, { requireProjectMarker: true });
-      if (!session) return null;
+      const lookup = await this.lookupClient(absPath, cwd, { requireProjectMarker: true });
+      if (lookup.status === 'unsupported') return null;
+      if (lookup.status === 'missing_binary') {
+        return this.formatMissingHint(lookup.spec, lookup.root, { oncePerProject: true });
+      }
+
       const text = await readFile(absPath, 'utf8').catch(() => null);
       if (text === null) return null;
 
-      const { uri, diagSeqBefore } = await session.client.syncDocument(absPath, session.languageId, text, { save: true });
-      const items = await session.client.getDiagnostics(uri, {
+      const { uri, diagSeqBefore } = await lookup.client.syncDocument(absPath, lookup.languageId, text, { save: true });
+      const items = await lookup.client.getDiagnostics(uri, {
         waitForUpdateAfter: diagSeqBefore,
         timeoutMs: this.postEditTimeoutMs,
       });

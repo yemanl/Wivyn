@@ -26,7 +26,7 @@ const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
  */
 export default defineModule(ctx => {
   const listed = fileLists();
-  const lsp = new LspManager();
+  const lsp = new LspManager({ home: ctx.home });
   const codingTools = (createCodingTools().tools ?? []).map((raw): ModuleTool => {
     const tool: ModuleTool = { ...raw, ...metadata[raw.name] };
     if (tool.name === 'read') return wrapReadTool(tool);

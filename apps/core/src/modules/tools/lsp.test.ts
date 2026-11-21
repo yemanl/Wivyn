@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -162,6 +162,7 @@ test('lsp tool is explore-safe and supports definition, references, symbols, dia
 
   const specs: ServerSpec[] = [{
     id: 'mock-ts',
+    displayName: 'Mock TypeScript',
     extensions: ['.ts'],
     binaries: [process.execPath],
     args: [serverScript],
@@ -178,7 +179,7 @@ test('lsp tool is explore-safe and supports definition, references, symbols, dia
 
     // Unsupported extension degrades gracefully
     const unsupported = await lspTool.execute({ action: 'symbols', path: 'README.md' }, api, {} as never);
-    assert.match(firstText(unsupported), /No language server is available/);
+    assert.match(firstText(unsupported), /No language server is configured/);
 
     // Definition using `symbol` instead of explicit `character`
     const def = await lspTool.execute({ action: 'definition', path: 'app.ts', line: 4, symbol: 'greet' }, api, {} as never);
@@ -232,6 +233,79 @@ test('lsp tool is explore-safe and supports definition, references, symbols, dia
       {} as never,
     );
     assert.equal(firstText(cleanRes), 'Successfully replaced 1 block(s) in app.ts.');
+  } finally {
+    await manager.closeAll();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('missing LSP binary surfaces install hint once per project, re-probes after install, and respects lsp.json', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-lsp-mgmt-'));
+  const home = join(root, 'home');
+  const project = join(root, 'rust-proj');
+  const fakeBin = join(root, 'fake-rust-analyzer');
+  await mkdir(home);
+  await mkdir(project);
+  await writeFile(join(project, 'Cargo.toml'), '[package]\nname = "demo"\n', 'utf8');
+  await writeFile(join(project, 'main.rs'), 'fn main() {}\n', 'utf8');
+  await writeFile(join(project, 'app.zig'), 'pub fn main() void {}\n', 'utf8');
+  await writeFile(join(project, 'build.zig'), '', 'utf8');
+
+  const specs: ServerSpec[] = [{
+    id: 'rust',
+    displayName: 'Rust',
+    extensions: ['.rs'],
+    binaries: [fakeBin],
+    args: [],
+    rootMarkers: ['Cargo.toml'],
+    installHint: 'rustup component add rust-analyzer',
+    languageId: () => 'rust',
+  }];
+
+  const manager = new LspManager({ home, specs, postEditTimeoutMs: 2000 });
+  const lspTool = createLspTool(manager);
+  const api = { env: { cwd: project } } as never;
+
+  try {
+    // Explicit lsp call reports missing binary and install hint
+    const missingExplicit = await lspTool.execute({ action: 'symbols', path: 'main.rs' }, api, {} as never);
+    assert.match(firstText(missingExplicit), /Rust language server.*not installed/);
+    assert.match(firstText(missingExplicit), /rustup component add rust-analyzer/);
+
+    // Post-edit hint fires once per project and stays silent on subsequent edits
+    const firstHint = await manager.diagnosticsAfterWrite('main.rs', project);
+    assert.match(firstHint ?? '', /ask_owner/);
+    const secondHint = await manager.diagnosticsAfterWrite('main.rs', project);
+    assert.equal(secondHint, null);
+
+    // Installing the binary mid-session is discovered immediately without restarting LspManager
+    const wrapperScript = `#!/bin/sh\nexec "${process.execPath}" "${join(root, 'mock-lsp.cjs')}"\n`;
+    await writeFile(join(root, 'mock-lsp.cjs'), MOCK_LSP_SERVER, 'utf8');
+    await writeFile(fakeBin, wrapperScript, 'utf8');
+    await chmod(fakeBin, 0o755);
+
+    const symsAfterInstall = await lspTool.execute({ action: 'symbols', path: 'main.rs' }, api, {} as never);
+    assert.equal(firstText(symsAfterInstall), 'Function greet (L1-L2)');
+
+    // Custom ~/.wivyn/lsp.json can add a new language server and disable an existing one
+    await writeFile(join(home, 'lsp.json'), JSON.stringify({
+      servers: {
+        rust: { disabled: true },
+        zig: {
+          displayName: 'Zig',
+          extensions: ['.zig'],
+          command: fakeBin,
+          rootMarkers: ['build.zig'],
+          languageId: 'zig',
+        },
+      },
+    }), 'utf8');
+
+    const disabledRust = await lspTool.execute({ action: 'symbols', path: 'main.rs' }, api, {} as never);
+    assert.match(firstText(disabledRust), /No language server is configured/);
+
+    const customZig = await lspTool.execute({ action: 'symbols', path: 'app.zig' }, api, {} as never);
+    assert.equal(firstText(customZig), 'Function greet (L1-L2)');
   } finally {
     await manager.closeAll();
     await rm(root, { recursive: true, force: true });
