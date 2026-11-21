@@ -21,5 +21,7 @@ export type TaskArguments = z.infer<typeof TaskArgumentsSchema>;
 export const TaskDetailsSchema = z.strictObject({
   conversationId: z.uuid(),
   kind: TaskKindSchema,
+  changedFiles: z.array(z.string()).optional(),
+  conflictFiles: z.array(z.string()).optional(),
 });
 export type TaskDetails = z.infer<typeof TaskDetailsSchema>;

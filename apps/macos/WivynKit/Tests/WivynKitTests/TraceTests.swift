@@ -131,10 +131,15 @@ private func tool(
     ["kind": .string("general"), "description": .string("Update module docs"), "prompt": .string("Edit README")],
     status: .done,
     output: "Updated docs",
-    details: .object(["conversationId": .string("00000000-0000-0000-0000-000000000002"), "kind": .string("general")]),
+    details: .object([
+      "conversationId": .string("00000000-0000-0000-0000-000000000002"),
+      "kind": .string("general"),
+      "changedFiles": .array([.string("README.md"), .string("docs/STATUS.md")]),
+      "conflictFiles": .array([.string("shared.ts")]),
+    ]),
     seq: 1
   ))
   #expect(general.verb == "Delegate")
-  #expect(general.meta == [StepMeta("general")])
+  #expect(general.meta == [StepMeta("general"), StepMeta("2 files"), StepMeta("1 conflict", .failed)])
   #expect(Step.summary([.tool(explore.tool), .tool(general.tool)]) == "Explored once, delegated 1 task")
 }

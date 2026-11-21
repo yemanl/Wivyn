@@ -2943,24 +2943,32 @@ public struct TaskArguments: Codable, Hashable, Sendable {
 public struct TaskDetails: Codable, Hashable, Sendable {
   public var conversationId: String
   public var kind: WivynKit.TaskKind
+  public var changedFiles: [String]?
+  public var conflictFiles: [String]?
 
-  public init(conversationId: String, kind: WivynKit.TaskKind) {
+  public init(conversationId: String, kind: WivynKit.TaskKind, changedFiles: [String]? = nil, conflictFiles: [String]? = nil) {
     self.conversationId = conversationId
     self.kind = kind
+    self.changedFiles = changedFiles
+    self.conflictFiles = conflictFiles
   }
 
-  enum CodingKeys: String, CodingKey { case conversationId; case kind }
+  enum CodingKeys: String, CodingKey { case conversationId; case kind; case changedFiles; case conflictFiles }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     conversationId = try container.decode(String.self, forKey: .conversationId)
     kind = try container.decode(WivynKit.TaskKind.self, forKey: .kind)
+    changedFiles = try container.decodeIfPresent([String].self, forKey: .changedFiles)
+    conflictFiles = try container.decodeIfPresent([String].self, forKey: .conflictFiles)
   }
 
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(conversationId, forKey: .conversationId)
     try container.encode(kind, forKey: .kind)
+    try container.encodeIfPresent(changedFiles, forKey: .changedFiles)
+    try container.encodeIfPresent(conflictFiles, forKey: .conflictFiles)
   }
 }
 

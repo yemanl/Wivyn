@@ -235,8 +235,17 @@ public struct Step: Sendable {
       let todos = self.todos
       return todos.isEmpty ? [] : [StepMeta("\(todos.count { $0.status == .completed })/\(todos.count)")]
     case .task:
-      let kind = tool.details?["kind"]?.string ?? tool.arguments["kind"]?.string
-      return kind.map { [StepMeta($0)] } ?? []
+      var items: [StepMeta] = []
+      if let kind = tool.details?["kind"]?.string ?? tool.arguments["kind"]?.string {
+        items.append(StepMeta(kind))
+      }
+      if let changed = tool.details?["changedFiles"]?.array, !changed.isEmpty {
+        items.append(StepMeta(Step.counted(changed.count, "file")))
+      }
+      if let conflicts = tool.details?["conflictFiles"]?.array, !conflicts.isEmpty {
+        items.append(StepMeta(Step.counted(conflicts.count, "conflict"), .failed))
+      }
+      return items
     default:
       return []
     }
@@ -272,7 +281,8 @@ public struct Step: Sendable {
       .map { $0.trimmingCharacters(in: .whitespaces) }
       .filter { !$0.isEmpty }
       .joined(separator: "\n")
-    return WebResult(title: page["title"]?.string ?? "", url: url, snippet: snippet)
+    let provider = page["provider"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+    return WebResult(title: page["title"]?.string ?? "", url: url, snippet: snippet, provider: provider)
   }
 
   /// The list a `todo_write` wrote.
@@ -391,6 +401,15 @@ public struct WebResult: Equatable, Sendable {
   public let url: String
   /// A search result's snippet, or the text of a fetched page.
   public let snippet: String
+  /// Extraction provider when fetched via an external service (e.g. "exa", "tavily").
+  public let provider: String?
+
+  public init(title: String, url: String, snippet: String, provider: String? = nil) {
+    self.title = title
+    self.url = url
+    self.snippet = snippet
+    self.provider = provider
+  }
 }
 
 /// One line of the numbered diff `edit` keeps in its details: `+12 text`, `-12 text`, ` 12 text`, and a gap line

@@ -1,4 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { configure, type ToolRegistration } from '@earendil-works/pi-durable';
 import { TASK_LIMITS, TASK_TOOL, TaskDetailsSchema, type TaskKind } from '@wivyn/protocol';
 import {
@@ -11,6 +13,16 @@ import {
   Type,
   type ModuleTool,
 } from '../../runtime/module.js';
+import { TurnWorkspaceManager, type WorkspaceFileEdit, type WorkspaceLease } from './workspace.js';
+
+export type TaskApi = {
+  /** Whether `cwd` points inside an active LayerFS subagent workspace managed by this core instance. */
+  isIsolatedWorkspace(cwd: string | null | undefined): boolean;
+};
+
+declare module '../../runtime/module.js' {
+  interface ModuleApis { task: TaskApi }
+}
 
 type SubagentState = {
   role: TaskKind | null;
@@ -31,7 +43,9 @@ const SubagentDoc = defineDoc<SubagentState>({
 const INSTRUCTIONS: Record<TaskKind, string> = {
   explore: 'You are a read-only exploration subagent Wivyn started to investigate one question. You can read and search, never modify files or control processes. '
     + 'Work autonomously: nobody can answer questions here. Finish with one concise report containing your findings, exact file paths with line numbers, and anything still uncertain.',
-  general: 'You are an execution subagent Wivyn started for one self-contained task. Work autonomously: nobody can answer questions here. '
+  general: 'You are an execution subagent Wivyn started for one self-contained task in an isolated LayerFS workspace. '
+    + 'Work autonomously using relative paths inside your current working directory: nobody can answer questions here. '
+    + 'Your non-conflicting file changes are automatically merged back to the host project when you finish. '
     + 'Complete the task, verify the result, and finish with one concise report: what you did, the files you changed, and anything left undone.',
 };
 
@@ -63,6 +77,20 @@ const parameters = Type.Object({
 
 export default defineModule(ctx => {
   const conversations = () => ctx.use('conversations');
+  const workspaces = new TurnWorkspaceManager(() => ctx.directory);
+
+  const applyDirectly = async (projectCwd: string, edits: readonly WorkspaceFileEdit[]): Promise<void> => {
+    for (const edit of edits) {
+      const target = join(projectCwd, edit.relPath);
+      if (edit.action === 'delete') {
+        await rm(target, { force: true });
+      } else {
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, edit.content, { mode: edit.mode || 0o644 });
+        if (edit.mode) await chmod(target, edit.mode).catch(() => {});
+      }
+    }
+  };
 
   const isPermittedForSubagent = (role: TaskKind, parentPlanning: boolean, tool: ModuleTool | undefined): boolean => {
     if (!tool || tool.name === TASK_TOOL || tool.waitsOnOwner) return false;
@@ -100,70 +128,141 @@ export default defineModule(ctx => {
         const parent = await conversations().idOf(api.conversationId);
         if (!parent) throw new Error('This conversation is not registered.');
 
+        const parentInfo = (await conversations().workspaces()).find(c => c.conversationId === parent);
+        const projectCwd = parentInfo?.project?.cwd ?? null;
+        const activeTurn = await conversations().activeTurnOf(api.conversationId);
+        const rootRequestId = activeTurn?.rootRequestId ?? null;
+
         // Stable across crash-recovery reruns so the same child conversation and requestId are reused idempotently.
         const requestId = await api.memo('request', randomUUID(), callCtx);
         const offeredTools = toolsFor(kind, parentPlanning, (await api.agent(callCtx)).tools);
 
-        const child = await api.commit(async tx => {
-          const existing = (await tx.scanConversations({ ownerTaskId: api.taskId }, 1)).items[0]?.id;
-          const native = existing ?? (await tx.createConversation({ ownership: { kind: 'task', taskId: api.taskId } })).id;
-          if (!existing) {
-            await configure(tx, native, { tools: offeredTools, instructions: INSTRUCTIONS[kind] });
-          }
-          const subDoc = await tx.doc(SubagentDoc, native);
-          subDoc.role = kind;
-          subDoc.parentConversationId = parent;
-          subDoc.parentPlanning = parentPlanning;
-          const conversationId = await conversations().child(tx, native, {
-            parent,
-            title: description.trim(),
-            requestId,
-            message: prompt,
+        let lease: WorkspaceLease | null = null;
+        if (kind === 'general' && projectCwd) {
+          const branch = `t-${randomBytes(4).toString('hex')}`;
+          lease = await workspaces.acquire({
+            turnKey: `${parent}:${rootRequestId ?? requestId}`,
+            projectCwd,
+            branch,
           });
-          return { native, conversationId };
-        }, callCtx);
+        }
 
-        const details = TaskDetailsSchema.parse({ conversationId: child.conversationId, kind });
-        await api.details(details, callCtx);
-
-        const handle = await api.conversation(child.native, callCtx);
-        if (!handle) throw new Error('Subagent conversation is unavailable.');
-
-        const cleanupOnAbort = async () => {
-          await handle.abort(BACKGROUND_CONTEXT).catch(() => {});
-          if (ctx.has('processes')) {
-            await ctx.use('processes').killForChild(child.conversationId).catch(() => {});
-          }
-        };
-
-        const onAbort = () => { void cleanupOnAbort(); };
-        callCtx.abortSignal?.addEventListener('abort', onAbort, { once: true });
+        const childCwd = lease?.mountPath ?? projectCwd ?? undefined;
         try {
-          if (callCtx.abortSignal?.aborted) {
-            await cleanupOnAbort();
-            throw new Error('Subagent cancelled.');
-          }
-          const submission = await handle.submit({ type: 'input', content: prompt, requestId }, callCtx);
-          const outcome = await submission.wait(callCtx);
-          if (outcome.status !== 'done') {
-            if (outcome.reason === 'aborted' && ctx.has('processes')) {
+          const child = await api.commit(async tx => {
+            const existing = (await tx.scanConversations({ ownerTaskId: api.taskId }, 1)).items[0]?.id;
+            const native = existing ?? (await tx.createConversation({ ownership: { kind: 'task', taskId: api.taskId } })).id;
+            if (!existing) {
+              await configure(tx, native, {
+                tools: offeredTools,
+                instructions: INSTRUCTIONS[kind],
+                ...(childCwd ? { cwd: childCwd } : {}),
+              });
+            } else if (childCwd) {
+              await configure(tx, native, { cwd: childCwd });
+            }
+            const subDoc = await tx.doc(SubagentDoc, native);
+            subDoc.role = kind;
+            subDoc.parentConversationId = parent;
+            subDoc.parentPlanning = parentPlanning;
+            const conversationId = await conversations().child(tx, native, {
+              parent,
+              title: description.trim(),
+              requestId,
+              message: prompt,
+            });
+            return { native, conversationId };
+          }, callCtx);
+
+          const encodeDetails = (input: {
+            conversationId: string;
+            kind: TaskKind;
+            changedFiles?: string[];
+            conflictFiles?: string[];
+          }): Record<string, string | string[]> => {
+            const parsed = TaskDetailsSchema.parse(input);
+            return {
+              conversationId: parsed.conversationId,
+              kind: parsed.kind,
+              ...(parsed.changedFiles ? { changedFiles: parsed.changedFiles } : {}),
+              ...(parsed.conflictFiles ? { conflictFiles: parsed.conflictFiles } : {}),
+            };
+          };
+
+          let details = encodeDetails({ conversationId: child.conversationId, kind });
+          await api.details(details, callCtx);
+
+          const handle = await api.conversation(child.native, callCtx);
+          if (!handle) throw new Error('Subagent conversation is unavailable.');
+
+          const cleanupOnAbort = async () => {
+            await handle.abort(BACKGROUND_CONTEXT).catch(() => {});
+            if (ctx.has('processes')) {
               await ctx.use('processes').killForChild(child.conversationId).catch(() => {});
             }
-            throw new Error(`The subagent stopped without an answer (${outcome.reason}).`);
-          }
-          const { messages } = await conversations().messages(child.conversationId);
-          const answer = messages.filter(m => m.role === 'wivyn').at(-1)?.text;
-          return {
-            output: [{ type: 'text', text: answer || 'The subagent finished without an answer.' }],
-            details,
           };
-        } catch (error) {
-          if (callCtx.abortSignal?.aborted) {
-            await cleanupOnAbort();
+
+          const onAbort = () => { void cleanupOnAbort(); };
+          callCtx.abortSignal?.addEventListener('abort', onAbort, { once: true });
+          try {
+            if (callCtx.abortSignal?.aborted) {
+              await cleanupOnAbort();
+              throw new Error('Subagent cancelled.');
+            }
+            const submission = await handle.submit({ type: 'input', content: prompt, requestId }, callCtx);
+            const outcome = await submission.wait(callCtx);
+            if (outcome.status !== 'done') {
+              if (outcome.reason === 'aborted' && ctx.has('processes')) {
+                await ctx.use('processes').killForChild(child.conversationId).catch(() => {});
+              }
+              throw new Error(`The subagent stopped without an answer (${outcome.reason}).`);
+            }
+
+            let conflictReport = '';
+            if (lease) {
+              const applied = await lease.finalize(async edits => {
+                if (ctx.has('changes') && rootRequestId) {
+                  await ctx.use('changes').applySubagentChanges({
+                    rootConversationId: parent,
+                    rootRequestId,
+                    projectCwd: lease!.projectCwd,
+                    edits,
+                  });
+                } else {
+                  await applyDirectly(lease!.projectCwd, edits);
+                }
+              });
+
+              if (applied.changedFiles.length || applied.conflictFiles.length) {
+                details = encodeDetails({
+                  conversationId: child.conversationId,
+                  kind,
+                  ...(applied.changedFiles.length ? { changedFiles: applied.changedFiles } : {}),
+                  ...(applied.conflictFiles.length ? { conflictFiles: applied.conflictFiles } : {}),
+                });
+                await api.details(details, callCtx);
+              }
+              if (applied.conflictFiles.length) {
+                conflictReport = `\n\n[LayerFS merge conflicts — NOT written to host, please resolve manually]\n${applied.conflictDetails.join('\n')}`;
+              }
+            }
+
+            const { messages } = await conversations().messages(child.conversationId);
+            const answer = messages.filter(m => m.role === 'wivyn').at(-1)?.text;
+            return {
+              output: [{ type: 'text', text: (answer || 'The subagent finished without an answer.') + conflictReport }],
+              details,
+            };
+          } catch (error) {
+            if (callCtx.abortSignal?.aborted) {
+              await cleanupOnAbort();
+            }
+            throw error;
+          } finally {
+            callCtx.abortSignal?.removeEventListener('abort', onAbort);
           }
-          throw error;
         } finally {
-          callCtx.abortSignal?.removeEventListener('abort', onAbort);
+          if (lease) await lease.release();
         }
       },
     }),
@@ -173,7 +272,13 @@ export default defineModule(ctx => {
 
   return {
     name: 'task',
-    description: 'task: single-level explore and general subagents in isolated child conversations.',
+    description: 'task: single-level explore and general subagents with LayerFS 2.0 parallel workspace isolation.',
+    api: {
+      isIsolatedWorkspace: cwd => workspaces.isManagedMountPath(cwd),
+    } satisfies TaskApi,
+    async stop() {
+      await workspaces.cleanupAll();
+    },
     tools: [taskTool],
     sections: [section('task', input => input.agent.tools.some(t => t.name === TASK_TOOL) ? GUIDE : undefined)],
     wraps: [{

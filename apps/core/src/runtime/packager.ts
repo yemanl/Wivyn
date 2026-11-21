@@ -140,6 +140,8 @@ export async function auditBundleClosure(appBundlePath: string): Promise<void> {
 
   const requiredFiles = [
     'Resources/bin/node',
+    'Resources/bin/layerfs',
+    'Resources/bin/layerfs-daemon',
     'Resources/core/package.json',
     'Resources/core/dist/main.js',
     'Resources/core/node_modules/@wivyn/protocol/package.json',
@@ -331,4 +333,37 @@ export async function copyNodeBinaryIntoBundle(verifiedNodePath: string, appBund
   await copyFile(verifiedNodePath, dest);
   await chmod(dest, 0o755);
   return dest;
+}
+
+export async function verifyLayerFSBinaries(
+  sourceBinDir: string = join(homedir(), '.wivyn', 'bin'),
+): Promise<{ cli: string; daemon: string }> {
+  const cli = resolve(process.env.WIVYN_LAYERFS_BIN?.trim() || join(sourceBinDir, 'layerfs'));
+  const daemon = resolve(process.env.WIVYN_LAYERFS_DAEMON?.trim() || join(sourceBinDir, 'layerfs-daemon'));
+  for (const [label, filePath] of [['layerfs', cli], ['layerfs-daemon', daemon]] as const) {
+    const info = await stat(filePath).catch(() => null);
+    if (!info?.isFile()) {
+      throw new Error(`layerfs_binary_missing:${label}:${filePath} (run \`pnpm layerfs:build\`)`);
+    }
+    const macho = await isMachOBinary(filePath);
+    if (!macho.isMachO || !macho.isArm64) {
+      throw new Error(`layerfs_binary_not_arm64_macho:${label}:${filePath}`);
+    }
+  }
+  return { cli, daemon };
+}
+
+export async function copyLayerFSBinariesIntoBundle(
+  binaries: { cli: string; daemon: string },
+  appBundlePath: string,
+): Promise<{ cli: string; daemon: string }> {
+  const binDir = join(appBundlePath, 'Contents', 'Resources', 'bin');
+  await mkdir(binDir, { recursive: true });
+  const cliDest = join(binDir, 'layerfs');
+  const daemonDest = join(binDir, 'layerfs-daemon');
+  await copyFile(binaries.cli, cliDest);
+  await copyFile(binaries.daemon, daemonDest);
+  await chmod(cliDest, 0o755);
+  await chmod(daemonDest, 0o755);
+  return { cli: cliDest, daemon: daemonDest };
 }

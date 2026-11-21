@@ -1,4 +1,6 @@
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
+import { dirname } from 'node:path';
 import { CHANGES_LIMITS, changes as contract, serve, TASK_TOOL, TurnChangesSummarySchema, type TurnChangesSummary } from '@wivyn/protocol';
 import {
   BACKGROUND_CONTEXT as context,
@@ -49,6 +51,10 @@ const TurnChangesDoc = defineDoc<{ turns: TurnChangeRecord[] }>({
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
+export type SubagentFileEdit =
+  | { relPath: string; action: 'write'; content: Buffer; mode: number }
+  | { relPath: string; action: 'delete' };
+
 export type ChangesApi = {
   /** Recorded turn change entries for `conversationId`, filtered to turns present in its ledger. */
   turns(conversationId: string): Promise<TurnChangeRecord[]>;
@@ -58,6 +64,13 @@ export type ChangesApi = {
   blobs(): BlobStore;
   /** Acquires ordered per-path mutexes so controlled writes and `rewind.apply` never interleave on the same file. */
   withPathLocks<T>(paths: readonly string[], operation: () => Promise<T>): Promise<T>;
+  /** Applies isolated subagent file edits to the host project and records them in the parent turn's ledger. */
+  applySubagentChanges(opts: {
+    rootConversationId: string;
+    rootRequestId: string;
+    projectCwd: string;
+    edits: readonly SubagentFileEdit[];
+  }): Promise<void>;
   /** Collects unreferenced blobs across all conversations. */
   gcBlobs(): Promise<number>;
 };
@@ -202,6 +215,9 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
           }
 
           const baseCwd = call.env?.cwd ?? homedir();
+          if (turn.childConversationId && ctx.has('task') && ctx.use('task').isIsolatedWorkspace(baseCwd)) {
+            return tool.execute(args, call, callCtx);
+          }
           const resolvedTarget = await resolveObservedTargetPath(rawPath, baseCwd);
           const targetPath = resolvedTarget.path;
 
@@ -301,6 +317,156 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
       };
     }
 
+    async function applySubagentChanges(opts: {
+      rootConversationId: string;
+      rootRequestId: string;
+      projectCwd: string;
+      edits: readonly SubagentFileEdit[];
+    }): Promise<void> {
+      if (!opts.edits.length) return;
+      const resolved = await Promise.all(
+        opts.edits.map(async edit => ({
+          edit,
+          target: await resolveObservedTargetPath(edit.relPath, opts.projectCwd),
+        })),
+      );
+
+      await withPathLocks(resolved.map(r => r.target.path), async () => {
+        const rootHandle = await conversations().resolve(opts.rootConversationId);
+        const bgRunning = ctx.has('processes') ? ctx.use('processes').hasRunning(opts.rootConversationId) : false;
+
+        const existingDoc = await ctx.harness().snapshot(TurnChangesDoc, rootHandle.id, context);
+        const existingTurn = existingDoc?.turns.find(t => t.requestId === opts.rootRequestId);
+        let turnUsedBytes = existingTurn?.turnBlobBytes ?? 0;
+
+        const prepared: {
+          edit: SubagentFileEdit;
+          targetPath: string;
+          forbiddenReason: string | null;
+          capturedBaseline?: ObservedFileState | undefined;
+          addedBlobBytes: number;
+          baselineBytes?: Buffer | undefined;
+        }[] = [];
+
+        for (const { edit, target } of resolved) {
+          const existingFile = existingTurn?.files.find(f => f.path === target.path);
+          if (!existingFile) {
+            if (target.forbiddenReason) {
+              prepared.push({
+                edit,
+                targetPath: target.path,
+                forbiddenReason: target.forbiddenReason,
+                capturedBaseline: { kind: 'untrackable', reason: target.forbiddenReason },
+                addedBlobBytes: 0,
+              });
+            } else {
+              const inspected = await inspectFileState(target.path, blobs, { storeBlob: true, turnUsedBytes });
+              turnUsedBytes += inspected.addedBlobBytes;
+              prepared.push({
+                edit,
+                targetPath: target.path,
+                forbiddenReason: null,
+                capturedBaseline: inspected.state,
+                addedBlobBytes: inspected.addedBlobBytes,
+                baselineBytes: inspected.bytes,
+              });
+            }
+          } else {
+            const baselineBytes = existingFile.baseline.kind === 'file' && existingFile.baseline.blobHash
+              ? (await blobs.get(existingFile.baseline.blobHash)) ?? undefined
+              : undefined;
+            prepared.push({
+              edit,
+              targetPath: target.path,
+              forbiddenReason: target.forbiddenReason ?? null,
+              addedBlobBytes: 0,
+              baselineBytes,
+            });
+          }
+        }
+
+        // Record baselines before applying host writes so partial failures remain rewindable.
+        await serializeDocWrite(() =>
+          rootHandle.commit(async tx => {
+            const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
+            let turnEntry = doc.turns.find(t => t.requestId === opts.rootRequestId);
+            if (!turnEntry) {
+              doc.turns.push({ requestId: opts.rootRequestId, files: [], hasUnknownEffects: bgRunning, turnBlobBytes: 0 });
+              turnEntry = doc.turns.at(-1)!;
+            } else if (bgRunning) {
+              turnEntry.hasUnknownEffects = true;
+            }
+            for (const item of prepared) {
+              if (item.capturedBaseline && !turnEntry.files.some(f => f.path === item.targetPath)) {
+                turnEntry.turnBlobBytes += item.addedBlobBytes;
+                turnEntry.files.push({
+                  path: item.targetPath,
+                  displayPath: displayRelativePath(item.targetPath, opts.projectCwd),
+                  baseline: structuredClone(item.capturedBaseline),
+                  postState: structuredClone(item.capturedBaseline),
+                  viaSubagent: true,
+                  addedLines: 0,
+                  removedLines: 0,
+                });
+              }
+            }
+            if (doc.turns.length > MAX_KEPT_TURNS) {
+              doc.turns.splice(0, doc.turns.length - MAX_KEPT_TURNS);
+            }
+          }, context),
+        );
+
+        for (const item of prepared) {
+          if (item.edit.action === 'delete') {
+            await rm(item.targetPath, { force: true });
+          } else {
+            await mkdir(dirname(item.targetPath), { recursive: true });
+            await writeFile(item.targetPath, item.edit.content, { mode: item.edit.mode || 0o644 });
+            if (item.edit.mode) {
+              await chmod(item.targetPath, item.edit.mode).catch(() => {});
+            }
+          }
+        }
+
+        const postStates = await Promise.all(
+          prepared.map(async item => {
+            const postInspected = item.forbiddenReason
+              ? { state: { kind: 'untrackable', reason: item.forbiddenReason } as ObservedFileState, bytes: undefined }
+              : await inspectFileState(item.targetPath, blobs, { storeBlob: false });
+            return {
+              targetPath: item.targetPath,
+              postState: postInspected.state,
+              lineDelta: countLineChanges(item.baselineBytes, postInspected.bytes),
+            };
+          }),
+        );
+
+        let evicted = false;
+        await serializeDocWrite(() =>
+          rootHandle.commit(async tx => {
+            const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
+            const turnEntry = doc.turns.find(t => t.requestId === opts.rootRequestId);
+            if (!turnEntry) return;
+            for (const item of postStates) {
+              const fileEntry = turnEntry.files.find(f => f.path === item.targetPath);
+              if (fileEntry) {
+                fileEntry.postState = item.postState;
+                fileEntry.addedLines = item.lineDelta.addedLines;
+                fileEntry.removedLines = item.lineDelta.removedLines;
+                fileEntry.viaSubagent = true;
+              }
+            }
+            if (doc.turns.length > MAX_KEPT_TURNS) {
+              doc.turns.splice(0, doc.turns.length - MAX_KEPT_TURNS);
+              evicted = true;
+            }
+          }, context),
+        );
+        if (evicted) await gcBlobs().catch(() => {});
+        ctx.emit('changed', { conversationId: opts.rootConversationId, requestId: opts.rootRequestId });
+      });
+    }
+
     async function turnsForConversation(conversationId: string): Promise<TurnChangeRecord[]> {
       const handle = await conversations().resolve(conversationId);
       const validIds = new Set(await conversations().requestIds(conversationId));
@@ -320,6 +486,9 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
             return {
               ...tool,
               async execute(args, call, callCtx) {
+                if (ctx.has('task') && ctx.use('task').isIsolatedWorkspace(call.env?.cwd)) {
+                  return tool.execute(args, call, callCtx);
+                }
                 await markUnknownInActiveTurn(call.conversationId);
                 return tool.execute(args, call, callCtx);
               },
@@ -332,6 +501,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         readBlob: hash => blobs.get(hash),
         blobs: () => blobs,
         withPathLocks,
+        applySubagentChanges,
         gcBlobs,
       } satisfies ChangesApi,
       methods: serve(contract, {

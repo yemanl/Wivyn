@@ -52,7 +52,7 @@ test('explore and general subagents enforce metadata-driven tool roles, plan con
     if (lastUser.includes('SUBAGENT_GENERAL_PROMPT')) {
       childToolSets.general = toolsOf(body);
       if (!toolMsgs.length) {
-        response.end(toolCalls({ id: 'gen_write', name: 'write', arguments: { path: join(project, 'out.txt'), content: 'written-by-general\n' } }));
+        response.end(toolCalls({ id: 'gen_write', name: 'write', arguments: { path: 'out.txt', content: 'written-by-general\n' } }));
         return;
       }
       response.end(streamed('General finished writing out.txt.'));
@@ -200,7 +200,7 @@ test('cancelling parent turn aborts subagent and stops only child-spawned proces
         response.end(toolCalls({
           id: 'c_srv',
           name: 'process_start',
-          arguments: { command: 'echo $$ > child.pid; sleep 1000' },
+          arguments: { command: `echo $$ > ${JSON.stringify(join(root, 'child.pid'))}; sleep 1000` },
         }));
         return;
       }
@@ -275,7 +275,7 @@ test('cancelling parent turn aborts subagent and stops only child-spawned proces
       message: 'PARENT_CANCEL_TEST',
     }));
     await until(async () => {
-      const p = await readFile(join(project, 'child.pid'), 'utf8').then(s => Number(s.trim()), () => 0);
+      const p = await readFile(join(root, 'child.pid'), 'utf8').then(s => Number(s.trim()), () => 0);
       if (p > 0) childPid = p;
       return childPid > 0 && alive(childPid);
     }, 'child background process started');
@@ -308,6 +308,118 @@ test('cancelling parent turn aborts subagent and stops only child-spawned proces
     await core.close().catch(() => {});
     if (parentPid) try { process.kill(-parentPid, 'SIGKILL'); } catch {}
     if (childPid) try { process.kill(-childPid, 'SIGKILL'); } catch {}
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('parallel general subagents run in isolated LayerFS 2.0 workspaces, auto-merge clean edits and surface conflicts without overwriting', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-layerfs-'));
+  const project = join(root, 'project');
+  await mkdir(join(project, '.git'), { recursive: true });
+  await writeFile(join(project, 'shared.txt'), 'base-shared\n');
+  await writeFile(join(project, 'keep.txt'), 'unchanged\n');
+
+  let releaseSubA!: () => void;
+  let releaseSubB!: () => void;
+  const subAReady = new Promise<void>(r => { releaseSubA = r; });
+  const subBReady = new Promise<void>(r => { releaseSubB = r; });
+  let subAStarted = false;
+  let subBStarted = false;
+
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('PARALLEL_SUB_A')) {
+      if (!toolMsgs.length) {
+        subAStarted = true;
+        if (subBStarted) { releaseSubA(); releaseSubB(); }
+        await subAReady;
+        response.end(toolCalls(
+          { id: 'a_w1', name: 'write', arguments: { path: 'only-a.txt', content: 'from-a\n' } },
+          { id: 'a_w2', name: 'write', arguments: { path: 'shared.txt', content: 'shared-from-a\n' } },
+        ));
+        return;
+      }
+      response.end(streamed('Subagent A done.'));
+      return;
+    }
+
+    if (lastUser.includes('PARALLEL_SUB_B')) {
+      if (!toolMsgs.length) {
+        subBStarted = true;
+        if (subAStarted) { releaseSubA(); releaseSubB(); }
+        await subBReady;
+        response.end(toolCalls(
+          { id: 'b_w1', name: 'write', arguments: { path: 'only-b.txt', content: 'from-b\n' } },
+          { id: 'b_w2', name: 'write', arguments: { path: 'shared.txt', content: 'shared-from-b\n' } },
+          { id: 'b_chk', name: 'bash', arguments: { command: 'test ! -f only-a.txt && echo ISOLATED_FROM_A' } },
+        ));
+        return;
+      }
+      const isoOk = JSON.stringify(toolMsgs).includes('ISOLATED_FROM_A');
+      response.end(streamed(isoOk ? 'Subagent B done (isolated).' : 'Subagent B saw A!'));
+      return;
+    }
+
+    if (lastUser.includes('PARENT_PARALLEL_LAYERFS')) {
+      if (!toolMsgs.length) {
+        response.end(toolCalls(
+          { id: 't_par_a', name: 'task', arguments: { kind: 'general', description: 'Parallel worker A', prompt: 'PARALLEL_SUB_A' } },
+          { id: 't_par_b', name: 'task', arguments: { kind: 'general', description: 'Parallel worker B', prompt: 'PARALLEL_SUB_B' } },
+        ));
+        return;
+      }
+      response.end(streamed('Parent merged parallel tasks.'));
+      return;
+    }
+
+    response.end(streamed('OK'));
+  });
+
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const convId = randomUUID();
+    await core.conversations.create({ conversationId: convId, cwd: project });
+
+    const reqId = randomUUID();
+    await core.conversations.submit(SubmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: reqId,
+      message: 'PARENT_PARALLEL_LAYERFS',
+    }));
+    const snap = await settled(core, convId);
+
+    assert.equal(await readFile(join(project, 'only-a.txt'), 'utf8'), 'from-a\n');
+    assert.equal(await readFile(join(project, 'only-b.txt'), 'utf8'), 'from-b\n');
+
+    const sharedContent = await readFile(join(project, 'shared.txt'), 'utf8');
+    assert.ok(sharedContent === 'shared-from-a\n' || sharedContent === 'shared-from-b\n');
+
+    const taskItems = snap.items.filter(i => i.type === 'tool' && i.name === 'task');
+    assert.equal(taskItems.length, 2);
+    const bItem = taskItems.find(i => i.type === 'tool' && i.callId === 't_par_b');
+    assert.ok(bItem?.type === 'tool' && bItem.output.includes('Subagent B done (isolated).'));
+
+    const conflicted = taskItems.filter(
+      i => i.type === 'tool' && Array.isArray((i.details as { conflictFiles?: string[] } | undefined)?.conflictFiles)
+        && ((i.details as { conflictFiles?: string[] }).conflictFiles ?? []).includes('shared.txt'),
+    );
+    assert.equal(conflicted.length, 1, 'exactly one of the two concurrent writers reported a conflict on shared.txt');
+    assert.ok(conflicted[0]!.type === 'tool' && conflicted[0]!.output.includes('LayerFS merge conflicts'));
+
+    const listed = await core.changes.list({ conversationId: convId });
+    const turn = listed.turns.find(t => t.requestId === reqId)!;
+    assert.ok(turn, 'parent turn has recorded changes');
+    const paths = turn.files.map(f => f.displayPath).sort();
+    assert.deepEqual(paths, ['only-a.txt', 'only-b.txt', 'shared.txt']);
+    assert.ok(turn.files.every(f => f.viaSubagent === true));
+  } finally {
+    await core.close().catch(() => {});
     await server.close();
     await rm(root, { recursive: true, force: true });
   }
