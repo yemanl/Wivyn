@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { configure, type Conversation, type ToolRegistration } from '@earendil-works/pi-durable';
-import { TASK_LIMITS, TASK_TOOL, TaskDetailsSchema, type TaskKind } from '@wivyn/protocol';
+import { TASK_LIMITS, TASK_TOOL, TaskDetailsSchema, type TaskKind, type TaskMode } from '@wivyn/protocol';
 import {
   BACKGROUND_CONTEXT,
   defineDoc,
@@ -58,12 +58,17 @@ const GUIDE = [
   'Use task to delegate a self-contained slice of work to a subagent so broad exploration or independent multi-step work stays out of this conversation\'s context.',
   '- explore: read-only codebase search and investigation ("where is X handled", "how does Y work"). Safe during planning.',
   '- general: an independent multi-step task that may edit files or run commands in an isolated LayerFS workspace (unavailable while planning).',
-  'When launching 2 or more independent subagents in parallel, pass them together in a single `task` call via `tasks: [{ kind, description, prompt }, ...]` so they run concurrently on a shared LayerFS snapshot across all model providers.',
+  'When launching 2 or more independent subagents in parallel, pass them together in a single `task` call via `tasks: [{ kind, description, prompt, mode? }, ...]` so they run concurrently on a shared persistent LayerFS snapshot with automatic line-level 3-way merging.',
+  'Use `mode: "dry_run"` for speculative experiments, risky refactors, or racing competing approaches in parallel without touching the host project; inspect their reports/diffs and then call `task({ action: "apply", branch })` for the winner or `task({ action: "discard", branch })` to drop an experiment.',
   'A subagent sees nothing of this conversation, so state all needed context and expected deliverables in prompt.',
   'Summarize what matters for the owner; do not spawn a subagent for a single file you can read directly.',
 ].join('\n');
 
 const SUBAGENT_BLOCKED = 'This tool is not permitted for this subagent role.';
+
+const modeSchema = Type.Union([Type.Literal('apply'), Type.Literal('dry_run')], {
+  description: 'apply (default): merge non-conflicting edits back to host. dry_run: keep edits staged on a LayerFS branch without touching host until explicitly applied or discarded.',
+});
 
 const singleTaskItem = Type.Object({
   kind: Type.Union([Type.Literal('explore'), Type.Literal('general')], {
@@ -79,20 +84,30 @@ const singleTaskItem = Type.Object({
     maxLength: TASK_LIMITS.prompt,
     description: 'Complete instructions, context, and what the subagent should report back.',
   }),
+  mode: Type.Optional(modeSchema),
 });
 
 const parameters = Type.Object({
   kind: Type.Optional(singleTaskItem.properties.kind),
   description: Type.Optional(singleTaskItem.properties.description),
   prompt: Type.Optional(singleTaskItem.properties.prompt),
+  mode: Type.Optional(modeSchema),
   tasks: Type.Optional(Type.Array(singleTaskItem, {
     minItems: 1,
     maxItems: TASK_LIMITS.maxBatch,
     description: 'Launch multiple independent subagents concurrently in one call (shared LayerFS snapshot for general tasks). Preferred whenever delegating 2+ parallel tasks.',
   })),
+  action: Type.Optional(Type.Union([Type.Literal('apply'), Type.Literal('discard')], {
+    description: 'Apply or discard a staged `dry_run` LayerFS branch by name.',
+  })),
+  branch: Type.Optional(Type.String({
+    minLength: 1,
+    maxLength: 64,
+    description: 'The staged LayerFS branch ID returned by a previous `dry_run` subagent.',
+  })),
 });
 
-type TaskItemInput = { kind: TaskKind; description: string; prompt: string };
+type TaskItemInput = { kind: TaskKind; description: string; prompt: string; mode?: TaskMode | undefined };
 
 export default defineModule(ctx => {
   const conversations = () => ctx.use('conversations');
@@ -126,9 +141,9 @@ export default defineModule(ctx => {
   const taskTool: ModuleTool = {
     ...defineTool({
       name: TASK_TOOL,
-      description: 'Run one or more single-level subagents in isolated child conversations and return their reports. '
-        + '`explore` is strictly read-only; `general` gets working tools in an isolated LayerFS workspace. '
-        + 'Pass `tasks: [...]` to run multiple subagents concurrently in a single call on a shared LayerFS snapshot.',
+      description: 'Run one or more single-level subagents in isolated LayerFS workspaces, or apply/discard a staged `dry_run` branch. '
+        + '`explore` is strictly read-only; `general` gets working tools in an isolated LayerFS workspace with automatic 3-way merge. '
+        + 'Pass `tasks: [...]` to run multiple subagents concurrently in one call, and `mode: "dry_run"` for speculative sandboxes or solution racing.',
       parameters,
       replay: 'safe',
       executionMode: 'parallel',
@@ -138,20 +153,77 @@ export default defineModule(ctx => {
           return { isError: true, output: [{ type: 'text', text: 'Subagents cannot spawn nested subagents.' }] };
         }
 
+        const parent = await conversations().idOf(api.conversationId);
+        if (!parent) throw new Error('This conversation is not registered.');
+
+        const parentPlanning = ctx.has('plan') ? await ctx.use('plan').isPlanning(api.conversationId) : false;
+        const activeTurn = await conversations().activeTurnOf(api.conversationId);
+        const rootRequestId = activeTurn?.rootRequestId ?? null;
+
+        // Handle staged dry_run branch actions (`apply` / `discard`).
+        if (rawArgs.action) {
+          const branch = rawArgs.branch?.trim();
+          if (!branch) {
+            return { isError: true, output: [{ type: 'text', text: '`branch` is required when `action` is set.' }] };
+          }
+          if (rawArgs.action === 'apply' && parentPlanning) {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: 'Not while planning: cannot apply staged LayerFS branches until the owner starts your plan.' }],
+            };
+          }
+          type DetailsValue = Parameters<typeof api.details>[0];
+          if (rawArgs.action === 'discard') {
+            const dropped = workspaces.discardStagedBranch(branch);
+            const details = TaskDetailsSchema.parse({ action: 'discard', branch }) as DetailsValue;
+            await api.details(details, callCtx);
+            return {
+              output: [{ type: 'text', text: `Discarded staged LayerFS branch \`${branch}\` (${dropped.description}, ${dropped.discardedFiles} staged file(s)). Host project was not modified.` }],
+              details,
+            };
+          }
+          const applied = await workspaces.applyStagedBranch(branch, async (projectCwd, edits) => {
+            if (ctx.has('changes') && rootRequestId) {
+              await ctx.use('changes').applySubagentChanges({
+                rootConversationId: parent,
+                rootRequestId,
+                projectCwd,
+                edits,
+              });
+            } else {
+              await applyDirectly(projectCwd, edits);
+            }
+          });
+          const details = TaskDetailsSchema.parse({
+            action: 'apply',
+            branch,
+            ...(applied.changedFiles.length ? { changedFiles: applied.changedFiles } : {}),
+          }) as DetailsValue;
+          await api.details(details, callCtx);
+          return {
+            output: [{
+              type: 'text',
+              text: applied.changedFiles.length
+                ? `Applied staged LayerFS branch \`${branch}\` (${applied.description}) to host: ${applied.changedFiles.join(', ')}.`
+                : `Applied staged LayerFS branch \`${branch}\` (${applied.description}): no file changes.`,
+            }],
+            details,
+          };
+        }
+
         const isBatch = Array.isArray(rawArgs.tasks) && rawArgs.tasks.length > 0;
         let items: TaskItemInput[];
         if (isBatch) {
           items = rawArgs.tasks!;
         } else if (rawArgs.kind && rawArgs.description && rawArgs.prompt) {
-          items = [{ kind: rawArgs.kind, description: rawArgs.description, prompt: rawArgs.prompt }];
+          items = [{ kind: rawArgs.kind, description: rawArgs.description, prompt: rawArgs.prompt, mode: rawArgs.mode }];
         } else {
           return {
             isError: true,
-            output: [{ type: 'text', text: 'Provide either `tasks: [{ kind, description, prompt }, ...]` or single-task `kind`, `description`, and `prompt`.' }],
+            output: [{ type: 'text', text: 'Provide either `tasks: [{ kind, description, prompt, mode? }, ...]`, single-task `kind`/`description`/`prompt`, or `action` + `branch`.' }],
           };
         }
 
-        const parentPlanning = ctx.has('plan') ? await ctx.use('plan').isPlanning(api.conversationId) : false;
         if (parentPlanning && items.some(item => item.kind !== 'explore')) {
           return {
             isError: true,
@@ -159,13 +231,8 @@ export default defineModule(ctx => {
           };
         }
 
-        const parent = await conversations().idOf(api.conversationId);
-        if (!parent) throw new Error('This conversation is not registered.');
-
         const parentInfo = (await conversations().workspaces()).find(c => c.conversationId === parent);
         const projectCwd = parentInfo?.project?.cwd ?? null;
-        const activeTurn = await conversations().activeTurnOf(api.conversationId);
-        const rootRequestId = activeTurn?.rootRequestId ?? null;
         const agentTools = (await api.agent(callCtx)).tools;
 
         // Stable across crash-recovery reruns so child conversations and requestIds are reused idempotently.
@@ -226,9 +293,11 @@ export default defineModule(ctx => {
             kind: TaskKind;
             description: string;
             changedFiles?: string[];
+            mergedFiles?: string[];
             conflictFiles?: string[];
+            stagedBranch?: string;
             text?: string;
-            conflictReport?: string;
+            suffixReport?: string;
             error?: string;
           };
 
@@ -246,27 +315,28 @@ export default defineModule(ctx => {
                 conversationId: single.conversationId,
                 kind: single.kind,
                 ...(single.changedFiles?.length ? { changedFiles: single.changedFiles } : {}),
+                ...(single.mergedFiles?.length ? { mergedFiles: single.mergedFiles } : {}),
                 ...(single.conflictFiles?.length ? { conflictFiles: single.conflictFiles } : {}),
+                ...(single.stagedBranch ? { stagedBranch: single.stagedBranch } : {}),
               });
-              return {
-                conversationId: parsed.conversationId ?? single.conversationId,
-                kind: parsed.kind ?? single.kind,
-                ...(parsed.changedFiles ? { changedFiles: parsed.changedFiles } : {}),
-                ...(parsed.conflictFiles ? { conflictFiles: parsed.conflictFiles } : {}),
-              };
+              return parsed as DetailsValue;
             }
             const allChanged = [...new Set(childStates.flatMap(c => c.changedFiles ?? []))];
+            const allMerged = [...new Set(childStates.flatMap(c => c.mergedFiles ?? []))];
             const allConflicts = [...new Set(childStates.flatMap(c => c.conflictFiles ?? []))];
             const parsed = TaskDetailsSchema.parse({
               ...(childStates[0] ? { conversationId: childStates[0].conversationId } : {}),
               ...(allChanged.length ? { changedFiles: allChanged } : {}),
+              ...(allMerged.length ? { mergedFiles: allMerged } : {}),
               ...(allConflicts.length ? { conflictFiles: allConflicts } : {}),
               tasks: childStates.map(c => ({
                 conversationId: c.conversationId,
                 kind: c.kind,
                 description: c.description,
                 ...(c.changedFiles?.length ? { changedFiles: c.changedFiles } : {}),
+                ...(c.mergedFiles?.length ? { mergedFiles: c.mergedFiles } : {}),
                 ...(c.conflictFiles?.length ? { conflictFiles: c.conflictFiles } : {}),
+                ...(c.stagedBranch ? { stagedBranch: c.stagedBranch } : {}),
                 ...(c.error ? { error: c.error } : {}),
               })),
             });
@@ -308,8 +378,9 @@ export default defineModule(ctx => {
                 throw new Error(`The subagent stopped without an answer (${outcome.reason}).`);
               }
 
-              let conflictReport = '';
+              const notes: string[] = [];
               if (lease) {
+                const isDryRun = item.mode === 'dry_run';
                 const applied = await lease.finalize(async edits => {
                   if (ctx.has('changes') && rootRequestId) {
                     await ctx.use('changes').applySubagentChanges({
@@ -321,22 +392,36 @@ export default defineModule(ctx => {
                   } else {
                     await applyDirectly(lease.projectCwd, edits);
                   }
-                });
+                }, { dryRun: isDryRun, label: item.description.trim() });
 
                 if (applied.changedFiles.length) childStates[index]!.changedFiles = applied.changedFiles;
+                if (applied.mergedFiles.length) childStates[index]!.mergedFiles = applied.mergedFiles;
                 if (applied.conflictFiles.length) childStates[index]!.conflictFiles = applied.conflictFiles;
-                if (applied.changedFiles.length || applied.conflictFiles.length) {
+                if (applied.stagedBranch) childStates[index]!.stagedBranch = applied.stagedBranch;
+
+                if (applied.changedFiles.length || applied.mergedFiles.length || applied.conflictFiles.length || applied.stagedBranch) {
                   await api.details(buildDetails(), callCtx);
                 }
+
+                if (applied.stagedBranch) {
+                  notes.push(
+                    `[LayerFS dry_run — staged on branch \`${applied.stagedBranch}\`, NOT written to host]\n`
+                    + `${applied.stagedPreview ?? ''}\n`
+                    + `To apply: task({ action: "apply", branch: "${applied.stagedBranch}" }) | To discard: task({ action: "discard", branch: "${applied.stagedBranch}" })`,
+                  );
+                }
+                if (applied.mergedFiles.length) {
+                  notes.push(`[LayerFS 3-way auto-merged cleanly]: ${applied.mergedFiles.join(', ')}`);
+                }
                 if (applied.conflictFiles.length) {
-                  conflictReport = `\n\n[LayerFS merge conflicts — NOT written to host, please resolve manually]\n${applied.conflictDetails.join('\n')}`;
+                  notes.push(`[LayerFS merge conflicts — NOT written to host, please resolve manually]\n${applied.conflictDetails.join('\n')}`);
                 }
               }
 
               const { messages } = await conversations().messages(child.conversationId);
               const answer = messages.filter(m => m.role === 'wivyn').at(-1)?.text;
               childStates[index]!.text = answer || 'The subagent finished without an answer.';
-              childStates[index]!.conflictReport = conflictReport;
+              childStates[index]!.suffixReport = notes.length ? `\n\n${notes.join('\n\n')}` : '';
             } catch (error) {
               if (callCtx.abortSignal?.aborted) {
                 await cleanupOnAbort();
@@ -355,7 +440,7 @@ export default defineModule(ctx => {
             await runChild(0);
             const single = childStates[0]!;
             return {
-              output: [{ type: 'text', text: (single.text ?? '') + (single.conflictReport ?? '') }],
+              output: [{ type: 'text', text: (single.text ?? '') + (single.suffixReport ?? '') }],
               details: buildDetails(),
             };
           }
@@ -363,9 +448,9 @@ export default defineModule(ctx => {
           await Promise.all(items.map((_, index) => runChild(index)));
           const allFailed = childStates.every(c => Boolean(c.error));
           const sections = childStates.map((c, idx) => {
-            const header = `### [${idx + 1}/${childStates.length}] ${c.description} (${c.kind})`;
+            const header = `### [${idx + 1}/${childStates.length}] ${c.description} (${c.kind}${items[idx]?.mode === 'dry_run' ? ' · dry_run' : ''})`;
             if (c.error) return `${header}\n[Error] ${c.error}`;
-            return `${header}\n${c.text ?? ''}${c.conflictReport ?? ''}`;
+            return `${header}\n${c.text ?? ''}${c.suffixReport ?? ''}`;
           });
           return {
             ...(allFailed ? { isError: true } : {}),
@@ -379,6 +464,8 @@ export default defineModule(ctx => {
     }),
     effect: 'unknown',
     allowInPlan: args => {
+      if (args.action === 'discard') return true;
+      if (args.action === 'apply') return false;
       if (Array.isArray(args.tasks) && args.tasks.length > 0) {
         return args.tasks.every((item: { kind?: unknown }) => item?.kind === 'explore');
       }

@@ -156,10 +156,14 @@ public struct Step: Sendable {
     case .ask: ("Ask", "Waiting for you")
     case .plan: ("Plan", "Planning")
     case .task:
-      (tool.arguments["tasks"]?.array.flatMap { $0.isEmpty ? nil : $0.allSatisfy { $0["kind"]?.string == "explore" } }
-        ?? (tool.arguments["kind"]?.string == "explore"))
-        ? ("Explore", "Exploring")
-        : ("Delegate", "Delegating")
+      tool.arguments["action"]?.string == "apply"
+        ? ("Apply branch", "Applying branch")
+        : tool.arguments["action"]?.string == "discard"
+          ? ("Discard branch", "Discarding branch")
+          : (tool.arguments["tasks"]?.array.flatMap { $0.isEmpty ? nil : $0.allSatisfy { $0["kind"]?.string == "explore" } }
+            ?? (tool.arguments["kind"]?.string == "explore"))
+            ? ("Explore", "Exploring")
+            : ("Delegate", "Delegating")
     case .mcp: tool.name == "tool_search" ? ("Find tools", "Finding tools") : ("Call", "Calling")
     case .other: (tool.name, "Calling \(tool.name)")
     }
@@ -179,6 +183,9 @@ public struct Step: Sendable {
       if isImageGeneration { return Step.firstLine(imagePrompt ?? "") }
       return arguments["name"]?.string ?? arguments["query"]?.string ?? ""
     case .task:
+      if let branch = arguments["branch"]?.string, !branch.isEmpty {
+        return branch
+      }
       if let description = arguments["description"]?.string, !description.isEmpty {
         return Step.firstLine(description)
       }
@@ -251,8 +258,14 @@ public struct Step: Sendable {
       } else if let kind = tool.details?["kind"]?.string ?? tool.arguments["kind"]?.string {
         items.append(StepMeta(kind))
       }
+      if tool.details?["stagedBranch"]?.string != nil {
+        items.append(StepMeta("dry run"))
+      }
       if let changed = tool.details?["changedFiles"]?.array, !changed.isEmpty {
         items.append(StepMeta(Step.counted(changed.count, "file")))
+      }
+      if let merged = tool.details?["mergedFiles"]?.array, !merged.isEmpty {
+        items.append(StepMeta("\(merged.count) merged", .added))
       }
       if let conflicts = tool.details?["conflictFiles"]?.array, !conflicts.isEmpty {
         items.append(StepMeta(Step.counted(conflicts.count, "conflict"), .failed))

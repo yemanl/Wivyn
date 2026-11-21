@@ -8,6 +8,7 @@ import { SubmissionSchema } from '@wivyn/protocol';
 import { defineModule } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 import { resolveLayerFSBinaries } from './layerfs.js';
+import { TurnWorkspaceManager } from './workspace.js';
 
 type Body = { messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] };
 
@@ -543,6 +544,260 @@ test('single batch task({ tasks }) runs multiple general subagents concurrently 
   } finally {
     await core.close().catch(() => {});
     await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('3-way auto-merge combines non-overlapping edits on the same file while surfacing line-level conflict hunks', async t => {
+  try {
+    await resolveLayerFSBinaries();
+  } catch (err) {
+    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-3way-'));
+  const project = join(root, 'project');
+  await mkdir(project, { recursive: true });
+  await writeFile(join(project, 'multi.txt'), 'top\nmid1\nmid2\nmid3\nbottom\n');
+  await writeFile(join(project, 'clash.txt'), 'keep-top\nvalue = 0\nkeep-bot\n');
+
+  let releaseA!: () => void;
+  let releaseB!: () => void;
+  const readyA = new Promise<void>(r => { releaseA = r; });
+  const readyB = new Promise<void>(r => { releaseB = r; });
+  let startedA = false;
+  let startedB = false;
+
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('MERGE_SUB_A')) {
+      if (!toolMsgs.length) {
+        startedA = true;
+        if (startedB) { releaseA(); releaseB(); }
+        await readyA;
+        response.end(toolCalls(
+          { id: 'ma1', name: 'write', arguments: { path: 'multi.txt', content: 'top-from-A\nmid1\nmid2\nmid3\nbottom\n' } },
+          { id: 'ma2', name: 'write', arguments: { path: 'clash.txt', content: 'keep-top\nvalue = 1\nkeep-bot\n' } },
+        ));
+        return;
+      }
+      response.end(streamed('Merge A done.'));
+      return;
+    }
+
+    if (lastUser.includes('MERGE_SUB_B')) {
+      if (!toolMsgs.length) {
+        startedB = true;
+        if (startedA) { releaseA(); releaseB(); }
+        await readyB;
+        response.end(toolCalls(
+          { id: 'mb1', name: 'write', arguments: { path: 'multi.txt', content: 'top\nmid1\nmid2\nmid3\nbottom-from-B\n' } },
+          { id: 'mb2', name: 'write', arguments: { path: 'clash.txt', content: 'keep-top\nvalue = 2\nkeep-bot\n' } },
+        ));
+        return;
+      }
+      response.end(streamed('Merge B done.'));
+      return;
+    }
+
+    if (lastUser.includes('PARENT_3WAY')) {
+      if (!toolMsgs.length) {
+        response.end(toolCalls({
+          id: 't_3way',
+          name: 'task',
+          arguments: {
+            tasks: [
+              { kind: 'general', description: 'Edit top', prompt: 'MERGE_SUB_A' },
+              { kind: 'general', description: 'Edit bottom', prompt: 'MERGE_SUB_B' },
+            ],
+          },
+        }));
+        return;
+      }
+      response.end(streamed('3-way complete.'));
+      return;
+    }
+
+    response.end(streamed('OK'));
+  });
+
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const convId = randomUUID();
+    await core.conversations.create({ conversationId: convId, cwd: project });
+    await core.conversations.submit(SubmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'PARENT_3WAY',
+    }));
+    const snap = await settled(core, convId);
+
+    // Non-overlapping edits on multi.txt were automatically 3-way merged!
+    assert.equal(await readFile(join(project, 'multi.txt'), 'utf8'), 'top-from-A\nmid1\nmid2\nmid3\nbottom-from-B\n');
+    // Same-line clash on clash.txt preserved the first writer and surfaced conflict markers!
+    const clash = await readFile(join(project, 'clash.txt'), 'utf8');
+    assert.ok(clash === 'keep-top\nvalue = 1\nkeep-bot\n' || clash === 'keep-top\nvalue = 2\nkeep-bot\n');
+
+    const item = snap.items.find(i => i.type === 'tool' && i.callId === 't_3way');
+    assert.ok(item?.type === 'tool');
+    assert.ok(item.output.includes('LayerFS 3-way auto-merged cleanly'));
+    assert.ok(item.output.includes('<<<<<<<'));
+    assert.ok(item.output.includes('>>>>>>>'));
+    const details = item.details as { mergedFiles?: string[]; conflictFiles?: string[] };
+    assert.deepEqual(details.mergedFiles, ['multi.txt']);
+    assert.deepEqual(details.conflictFiles, ['clash.txt']);
+  } finally {
+    await core.close().catch(() => {});
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('speculative dry_run racing stages competing branches without touching host, then applies winner and discards loser', async t => {
+  try {
+    await resolveLayerFSBinaries();
+  } catch (err) {
+    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-race-'));
+  const project = join(root, 'project');
+  await mkdir(project, { recursive: true });
+  await writeFile(join(project, 'app.txt'), 'original\n');
+
+  let winnerBranch = '';
+  let loserBranch = '';
+
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('RACE_PLAN_A')) {
+      if (!toolMsgs.length) {
+        response.end(toolCalls({ id: 'ra1', name: 'write', arguments: { path: 'app.txt', content: 'solution-A\n' } }));
+        return;
+      }
+      response.end(streamed('Plan A ready.'));
+      return;
+    }
+
+    if (lastUser.includes('RACE_PLAN_B')) {
+      if (!toolMsgs.length) {
+        response.end(toolCalls({ id: 'rb1', name: 'write', arguments: { path: 'app.txt', content: 'solution-B\n' } }));
+        return;
+      }
+      response.end(streamed('Plan B ready.'));
+      return;
+    }
+
+    if (lastUser.includes('PARENT_RACE')) {
+      if (toolMsgs.length === 0) {
+        response.end(toolCalls({
+          id: 't_race',
+          name: 'task',
+          arguments: {
+            tasks: [
+              { kind: 'general', mode: 'dry_run', description: 'Plan A', prompt: 'RACE_PLAN_A' },
+              { kind: 'general', mode: 'dry_run', description: 'Plan B', prompt: 'RACE_PLAN_B' },
+            ],
+          },
+        }));
+        return;
+      }
+      if (toolMsgs.length === 1) {
+        // Host must still be completely untouched after dry_run!
+        const hostContent = await readFile(join(project, 'app.txt'), 'utf8');
+        assert.equal(hostContent, 'original\n');
+        const text = JSON.stringify(toolMsgs[0]);
+        const matches = [...text.matchAll(/staged on branch `(t-[0-9a-f]+)`/g)].map(m => m[1]!);
+        const unique = [...new Set(matches)];
+        winnerBranch = unique[0]!;
+        loserBranch = unique[1]!;
+        response.end(toolCalls(
+          { id: 't_apply', name: 'task', arguments: { action: 'apply', branch: winnerBranch } },
+          { id: 't_discard', name: 'task', arguments: { action: 'discard', branch: loserBranch } },
+        ));
+        return;
+      }
+      response.end(streamed('Applied winner and discarded loser.'));
+      return;
+    }
+
+    response.end(streamed('OK'));
+  });
+
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const convId = randomUUID();
+    await core.conversations.create({ conversationId: convId, cwd: project });
+    const reqId = randomUUID();
+    await core.conversations.submit(SubmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: reqId,
+      message: 'PARENT_RACE',
+    }));
+    await settled(core, convId);
+
+    assert.ok(winnerBranch.startsWith('t-'));
+    assert.ok(loserBranch.startsWith('t-'));
+    assert.equal(await readFile(join(project, 'app.txt'), 'utf8'), 'solution-A\n');
+
+    const listed = await core.changes.list({ conversationId: convId });
+    const turn = listed.turns.find(item => item.requestId === reqId)!;
+    assert.ok(turn.files.some(f => f.displayPath === 'app.txt'));
+  } finally {
+    await core.close().catch(() => {});
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('persistent project LayerFS Store warms up on subsequent turns and syncs incremental host edits', async t => {
+  try {
+    await resolveLayerFSBinaries();
+  } catch (err) {
+    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-warm-'));
+  const project = join(root, 'project');
+  await mkdir(project, { recursive: true });
+  await writeFile(join(project, 'a.txt'), 'v1\n');
+
+  const manager = new TurnWorkspaceManager(() => root);
+  try {
+    // 1st acquire: cold build.
+    const l1 = await manager.acquire({ turnKey: 'turn-1', projectCwd: project, branch: 'b-cold' });
+    assert.equal(l1.warmStart, false);
+    assert.equal(await readFile(join(l1.mountPath, 'a.txt'), 'utf8'), 'v1\n');
+    await l1.release();
+
+    // 2nd acquire with no host changes: warm start with 0 synced files!
+    const l2 = await manager.acquire({ turnKey: 'turn-2', projectCwd: project, branch: 'b-warm-0' });
+    assert.equal(l2.warmStart, true);
+    assert.equal(l2.syncedFiles, 0);
+    await l2.release();
+
+    // Modify 1 file on host -> 3rd acquire incrementally syncs just that 1 file!
+    await writeFile(join(project, 'a.txt'), 'v2-from-host\n');
+    const l3 = await manager.acquire({ turnKey: 'turn-3', projectCwd: project, branch: 'b-warm-1' });
+    assert.equal(l3.warmStart, true);
+    assert.equal(l3.syncedFiles, 1);
+    assert.equal(await readFile(join(l3.mountPath, 'a.txt'), 'utf8'), 'v2-from-host\n');
+    await l3.release();
+  } finally {
+    await manager.cleanupAll({ removePersistentStores: true });
     await rm(root, { recursive: true, force: true });
   }
 });

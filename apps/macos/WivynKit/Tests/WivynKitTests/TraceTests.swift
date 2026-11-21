@@ -168,4 +168,31 @@ private func tool(
   #expect(batch.verb == "Delegate")
   #expect(batch.target == "Build parser · Build lexer +1")
   #expect(batch.meta == [StepMeta("3 tasks"), StepMeta("2 files"), StepMeta("1 conflict", .failed)])
+
+  let dryRun = Step(tool(
+    "task",
+    ["kind": .string("general"), "mode": .string("dry_run"), "description": .string("Try refactor"), "prompt": .string("Refactor")],
+    status: .done,
+    output: "Staged",
+    details: .object([
+      "conversationId": .string("00000000-0000-0000-0000-000000000020"),
+      "kind": .string("general"),
+      "stagedBranch": .string("t-a1b2c3d4"),
+      "changedFiles": .array([.string("a.ts")]),
+      "mergedFiles": .array([.string("b.ts")]),
+    ]),
+    seq: 3
+  ))
+  #expect(dryRun.meta == [StepMeta("general"), StepMeta("dry run"), StepMeta("1 file"), StepMeta("1 merged", .added)])
+
+  let applyBranch = Step(tool(
+    "task",
+    ["action": .string("apply"), "branch": .string("t-a1b2c3d4")],
+    status: .done,
+    output: "Applied",
+    details: .object(["action": .string("apply"), "branch": .string("t-a1b2c3d4"), "changedFiles": .array([.string("a.ts")])]),
+    seq: 4
+  ))
+  #expect(applyBranch.verb == "Apply branch")
+  #expect(applyBranch.target == "t-a1b2c3d4")
 }

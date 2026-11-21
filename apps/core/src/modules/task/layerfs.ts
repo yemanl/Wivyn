@@ -96,8 +96,40 @@ export class LayerFSClient {
     return this.run(['project', 'init', project, folder, '--timeout', String(timeoutMs)], timeoutMs + 10_000);
   }
 
+  async getProject(project: string): Promise<{ state?: string; head?: string } | null> {
+    try {
+      return await this.run(['project', 'get', project]);
+    } catch {
+      return null;
+    }
+  }
+
   async forkBranch(project: string, branch: string, from = 'main'): Promise<{ commit: string }> {
     return this.run(['branch', 'fork', project, branch, from]);
+  }
+
+  async publishBranch(project: string, branch: string, force = true): Promise<{ commit?: string; unchanged?: boolean }> {
+    const args = ['branch', 'publish', project, branch];
+    if (force) args.push('--force');
+    return this.run(args);
+  }
+
+  async removeBranch(project: string, branch: string): Promise<void> {
+    await this.run(['branch', 'remove', project, branch]);
+  }
+
+  async writeFileFromHost(project: string, branch: string, relPath: string, hostFilePath: string, mode?: number): Promise<void> {
+    const target = relPath.startsWith('/') ? relPath : `/${relPath}`;
+    const args = ['file', 'write', project, branch, target, '--from', hostFilePath, '-m', 'sync'];
+    if (mode !== undefined) {
+      args.push('--mode', `0${(mode & 0o777).toString(8)}`);
+    }
+    await this.run(args);
+  }
+
+  async removeFile(project: string, branch: string, relPath: string): Promise<void> {
+    const target = relPath.startsWith('/') ? relPath : `/${relPath}`;
+    await this.run(['file', 'rm', project, branch, target, '-m', 'sync']);
   }
 
   async createSandbox(project: string, sandbox: string): Promise<void> {

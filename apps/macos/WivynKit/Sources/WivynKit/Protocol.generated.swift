@@ -2916,23 +2916,32 @@ public struct TaskArguments: Codable, Hashable, Sendable {
   public var kind: WivynKit.TaskKind?
   public var description: WivynKit.ConversationTitle?
   public var prompt: String?
+  public var mode: WivynKit.TaskMode?
   public var tasks: [WivynKit.TaskItemArguments]?
+  public var action: WivynKit.TaskBranchAction?
+  public var branch: String?
 
-  public init(kind: WivynKit.TaskKind? = nil, description: WivynKit.ConversationTitle? = nil, prompt: String? = nil, tasks: [WivynKit.TaskItemArguments]? = nil) {
+  public init(kind: WivynKit.TaskKind? = nil, description: WivynKit.ConversationTitle? = nil, prompt: String? = nil, mode: WivynKit.TaskMode? = nil, tasks: [WivynKit.TaskItemArguments]? = nil, action: WivynKit.TaskBranchAction? = nil, branch: String? = nil) {
     self.kind = kind
     self.description = description
     self.prompt = prompt
+    self.mode = mode
     self.tasks = tasks
+    self.action = action
+    self.branch = branch
   }
 
-  enum CodingKeys: String, CodingKey { case kind; case description; case prompt; case tasks }
+  enum CodingKeys: String, CodingKey { case kind; case description; case prompt; case mode; case tasks; case action; case branch }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     kind = try container.decodeIfPresent(WivynKit.TaskKind.self, forKey: .kind)
     description = try container.decodeIfPresent(WivynKit.ConversationTitle.self, forKey: .description)
     prompt = try container.decodeIfPresent(String.self, forKey: .prompt)
+    mode = try container.decodeIfPresent(WivynKit.TaskMode.self, forKey: .mode)
     tasks = try container.decodeIfPresent([WivynKit.TaskItemArguments].self, forKey: .tasks)
+    action = try container.decodeIfPresent(WivynKit.TaskBranchAction.self, forKey: .action)
+    branch = try container.decodeIfPresent(String.self, forKey: .branch)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -2940,8 +2949,16 @@ public struct TaskArguments: Codable, Hashable, Sendable {
     try container.encodeIfPresent(kind, forKey: .kind)
     try container.encodeIfPresent(description, forKey: .description)
     try container.encodeIfPresent(prompt, forKey: .prompt)
+    try container.encodeIfPresent(mode, forKey: .mode)
     try container.encodeIfPresent(tasks, forKey: .tasks)
+    try container.encodeIfPresent(action, forKey: .action)
+    try container.encodeIfPresent(branch, forKey: .branch)
   }
+}
+
+public enum TaskBranchAction: String, Codable, Hashable, Sendable, CaseIterable {
+  case apply = "apply"
+  case discard = "discard"
 }
 
 public struct TaskChildDetails: Codable, Hashable, Sendable {
@@ -2949,19 +2966,23 @@ public struct TaskChildDetails: Codable, Hashable, Sendable {
   public var kind: WivynKit.TaskKind
   public var description: String
   public var changedFiles: [String]?
+  public var mergedFiles: [String]?
   public var conflictFiles: [String]?
+  public var stagedBranch: String?
   public var error: String?
 
-  public init(conversationId: String, kind: WivynKit.TaskKind, description: String, changedFiles: [String]? = nil, conflictFiles: [String]? = nil, error: String? = nil) {
+  public init(conversationId: String, kind: WivynKit.TaskKind, description: String, changedFiles: [String]? = nil, mergedFiles: [String]? = nil, conflictFiles: [String]? = nil, stagedBranch: String? = nil, error: String? = nil) {
     self.conversationId = conversationId
     self.kind = kind
     self.description = description
     self.changedFiles = changedFiles
+    self.mergedFiles = mergedFiles
     self.conflictFiles = conflictFiles
+    self.stagedBranch = stagedBranch
     self.error = error
   }
 
-  enum CodingKeys: String, CodingKey { case conversationId; case kind; case description; case changedFiles; case conflictFiles; case error }
+  enum CodingKeys: String, CodingKey { case conversationId; case kind; case description; case changedFiles; case mergedFiles; case conflictFiles; case stagedBranch; case error }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -2969,7 +2990,9 @@ public struct TaskChildDetails: Codable, Hashable, Sendable {
     kind = try container.decode(WivynKit.TaskKind.self, forKey: .kind)
     description = try container.decode(String.self, forKey: .description)
     changedFiles = try container.decodeIfPresent([String].self, forKey: .changedFiles)
+    mergedFiles = try container.decodeIfPresent([String].self, forKey: .mergedFiles)
     conflictFiles = try container.decodeIfPresent([String].self, forKey: .conflictFiles)
+    stagedBranch = try container.decodeIfPresent(String.self, forKey: .stagedBranch)
     error = try container.decodeIfPresent(String.self, forKey: .error)
   }
 
@@ -2979,7 +3002,9 @@ public struct TaskChildDetails: Codable, Hashable, Sendable {
     try container.encode(kind, forKey: .kind)
     try container.encode(description, forKey: .description)
     try container.encodeIfPresent(changedFiles, forKey: .changedFiles)
+    try container.encodeIfPresent(mergedFiles, forKey: .mergedFiles)
     try container.encodeIfPresent(conflictFiles, forKey: .conflictFiles)
+    try container.encodeIfPresent(stagedBranch, forKey: .stagedBranch)
     try container.encodeIfPresent(error, forKey: .error)
   }
 }
@@ -2988,25 +3013,37 @@ public struct TaskDetails: Codable, Hashable, Sendable {
   public var conversationId: String?
   public var kind: WivynKit.TaskKind?
   public var changedFiles: [String]?
+  public var mergedFiles: [String]?
   public var conflictFiles: [String]?
+  public var stagedBranch: String?
+  public var action: WivynKit.TaskBranchAction?
+  public var branch: String?
   public var tasks: [WivynKit.TaskChildDetails]?
 
-  public init(conversationId: String? = nil, kind: WivynKit.TaskKind? = nil, changedFiles: [String]? = nil, conflictFiles: [String]? = nil, tasks: [WivynKit.TaskChildDetails]? = nil) {
+  public init(conversationId: String? = nil, kind: WivynKit.TaskKind? = nil, changedFiles: [String]? = nil, mergedFiles: [String]? = nil, conflictFiles: [String]? = nil, stagedBranch: String? = nil, action: WivynKit.TaskBranchAction? = nil, branch: String? = nil, tasks: [WivynKit.TaskChildDetails]? = nil) {
     self.conversationId = conversationId
     self.kind = kind
     self.changedFiles = changedFiles
+    self.mergedFiles = mergedFiles
     self.conflictFiles = conflictFiles
+    self.stagedBranch = stagedBranch
+    self.action = action
+    self.branch = branch
     self.tasks = tasks
   }
 
-  enum CodingKeys: String, CodingKey { case conversationId; case kind; case changedFiles; case conflictFiles; case tasks }
+  enum CodingKeys: String, CodingKey { case conversationId; case kind; case changedFiles; case mergedFiles; case conflictFiles; case stagedBranch; case action; case branch; case tasks }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     conversationId = try container.decodeIfPresent(String.self, forKey: .conversationId)
     kind = try container.decodeIfPresent(WivynKit.TaskKind.self, forKey: .kind)
     changedFiles = try container.decodeIfPresent([String].self, forKey: .changedFiles)
+    mergedFiles = try container.decodeIfPresent([String].self, forKey: .mergedFiles)
     conflictFiles = try container.decodeIfPresent([String].self, forKey: .conflictFiles)
+    stagedBranch = try container.decodeIfPresent(String.self, forKey: .stagedBranch)
+    action = try container.decodeIfPresent(WivynKit.TaskBranchAction.self, forKey: .action)
+    branch = try container.decodeIfPresent(String.self, forKey: .branch)
     tasks = try container.decodeIfPresent([WivynKit.TaskChildDetails].self, forKey: .tasks)
   }
 
@@ -3015,7 +3052,11 @@ public struct TaskDetails: Codable, Hashable, Sendable {
     try container.encodeIfPresent(conversationId, forKey: .conversationId)
     try container.encodeIfPresent(kind, forKey: .kind)
     try container.encodeIfPresent(changedFiles, forKey: .changedFiles)
+    try container.encodeIfPresent(mergedFiles, forKey: .mergedFiles)
     try container.encodeIfPresent(conflictFiles, forKey: .conflictFiles)
+    try container.encodeIfPresent(stagedBranch, forKey: .stagedBranch)
+    try container.encodeIfPresent(action, forKey: .action)
+    try container.encodeIfPresent(branch, forKey: .branch)
     try container.encodeIfPresent(tasks, forKey: .tasks)
   }
 }
@@ -3024,20 +3065,23 @@ public struct TaskItemArguments: Codable, Hashable, Sendable {
   public var kind: WivynKit.TaskKind
   public var description: WivynKit.ConversationTitle
   public var prompt: String
+  public var mode: WivynKit.TaskMode?
 
-  public init(kind: WivynKit.TaskKind, description: WivynKit.ConversationTitle, prompt: String) {
+  public init(kind: WivynKit.TaskKind, description: WivynKit.ConversationTitle, prompt: String, mode: WivynKit.TaskMode? = nil) {
     self.kind = kind
     self.description = description
     self.prompt = prompt
+    self.mode = mode
   }
 
-  enum CodingKeys: String, CodingKey { case kind; case description; case prompt }
+  enum CodingKeys: String, CodingKey { case kind; case description; case prompt; case mode }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     kind = try container.decode(WivynKit.TaskKind.self, forKey: .kind)
     description = try container.decode(WivynKit.ConversationTitle.self, forKey: .description)
     prompt = try container.decode(String.self, forKey: .prompt)
+    mode = try container.decodeIfPresent(WivynKit.TaskMode.self, forKey: .mode)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -3045,12 +3089,18 @@ public struct TaskItemArguments: Codable, Hashable, Sendable {
     try container.encode(kind, forKey: .kind)
     try container.encode(description, forKey: .description)
     try container.encode(prompt, forKey: .prompt)
+    try container.encodeIfPresent(mode, forKey: .mode)
   }
 }
 
 public enum TaskKind: String, Codable, Hashable, Sendable, CaseIterable {
   case explore = "explore"
   case general = "general"
+}
+
+public enum TaskMode: String, Codable, Hashable, Sendable, CaseIterable {
+  case apply = "apply"
+  case dryRun = "dry_run"
 }
 
 public enum ThinkingLevel: String, Codable, Hashable, Sendable, CaseIterable {
