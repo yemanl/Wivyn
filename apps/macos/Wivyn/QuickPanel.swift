@@ -572,8 +572,7 @@ private struct QuickPanelView: View {
           .foregroundStyle(Palette.ink2)
           .padding(.horizontal, 7)
           .padding(.vertical, 3)
-          .background(Palette.surface, in: .rect(cornerRadius: 6))
-          .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line, lineWidth: 0.5))
+          .background(Palette.surface.opacity(0.9), in: .rect(cornerRadius: 6))
         }
         .buttonStyle(.plain)
         .disabled(model.capturingWindow)
@@ -591,16 +590,13 @@ private struct QuickPanelView: View {
       .help("忽略当前应用上下文")
     }
     .padding(.horizontal, 9)
-    .padding(.vertical, 5.5)
-    .background(Palette.well.opacity(0.75), in: .rect(cornerRadius: 9))
-    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+    .padding(.vertical, 5)
+    .background(Palette.well.opacity(0.65), in: .rect(cornerRadius: 8))
   }
 
   private func inlineReplySection(_ reply: InlineReplySnapshot, conversationId: ConversationId) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-      Rectangle()
-        .fill(Palette.line)
-        .frame(height: 0.5)
+      Hairline()
 
       HStack(spacing: 6) {
         if reply.isWorking {
@@ -642,27 +638,24 @@ private struct QuickPanelView: View {
               .frame(height: 1)
               .id("quick-reply-bottom")
           }
-          .padding(.horizontal, 10)
-          .padding(.vertical, 8)
+          .padding(.vertical, 2)
         }
-        .frame(minHeight: 44, maxHeight: 240)
-        .background(Palette.paper, in: .rect(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+        .frame(minHeight: 36, maxHeight: 240)
         .onChange(of: reply.text) { _, _ in
           proxy.scrollTo("quick-reply-bottom", anchor: .bottom)
         }
       }
 
-      HStack(spacing: 8) {
+      HStack(spacing: 6) {
         Button {
           onCopyReply(reply.text)
         } label: {
           Label(model.copiedReply ? "已复制" : "复制", systemImage: model.copiedReply ? "checkmark" : "doc.on.doc")
             .font(.system(size: 11))
-            .foregroundStyle(reply.text.isEmpty ? Palette.ink4 : Palette.ink2)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4.5)
-            .background(Palette.well, in: .rect(cornerRadius: 7))
+            .foregroundStyle(reply.text.isEmpty ? Palette.ink4 : Palette.ink3)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background(Palette.well.opacity(0.75), in: .rect(cornerRadius: 6))
         }
         .buttonStyle(.plain)
         .disabled(reply.text.isEmpty)
@@ -672,10 +665,10 @@ private struct QuickPanelView: View {
         } label: {
           Label("在主窗口打开", systemImage: "macwindow")
             .font(.system(size: 11))
-            .foregroundStyle(Palette.ink2)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4.5)
-            .background(Palette.well, in: .rect(cornerRadius: 7))
+            .foregroundStyle(Palette.ink3)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background(Palette.well.opacity(0.75), in: .rect(cornerRadius: 6))
         }
         .buttonStyle(.plain)
 
@@ -684,12 +677,12 @@ private struct QuickPanelView: View {
         Button {
           onClearReply()
         } label: {
-          Text("清空/继续问")
+          Text("继续问")
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(Palette.wisteriaInk)
             .padding(.horizontal, 8)
-            .padding(.vertical, 4.5)
-            .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 7))
+            .padding(.vertical, 4)
+            .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 6))
         }
         .buttonStyle(.plain)
       }
@@ -748,14 +741,18 @@ private struct QuickPanelView: View {
 
   private func targetChip(label: String, selected: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Text(label)
-        .font(.system(size: 11, weight: selected ? .medium : .regular))
-        .foregroundStyle(selected ? Palette.wisteriaInk : Palette.ink3)
-        .lineLimit(1)
-        .frame(maxWidth: 160)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3.5)
-        .background(selected ? Palette.wisteriaSoft : Palette.well.opacity(0.65), in: .rect(cornerRadius: 7))
+      ViewThatFits(in: .horizontal) {
+        Text(label).fixedSize()
+        Text(label)
+          .lineLimit(1)
+          .truncationMode(.tail)
+          .frame(maxWidth: 150, alignment: .leading)
+      }
+      .font(.system(size: 11, weight: selected ? .medium : .regular))
+      .foregroundStyle(selected ? Palette.wisteriaInk : Palette.ink3)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 3.5)
+      .background(selected ? Palette.wisteriaSoft : Palette.well.opacity(0.65), in: .rect(cornerRadius: 7))
     }
     .buttonStyle(.plain)
   }
@@ -777,11 +774,15 @@ private struct QuickPanelView: View {
                 .foregroundStyle(Palette.ink3)
                 .frame(width: 24, height: 24)
             }
-            Text(item.name)
-              .font(.system(size: 11.5))
-              .foregroundStyle(Palette.ink2)
-              .lineLimit(1)
-              .frame(maxWidth: 120)
+            ViewThatFits(in: .horizontal) {
+              Text(item.name).fixedSize()
+              Text(item.name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 120, alignment: .leading)
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(Palette.ink2)
             Button {
               model.removeAttachment(item.id)
             } label: {

@@ -70,9 +70,9 @@ private struct QuoteDraftRow: View {
 
   var body: some View {
     HStack(alignment: .top, spacing: 8) {
-      RoundedRectangle(cornerRadius: 1.5)
+      RoundedRectangle(cornerRadius: 0.75)
         .fill(Palette.petal)
-        .frame(width: 2.5)
+        .frame(width: 1.5)
         .padding(.vertical, 2)
 
       VStack(alignment: .leading, spacing: 2) {
@@ -110,9 +110,7 @@ private struct QuoteDraftRow: View {
     }
     .padding(.horizontal, 9)
     .padding(.vertical, 6)
-    .background {
-      RoundedRectangle(cornerRadius: Metrics.smallRadius).fill(Palette.well)
-      RoundedRectangle(cornerRadius: Metrics.smallRadius).strokeBorder(Palette.lineSoft, lineWidth: 0.5)
-    }
+    .fixedSize(horizontal: false, vertical: true)
+    .background(Palette.well.opacity(0.72), in: .rect(cornerRadius: Metrics.smallRadius))
   }
 }

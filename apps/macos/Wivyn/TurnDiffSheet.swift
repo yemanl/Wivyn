@@ -11,8 +11,11 @@ struct TurnDiffSheet: View {
 
   @State private var selectedPath: String?
 
+  private var files: [TurnFileDiff] { diff?.files ?? [] }
+  private var showSidebar: Bool { files.count > 1 }
+
   private var selectedFile: TurnFileDiff? {
-    guard let files = diff?.files, !files.isEmpty else { return nil }
+    guard !files.isEmpty else { return nil }
     if let selectedPath, let match = files.first(where: { $0.path == selectedPath }) {
       return match
     }
@@ -22,96 +25,85 @@ struct TurnDiffSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       header
-
-      if loading {
-        HStack(spacing: 8) {
-          Spinner(size: 11)
-          Text("正在加载改动详情…")
-            .font(.system(size: Metrics.label))
-            .foregroundStyle(Palette.ink3)
-        }
-        .frame(maxWidth: .infinity, minHeight: 260)
-      } else if let error {
-        VStack(alignment: .leading, spacing: 8) {
-          Banner(symbol: "exclamationmark.triangle", text: error, tone: Palette.roseInk)
-        }
-        .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
-      } else if let diff {
-        if diff.hasUnknownEffects {
-          Banner(
-            symbol: "exclamationmark.circle",
-            text: "本轮执行过终端命令，未经过文件工具的外部改动未包含在此预览中。"
-          )
-          .padding(.bottom, 12)
-        }
-
-        if diff.files.isEmpty {
-          Text("本轮没有可预览的文件改动。")
-            .font(.system(size: Metrics.label))
-            .foregroundStyle(Palette.ink3)
-            .frame(maxWidth: .infinity, minHeight: 180)
-        } else {
-          HStack(alignment: .top, spacing: 12) {
-            fileList(diff.files)
-            if let file = selectedFile {
-              fileDiffPane(file)
-            }
-          }
-          .frame(height: 380)
-        }
-      }
-
-      Hairline().padding(.top, 16).padding(.bottom, 12).padding(.horizontal, -22)
-      HStack(spacing: 8) {
-        Spacer()
-        if let onRewind {
-          Button("回退") { onRewind() }
-            .buttonStyle(QuietButton())
-            .accessibilityIdentifier("turnDiff.rewind")
-        }
-        Button("关闭") { onClose() }
-          .buttonStyle(PrimaryButton())
-          .keyboardShortcut(.cancelAction)
-          .accessibilityIdentifier("turnDiff.close")
-      }
+      Hairline()
+      content
+      Hairline()
+      footer
     }
-    .padding(.horizontal, 22)
-    .padding(.top, 20)
-    .padding(.bottom, 14)
-    .frame(width: 760)
+    .frame(width: showSidebar ? 740 : 640)
+    .background(Palette.surface)
   }
 
+  // MARK: Header
+
   private var header: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
-        Text("本轮文件改动")
-          .font(Typeface.display(17))
-          .tracking(0.5)
-          .foregroundStyle(Palette.ink)
-        if let files = diff?.files, !files.isEmpty {
-          let totalAdded = files.reduce(0) { $0 + $1.addedLines }
-          let totalRemoved = files.reduce(0) { $0 + $1.removedLines }
-          HStack(spacing: 6) {
+    HStack(alignment: .center, spacing: 10) {
+      Text("本轮文件改动")
+        .font(Typeface.display(15))
+        .tracking(0.3)
+        .foregroundStyle(Palette.ink)
+
+      Spacer(minLength: 8)
+
+      if !files.isEmpty {
+        let totalAdded = files.reduce(0) { $0 + $1.addedLines }
+        let totalRemoved = files.reduce(0) { $0 + $1.removedLines }
+        HStack(spacing: 8) {
+          if files.count > 1 {
             Text("\(files.count) 个文件")
               .foregroundStyle(Palette.ink3)
-            if totalAdded > 0 {
-              Text("+\(totalAdded)")
-                .foregroundStyle(Palette.moss)
-            }
-            if totalRemoved > 0 {
-              Text("−\(totalRemoved)")
-                .foregroundStyle(Palette.roseInk)
-            }
           }
-          .font(.system(size: Metrics.meta, weight: .medium).monospacedDigit())
+          lineDeltaText(added: totalAdded, removed: totalRemoved)
         }
-        Spacer(minLength: 0)
+        .font(.system(size: Metrics.meta, weight: .medium).monospacedDigit())
       }
-      Text("按轮次快照对比改动前后的文本差异，不受后续编辑影响。")
-        .font(.system(size: Metrics.label))
-        .foregroundStyle(Palette.ink3)
     }
-    .padding(.bottom, 14)
+    .padding(.horizontal, 18)
+    .frame(height: 46)
+  }
+
+  // MARK: Body
+
+  @ViewBuilder
+  private var content: some View {
+    if loading {
+      HStack(spacing: 8) {
+        Spinner(size: 11)
+        Text("正在加载改动详情…")
+          .font(.system(size: Metrics.label))
+          .foregroundStyle(Palette.ink3)
+      }
+      .frame(maxWidth: .infinity, minHeight: 260)
+      .background(Palette.paper)
+    } else if let error {
+      VStack(alignment: .leading, spacing: 8) {
+        Banner(symbol: "exclamationmark.triangle", text: error, tone: Palette.roseInk)
+      }
+      .padding(18)
+      .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
+      .background(Palette.paper)
+    } else if diff != nil {
+      if files.isEmpty {
+        Text("本轮没有可预览的文件改动。")
+          .font(.system(size: Metrics.label))
+          .foregroundStyle(Palette.ink3)
+          .frame(maxWidth: .infinity, minHeight: 180)
+          .background(Palette.paper)
+      } else {
+        HStack(alignment: .top, spacing: 0) {
+          if showSidebar {
+            fileList(files)
+            Rectangle()
+              .fill(Palette.line)
+              .frame(width: 0.5)
+          }
+          if let file = selectedFile {
+            fileDiffPane(file)
+          }
+        }
+        .frame(height: 380)
+      }
+    }
   }
 
   private func fileList(_ files: [TurnFileDiff]) -> some View {
@@ -124,35 +116,36 @@ struct TurnDiffSheet: View {
           }
         }
       }
-      .padding(6)
+      .padding(8)
     }
-    .frame(width: 230)
+    .frame(width: 216)
     .frame(maxHeight: .infinity)
-    .background(Palette.paper, in: .rect(cornerRadius: 9))
-    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line, lineWidth: 0.5))
+    .background(Palette.well.opacity(0.45))
   }
 
   private func fileDiffPane(_ file: TurnFileDiff) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 8) {
+      HStack(spacing: 7) {
+        actionGlyph(file.action)
         Text(file.displayPath)
           .font(.system(size: Metrics.meta, weight: .medium, design: .monospaced))
-          .foregroundStyle(Palette.ink)
+          .foregroundStyle(Palette.ink2)
           .lineLimit(1)
           .truncationMode(.middle)
-        Spacer(minLength: 6)
-        actionTag(file.action)
+        Spacer(minLength: 8)
         if file.viaSubagent {
           Tag(text: "子代理", tone: Palette.wisteriaInk, ground: Palette.wisteriaSoft)
         }
         if file.truncated {
           Tag(text: "已截断", tone: Palette.fog)
         }
-        lineDeltaText(added: file.addedLines, removed: file.removedLines)
+        if showSidebar {
+          lineDeltaText(added: file.addedLines, removed: file.removedLines)
+        }
       }
-      .padding(.horizontal, 12)
-      .padding(.vertical, 8)
-      .background(Palette.well)
+      .padding(.horizontal, 14)
+      .frame(height: 32)
+      .background(Palette.well.opacity(0.6))
 
       Hairline()
 
@@ -166,7 +159,7 @@ struct TurnDiffSheet: View {
                 Text("差异内容超过预览上限，仅显示前 800 行 / 128 KB。")
                   .font(.system(size: Metrics.meta))
                   .foregroundStyle(Palette.ink4)
-                  .padding(.horizontal, 12)
+                  .padding(.horizontal, 14)
                   .padding(.vertical, 8)
               }
             }
@@ -186,10 +179,40 @@ struct TurnDiffSheet: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    .background(Palette.paper, in: .rect(cornerRadius: 9))
-    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line, lineWidth: 0.5))
-    .clipShape(.rect(cornerRadius: 9))
+    .background(Palette.paper)
   }
+
+  // MARK: Footer
+
+  private var footer: some View {
+    HStack(spacing: 8) {
+      if diff?.hasUnknownEffects == true {
+        HStack(spacing: 5) {
+          Image(systemName: "info.circle")
+            .font(.system(size: 10.5))
+          Text("含终端命令，未跟踪的外部改动不在此列")
+            .font(.system(size: Metrics.meta))
+            .lineLimit(1)
+        }
+        .foregroundStyle(Palette.ink4)
+        .help("本轮执行过终端命令，未经过文件工具的外部改动未包含在此预览中。")
+      }
+      Spacer(minLength: 8)
+      if let onRewind {
+        Button("回退") { onRewind() }
+          .buttonStyle(QuietButton())
+          .accessibilityIdentifier("turnDiff.rewind")
+      }
+      Button("关闭") { onClose() }
+        .buttonStyle(PrimaryButton())
+        .keyboardShortcut(.cancelAction)
+        .accessibilityIdentifier("turnDiff.close")
+    }
+    .padding(.horizontal, 18)
+    .frame(height: 48)
+  }
+
+  // MARK: Helpers
 
   private func statusPlaceholder(_ message: String) -> some View {
     Text(message)
@@ -199,19 +222,21 @@ struct TurnDiffSheet: View {
       .padding(20)
   }
 
-  private func actionTag(_ action: TurnFileDiff.Action) -> some View {
-    switch action {
-    case .created:
-      Tag(text: "新建", tone: Palette.moss)
-    case .modified:
-      Tag(text: "修改", tone: Palette.fog)
-    case .deleted:
-      Tag(text: "删除", tone: Palette.roseInk, ground: Palette.roseSoft)
+  private func actionGlyph(_ action: TurnFileDiff.Action) -> some View {
+    let (letter, tone): (String, Color) = switch action {
+    case .created: ("A", Palette.moss)
+    case .modified: ("M", Palette.wisteriaInk)
+    case .deleted: ("D", Palette.roseInk)
     }
+    return Text(letter)
+      .font(.system(size: 10, weight: .semibold, design: .monospaced))
+      .foregroundStyle(tone)
+      .frame(width: 14, alignment: .center)
+      .accessibilityLabel(action.accessibilityLabel)
   }
 
   private func lineDeltaText(added: Int, removed: Int) -> some View {
-    HStack(spacing: 4) {
+    HStack(spacing: 5) {
       if added > 0 {
         Text("+\(added)").foregroundStyle(Palette.moss)
       }
@@ -219,7 +244,17 @@ struct TurnDiffSheet: View {
         Text("−\(removed)").foregroundStyle(Palette.roseInk)
       }
     }
-    .font(.system(size: Metrics.meta).monospacedDigit())
+    .font(.system(size: Metrics.meta, weight: .medium).monospacedDigit())
+  }
+}
+
+private extension TurnFileDiff.Action {
+  var accessibilityLabel: String {
+    switch self {
+    case .created: "新建"
+    case .modified: "修改"
+    case .deleted: "删除"
+    }
   }
 }
 
@@ -229,28 +264,43 @@ private struct TurnDiffFileRow: View {
   let action: () -> Void
   @State private var hovered = false
 
+  private var fileName: String {
+    URL(filePath: file.displayPath).lastPathComponent
+  }
+
+  private var parentPath: String? {
+    let dir = (file.displayPath as NSString).deletingLastPathComponent
+    return (dir.isEmpty || dir == ".") ? nil : dir
+  }
+
   var body: some View {
     Button(action: action) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text(file.displayPath)
-          .font(.system(size: Metrics.meta, design: .monospaced))
-          .foregroundStyle(selected ? Palette.ink : Palette.ink2)
-          .lineLimit(1)
-          .truncationMode(.middle)
-        HStack(spacing: 6) {
-          actionBadge(file.action)
-          Spacer(minLength: 4)
-          if file.addedLines > 0 {
-            Text("+\(file.addedLines)")
-              .font(.system(size: 10.5).monospacedDigit())
-              .foregroundStyle(Palette.moss)
-          }
-          if file.removedLines > 0 {
-            Text("−\(file.removedLines)")
-              .font(.system(size: 10.5).monospacedDigit())
-              .foregroundStyle(Palette.roseInk)
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
+        statusLetter(file.action)
+        VStack(alignment: .leading, spacing: 1.5) {
+          Text(fileName)
+            .font(.system(size: Metrics.meta, weight: selected ? .medium : .regular, design: .monospaced))
+            .foregroundStyle(selected ? Palette.ink : Palette.ink2)
+            .lineLimit(1)
+            .truncationMode(.middle)
+          if let parentPath {
+            Text(parentPath)
+              .font(.system(size: 10, design: .monospaced))
+              .foregroundStyle(Palette.ink4)
+              .lineLimit(1)
+              .truncationMode(.head)
           }
         }
+        Spacer(minLength: 4)
+        HStack(spacing: 3.5) {
+          if file.addedLines > 0 {
+            Text("+\(file.addedLines)").foregroundStyle(Palette.moss)
+          }
+          if file.removedLines > 0 {
+            Text("−\(file.removedLines)").foregroundStyle(Palette.roseInk)
+          }
+        }
+        .font(.system(size: 10, weight: .medium).monospacedDigit())
       }
       .padding(.horizontal, 8)
       .padding(.vertical, 6)
@@ -263,22 +313,24 @@ private struct TurnDiffFileRow: View {
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
+    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-  private func actionBadge(_ action: TurnFileDiff.Action) -> some View {
-    switch action {
-    case .created:
-      Tag(text: "新建", tone: Palette.moss)
-    case .modified:
-      Tag(text: "修改", tone: Palette.fog)
-    case .deleted:
-      Tag(text: "删除", tone: Palette.roseInk, ground: Palette.roseSoft)
+  private func statusLetter(_ action: TurnFileDiff.Action) -> some View {
+    let (letter, tone): (String, Color) = switch action {
+    case .created: ("A", Palette.moss)
+    case .modified: ("M", Palette.wisteriaInk)
+    case .deleted: ("D", Palette.roseInk)
     }
+    return Text(letter)
+      .font(.system(size: 10, weight: .semibold, design: .monospaced))
+      .foregroundStyle(tone)
+      .frame(width: 12, alignment: .center)
   }
 }
 
-/// Self-contained numbered diff renderer using `DiffLine.parse` inside `SidewaysScroll(fillsWidth: true)`.
+/// Crisp, full-bleed numbered diff renderer using `DiffLine.parse` inside `SidewaysScroll(fillsWidth: true)`.
 struct NumberedDiffView: View {
   let diff: String
 
@@ -287,42 +339,85 @@ struct NumberedDiffView: View {
     SidewaysScroll(fillsWidth: true) {
       VStack(alignment: .leading, spacing: 0) {
         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-          HStack(spacing: 0) {
-            Text(line.number.map(String.init) ?? "⋯")
-              .foregroundStyle(Palette.ink4)
-              .frame(width: 38, alignment: .trailing)
-            Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ")
-              .foregroundStyle(signTint(line.kind))
-              .frame(width: 18)
-            Text(line.text.isEmpty ? " " : line.text)
-              .foregroundStyle(line.kind == .context ? Palette.ink3 : Palette.ink)
-              .fixedSize()
-            Spacer(minLength: 12)
+          if line.kind == .gap {
+            HStack(spacing: 0) {
+              Text("⋯")
+                .foregroundStyle(Palette.ink4)
+                .frame(width: 44, alignment: .trailing)
+                .padding(.trailing, 8)
+              Rectangle()
+                .fill(Palette.lineSoft)
+                .frame(width: 0.5)
+              Spacer(minLength: 16)
+            }
+            .frame(height: 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.well.opacity(0.65), in: Rectangle())
+          } else {
+            HStack(spacing: 0) {
+              Text(line.number.map(String.init) ?? "")
+                .foregroundStyle(gutterInk(line.kind))
+                .monospacedDigit()
+                .frame(width: 44, alignment: .trailing)
+                .padding(.trailing, 8)
+                .frame(maxHeight: .infinity)
+                .background(gutterFill(line.kind), in: Rectangle())
+
+              Rectangle()
+                .fill(Palette.lineSoft)
+                .frame(width: 0.5)
+
+              Text(line.kind == .added ? "+" : line.kind == .removed ? "−" : " ")
+                .fontWeight(line.kind == .context ? .regular : .semibold)
+                .foregroundStyle(signTint(line.kind))
+                .frame(width: 22, alignment: .center)
+
+              Text(line.text.isEmpty ? " " : line.text)
+                .foregroundStyle(line.kind == .context ? Palette.ink2 : Palette.ink)
+                .fixedSize()
+
+              Spacer(minLength: 16)
+            }
+            .frame(height: 22)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(rowFill(line.kind), in: Rectangle())
           }
-          .frame(height: 19)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .background(rowFill(line.kind))
         }
       }
-      .font(.system(size: Metrics.meta, design: .monospaced))
-      .padding(.vertical, 6)
+      .font(.system(size: 11.5, design: .monospaced))
       .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
     .textSelection(.enabled)
   }
 
+  private func gutterInk(_ kind: DiffLine.Kind) -> Color {
+    switch kind {
+    case .added: Palette.moss.opacity(0.85)
+    case .removed: Palette.roseInk.opacity(0.8)
+    case .context, .gap: Palette.ink4
+    }
+  }
+
+  private func gutterFill(_ kind: DiffLine.Kind) -> Color {
+    switch kind {
+    case .added: Palette.moss.opacity(0.18)
+    case .removed: Palette.rose.opacity(0.14)
+    case .context, .gap: Palette.well.opacity(0.35)
+    }
+  }
+
   private func signTint(_ kind: DiffLine.Kind) -> Color {
     switch kind {
     case .added: Palette.moss
-    case .removed: Palette.rose
+    case .removed: Palette.roseInk
     case .context, .gap: Palette.ink4
     }
   }
 
   private func rowFill(_ kind: DiffLine.Kind) -> Color {
     switch kind {
-    case .added: Palette.moss.opacity(0.16)
-    case .removed: Palette.rose.opacity(0.1)
+    case .added: Palette.moss.opacity(0.10)
+    case .removed: Palette.rose.opacity(0.08)
     case .context, .gap: .clear
     }
   }

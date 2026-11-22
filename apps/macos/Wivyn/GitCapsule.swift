@@ -1,27 +1,33 @@
 import SwiftUI
 import WivynKit
 
-/// Compact capsule label for the composer bar showing current branch and dirty file count.
+/// Compact capsule label for the composer rail showing current branch and dirty file count.
+/// Inherits `RailButton`'s font and tint so hover/active states match neighbouring rail items.
 struct GitCapsuleButtonLabel: View {
   let status: GitStatus
 
+  private var branchLabel: String {
+    status.branch ?? (status.detached ? "HEAD" : "Git")
+  }
+
   var body: some View {
-    HStack(spacing: 5) {
+    HStack(spacing: 4) {
       Image(systemName: "arrow.triangle.branch")
-        .font(.system(size: 10.5, weight: .medium))
-        .foregroundStyle(Palette.ink3)
-      Text(status.branch ?? (status.detached ? "HEAD" : "Git"))
-        .font(.system(size: Metrics.meta, weight: .medium))
-        .foregroundStyle(Palette.ink2)
-        .lineLimit(1)
-        .truncationMode(.middle)
-        .frame(maxWidth: 120, alignment: .leading)
+        .font(.system(size: 10.5))
+      ViewThatFits(in: .horizontal) {
+        Text(branchLabel)
+          .fixedSize()
+        Text(branchLabel)
+          .lineLimit(1)
+          .truncationMode(.middle)
+          .frame(maxWidth: 112, alignment: .leading)
+      }
       if status.dirtyCount > 0 {
         Text("\(status.dirtyCount)")
           .font(.system(size: 10, weight: .medium).monospacedDigit())
           .foregroundStyle(Palette.wisteriaInk)
-          .padding(.horizontal, 5)
-          .padding(.vertical, 1)
+          .padding(.horizontal, 4.5)
+          .padding(.vertical, 0.5)
           .background(Palette.wisteriaSoft, in: .capsule)
       }
     }
@@ -39,33 +45,6 @@ struct GitStatusPanel: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(spacing: 6) {
-        Text("Git 状态")
-          .font(.system(size: Metrics.meta, weight: .medium))
-          .foregroundStyle(Palette.ink4)
-        Spacer(minLength: 0)
-        Button(action: onRefresh) {
-          Group {
-            if refreshing {
-              Spinner(size: 10)
-            } else {
-              Image(systemName: "arrow.clockwise")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Palette.ink3)
-            }
-          }
-          .frame(width: 20, height: 20)
-          .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .disabled(refreshing)
-        .help("刷新 Git 状态")
-        .accessibilityLabel("刷新 Git 状态")
-      }
-      .padding(.horizontal, 8)
-      .padding(.top, 6)
-      .padding(.bottom, 4)
-
       HStack(spacing: 6) {
         Image(systemName: "arrow.triangle.branch")
           .font(.system(size: 11, weight: .medium))
@@ -89,21 +68,43 @@ struct GitStatusPanel: View {
             .font(.system(size: Metrics.meta, weight: .medium).monospacedDigit())
             .foregroundStyle(Palette.roseInk)
         }
+        Button(action: onRefresh) {
+          Group {
+            if refreshing {
+              Spinner(size: 10)
+            } else {
+              Image(systemName: "arrow.clockwise")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Palette.ink3)
+            }
+          }
+          .frame(width: 22, height: 22)
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(refreshing)
+        .help("刷新 Git 状态")
+        .accessibilityLabel("刷新 Git 状态")
       }
       .padding(.horizontal, 8)
-      .padding(.vertical, 4)
+      .padding(.vertical, 6)
 
-      Hairline().padding(.vertical, 4)
+      Hairline().padding(.vertical, 3)
 
       if status.files.isEmpty {
-        Text("工作区干净，没有未提交的改动。")
-          .font(.system(size: Metrics.label))
-          .foregroundStyle(Palette.ink4)
-          .padding(.horizontal, 8)
-          .padding(.vertical, 8)
+        HStack(spacing: 6) {
+          Circle()
+            .fill(Palette.moss)
+            .frame(width: 5, height: 5)
+          Text("工作区干净")
+            .font(.system(size: Metrics.label))
+            .foregroundStyle(Palette.ink3)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
       } else {
         HStack(spacing: 6) {
-          Text("\(status.dirtyCount) 个改动文件")
+          Text("\(status.dirtyCount) 个改动")
             .font(.system(size: Metrics.meta, weight: .medium).monospacedDigit())
             .foregroundStyle(Palette.ink3)
           if status.truncated {
@@ -114,14 +115,14 @@ struct GitStatusPanel: View {
           Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
-        .padding(.top, 2)
+        .padding(.top, 4)
         .padding(.bottom, 4)
 
         ScrollView {
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: 1) {
             ForEach(status.files, id: \.path) { file in
               HStack(spacing: 6) {
-                statusBadge(file.status)
+                statusLetter(file.status)
                 Text(file.path)
                   .font(.system(size: Metrics.meta, design: .monospaced))
                   .foregroundStyle(Palette.ink2)
@@ -129,21 +130,21 @@ struct GitStatusPanel: View {
                   .truncationMode(.middle)
                 Spacer(minLength: 4)
                 if file.staged && !file.unstaged {
-                  Text("暂存")
+                  Text("已暂存")
                     .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(Palette.moss)
                 }
               }
               .padding(.horizontal, 8)
-              .padding(.vertical, 3)
+              .padding(.vertical, 3.5)
             }
           }
           .onGeometryChange(for: CGFloat.self, of: \.size.height) { filesHeight = $0 }
         }
-        .frame(height: min(max(filesHeight, 1), 200))
+        .frame(height: min(max(filesHeight, 1), 192))
       }
 
-      Hairline().padding(.vertical, 4)
+      Hairline().padding(.vertical, 3)
 
       GitPanelActionRow(symbol: "doc.text.magnifyingglass", title: "Review 当前改动") {
         onQuickPrompt("Review 当前改动")
@@ -153,23 +154,22 @@ struct GitStatusPanel: View {
       }
     }
     .padding(6)
-    .frame(width: 300)
+    .frame(width: 284)
   }
 
-  private func statusBadge(_ status: GitChangedFile.Status) -> some View {
-    let (label, tone, ground): (String, Color, Color) = switch status {
-    case .modified: ("M", Palette.fog, Palette.well)
-    case .added: ("A", Palette.moss, Palette.well)
-    case .deleted: ("D", Palette.roseInk, Palette.roseSoft)
-    case .renamed: ("R", Palette.wisteriaInk, Palette.wisteriaSoft)
-    case .untracked: ("?", Palette.ink3, Palette.well)
-    case .conflicted: ("!", Palette.roseInk, Palette.roseSoft)
+  private func statusLetter(_ status: GitChangedFile.Status) -> some View {
+    let (label, tone): (String, Color) = switch status {
+    case .modified: ("M", Palette.wisteriaInk)
+    case .added: ("A", Palette.moss)
+    case .deleted: ("D", Palette.roseInk)
+    case .renamed: ("R", Palette.wisteriaInk)
+    case .untracked: ("?", Palette.ink4)
+    case .conflicted: ("!", Palette.roseInk)
     }
     return Text(label)
       .font(.system(size: 10, weight: .semibold, design: .monospaced))
       .foregroundStyle(tone)
-      .frame(width: 16, height: 16)
-      .background(ground, in: .rect(cornerRadius: 4))
+      .frame(width: 13, alignment: .center)
   }
 }
 
@@ -181,23 +181,24 @@ private struct GitPanelActionRow: View {
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 8) {
+      HStack(spacing: 7) {
         Image(systemName: symbol)
           .font(.system(size: 11))
-          .foregroundStyle(Palette.ink3)
+          .foregroundStyle(hovered ? Palette.wisteriaInk : Palette.ink3)
           .frame(width: 14)
         Text(title)
           .font(.system(size: Metrics.label))
-          .foregroundStyle(Palette.ink2)
+          .foregroundStyle(hovered ? Palette.ink : Palette.ink2)
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 8)
-      .padding(.vertical, 6)
+      .padding(.vertical, 5.5)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(hovered ? Palette.hover : .clear, in: .rect(cornerRadius: 6))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0 }
+    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
   }
 }
