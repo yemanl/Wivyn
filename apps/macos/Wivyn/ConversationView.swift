@@ -85,7 +85,6 @@ struct ConversationView: View {
                       TurnChangesNote(
                         summary: summary,
                         canRewind: !busy && !readOnly,
-                        onViewDiff: { session.openTurnDiff(requestId: reqId) },
                         onRewind: { session.openRewind(requestId: reqId) }
                       )
                     }
@@ -177,21 +176,6 @@ struct ConversationView: View {
       session.addQuote(text)
     }
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
-    .sheet(session.turnDiffSheet != nil, close: { session.closeTurnDiff() }) {
-      if let state = session.turnDiffSheet {
-        TurnDiffSheet(
-          diff: state.diff,
-          loading: state.loading,
-          error: state.error,
-          onRewind: (!busy && !readOnly) ? {
-            let reqId = state.requestId
-            session.closeTurnDiff()
-            session.openRewind(requestId: reqId)
-          } : nil,
-          onClose: { session.closeTurnDiff() }
-        )
-      }
-    }
   }
 
   private static func firstBlock(of requestId: String, in blocks: [TranscriptBlock]) -> TranscriptBlock? {

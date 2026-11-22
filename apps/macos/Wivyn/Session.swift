@@ -40,15 +40,6 @@ struct RewindSheetState: Equatable {
   var error: String?
 }
 
-struct TurnDiffSheetState: Equatable {
-  var conversationId: ConversationId
-  var requestId: String
-  var operationId: String
-  var loading = true
-  var diff: TurnChangesDiff?
-  var error: String?
-}
-
 /// What the page shows: a conversation, her mind, or settings, which also take the sidebar.
 enum Place { case conversation, mind, settings }
 
@@ -107,8 +98,6 @@ final class Session {
   /// Current workspace Git status for the active project (pulled on demand and after turns).
   private(set) var gitStatus: GitStatus?
   private(set) var gitRefreshing = false
-  /// Per-turn diff preview sheet state.
-  var turnDiffSheet: TurnDiffSheetState?
   /// Quoted excerpts queued above the composer input, per conversation (or draft).
   private var draftQuotes: [ConversationId: [QuoteDraft]] = [:]
   private var fallbackQuotes: [QuoteDraft] = []
@@ -129,7 +118,6 @@ final class Session {
       if selection != exploring { exploring = nil }
       if selection != focus?.conversationId { focus = nil }
       rewindSheet = nil
-      turnDiffSheet = nil
       processTails = [:]
       refreshGitStatus()
       if let selection {
@@ -2958,55 +2946,7 @@ final class Session {
     }
   }
 
-  // MARK: Turn Diff Preview & Workspace Git Status
-
-  func openTurnDiff(requestId: String) {
-    guard let conversationId = selection else { return }
-    let opId = UUID().uuidString.lowercased()
-    turnDiffSheet = TurnDiffSheetState(
-      conversationId: conversationId,
-      requestId: requestId,
-      operationId: opId,
-      loading: true
-    )
-    if design {
-      turnDiffSheet?.loading = false
-      turnDiffSheet?.diff = TurnChangesDiff(
-        conversationId: conversationId,
-        requestId: requestId,
-        hasUnknownEffects: false,
-        files: []
-      )
-      return
-    }
-    guard let activeCore = core else {
-      turnDiffSheet?.loading = false
-      turnDiffSheet?.error = "核心暂不可用。"
-      return
-    }
-    let token = fence.token()
-    Task { [weak self] in
-      guard let self else { return }
-      do {
-        let diff = try await activeCore.call(
-          Modules.Changes.Diff.self,
-          .init(conversationId: conversationId, requestId: requestId)
-        )
-        guard self.isCurrent(activeCore, token), self.turnDiffSheet?.operationId == opId else { return }
-        self.turnDiffSheet?.diff = diff
-        self.turnDiffSheet?.loading = false
-      } catch {
-        guard self.isCurrent(activeCore, token), self.turnDiffSheet?.operationId == opId else { return }
-        let code = (error as? CoreError)?.code ?? error.localizedDescription
-        self.turnDiffSheet?.error = "加载改动详情失败（\(code)）。"
-        self.turnDiffSheet?.loading = false
-      }
-    }
-  }
-
-  func closeTurnDiff() {
-    turnDiffSheet = nil
-  }
+  // MARK: Workspace Git Status
 
   func refreshGitStatus() {
     if design { return }

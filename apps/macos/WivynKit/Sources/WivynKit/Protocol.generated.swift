@@ -3895,38 +3895,6 @@ public struct TurnChangedFile: Codable, Hashable, Sendable {
   }
 }
 
-public struct TurnChangesDiff: Codable, Hashable, Sendable {
-  public var conversationId: String
-  public var requestId: String
-  public var hasUnknownEffects: Bool
-  public var files: [WivynKit.TurnFileDiff]
-
-  public init(conversationId: String, requestId: String, hasUnknownEffects: Bool, files: [WivynKit.TurnFileDiff]) {
-    self.conversationId = conversationId
-    self.requestId = requestId
-    self.hasUnknownEffects = hasUnknownEffects
-    self.files = files
-  }
-
-  enum CodingKeys: String, CodingKey { case conversationId; case requestId; case hasUnknownEffects; case files }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    conversationId = try container.decode(String.self, forKey: .conversationId)
-    requestId = try container.decode(String.self, forKey: .requestId)
-    hasUnknownEffects = try container.decode(Bool.self, forKey: .hasUnknownEffects)
-    files = try container.decode([WivynKit.TurnFileDiff].self, forKey: .files)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(conversationId, forKey: .conversationId)
-    try container.encode(requestId, forKey: .requestId)
-    try container.encode(hasUnknownEffects, forKey: .hasUnknownEffects)
-    try container.encode(files, forKey: .files)
-  }
-}
-
 public struct TurnChangesSummary: Codable, Hashable, Sendable {
   public var requestId: String
   public var files: [WivynKit.TurnChangedFile]
@@ -3952,72 +3920,6 @@ public struct TurnChangesSummary: Codable, Hashable, Sendable {
     try container.encode(requestId, forKey: .requestId)
     try container.encode(files, forKey: .files)
     try container.encode(hasUnknownEffects, forKey: .hasUnknownEffects)
-  }
-}
-
-public struct TurnFileDiff: Codable, Hashable, Sendable {
-  public var path: String
-  public var displayPath: String
-  public var action: Action
-  public var addedLines: Int
-  public var removedLines: Int
-  public var viaSubagent: Bool
-  public var status: Status
-  public var diff: String?
-  public var truncated: Bool
-
-  public init(path: String, displayPath: String, action: Action, addedLines: Int, removedLines: Int, viaSubagent: Bool, status: Status, diff: String? = nil, truncated: Bool) {
-    self.path = path
-    self.displayPath = displayPath
-    self.action = action
-    self.addedLines = addedLines
-    self.removedLines = removedLines
-    self.viaSubagent = viaSubagent
-    self.status = status
-    self.diff = diff
-    self.truncated = truncated
-  }
-
-  enum CodingKeys: String, CodingKey { case path; case displayPath; case action; case addedLines; case removedLines; case viaSubagent; case status; case diff; case truncated }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    path = try container.decode(String.self, forKey: .path)
-    displayPath = try container.decode(String.self, forKey: .displayPath)
-    action = try container.decode(Action.self, forKey: .action)
-    addedLines = try container.decode(Int.self, forKey: .addedLines)
-    removedLines = try container.decode(Int.self, forKey: .removedLines)
-    viaSubagent = try container.decode(Bool.self, forKey: .viaSubagent)
-    status = try container.decode(Status.self, forKey: .status)
-    diff = try container.decodeIfPresent(String.self, forKey: .diff)
-    truncated = try container.decode(Bool.self, forKey: .truncated)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(path, forKey: .path)
-    try container.encode(displayPath, forKey: .displayPath)
-    try container.encode(action, forKey: .action)
-    try container.encode(addedLines, forKey: .addedLines)
-    try container.encode(removedLines, forKey: .removedLines)
-    try container.encode(viaSubagent, forKey: .viaSubagent)
-    try container.encode(status, forKey: .status)
-    try container.encode(diff, forKey: .diff)
-    try container.encode(truncated, forKey: .truncated)
-  }
-
-  public enum Action: String, Codable, Hashable, Sendable, CaseIterable {
-    case created = "created"
-    case modified = "modified"
-    case deleted = "deleted"
-  }
-
-  public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
-    case ok = "ok"
-    case binary = "binary"
-    case tooLarge = "too_large"
-    case unavailable = "unavailable"
-    case untrackable = "untrackable"
   }
 }
 
@@ -4292,36 +4194,6 @@ public enum Modules {
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(conversationId, forKey: .conversationId)
-        }
-      }
-    }
-
-    public enum Diff: Method {
-      public static let module = "changes"
-      public static let method = "diff"
-      public typealias Output = WivynKit.TurnChangesDiff
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var conversationId: String
-        public var requestId: String
-
-        public init(conversationId: String, requestId: String) {
-          self.conversationId = conversationId
-          self.requestId = requestId
-        }
-
-        enum CodingKeys: String, CodingKey { case conversationId; case requestId }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          conversationId = try container.decode(String.self, forKey: .conversationId)
-          requestId = try container.decode(String.self, forKey: .requestId)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(conversationId, forKey: .conversationId)
-          try container.encode(requestId, forKey: .requestId)
         }
       }
     }

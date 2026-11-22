@@ -1,16 +1,7 @@
-import { chmod, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
-import {
-  CHANGES_LIMITS,
-  changes as contract,
-  serve,
-  TASK_TOOL,
-  TurnChangesDiffSchema,
-  TurnChangesSummarySchema,
-  type TurnChangesSummary,
-  type TurnFileDiff,
-} from '@wivyn/protocol';
+import { CHANGES_LIMITS, changes as contract, serve, TASK_TOOL, TurnChangesSummarySchema, type TurnChangesSummary } from '@wivyn/protocol';
 import {
   BACKGROUND_CONTEXT as context,
   defineDoc,
@@ -18,8 +9,7 @@ import {
   effectOf,
   type ModuleTool,
 } from '../../runtime/module.js';
-import { openBlobStore, sha256Hex, type BlobStore } from './blobs.js';
-import { generateNumberedDiff, isBinaryBuffer } from './diff.js';
+import { openBlobStore, type BlobStore } from './blobs.js';
 import {
   countLineChanges,
   displayRelativePath,
@@ -174,9 +164,6 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
             if (file.baseline.kind === 'file' && file.baseline.blobHash) {
               refs.add(file.baseline.blobHash);
             }
-            if (file.postState.kind === 'file' && file.postState.blobHash) {
-              refs.add(file.postState.blobHash);
-            }
           }
         }
       }
@@ -299,11 +286,9 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
               return await tool.execute(args, call, callCtx);
             } finally {
               // Always record actual post-state on disk after the tool settles (success or error).
-              const currentDoc = await ctx.harness().snapshot(TurnChangesDoc, rootHandle.id, context);
-              const postTurnUsedBytes = currentDoc?.turns.find(t => t.requestId === requestId)?.turnBlobBytes ?? (turnUsedBytes + addedBlobBytes);
               const postInspected = resolvedTarget.forbiddenReason
-                ? { state: { kind: 'untrackable', reason: resolvedTarget.forbiddenReason } as ObservedFileState, bytes: undefined, addedBlobBytes: 0 }
-                : await inspectFileState(targetPath, blobs, { storeBlob: true, turnUsedBytes: postTurnUsedBytes });
+                ? { state: { kind: 'untrackable', reason: resolvedTarget.forbiddenReason } as ObservedFileState, bytes: undefined }
+                : await inspectFileState(targetPath, blobs, { storeBlob: false });
               const lineDelta = countLineChanges(baselineBytes, postInspected.bytes);
 
               let evicted = false;
@@ -312,8 +297,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                   const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
                   const turnEntry = doc.turns.find(t => t.requestId === requestId);
                   const fileEntry = turnEntry?.files.find(f => f.path === targetPath);
-                  if (turnEntry && fileEntry) {
-                    turnEntry.turnBlobBytes += postInspected.addedBlobBytes;
+                  if (fileEntry) {
                     fileEntry.postState = postInspected.state;
                     fileEntry.addedLines = lineDelta.addedLines;
                     fileEntry.removedLines = lineDelta.removedLines;
@@ -444,24 +428,18 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
           }
         }
 
-        const postStates: {
-          targetPath: string;
-          postState: ObservedFileState;
-          lineDelta: { addedLines: number; removedLines: number };
-          addedBlobBytes: number;
-        }[] = [];
-        for (const item of prepared) {
-          const postInspected = item.forbiddenReason
-            ? { state: { kind: 'untrackable', reason: item.forbiddenReason } as ObservedFileState, bytes: undefined, addedBlobBytes: 0 }
-            : await inspectFileState(item.targetPath, blobs, { storeBlob: true, turnUsedBytes });
-          turnUsedBytes += postInspected.addedBlobBytes;
-          postStates.push({
-            targetPath: item.targetPath,
-            postState: postInspected.state,
-            lineDelta: countLineChanges(item.baselineBytes, postInspected.bytes),
-            addedBlobBytes: postInspected.addedBlobBytes,
-          });
-        }
+        const postStates = await Promise.all(
+          prepared.map(async item => {
+            const postInspected = item.forbiddenReason
+              ? { state: { kind: 'untrackable', reason: item.forbiddenReason } as ObservedFileState, bytes: undefined }
+              : await inspectFileState(item.targetPath, blobs, { storeBlob: false });
+            return {
+              targetPath: item.targetPath,
+              postState: postInspected.state,
+              lineDelta: countLineChanges(item.baselineBytes, postInspected.bytes),
+            };
+          }),
+        );
 
         let evicted = false;
         await serializeDocWrite(() =>
@@ -472,7 +450,6 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
             for (const item of postStates) {
               const fileEntry = turnEntry.files.find(f => f.path === item.targetPath);
               if (fileEntry) {
-                turnEntry.turnBlobBytes += item.addedBlobBytes;
                 fileEntry.postState = item.postState;
                 fileEntry.addedLines = item.lineDelta.addedLines;
                 fileEntry.removedLines = item.lineDelta.removedLines;
@@ -495,75 +472,6 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
       const validIds = new Set(await conversations().requestIds(conversationId));
       const doc = await ctx.harness().snapshot(TurnChangesDoc, handle.id, context);
       return (doc?.turns ?? []).filter(t => validIds.has(t.requestId));
-    }
-
-    async function readLiveFileIfHashMatches(filePath: string, expectedSha256: string): Promise<Buffer | null> {
-      const info = await lstat(filePath).catch(() => null);
-      if (!info || info.isSymbolicLink() || !info.isFile() || info.size > blobs.maxFileBytes) {
-        return null;
-      }
-      const bytes = await readFile(filePath).catch(() => null);
-      if (!bytes || bytes.byteLength > blobs.maxFileBytes) return null;
-      return sha256Hex(bytes) === expectedSha256 ? bytes : null;
-    }
-
-    async function buildTurnFileDiff(file: TurnFileRecord): Promise<TurnFileDiff> {
-      const action: 'created' | 'modified' | 'deleted' =
-        file.baseline.kind === 'absent'
-          ? 'created'
-          : file.postState.kind === 'absent'
-            ? 'deleted'
-            : 'modified';
-      const base = {
-        path: file.path,
-        displayPath: file.displayPath,
-        action,
-        addedLines: file.addedLines,
-        removedLines: file.removedLines,
-        viaSubagent: file.viaSubagent,
-      };
-
-      if (file.baseline.kind === 'untrackable' || file.postState.kind === 'untrackable') {
-        return { ...base, status: 'untrackable', diff: null, truncated: false };
-      }
-
-      if (
-        (file.baseline.kind === 'file' && file.baseline.size > blobs.maxFileBytes)
-        || (file.postState.kind === 'file' && file.postState.size > blobs.maxFileBytes)
-      ) {
-        return { ...base, status: 'too_large', diff: null, truncated: false };
-      }
-
-      let beforeBytes: Buffer | null = null;
-      if (file.baseline.kind === 'file') {
-        beforeBytes = file.baseline.blobHash
-          ? await blobs.get(file.baseline.blobHash)
-          : await blobs.get(file.baseline.sha256);
-        if (!beforeBytes) {
-          return { ...base, status: 'unavailable', diff: null, truncated: false };
-        }
-      }
-
-      let afterBytes: Buffer | null = null;
-      if (file.postState.kind === 'file') {
-        afterBytes =
-          (file.postState.blobHash ? await blobs.get(file.postState.blobHash) : null)
-          ?? (await blobs.get(file.postState.sha256))
-          ?? (await readLiveFileIfHashMatches(file.path, file.postState.sha256));
-        if (!afterBytes) {
-          return { ...base, status: 'unavailable', diff: null, truncated: false };
-        }
-      }
-
-      if ((beforeBytes && isBinaryBuffer(beforeBytes)) || (afterBytes && isBinaryBuffer(afterBytes))) {
-        return { ...base, status: 'binary', diff: null, truncated: false };
-      }
-
-      const { diff, truncated } = generateNumberedDiff(
-        beforeBytes === null ? null : beforeBytes.toString('utf8'),
-        afterBytes === null ? null : afterBytes.toString('utf8'),
-      );
-      return { ...base, status: 'ok', diff, truncated };
     }
 
     return {
@@ -605,28 +513,6 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
               .map(summarizeTurn)
               .filter(t => t.files.length > 0 || t.hasUnknownEffects),
           };
-        },
-        async diff({ conversationId, requestId }) {
-          const turns = await turnsForConversation(conversationId);
-          const turn = turns.find(t => t.requestId === requestId);
-          if (!turn) {
-            return TurnChangesDiffSchema.parse({
-              conversationId,
-              requestId,
-              hasUnknownEffects: false,
-              files: [],
-            });
-          }
-          const effectiveFiles = turn.files
-            .filter(f => !statesEqual(f.baseline, f.postState))
-            .slice(0, CHANGES_LIMITS.filesPerTurn);
-          const files = await Promise.all(effectiveFiles.map(buildTurnFileDiff));
-          return TurnChangesDiffSchema.parse({
-            conversationId,
-            requestId,
-            hasUnknownEffects: turn.hasUnknownEffects,
-            files,
-          });
         },
       }),
     };

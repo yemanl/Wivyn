@@ -332,7 +332,6 @@ struct PlanCard: View {
   struct TurnChangesNote: View {
     let summary: TurnChangesSummary
     var canRewind = false
-    var onViewDiff: () -> Void = {}
     var onRewind: () -> Void = {}
     @State private var open = false
 
@@ -371,22 +370,6 @@ struct PlanCard: View {
           }
           .buttonStyle(.plain)
           .accessibilityIdentifier("transcript.turnChanges.\(summary.requestId)")
-
-          Button(action: onViewDiff) {
-            HStack(spacing: 4) {
-              Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 9.5, weight: .medium))
-              Text("查看改动")
-                .font(.system(size: Metrics.meta))
-            }
-            .foregroundStyle(Palette.ink3)
-            .frame(height: 22)
-            .contentShape(.rect)
-          }
-          .buttonStyle(.plain)
-          .help("预览本轮修改的文件差异")
-          .accessibilityLabel("查看本轮改动详情")
-          .accessibilityIdentifier("transcript.turnChanges.diff.\(summary.requestId)")
 
           // The place the owner looks when they want these changes gone; it waits while a turn is running.
           Button(action: onRewind) {

@@ -30,37 +30,12 @@ export const ConversationChangesSchema = z.strictObject({
 });
 export type ConversationChanges = z.infer<typeof ConversationChangesSchema>;
 
-export const TurnFileDiffSchema = z.strictObject({
-  path: z.string().min(1).max(4096),
-  displayPath: z.string().min(1).max(4096),
-  action: z.enum(['created', 'modified', 'deleted']),
-  addedLines: z.number().int().nonnegative(),
-  removedLines: z.number().int().nonnegative(),
-  viaSubagent: z.boolean().default(false),
-  status: z.enum(['ok', 'binary', 'too_large', 'unavailable', 'untrackable']),
-  diff: z.string().nullable(),
-  truncated: z.boolean().default(false),
-});
-export type TurnFileDiff = z.infer<typeof TurnFileDiffSchema>;
-
-export const TurnChangesDiffSchema = z.strictObject({
-  conversationId: z.uuid(),
-  requestId: SubmissionSchema.shape.requestId,
-  hasUnknownEffects: z.boolean(),
-  files: z.array(TurnFileDiffSchema).max(CHANGES_LIMITS.filesPerTurn),
-});
-export type TurnChangesDiff = z.infer<typeof TurnChangesDiffSchema>;
-
 export const changes = defineContract({
   name: 'changes',
   methods: {
     list: {
       input: z.strictObject({ conversationId: z.uuid() }),
       output: ConversationChangesSchema,
-    },
-    diff: {
-      input: z.strictObject({ conversationId: z.uuid(), requestId: SubmissionSchema.shape.requestId }),
-      output: TurnChangesDiffSchema,
     },
   },
   events: {
