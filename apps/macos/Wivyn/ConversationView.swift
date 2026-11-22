@@ -56,7 +56,7 @@ struct ConversationView: View {
         ScrollViewReader { reader in
           ScrollView {
             VStack(spacing: 0) {
-              VStack(alignment: .leading, spacing: 18) {
+              VStack(alignment: .leading, spacing: 0) {
                 if conversation.hasMoreHistory || conversation.isLoadingOlder {
                   OlderHistoryHeader(loading: conversation.isLoadingOlder) {
                     let anchorId = blocks.first?.id
@@ -72,9 +72,11 @@ struct ConversationView: View {
                       }
                     }
                   }
+                  .padding(.bottom, 16)
                   .id("older-history-header")
                 }
-                ForEach(blocks) { block in
+                ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
+                  let previous = index > 0 ? blocks[index - 1] : nil
                   VStack(alignment: .leading, spacing: 8) {
                     blockView(block)
                     if let reqId = block.turnRequestId,
@@ -89,6 +91,7 @@ struct ConversationView: View {
                       )
                     }
                   }
+                  .padding(.top, Self.blockSpacing(before: block, after: previous))
                   .background {
                     if glowing, let focused, block.turnRequestId == focused {
                       RoundedRectangle(cornerRadius: Metrics.radius + 4).fill(Palette.wisteriaSoft.opacity(0.6)).padding(-10)
@@ -176,6 +179,17 @@ struct ConversationView: View {
       session.addQuote(text)
     }
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
+  }
+
+  /// Turn-aware vertical rhythm: generous air before a new owner turn, tight grouping between trace and reply.
+  private static func blockSpacing(before current: TranscriptBlock, after previous: TranscriptBlock?) -> CGFloat {
+    guard let previous else { return 0 }
+    if case .owner = current { return 28 }
+    switch (previous, current) {
+    case (.owner, _): return 16
+    case (.trace, .wivyn), (.wivyn, .trace), (.trace, .trace): return 10
+    default: return 14
+    }
   }
 
   private static func firstBlock(of requestId: String, in blocks: [TranscriptBlock]) -> TranscriptBlock? {
@@ -391,9 +405,10 @@ private struct OwnerBubbleContent: View {
           .accessibilityIdentifier("transcript.owner")
       }
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
+    .padding(.horizontal, 14)
+    .padding(.vertical, 9)
+    .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 14))
+    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line.opacity(0.6), lineWidth: 0.5))
   }
 
   private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {
@@ -442,7 +457,7 @@ private struct OwnerMessage: View {
         }
         .buttonStyle(.plain)
         // Faint but visible at rest: a hover-only control was never found (WIVYN-118).
-        .opacity(hovered ? 1 : 0.45)
+        .opacity(hovered ? 1 : 0.32)
         .help("回退到此轮之前…")
         .accessibilityLabel("回退到此轮之前")
         .accessibilityIdentifier("transcript.rewind.\(message.requestId ?? "")")

@@ -171,13 +171,13 @@ private struct CodeBlock: View {
   var body: some View {
     SidewaysScroll {
       Text(painted)
-        .font(.system(size: Metrics.body - 1.5, design: .monospaced))
-        .lineSpacing(4.5)
+        .font(.system(size: Metrics.body - 2, design: .monospaced))
+        .lineSpacing(5.5)
         .foregroundStyle(Palette.ink)
         .textSelection(.enabled)
         .fixedSize()
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(Palette.well, in: .rect(cornerRadius: Metrics.smallRadius))
@@ -228,7 +228,7 @@ private struct TableBlock: View {
         ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
           GridRow {
             ForEach(Array(row.enumerated()), id: \.offset) { column, cell in
-              self.cell(cell, column: column).font(.system(size: Metrics.ui).monospacedDigit()).foregroundStyle(Palette.ink)
+              self.cell(cell, column: column).font(.system(size: Metrics.body - 1).monospacedDigit()).foregroundStyle(Palette.ink)
             }
           }
           if index < table.rows.count - 1 { rule(Palette.lineSoft) }
@@ -246,13 +246,13 @@ private struct TableBlock: View {
     let alignment = table.alignments.indices.contains(column) ? table.alignments[column] : .leading
     // An empty cell still holds a line, so its row keeps the height and baseline of the others.
     return Text(text.characters.isEmpty ? AttributedString(" ") : text)
-      .lineSpacing(4)
+      .lineSpacing(5)
       .tint(Palette.wisteriaInk)
       .textSelection(.enabled)
       .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
       .frame(maxWidth: 280, alignment: alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
       .fixedSize(horizontal: false, vertical: true)
-      .padding(.vertical, 7)
+      .padding(.vertical, 8.5)
       .gridColumnAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
   }
 }

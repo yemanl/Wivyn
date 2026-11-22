@@ -14,25 +14,32 @@ import SwiftUI
 /// Every reading pair is at least 4.5:1; `ink4`, used only for timestamps and placeholders, is at least 3.4:1.
 enum Palette {
   // Grounds, from farthest to nearest.
-  static let canvas = Color(light: (0.928, 0.016, 302), dark: (0.140, 0.022, 298))
-  static let paper = Color(light: (0.962, 0.010, 302), dark: (0.172, 0.024, 298))
-  static let surface = Color(light: (0.976, 0.008, 302), dark: (0.205, 0.026, 298))
+  static let canvas = Color(light: (0.938, 0.013, 302), dark: (0.140, 0.022, 298))
+  static let paper = Color(light: (0.974, 0.007, 302), dark: (0.172, 0.024, 298))
+  static let surface = Color(light: (0.986, 0.005, 302), dark: (0.205, 0.026, 298))
 
   // Interactive fills.
-  static let well = Color(light: (0.945, 0.014, 302), dark: (0.190, 0.025, 298))
-  static let hover = Color(light: (0.935, 0.018, 302), dark: (0.218, 0.027, 298))
+  static let well = Color(light: (0.954, 0.011, 302), dark: (0.190, 0.025, 298))
+  static let hover = Color(light: (0.942, 0.015, 302), dark: (0.218, 0.027, 298))
   static let select = Color(light: (0.905, 0.030, 296), dark: (0.250, 0.036, 298))
 
   // Hairlines.
-  static let lineSoft = Color(light: (0.930, 0.016, 302), dark: (0.205, 0.022, 298))
-  static let line = Color(light: (0.895, 0.022, 302), dark: (0.255, 0.026, 298))
-  static let line2 = Color(light: (0.850, 0.030, 302), dark: (0.315, 0.030, 298))
+  static let lineSoft = Color(light: (0.935, 0.014, 302), dark: (0.205, 0.022, 298))
+  static let line = Color(light: (0.898, 0.020, 302), dark: (0.255, 0.026, 298))
+  static let line2 = Color(light: (0.848, 0.028, 302), dark: (0.315, 0.030, 298))
 
   // Text: reading, secondary, labels, timestamps and placeholders.
-  static let ink = Color(light: (0.270, 0.040, 296), dark: (0.905, 0.014, 85))
-  static let ink2 = Color(light: (0.430, 0.038, 298), dark: (0.770, 0.016, 300))
-  static let ink3 = Color(light: (0.520, 0.034, 300), dark: (0.655, 0.022, 300))
-  static let ink4 = Color(light: (0.585, 0.030, 302), dark: (0.555, 0.026, 300))
+  static let ink = Color(light: (0.205, 0.032, 296), dark: (0.915, 0.012, 85))
+  static let ink2 = Color(light: (0.380, 0.034, 298), dark: (0.790, 0.016, 300))
+  static let ink3 = Color(light: (0.495, 0.032, 300), dark: (0.655, 0.022, 300))
+  static let ink4 = Color(light: (0.575, 0.028, 302), dark: (0.555, 0.026, 300))
+
+  // Prose inline code & blockquote accents (light wisteria mist).
+  static let codeFill = Color(light: (0.948, 0.020, 296), dark: (0.222, 0.032, 298))
+  static let codeBorder = Color(light: (0.892, 0.034, 295), dark: (0.295, 0.042, 298))
+  static let codeInk = Color(light: (0.375, 0.095, 293), dark: (0.825, 0.055, 295))
+  static let quoteFill = Color(light: (0.958, 0.013, 298), dark: (0.194, 0.026, 298))
+  static let quoteBar = Color(light: (0.715, 0.082, 295), dark: (0.480, 0.072, 296))
 
   // Wisteria, the accent. In the dark it is muted, used only for small marks.
   static let wisteria = Color(light: (0.505, 0.140, 292), dark: (0.660, 0.090, 295))
@@ -106,14 +113,14 @@ enum Palette {
 /// Chinese wants air: the reading leading comes to about 1.75, and a hair of tracking keeps small CJK from clotting.
 /// The column holds about 44 Chinese characters (or 80 Latin) a line, the comfortable end for reading.
 enum Metrics {
-  static let body: CGFloat = 13.5
-  static let bodyLeading: CGFloat = 6
-  static let bodyTracking: CGFloat = 0.15
+  static let body: CGFloat = 14.5
+  static let bodyLeading: CGFloat = 6.5
+  static let bodyTracking: CGFloat = 0.12
   static let ui: CGFloat = 12.5
   static let label: CGFloat = 11.5
   static let meta: CGFloat = 11
-  static let hero: CGFloat = 17
-  static let column: CGFloat = 600
+  static let hero: CGFloat = 17.5
+  static let column: CGFloat = 648
   static let radius: CGFloat = 12
   static let smallRadius: CGFloat = 8
   static let gutter: CGFloat = 8
