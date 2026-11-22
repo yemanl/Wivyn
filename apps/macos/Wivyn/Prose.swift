@@ -11,13 +11,13 @@ struct Prose: NSViewRepresentable, Equatable {
   /// Room on both sides of the text for what is drawn past it (an inline code ground at the start of a line).
   /// The view is that much wider than the column on each side, so the words still line up with it.
   nonisolated static let bleed: CGFloat = 4
-  /// Composer line step: natural 16pt fragments at 13.5pt + 6pt `Metrics.bodyLeading`.
-  nonisolated static let lineHeight: CGFloat = 22
-  /// A reply's lines: about 1.74x of the 13.5pt reading size so CJK and inline code chips breathe cleanly.
-  nonisolated static let readingLineHeight: CGFloat = 23.5
+  /// Composer line step: natural 16pt fragments at 13pt + 4pt `Metrics.bodyLeading`.
+  nonisolated static let lineHeight: CGFloat = 20
+  /// A reply's lines: 21.5pt (~1.65x of 13pt), the CJK desktop reading sweet spot with crisp air between chips.
+  nonisolated static let readingLineHeight: CGFloat = 21.5
   /// The space an inline code chip adds beside directly adjacent CJK/Latin characters, punctuation, or spaces.
-  nonisolated static let chipGap: CGFloat = 3
-  nonisolated static let chipPunctuationGap: CGFloat = 1.25
+  nonisolated static let chipGap: CGFloat = 2.75
+  nonisolated static let chipPunctuationGap: CGFloat = 1.0
   nonisolated static let chipSpaceGap: CGFloat = 0.5
 
   func makeNSView(context: Context) -> ProseView { ProseView.make() }
@@ -472,7 +472,7 @@ final class ProseFragment: NSTextLayoutFragment {
         // Centre on the code's capital height above its baseline; the line box includes unrelated leading.
         let centre = line.typographicBounds.minY + line.glyphOrigin.y - lift - font.capHeight / 2
         let origin = CGPoint(x: point.x + line.typographicBounds.minX, y: point.y + centre)
-        let chip = CGRect(x: origin.x + start - 3, y: origin.y - 8.5, width: max(8, end - start + 6), height: 17)
+        let chip = CGRect(x: origin.x + start - 3, y: origin.y - 8, width: max(8, end - start + 6), height: 16)
         chipPaths.append(chip)
       }
     }
@@ -497,11 +497,11 @@ final class ProseFragment: NSTextLayoutFragment {
 
 /// Blocks to one attributed string. The reading sizes and the space between blocks are decided here.
 @MainActor final class Typesetter {
-  nonisolated static let quoteIndent: CGFloat = 15
+  nonisolated static let quoteIndent: CGFloat = 14
   private static let size = Metrics.body
   private static let codeSize = Metrics.body - 1.5
-  private static let headingSizes: [CGFloat] = [16.0, 14.5, 13.75]
-  private static let headingLineHeights: [CGFloat] = [24, 23, 22.5]
+  private static let headingSizes: [CGFloat] = [15.5, 14.0, 13.25]
+  private static let headingLineHeights: [CGFloat] = [23, 22, 21.5]
   private static let headingTracking: [CGFloat] = [-0.20, -0.10, 0]
 
   private var attachments: [Int: BlockAttachment] = [:]
@@ -516,7 +516,7 @@ final class ProseFragment: NSTextLayoutFragment {
       let next = index + 1 < blocks.count ? blocks[index + 1] : nil
       let piece = self.piece(block, at: index)
 
-      let levels = block.list.map { $0.ordered ? 24.0 : 19.0 }
+      let levels = block.list.map { $0.ordered ? 23.0 : 18.0 }
       let indent = CGFloat(block.quote) * Typesetter.quoteIndent + levels.reduce(0, +)
       let style = NSMutableParagraphStyle()
       style.headIndent = indent
@@ -555,13 +555,13 @@ final class ProseFragment: NSTextLayoutFragment {
   private func gap(_ block: MarkdownBlock, _ next: MarkdownBlock?) -> CGFloat {
     guard let next else { return 0 }
     switch (block.kind, next.kind) {
-    case (_, .heading(let level, _)): return level == 1 ? 22 : level == 2 ? 20 : 16
-    case (.heading(let level, _), _): return level == 1 ? 7 : 6
-    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.rule, _), (_, .rule): return 14
+    case (_, .heading(let level, _)): return level == 1 ? 22 : level == 2 ? 18 : 15
+    case (.heading(let level, _), _): return level == 1 ? 7 : level == 2 ? 6 : 5
+    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.rule, _), (_, .rule): return 13
     default:
-      if (block.quote == 0) != (next.quote == 0) { return 12 }
-      if block.quote > 0 && next.quote > 0 { return 9 }
-      return block.list.isEmpty || next.list.isEmpty ? 11 : 7.5
+      if (block.quote == 0) != (next.quote == 0) { return 11 }
+      if block.quote > 0 && next.quote > 0 { return 8 }
+      return block.list.isEmpty || next.list.isEmpty ? 10.5 : 6.5
     }
   }
 
@@ -621,7 +621,7 @@ final class ProseFragment: NSTextLayoutFragment {
   }
 
   /// Lifts the text to the middle of its fixed line; TextKit otherwise rests it on the bottom.
-  private static let lift: CGFloat = 2.5
+  private static let lift: CGFloat = 2.0
 
   private static func codeEdgeGap(adjacentTo ch: unichar) -> CGFloat {
     // Space/tab already provides horizontal separation; only add a hairline so chip border clears the previous glyph.

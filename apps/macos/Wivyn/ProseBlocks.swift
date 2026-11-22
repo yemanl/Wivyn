@@ -246,13 +246,13 @@ private struct TableBlock: View {
     let alignment = table.alignments.indices.contains(column) ? table.alignments[column] : .leading
     // An empty cell still holds a line, so its row keeps the height and baseline of the others.
     return Text(text.characters.isEmpty ? AttributedString(" ") : text)
-      .lineSpacing(4.5)
+      .lineSpacing(4)
       .tint(Palette.wisteriaInk)
       .textSelection(.enabled)
       .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
       .frame(maxWidth: 280, alignment: alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
       .fixedSize(horizontal: false, vertical: true)
-      .padding(.vertical, 7.5)
+      .padding(.vertical, 7)
       .gridColumnAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
   }
 }

@@ -184,11 +184,11 @@ struct ConversationView: View {
   /// Turn-aware vertical rhythm: generous air before a new owner turn, tight grouping between trace and reply.
   private static func blockSpacing(before current: TranscriptBlock, after previous: TranscriptBlock?) -> CGFloat {
     guard let previous else { return 0 }
-    if case .owner = current { return 24 }
+    if case .owner = current { return 22 }
     switch (previous, current) {
-    case (.owner, _): return 14
-    case (.trace, .wivyn), (.wivyn, .trace), (.trace, .trace): return 9
-    default: return 12
+    case (.owner, _): return 13
+    case (.trace, .wivyn), (.wivyn, .trace), (.trace, .trace): return 8
+    default: return 11
     }
   }
 
@@ -398,7 +398,8 @@ private struct OwnerBubbleContent: View {
       if !message.text.isEmpty {
         Text(message.text)
           .font(.system(size: Metrics.body))
-          .lineSpacing(Metrics.bodyLeading)
+          // PingFang SC 13pt natural line height is ~18pt; +3.5pt matches Prose's 21.5pt reading line.
+          .lineSpacing(3.5)
           .tracking(Metrics.bodyTracking)
           .foregroundStyle(Palette.ink)
           .textSelection(.enabled)
@@ -406,7 +407,7 @@ private struct OwnerBubbleContent: View {
       }
     }
     .padding(.horizontal, 12)
-    .padding(.vertical, 8)
+    .padding(.vertical, 7.5)
     .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
     .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55), lineWidth: 0.5))
   }
