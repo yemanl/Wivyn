@@ -225,25 +225,32 @@ public struct AnchoredPanelMetrics: Sendable, Equatable {
 
 /// Frame state for Telegram-style message sending flight (`SendFlight v2`).
 ///
-/// The message lifts directly from the composer's real text rect along a subtly curved trajectory
-/// (horizontal leads slightly via `easeOutCirc`, vertical glides via `easeOutQuint`), while the
-/// tinted bubble surface reveals around the text and a faint elevation shadow blooms mid-flight
-/// before settling flat into the transcript.
+/// Separates the flying text layer from the expanding bubble shell:
+/// - Text lifts cleanly from the composer's real left-aligned typing rect along a readable
+///   `easeOutCubic` trajectory with a subtle upward parabolic arc (`arcOffsetY`), so even short
+///   hops read clearly as a physical launch instead of an in-place fade.
+/// - The tinted bubble shell grows around the text with a gentle `bumpy(1.035)` settle overshoot
+///   and a mid-air elevation shadow that flattens seamlessly on landing.
 public struct SendFlightMetrics: Sendable, Equatable {
   public let horizontalProgress: Double
   public let verticalProgress: Double
+  /// Upward parabolic arc offset in points (negative moves upward on screen).
+  public let arcOffsetY: Double
   public let bubbleSurfaceOpacity: Double
-  public let bubbleScale: Double
+  public let bubbleSurfaceScale: Double
+  public let textScale: Double
   public let liftShadowOpacity: Double
 
-  public static func evaluate(progress rawProgress: Double) -> SendFlightMetrics {
+  public static func evaluate(progress rawProgress: Double, arcHeight: Double = 22) -> SendFlightMetrics {
     let p = min(max(rawProgress, 0), 1)
     if p <= 0 {
       return SendFlightMetrics(
         horizontalProgress: 0,
         verticalProgress: 0,
+        arcOffsetY: 0,
         bubbleSurfaceOpacity: 0,
-        bubbleScale: 0.94,
+        bubbleSurfaceScale: 0.78,
+        textScale: 0.98,
         liftShadowOpacity: 0
       )
     }
@@ -251,26 +258,36 @@ public struct SendFlightMetrics: Sendable, Equatable {
       return SendFlightMetrics(
         horizontalProgress: 1,
         verticalProgress: 1,
+        arcOffsetY: 0,
         bubbleSurfaceOpacity: 1,
-        bubbleScale: 1,
+        bubbleSurfaceScale: 1,
+        textScale: 1,
         liftShadowOpacity: 0
       )
     }
 
-    let xProgress = Easing.easeOutCirc.evaluate(p)
-    let yProgress = Easing.easeOutQuint.evaluate(p)
-    // Bubble ground fades in around the flying text after liftoff, completing by ~60% of flight.
-    let surfacePhase = min(max((p - 0.06) / 0.54, 0), 1)
+    // Readable three-beat pacing: horizontal glides smoothly (easeOutCubic), vertical lifts slightly
+    // ahead with a gentle upward parabolic arc so the eye tracks launch -> mid-air wrap -> landing.
+    let xProgress = Easing.easeOutCubic.evaluate(p)
+    let yProgress = Easing.easeOutCubic.evaluate(min(1, p * 1.06))
+    let arcOffsetY = -sin(.pi * p) * max(0, arcHeight)
+
+    // Bubble shell blooms around the flying text after liftoff and settles with a subtle 3.5% bounce.
+    let surfacePhase = min(max((p - 0.08) / 0.62, 0), 1)
     let surfaceOpacity = Easing.easeOutCubic.evaluate(surfacePhase)
-    let scale = 0.94 + 0.06 * Easing.easeOutCubic.evaluate(p)
-    // Subtle elevation shadow peaks mid-air and settles to 0 upon landing.
-    let liftShadow = sin(.pi * p) * 0.16
+    let surfaceScale = 0.78 + 0.22 * Easing.bumpy(overshoot: 1.035).evaluate(surfacePhase)
+    let textScale = 0.98 + 0.02 * Easing.easeOutCubic.evaluate(p)
+
+    // Mid-air elevation shadow peaks around 45% flight and settles completely flat at landing.
+    let liftShadow = sin(.pi * p) * 0.22
 
     return SendFlightMetrics(
       horizontalProgress: xProgress,
       verticalProgress: yProgress,
+      arcOffsetY: arcOffsetY,
       bubbleSurfaceOpacity: surfaceOpacity,
-      bubbleScale: scale,
+      bubbleSurfaceScale: surfaceScale,
+      textScale: textScale,
       liftShadowOpacity: liftShadow
     )
   }

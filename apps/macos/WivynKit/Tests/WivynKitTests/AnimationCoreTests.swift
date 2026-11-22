@@ -99,19 +99,22 @@ final class AnimationCoreTests: XCTestCase {
     let start = SendFlightMetrics.evaluate(progress: 0)
     XCTAssertEqual(start.horizontalProgress, 0, accuracy: 1e-9)
     XCTAssertEqual(start.verticalProgress, 0, accuracy: 1e-9)
+    XCTAssertEqual(start.arcOffsetY, 0, accuracy: 1e-9)
     XCTAssertEqual(start.bubbleSurfaceOpacity, 0, accuracy: 1e-9)
     XCTAssertEqual(start.liftShadowOpacity, 0, accuracy: 1e-9)
 
     let mid = SendFlightMetrics.evaluate(progress: 0.45)
+    XCTAssertLessThan(mid.arcOffsetY, -15, "Mid-flight should lift upward along a visible parabolic arc")
     XCTAssertGreaterThan(mid.bubbleSurfaceOpacity, 0.5)
-    XCTAssertGreaterThan(mid.liftShadowOpacity, 0.1)
-    XCTAssertGreaterThan(mid.bubbleScale, start.bubbleScale)
+    XCTAssertGreaterThan(mid.liftShadowOpacity, 0.15)
+    XCTAssertGreaterThan(mid.bubbleSurfaceScale, start.bubbleSurfaceScale)
 
     let end = SendFlightMetrics.evaluate(progress: 1)
     XCTAssertEqual(end.horizontalProgress, 1, accuracy: 1e-9)
     XCTAssertEqual(end.verticalProgress, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.arcOffsetY, 0, accuracy: 1e-9)
     XCTAssertEqual(end.bubbleSurfaceOpacity, 1, accuracy: 1e-9)
-    XCTAssertEqual(end.bubbleScale, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.bubbleSurfaceScale, 1, accuracy: 1e-9)
     XCTAssertEqual(end.liftShadowOpacity, 0, accuracy: 1e-9)
   }
 

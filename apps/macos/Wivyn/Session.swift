@@ -1017,13 +1017,9 @@ final class Session {
         files: attempt.submission.files
       )
     )
-    if animated {
-      withAnimation(Motion.spring(0.38, bounce: 0.16) ?? Motion.leave) {
-        syncTranscriptView()
-      }
-    } else {
-      syncTranscriptView()
-    }
+    // Insert the optimistic owner bubble without a competing SwiftUI spring on the entire ScrollView;
+    // `FlightCoordinator` and `SendFlightOverlay` drive the 120fps launch animation cleanly on top.
+    syncTranscriptView()
   }
 
   private func clearOptimisticSendIfNeeded(requestId: String, conversationId: ConversationId) {

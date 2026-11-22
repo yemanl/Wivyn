@@ -8,10 +8,8 @@ struct ConversationView: View {
   /// The turn the evidence led to, kept for its marker; `glowing` is the brief light on it.
   @State private var focused: String?
   @State private var glowing = false
-  @State private var composerFrame: CGRect = .zero
-  @State private var inputFrame: CGRect = .zero
   @State private var flightCoordinator = FlightCoordinator()
-  @State private var scrollEdges = ScrollEdgeMetrics(topOpacity: 0, bottomOpacity: 0)
+  @State private var scrollEdges = ScrollEdgeMetrics.zero
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var composerSpace
 
@@ -40,7 +38,7 @@ struct ConversationView: View {
           StartPage(
             conversation: conversation,
             composerSpace: composerSpace,
-            onComposerFrame: { composerFrame = $0 }
+            onComposerFrame: { flightCoordinator.composerFrame = $0 }
           )
           .transition(.opacity)
         } else {
@@ -121,7 +119,14 @@ struct ConversationView: View {
             let bottomDistance = max(0, maxOffset - topDistance)
             return ScrollEdgeMetrics.evaluate(distanceFromTop: topDistance, distanceFromBottom: bottomDistance)
           } action: { _, metrics in
-            scrollEdges = metrics
+            // Quantize small fluctuations to avoid redundant parent re-evaluations during momentum scroll.
+            if abs(metrics.topOpacity - scrollEdges.topOpacity) > 0.02
+              || abs(metrics.bottomOpacity - scrollEdges.bottomOpacity) > 0.02
+              || (metrics.topOpacity == 0 && scrollEdges.topOpacity != 0)
+              || (metrics.bottomOpacity == 0 && scrollEdges.bottomOpacity != 0)
+            {
+              scrollEdges = metrics
+            }
           }
           .overlay { ScrollEdgeShadowOverlay(metrics: scrollEdges) }
           .onScrollGeometryChange(for: Int.self) { Int($0.visibleRect.height) } action: { _, _ in
@@ -150,7 +155,7 @@ struct ConversationView: View {
           Composer(conversation: conversation, todos: docked, placeholder: composerPlaceholder)
             .matchedGeometryEffect(id: "composer", in: composerSpace)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { frame in
-              if frame.width > 0, frame.height > 0 { composerFrame = frame }
+              if frame.width > 0, frame.height > 0 { flightCoordinator.composerFrame = frame }
             }
             .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
         }
@@ -158,29 +163,17 @@ struct ConversationView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .coordinateSpace(name: "conversation")
-    .onPreferenceChange(ComposerInputFrameKey.self) { frame in
-      if frame.width > 0, frame.height > 0 { inputFrame = frame }
-    }
+    .environment(\.flightCoordinator, flightCoordinator)
     .overlay(alignment: .topLeading) {
-      if let active = flightCoordinator.active, let geom = flightCoordinator.currentGeometry() {
-        OwnerBubbleContent(message: active.message, surfaceOpacity: geom.metrics.bubbleSurfaceOpacity)
-          .frame(width: active.targetFrame.width, height: active.targetFrame.height, alignment: .trailing)
-          .scaleEffect(geom.metrics.bubbleScale, anchor: .center)
-          .shadow(
-            color: Palette.shadow.opacity(geom.metrics.liftShadowOpacity),
-            radius: 14,
-            y: 6
-          )
-          .drawingGroup(opaque: false)
-          .position(geom.center)
-          .allowsHitTesting(false)
+      SendFlightOverlay(coordinator: flightCoordinator) { message in
+        OwnerBubbleContent(message: message, drawSurface: false)
       }
     }
     .onChange(of: session.selection) {
       focused = nil
       glowing = false
       flightCoordinator.cancel()
-      scrollEdges = ScrollEdgeMetrics(topOpacity: 0, bottomOpacity: 0)
+      scrollEdges = .zero
     }
     .onDisappear {
       flightCoordinator.cancel()
@@ -305,8 +298,6 @@ struct ConversationView: View {
     flightCoordinator.launch(
       requestId: reqId,
       message: message,
-      inputFrame: inputFrame,
-      composerFrame: composerFrame,
       targetFrame: targetFrame
     )
   }
@@ -354,7 +345,7 @@ private extension TranscriptBlock {
 /// The owner's bubble surface, shared between the transcript row and the in-flight send overlay.
 private struct OwnerBubbleContent: View {
   let message: TranscriptItem.Message
-  var surfaceOpacity: Double = 1.0
+  var drawSurface: Bool = true
 
   private var imageCount: Int { message.images ?? 0 }
   private var imagePaths: [String] { message.imagePaths ?? [] }
@@ -397,8 +388,13 @@ private struct OwnerBubbleContent: View {
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 7.5)
-    .background(Palette.wisteriaSoft.opacity(surfaceOpacity), in: .rect(cornerRadius: Metrics.radius))
-    .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55 * surfaceOpacity), lineWidth: 0.5))
+    .background {
+      if drawSurface {
+        RoundedRectangle(cornerRadius: Metrics.radius)
+          .fill(Palette.wisteriaSoft)
+          .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55), lineWidth: 0.5))
+      }
+    }
   }
 
   private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {

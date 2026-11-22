@@ -25,7 +25,10 @@ struct MotionLab: View {
         SheetSpecimen()
       }
       SettingsGroup(title: "小反馈") { FeedbackSpecimens() }
-      SettingsGroup(title: "单时钟动效引擎") { EngineSpecimen() }
+      SettingsGroup(title: "单时钟动效引擎") {
+        EngineSpecimen()
+        SendFlightSpecimen()
+      }
       Color.clear.frame(height: 40)
     }
     .safeAreaInset(edge: .bottom) { TuningBar(tuning: $tuning) }
@@ -416,5 +419,78 @@ private struct EngineSpecimen: View {
       .frame(height: 14)
     }
     .frame(maxWidth: 320)
+  }
+}
+
+private struct SendFlightSpecimen: View {
+  @State private var coordinator = FlightCoordinator()
+  @State private var landed = false
+  @State private var seq = 0
+  @State private var targetFrame: CGRect = .zero
+
+  private let sampleText = "这条消息会从输入框里起飞，再被淡紫藤气泡轻轻包住"
+
+  var body: some View {
+    Specimen(title: "消息发送飞行（SendFlight v2）", note: "切到 ¼× 或 ⅒× 慢放后点「试飞一条」：文字从左侧输入框位置起飞，沿微拱抛物线飞向右上气泡位，气泡外壳在空中平滑包裹并带柔和浮起阴影；飞行帧只重绘覆盖层，零卡顿。") {
+      VStack(alignment: .leading, spacing: 12) {
+        HStack {
+          Spacer()
+          sampleBubble(drawSurface: true)
+            .opacity(landed && !coordinator.isFlying ? 1 : 0)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("flightLab")) } action: { rect in
+              if rect.width > 0, rect.height > 0 { targetFrame = rect }
+            }
+        }
+        .frame(minHeight: 68, alignment: .top)
+
+        HStack(spacing: 10) {
+          Text(coordinator.isFlying ? "" : sampleText)
+            .font(.system(size: Metrics.body))
+            .foregroundStyle(Palette.ink2)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("flightLab")) } action: { rect in
+              if rect.width > 0, rect.height > 0 { coordinator.inputFrame = rect }
+            }
+          Button("试飞一条") {
+            seq += 1
+            landed = true
+            let msg = TranscriptItem.Message(seq: seq, requestId: "lab-\(seq)", live: false, role: .owner, text: sampleText, images: nil, imagePaths: nil, files: nil)
+            coordinator.launch(requestId: "lab-\(seq)", message: msg, targetFrame: targetFrame)
+          }
+          .buttonStyle(PrimaryButton())
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Palette.surface, in: .rect(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line2, lineWidth: 0.5))
+      }
+      .padding(14)
+      .frame(maxWidth: 460)
+      .background(Palette.paper, in: .rect(cornerRadius: 10))
+      .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 0.5))
+      .coordinateSpace(name: "flightLab")
+      .overlay(alignment: .topLeading) {
+        SendFlightOverlay(coordinator: coordinator) { _ in
+          sampleBubble(drawSurface: false)
+        }
+      }
+      .onDisappear { coordinator.cancel() }
+    }
+  }
+
+  private func sampleBubble(drawSurface: Bool) -> some View {
+    Text(sampleText)
+      .font(.system(size: Metrics.body))
+      .foregroundStyle(Palette.ink)
+      .padding(.horizontal, 12)
+      .padding(.vertical, 7.5)
+      .background {
+        if drawSurface {
+          RoundedRectangle(cornerRadius: Metrics.radius)
+            .fill(Palette.wisteriaSoft)
+            .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55), lineWidth: 0.5))
+        }
+      }
   }
 }

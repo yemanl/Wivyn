@@ -21,6 +21,7 @@ struct Composer: View {
   private enum Panel { case project, git, context, processes, lsp, model, thinking }
 
   @Environment(Session.self) private var session
+  @Environment(\.flightCoordinator) private var flightCoordinator
   @State private var attachmentNotice: String?
   @State private var focused = false
   @State private var composing = false
@@ -146,9 +147,9 @@ struct Composer: View {
           onPaste: take,
           onFocus: { focused = $0 }
         )
-        .background {
-          GeometryReader { geo in
-            Color.clear.preference(key: ComposerInputFrameKey.self, value: geo.frame(in: .named("conversation")))
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { frame in
+          if frame.width > 0, frame.height > 0 {
+            flightCoordinator?.inputFrame = frame
           }
         }
         .overlay(alignment: .topLeading) {
