@@ -1174,6 +1174,61 @@ public enum ConversationUpdate: Codable, Hashable, Sendable {
   }
 }
 
+public struct DequeueInput: Codable, Hashable, Sendable {
+  public var conversationId: WivynKit.ConversationId
+  public var requestId: String
+
+  public init(conversationId: WivynKit.ConversationId, requestId: String) {
+    self.conversationId = conversationId
+    self.requestId = requestId
+  }
+
+  enum CodingKeys: String, CodingKey { case conversationId; case requestId }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
+    requestId = try container.decode(String.self, forKey: .requestId)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(requestId, forKey: .requestId)
+  }
+}
+
+public struct DequeueOutcome: Codable, Hashable, Sendable {
+  public var requestId: String
+  public var outcome: Outcome
+
+  public init(requestId: String, outcome: Outcome) {
+    self.requestId = requestId
+    self.outcome = outcome
+  }
+
+  enum CodingKeys: String, CodingKey { case requestId; case outcome }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    requestId = try container.decode(String.self, forKey: .requestId)
+    outcome = try container.decode(Outcome.self, forKey: .outcome)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(requestId, forKey: .requestId)
+    try container.encode(outcome, forKey: .outcome)
+  }
+
+  public enum Outcome: String, Codable, Hashable, Sendable, CaseIterable {
+    case removed = "removed"
+    case alreadyPlaced = "already_placed"
+    case settled = "settled"
+    case notFound = "not_found"
+  }
+}
+
 public struct DispositionView: Codable, Hashable, Sendable {
   public var id: WivynKit.MindId
   public var kind: Kind
@@ -1407,6 +1462,38 @@ public struct FileSkill: Codable, Hashable, Sendable {
   }
 }
 
+public struct ForkInput: Codable, Hashable, Sendable {
+  public var conversationId: WivynKit.ConversationId
+  public var requestId: String
+  public var title: WivynKit.ConversationTitle?
+  public var select: Bool?
+
+  public init(conversationId: WivynKit.ConversationId, requestId: String, title: WivynKit.ConversationTitle? = nil, select: Bool? = nil) {
+    self.conversationId = conversationId
+    self.requestId = requestId
+    self.title = title
+    self.select = select
+  }
+
+  enum CodingKeys: String, CodingKey { case conversationId; case requestId; case title; case select }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
+    requestId = try container.decode(String.self, forKey: .requestId)
+    title = try container.decodeIfPresent(WivynKit.ConversationTitle.self, forKey: .title)
+    select = try container.decodeIfPresent(Bool.self, forKey: .select)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(requestId, forKey: .requestId)
+    try container.encodeIfPresent(title, forKey: .title)
+    try container.encodeIfPresent(select, forKey: .select)
+  }
+}
+
 public struct GatewayDetect: Codable, Hashable, Sendable {
   public var baseUrl: WivynKit.ModelBaseUrl
   public var name: String
@@ -1564,6 +1651,99 @@ public struct GatewayStatus: Codable, Hashable, Sendable {
     try container.encodeIfPresent(excludedModels, forKey: .excludedModels)
     try container.encode(configured, forKey: .configured)
     try container.encode(hasKey, forKey: .hasKey)
+  }
+}
+
+public struct GitChangedFile: Codable, Hashable, Sendable {
+  public var path: String
+  public var status: Status
+  public var staged: Bool
+  public var unstaged: Bool
+
+  public init(path: String, status: Status, staged: Bool, unstaged: Bool) {
+    self.path = path
+    self.status = status
+    self.staged = staged
+    self.unstaged = unstaged
+  }
+
+  enum CodingKeys: String, CodingKey { case path; case status; case staged; case unstaged }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    path = try container.decode(String.self, forKey: .path)
+    status = try container.decode(Status.self, forKey: .status)
+    staged = try container.decode(Bool.self, forKey: .staged)
+    unstaged = try container.decode(Bool.self, forKey: .unstaged)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(path, forKey: .path)
+    try container.encode(status, forKey: .status)
+    try container.encode(staged, forKey: .staged)
+    try container.encode(unstaged, forKey: .unstaged)
+  }
+
+  public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
+    case modified = "modified"
+    case added = "added"
+    case deleted = "deleted"
+    case renamed = "renamed"
+    case untracked = "untracked"
+    case conflicted = "conflicted"
+  }
+}
+
+public struct GitStatus: Codable, Hashable, Sendable {
+  public var isRepo: Bool
+  public var root: String?
+  public var branch: String?
+  public var detached: Bool
+  public var ahead: Int
+  public var behind: Int
+  public var dirtyCount: Int
+  public var files: [WivynKit.GitChangedFile]
+  public var truncated: Bool
+
+  public init(isRepo: Bool, root: String? = nil, branch: String? = nil, detached: Bool, ahead: Int, behind: Int, dirtyCount: Int, files: [WivynKit.GitChangedFile], truncated: Bool) {
+    self.isRepo = isRepo
+    self.root = root
+    self.branch = branch
+    self.detached = detached
+    self.ahead = ahead
+    self.behind = behind
+    self.dirtyCount = dirtyCount
+    self.files = files
+    self.truncated = truncated
+  }
+
+  enum CodingKeys: String, CodingKey { case isRepo; case root; case branch; case detached; case ahead; case behind; case dirtyCount; case files; case truncated }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    isRepo = try container.decode(Bool.self, forKey: .isRepo)
+    root = try container.decodeIfPresent(String.self, forKey: .root)
+    branch = try container.decodeIfPresent(String.self, forKey: .branch)
+    detached = try container.decode(Bool.self, forKey: .detached)
+    ahead = try container.decode(Int.self, forKey: .ahead)
+    behind = try container.decode(Int.self, forKey: .behind)
+    dirtyCount = try container.decode(Int.self, forKey: .dirtyCount)
+    files = try container.decode([WivynKit.GitChangedFile].self, forKey: .files)
+    truncated = try container.decode(Bool.self, forKey: .truncated)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(isRepo, forKey: .isRepo)
+    try container.encode(root, forKey: .root)
+    try container.encode(branch, forKey: .branch)
+    try container.encode(detached, forKey: .detached)
+    try container.encode(ahead, forKey: .ahead)
+    try container.encode(behind, forKey: .behind)
+    try container.encode(dirtyCount, forKey: .dirtyCount)
+    try container.encode(files, forKey: .files)
+    try container.encode(truncated, forKey: .truncated)
   }
 }
 
@@ -2452,6 +2632,47 @@ public enum ProviderApi: String, Codable, Hashable, Sendable, CaseIterable {
   case googleGenerativeAi = "google-generative-ai"
 }
 
+public enum QueueMode: String, Codable, Hashable, Sendable, CaseIterable {
+  case followUp = "followUp"
+  case steer = "steer"
+}
+
+public struct QueuedInput: Codable, Hashable, Sendable {
+  public var requestId: String
+  public var message: String
+  public var mode: WivynKit.QueueMode
+  public var images: Int?
+  public var files: [WivynKit.AttachmentPath]?
+
+  public init(requestId: String, message: String, mode: WivynKit.QueueMode, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil) {
+    self.requestId = requestId
+    self.message = message
+    self.mode = mode
+    self.images = images
+    self.files = files
+  }
+
+  enum CodingKeys: String, CodingKey { case requestId; case message; case mode; case images; case files }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    requestId = try container.decode(String.self, forKey: .requestId)
+    message = try container.decode(String.self, forKey: .message)
+    mode = try container.decode(WivynKit.QueueMode.self, forKey: .mode)
+    images = try container.decodeIfPresent(Int.self, forKey: .images)
+    files = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .files)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(requestId, forKey: .requestId)
+    try container.encode(message, forKey: .message)
+    try container.encode(mode, forKey: .mode)
+    try container.encodeIfPresent(images, forKey: .images)
+    try container.encodeIfPresent(files, forKey: .files)
+  }
+}
+
 public struct QuietHours: Codable, Hashable, Sendable {
   public var enabled: Bool
   public var startMinute: Int
@@ -2805,24 +3026,27 @@ public struct SidebarProject: Codable, Hashable, Sendable {
 public struct Snapshot: Codable, Hashable, Sendable {
   public var conversationId: WivynKit.ConversationId
   public var turns: [WivynKit.Turn]
+  public var queued: [WivynKit.QueuedInput]
   public var items: [WivynKit.TranscriptItem]
   public var page: WivynKit.PageInfo
   public var progress: Progress
 
-  public init(conversationId: WivynKit.ConversationId, turns: [WivynKit.Turn], items: [WivynKit.TranscriptItem], page: WivynKit.PageInfo, progress: Progress) {
+  public init(conversationId: WivynKit.ConversationId, turns: [WivynKit.Turn], queued: [WivynKit.QueuedInput], items: [WivynKit.TranscriptItem], page: WivynKit.PageInfo, progress: Progress) {
     self.conversationId = conversationId
     self.turns = turns
+    self.queued = queued
     self.items = items
     self.page = page
     self.progress = progress
   }
 
-  enum CodingKeys: String, CodingKey { case schemaVersion; case conversationId; case turns; case items; case page; case progress }
+  enum CodingKeys: String, CodingKey { case schemaVersion; case conversationId; case turns; case queued; case items; case page; case progress }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     conversationId = try container.decode(WivynKit.ConversationId.self, forKey: .conversationId)
     turns = try container.decode([WivynKit.Turn].self, forKey: .turns)
+    queued = try container.decode([WivynKit.QueuedInput].self, forKey: .queued)
     items = try container.decode([WivynKit.TranscriptItem].self, forKey: .items)
     page = try container.decode(WivynKit.PageInfo.self, forKey: .page)
     progress = try container.decode(Progress.self, forKey: .progress)
@@ -2833,6 +3057,7 @@ public struct Snapshot: Codable, Hashable, Sendable {
     try container.encode(2, forKey: .schemaVersion)
     try container.encode(conversationId, forKey: .conversationId)
     try container.encode(turns, forKey: .turns)
+    try container.encode(queued, forKey: .queued)
     try container.encode(items, forKey: .items)
     try container.encode(page, forKey: .page)
     try container.encode(progress, forKey: .progress)
@@ -2881,16 +3106,18 @@ public struct Submission: Codable, Hashable, Sendable {
   public var message: String
   public var images: [WivynKit.MessageImage]?
   public var files: [WivynKit.AttachmentPath]?
+  public var mode: WivynKit.QueueMode?
 
-  public init(requestId: String, conversationId: WivynKit.ConversationId, message: String, images: [WivynKit.MessageImage]? = nil, files: [WivynKit.AttachmentPath]? = nil) {
+  public init(requestId: String, conversationId: WivynKit.ConversationId, message: String, images: [WivynKit.MessageImage]? = nil, files: [WivynKit.AttachmentPath]? = nil, mode: WivynKit.QueueMode? = nil) {
     self.requestId = requestId
     self.conversationId = conversationId
     self.message = message
     self.images = images
     self.files = files
+    self.mode = mode
   }
 
-  enum CodingKeys: String, CodingKey { case schemaVersion; case requestId; case conversationId; case message; case images; case files }
+  enum CodingKeys: String, CodingKey { case schemaVersion; case requestId; case conversationId; case message; case images; case files; case mode }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -2899,6 +3126,7 @@ public struct Submission: Codable, Hashable, Sendable {
     message = try container.decode(String.self, forKey: .message)
     images = try container.decodeIfPresent([WivynKit.MessageImage].self, forKey: .images)
     files = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .files)
+    mode = try container.decodeIfPresent(WivynKit.QueueMode.self, forKey: .mode)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -2909,6 +3137,7 @@ public struct Submission: Codable, Hashable, Sendable {
     try container.encode(message, forKey: .message)
     try container.encodeIfPresent(images, forKey: .images)
     try container.encodeIfPresent(files, forKey: .files)
+    try container.encodeIfPresent(mode, forKey: .mode)
   }
 }
 
@@ -3666,6 +3895,38 @@ public struct TurnChangedFile: Codable, Hashable, Sendable {
   }
 }
 
+public struct TurnChangesDiff: Codable, Hashable, Sendable {
+  public var conversationId: String
+  public var requestId: String
+  public var hasUnknownEffects: Bool
+  public var files: [WivynKit.TurnFileDiff]
+
+  public init(conversationId: String, requestId: String, hasUnknownEffects: Bool, files: [WivynKit.TurnFileDiff]) {
+    self.conversationId = conversationId
+    self.requestId = requestId
+    self.hasUnknownEffects = hasUnknownEffects
+    self.files = files
+  }
+
+  enum CodingKeys: String, CodingKey { case conversationId; case requestId; case hasUnknownEffects; case files }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    conversationId = try container.decode(String.self, forKey: .conversationId)
+    requestId = try container.decode(String.self, forKey: .requestId)
+    hasUnknownEffects = try container.decode(Bool.self, forKey: .hasUnknownEffects)
+    files = try container.decode([WivynKit.TurnFileDiff].self, forKey: .files)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(conversationId, forKey: .conversationId)
+    try container.encode(requestId, forKey: .requestId)
+    try container.encode(hasUnknownEffects, forKey: .hasUnknownEffects)
+    try container.encode(files, forKey: .files)
+  }
+}
+
 public struct TurnChangesSummary: Codable, Hashable, Sendable {
   public var requestId: String
   public var files: [WivynKit.TurnChangedFile]
@@ -3691,6 +3952,72 @@ public struct TurnChangesSummary: Codable, Hashable, Sendable {
     try container.encode(requestId, forKey: .requestId)
     try container.encode(files, forKey: .files)
     try container.encode(hasUnknownEffects, forKey: .hasUnknownEffects)
+  }
+}
+
+public struct TurnFileDiff: Codable, Hashable, Sendable {
+  public var path: String
+  public var displayPath: String
+  public var action: Action
+  public var addedLines: Int
+  public var removedLines: Int
+  public var viaSubagent: Bool
+  public var status: Status
+  public var diff: String?
+  public var truncated: Bool
+
+  public init(path: String, displayPath: String, action: Action, addedLines: Int, removedLines: Int, viaSubagent: Bool, status: Status, diff: String? = nil, truncated: Bool) {
+    self.path = path
+    self.displayPath = displayPath
+    self.action = action
+    self.addedLines = addedLines
+    self.removedLines = removedLines
+    self.viaSubagent = viaSubagent
+    self.status = status
+    self.diff = diff
+    self.truncated = truncated
+  }
+
+  enum CodingKeys: String, CodingKey { case path; case displayPath; case action; case addedLines; case removedLines; case viaSubagent; case status; case diff; case truncated }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    path = try container.decode(String.self, forKey: .path)
+    displayPath = try container.decode(String.self, forKey: .displayPath)
+    action = try container.decode(Action.self, forKey: .action)
+    addedLines = try container.decode(Int.self, forKey: .addedLines)
+    removedLines = try container.decode(Int.self, forKey: .removedLines)
+    viaSubagent = try container.decode(Bool.self, forKey: .viaSubagent)
+    status = try container.decode(Status.self, forKey: .status)
+    diff = try container.decodeIfPresent(String.self, forKey: .diff)
+    truncated = try container.decode(Bool.self, forKey: .truncated)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(path, forKey: .path)
+    try container.encode(displayPath, forKey: .displayPath)
+    try container.encode(action, forKey: .action)
+    try container.encode(addedLines, forKey: .addedLines)
+    try container.encode(removedLines, forKey: .removedLines)
+    try container.encode(viaSubagent, forKey: .viaSubagent)
+    try container.encode(status, forKey: .status)
+    try container.encode(diff, forKey: .diff)
+    try container.encode(truncated, forKey: .truncated)
+  }
+
+  public enum Action: String, Codable, Hashable, Sendable, CaseIterable {
+    case created = "created"
+    case modified = "modified"
+    case deleted = "deleted"
+  }
+
+  public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
+    case ok = "ok"
+    case binary = "binary"
+    case tooLarge = "too_large"
+    case unavailable = "unavailable"
+    case untrackable = "untrackable"
   }
 }
 
@@ -3969,6 +4296,36 @@ public enum Modules {
       }
     }
 
+    public enum Diff: Method {
+      public static let module = "changes"
+      public static let method = "diff"
+      public typealias Output = WivynKit.TurnChangesDiff
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var conversationId: String
+        public var requestId: String
+
+        public init(conversationId: String, requestId: String) {
+          self.conversationId = conversationId
+          self.requestId = requestId
+        }
+
+        enum CodingKeys: String, CodingKey { case conversationId; case requestId }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          conversationId = try container.decode(String.self, forKey: .conversationId)
+          requestId = try container.decode(String.self, forKey: .requestId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(conversationId, forKey: .conversationId)
+          try container.encode(requestId, forKey: .requestId)
+        }
+      }
+    }
+
     public enum ChangedEvent: Event {
       public static let module = "changes"
       public static let event = "changed"
@@ -4142,6 +4499,20 @@ public enum Modules {
           try container.encode(outcome, forKey: .outcome)
         }
       }
+    }
+
+    public enum Dequeue: Method {
+      public static let module = "conversations"
+      public static let method = "dequeue"
+      public typealias Input = WivynKit.DequeueInput
+      public typealias Output = WivynKit.DequeueOutcome
+    }
+
+    public enum Fork: Method {
+      public static let module = "conversations"
+      public static let method = "fork"
+      public typealias Input = WivynKit.ForkInput
+      public typealias Output = WivynKit.ConversationMetadata
     }
 
     public enum ChangedEvent: Event {
@@ -6179,6 +6550,36 @@ public enum Modules {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(id, forKey: .id)
           try container.encodeIfPresent(root, forKey: .root)
+        }
+      }
+    }
+
+    public enum GitStatus: Method {
+      public static let module = "tools"
+      public static let method = "gitStatus"
+      public typealias Output = WivynKit.GitStatus
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var conversationId: WivynKit.ConversationId?
+        public var cwd: String?
+
+        public init(conversationId: WivynKit.ConversationId? = nil, cwd: String? = nil) {
+          self.conversationId = conversationId
+          self.cwd = cwd
+        }
+
+        enum CodingKeys: String, CodingKey { case conversationId; case cwd }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          conversationId = try container.decodeIfPresent(WivynKit.ConversationId.self, forKey: .conversationId)
+          cwd = try container.decodeIfPresent(String.self, forKey: .cwd)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encodeIfPresent(conversationId, forKey: .conversationId)
+          try container.encodeIfPresent(cwd, forKey: .cwd)
         }
       }
     }

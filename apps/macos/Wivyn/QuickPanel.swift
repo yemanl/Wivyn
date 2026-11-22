@@ -8,7 +8,7 @@ private final class FloatingQuickPanel: NSPanel {
   override var canBecomeMain: Bool { false }
 }
 
-/// Holds draft text, attachments, and send target for the floating quick-ask panel.
+/// Holds draft text, attachments, captured context, and inline reply state for the floating quick-ask panel.
 @MainActor @Observable
 final class QuickPanelModel {
   var text = ""
@@ -17,6 +17,13 @@ final class QuickPanelModel {
   var notice: String?
   var sending = false
   var focusTrigger = 0
+
+  var frontmostContext: FrontmostContext?
+  var capturingWindow = false
+
+  var replyConversationId: ConversationId?
+  var replyBaselineSeq: Int?
+  var copiedReply = false
 
   var hasContent: Bool {
     !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
@@ -58,6 +65,28 @@ final class QuickPanelModel {
     attachments = []
     notice = nil
   }
+
+  func clearReply() {
+    replyConversationId = nil
+    replyBaselineSeq = nil
+    copiedReply = false
+  }
+
+  func appendQuotedText(_ raw: String) {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return }
+    let quoted = trimmed
+      .split(separator: "\n", omittingEmptySubsequences: false)
+      .map { "> \($0)" }
+      .joined(separator: "\n")
+    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      text = quoted + "\n\n"
+    } else {
+      text += "\n\n" + quoted + "\n\n"
+    }
+    notice = nil
+    focusTrigger &+= 1
+  }
 }
 
 /// Manages the floating quick-ask NSPanel lifecycle, placement, focus, and interactive screenshot capture.
@@ -86,7 +115,14 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
   }
 
   func show() {
+    show(refreshContext: true)
+  }
+
+  private func show(refreshContext: Bool) {
     guard let session else { return }
+    if refreshContext {
+      model.frontmostContext = QuickPanelContextCapture.captureFrontmostContext()
+    }
     if session.selection == nil {
       model.targetNewConversation = true
     }
@@ -167,9 +203,38 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
             ComposerAttachment.fromPastedImageData(data, name: "屏幕截图")
           ])
         }
-        self.show()
+        self.show(refreshContext: false)
       }
     }
+  }
+
+  func captureContextWindow() {
+    guard !model.capturingWindow,
+      let context = model.frontmostContext,
+      let windowID = context.windowID
+    else { return }
+    model.capturingWindow = true
+    model.notice = nil
+    let appName = context.appName
+
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      let data = await QuickPanelContextCapture.captureWindowScreenshot(windowID: windowID)
+      self.model.capturingWindow = false
+      if let data, !data.isEmpty {
+        self.model.addAttachments([
+          ComposerAttachment.fromPastedImageData(data, name: "\(appName) 窗口")
+        ])
+      } else {
+        self.model.notice = "没能截到「\(appName)」窗口（可能缺少录屏权限或窗口已关闭）。"
+      }
+      self.model.focusTrigger &+= 1
+    }
+  }
+
+  func insertSelectedContextText() {
+    guard let selected = model.frontmostContext?.selectedText, !selected.isEmpty else { return }
+    model.appendQuotedText(selected)
   }
 
   func send(openWindowAfter: Bool) {
@@ -177,6 +242,10 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
     let text = model.text
     let attachments = model.attachments
     let targetNew = model.targetNewConversation || session.selection == nil
+    let existingIds = Set(session.conversations.map(\.conversationId))
+    let previousSelection = session.selection
+    let baselineSeq = targetNew ? nil : session.conversation.items.map(\.seq).max()
+
     model.sending = true
     model.notice = nil
 
@@ -191,22 +260,71 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
       self.model.sending = false
       if let errorMessage {
         self.model.notice = errorMessage
-      } else {
+      } else if openWindowAfter {
         self.model.clearDraft()
+        self.model.clearReply()
         self.hide()
+      } else {
+        let createdId = session.conversations.last(where: { !existingIds.contains($0.conversationId) })?.conversationId
+        let targetId: ConversationId?
+        let effectiveBaselineSeq: Int?
+        if let createdId {
+          targetId = createdId
+          effectiveBaselineSeq = nil
+        } else if targetNew {
+          targetId = session.selection
+          effectiveBaselineSeq = nil
+        } else {
+          targetId = previousSelection ?? session.selection
+          effectiveBaselineSeq = baselineSeq
+        }
+        self.model.clearDraft()
+        if let targetId {
+          self.model.replyConversationId = targetId
+          self.model.replyBaselineSeq = effectiveBaselineSeq
+          self.model.copiedReply = false
+          self.model.targetNewConversation = false
+          if session.selection != targetId {
+            session.selection = targetId
+          }
+        }
+        self.model.focusTrigger &+= 1
       }
     }
   }
 
-  func openMainWindow() {
+  func openMainWindow(conversationId: ConversationId? = nil) {
     hide()
-    session?.openMain()
+    if let conversationId {
+      session?.reveal(conversationId)
+    } else {
+      session?.openMain()
+    }
+  }
+
+  func copyReplyText(_ text: String) {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return }
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    pasteboard.setString(trimmed, forType: .string)
+    model.copiedReply = true
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(1.5))
+      self?.model.copiedReply = false
+    }
+  }
+
+  func clearReplyAndContinue() {
+    model.clearReply()
+    model.notice = nil
+    model.focusTrigger &+= 1
   }
 
   // MARK: NSWindowDelegate
 
   func windowDidResignKey(_ notification: Notification) {
-    guard !capturingScreen else { return }
+    guard !capturingScreen, !model.capturingWindow else { return }
     hide()
   }
 
@@ -236,7 +354,11 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
       onDismiss: { [weak self] in self?.hide() },
       onImportClipboard: { [weak self] in self?.importClipboard() },
       onCaptureScreen: { [weak self] in self?.captureScreen() },
-      onOpenMain: { [weak self] in self?.openMainWindow() }
+      onCaptureContextWindow: { [weak self] in self?.captureContextWindow() },
+      onInsertSelectedText: { [weak self] in self?.insertSelectedContextText() },
+      onOpenMain: { [weak self] id in self?.openMainWindow(conversationId: id) },
+      onCopyReply: { [weak self] text in self?.copyReplyText(text) },
+      onClearReply: { [weak self] in self?.clearReplyAndContinue() }
     )
     .environment(session)
 
@@ -253,7 +375,7 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
     guard let visible = screen?.visibleFrame else { return }
     let size = panel.contentView?.fittingSize ?? CGSize(width: 560, height: 156)
     let width = max(560, size.width)
-    let height = max(136, min(360, size.height))
+    let height = max(136, min(560, size.height))
     let x = round(visible.midX - width / 2)
     let y = round(visible.maxY - visible.height * 0.24 - height)
     panel.setFrame(NSRect(x: x, y: max(visible.minY + 40, y), width: width, height: height), display: true)
@@ -268,23 +390,106 @@ private struct QuickPanelView: View {
   let onDismiss: () -> Void
   let onImportClipboard: () -> Void
   let onCaptureScreen: () -> Void
-  let onOpenMain: () -> Void
+  let onCaptureContextWindow: () -> Void
+  let onInsertSelectedText: () -> Void
+  let onOpenMain: (ConversationId?) -> Void
+  let onCopyReply: (String) -> Void
+  let onClearReply: () -> Void
 
   private var currentConversationTitle: String? {
     guard let id = session.selection else { return nil }
     return session.conversations.first { $0.conversationId == id && !$0.archived }?.title
   }
 
+  private struct InlineReplySnapshot {
+    let text: String
+    let isWorking: Bool
+    let statusLabel: String
+    let hasError: Bool
+  }
+
+  private var inlineReply: InlineReplySnapshot? {
+    guard let replyId = model.replyConversationId else { return nil }
+    let isWorking = session.isConversationWorking(replyId)
+
+    let relevantItems: [TranscriptItem]
+    if session.selection == replyId {
+      if let baseline = model.replyBaselineSeq {
+        relevantItems = session.conversation.items.filter { $0.seq > baseline || $0.live }
+      } else {
+        relevantItems = session.conversation.items
+      }
+    } else {
+      relevantItems = []
+    }
+
+    var assistantChunks: [String] = []
+    var activeToolName: String?
+    var hasReasoning = false
+    var hasError = false
+
+    for item in relevantItems {
+      switch item {
+      case .message(let msg) where msg.role == .wivyn:
+        let trimmed = msg.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { assistantChunks.append(msg.text) }
+      case .partial(let partial):
+        let trimmed = partial.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { assistantChunks.append(partial.text) }
+      case .tool(let tool):
+        if tool.live || tool.status == .running {
+          activeToolName = tool.name
+        }
+      case .reasoning:
+        hasReasoning = true
+      case .error:
+        hasError = true
+      case .message:
+        break
+      }
+    }
+
+    let combinedText = assistantChunks.joined(separator: "\n\n")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+
+    let statusLabel: String
+    if isWorking {
+      if !combinedText.isEmpty {
+        statusLabel = "正在回复…"
+      } else if let activeToolName {
+        statusLabel = "正在使用 \(activeToolName)…"
+      } else if hasReasoning {
+        statusLabel = "正在思考…"
+      } else {
+        statusLabel = "思考中…"
+      }
+    } else if hasError && combinedText.isEmpty {
+      statusLabel = "回复出错"
+    } else {
+      statusLabel = "已回复"
+    }
+
+    return InlineReplySnapshot(
+      text: combinedText,
+      isWorking: isWorking,
+      statusLabel: statusLabel,
+      hasError: hasError
+    )
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       header
+      if let context = model.frontmostContext {
+        contextPill(context)
+      }
       if !model.attachments.isEmpty {
         attachmentStrip
       }
       QuickInputTextView(
         text: $model.text,
         focusTrigger: model.focusTrigger,
-        placeholder: "随时问我一句…（↩ 后台发送，⌘↩ 发送并打开窗口）",
+        placeholder: "随时问我一句…（↩ 面板内回复，⌘↩ 发送并打开窗口）",
         onSubmit: { openWindow in onSend(openWindow) },
         onEscape: onDismiss,
         onPasteAttachments: { items in model.addAttachments(items) }
@@ -299,12 +504,196 @@ private struct QuickPanelView: View {
       }
 
       footer
+
+      if let replyId = model.replyConversationId, let reply = inlineReply {
+        inlineReplySection(reply, conversationId: replyId)
+      }
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 14)
     .frame(width: 560)
     .background(Palette.surface, in: .rect(cornerRadius: 16))
     .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.line2, lineWidth: 0.75))
+    .onExitCommand { onDismiss() }
+  }
+
+  private func contextPill(_ context: FrontmostContext) -> some View {
+    HStack(spacing: 6) {
+      Image(systemName: "macwindow.on.rectangle")
+        .font(.system(size: 10.5))
+        .foregroundStyle(Palette.wisteriaInk)
+
+      HStack(spacing: 4) {
+        Text(context.appName)
+          .font(.system(size: 11, weight: .medium))
+          .foregroundStyle(Palette.ink2)
+          .lineLimit(1)
+        if let title = context.windowTitle, !title.isEmpty {
+          Text("·")
+            .font(.system(size: 11))
+            .foregroundStyle(Palette.ink4)
+          Text(title)
+            .font(.system(size: 11))
+            .foregroundStyle(Palette.ink3)
+            .lineLimit(1)
+            .truncationMode(.tail)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+
+      if let selected = context.selectedText, !selected.isEmpty {
+        Button {
+          onInsertSelectedText()
+        } label: {
+          Label("带入选中", systemImage: "text.quote")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Palette.wisteriaInk)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+      }
+
+      if context.windowID != nil {
+        Button {
+          onCaptureContextWindow()
+        } label: {
+          HStack(spacing: 4) {
+            if model.capturingWindow {
+              Spinner(size: 10)
+            } else {
+              Image(systemName: "macwindow.badge.plus")
+                .font(.system(size: 10.5))
+            }
+            Text("截窗口")
+              .font(.system(size: 11, weight: .medium))
+          }
+          .foregroundStyle(Palette.ink2)
+          .padding(.horizontal, 7)
+          .padding(.vertical, 3)
+          .background(Palette.surface, in: .rect(cornerRadius: 6))
+          .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .disabled(model.capturingWindow)
+      }
+
+      Button {
+        model.frontmostContext = nil
+      } label: {
+        Image(systemName: "xmark")
+          .font(.system(size: 9.5, weight: .semibold))
+          .foregroundStyle(Palette.ink4)
+          .frame(width: 18, height: 18)
+      }
+      .buttonStyle(.plain)
+      .help("忽略当前应用上下文")
+    }
+    .padding(.horizontal, 9)
+    .padding(.vertical, 5.5)
+    .background(Palette.well.opacity(0.75), in: .rect(cornerRadius: 9))
+    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+  }
+
+  private func inlineReplySection(_ reply: InlineReplySnapshot, conversationId: ConversationId) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Rectangle()
+        .fill(Palette.line)
+        .frame(height: 0.5)
+
+      HStack(spacing: 6) {
+        if reply.isWorking {
+          Spinner(size: 11)
+        } else {
+          Image(systemName: reply.hasError && reply.text.isEmpty ? "exclamationmark.circle" : "sparkle")
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(reply.hasError && reply.text.isEmpty ? Palette.rose : Palette.wisteria)
+        }
+        Text(reply.statusLabel)
+          .font(.system(size: 11, weight: .medium))
+          .foregroundStyle(reply.hasError && reply.text.isEmpty ? Palette.roseInk : Palette.ink3)
+        Spacer(minLength: 8)
+      }
+
+      ScrollViewReader { proxy in
+        ScrollView(.vertical, showsIndicators: true) {
+          VStack(alignment: .leading, spacing: 0) {
+            if !reply.text.isEmpty {
+              Text(reply.text)
+                .font(.system(size: Metrics.body))
+                .lineSpacing(Metrics.bodyLeading)
+                .tracking(Metrics.bodyTracking)
+                .foregroundStyle(Palette.ink)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else if reply.hasError {
+              Text("回复出错了，可以在主窗口查看详情。")
+                .font(.system(size: Metrics.ui))
+                .foregroundStyle(Palette.roseInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else if reply.isWorking {
+              Text("正在组织回复…")
+                .font(.system(size: Metrics.ui))
+                .foregroundStyle(Palette.ink4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Color.clear
+              .frame(height: 1)
+              .id("quick-reply-bottom")
+          }
+          .padding(.horizontal, 10)
+          .padding(.vertical, 8)
+        }
+        .frame(minHeight: 44, maxHeight: 240)
+        .background(Palette.paper, in: .rect(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+        .onChange(of: reply.text) { _, _ in
+          proxy.scrollTo("quick-reply-bottom", anchor: .bottom)
+        }
+      }
+
+      HStack(spacing: 8) {
+        Button {
+          onCopyReply(reply.text)
+        } label: {
+          Label(model.copiedReply ? "已复制" : "复制", systemImage: model.copiedReply ? "checkmark" : "doc.on.doc")
+            .font(.system(size: 11))
+            .foregroundStyle(reply.text.isEmpty ? Palette.ink4 : Palette.ink2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4.5)
+            .background(Palette.well, in: .rect(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+        .disabled(reply.text.isEmpty)
+
+        Button {
+          onOpenMain(conversationId)
+        } label: {
+          Label("在主窗口打开", systemImage: "macwindow")
+            .font(.system(size: 11))
+            .foregroundStyle(Palette.ink2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4.5)
+            .background(Palette.well, in: .rect(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+
+        Spacer(minLength: 8)
+
+        Button {
+          onClearReply()
+        } label: {
+          Text("清空/继续问")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(Palette.wisteriaInk)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4.5)
+            .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+      }
+    }
   }
 
   private var header: some View {
@@ -323,7 +712,7 @@ private struct QuickPanelView: View {
       Spacer(minLength: 8)
 
       Button {
-        onOpenMain()
+        onOpenMain(model.replyConversationId)
       } label: {
         HStack(spacing: 4) {
           Image(systemName: "macwindow")
@@ -428,7 +817,7 @@ private struct QuickPanelView: View {
       Button {
         onCaptureScreen()
       } label: {
-        Label("截一帧", systemImage: "camera.viewfinder")
+        Label("截图", systemImage: "camera.viewfinder")
           .font(.system(size: 11.5))
           .foregroundStyle(Palette.ink2)
           .padding(.horizontal, 9)

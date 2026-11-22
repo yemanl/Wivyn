@@ -18,7 +18,7 @@ struct Composer: View {
   /// The tray runs this far past the reading column on each side.
   static let bleed: CGFloat = 14
 
-  private enum Panel { case project, context, processes, lsp, model, thinking }
+  private enum Panel { case project, git, context, processes, lsp, model, thinking }
 
   @Environment(Session.self) private var session
   @State private var attachmentNotice: String?
@@ -50,7 +50,8 @@ struct Composer: View {
   private var waitingAsk: WaitingAsk? { session.waitingAsk }
   private var answeringAsk: Bool { session.isAnsweringAsk(for: session.selection) }
   private var trimmedText: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-  private var hasInput: Bool { !trimmedText.isEmpty || !attachments.isEmpty }
+  private var quotes: [QuoteDraft] { session.quotes(for: session.selection) }
+  private var hasInput: Bool { !trimmedText.isEmpty || !attachments.isEmpty || !quotes.isEmpty }
   private var canAnswerInComposer: Bool {
     guard let waitingAsk else { return false }
     return waitingAsk.question.allowsText && hasInput
@@ -74,6 +75,15 @@ struct Composer: View {
   var body: some View {
     VStack(spacing: 0) {
       if !todos.isEmpty { TodoStrip(todos: todos).padding(.horizontal, -2) }
+      if !conversation.queued.isEmpty {
+        ComposerQueueBar(
+          items: conversation.queued,
+          onEdit: { session.editQueued($0) },
+          onPromoteToSteer: { session.promoteQueuedToSteer($0) },
+          onRemove: { session.dequeue($0) }
+        )
+        .padding(.horizontal, -2)
+      }
       sheet
       rail
     }
@@ -101,6 +111,7 @@ struct Composer: View {
     .animation(Motion.hoverOut, value: dropping)
     .animation(Motion.reveal ?? Motion.leave, value: attachments.map(\.id))
     .onAppear(perform: preset)
+    .onChange(of: session.composerFocusNonce) { proxy.focus() }
     .onChange(of: session.selection) {
       panel = nil
       suggestions = []
@@ -114,9 +125,13 @@ struct Composer: View {
 
   private var sheet: some View {
     let answeringViaSeal = waitingAsk != nil && canAnswerInComposer
-    let sealRunning = answeringViaSeal ? (answeringAsk || submitting) : (running || submitting)
+    let queueModeWhileRunning = running && !answeringViaSeal && hasInput
+    let sealRunning = answeringViaSeal ? (answeringAsk || submitting) : (running && !queueModeWhileRunning || submitting)
     return VStack(alignment: .leading, spacing: 0) {
       if !attachments.isEmpty { tray }
+      if !quotes.isEmpty {
+        ComposerQuoteBar(quotes: quotes) { session.removeQuote($0, for: session.selection) }
+      }
       if let waitingAsk { askAssociationRow(waitingAsk) }
       if let activeNotice { noticeRow(activeNotice) }
       SheetLayout {
@@ -133,16 +148,40 @@ struct Composer: View {
         )
         .overlay(alignment: .topLeading) {
           if text.isEmpty && !composing {
-            Text(placeholder).font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink4)
+            Text(running && waitingAsk == nil ? "运行中也可继续输入：回车排队，点插话立即纠偏…" : placeholder)
+              .font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink4)
               .frame(height: Prose.lineHeight).allowsHitTesting(false)
           }
         }
-        SendSeal(
-          running: sealRunning,
-          ready: ready,
-          action: (running && !answeringViaSeal) ? { if !cancelling { session.stop() } } : send
-        )
-        .disabled(submitting || cancelling || answeringAsk)
+        HStack(spacing: 4) {
+          if queueModeWhileRunning {
+            Button {
+              _ = session.sendSteer(hasAttachments: !attachments.isEmpty)
+            } label: {
+              HStack(spacing: 3) {
+                Image(systemName: "arrow.turn.down.right")
+                  .font(.system(size: 9.5, weight: .semibold))
+                Text("插话")
+                  .font(.system(size: Metrics.meta, weight: .medium))
+              }
+              .foregroundStyle(Palette.wisteriaInk)
+              .padding(.horizontal, 8)
+              .frame(height: 26)
+              .background(Palette.wisteriaSoft, in: .capsule)
+              .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .help("在下一个工具间隙立即递入当前轮次")
+            .accessibilityLabel("中途插话")
+            .accessibilityIdentifier("composer.steer")
+          }
+          SendSeal(
+            running: sealRunning,
+            ready: ready,
+            action: (running && !answeringViaSeal && !queueModeWhileRunning) ? { if !cancelling { session.stop() } } : send
+          )
+          .disabled(submitting || cancelling || answeringAsk)
+        }
       }
     }
     // The edge is drawn under the sheet's content, so nothing that floats from it is crossed by it.
@@ -232,7 +271,9 @@ struct Composer: View {
         Image(systemName: "folder").font(.system(size: 11.5))
         if let project {
           Text(URL(filePath: project.cwd).lastPathComponent)
-          if let branch = project.branch { Text(branch).foregroundStyle(Palette.ink4) }
+          if session.gitStatus?.isRepo != true, let branch = project.branch {
+            Text(branch).foregroundStyle(Palette.ink4)
+          }
         } else {
           Text("项目").foregroundStyle(Palette.ink4)
         }
@@ -241,6 +282,35 @@ struct Composer: View {
       .accessibilityLabel(project.map { "项目 \(URL(filePath: $0.cwd).lastPathComponent)" } ?? "选择项目")
       .floating(panel == .project, close: close) {
         ProjectPanel(current: project, recent: recent) { session.setProject($0); panel = nil }
+      }
+
+      if let git = session.gitStatus, git.isRepo {
+        RailRule()
+        RailButton(
+          active: panel == .git,
+          help: "Git 状态：查看分支、改动文件或快速 Review / 提交",
+          action: {
+            toggle(.git)
+            if panel == .git { session.refreshGitStatus() }
+          }
+        ) {
+          GitCapsuleButtonLabel(status: git)
+        }
+        .accessibilityLabel("Git 分支 \(git.branch ?? "HEAD")")
+        .accessibilityIdentifier("composer.git")
+        .floating(panel == .git, close: close) {
+          GitStatusPanel(
+            status: git,
+            refreshing: session.gitRefreshing,
+            onRefresh: { session.refreshGitStatus() },
+            onQuickPrompt: { prompt in
+              panel = nil
+              session.setDraftText(prompt, for: session.selection)
+              session.requestComposerFocus()
+            }
+          )
+        }
+        .transition(.mist(blur: 3, scale: 0.9))
       }
 
       RailRule()
@@ -381,7 +451,7 @@ struct Composer: View {
         if !submitting, !answeringAsk, hasInput {
           _ = session.send(hasAttachments: !attachments.isEmpty)
         }
-      } else if !running, !submitting {
+      } else if !submitting, hasInput {
         send()
       }
       return true

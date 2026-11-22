@@ -32,6 +32,7 @@ test('a message carries images and attached file paths, including attachment-onl
 test('snapshot distinguishes committed outcomes and ephemeral observations', () => {
   const snapshot = { schemaVersion: 2, conversationId: submission.conversationId,
     turns: [{ requestId: submission.requestId, message: submission.message, status: 'answered' }],
+    queued: [],
     items: [
       { seq: 0, type: 'message', role: 'owner', requestId: submission.requestId, live: false, text: submission.message },
       { seq: 1, type: 'tool', requestId: submission.requestId, live: false, callId: 'call_1', name: 'edit', arguments: { path: 'a.txt' }, status: 'done', output: 'ok', truncated: false, details: { diff: '+a' }, contentType: 'diff' },

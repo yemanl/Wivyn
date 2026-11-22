@@ -137,6 +137,7 @@ private func waitUntil(
   state.apply(snapshot: Snapshot(
     conversationId: conversationId,
     turns: [Turn(requestId: req1, message: "帮我检查状态", status: .pending)],
+    queued: [],
     items: [],
     page: .init(before: nil),
     progress: workingProgress
@@ -165,6 +166,7 @@ private func waitUntil(
   state.apply(snapshot: Snapshot(
     conversationId: conversationId,
     turns: [Turn(requestId: req1, message: "帮我检查状态", status: .pending)],
+    queued: [],
     items: [
       .message(.init(seq: 0, requestId: req1, live: false, role: .owner, text: "帮我检查状态")),
       .message(.init(seq: 1, requestId: req1, live: true, role: .wivyn, text: "见 /Users/demo/file.swift")),
@@ -188,6 +190,7 @@ private func waitUntil(
   state.apply(snapshot: Snapshot(
     conversationId: conversationId,
     turns: [Turn(requestId: req1, message: "帮我检查状态", status: .answered)],
+    queued: [],
     items: [
       .message(.init(seq: 0, requestId: req1, live: false, role: .owner, text: "帮我检查状态")),
       .message(.init(seq: 1, requestId: req1, live: false, role: .wivyn, text: "见 /Users/demo/file.swift，一切正常。")),
@@ -613,6 +616,7 @@ private func waitUntil(
   state.apply(snapshot: Snapshot(
     conversationId: "conv-1",
     turns: [priorTurn],
+    queued: [],
     items: [priorItem],
     page: .init(before: nil),
     progress: idleProgress
@@ -640,6 +644,7 @@ private func waitUntil(
   state.apply(snapshot: Snapshot(
     conversationId: "conv-1",
     turns: [priorTurn],
+    queued: [],
     items: [priorItem],
     page: .init(before: nil),
     progress: idleProgress
@@ -661,6 +666,7 @@ private func waitUntil(
   state.apply(snapshot: Snapshot(
     conversationId: "conv-1",
     turns: [priorTurn, admittedTurn],
+    queued: [],
     items: [priorItem, admittedItem],
     page: .init(before: nil),
     progress: workingProgress

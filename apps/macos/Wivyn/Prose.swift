@@ -354,19 +354,47 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     return super.resignFirstResponder()
   }
 
-  /// Copies what was written: code and tables as their text, list markers without the tabs that align them.
-  override func copy(_ sender: Any?) {
-    guard let storage = textStorage else { return }
+  private func selectedPlainText() -> String {
+    guard let storage = textStorage else { return "" }
     var out = ""
     for value in selectedRanges {
       storage.enumerateAttribute(.attachment, in: value.rangeValue) { attachment, range, _ in
         out += (attachment as? BlockAttachment)?.model.content.plain ?? (storage.string as NSString).substring(with: range)
       }
     }
-    out = out.replacingOccurrences(of: "\u{2028}", with: "\n")
+    return out.replacingOccurrences(of: "\u{2028}", with: "\n")
       .replacingOccurrences(of: #"(?m)^\t(\S+)\t"#, with: "$1 ", options: .regularExpression)
+  }
+
+  /// Copies what was written: code and tables as their text, list markers without the tabs that align them.
+  override func copy(_ sender: Any?) {
+    guard textStorage != nil else { return }
     NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(out, forType: .string)
+    NSPasteboard.general.setString(selectedPlainText(), forType: .string)
+  }
+
+  override func menu(for event: NSEvent) -> NSMenu? {
+    let base = super.menu(for: event)
+    let selected = selectedPlainText().trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !selected.isEmpty else { return base }
+    let menu = base ?? NSMenu()
+    let item = NSMenuItem(title: "引用到输入框", action: #selector(quoteSelection(_:)), keyEquivalent: "")
+    item.target = self
+    item.representedObject = selected
+    if !menu.items.isEmpty { menu.insertItem(.separator(), at: 0) }
+    menu.insertItem(item, at: 0)
+    return menu
+  }
+
+  @objc private func quoteSelection(_ sender: NSMenuItem) {
+    let selected = (sender.representedObject as? String)
+      ?? selectedPlainText().trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !selected.isEmpty else { return }
+    NotificationCenter.default.post(
+      name: .wivynQuoteSelection,
+      object: self,
+      userInfo: ["text": selected]
+    )
   }
 }
 

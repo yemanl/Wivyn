@@ -8,6 +8,7 @@ import WivynKit
 struct Conversation {
   var items: [TranscriptItem] = []
   var turns: [Turn] = []
+  var queued: [QueuedInput] = []
   var todos: [Todo] = []
   var plan: PlanState?
   var turnChanges: [String: TurnChangesSummary] = [:]
@@ -36,6 +37,15 @@ struct RewindSheetState: Equatable {
   /// Whether the mind records the undone turns made go with them, rather than staying, weighed less.
   var eraseMind = false
   var decisions: [String: RewindConflictDecision] = [:]
+  var error: String?
+}
+
+struct TurnDiffSheetState: Equatable {
+  var conversationId: ConversationId
+  var requestId: String
+  var operationId: String
+  var loading = true
+  var diff: TurnChangesDiff?
   var error: String?
 }
 
@@ -94,6 +104,16 @@ final class Session {
   @ObservationIgnored private(set) lazy var mind = MindStore(session: self)
   /// Live LSP language-server overview (built-in + custom `lsp.json`, plus active instances).
   private(set) var lsp: LspOverview?
+  /// Current workspace Git status for the active project (pulled on demand and after turns).
+  private(set) var gitStatus: GitStatus?
+  private(set) var gitRefreshing = false
+  /// Per-turn diff preview sheet state.
+  var turnDiffSheet: TurnDiffSheetState?
+  /// Quoted excerpts queued above the composer input, per conversation (or draft).
+  private var draftQuotes: [ConversationId: [QuoteDraft]] = [:]
+  private var fallbackQuotes: [QuoteDraft] = []
+  /// Bumped whenever an action (quote, edit queued, git quick prompt) asks the composer to take focus.
+  private(set) var composerFocusNonce = 0
   /// What she woke up wanting to say, shown once on a new conversation's page; nothing when she has nothing to say.
   private(set) var presence: String?
   /// When that line was composed, which is what the core is told back once the owner has seen it.
@@ -109,7 +129,9 @@ final class Session {
       if selection != exploring { exploring = nil }
       if selection != focus?.conversationId { focus = nil }
       rewindSheet = nil
+      turnDiffSheet = nil
       processTails = [:]
+      refreshGitStatus()
       if let selection {
         consumePendingDraft(into: selection)
       }
@@ -924,6 +946,7 @@ final class Session {
     conversation = Conversation(
       items: transcriptState.items,
       turns: transcriptState.turns,
+      queued: snapshot?.queued ?? [],
       todos: todos?.todos ?? [],
       plan: plan,
       turnChanges: Dictionary(uniqueKeysWithValues: (turnChanges?.turns ?? []).map { ($0.requestId, $0) }),
@@ -1058,6 +1081,7 @@ final class Session {
     }
 
     transcriptState.apply(snapshot: snapshot)
+    conversation.queued = snapshot.queued
     let cleared = submissions[conversationId, default: .init()].reconcile(turns: snapshot.turns, coreConnected: true)
     clearAttachments(cleared, for: conversationId)
     interactions[conversationId, default: .init()].reconcile(
@@ -1081,6 +1105,9 @@ final class Session {
       if let todos { conversation.todos = todos.todos }
       if let turnChanges {
         conversation.turnChanges = Dictionary(uniqueKeysWithValues: turnChanges.turns.map { ($0.requestId, $0) })
+      }
+      if settled || refreshState {
+        refreshGitStatus()
       }
       if let plan {
         conversation.plan = plan
@@ -1429,6 +1456,7 @@ final class Session {
             }
             if self.isCurrent(activeCore, token) {
               self.transcriptState.apply(snapshot: snapshot)
+        self.conversation.queued = snapshot.queued
               self.syncTranscriptView()
               self.wakePoll(refreshSnapshot: true)
             }
@@ -1763,7 +1791,11 @@ final class Session {
 
     guard !creatingConversation else { return false }
     if let conversationId = targetId {
-      guard !conversation.turns.contains(where: { $0.status == .pending }), !isSubmitting(conversationId) else { return false }
+      let isBusy = conversation.turns.contains(where: { $0.status == .pending })
+      if isBusy {
+        return enqueueWhileBusy(conversationId: conversationId, mode: .followUp, hasAttachments: includesAttachments)
+      }
+      guard !isSubmitting(conversationId) else { return false }
     }
     guard let activeCore = core, case .running = phase else {
       setComposerNotice(
@@ -1777,6 +1809,20 @@ final class Session {
     }
 
     let attachmentIds = currentAttachments.map(\.id)
+    let pendingQuotes = quotes(for: targetId)
+    if !pendingQuotes.isEmpty {
+      let prefix = formattedQuotePrefix(pendingQuotes)
+      if let conversationId = targetId {
+        let existing = draftText(for: conversationId)
+        setDraftText(prefix + existing, for: conversationId)
+        draftQuotes.removeValue(forKey: conversationId)
+      } else {
+        let existing = fallbackSubmission.draftText
+        fallbackSubmission.setDraftText(prefix + existing)
+        fallbackQuotes = []
+      }
+    }
+
     if let conversationId = targetId,
       let reused = submissions[conversationId, default: .init()].resumeUnconfirmedSendIfMatching(
         conversationId: conversationId,
@@ -1998,6 +2044,7 @@ final class Session {
           }
           if isCurrent(activeCore, tokenWhenSent) {
             transcriptState.apply(snapshot: snapshot)
+            conversation.queued = snapshot.queued
             syncTranscriptView()
             wakePoll(refreshSnapshot: true)
           }
@@ -2646,5 +2693,340 @@ final class Session {
     if view.accessibilityIdentifier() == "composer.input" { return view }
     for child in view.subviews { if let found = composer(in: child) { return found } }
     return nil
+  }
+
+  // MARK: Mid-turn Queue & Steer
+
+  @discardableResult func sendSteer(hasAttachments: Bool? = nil) -> Bool {
+    guard let conversationId = selection else { return false }
+    let currentAttachments = attachments(for: conversationId)
+    let includesAttachments = hasAttachments ?? !currentAttachments.isEmpty
+    if conversation.turns.contains(where: { $0.status == .pending }) {
+      return enqueueWhileBusy(conversationId: conversationId, mode: .steer, hasAttachments: includesAttachments)
+    }
+    return send(hasAttachments: includesAttachments)
+  }
+
+  @discardableResult private func enqueueWhileBusy(
+    conversationId: ConversationId,
+    mode: QueueMode,
+    hasAttachments: Bool
+  ) -> Bool {
+    let pendingQuotes = quotes(for: conversationId)
+    let prefix = formattedQuotePrefix(pendingQuotes)
+    let rawText = (prefix + draftText(for: conversationId)).trimmingCharacters(in: .whitespacesAndNewlines)
+    let currentAttachments = attachments(for: conversationId)
+    guard !rawText.isEmpty || (hasAttachments && !currentAttachments.isEmpty) else { return false }
+
+    if design {
+      let item = QueuedInput(
+        requestId: UUID().uuidString.lowercased(),
+        message: rawText,
+        mode: mode,
+        images: currentAttachments.count(where: \.isImage) > 0 ? currentAttachments.count(where: \.isImage) : nil,
+        files: nil
+      )
+      conversation.queued.append(item)
+      setDraftText("", for: conversationId)
+      setAttachments([], for: conversationId)
+      draftQuotes.removeValue(forKey: conversationId)
+      return true
+    }
+
+    guard let activeCore = core, case .running = phase else {
+      setComposerNotice(ComposerNotice(message: "核心当前不可用，草稿已保留；重新启动后再发送。", action: .restartCore), for: conversationId)
+      return false
+    }
+
+    let prepared: PreparedAttachments
+    if !currentAttachments.isEmpty {
+      let currentModelLabel = conversation.composer.flatMap { comp in
+        comp.models.first { $0.id == comp.current && (comp.currentProvider == nil || $0.provider == comp.currentProvider) }?.label
+      }
+      do {
+        prepared = try AttachmentPreparation.prepare(
+          currentAttachments,
+          projectCwd: activeProject?.cwd,
+          imagesSupported: conversation.composer?.images,
+          modelLabel: currentModelLabel
+        )
+      } catch let error as AttachmentPreparationError {
+        setComposerNotice(error.composerNotice, for: conversationId)
+        return false
+      } catch {
+        setComposerNotice(ComposerNotice(message: "附件准备失败，草稿已保留。"), for: conversationId)
+        return false
+      }
+    } else {
+      prepared = PreparedAttachments()
+    }
+
+    let requestId = UUID().uuidString.lowercased()
+    let submission = Submission(
+      requestId: requestId,
+      conversationId: conversationId,
+      message: rawText,
+      images: prepared.images,
+      files: prepared.files,
+      mode: mode
+    )
+    setDraftText("", for: conversationId)
+    setAttachments([], for: conversationId)
+    draftQuotes.removeValue(forKey: conversationId)
+    setComposerNotice(nil, for: conversationId)
+
+    let connectionGen = fence.connection
+    Task { [weak self] in
+      guard let self else { return }
+      do {
+        _ = try await activeCore.call(Modules.Conversations.Submit.self, submission)
+        guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+        let currentToken = self.fence.token()
+        if currentToken.conversationId == conversationId {
+          await self.calibrateSnapshot(core: activeCore, token: currentToken)
+          self.wakePoll(refreshSnapshot: true)
+        }
+      } catch {
+        guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+        let code = (error as? CoreError)?.code ?? error.localizedDescription
+        self.setComposerNotice(ComposerNotice(message: "排队发送失败（\(code)）。"), for: conversationId)
+      }
+    }
+    return true
+  }
+
+  func dequeue(_ item: QueuedInput) {
+    guard let conversationId = selection else { return }
+    if design {
+      conversation.queued.removeAll { $0.requestId == item.requestId }
+      return
+    }
+    guard let activeCore = core else { return }
+    let connectionGen = fence.connection
+    Task { [weak self] in
+      guard let self else { return }
+      _ = try? await activeCore.call(
+        Modules.Conversations.Dequeue.self,
+        .init(conversationId: conversationId, requestId: item.requestId)
+      )
+      guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+      let currentToken = self.fence.token()
+      if currentToken.conversationId == conversationId {
+        await self.calibrateSnapshot(core: activeCore, token: currentToken)
+      }
+    }
+  }
+
+  func editQueued(_ item: QueuedInput) {
+    guard let conversationId = selection else { return }
+    let existing = draftText(for: conversationId).trimmingCharacters(in: .whitespacesAndNewlines)
+    let merged = existing.isEmpty ? item.message : "\(item.message)\n\(existing)"
+    if design {
+      conversation.queued.removeAll { $0.requestId == item.requestId }
+      setDraftText(merged, for: conversationId)
+      requestComposerFocus()
+      return
+    }
+    guard let activeCore = core else { return }
+    let connectionGen = fence.connection
+    Task { [weak self] in
+      guard let self else { return }
+      let outcome = try? await activeCore.call(
+        Modules.Conversations.Dequeue.self,
+        .init(conversationId: conversationId, requestId: item.requestId)
+      )
+      guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+      if outcome?.outcome == .removed {
+        self.setDraftText(merged, for: conversationId)
+        self.requestComposerFocus()
+      }
+      let currentToken = self.fence.token()
+      if currentToken.conversationId == conversationId {
+        await self.calibrateSnapshot(core: activeCore, token: currentToken)
+      }
+    }
+  }
+
+  func promoteQueuedToSteer(_ item: QueuedInput) {
+    guard item.mode != .steer, let conversationId = selection else { return }
+    if design {
+      if let idx = conversation.queued.firstIndex(where: { $0.requestId == item.requestId }) {
+        conversation.queued[idx] = QueuedInput(
+          requestId: item.requestId,
+          message: item.message,
+          mode: .steer,
+          images: item.images,
+          files: item.files
+        )
+      }
+      return
+    }
+    guard let activeCore = core else { return }
+    let connectionGen = fence.connection
+    Task { [weak self] in
+      guard let self else { return }
+      let outcome = try? await activeCore.call(
+        Modules.Conversations.Dequeue.self,
+        .init(conversationId: conversationId, requestId: item.requestId)
+      )
+      guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+      if outcome?.outcome == .removed {
+        let submission = Submission(
+          requestId: UUID().uuidString.lowercased(),
+          conversationId: conversationId,
+          message: item.message,
+          images: nil,
+          files: item.files,
+          mode: .steer
+        )
+        _ = try? await activeCore.call(Modules.Conversations.Submit.self, submission)
+      }
+      let currentToken = self.fence.token()
+      if currentToken.conversationId == conversationId {
+        await self.calibrateSnapshot(core: activeCore, token: currentToken)
+      }
+    }
+  }
+
+  // MARK: Quotes & Context-Only Fork
+
+  func quotes(for conversationId: ConversationId?) -> [QuoteDraft] {
+    if let conversationId { return draftQuotes[conversationId] ?? [] }
+    return fallbackQuotes
+  }
+
+  func addQuote(_ text: String, sourceLabel: String? = nil) {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return }
+    let quote = QuoteDraft(text: String(trimmed.prefix(2000)), sourceLabel: sourceLabel)
+    if let conversationId = selection {
+      draftQuotes[conversationId, default: []].append(quote)
+    } else {
+      fallbackQuotes.append(quote)
+    }
+    requestComposerFocus()
+  }
+
+  func removeQuote(_ id: UUID, for conversationId: ConversationId?) {
+    if let conversationId {
+      draftQuotes[conversationId]?.removeAll { $0.id == id }
+      if draftQuotes[conversationId]?.isEmpty == true {
+        draftQuotes.removeValue(forKey: conversationId)
+      }
+    } else {
+      fallbackQuotes.removeAll { $0.id == id }
+    }
+  }
+
+  func requestComposerFocus() {
+    composerFocusNonce &+= 1
+  }
+
+  func forkConversation(from requestId: String) {
+    guard let conversationId = selection else { return }
+    guard !conversation.turns.contains(where: { $0.status == .pending }), !isSubmitting(conversationId) else { return }
+    if design { return }
+    guard let activeCore = core else { return }
+    let connectionGen = fence.connection
+    Task { [weak self] in
+      guard let self else { return }
+      do {
+        let created = try await activeCore.call(
+          Modules.Conversations.Fork.self,
+          .init(conversationId: conversationId, requestId: requestId, title: nil, select: true)
+        )
+        guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+        if !self.conversations.contains(where: { $0.conversationId == created.conversationId }) {
+          self.conversations.append(created)
+        }
+        self.selection = created.conversationId
+      } catch {
+        guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+        let code = (error as? CoreError)?.code ?? error.localizedDescription
+        self.setComposerNotice(ComposerNotice(message: "创建分支对话失败（\(code)）。"), for: conversationId)
+      }
+    }
+  }
+
+  // MARK: Turn Diff Preview & Workspace Git Status
+
+  func openTurnDiff(requestId: String) {
+    guard let conversationId = selection else { return }
+    let opId = UUID().uuidString.lowercased()
+    turnDiffSheet = TurnDiffSheetState(
+      conversationId: conversationId,
+      requestId: requestId,
+      operationId: opId,
+      loading: true
+    )
+    if design {
+      turnDiffSheet?.loading = false
+      turnDiffSheet?.diff = TurnChangesDiff(
+        conversationId: conversationId,
+        requestId: requestId,
+        hasUnknownEffects: false,
+        files: []
+      )
+      return
+    }
+    guard let activeCore = core else {
+      turnDiffSheet?.loading = false
+      turnDiffSheet?.error = "核心暂不可用。"
+      return
+    }
+    let token = fence.token()
+    Task { [weak self] in
+      guard let self else { return }
+      do {
+        let diff = try await activeCore.call(
+          Modules.Changes.Diff.self,
+          .init(conversationId: conversationId, requestId: requestId)
+        )
+        guard self.isCurrent(activeCore, token), self.turnDiffSheet?.operationId == opId else { return }
+        self.turnDiffSheet?.diff = diff
+        self.turnDiffSheet?.loading = false
+      } catch {
+        guard self.isCurrent(activeCore, token), self.turnDiffSheet?.operationId == opId else { return }
+        let code = (error as? CoreError)?.code ?? error.localizedDescription
+        self.turnDiffSheet?.error = "加载改动详情失败（\(code)）。"
+        self.turnDiffSheet?.loading = false
+      }
+    }
+  }
+
+  func closeTurnDiff() {
+    turnDiffSheet = nil
+  }
+
+  func refreshGitStatus() {
+    if design { return }
+    guard let activeCore = core else {
+      gitStatus = nil
+      return
+    }
+    let targetConversationId = selection
+    let targetCwd = activeProject?.cwd
+    guard targetConversationId != nil || targetCwd != nil else {
+      gitStatus = nil
+      return
+    }
+    let generation = fence.connection
+    gitRefreshing = true
+    Task { [weak self] in
+      guard let self else { return }
+      defer {
+        if self.fence.acceptsConnection(generation) {
+          self.gitRefreshing = false
+        }
+      }
+      let status = try? await activeCore.call(
+        Modules.Tools.GitStatus.self,
+        .init(conversationId: targetConversationId, cwd: targetCwd)
+      )
+      guard self.isCurrentConnection(activeCore, generation),
+            self.selection == targetConversationId
+      else { return }
+      self.gitStatus = status
+    }
   }
 }

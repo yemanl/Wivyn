@@ -12,6 +12,9 @@ export const MessageImageSchema = z.strictObject({
 });
 export type MessageImage = z.infer<typeof MessageImageSchema>;
 
+export const QueueModeSchema = z.enum(['followUp', 'steer']);
+export type QueueMode = z.infer<typeof QueueModeSchema>;
+
 /**
  * A message from the owner, the images it shows, and the non-image file or directory paths attached to it. At least one
  * of `message`, `images` or `files` must be non-empty. A request ID admits one submission: sending it again unchanged
@@ -24,12 +27,22 @@ export const SubmissionSchema = z.strictObject({
   message: z.string().trim().max(4_000),
   images: z.array(MessageImageSchema).min(1).max(IMAGE_LIMITS.count).optional(),
   files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
+  mode: QueueModeSchema.optional(),
 }).superRefine((value, ctx) => {
   if (!value.message && !value.images?.length && !value.files?.length) {
     ctx.addIssue({ code: 'custom', path: ['message'], message: 'Submission requires a message, images, or files' });
   }
 });
 export type Submission = z.infer<typeof SubmissionSchema>;
+
+export const QueuedInputSchema = z.strictObject({
+  requestId: SubmissionSchema.shape.requestId,
+  message: z.string(),
+  mode: QueueModeSchema,
+  images: z.number().int().positive().optional(),
+  files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
+});
+export type QueuedInput = z.infer<typeof QueuedInputSchema>;
 
 /** Whether a conversation can run: a usable default model is configured and the core is open. */
 export const AgentReadinessSchema = z.enum(['ready', 'not_configured', 'misconfigured', 'unavailable']);
@@ -46,6 +59,7 @@ export const SnapshotSchema = z.strictObject({
   schemaVersion: z.literal(2),
   conversationId: SubmissionSchema.shape.conversationId,
   turns: z.array(TurnSchema),
+  queued: z.array(QueuedInputSchema).default([]),
   items: z.array(TranscriptItemSchema).max(TRANSCRIPT_LIMITS.maxPage),
   page: PageInfoSchema,
   progress: z.strictObject({
@@ -98,3 +112,23 @@ export type TurnCancelOutcome = z.infer<typeof TurnCancelOutcomeSchema>;
 
 export const TurnCancelInputSchema = z.strictObject({ conversationId: z.uuid(), requestId: z.uuid() });
 export type TurnCancelInput = z.infer<typeof TurnCancelInputSchema>;
+
+export const DequeueInputSchema = z.strictObject({
+  conversationId: ConversationIdSchema,
+  requestId: SubmissionSchema.shape.requestId,
+});
+export type DequeueInput = z.infer<typeof DequeueInputSchema>;
+
+export const DequeueOutcomeSchema = z.strictObject({
+  requestId: SubmissionSchema.shape.requestId,
+  outcome: z.enum(['removed', 'already_placed', 'settled', 'not_found']),
+});
+export type DequeueOutcome = z.infer<typeof DequeueOutcomeSchema>;
+
+export const ForkInputSchema = z.strictObject({
+  conversationId: ConversationIdSchema,
+  requestId: SubmissionSchema.shape.requestId,
+  title: ConversationTitleSchema.optional(),
+  select: z.boolean().optional(),
+});
+export type ForkInput = z.infer<typeof ForkInputSchema>;

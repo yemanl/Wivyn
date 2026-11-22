@@ -9,6 +9,7 @@ import { wrapReadTool } from './read-format.js';
 import { searchTools } from './search.js';
 import { LspManager } from './lsp-manager.js';
 import { createLspTool, wrapFileWriteWithDiagnostics } from './lsp-tool.js';
+import { getGitStatus, NOT_A_GIT_REPO } from './git.js';
 
 /** What each coding tool does to files and how its output reads. `bash` can do anything. */
 const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
@@ -46,6 +47,20 @@ export default defineModule(ctx => {
     if (tool.name === 'write' || tool.name === 'edit') return wrapFileWriteWithDiagnostics(tool, lsp);
     return tool;
   });
+  const resolveRoot = async (conversationId?: string, cwd?: string): Promise<string | null> => {
+    if (conversationId) {
+      const conversation = (await ctx.use('conversations').workspaces()).find(item => item.conversationId === conversationId);
+      if (!conversation) throw new ModuleError('unknown_conversation');
+      return conversation.project?.cwd ?? null;
+    }
+    if (cwd) {
+      const resolved = await realpath(cwd).catch(() => null);
+      if (resolved && (await stat(resolved).catch(() => null))?.isDirectory()) {
+        return resolved;
+      }
+    }
+    return null;
+  };
   return {
     name: 'tools',
     description: 'The computer: read, write, edit, bash, find, grep and lsp, and the files a message mentions.',
@@ -58,22 +73,16 @@ export default defineModule(ctx => {
     },
     methods: serve(tools, {
       async files({ conversationId, cwd, query }) {
-        let root: string | null = null;
-        if (conversationId) {
-          const conversation = (await ctx.use('conversations').workspaces()).find(item => item.conversationId === conversationId);
-          if (!conversation) throw new ModuleError('unknown_conversation');
-          root = conversation.project?.cwd ?? null;
-        } else if (cwd) {
-          const resolved = await realpath(cwd).catch(() => null);
-          if (resolved && (await stat(resolved).catch(() => null))?.isDirectory()) {
-            root = resolved;
-          }
-        }
+        const root = await resolveRoot(conversationId, cwd);
         return { root, files: root ? rankFiles(await listed(root).catch(() => []), query) : [] };
       },
       lspStatus: () => lsp.status(),
       lspToggle: ({ id, enabled }) => lsp.setEnabled(id, enabled),
       lspStop: ({ id, root }) => lsp.stopServer(id, root),
+      async gitStatus({ conversationId, cwd }) {
+        const root = await resolveRoot(conversationId, cwd);
+        return root ? getGitStatus(root) : NOT_A_GIT_REPO;
+      },
     }),
   };
 });

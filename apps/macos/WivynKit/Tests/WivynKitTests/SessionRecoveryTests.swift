@@ -141,6 +141,7 @@ private func waitForCondition(
   state.apply(snapshot: Snapshot(
     conversationId: convId,
     turns: makeTurns(60),
+    queued: [],
     items: makeItems(20..<120),
     page: .init(before: 20),
     progress: idle
@@ -159,6 +160,7 @@ private func waitForCondition(
   state.apply(snapshot: Snapshot(
     conversationId: convId,
     turns: makeTurns(61, lastPending: true),
+    queued: [],
     items: makeItems(22..<122, liveLast: true),
     page: .init(before: 22),
     progress: working
@@ -172,6 +174,7 @@ private func waitForCondition(
     Snapshot(
       conversationId: convId,
       turns: makeTurns(60),
+      queued: [],
       items: makeItems(0..<20),
       page: .init(before: nil),
       progress: idle
@@ -187,6 +190,7 @@ private func waitForCondition(
   state.apply(snapshot: Snapshot(
     conversationId: convId,
     turns: makeTurns(62),
+    queued: [],
     items: makeItems(24..<124),
     page: .init(before: 24),
     progress: idle

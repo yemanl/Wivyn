@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineContract } from '../../wire/contract.js';
-import { AdmissionSchema, ConversationIdSchema, ConversationListSchema, ConversationMetadataSchema, ConversationUpdateSchema, ConversationProjectSchema, ProjectUpdateSchema, SidebarProjectSchema, SnapshotSchema, SubmissionSchema, TurnCancelInputSchema, TurnCancelOutcomeSchema } from './schemas.js';
+import { AdmissionSchema, ConversationIdSchema, ConversationListSchema, ConversationMetadataSchema, ConversationUpdateSchema, ConversationProjectSchema, DequeueInputSchema, DequeueOutcomeSchema, ForkInputSchema, ProjectUpdateSchema, SidebarProjectSchema, SnapshotSchema, SubmissionSchema, TurnCancelInputSchema, TurnCancelOutcomeSchema } from './schemas.js';
 import { TranscriptPageSchema } from './transcript.js';
 
 const conversation = z.strictObject({ conversationId: ConversationIdSchema });
@@ -21,6 +21,8 @@ export const conversations = defineContract({
     snapshot: { input: conversation.extend({ page: TranscriptPageSchema.optional() }), output: SnapshotSchema },
     submit: { input: SubmissionSchema, output: AdmissionSchema },
     cancel: { input: TurnCancelInputSchema, output: z.strictObject({ requestId: z.uuid(), outcome: TurnCancelOutcomeSchema }) },
+    dequeue: { input: DequeueInputSchema, output: DequeueOutcomeSchema },
+    fork: { input: ForkInputSchema, output: ConversationMetadataSchema },
   },
   events: {
     /** The list changed: created, renamed, archived, a new turn, a new title, a conversation started or stopped working. */

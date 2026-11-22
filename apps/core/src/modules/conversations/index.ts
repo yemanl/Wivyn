@@ -2,8 +2,8 @@ import type { EvidenceTurn } from '../../runtime/mind.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { AgentDoc, configure, LiveDoc, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type LiveState, type Tx } from '@earendil-works/pi-durable';
-import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, serve, SnapshotSchema, ModuleError, ThinkingLevelSchema, type ConversationMetadata, type ConversationUpdate, type MessageImage, type Submission, type ThinkingLevel, type TranscriptPage, type Turn } from '@wivyn/protocol';
+import { AgentDoc, configure, LiveDoc, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type InboxItem, type InboxState, type LiveState, type SubmissionId, type Tx } from '@earendil-works/pi-durable';
+import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, DequeueOutcomeSchema, serve, SnapshotSchema, ModuleError, ThinkingLevelSchema, type ConversationMetadata, type ConversationUpdate, type MessageImage, type QueuedInput, type Submission, type ThinkingLevel, type TranscriptPage, type Turn } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { inputOf, storedImages, waitingImages } from './input.js';
 import { projectBranch, projectDirectory } from './project.js';
@@ -196,10 +196,11 @@ export default defineModule(ctx => {
     const b = right ?? [];
     return a.length === b.length && a.every((file, index) => file === b[index]);
   }
-  function sameSubmission(existing: { message: string; images?: number | undefined; files?: string[] | undefined }, input: Submission) {
+  function sameSubmission(existing: { message: string; images?: number | undefined; files?: string[] | undefined; mode?: 'followUp' | 'steer' | undefined }, input: Submission) {
     return existing.message === input.message
       && (existing.images ?? 0) === (input.images?.length ?? 0)
-      && sameFiles(existing.files, input.files);
+      && sameFiles(existing.files, input.files)
+      && existing.mode === input.mode;
   }
   function titleSeed(input: Submission) {
     if (input.message) return input.message;
@@ -260,7 +261,7 @@ export default defineModule(ctx => {
     conversationId: string,
     requestId: string,
     title: string,
-    options: { forkConversationId?: string | undefined; select?: boolean | undefined } = {},
+    options: { forkConversationId?: string | undefined; select?: boolean | undefined; inclusive?: boolean | undefined } = {},
   ) {
     if (options.forkConversationId) {
       const already = (await registry()).conversations.find(item => item.conversationId === options.forkConversationId && !item.parent);
@@ -283,10 +284,21 @@ export default defineModule(ctx => {
       throw new ModuleError('conversation_busy');
     }
 
-    // The last entry before the message; a fork includes the entry it is made at.
-    const at = (await conversation.entries({ maxEntryId: (cut.entry - 1) as EntryId }, 1, undefined, context)).items[0]?.id;
+    const inclusive = options.inclusive ?? false;
+    let at: EntryId | undefined;
+    if (inclusive) {
+      const nextPlaced = all.slice(index + 1).find(item => item.entry !== undefined);
+      if (nextPlaced && nextPlaced.entry !== undefined) {
+        at = (await conversation.entries({ maxEntryId: (nextPlaced.entry - 1) as EntryId }, 1, undefined, context)).items[0]?.id;
+      } else {
+        at = (await conversation.entries({}, 1, undefined, context)).items[0]?.id;
+      }
+    } else {
+      // The last entry before the message; a fork includes the entry it is made at.
+      at = (await conversation.entries({ maxEntryId: (cut.entry - 1) as EntryId }, 1, undefined, context)).items[0]?.id;
+    }
     // Requests that never reached the history (stopped while queued) have nothing to carry over.
-    const kept = all.slice(0, index).flatMap(item => {
+    const kept = all.slice(0, inclusive ? index + 1 : index).flatMap(item => {
       if (item.entry === undefined) return [];
       const raw = storedLedger.requests.find(r => r.requestId === item.requestId);
       const snap: AdmittedSnapshot | undefined = raw?.snapshot ? {
@@ -364,7 +376,35 @@ export default defineModule(ctx => {
     const entries = await entriesOf(conversation);
     const state = await conversation.viewState(context);
     let live: LiveState;
-    try { live = structuredClone((state.value.docs['pi.live'] ?? {}) as LiveState); } finally { state.dispose(); }
+    let inboxItems: InboxItem[];
+    try {
+      live = structuredClone((state.value.docs['pi.live'] ?? {}) as LiveState);
+      inboxItems = structuredClone(((state.value.docs['pi.inbox'] as InboxState | undefined)?.items) ?? []);
+    } finally { state.dispose(); }
+    const queuedInbox = inboxItems.filter((item): item is Extract<InboxItem, { mode: 'steer' | 'followUp' }> => item.mode === 'steer' || item.mode === 'followUp');
+    let queued: QueuedInput[] = [];
+    if (queuedInbox.length > 0) {
+      const bySubmissionId = await conversation.commit(async tx => {
+        const map = new Map<SubmissionId, (typeof stored.requests)[number]>();
+        for (const req of stored.requests) {
+          if (req.inherited) continue;
+          const record = await tx.submissionByRequest(conversation.id, req.requestId);
+          if (record) map.set(record.id, req);
+        }
+        return map;
+      }, context);
+      queued = queuedInbox.flatMap(item => {
+        const req = bySubmissionId.get(item.id);
+        if (!req) return [];
+        return [{
+          requestId: req.requestId,
+          message: req.message,
+          mode: item.mode,
+          ...(req.images ? { images: req.images } : {}),
+          ...(req.files?.length ? { files: req.files } : {}),
+        }];
+      });
+    }
     const requestOfEntry = new Map(admitted.flatMap(request => request.entry === undefined ? [] : [[request.entry, request.requestId] as const]));
     for (const entry of entries) {
       for (const message of entry.model ?? []) {
@@ -385,7 +425,7 @@ export default defineModule(ctx => {
     });
     const pending = turns.some(turn => turn.status === 'pending');
     const readiness = models().readiness();
-    return SnapshotSchema.parse({ schemaVersion: 2, conversationId: stored.conversationId, turns, ...transcriptPage(items, page),
+    return SnapshotSchema.parse({ schemaVersion: 2, conversationId: stored.conversationId, turns, queued, ...transcriptPage(items, page),
       progress: { durable: false, observedAt: new Date(ctx.now()).toISOString(), agent: readiness,
         state: readiness === 'unavailable' ? 'unavailable' : pending ? readiness === 'ready' ? 'working' : 'awaiting_configuration' : 'idle' } });
   }
@@ -421,6 +461,7 @@ export default defineModule(ctx => {
           message: input.message,
           ...(input.images?.length ? { images: input.images.length } : {}),
           ...(input.files?.length ? { files: input.files } : {}),
+          ...(input.mode ? { mode: input.mode } : {}),
           snapshot: {
             projectCwd: entry.project?.cwd ?? null,
             ...(agentDoc.model ? { model: { provider: agentDoc.model.provider, modelId: agentDoc.model.modelId } } : {}),
@@ -439,7 +480,7 @@ export default defineModule(ctx => {
       const content = await contentOf(entry, input.requestId, input.message, input.images ?? [], input.files ?? []);
       // Native submission enables all saved scheduling, so recovery preparation must precede it.
       await recovery;
-      await conversation.submit({ type: 'input', content, requestId: input.requestId }, context);
+      await conversation.submit({ type: 'input', content, requestId: input.requestId, ...(input.mode ? { whenBusy: input.mode } : {}) }, context);
     }
     await waiting.drop(input.requestId);
     changed(input.conversationId);
@@ -708,6 +749,27 @@ export default defineModule(ctx => {
         }
         return { requestId, outcome: { status: await status() } };
       },
+      dequeue: ({ conversationId, requestId }) => serialize(async () => {
+        const { conversation } = await find(conversationId);
+        const record = await conversation.commit(tx => tx.submissionByRequest(conversation.id, requestId), context);
+        if (!record) return DequeueOutcomeSchema.parse({ requestId, outcome: 'not_found' });
+        const result = await harness().abortSubmission(record.id, context, conversation.id);
+        const outcome = result === 'aborted' ? 'removed' : result;
+        changed(conversationId);
+        return DequeueOutcomeSchema.parse({ requestId, outcome });
+      }),
+      fork: ({ conversationId, requestId, title, select }) => serialize(async () => {
+        const { entry: source } = await find(conversationId);
+        if (source.archived) throw new ModuleError('conversation_archived');
+        const suffix = '（分支）';
+        const defaultTitle = source.title.length + suffix.length <= 100
+          ? `${source.title}${suffix}`
+          : `${source.title.slice(0, 100 - suffix.length)}${suffix}`;
+        return fork(conversationId, requestId, title ?? defaultTitle, {
+          inclusive: true,
+          select: select ?? true,
+        });
+      }),
     }),
     async start() {
       await bootstrap();
@@ -731,7 +793,7 @@ export default defineModule(ctx => {
           for (const request of (await ledger(conversation)).requests) {
             if (request.inherited || await submitted(conversation, request.requestId)) continue;
             const images = await waiting.read(request.requestId);
-            await conversation.submit({ type: 'input', content: await contentOf(entry, request.requestId, request.message, images, request.files ?? []), requestId: request.requestId }, context);
+            await conversation.submit({ type: 'input', content: await contentOf(entry, request.requestId, request.message, images, request.files ?? []), requestId: request.requestId, ...(request.mode ? { whenBusy: request.mode } : {}) }, context);
           }
         }
         // Also resubmit any registered child conversation whose first message never reached Pi Durable before a crash.

@@ -82,9 +82,12 @@ struct ConversationView: View {
                        let summary = conversation.turnChanges[reqId],
                        !summary.files.isEmpty
                     {
-                      TurnChangesNote(summary: summary, canRewind: !busy && !readOnly) {
-                        session.openRewind(requestId: reqId)
-                      }
+                      TurnChangesNote(
+                        summary: summary,
+                        canRewind: !busy && !readOnly,
+                        onViewDiff: { session.openTurnDiff(requestId: reqId) },
+                        onRewind: { session.openRewind(requestId: reqId) }
+                      )
                     }
                   }
                   .background {
@@ -169,7 +172,26 @@ struct ConversationView: View {
       glowing = false
       flight = nil
     }
+    .onReceive(NotificationCenter.default.publisher(for: .wivynQuoteSelection)) { notification in
+      guard let text = notification.userInfo?["text"] as? String else { return }
+      session.addQuote(text)
+    }
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
+    .sheet(session.turnDiffSheet != nil, close: { session.closeTurnDiff() }) {
+      if let state = session.turnDiffSheet {
+        TurnDiffSheet(
+          diff: state.diff,
+          loading: state.loading,
+          error: state.error,
+          onRewind: (!busy && !readOnly) ? {
+            let reqId = state.requestId
+            session.closeTurnDiff()
+            session.openRewind(requestId: reqId)
+          } : nil,
+          onClose: { session.closeTurnDiff() }
+        )
+      }
+    }
   }
 
   private static func firstBlock(of requestId: String, in blocks: [TranscriptBlock]) -> TranscriptBlock? {
@@ -218,6 +240,16 @@ struct ConversationView: View {
           if let reqId = message.requestId {
             session.openRewind(requestId: reqId)
           }
+        },
+        onFork: {
+          if let reqId = message.requestId {
+            session.forkConversation(from: reqId)
+          }
+        },
+        onQuote: {
+          if !message.text.isEmpty {
+            session.addQuote(message.text)
+          }
         }
       )
     case .wivyn(let message):
@@ -225,6 +257,18 @@ struct ConversationView: View {
         Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
         if !message.live {
           LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480)
+        }
+      }
+      .contextMenu {
+        if !message.text.isEmpty {
+          Button("引用到输入框", systemImage: "text.quote") {
+            session.addQuote(message.text)
+          }
+        }
+        if !busy, !readOnly, let reqId = message.requestId {
+          Button("从此处分叉对话", systemImage: "arrow.triangle.branch") {
+            session.forkConversation(from: reqId)
+          }
         }
       }
     case .trace(_, let steps, let turnThinking): TraceView(steps: steps, turnThinking: turnThinking).equatable()
@@ -396,6 +440,8 @@ private struct OwnerMessage: View {
   var hiddenForFlight = false
   var onBubbleFrame: (CGRect) -> Void = { _ in }
   var onRewind: () -> Void = {}
+  var onFork: () -> Void = {}
+  var onQuote: () -> Void = {}
   @State private var hovered = false
 
   var body: some View {
@@ -426,7 +472,11 @@ private struct OwnerMessage: View {
             }
           }
           .contextMenu {
+            if !message.text.isEmpty {
+              Button("引用到输入框", systemImage: "text.quote", action: onQuote)
+            }
             if canRewind {
+              Button("从此处分叉对话", systemImage: "arrow.triangle.branch", action: onFork)
               Button("回退到此轮之前…", systemImage: "arrow.uturn.backward", action: onRewind)
             }
           }

@@ -29,6 +29,27 @@ export const LspOverviewSchema = z.strictObject({
 });
 export type LspOverview = z.infer<typeof LspOverviewSchema>;
 
+export const GitChangedFileSchema = z.strictObject({
+  path: z.string().min(1).max(4096),
+  status: z.enum(['modified', 'added', 'deleted', 'renamed', 'untracked', 'conflicted']),
+  staged: z.boolean(),
+  unstaged: z.boolean(),
+});
+export type GitChangedFile = z.infer<typeof GitChangedFileSchema>;
+
+export const GitStatusSchema = z.strictObject({
+  isRepo: z.boolean(),
+  root: z.string().nullable(),
+  branch: z.string().nullable(),
+  detached: z.boolean(),
+  ahead: z.number().int().min(0),
+  behind: z.number().int().min(0),
+  dirtyCount: z.number().int().min(0),
+  files: z.array(GitChangedFileSchema).max(200),
+  truncated: z.boolean(),
+});
+export type GitStatus = z.infer<typeof GitStatusSchema>;
+
 /**
  * Tools: the computer a conversation works on. `files` finds files of the conversation's project for the owner to
  * mention as `@path`: paths relative to `root`, best match first, the shortest paths for an empty query. A conversation
@@ -62,6 +83,13 @@ export const tools = defineContract({
         root: z.string().min(1).max(4096).optional(),
       }),
       output: LspOverviewSchema,
+    },
+    gitStatus: {
+      input: z.strictObject({
+        conversationId: ConversationIdSchema.optional(),
+        cwd: z.string().min(1).max(4096).optional(),
+      }),
+      output: GitStatusSchema,
     },
   },
   events: {

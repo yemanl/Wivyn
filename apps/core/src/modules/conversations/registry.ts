@@ -31,11 +31,12 @@ export const LedgerSchema = z.strictObject({ conversationId: SubmissionSchema.sh
   message: SubmissionSchema.shape.message,
   images: z.number().int().positive().optional(),
   files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
+  mode: z.enum(['followUp', 'steer']).optional(),
   inherited: z.strictObject({ entry: z.number().int().nonnegative(), status: z.enum(['answered', 'failed', 'cancelled']) }).optional(),
   snapshot: AdmittedSnapshotSchema.optional(),
   origin:z.literal('pulse').optional(),
 })) });
-export const Admissions = defineDoc<{ conversationId: string; requests: { admittedAt?: number; requestId: string; message: string; images?: number; files?: string[]; origin?:'pulse'; inherited?: Inherited; snapshot?: AdmittedSnapshot }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
+export const Admissions = defineDoc<{ conversationId: string; requests: { admittedAt?: number; requestId: string; message: string; images?: number; files?: string[]; mode?: 'followUp' | 'steer'; origin?:'pulse'; inherited?: Inherited; snapshot?: AdmittedSnapshot }[] }>({ checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,
   kind: 'wivyn.admissions', version: 1, scope: 'conversation', history: 'latest', fork: 'initial',
   initial: () => ({ conversationId: randomUUID(), requests: [] }),
 });
