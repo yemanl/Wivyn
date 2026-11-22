@@ -2761,13 +2761,16 @@ final class Session {
       prepared = PreparedAttachments()
     }
 
+    let originalDraft = draftText(for: conversationId)
+    let originalAttachments = attachments(for: conversationId)
+    let originalQuotes = draftQuotes[conversationId] ?? []
     let requestId = UUID().uuidString.lowercased()
     let submission = Submission(
       requestId: requestId,
       conversationId: conversationId,
       message: rawText,
-      images: prepared.images,
-      files: prepared.files,
+      images: prepared.images.isEmpty ? nil : prepared.images,
+      files: prepared.files.isEmpty ? nil : prepared.files,
       mode: mode
     )
     setDraftText("", for: conversationId)
@@ -2788,6 +2791,13 @@ final class Session {
         }
       } catch {
         guard self.isCurrentConnection(activeCore, connectionGen) else { return }
+        if self.draftText(for: conversationId).isEmpty && self.attachments(for: conversationId).isEmpty {
+          self.setDraftText(originalDraft, for: conversationId)
+          self.setAttachments(originalAttachments, for: conversationId)
+          if !originalQuotes.isEmpty {
+            self.draftQuotes[conversationId] = originalQuotes
+          }
+        }
         let code = (error as? CoreError)?.code ?? error.localizedDescription
         self.setComposerNotice(ComposerNotice(message: "排队发送失败（\(code)）。"), for: conversationId)
       }
@@ -2876,7 +2886,7 @@ final class Session {
           conversationId: conversationId,
           message: item.message,
           images: nil,
-          files: item.files,
+          files: item.files.flatMap { $0.isEmpty ? nil : $0 },
           mode: .steer
         )
         _ = try? await activeCore.call(Modules.Conversations.Submit.self, submission)
