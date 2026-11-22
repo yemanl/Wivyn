@@ -114,8 +114,8 @@ enum Palette {
 /// The column holds about 44 Chinese characters (or 80 Latin) a line, the comfortable end for reading.
 enum Metrics {
   static let body: CGFloat = 13
-  static let bodyLeading: CGFloat = 4
-  static let bodyTracking: CGFloat = 0.04
+  static let bodyLeading: CGFloat = 5
+  static let bodyTracking: CGFloat = 0.08
   static let ui: CGFloat = 12
   static let label: CGFloat = 11.5
   static let meta: CGFloat = 11

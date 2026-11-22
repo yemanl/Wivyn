@@ -398,8 +398,8 @@ private struct OwnerBubbleContent: View {
       if !message.text.isEmpty {
         Text(message.text)
           .font(.system(size: Metrics.body))
-          // PingFang SC 13pt natural line height is ~18pt; +3.5pt matches Prose's 21.5pt reading line.
-          .lineSpacing(3.5)
+          // PingFang SC 13pt natural line height is ~18pt; +5pt gives ~23pt airy spacing matching Prose.
+          .lineSpacing(Metrics.bodyLeading)
           .tracking(Metrics.bodyTracking)
           .foregroundStyle(Palette.ink)
           .textSelection(.enabled)

@@ -11,10 +11,10 @@ struct Prose: NSViewRepresentable, Equatable {
   /// Room on both sides of the text for what is drawn past it (an inline code ground at the start of a line).
   /// The view is that much wider than the column on each side, so the words still line up with it.
   nonisolated static let bleed: CGFloat = 4
-  /// Composer line step: natural 16pt fragments at 13pt + 4pt `Metrics.bodyLeading`.
-  nonisolated static let lineHeight: CGFloat = 20
-  /// A reply's lines: 21.5pt (~1.65x of 13pt), the CJK desktop reading sweet spot with crisp air between chips.
-  nonisolated static let readingLineHeight: CGFloat = 21.5
+  /// Composer line step: natural 16pt fragments at 13pt + 5pt `Metrics.bodyLeading`.
+  nonisolated static let lineHeight: CGFloat = 21
+  /// A reply's lines: 24.5pt (~1.88x of 13pt) so small delicate CJK type and inline code chips have generous air.
+  nonisolated static let readingLineHeight: CGFloat = 24.5
   /// The space an inline code chip adds beside directly adjacent CJK/Latin characters, punctuation, or spaces.
   nonisolated static let chipGap: CGFloat = 2.75
   nonisolated static let chipPunctuationGap: CGFloat = 1.0
@@ -501,7 +501,7 @@ final class ProseFragment: NSTextLayoutFragment {
   private static let size = Metrics.body
   private static let codeSize = Metrics.body - 1.5
   private static let headingSizes: [CGFloat] = [15.5, 14.0, 13.25]
-  private static let headingLineHeights: [CGFloat] = [23, 22, 21.5]
+  private static let headingLineHeights: [CGFloat] = [25, 24.5, 24.5]
   private static let headingTracking: [CGFloat] = [-0.20, -0.10, 0]
 
   private var attachments: [Int: BlockAttachment] = [:]
@@ -516,7 +516,7 @@ final class ProseFragment: NSTextLayoutFragment {
       let next = index + 1 < blocks.count ? blocks[index + 1] : nil
       let piece = self.piece(block, at: index)
 
-      let levels = block.list.map { $0.ordered ? 23.0 : 18.0 }
+      let levels = block.list.map { $0.ordered ? 24.0 : 20.0 }
       let indent = CGFloat(block.quote) * Typesetter.quoteIndent + levels.reduce(0, +)
       let style = NSMutableParagraphStyle()
       style.headIndent = indent
@@ -555,13 +555,18 @@ final class ProseFragment: NSTextLayoutFragment {
   private func gap(_ block: MarkdownBlock, _ next: MarkdownBlock?) -> CGFloat {
     guard let next else { return 0 }
     switch (block.kind, next.kind) {
-    case (_, .heading(let level, _)): return level == 1 ? 22 : level == 2 ? 18 : 15
-    case (.heading(let level, _), _): return level == 1 ? 7 : level == 2 ? 6 : 5
-    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.rule, _), (_, .rule): return 13
+    case (_, .heading(let level, _)): return level == 1 ? 24 : level == 2 ? 20 : 16
+    case (.heading(let level, _), _): return level == 1 ? 8 : level == 2 ? 7 : 6
+    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.rule, _), (_, .rule): return 15
     default:
-      if (block.quote == 0) != (next.quote == 0) { return 11 }
-      if block.quote > 0 && next.quote > 0 { return 8 }
-      return block.list.isEmpty || next.list.isEmpty ? 10.5 : 6.5
+      if (block.quote == 0) != (next.quote == 0) { return 14 }
+      if block.quote > 0 && next.quote > 0 { return 10 }
+      if block.list.isEmpty || next.list.isEmpty { return 14 }
+      // Returning from a nested sub-list to a higher-level bullet starts a new section: give it clear separation.
+      if block.list.count > next.list.count { return 15 }
+      // Stepping from a parent bullet into its first child stays tightly grouped.
+      if block.list.count < next.list.count { return 7 }
+      return block.list.count == 1 ? 10 : 9
     }
   }
 
@@ -621,7 +626,7 @@ final class ProseFragment: NSTextLayoutFragment {
   }
 
   /// Lifts the text to the middle of its fixed line; TextKit otherwise rests it on the bottom.
-  private static let lift: CGFloat = 2.0
+  private static let lift: CGFloat = 3.0
 
   private static func codeEdgeGap(adjacentTo ch: unichar) -> CGFloat {
     // Space/tab already provides horizontal separation; only add a hairline so chip border clears the previous glyph.
