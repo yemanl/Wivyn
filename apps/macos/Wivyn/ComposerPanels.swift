@@ -65,25 +65,29 @@ private struct Floating<Panel: View>: ViewModifier {
   let close: (NSEvent) -> Void
   @ViewBuilder let panel: Panel
 
+  private var anchor: UnitPoint {
+    switch edge {
+    case .trailing: .bottomTrailing
+    case .center: .bottom
+    default: .bottomLeading
+    }
+  }
+
   func body(content: Content) -> some View {
-    // A line along the top of what opened it; the panel stands on that line.
+    // A line along the top of what opened it; the panel stands on that line and grows out of its anchor corner.
     content.overlay(alignment: .top) {
       Color.clear.frame(maxWidth: .infinity).frame(height: 0).overlay(alignment: Alignment(horizontal: edge, vertical: .bottom)) {
-        if open {
+        AnchoredPanel(isPresented: open, anchor: anchor) {
           panel
             .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
             .fixedSize(horizontal: !fill, vertical: true)
-            .background(Palette.surface, in: .rect(cornerRadius: Metrics.radius))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line2, lineWidth: 0.5))
-            .shadow(color: Palette.shadow.opacity(0.14), radius: 22, y: 10)
-            .background(OutsideClick(action: close))
-            .padding(.bottom, 8)
-            // It grows out of the control that raised it, and only fades when put away.
-            .transition(.asymmetric(insertion: .mist(blur: 6, scale: 0.96, y: 5), removal: .opacity))
         }
+        .background {
+          if open { OutsideClick(action: close) }
+        }
+        .padding(.bottom, 8)
       }
     }
-    .animation(open ? Motion.reveal ?? Motion.leave : Motion.leave, value: open)
   }
 }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import WivynKit
 
 /// The motion sample page (`-design YES -page settings -section motion`): the app's own controls (`Controls.swift`,
 /// `Motion.swift`) in every state, with a bar at the foot that slows them down and changes the candidates the owner
@@ -24,6 +25,7 @@ struct MotionLab: View {
         SheetSpecimen()
       }
       SettingsGroup(title: "小反馈") { FeedbackSpecimens() }
+      SettingsGroup(title: "单时钟动效引擎") { EngineSpecimen() }
       Color.clear.frame(height: 40)
     }
     .safeAreaInset(edge: .bottom) { TuningBar(tuning: $tuning) }
@@ -228,7 +230,7 @@ private struct PanelSpecimen: View {
   private let models = ["Fable 5.2", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]
 
   var body: some View {
-    Specimen(title: "浮出的面板", note: "从触发它的按钮那一角显影出来（0.96 → 1），不弹；收回只淡出，比出来快一倍。") {
+    Specimen(title: "锚点生长面板", note: "由单时钟 AnimationEngine 驱动：从触发按钮的锚点宽先高后展开，动画中走离屏 Metal 合成；中途点关会从当前进度无缝倒回。") {
       Button { open.toggle() } label: {
         HStack(spacing: 5) {
           Text(picked)
@@ -237,7 +239,7 @@ private struct PanelSpecimen: View {
       }
       .buttonStyle(Pressable(kind: .quiet, forced: open ? .hover : nil))
       .overlay(alignment: .bottomLeading) {
-        if open {
+        AnchoredPanel(isPresented: open, anchor: .bottomLeading, cornerRadius: 10, shadowOpacity: 0.16, shadowRadius: 20, shadowY: 8) {
           VStack(spacing: 1) {
             ForEach(models, id: \.self) { model in
               Button {
@@ -259,14 +261,9 @@ private struct PanelSpecimen: View {
           }
           .padding(4)
           .frame(width: 168)
-          .background(Palette.surface, in: .rect(cornerRadius: 10))
-          .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line2, lineWidth: 0.5))
-          .shadow(color: Palette.shadow.opacity(0.16), radius: 20, y: 8)
-          .offset(y: -30)
-          .transition(.asymmetric(insertion: .mist(blur: 6, scale: 0.96, y: 5), removal: .opacity))
         }
+        .offset(y: -30)
       }
-      .animation(open ? Motion.reveal ?? Motion.leave : Motion.leave, value: open)
     }
   }
 }
@@ -353,5 +350,71 @@ private struct FeedbackSpecimens: View {
         .animation(Motion.spring(0.3) ?? Motion.leave, value: count)
       }
     }
+  }
+}
+
+// MARK: Engine
+
+private struct EngineSpecimen: View {
+  @State private var forward = false
+  @State private var quint = ScalarAnimator(0)
+  @State private var circ = ScalarAnimator(0)
+  @State private var bumpy = ScalarAnimator(0)
+
+  private let tracks: [(label: String, easing: Easing)] = [
+    ("easeOutQuint（主展开）", .easeOutQuint),
+    ("easeOutCirc（轻快落位）", .easeOutCirc),
+    ("bumpy 1.12（微弹过冲）", .bumpy(overshoot: 1.12)),
+  ]
+
+  var body: some View {
+    Specimen(title: "曲线与中途打断反向", note: "切到底部 ¼× 或 ⅒× 慢放后快速连点按钮：滑块会从当前进度立刻平滑倒回，不跳帧、不瞬移，空闲时自动停表。") {
+      VStack(alignment: .leading, spacing: 12) {
+        HStack(spacing: 10) {
+          Button(forward ? "倒回起点" : "推向终点") {
+            forward.toggle()
+            let target = forward ? 1.0 : 0.0
+            quint.animate(to: target, duration: 0.42, easing: .easeOutQuint)
+            circ.animate(to: target, duration: 0.42, easing: .easeOutCirc)
+            bumpy.animate(to: target, duration: 0.48, easing: .bumpy(overshoot: 1.12))
+          }
+          .buttonStyle(PrimaryButton())
+          Text(quint.isAnimating || circ.isAnimating || bumpy.isAnimating ? "时钟运行中" : "时钟休眠（零开销）")
+            .font(.system(size: Metrics.meta))
+            .foregroundStyle(Palette.ink4)
+        }
+
+        VStack(alignment: .leading, spacing: 10) {
+          trackRow(tracks[0].label, value: quint.value)
+          trackRow(tracks[1].label, value: circ.value)
+          trackRow(tracks[2].label, value: bumpy.value)
+        }
+      }
+    }
+  }
+
+  private func trackRow(_ label: String, value: Double) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack {
+        Text(label).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
+        Spacer()
+        Text(String(format: "%.2f", value))
+          .font(.system(size: Metrics.meta).monospacedDigit())
+          .foregroundStyle(Palette.ink4)
+      }
+      GeometryReader { proxy in
+        let travel = max(0, proxy.size.width - 28)
+        ZStack(alignment: .leading) {
+          Capsule().fill(Palette.canvas).frame(height: 6)
+          Capsule()
+            .fill(Palette.wisteria)
+            .frame(width: 28, height: 10)
+            .offset(x: travel * value)
+        }
+        .frame(maxHeight: .infinity)
+      }
+      .frame(height: 14)
+    }
+    .frame(maxWidth: 320)
   }
 }

@@ -1,0 +1,97 @@
+import XCTest
+@testable import WivynKit
+
+final class AnimationCoreTests: XCTestCase {
+  func testEasingEndpointsAndMonotonicity() {
+    let monotonicCurves: [Easing] = [
+      .linear,
+      .sineInOut,
+      .halfSine,
+      .easeInCubic,
+      .easeOutCubic,
+      .easeInCirc,
+      .easeOutCirc,
+      .easeInQuint,
+      .easeOutQuint,
+    ]
+
+    for curve in monotonicCurves {
+      XCTAssertEqual(curve.evaluate(-0.2), 0, accuracy: 1e-9)
+      XCTAssertEqual(curve.evaluate(0), 0, accuracy: 1e-9)
+      XCTAssertEqual(curve.evaluate(1), 1, accuracy: 1e-9)
+      XCTAssertEqual(curve.evaluate(1.5), 1, accuracy: 1e-9)
+
+      var previous = 0.0
+      for step in 1...20 {
+        let t = Double(step) / 20.0
+        let value = curve.evaluate(t)
+        XCTAssertGreaterThanOrEqual(value, previous - 1e-9, "Curve \(curve) should be monotonic at t=\(t)")
+        previous = value
+      }
+    }
+  }
+
+  func testOvershootCurvesExceedOneMidFlightAndSettleAtOne() {
+    let overshootCurves: [Easing] = [.easeOutBack, .bumpy(overshoot: 1.12)]
+    for curve in overshootCurves {
+      XCTAssertEqual(curve.evaluate(0), 0, accuracy: 1e-9)
+      XCTAssertEqual(curve.evaluate(1), 1, accuracy: 1e-9)
+
+      let samples = (1..<20).map { curve.evaluate(Double($0) / 20.0) }
+      XCTAssertTrue(samples.contains { $0 > 1.0 }, "Curve \(curve) should overshoot past 1.0")
+    }
+  }
+
+  func testAnimatedValueInterruptionReversesContinuouslyWithoutJump() {
+    var value = AnimatedValue(0)
+    value.animate(to: 1, duration: 0.4, easing: .linear, at: 10.0, proportionalSpan: 1.0)
+    XCTAssertTrue(value.isAnimating)
+
+    // Advance halfway to 0.5
+    XCTAssertTrue(value.advance(to: 10.2))
+    XCTAssertEqual(value.current, 0.5, accuracy: 1e-6)
+
+    // Reverse mid-flight back to 0: starts from 0.5 and scales duration proportionally to 0.2s
+    value.animate(to: 0, duration: 0.4, easing: .linear, at: 10.2, proportionalSpan: 1.0)
+    XCTAssertEqual(value.from, 0.5, accuracy: 1e-6)
+    XCTAssertEqual(value.current, 0.5, accuracy: 1e-6)
+    XCTAssertEqual(value.duration, 0.2, accuracy: 1e-6)
+
+    // Halfway through reversal -> 0.25
+    XCTAssertTrue(value.advance(to: 10.3))
+    XCTAssertEqual(value.current, 0.25, accuracy: 1e-6)
+
+    // Completed at 10.4 -> 0
+    XCTAssertFalse(value.advance(to: 10.4))
+    XCTAssertEqual(value.current, 0, accuracy: 1e-6)
+    XCTAssertFalse(value.isAnimating)
+  }
+
+  func testAnimatedValueSnapImmediatelySettles() {
+    var value = AnimatedValue(0)
+    value.animate(to: 1, duration: 0.5, easing: .easeOutQuint, at: 0)
+    XCTAssertTrue(value.isAnimating)
+
+    value.snap(to: 1)
+    XCTAssertFalse(value.isAnimating)
+    XCTAssertEqual(value.current, 1, accuracy: 1e-9)
+    XCTAssertEqual(value.target, 1, accuracy: 1e-9)
+  }
+
+  func testAnchoredPanelMetricsEndpointsAndWidthLead() {
+    let hidden = AnchoredPanelMetrics.evaluate(progress: 0)
+    XCTAssertEqual(hidden.opacity, 0, accuracy: 1e-9)
+    XCTAssertEqual(hidden.shadowOpacity, 0, accuracy: 1e-9)
+
+    let mid = AnchoredPanelMetrics.evaluate(progress: 0.35)
+    XCTAssertGreaterThan(mid.scaleX, mid.scaleY, "Width should expand ahead of height like Telegram PanelAnimation")
+    XCTAssertGreaterThan(mid.opacity, mid.shadowOpacity)
+
+    let settled = AnchoredPanelMetrics.evaluate(progress: 1)
+    XCTAssertEqual(settled.scaleX, 1, accuracy: 1e-9)
+    XCTAssertEqual(settled.scaleY, 1, accuracy: 1e-9)
+    XCTAssertEqual(settled.opacity, 1, accuracy: 1e-9)
+    XCTAssertEqual(settled.shadowOpacity, 1, accuracy: 1e-9)
+    XCTAssertEqual(settled.contentOffsetY, 0, accuracy: 1e-9)
+  }
+}
