@@ -38,6 +38,8 @@ struct ComposerQueueBar: View {
         .font(.system(size: Metrics.meta, weight: .medium))
         .monospacedDigit()
         .foregroundStyle(Palette.ink3)
+        .contentTransition(.numericText(value: Double(items.count)))
+        .animation(Motion.reveal ?? Motion.leave, value: items.count)
       Spacer(minLength: 8)
     }
     .padding(.horizontal, 14)

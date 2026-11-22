@@ -146,6 +146,11 @@ struct Composer: View {
           onPaste: take,
           onFocus: { focused = $0 }
         )
+        .background {
+          GeometryReader { geo in
+            Color.clear.preference(key: ComposerInputFrameKey.self, value: geo.frame(in: .named("conversation")))
+          }
+        }
         .overlay(alignment: .topLeading) {
           if text.isEmpty && !composing {
             Text(running && waitingAsk == nil ? "运行中也可继续输入：回车排队，点插话立即纠偏…" : placeholder)
@@ -331,7 +336,10 @@ struct Composer: View {
         RailRule()
         RailButton(active: panel == .context, help: "上下文用了 \(compact(context.tokens))，共 \(compact(context.limit))", action: { toggle(.context) }) {
           ContextGauge(context: context)
-          Text(context.fraction.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
+          Text(context.fraction.formatted(.percent.precision(.fractionLength(0))))
+            .monospacedDigit()
+            .contentTransition(.numericText(value: context.fraction))
+            .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
         }
         .accessibilityLabel("上下文")
         .floating(panel == .context, close: close) { ContextPanel(context: context) }
@@ -343,7 +351,10 @@ struct Composer: View {
         RailRule()
         RailButton(active: panel == .processes, help: "后台进程：看输出、终止", action: { toggle(.processes) }) {
           Circle().fill(Palette.moss).frame(width: 5, height: 5)
-          Text("\(liveProcesses) 个进程").monospacedDigit()
+          Text("\(liveProcesses) 个进程")
+            .monospacedDigit()
+            .contentTransition(.numericText(value: Double(liveProcesses)))
+            .animation(Motion.reveal ?? Motion.leave, value: liveProcesses)
         }
         .accessibilityLabel("\(liveProcesses) 个后台进程")
         .accessibilityIdentifier("composer.processes")

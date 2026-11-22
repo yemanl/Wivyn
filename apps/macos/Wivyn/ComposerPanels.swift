@@ -583,7 +583,11 @@ struct ContextPanel: View {
       HStack(alignment: .firstTextBaseline) {
         Text("上下文").font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2)
         Spacer()
-        Text("\(compact(context.tokens)) / \(compact(context.limit))").font(.system(size: Metrics.label).monospacedDigit()).foregroundStyle(Palette.ink)
+        Text("\(compact(context.tokens)) / \(compact(context.limit))")
+          .font(.system(size: Metrics.label).monospacedDigit())
+          .foregroundStyle(Palette.ink)
+          .contentTransition(.numericText(value: Double(context.tokens)))
+          .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
       }
       GeometryReader { geometry in
         ZStack(alignment: .leading) {

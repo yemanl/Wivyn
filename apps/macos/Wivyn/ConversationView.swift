@@ -9,17 +9,11 @@ struct ConversationView: View {
   @State private var focused: String?
   @State private var glowing = false
   @State private var composerFrame: CGRect = .zero
-  @State private var flight: SendFlight?
+  @State private var inputFrame: CGRect = .zero
+  @State private var flightCoordinator = FlightCoordinator()
+  @State private var scrollEdges = ScrollEdgeMetrics(topOpacity: 0, bottomOpacity: 0)
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var composerSpace
-
-  private struct SendFlight: Equatable {
-    let requestId: String
-    let message: TranscriptItem.Message
-    let startCenter: CGPoint
-    var targetFrame: CGRect
-    var flying = false
-  }
 
   private var busy: Bool {
     conversation.turns.contains { $0.status == .pending } || session.isSubmitting(session.selection)
@@ -121,12 +115,21 @@ struct ConversationView: View {
           .defaultScrollAnchor(.bottom, for: .initialOffset)
           .defaultScrollAnchor(.bottom, for: .sizeChanges)
           .id(session.selection)
+          .onScrollGeometryChange(for: ScrollEdgeMetrics.self) { geo in
+            let topDistance = max(0, geo.contentOffset.y + geo.contentInsets.top)
+            let maxOffset = max(0, geo.contentSize.height + geo.contentInsets.top + geo.contentInsets.bottom - geo.containerSize.height)
+            let bottomDistance = max(0, maxOffset - topDistance)
+            return ScrollEdgeMetrics.evaluate(distanceFromTop: topDistance, distanceFromBottom: bottomDistance)
+          } action: { _, metrics in
+            scrollEdges = metrics
+          }
+          .overlay { ScrollEdgeShadowOverlay(metrics: scrollEdges) }
           .onScrollGeometryChange(for: Int.self) { Int($0.visibleRect.height) } action: { _, _ in
-            guard flight != nil else { return }
+            guard flightCoordinator.isFlying else { return }
             reader.scrollTo("transcript-bottom", anchor: .bottom)
           }
-          .task(id: flight?.requestId ?? session.justSentRequestId) {
-            guard (flight?.requestId ?? session.justSentRequestId) != nil else { return }
+          .task(id: flightCoordinator.active?.requestId ?? session.justSentRequestId) {
+            guard (flightCoordinator.active?.requestId ?? session.justSentRequestId) != nil else { return }
             await Task.yield()
             if reduceMotion {
               reader.scrollTo("transcript-bottom", anchor: .bottom)
@@ -155,24 +158,32 @@ struct ConversationView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .coordinateSpace(name: "conversation")
+    .onPreferenceChange(ComposerInputFrameKey.self) { frame in
+      if frame.width > 0, frame.height > 0 { inputFrame = frame }
+    }
     .overlay(alignment: .topLeading) {
-      if let flight {
-        let target = flight.targetFrame
-        let currentCenter = flight.flying
-          ? CGPoint(x: target.midX, y: target.midY)
-          : flight.startCenter
-        OwnerBubbleContent(message: flight.message)
-          .frame(width: target.width, height: target.height, alignment: .trailing)
-          .scaleEffect(flight.flying ? 1 : 0.86, anchor: .center)
-          .opacity(flight.flying ? 1 : 0.92)
-          .position(currentCenter)
+      if let active = flightCoordinator.active, let geom = flightCoordinator.currentGeometry() {
+        OwnerBubbleContent(message: active.message, surfaceOpacity: geom.metrics.bubbleSurfaceOpacity)
+          .frame(width: active.targetFrame.width, height: active.targetFrame.height, alignment: .trailing)
+          .scaleEffect(geom.metrics.bubbleScale, anchor: .center)
+          .shadow(
+            color: Palette.shadow.opacity(geom.metrics.liftShadowOpacity),
+            radius: 14,
+            y: 6
+          )
+          .drawingGroup(opaque: false)
+          .position(geom.center)
           .allowsHitTesting(false)
       }
     }
     .onChange(of: session.selection) {
       focused = nil
       glowing = false
-      flight = nil
+      flightCoordinator.cancel()
+      scrollEdges = ScrollEdgeMetrics(topOpacity: 0, bottomOpacity: 0)
+    }
+    .onDisappear {
+      flightCoordinator.cancel()
     }
     .onReceive(NotificationCenter.default.publisher(for: .wivynQuoteSelection)) { notification in
       guard let text = notification.userInfo?["text"] as? String else { return }
@@ -225,7 +236,7 @@ struct ConversationView: View {
     switch block {
     case .owner(let message):
       let isJustSent = message.requestId != nil && message.requestId == session.justSentRequestId
-      let isFlying = message.requestId != nil && flight?.requestId == message.requestId
+      let isFlying = flightCoordinator.isFlying(message.requestId)
       OwnerMessage(
         message: message,
         canRewind: !busy && !readOnly && message.requestId != nil,
@@ -284,43 +295,20 @@ struct ConversationView: View {
   }
   private func handleOwnerBubbleFrame(message: TranscriptItem.Message, targetFrame: CGRect) {
     guard let reqId = message.requestId else { return }
-    if flight?.requestId == reqId {
-      if targetFrame.width > 0, targetFrame.height > 0 {
-        flight?.targetFrame = targetFrame
-      }
+    if flightCoordinator.isFlying(reqId) {
+      flightCoordinator.updateTargetFrame(targetFrame, for: reqId)
       return
     }
     guard session.consumeJustSent(reqId) else { return }
     guard !reduceMotion, targetFrame.width > 0, targetFrame.height > 0 else { return }
 
-    let startCenter: CGPoint
-    if composerFrame.width > 0, composerFrame.height > 0 {
-      // Launch from the input capsule inside the composer (above the ~32pt bottom toolbar, unaffected by docked todos).
-      let composerTextStartX = composerFrame.minX + 46 + targetFrame.width / 2
-      let startX = min(targetFrame.midX, max(composerFrame.minX + targetFrame.width / 2 + 12, composerTextStartX))
-      let startY = max(composerFrame.minY + 24, composerFrame.maxY - 54)
-      startCenter = CGPoint(x: startX, y: startY)
-    } else {
-      startCenter = CGPoint(x: targetFrame.midX, y: targetFrame.midY + 64)
-    }
-
-    flight = SendFlight(
+    flightCoordinator.launch(
       requestId: reqId,
       message: message,
-      startCenter: startCenter,
-      targetFrame: targetFrame,
-      flying: false
+      inputFrame: inputFrame,
+      composerFrame: composerFrame,
+      targetFrame: targetFrame
     )
-    DispatchQueue.main.async {
-      guard flight?.requestId == reqId else { return }
-      withAnimation(Motion.spring(0.42, bounce: 0.16) ?? Motion.leave) {
-        flight?.flying = true
-      } completion: {
-        if flight?.requestId == reqId {
-          flight = nil
-        }
-      }
-    }
   }
 }
 
@@ -366,6 +354,7 @@ private extension TranscriptBlock {
 /// The owner's bubble surface, shared between the transcript row and the in-flight send overlay.
 private struct OwnerBubbleContent: View {
   let message: TranscriptItem.Message
+  var surfaceOpacity: Double = 1.0
 
   private var imageCount: Int { message.images ?? 0 }
   private var imagePaths: [String] { message.imagePaths ?? [] }
@@ -408,8 +397,8 @@ private struct OwnerBubbleContent: View {
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 7.5)
-    .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
-    .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55), lineWidth: 0.5))
+    .background(Palette.wisteriaSoft.opacity(surfaceOpacity), in: .rect(cornerRadius: Metrics.radius))
+    .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55 * surfaceOpacity), lineWidth: 0.5))
   }
 
   private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {

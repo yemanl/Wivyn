@@ -94,4 +94,35 @@ final class AnimationCoreTests: XCTestCase {
     XCTAssertEqual(settled.shadowOpacity, 1, accuracy: 1e-9)
     XCTAssertEqual(settled.contentOffsetY, 0, accuracy: 1e-9)
   }
+
+  func testSendFlightMetricsLiftoffMidAirAndLanding() {
+    let start = SendFlightMetrics.evaluate(progress: 0)
+    XCTAssertEqual(start.horizontalProgress, 0, accuracy: 1e-9)
+    XCTAssertEqual(start.verticalProgress, 0, accuracy: 1e-9)
+    XCTAssertEqual(start.bubbleSurfaceOpacity, 0, accuracy: 1e-9)
+    XCTAssertEqual(start.liftShadowOpacity, 0, accuracy: 1e-9)
+
+    let mid = SendFlightMetrics.evaluate(progress: 0.45)
+    XCTAssertGreaterThan(mid.bubbleSurfaceOpacity, 0.5)
+    XCTAssertGreaterThan(mid.liftShadowOpacity, 0.1)
+    XCTAssertGreaterThan(mid.bubbleScale, start.bubbleScale)
+
+    let end = SendFlightMetrics.evaluate(progress: 1)
+    XCTAssertEqual(end.horizontalProgress, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.verticalProgress, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.bubbleSurfaceOpacity, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.bubbleScale, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.liftShadowOpacity, 0, accuracy: 1e-9)
+  }
+
+  func testScrollEdgeMetricsClampsAndFadesSmoothly() {
+    let atRest = ScrollEdgeMetrics.evaluate(distanceFromTop: 0, distanceFromBottom: 0)
+    XCTAssertEqual(atRest.topOpacity, 0, accuracy: 1e-9)
+    XCTAssertEqual(atRest.bottomOpacity, 0, accuracy: 1e-9)
+
+    let scrolledMid = ScrollEdgeMetrics.evaluate(distanceFromTop: 12, distanceFromBottom: 40)
+    XCTAssertGreaterThan(scrolledMid.topOpacity, 0.5)
+    XCTAssertLessThan(scrolledMid.topOpacity, 1)
+    XCTAssertEqual(scrolledMid.bottomOpacity, 1, accuracy: 1e-9)
+  }
 }
