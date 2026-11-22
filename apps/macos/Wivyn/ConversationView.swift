@@ -9,7 +9,7 @@ struct ConversationView: View {
   @State private var focused: String?
   @State private var glowing = false
   @State private var flightCoordinator = FlightCoordinator()
-  @State private var scrollEdges = ScrollEdgeMetrics.zero
+  @State private var scrollEdgeModel = ScrollEdgeModel()
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var composerSpace
 
@@ -119,22 +119,15 @@ struct ConversationView: View {
             let bottomDistance = max(0, maxOffset - topDistance)
             return ScrollEdgeMetrics.evaluate(distanceFromTop: topDistance, distanceFromBottom: bottomDistance)
           } action: { _, metrics in
-            // Quantize small fluctuations to avoid redundant parent re-evaluations during momentum scroll.
-            if abs(metrics.topOpacity - scrollEdges.topOpacity) > 0.02
-              || abs(metrics.bottomOpacity - scrollEdges.bottomOpacity) > 0.02
-              || (metrics.topOpacity == 0 && scrollEdges.topOpacity != 0)
-              || (metrics.bottomOpacity == 0 && scrollEdges.bottomOpacity != 0)
-            {
-              scrollEdges = metrics
-            }
+            scrollEdgeModel.update(metrics)
           }
-          .overlay { ScrollEdgeShadowOverlay(metrics: scrollEdges) }
+          .overlay { ScrollEdgeShadowOverlay(model: scrollEdgeModel) }
           .onScrollGeometryChange(for: Int.self) { Int($0.visibleRect.height) } action: { _, _ in
             guard flightCoordinator.isFlying else { return }
             reader.scrollTo("transcript-bottom", anchor: .bottom)
           }
-          .task(id: flightCoordinator.active?.requestId ?? session.justSentRequestId) {
-            guard (flightCoordinator.active?.requestId ?? session.justSentRequestId) != nil else { return }
+          .task(id: flightCoordinator.activeRequestId ?? session.justSentRequestId) {
+            guard (flightCoordinator.activeRequestId ?? session.justSentRequestId) != nil else { return }
             await Task.yield()
             if reduceMotion {
               reader.scrollTo("transcript-bottom", anchor: .bottom)
@@ -173,7 +166,7 @@ struct ConversationView: View {
       focused = nil
       glowing = false
       flightCoordinator.cancel()
-      scrollEdges = .zero
+      scrollEdgeModel.reset()
     }
     .onDisappear {
       flightCoordinator.cancel()
@@ -288,10 +281,7 @@ struct ConversationView: View {
   }
   private func handleOwnerBubbleFrame(message: TranscriptItem.Message, targetFrame: CGRect) {
     guard let reqId = message.requestId else { return }
-    if flightCoordinator.isFlying(reqId) {
-      flightCoordinator.updateTargetFrame(targetFrame, for: reqId)
-      return
-    }
+    guard !flightCoordinator.isFlying(reqId) else { return }
     guard session.consumeJustSent(reqId) else { return }
     guard !reduceMotion, targetFrame.width > 0, targetFrame.height > 0 else { return }
 
