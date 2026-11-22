@@ -10,15 +10,15 @@ struct Prose: NSViewRepresentable, Equatable {
 
   /// Room on both sides of the text for what is drawn past it (an inline code ground at the start of a line).
   /// The view is that much wider than the column on each side, so the words still line up with it.
-  nonisolated static let bleed: CGFloat = 5
-  /// Composer line step: natural ~17.5pt fragments at 14.5pt + 6.5pt `Metrics.bodyLeading`.
-  nonisolated static let lineHeight: CGFloat = 24
-  /// A reply's lines: about 1.79x of the 14.5pt reading size so CJK and inline code chips breathe cleanly.
-  nonisolated static let readingLineHeight: CGFloat = 26
+  nonisolated static let bleed: CGFloat = 4
+  /// Composer line step: natural 16pt fragments at 13.5pt + 6pt `Metrics.bodyLeading`.
+  nonisolated static let lineHeight: CGFloat = 22
+  /// A reply's lines: about 1.74x of the 13.5pt reading size so CJK and inline code chips breathe cleanly.
+  nonisolated static let readingLineHeight: CGFloat = 23.5
   /// The space an inline code chip adds beside directly adjacent CJK/Latin characters, punctuation, or spaces.
-  nonisolated static let chipGap: CGFloat = 3.5
-  nonisolated static let chipPunctuationGap: CGFloat = 1.5
-  nonisolated static let chipSpaceGap: CGFloat = 0.75
+  nonisolated static let chipGap: CGFloat = 3
+  nonisolated static let chipPunctuationGap: CGFloat = 1.25
+  nonisolated static let chipSpaceGap: CGFloat = 0.5
 
   func makeNSView(context: Context) -> ProseView { ProseView.make() }
 
@@ -435,8 +435,8 @@ final class ProseFragment: NSTextLayoutFragment {
     if let quotes = paragraph.attribute(.proseQuote, at: 0, effectiveRange: nil) as? [ProseQuoteLevel], !quotes.isEmpty {
       let textBottom = textLineFragments.last?.typographicBounds.maxY ?? layoutFragmentFrame.height
       let outer = quotes[0]
-      let topPad: CGFloat = outer.starts ? 4 : 0
-      let bottomY = outer.continues ? point.y + layoutFragmentFrame.height : point.y + textBottom + 4
+      let topPad: CGFloat = outer.starts ? 3 : 0
+      let bottomY = outer.continues ? point.y + layoutFragmentFrame.height : point.y + textBottom + 3
       let tintRect = CGRect(x: left, y: point.y - topPad, width: contentWidth, height: max(0, bottomY - (point.y - topPad)))
       context.saveGState()
       context.setFillColor(NSColor(Palette.quoteFill).cgColor)
@@ -445,9 +445,9 @@ final class ProseFragment: NSTextLayoutFragment {
       context.restoreGState()
 
       for (depth, level) in quotes.enumerated() {
-        let barTop = level.starts ? point.y - (depth == 0 ? 4 : 1) : point.y
-        let barBottom = level.continues ? point.y + layoutFragmentFrame.height : point.y + textBottom + (depth == 0 ? 4 : 1)
-        let barWidth: CGFloat = depth == 0 ? 2.5 : 2
+        let barTop = level.starts ? point.y - (depth == 0 ? 3 : 1) : point.y
+        let barBottom = level.continues ? point.y + layoutFragmentFrame.height : point.y + textBottom + (depth == 0 ? 3 : 1)
+        let barWidth: CGFloat = depth == 0 ? 2 : 1.5
         let bar = CGRect(x: left + CGFloat(depth) * Typesetter.quoteIndent, y: barTop, width: barWidth, height: max(0, barBottom - barTop))
         context.setFillColor(NSColor(depth == 0 ? Palette.quoteBar : Palette.line2).cgColor)
         context.addPath(CGPath(roundedRect: bar, cornerWidth: barWidth / 2, cornerHeight: barWidth / 2, transform: nil))
@@ -457,7 +457,7 @@ final class ProseFragment: NSTextLayoutFragment {
 
     if paragraph.attribute(.proseRule, at: 0, effectiveRange: nil) != nil, let line = textLineFragments.first {
       context.setFillColor(NSColor(Palette.line2).cgColor)
-      context.fill(CGRect(x: left, y: point.y + line.typographicBounds.midY, width: contentWidth, height: 0.75))
+      context.fill(CGRect(x: left, y: point.y + line.typographicBounds.midY, width: contentWidth, height: 0.5))
     }
 
     var chipPaths: [CGRect] = []
@@ -472,7 +472,7 @@ final class ProseFragment: NSTextLayoutFragment {
         // Centre on the code's capital height above its baseline; the line box includes unrelated leading.
         let centre = line.typographicBounds.minY + line.glyphOrigin.y - lift - font.capHeight / 2
         let origin = CGPoint(x: point.x + line.typographicBounds.minX, y: point.y + centre)
-        let chip = CGRect(x: origin.x + start - 3.5, y: origin.y - 9.25, width: max(8, end - start + 7), height: 18.5)
+        let chip = CGRect(x: origin.x + start - 3, y: origin.y - 8.5, width: max(8, end - start + 6), height: 17)
         chipPaths.append(chip)
       }
     }
@@ -480,14 +480,14 @@ final class ProseFragment: NSTextLayoutFragment {
       context.saveGState()
       context.setFillColor(NSColor(Palette.codeFill).cgColor)
       for chip in chipPaths {
-        context.addPath(CGPath(roundedRect: chip, cornerWidth: 4.5, cornerHeight: 4.5, transform: nil))
+        context.addPath(CGPath(roundedRect: chip, cornerWidth: 4, cornerHeight: 4, transform: nil))
       }
       context.fillPath()
       context.setStrokeColor(NSColor(Palette.codeBorder).cgColor)
       context.setLineWidth(0.5)
       for chip in chipPaths {
         let inset = chip.insetBy(dx: 0.25, dy: 0.25)
-        context.addPath(CGPath(roundedRect: inset, cornerWidth: 4.25, cornerHeight: 4.25, transform: nil))
+        context.addPath(CGPath(roundedRect: inset, cornerWidth: 3.75, cornerHeight: 3.75, transform: nil))
       }
       context.strokePath()
       context.restoreGState()
@@ -497,12 +497,12 @@ final class ProseFragment: NSTextLayoutFragment {
 
 /// Blocks to one attributed string. The reading sizes and the space between blocks are decided here.
 @MainActor final class Typesetter {
-  nonisolated static let quoteIndent: CGFloat = 16
+  nonisolated static let quoteIndent: CGFloat = 15
   private static let size = Metrics.body
-  private static let codeSize = Metrics.body - 1.75
-  private static let headingSizes: [CGFloat] = [18.5, 16.5, 15.0]
-  private static let headingLineHeights: [CGFloat] = [28, 26, 25]
-  private static let headingTracking: [CGFloat] = [-0.25, -0.15, -0.05]
+  private static let codeSize = Metrics.body - 1.5
+  private static let headingSizes: [CGFloat] = [16.0, 14.5, 13.75]
+  private static let headingLineHeights: [CGFloat] = [24, 23, 22.5]
+  private static let headingTracking: [CGFloat] = [-0.20, -0.10, 0]
 
   private var attachments: [Int: BlockAttachment] = [:]
   /// Attachments kept from the last pass whose content changed in this one.
@@ -516,7 +516,7 @@ final class ProseFragment: NSTextLayoutFragment {
       let next = index + 1 < blocks.count ? blocks[index + 1] : nil
       let piece = self.piece(block, at: index)
 
-      let levels = block.list.map { $0.ordered ? 26.0 : 20.0 }
+      let levels = block.list.map { $0.ordered ? 24.0 : 19.0 }
       let indent = CGFloat(block.quote) * Typesetter.quoteIndent + levels.reduce(0, +)
       let style = NSMutableParagraphStyle()
       style.headIndent = indent
@@ -534,8 +534,8 @@ final class ProseFragment: NSTextLayoutFragment {
         style.minimumLineHeight = lh
         style.maximumLineHeight = lh
       case .rule:
-        style.minimumLineHeight = 10
-        style.maximumLineHeight = 10
+        style.minimumLineHeight = 9
+        style.maximumLineHeight = 9
       case .code, .table, .image: break
       }
       var attributes: [NSAttributedString.Key: Any] = [.paragraphStyle: style]
@@ -555,13 +555,13 @@ final class ProseFragment: NSTextLayoutFragment {
   private func gap(_ block: MarkdownBlock, _ next: MarkdownBlock?) -> CGFloat {
     guard let next else { return 0 }
     switch (block.kind, next.kind) {
-    case (_, .heading(let level, _)): return level == 1 ? 26 : level == 2 ? 24 : 20
-    case (.heading(let level, _), _): return level == 1 ? 10 : 8
-    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.rule, _), (_, .rule): return 16
+    case (_, .heading(let level, _)): return level == 1 ? 22 : level == 2 ? 20 : 16
+    case (.heading(let level, _), _): return level == 1 ? 7 : 6
+    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.rule, _), (_, .rule): return 14
     default:
-      if (block.quote == 0) != (next.quote == 0) { return 14 }
-      if block.quote > 0 && next.quote > 0 { return 10 }
-      return block.list.isEmpty || next.list.isEmpty ? 13 : 9
+      if (block.quote == 0) != (next.quote == 0) { return 12 }
+      if block.quote > 0 && next.quote > 0 { return 9 }
+      return block.list.isEmpty || next.list.isEmpty ? 11 : 7.5
     }
   }
 
@@ -639,8 +639,8 @@ final class ProseFragment: NSTextLayoutFragment {
     for run in text.runs {
       let intent = run.inlinePresentationIntent ?? []
       let code = intent.contains(.code)
-      let weight = intent.contains(.stronglyEmphasized) ? .semibold : weight
-      var font = code ? NSFont.monospacedSystemFont(ofSize: Typesetter.codeSize, weight: weight) : NSFont.systemFont(ofSize: size, weight: weight)
+      let resolvedWeight: NSFont.Weight = intent.contains(.stronglyEmphasized) ? (weight == .semibold ? .bold : .medium) : weight
+      var font = code ? NSFont.monospacedSystemFont(ofSize: Typesetter.codeSize, weight: resolvedWeight) : NSFont.systemFont(ofSize: size, weight: resolvedWeight)
       if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
       let resolvedColor: Color = if intent.contains(.strikethrough) {
         Palette.ink3

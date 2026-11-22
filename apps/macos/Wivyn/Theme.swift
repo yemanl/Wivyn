@@ -34,12 +34,12 @@ enum Palette {
   static let ink3 = Color(light: (0.495, 0.032, 300), dark: (0.655, 0.022, 300))
   static let ink4 = Color(light: (0.575, 0.028, 302), dark: (0.555, 0.026, 300))
 
-  // Prose inline code & blockquote accents (light wisteria mist).
-  static let codeFill = Color(light: (0.948, 0.020, 296), dark: (0.222, 0.032, 298))
-  static let codeBorder = Color(light: (0.892, 0.034, 295), dark: (0.295, 0.042, 298))
-  static let codeInk = Color(light: (0.375, 0.095, 293), dark: (0.825, 0.055, 295))
-  static let quoteFill = Color(light: (0.958, 0.013, 298), dark: (0.194, 0.026, 298))
-  static let quoteBar = Color(light: (0.715, 0.082, 295), dark: (0.480, 0.072, 296))
+  // Prose inline code & blockquote accents (whisper-light wisteria mist).
+  static let codeFill = Color(light: (0.955, 0.017, 296), dark: (0.218, 0.030, 298))
+  static let codeBorder = Color(light: (0.905, 0.028, 295), dark: (0.285, 0.038, 298))
+  static let codeInk = Color(light: (0.370, 0.090, 293), dark: (0.825, 0.055, 295))
+  static let quoteFill = Color(light: (0.960, 0.011, 298), dark: (0.192, 0.025, 298))
+  static let quoteBar = Color(light: (0.720, 0.078, 295), dark: (0.480, 0.072, 296))
 
   // Wisteria, the accent. In the dark it is muted, used only for small marks.
   static let wisteria = Color(light: (0.505, 0.140, 292), dark: (0.660, 0.090, 295))
@@ -113,14 +113,14 @@ enum Palette {
 /// Chinese wants air: the reading leading comes to about 1.75, and a hair of tracking keeps small CJK from clotting.
 /// The column holds about 44 Chinese characters (or 80 Latin) a line, the comfortable end for reading.
 enum Metrics {
-  static let body: CGFloat = 14.5
-  static let bodyLeading: CGFloat = 6.5
+  static let body: CGFloat = 13.5
+  static let bodyLeading: CGFloat = 6
   static let bodyTracking: CGFloat = 0.12
   static let ui: CGFloat = 12.5
   static let label: CGFloat = 11.5
   static let meta: CGFloat = 11
-  static let hero: CGFloat = 17.5
-  static let column: CGFloat = 648
+  static let hero: CGFloat = 17
+  static let column: CGFloat = 616
   static let radius: CGFloat = 12
   static let smallRadius: CGFloat = 8
   static let gutter: CGFloat = 8

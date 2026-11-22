@@ -184,11 +184,11 @@ struct ConversationView: View {
   /// Turn-aware vertical rhythm: generous air before a new owner turn, tight grouping between trace and reply.
   private static func blockSpacing(before current: TranscriptBlock, after previous: TranscriptBlock?) -> CGFloat {
     guard let previous else { return 0 }
-    if case .owner = current { return 28 }
+    if case .owner = current { return 24 }
     switch (previous, current) {
-    case (.owner, _): return 16
-    case (.trace, .wivyn), (.wivyn, .trace), (.trace, .trace): return 10
-    default: return 14
+    case (.owner, _): return 14
+    case (.trace, .wivyn), (.wivyn, .trace), (.trace, .trace): return 9
+    default: return 12
     }
   }
 
@@ -405,10 +405,10 @@ private struct OwnerBubbleContent: View {
           .accessibilityIdentifier("transcript.owner")
       }
     }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 9)
-    .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 14))
-    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line.opacity(0.6), lineWidth: 0.5))
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
+    .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55), lineWidth: 0.5))
   }
 
   private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {
