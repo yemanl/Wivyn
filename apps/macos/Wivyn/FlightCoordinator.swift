@@ -39,16 +39,31 @@ extension EnvironmentValues {
     let duration: Double
   }
 
+  struct ActiveQuoteFlight: Equatable {
+    let id: UUID
+    let preview: String
+    let startCenter: CGPoint
+    let targetCenter: CGPoint
+    let size: CGSize
+    let duration: Double
+  }
+
   /// Observed by `ConversationView` ONLY to hide/reveal the destination transcript bubble.
   private(set) var activeRequestId: String?
 
   /// Observed ONLY by `SendFlightOverlay` to mount/run the Core Animation layer flight.
   @ObservationIgnored private(set) var active: ActiveFlight?
 
+  /// Observed ONLY by `QuoteFlightOverlay` to run the quote-to-composer flight.
+  private(set) var activeQuoteId: UUID?
+  @ObservationIgnored private(set) var activeQuote: ActiveQuoteFlight?
+
   /// Non-observed geometry cache updated by `Composer` / `ComposerInput` without causing view redraws.
   @ObservationIgnored var inputFrame: CGRect = .zero
   @ObservationIgnored var composerFrame: CGRect = .zero
+  @ObservationIgnored var conversationBounds: CGRect = .zero
   @ObservationIgnored private var settleTask: Task<Void, Never>?
+  @ObservationIgnored private var quoteSettleTask: Task<Void, Never>?
 
   var isFlying: Bool { activeRequestId != nil }
 
@@ -116,12 +131,67 @@ extension EnvironmentValues {
     activeRequestId = nil
   }
 
+  /// Launches a GPU-composited `CALayer` quote card flight from the transcript down into `ComposerQuoteBar`.
+  func launchQuote(text: String) {
+    let trimmed = text
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: #"\s*\n+\s*"#, with: " ", options: .regularExpression)
+    guard !Motion.reduce, !trimmed.isEmpty, composerFrame.width > 0 else { return }
+
+    let cardWidth = min(max(composerFrame.width - 28, 220), 420)
+    let cardSize = CGSize(width: cardWidth, height: 40)
+    let targetCenter = CGPoint(x: composerFrame.midX, y: max(40, composerFrame.minY + 18))
+
+    // Start near the pointer's vertical reading position inside the window, clamped cleanly above the composer.
+    var startCenter = CGPoint(x: composerFrame.midX, y: max(80, targetCenter.y - 160))
+    if let window = NSApp?.keyWindow, conversationBounds.height > 0 {
+      let winPoint = window.mouseLocationOutsideOfEventStream
+      let flippedY = window.frame.height - winPoint.y
+      let clampedY = min(max(flippedY - 40, 72), max(72, targetCenter.y - 68))
+      let clampedX = min(max(composerFrame.midX + (winPoint.x - window.frame.width * 0.55) * 0.35, composerFrame.minX + cardWidth / 2), composerFrame.maxX - cardWidth / 2)
+      startCenter = CGPoint(x: clampedX, y: clampedY)
+    }
+
+    let flightId = UUID()
+    let duration = 0.34 * max(Motion.slow, 0.01)
+    let quoteFlight = ActiveQuoteFlight(
+      id: flightId,
+      preview: trimmed,
+      startCenter: startCenter,
+      targetCenter: targetCenter,
+      size: cardSize,
+      duration: duration
+    )
+
+    quoteSettleTask?.cancel()
+    activeQuote = quoteFlight
+    activeQuoteId = flightId
+
+    quoteSettleTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(Int((duration + 0.08) * 1000)))
+      guard !Task.isCancelled, let self, self.activeQuote?.id == flightId else { return }
+      self.finishQuote(flightId: flightId)
+    }
+  }
+
+  func finishQuote(flightId: UUID) {
+    guard activeQuote?.id == flightId else { return }
+    quoteSettleTask?.cancel()
+    quoteSettleTask = nil
+    activeQuote = nil
+    activeQuoteId = nil
+  }
+
   /// Immediately stops any in-flight overlay (e.g. when switching conversations).
   func cancel() {
     settleTask?.cancel()
     settleTask = nil
     active = nil
     activeRequestId = nil
+    quoteSettleTask?.cancel()
+    quoteSettleTask = nil
+    activeQuote = nil
+    activeQuoteId = nil
   }
 }
 
@@ -299,6 +369,155 @@ private struct SendFlightLayerHost: NSViewRepresentable {
       textScaleAnim.keyTimes = keyTimes
       textScaleAnim.duration = dur
       contentLayer.add(textScaleAnim, forKey: "flight.textScale")
+
+      CATransaction.commit()
+    }
+  }
+}
+
+/// GPU-composited `CALayer` overlay for flying a quoted excerpt down into `ComposerQuoteBar`.
+struct QuoteFlightOverlay: View {
+  let coordinator: FlightCoordinator
+
+  var body: some View {
+    if coordinator.activeQuoteId != nil, let flight = coordinator.activeQuote {
+      QuoteFlightLayerHost(
+        flight: flight,
+        snapshot: renderSnapshot(for: flight),
+        onComplete: { coordinator.finishQuote(flightId: flight.id) }
+      )
+      .allowsHitTesting(false)
+      .id(flight.id)
+    }
+  }
+
+  private func renderSnapshot(for flight: FlightCoordinator.ActiveQuoteFlight) -> CGImage? {
+    let scale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+    let chip = HStack(alignment: .center, spacing: 8) {
+      RoundedRectangle(cornerRadius: 0.75)
+        .fill(Palette.wisteria)
+        .frame(width: 2, height: 20)
+      Text(flight.preview)
+        .font(.system(size: Metrics.ui))
+        .tracking(Metrics.bodyTracking)
+        .foregroundStyle(Palette.ink2)
+        .lineLimit(1)
+        .truncationMode(.tail)
+      Spacer(minLength: 0)
+    }
+    .padding(.horizontal, 10)
+    .frame(width: flight.size.width, height: flight.size.height)
+    .background(Palette.surface, in: .rect(cornerRadius: 8))
+    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line2, lineWidth: 0.5))
+
+    let renderer = ImageRenderer(content: chip)
+    renderer.scale = scale
+    return renderer.cgImage
+  }
+}
+
+private struct QuoteFlightLayerHost: NSViewRepresentable {
+  let flight: FlightCoordinator.ActiveQuoteFlight
+  let snapshot: CGImage?
+  let onComplete: @MainActor () -> Void
+
+  func makeNSView(context: Context) -> FlippedHostView {
+    let view = FlippedHostView()
+    view.wantsLayer = true
+    view.layer?.masksToBounds = false
+    return view
+  }
+
+  func updateNSView(_ nsView: FlippedHostView, context: Context) {
+    guard !context.coordinator.started else { return }
+    context.coordinator.started = true
+    context.coordinator.startFlight(in: nsView, flight: flight, snapshot: snapshot, onComplete: onComplete)
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  final class FlippedHostView: NSView {
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+  }
+
+  @MainActor final class Coordinator {
+    var started = false
+
+    func startFlight(
+      in host: NSView,
+      flight: FlightCoordinator.ActiveQuoteFlight,
+      snapshot: CGImage?,
+      onComplete: @escaping @MainActor () -> Void
+    ) {
+      guard let root = host.layer else {
+        onComplete()
+        return
+      }
+
+      let layer = CALayer()
+      layer.bounds = CGRect(origin: .zero, size: flight.size)
+      layer.position = flight.targetCenter
+      layer.contents = snapshot
+      layer.contentsGravity = .resizeAspect
+      layer.contentsScale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+      layer.shadowColor = NSColor(Palette.shadow).cgColor
+      layer.shadowRadius = 12
+      layer.shadowOffset = CGSize(width: 0, height: 5)
+      layer.shadowOpacity = 0
+      layer.shadowPath = CGPath(roundedRect: layer.bounds, cornerWidth: 8, cornerHeight: 8, transform: nil)
+      root.addSublayer(layer)
+
+      let steps = 30
+      var keyTimes: [NSNumber] = []
+      var positions: [NSValue] = []
+      var scales: [NSNumber] = []
+      var opacities: [NSNumber] = []
+      var shadows: [NSNumber] = []
+
+      for i in 0...steps {
+        let p = Double(i) / Double(steps)
+        let m = QuoteFlightMetrics.evaluate(progress: p, arcLift: 14)
+        let x = flight.startCenter.x + (flight.targetCenter.x - flight.startCenter.x) * m.horizontalProgress
+        let y = flight.startCenter.y + (flight.targetCenter.y - flight.startCenter.y) * m.verticalProgress + m.arcOffsetY
+        keyTimes.append(NSNumber(value: p))
+        positions.append(NSValue(point: NSPoint(x: x, y: y)))
+        scales.append(NSNumber(value: m.scale))
+        opacities.append(NSNumber(value: m.opacity))
+        shadows.append(NSNumber(value: m.shadowOpacity))
+      }
+
+      let dur = flight.duration
+
+      CATransaction.begin()
+      CATransaction.setCompletionBlock { [weak layer] in
+        layer?.removeFromSuperlayer()
+        Task { @MainActor in onComplete() }
+      }
+
+      let posAnim = CAKeyframeAnimation(keyPath: "position")
+      posAnim.values = positions
+      posAnim.keyTimes = keyTimes
+      posAnim.duration = dur
+      layer.add(posAnim, forKey: "quote.position")
+
+      let scaleAnim = CAKeyframeAnimation(keyPath: "transform.scale")
+      scaleAnim.values = scales
+      scaleAnim.keyTimes = keyTimes
+      scaleAnim.duration = dur
+      layer.add(scaleAnim, forKey: "quote.scale")
+
+      let opacityAnim = CAKeyframeAnimation(keyPath: "opacity")
+      opacityAnim.values = opacities
+      opacityAnim.keyTimes = keyTimes
+      opacityAnim.duration = dur
+      layer.add(opacityAnim, forKey: "quote.opacity")
+
+      let shadowAnim = CAKeyframeAnimation(keyPath: "shadowOpacity")
+      shadowAnim.values = shadows
+      shadowAnim.keyTimes = keyTimes
+      shadowAnim.duration = dur
+      layer.add(shadowAnim, forKey: "quote.shadow")
 
       CATransaction.commit()
     }

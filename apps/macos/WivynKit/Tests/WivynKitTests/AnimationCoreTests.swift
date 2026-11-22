@@ -128,4 +128,37 @@ final class AnimationCoreTests: XCTestCase {
     XCTAssertLessThan(scrolledMid.topOpacity, 1)
     XCTAssertEqual(scrolledMid.bottomOpacity, 1, accuracy: 1e-9)
   }
+
+  func testQuoteFlightMetricsArcAndHandoff() {
+    let start = QuoteFlightMetrics.evaluate(progress: 0)
+    XCTAssertEqual(start.opacity, 0, accuracy: 1e-9)
+    XCTAssertEqual(start.arcOffsetY, 0, accuracy: 1e-9)
+
+    let mid = QuoteFlightMetrics.evaluate(progress: 0.5)
+    XCTAssertLessThan(mid.arcOffsetY, -10)
+    XCTAssertEqual(mid.opacity, 1, accuracy: 1e-6)
+    XCTAssertGreaterThan(mid.shadowOpacity, 0.15)
+
+    let end = QuoteFlightMetrics.evaluate(progress: 1)
+    XCTAssertEqual(end.horizontalProgress, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.verticalProgress, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.opacity, 0, accuracy: 1e-9)
+    XCTAssertEqual(end.shadowOpacity, 0, accuracy: 1e-9)
+  }
+
+  func testSheetMetricsEndpointsAndSubtleBounce() {
+    let closed = SheetMetrics.evaluate(progress: 0)
+    XCTAssertEqual(closed.veilOpacity, 0, accuracy: 1e-9)
+    XCTAssertEqual(closed.cardOpacity, 0, accuracy: 1e-9)
+    XCTAssertEqual(closed.cardOffsetY, 10, accuracy: 1e-9)
+
+    let samples = (1..<20).map { SheetMetrics.evaluate(progress: Double($0) / 20.0).cardScale }
+    XCTAssertTrue(samples.contains { $0 > 1.0 }, "Sheet card should have a subtle tactile overshoot")
+
+    let open = SheetMetrics.evaluate(progress: 1)
+    XCTAssertEqual(open.veilOpacity, 0.14, accuracy: 1e-9)
+    XCTAssertEqual(open.cardScale, 1, accuracy: 1e-9)
+    XCTAssertEqual(open.cardOffsetY, 0, accuracy: 1e-9)
+    XCTAssertEqual(open.cardOpacity, 1, accuracy: 1e-9)
+  }
 }

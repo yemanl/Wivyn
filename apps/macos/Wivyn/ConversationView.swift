@@ -113,6 +113,8 @@ struct ConversationView: View {
           .defaultScrollAnchor(.bottom, for: .initialOffset)
           .defaultScrollAnchor(.bottom, for: .sizeChanges)
           .id(session.selection)
+          .transition(.opacity)
+          .animation(.easeOut(duration: 0.15), value: session.selection)
           .onScrollGeometryChange(for: ScrollEdgeMetrics.self) { geo in
             let topDistance = max(0, geo.contentOffset.y + geo.contentInsets.top)
             let maxOffset = max(0, geo.contentSize.height + geo.contentInsets.top + geo.contentInsets.bottom - geo.containerSize.height)
@@ -156,11 +158,17 @@ struct ConversationView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .coordinateSpace(name: "conversation")
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { rect in
+      if rect.width > 0, rect.height > 0 { flightCoordinator.conversationBounds = rect }
+    }
     .environment(\.flightCoordinator, flightCoordinator)
     .overlay(alignment: .topLeading) {
       SendFlightOverlay(coordinator: flightCoordinator) { message in
         OwnerBubbleContent(message: message, drawSurface: false)
       }
+    }
+    .overlay(alignment: .topLeading) {
+      QuoteFlightOverlay(coordinator: flightCoordinator)
     }
     .onChange(of: session.selection) {
       focused = nil
@@ -173,7 +181,7 @@ struct ConversationView: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: .wivynQuoteSelection)) { notification in
       guard let text = notification.userInfo?["text"] as? String else { return }
-      session.addQuote(text)
+      quoteWithFlight(text)
     }
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
   }
@@ -243,7 +251,7 @@ struct ConversationView: View {
         },
         onQuote: {
           if !message.text.isEmpty {
-            session.addQuote(message.text)
+            quoteWithFlight(message.text)
           }
         }
       )
@@ -257,7 +265,7 @@ struct ConversationView: View {
       .contextMenu {
         if !message.text.isEmpty {
           Button("引用到输入框", systemImage: "text.quote") {
-            session.addQuote(message.text)
+            quoteWithFlight(message.text)
           }
         }
         if !busy, !readOnly, let reqId = message.requestId {
@@ -279,6 +287,11 @@ struct ConversationView: View {
     case .stopped: StoppedNote(readOnly: readOnly)
     }
   }
+  private func quoteWithFlight(_ text: String) {
+    flightCoordinator.launchQuote(text: text)
+    session.addQuote(text)
+  }
+
   private func handleOwnerBubbleFrame(message: TranscriptItem.Message, targetFrame: CGRect) {
     guard let reqId = message.requestId else { return }
     guard !flightCoordinator.isFlying(reqId) else { return }

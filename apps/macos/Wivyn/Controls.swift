@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WivynKit
 
 // The controls every page is built from, in the app's own shapes and motion (`Motion.swift`).
 
@@ -248,27 +249,66 @@ struct Field: View {
 
 // MARK: Sheet
 
-/// A form that stands over the page it belongs to, on a veil. It does not slide in: the page behind steps back and
-/// goes out of focus (`recedes`), and the form comes into focus out of the mist. Escape and a click on the veil put
-/// it away.
+/// A modal form over the page, driven by `AnimationEngine` (`ScalarAnimator` + `SheetMetrics`):
+/// the veil deepens smoothly while the card rises with a subtle `bumpy(1.02)` settle bounce,
+/// and mid-flight dismissal reverses continuously without live Gaussian blur stutter.
 struct Sheet<Content: View>: View {
+  let isPresented: Bool
   let close: () -> Void
-  @ViewBuilder var content: Content
-  @State private var shown = false
+  @ViewBuilder let content: () -> Content
+
+  @State private var animator: ScalarAnimator
+
+  init(isPresented: Bool, close: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content) {
+    self.isPresented = isPresented
+    self.close = close
+    self.content = content
+    self._animator = State(initialValue: ScalarAnimator(isPresented ? 1 : 0))
+  }
+
+  private var isVisible: Bool { isPresented || animator.value > 0.001 }
 
   var body: some View {
-    ZStack {
-      Palette.shadow.opacity(shown ? 0.14 : 0).onTapGesture(perform: close)
-      content
-        .background(Palette.surface, in: .rect(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line2, lineWidth: 0.5))
-        .shadow(color: Palette.shadow.opacity(0.2), radius: 30, y: 14)
-        .padding(24)
-        .modifier(Mist(blur: shown ? 0 : 12, scale: shown ? 1 : 0.93, y: shown ? 0 : 6, opacity: shown ? 1 : 0))
+    Group {
+      if isVisible {
+        let metrics = SheetMetrics.evaluate(progress: animator.value)
+        ZStack {
+          Palette.shadow.opacity(metrics.veilOpacity)
+            .contentShape(.rect)
+            .onTapGesture { if isPresented { close() } }
+
+          content()
+            .background(Palette.surface, in: .rect(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line2, lineWidth: 0.5))
+            .shadow(
+              color: Palette.shadow.opacity(0.20 * metrics.shadowOpacity),
+              radius: 28,
+              y: 12
+            )
+            .padding(24)
+            .scaleEffect(metrics.cardScale, anchor: .center)
+            .offset(y: metrics.cardOffsetY)
+            .opacity(metrics.cardOpacity)
+        }
+        .background {
+          if isPresented {
+            Button("关闭", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+          }
+        }
+        .allowsHitTesting(isPresented)
+      }
     }
-    .background { Button("关闭", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
-    .onAppear { withAnimation(Motion.spring(0.42) ?? Motion.leave) { shown = true } }
-    .transition(.asymmetric(insertion: .identity, removal: .mist(blur: 8)))
+    .onChange(of: isPresented) { _, nowUp in
+      animator.animate(
+        to: nowUp ? 1 : 0,
+        duration: nowUp ? 0.28 : 0.16,
+        easing: .linear,
+        proportionalSpan: 1.0
+      )
+    }
+    .onDisappear {
+      animator.stop()
+    }
   }
 }
 
@@ -278,17 +318,17 @@ extension View {
     if let id { accessibilityIdentifier(id) } else { self }
   }
 
-  /// The page under a `Sheet`: it steps back and goes out of focus while the sheet is up.
+  /// The page under a `Sheet`: it steps back slightly while the sheet is up without heavy live blur.
   func recedes(_ back: Bool) -> some View {
-    scaleEffect(back ? 0.985 : 1).blur(radius: back ? 3 : 0)
-      .animation(back ? Motion.spring(0.42) ?? Motion.leave : Motion.spring(0.26) ?? Motion.leave, value: back)
+    scaleEffect(back ? 0.988 : 1)
+      .opacity(back ? 0.92 : 1)
+      .animation(back ? Motion.spring(0.32) ?? Motion.leave : Motion.spring(0.22) ?? Motion.leave, value: back)
   }
 
   /// A `Sheet` over this page while `up`, with the page receding behind it.
-  func sheet<Form: View>(_ up: Bool, close: @escaping () -> Void, @ViewBuilder form: () -> Form) -> some View {
+  func sheet<Form: View>(_ up: Bool, close: @escaping () -> Void, @ViewBuilder form: @escaping () -> Form) -> some View {
     recedes(up)
-      .overlay { if up { Sheet(close: close, content: form) } }
-      .animation(Motion.spring(0.26) ?? Motion.leave, value: up)
+      .overlay { Sheet(isPresented: up, close: close, content: form) }
   }
 }
 

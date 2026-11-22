@@ -319,3 +319,106 @@ public struct ScrollEdgeMetrics: Sendable, Equatable {
     )
   }
 }
+
+/// Frame state for flying a quoted excerpt from the transcript down into `ComposerQuoteBar`.
+///
+/// Mirrors `SendFlightMetrics` in reverse: lifts gently before arcing smoothly downward into the
+/// quote bar above the composer, shrinking slightly into a compact pill and landing cleanly.
+public struct QuoteFlightMetrics: Sendable, Equatable {
+  public let horizontalProgress: Double
+  public let verticalProgress: Double
+  /// Subtle upward lift peak in points (negative moves upward) before descending to the quote bar.
+  public let arcOffsetY: Double
+  public let scale: Double
+  public let opacity: Double
+  public let shadowOpacity: Double
+
+  public static func evaluate(progress rawProgress: Double, arcLift: Double = 14) -> QuoteFlightMetrics {
+    let p = min(max(rawProgress, 0), 1)
+    if p <= 0 {
+      return QuoteFlightMetrics(
+        horizontalProgress: 0,
+        verticalProgress: 0,
+        arcOffsetY: 0,
+        scale: 0.92,
+        opacity: 0,
+        shadowOpacity: 0
+      )
+    }
+    if p >= 1 {
+      return QuoteFlightMetrics(
+        horizontalProgress: 1,
+        verticalProgress: 1,
+        arcOffsetY: 0,
+        scale: 1,
+        opacity: 0,
+        shadowOpacity: 0
+      )
+    }
+
+    let xProgress = Easing.easeOutCubic.evaluate(p)
+    let yProgress = Easing.easeOutCubic.evaluate(p)
+    let arcOffsetY = -sin(.pi * p) * max(0, arcLift)
+    let scale = 0.92 + 0.08 * Easing.easeOutCubic.evaluate(min(1, p * 1.4))
+
+    // Fade in briskly on liftoff, stay crisp in mid-air, and hand off smoothly into the real QuoteBar.
+    let fadeIn = Easing.easeOutCubic.evaluate(min(1, p / 0.16))
+    let fadeOut = p > 0.82 ? 1.0 - Easing.easeOutCubic.evaluate((p - 0.82) / 0.18) : 1.0
+    let opacity = fadeIn * fadeOut
+    let shadowOpacity = sin(.pi * p) * 0.20
+
+    return QuoteFlightMetrics(
+      horizontalProgress: xProgress,
+      verticalProgress: yProgress,
+      arcOffsetY: arcOffsetY,
+      scale: scale,
+      opacity: opacity,
+      shadowOpacity: shadowOpacity
+    )
+  }
+}
+
+/// Frame state for single-clock modal `Sheet` presentation with depth-of-field backdrop and subtle bounce.
+public struct SheetMetrics: Sendable, Equatable {
+  public let veilOpacity: Double
+  public let cardScale: Double
+  public let cardOffsetY: Double
+  public let cardOpacity: Double
+  public let shadowOpacity: Double
+
+  public static func evaluate(progress rawProgress: Double) -> SheetMetrics {
+    let p = min(max(rawProgress, 0), 1)
+    if p <= 0 {
+      return SheetMetrics(
+        veilOpacity: 0,
+        cardScale: 0.93,
+        cardOffsetY: 10,
+        cardOpacity: 0,
+        shadowOpacity: 0
+      )
+    }
+    if p >= 1 {
+      return SheetMetrics(
+        veilOpacity: 0.14,
+        cardScale: 1,
+        cardOffsetY: 0,
+        cardOpacity: 1,
+        shadowOpacity: 1
+      )
+    }
+
+    let veil = 0.14 * Easing.easeOutCubic.evaluate(p)
+    let scale = 0.93 + 0.07 * Easing.bumpy(overshoot: 1.02).evaluate(p)
+    let offsetY = 10.0 * (1.0 - Easing.easeOutQuint.evaluate(p))
+    let opacity = Easing.easeOutCubic.evaluate(min(1, p * 1.8))
+    let shadow = Easing.easeOutCubic.evaluate(max(0, (p - 0.1) / 0.9))
+
+    return SheetMetrics(
+      veilOpacity: veil,
+      cardScale: scale,
+      cardOffsetY: offsetY,
+      cardOpacity: opacity,
+      shadowOpacity: shadow
+    )
+  }
+}

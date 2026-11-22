@@ -64,7 +64,8 @@ struct TraceView: View, Equatable {
           }
         }
         .padding(.horizontal, 4).padding(.bottom, 4)
-        .transition(.opacity)
+        .clipped()
+        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -4)), removal: .opacity))
       }
     }
     .backgroundPreferenceValue(TraceActivityAnchors.self) { anchors in
