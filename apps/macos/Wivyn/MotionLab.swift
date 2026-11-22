@@ -452,6 +452,10 @@ private struct SendFlightSpecimen: View {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("flightLab")) } action: { rect in
               if rect.width > 0, rect.height > 0 { coordinator.inputFrame = rect }
             }
+          Button("试飞引用") {
+            coordinator.launchQuote(text: sampleText)
+          }
+          .buttonStyle(QuietButton())
           Button("试飞一条") {
             seq += 1
             landed = true
@@ -464,16 +468,25 @@ private struct SendFlightSpecimen: View {
         .padding(.vertical, 8)
         .background(Palette.surface, in: .rect(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line2, lineWidth: 0.5))
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("flightLab")) } action: { rect in
+          if rect.width > 0, rect.height > 0 { coordinator.composerFrame = rect }
+        }
       }
       .padding(14)
       .frame(maxWidth: 460)
       .background(Palette.paper, in: .rect(cornerRadius: 10))
       .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 0.5))
       .coordinateSpace(name: "flightLab")
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("flightLab")) } action: { rect in
+        if rect.width > 0, rect.height > 0 { coordinator.conversationBounds = rect }
+      }
       .overlay(alignment: .topLeading) {
         SendFlightOverlay(coordinator: coordinator) { _ in
           sampleBubble(drawSurface: false)
         }
+      }
+      .overlay(alignment: .topLeading) {
+        QuoteFlightOverlay(coordinator: coordinator)
       }
       .onDisappear { coordinator.cancel() }
     }

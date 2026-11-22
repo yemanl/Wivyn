@@ -38,7 +38,13 @@ struct TraceView: View, Equatable {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Button { if hasSteps { open.toggle() } } label: { header }
+      Button {
+        if hasSteps {
+          withAnimation(open ? (Motion.spring(0.26) ?? Motion.leave) : (Motion.spring(0.34) ?? Motion.leave)) {
+            open.toggle()
+          }
+        }
+      } label: { header }
         .buttonStyle(.plain)
         .allowsHitTesting(hasSteps)
         .accessibilityLabel(isExpanded ? "收起步骤" : "展开步骤")

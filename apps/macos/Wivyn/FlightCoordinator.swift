@@ -458,6 +458,7 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
       let layer = CALayer()
       layer.bounds = CGRect(origin: .zero, size: flight.size)
       layer.position = flight.targetCenter
+      layer.opacity = 0
       layer.contents = snapshot
       layer.contentsGravity = .resizeAspect
       layer.contentsScale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
@@ -511,6 +512,8 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
       opacityAnim.values = opacities
       opacityAnim.keyTimes = keyTimes
       opacityAnim.duration = dur
+      opacityAnim.fillMode = .forwards
+      opacityAnim.isRemovedOnCompletion = false
       layer.add(opacityAnim, forKey: "quote.opacity")
 
       let shadowAnim = CAKeyframeAnimation(keyPath: "shadowOpacity")
