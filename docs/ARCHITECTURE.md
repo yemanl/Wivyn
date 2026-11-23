@@ -61,6 +61,7 @@ In install order, which is the order of their prompt sections and tools:
 | `mcp` | MCP servers from `mcp.json`, with deferred tool discovery | `mcp.ts` |
 | `web` | `web_fetch`, `web_search`, and web search settings (`web.json`) | `web.ts` |
 | `skills` | File Skills from `<WIVYN_HOME>/skills` and a project's `.agents/skills` / `.wivyn/skills` | `skills.ts` |
+| `feature-map` | Project-local UI terminology map (`.wivyn/feature-map.json`): schema validation, safe screenshot path resolution, prompt terminology injection, and native visualization | `feature-map.ts` |
 | `processes` | Background processes: `process_start`, `process_output`, `process_kill` | `processes.ts` |
 | `models` | Model configuration, readiness, discovery and probes; provides the models to the harness | `models.ts` |
 | `pins` | Pinned conversations and their order | `pins.ts` |

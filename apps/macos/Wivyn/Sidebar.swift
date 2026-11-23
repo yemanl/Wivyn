@@ -275,12 +275,9 @@ private struct ProjectSection: View {
 
   private var menu: some View {
     Group {
-      Button(project.pinned ? "取消置顶" : "置顶", systemImage: project.pinned ? "pin.slash" : "pin") {
-        session.updateProject(.pin(.init(cwd: project.cwd, pinned: !project.pinned)))
-      }
-      Button("在访达中显示", systemImage: "folder") {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: project.cwd)])
-      }
+      Button("界面词汇图（Feature Map）", systemImage: "map") { session.openFeatureMap(cwd: project.cwd) }
+      Button(project.pinned ? "取消置顶" : "置顶", systemImage: project.pinned ? "pin.slash" : "pin") { session.updateProject(.pin(.init(cwd: project.cwd, pinned: !project.pinned))) }
+      Button("在访达中显示", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: project.cwd)]) }
       Divider()
       Button("添加项目…", systemImage: "plus") { pickProject(session) }
       Button("移除项目", systemImage: "xmark") { session.updateProject(.remove(.init(cwd: project.cwd))) }

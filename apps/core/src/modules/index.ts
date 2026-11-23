@@ -21,11 +21,12 @@ import todo from './todo/index.js';
 import web from './web/index.js';
 import pulse from './pulse/index.js';
 import emotion from './emotion/index.js';
+import featureMap from './feature-map/index.js';
 import self from './self/index.js';
 
 export const BUILT_IN_MODULE_NAMES = [
   'context', 'memory', 'plugins', 'tools', 'todo', 'plan', 'ask', 'task', 'changes', 'rewind',
-  'mcp', 'web', 'skills', 'processes', 'models', 'pins', 'title', 'notifications',
+  'mcp', 'web', 'skills', 'feature-map', 'processes', 'models', 'pins', 'title', 'notifications',
   'activity', 'emotion', 'self', 'pulse', 'conversations',
 ] as const;
 
@@ -40,5 +41,5 @@ export function builtInModules({ env = process.env }: {
   /** Where Models reads the gateway configuration while `config.json` does not exist. */
   env?: NodeJS.ProcessEnv;
 } = {}): ModuleFactory[] {
-  return [context, memory, plugins, tools, todo, plan, ask, task, changes, rewind, mcp, web, skills, processes, modelsModule({ env }), pins, title, notifications, activity, emotion, self, pulse, conversations];
+  return [context, memory, plugins, tools, todo, plan, ask, task, changes, rewind, mcp, web, skills, featureMap, processes, modelsModule({ env }), pins, title, notifications, activity, emotion, self, pulse, conversations];
 }

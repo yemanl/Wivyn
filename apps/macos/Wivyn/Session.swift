@@ -40,8 +40,8 @@ struct RewindSheetState: Equatable {
   var error: String?
 }
 
-/// What the page shows: a conversation, her mind, or settings, which also take the sidebar.
-enum Place { case conversation, mind, settings }
+/// What the page shows: a conversation, her mind, a project's feature map, or settings (which also take the sidebar).
+enum Place { case conversation, mind, featureMap, settings }
 
 /// The app's live connection to the core and what the window shows from it.
 @MainActor @Observable
@@ -93,6 +93,7 @@ final class Session {
   var draft: String?
   @ObservationIgnored private(set) lazy var settings = SettingsStore(session: self)
   @ObservationIgnored private(set) lazy var mind = MindStore(session: self)
+  @ObservationIgnored private(set) lazy var featureMap = FeatureMapStore(session: self)
   /// Live LSP language-server overview (built-in + custom `lsp.json`, plus active instances).
   var lsp: LspOverview?
   /// Current workspace Git status for the active project (pulled on demand and after turns).
@@ -215,6 +216,7 @@ final class Session {
 
   var selected: ConversationMetadata? { conversations.first { $0.conversationId == selection } }
   var activeProject: ConversationProject? { selection != nil ? selected?.project : draftProject }
+  var activeProjectCwd: String? { activeProject?.cwd ?? projects.first?.cwd }
 
   func start() async {
     if design {

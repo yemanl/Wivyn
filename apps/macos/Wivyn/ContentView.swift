@@ -85,6 +85,31 @@ struct ContentView: View {
       .opacity(windowControlsEnd == nil ? 0 : 1)
 
       Spacer(minLength: 0)
+
+      if case .running = session.phase, session.place != .settings, let cwd = session.activeProjectCwd {
+        let isOpen = session.place == .featureMap
+        let hasMap = session.featureMap.hasMap(for: cwd)
+        Button {
+          session.toggleFeatureMap()
+        } label: {
+          ZStack(alignment: .topTrailing) {
+            Image(systemName: isOpen ? "map.fill" : "map")
+              .font(Typeface.ui(12.5))
+              .foregroundStyle(isOpen ? Palette.wisteriaInk : Palette.ink2)
+            if hasMap && !isOpen {
+              Circle()
+                .fill(Palette.wisteria)
+                .frame(width: 4.5, height: 4.5)
+                .offset(x: 2.5, y: -1.5)
+            }
+          }
+        }
+        .buttonStyle(KeyButton())
+        .keyboardShortcut("f", modifiers: [.command, .shift])
+        .help(isOpen ? "返回对话（⇧⌘F）" : (hasMap ? "打开项目 Feature Map（⇧⌘F）" : "为当前项目查看或生成 Feature Map（⇧⌘F）"))
+        .accessibilityIdentifier("titleStrip.featureMap")
+        .padding(.trailing, Metrics.gutter)
+      }
     }
     .overlay {
       // Centred on the whole strip, keeping clear of the toggle by the same amount on both sides.
@@ -158,6 +183,7 @@ struct ContentView: View {
     case .conversation: session.selected?.title ?? session.mind.explorations.first { $0.conversationId == session.selection }?.title ?? ""
     case .settings: "设置 · " + session.section.title
     case .mind: "心智 · " + session.mind.facet.title
+    case .featureMap: "Feature Map · " + session.featureMap.projectDisplayName
     }
   }
 
@@ -173,6 +199,7 @@ struct ContentView: View {
         // while allowing the composer to glide smoothly from StartPage into the conversation on first send.
         ConversationView(conversation: session.conversation)
       case (.running, .mind): MindPage()
+      case (.running, .featureMap): FeatureMapPage()
       }
     }
   }
@@ -185,6 +212,7 @@ struct ContentView: View {
     case (.failed, _): .withered
     case (.running, .conversation): session.conversation.items.isEmpty ? .alive : nil
     case (.running, .mind): nil
+    case (.running, .featureMap): nil
     }
   }
 }

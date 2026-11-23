@@ -21,3 +21,4 @@ export * from './mind.js';
 export * from './emotion.js';
 export * from './self.js';
 export * from './pulse.js';
+export * from './feature-map.js';

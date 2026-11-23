@@ -1461,6 +1461,251 @@ public struct ExplorationBudget: Codable, Hashable, Sendable {
   }
 }
 
+public struct FeatureMapDocument: Codable, Hashable, Sendable {
+  public var project: String?
+  public var summary: String?
+  public var updatedAt: String?
+  public var screens: [WivynKit.FeatureScreen]
+
+  public init(project: String? = nil, summary: String? = nil, updatedAt: String? = nil, screens: [WivynKit.FeatureScreen]) {
+    self.project = project
+    self.summary = summary
+    self.updatedAt = updatedAt
+    self.screens = screens
+  }
+
+  enum CodingKeys: String, CodingKey { case version; case project; case summary; case updatedAt; case screens }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    project = try container.decodeIfPresent(String.self, forKey: .project)
+    summary = try container.decodeIfPresent(String.self, forKey: .summary)
+    updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+    screens = try container.decode([WivynKit.FeatureScreen].self, forKey: .screens)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(1, forKey: .version)
+    try container.encodeIfPresent(project, forKey: .project)
+    try container.encodeIfPresent(summary, forKey: .summary)
+    try container.encodeIfPresent(updatedAt, forKey: .updatedAt)
+    try container.encode(screens, forKey: .screens)
+  }
+}
+
+public struct FeatureMapResult: Codable, Hashable, Sendable {
+  public var cwd: String
+  public var exists: Bool
+  public var path: String
+  public var document: WivynKit.FeatureMapDocument?
+  public var error: String?
+  public var resolvedScreenshots: [String: String]?
+
+  public init(cwd: String, exists: Bool, path: String, document: WivynKit.FeatureMapDocument? = nil, error: String? = nil, resolvedScreenshots: [String: String]? = nil) {
+    self.cwd = cwd
+    self.exists = exists
+    self.path = path
+    self.document = document
+    self.error = error
+    self.resolvedScreenshots = resolvedScreenshots
+  }
+
+  enum CodingKeys: String, CodingKey { case cwd; case exists; case path; case document; case error; case resolvedScreenshots }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    cwd = try container.decode(String.self, forKey: .cwd)
+    exists = try container.decode(Bool.self, forKey: .exists)
+    path = try container.decode(String.self, forKey: .path)
+    document = try container.decodeIfPresent(WivynKit.FeatureMapDocument.self, forKey: .document)
+    error = try container.decodeIfPresent(String.self, forKey: .error)
+    resolvedScreenshots = try container.decodeIfPresent([String: String].self, forKey: .resolvedScreenshots)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(cwd, forKey: .cwd)
+    try container.encode(exists, forKey: .exists)
+    try container.encode(path, forKey: .path)
+    try container.encodeIfPresent(document, forKey: .document)
+    try container.encodeIfPresent(error, forKey: .error)
+    try container.encodeIfPresent(resolvedScreenshots, forKey: .resolvedScreenshots)
+  }
+}
+
+public struct FeatureMapSummary: Codable, Hashable, Sendable {
+  public var cwd: String
+  public var exists: Bool
+  public var screenCount: Int
+  public var termCount: Int
+  public var updatedAt: String?
+  public var error: String?
+
+  public init(cwd: String, exists: Bool, screenCount: Int, termCount: Int, updatedAt: String? = nil, error: String? = nil) {
+    self.cwd = cwd
+    self.exists = exists
+    self.screenCount = screenCount
+    self.termCount = termCount
+    self.updatedAt = updatedAt
+    self.error = error
+  }
+
+  enum CodingKeys: String, CodingKey { case cwd; case exists; case screenCount; case termCount; case updatedAt; case error }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    cwd = try container.decode(String.self, forKey: .cwd)
+    exists = try container.decode(Bool.self, forKey: .exists)
+    screenCount = try container.decode(Int.self, forKey: .screenCount)
+    termCount = try container.decode(Int.self, forKey: .termCount)
+    updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+    error = try container.decodeIfPresent(String.self, forKey: .error)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(cwd, forKey: .cwd)
+    try container.encode(exists, forKey: .exists)
+    try container.encode(screenCount, forKey: .screenCount)
+    try container.encode(termCount, forKey: .termCount)
+    try container.encodeIfPresent(updatedAt, forKey: .updatedAt)
+    try container.encodeIfPresent(error, forKey: .error)
+  }
+}
+
+public struct FeatureRegionBounds: Codable, Hashable, Sendable {
+  public var x: Double
+  public var y: Double
+  public var width: Double
+  public var height: Double
+
+  public init(x: Double, y: Double, width: Double, height: Double) {
+    self.x = x
+    self.y = y
+    self.width = width
+    self.height = height
+  }
+
+  enum CodingKeys: String, CodingKey { case x; case y; case width; case height }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    x = try container.decode(Double.self, forKey: .x)
+    y = try container.decode(Double.self, forKey: .y)
+    width = try container.decode(Double.self, forKey: .width)
+    height = try container.decode(Double.self, forKey: .height)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(x, forKey: .x)
+    try container.encode(y, forKey: .y)
+    try container.encode(width, forKey: .width)
+    try container.encode(height, forKey: .height)
+  }
+}
+
+public struct FeatureScreen: Codable, Hashable, Sendable {
+  public var id: String
+  public var name: String
+  public var summary: String?
+  public var screenshot: String?
+  public var aspectRatio: Double?
+  public var terms: [WivynKit.FeatureTerm]
+
+  public init(id: String, name: String, summary: String? = nil, screenshot: String? = nil, aspectRatio: Double? = nil, terms: [WivynKit.FeatureTerm]) {
+    self.id = id
+    self.name = name
+    self.summary = summary
+    self.screenshot = screenshot
+    self.aspectRatio = aspectRatio
+    self.terms = terms
+  }
+
+  enum CodingKeys: String, CodingKey { case id; case name; case summary; case screenshot; case aspectRatio; case terms }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    name = try container.decode(String.self, forKey: .name)
+    summary = try container.decodeIfPresent(String.self, forKey: .summary)
+    screenshot = try container.decodeIfPresent(String.self, forKey: .screenshot)
+    aspectRatio = try container.decodeIfPresent(Double.self, forKey: .aspectRatio)
+    terms = try container.decode([WivynKit.FeatureTerm].self, forKey: .terms)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    try container.encode(name, forKey: .name)
+    try container.encodeIfPresent(summary, forKey: .summary)
+    try container.encodeIfPresent(screenshot, forKey: .screenshot)
+    try container.encodeIfPresent(aspectRatio, forKey: .aspectRatio)
+    try container.encode(terms, forKey: .terms)
+  }
+}
+
+public struct FeatureTerm: Codable, Hashable, Sendable {
+  public var id: String
+  public var term: String
+  public var label: String?
+  public var aliases: [String]?
+  public var category: String?
+  public var summary: String
+  public var notes: String?
+  public var files: [String]?
+  public var symbols: [String]?
+  public var parentId: String?
+  public var bounds: WivynKit.FeatureRegionBounds?
+
+  public init(id: String, term: String, label: String? = nil, aliases: [String]? = nil, category: String? = nil, summary: String, notes: String? = nil, files: [String]? = nil, symbols: [String]? = nil, parentId: String? = nil, bounds: WivynKit.FeatureRegionBounds? = nil) {
+    self.id = id
+    self.term = term
+    self.label = label
+    self.aliases = aliases
+    self.category = category
+    self.summary = summary
+    self.notes = notes
+    self.files = files
+    self.symbols = symbols
+    self.parentId = parentId
+    self.bounds = bounds
+  }
+
+  enum CodingKeys: String, CodingKey { case id; case term; case label; case aliases; case category; case summary; case notes; case files; case symbols; case parentId; case bounds }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(String.self, forKey: .id)
+    term = try container.decode(String.self, forKey: .term)
+    label = try container.decodeIfPresent(String.self, forKey: .label)
+    aliases = try container.decodeIfPresent([String].self, forKey: .aliases)
+    category = try container.decodeIfPresent(String.self, forKey: .category)
+    summary = try container.decode(String.self, forKey: .summary)
+    notes = try container.decodeIfPresent(String.self, forKey: .notes)
+    files = try container.decodeIfPresent([String].self, forKey: .files)
+    symbols = try container.decodeIfPresent([String].self, forKey: .symbols)
+    parentId = try container.decodeIfPresent(String.self, forKey: .parentId)
+    bounds = try container.decodeIfPresent(WivynKit.FeatureRegionBounds.self, forKey: .bounds)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    try container.encode(term, forKey: .term)
+    try container.encodeIfPresent(label, forKey: .label)
+    try container.encodeIfPresent(aliases, forKey: .aliases)
+    try container.encodeIfPresent(category, forKey: .category)
+    try container.encode(summary, forKey: .summary)
+    try container.encodeIfPresent(notes, forKey: .notes)
+    try container.encodeIfPresent(files, forKey: .files)
+    try container.encodeIfPresent(symbols, forKey: .symbols)
+    try container.encodeIfPresent(parentId, forKey: .parentId)
+    try container.encodeIfPresent(bounds, forKey: .bounds)
+  }
+}
+
 public struct FileSkill: Codable, Hashable, Sendable {
   public var name: String
   public var description: String
@@ -4857,6 +5102,60 @@ public enum Modules {
       public static let module = "emotion"
       public static let event = "changed"
       public typealias Payload = Empty
+    }
+  }
+
+  public enum FeatureMap {
+    public enum Load: Method {
+      public static let module = "feature-map"
+      public static let method = "load"
+      public typealias Output = WivynKit.FeatureMapResult
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var cwd: String
+
+        public init(cwd: String) {
+          self.cwd = cwd
+        }
+
+        enum CodingKeys: String, CodingKey { case cwd }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          cwd = try container.decode(String.self, forKey: .cwd)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(cwd, forKey: .cwd)
+        }
+      }
+    }
+
+    public enum List: Method {
+      public static let module = "feature-map"
+      public static let method = "list"
+      public typealias Output = [WivynKit.FeatureMapSummary]
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var cwds: [String]
+
+        public init(cwds: [String]) {
+          self.cwds = cwds
+        }
+
+        enum CodingKeys: String, CodingKey { case cwds }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          cwds = try container.decode([String].self, forKey: .cwds)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(cwds, forKey: .cwds)
+        }
+      }
     }
   }
 

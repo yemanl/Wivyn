@@ -1,0 +1,301 @@
+{
+  "version": 1,
+  "project": "Wivyn",
+  "summary": "Shared UI terminology for Wivyn's native macOS desktop app.",
+  "updatedAt": "2026-11-23T05:35:00Z",
+  "screens": [
+    {
+      "id": "conversation-window",
+      "name": "主窗口 · 对话",
+      "summary": "Primary macOS workspace containing title strip, sidebar, transcript, and composer.",
+      "aspectRatio": 1.56,
+      "terms": [
+        {
+          "id": "title-strip",
+          "term": "TitleStrip",
+          "label": "顶部标题条",
+          "aliases": ["顶栏", "top bar", "header"],
+          "category": "chrome",
+          "summary": "Full-width top chrome housing window traffic lights, sidebar toggle, active conversation title, and Feature Map button.",
+          "notes": "Height matches twice the window-control midpoint; never overlaps traffic lights.",
+          "files": ["apps/macos/Wivyn/ContentView.swift", "apps/macos/Wivyn/WindowControlsOccupancy.swift"],
+          "symbols": ["ContentView.titleStrip", "WindowControlsOccupancy"],
+          "bounds": { "x": 0.0, "y": 0.0, "width": 1.0, "height": 0.06 }
+        },
+        {
+          "id": "sidebar",
+          "term": "Sidebar",
+          "label": "左侧边栏",
+          "aliases": ["侧栏", "导航栏", "left rail"],
+          "category": "navigation",
+          "summary": "Collapsible project and conversation navigator with Mind entry, new thread trigger, and settings footer.",
+          "files": ["apps/macos/Wivyn/Sidebar.swift", "apps/macos/Wivyn/SidebarWorkIndicator.swift"],
+          "symbols": ["Sidebar", "SidebarAction", "SidebarWorkIndicator"],
+          "bounds": { "x": 0.0, "y": 0.06, "width": 0.22, "height": 0.94 }
+        },
+        {
+          "id": "project-section",
+          "term": "ProjectSection",
+          "label": "项目分组",
+          "aliases": ["项目列表", "project group"],
+          "category": "navigation",
+          "summary": "Expandable sidebar section for a single workspace folder, listing its conversations and context actions (including Feature Map and Pin).",
+          "files": ["apps/macos/Wivyn/Sidebar.swift", "apps/macos/Wivyn/Session+Sidebar.swift"],
+          "symbols": ["ProjectSection"],
+          "bounds": { "x": 0.015, "y": 0.16, "width": 0.19, "height": 0.56 }
+        },
+        {
+          "id": "conversation-title",
+          "term": "ConversationTitle",
+          "label": "会话标题",
+          "aliases": ["居中标题", "title"],
+          "category": "chrome",
+          "summary": "Italic serif/Kaiti active title in the title strip with inline rename and work state indicator.",
+          "files": ["apps/macos/Wivyn/ConversationTitle.swift", "apps/macos/Wivyn/AgentWorkIndicator.swift"],
+          "symbols": ["ConversationTitle", "AgentWorkIndicator"],
+          "bounds": { "x": 0.34, "y": 0.008, "width": 0.32, "height": 0.044 }
+        },
+        {
+          "id": "feature-map-trigger",
+          "term": "FeatureMapTrigger",
+          "label": "图鉴开关",
+          "aliases": ["地图按钮", "map button"],
+          "category": "control",
+          "summary": "Top-right title strip icon button (⇧⌘F) with an indicator dot when the active project has a valid Feature Map.",
+          "files": ["apps/macos/Wivyn/ContentView.swift"],
+          "symbols": ["titleStrip.featureMap"],
+          "bounds": { "x": 0.955, "y": 0.008, "width": 0.035, "height": 0.044 }
+        },
+        {
+          "id": "transcript",
+          "term": "Transcript",
+          "label": "对话流",
+          "aliases": ["消息列表", "正文区", "chat stream"],
+          "category": "content",
+          "summary": "Centered 600pt reading column displaying owner bubbles, assistant prose, tool traces, link previews, and inline media.",
+          "notes": "Short conversations align to top; long conversations anchor to bottom with smooth scroll-edge shadows.",
+          "files": ["apps/macos/Wivyn/ConversationView.swift", "apps/macos/Wivyn/ScrollEdgeShadow.swift"],
+          "symbols": ["ConversationView", "ScrollEdgeShadow"],
+          "bounds": { "x": 0.22, "y": 0.06, "width": 0.78, "height": 0.73 }
+        },
+        {
+          "id": "owner-bubble",
+          "term": "OwnerBubble",
+          "label": "主人消息气泡",
+          "aliases": ["用户气泡", "右侧气泡"],
+          "category": "content",
+          "summary": "Right-aligned bubble for owner messages with quote blocks, attachment thumbnails, and rewind/fork context actions.",
+          "files": ["apps/macos/Wivyn/ConversationView.swift", "apps/macos/Wivyn/RewindSheet.swift"],
+          "symbols": ["OwnerBubbleContent", "RewindSheet"],
+          "bounds": { "x": 0.48, "y": 0.12, "width": 0.34, "height": 0.11 }
+        },
+        {
+          "id": "trace-view",
+          "term": "TraceView",
+          "label": "工具执行轨迹",
+          "aliases": ["思考与工具条", "tool trace", "reasoning"],
+          "category": "content",
+          "summary": "Collapsible timeline card showing reasoning, file edits, bash runs, subagent tasks, and live flow indicator.",
+          "files": ["apps/macos/Wivyn/TraceView.swift", "apps/macos/Wivyn/TraceActivity.swift"],
+          "symbols": ["TraceView", "TraceActivity"],
+          "bounds": { "x": 0.31, "y": 0.26, "width": 0.51, "height": 0.14 }
+        },
+        {
+          "id": "prose-view",
+          "term": "ProseView",
+          "label": "助手正文",
+          "aliases": ["markdown 正文", "回复内容"],
+          "category": "content",
+          "summary": "TextKit 2 rich markdown renderer supporting headings, code blocks with copy feedback, tables, quotes, and inline images.",
+          "files": ["apps/macos/Wivyn/Prose.swift", "apps/macos/Wivyn/ProseBlocks.swift", "apps/macos/Wivyn/LinkPreviewView.swift"],
+          "symbols": ["Prose", "ProseBlocks", "LinkPreviewView"],
+          "bounds": { "x": 0.31, "y": 0.43, "width": 0.51, "height": 0.28 }
+        },
+        {
+          "id": "composer-quote-bar",
+          "term": "ComposerQuoteBar",
+          "label": "引用预览条",
+          "aliases": ["划词引用条", "quote bar"],
+          "category": "input",
+          "summary": "Compact bar docked above the composer displaying quoted text snippets selected from the transcript.",
+          "files": ["apps/macos/Wivyn/ComposerQuoteBar.swift", "apps/macos/Wivyn/QuoteFlightOverlay.swift"],
+          "symbols": ["ComposerQuoteBar", "QuoteFlightOverlay"],
+          "bounds": { "x": 0.31, "y": 0.74, "width": 0.51, "height": 0.045 }
+        },
+        {
+          "id": "composer",
+          "term": "Composer",
+          "label": "底部输入区",
+          "aliases": ["输入框", "input dock", "composer"],
+          "category": "input",
+          "summary": "Multi-line message editor with @file mention picker, /skill slash panel, attachments, model/effort selector, and send/stop button.",
+          "files": ["apps/macos/Wivyn/Composer.swift", "apps/macos/Wivyn/ComposerInput.swift", "apps/macos/Wivyn/ComposerPanels.swift"],
+          "symbols": ["Composer", "ComposerInput", "ComposerPanels"],
+          "bounds": { "x": 0.31, "y": 0.79, "width": 0.51, "height": 0.15 }
+        },
+        {
+          "id": "composer-queue-bar",
+          "term": "ComposerQueueBar",
+          "label": "排队消息条",
+          "aliases": ["队列条", "queued messages"],
+          "category": "input",
+          "summary": "Floating tray showing messages queued while a turn is running, with steer-now and edit controls.",
+          "files": ["apps/macos/Wivyn/ComposerQueueBar.swift", "apps/macos/Wivyn/Session+Queue.swift"],
+          "symbols": ["ComposerQueueBar"],
+          "bounds": { "x": 0.31, "y": 0.69, "width": 0.51, "height": 0.045 }
+        },
+        {
+          "id": "git-capsule",
+          "term": "GitCapsule",
+          "label": "底部 Git 状态胶囊",
+          "aliases": ["分支状态", "git bar"],
+          "category": "chrome",
+          "summary": "Subtle footer bar beneath the composer showing current git branch, dirty diff stats, and background process indicator.",
+          "files": ["apps/macos/Wivyn/GitCapsule.swift"],
+          "symbols": ["GitCapsule"],
+          "bounds": { "x": 0.31, "y": 0.945, "width": 0.51, "height": 0.042 }
+        }
+      ]
+    },
+    {
+      "id": "mind-page",
+      "name": "心智 · Mind",
+      "summary": "Inspects Wivyn's continuous identity, pulse activity, memory graph, and self-pruning controls.",
+      "aspectRatio": 1.56,
+      "terms": [
+        {
+          "id": "mind-header",
+          "term": "MindHeader",
+          "label": "心智顶栏",
+          "aliases": ["心智导航", "mind tabs"],
+          "category": "navigation",
+          "summary": "Facet switcher for Thread (pulse/explorations), Memory, Words (self), and Prune.",
+          "files": ["apps/macos/Wivyn/MindPage.swift", "apps/macos/Wivyn/MindStore.swift"],
+          "symbols": ["MindPage", "MindStore.Facet"],
+          "bounds": { "x": 0.22, "y": 0.06, "width": 0.78, "height": 0.075 }
+        },
+        {
+          "id": "mind-thread",
+          "term": "MindThread",
+          "label": "脉搏与探索流",
+          "aliases": ["pulse stream", "探索记录"],
+          "category": "content",
+          "summary": "Timeline of sleep cycles, explorations, reminders, and manual continue triggers.",
+          "files": ["apps/macos/Wivyn/MindThread.swift"],
+          "symbols": ["MindThread"],
+          "bounds": { "x": 0.25, "y": 0.16, "width": 0.72, "height": 0.24 }
+        },
+        {
+          "id": "mind-memory",
+          "term": "MindMemory",
+          "label": "记忆库视图",
+          "aliases": ["memory list", "记忆节点"],
+          "category": "content",
+          "summary": "Searchable list and detail view of episode, concept, belief, and procedure memory nodes.",
+          "files": ["apps/macos/Wivyn/MindMemory.swift"],
+          "symbols": ["MindMemory"],
+          "bounds": { "x": 0.25, "y": 0.42, "width": 0.72, "height": 0.28 }
+        },
+        {
+          "id": "mind-words",
+          "term": "MindWords",
+          "label": "自我与习惯",
+          "aliases": ["self view", "人格档案"],
+          "category": "content",
+          "summary": "Displays Wivyn's self-summary, relationship narrative, tastes, and habits.",
+          "files": ["apps/macos/Wivyn/MindWords.swift", "apps/macos/Wivyn/MindPrune.swift"],
+          "symbols": ["MindWords", "MindPrune"],
+          "bounds": { "x": 0.25, "y": 0.72, "width": 0.72, "height": 0.24 }
+        }
+      ]
+    },
+    {
+      "id": "feature-map-page",
+      "name": "界面词汇图 · Feature Map",
+      "summary": "Native visual glossary pairing an interactive screenshot/wireframe canvas with a searchable term index and detail inspector.",
+      "aspectRatio": 1.56,
+      "terms": [
+        {
+          "id": "fm-header",
+          "term": "FeatureMapHeader",
+          "label": "图鉴工具栏",
+          "aliases": ["feature map top bar"],
+          "category": "chrome",
+          "summary": "Back button, screen switcher (⌘1–⌘9), overlay mode selector (All / Focused / Original), zoom controls, and reload/reveal buttons.",
+          "files": ["apps/macos/Wivyn/FeatureMapPage.swift"],
+          "symbols": ["FeatureMapHeader"],
+          "bounds": { "x": 0.22, "y": 0.06, "width": 0.78, "height": 0.075 }
+        },
+        {
+          "id": "fm-canvas",
+          "term": "FeatureMapCanvas",
+          "label": "交互画布",
+          "aliases": ["标注画布", "线框图"],
+          "category": "content",
+          "summary": "Zoomable canvas rendering either the project's screenshot with interactive callout overlays or an auto-generated schematic wireframe.",
+          "files": ["apps/macos/Wivyn/FeatureMapCanvas.swift"],
+          "symbols": ["FeatureMapCanvas", "ScreenshotAnatomyStage", "WireframeAnatomyStage", "RegionHotspotLayer"],
+          "bounds": { "x": 0.22, "y": 0.135, "width": 0.48, "height": 0.865 }
+        },
+        {
+          "id": "fm-index",
+          "term": "FeatureMapIndex",
+          "label": "术语目录",
+          "aliases": ["词汇列表", "term list"],
+          "category": "navigation",
+          "summary": "Searchable list of all UI terms on the active screen with bidirectional hover and selection sync.",
+          "files": ["apps/macos/Wivyn/FeatureMapInspector.swift", "apps/macos/Wivyn/FeatureMapStore.swift"],
+          "symbols": ["FeatureMapInspector", "TermRow"],
+          "bounds": { "x": 0.70, "y": 0.135, "width": 0.30, "height": 0.45 }
+        },
+        {
+          "id": "fm-inspector",
+          "term": "FeatureMapInspector",
+          "label": "术语详情卡",
+          "aliases": ["详情面板", "term detail"],
+          "category": "inspector",
+          "summary": "Shows canonical name, aliases, summary, design notes, clickable source file chips, copy button, and one-click Insert into Conversation.",
+          "files": ["apps/macos/Wivyn/FeatureMapInspector.swift", "apps/macos/Wivyn/FeatureMapStore.swift"],
+          "symbols": ["TermDetailPane"],
+          "bounds": { "x": 0.70, "y": 0.585, "width": 0.30, "height": 0.415 }
+        }
+      ]
+    },
+    {
+      "id": "settings-window",
+      "name": "设置 · Settings",
+      "summary": "Full-window preferences shell for general behavior, model gateway, tools/MCP/Web, LSP servers, and plugins.",
+      "aspectRatio": 1.56,
+      "terms": [
+        {
+          "id": "settings-sidebar",
+          "term": "SettingsSidebar",
+          "label": "设置分组栏",
+          "aliases": ["设置导航"],
+          "category": "navigation",
+          "summary": "Left navigation rail switching between General, Models, Tools, LSP, and Plugins.",
+          "files": ["apps/macos/Wivyn/SettingsShell.swift"],
+          "symbols": ["SettingsShell"],
+          "bounds": { "x": 0.0, "y": 0.06, "width": 0.22, "height": 0.94 }
+        },
+        {
+          "id": "settings-content",
+          "term": "SettingsContentPane",
+          "label": "设置表单区",
+          "aliases": ["设置详情"],
+          "category": "settings",
+          "summary": "Scrollable preference forms for models, web search/fetch providers, MCP servers, LSP presets, and skills/plugins.",
+          "files": [
+            "apps/macos/Wivyn/SettingsGeneral.swift",
+            "apps/macos/Wivyn/SettingsModels.swift",
+            "apps/macos/Wivyn/SettingsTools.swift",
+            "apps/macos/Wivyn/SettingsLsp.swift",
+            "apps/macos/Wivyn/SettingsPlugins.swift"
+          ],
+          "symbols": ["SettingsGeneral", "SettingsModels", "SettingsTools", "SettingsLsp", "SettingsPlugins"],
+          "bounds": { "x": 0.22, "y": 0.06, "width": 0.78, "height": 0.94 }
+        }
+      ]
+    }
+  ]
+}

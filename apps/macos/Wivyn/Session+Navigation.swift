@@ -16,6 +16,38 @@ extension Session {
     mind.load()
   }
 
+  func openFeatureMap(cwd: String? = nil) {
+    let targetCwd = cwd ?? activeProjectCwd
+    place = .featureMap
+    featureMap.load(cwd: targetCwd, force: false)
+  }
+
+  func toggleFeatureMap() {
+    if place == .featureMap {
+      back()
+    } else {
+      openFeatureMap()
+    }
+  }
+
+  /// Appends or sets a snippet in the active conversation's composer, focuses it, and returns to the conversation.
+  func insertIntoComposer(_ snippet: String, replaceIfEmpty: Bool = false) {
+    let targetId = selection
+    let current = draftText(for: targetId)
+    let updated: String
+    if current.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      updated = snippet
+    } else if replaceIfEmpty {
+      updated = current + (current.hasSuffix("\n") ? "" : "\n") + snippet
+    } else {
+      let separator = current.hasSuffix(" ") || current.hasSuffix("\n") ? "" : " "
+      updated = current + separator + snippet
+    }
+    setDraftText(updated, for: targetId)
+    place = .conversation
+    composerFocusNonce &+= 1
+  }
+
   func hear(text: String?, composedAt: String?) {
     presence = text
     presenceComposedAt = text == nil ? nil : composedAt
@@ -145,6 +177,7 @@ extension Session {
     let latestPins = (try? await activeCore.call(Modules.Pins.Read.self))?.conversationIds
     guard isCurrentConnection(activeCore, expectedGeneration) else { return nil }
     projects = list.projects
+    featureMap.refreshSummaries(cwds: list.projects.map(\.cwd))
     conversations = list.conversations
     working = Set(list.working)
     if let latestPins { pins = latestPins }
