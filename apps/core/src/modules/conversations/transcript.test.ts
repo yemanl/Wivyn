@@ -11,7 +11,12 @@ import { gatewayEnv, openCore } from '../../testing/core.js';
 
 const chunk = (delta: object, finish: string | null = null) =>
   `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-const call = (index: number, id: string, name: string, args: object) => ({ index, id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
+const call = (index: number, id: string, name: string, args: object) => ({
+  index,
+  id,
+  type: 'function',
+  function: { name, arguments: JSON.stringify(args) },
+});
 
 test('tool calls, their output and diffs read back unchanged after a restart, page by page', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-transcript-'));
@@ -19,12 +24,29 @@ test('tool calls, their output and diffs read back unchanged after a restart, pa
   const file = join(root, 'notes.txt');
   let requests = 0;
   const server = createServer(async (request, response) => {
-    for await (const _ of request) { /* drain */ }
+    for await (const _ of request) {
+      /* drain */
+    }
     requests++;
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     // First request: one bash call and one edit in the same round. Second: the answer.
-    if (requests === 1) response.end(chunk({ role: 'assistant', tool_calls: [call(0, 'call_bash', 'bash', { command: 'printf hello' }), call(1, 'call_edit', 'edit', { path: file, edits: [{ oldText: 'old line', newText: 'new line' }] })] }) + chunk({}, 'tool_calls') + 'data: [DONE]\n\n');
-    else response.end(chunk({ role: 'assistant', content: 'Done.' }) + chunk({}, 'stop') + 'data: [DONE]\n\n');
+    if (requests === 1)
+      response.end(
+        chunk({
+          role: 'assistant',
+          tool_calls: [
+            call(0, 'call_bash', 'bash', { command: 'printf hello' }),
+            call(1, 'call_edit', 'edit', {
+              path: file,
+              edits: [{ oldText: 'old line', newText: 'new line' }],
+            }),
+          ],
+        }) +
+          chunk({}, 'tool_calls') +
+          'data: [DONE]\n\n',
+      );
+    else
+      response.end(chunk({ role: 'assistant', content: 'Done.' }) + chunk({}, 'stop') + 'data: [DONE]\n\n');
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -37,28 +59,57 @@ test('tool calls, their output and diffs read back unchanged after a restart, pa
   try {
     const conversationId = await core.root();
     const requestId = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'Run it and fix the note.' }));
+    await core.conversations.submit(
+      SubmissionSchema.parse({
+        schemaVersion: 1,
+        conversationId,
+        requestId,
+        message: 'Run it and fix the note.',
+      }),
+    );
     let snapshot = await core.conversations.snapshot({ conversationId });
-    for (let i = 0; i < 200 && snapshot.turns[0]?.status !== 'answered'; i++) { await pause(25); snapshot = await core.conversations.snapshot({ conversationId }); }
+    for (let i = 0; i < 200 && snapshot.turns[0]?.status !== 'answered'; i++) {
+      await pause(25);
+      snapshot = await core.conversations.snapshot({ conversationId });
+    }
     assert.equal(snapshot.turns[0]?.status, 'answered');
 
     const { items } = snapshot;
-    assert.deepEqual(items.map(item => [item.seq, item.type, item.requestId, item.live]), [
-      [0, 'message', requestId, false], [1, 'tool', requestId, false], [2, 'tool', requestId, false], [3, 'message', requestId, false],
-    ]);
+    assert.deepEqual(
+      items.map(item => [item.seq, item.type, item.requestId, item.live]),
+      [
+        [0, 'message', requestId, false],
+        [1, 'tool', requestId, false],
+        [2, 'tool', requestId, false],
+        [3, 'message', requestId, false],
+      ],
+    );
     const [bash, edit] = items.filter(item => item.type === 'tool');
     assert.ok(bash?.type === 'tool' && edit?.type === 'tool');
-    assert.deepEqual([bash.name, bash.status, bash.contentType, bash.arguments], ['bash', 'done', 'terminal', { command: 'printf hello' }]);
+    assert.deepEqual(
+      [bash.name, bash.status, bash.contentType, bash.arguments],
+      ['bash', 'done', 'terminal', { command: 'printf hello' }],
+    );
     assert.match(bash.output, /hello/);
     assert.deepEqual([edit.name, edit.status, edit.contentType], ['edit', 'done', 'diff']);
     assert.ok(edit.details && typeof edit.details === 'object' && !Array.isArray(edit.details));
     assert.match(String(edit.details.diff), /new line/);
-    assert.deepEqual(items[3], { seq: 3, type: 'message', role: 'wivyn', requestId, live: false, text: 'Done.' });
+    assert.deepEqual(items[3], {
+      seq: 3,
+      type: 'message',
+      role: 'wivyn',
+      requestId,
+      live: false,
+      text: 'Done.',
+    });
 
     await core.close();
     core = await open();
     const reopened = await core.conversations.snapshot({ conversationId });
-    assert.deepEqual([reopened.turns, reopened.items, reopened.page], [snapshot.turns, items, { before: null }]);
+    assert.deepEqual(
+      [reopened.turns, reopened.items, reopened.page],
+      [snapshot.turns, items, { before: null }],
+    );
 
     // The newest two items, then the page before them.
     const newest = await core.conversations.snapshot({ conversationId, page: { limit: 2 } });
@@ -77,9 +128,13 @@ test('a streaming answer reads back as one live item that its saved version repl
   const root = await mkdtemp(join(tmpdir(), 'wivyn-stream-'));
   const home = join(root, 'home');
   let finish!: () => void;
-  const finished = new Promise<void>(resolve => { finish = resolve; });
+  const finished = new Promise<void>(resolve => {
+    finish = resolve;
+  });
   const server = createServer(async (request, response) => {
-    for await (const _ of request) { /* drain */ }
+    for await (const _ of request) {
+      /* drain */
+    }
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     // The first half arrives, then the stream holds until the test has read the live item.
     response.write(chunk({ role: 'assistant', content: '## 结论\n\n- 第一' }));
@@ -95,16 +150,44 @@ test('a streaming answer reads back as one live item that its saved version repl
   try {
     const conversationId = await core.root();
     const requestId = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: '总结一下。' }));
+    await core.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: '总结一下。' }),
+    );
     let snapshot = await core.conversations.snapshot({ conversationId });
-    for (let i = 0; i < 200 && !snapshot.items.some(item => item.live); i++) { await pause(25); snapshot = await core.conversations.snapshot({ conversationId }); }
-    assert.deepEqual(snapshot.items.at(-1), { seq: 1, type: 'message', role: 'wivyn', requestId, live: true, text: '## 结论\n\n- 第一' });
+    for (let i = 0; i < 200 && !snapshot.items.some(item => item.live); i++) {
+      await pause(25);
+      snapshot = await core.conversations.snapshot({ conversationId });
+    }
+    assert.deepEqual(snapshot.items.at(-1), {
+      seq: 1,
+      type: 'message',
+      role: 'wivyn',
+      requestId,
+      live: true,
+      text: '## 结论\n\n- 第一',
+    });
     assert.equal(snapshot.progress.state, 'working');
 
     finish();
-    for (let i = 0; i < 200 && snapshot.turns[0]?.status !== 'answered'; i++) { await pause(25); snapshot = await core.conversations.snapshot({ conversationId }); }
-    assert.deepEqual(snapshot.items.map(item => [item.seq, item.type, item.live]), [[0, 'message', false], [1, 'message', false]]);
-    assert.deepEqual(snapshot.items[1], { seq: 1, type: 'message', role: 'wivyn', requestId, live: false, text: '## 结论\n\n- 第一点\n- 第二点' });
+    for (let i = 0; i < 200 && snapshot.turns[0]?.status !== 'answered'; i++) {
+      await pause(25);
+      snapshot = await core.conversations.snapshot({ conversationId });
+    }
+    assert.deepEqual(
+      snapshot.items.map(item => [item.seq, item.type, item.live]),
+      [
+        [0, 'message', false],
+        [1, 'message', false],
+      ],
+    );
+    assert.deepEqual(snapshot.items[1], {
+      seq: 1,
+      type: 'message',
+      role: 'wivyn',
+      requestId,
+      live: false,
+      text: '## 结论\n\n- 第一点\n- 第二点',
+    });
   } finally {
     finish();
     await core.close();

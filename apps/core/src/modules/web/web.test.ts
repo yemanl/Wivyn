@@ -9,7 +9,8 @@ import type { WebSettingsValue } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
 import web, { extractHtml, isPrivateOrLocalHost } from './index.js';
 
-const open = (root: string) => openRuntime({ home: join(root, 'home'), dataDirectory: join(root, 'data'), modules: [web] });
+const open = (root: string) =>
+  openRuntime({ home: join(root, 'home'), dataDirectory: join(root, 'data'), modules: [web] });
 
 function firstOutputText(result: { output?: readonly unknown[] }): string {
   const first = result.output?.[0] as { text?: string } | undefined;
@@ -24,26 +25,34 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     if (url.pathname === '/page') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      response.end('<!doctype html><html><head><title>Wivyn &amp; Module</title><style>body{color:red}</style><script>alert(1)</script></head><body><h1>Hello</h1><p>Readable&nbsp;paragraph.</p></body></html>');
+      response.end(
+        '<!doctype html><html><head><title>Wivyn &amp; Module</title><style>body{color:red}</style><script>alert(1)</script></head><body><h1>Hello</h1><p>Readable&nbsp;paragraph.</p></body></html>',
+      );
       return;
     }
     if (url.pathname === '/search' && request.headers['x-subscription-token'] === 'synthetic-brave-key') {
       response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({
-        web: {
-          results: [
-            { title: 'Result One', url: 'https://example.com/one', description: 'First snippet' },
-            { title: 'Result Two', url: 'https://example.com/two', description: 'Second snippet' },
-          ],
-        },
-      }));
+      response.end(
+        JSON.stringify({
+          web: {
+            results: [
+              { title: 'Result One', url: 'https://example.com/one', description: 'First snippet' },
+              { title: 'Result Two', url: 'https://example.com/two', description: 'Second snippet' },
+            ],
+          },
+        }),
+      );
       return;
     }
     if (url.pathname === '/searx/search' && url.searchParams.get('format') === 'json') {
       response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({
-        results: [{ title: 'SearX Result', url: 'https://example.org/searx', content: 'Local instance snippet' }],
-      }));
+      response.end(
+        JSON.stringify({
+          results: [
+            { title: 'SearX Result', url: 'https://example.org/searx', content: 'Local instance snippet' },
+          ],
+        }),
+      );
       return;
     }
     response.writeHead(404);
@@ -64,7 +73,11 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
       assert.deepEqual([fetchTool.effect, searchTool.effect], ['none', 'none']);
       const api = {} as Parameters<typeof fetchTool.execute>[1];
 
-      const fetched = await fetchTool.execute({ url: `http://127.0.0.1:${address.port}/page` }, api, BACKGROUND_CONTEXT);
+      const fetched = await fetchTool.execute(
+        { url: `http://127.0.0.1:${address.port}/page` },
+        api,
+        BACKGROUND_CONTEXT,
+      );
       assert.equal(fetched.isError, undefined);
       const parsedFetch = JSON.parse(firstOutputText(fetched));
       assert.equal(parsedFetch.title, 'Wivyn & Module');
@@ -72,14 +85,18 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
       assert.equal(parsedFetch.content, 'Hello\n\nReadable paragraph.');
       assert.equal(parsedFetch.content.includes('alert(1)'), false);
 
-      const initialSettings = await host.call({ module: 'web', method: 'settings', input: {} }) as WebSettingsValue;
+      const initialSettings = (await host.call({
+        module: 'web',
+        method: 'settings',
+        input: {},
+      })) as WebSettingsValue;
       assert.deepEqual(initialSettings, { provider: 'brave', configured: false, source: 'none' });
 
       const unconfigured = await searchTool.execute({ query: 'wivyn' }, api, BACKGROUND_CONTEXT);
       assert.equal(unconfigured.isError, true);
       assert.match(firstOutputText(unconfigured), /web\.json/);
 
-      const savedBrave = await host.call({
+      const savedBrave = (await host.call({
         module: 'web',
         method: 'save',
         input: {
@@ -87,7 +104,7 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
           apiKey: 'synthetic-brave-key',
           baseUrl: `http://127.0.0.1:${address.port}/search`,
         },
-      }) as WebSettingsValue;
+      })) as WebSettingsValue;
       assert.equal(JSON.stringify(savedBrave).includes('synthetic-brave-key'), false);
       assert.deepEqual(savedBrave, {
         provider: 'brave',
@@ -98,14 +115,14 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
       assert.equal((await stat(join(home, 'web.json'))).mode & 0o777, 0o600);
 
       // Re-saving same provider & baseUrl without apiKey keeps the saved key; switching provider requires a new key.
-      const keptBrave = await host.call({
+      const keptBrave = (await host.call({
         module: 'web',
         method: 'save',
         input: {
           provider: 'brave',
           baseUrl: `http://127.0.0.1:${address.port}/search`,
         },
-      }) as WebSettingsValue;
+      })) as WebSettingsValue;
       assert.equal(keptBrave.configured, true);
       await assert.rejects(
         host.call({ module: 'web', method: 'save', input: { provider: 'tavily' } }),
@@ -120,14 +137,14 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
         results: [{ title: 'Result One', url: 'https://example.com/one', snippet: 'First snippet' }],
       });
 
-      const savedSearx = await host.call({
+      const savedSearx = (await host.call({
         module: 'web',
         method: 'save',
         input: {
           provider: 'searxng',
           baseUrl: `http://127.0.0.1:${address.port}/searx/`,
         },
-      }) as WebSettingsValue;
+      })) as WebSettingsValue;
       assert.deepEqual(savedSearx, {
         provider: 'searxng',
         configured: true,
@@ -139,10 +156,12 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
       assert.deepEqual(JSON.parse(firstOutputText(searxSearched)), {
         provider: 'searxng',
         query: 'wivyn',
-        results: [{ title: 'SearX Result', url: 'https://example.org/searx', snippet: 'Local instance snippet' }],
+        results: [
+          { title: 'SearX Result', url: 'https://example.org/searx', snippet: 'Local instance snippet' },
+        ],
       });
 
-      const cleared = await host.call({ module: 'web', method: 'clear', input: {} }) as WebSettingsValue;
+      const cleared = (await host.call({ module: 'web', method: 'clear', input: {} })) as WebSettingsValue;
       assert.deepEqual(cleared, { provider: 'brave', configured: false, source: 'none' });
       await assert.rejects(stat(join(home, 'web.json')));
     } finally {
@@ -169,31 +188,44 @@ test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips
       exaCalls += 1;
       const body = JSON.parse(bodyText) as { urls: string[] };
       response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({
-        results: [{
-          url: body.urls[0],
-          title: 'LayerFS on GitHub',
-          text: '# LayerFS\n\nEphemeral workspaces with durable shared history.',
-        }],
-      }));
+      response.end(
+        JSON.stringify({
+          results: [
+            {
+              url: body.urls[0],
+              title: 'LayerFS on GitHub',
+              text: '# LayerFS\n\nEphemeral workspaces with durable shared history.',
+            },
+          ],
+        }),
+      );
       return;
     }
-    if (url.pathname === '/tavily/extract' && request.headers.authorization === 'Bearer synthetic-tavily-key') {
+    if (
+      url.pathname === '/tavily/extract' &&
+      request.headers.authorization === 'Bearer synthetic-tavily-key'
+    ) {
       tavilyCalls += 1;
       const body = JSON.parse(bodyText) as { urls: string[] };
       response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({
-        results: [{
-          url: body.urls[0],
-          title: 'Tavily Extracted',
-          raw_content: '# Extracted\n\nClean markdown body.',
-        }],
-      }));
+      response.end(
+        JSON.stringify({
+          results: [
+            {
+              url: body.urls[0],
+              title: 'Tavily Extracted',
+              raw_content: '# Extracted\n\nClean markdown body.',
+            },
+          ],
+        }),
+      );
       return;
     }
     if (url.pathname === '/local-page') {
       response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      response.end('<!doctype html><html><head><title>Local</title><meta name="description" content="Local page summary"></head><body><nav>Skip to content</nav><main><p>Real body.</p></main><footer>Copyright</footer></body></html>');
+      response.end(
+        '<!doctype html><html><head><title>Local</title><meta name="description" content="Local page summary"></head><body><nav>Skip to content</nav><main><p>Real body.</p></main><footer>Copyright</footer></body></html>',
+      );
       return;
     }
     response.writeHead(404);
@@ -218,7 +250,11 @@ test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips
           baseUrl: `http://127.0.0.1:${address.port}/exa/search`,
         },
       });
-      const exaRes = await fetchTool.execute({ url: 'https://github.com/Ephemeral-AI-Lab/layerfs' }, api, BACKGROUND_CONTEXT);
+      const exaRes = await fetchTool.execute(
+        { url: 'https://github.com/Ephemeral-AI-Lab/layerfs' },
+        api,
+        BACKGROUND_CONTEXT,
+      );
       assert.equal(exaRes.isError, undefined);
       assert.deepEqual(JSON.parse(firstOutputText(exaRes)), {
         url: 'https://github.com/Ephemeral-AI-Lab/layerfs',
@@ -231,7 +267,11 @@ test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips
       assert.equal(exaCalls, 1);
 
       // Localhost / loopback bypasses external provider and uses cleaned local HTML extraction.
-      const localRes = await fetchTool.execute({ url: `http://127.0.0.1:${address.port}/local-page` }, api, BACKGROUND_CONTEXT);
+      const localRes = await fetchTool.execute(
+        { url: `http://127.0.0.1:${address.port}/local-page` },
+        api,
+        BACKGROUND_CONTEXT,
+      );
       assert.equal(localRes.isError, undefined);
       const parsedLocal = JSON.parse(firstOutputText(localRes));
       assert.equal(exaCalls, 1);
@@ -270,7 +310,9 @@ test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips
 });
 
 test('extractHtml strips nav chrome while falling back when header holds the only text, and isPrivateOrLocalHost classifies hosts', () => {
-  const cleaned = extractHtml('<html><head><title>Doc</title><meta property="og:description" content="OG summary"></head><body><header>Sign in</header><nav>Menu</nav><article><h1>Title</h1><p>Body</p></article><footer>Foot</footer></body></html>');
+  const cleaned = extractHtml(
+    '<html><head><title>Doc</title><meta property="og:description" content="OG summary"></head><body><header>Sign in</header><nav>Menu</nav><article><h1>Title</h1><p>Body</p></article><footer>Foot</footer></body></html>',
+  );
   assert.equal(cleaned.description, 'OG summary');
   assert.equal(cleaned.content, 'Title\n\nBody');
 

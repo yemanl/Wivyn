@@ -13,14 +13,15 @@ const submission = (
   conversationId: string,
   message: string,
   options: { requestId?: string; mode?: QueueMode; files?: string[] } = {},
-) => SubmissionSchema.parse({
-  schemaVersion: 1,
-  conversationId,
-  requestId: options.requestId ?? randomUUID(),
-  message,
-  ...(options.mode ? { mode: options.mode } : {}),
-  ...(options.files ? { files: options.files } : {}),
-});
+) =>
+  SubmissionSchema.parse({
+    schemaVersion: 1,
+    conversationId,
+    requestId: options.requestId ?? randomUUID(),
+    message,
+    ...(options.mode ? { mode: options.mode } : {}),
+    ...(options.files ? { files: options.files } : {}),
+  });
 
 test('mid-turn followUp/steer queueing, snapshot.queued projection, and selective dequeue without cancelling live turn', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-queue-'));
@@ -34,11 +35,14 @@ test('mid-turn followUp/steer queueing, snapshot.queued projection, and selectiv
   const model = await gateway((body, response) => {
     calls++;
     const lastUser = body.messages.filter(m => m.role === 'user').at(-1);
-    const label = typeof lastUser?.content === 'string'
-      ? lastUser.content
-      : Array.isArray(lastUser?.content)
-        ? (lastUser.content.find((b): b is { type: string; text: string } => typeof b === 'object' && b !== null && 'text' in b)?.text ?? 'answer')
-        : 'answer';
+    const label =
+      typeof lastUser?.content === 'string'
+        ? lastUser.content
+        : Array.isArray(lastUser?.content)
+          ? (lastUser.content.find(
+              (b): b is { type: string; text: string } => typeof b === 'object' && b !== null && 'text' in b,
+            )?.text ?? 'answer')
+          : 'answer';
 
     if (holdFirst && calls === 1) {
       holdFirst = false;
@@ -55,7 +59,10 @@ test('mid-turn followUp/steer queueing, snapshot.queued projection, and selectiv
   try {
     const conversationId = await core.root();
     const first = submission(conversationId, 'First live turn.');
-    const second = submission(conversationId, 'Second follow-up turn.', { mode: 'followUp', files: [attachedFile] });
+    const second = submission(conversationId, 'Second follow-up turn.', {
+      mode: 'followUp',
+      files: [attachedFile],
+    });
     const third = submission(conversationId, 'Third steer turn.', { mode: 'steer' });
 
     await core.conversations.submit(first);
@@ -79,25 +86,31 @@ test('mid-turn followUp/steer queueing, snapshot.queued projection, and selectiv
 
     // Dequeue an unknown requestId -> not_found.
     const unknownId = SubmissionSchema.shape.requestId.parse(randomUUID());
-    assert.deepEqual(
-      await core.conversations.dequeue({ conversationId, requestId: unknownId }),
-      { requestId: unknownId, outcome: 'not_found' },
-    );
+    assert.deepEqual(await core.conversations.dequeue({ conversationId, requestId: unknownId }), {
+      requestId: unknownId,
+      outcome: 'not_found',
+    });
 
     // Dequeue the currently placed live turn -> already_placed.
-    assert.deepEqual(
-      await core.conversations.dequeue({ conversationId, requestId: first.requestId }),
-      { requestId: first.requestId, outcome: 'already_placed' },
-    );
+    assert.deepEqual(await core.conversations.dequeue({ conversationId, requestId: first.requestId }), {
+      requestId: first.requestId,
+      outcome: 'already_placed',
+    });
 
     // Dequeue the queued followUp item -> removed, emits changed, leaves live turn & steer intact.
     const eventsBefore = core.events.length;
-    assert.deepEqual(
-      await core.conversations.dequeue({ conversationId, requestId: second.requestId }),
-      { requestId: second.requestId, outcome: 'removed' },
-    );
+    assert.deepEqual(await core.conversations.dequeue({ conversationId, requestId: second.requestId }), {
+      requestId: second.requestId,
+      outcome: 'removed',
+    });
     assert.ok(
-      core.events.slice(eventsBefore).some(event => event.module === 'conversations' && (event.payload as { conversationId: string }).conversationId === conversationId),
+      core.events
+        .slice(eventsBefore)
+        .some(
+          event =>
+            event.module === 'conversations' &&
+            (event.payload as { conversationId: string }).conversationId === conversationId,
+        ),
       'dequeue emits conversations changed event',
     );
 
@@ -118,10 +131,10 @@ test('mid-turn followUp/steer queueing, snapshot.queued projection, and selectiv
     assert.deepEqual(byId.get(third.requestId), { status: 'answered', answer: 'Answer: Third steer turn.' });
 
     // Dequeue a settled request -> settled.
-    assert.deepEqual(
-      await core.conversations.dequeue({ conversationId, requestId: first.requestId }),
-      { requestId: first.requestId, outcome: 'settled' },
-    );
+    assert.deepEqual(await core.conversations.dequeue({ conversationId, requestId: first.requestId }), {
+      requestId: first.requestId,
+      outcome: 'settled',
+    });
   } finally {
     await core.close();
     await model.close();

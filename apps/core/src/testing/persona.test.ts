@@ -8,5 +8,8 @@ test('the persona check rejects English traits, Chinese roles and service flatte
   for (const text of ['Be warm.', 'Be her 女友.', 'Happy to help.']) {
     assert.notEqual(personaHits({ fixture: text }).length, 0);
   }
-  assert.deepEqual(personaHits({ fixture: 'Memories develop through experience. A warmer is a device.' }), []);
+  assert.deepEqual(
+    personaHits({ fixture: 'Memories develop through experience. A warmer is a device.' }),
+    [],
+  );
 });

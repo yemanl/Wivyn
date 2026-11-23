@@ -61,7 +61,8 @@ function toReminder(row: ReminderRow): Reminder {
     title: String(row.title),
     body: String(row.body),
     dueAt: new Date(Number(row.due_at)).toISOString(),
-    conversationId: row.conversation_id === null ? null : (String(row.conversation_id) as Reminder['conversationId']),
+    conversationId:
+      row.conversation_id === null ? null : (String(row.conversation_id) as Reminder['conversationId']),
     status: row.status as ReminderStatus,
     respectQuietHours: Number(row.respect_quiet_hours) !== 0,
     createdAt: new Date(Number(row.created_at)).toISOString(),
@@ -71,7 +72,9 @@ function toReminder(row: ReminderRow): Reminder {
 
 export function mindReminders(database: () => DatabaseSync, ctx: ModuleContext) {
   function getQuietHours(): QuietHours {
-    const row = database().prepare('SELECT enabled, start_minute, end_minute FROM quiet_hours WHERE id=1').get();
+    const row = database()
+      .prepare('SELECT enabled, start_minute, end_minute FROM quiet_hours WHERE id=1')
+      .get();
     if (!row) return { ...DEFAULT_QUIET_HOURS };
     return {
       enabled: Number(row.enabled) !== 0,
@@ -210,7 +213,10 @@ export function mindReminders(database: () => DatabaseSync, ctx: ModuleContext) 
   };
 }
 
-export function reminderTools(reminders: () => ReturnType<typeof mindReminders>, ctx: ModuleContext): ModuleTool[] {
+export function reminderTools(
+  reminders: () => ReturnType<typeof mindReminders>,
+  ctx: ModuleContext,
+): ModuleTool[] {
   const setTool: ModuleTool = {
     ...defineTool({
       name: 'reminder_set',
@@ -218,17 +224,33 @@ export function reminderTools(reminders: () => ReturnType<typeof mindReminders>,
         'Schedule a local reminder that notifies the owner at a future time (or after a delay in minutes) and lights up Wivyn in the menu bar. Provide either dueAt (ISO-8601 timestamp with timezone) or delayMinutes.',
       replay: 'safe',
       parameters: Type.Object({
-        title: Type.String({ minLength: 1, maxLength: 200, description: 'Short reminder title shown in the notification.' }),
+        title: Type.String({
+          minLength: 1,
+          maxLength: 200,
+          description: 'Short reminder title shown in the notification.',
+        }),
         body: Type.Optional(Type.String({ maxLength: 1000, description: 'Optional extra note or context.' })),
-        dueAt: Type.Optional(Type.String({ description: 'ISO-8601 datetime when the reminder should fire.' })),
-        delayMinutes: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 525_600, description: 'Minutes from now until the reminder fires.' })),
+        dueAt: Type.Optional(
+          Type.String({ description: 'ISO-8601 datetime when the reminder should fire.' }),
+        ),
+        delayMinutes: Type.Optional(
+          Type.Number({
+            exclusiveMinimum: 0,
+            maximum: 525_600,
+            description: 'Minutes from now until the reminder fires.',
+          }),
+        ),
         respectQuietHours: Type.Optional(
           Type.Boolean({
-            description: 'If true, hold the reminder during quiet hours until quiet hours end. Defaults to false for explicit owner reminders.',
+            description:
+              'If true, hold the reminder during quiet hours until quiet hours end. Defaults to false for explicit owner reminders.',
           }),
         ),
         attachToConversation: Type.Optional(
-          Type.Boolean({ description: 'Link the reminder to this conversation so clicking it jumps back here. Defaults to true.' }),
+          Type.Boolean({
+            description:
+              'Link the reminder to this conversation so clicking it jumps back here. Defaults to true.',
+          }),
         ),
       }),
       async execute(input, api) {
@@ -239,7 +261,11 @@ export function reminderTools(reminders: () => ReturnType<typeof mindReminders>,
         if (input.dueAt) {
           dueAtMs = Date.parse(input.dueAt);
           if (!Number.isFinite(dueAtMs)) throw new Error('invalid_due_at');
-        } else if (typeof input.delayMinutes === 'number' && Number.isFinite(input.delayMinutes) && input.delayMinutes > 0) {
+        } else if (
+          typeof input.delayMinutes === 'number' &&
+          Number.isFinite(input.delayMinutes) &&
+          input.delayMinutes > 0
+        ) {
           dueAtMs = ctx.now() + Math.round(input.delayMinutes * 60_000);
         } else {
           throw new Error('due_at_or_delay_required');

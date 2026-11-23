@@ -12,18 +12,28 @@ test('admission memory lookups start at FTS or a node primary key after every mi
   try {
     const row = nodeRow('fixture');
     const keys = Object.keys(row);
-    store.db.prepare(`INSERT INTO nodes (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`).run(...Object.values(row));
+    store.db
+      .prepare(`INSERT INTO nodes (${keys.join(',')}) VALUES (${keys.map(() => '?').join(',')})`)
+      .run(...Object.values(row));
     const prepare = store.db.prepare.bind(store.db);
     const plans = new Map<string, string[]>();
     store.db.prepare = sql => {
       const statement = prepare(sql);
-      return new Proxy(statement, { get(target, key) {
-        if (key !== 'all' && key !== 'get') return Reflect.get(target, key, target);
-        return (...args: any[]) => {
-          if (/SELECT.*\b(?:FROM|JOIN) nodes\b/i.test(sql)) plans.set(sql, prepare('EXPLAIN QUERY PLAN ' + sql).all(...args).map(row => String(row.detail)));
-          return (target[key] as (...args: any[]) => unknown).apply(target, args);
-        };
-      } });
+      return new Proxy(statement, {
+        get(target, key) {
+          if (key !== 'all' && key !== 'get') return Reflect.get(target, key, target);
+          return (...args: any[]) => {
+            if (/SELECT.*\b(?:FROM|JOIN) nodes\b/i.test(sql))
+              plans.set(
+                sql,
+                prepare('EXPLAIN QUERY PLAN ' + sql)
+                  .all(...args)
+                  .map(row => String(row.detail)),
+              );
+            return (target[key] as (...args: any[]) => unknown).apply(target, args);
+          };
+        },
+      });
     };
     assert.ok(store.lexical('coffee 咖啡').size > 0);
     assert.equal(store.nodes(['fixture']).length, 1);
@@ -36,5 +46,8 @@ test('admission memory lookups start at FTS or a node primary key after every mi
         assert.ok(plan.some(step => /SEARCH n USING INTEGER PRIMARY KEY/.test(step)));
       } else assert.match(plan[0]!, /SEARCH nodes USING INDEX sqlite_autoindex_nodes_1/);
     }
-  } finally { store.close(); await rm(root, { recursive: true, force: true }); }
+  } finally {
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

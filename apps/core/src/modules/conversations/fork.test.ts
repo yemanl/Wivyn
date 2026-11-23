@@ -29,7 +29,13 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
 
     if (lastUser.includes('TURN_1')) {
       if (!toolMsgs.length) {
-        res.end(toolCalls({ id: 'w1', name: 'write', arguments: { path: 'app.ts', content: 'export const v = 1;\n' } }));
+        res.end(
+          toolCalls({
+            id: 'w1',
+            name: 'write',
+            arguments: { path: 'app.ts', content: 'export const v = 1;\n' },
+          }),
+        );
       } else {
         res.end(streamed('Turn 1 answer.'));
       }
@@ -38,7 +44,13 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
 
     if (lastUser.includes('TURN_2')) {
       if (!toolMsgs.length) {
-        res.end(toolCalls({ id: 'w2', name: 'write', arguments: { path: 'app.ts', content: 'export const v = 2;\n' } }));
+        res.end(
+          toolCalls({
+            id: 'w2',
+            name: 'write',
+            arguments: { path: 'app.ts', content: 'export const v = 2;\n' },
+          }),
+        );
       } else {
         res.end(streamed('Turn 2 answer.'));
       }
@@ -58,7 +70,14 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
         apiKey: 'offline-test-key',
         models: [
           { id: 'default-m', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
-          { id: 'custom-reasoner', contextWindow: 128_000, maxTokens: 8_192, reasoning: true, thinking: 'low', images: false },
+          {
+            id: 'custom-reasoner',
+            contextWindow: 128_000,
+            maxTokens: 8_192,
+            reasoning: true,
+            thinking: 'low',
+            images: false,
+          },
         ],
       },
       defaultModel: 'default-m',
@@ -68,7 +87,12 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
     const convId = await core.root();
     await core.conversations.update({ action: 'rename', conversationId: convId, title: '主线对话' });
     await core.conversations.update({ action: 'project', conversationId: convId, cwd: projectDir });
-    await core.models.choose({ conversationId: convId, provider: 'wivyn-gateway', modelId: 'custom-reasoner', thinking: 'high' });
+    await core.models.choose({
+      conversationId: convId,
+      provider: 'wivyn-gateway',
+      modelId: 'custom-reasoner',
+      thinking: 'high',
+    });
 
     const r1 = submission(convId, 'TURN_1');
     await core.conversations.submit(r1);
@@ -96,11 +120,24 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
     // Forked snapshot has Turn 1 user + tool + assistant, and no Turn 2.
     const forkedSnap = await core.conversations.snapshot({ conversationId: forked.conversationId });
     assert.deepEqual(outcomes(forkedSnap), [
-      { requestId: r1.requestId, message: 'TURN_1', durable: true, outcome: { status: 'answered', answer: 'Turn 1 answer.' } },
+      {
+        requestId: r1.requestId,
+        message: 'TURN_1',
+        durable: true,
+        outcome: { status: 'answered', answer: 'Turn 1 answer.' },
+      },
     ]);
     assert.ok(forkedSnap.items.some(item => item.type === 'tool' && item.name === 'write'));
-    assert.ok(forkedSnap.items.some(item => item.type === 'message' && item.role === 'wivyn' && item.text.includes('Turn 1 answer.')));
-    assert.ok(!forkedSnap.items.some(item => item.type === 'message' && item.role === 'owner' && item.text.includes('TURN_2')));
+    assert.ok(
+      forkedSnap.items.some(
+        item => item.type === 'message' && item.role === 'wivyn' && item.text.includes('Turn 1 answer.'),
+      ),
+    );
+    assert.ok(
+      !forkedSnap.items.some(
+        item => item.type === 'message' && item.role === 'owner' && item.text.includes('TURN_2'),
+      ),
+    );
 
     // Original conversation still has both turns.
     const origSnap = await core.conversations.snapshot({ conversationId: convId });
@@ -135,8 +172,18 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
     assert.equal((await core.conversations.list({})).selectedConversationId, forked.conversationId);
     const latestSnap = await core.conversations.snapshot({ conversationId: forkedLatest.conversationId });
     assert.deepEqual(outcomes(latestSnap), [
-      { requestId: r1.requestId, message: 'TURN_1', durable: true, outcome: { status: 'answered', answer: 'Turn 1 answer.' } },
-      { requestId: r2.requestId, message: 'TURN_2', durable: true, outcome: { status: 'answered', answer: 'Turn 2 answer.' } },
+      {
+        requestId: r1.requestId,
+        message: 'TURN_1',
+        durable: true,
+        outcome: { status: 'answered', answer: 'Turn 1 answer.' },
+      },
+      {
+        requestId: r2.requestId,
+        message: 'TURN_2',
+        durable: true,
+        outcome: { status: 'answered', answer: 'Turn 2 answer.' },
+      },
     ]);
 
     // Rewind still uses exclusive cut-before-requestId behavior.
@@ -150,7 +197,12 @@ test('conversations.fork keeps the selected turn inclusively, drops later turns,
     });
     const rewoundSnap = await core.conversations.snapshot({ conversationId: rewound.forkedConversationId });
     assert.deepEqual(outcomes(rewoundSnap), [
-      { requestId: r1.requestId, message: 'TURN_1', durable: true, outcome: { status: 'answered', answer: 'Turn 1 answer.' } },
+      {
+        requestId: r1.requestId,
+        message: 'TURN_1',
+        durable: true,
+        outcome: { status: 'answered', answer: 'Turn 1 answer.' },
+      },
     ]);
   } finally {
     await core.close();
@@ -185,13 +237,20 @@ test('conversations.fork rejects unknown_request, conversation_archived, convers
     await settled(core, convId);
 
     // Default title clamps to 100 chars while preserving suffix.
-    const clamped = await core.conversations.fork({ conversationId: convId, requestId: r1.requestId, select: false });
+    const clamped = await core.conversations.fork({
+      conversationId: convId,
+      requestId: r1.requestId,
+      select: false,
+    });
     assert.equal(clamped.title.length, 100);
     assert.ok(clamped.title.endsWith('（分支）'));
 
     // Unknown request rejects with unknown_request.
     await assert.rejects(
-      core.conversations.fork({ conversationId: convId, requestId: SubmissionSchema.shape.requestId.parse(randomUUID()) }),
+      core.conversations.fork({
+        conversationId: convId,
+        requestId: SubmissionSchema.shape.requestId.parse(randomUUID()),
+      }),
       err => errorCode(err) === 'unknown_request',
     );
 

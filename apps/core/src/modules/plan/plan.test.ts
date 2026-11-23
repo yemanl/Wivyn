@@ -16,10 +16,16 @@ const users = (body: Body) => body.messages.filter(message => message.role === '
 const CHANGING = ['write', 'edit', 'bash'];
 
 const steps = ['Read the word counter', 'Stop counting blank lines', 'Run the tests'];
-const handIn = toolCalls({ id: 'call_plan', name: 'plan_ready', arguments: { plan: '## 计划\n只改 `src/words.ts`。', steps } });
+const handIn = toolCalls({
+  id: 'call_plan',
+  name: 'plan_ready',
+  arguments: { plan: '## 计划\n只改 `src/words.ts`。', steps },
+});
 
 const submit = (core: TestCore, conversationId: string, message: string) =>
-  core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message }));
+  core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message }),
+  );
 
 test('a planning turn offers only tools that change nothing, blocks the rest, and hands its steps to the task list; starting the plan offers every tool', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-plan-'));
@@ -32,38 +38,67 @@ test('a planning turn offers only tools that change nothing, blocks the rest, an
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     if (users(body) === 2) response.end(streamed('Done.'));
     else if (body.messages.some(message => message.role === 'tool')) response.end(handIn);
-    else response.end(toolCalls(
-      { id: 'call_write', name: 'write', arguments: { path: join(project, 'early.txt'), content: 'too soon' } },
-    ));
+    else
+      response.end(
+        toolCalls({
+          id: 'call_write',
+          name: 'write',
+          arguments: { path: join(project, 'early.txt'), content: 'too soon' },
+        }),
+      );
   });
   const core = await openCore(root, { env: server.env() });
   try {
     const conversationId = await core.root();
     await core.conversations.update({ action: 'project', conversationId, cwd: project });
     assert.deepEqual(await core.plan.read({ conversationId }), { conversationId, on: false, ready: null });
-    assert.deepEqual(await core.plan.set({ conversationId, on: true }), { conversationId, on: true, ready: null });
+    assert.deepEqual(await core.plan.set({ conversationId, on: true }), {
+      conversationId,
+      on: true,
+      ready: null,
+    });
 
     await submit(core, conversationId, 'Stop counting blank lines.');
     await settled(core, conversationId);
     assert.equal(bodies.length, 2, 'plan_ready ends the turn without another request');
     for (const body of bodies) {
       const tools = toolsOf(body);
-      assert.ok(!tools.some(name => CHANGING.includes(name)), `planning offers no tool that changes things: ${tools}`);
-      assert.ok(['read', 'grep', 'plan_ready', 'ask_owner'].every(name => tools.includes(name)), `but every one that looks: ${tools}`);
+      assert.ok(
+        !tools.some(name => CHANGING.includes(name)),
+        `planning offers no tool that changes things: ${tools}`,
+      );
+      assert.ok(
+        ['read', 'grep', 'plan_ready', 'ask_owner'].every(name => tools.includes(name)),
+        `but every one that looks: ${tools}`,
+      );
       assert.match(systemOf(body), /<plan>/);
     }
     const refused = results(bodies[1]!);
     assert.match(refused, /Tool write is not available/, 'a hidden tool cannot be called');
     await assert.rejects(stat(join(project, 'early.txt')), { code: 'ENOENT' });
-    assert.deepEqual(await core.plan.read({ conversationId }), { conversationId, on: true, ready: 'call_plan' });
-    assert.deepEqual((await core.todo.read({ conversationId })).todos, steps.map(content => ({ content, status: 'pending' })));
+    assert.deepEqual(await core.plan.read({ conversationId }), {
+      conversationId,
+      on: true,
+      ready: 'call_plan',
+    });
+    assert.deepEqual(
+      (await core.todo.read({ conversationId })).todos,
+      steps.map(content => ({ content, status: 'pending' })),
+    );
 
     // Starting the plan: planning off, then the owner's message.
-    assert.deepEqual(await core.plan.set({ conversationId, on: false }), { conversationId, on: false, ready: null });
+    assert.deepEqual(await core.plan.set({ conversationId, on: false }), {
+      conversationId,
+      on: false,
+      ready: null,
+    });
     await submit(core, conversationId, '按计划执行');
     await settled(core, conversationId);
     const working = bodies.at(-1)!;
-    assert.ok(CHANGING.every(name => toolsOf(working).includes(name)), `working offers every tool again: ${toolsOf(working)}`);
+    assert.ok(
+      CHANGING.every(name => toolsOf(working).includes(name)),
+      `working offers every tool again: ${toolsOf(working)}`,
+    );
     assert.ok(!toolsOf(working).includes('plan_ready'));
     assert.doesNotMatch(systemOf(working), /<plan>/);
     assert.ok(core.events.some(event => event.module === 'plan' && event.event === 'changed'));
@@ -78,7 +113,9 @@ test('planning cannot change under a pending turn', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-plan-'));
   const bodies: Body[] = [];
   let release!: () => void;
-  const held = new Promise<void>(resolve => { release = resolve; });
+  const held = new Promise<void>(resolve => {
+    release = resolve;
+  });
   const server = await gateway(async (body: Body, response) => {
     bodies.push(body);
     if (bodies.length === 1) await held;
@@ -91,11 +128,13 @@ test('planning cannot change under a pending turn', async () => {
     await core.plan.set({ conversationId, on: true });
     await submit(core, conversationId, 'Plan the release.');
     while (bodies.length === 0) await new Promise(resolve => setTimeout(resolve, 10));
-    await assert.rejects(core.plan.set({ conversationId, on: false }), (error: unknown) => errorCode(error) === 'conversation_busy');
+    await assert.rejects(
+      core.plan.set({ conversationId, on: false }),
+      (error: unknown) => errorCode(error) === 'conversation_busy',
+    );
     release();
     await settled(core, conversationId);
     assert.ok(!toolsOf(bodies[0]!).includes('write'));
-
   } finally {
     await core.close();
     await server.close();

@@ -2,10 +2,24 @@ import type { EpisodeBasis } from '../../runtime/mind-episodes.js';
 import type { Op, Pad, Rejection, MemoryEncodingContext, TurnRef } from '../../runtime/mind.js';
 
 /** A message of a past conversation that matched her `session_search`. */
-export type SessionHit = { conversationId: string; title: string; project: string | null; role: 'owner' | 'wivyn'; at: string; snippet: string };
+export type SessionHit = {
+  conversationId: string;
+  title: string;
+  project: string | null;
+  role: 'owner' | 'wivyn';
+  at: string;
+  snippet: string;
+};
 
 export type NodeKind = 'episode' | 'concept' | 'belief' | 'procedure';
-export type EdgeKind = 'evokes' | 'caused_by' | 'refines' | 'contradicts' | 'relates_to' | 'similar_cue' | 'co_activated';
+export type EdgeKind =
+  | 'evokes'
+  | 'caused_by'
+  | 'refines'
+  | 'contradicts'
+  | 'relates_to'
+  | 'similar_cue'
+  | 'co_activated';
 export type MemoryNode = {
   id: string;
   kind: NodeKind;
@@ -39,32 +53,94 @@ export type Activation = {
 };
 
 export type ForgetTarget = { nodeId: string } | { turns: readonly TurnRef[] };
-export type Cue = { nodeId: string; text: string; textHash: string; embedded: { model: string; textHash: string } | null };
+export type Cue = {
+  nodeId: string;
+  text: string;
+  textHash: string;
+  embedded: { model: string; textHash: string } | null;
+};
 export interface MemoryApi {
-  editPlan(id:string,changes:{title?:string|undefined;content?:string|undefined;whenToRecall?:string|undefined},now:number):{ops:readonly Op[];nodeId:string};
-  reviewBeliefs(reviewed?:Readonly<Record<string,number>>):readonly {id:string;statement:string;support:readonly string[]}[];
-  relatedEpisodes(statement:string,excluded:readonly string[],before:number,limit:number):readonly Recalled[];
-  reappraise(ids:readonly string[],now:number):readonly Op[];
-  replay(since:number,now:number):{episodes:readonly MemoryNode[];neighbors:readonly (MemoryNode|{id:string;kind:NodeKind;source:string;generation:number})[]};
-  archive(now:number,signal?:AbortSignal):Promise<readonly Op[]>;
-  reflect(raw:unknown,allowed:readonly string[],now:number):{ops:readonly Op[];rejected:readonly Rejection[]};
-  episodeBasis(ids:readonly string[]):readonly EpisodeBasis[];
-  evidenceQuotes(ids:readonly string[]):Readonly<Record<string,readonly EvidenceQuote[]>>;
-  evidenceNodes(turns:readonly TurnRef[]):readonly string[];
+  editPlan(
+    id: string,
+    changes: { title?: string | undefined; content?: string | undefined; whenToRecall?: string | undefined },
+    now: number,
+  ): { ops: readonly Op[]; nodeId: string };
+  reviewBeliefs(
+    reviewed?: Readonly<Record<string, number>>,
+  ): readonly { id: string; statement: string; support: readonly string[] }[];
+  relatedEpisodes(
+    statement: string,
+    excluded: readonly string[],
+    before: number,
+    limit: number,
+  ): readonly Recalled[];
+  reappraise(ids: readonly string[], now: number): readonly Op[];
+  replay(
+    since: number,
+    now: number,
+  ): {
+    episodes: readonly MemoryNode[];
+    neighbors: readonly (MemoryNode | { id: string; kind: NodeKind; source: string; generation: number })[];
+  };
+  archive(now: number, signal?: AbortSignal): Promise<readonly Op[]>;
+  reflect(
+    raw: unknown,
+    allowed: readonly string[],
+    now: number,
+  ): { ops: readonly Op[]; rejected: readonly Rejection[] };
+  episodeBasis(ids: readonly string[]): readonly EpisodeBasis[];
+  evidenceQuotes(ids: readonly string[]): Readonly<Record<string, readonly EvidenceQuote[]>>;
+  evidenceNodes(turns: readonly TurnRef[]): readonly string[];
   cues(): readonly Cue[];
   hasCueData(): boolean;
   cueVectors(model: string): readonly { nodeId: string; vector: readonly number[] }[];
-  writeCueVectors(input: { model: string; values: readonly { nodeId: string; textHash: string; vector: readonly number[] }[]; now: number },signal:AbortSignal): Promise<number>;
-  clearCueVectors(model:string|null,limit:number):number;
-  clearCueEdges(limit:number):readonly Op[];
-  weaveBatches(input:{model:string;nodeIds:readonly string[]|null;after:string|null;now:number;signal:AbortSignal}):AsyncGenerator<{ops:readonly Op[];cursor:string},void>;
-  search(query: string, options?: { project?: string; except?: string; limit?: number }): Promise<{ sessions: SessionHit[] }>;
+  writeCueVectors(
+    input: {
+      model: string;
+      values: readonly { nodeId: string; textHash: string; vector: readonly number[] }[];
+      now: number;
+    },
+    signal: AbortSignal,
+  ): Promise<number>;
+  clearCueVectors(model: string | null, limit: number): number;
+  clearCueEdges(limit: number): readonly Op[];
+  weaveBatches(input: {
+    model: string;
+    nodeIds: readonly string[] | null;
+    after: string | null;
+    now: number;
+    signal: AbortSignal;
+  }): AsyncGenerator<{ ops: readonly Op[]; cursor: string }, void>;
+  search(
+    query: string,
+    options?: { project?: string; except?: string; limit?: number },
+  ): Promise<{ sessions: SessionHit[] }>;
   forgetting(target: ForgetTarget, now: number): { ops: readonly Op[]; nodeIds: readonly string[] };
-  propose(input: unknown, context: MemoryEncodingContext): { ops: readonly Op[]; rejected: readonly Rejection[] };
+  propose(
+    input: unknown,
+    context: MemoryEncodingContext,
+  ): { ops: readonly Op[]; rejected: readonly Rejection[] };
   blocked(turns: readonly { conversationId: string; requestId: string }[]): boolean;
-  activate(cue: { text: string; cwd: string | null; mood: Pad; concerns: readonly string[]; exclude: ReadonlySet<string>; now: number }): Activation;
-  recall(query: { text: string; kinds?: readonly NodeKind[]; scope?: string; after?: number; before?: number; limit?: number }, signal?: AbortSignal): Promise<readonly Recalled[]>;
+  activate(cue: {
+    text: string;
+    cwd: string | null;
+    mood: Pad;
+    concerns: readonly string[];
+    exclude: ReadonlySet<string>;
+    now: number;
+  }): Activation;
+  recall(
+    query: {
+      text: string;
+      kinds?: readonly NodeKind[];
+      scope?: string;
+      after?: number;
+      before?: number;
+      limit?: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<readonly Recalled[]>;
   used(input: { used: readonly string[]; injected: ReadonlySet<string>; now: number }): readonly Op[];
   nodes(ids: readonly string[]): readonly MemoryNode[];
-  unconsolidated(now: number,since?:number): number;
+  unconsolidated(now: number, since?: number): number;
 }

@@ -1,6 +1,24 @@
 import { AgentDoc, ToolTask, type Conversation } from '@earendil-works/pi-durable';
-import { plan as contract, PLAN_LIMITS, PLAN_TOOL, serve, ModuleError, type PlanState } from '@wivyn/protocol';
-import { BACKGROUND_CONTEXT as context, defineDoc, defineTool, defineModule, effectOf, hook, isExploreSafe, section, Type, type ModuleTool } from '../../runtime/module.js';
+import {
+  plan as contract,
+  PLAN_LIMITS,
+  PLAN_TOOL,
+  serve,
+  ModuleError,
+  type PlanState,
+} from '@wivyn/protocol';
+import {
+  BACKGROUND_CONTEXT as context,
+  defineDoc,
+  defineTool,
+  defineModule,
+  effectOf,
+  hook,
+  isExploreSafe,
+  section,
+  Type,
+  type ModuleTool,
+} from '../../runtime/module.js';
 import { planningTools, workingTools } from './tools.js';
 
 export type PlanApi = {
@@ -9,7 +27,9 @@ export type PlanApi = {
 };
 
 declare module '../../runtime/module.js' {
-  interface ModuleApis { plan: PlanApi }
+  interface ModuleApis {
+    plan: PlanApi;
+  }
 }
 
 /**
@@ -17,17 +37,22 @@ declare module '../../runtime/module.js' {
  * since. Rewindable like the agent document it changes, so a fork has both as they were at its fork entry.
  */
 const PlanDoc = defineDoc<{ on: boolean; removed: string[]; ready: string | null }>({
-  kind: 'wivyn.plan', version: 1, scope: 'conversation', history: 'rewindable', fork: 'asOf',
+  kind: 'wivyn.plan',
+  version: 1,
+  scope: 'conversation',
+  history: 'rewindable',
+  fork: 'asOf',
   initial: () => ({ on: false, removed: [], ready: null }),
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
 const PLANNING = [
   'The owner asked you to plan before doing. Until they start your plan you may only inspect, search, ask, or run read-only exploration subagents (`task` with `kind: "explore"` only — `kind: "general"` is blocked while planning).',
-  'Understand the task first. Then call plan_ready with the plan, in Markdown and in the owner\'s language: what you will change, where, and how you will check it. Give its steps too; they become the task list.',
+  "Understand the task first. Then call plan_ready with the plan, in Markdown and in the owner's language: what you will change, where, and how you will check it. Give its steps too; they become the task list.",
   'Then stop. The owner either asks for changes, and you revise the plan and call plan_ready again, or starts the work.',
 ].join('\n');
-const BLOCKED = 'Not while planning: this tool can change things, so it waits until the owner starts your plan. Use read-only tools (or `task` with `kind: "explore"`), then hand the plan in with plan_ready.';
+const BLOCKED =
+  'Not while planning: this tool can change things, so it waits until the owner starts your plan. Use read-only tools (or `task` with `kind: "explore"`), then hand the plan in with plan_ready.';
 
 /**
  * Plan: planning before doing. While a conversation plans, the model is offered only the tools whose effect is `none`
@@ -44,19 +69,18 @@ export default defineModule(ctx => {
   }
 
   const isOfferedInPlan = (tool: ModuleTool) =>
-    tool.name === PLAN_TOOL
-    || isExploreSafe(tool)
-    || Boolean(tool.waitsOnOwner && effectOf(tool) === 'none')
-    || Boolean(tool.allowInPlan);
+    tool.name === PLAN_TOOL ||
+    isExploreSafe(tool) ||
+    Boolean(tool.waitsOnOwner && effectOf(tool) === 'none') ||
+    Boolean(tool.allowInPlan);
 
   const isAllowedInPlanCall = (tool: ModuleTool | undefined, args: Record<string, unknown>) =>
     Boolean(
-      tool && (
-        tool.name === PLAN_TOOL
-        || isExploreSafe(tool)
-        || (tool.waitsOnOwner && effectOf(tool) === 'none')
-        || tool.allowInPlan?.(args)
-      ),
+      tool &&
+        (tool.name === PLAN_TOOL ||
+          isExploreSafe(tool) ||
+          (tool.waitsOnOwner && effectOf(tool) === 'none') ||
+          tool.allowInPlan?.(args)),
     );
 
   /**
@@ -64,13 +88,21 @@ export default defineModule(ctx => {
    * together. Off gives back only the names planning took out; names other writers added since stay.
    */
   async function change(conversation: Conversation, on: boolean) {
-    const hidden = on ? ctx.tools().filter(tool => !isOfferedInPlan(tool)).map(tool => tool.name) : [];
+    const hidden = on
+      ? ctx
+          .tools()
+          .filter(tool => !isOfferedInPlan(tool))
+          .map(tool => tool.name)
+      : [];
     const state = await conversation.commit(async tx => {
       const plan = await tx.doc(PlanDoc, conversation.id);
       if (plan.on !== on) {
         const agent = await tx.doc(AgentDoc, conversation.id);
-        const next = on ? planningTools(agent.modelTools, hidden) : { modelTools: workingTools(agent.modelTools, plan.removed), removed: [] };
-        if (next.modelTools === undefined) delete agent.modelTools; else agent.modelTools = next.modelTools;
+        const next = on
+          ? planningTools(agent.modelTools, hidden)
+          : { modelTools: workingTools(agent.modelTools, plan.removed), removed: [] };
+        if (next.modelTools === undefined) delete agent.modelTools;
+        else agent.modelTools = next.modelTools;
         plan.on = on;
         plan.removed = next.removed;
         plan.ready = null;
@@ -84,10 +116,20 @@ export default defineModule(ctx => {
   const ready: ModuleTool = {
     ...defineTool({
       name: PLAN_TOOL,
-      description: 'Hand your plan to the owner: the plan in Markdown and its steps in order. Ends your turn; the owner starts the plan or asks for changes.',
+      description:
+        'Hand your plan to the owner: the plan in Markdown and its steps in order. Ends your turn; the owner starts the plan or asks for changes.',
       parameters: Type.Object({
-        plan: Type.String({ minLength: 1, maxLength: PLAN_LIMITS.plan, description: 'The plan in Markdown, in the owner\'s language: what you will change, where, and how you will check it.' }),
-        steps: Type.Array(Type.String({ minLength: 1, maxLength: PLAN_LIMITS.step }), { minItems: 1, maxItems: PLAN_LIMITS.steps, description: 'The steps in order, each a short imperative sentence. They become the task list.' }),
+        plan: Type.String({
+          minLength: 1,
+          maxLength: PLAN_LIMITS.plan,
+          description:
+            "The plan in Markdown, in the owner's language: what you will change, where, and how you will check it.",
+        }),
+        steps: Type.Array(Type.String({ minLength: 1, maxLength: PLAN_LIMITS.step }), {
+          minItems: 1,
+          maxItems: PLAN_LIMITS.steps,
+          description: 'The steps in order, each a short imperative sentence. They become the task list.',
+        }),
       }),
       // Offered only while planning, through the `modelTools` planning writes.
       deferred: true,
@@ -98,10 +140,28 @@ export default defineModule(ctx => {
           if (plan.on) plan.ready = call.callId;
           return plan.on;
         }, context);
-        if (!on) return { isError: true, output: [{ type: 'text', text: 'Planning is off, so there is no plan to hand in. Carry on with the work.' }] };
-        await ctx.use('todo').write(call, steps.map(content => ({ content, status: 'pending' })), context);
+        if (!on)
+          return {
+            isError: true,
+            output: [
+              {
+                type: 'text',
+                text: 'Planning is off, so there is no plan to hand in. Carry on with the work.',
+              },
+            ],
+          };
+        await ctx.use('todo').write(
+          call,
+          steps.map(content => ({ content, status: 'pending' })),
+          context,
+        );
         await announce(call.conversationId);
-        return { output: [{ type: 'text', text: 'The plan is with the owner. They will start it or ask for changes.' }], control: { terminate: true } };
+        return {
+          output: [
+            { type: 'text', text: 'The plan is with the owner. They will start it or ask for changes.' },
+          ],
+          control: { terminate: true },
+        };
       },
     }),
     effect: 'none',
@@ -110,37 +170,50 @@ export default defineModule(ctx => {
 
   return {
     name: 'plan',
-    description: 'plan_ready: plan first. While a conversation plans, Wivyn only looks, then hands in a plan for the owner to start.',
+    description:
+      'plan_ready: plan first. While a conversation plans, Wivyn only looks, then hands in a plan for the owner to start.',
     api: {
       isPlanning: async native => Boolean((await ctx.harness().snapshot(PlanDoc, native, context))?.on),
     } satisfies PlanApi,
-    sections: [section('plan', async (input, context) => (await input.read.snapshot(PlanDoc, input.conversationId, context))?.on ? PLANNING : undefined)],
+    sections: [
+      section('plan', async (input, context) =>
+        (await input.read.snapshot(PlanDoc, input.conversationId, context))?.on ? PLANNING : undefined,
+      ),
+    ],
     tools: [ready],
-    wraps: [{
-      all: true,
-      wrap: (tool: ModuleTool): ModuleTool => ({
-        ...tool,
-        async execute(args, call, callCtx) {
-          const planning = Boolean((await call.snapshot(PlanDoc, call.conversationId, callCtx))?.on);
-          if (planning && !isAllowedInPlanCall(tool, (args ?? {}) as Record<string, unknown>)) {
-            return { isError: true, output: [{ type: 'text', text: BLOCKED }] };
-          }
-          const result = await tool.execute(args, call, callCtx);
-          if (planning && result.control?.addTools?.length) {
-            const safeAdded = result.control.addTools.filter((name: string) => isExploreSafe(ctx.tool(name)));
-            return { ...result, control: { ...result.control, addTools: safeAdded } };
-          }
-          return result;
+    wraps: [
+      {
+        all: true,
+        wrap: (tool: ModuleTool): ModuleTool => ({
+          ...tool,
+          async execute(args, call, callCtx) {
+            const planning = Boolean((await call.snapshot(PlanDoc, call.conversationId, callCtx))?.on);
+            if (planning && !isAllowedInPlanCall(tool, (args ?? {}) as Record<string, unknown>)) {
+              return { isError: true, output: [{ type: 'text', text: BLOCKED }] };
+            }
+            const result = await tool.execute(args, call, callCtx);
+            if (planning && result.control?.addTools?.length) {
+              const safeAdded = result.control.addTools.filter((name: string) =>
+                isExploreSafe(ctx.tool(name)),
+              );
+              return { ...result, control: { ...result.control, addTools: safeAdded } };
+            }
+            return result;
+          },
+        }),
+      },
+    ],
+    hooks: [
+      hook(ToolTask, {
+        beforeTool: async (call, api, context) => {
+          const args = (call.arguments ?? {}) as Record<string, unknown>;
+          if (isAllowedInPlanCall(ctx.tool(call.name), args)) return undefined;
+          return (await api.snapshot(PlanDoc, api.conversationId, context))?.on
+            ? { block: BLOCKED }
+            : undefined;
         },
       }),
-    }],
-    hooks: [hook(ToolTask, {
-      beforeTool: async (call, api, context) => {
-        const args = (call.arguments ?? {}) as Record<string, unknown>;
-        if (isAllowedInPlanCall(ctx.tool(call.name), args)) return undefined;
-        return (await api.snapshot(PlanDoc, api.conversationId, context))?.on ? { block: BLOCKED } : undefined;
-      },
-    })],
+    ],
     methods: serve(contract, {
       async read({ conversationId }): Promise<PlanState> {
         const conversation = await conversations().resolve(conversationId);
@@ -149,8 +222,9 @@ export default defineModule(ctx => {
       },
       async set({ conversationId, on }): Promise<PlanState> {
         const conversation = await conversations().resolve(conversationId);
-        if ((await conversations().turns(conversationId)).some(turn => turn.status === 'pending')) throw new ModuleError('conversation_busy');
-        return { conversationId, ...await change(conversation, on) };
+        if ((await conversations().turns(conversationId)).some(turn => turn.status === 'pending'))
+          throw new ModuleError('conversation_busy');
+        return { conversationId, ...(await change(conversation, on)) };
       },
     }),
   };

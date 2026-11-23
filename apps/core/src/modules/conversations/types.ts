@@ -1,0 +1,133 @@
+import type { Conversation, Tx } from '@earendil-works/pi-durable';
+import type { ConversationMetadata, Turn } from '@wivyn/protocol';
+import type { EvidenceTurn } from '../../runtime/mind.js';
+import type { ConversationMessage } from './transcript.js';
+
+export type WorkingActivity = {
+  origin: 'owner' | 'pulse';
+  ownerMessage?: boolean;
+};
+
+export type SettledRun = {
+  at: number;
+  requestId: string;
+  entry: number;
+  throughEntry: number;
+  text: string;
+  tokens: number;
+  owner: string;
+  wivyn: string;
+  attachments: boolean;
+};
+
+/** What other Modules get from `use('conversations')`. */
+export type ConversationsApi = {
+  /** The Pi Durable conversation behind a public ID, a child's too; `unknown_conversation` otherwise. */
+  resolve(conversationId: string): Promise<Conversation>;
+  /** The public ID of a Pi Durable conversation; undefined for one that is not registered. */
+  idOf(native: Conversation['id']): Promise<string | undefined>;
+  /** Creation timestamp (ms) of a registered conversation; undefined if not found. */
+  createdAtOf(native: Conversation['id']): Promise<number | undefined>;
+  /**
+   * The public ID of the owner's conversation a Pi Durable conversation works for: its own, or a child's top parent's,
+   * so what a subagent leaves running shows where the owner looks. Undefined for one that is not registered.
+   */
+  rootOf(native: Conversation['id']): Promise<string | undefined>;
+  /**
+   * Attribution for an active tool call in `native`: the root owner conversation, the child conversation (when running
+   * inside a subagent), and the root conversation's currently active `requestId` (if one is running).
+   */
+  activeTurnOf(native: Conversation['id']): Promise<
+    | {
+        rootConversationId: string;
+        childConversationId?: string | undefined;
+        rootRequestId?: string | undefined;
+        origin?: 'owner' | 'pulse';
+      }
+    | undefined
+  >;
+  /** Public IDs of direct child conversations registered under `parentConversationId`. */
+  childrenOf(parentConversationId: string): Promise<string[]>;
+  /** The public metadata of every conversation of the owner's, the archived ones included; children are not listed. */
+  list(): Promise<ConversationMetadata[]>;
+  exploration(input: { conversationId: string; cwd: string; title: string }): Promise<Conversation>;
+  appendExploration(input: {
+    conversationId: string;
+    requestId: string;
+    message: string;
+  }): ReturnType<Conversation['submit']>;
+  projectDirectories(): Promise<readonly string[]>;
+  workspaces(): Promise<(ConversationMetadata & { origin?: 'owner' | 'pulse' })[]>;
+  ownerWorkspaces(): Promise<ConversationMetadata[]>;
+  /**
+   * The owner's and Wivyn's messages in the entries after `after`, oldest first, and the last entry read, so an index
+   * reads only what is new. Tool calls, their output and reasoning are left out.
+   */
+  messages(
+    conversationId: string,
+    after?: number,
+  ): Promise<{ messages: ConversationMessage[]; last: number | undefined }>;
+  /** The public ID of every conversation of the owner's; read inside `tx` when given, so a check and a write share one commit. */
+  ids(tx?: Tx, options?: { includeExploration?: boolean }): Promise<string[]>;
+  /** The conversation's admitted request IDs, oldest first. */
+  requestIds(conversationId: string): Promise<string[]>;
+  /** The conversation's turns, oldest first: each admitted message and how it settled. */
+  turns(conversationId: string): Promise<Turn[]>;
+  /** Root mind work ranges from durable admissions; inherited turns are already accounted for. */
+  settledRuns(conversationId: string): Promise<SettledRun[]>;
+  /** The active context boundary changes after compaction/context edits, clearing per-context mind exclusions. */
+  inputState(conversationId: string): Promise<{ root: boolean; epoch: number }>;
+  evidenceTurns(conversationId: string): Promise<readonly EvidenceTurn[]>;
+  requestEntry(conversationId: string, requestId: string): Promise<number | undefined>;
+  /**
+   * A new conversation of the owner's, titled `title`, with this one's history up to just before `requestId`'s
+   * message: the turns before it, as they settled, its agent and project, and every conversation document as its
+   * definition forks. This conversation stays as it is. Refused while a turn of it is pending.
+   */
+  fork(conversationId: string, requestId: string, title: string): Promise<ConversationMetadata>;
+  /**
+   * Runs `operation` inside the same exclusive mutation queue that serializes `submit`, `update` and `fork`, so
+   * `rewind.apply` can validate, restore files and publish its fork without concurrent submissions interleaving.
+   */
+  withMutationLock<T>(operation: () => Promise<T>): Promise<T>;
+  /**
+   * Forks `conversationId` before `requestId` while the caller ALREADY holds `withMutationLock`. Optionally pins
+   * `forkConversationId` for idempotent crash-recovery replay and selects the forked conversation.
+   */
+  forkUnlocked(options: {
+    conversationId: string;
+    requestId: string;
+    title: string;
+    forkConversationId?: string | undefined;
+    select?: boolean | undefined;
+  }): Promise<ConversationMetadata>;
+  /** Whether `conversationId` (or any of its subagents) currently has a running foreground task. */
+  isWorking(conversationId: string): boolean;
+  /**
+   * Register a child conversation created in `tx`: gives it its own ledger with the opening message and records it
+   * under `parent` so `snapshot` can read it and `list` leaves it out. Idempotent on `native`.
+   */
+  child(
+    tx: Tx,
+    native: Conversation['id'],
+    input: { parent: string; title: string; requestId: string; message: string },
+  ): Promise<string>;
+  /** Name an untitled conversation; no-op once the owner or a title has named it. */
+  nameIfUntitled(conversationId: string, title: string): Promise<void>;
+  /** Called when an untitled conversation gets its first message. Returns an unsubscribe function. */
+  onFirstMessage(listener: (conversationId: string, message: string) => void): () => void;
+  /** Called when an owner conversation starts or stops working. Returns an unsubscribe function. */
+  onWorking(
+    listener: (conversationId: string, working: boolean, activity?: WorkingActivity) => void,
+  ): () => void;
+};
+
+declare module '../../runtime/module.js' {
+  interface ContributionPoints {
+    /** Run before pending turns are resumed on start-up, e.g. to finish an interrupted rewind journal. */
+    'conversations.recovery': () => Promise<void>;
+  }
+  interface ModuleApis {
+    conversations: ConversationsApi;
+  }
+}

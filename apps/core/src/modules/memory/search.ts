@@ -5,8 +5,13 @@ import type { SessionHit } from './types.js';
 
 /** What the index reads conversations through: the conversations Module's api. */
 export type SessionSource = {
-  list(): Promise<readonly { conversationId: string; title: string; project?: { cwd: string } | null | undefined }[]>;
-  messages(conversationId: string, after?: number): Promise<{ messages: readonly ConversationMessage[]; last: number | undefined }>;
+  list(): Promise<
+    readonly { conversationId: string; title: string; project?: { cwd: string } | null | undefined }[]
+  >;
+  messages(
+    conversationId: string,
+    after?: number,
+  ): Promise<{ messages: readonly ConversationMessage[]; last: number | undefined }>;
 };
 
 const SCHEMA = `
@@ -68,41 +73,90 @@ export async function openSearchIndex(path: string) {
 
   const transaction = (work: () => void) => {
     db.exec('BEGIN');
-    try { work(); db.exec('COMMIT'); } catch (error) { db.exec('ROLLBACK'); throw error; }
+    try {
+      work();
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
   };
 
   /** Add the messages each conversation gained since the last refresh, and keep titles and projects current. */
   async function refreshSessions(source: SessionSource) {
-    const known = new Map((db.prepare('SELECT id, last FROM conversations').all() as { id: string; last: number | null }[]).map(row => [row.id, row.last ?? undefined]));
+    const known = new Map(
+      (db.prepare('SELECT id, last FROM conversations').all() as { id: string; last: number | null }[]).map(
+        row => [row.id, row.last ?? undefined],
+      ),
+    );
     const listed = await source.list();
     for (const conversation of listed) {
       const after = known.get(conversation.conversationId);
       const { messages, last } = await source.messages(conversation.conversationId, after);
       transaction(() => {
         const insert = db.prepare('INSERT INTO messages (text, conversation, role, at) VALUES (?, ?, ?, ?)');
-        for (const message of messages) insert.run(message.text.slice(0, MESSAGE_LIMIT), conversation.conversationId, message.role, message.at);
-        db.prepare('INSERT INTO conversations (id, title, project, last) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET title = excluded.title, project = excluded.project, last = excluded.last')
-          .run(conversation.conversationId, conversation.title, conversation.project?.cwd ?? null, last ?? null);
+        for (const message of messages)
+          insert.run(
+            message.text.slice(0, MESSAGE_LIMIT),
+            conversation.conversationId,
+            message.role,
+            message.at,
+          );
+        db.prepare(
+          'INSERT INTO conversations (id, title, project, last) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET title = excluded.title, project = excluded.project, last = excluded.last',
+        ).run(
+          conversation.conversationId,
+          conversation.title,
+          conversation.project?.cwd ?? null,
+          last ?? null,
+        );
       });
     }
     const ids = new Set(listed.map(conversation => conversation.conversationId));
     for (const id of known.keys()) {
-      if (!ids.has(id)) transaction(() => { db.prepare('DELETE FROM messages WHERE conversation = ?').run(id); db.prepare('DELETE FROM conversations WHERE id = ?').run(id); });
+      if (!ids.has(id))
+        transaction(() => {
+          db.prepare('DELETE FROM messages WHERE conversation = ?').run(id);
+          db.prepare('DELETE FROM conversations WHERE id = ?').run(id);
+        });
     }
   }
 
   return {
     refresh: refreshSessions,
-    searchSessions(query: string, limit: number, { project, except }: { project?: string | undefined; except?: string | undefined } = {}): SessionHit[] {
+    searchSessions(
+      query: string,
+      limit: number,
+      { project, except }: { project?: string | undefined; except?: string | undefined } = {},
+    ): SessionHit[] {
       const terms = termsOf(query);
       if (!terms.length) return [];
       const { where, params, ranked } = matching('messages', terms);
-      const filters = [where, ...project ? ['conversations.project = ?'] : [], ...except ? ['conversations.id != ?'] : []].join(' AND ');
-      const rows = db.prepare(`SELECT messages.text, messages.role, messages.at, conversations.id, conversations.title, conversations.project
+      const filters = [
+        where,
+        ...(project ? ['conversations.project = ?'] : []),
+        ...(except ? ['conversations.id != ?'] : []),
+      ].join(' AND ');
+      const rows = db
+        .prepare(`SELECT messages.text, messages.role, messages.at, conversations.id, conversations.title, conversations.project
         FROM messages JOIN conversations ON conversations.id = messages.conversation
         WHERE ${filters} ORDER BY ${ranked ? 'bm25(messages), ' : ''}messages.at DESC LIMIT ?`)
-        .all(...params, ...project ? [project] : [], ...except ? [except] : [], limit) as { text: string; role: SessionHit['role']; at: string; id: string; title: string; project: string | null }[];
-      return rows.map(row => ({ conversationId: row.id, title: row.title, project: row.project, role: row.role, at: row.at, snippet: snippetOf(row.text, terms) }));
+        .all(...params, ...(project ? [project] : []), ...(except ? [except] : []), limit) as {
+        text: string;
+        role: SessionHit['role'];
+        at: string;
+        id: string;
+        title: string;
+        project: string | null;
+      }[];
+      return rows.map(row => ({
+        conversationId: row.id,
+        title: row.title,
+        project: row.project,
+        role: row.role,
+        at: row.at,
+        snippet: snippetOf(row.text, terms),
+      }));
     },
     close: () => db.close(),
   };

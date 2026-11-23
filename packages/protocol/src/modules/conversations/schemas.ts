@@ -1,11 +1,23 @@
 import { z } from 'zod';
-import { AttachmentPathSchema, FILE_ATTACHMENT_LIMITS, PageInfoSchema, TRANSCRIPT_LIMITS, TranscriptItemSchema, TurnSchema } from './transcript.js';
+import {
+  AttachmentPathSchema,
+  FILE_ATTACHMENT_LIMITS,
+  PageInfoSchema,
+  TRANSCRIPT_LIMITS,
+  TranscriptItemSchema,
+  TurnSchema,
+} from './transcript.js';
 
 /**
  * Images a message carries: at most `count`, each a format providers take inline, in at most `bytes` characters of
  * base64. The app fits a pasted image to `side` pixels a side before it is sent.
  */
-export const IMAGE_LIMITS = { count: 4, bytes: 4_500_000, side: 2000, types: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] } as const;
+export const IMAGE_LIMITS = {
+  count: 4,
+  bytes: 4_500_000,
+  side: 2000,
+  types: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
+} as const;
 export const MessageImageSchema = z.strictObject({
   mediaType: z.enum(IMAGE_LIMITS.types),
   data: z.base64().min(1).max(IMAGE_LIMITS.bytes),
@@ -20,19 +32,25 @@ export type QueueMode = z.infer<typeof QueueModeSchema>;
  * of `message`, `images` or `files` must be non-empty. A request ID admits one submission: sending it again unchanged
  * returns the first admission.
  */
-export const SubmissionSchema = z.strictObject({
-  schemaVersion: z.literal(1),
-  requestId: z.uuid().brand<'RequestId'>(),
-  conversationId: z.uuid().brand<'ConversationId'>(),
-  message: z.string().trim().max(4_000),
-  images: z.array(MessageImageSchema).min(1).max(IMAGE_LIMITS.count).optional(),
-  files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
-  mode: QueueModeSchema.optional(),
-}).superRefine((value, ctx) => {
-  if (!value.message && !value.images?.length && !value.files?.length) {
-    ctx.addIssue({ code: 'custom', path: ['message'], message: 'Submission requires a message, images, or files' });
-  }
-});
+export const SubmissionSchema = z
+  .strictObject({
+    schemaVersion: z.literal(1),
+    requestId: z.uuid().brand<'RequestId'>(),
+    conversationId: z.uuid().brand<'ConversationId'>(),
+    message: z.string().trim().max(4_000),
+    images: z.array(MessageImageSchema).min(1).max(IMAGE_LIMITS.count).optional(),
+    files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
+    mode: QueueModeSchema.optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.message && !value.images?.length && !value.files?.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['message'],
+        message: 'Submission requires a message, images, or files',
+      });
+    }
+  });
 export type Submission = z.infer<typeof SubmissionSchema>;
 
 export const QueuedInputSchema = z.strictObject({
@@ -73,10 +91,20 @@ export type Snapshot = z.infer<typeof SnapshotSchema>;
 
 export const ConversationIdSchema = SubmissionSchema.shape.conversationId;
 export const ConversationTitleSchema = z.string().trim().min(1).max(100);
-export const ConversationProjectSchema = z.strictObject({ cwd: z.string().min(1).max(4096).regex(/^(?:\/|[A-Za-z]:[\\/])/).refine(value => !/[\x00-\x1f]/.test(value)), branch: z.string().min(1).max(1024).nullable() });
+export const ConversationProjectSchema = z.strictObject({
+  cwd: z
+    .string()
+    .min(1)
+    .max(4096)
+    .regex(/^(?:\/|[A-Za-z]:[\\/])/)
+    .refine(value => !/[\x00-\x1f]/.test(value)),
+  branch: z.string().min(1).max(1024).nullable(),
+});
 /** A persistent sidebar entry; conversation membership is still its canonical cwd. */
 export const SidebarProjectSchema = z.strictObject({
-  cwd: ConversationProjectSchema.shape.cwd, pinned: z.boolean(), lastUsedAt: z.iso.datetime(),
+  cwd: ConversationProjectSchema.shape.cwd,
+  pinned: z.boolean(),
+  lastUsedAt: z.iso.datetime(),
 });
 export const ProjectUpdateSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('add'), cwd: ConversationProjectSchema.shape.cwd }),
@@ -86,18 +114,38 @@ export const ProjectUpdateSchema = z.discriminatedUnion('action', [
 export type SidebarProject = z.infer<typeof SidebarProjectSchema>;
 export type ProjectUpdate = z.infer<typeof ProjectUpdateSchema>;
 export const ConversationMetadataSchema = z.strictObject({
-  conversationId: ConversationIdSchema, title: ConversationTitleSchema,
-  createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(), archived: z.boolean(),
+  conversationId: ConversationIdSchema,
+  title: ConversationTitleSchema,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  archived: z.boolean(),
   project: ConversationProjectSchema.nullable().default(null),
 });
 /** Every registered conversation in registry order, the one the owner last selected, and those that are working now. */
-export const ConversationListSchema = z.strictObject({ conversations: z.array(ConversationMetadataSchema), selectedConversationId: ConversationIdSchema.nullable(), working: z.array(ConversationIdSchema), projects: z.array(SidebarProjectSchema) });
+export const ConversationListSchema = z.strictObject({
+  conversations: z.array(ConversationMetadataSchema),
+  selectedConversationId: ConversationIdSchema.nullable(),
+  working: z.array(ConversationIdSchema),
+  projects: z.array(SidebarProjectSchema),
+});
 export type ConversationList = z.infer<typeof ConversationListSchema>;
 export type ConversationMetadata = z.infer<typeof ConversationMetadataSchema>;
 export const ConversationUpdateSchema = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('rename'), conversationId: ConversationIdSchema, title: ConversationTitleSchema }),
-  z.strictObject({ action: z.literal('archive'), conversationId: ConversationIdSchema, archived: z.boolean() }),
-  z.strictObject({ action: z.literal('project'), conversationId: ConversationIdSchema, cwd: ConversationProjectSchema.shape.cwd.nullable() }),
+  z.strictObject({
+    action: z.literal('rename'),
+    conversationId: ConversationIdSchema,
+    title: ConversationTitleSchema,
+  }),
+  z.strictObject({
+    action: z.literal('archive'),
+    conversationId: ConversationIdSchema,
+    archived: z.boolean(),
+  }),
+  z.strictObject({
+    action: z.literal('project'),
+    conversationId: ConversationIdSchema,
+    cwd: ConversationProjectSchema.shape.cwd.nullable(),
+  }),
 ]);
 export type ConversationUpdate = z.infer<typeof ConversationUpdateSchema>;
 

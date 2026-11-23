@@ -1,0 +1,162 @@
+import { execFile } from 'node:child_process';
+import { lstat, readdir, unlink } from 'node:fs/promises';
+import { join, relative } from 'node:path';
+import { promisify } from 'node:util';
+import { isTextBuffer } from './merge.js';
+
+const execFileAsync = promisify(execFile);
+
+export type WorkspaceFileEdit =
+  | { relPath: string; action: 'write'; content: Buffer; mode: number }
+  | { relPath: string; action: 'delete' };
+
+export type ManifestFileMeta = {
+  size: number;
+  mtimeMs: number;
+  mode: number;
+};
+
+export type ProjectManifest = Record<string, ManifestFileMeta>;
+
+/**
+ * Rewrites an absolute path inside `projectCwd` to its corresponding path inside `mountPath`
+ * so subagents given host paths by a parent prompt stay strictly inside their LayerFS workspace.
+ */
+export function remapHostPathToWorkspace(rawPath: string, projectCwd: string, mountPath: string): string {
+  if (!rawPath || !rawPath.startsWith('/')) return rawPath;
+  const normRaw = rawPath.replace(/^\/private(?=\/(?:tmp|var|etc)\/)/, '');
+  const normProj = projectCwd.replace(/^\/private(?=\/(?:tmp|var|etc)\/)/, '').replace(/\/+$/, '');
+  if (normRaw === normProj) return mountPath;
+  if (normRaw.startsWith(`${normProj}/`)) {
+    return join(mountPath, normRaw.slice(normProj.length + 1));
+  }
+  return rawPath;
+}
+
+/**
+ * Excludes VCS internals and build-system lock/cache artifacts from host write-back and conflict detection,
+ * while keeping source dotfiles like `.gitignore` and `.github/...`.
+ */
+export function isIgnoredWorkspacePath(relPath: string): boolean {
+  const normalized = relPath.replace(/^\/+/, '').replace(/\\/g, '/');
+  if (!normalized) return true;
+  const parts = normalized.split('/');
+  if (parts[0] === '.git') return true;
+  if (parts.includes('.DS_Store')) return true;
+  if (parts.includes('.build')) return true;
+  return false;
+}
+
+/**
+ * APFS clone-copies `sourceDir` into `stageDir` and strips Unix sockets / FIFOs / device nodes
+ * (such as `.git/fsmonitor--daemon.ipc`) that LayerFS `project init` rejects.
+ */
+export async function stageForImport(sourceDir: string, stageDir: string): Promise<void> {
+  const { rm } = await import('node:fs/promises');
+  await rm(stageDir, { recursive: true, force: true }).catch(() => {});
+  try {
+    await execFileAsync('cp', ['-c', '-R', sourceDir, stageDir], { maxBuffer: 16 * 1024 * 1024 });
+  } catch {
+    await rm(stageDir, { recursive: true, force: true });
+    await execFileAsync('cp', ['-R', sourceDir, stageDir], { maxBuffer: 16 * 1024 * 1024 });
+  }
+
+  async function stripSpecialNodes(dir: string): Promise<void> {
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      const info = await lstat(full).catch(() => null);
+      if (!info) continue;
+      if (info.isDirectory()) {
+        await stripSpecialNodes(full);
+      } else if (!info.isFile() && !info.isSymbolicLink()) {
+        await unlink(full).catch(() => {});
+      }
+    }
+  }
+
+  await stripSpecialNodes(stageDir);
+}
+
+export async function collectFilesRecursively(dir: string, rootDir: string, out: string[]): Promise<void> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    const full = join(dir, entry.name);
+    const info = await lstat(full).catch(() => null);
+    if (!info) continue;
+    if (info.isDirectory()) {
+      await collectFilesRecursively(full, rootDir, out);
+    } else if (info.isFile()) {
+      out.push(relative(rootDir, full).replace(/\\/g, '/'));
+    }
+  }
+}
+
+/**
+ * Scans host project regular files into a lightweight metadata manifest for incremental LayerFS sync.
+ * Skips `.git`, `.DS_Store`, `.build`, symlinks and special device nodes.
+ */
+export async function scanProjectManifest(projectCwd: string): Promise<ProjectManifest> {
+  const manifest: ProjectManifest = {};
+
+  async function walk(dir: string): Promise<void> {
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (entry.name === '.git' || entry.name === '.DS_Store' || entry.name === '.build') continue;
+      const full = join(dir, entry.name);
+      const info = await lstat(full).catch(() => null);
+      if (!info) continue;
+      if (info.isDirectory()) {
+        await walk(full);
+      } else if (info.isFile()) {
+        const rel = relative(projectCwd, full).replace(/\\/g, '/');
+        manifest[rel] = { size: info.size, mtimeMs: Math.trunc(info.mtimeMs), mode: info.mode & 0o777 };
+      }
+    }
+  }
+
+  await walk(projectCwd);
+  return manifest;
+}
+
+export function diffProjectManifests(
+  previous: ProjectManifest,
+  current: ProjectManifest,
+): { addedOrModified: Array<{ relPath: string; mode: number }>; removed: string[] } {
+  const addedOrModified: Array<{ relPath: string; mode: number }> = [];
+  const removed: string[] = [];
+
+  for (const [relPath, cur] of Object.entries(current)) {
+    const old = previous[relPath];
+    if (!old || old.size !== cur.size || old.mtimeMs !== cur.mtimeMs || old.mode !== cur.mode) {
+      addedOrModified.push({ relPath, mode: cur.mode });
+    }
+  }
+  for (const relPath of Object.keys(previous)) {
+    if (!(relPath in current)) {
+      removed.push(relPath);
+    }
+  }
+  return { addedOrModified, removed };
+}
+
+export function buildStagedPreview(edits: readonly WorkspaceFileEdit[]): string {
+  if (edits.length === 0) return '(no file changes)';
+  const lines: string[] = [];
+  let budget = 3200;
+  for (const edit of edits) {
+    if (edit.action === 'delete') {
+      lines.push(`- [delete] ${edit.relPath}`);
+      continue;
+    }
+    lines.push(`- [write] ${edit.relPath} (${edit.content.length} bytes)`);
+    if (budget > 0 && isTextBuffer(edit.content)) {
+      const snippet = edit.content.toString('utf8').slice(0, Math.min(800, budget));
+      lines.push(
+        `\`\`\`\n${snippet}${edit.content.length > snippet.length ? '\n...(truncated)' : ''}\n\`\`\``,
+      );
+      budget -= snippet.length;
+    }
+  }
+  return lines.join('\n');
+}

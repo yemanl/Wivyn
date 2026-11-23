@@ -11,7 +11,10 @@ test('planning hides the tools that change things and offers plan_ready; working
 
   // Another writer's names stay: an earlier remove, and tools tool_search loaded before and during planning.
   const object = planningTools({ remove: ['bash'], add: ['mcp_x'] }, hidden);
-  assert.deepEqual(object, { modelTools: { remove: ['bash', 'write', 'edit'], add: ['mcp_x', 'plan_ready'] }, removed: ['write', 'edit'] });
+  assert.deepEqual(object, {
+    modelTools: { remove: ['bash', 'write', 'edit'], add: ['mcp_x', 'plan_ready'] },
+    removed: ['write', 'edit'],
+  });
   const loaded = { ...object.modelTools, add: [...object.modelTools.add, 'mcp_y'] };
   assert.deepEqual(workingTools(loaded, object.removed), { remove: ['bash'], add: ['mcp_x', 'mcp_y'] });
 
