@@ -62,8 +62,31 @@ extension EnvironmentValues {
   @ObservationIgnored var inputFrame: CGRect = .zero
   @ObservationIgnored var composerFrame: CGRect = .zero
   @ObservationIgnored var conversationBounds: CGRect = .zero
+  @ObservationIgnored var conversationGlobalFrame: CGRect = .zero
   @ObservationIgnored private var settleTask: Task<Void, Never>?
   @ObservationIgnored private var quoteSettleTask: Task<Void, Never>?
+  @ObservationIgnored private var quoteLandingTask: Task<Void, Never>?
+
+  /// Converts an AppKit screen-space rect (bottom-left origin) into `"conversation"` coordinate space (top-left origin).
+  func conversationRect(fromScreenRect screenRect: CGRect) -> CGRect? {
+    guard let window = NSApp?.keyWindow ?? NSApp?.mainWindow,
+          let contentHeight = window.contentView?.bounds.height, contentHeight > 0 else {
+      return nil
+    }
+    let winRect = window.convertFromScreen(screenRect)
+    let globalRect = CGRect(
+      x: winRect.minX,
+      y: contentHeight - winRect.maxY,
+      width: winRect.width,
+      height: winRect.height
+    )
+    return CGRect(
+      x: globalRect.minX - conversationGlobalFrame.minX,
+      y: globalRect.minY - conversationGlobalFrame.minY,
+      width: globalRect.width,
+      height: globalRect.height
+    )
+  }
 
   var isFlying: Bool { activeRequestId != nil }
 
@@ -131,29 +154,43 @@ extension EnvironmentValues {
     activeRequestId = nil
   }
 
-  /// Launches a GPU-composited `CALayer` quote card flight from the transcript down into `ComposerQuoteBar`.
-  func launchQuote(text: String) {
+  /// Launches a GPU-composited `CALayer` quote card flight from the exact selection rect (or fallback pointer)
+  /// down into `ComposerQuoteBar`, invoking `onLanding` right as the card arrives so the quote bar opens in sync.
+  func launchQuote(
+    text: String,
+    originCenter: CGPoint? = nil,
+    onLanding: (@MainActor () -> Void)? = nil
+  ) {
     let trimmed = text
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .replacingOccurrences(of: #"\s*\n+\s*"#, with: " ", options: .regularExpression)
-    guard !Motion.reduce, !trimmed.isEmpty, composerFrame.width > 0 else { return }
+    guard !Motion.reduce, !trimmed.isEmpty, composerFrame.width > 0 else {
+      onLanding?()
+      return
+    }
 
-    let cardWidth = min(max(composerFrame.width - 28, 220), 420)
-    let cardSize = CGSize(width: cardWidth, height: 40)
+    let cardWidth = min(max(composerFrame.width - 28, 220), 400)
+    let cardSize = CGSize(width: cardWidth, height: 38)
     let targetCenter = CGPoint(x: composerFrame.midX, y: max(40, composerFrame.minY + 18))
 
-    // Start near the pointer's vertical reading position inside the window, clamped cleanly above the composer.
-    var startCenter = CGPoint(x: composerFrame.midX, y: max(80, targetCenter.y - 160))
-    if let window = NSApp?.keyWindow, conversationBounds.height > 0 {
-      let winPoint = window.mouseLocationOutsideOfEventStream
-      let flippedY = window.frame.height - winPoint.y
-      let clampedY = min(max(flippedY - 40, 72), max(72, targetCenter.y - 68))
-      let clampedX = min(max(composerFrame.midX + (winPoint.x - window.frame.width * 0.55) * 0.35, composerFrame.minX + cardWidth / 2), composerFrame.maxX - cardWidth / 2)
+    var startCenter: CGPoint
+    if let originCenter {
+      let clampedX = min(max(originCenter.x, cardWidth / 2 + 12), max(cardWidth / 2 + 12, conversationBounds.width - cardWidth / 2 - 12))
+      let clampedY = min(max(originCenter.y, 44), max(44, targetCenter.y - 48))
       startCenter = CGPoint(x: clampedX, y: clampedY)
+    } else {
+      startCenter = CGPoint(x: composerFrame.midX, y: max(80, targetCenter.y - 160))
+      if let window = NSApp?.keyWindow, conversationBounds.height > 0 {
+        let winPoint = window.mouseLocationOutsideOfEventStream
+        let flippedY = window.frame.height - winPoint.y
+        let clampedY = min(max(flippedY - 40, 72), max(72, targetCenter.y - 68))
+        let clampedX = min(max(composerFrame.midX + (winPoint.x - window.frame.width * 0.55) * 0.35, composerFrame.minX + cardWidth / 2), composerFrame.maxX - cardWidth / 2)
+        startCenter = CGPoint(x: clampedX, y: clampedY)
+      }
     }
 
     let flightId = UUID()
-    let duration = 0.34 * max(Motion.slow, 0.01)
+    let duration = 0.30 * max(Motion.slow, 0.01)
     let quoteFlight = ActiveQuoteFlight(
       id: flightId,
       preview: trimmed,
@@ -164,8 +201,18 @@ extension EnvironmentValues {
     )
 
     quoteSettleTask?.cancel()
+    quoteLandingTask?.cancel()
     activeQuote = quoteFlight
     activeQuoteId = flightId
+
+    if let onLanding {
+      let handoffMs = max(60, Int(duration * 0.52 * 1000))
+      quoteLandingTask = Task { @MainActor [weak self] in
+        try? await Task.sleep(for: .milliseconds(handoffMs))
+        guard !Task.isCancelled, self != nil else { return }
+        onLanding()
+      }
+    }
 
     quoteSettleTask = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .milliseconds(Int((duration + 0.08) * 1000)))
@@ -190,6 +237,8 @@ extension EnvironmentValues {
     activeRequestId = nil
     quoteSettleTask?.cancel()
     quoteSettleTask = nil
+    quoteLandingTask?.cancel()
+    quoteLandingTask = nil
     activeQuote = nil
     activeQuoteId = nil
   }
@@ -394,9 +443,9 @@ struct QuoteFlightOverlay: View {
   private func renderSnapshot(for flight: FlightCoordinator.ActiveQuoteFlight) -> CGImage? {
     let scale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
     let chip = HStack(alignment: .center, spacing: 8) {
-      RoundedRectangle(cornerRadius: 0.75)
+      RoundedRectangle(cornerRadius: 1, style: .continuous)
         .fill(Palette.wisteria)
-        .frame(width: 2, height: 20)
+        .frame(width: 2.5, height: 18)
       Text(flight.preview)
         .font(.system(size: Metrics.ui))
         .tracking(Metrics.bodyTracking)
@@ -405,10 +454,10 @@ struct QuoteFlightOverlay: View {
         .truncationMode(.tail)
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 10)
+    .padding(.horizontal, 11)
     .frame(width: flight.size.width, height: flight.size.height)
-    .background(Palette.surface, in: .rect(cornerRadius: 8))
-    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line2, lineWidth: 0.5))
+    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.surface))
+    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.line2, lineWidth: 0.5))
 
     let renderer = ImageRenderer(content: chip)
     renderer.scale = scale

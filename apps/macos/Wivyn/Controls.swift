@@ -249,46 +249,75 @@ struct Field: View {
 
 // MARK: Sheet
 
-/// A modal form over the page, driven by `AnimationEngine` (`ScalarAnimator` + `SheetMetrics`):
-/// the veil deepens smoothly while the card rises with a subtle `bumpy(1.02)` settle bounce,
-/// and mid-flight dismissal reverses continuously without live Gaussian blur stutter.
+/// A crisp, GPU-composited modal sheet over the page.
+/// The underlying page stays completely still (zero heavy re-layout or offscreen scaling)
+/// while a clean translucent scrim fades in and the continuous-corner card lifts into place
+/// via a native Core Animation spring.
 struct Sheet<Content: View>: View {
   let isPresented: Bool
   let close: () -> Void
   @ViewBuilder let content: () -> Content
 
-  @State private var animator: ScalarAnimator
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var mounted = false
+  @State private var shown = false
+  @State private var dismissTask: Task<Void, Never>?
 
   init(isPresented: Bool, close: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content) {
     self.isPresented = isPresented
     self.close = close
     self.content = content
-    self._animator = State(initialValue: ScalarAnimator(isPresented ? 1 : 0))
+    self._mounted = State(initialValue: isPresented)
+    self._shown = State(initialValue: isPresented)
   }
-
-  private var isVisible: Bool { isPresented || animator.value > 0.001 }
 
   var body: some View {
     Group {
-      if isVisible {
-        let metrics = SheetMetrics.evaluate(progress: animator.value)
+      if mounted {
         ZStack {
-          Palette.shadow.opacity(metrics.veilOpacity)
+          Color.black.opacity(shown ? 0.18 : 0)
             .contentShape(.rect)
             .onTapGesture { if isPresented { close() } }
+            .animation(
+              shown ? .easeOut(duration: 0.18) : .easeOut(duration: 0.14),
+              value: shown
+            )
 
           content()
-            .background(Palette.surface, in: .rect(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.line2, lineWidth: 0.5))
-            .shadow(
-              color: Palette.shadow.opacity(0.20 * metrics.shadowOpacity),
-              radius: 28,
-              y: 12
+            .background(
+              RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Palette.surface)
             )
+            .overlay(
+              RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(
+                  LinearGradient(
+                    colors: [Color.white.opacity(0.45), Palette.line2.opacity(0.5)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                  ),
+                  lineWidth: 0.75
+                )
+            )
+            .overlay(
+              RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Palette.line2, lineWidth: 0.5)
+            )
+            .compositingGroup()
+            .shadow(color: Color.black.opacity(shown ? 0.07 : 0), radius: 6, y: 2)
+            .shadow(color: Color.black.opacity(shown ? 0.15 : 0), radius: 28, y: 14)
             .padding(24)
-            .scaleEffect(metrics.cardScale, anchor: .center)
-            .offset(y: metrics.cardOffsetY)
-            .opacity(metrics.cardOpacity)
+            .scaleEffect(shown ? 1.0 : (reduceMotion ? 1.0 : 0.96), anchor: .center)
+            .offset(y: shown ? 0 : (reduceMotion ? 0 : 8))
+            .opacity(shown ? 1 : 0)
+            .animation(
+              reduceMotion
+                ? .easeOut(duration: 0.12)
+                : (shown
+                    ? .spring(response: 0.24, dampingFraction: 0.86)
+                    : .easeOut(duration: 0.14)),
+              value: shown
+            )
         }
         .background {
           if isPresented {
@@ -299,15 +328,28 @@ struct Sheet<Content: View>: View {
       }
     }
     .onChange(of: isPresented) { _, nowUp in
-      animator.animate(
-        to: nowUp ? 1 : 0,
-        duration: nowUp ? 0.28 : 0.16,
-        easing: .linear,
-        proportionalSpan: 1.0
-      )
+      dismissTask?.cancel()
+      dismissTask = nil
+      if nowUp {
+        mounted = true
+        // Trigger on the next runloop tick so Core Animation interpolates cleanly from hidden -> shown.
+        Task { @MainActor in
+          await Task.yield()
+          guard isPresented else { return }
+          shown = true
+        }
+      } else {
+        shown = false
+        dismissTask = Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(170))
+          guard !Task.isCancelled, !isPresented else { return }
+          mounted = false
+        }
+      }
     }
     .onDisappear {
-      animator.stop()
+      dismissTask?.cancel()
+      dismissTask = nil
     }
   }
 }
@@ -318,17 +360,15 @@ extension View {
     if let id { accessibilityIdentifier(id) } else { self }
   }
 
-  /// The page under a `Sheet`: it steps back slightly while the sheet is up without heavy live blur.
+  /// Kept as a lightweight no-op so underlying heavy pages (TextKit 2 / ScrollViews)
+  /// stay crisp at 120fps when a modal `Sheet` appears above them.
   func recedes(_ back: Bool) -> some View {
-    scaleEffect(back ? 0.988 : 1)
-      .opacity(back ? 0.92 : 1)
-      .animation(back ? Motion.spring(0.32) ?? Motion.leave : Motion.spring(0.22) ?? Motion.leave, value: back)
+    self
   }
 
-  /// A `Sheet` over this page while `up`, with the page receding behind it.
+  /// A crisp GPU-composited `Sheet` over this page while `up`.
   func sheet<Form: View>(_ up: Bool, close: @escaping () -> Void, @ViewBuilder form: @escaping () -> Form) -> some View {
-    recedes(up)
-      .overlay { Sheet(isPresented: up, close: close, content: form) }
+    overlay { Sheet(isPresented: up, close: close, content: form) }
   }
 }
 

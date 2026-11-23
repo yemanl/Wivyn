@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -15,6 +16,12 @@ struct QuoteDraft: Identifiable, Equatable, Hashable, Sendable {
 
 extension Notification.Name {
   static let wivynQuoteSelection = Notification.Name("wivyn.quoteSelection")
+  static let wivynSelectionChanged = Notification.Name("wivyn.selectionChanged")
+}
+
+struct SelectionPopoverPayload: Equatable {
+  let text: String
+  let screenRect: CGRect
 }
 
 /// Formats one or more quoted excerpts as Markdown blockquotes to prepend to a submitted message.
@@ -45,7 +52,7 @@ struct ComposerQuoteBar: View {
       VStack(alignment: .leading, spacing: 6) {
         ForEach(quotes) { quote in
           QuoteDraftRow(quote: quote) { onRemove(quote.id) }
-            .transition(.mist(blur: 4, scale: 0.96, y: 2))
+            .transition(.opacity.combined(with: .scale(scale: 0.97)))
         }
       }
       .padding(.horizontal, 10)
@@ -112,5 +119,125 @@ private struct QuoteDraftRow: View {
     .padding(.vertical, 6)
     .fixedSize(horizontal: false, vertical: true)
     .background(Palette.well.opacity(0.72), in: .rect(cornerRadius: Metrics.smallRadius))
+  }
+}
+
+/// Floating selection pill that appears directly above highlighted text in a reply,
+/// offering instant one-click Quote (with exact-origin flight) and Copy (with symbolEffect checkmark).
+struct SelectionActionPill: View {
+  let text: String
+  let anchorRect: CGRect
+  let containerSize: CGSize
+  let onQuote: (CGPoint) -> Void
+  let onDismiss: () -> Void
+
+  @State private var appeared = false
+  @State private var copied = false
+  @State private var hoveringQuote = false
+  @State private var hoveringCopy = false
+  @State private var autoDismissTask: Task<Void, Never>?
+
+  private let estimatedWidth: CGFloat = 148
+  private let pillHeight: CGFloat = 32
+
+  private var centerPoint: CGPoint {
+    let halfW = estimatedWidth / 2
+    let minX = min(halfW + 12, max(12, containerSize.width / 2))
+    let maxX = max(minX, containerSize.width - halfW - 12)
+    let x = min(max(anchorRect.midX, minX), maxX)
+    let aboveY = anchorRect.minY - pillHeight / 2 - 8
+    let y = aboveY >= 36 ? aboveY : min(containerSize.height - 80, anchorRect.maxY + pillHeight / 2 + 8)
+    return CGPoint(x: x, y: y)
+  }
+
+  var body: some View {
+    HStack(spacing: 2) {
+      Button {
+        let origin = CGPoint(x: anchorRect.midX, y: anchorRect.midY)
+        onQuote(origin)
+      } label: {
+        HStack(spacing: 5) {
+          Image(systemName: "quote.opening")
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(Palette.wisteriaInk)
+          Text("引用")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Palette.ink)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: pillHeight - 6)
+        .background(
+          RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(hoveringQuote ? Palette.wisteriaSoft : Color.clear)
+        )
+        .contentShape(.rect)
+      }
+      .buttonStyle(Squish(small: true))
+      .onHover { hoveringQuote = $0 }
+      .accessibilityIdentifier("selectionPill.quote")
+
+      Rectangle()
+        .fill(Palette.line2)
+        .frame(width: 0.5, height: 14)
+
+      Button {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        copied = true
+        autoDismissTask?.cancel()
+        autoDismissTask = Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(850))
+          guard !Task.isCancelled else { return }
+          onDismiss()
+        }
+      } label: {
+        HStack(spacing: 5) {
+          Image(systemName: copied ? "checkmark" : "doc.on.doc")
+            .font(.system(size: 10.5, weight: .medium))
+            .contentTransition(.symbolEffect(.replace))
+            .foregroundStyle(copied ? Palette.moss : Palette.ink3)
+          Text(copied ? "已复制" : "复制")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(copied ? Palette.moss : Palette.ink)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: pillHeight - 6)
+        .background(
+          RoundedRectangle(cornerRadius: 7, style: .continuous)
+            .fill(hoveringCopy ? Palette.well : Color.clear)
+        )
+        .contentShape(.rect)
+      }
+      .buttonStyle(Squish(small: true))
+      .onHover { hoveringCopy = $0 }
+      .animation(Motion.hoverOut, value: copied)
+      .accessibilityIdentifier("selectionPill.copy")
+    }
+    .padding(.horizontal, 3)
+    .frame(height: pillHeight)
+    .background(
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .fill(Palette.surface)
+    )
+    .overlay(
+      RoundedRectangle(cornerRadius: 10, style: .continuous)
+        .strokeBorder(Palette.line2, lineWidth: 0.5)
+    )
+    .compositingGroup()
+    .shadow(color: Color.black.opacity(0.06), radius: 3, y: 1)
+    .shadow(color: Color.black.opacity(0.12), radius: 12, y: 5)
+    .scaleEffect(appeared ? 1.0 : 0.92, anchor: .bottom)
+    .offset(y: appeared ? 0 : 4)
+    .opacity(appeared ? 1 : 0)
+    .position(centerPoint)
+    .onAppear {
+      withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+        appeared = true
+      }
+    }
+    .onDisappear {
+      autoDismissTask?.cancel()
+      autoDismissTask = nil
+    }
   }
 }

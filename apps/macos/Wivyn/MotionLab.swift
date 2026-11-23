@@ -277,10 +277,10 @@ private struct SheetSpecimen: View {
   private let providers = ["Anthropic", "OpenRouter", "本机 Ollama"]
 
   var body: some View {
-    Specimen(title: "盖在页面上的表单", note: "不是一张卡片滑进来：后面的页面退后一步、失焦，表单从雾里对上焦（和复制的对勾同一种显影）。关掉时页面先回来，表单散开。点幕布也能关。") {
+    Specimen(title: "弹窗表单", note: "底层页面保持纹丝不动（零卡顿），柔暗幕淡入，16pt 连续圆角卡片带双层环境阴影轻盈弹起，收起时干脆利落。") {
       VStack(alignment: .leading, spacing: 0) {
         HStack {
-          Text("服务商").font(Typeface.label(Metrics.label)).tracking(1).foregroundStyle(Palette.ink3)
+          Text("服务商").font(Typeface.label(Metrics.label)).foregroundStyle(Palette.ink3)
           Spacer()
           Button("添加服务商") { open = true }.buttonStyle(PrimaryButton())
         }
@@ -299,17 +299,17 @@ private struct SheetSpecimen: View {
       .padding(16)
       .frame(maxWidth: .infinity).frame(height: 236)
       .sheet(open, close: { open = false }) {
-        VStack(alignment: .leading, spacing: 12) {
-          Text("添加服务商").font(Typeface.name(Metrics.body)).foregroundStyle(Palette.ink)
-          Field(prompt: "名字", text: $name)
-          HStack {
+        VStack(alignment: .leading, spacing: 14) {
+          Text("添加服务商").font(Typeface.display(15)).foregroundStyle(Palette.ink)
+          Field(prompt: "服务商名称", text: $name)
+          HStack(spacing: 8) {
             Spacer()
             Button("取消") { open = false }.buttonStyle(QuietButton())
             Button("保存") { open = false }.buttonStyle(PrimaryButton())
           }
         }
-        .padding(16)
-        .frame(width: 280)
+        .padding(18)
+        .frame(width: 292)
       }
       .background(Palette.paper, in: .rect(cornerRadius: 10))
       .clipShape(.rect(cornerRadius: 10))

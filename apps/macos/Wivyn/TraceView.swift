@@ -70,8 +70,7 @@ struct TraceView: View, Equatable {
           }
         }
         .padding(.horizontal, 4).padding(.bottom, 4)
-        .clipped()
-        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -4)), removal: .opacity))
+        .transition(.opacity)
       }
     }
     .backgroundPreferenceValue(TraceActivityAnchors.self) { anchors in
@@ -89,7 +88,6 @@ struct TraceView: View, Equatable {
     .clipShape(.rect(cornerRadius: Metrics.traceRadius))
     // The line's own inset is taken back, so closed its words start where the reply's do.
     .padding(.horizontal, -8)
-    .animation(isExpanded ? Motion.spring(0.34) ?? Motion.leave : Motion.spring(0.24) ?? Motion.leave, value: isExpanded)
     .animation(Motion.spring(0.32) ?? Motion.leave, value: pile.map(\.tool.seq))
     .animation(Motion.spring(0.32) ?? Motion.leave, value: live)
     .environment(clock)
@@ -258,7 +256,9 @@ private struct StepRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Button { open.toggle() } label: {
+      Button {
+        withAnimation(Motion.spring(0.28) ?? Motion.leave) { open.toggle() }
+      } label: {
         HStack(spacing: 8) {
           StepTile(step: step).matchedGeometryEffect(id: step.tool.seq, in: space)
             .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { active ? ["active": $0] : [:] }
@@ -278,7 +278,8 @@ private struct StepRow: View {
               .rotationEffect(.degrees(open ? 90 : 0))
               .opacity(hasBody ? 1 : 0)
           }
-          .modifier(Mist(blur: shown ? 0 : 4, y: shown ? 0 : -5, opacity: shown ? 1 : 0))
+          .offset(y: shown ? 0 : -4)
+          .opacity(shown ? 1 : 0)
         }
         .padding(.horizontal, 4)
         .frame(height: Metrics.traceRow)
@@ -297,12 +298,11 @@ private struct StepRow: View {
 
       if open && hasBody {
         StepBody(step: step).padding(.leading, 30).padding(.trailing, 4).padding(.top, 2).padding(.bottom, 6)
-          .transition(.mist(blur: 5, y: -4))
+          .transition(.opacity)
       }
     }
-    .animation(Motion.reveal ?? Motion.leave, value: open)
     .onAppear {
-      withAnimation((Motion.spring(0.32) ?? Motion.leave).delay(Double(min(order, 8)) * 0.045 * Motion.slow)) { shown = true }
+      withAnimation((Motion.spring(0.28) ?? Motion.leave).delay(Double(min(order, 8)) * 0.028 * Motion.slow)) { shown = true }
     }
   }
 }

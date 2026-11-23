@@ -353,7 +353,48 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
 
   override func resignFirstResponder() -> Bool {
     setSelectedRange(NSRange(location: 0, length: 0))
+    NotificationCenter.default.post(name: .wivynSelectionChanged, object: self, userInfo: nil)
     return super.resignFirstResponder()
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    NotificationCenter.default.post(name: .wivynSelectionChanged, object: self, userInfo: nil)
+    super.mouseDown(with: event)
+    // NSTextView tracks drag-selection in a modal loop inside super.mouseDown and consumes mouseUp.
+    publishSelectionPopover()
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    super.mouseUp(with: event)
+    publishSelectionPopover()
+  }
+
+  override func keyUp(with event: NSEvent) {
+    super.keyUp(with: event)
+    if event.modifierFlags.contains(.shift) || event.keyCode == 53 { // Shift+Arrow or Esc
+      publishSelectionPopover()
+    }
+  }
+
+  private func publishSelectionPopover() {
+    let selected = selectedPlainText().trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !selected.isEmpty, selectedRange().length > 0 else {
+      NotificationCenter.default.post(name: .wivynSelectionChanged, object: self, userInfo: nil)
+      return
+    }
+    var actualRange = NSRange(location: 0, length: 0)
+    var screenRect = firstRect(forCharacterRange: selectedRange(), actualRange: &actualRange)
+    if screenRect.width == 0 && screenRect.height == 0, let win = window {
+      let winPt = win.mouseLocationOutsideOfEventStream
+      let screenPt = win.convertPoint(toScreen: winPt)
+      screenRect = CGRect(x: screenPt.x - 40, y: screenPt.y - 10, width: 80, height: 20)
+    }
+    let payload = SelectionPopoverPayload(text: selected, screenRect: screenRect)
+    NotificationCenter.default.post(
+      name: .wivynSelectionChanged,
+      object: self,
+      userInfo: ["payload": payload]
+    )
   }
 
   private func selectedPlainText() -> String {
@@ -392,10 +433,19 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     let selected = (sender.representedObject as? String)
       ?? selectedPlainText().trimmingCharacters(in: .whitespacesAndNewlines)
     guard !selected.isEmpty else { return }
+    var info: [String: Any] = ["text": selected]
+    if selectedRange().length > 0 {
+      var actualRange = NSRange(location: 0, length: 0)
+      let screenRect = firstRect(forCharacterRange: selectedRange(), actualRange: &actualRange)
+      if screenRect.width > 0 || screenRect.height > 0 {
+        info["screenRect"] = NSValue(rect: screenRect)
+      }
+    }
+    NotificationCenter.default.post(name: .wivynSelectionChanged, object: self, userInfo: nil)
     NotificationCenter.default.post(
       name: .wivynQuoteSelection,
       object: self,
-      userInfo: ["text": selected]
+      userInfo: info
     )
   }
 }

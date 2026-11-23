@@ -155,13 +155,11 @@ enum Metrics {
   static let traceFlowDelay = 0.4
 }
 
-/// The second voice: a serif for the few words that name things (section labels, project names, seals), against the
-/// sans everything else is set in. Songti for Chinese labels, New York for names. `display` is the one large line a
-/// page without a transcript may have.
+/// Clean modern system sans-serif hierarchy for titles, section labels, and names.
 enum Typeface {
-  static func display(_ size: CGFloat) -> Font { .custom("STSongti-SC-Regular", size: size) }
-  static func label(_ size: CGFloat) -> Font { .custom("STSongti-SC-Bold", size: size) }
-  static func name(_ size: CGFloat, weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight, design: .serif) }
+  static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
+  static func label(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
+  static func name(_ size: CGFloat, weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight) }
   /// The italic voice, after the tagline under the wisteria: New York italic for the Latin, and for the Chinese, which
   /// has no italic, Kaiti, the hand that plays italic's part in Chinese setting. Kaiti's characters sit small on the
   /// body, so it is drawn a little larger to stand level with the Latin. Figures are old-style, as in a book.

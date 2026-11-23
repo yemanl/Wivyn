@@ -10,6 +10,7 @@ struct ConversationView: View {
   @State private var glowing = false
   @State private var flightCoordinator = FlightCoordinator()
   @State private var scrollEdgeModel = ScrollEdgeModel()
+  @State private var selectionPill: (id: UUID, text: String, rect: CGRect)?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var composerSpace
 
@@ -123,6 +124,11 @@ struct ConversationView: View {
           } action: { _, metrics in
             scrollEdgeModel.update(metrics)
           }
+          .onScrollPhaseChange { _, newPhase in
+            if newPhase != .idle, selectionPill != nil {
+              selectionPill = nil
+            }
+          }
           .overlay { ScrollEdgeShadowOverlay(model: scrollEdgeModel) }
           .onScrollGeometryChange(for: Int.self) { Int($0.visibleRect.height) } action: { _, _ in
             guard flightCoordinator.isFlying else { return }
@@ -161,6 +167,9 @@ struct ConversationView: View {
     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { rect in
       if rect.width > 0, rect.height > 0 { flightCoordinator.conversationBounds = rect }
     }
+    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rect in
+      if rect.width > 0, rect.height > 0 { flightCoordinator.conversationGlobalFrame = rect }
+    }
     .environment(\.flightCoordinator, flightCoordinator)
     .overlay(alignment: .topLeading) {
       SendFlightOverlay(coordinator: flightCoordinator) { message in
@@ -170,18 +179,56 @@ struct ConversationView: View {
     .overlay(alignment: .topLeading) {
       QuoteFlightOverlay(coordinator: flightCoordinator)
     }
+    .overlay(alignment: .topLeading) {
+      if let pill = selectionPill, flightCoordinator.conversationBounds.width > 0 {
+        SelectionActionPill(
+          text: pill.text,
+          anchorRect: pill.rect,
+          containerSize: flightCoordinator.conversationBounds.size,
+          onQuote: { origin in
+            let text = pill.text
+            selectionPill = nil
+            quoteWithFlight(text, originCenter: origin)
+          },
+          onDismiss: {
+            withAnimation(.easeOut(duration: 0.12)) {
+              selectionPill = nil
+            }
+          }
+        )
+        .id(pill.id)
+      }
+    }
     .onChange(of: session.selection) {
       focused = nil
       glowing = false
+      selectionPill = nil
       flightCoordinator.cancel()
       scrollEdgeModel.reset()
     }
     .onDisappear {
+      selectionPill = nil
       flightCoordinator.cancel()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .wivynSelectionChanged)) { notification in
+      guard !readOnly,
+            let payload = notification.userInfo?["payload"] as? SelectionPopoverPayload,
+            let localRect = flightCoordinator.conversationRect(fromScreenRect: payload.screenRect) else {
+        if selectionPill != nil {
+          withAnimation(.easeOut(duration: 0.12)) { selectionPill = nil }
+        }
+        return
+      }
+      selectionPill = (id: UUID(), text: payload.text, rect: localRect)
     }
     .onReceive(NotificationCenter.default.publisher(for: .wivynQuoteSelection)) { notification in
       guard let text = notification.userInfo?["text"] as? String else { return }
-      quoteWithFlight(text)
+      var origin: CGPoint?
+      if let rectValue = notification.userInfo?["screenRect"] as? NSValue,
+         let localRect = flightCoordinator.conversationRect(fromScreenRect: rectValue.rectValue) {
+        origin = CGPoint(x: localRect.midX, y: localRect.midY)
+      }
+      quoteWithFlight(text, originCenter: origin)
     }
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
   }
@@ -287,9 +334,12 @@ struct ConversationView: View {
     case .stopped: StoppedNote(readOnly: readOnly)
     }
   }
-  private func quoteWithFlight(_ text: String) {
-    flightCoordinator.launchQuote(text: text)
-    session.addQuote(text)
+  private func quoteWithFlight(_ text: String, originCenter: CGPoint? = nil) {
+    flightCoordinator.launchQuote(text: text, originCenter: originCenter) {
+      withAnimation(Motion.spring(0.28) ?? Motion.leave) {
+        session.addQuote(text)
+      }
+    }
   }
 
   private func handleOwnerBubbleFrame(message: TranscriptItem.Message, targetFrame: CGRect) {
