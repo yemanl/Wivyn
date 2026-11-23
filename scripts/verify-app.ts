@@ -1,7 +1,7 @@
 /**
  * Reusable background GUI inspection CLI (`pnpm verify:app`) powered by `cua-driver`.
  * Launches an isolated `UITest` build of Wivyn in background mode (zero focus steal),
- * optionally clicks through a sequence of accessibility IDs from `docs/FEATURE-MAP.md`,
+ * optionally clicks through a sequence of Swift accessibility IDs,
  * dumps the accessibility tree and/or captures a PNG screenshot, then cleanly quits.
  *
  * Examples:

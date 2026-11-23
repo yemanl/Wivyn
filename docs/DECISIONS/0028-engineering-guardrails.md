@@ -32,23 +32,23 @@ Introduce a fast, deterministic, zero-flake quality gate (`pnpm check`) that com
      - `core-no-cross-module-value-import`: use `import type`, `ctx.api`, or lift shared pure helpers to `runtime/`.
      - `core-no-runtime-module-leak`: `apps/core/src/runtime/` never imports from `../modules/`.
      - `no-legacy-aliases`: ban deprecated historical aliases (`VINE_ERROR`).
-     - `feature-map-drift`: every accessibility identifier referenced in `docs/FEATURE-MAP.md` or `scripts/gui-smoke.ts` must exist in `apps/macos/Wivyn/**/*.swift`.
+     - `feature-map-drift`: every file/screenshot referenced in `.wivyn/feature-map.json` must exist on disk, and every accessibility identifier referenced in `scripts/gui-smoke.ts` must exist in `apps/macos/Wivyn/**/*.swift`.
    - **Monotonic ratchet budgets** (checked against `scripts/guardrails-baseline.json`; can tighten via `--tighten-baseline` and never regress):
      - `swift-raw-font`, `swift-raw-color`, `swift-raw-animation` (ratcheted down to `0` across `apps/macos/Wivyn/`).
      - `ts-minified-line` and oversized-file budgets for TypeScript and Swift source files.
    - Guardrails themselves are unit-tested in `scripts/guardrails.test.ts` on temporary fixtures.
 
 4. **Canonical Runtime Verification Surfaces**:
-   - Maintain [FEATURE-MAP](../FEATURE-MAP.md) as the living atlas of user-facing screens and verified accessibility IDs.
+   - Maintain `.wivyn/feature-map.json` as the living atlas of user-facing screens and shared UI terminology (superseding the earlier `docs/FEATURE-MAP.md`).
    - Provide `pnpm verify:app` (`scripts/verify-app.ts`) for fast, background, zero-focus-steal `cua-driver` tree snapshots and screenshots of `UITest` builds.
    - Lock core algorithmic and state-machine invariants with deterministic, seed-reproducible property-based tests in both TypeScript (`apps/core/src/modules/task/merge.property.test.ts`, `apps/core/src/runtime/serial-queue.property.test.ts`) and Swift (`apps/macos/WivynKit/Tests/WivynKitTests/StateMachinePropertyTests.swift`), documented alongside [STATECHARTS](../STATECHARTS.md).
 
 ## Consequences
 
 - **Faster, self-correcting feedback**: `pnpm check` runs `typecheck` + Biome lint + architectural guardrails + doc link checks in a few seconds, catching boundary violations and stale UI IDs before tests even start.
-- **No more silent regressions**: Design-token bypasses, `Date.now()` leaks, cross-module value imports, and stale `FEATURE-MAP.md` / `gui-smoke.ts` accessibility IDs fail CI immediately with actionable diagnostics.
+- **No more silent regressions**: Design-token bypasses, `Date.now()` leaks, cross-module value imports, and stale `.wivyn/feature-map.json` / `gui-smoke.ts` references fail CI immediately with actionable diagnostics.
 - **Gradual debt paydown without churn**: File-size ratchets prevent new god-files while allowing deliberate decomposition at a sustainable pace.
-- **Cost**: Adding a new accessibility ID to `FEATURE-MAP.md` or `gui-smoke.ts` requires the matching Swift identifier to exist first; lowering a ratchet requires running `pnpm exec tsx scripts/guardrails.ts --tighten-baseline`.
+- **Cost**: Updating `.wivyn/feature-map.json` or `gui-smoke.ts` requires matching files and Swift identifiers to exist first; lowering a ratchet requires running `pnpm exec tsx scripts/guardrails.ts --tighten-baseline`.
 
 ## Review
 

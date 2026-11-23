@@ -76,20 +76,28 @@ test('guardrails allow type-only cross-module imports and enforce Swift design-t
   );
 });
 
-test('guardrails detect stale accessibility IDs in FEATURE-MAP.md and scripts/gui-smoke.ts', async () => {
+test('guardrails detect stale references in .wivyn/feature-map.json and scripts/gui-smoke.ts', async () => {
   await withTempRepo(
     {
       'apps/macos/Wivyn/SampleView.swift':
         'import SwiftUI\nstruct S: View { var body: some View { Text("ok").accessibilityIdentifier("real.button") } }\n',
-      'docs/FEATURE-MAP.md':
-        '| Feature | Location | Accessibility ID |\n| --- | --- | --- |\n| Broken | Top | `ghost.button` |\n',
+      '.wivyn/feature-map.json': JSON.stringify({
+        version: 1,
+        screens: [
+          {
+            id: 'main',
+            name: 'Main',
+            terms: [{ id: 'broken', term: 'BrokenView', summary: 'Missing file', files: ['apps/macos/Wivyn/Ghost.swift'] }],
+          },
+        ],
+      }),
       'scripts/gui-smoke.ts': "await clickId(pid, windowId, 'stale.button', 1000);\n",
     },
     async root => {
       const report = await runGuardrails(root);
       const drift = report.violations.filter(v => v.rule === 'feature-map-drift');
       assert.equal(drift.length, 2);
-      assert.ok(drift.some(v => v.file === 'docs/FEATURE-MAP.md'));
+      assert.ok(drift.some(v => v.file === '.wivyn/feature-map.json'));
       assert.ok(drift.some(v => v.file === 'scripts/gui-smoke.ts'));
     },
   );

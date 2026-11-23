@@ -4,6 +4,7 @@
  * Hard rules fail on any violation. Ratchet rules enforce a zero budget on all new files
  * and prevent existing debt in tracked files from growing while refactoring clears it down to zero.
  */
+import { existsSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 
@@ -275,7 +276,53 @@ export async function runGuardrails(
     }
   }
 
-  // Verify docs/FEATURE-MAP.md and scripts/gui-smoke.ts only reference real Swift accessibility IDs.
+  // Verify .wivyn/feature-map.json file references and scripts/gui-smoke.ts Swift accessibility IDs.
+  const featureMapPath = join(root, '.wivyn/feature-map.json');
+  const featureMapRaw = await readFile(featureMapPath, 'utf8').catch(() => null);
+  if (featureMapRaw !== null) {
+    try {
+      const parsed = JSON.parse(featureMapRaw) as {
+        screens?: Array<{
+          id?: string;
+          screenshot?: string;
+          terms?: Array<{ id?: string; term?: string; files?: string[] }>;
+        }>;
+      };
+      for (const screen of parsed.screens ?? []) {
+        if (screen.screenshot) {
+          const screenshotPath = resolve(root, '.wivyn', screen.screenshot);
+          if (!existsSync(screenshotPath)) {
+            violations.push({
+              rule: 'feature-map-drift',
+              file: '.wivyn/feature-map.json',
+              message: `Screenshot \`${screen.screenshot}\` referenced by screen \`${screen.id ?? 'unknown'}\` does not exist.`,
+              fix: 'Update .wivyn/feature-map.json or recapture the missing screenshot.',
+            });
+          }
+        }
+        for (const term of screen.terms ?? []) {
+          for (const relPath of term.files ?? []) {
+            if (!existsSync(resolve(root, relPath))) {
+              violations.push({
+                rule: 'feature-map-drift',
+                file: '.wivyn/feature-map.json',
+                message: `Source file \`${relPath}\` referenced by term \`${term.term ?? term.id ?? 'unknown'}\` does not exist.`,
+                fix: 'Update .wivyn/feature-map.json to match current file paths (or run /feature-map).',
+              });
+            }
+          }
+        }
+      }
+    } catch {
+      violations.push({
+        rule: 'feature-map-drift',
+        file: '.wivyn/feature-map.json',
+        message: '.wivyn/feature-map.json is not valid JSON.',
+        fix: 'Fix JSON syntax in .wivyn/feature-map.json (or run /feature-map).',
+      });
+    }
+  }
+
   if (swiftAccessibilityIds.size > 0 || swiftAccessibilityPrefixes.size > 0) {
     const hasSwiftId = (id: string): boolean => {
       if (swiftAccessibilityIds.has(id)) return true;
@@ -284,33 +331,6 @@ export async function runGuardrails(
       }
       return false;
     };
-
-    const featureMapPath = join(root, 'docs/FEATURE-MAP.md');
-    const featureMap = await readFile(featureMapPath, 'utf8').catch(() => null);
-    if (featureMap !== null) {
-      const lines = featureMap.split('\n');
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i]!;
-        if (!line.startsWith('|')) continue;
-        const cells = line.split('|').map(c => c.trim());
-        const idCell = cells[3];
-        if (!idCell || idCell === 'Accessibility ID' || idCell === '---') continue;
-        for (const match of idCell.matchAll(/`([a-zA-Z0-9._-]+)(?:<[^>]+>)?`/g)) {
-          const base = match[1]!;
-          const isPrefix = match[0].includes('<');
-          const matched = isPrefix ? swiftAccessibilityPrefixes.has(base) : hasSwiftId(base);
-          if (!matched) {
-            violations.push({
-              rule: 'feature-map-drift',
-              file: 'docs/FEATURE-MAP.md',
-              line: i + 1,
-              message: `Accessibility ID \`${match[0].slice(1, -1)}\` listed in FEATURE-MAP.md does not exist in apps/macos/Wivyn/**/*.swift.`,
-              fix: 'Update docs/FEATURE-MAP.md or restore the missing `.accessibilityIdentifier(...)` in Swift.',
-            });
-          }
-        }
-      }
-    }
 
     const smokePath = join(root, 'scripts/gui-smoke.ts');
     const smokeContent = await readFile(smokePath, 'utf8').catch(() => null);
@@ -328,7 +348,7 @@ export async function runGuardrails(
               file: 'scripts/gui-smoke.ts',
               line: i + 1,
               message: `GUI smoke references accessibility ID '${id}', which does not exist in apps/macos/Wivyn/**/*.swift.`,
-              fix: 'Update scripts/gui-smoke.ts to match the current identifier in docs/FEATURE-MAP.md and Swift.',
+              fix: 'Update scripts/gui-smoke.ts to match the current `.accessibilityIdentifier(...)` in Swift.',
             });
           }
         }
