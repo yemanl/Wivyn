@@ -22,11 +22,36 @@ struct ConversationView: View {
   private var readOnly: Bool { session.exploring != nil && session.exploring == session.selection }
 
   var body: some View {
-    let blocks = TranscriptBlock.group(
+    let rawBlocks = TranscriptBlock.group(
       conversation.items,
       turns: conversation.turns,
       confirmedAnswers: session.confirmedAnswers(for: session.selection)
     )
+    // While SendFlight v3 is in the air (~0.48s), hold back any brand-new trailing TraceView / response
+    // blocks belonging to this just-sent turn so ScrollView (bottom-anchored) never shifts upward mid-flight
+    // and misaligns the landing target. Once the orb blooms and hands off cleanly, they glide in below it.
+    let inFlightRequestId = flightCoordinator.activeRequestId
+      ?? flightCoordinator.active?.requestId
+      ?? session.justSentRequestId
+    let flightHoldingTrailing: Bool = {
+      guard !reduceMotion, let reqId = inFlightRequestId,
+            flightCoordinator.activeFlightOverlayId != nil || session.justSentRequestId != nil,
+            let ownerIdx = rawBlocks.lastIndex(where: {
+              if case .owner(let m) = $0 { return m.requestId == reqId }
+              return false
+            })
+      else { return false }
+      return ownerIdx < rawBlocks.count - 1
+    }()
+    let blocks: [TranscriptBlock] = {
+      guard flightHoldingTrailing, let reqId = inFlightRequestId,
+            let ownerIdx = rawBlocks.lastIndex(where: {
+              if case .owner(let m) = $0 { return m.requestId == reqId }
+              return false
+            })
+      else { return rawBlocks }
+      return Array(rawBlocks.prefix(ownerIdx + 1))
+    }()
     let settledTurnIds = Set(conversation.turns.filter { $0.status != .pending }.map(\.requestId))
     let lastBlockForTurn: [String: String] = blocks.reduce(into: [:]) { acc, block in
       if let reqId = block.turnRequestId, settledTurnIds.contains(reqId) {
@@ -98,8 +123,10 @@ struct ConversationView: View {
                     }
                   }
                   .id(block.id)
+                  .transition(.opacity.combined(with: .offset(y: 6)))
                 }
               }
+              .animation(reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.88), value: flightHoldingTrailing)
               .frame(maxWidth: Metrics.column)
               .padding(.horizontal, 32)
               .padding(.top, 28)
@@ -373,12 +400,28 @@ struct ConversationView: View {
 
 private extension ConversationView {
   /// The task list while there is work left (or while a running turn finishes its final completed step). A plan that
-  /// waits for the owner already lists its steps.
+  /// waits for the owner already lists its steps. Never pops a stale completed bar up mid-SendFlight or at the start
+  /// of a brand-new turn before any new work begins, keeping the scroll anchor rock-solid during landing.
   var docked: [Todo] {
     let hasOpenPlan = conversation.plan?.on == true && conversation.plan?.ready != nil
+    guard !hasOpenPlan, !conversation.todos.isEmpty else { return [] }
     let hasIncomplete = conversation.todos.contains { $0.status != .completed }
-    let finishingRun = !conversation.todos.isEmpty && conversation.turns.contains { $0.status == .pending }
-    return !hasOpenPlan && (hasIncomplete || finishingRun) ? conversation.todos : []
+    if hasIncomplete { return conversation.todos }
+    let inFlight = flightCoordinator.activeFlightOverlayId != nil || session.justSentRequestId != nil
+    guard !inFlight else { return [] }
+    let pendingTurn = conversation.turns.last(where: { $0.status == .pending })
+    guard let pendingTurn else { return [] }
+    // Only keep a 100%-completed todo bar visible if the current pending turn actually touched tools/work,
+    // not when a brand-new owner message just started a fresh turn after a previous completed checklist.
+    let currentTurnHasWork = conversation.items.contains { item in
+      guard item.requestId == pendingTurn.requestId else { return false }
+      switch item {
+      case .tool, .reasoning, .partial: return true
+      case .message(let m): return m.role == .wivyn
+      case .error: return false
+      }
+    }
+    return currentTurnHasWork ? conversation.todos : []
   }
 
   /// Placeholder reflecting whether Wivyn waits on `ask_owner` and whether free-text answers are allowed.
