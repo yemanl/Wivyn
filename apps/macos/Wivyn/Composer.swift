@@ -112,17 +112,11 @@ struct Composer: View {
     .onChange(of: session.selection) { composing = false }
     .onChange(of: flightCoordinator?.composerImpactNonce ?? 0) { _, newValue in
       guard newValue > 0, !Motion.reduce else { return }
-      impactTask?.cancel()
-      withAnimation(.easeOut(duration: 0.075)) {
-        impactDepressed = true
-      }
-      impactTask = Task { @MainActor in
-        try? await Task.sleep(for: .milliseconds(78))
-        guard !Task.isCancelled else { return }
-        withAnimation(.spring(response: 0.30, dampingFraction: 0.52)) {
-          impactDepressed = false
-        }
-      }
+      triggerComposerRecoil(durationMs: 78)
+    }
+    .onChange(of: flightCoordinator?.composerLaunchNonce ?? 0) { _, newValue in
+      guard newValue > 0, !Motion.reduce else { return }
+      triggerComposerRecoil(durationMs: 82)
     }
     .scaleEffect(x: impactDepressed ? 1.007 : 1.0, y: impactDepressed ? 0.990 : 1.0, anchor: .bottom)
     .offset(y: impactDepressed ? 3.5 : 0)
@@ -228,6 +222,20 @@ struct Composer: View {
         impactDepressed ? Palette.wisteria.opacity(0.55) : (focused ? Palette.petal : Palette.line2),
         lineWidth: (focused || impactDepressed) ? 1 : 0.5
       )
+    }
+  }
+
+  private func triggerComposerRecoil(durationMs: Int) {
+    impactTask?.cancel()
+    withAnimation(.easeOut(duration: 0.075)) {
+      impactDepressed = true
+    }
+    impactTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(durationMs))
+      guard !Task.isCancelled else { return }
+      withAnimation(.spring(response: 0.30, dampingFraction: 0.52)) {
+        impactDepressed = false
+      }
     }
   }
 

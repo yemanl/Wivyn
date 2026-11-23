@@ -97,24 +97,39 @@ final class AnimationCoreTests: XCTestCase {
 
   func testSendFlightMetricsLiftoffMidAirAndLanding() {
     let start = SendFlightMetrics.evaluate(progress: 0)
+    XCTAssertEqual(start.stage, .condense)
     XCTAssertEqual(start.horizontalProgress, 0, accuracy: 1e-9)
     XCTAssertEqual(start.verticalProgress, 0, accuracy: 1e-9)
     XCTAssertEqual(start.arcOffsetY, 0, accuracy: 1e-9)
-    XCTAssertEqual(start.bubbleSurfaceOpacity, 0, accuracy: 1e-9)
+    XCTAssertEqual(start.startSurfaceAlpha, 0, accuracy: 1e-9)
+    XCTAssertEqual(start.sourceTextOpacity, 1, accuracy: 1e-9)
     XCTAssertEqual(start.liftShadowOpacity, 0, accuracy: 1e-9)
 
-    let mid = SendFlightMetrics.evaluate(progress: 0.45)
-    XCTAssertLessThan(mid.arcOffsetY, -15, "Mid-flight should lift upward along a visible parabolic arc")
-    XCTAssertGreaterThan(mid.bubbleSurfaceOpacity, 0.5)
-    XCTAssertGreaterThan(mid.liftShadowOpacity, 0.15)
-    XCTAssertGreaterThan(mid.bubbleSurfaceScale, start.bubbleSurfaceScale)
+    // Stage 2: faceted wisteria arrow orb flying mid-air with ribbon trail
+    let mid = SendFlightMetrics.evaluate(progress: 0.44)
+    XCTAssertEqual(mid.stage, .flight)
+    XCTAssertLessThan(mid.arcOffsetY, -10, "Mid-flight should lift upward along a visible parabolic arc")
+    XCTAssertEqual(mid.orbColorMix, 1, accuracy: 1e-6)
+    XCTAssertEqual(mid.emblemOpacity, 1, accuracy: 1e-6)
+    XCTAssertGreaterThan(mid.trailOpacity, 0.5)
+    XCTAssertGreaterThan(mid.liftShadowOpacity, 0.20)
+    XCTAssertLessThan(mid.width, 28)
+
+    // Stage 3: petal bloom at destination
+    let bloom = SendFlightMetrics.evaluate(progress: 0.84)
+    XCTAssertEqual(bloom.stage, .bloom)
+    XCTAssertGreaterThan(bloom.width, 180)
+    XCTAssertGreaterThan(bloom.bubbleContentOpacity, 0.3)
+    XCTAssertGreaterThan(bloom.innerBloomProgress, 0.5)
 
     let end = SendFlightMetrics.evaluate(progress: 1)
     XCTAssertEqual(end.horizontalProgress, 1, accuracy: 1e-9)
     XCTAssertEqual(end.verticalProgress, 1, accuracy: 1e-9)
     XCTAssertEqual(end.arcOffsetY, 0, accuracy: 1e-9)
-    XCTAssertEqual(end.bubbleSurfaceOpacity, 1, accuracy: 1e-9)
-    XCTAssertEqual(end.bubbleSurfaceScale, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.orbColorMix, 0, accuracy: 1e-9)
+    XCTAssertEqual(end.borderWidth, 0.5, accuracy: 1e-9)
+    XCTAssertEqual(end.bubbleContentOpacity, 1, accuracy: 1e-9)
+    XCTAssertEqual(end.bubbleContentScale, 1, accuracy: 1e-9)
     XCTAssertEqual(end.liftShadowOpacity, 0, accuracy: 1e-9)
   }
 

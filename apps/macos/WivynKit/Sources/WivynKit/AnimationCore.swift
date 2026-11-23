@@ -223,72 +223,281 @@ public struct AnchoredPanelMetrics: Sendable, Equatable {
   }
 }
 
-/// Frame state for Telegram-style message sending flight (`SendFlight v2`).
-///
-/// Separates the flying text layer from the expanding bubble shell:
-/// - Text lifts cleanly from the composer's real left-aligned typing rect along a readable
-///   `easeOutCubic` trajectory with a subtle upward parabolic arc (`arcOffsetY`), so even short
-///   hops read clearly as a physical launch instead of an in-place fade.
-/// - The tinted bubble shell grows around the text with a gentle `bumpy(1.035)` settle overshoot
-///   and a mid-air elevation shadow that flattens seamlessly on landing.
+/// Frame state for Wivyn's 3-stage mirror sending flight (`SendFlight v3`):
+/// 1. Condense (`0.00...0.24`): seamless frame-0 pickup from the composer input rect -> liquid inward
+///    condensation into a faceted Wivyn wisteria arrow orb (`↑`).
+/// 2. Ascent (`0.24...0.64`): high-momentum upward arc with teardrop velocity stretch and a 5-mote
+///    silky stardust ribbon trail.
+/// 3. Bloom (`0.64...1.00`): gentle top contact overshoot + dual-ring petal bloom halo expanding smoothly
+///    into the destination bubble with exact final border & fill for zero-flicker 1-frame handoff.
 public struct SendFlightMetrics: Sendable, Equatable {
+  public enum Stage: Sendable, Equatable {
+    case condense
+    case flight
+    case bloom
+  }
+
+  public let stage: Stage
   public let horizontalProgress: Double
   public let verticalProgress: Double
-  /// Upward parabolic arc offset in points (negative moves upward on screen).
+  /// Vertical anticipation/arc/overshoot offset in points (negative moves upward on screen).
   public let arcOffsetY: Double
-  public let bubbleSurfaceOpacity: Double
-  public let bubbleSurfaceScale: Double
-  public let textScale: Double
+  /// Morphing shell dimensions and corner radius in points.
+  public let width: Double
+  public let height: Double
+  public let cornerRadius: Double
+  /// Subtle refined tilt angle in radians.
+  public let rotationRadians: Double
+  /// Alpha of the initial soft bubble tint as it fades in from transparent on frame 0 (`0...1`).
+  public let startSurfaceAlpha: Double
+  /// Mix ratio toward the condensed wisteria jewel orb (`0 = soft bubble`, `1 = wisteria orb`).
+  public let orbColorMix: Double
+  /// Shell stroke width in points (transitions smoothly to exact `0.5pt` final bubble border).
+  public let borderWidth: Double
+  /// Opacity of the initial composer text snapshot while condensing.
+  public let sourceTextOpacity: Double
+  /// Opacity & scale of the white upward-arrow orb emblem.
+  public let emblemOpacity: Double
+  public let emblemScale: Double
+  /// Opacity & breathing scale of the final bubble content snapshot.
+  public let bubbleContentOpacity: Double
+  public let bubbleContentScale: Double
+  /// 5-mote stardust ribbon trail strength during Stage 2 ascent (`0...1`).
+  public let trailOpacity: Double
+  /// Normalized progress (`0...1`) of the departure mist ring in the composer.
+  public let launchRingProgress: Double
+  /// Normalized progress (`0...1`) of the inner and outer destination bloom rings.
+  public let innerBloomProgress: Double
+  public let outerBloomProgress: Double
   public let liftShadowOpacity: Double
 
-  public static func evaluate(progress rawProgress: Double, arcHeight: Double = 22) -> SendFlightMetrics {
+  public static func evaluate(
+    progress rawProgress: Double,
+    startWidth: Double = 240,
+    startHeight: Double = 24,
+    dotSize: Double = 24,
+    targetWidth: Double = 260,
+    targetHeight: Double = 36,
+    targetCornerRadius: Double = 12,
+    arcHeight: Double = 14
+  ) -> SendFlightMetrics {
     let p = min(max(rawProgress, 0), 1)
+    let t1 = 0.24 // End of Stage 1 (liquid condense into jewel orb)
+    let t2 = 0.64 // End of Stage 2 (silk-trail arc launch to landing)
+
     if p <= 0 {
       return SendFlightMetrics(
+        stage: .condense,
         horizontalProgress: 0,
         verticalProgress: 0,
         arcOffsetY: 0,
-        bubbleSurfaceOpacity: 0,
-        bubbleSurfaceScale: 0.78,
-        textScale: 0.98,
+        width: startWidth,
+        height: startHeight,
+        cornerRadius: 6,
+        rotationRadians: 0,
+        startSurfaceAlpha: 0,
+        orbColorMix: 0,
+        borderWidth: 0,
+        sourceTextOpacity: 1,
+        emblemOpacity: 0,
+        emblemScale: 0.5,
+        bubbleContentOpacity: 0,
+        bubbleContentScale: 0.94,
+        trailOpacity: 0,
+        launchRingProgress: 0,
+        innerBloomProgress: 0,
+        outerBloomProgress: 0,
         liftShadowOpacity: 0
       )
     }
     if p >= 1 {
       return SendFlightMetrics(
+        stage: .bloom,
         horizontalProgress: 1,
         verticalProgress: 1,
         arcOffsetY: 0,
-        bubbleSurfaceOpacity: 1,
-        bubbleSurfaceScale: 1,
-        textScale: 1,
+        width: targetWidth,
+        height: targetHeight,
+        cornerRadius: targetCornerRadius,
+        rotationRadians: 0,
+        startSurfaceAlpha: 1,
+        orbColorMix: 0,
+        borderWidth: 0.5,
+        sourceTextOpacity: 0,
+        emblemOpacity: 0,
+        emblemScale: 0.6,
+        bubbleContentOpacity: 1,
+        bubbleContentScale: 1,
+        trailOpacity: 0,
+        launchRingProgress: 1,
+        innerBloomProgress: 1,
+        outerBloomProgress: 1,
         liftShadowOpacity: 0
       )
     }
 
-    // Readable three-beat pacing: horizontal glides smoothly (easeOutCubic), vertical lifts slightly
-    // ahead with a gentle upward parabolic arc so the eye tracks launch -> mid-air wrap -> landing.
-    let xProgress = Easing.easeOutCubic.evaluate(p)
-    let yProgress = Easing.easeOutCubic.evaluate(min(1, p * 1.06))
-    let arcOffsetY = -sin(.pi * p) * max(0, arcHeight)
+    let lerp: (Double, Double, Double) -> Double = { a, b, t in a + (b - a) * t }
 
-    // Bubble shell blooms around the flying text after liftoff and settles with a subtle 3.5% bounce.
-    let surfacePhase = min(max((p - 0.08) / 0.62, 0), 1)
-    let surfaceOpacity = Easing.easeOutCubic.evaluate(surfacePhase)
-    let surfaceScale = 0.78 + 0.22 * Easing.bumpy(overshoot: 1.035).evaluate(surfacePhase)
-    let textScale = 0.98 + 0.02 * Easing.easeOutCubic.evaluate(p)
+    let stage: Stage
+    let xProgress: Double
+    let yProgress: Double
+    let arcOffsetY: Double
+    let width: Double
+    let height: Double
+    let cornerRadius: Double
+    let rotationRadians: Double
+    let startSurfaceAlpha: Double
+    let orbColorMix: Double
+    let borderWidth: Double
+    let sourceTextOpacity: Double
+    let emblemOpacity: Double
+    let emblemScale: Double
+    let bubbleContentOpacity: Double
+    let bubbleContentScale: Double
+    let trailOpacity: Double
+    let liftShadowOpacity: Double
 
-    // Mid-air elevation shadow peaks around 45% flight and settles completely flat at landing.
-    let liftShadow = sin(.pi * p) * 0.22
+    let launchRingProgress = min(max(p / 0.24, 0), 1)
+    let innerBloomProgress = p >= t2 ? min(max((p - t2) / 0.28, 0), 1) : 0
+    let outerBloomProgress = p >= t2 ? min(max((p - t2) / 0.34, 0), 1) : 0
+
+    if p < t1 {
+      stage = .condense
+      let u = p / t1
+      let tintIn = Easing.easeOutCubic.evaluate(min(1, u / 0.25))
+      if u < 0.22 {
+        let lu = u / 0.22
+        let ease = Easing.easeOutCubic.evaluate(lu)
+        width = startWidth * (1.0 - 0.04 * ease)
+        height = startHeight + 3.0 * ease
+        cornerRadius = lerp(6.0, 11.0, ease)
+        arcOffsetY = 2.0 * ease
+        rotationRadians = 0
+        xProgress = 0
+        yProgress = 0
+        startSurfaceAlpha = tintIn
+        orbColorMix = 0
+        borderWidth = 0
+        sourceTextOpacity = 1.0 - 0.18 * ease
+        emblemOpacity = 0
+        emblemScale = 0.5
+        liftShadowOpacity = 0.16 * ease
+      } else {
+        let cu = (u - 0.22) / 0.78
+        let wCondense = 0.25 * Easing.sineInOut.evaluate(cu) + 0.75 * Easing.easeInCubic.evaluate(cu)
+        let hCondense = Easing.sineInOut.evaluate(cu)
+        width = lerp(startWidth * 0.96, dotSize, wCondense)
+        height = lerp(startHeight + 3.0, dotSize, hCondense)
+        cornerRadius = lerp(11.0, dotSize * 0.5, wCondense)
+        arcOffsetY = lerp(2.0, -7.0, Easing.easeOutCubic.evaluate(cu))
+        rotationRadians = sin(.pi * cu) * 0.038
+        let pre = 0.035 * Easing.easeInCubic.evaluate(cu)
+        xProgress = pre
+        yProgress = pre
+        startSurfaceAlpha = 1
+        orbColorMix = Easing.easeOutCubic.evaluate(min(1, cu * 1.12))
+        borderWidth = 0.65 * orbColorMix
+        sourceTextOpacity = max(0, 0.82 * (1.0 - Easing.easeOutCubic.evaluate(min(1, cu / 0.44))))
+        let ep = max(0, (cu - 0.30) / 0.70)
+        emblemOpacity = Easing.easeOutCubic.evaluate(ep)
+        emblemScale = lerp(0.50, 1.0, Easing.bumpy(overshoot: 1.08).evaluate(ep))
+        liftShadowOpacity = lerp(0.16, 0.24, cu)
+      }
+      bubbleContentOpacity = 0
+      bubbleContentScale = 0.94
+      trailOpacity = 0
+    } else if p < t2 {
+      stage = .flight
+      let v = (p - t1) / (t2 - t1)
+      let xCurve = Easing.sineInOut.evaluate(v)
+      let yCurve = 0.36 * Easing.sineInOut.evaluate(v) + 0.64 * Easing.easeOutCubic.evaluate(v)
+      xProgress = lerp(0.035, 0.995, xCurve)
+      yProgress = lerp(0.035, 1.00, yCurve)
+      arcOffsetY = -((1.0 - v) * 7.0 + sin(.pi * v) * max(0, arcHeight))
+
+      let speed = sin(.pi * min(1, v * 0.90 + 0.10))
+      width = dotSize * (1.0 - 0.11 * speed)
+      height = dotSize * (1.0 + 0.15 * speed)
+      cornerRadius = min(width, height) * 0.5
+      rotationRadians = -sin(.pi * v) * 0.055
+      startSurfaceAlpha = 1
+      orbColorMix = 1.0
+      borderWidth = 0.65
+      sourceTextOpacity = 0
+      emblemOpacity = 1.0
+      emblemScale = 1.0
+      bubbleContentOpacity = 0
+      bubbleContentScale = 0.94
+      trailOpacity = sin(.pi * v)
+      liftShadowOpacity = 0.24 + 0.08 * sin(.pi * v)
+    } else {
+      stage = .bloom
+      let bw = (p - t2) / (1.0 - t2)
+      xProgress = lerp(0.995, 1.0, Easing.easeOutQuint.evaluate(min(1, bw * 2.8)))
+      yProgress = 1.0
+      arcOffsetY = bw < 0.44 ? -sin(.pi * (bw / 0.44)) * 3.8 : 0
+      rotationRadians = 0
+      startSurfaceAlpha = 1
+
+      let squashEnd = 0.18
+      let midH = max(18.0, min(targetHeight * 0.56, 36.0))
+      if bw < squashEnd {
+        let su = bw / squashEnd
+        let se = Easing.easeOutCubic.evaluate(su)
+        width = lerp(dotSize * 0.92, max(dotSize * 2.4, targetWidth * 0.26), se)
+        height = lerp(dotSize * 1.08, midH, se)
+        cornerRadius = min(height * 0.5, targetCornerRadius)
+        orbColorMix = lerp(1.0, 0.65, se)
+        borderWidth = lerp(0.65, 0.55, se)
+        emblemOpacity = 1.0 - se
+        emblemScale = lerp(1.0, 0.60, se)
+        bubbleContentOpacity = 0
+        bubbleContentScale = 0.94
+        liftShadowOpacity = lerp(0.24, 0.08, se)
+      } else {
+        let bu = (bw - squashEnd) / (1.0 - squashEnd)
+        let startW = max(dotSize * 2.4, targetWidth * 0.26)
+        let expW = Easing.bumpy(overshoot: 1.020).evaluate(bu)
+        let expH = Easing.easeOutQuint.evaluate(min(1, bu * 1.12))
+        width = max(dotSize, lerp(startW, targetWidth, expW))
+        height = max(midH, lerp(midH, targetHeight, expH))
+        cornerRadius = lerp(min(midH * 0.5, targetCornerRadius), targetCornerRadius, Easing.easeOutCubic.evaluate(bu))
+        orbColorMix = max(0, 0.65 * (1.0 - Easing.easeOutCubic.evaluate(min(1, bu / 0.52))))
+        borderWidth = lerp(0.55, 0.50, Easing.easeOutCubic.evaluate(min(1, bu / 0.6)))
+        emblemOpacity = 0
+        emblemScale = 0.60
+
+        let txtEase = Easing.easeOutCubic.evaluate(max(0, (bu - 0.10) / 0.52))
+        bubbleContentOpacity = txtEase
+        bubbleContentScale = lerp(0.95, 1.0, txtEase)
+        liftShadowOpacity = 0.08 * (1.0 - Easing.easeOutCubic.evaluate(bu))
+      }
+      sourceTextOpacity = 0
+      trailOpacity = 0
+    }
 
     return SendFlightMetrics(
+      stage: stage,
       horizontalProgress: xProgress,
       verticalProgress: yProgress,
       arcOffsetY: arcOffsetY,
-      bubbleSurfaceOpacity: surfaceOpacity,
-      bubbleSurfaceScale: surfaceScale,
-      textScale: textScale,
-      liftShadowOpacity: liftShadow
+      width: width,
+      height: height,
+      cornerRadius: cornerRadius,
+      rotationRadians: rotationRadians,
+      startSurfaceAlpha: startSurfaceAlpha,
+      orbColorMix: orbColorMix,
+      borderWidth: borderWidth,
+      sourceTextOpacity: sourceTextOpacity,
+      emblemOpacity: emblemOpacity,
+      emblemScale: emblemScale,
+      bubbleContentOpacity: bubbleContentOpacity,
+      bubbleContentScale: bubbleContentScale,
+      trailOpacity: trailOpacity,
+      launchRingProgress: launchRingProgress,
+      innerBloomProgress: innerBloomProgress,
+      outerBloomProgress: outerBloomProgress,
+      liftShadowOpacity: liftShadowOpacity
     )
   }
 }
