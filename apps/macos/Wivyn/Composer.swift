@@ -555,6 +555,7 @@ struct Composer: View {
 
   private func send() {
     guard ready else { return }
+    flightCoordinator?.captureLaunchOrigin()
     _ = session.send(hasAttachments: !attachments.isEmpty)
   }
 

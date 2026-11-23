@@ -200,12 +200,18 @@ struct ConversationView: View {
         .id(pill.id)
       }
     }
-    .onChange(of: session.selection) {
+    .onChange(of: session.selection) { oldSelection, newSelection in
       focused = nil
       glowing = false
       selectionPill = nil
-      flightCoordinator.cancel()
       scrollEdgeModel.reset()
+      // Sending the first message from a blank draft promotes `selection` from `nil` to the newly created ID;
+      // preserve the just-launched SendFlight instead of cancelling it mid-takeoff.
+      let promotedFromDraft = oldSelection == nil && newSelection != nil
+        && (session.justSentRequestId != nil || flightCoordinator.activeRequestId != nil)
+      if !promotedFromDraft {
+        flightCoordinator.cancel()
+      }
     }
     .onDisappear {
       selectionPill = nil

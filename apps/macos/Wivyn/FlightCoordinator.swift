@@ -72,6 +72,9 @@ extension EnvironmentValues {
 
   /// Non-observed geometry cache updated by `Composer` / `ComposerInput` without causing view redraws.
   @ObservationIgnored var inputFrame: CGRect = .zero
+  /// Frozen snapshot of `inputFrame` captured right when the user presses Send, so a StartPage -> ScrollView
+  /// transition (where the composer slides from center to bottom) still launches from where the user typed.
+  @ObservationIgnored private var capturedLaunchInputFrame: CGRect?
   @ObservationIgnored var composerFrame: CGRect = .zero
   @ObservationIgnored var conversationBounds: CGRect = .zero
   @ObservationIgnored var conversationGlobalFrame: CGRect = .zero
@@ -108,12 +111,21 @@ extension EnvironmentValues {
     return activeRequestId == requestId
   }
 
+  /// Snapshots the current composer input frame at the exact moment Send is triggered.
+  func captureLaunchOrigin() {
+    if inputFrame.width > 0, inputFrame.height > 0 {
+      capturedLaunchInputFrame = inputFrame
+    }
+  }
+
   /// Launches a 3-stage GPU-composited `CALayer` jewel-orb send flight from the composer input rect to `targetFrame`.
   func launch(
     requestId: String,
     message: TranscriptItem.Message,
     targetFrame: CGRect
   ) {
+    let originInputFrame = capturedLaunchInputFrame ?? inputFrame
+    capturedLaunchInputFrame = nil
     guard !Motion.reduce, targetFrame.width > 0, targetFrame.height > 0 else {
       cancel()
       return
@@ -121,11 +133,15 @@ extension EnvironmentValues {
 
     let startCenter: CGPoint
     let startSize: CGSize
-    if inputFrame.width > 0, inputFrame.height > 0 {
-      let width = min(max(inputFrame.width, 120), max(120, targetFrame.width))
-      let height = min(max(inputFrame.height + 4, 22), 54)
+    if originInputFrame.width > 0, originInputFrame.height > 0 {
+      let width = min(max(originInputFrame.width, 120), max(120, targetFrame.width))
+      let height = min(max(originInputFrame.height + 4, 22), 34)
       startSize = CGSize(width: width, height: height)
-      startCenter = CGPoint(x: inputFrame.minX + width * 0.5, y: inputFrame.midY)
+      // On StartPage (`roomy: true`, 3-line input), text sits on the first line near `minY`, not vertically centered.
+      let startY = originInputFrame.height > 36
+        ? originInputFrame.minY + height * 0.5
+        : originInputFrame.midY
+      startCenter = CGPoint(x: originInputFrame.minX + width * 0.5, y: startY)
     } else if composerFrame.width > 0, composerFrame.height > 0 {
       let width = min(max(composerFrame.width - 96, 140), max(140, targetFrame.width))
       startSize = CGSize(width: width, height: 24)
@@ -137,8 +153,10 @@ extension EnvironmentValues {
       startCenter = CGPoint(x: targetFrame.midX, y: targetFrame.midY + 68)
     }
 
+    let distance = hypot(targetFrame.midX - startCenter.x, targetFrame.midY - startCenter.y)
+    let baseDuration = 0.48 + min(0.08, max(0, (Double(distance) - 240.0) / 1800.0))
     let flightId = UUID()
-    let duration = 0.48 * max(Motion.slow, 0.01)
+    let duration = baseDuration * max(Motion.slow, 0.01)
     let flight = ActiveFlight(
       id: flightId,
       requestId: requestId,
@@ -288,6 +306,7 @@ extension EnvironmentValues {
 
   /// Immediately stops any in-flight overlay (e.g. when switching conversations).
   func cancel() {
+    capturedLaunchInputFrame = nil
     settleTask?.cancel()
     settleTask = nil
     overlayTearDownTask?.cancel()
