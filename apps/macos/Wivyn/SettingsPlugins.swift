@@ -158,7 +158,7 @@ private struct PluginDetailPage: View {
       VStack(alignment: .leading, spacing: 0) {
         Button { store.openPlugin(nil) } label: {
           HStack(spacing: 5) {
-            Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold))
+            Image(systemName: "chevron.left").font(Typeface.icon(9, weight: .semibold))
             Text("Plugins")
           }
         }
@@ -169,7 +169,7 @@ private struct PluginDetailPage: View {
           BrandIconView(icon: plugin.icon, title: plugin.displayName, fallbackSymbol: "puzzlepiece.extension", size: 44)
           VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-              Text(plugin.displayName).font(.system(size: 19, weight: .semibold)).foregroundStyle(Palette.ink)
+              Text(plugin.displayName).font(Typeface.ui(19, weight: .semibold)).foregroundStyle(Palette.ink)
               if let version = plugin.version, !version.isEmpty {
                 Tag(text: "v\(version)")
               }

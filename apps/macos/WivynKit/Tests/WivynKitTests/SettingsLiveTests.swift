@@ -254,7 +254,7 @@ private func posixPermissions(at url: URL) throws -> Int {
   let savedSearx = try await core1.call(Modules.Web.Save.self, WebInput(provider: .searxng, baseUrl: "http://127.0.0.1:8888/searx"))
   #expect(savedSearx == WebSettingsValue(provider: .searxng, configured: true, source: .file, baseUrl: "http://127.0.0.1:8888/searx"))
 
-  // 3. MCP save -> pending before restart -> connected with tool count after restart -> remove
+  // 3. MCP save -> hot-reloads immediately without restart -> persists across restart -> remove hot-reloads
   let nodePath = try #require(
     [
       ProcessInfo.processInfo.environment["WIVYN_NODE"],
@@ -272,8 +272,9 @@ private func posixPermissions(at url: URL) throws -> Int {
   }
   """
   let mcpSaved = try await core1.call(Modules.Mcp.Save.self, .init(json: mcpJson))
-  #expect(mcpSaved.pending == ["local"])
-  #expect(mcpSaved.stale == true)
+  #expect(mcpSaved.pending.isEmpty)
+  #expect(mcpSaved.stale == false)
+  #expect(mcpSaved.servers == [McpServer(name: "local", description: "", status: .connected, tools: 2)])
   #expect(try posixPermissions(at: home.appending(path: "mcp.json")) == 0o600)
 
   await core1.close()
@@ -292,7 +293,8 @@ private func posixPermissions(at url: URL) throws -> Int {
 
   let mcpRemoved = try await core2.call(Modules.Mcp.Remove.self, .init(name: "local"))
   #expect(mcpRemoved.pending.isEmpty)
-  #expect(mcpRemoved.stale == true)
+  #expect(mcpRemoved.stale == false)
+  #expect(mcpRemoved.servers.isEmpty)
 
   await core2.close()
   core2Closed = true

@@ -2,15 +2,33 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { Client, StreamableHTTPClientTransport, specTypeSchemas, type Tool } from '@modelcontextprotocol/client';
+import {
+  Client,
+  StreamableHTTPClientTransport,
+  specTypeSchemas,
+  type Tool,
+} from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { mcp, McpMutationSchema, serve, ModuleError, type McpMutation, type McpServer } from '@wivyn/protocol';
-import { defineTool, defineModule, section, Type, type ModuleTool } from '../../runtime/module.js';
-import { resolveMcpOfficialIcon, type McpProtocolIcon } from '../plugins/icons.js';
+import {
+  mcp,
+  McpMutationSchema,
+  serve,
+  ModuleError,
+  type McpMutation,
+  type McpServer,
+} from '@wivyn/protocol';
+import { type McpProtocolIcon, resolveMcpOfficialIcon } from '../../runtime/brand-icons.js';
+import { defineModule, defineTool, type ModuleTool, section, Type } from '../../runtime/module.js';
+import { createSerialQueue } from '../../runtime/serial-queue.js';
 
 const serverNameSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const serverSchema = z.union([
-  z.strictObject({ command: z.string().min(1), args: z.array(z.string()).default([]), env: z.record(z.string(), z.string()).default({}), cwd: z.string().optional() }),
+  z.strictObject({
+    command: z.string().min(1),
+    args: z.array(z.string()).default([]),
+    env: z.record(z.string(), z.string()).default({}),
+    cwd: z.string().optional(),
+  }),
   z.strictObject({ url: z.url(), headers: z.record(z.string(), z.string()).default({}) }),
 ]);
 const serversMapSchema = z.record(serverNameSchema, serverSchema);
@@ -75,8 +93,9 @@ function toToolResult(raw: unknown) {
 }
 
 async function readConfig(home: string) {
-  try { return configSchema.parse(JSON.parse(await readFile(join(home, 'mcp.json'), 'utf8'))); }
-  catch (error) {
+  try {
+    return configSchema.parse(JSON.parse(await readFile(join(home, 'mcp.json'), 'utf8')));
+  } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return configSchema.parse({});
     throw new ModuleError('invalid_mcp_config');
   }
@@ -84,11 +103,16 @@ async function readConfig(home: string) {
 
 function parsePastedServers(json: string): Record<string, ServerEntry> {
   let raw: unknown;
-  try { raw = JSON.parse(json); } catch { throw new ModuleError('invalid_mcp_config'); }
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    throw new ModuleError('invalid_mcp_config');
+  }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new ModuleError('invalid_mcp_config');
   if ('mcpServers' in raw) {
     const parsed = configSchema.safeParse(raw);
-    if (!parsed.success || Object.keys(parsed.data.mcpServers).length === 0) throw new ModuleError('invalid_mcp_config');
+    if (!parsed.success || Object.keys(parsed.data.mcpServers).length === 0)
+      throw new ModuleError('invalid_mcp_config');
     return parsed.data.mcpServers;
   }
   const parsed = serversMapSchema.safeParse(raw);
@@ -105,20 +129,34 @@ async function writeConfig(home: string, mcpServers: Record<string, ServerEntry>
 
 /** Connect one server and list all of its tools, following cursors. */
 async function connect(input: ServerEntry, onClose: () => void) {
-  const client = new Client({ name: 'wivyn', version: '2.0.0' }, { inputRequired: { autoFulfill: false }, versionNegotiation: { mode: 'auto' } });
+  const client = new Client(
+    { name: 'wivyn', version: '2.0.0' },
+    { inputRequired: { autoFulfill: false }, versionNegotiation: { mode: 'auto' } },
+  );
   client.onerror = () => {};
   client.onclose = onClose;
   try {
-    const transport = 'url' in input
-      ? new StreamableHTTPClientTransport(new URL(input.url), { requestInit: { headers: input.headers } })
-      : new StdioClientTransport({ command: input.command, args: input.args, env: { ...process.env, ...input.env } as Record<string, string>, ...(input.cwd ? { cwd: input.cwd } : {}), stderr: 'pipe' });
+    const transport =
+      'url' in input
+        ? new StreamableHTTPClientTransport(new URL(input.url), { requestInit: { headers: input.headers } })
+        : new StdioClientTransport({
+            command: input.command,
+            args: input.args,
+            env: { ...process.env, ...input.env } as Record<string, string>,
+            ...(input.cwd ? { cwd: input.cwd } : {}),
+            stderr: 'pipe',
+          });
     if (transport instanceof StdioClientTransport) transport.stderr?.on('data', () => {});
     await client.connect(transport, { timeout: TIMEOUT_MS.connect });
     const tools = new Map<string, Tool>();
     const cursors = new Set<string>();
     let cursor: string | undefined;
     do {
-      const listed = await client.request({ method: 'tools/list', params: cursor === undefined ? {} : { cursor } }, specTypeSchemas.ListToolsResult, { timeout: TIMEOUT_MS.connect });
+      const listed = await client.request(
+        { method: 'tools/list', params: cursor === undefined ? {} : { cursor } },
+        specTypeSchemas.ListToolsResult,
+        { timeout: TIMEOUT_MS.connect },
+      );
       for (const tool of listed.tools) tools.set(tool.name, tool);
       cursor = listed.nextCursor;
       if (cursor !== undefined) {
@@ -144,20 +182,20 @@ export default defineModule(async ctx => {
   const catalog = new Map<string, { server: string; tool: Tool }>();
   const activeEntries = new Map<string, string>();
   const statuses = new Map<string, McpServer>();
-  let queue = Promise.resolve();
+  const serialize = createSerialQueue();
   let started = false;
   let stopped = false;
-
-  function serialize<T>(fn: () => Promise<T>): Promise<T> {
-    const op = queue.then(fn);
-    queue = op.then(() => {}, () => {});
-    return op;
-  }
 
   async function call(server: string, tool: string, args: Record<string, unknown>, signal?: AbortSignal) {
     const client = clients.get(server);
     if (!client) throw new Error('mcp_unavailable');
-    return toToolResult(await client.request({ method: 'tools/call', params: { name: tool, arguments: args } }, specTypeSchemas.CallToolResult, { timeout: TIMEOUT_MS.call, ...(signal ? { signal } : {}) }));
+    return toToolResult(
+      await client.request(
+        { method: 'tools/call', params: { name: tool, arguments: args } },
+        specTypeSchemas.CallToolResult,
+        { timeout: TIMEOUT_MS.call, ...(signal ? { signal } : {}) },
+      ),
+    );
   }
 
   const search: ModuleTool = {
@@ -168,8 +206,26 @@ export default defineModule(async ctx => {
       replay: 'safe',
       async execute(args) {
         const terms = args.query.toLowerCase().split(/\s+/).filter(Boolean);
-        const matches = [...catalog].filter(([name, value]) => terms.every(term => `${name} ${value.tool.description ?? ''}`.toLowerCase().includes(term))).slice(0, 20);
-        return { output: [{ type: 'text' as const, text: JSON.stringify(matches.map(([name, value]) => ({ name, description: value.tool.description, inputSchema: value.tool.inputSchema }))) }], control: { addTools: matches.map(([name]) => name) } };
+        const matches = [...catalog]
+          .filter(([name, value]) =>
+            terms.every(term => `${name} ${value.tool.description ?? ''}`.toLowerCase().includes(term)),
+          )
+          .slice(0, 20);
+        return {
+          output: [
+            {
+              type: 'text' as const,
+              text: JSON.stringify(
+                matches.map(([name, value]) => ({
+                  name,
+                  description: value.tool.description,
+                  inputSchema: value.tool.inputSchema,
+                })),
+              ),
+            },
+          ],
+          control: { addTools: matches.map(([name]) => name) },
+        };
       },
     }),
     effect: 'none',
@@ -234,14 +290,16 @@ export default defineModule(async ctx => {
     },
   ) {
     if (stopped) return;
-    void resolveMcpOfficialIcon(home, options).then(icon => {
-      if (!icon || stopped) return;
-      const current = statuses.get(serverName);
-      if (current === status && current.icon !== icon) {
-        current.icon = icon;
-        if (started) ctx.emit('changed', {});
-      }
-    }).catch(() => {});
+    void resolveMcpOfficialIcon(home, options)
+      .then(icon => {
+        if (!icon || stopped) return;
+        const current = statuses.get(serverName);
+        if (current === status && current.icon !== icon) {
+          current.icon = icon;
+          if (started) ctx.emit('changed', {});
+        }
+      })
+      .catch(() => {});
   }
 
   async function connectOne(target: DesiredServer) {
@@ -282,7 +340,10 @@ export default defineModule(async ctx => {
       });
     } catch (error) {
       status.status = 'failed';
-      const detail = error instanceof Error && error.message ? error.message.replace(/\s+/g, ' ').trim().slice(0, 440) : '';
+      const detail =
+        error instanceof Error && error.message
+          ? error.message.replace(/\s+/g, ' ').trim().slice(0, 440)
+          : '';
       status.error = detail ? `连接失败：${detail}` : '连接失败，请检查配置。';
       scheduleIconResolution(name, status, {
         serverUrl: 'url' in entry ? entry.url : undefined,
@@ -298,7 +359,10 @@ export default defineModule(async ctx => {
       desired.set(name, { name, entry, serialized: JSON.stringify({ entry }) });
     }
     if (includePlugins && ctx.has('plugins')) {
-      const pluginServers = await ctx.use('plugins').getEnabledMcpServers().catch(() => []);
+      const pluginServers = await ctx
+        .use('plugins')
+        .getEnabledMcpServers()
+        .catch(() => []);
       for (const ps of pluginServers) {
         const candidateName = desired.has(ps.name) ? `${ps.plugin}__${ps.name}` : ps.name;
         const safeName = candidateName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
@@ -329,7 +393,9 @@ export default defineModule(async ctx => {
     }
 
     // 2. Connect new or modified servers
-    const toConnect = [...desired.values()].filter(target => activeEntries.get(target.name) !== target.serialized);
+    const toConnect = [...desired.values()].filter(
+      target => activeEntries.get(target.name) !== target.serialized,
+    );
     if (toConnect.length > 0) {
       await Promise.all(toConnect.map(target => connectOne(target)));
       changed = true;
@@ -354,16 +420,24 @@ export default defineModule(async ctx => {
   await reconcile(false);
 
   const api: McpApi = {
-    sync: () => serialize(async () => {
-      await reconcile(true);
-    }),
+    sync: () =>
+      serialize(async () => {
+        await reconcile(true);
+      }),
   };
 
   return {
     name: 'mcp',
     description: `MCP servers from ${join(home, 'mcp.json')} and enabled plugins.`,
     api,
-    sections: [section('plugins', () => `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}, and from enabled plugins under ${home}/plugins/. Use tool_search with keywords to discover relevant tools and schemas, then tool_call with their exact name and arguments. Tools act directly without grants or approval.`, { tag: false })],
+    sections: [
+      section(
+        'plugins',
+        () =>
+          `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}, and from enabled plugins under ${home}/plugins/. Use tool_search with keywords to discover relevant tools and schemas, then tool_call with their exact name and arguments. Tools act directly without grants or approval.`,
+        { tag: false },
+      ),
+    ],
     tools: buildTools(),
     async ready() {
       started = true;
@@ -373,21 +447,23 @@ export default defineModule(async ctx => {
     },
     methods: serve(mcp, {
       list: async () => [...statuses.values()],
-      save: ({ json }) => serialize(async () => {
-        const added = parsePastedServers(json);
-        const existing = (await readConfig(home)).mcpServers;
-        const next = { ...existing, ...added };
-        await writeConfig(home, next);
-        await reconcile(true);
-        return mutationState();
-      }),
-      remove: ({ name }) => serialize(async () => {
-        const existing = { ...(await readConfig(home)).mcpServers };
-        delete existing[name];
-        await writeConfig(home, existing);
-        await reconcile(true);
-        return mutationState();
-      }),
+      save: ({ json }) =>
+        serialize(async () => {
+          const added = parsePastedServers(json);
+          const existing = (await readConfig(home)).mcpServers;
+          const next = { ...existing, ...added };
+          await writeConfig(home, next);
+          await reconcile(true);
+          return mutationState();
+        }),
+      remove: ({ name }) =>
+        serialize(async () => {
+          const existing = { ...(await readConfig(home)).mcpServers };
+          delete existing[name];
+          await writeConfig(home, existing);
+          await reconcile(true);
+          return mutationState();
+        }),
     }),
     async stop() {
       stopped = true;

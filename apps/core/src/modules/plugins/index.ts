@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, readFile, rm, stat, symlink, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -14,8 +14,10 @@ import {
   type PluginInfo,
   type PluginSource,
 } from '@wivyn/protocol';
+import { atomicWriteFile } from '../../runtime/atomic-file.js';
+import { cacheRemoteIcon, resolveDomainIcon } from '../../runtime/brand-icons.js';
 import { defineModule } from '../../runtime/module.js';
-import { cacheRemoteIcon, resolveDomainIcon } from './icons.js';
+import { createSerialQueue } from '../../runtime/serial-queue.js';
 import {
   parsePluginDirectory,
   sanitizePluginDataSlug,
@@ -57,7 +59,11 @@ function expandTilde(raw: string): string {
 }
 
 function sanitizePluginId(raw: string): string {
-  const cleaned = raw.trim().replace(/^@/, '').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '');
+  const cleaned = raw
+    .trim()
+    .replace(/^@/, '')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
   if (!cleaned || !/^[a-zA-Z0-9]/.test(cleaned)) return `plugin-${randomUUID().slice(0, 8)}`;
   return cleaned.slice(0, 100);
 }
@@ -82,7 +88,13 @@ function inferIdFromGitUrl(url: string): string {
 async function readState(statePath: string): Promise<PluginsStateFile> {
   try {
     const raw = JSON.parse(await readFile(statePath, 'utf8'));
-    if (raw && typeof raw === 'object' && raw.plugins && typeof raw.plugins === 'object' && !Array.isArray(raw.plugins)) {
+    if (
+      raw &&
+      typeof raw === 'object' &&
+      raw.plugins &&
+      typeof raw.plugins === 'object' &&
+      !Array.isArray(raw.plugins)
+    ) {
       return raw as PluginsStateFile;
     }
   } catch {
@@ -92,9 +104,7 @@ async function readState(statePath: string): Promise<PluginsStateFile> {
 }
 
 async function writeState(statePath: string, state: PluginsStateFile): Promise<void> {
-  const temporary = `${statePath}.${randomUUID()}`;
-  await writeFile(temporary, JSON.stringify(state, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-  await rename(temporary, statePath);
+  await atomicWriteFile(statePath, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
 }
 
 /**
@@ -108,24 +118,20 @@ export default defineModule(async ctx => {
   const statePath = join(home, 'plugins.json');
   await mkdir(pluginsRoot, { recursive: true, mode: 0o700 });
 
-  let queue = Promise.resolve();
+  const serialize = createSerialQueue();
   let stopped = false;
   const resolvedRemoteIcons = new Map<string, string>();
   const pendingIconFetches = new Set<string>();
 
-  function serialize<T>(fn: () => Promise<T>): Promise<T> {
-    const op = queue.then(fn);
-    queue = op.then(() => {}, () => {});
-    return op;
-  }
-
   function scheduleIconFetch(pluginId: string, parsed: ParsedPlugin): void {
     if (stopped || pendingIconFetches.has(pluginId)) return;
-    const remoteIconUrl = parsed.icon && (parsed.icon.startsWith('https://') || parsed.icon.startsWith('http://'))
-      ? parsed.icon
-      : undefined;
+    const remoteIconUrl =
+      parsed.icon && (parsed.icon.startsWith('https://') || parsed.icon.startsWith('http://'))
+        ? parsed.icon
+        : undefined;
     const remoteMcpUrl = parsed.mcpServers.find(m => 'url' in m.config)?.config;
-    const domainUrl = (remoteMcpUrl && 'url' in remoteMcpUrl ? remoteMcpUrl.url : undefined) ?? parsed.homepage;
+    const domainUrl =
+      (remoteMcpUrl && 'url' in remoteMcpUrl ? remoteMcpUrl.url : undefined) ?? parsed.homepage;
     if (!remoteIconUrl && !domainUrl) return;
     if (resolvedRemoteIcons.has(pluginId)) return;
 
@@ -134,7 +140,9 @@ export default defineModule(async ctx => {
       try {
         const cached = remoteIconUrl
           ? await cacheRemoteIcon(home, remoteIconUrl)
-          : (domainUrl ? await resolveDomainIcon(home, domainUrl) : null);
+          : domainUrl
+            ? await resolveDomainIcon(home, domainUrl)
+            : null;
         if (cached && !stopped) {
           resolvedRemoteIcons.set(pluginId, cached);
           ctx.emit('changed', {});
@@ -145,9 +153,10 @@ export default defineModule(async ctx => {
     })();
   }
 
-  async function scanInstalled(options?: { cwd?: string | undefined; onlyEnabled?: boolean }): Promise<
-    Array<{ id: string; dir: string; record: StoredPluginRecord; parsed: ParsedPlugin }>
-  > {
+  async function scanInstalled(options?: {
+    cwd?: string | undefined;
+    onlyEnabled?: boolean;
+  }): Promise<Array<{ id: string; dir: string; record: StoredPluginRecord; parsed: ParsedPlugin }>> {
     const state = await readState(statePath);
     const entries = await readdir(pluginsRoot, { withFileTypes: true }).catch(() => []);
     const results: Array<{ id: string; dir: string; record: StoredPluginRecord; parsed: ParsedPlugin }> = [];
@@ -178,22 +187,28 @@ export default defineModule(async ctx => {
         scheduleIconFetch(id, parsed);
       }
 
-      const withResolvedIcon: ParsedPlugin = effectiveIcon && effectiveIcon !== parsed.icon
-        ? {
-            ...parsed,
-            icon: effectiveIcon,
-            skills: parsed.skills.map(s => ({ ...s, icon: s.icon ?? effectiveIcon })),
-            mcpServers: parsed.mcpServers.map(m => ({ ...m, icon: m.icon ?? effectiveIcon })),
-            lspServers: parsed.lspServers.map(l => ({ ...l, icon: l.icon ?? effectiveIcon })),
-          }
-        : parsed;
+      const withResolvedIcon: ParsedPlugin =
+        effectiveIcon && effectiveIcon !== parsed.icon
+          ? {
+              ...parsed,
+              icon: effectiveIcon,
+              skills: parsed.skills.map(s => ({ ...s, icon: s.icon ?? effectiveIcon })),
+              mcpServers: parsed.mcpServers.map(m => ({ ...m, icon: m.icon ?? effectiveIcon })),
+              lspServers: parsed.lspServers.map(l => ({ ...l, icon: l.icon ?? effectiveIcon })),
+            }
+          : parsed;
 
       results.push({ id, dir, record, parsed: withResolvedIcon });
     }
     return results;
   }
 
-  function toPluginInfo(item: { id: string; dir: string; record: StoredPluginRecord; parsed: ParsedPlugin }): PluginInfo {
+  function toPluginInfo(item: {
+    id: string;
+    dir: string;
+    record: StoredPluginRecord;
+    parsed: ParsedPlugin;
+  }): PluginInfo {
     const { id, dir, record, parsed } = item;
     const skillsList = parsed.skills.filter(s => s.kind === 'skill').map(s => s.name);
     const commandsList = parsed.skills.filter(s => s.kind === 'command').map(s => s.name);
@@ -223,7 +238,10 @@ export default defineModule(async ctx => {
 
   async function notifyDownstream(): Promise<void> {
     if (ctx.has('mcp')) {
-      await ctx.use('mcp').sync().catch(() => {});
+      await ctx
+        .use('mcp')
+        .sync()
+        .catch(() => {});
     }
     if (ctx.has('tools')) {
       ctx.use('tools').refreshLsp();
@@ -266,16 +284,22 @@ export default defineModule(async ctx => {
         pluginDataDir: join(pluginDataRoot, sanitizePluginDataSlug(shortId)),
       });
       const alreadyImported = importedIds.has(shortId) || importedPaths.has(resolve(installPath));
-      candidates.push(ClaudePluginCandidateSchema.parse({
-        id: key,
-        name: parsed.name,
-        displayName: parsed.displayName,
-        ...(parsed.version ? { version: parsed.version } : (typeof latest.version === 'string' ? { version: latest.version } : {})),
-        description: parsed.description,
-        installPath,
-        ...(parsed.icon ? { icon: parsed.icon } : {}),
-        alreadyImported,
-      }));
+      candidates.push(
+        ClaudePluginCandidateSchema.parse({
+          id: key,
+          name: parsed.name,
+          displayName: parsed.displayName,
+          ...(parsed.version
+            ? { version: parsed.version }
+            : typeof latest.version === 'string'
+              ? { version: latest.version }
+              : {}),
+          description: parsed.description,
+          installPath,
+          ...(parsed.icon ? { icon: parsed.icon } : {}),
+          alreadyImported,
+        }),
+      );
     }
     return candidates.sort((a, b) => a.displayName.localeCompare(b.displayName));
   }

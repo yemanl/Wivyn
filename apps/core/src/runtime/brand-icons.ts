@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
-import { access, mkdir, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
+import { atomicWriteFile } from './atomic-file.js';
 
 export type McpProtocolIcon = {
   readonly src: string;
@@ -28,7 +29,17 @@ const STANDARD_ICON_PATHS = [
 
 const FETCH_TIMEOUT_MS = 4_000;
 const MAX_ICON_BYTES = 512 * 1024;
-const KNOWN_SECOND_LEVEL_TLDS = new Set(['co.uk', 'org.uk', 'com.cn', 'net.cn', 'org.cn', 'co.jp', 'com.au', 'com.hk', 'com.tw']);
+const KNOWN_SECOND_LEVEL_TLDS = new Set([
+  'co.uk',
+  'org.uk',
+  'com.cn',
+  'net.cn',
+  'org.cn',
+  'co.jp',
+  'com.au',
+  'com.hk',
+  'com.tw',
+]);
 
 async function fileExists(filePath: string): Promise<boolean> {
   try {
@@ -63,7 +74,9 @@ function looksLikeImageBuffer(buf: Uint8Array, ext: string): boolean {
   if (ext === '.png') return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
   if (ext === '.jpg' || ext === '.jpeg') return buf[0] === 0xff && buf[1] === 0xd8;
   if (ext === '.webp') return buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46;
-  if (ext === '.ico') return buf[0] === 0x00 && buf[1] === 0x00 && (buf[2] === 0x01 || buf[2] === 0x02) && buf[3] === 0x00;
+  if (ext === '.ico') {
+    return buf[0] === 0x00 && buf[1] === 0x00 && (buf[2] === 0x01 || buf[2] === 0x02) && buf[3] === 0x00;
+  }
   if (ext === '.svg') {
     const head = Buffer.from(buf.subarray(0, 256)).toString('utf8').trimStart();
     return head.startsWith('<svg') || head.startsWith('<?xml');
@@ -80,10 +93,19 @@ export function pickBestIcon(icons: readonly McpProtocolIcon[] | undefined): str
       const src = item.src.trim();
       const mime = (item.mimeType ?? '').toLowerCase();
       let score = 0;
-      if (mime.includes('png') || src.toLowerCase().endsWith('.png') || src.startsWith('data:image/png')) score += 30;
-      else if (mime.includes('webp') || src.toLowerCase().endsWith('.webp')) score += 25;
-      else if (mime.includes('jpeg') || mime.includes('jpg')) score += 20;
-      else if (mime.includes('svg') || src.toLowerCase().endsWith('.svg') || src.startsWith('data:image/svg')) score += 10;
+      if (mime.includes('png') || src.toLowerCase().endsWith('.png') || src.startsWith('data:image/png')) {
+        score += 30;
+      } else if (mime.includes('webp') || src.toLowerCase().endsWith('.webp')) {
+        score += 25;
+      } else if (mime.includes('jpeg') || mime.includes('jpg')) {
+        score += 20;
+      } else if (
+        mime.includes('svg') ||
+        src.toLowerCase().endsWith('.svg') ||
+        src.startsWith('data:image/svg')
+      ) {
+        score += 10;
+      }
       if (!item.theme) score += 5;
       return { src, score };
     })
@@ -97,7 +119,9 @@ export function extractRootDomain(rawUrl: string): string | null {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
     const host = parsed.hostname.toLowerCase();
-    if (!host || host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) return null;
+    if (!host || host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) {
+      return null;
+    }
     const parts = host.split('.').filter(Boolean);
     if (parts.length < 2) return null;
     const lastTwo = parts.slice(-2).join('.');
@@ -124,8 +148,12 @@ async function findCachedIcon(cacheDir: string, cacheKey: string): Promise<strin
   return null;
 }
 
-/** Download a remote icon URL into `<home>/cache/icons/` and return the local file path. */
-export async function cacheRemoteIcon(home: string, iconUrl: string, cacheKey = iconUrl): Promise<string | null> {
+/** Download a remote icon URL into `<home>/cache/icons/` atomically and return the local file path. */
+export async function cacheRemoteIcon(
+  home: string,
+  iconUrl: string,
+  cacheKey = iconUrl,
+): Promise<string | null> {
   if (!iconUrl.startsWith('https://') && !iconUrl.startsWith('http://')) return null;
   const cacheDir = join(home, 'cache', 'icons');
   const existing = await findCachedIcon(cacheDir, cacheKey);
@@ -150,7 +178,7 @@ export async function cacheRemoteIcon(home: string, iconUrl: string, cacheKey = 
     await mkdir(cacheDir, { recursive: true, mode: 0o700 });
     const hash = createHash('sha256').update(cacheKey).digest('hex').slice(0, 24);
     const outPath = join(cacheDir, `${hash}${ext}`);
-    await writeFile(outPath, bytes, { mode: 0o600 });
+    await atomicWriteFile(outPath, bytes, { mode: 0o600, createDir: false });
     return outPath;
   } catch {
     return null;
@@ -173,7 +201,11 @@ export async function resolveLocalPluginIcon(
     if (declared.startsWith('data:image/')) return declared;
     if (declared.startsWith('https://') || declared.startsWith('http://')) return declared;
     const resolved = resolve(pluginDir, declared);
-    if (isInsideRoot(pluginDir, resolved) && ICON_EXTENSIONS.has(extname(resolved).toLowerCase()) && await fileExists(resolved)) {
+    if (
+      isInsideRoot(pluginDir, resolved) &&
+      ICON_EXTENSIONS.has(extname(resolved).toLowerCase()) &&
+      (await fileExists(resolved))
+    ) {
       return resolved;
     }
   }
@@ -215,12 +247,15 @@ export async function resolveDomainIcon(home: string, rawUrl: string): Promise<s
  * 2. Owning plugin's icon (if provided)
  * 3. Official domain icon for remote HTTP MCP servers (e.g. Linear, Figma, Notion)
  */
-export async function resolveMcpOfficialIcon(home: string, options: {
-  serverInfoIcons?: readonly McpProtocolIcon[] | undefined;
-  websiteUrl?: string | undefined;
-  serverUrl?: string | undefined;
-  pluginIcon?: string | undefined;
-}): Promise<string | undefined> {
+export async function resolveMcpOfficialIcon(
+  home: string,
+  options: {
+    serverInfoIcons?: readonly McpProtocolIcon[] | undefined;
+    websiteUrl?: string | undefined;
+    serverUrl?: string | undefined;
+    pluginIcon?: string | undefined;
+  },
+): Promise<string | undefined> {
   const fromProtocol = pickBestIcon(options.serverInfoIcons);
   if (fromProtocol) {
     if (fromProtocol.startsWith('data:image/')) return fromProtocol;

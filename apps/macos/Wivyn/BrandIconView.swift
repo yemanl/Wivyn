@@ -89,11 +89,11 @@ struct BrandIconView: View {
     return Group {
       if let first = trimmed.first, first.isLetter || first.isNumber {
         Text(String(first).uppercased())
-          .font(.system(size: max(10, size * 0.44), weight: .semibold, design: .rounded))
+          .font(Typeface.ui(max(10, size * 0.44), weight: .semibold, design: .rounded))
           .foregroundStyle(Palette.wisteriaInk)
       } else {
         Image(systemName: fallbackSymbol)
-          .font(.system(size: max(10, size * 0.44), weight: .medium))
+          .font(Typeface.icon(max(10, size * 0.44), weight: .medium))
           .foregroundStyle(Palette.ink3)
       }
     }
@@ -137,18 +137,31 @@ struct BrandIconView: View {
   }
 }
 
+/// Non-interactive WKWebView that lets pointer clicks pass through to enclosing SwiftUI buttons.
+private final class NonInteractiveSvgWebView: WKWebView {
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 /// Lightweight non-interactive SVG renderer via WKWebView so official SVG plugin logos render crisply.
 private struct SvgIconView: NSViewRepresentable {
   let svgMarkup: String
 
+  final class Coordinator {
+    var lastMarkup: String?
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
   func makeNSView(context: Context) -> WKWebView {
     let config = WKWebViewConfiguration()
-    let webView = WKWebView(frame: .zero, configuration: config)
+    let webView = NonInteractiveSvgWebView(frame: .zero, configuration: config)
     webView.setValue(false, forKey: "drawsBackground")
     return webView
   }
 
   func updateNSView(_ webView: WKWebView, context: Context) {
+    guard context.coordinator.lastMarkup != svgMarkup else { return }
+    context.coordinator.lastMarkup = svgMarkup
     let html = """
     <!doctype html>
     <html>

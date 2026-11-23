@@ -96,17 +96,17 @@ enum Probe: Equatable {
 /// What the settings pages show and change. On sample data it changes itself; live, every change goes through the core.
 @MainActor @Observable
 final class SettingsStore {
-  @ObservationIgnored private unowned let session: Session
+  @ObservationIgnored unowned let session: Session
   init(session: Session) { self.session = session }
 
-  private var core: Core? { session.core }
-  private var design: Bool { session.design }
+  var core: Core? { session.core }
+  var design: Bool { session.design }
 
   // MARK: Models
 
   private(set) var models: ModelStatusValue?
   private(set) var source = ModelSettings.ModelSource.none
-  private(set) var loaded = false
+  var loaded = false
   private(set) var detected: GatewayDetect?
   /// A change the core refused, in its own words.
   var notice: String?
@@ -117,25 +117,27 @@ final class SettingsStore {
 
   // MARK: Plugins, Skills, MCP, web
 
-  private(set) var plugins: [PluginInfo] = []
-  private(set) var selectedPlugin: PluginInfo?
-  private(set) var claudeCandidates: [ClaudePluginCandidate] = []
+  var plugins: [PluginInfo] = []
+  var selectedPlugin: PluginInfo?
+  var claudeCandidates: [ClaudePluginCandidate] = []
   var pluginNotice: String?
-  private(set) var pluginBusy = false
+  var pluginBusy = false
 
-  private(set) var skills: [FileSkill] = []
+  var skills: [FileSkill] = []
   /// The Skill being read, with its instructions once they arrive.
   private(set) var skill: FileSkill?
-  private(set) var servers: [McpServer] = []
+  var servers: [McpServer] = []
+  /// Servers written to `mcp.json` that the running core has not connected yet.
+  var pending: [String] = []
   /// `mcp.json` changed since the core read it.
-  private(set) var mcpStale = false
+  var mcpStale = false
   var mcpNotice: String?
   var web = WebSettings()
-  private var savedWeb = WebSettings()
-  private(set) var webSource = WebSettingsValue.Source.none
+  var savedWeb = WebSettings()
+  var webSource = WebSettingsValue.Source.none
   var webNotice: String?
-  private(set) var webFeedback: String?
-  @ObservationIgnored private var webFeedbackTask: Task<Void, Never>?
+  var webFeedback: String?
+  @ObservationIgnored var webFeedbackTask: Task<Void, Never>?
   var webSaved: Bool { web == savedWeb }
   /// Whether the currently selected provider can reuse the already-saved API key on disk.
   var hasSavedWebKey: Bool {
@@ -531,271 +533,6 @@ final class SettingsStore {
   func askForSkill() {
     session.draft = AppChannel.skillCreationDraft(skillsDisplayPath: session.runtimePaths.skillsDisplayPath)
     session.newConversation()
-  }
-
-  // MARK: Plugins
-
-  func openPlugin(_ plugin: PluginInfo?) {
-    selectedPlugin = plugin
-    pluginNotice = nil
-  }
-
-  func refreshPluginsAndRelated() {
-    guard let core else { return }
-    let projectCwd = session.selected?.project?.cwd
-    Task {
-      let nextPlugins = (try? await core.call(Modules.Plugins.List.self)) ?? plugins
-      plugins = nextPlugins
-      if let current = selectedPlugin {
-        selectedPlugin = nextPlugins.first(where: { $0.id == current.id })
-      }
-      skills = (try? await core.call(Modules.Skills.List.self, .init(cwd: projectCwd))) ?? skills
-      servers = (try? await core.call(Modules.Mcp.List.self)) ?? servers
-    }
-  }
-
-  func refreshMcpServers() {
-    guard let core else { return }
-    Task {
-      if let list = try? await core.call(Modules.Mcp.List.self) {
-        servers = list
-      }
-    }
-  }
-
-  func loadClaudeCandidates() {
-    guard let core else { return }
-    Task {
-      claudeCandidates = (try? await core.call(Modules.Plugins.ClaudeCandidates.self)) ?? []
-    }
-  }
-
-  func installPlugin(
-    source: String,
-    kind: PluginSourceKind?,
-    mode: Modules.Plugins.Install.Input.Mode?,
-    completion: @escaping (Bool) -> Void
-  ) {
-    pluginNotice = nil
-    guard let core else { completion(false); return }
-    pluginBusy = true
-    Task {
-      defer { pluginBusy = false }
-      do {
-        _ = try await core.call(Modules.Plugins.Install.self, .init(source: source, kind: kind, mode: mode))
-        refreshPluginsAndRelated()
-        completion(true)
-      } catch {
-        let code = (error as? CoreError)?.code ?? error.localizedDescription
-        pluginNotice = switch code {
-        case "plugin_already_exists": "同名插件已安装。"
-        case "plugin_source_not_found": "找不到这个本地目录，请检查路径。"
-        case "plugin_install_failed": "安装失败，请检查仓库地址或目录权限。"
-        default: "安装失败：\(code)"
-        }
-        completion(false)
-      }
-    }
-  }
-
-  func togglePlugin(_ id: String, enabled: Bool) {
-    pluginNotice = nil
-    guard let core else { return }
-    Task {
-      do {
-        let updated = try await core.call(Modules.Plugins.SetEnabled.self, .init(id: id, enabled: enabled))
-        if let idx = plugins.firstIndex(where: { $0.id == updated.id }) { plugins[idx] = updated }
-        if selectedPlugin?.id == updated.id { selectedPlugin = updated }
-        refreshPluginsAndRelated()
-      } catch {
-        pluginNotice = "切换失败：\((error as? CoreError)?.code ?? error.localizedDescription)"
-      }
-    }
-  }
-
-  func savePluginConfig(_ id: String, values: [String: String]) {
-    pluginNotice = nil
-    guard let core else { return }
-    Task {
-      do {
-        let updated = try await core.call(Modules.Plugins.UpdateConfig.self, .init(id: id, values: values))
-        if let idx = plugins.firstIndex(where: { $0.id == updated.id }) { plugins[idx] = updated }
-        if selectedPlugin?.id == updated.id { selectedPlugin = updated }
-        refreshPluginsAndRelated()
-      } catch {
-        pluginNotice = "保存配置失败：\((error as? CoreError)?.code ?? error.localizedDescription)"
-      }
-    }
-  }
-
-  func removePlugin(_ id: String) {
-    pluginNotice = nil
-    guard let core else { return }
-    Task {
-      do {
-        _ = try await core.call(Modules.Plugins.Remove.self, .init(id: id))
-        plugins.removeAll { $0.id == id }
-        if selectedPlugin?.id == id { selectedPlugin = nil }
-        refreshPluginsAndRelated()
-      } catch {
-        pluginNotice = "移除失败：\((error as? CoreError)?.code ?? error.localizedDescription)"
-      }
-    }
-  }
-
-  // MARK: MCP and web
-
-  /// The servers named in a pasted configuration: the `mcpServers` object every MCP README gives, or its inside.
-  static func servers(in text: String) -> [String]? {
-    guard let value = JSONValue(parsing: text), case .object(let object) = value["mcpServers"] ?? value, !object.isEmpty else { return nil }
-    let valid = object.allSatisfy { name, server in
-      guard !name.isEmpty, name.count <= 64,
-        name.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_" || $0 == "-" })
-      else { return false }
-      if let command = server["command"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty { return true }
-      if let rawUrl = server["url"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-        let url = URL(string: rawUrl), ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil { return true }
-      return false
-    }
-    return valid ? object.keys.sorted() : nil
-  }
-
-  func addServers(_ text: String) {
-    guard let names = Self.servers(in: text) else { return }
-    mcpNotice = nil
-    if design {
-      for name in names where !servers.contains(where: { $0.name == name }) && !pending.contains(name) { pending.append(name) }
-      mcpStale = true
-      return
-    }
-    guard let core else { return }
-    Task {
-      do {
-        let updated = try await core.call(Modules.Mcp.Save.self, .init(json: text))
-        servers = updated.servers
-        pending = updated.pending
-        mcpStale = updated.stale
-      } catch {
-        mcpNotice = "没能写入 mcp.json：\((error as? CoreError)?.code ?? error.localizedDescription)"
-      }
-    }
-  }
-
-  /// Servers written to `mcp.json` that the running core has not connected yet.
-  private(set) var pending: [String] = []
-
-  func removeServer(_ name: String) {
-    mcpNotice = nil
-    if design {
-      servers.removeAll { $0.name == name }
-      pending.removeAll { $0 == name }
-      mcpStale = true
-      return
-    }
-    guard let core else { return }
-    Task {
-      do {
-        let updated = try await core.call(Modules.Mcp.Remove.self, .init(name: name))
-        servers = updated.servers
-        pending = updated.pending
-        mcpStale = updated.stale
-      } catch {
-        mcpNotice = "没能移除：\((error as? CoreError)?.code ?? error.localizedDescription)"
-      }
-    }
-  }
-
-  func restartCore() {
-    mcpStale = false
-    mcpNotice = nil
-    if design {
-      servers += pending.map { McpServer(name: $0, description: "", status: .connected, tools: 6) }
-    }
-    pending = []
-    loaded = design
-    session.restart()
-  }
-
-  private func applyWeb(_ status: WebSettingsValue) {
-    webSource = status.source
-    let provider = WebSettings.Provider(status.provider)
-    let loadedWeb = WebSettings(
-      provider: provider,
-      apiKey: "",
-      baseUrl: status.baseUrl ?? "",
-      hasKey: provider != .searxng && status.configured
-    )
-    web = loadedWeb
-    savedWeb = loadedWeb
-  }
-
-  func saveWeb() {
-    guard canSaveWeb else { return }
-    webNotice = nil
-    if design {
-      web.baseUrl = web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-      if web.provider == .searxng {
-        web.hasKey = false
-      } else if !web.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        web.hasKey = true
-      }
-      web.apiKey = ""
-      savedWeb = web
-      webSource = .file
-      flashWebFeedback("已保存")
-      return
-    }
-    guard let core else { return }
-    let trimmedKey = web.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-    let trimmedUrl = web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-    let input = WebInput(
-      provider: web.provider.protocolProvider,
-      apiKey: web.provider == .searxng || trimmedKey.isEmpty ? nil : trimmedKey,
-      baseUrl: trimmedUrl.isEmpty ? nil : trimmedUrl
-    )
-    Task {
-      do {
-        let saved = try await core.call(Modules.Web.Save.self, input)
-        applyWeb(saved)
-        flashWebFeedback("已保存")
-      } catch {
-        webNotice = "没能保存：\((error as? CoreError)?.code ?? error.localizedDescription)"
-      }
-    }
-  }
-
-  func clearWeb() {
-    guard canClearWeb else { return }
-    webNotice = nil
-    let selectedProvider = web.provider
-    if design {
-      web = WebSettings(provider: selectedProvider)
-      savedWeb = web
-      webSource = .none
-      flashWebFeedback("已清除")
-      return
-    }
-    guard let core else { return }
-    Task {
-      do {
-        let cleared = try await core.call(Modules.Web.Clear.self)
-        applyWeb(cleared)
-        web.provider = selectedProvider
-        flashWebFeedback("已清除")
-      } catch {
-        webNotice = "没能清除：\((error as? CoreError)?.code ?? error.localizedDescription)"
-      }
-    }
-  }
-
-  private func flashWebFeedback(_ text: String) {
-    webFeedbackTask?.cancel()
-    webFeedback = text
-    webFeedbackTask = Task {
-      try? await Task.sleep(for: .seconds(2.2))
-      guard !Task.isCancelled else { return }
-      webFeedback = nil
-    }
   }
 }
 

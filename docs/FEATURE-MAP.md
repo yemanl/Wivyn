@@ -77,6 +77,7 @@ Every backticked accessibility ID in the **Accessibility ID** column is statical
 | Remove model from active list | Models list row | `models.remove.<id>` |
 | Gateway form inputs | Gateway sheet | `gateway.name`, `gateway.baseUrl`, `gateway.apiKey` |
 | Gateway sync / test / save | Gateway sheet actions | `gateway.sync`, `gateway.test`, `gateway.save` |
+| Install plugin / toggle plugin | Plugins settings header & list row | `plugins.install`, `plugins.toggle.<id>` |
 | Ask Wivyn to write a Skill | Skills settings header | `skills.askForSkill` |
 | Save / clear Web search config | Web settings footer | `web.save`, `web.clear` |
 | Toggle LSP server | LSP settings list | `lsp.toggle.<id>` |
