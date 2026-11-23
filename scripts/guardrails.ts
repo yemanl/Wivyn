@@ -285,22 +285,46 @@ export async function runGuardrails(
         screens?: Array<{
           id?: string;
           screenshot?: string;
-          terms?: Array<{ id?: string; term?: string; files?: string[] }>;
+          darkScreenshot?: string;
+          terms?: Array<{
+            id?: string;
+            parentId?: string;
+            term?: string;
+            files?: string[];
+            closeup?: string;
+            states?: Array<{ screenshot?: string }>;
+          }>;
         }>;
       };
+      const checkAsset = (assetPath: string, ownerDesc: string) => {
+        const fromWivyn = resolve(root, '.wivyn', assetPath);
+        const fromRoot = resolve(root, assetPath);
+        if (!existsSync(fromWivyn) && !existsSync(fromRoot)) {
+          violations.push({
+            rule: 'feature-map-drift',
+            file: '.wivyn/feature-map.json',
+            message: `Image asset \`${assetPath}\` referenced by ${ownerDesc} does not exist.`,
+            fix: 'Update .wivyn/feature-map.json or recapture the missing screenshot.',
+          });
+        }
+      };
       for (const screen of parsed.screens ?? []) {
-        if (screen.screenshot) {
-          const screenshotPath = resolve(root, '.wivyn', screen.screenshot);
-          if (!existsSync(screenshotPath)) {
+        if (screen.screenshot) checkAsset(screen.screenshot, `screen \`${screen.id ?? 'unknown'}\``);
+        if (screen.darkScreenshot) checkAsset(screen.darkScreenshot, `screen \`${screen.id ?? 'unknown'}\` darkScreenshot`);
+        const termIds = new Set((screen.terms ?? []).map(t => t.id).filter((id): id is string => Boolean(id)));
+        for (const term of screen.terms ?? []) {
+          if (term.parentId && (term.parentId === term.id || !termIds.has(term.parentId))) {
             violations.push({
               rule: 'feature-map-drift',
               file: '.wivyn/feature-map.json',
-              message: `Screenshot \`${screen.screenshot}\` referenced by screen \`${screen.id ?? 'unknown'}\` does not exist.`,
-              fix: 'Update .wivyn/feature-map.json or recapture the missing screenshot.',
+              message: `Term \`${term.term ?? term.id ?? 'unknown'}\` references unknown parentId \`${term.parentId}\`.`,
+              fix: 'Point parentId to a valid term id within the same screen or remove parentId.',
             });
           }
-        }
-        for (const term of screen.terms ?? []) {
+          if (term.closeup) checkAsset(term.closeup, `term \`${term.term ?? term.id ?? 'unknown'}\` closeup`);
+          for (const state of term.states ?? []) {
+            if (state.screenshot) checkAsset(state.screenshot, `term \`${term.term ?? term.id ?? 'unknown'}\` state`);
+          }
           for (const relPath of term.files ?? []) {
             if (!existsSync(resolve(root, relPath))) {
               violations.push({

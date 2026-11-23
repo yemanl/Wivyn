@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import WivynKit
 
-/// Native Feature Map surface: interactive visual anatomy + shared UI vocabulary for the active project.
+/// Native Feature Map surface: interactive Apple-style visual anatomy + shared UI vocabulary for the active project.
 struct FeatureMapPage: View {
   @Environment(Session.self) private var session
 
@@ -27,8 +27,12 @@ struct FeatureMapPage: View {
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-    .background { screenShortcuts }
-    .onExitCommand { session.back() }
+    .background { keyboardShortcuts }
+    .onExitCommand {
+      if !session.featureMap.drillUp() {
+        session.back()
+      }
+    }
     .onAppear {
       if store.activeCwd == nil {
         store.load(cwd: session.activeProjectCwd)
@@ -38,20 +42,39 @@ struct FeatureMapPage: View {
     }
   }
 
-  /// ⌘1…⌘9 jump across screens; ⌘R refreshes `.wivyn/feature-map.json`.
-  private var screenShortcuts: some View {
-    let screens = session.featureMap.screens
+  /// ⌘1…⌘9 jump across screens; ⌘R refreshes; ⌘+/⌘-/⌘0 control plate zoom.
+  private var keyboardShortcuts: some View {
+    let store = session.featureMap
+    let screens = store.screens
     return Group {
       ForEach(Array(screens.prefix(9).enumerated()), id: \.element.id) { index, screen in
-        Button(screen.name) { session.featureMap.selectScreen(screen.id) }
+        Button(screen.name) { store.selectScreen(screen.id) }
           .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
           .opacity(0)
           .accessibilityHidden(true)
       }
-      Button("刷新") { session.featureMap.load(force: true) }
+      Button("刷新") { store.load(force: true) }
         .keyboardShortcut("r", modifiers: .command)
         .opacity(0)
         .accessibilityHidden(true)
+      Button("放大") {
+        withAnimation(Motion.spring(0.22) ?? Motion.leave) { store.adjustZoom(by: 0.25) }
+      }
+      .keyboardShortcut("=", modifiers: .command)
+      .opacity(0)
+      .accessibilityHidden(true)
+      Button("缩小") {
+        withAnimation(Motion.spring(0.22) ?? Motion.leave) { store.adjustZoom(by: -0.25) }
+      }
+      .keyboardShortcut("-", modifiers: .command)
+      .opacity(0)
+      .accessibilityHidden(true)
+      Button("重置缩放") {
+        withAnimation(Motion.spring(0.24) ?? Motion.leave) { store.resetViewport() }
+      }
+      .keyboardShortcut("0", modifiers: .command)
+      .opacity(0)
+      .accessibilityHidden(true)
     }
   }
 }
@@ -60,12 +83,13 @@ struct FeatureMapPage: View {
 
 private struct FeatureMapHeader: View {
   @Environment(Session.self) private var session
+  @State private var showDiagnostics = false
 
   var body: some View {
     @Bindable var store = session.featureMap
     let screens = store.screens
 
-    HStack(spacing: 12) {
+    HStack(spacing: 10) {
       Button {
         session.back()
       } label: {
@@ -117,18 +141,21 @@ private struct FeatureMapHeader: View {
           .foregroundStyle(Palette.ink)
       }
 
-      Spacer(minLength: 12)
+      Spacer(minLength: 8)
 
       if store.document != nil {
+        DiagnosticsStatusPill(showPopover: $showDiagnostics)
+
         HStack(spacing: 6) {
           Image(systemName: "magnifyingglass")
             .font(Typeface.icon(Metrics.meta))
             .foregroundStyle(Palette.ink4)
-          TextField("搜索术语、别名或文件", text: $store.query)
+          TextField("搜索术语、符号或文件", text: $store.query)
             .textFieldStyle(.plain)
             .font(Typeface.ui(Metrics.ui))
             .foregroundStyle(Palette.ink)
-            .frame(width: 170)
+            .frame(width: 164)
+            .accessibilityIdentifier("featureMap.search")
           if !store.query.isEmpty {
             Button {
               store.query = ""
@@ -166,7 +193,112 @@ private struct FeatureMapHeader: View {
       }
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 10)
+    .padding(.vertical, 9)
+  }
+}
+
+private struct DiagnosticsStatusPill: View {
+  @Environment(Session.self) private var session
+  @Binding var showPopover: Bool
+
+  var body: some View {
+    let store = session.featureMap
+    let issues = store.totalIssueCount
+
+    if issues > 0 {
+      Button {
+        showPopover.toggle()
+      } label: {
+        HStack(spacing: 5) {
+          Circle().fill(Palette.rose).frame(width: 6, height: 6)
+          Text("\(issues) 处漂移")
+            .font(Typeface.ui(Metrics.meta, weight: .medium))
+            .foregroundStyle(Palette.roseInk)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 24)
+        .background(Palette.roseSoft, in: .rect(cornerRadius: 6))
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("featureMap.diagnostics")
+      .popover(isPresented: $showPopover, arrowEdge: .bottom) {
+        DiagnosticsPopoverContent(close: { showPopover = false })
+      }
+    } else {
+      HStack(spacing: 4) {
+        Circle().fill(Palette.moss).frame(width: 5.5, height: 5.5)
+        Text("已核验")
+          .font(Typeface.ui(10.5))
+          .foregroundStyle(Palette.ink4)
+      }
+      .padding(.horizontal, 7)
+      .frame(height: 24)
+      .help("所有源码路径、截图资产与层级关系均已实时校验通过")
+    }
+  }
+}
+
+private struct DiagnosticsPopoverContent: View {
+  @Environment(Session.self) private var session
+  let close: () -> Void
+
+  var body: some View {
+    let store = session.featureMap
+    let diag = store.result?.diagnostics
+
+    VStack(alignment: .leading, spacing: 10) {
+      Text("实时漂移校验")
+        .font(Typeface.display(13))
+        .foregroundStyle(Palette.ink)
+
+      if let missingFiles = diag?.missingFiles, !missingFiles.isEmpty {
+        issueGroup(title: "缺失源码文件（\(missingFiles.count)）", items: missingFiles)
+      }
+      if let missingAssets = diag?.missingAssets, !missingAssets.isEmpty {
+        issueGroup(title: "缺失截图资产（\(missingAssets.count)）", items: missingAssets)
+      }
+      if let orphans = diag?.orphanParents, !orphans.isEmpty {
+        issueGroup(title: "悬空父级引用（\(orphans.count)）", items: orphans)
+      }
+
+      Button {
+        close()
+        store.launchFeatureMapSkill(repairError: "存在 \(store.totalIssueCount) 处源码/截图/层级漂移")
+      } label: {
+        HStack(spacing: 5) {
+          Image(systemName: "wand.and.stars").font(Typeface.icon(11))
+          Text("通过 /feature-map 自动修复").font(Typeface.name(Metrics.label, weight: .semibold))
+        }
+        .foregroundStyle(Palette.thumb)
+        .frame(maxWidth: .infinity)
+        .frame(height: 28)
+        .background(Palette.wisteria, in: .rect(cornerRadius: 6))
+      }
+      .buttonStyle(Squish())
+    }
+    .padding(14)
+    .frame(width: 300)
+    .background(Palette.surface)
+  }
+
+  private func issueGroup(title: String, items: [String]) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(title)
+        .font(Typeface.label(10.5))
+        .foregroundStyle(Palette.roseInk)
+      ForEach(items.prefix(5), id: \.self) { item in
+        Text(item)
+          .font(Typeface.mono(10.5))
+          .foregroundStyle(Palette.ink2)
+          .lineLimit(1)
+          .truncationMode(.middle)
+      }
+      if items.count > 5 {
+        Text("另有 \(items.count - 5) 项…")
+          .font(Typeface.ui(10))
+          .foregroundStyle(Palette.ink4)
+      }
+    }
   }
 }
 
@@ -183,7 +315,7 @@ private struct FeatureMapWorkspace: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
         Rectangle().fill(Palette.line).frame(width: 0.5)
         FeatureMapInspector(screen: screen)
-          .frame(width: 320)
+          .frame(width: 324)
           .frame(maxHeight: .infinity)
       }
       .id(screen.id)
@@ -215,7 +347,7 @@ private struct FeatureMapNoProjectEmpty: View {
       Text("先选择一个项目")
         .font(Typeface.display(14))
         .foregroundStyle(Palette.ink)
-      Text("Feature Map 随项目存放在 .wivyn/feature-map.json 中。\n在侧栏打开或绑定项目后，就能在这里查看整套 UI 术语图鉴。")
+      Text("Feature Map 随项目存放在 .wivyn/feature-map.json 中。\n在侧栏打开或绑定项目后，就能在这里查看整套 UI 解剖图鉴。")
         .font(Typeface.ui(Metrics.ui))
         .foregroundStyle(Palette.ink3)
         .multilineTextAlignment(.center)
@@ -242,33 +374,29 @@ private struct FeatureMapMissingState: View {
         Text("\(projectName) 还没有 Feature Map")
           .font(Typeface.display(15))
           .foregroundStyle(Palette.ink)
-        Text("给前端的每个区域定下统一的专业术语，以后沟通改界面不用再靠比划——\nWivyn 也会自动读取这份词典，直接定位到对应组件和源码。")
+        Text("以硬件解剖图的精细度给前端每个区域与子控件建档——\n截图带引线标注、支持逐层拆解，Wivyn 也会自动读取这份术语词典。")
           .font(Typeface.ui(Metrics.ui))
           .foregroundStyle(Palette.ink3)
           .multilineTextAlignment(.center)
           .lineSpacing(3.5)
-          .frame(maxWidth: 400)
+          .frame(maxWidth: 420)
       }
 
       Button {
         session.featureMap.launchFeatureMapSkill()
       } label: {
         HStack(spacing: 6) {
-          Image(systemName: "sparkles")
-            .font(Typeface.icon(Metrics.label, weight: .medium))
-          Text("用 /feature-map 生成此项目图鉴")
-            .font(Typeface.name(Metrics.ui, weight: .semibold))
+          Image(systemName: "sparkles").font(Typeface.icon(Metrics.label, weight: .medium))
+          Text("用 /feature-map 生成").font(Typeface.name(Metrics.ui, weight: .semibold))
         }
         .foregroundStyle(Palette.thumb)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .frame(height: 32)
         .background(Palette.wisteria, in: .rect(cornerRadius: 8))
-        .contentShape(.rect)
       }
       .buttonStyle(Squish())
-      .accessibilityIdentifier("featureMap.generate")
 
-      Text("生成后将保存在项目根目录的 .wivyn/feature-map.json")
+      Text("配置路径：.wivyn/feature-map.json")
         .font(Typeface.mono(Metrics.meta))
         .foregroundStyle(Palette.ink4)
     }
@@ -284,14 +412,14 @@ private struct FeatureMapErrorState: View {
   var body: some View {
     VStack(spacing: 14) {
       Image(systemName: "exclamationmark.triangle")
-        .font(Typeface.icon(22, weight: .medium))
-        .foregroundStyle(Palette.roseInk)
-        .frame(width: 44, height: 44)
+        .font(Typeface.icon(24, weight: .light))
+        .foregroundStyle(Palette.rose)
+        .frame(width: 46, height: 46)
         .background(Palette.roseSoft, in: .rect(cornerRadius: Metrics.radius))
 
       VStack(spacing: 6) {
-        Text("feature-map.json 无法解析")
-          .font(Typeface.display(14))
+        Text("Feature Map 解析失败")
+          .font(Typeface.display(15))
           .foregroundStyle(Palette.ink)
         Text(error)
           .font(Typeface.mono(Metrics.meta))
@@ -299,15 +427,15 @@ private struct FeatureMapErrorState: View {
           .multilineTextAlignment(.center)
           .padding(.horizontal, 12)
           .padding(.vertical, 8)
-          .background(Palette.roseSoft.opacity(0.6), in: .rect(cornerRadius: 7))
+          .background(Palette.roseSoft, in: .rect(cornerRadius: 7))
           .frame(maxWidth: 480)
       }
 
-      HStack(spacing: 10) {
+      HStack(spacing: 8) {
         Button {
           session.featureMap.revealMapFile()
         } label: {
-          Text("在访达中查看")
+          Text("在访达中打开")
             .font(Typeface.name(Metrics.ui))
             .foregroundStyle(Palette.ink2)
             .padding(.horizontal, 12)
@@ -322,14 +450,22 @@ private struct FeatureMapErrorState: View {
           Text("让 Wivyn 修复")
             .font(Typeface.name(Metrics.ui, weight: .semibold))
             .foregroundStyle(Palette.thumb)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .frame(height: 30)
             .background(Palette.wisteria, in: .rect(cornerRadius: 7))
         }
         .buttonStyle(Squish())
       }
+
+      if !path.isEmpty {
+        Text(path)
+          .font(Typeface.mono(10.5))
+          .foregroundStyle(Palette.ink4)
+          .lineLimit(1)
+          .truncationMode(.middle)
+          .frame(maxWidth: 460)
+      }
     }
     .padding(28)
   }
 }
-

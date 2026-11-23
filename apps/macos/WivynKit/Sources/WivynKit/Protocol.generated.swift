@@ -1461,6 +1461,64 @@ public struct ExplorationBudget: Codable, Hashable, Sendable {
   }
 }
 
+public struct FeatureAnchor: Codable, Hashable, Sendable {
+  public var x: Double
+  public var y: Double
+
+  public init(x: Double, y: Double) {
+    self.x = x
+    self.y = y
+  }
+
+  enum CodingKeys: String, CodingKey { case x; case y }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    x = try container.decode(Double.self, forKey: .x)
+    y = try container.decode(Double.self, forKey: .y)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(x, forKey: .x)
+    try container.encode(y, forKey: .y)
+  }
+}
+
+public enum FeatureCalloutSide: String, Codable, Hashable, Sendable, CaseIterable {
+  case auto = "auto"
+  case left = "left"
+  case right = "right"
+}
+
+public struct FeatureMapDiagnostics: Codable, Hashable, Sendable {
+  public var missingFiles: [String]
+  public var missingAssets: [String]
+  public var orphanParents: [String]
+
+  public init(missingFiles: [String], missingAssets: [String], orphanParents: [String]) {
+    self.missingFiles = missingFiles
+    self.missingAssets = missingAssets
+    self.orphanParents = orphanParents
+  }
+
+  enum CodingKeys: String, CodingKey { case missingFiles; case missingAssets; case orphanParents }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    missingFiles = try container.decode([String].self, forKey: .missingFiles)
+    missingAssets = try container.decode([String].self, forKey: .missingAssets)
+    orphanParents = try container.decode([String].self, forKey: .orphanParents)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(missingFiles, forKey: .missingFiles)
+    try container.encode(missingAssets, forKey: .missingAssets)
+    try container.encode(orphanParents, forKey: .orphanParents)
+  }
+}
+
 public struct FeatureMapDocument: Codable, Hashable, Sendable {
   public var project: String?
   public var summary: String?
@@ -1501,17 +1559,21 @@ public struct FeatureMapResult: Codable, Hashable, Sendable {
   public var document: WivynKit.FeatureMapDocument?
   public var error: String?
   public var resolvedScreenshots: [String: String]?
+  public var resolvedAssets: [String: String]?
+  public var diagnostics: WivynKit.FeatureMapDiagnostics?
 
-  public init(cwd: String, exists: Bool, path: String, document: WivynKit.FeatureMapDocument? = nil, error: String? = nil, resolvedScreenshots: [String: String]? = nil) {
+  public init(cwd: String, exists: Bool, path: String, document: WivynKit.FeatureMapDocument? = nil, error: String? = nil, resolvedScreenshots: [String: String]? = nil, resolvedAssets: [String: String]? = nil, diagnostics: WivynKit.FeatureMapDiagnostics? = nil) {
     self.cwd = cwd
     self.exists = exists
     self.path = path
     self.document = document
     self.error = error
     self.resolvedScreenshots = resolvedScreenshots
+    self.resolvedAssets = resolvedAssets
+    self.diagnostics = diagnostics
   }
 
-  enum CodingKeys: String, CodingKey { case cwd; case exists; case path; case document; case error; case resolvedScreenshots }
+  enum CodingKeys: String, CodingKey { case cwd; case exists; case path; case document; case error; case resolvedScreenshots; case resolvedAssets; case diagnostics }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1521,6 +1583,8 @@ public struct FeatureMapResult: Codable, Hashable, Sendable {
     document = try container.decodeIfPresent(WivynKit.FeatureMapDocument.self, forKey: .document)
     error = try container.decodeIfPresent(String.self, forKey: .error)
     resolvedScreenshots = try container.decodeIfPresent([String: String].self, forKey: .resolvedScreenshots)
+    resolvedAssets = try container.decodeIfPresent([String: String].self, forKey: .resolvedAssets)
+    diagnostics = try container.decodeIfPresent(WivynKit.FeatureMapDiagnostics.self, forKey: .diagnostics)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -1531,6 +1595,8 @@ public struct FeatureMapResult: Codable, Hashable, Sendable {
     try container.encodeIfPresent(document, forKey: .document)
     try container.encodeIfPresent(error, forKey: .error)
     try container.encodeIfPresent(resolvedScreenshots, forKey: .resolvedScreenshots)
+    try container.encodeIfPresent(resolvedAssets, forKey: .resolvedAssets)
+    try container.encodeIfPresent(diagnostics, forKey: .diagnostics)
   }
 }
 
@@ -1539,19 +1605,21 @@ public struct FeatureMapSummary: Codable, Hashable, Sendable {
   public var exists: Bool
   public var screenCount: Int
   public var termCount: Int
+  public var issueCount: Int?
   public var updatedAt: String?
   public var error: String?
 
-  public init(cwd: String, exists: Bool, screenCount: Int, termCount: Int, updatedAt: String? = nil, error: String? = nil) {
+  public init(cwd: String, exists: Bool, screenCount: Int, termCount: Int, issueCount: Int? = nil, updatedAt: String? = nil, error: String? = nil) {
     self.cwd = cwd
     self.exists = exists
     self.screenCount = screenCount
     self.termCount = termCount
+    self.issueCount = issueCount
     self.updatedAt = updatedAt
     self.error = error
   }
 
-  enum CodingKeys: String, CodingKey { case cwd; case exists; case screenCount; case termCount; case updatedAt; case error }
+  enum CodingKeys: String, CodingKey { case cwd; case exists; case screenCount; case termCount; case issueCount; case updatedAt; case error }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1559,6 +1627,7 @@ public struct FeatureMapSummary: Codable, Hashable, Sendable {
     exists = try container.decode(Bool.self, forKey: .exists)
     screenCount = try container.decode(Int.self, forKey: .screenCount)
     termCount = try container.decode(Int.self, forKey: .termCount)
+    issueCount = try container.decodeIfPresent(Int.self, forKey: .issueCount)
     updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
     error = try container.decodeIfPresent(String.self, forKey: .error)
   }
@@ -1569,9 +1638,18 @@ public struct FeatureMapSummary: Codable, Hashable, Sendable {
     try container.encode(exists, forKey: .exists)
     try container.encode(screenCount, forKey: .screenCount)
     try container.encode(termCount, forKey: .termCount)
+    try container.encodeIfPresent(issueCount, forKey: .issueCount)
     try container.encodeIfPresent(updatedAt, forKey: .updatedAt)
     try container.encodeIfPresent(error, forKey: .error)
   }
+}
+
+public enum FeatureNodeKind: String, Codable, Hashable, Sendable, CaseIterable {
+  case region = "region"
+  case component = "component"
+  case control = "control"
+  case indicator = "indicator"
+  case overlay = "overlay"
 }
 
 public struct FeatureRegionBounds: Codable, Hashable, Sendable {
@@ -1611,19 +1689,23 @@ public struct FeatureScreen: Codable, Hashable, Sendable {
   public var name: String
   public var summary: String?
   public var screenshot: String?
+  public var darkScreenshot: String?
   public var aspectRatio: Double?
+  public var viewport: WivynKit.FeatureViewport?
   public var terms: [WivynKit.FeatureTerm]
 
-  public init(id: String, name: String, summary: String? = nil, screenshot: String? = nil, aspectRatio: Double? = nil, terms: [WivynKit.FeatureTerm]) {
+  public init(id: String, name: String, summary: String? = nil, screenshot: String? = nil, darkScreenshot: String? = nil, aspectRatio: Double? = nil, viewport: WivynKit.FeatureViewport? = nil, terms: [WivynKit.FeatureTerm]) {
     self.id = id
     self.name = name
     self.summary = summary
     self.screenshot = screenshot
+    self.darkScreenshot = darkScreenshot
     self.aspectRatio = aspectRatio
+    self.viewport = viewport
     self.terms = terms
   }
 
-  enum CodingKeys: String, CodingKey { case id; case name; case summary; case screenshot; case aspectRatio; case terms }
+  enum CodingKeys: String, CodingKey { case id; case name; case summary; case screenshot; case darkScreenshot; case aspectRatio; case viewport; case terms }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1631,7 +1713,9 @@ public struct FeatureScreen: Codable, Hashable, Sendable {
     name = try container.decode(String.self, forKey: .name)
     summary = try container.decodeIfPresent(String.self, forKey: .summary)
     screenshot = try container.decodeIfPresent(String.self, forKey: .screenshot)
+    darkScreenshot = try container.decodeIfPresent(String.self, forKey: .darkScreenshot)
     aspectRatio = try container.decodeIfPresent(Double.self, forKey: .aspectRatio)
+    viewport = try container.decodeIfPresent(WivynKit.FeatureViewport.self, forKey: .viewport)
     terms = try container.decode([WivynKit.FeatureTerm].self, forKey: .terms)
   }
 
@@ -1641,8 +1725,66 @@ public struct FeatureScreen: Codable, Hashable, Sendable {
     try container.encode(name, forKey: .name)
     try container.encodeIfPresent(summary, forKey: .summary)
     try container.encodeIfPresent(screenshot, forKey: .screenshot)
+    try container.encodeIfPresent(darkScreenshot, forKey: .darkScreenshot)
     try container.encodeIfPresent(aspectRatio, forKey: .aspectRatio)
+    try container.encodeIfPresent(viewport, forKey: .viewport)
     try container.encode(terms, forKey: .terms)
+  }
+}
+
+public struct FeatureSpec: Codable, Hashable, Sendable {
+  public var label: String
+  public var value: String
+
+  public init(label: String, value: String) {
+    self.label = label
+    self.value = value
+  }
+
+  enum CodingKeys: String, CodingKey { case label; case value }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    label = try container.decode(String.self, forKey: .label)
+    value = try container.decode(String.self, forKey: .value)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(label, forKey: .label)
+    try container.encode(value, forKey: .value)
+  }
+}
+
+public struct FeatureState: Codable, Hashable, Sendable {
+  public var name: String
+  public var trigger: String?
+  public var visual: String
+  public var screenshot: String?
+
+  public init(name: String, trigger: String? = nil, visual: String, screenshot: String? = nil) {
+    self.name = name
+    self.trigger = trigger
+    self.visual = visual
+    self.screenshot = screenshot
+  }
+
+  enum CodingKeys: String, CodingKey { case name; case trigger; case visual; case screenshot }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    name = try container.decode(String.self, forKey: .name)
+    trigger = try container.decodeIfPresent(String.self, forKey: .trigger)
+    visual = try container.decode(String.self, forKey: .visual)
+    screenshot = try container.decodeIfPresent(String.self, forKey: .screenshot)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(name, forKey: .name)
+    try container.encodeIfPresent(trigger, forKey: .trigger)
+    try container.encode(visual, forKey: .visual)
+    try container.encodeIfPresent(screenshot, forKey: .screenshot)
   }
 }
 
@@ -1651,29 +1793,43 @@ public struct FeatureTerm: Codable, Hashable, Sendable {
   public var term: String
   public var label: String?
   public var aliases: [String]?
+  public var kind: WivynKit.FeatureNodeKind?
   public var category: String?
   public var summary: String
   public var notes: String?
   public var files: [String]?
   public var symbols: [String]?
+  public var accessibilityIds: [String]?
   public var parentId: String?
   public var bounds: WivynKit.FeatureRegionBounds?
+  public var anchor: WivynKit.FeatureAnchor?
+  public var calloutSide: WivynKit.FeatureCalloutSide?
+  public var closeup: String?
+  public var specs: [WivynKit.FeatureSpec]?
+  public var states: [WivynKit.FeatureState]?
 
-  public init(id: String, term: String, label: String? = nil, aliases: [String]? = nil, category: String? = nil, summary: String, notes: String? = nil, files: [String]? = nil, symbols: [String]? = nil, parentId: String? = nil, bounds: WivynKit.FeatureRegionBounds? = nil) {
+  public init(id: String, term: String, label: String? = nil, aliases: [String]? = nil, kind: WivynKit.FeatureNodeKind? = nil, category: String? = nil, summary: String, notes: String? = nil, files: [String]? = nil, symbols: [String]? = nil, accessibilityIds: [String]? = nil, parentId: String? = nil, bounds: WivynKit.FeatureRegionBounds? = nil, anchor: WivynKit.FeatureAnchor? = nil, calloutSide: WivynKit.FeatureCalloutSide? = nil, closeup: String? = nil, specs: [WivynKit.FeatureSpec]? = nil, states: [WivynKit.FeatureState]? = nil) {
     self.id = id
     self.term = term
     self.label = label
     self.aliases = aliases
+    self.kind = kind
     self.category = category
     self.summary = summary
     self.notes = notes
     self.files = files
     self.symbols = symbols
+    self.accessibilityIds = accessibilityIds
     self.parentId = parentId
     self.bounds = bounds
+    self.anchor = anchor
+    self.calloutSide = calloutSide
+    self.closeup = closeup
+    self.specs = specs
+    self.states = states
   }
 
-  enum CodingKeys: String, CodingKey { case id; case term; case label; case aliases; case category; case summary; case notes; case files; case symbols; case parentId; case bounds }
+  enum CodingKeys: String, CodingKey { case id; case term; case label; case aliases; case kind; case category; case summary; case notes; case files; case symbols; case accessibilityIds; case parentId; case bounds; case anchor; case calloutSide; case closeup; case specs; case states }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1681,13 +1837,20 @@ public struct FeatureTerm: Codable, Hashable, Sendable {
     term = try container.decode(String.self, forKey: .term)
     label = try container.decodeIfPresent(String.self, forKey: .label)
     aliases = try container.decodeIfPresent([String].self, forKey: .aliases)
+    kind = try container.decodeIfPresent(WivynKit.FeatureNodeKind.self, forKey: .kind)
     category = try container.decodeIfPresent(String.self, forKey: .category)
     summary = try container.decode(String.self, forKey: .summary)
     notes = try container.decodeIfPresent(String.self, forKey: .notes)
     files = try container.decodeIfPresent([String].self, forKey: .files)
     symbols = try container.decodeIfPresent([String].self, forKey: .symbols)
+    accessibilityIds = try container.decodeIfPresent([String].self, forKey: .accessibilityIds)
     parentId = try container.decodeIfPresent(String.self, forKey: .parentId)
     bounds = try container.decodeIfPresent(WivynKit.FeatureRegionBounds.self, forKey: .bounds)
+    anchor = try container.decodeIfPresent(WivynKit.FeatureAnchor.self, forKey: .anchor)
+    calloutSide = try container.decodeIfPresent(WivynKit.FeatureCalloutSide.self, forKey: .calloutSide)
+    closeup = try container.decodeIfPresent(String.self, forKey: .closeup)
+    specs = try container.decodeIfPresent([WivynKit.FeatureSpec].self, forKey: .specs)
+    states = try container.decodeIfPresent([WivynKit.FeatureState].self, forKey: .states)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -1696,13 +1859,44 @@ public struct FeatureTerm: Codable, Hashable, Sendable {
     try container.encode(term, forKey: .term)
     try container.encodeIfPresent(label, forKey: .label)
     try container.encodeIfPresent(aliases, forKey: .aliases)
+    try container.encodeIfPresent(kind, forKey: .kind)
     try container.encodeIfPresent(category, forKey: .category)
     try container.encode(summary, forKey: .summary)
     try container.encodeIfPresent(notes, forKey: .notes)
     try container.encodeIfPresent(files, forKey: .files)
     try container.encodeIfPresent(symbols, forKey: .symbols)
+    try container.encodeIfPresent(accessibilityIds, forKey: .accessibilityIds)
     try container.encodeIfPresent(parentId, forKey: .parentId)
     try container.encodeIfPresent(bounds, forKey: .bounds)
+    try container.encodeIfPresent(anchor, forKey: .anchor)
+    try container.encodeIfPresent(calloutSide, forKey: .calloutSide)
+    try container.encodeIfPresent(closeup, forKey: .closeup)
+    try container.encodeIfPresent(specs, forKey: .specs)
+    try container.encodeIfPresent(states, forKey: .states)
+  }
+}
+
+public struct FeatureViewport: Codable, Hashable, Sendable {
+  public var width: Double
+  public var height: Double
+
+  public init(width: Double, height: Double) {
+    self.width = width
+    self.height = height
+  }
+
+  enum CodingKeys: String, CodingKey { case width; case height }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    width = try container.decode(Double.self, forKey: .width)
+    height = try container.decode(Double.self, forKey: .height)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(width, forKey: .width)
+    try container.encode(height, forKey: .height)
   }
 }
 

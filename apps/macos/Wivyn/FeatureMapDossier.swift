@@ -1,0 +1,413 @@
+import AppKit
+import SwiftUI
+import WivynKit
+
+// MARK: - Precision Tech-Specs Specimen Dossier
+
+struct TermSpecimenDossier: View {
+  @Environment(Session.self) private var session
+  @Environment(\.colorScheme) private var colorScheme
+  let screen: FeatureScreen
+  let term: FeatureTerm
+
+  @State private var copiedTerm = false
+  @State private var copiedChip: String?
+  @State private var selectedStateIndex = 0
+
+  var body: some View {
+    let store = session.featureMap
+    let ancestors = store.ancestors(of: term, in: screen)
+    let childCount = store.childCounts(in: screen)[term.id] ?? 0
+    let loupeImage = store.closeupImage(for: term, in: screen, systemColorScheme: colorScheme)
+
+    VStack(spacing: 0) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 14) {
+          headerBlock(ancestors: ancestors, store: store)
+
+          if childCount > 0 {
+            Button {
+              store.drillInto(term.id)
+            } label: {
+              HStack(spacing: 6) {
+                Image(systemName: "square.stack.3d.down.right").font(Typeface.icon(11, weight: .medium))
+                Text("拆解 \(childCount) 个子部件").font(Typeface.name(Metrics.label, weight: .medium))
+                Spacer()
+                Image(systemName: "arrow.right").font(Typeface.icon(10, weight: .semibold))
+              }
+              .foregroundStyle(Palette.wisteriaInk)
+              .padding(.horizontal, 10)
+              .padding(.vertical, 7)
+              .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 7))
+              .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.wisteria.opacity(0.28), lineWidth: 0.5))
+            }
+            .buttonStyle(Squish())
+            .accessibilityIdentifier("featureMap.dossier.drill")
+          }
+
+          if let loupeImage {
+            opticalLoupeCard(image: loupeImage)
+          }
+
+          VStack(alignment: .leading, spacing: 6) {
+            Text(term.summary)
+              .font(Typeface.ui(Metrics.ui))
+              .foregroundStyle(Palette.ink2)
+              .lineSpacing(3.5)
+              .fixedSize(horizontal: false, vertical: true)
+
+            if let notes = term.notes, !notes.isEmpty {
+              Text(notes)
+                .font(Typeface.ui(Metrics.meta))
+                .foregroundStyle(Palette.ink3)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+          }
+
+          if let states = term.states, !states.isEmpty {
+            VisualStatesCard(states: states, selectedIndex: $selectedStateIndex, store: store)
+          }
+
+          if let specs = term.specs, !specs.isEmpty {
+            techSpecsTable(specs: specs)
+          }
+
+          if let files = term.files, !files.isEmpty {
+            sourceFilesSection(files: files, store: store)
+          }
+
+          if (term.symbols?.isEmpty == false) || (term.accessibilityIds?.isEmpty == false) {
+            VStack(alignment: .leading, spacing: 6) {
+              SectionCaption("符号与标识")
+              if let symbols = term.symbols, !symbols.isEmpty {
+                CopyableChipStrip(items: symbols, icon: "chevron.left.forwardslash.chevron.right", copiedChip: $copiedChip) {
+                  store.copyText($0)
+                }
+              }
+              if let a11y = term.accessibilityIds, !a11y.isEmpty {
+                CopyableChipStrip(items: a11y, icon: "viewfinder", copiedChip: $copiedChip) {
+                  store.copyText($0)
+                }
+              }
+            }
+          }
+
+          if let aliases = term.aliases, !aliases.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+              SectionCaption("常用别名")
+              ScrollView(.horizontal) {
+                HStack(spacing: 4) {
+                  ForEach(aliases, id: \.self) { alias in
+                    Text(alias)
+                      .font(Typeface.ui(10.5))
+                      .foregroundStyle(Palette.ink2)
+                      .padding(.horizontal, 6)
+                      .padding(.vertical, 2.5)
+                      .background(Palette.well, in: .rect(cornerRadius: 4.5))
+                  }
+                }
+              }
+              .scrollIndicators(.never)
+            }
+          }
+        }
+        .padding(14)
+      }
+      .scrollIndicators(.never)
+      .onChange(of: term.id) { _, _ in
+        selectedStateIndex = 0
+        copiedTerm = false
+      }
+
+      Rectangle().fill(Palette.lineSoft).frame(height: 0.5)
+
+      Button {
+        store.referenceInConversation(term)
+      } label: {
+        HStack(spacing: 6) {
+          Image(systemName: "text.insert").font(Typeface.icon(Metrics.label, weight: .medium))
+          Text("引用到对话").font(Typeface.name(Metrics.ui, weight: .semibold))
+        }
+        .foregroundStyle(Palette.thumb)
+        .frame(maxWidth: .infinity)
+        .frame(height: 30)
+        .background(Palette.wisteria, in: .rect(cornerRadius: 7))
+        .contentShape(.rect)
+      }
+      .buttonStyle(Squish())
+      .padding(12)
+      .accessibilityIdentifier("featureMap.referenceTerm")
+      .help("将术语插入当前对话输入框并切回对话")
+    }
+    .background(Palette.surface)
+  }
+
+  private func headerBlock(ancestors: [FeatureTerm], store: FeatureMapStore) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      if !ancestors.isEmpty {
+        HStack(spacing: 4) {
+          ForEach(ancestors, id: \.id) { anc in
+            Button { store.selectTerm(anc.id, syncDrillLevel: true) } label: {
+              Text(anc.term).font(Typeface.ui(10.5, weight: .medium)).foregroundStyle(Palette.ink4)
+            }
+            .buttonStyle(.plain)
+            Image(systemName: "chevron.right").font(Typeface.icon(8, weight: .semibold)).foregroundStyle(Palette.ink4)
+          }
+        }
+      }
+
+      HStack(alignment: .top, spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(term.term)
+            .font(Typeface.display(15))
+            .foregroundStyle(Palette.ink)
+            .textSelection(.enabled)
+          HStack(spacing: 6) {
+            if let label = term.label, !label.isEmpty {
+              Text(label).font(Typeface.ui(Metrics.label)).foregroundStyle(Palette.ink3)
+            }
+            if let kind = term.kind {
+              Text(FeatureNodePresentation.title(for: kind))
+                .font(Typeface.ui(10, weight: .medium))
+                .foregroundStyle(Palette.wisteriaInk)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 4))
+            }
+          }
+        }
+        Spacer(minLength: 4)
+        Button {
+          store.copyText(term.term)
+          copiedTerm = true
+          Task {
+            try? await Task.sleep(for: .seconds(1.4))
+            copiedTerm = false
+          }
+        } label: {
+          Image(systemName: copiedTerm ? "checkmark" : "doc.on.doc")
+            .font(Typeface.icon(11.5, weight: .medium))
+            .contentTransition(.symbolEffect(.replace))
+            .foregroundStyle(copiedTerm ? Palette.moss : Palette.ink3)
+            .frame(width: 26, height: 26)
+            .background(Palette.well, in: .rect(cornerRadius: 6))
+        }
+        .buttonStyle(Squish(small: true))
+        .animation(Motion.hoverOut, value: copiedTerm)
+        .help("复制术语名称")
+      }
+    }
+  }
+
+  private func opticalLoupeCard(image: NSImage) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Image(nsImage: image)
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .frame(maxWidth: .infinity, maxHeight: 118)
+        .padding(6)
+        .background(Palette.well, in: .rect(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line, lineWidth: 0.5))
+
+      HStack {
+        Text(term.closeup != nil ? "特写标本" : "光学局部切图")
+          .font(Typeface.ui(10))
+          .foregroundStyle(Palette.ink4)
+        Spacer()
+        if let bounds = term.bounds {
+          Text(FeatureCalloutLayout.dimensionBadge(bounds: bounds, viewport: screen.viewport))
+            .font(Typeface.mono(10))
+            .foregroundStyle(Palette.ink4)
+        }
+      }
+    }
+  }
+
+  private func techSpecsTable(specs: [FeatureSpec]) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      SectionCaption("设计规格").padding(.bottom, 6)
+      VStack(spacing: 0) {
+        ForEach(Array(specs.enumerated()), id: \.offset) { idx, spec in
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(spec.label)
+              .font(Typeface.ui(Metrics.meta))
+              .foregroundStyle(Palette.ink3)
+              .frame(width: 72, alignment: .leading)
+            Text(spec.value)
+              .font(Typeface.mono(Metrics.meta))
+              .foregroundStyle(Palette.ink)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          .padding(.horizontal, 9)
+          .padding(.vertical, 6)
+          if idx < specs.count - 1 {
+            Rectangle().fill(Palette.lineSoft).frame(height: 0.5)
+          }
+        }
+      }
+      .background(Palette.well, in: .rect(cornerRadius: 7))
+      .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+    }
+  }
+
+  private func sourceFilesSection(files: [String], store: FeatureMapStore) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      SectionCaption("关联源码")
+      ForEach(files.prefix(6), id: \.self) { file in
+        let isMissing = store.missingFileSet.contains(file)
+        Button { store.revealFile(file) } label: {
+          HStack(spacing: 5) {
+            Image(systemName: isMissing ? "exclamationmark.triangle" : "doc.text")
+              .font(Typeface.icon(10))
+              .foregroundStyle(isMissing ? Palette.rose : Palette.ink4)
+            Text(file)
+              .font(Typeface.mono(10.5))
+              .foregroundStyle(isMissing ? Palette.roseInk : Palette.wisteriaInk)
+              .lineLimit(1)
+              .truncationMode(.middle)
+            Spacer(minLength: 0)
+          }
+          .padding(.horizontal, 7)
+          .padding(.vertical, 4)
+          .background(isMissing ? Palette.roseSoft : Palette.well, in: .rect(cornerRadius: 5))
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(isMissing ? "路径已不存在：\(file)" : "在访达中定位 \(file)")
+      }
+    }
+  }
+}
+
+// MARK: - Reusable Dossier Sub-Components
+
+private struct VisualStatesCard: View {
+  let states: [FeatureState]
+  @Binding var selectedIndex: Int
+  let store: FeatureMapStore
+
+  var body: some View {
+    let safeIndex = min(max(selectedIndex, 0), states.count - 1)
+    let current = states[safeIndex]
+
+    VStack(alignment: .leading, spacing: 6) {
+      SectionCaption("交互状态")
+      ScrollView(.horizontal) {
+        HStack(spacing: 4) {
+          ForEach(Array(states.enumerated()), id: \.offset) { idx, st in
+            let active = idx == safeIndex
+            Button {
+              withAnimation(Motion.leave) { selectedIndex = idx }
+            } label: {
+              Text(st.name)
+                .font(Typeface.ui(10.5, weight: active ? .semibold : .regular))
+                .foregroundStyle(active ? Palette.wisteriaInk : Palette.ink3)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(active ? Palette.wisteriaSoft : Palette.well, in: .rect(cornerRadius: 5))
+            }
+            .buttonStyle(.plain)
+          }
+        }
+      }
+      .scrollIndicators(.never)
+
+      VStack(alignment: .leading, spacing: 5) {
+        if let trigger = current.trigger, !trigger.isEmpty {
+          Text(trigger).font(Typeface.mono(10)).foregroundStyle(Palette.wisteriaInk)
+        }
+        Text(current.visual)
+          .font(Typeface.ui(Metrics.meta))
+          .foregroundStyle(Palette.ink2)
+          .lineSpacing(2.5)
+          .fixedSize(horizontal: false, vertical: true)
+        if let img = store.image(forRawAsset: current.screenshot) {
+          Image(nsImage: img)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: 96)
+            .clipShape(.rect(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.line, lineWidth: 0.5))
+        }
+      }
+      .padding(9)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Palette.well, in: .rect(cornerRadius: 7))
+      .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+    }
+  }
+}
+
+private struct CopyableChipStrip: View {
+  let items: [String]
+  let icon: String
+  @Binding var copiedChip: String?
+  let onCopy: (String) -> Void
+
+  var body: some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 4) {
+        ForEach(items, id: \.self) { item in
+          let isCopied = copiedChip == item
+          Button {
+            onCopy(item)
+            copiedChip = item
+            Task {
+              try? await Task.sleep(for: .seconds(1.2))
+              if copiedChip == item { copiedChip = nil }
+            }
+          } label: {
+            HStack(spacing: 4) {
+              Image(systemName: isCopied ? "checkmark" : icon)
+                .font(Typeface.icon(9.5, weight: .medium))
+                .contentTransition(.symbolEffect(.replace))
+                .foregroundStyle(isCopied ? Palette.moss : Palette.ink4)
+              Text(item)
+                .font(Typeface.mono(10.5))
+                .foregroundStyle(isCopied ? Palette.moss : Palette.ink2)
+            }
+            .padding(.horizontal, 6.5)
+            .padding(.vertical, 3)
+            .background(Palette.well, in: .rect(cornerRadius: 5))
+          }
+          .buttonStyle(.plain)
+          .help("点击复制 \(item)")
+        }
+      }
+    }
+    .scrollIndicators(.never)
+  }
+}
+
+private struct SectionCaption: View {
+  let title: String
+  init(_ title: String) { self.title = title }
+  var body: some View {
+    Text(title).font(Typeface.label(10.5)).foregroundStyle(Palette.ink4)
+  }
+}
+
+enum FeatureNodePresentation {
+  static func symbol(for kind: FeatureNodeKind?) -> String {
+    switch kind {
+    case .region: "rectangle.dashed"
+    case .component: "square.on.square"
+    case .control: "hand.tap"
+    case .indicator: "circle.inset.filled"
+    case .overlay: "square.stack"
+    case nil: "smallcircle.filled.circle"
+    }
+  }
+
+  static func title(for kind: FeatureNodeKind) -> String {
+    switch kind {
+    case .region: "区域"
+    case .component: "组件"
+    case .control: "控件"
+    case .indicator: "指示器"
+    case .overlay: "浮层"
+    }
+  }
+}

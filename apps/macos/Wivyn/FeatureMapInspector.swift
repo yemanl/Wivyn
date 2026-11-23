@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import WivynKit
 
-// MARK: - Right Inspector (Glossary + Detail)
+// MARK: - Right Inspector (Hierarchical Anatomy Outline + Dossier Container)
 
 struct FeatureMapInspector: View {
   @Environment(Session.self) private var session
@@ -10,257 +10,213 @@ struct FeatureMapInspector: View {
 
   var body: some View {
     let store = session.featureMap
-    let terms = store.filteredTerms
-    let indexById = Dictionary(uniqueKeysWithValues: screen.terms.enumerated().map { ($1.id, $0 + 1) })
+    let entries = store.outlineEntries(in: screen)
+    let hasHierarchy = screen.terms.contains { $0.parentId != nil }
 
     VStack(spacing: 0) {
-      HStack {
-        Text("术语目录")
+      HStack(spacing: 6) {
+        Text("解剖大纲")
           .font(Typeface.label(Metrics.label))
           .foregroundStyle(Palette.ink3)
         Spacer()
-        Text("\(terms.count) 项")
-          .font(Typeface.mono(Metrics.meta))
+        if hasHierarchy {
+          let allParents = Set(store.childCounts(in: screen).keys)
+          let allExpanded = !allParents.isEmpty && allParents.isSubset(of: store.expandedParentIds)
+          Button {
+            withAnimation(Motion.spring(0.24) ?? Motion.leave) {
+              if allExpanded {
+                store.expandedParentIds.removeAll()
+              } else {
+                store.expandedParentIds.formUnion(allParents)
+              }
+            }
+          } label: {
+            Text(allExpanded ? "全部收起" : "展开层级")
+              .font(Typeface.ui(10.5))
+              .foregroundStyle(Palette.ink4)
+          }
+          .buttonStyle(.plain)
+        }
+        Text("\(entries.count)/\(screen.terms.count)")
+          .font(Typeface.mono(10.5))
           .foregroundStyle(Palette.ink4)
       }
       .padding(.horizontal, 14)
-      .padding(.vertical, 10)
+      .padding(.vertical, 9)
 
       Rectangle().fill(Palette.lineSoft).frame(height: 0.5)
 
-      if terms.isEmpty {
+      if entries.isEmpty {
         VStack(spacing: 6) {
-          Text("没有匹配的术语")
+          Text("没有匹配的组件")
             .font(Typeface.name(Metrics.ui))
             .foregroundStyle(Palette.ink3)
           Text("试试换个关键词，或清空搜索")
             .font(Typeface.ui(Metrics.meta))
             .foregroundStyle(Palette.ink4)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .frame(height: 150)
       } else {
-        ScrollView {
-          LazyVStack(spacing: 2) {
-            ForEach(terms, id: \.id) { term in
-              TermRow(
-                number: indexById[term.id] ?? 0,
-                term: term,
-                isSelected: store.selectedTerm?.id == term.id,
-                isHovered: store.hoveredTermId == term.id
-              )
+        ScrollViewReader { proxy in
+          ScrollView {
+            LazyVStack(spacing: 1) {
+              ForEach(entries) { entry in
+                OutlineTreeRow(
+                  entry: entry,
+                  isSelected: store.selectedTerm?.id == entry.id,
+                  isHovered: store.hoveredTermId == entry.id,
+                  isExpanded: store.expandedParentIds.contains(entry.id) || store.drilledParentId == entry.id,
+                  isDrilled: store.drilledParentId == entry.id
+                )
+                .id(entry.id)
+              }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+          }
+          .scrollIndicators(.never)
+          .frame(minHeight: 148, maxHeight: 248)
+          .onChange(of: store.selectedTermId) { _, newId in
+            if let newId {
+              withAnimation(Motion.leave) {
+                proxy.scrollTo(newId, anchor: .center)
+              }
             }
           }
-          .padding(.horizontal, 8)
-          .padding(.vertical, 8)
         }
-        .scrollIndicators(.never)
       }
 
+      Rectangle().fill(Palette.line).frame(height: 0.5)
+
       if let selected = store.selectedTerm {
-        Rectangle().fill(Palette.line).frame(height: 0.5)
-        TermDetailPane(term: selected)
+        TermSpecimenDossier(screen: screen, term: selected)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        Spacer(minLength: 0)
       }
     }
     .background(Palette.paper)
   }
 }
 
-private struct TermRow: View {
+// MARK: - Hierarchy Outline Row
+
+private struct OutlineTreeRow: View {
   @Environment(Session.self) private var session
-  let number: Int
-  let term: FeatureTerm
+  let entry: FeatureMapStore.OutlineEntry
   let isSelected: Bool
   let isHovered: Bool
+  let isExpanded: Bool
+  let isDrilled: Bool
 
   var body: some View {
     let store = session.featureMap
-    HStack(spacing: 9) {
-      Text("\(number)")
-        .font(Typeface.mono(Metrics.meta, weight: .semibold))
-        .foregroundStyle(isSelected ? Palette.thumb : (isHovered ? Palette.wisteriaInk : Palette.ink3))
-        .frame(width: 20, height: 20)
-        .background(
-          isSelected ? Palette.wisteria : (isHovered ? Palette.wisteriaSoft : Palette.well),
-          in: .rect(cornerRadius: 5)
-        )
+    let term = entry.term
 
-      VStack(alignment: .leading, spacing: 1) {
-        HStack(spacing: 6) {
-          Text(term.term)
-            .font(Typeface.name(Metrics.ui, weight: isSelected ? .semibold : .medium))
-            .foregroundStyle(isSelected ? Palette.wisteriaInk : Palette.ink)
-            .lineLimit(1)
-          if let category = term.category, !category.isEmpty {
-            Text(category)
-              .font(Typeface.ui(10))
-              .foregroundStyle(Palette.ink4)
-              .padding(.horizontal, 5)
-              .padding(.vertical, 1)
-              .background(Palette.well, in: .rect(cornerRadius: 4))
+    HStack(spacing: 6) {
+      if entry.depth > 0 {
+        HStack(spacing: 12) {
+          ForEach(0..<entry.depth, id: \.self) { _ in
+            Rectangle().fill(Palette.lineSoft).frame(width: 1, height: 22)
           }
         }
-        if let label = term.label, !label.isEmpty {
-          Text(label)
-            .font(Typeface.ui(Metrics.meta))
-            .foregroundStyle(Palette.ink3)
-            .lineLimit(1)
-        }
+        .padding(.leading, 6)
       }
 
-      Spacer(minLength: 4)
+      if entry.childCount > 0 {
+        Button {
+          withAnimation(Motion.spring(0.22) ?? Motion.leave) {
+            store.toggleExpand(term.id)
+          }
+        } label: {
+          Image(systemName: "chevron.right")
+            .font(Typeface.icon(8.5, weight: .semibold))
+            .foregroundStyle(isSelected ? Palette.wisteriaInk : Palette.ink4)
+            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+            .frame(width: 16, height: 16)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+      } else {
+        Image(systemName: FeatureNodePresentation.symbol(for: term.kind))
+          .font(Typeface.icon(9.5, weight: .medium))
+          .foregroundStyle(isSelected ? Palette.wisteria : Palette.ink4)
+          .frame(width: 16, height: 16)
+      }
+
+      Button {
+        store.selectTerm(term.id, syncDrillLevel: true)
+      } label: {
+        VStack(alignment: .leading, spacing: 0.5) {
+          HStack(spacing: 5) {
+            Text(term.term)
+              .font(Typeface.name(Metrics.label, weight: isSelected ? .semibold : .medium))
+              .foregroundStyle(isSelected ? Palette.wisteriaInk : Palette.ink)
+              .lineLimit(1)
+            if isDrilled {
+              Text("拆解中")
+                .font(Typeface.ui(9, weight: .medium))
+                .foregroundStyle(Palette.wisteriaInk)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 0.5)
+                .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 3.5))
+            }
+          }
+          if let label = term.label, !label.isEmpty {
+            Text(label)
+              .font(Typeface.ui(10.5))
+              .foregroundStyle(Palette.ink3)
+              .lineLimit(1)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("featureMap.term.\(term.id)")
+
+      if entry.childCount > 0 {
+        Button {
+          store.drillInto(term.id)
+        } label: {
+          HStack(spacing: 2) {
+            Text("\(entry.childCount)")
+              .font(Typeface.mono(9.5, weight: .medium))
+            Image(systemName: "arrow.down.right")
+              .font(Typeface.icon(8, weight: .semibold))
+          }
+          .foregroundStyle(isSelected || isHovered ? Palette.wisteriaInk : Palette.ink4)
+          .padding(.horizontal, 5)
+          .padding(.vertical, 2)
+          .background(
+            isSelected || isHovered ? Palette.wisteriaSoft : Palette.well,
+            in: .rect(cornerRadius: 4)
+          )
+        }
+        .buttonStyle(.plain)
+        .help("进入 \(term.term) 子部件拆解视图")
+        .accessibilityIdentifier("featureMap.drill.\(term.id)")
+      }
     }
-    .padding(.horizontal, 8)
-    .padding(.vertical, 7)
+    .padding(.horizontal, 6)
+    .padding(.vertical, 5)
     .background(
       isSelected ? Palette.wisteriaSoft : (isHovered ? Palette.hover : Color.clear),
-      in: .rect(cornerRadius: 7)
+      in: .rect(cornerRadius: 6.5)
     )
     .contentShape(.rect)
     .onTapGesture(count: 2) {
-      store.selectTerm(term.id)
-      store.referenceInConversation(term)
+      if entry.childCount > 0 {
+        store.drillInto(term.id)
+      } else {
+        store.selectTerm(term.id, syncDrillLevel: true)
+        store.referenceInConversation(term)
+      }
     }
-    .onTapGesture {
-      store.selectTerm(term.id)
-    }
+    .onTapGesture { store.selectTerm(term.id, syncDrillLevel: true) }
     .onHover { hovering in
       store.hoveredTermId = hovering ? term.id : (store.hoveredTermId == term.id ? nil : store.hoveredTermId)
     }
   }
 }
-
-private struct TermDetailPane: View {
-  @Environment(Session.self) private var session
-  let term: FeatureTerm
-  @State private var copied = false
-
-  var body: some View {
-    let store = session.featureMap
-
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(term.term)
-            .font(Typeface.display(14))
-            .foregroundStyle(Palette.ink)
-            .textSelection(.enabled)
-          if let label = term.label, !label.isEmpty {
-            Text(label)
-              .font(Typeface.ui(Metrics.label))
-              .foregroundStyle(Palette.ink3)
-          }
-        }
-        Spacer()
-        Button {
-          store.copyTermName(term)
-          copied = true
-          Task {
-            try? await Task.sleep(for: .seconds(1.4))
-            copied = false
-          }
-        } label: {
-          HStack(spacing: 4) {
-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-              .font(Typeface.icon(Metrics.meta))
-            Text(copied ? "已复制" : "复制")
-              .font(Typeface.ui(Metrics.meta))
-          }
-          .foregroundStyle(copied ? Palette.moss : Palette.ink3)
-          .padding(.horizontal, 7)
-          .frame(height: 22)
-          .background(Palette.well, in: .rect(cornerRadius: 5))
-        }
-        .buttonStyle(Squish())
-        .help("复制术语名称")
-      }
-
-      Text(term.summary)
-        .font(Typeface.ui(Metrics.ui))
-        .foregroundStyle(Palette.ink2)
-        .lineSpacing(3)
-        .fixedSize(horizontal: false, vertical: true)
-
-      if let notes = term.notes, !notes.isEmpty {
-        Text(notes)
-          .font(Typeface.ui(Metrics.meta))
-          .foregroundStyle(Palette.ink3)
-          .lineSpacing(2.5)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-
-      if let aliases = term.aliases, !aliases.isEmpty {
-        HStack(spacing: 5) {
-          Text("别名")
-            .font(Typeface.ui(Metrics.meta))
-            .foregroundStyle(Palette.ink4)
-          ScrollView(.horizontal) {
-            HStack(spacing: 4) {
-              ForEach(aliases, id: \.self) { alias in
-                Text(alias)
-                  .font(Typeface.ui(Metrics.meta))
-                  .foregroundStyle(Palette.ink2)
-                  .padding(.horizontal, 6)
-                  .padding(.vertical, 2)
-                  .background(Palette.well, in: .rect(cornerRadius: 4))
-              }
-            }
-          }
-          .scrollIndicators(.never)
-        }
-      }
-
-      if let files = term.files, !files.isEmpty {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("关联文件")
-            .font(Typeface.ui(Metrics.meta))
-            .foregroundStyle(Palette.ink4)
-          ForEach(files.prefix(4), id: \.self) { file in
-            Button {
-              store.revealFile(file)
-            } label: {
-              HStack(spacing: 5) {
-                Image(systemName: "doc.text")
-                  .font(Typeface.icon(10))
-                  .foregroundStyle(Palette.ink4)
-                Text(file)
-                  .font(Typeface.mono(Metrics.meta))
-                  .foregroundStyle(Palette.wisteriaInk)
-                  .lineLimit(1)
-                  .truncationMode(.middle)
-                Spacer(minLength: 0)
-              }
-              .padding(.horizontal, 6)
-              .padding(.vertical, 3)
-              .background(Palette.well, in: .rect(cornerRadius: 5))
-              .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .help("在访达中定位 \(file)")
-          }
-        }
-      }
-
-      Button {
-        store.referenceInConversation(term)
-      } label: {
-        HStack(spacing: 6) {
-          Image(systemName: "text.insert")
-            .font(Typeface.icon(Metrics.label, weight: .medium))
-          Text("引用到对话")
-            .font(Typeface.name(Metrics.ui, weight: .semibold))
-        }
-        .foregroundStyle(Palette.thumb)
-        .frame(maxWidth: .infinity)
-        .frame(height: 30)
-        .background(Palette.wisteria, in: .rect(cornerRadius: 7))
-        .contentShape(.rect)
-      }
-      .buttonStyle(Squish())
-      .accessibilityIdentifier("featureMap.referenceTerm")
-      .help("将术语插入当前对话输入框并切回对话（双击术语也可触发）")
-    }
-    .padding(14)
-    .background(Palette.surface)
-  }
-}
-

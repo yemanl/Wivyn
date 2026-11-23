@@ -7,7 +7,7 @@ import { createClient, featureMap } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
 import featureMapModule, { formatFeatureMapPromptSection } from './index.js';
 
-test('featureMap loads valid maps, resolves safe screenshots, and summarizes multiple projects', async () => {
+test('featureMap loads layered anatomy, resolves all safe assets, and reports drift diagnostics', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-feature-map-'));
   const home = join(root, 'home');
   const projectA = join(root, 'project-a');
@@ -20,8 +20,18 @@ test('featureMap loads valid maps, resolves safe screenshots, and summarizes mul
 
   try {
     await mkdir(join(projectA, '.wivyn', 'feature-map', 'screens'), { recursive: true });
+    await mkdir(join(projectA, 'apps', 'macos', 'Wivyn'), { recursive: true });
     await mkdir(projectB, { recursive: true });
     await writeFile(join(projectA, '.wivyn', 'feature-map', 'screens', 'main.png'), Buffer.from([137, 80, 78, 71]));
+    await writeFile(
+      join(projectA, '.wivyn', 'feature-map', 'screens', 'main-dark.png'),
+      Buffer.from([137, 80, 78, 71]),
+    );
+    await writeFile(
+      join(projectA, '.wivyn', 'feature-map', 'screens', 'title-closeup.png'),
+      Buffer.from([137, 80, 78, 71]),
+    );
+    await writeFile(join(projectA, 'apps', 'macos', 'Wivyn', 'ContentView.swift'), '// fixture\n');
     // Secret file outside projectA to verify traversal protection
     await writeFile(join(root, 'outside.png'), Buffer.from([137, 80, 78, 71]));
 
@@ -36,16 +46,53 @@ test('featureMap loads valid maps, resolves safe screenshots, and summarizes mul
           name: 'Main Window',
           summary: 'Primary workspace shell',
           screenshot: 'feature-map/screens/main.png',
+          darkScreenshot: 'feature-map/screens/main-dark.png',
+          viewport: { width: 1280, height: 800 },
           terms: [
             {
               id: 'title-strip',
               term: 'TitleStrip',
               label: '顶部标题条',
               aliases: ['top bar', 'header'],
+              kind: 'region',
               category: 'chrome',
               summary: 'Houses window traffic lights, sidebar toggle, and active title.',
               files: ['apps/macos/Wivyn/ContentView.swift'],
+              symbols: ['ContentView.titleStrip'],
+              accessibilityIds: ['titleStrip.sidebarToggle'],
               bounds: { x: 0, y: 0, width: 1, height: 0.06 },
+              anchor: { x: 0.14, y: 0.03 },
+              calloutSide: 'left',
+              closeup: 'feature-map/screens/title-closeup.png',
+              specs: [{ label: '高度', value: '28 pt（对齐窗口红绿灯中线）' }],
+              states: [
+                {
+                  name: '默认',
+                  visual: '透明铺底，按钮静止态',
+                },
+                {
+                  name: '悬停',
+                  trigger: 'Hover',
+                  visual: '藤雾柔光层渐现',
+                  screenshot: 'feature-map/screens/missing-state.png',
+                },
+              ],
+            },
+            {
+              id: 'sidebar-toggle',
+              parentId: 'title-strip',
+              term: 'SidebarToggle',
+              label: '侧栏开关',
+              kind: 'control',
+              summary: 'Toggles docked sidebar or peeks on hover.',
+              files: ['apps/macos/Wivyn/ContentView.swift', 'apps/macos/Wivyn/MissingFile.swift'],
+              bounds: { x: 0.06, y: 0.01, width: 0.03, height: 0.04 },
+            },
+            {
+              id: 'orphan-node',
+              parentId: 'non-existent-parent',
+              term: 'OrphanNode',
+              summary: 'Tests orphan parent diagnostic reporting.',
             },
           ],
         },
@@ -65,8 +112,21 @@ test('featureMap loads valid maps, resolves safe screenshots, and summarizes mul
     assert.equal(loadedA.error, undefined);
     assert.equal(loadedA.document?.project, 'DemoApp');
     assert.equal(loadedA.resolvedScreenshots?.main, join(projectA, '.wivyn', 'feature-map', 'screens', 'main.png'));
-    // Traversal attempt must be silently rejected
+    assert.equal(
+      loadedA.resolvedAssets?.['feature-map/screens/main-dark.png'],
+      join(projectA, '.wivyn', 'feature-map', 'screens', 'main-dark.png'),
+    );
+    assert.equal(
+      loadedA.resolvedAssets?.['feature-map/screens/title-closeup.png'],
+      join(projectA, '.wivyn', 'feature-map', 'screens', 'title-closeup.png'),
+    );
+    // Traversal attempt must be rejected and reported as missing asset
     assert.equal(loadedA.resolvedScreenshots?.['escape-attempt'], undefined);
+    assert.deepEqual(loadedA.diagnostics, {
+      missingFiles: ['apps/macos/Wivyn/MissingFile.swift'],
+      missingAssets: ['../../outside.png', 'feature-map/screens/missing-state.png'],
+      orphanParents: ['main/orphan-node'],
+    });
 
     const loadedB = await client.load({ cwd: projectB });
     assert.equal(loadedB.exists, false);
@@ -78,7 +138,8 @@ test('featureMap loads valid maps, resolves safe screenshots, and summarizes mul
       cwd: projectA,
       exists: true,
       screenCount: 2,
-      termCount: 1,
+      termCount: 3,
+      issueCount: 4,
       updatedAt: '2026-11-23T00:00:00Z',
     });
     assert.deepEqual(summaries[1], {
@@ -126,7 +187,7 @@ test('featureMap reports validation and JSON errors gracefully without throwing'
   }
 });
 
-test('formatFeatureMapPromptSection formats concise terms and enforces prompt budget', () => {
+test('formatFeatureMapPromptSection formats hierarchical anatomy and enforces prompt budget', () => {
   const emptyPrompt = formatFeatureMapPromptSection({
     version: 1,
     screens: [{ id: 'empty', name: 'Empty', terms: [] }],
@@ -146,19 +207,30 @@ test('formatFeatureMapPromptSection formats concise terms and enforces prompt bu
             term: 'Composer',
             label: '输入区',
             aliases: ['input bar'],
+            kind: 'region',
             summary: 'Message editor with attachments and model picker.',
             files: ['apps/macos/Wivyn/Composer.swift'],
+          },
+          {
+            id: 'send-button',
+            parentId: 'composer',
+            term: 'SendButton',
+            label: '发送按钮',
+            kind: 'control',
+            summary: 'Submits current prompt or aborts active turn.',
+            files: ['apps/macos/Wivyn/Composer.swift'],
+            accessibilityIds: ['composer.send'],
           },
         ],
       },
     ],
   });
   assert.match(prompt, /\[Main Window\]/);
-  assert.match(prompt, /Composer \(输入区\) \[aka: input bar\]/);
-  assert.match(prompt, /apps\/macos\/Wivyn\/Composer\.swift/);
+  assert.match(prompt, /- Composer \(输入区\) \[aka: input bar\]/);
+  assert.match(prompt, /\n {2}- SendButton \(发送按钮\): .*\[id: composer\.send\]/);
 
   // Budget cap verification with many terms
-  const manyTerms = Array.from({ length: 120 }, (_, i) => ({
+  const manyTerms = Array.from({ length: 160 }, (_, i) => ({
     id: `term-${i}`,
     term: `LongComponentTermName_${i}`,
     summary: 'A deliberately descriptive summary to test prompt section truncation budget enforcement.',
@@ -168,6 +240,6 @@ test('formatFeatureMapPromptSection formats concise terms and enforces prompt bu
     version: 1,
     screens: [{ id: 'big', name: 'Large App', terms: manyTerms }],
   });
-  assert.ok(capped.length < 6_300);
+  assert.ok(capped.length < 7_800);
   assert.match(capped, /additional terms omitted/);
 });

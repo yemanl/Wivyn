@@ -6,15 +6,17 @@ import {
   FeatureMapSummarySchema,
   featureMap,
   serve,
+  type FeatureMapDiagnostics,
   type FeatureMapDocument,
   type FeatureMapResult,
   type FeatureMapSummary,
+  type FeatureTerm,
 } from '@wivyn/protocol';
 import { defineModule, section } from '../../runtime/module.js';
 
 const FEATURE_MAP_REL_PATH = join('.wivyn', 'feature-map.json');
-const MAX_FILE_BYTES = 512 * 1024;
-const MAX_PROMPT_CHARS = 6_000;
+const MAX_FILE_BYTES = 1024 * 1024;
+const MAX_PROMPT_CHARS = 7_500;
 const ALLOWED_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.heic']);
 
 export type FeatureMapApi = {
@@ -23,7 +25,9 @@ export type FeatureMapApi = {
 };
 
 declare module '../../runtime/module.js' {
-  interface ModuleApis { 'feature-map': FeatureMapApi }
+  interface ModuleApis {
+    'feature-map': FeatureMapApi;
+  }
 }
 
 function isInside(parent: string, child: string): boolean {
@@ -31,14 +35,10 @@ function isInside(parent: string, child: string): boolean {
   return rel.length > 0 && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
-async function resolveScreenshot(cwd: string, rawPath: string): Promise<string | undefined> {
+async function resolveSafeAsset(root: string, rawPath: string): Promise<string | undefined> {
   const trimmed = rawPath.trim();
   if (!trimmed || isAbsolute(trimmed)) return undefined;
-  const root = resolve(cwd);
-  const candidates = [
-    resolve(join(root, '.wivyn'), trimmed),
-    resolve(root, trimmed),
-  ];
+  const candidates = [resolve(join(root, '.wivyn'), trimmed), resolve(root, trimmed)];
   for (const candidate of candidates) {
     if (!isInside(root, candidate)) continue;
     if (!ALLOWED_IMAGE_EXTS.has(extname(candidate).toLowerCase())) continue;
@@ -46,6 +46,15 @@ async function resolveScreenshot(cwd: string, rawPath: string): Promise<string |
     if (info?.isFile()) return candidate;
   }
   return undefined;
+}
+
+async function verifyProjectFile(root: string, rawPath: string): Promise<boolean> {
+  const trimmed = rawPath.trim();
+  if (!trimmed || isAbsolute(trimmed)) return false;
+  const candidate = resolve(root, trimmed);
+  if (!isInside(root, candidate)) return false;
+  const info = await stat(candidate).catch(() => null);
+  return info !== null && (info.isFile() || info.isDirectory());
 }
 
 function formatValidationError(error: unknown): string {
@@ -63,9 +72,18 @@ function formatValidationError(error: unknown): string {
   return 'Invalid feature-map.json';
 }
 
+function formatTermLine(item: FeatureTerm, depth: number): string {
+  const indent = '  '.repeat(Math.min(depth, 4));
+  const label = item.label ? ` (${item.label})` : '';
+  const aliases = item.aliases?.length ? ` [aka: ${item.aliases.join(', ')}]` : '';
+  const files = item.files?.length ? ` — files: ${item.files.slice(0, 3).join(', ')}` : '';
+  const a11y = item.accessibilityIds?.length ? ` [id: ${item.accessibilityIds.slice(0, 2).join(', ')}]` : '';
+  return `${indent}- ${item.term}${label}${aliases}: ${item.summary}${files}${a11y}`;
+}
+
 export function formatFeatureMapPromptSection(document: FeatureMapDocument): string {
   const lines: string[] = [
-    'Project Feature Map (.wivyn/feature-map.json) — shared UI terminology for this workspace. When the owner refers to any term below, map directly to the corresponding component and files:',
+    'Project Feature Map (.wivyn/feature-map.json) — hierarchical UI anatomy and shared terminology for this workspace. When the owner refers to any term below, map directly to the corresponding component, hierarchy, and files:',
   ];
   let totalTerms = 0;
   let currentLength = lines[0]!.length;
@@ -81,25 +99,59 @@ export function formatFeatureMapPromptSection(document: FeatureMapDocument): str
     lines.push(header);
     currentLength += header.length;
 
-    for (const item of screen.terms) {
+    const byId = new Map(screen.terms.map(t => [t.id, t]));
+    const childrenByParent = new Map<string, FeatureTerm[]>();
+    const roots: FeatureTerm[] = [];
+
+    for (const term of screen.terms) {
+      if (term.parentId && term.parentId !== term.id && byId.has(term.parentId)) {
+        const list = childrenByParent.get(term.parentId) ?? [];
+        list.push(term);
+        childrenByParent.set(term.parentId, list);
+      } else {
+        roots.push(term);
+      }
+    }
+
+    const visited = new Set<string>();
+    const emitNode = (term: FeatureTerm, depth: number) => {
+      if (truncated || visited.has(term.id)) return;
+      visited.add(term.id);
       totalTerms += 1;
-      const label = item.label ? ` (${item.label})` : '';
-      const aliases = item.aliases?.length ? ` [aka: ${item.aliases.join(', ')}]` : '';
-      const files = item.files?.length ? ` — files: ${item.files.slice(0, 3).join(', ')}` : '';
-      const row = `- ${item.term}${label}${aliases}: ${item.summary}${files}`;
+      const row = formatTermLine(term, depth);
       if (currentLength + row.length + 1 > MAX_PROMPT_CHARS) {
         truncated = true;
-        break;
+        return;
       }
       lines.push(row);
       currentLength += row.length + 1;
+
+      const children = childrenByParent.get(term.id);
+      if (children) {
+        for (const child of children) {
+          emitNode(child, depth + 1);
+          if (truncated) return;
+        }
+      }
+    };
+
+    for (const rootTerm of roots) {
+      emitNode(rootTerm, 0);
+      if (truncated) break;
+    }
+    // Emit any remaining terms involved in a cycle so nothing disappears silently.
+    for (const term of screen.terms) {
+      if (!visited.has(term.id)) {
+        emitNode(term, 0);
+        if (truncated) break;
+      }
     }
     if (truncated) break;
   }
 
   if (totalTerms === 0) return '';
   if (truncated) {
-    lines.push('… (additional terms omitted; read .wivyn/feature-map.json for the complete map)');
+    lines.push('… (additional terms omitted; read .wivyn/feature-map.json for the complete anatomy)');
   }
   return lines.join('\n');
 }
@@ -145,11 +197,63 @@ export async function loadFeatureMap(cwd: string): Promise<FeatureMapResult> {
 
   const document = checked.data;
   const resolvedScreenshots: Record<string, string> = {};
+  const resolvedAssets: Record<string, string> = {};
+  const assetRefs = new Set<string>();
+  const fileRefs = new Set<string>();
+  const orphanParents = new Set<string>();
+
   for (const screen of document.screens) {
-    if (!screen.screenshot) continue;
-    const resolvedPath = await resolveScreenshot(root, screen.screenshot);
-    if (resolvedPath) resolvedScreenshots[screen.id] = resolvedPath;
+    if (screen.screenshot) assetRefs.add(screen.screenshot);
+    if (screen.darkScreenshot) assetRefs.add(screen.darkScreenshot);
+    const termIds = new Set(screen.terms.map(t => t.id));
+
+    for (const term of screen.terms) {
+      if (term.parentId && (term.parentId === term.id || !termIds.has(term.parentId))) {
+        orphanParents.add(`${screen.id}/${term.id}`);
+      }
+      if (term.closeup) assetRefs.add(term.closeup);
+      for (const state of term.states ?? []) {
+        if (state.screenshot) assetRefs.add(state.screenshot);
+      }
+      for (const relFile of term.files ?? []) {
+        fileRefs.add(relFile);
+      }
+    }
   }
+
+  const missingAssets: string[] = [];
+  await Promise.all(
+    Array.from(assetRefs).map(async rawAsset => {
+      const resolvedPath = await resolveSafeAsset(root, rawAsset);
+      if (resolvedPath) {
+        resolvedAssets[rawAsset] = resolvedPath;
+      } else {
+        missingAssets.push(rawAsset);
+      }
+    }),
+  );
+
+  for (const screen of document.screens) {
+    if (screen.screenshot && resolvedAssets[screen.screenshot]) {
+      resolvedScreenshots[screen.id] = resolvedAssets[screen.screenshot]!;
+    }
+  }
+
+  const missingFiles: string[] = [];
+  await Promise.all(
+    Array.from(fileRefs).map(async relFile => {
+      const exists = await verifyProjectFile(root, relFile);
+      if (!exists) missingFiles.push(relFile);
+    }),
+  );
+
+  missingAssets.sort();
+  missingFiles.sort();
+  const diagnostics: FeatureMapDiagnostics = {
+    missingFiles: missingFiles.slice(0, 200),
+    missingAssets: missingAssets.slice(0, 200),
+    orphanParents: Array.from(orphanParents).sort().slice(0, 200),
+  };
 
   return FeatureMapResultSchema.parse({
     cwd,
@@ -157,6 +261,8 @@ export async function loadFeatureMap(cwd: string): Promise<FeatureMapResult> {
     path: mapPath,
     document,
     ...(Object.keys(resolvedScreenshots).length > 0 ? { resolvedScreenshots } : {}),
+    ...(Object.keys(resolvedAssets).length > 0 ? { resolvedAssets } : {}),
+    diagnostics,
   });
 }
 
@@ -180,18 +286,24 @@ export async function summarizeFeatureMap(cwd: string): Promise<FeatureMapSummar
     });
   }
   const termCount = result.document.screens.reduce((sum, s) => sum + s.terms.length, 0);
+  const issueCount = result.diagnostics
+    ? result.diagnostics.missingFiles.length +
+      result.diagnostics.missingAssets.length +
+      result.diagnostics.orphanParents.length
+    : 0;
   return FeatureMapSummarySchema.parse({
     cwd,
     exists: true,
     screenCount: result.document.screens.length,
     termCount,
+    ...(issueCount > 0 ? { issueCount } : {}),
     ...(result.document.updatedAt ? { updatedAt: result.document.updatedAt } : {}),
   });
 }
 
 /**
- * Feature Map: loads project-local `.wivyn/feature-map.json` UI vocabularies for the native macOS
- * viewer and automatically injects a concise terminology index into conversation prompts.
+ * Feature Map: loads project-local `.wivyn/feature-map.json` UI anatomies for the native macOS
+ * viewer and automatically injects a hierarchical terminology index into conversation prompts.
  */
 export default defineModule(() => {
   async function load(cwd: string): Promise<FeatureMapResult> {
@@ -204,13 +316,15 @@ export default defineModule(() => {
 
   return {
     name: 'feature-map',
-    description: 'Project-local UI terminology maps (.wivyn/feature-map.json).',
-    sections: [section('feature_map', async ({ env }) => {
-      if (!env?.cwd) return '';
-      const result = await loadFeatureMap(env.cwd);
-      if (!result.document) return '';
-      return formatFeatureMapPromptSection(result.document);
-    })],
+    description: 'Project-local UI anatomy & terminology maps (.wivyn/feature-map.json).',
+    sections: [
+      section('feature_map', async ({ env }) => {
+        if (!env?.cwd) return '';
+        const result = await loadFeatureMap(env.cwd);
+        if (!result.document) return '';
+        return formatFeatureMapPromptSection(result.document);
+      }),
+    ],
     methods: serve(featureMap, {
       load: async ({ cwd }) => load(cwd),
       list: async ({ cwds }) => list(cwds),
