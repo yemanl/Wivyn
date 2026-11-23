@@ -270,18 +270,27 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
 
   override func layout() {
     super.layout()
-    // Update child frame via bounds/position so an active transform on animatedView.layer is never clobbered.
+    // Keep animatedView's AppKit frame in sync so hit-testing, cursor tracking, and accessibility
+    // reach hosted panel controls, while preserving any active Core Animation transform on its layer.
     let size = bounds.size
-    if let animLayer {
-      CATransaction.begin()
-      CATransaction.setDisableActions(true)
-      animLayer.bounds = CGRect(origin: .zero, size: size)
-      let ap = animLayer.anchorPoint
-      animLayer.position = CGPoint(x: size.width * ap.x, y: size.height * ap.y)
-      CATransaction.commit()
+    let targetFrame = CGRect(origin: .zero, size: size)
+    if animatedView.frame != targetFrame {
+      let savedTransform = animLayer?.transform
+      animatedView.frame = targetFrame
+      if let animLayer {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        animLayer.bounds = targetFrame
+        let ap = animLayer.anchorPoint
+        animLayer.position = CGPoint(x: size.width * ap.x, y: size.height * ap.y)
+        if let savedTransform {
+          animLayer.transform = savedTransform
+        }
+        CATransaction.commit()
+      }
     }
-    if controller.view.frame != CGRect(origin: .zero, size: size) {
-      controller.view.frame = CGRect(origin: .zero, size: size)
+    if controller.view.frame != targetFrame {
+      controller.view.frame = targetFrame
     }
     updateShadowGeometry()
 
