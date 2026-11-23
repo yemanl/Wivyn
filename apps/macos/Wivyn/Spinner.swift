@@ -17,7 +17,7 @@ struct Spinner: View {
     }
     .frame(width: size, height: size)
     .opacity(reduceMotion && turning ? 0.45 : 1)
-    .animation(reduceMotion ? .easeInOut(duration: 1).repeatForever() : .linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
+    .animation(reduceMotion ? Motion.easeInOut(1).repeatForever() : .linear(duration: 0.9).repeatForever(autoreverses: false), value: turning)
     .onAppear { turning = true }
     .accessibilityLabel("进行中")
   }

@@ -123,7 +123,7 @@ struct Composer: View {
     .animation(Motion.hoverOut, value: focused)
     .animation(Motion.hoverOut, value: dropping)
     .animation(Motion.reveal ?? Motion.leave, value: attachments.map(\.id))
-    .animation(.spring(response: 0.26, dampingFraction: 0.86), value: quotes.map(\.id))
+    .animation(Motion.responseSpring(response: 0.26, dampingFraction: 0.86), value: quotes.map(\.id))
     .onAppear(perform: preset)
     .onDisappear {
       impactTask?.cancel()
@@ -149,7 +149,7 @@ struct Composer: View {
       if !attachments.isEmpty { tray }
       if !quotes.isEmpty {
         ComposerQuoteBar(quotes: quotes) { quoteId in
-          withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+          withAnimation(Motion.responseSpring(response: 0.26, dampingFraction: 0.86)) {
             session.removeQuote(quoteId, for: session.selection)
           }
         }
@@ -191,7 +191,7 @@ struct Composer: View {
             } label: {
               HStack(spacing: 3) {
                 Image(systemName: "arrow.turn.down.right")
-                  .font(.system(size: 9.5, weight: .semibold))
+                  .font(Typeface.ui(9.5, weight: .semibold))
                 Text("插话")
                   .font(.system(size: Metrics.meta, weight: .medium))
               }
@@ -227,13 +227,13 @@ struct Composer: View {
 
   private func triggerComposerRecoil(durationMs: Int) {
     impactTask?.cancel()
-    withAnimation(.easeOut(duration: 0.075)) {
+    withAnimation(Motion.fade(0.075)) {
       impactDepressed = true
     }
     impactTask = Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(durationMs))
       guard !Task.isCancelled else { return }
-      withAnimation(.spring(response: 0.30, dampingFraction: 0.52)) {
+      withAnimation(Motion.responseSpring(response: 0.30, dampingFraction: 0.52)) {
         impactDepressed = false
       }
     }
@@ -242,7 +242,7 @@ struct Composer: View {
   private func askAssociationRow(_ ask: WaitingAsk) -> some View {
     HStack(spacing: 6) {
       Image(systemName: "questionmark.bubble")
-        .font(.system(size: 10.5))
+        .font(Typeface.ui(10.5))
         .foregroundStyle(ask.question.allowsText ? Palette.wisteriaInk : Palette.ink3)
       Text(ask.question.allowsText ? "正在回答：\(ask.question.text)" : "请在上方选项中回答：\(ask.question.text)")
         .font(.system(size: Metrics.meta))
@@ -316,7 +316,7 @@ struct Composer: View {
   private var rail: some View {
     HStack(spacing: 0) {
       RailButton(active: panel == .project, help: project?.cwd ?? "选一个项目文件夹，Wivyn 就在里面干活", action: { toggle(.project) }) {
-        Image(systemName: "folder").font(.system(size: 11.5))
+        Image(systemName: "folder").font(Typeface.ui(11.5))
         if let project {
           Text(URL(filePath: project.cwd).lastPathComponent)
           if session.gitStatus?.isRepo != true, let branch = project.branch {
@@ -368,7 +368,7 @@ struct Composer: View {
         help: planOn ? "已开启计划模式：Wivyn 先只读调研并交出计划，点此关闭" : "开启计划模式：先做计划，等你确认再动手",
         action: { session.setPlanMode(!planOn) }
       ) {
-        Image(systemName: "list.bullet.rectangle").font(.system(size: 11))
+        Image(systemName: "list.bullet.rectangle").font(Typeface.ui(11))
         Text("计划")
       }
       .disabled(running || submitting || session.isUpdatingPlan(session.selection))
@@ -412,7 +412,7 @@ struct Composer: View {
         let label = activeLsp.count == 1 ? activeLsp[0].shortBadge : "LSP"
         RailButton(active: panel == .lsp, help: "已激活的语言服务：查看工作区或停止", action: { toggle(.lsp) }) {
           Circle().fill(Palette.moss).frame(width: 5, height: 5)
-          Image(systemName: "curlybraces").font(.system(size: 10.5))
+          Image(systemName: "curlybraces").font(Typeface.ui(10.5))
           Text(label)
         }
         .accessibilityLabel("已激活的 LSP：\(label)")
@@ -445,7 +445,7 @@ struct Composer: View {
                 .layoutPriority(1)
             }
             .frame(width: capped ? 220 : nil, alignment: .leading)
-            Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+            Image(systemName: "chevron.down").font(Typeface.ui(7.5, weight: .semibold)).foregroundStyle(Palette.ink4)
           } else {
             Text("还没有模型").foregroundStyle(Palette.roseInk)
           }
@@ -648,7 +648,7 @@ private struct AttachmentTile: View {
         Image(nsImage: image).resizable().aspectRatio(contentMode: .fill).frame(width: side, height: side).clipShape(.rect(cornerRadius: 9))
       } else {
         HStack(spacing: 9) {
-          Image(systemName: attachment.symbol).font(.system(size: 12)).foregroundStyle(Palette.wisteriaInk)
+          Image(systemName: attachment.symbol).font(Typeface.ui(12)).foregroundStyle(Palette.wisteriaInk)
             .frame(width: 30, height: 30).background(Palette.wisteriaSoft, in: .rect(cornerRadius: 7))
           VStack(alignment: .leading, spacing: 2) {
             Text(attachment.name).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink).lineLimit(1).truncationMode(.middle)
@@ -667,7 +667,7 @@ private struct AttachmentTile: View {
     .overlay(alignment: .topTrailing) {
       if hovered {
         Button(action: remove) {
-          Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold)).foregroundStyle(Palette.surface)
+          Image(systemName: "xmark").font(Typeface.ui(7.5, weight: .bold)).foregroundStyle(Palette.surface)
             .frame(width: 16, height: 16).background(Palette.ink2, in: .circle)
             .overlay(Circle().strokeBorder(Palette.surface, lineWidth: 1.5))
         }

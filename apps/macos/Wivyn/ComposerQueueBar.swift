@@ -133,7 +133,7 @@ private struct QueueRow: View {
   private var modeTag: some View {
     let isSteer = item.mode == .steer
     return Text(isSteer ? "插话" : "排队")
-      .font(.system(size: 10.5, weight: .medium))
+      .font(Typeface.ui(10.5, weight: .medium))
       .foregroundStyle(isSteer ? Palette.wisteriaInk : Palette.ink3)
       .padding(.horizontal, 6)
       .padding(.vertical, 1.5)
@@ -148,7 +148,7 @@ private struct QueueRow: View {
   private var attachmentBadge: some View {
     HStack(spacing: 2.5) {
       Image(systemName: imageCount > 0 && fileCount == 0 ? "photo" : "paperclip")
-        .font(.system(size: 9.5))
+        .font(Typeface.ui(9.5))
       Text("\(attachmentCount)")
         .font(.system(size: Metrics.meta).monospacedDigit())
     }
@@ -169,7 +169,7 @@ private struct QueueActionButton: View {
   var body: some View {
     Button(action: action) {
       Image(systemName: symbol)
-        .font(.system(size: 10.5, weight: .medium))
+        .font(Typeface.ui(10.5, weight: .medium))
         .foregroundStyle(hovered ? tint : Palette.ink3)
         .frame(width: 20, height: 20)
         .background {

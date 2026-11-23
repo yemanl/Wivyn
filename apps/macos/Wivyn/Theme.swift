@@ -106,6 +106,23 @@ enum Palette {
 
   /// Shadows and the veil behind a floating panel stay dark in both themes.
   static let shadow = Color(light: (0.270, 0.040, 296), dark: (0.040, 0.010, 298))
+  /// Pure neutral scrim and specular highlight tokens for overlays, controls, and CoreAnimation layers.
+  static let scrim = Color.black
+  static let pureWhite = Color.white
+  static let nsPureWhite = NSColor.white
+  static let quoteBarSpecular = NSColor(srgbRed: 0.45, green: 0.35, blue: 0.72, alpha: 1)
+
+  /// Linearly interpolates two `NSColor` values in sRGB space for CoreAnimation keyframes.
+  static func blend(_ a: NSColor, _ b: NSColor, t: CGFloat) -> CGColor {
+    let c1 = a.usingColorSpace(.sRGB) ?? a
+    let c2 = b.usingColorSpace(.sRGB) ?? b
+    let clamped = min(max(t, 0), 1)
+    let r = c1.redComponent + (c2.redComponent - c1.redComponent) * clamped
+    let g = c1.greenComponent + (c2.greenComponent - c1.greenComponent) * clamped
+    let bl = c1.blueComponent + (c2.blueComponent - c1.blueComponent) * clamped
+    let al = c1.alphaComponent + (c2.alphaComponent - c1.alphaComponent) * clamped
+    return NSColor(srgbRed: r, green: g, blue: bl, alpha: al).cgColor
+  }
 }
 
 /// Sizes. Small type, after Linear: one reading size for everyone (no dramatic scale), the chrome half a step under
@@ -160,6 +177,15 @@ enum Typeface {
   static func display(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
   static func label(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
   static func name(_ size: CGFloat, weight: Font.Weight = .medium) -> Font { .system(size: size, weight: weight) }
+  static func ui(_ size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
+    .system(size: size, weight: weight, design: design)
+  }
+  static func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+    .system(size: size, weight: weight, design: .monospaced)
+  }
+  static func icon(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+    .system(size: size, weight: weight)
+  }
   /// The italic voice, after the tagline under the wisteria: New York italic for the Latin, and for the Chinese, which
   /// has no italic, Kaiti, the hand that plays italic's part in Chinese setting. Kaiti's characters sit small on the
   /// body, so it is drawn a little larger to stand level with the Latin. Figures are old-style, as in a book.

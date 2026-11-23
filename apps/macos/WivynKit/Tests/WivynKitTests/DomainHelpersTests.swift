@@ -1,0 +1,57 @@
+import Foundation
+import Testing
+@testable import WivynKit
+
+@Test func draftKeyUnifiesNilAndConversationIds() {
+  #expect(DraftKey(nil) == .new)
+  #expect(DraftKey("c-1") == .conversation("c-1"))
+  #expect(DraftKey("c-1") != DraftKey(nil))
+}
+
+@Test func sidebarGroupingOrdersPinsFirstThenNewestUpdated() {
+  let c1 = ConversationMetadata(conversationId: "c1", title: "Oldest", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z", archived: false, project: nil)
+  let c2 = ConversationMetadata(conversationId: "c2", title: "Middle", createdAt: "2026-11-02T00:00:00Z", updatedAt: "2026-11-02T00:00:00Z", archived: false, project: .init(cwd: "/repo/a", branch: nil))
+  let c3 = ConversationMetadata(conversationId: "c3", title: "Newest", createdAt: "2026-11-03T00:00:00Z", updatedAt: "2026-11-03T00:00:00Z", archived: false, project: nil)
+  let archived = ConversationMetadata(conversationId: "c4", title: "Archived", createdAt: "2026-11-04T00:00:00Z", updatedAt: "2026-11-04T00:00:00Z", archived: true, project: nil)
+  let proj = SidebarProject(cwd: "/repo/a", pinned: false, lastUsedAt: "2026-11-02T00:00:00Z")
+
+  let loose = SidebarGrouping.looseConversations(from: [c1, c2, c3, archived], projects: [proj], pins: ["c1"])
+  #expect(loose.map(\.conversationId) == ["c1", "c3"])
+
+  let inProject = SidebarGrouping.conversations(in: proj, from: [c1, c2, c3, archived], pins: [])
+  #expect(inProject.map(\.conversationId) == ["c2"])
+}
+
+@Test func lspWorkspaceMatcherFiltersByAncestorOrDescendantRoot() {
+  let instA = LspActiveInstance(root: "/work/app", openedDocs: 1, lastUsedAt: 10)
+  let instB = LspActiveInstance(root: "/work/other", openedDocs: 2, lastUsedAt: 10)
+  let active = LspServerStatus(id: "ts", displayName: "TypeScript", extensions: [".ts"], status: .active, custom: false, instances: [instA, instB])
+  let idle = LspServerStatus(id: "py", displayName: "Python", extensions: [".py"], status: .ready, custom: false, instances: [])
+  let overview = LspOverview(configPath: "/tmp/lsp.json", servers: [active, idle])
+
+  let matched = LspWorkspaceMatcher.activeServers(in: overview, for: "/work/app/packages/core")
+  #expect(matched.count == 1)
+  #expect(matched[0].instances.map { $0.root } == ["/work/app"])
+
+  let unbound = LspWorkspaceMatcher.activeServers(in: overview, for: nil)
+  #expect(unbound.count == 1)
+  #expect(unbound[0].instances.count == 2)
+}
+
+@Test func coreEventDecodesMindAndConversationEvents() throws {
+  let emptyLine = Data("{\"kind\":\"event\",\"module\":\"pulse\",\"event\":\"changed\",\"payload\":{}}".utf8)
+  let mind = Core.RawEvent(module: "pulse", event: "changed", line: emptyLine)
+  if case .mindChanged(let area) = CoreEvent.decode(from: mind) {
+    #expect(area == .pulse)
+  } else {
+    Issue.record("Expected .mindChanged(.pulse)")
+  }
+
+  let projLine = Data("{\"kind\":\"event\",\"module\":\"conversations\",\"event\":\"projectsChanged\",\"payload\":{}}".utf8)
+  let proj = Core.RawEvent(module: "conversations", event: "projectsChanged", line: projLine)
+  if case .projectsChanged = CoreEvent.decode(from: proj) {
+    // ok
+  } else {
+    Issue.record("Expected .projectsChanged")
+  }
+}

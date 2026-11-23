@@ -112,7 +112,7 @@ private struct LinkPreviewCard: View {
             VStack(alignment: .leading, spacing: 3) {
               HStack(spacing: 5) {
                 Image(systemName: siteSymbol(for: metadata))
-                  .font(.system(size: 9.5, weight: .medium))
+                  .font(Typeface.ui(9.5, weight: .medium))
                   .foregroundStyle(Palette.wisteriaInk)
                 Text(metadata.siteName ?? metadata.host)
                   .font(.system(size: Metrics.meta, weight: .medium))

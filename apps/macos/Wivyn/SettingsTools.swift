@@ -79,7 +79,7 @@ private struct SkillPage: View {
       VStack(alignment: .leading, spacing: 0) {
         Button { session.settings.open(nil) } label: {
           HStack(spacing: 5) {
-            Image(systemName: "chevron.left").font(.system(size: 9, weight: .semibold))
+            Image(systemName: "chevron.left").font(Typeface.ui(9, weight: .semibold))
             Text("Skills")
           }
         }
@@ -87,7 +87,7 @@ private struct SkillPage: View {
         .keyboardShortcut(.cancelAction)
 
         HStack(alignment: .lastTextBaseline) {
-          Text("/" + skill.name).font(.system(size: 19, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink)
+          Text("/" + skill.name).font(Typeface.mono(19, weight: .medium)).foregroundStyle(Palette.ink)
           Tag(text: skill.scope == .project ? "这个项目的" : "哪儿都能用")
           Spacer(minLength: 8)
           Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(QuietButton())
@@ -458,7 +458,7 @@ private struct LspServerRow: View {
         VStack(alignment: .leading, spacing: 5) {
           ForEach(server.instances, id: \.root) { inst in
             HStack(spacing: 8) {
-              Image(systemName: "folder").font(.system(size: 10)).foregroundStyle(Palette.ink4)
+              Image(systemName: "folder").font(Typeface.ui(10)).foregroundStyle(Palette.ink4)
               Text(URL(filePath: inst.root).lastPathComponent)
                 .font(.system(size: Metrics.meta, weight: .medium))
                 .foregroundStyle(Palette.ink2)

@@ -42,10 +42,16 @@ import SwiftUI
     reduce ? nil : .spring(duration: duration, bounce: bounce).speed(1 / slow)
   }
 
+  static func responseSpring(response: Double, dampingFraction: Double) -> Animation? {
+    reduce ? nil : .spring(response: response, dampingFraction: dampingFraction).speed(1 / slow)
+  }
+
   /// How far a pressed control gives: a small key more than a wide button.
   static func scale(small: Bool) -> CGFloat { tuning.squish && !reduce ? (small ? 0.94 : 0.97) : 1 }
 
-  private static func fade(_ duration: Double) -> Animation { .easeOut(duration: duration).speed(1 / slow) }
+  static func fade(_ duration: Double) -> Animation { .easeOut(duration: duration).speed(1 / slow) }
+  static func easeIn(_ duration: Double) -> Animation { .easeIn(duration: duration).speed(1 / slow) }
+  static func easeInOut(_ duration: Double) -> Animation { .easeInOut(duration: duration).speed(1 / slow) }
 }
 
 // MARK: Mist

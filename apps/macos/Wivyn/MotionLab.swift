@@ -84,7 +84,7 @@ private struct Caption: View {
   var body: some View { Text(text).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4) }
 }
 
-private func sample(_ caption: String, @ViewBuilder control: () -> some View) -> some View {
+@MainActor private func sample(_ caption: String, @ViewBuilder control: () -> some View) -> some View {
   VStack(alignment: .leading, spacing: 8) {
     control().frame(minHeight: 20)
     Caption(caption)
@@ -237,7 +237,7 @@ private struct PanelSpecimen: View {
       Button { open.toggle() } label: {
         HStack(spacing: 5) {
           Text(picked)
-          Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold))
+          Image(systemName: "chevron.up.chevron.down").font(Typeface.ui(8, weight: .semibold))
         }
       }
       .buttonStyle(Pressable(kind: .quiet, forced: open ? .hover : nil))
@@ -252,7 +252,7 @@ private struct PanelSpecimen: View {
                 HStack {
                   Text(model).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
                   Spacer(minLength: 8)
-                  if model == picked { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(Palette.wisteria) }
+                  if model == picked { Image(systemName: "checkmark").font(Typeface.ui(9.5, weight: .semibold)).foregroundStyle(Palette.wisteria) }
                 }
                 .padding(.horizontal, 8)
                 .frame(height: 26)
@@ -334,7 +334,7 @@ private struct FeedbackSpecimens: View {
             copied = false
           }
         } label: {
-          Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 12, weight: .medium))
+          Image(systemName: copied ? "checkmark" : "doc.on.doc").font(Typeface.ui(12, weight: .medium))
             .contentTransition(.symbolEffect(.replace))
             .foregroundStyle(copied ? Palette.moss : Palette.ink3)
             .frame(width: 28, height: 28)

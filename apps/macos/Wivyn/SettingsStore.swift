@@ -220,8 +220,8 @@ final class SettingsStore {
     if design {
       models = ModelStatusValue(
         gateway: GatewayStatus(
-          name: input.gateway.name ?? "Magpie",
-          api: input.gateway.api ?? .openaiCompletions,
+          name: input.gateway.name,
+          api: input.gateway.api,
           baseUrl: input.gateway.baseUrl,
           models: input.gateway.models,
           excludedModels: input.gateway.excludedModels,

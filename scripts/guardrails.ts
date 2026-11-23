@@ -252,7 +252,7 @@ export async function runGuardrails(
       if (rawColors > 0) measured.swiftRawColors[rel] = rawColors;
 
       if (fileName !== 'Motion.swift' && fileName !== 'MotionLab.swift') {
-        const rawAnims = countPatternMatches(lines, /\.(spring|easeOut|easeIn|easeInOut)\s*\(/g);
+        const rawAnims = countPatternMatches(lines, /(?<!Motion)\.(spring|easeOut|easeIn|easeInOut)\s*\(/g);
         if (rawAnims > 0) measured.swiftRawAnimations[rel] = rawAnims;
       }
     }

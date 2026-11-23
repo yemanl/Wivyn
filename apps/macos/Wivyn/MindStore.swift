@@ -10,7 +10,7 @@ typealias MindState = Modules.Pulse.Status.Output.State
 /// One of her own explorations: a conversation she opened herself, looked at from the mind page and never listed in
 /// the sidebar.
 typealias Exploration = Modules.Pulse.Explorations.Output.Exploration
-extension Exploration: Identifiable {
+extension Exploration: @retroactive Identifiable {
   public var id: ConversationId { conversationId }
 }
 

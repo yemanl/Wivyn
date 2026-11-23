@@ -1,0 +1,410 @@
+import AppKit
+import Foundation
+import Observation
+import SwiftUI
+import WivynKit
+
+extension Session {
+  // MARK: Live conversation subscription & snapshot calibration
+
+  func isCurrentConnection(_ targetCore: Core, _ connectionGeneration: Int) -> Bool {
+    self.core === targetCore && fence.acceptsConnection(connectionGeneration)
+  }
+
+  func isCurrent(_ targetCore: Core, _ token: SessionGenerationFence.Token) -> Bool {
+    self.core === targetCore && fence.accepts(token)
+  }
+
+  func releaseSubscription(detachFrom fallbackCore: Core?) {
+    arriving?.cancel()
+    arriving = nil
+    subscriptionTask?.cancel()
+    subscriptionTask = nil
+    if let waiter = pollWaiter {
+      pollWaiter = nil
+      waiter.continuation.resume()
+    }
+    pendingPollWake = false
+    needsSnapshotRefresh = false
+    needsStateRefresh = false
+    if let stream = activeStream {
+      activeStream = nil
+      if let targetCore = fallbackCore ?? (self.core === stream.core ? stream.core : nil) {
+        let streamId = stream.streamId
+        Task { _ = try? await targetCore.call(Modules.Activity.Detach.self, .init(streamId: streamId)) }
+      }
+    }
+  }
+
+  func beginConversationSubscription(
+    preserveVisible: Bool = false,
+    token explicitToken: SessionGenerationFence.Token? = nil
+  ) {
+    let token = explicitToken ?? fence.advanceSelection()
+    releaseSubscription(detachFrom: nil)
+    transcriptState = TranscriptState()
+    guard let conversationId = token.conversationId else {
+      if design {
+        var draftConversation = Conversation(
+          plan: draftPlanMode ? PlanState(conversationId: "", on: true, ready: nil) : nil,
+          composer: DesignFixtures.composer(0),
+          skills: DesignFixtures.skills,
+          loaded: true
+        )
+        applyDraftModelAndThinking(to: &draftConversation)
+        conversation = draftConversation
+        return
+      }
+      if !preserveVisible {
+        conversation = Conversation()
+      }
+      guard let activeCore = core else { return }
+      subscriptionTask = Task { [weak self] in
+        await self?.runDraftConversation(core: activeCore, token: token)
+      }
+      return
+    }
+    if design {
+      loadDesignTranscript(for: conversationId, token: token)
+      return
+    }
+    if !preserveVisible {
+      conversation = Conversation()
+    }
+    guard let activeCore = core else { return }
+    subscriptionTask = Task { [weak self] in
+      await self?.runLiveConversation(core: activeCore, token: token)
+    }
+  }
+
+  func applyDraftModelAndThinking(to target: inout Conversation) {
+    if let draftModel,
+      target.composer?.models.contains(where: { $0.id == draftModel.id && $0.provider == draftModel.provider }) == true
+    {
+      target.composer?.current = draftModel.id
+      target.composer?.currentProvider = draftModel.provider
+    }
+    if let draftThinking {
+      target.composer?.thinking = draftThinking
+    }
+  }
+
+  func runDraftConversation(core activeCore: Core, token: SessionGenerationFence.Token) async {
+    let cwd = draftProject?.cwd
+    async let composerCall = try? activeCore.call(Modules.Models.Composer.self, .init(conversationId: nil))
+    async let skillsCall = try? activeCore.call(Modules.Skills.List.self, .init(conversationId: nil, cwd: cwd))
+    let (composer, skills) = await (composerCall, skillsCall)
+    guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
+    var draftConversation = Conversation(
+      plan: draftPlanMode ? PlanState(conversationId: "", on: true, ready: nil) : nil,
+      composer: composer,
+      skills: skills ?? [],
+      loaded: true
+    )
+    applyDraftModelAndThinking(to: &draftConversation)
+    conversation = draftConversation
+  }
+
+  func loadDesignTranscript(for conversationId: ConversationId, token: SessionGenerationFence.Token) {
+    let index = conversations.firstIndex { $0.conversationId == conversationId } ?? 0
+    let sample = DesignFixtures.sample(index)
+    let dress = { (frame: Conversation) in
+      var frame = frame
+      frame.composer = DesignFixtures.composer(index)
+      frame.skills = DesignFixtures.skills
+      frame.loaded = true
+      return frame
+    }
+    conversation = dress(sample.first)
+    if let script = sample.script {
+      arriving = Task { [weak self] in
+        for await frame in script where !Task.isCancelled {
+          guard let self, self.fence.accepts(token) else { break }
+          self.conversation = dress(frame)
+        }
+      }
+    }
+  }
+
+  func runLiveConversation(core activeCore: Core, token: SessionGenerationFence.Token) async {
+    guard let conversationId = token.conversationId else { return }
+    needsStateRefresh = false
+    let snapshot = try? await activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId))
+    var todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
+    var plan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
+    var turnChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
+    let processes = try? await activeCore.call(Modules.Processes.List.self, .init(conversationId: conversationId))
+    let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId))
+    let skills = try? await activeCore.call(Modules.Skills.List.self, .init(conversationId: conversationId))
+    guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
+
+    if needsStateRefresh {
+      needsStateRefresh = false
+      if let freshTodos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId)) {
+        todos = freshTodos
+      }
+      if let freshPlan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId)) {
+        plan = freshPlan
+      }
+      if let freshChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId)) {
+        turnChanges = freshChanges
+      }
+      guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
+    }
+
+    if let snapshot {
+      transcriptState.apply(snapshot: snapshot)
+      let cleared = submissions[conversationId, default: .init()].reconcile(turns: snapshot.turns, coreConnected: true)
+      clearAttachments(cleared, for: conversationId)
+      interactions[conversationId, default: .init()].reconcile(
+        items: transcriptState.items,
+        turns: snapshot.turns,
+        plan: plan
+      )
+    }
+    conversation = Conversation(
+      items: transcriptState.items,
+      turns: transcriptState.turns,
+      queued: snapshot?.queued ?? [],
+      todos: todos?.todos ?? [],
+      plan: plan,
+      turnChanges: Dictionary(uniqueKeysWithValues: (turnChanges?.turns ?? []).map { ($0.requestId, $0) }),
+      processes: processes?.processes ?? [],
+      composer: composer,
+      skills: skills ?? [],
+      hasMoreHistory: transcriptState.hasMoreHistory,
+      isLoadingOlder: transcriptState.isLoadingOlder,
+      loaded: true
+    )
+
+    while !Task.isCancelled, isCurrent(activeCore, token) {
+      do {
+        let attached = try await activeCore.call(Modules.Activity.Attach.self, .init(conversationId: conversationId))
+        guard !Task.isCancelled, isCurrent(activeCore, token) else {
+          _ = try? await activeCore.call(Modules.Activity.Detach.self, .init(streamId: attached.streamId))
+          return
+        }
+        activeStream = (activeCore, attached.streamId)
+        var tracker = ActivityStreamTracker(conversationId: conversationId, streamId: attached.streamId)
+
+        while !Task.isCancelled, isCurrent(activeCore, token) {
+          let events = try await activeCore.call(Modules.Activity.Poll.self, .init(streamId: attached.streamId))
+          guard !Task.isCancelled, isCurrent(activeCore, token) else { break }
+
+          switch tracker.apply(events) {
+          case .unchanged:
+            if needsSnapshotRefresh || needsStateRefresh {
+              needsSnapshotRefresh = false
+              await calibrateSnapshot(core: activeCore, token: token)
+            }
+          case .updated(let projection):
+            needsSnapshotRefresh = false
+            transcriptState.apply(activity: projection)
+            await calibrateSnapshot(core: activeCore, token: token)
+          case .resyncRequired:
+            needsSnapshotRefresh = false
+            activeStream = nil
+            _ = try? await activeCore.call(Modules.Activity.Detach.self, .init(streamId: attached.streamId))
+            transcriptState.clearActivity()
+            await calibrateSnapshot(core: activeCore, token: token)
+            break
+          }
+
+          guard activeStream?.streamId == attached.streamId else { break }
+          if events.count >= 8 { continue }
+          await waitForNextPoll(transcriptState.isWorking ? .milliseconds(60) : .milliseconds(250))
+        }
+      } catch {
+        guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
+        let code = (error as? CoreError)?.code
+        if code == "core_exited" || code == "unknown_conversation" { return }
+        if let stream = activeStream {
+          activeStream = nil
+          if code != "unknown_stream" {
+            _ = try? await activeCore.call(Modules.Activity.Detach.self, .init(streamId: stream.streamId))
+          }
+        }
+        transcriptState.clearActivity()
+        await calibrateSnapshot(core: activeCore, token: token)
+        await waitForNextPoll(.milliseconds(250))
+      }
+    }
+  }
+
+  func consumeJustSent(_ requestId: String) -> Bool {
+    guard justSentRequestId == requestId else { return false }
+    justSentRequestId = nil
+    return true
+  }
+
+  func presentOptimisticSend(_ attempt: PendingSubmission, animated: Bool = true) {
+    guard selection == attempt.conversationId else { return }
+    justSentRequestId = attempt.requestId
+    transcriptState.setOptimisticOwnerMessage(
+      OptimisticOwnerMessage(
+        requestId: attempt.requestId,
+        text: attempt.submission.message,
+        images: attempt.submission.images?.count,
+        files: attempt.submission.files
+      )
+    )
+    // Insert the optimistic owner bubble without a competing SwiftUI spring on the entire ScrollView;
+    // `FlightCoordinator` and `SendFlightOverlay` drive the 120fps launch animation cleanly on top.
+    syncTranscriptView()
+  }
+
+  func clearOptimisticSendIfNeeded(requestId: String, conversationId: ConversationId) {
+    if justSentRequestId == requestId {
+      justSentRequestId = nil
+    }
+    guard selection == conversationId,
+      transcriptState.optimisticOwnerMessage?.requestId == requestId
+    else { return }
+    transcriptState.setOptimisticOwnerMessage(nil)
+    withAnimation(Motion.leave) {
+      syncTranscriptView()
+    }
+  }
+
+  func syncTranscriptView() {
+    conversation.turns = transcriptState.turns
+    conversation.items = transcriptState.items
+    conversation.hasMoreHistory = transcriptState.hasMoreHistory
+    conversation.isLoadingOlder = transcriptState.isLoadingOlder
+  }
+
+  static func stateToolSignature(_ items: [TranscriptItem]) -> [String] {
+    items.compactMap { item in
+      guard case .tool(let tool) = item else { return nil }
+      let kind = StepKind(tool: tool.name)
+      guard kind == .todo || kind == .plan || kind == .ask else { return nil }
+      return "\(tool.callId):\(tool.status.rawValue):\(tool.live)"
+    }
+  }
+
+  func calibrateSnapshot(core activeCore: Core, token: SessionGenerationFence.Token) async {
+    guard let conversationId = token.conversationId else { return }
+    let wasWorking = transcriptState.isWorking
+    let priorToolSig = Self.stateToolSignature(transcriptState.snapshotItems)
+    let refreshState = needsStateRefresh
+    needsStateRefresh = false
+    guard let snapshot = try? await activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId)),
+      isCurrent(activeCore, token)
+    else {
+      if isCurrent(activeCore, token) { syncTranscriptView() }
+      return
+    }
+
+    transcriptState.apply(snapshot: snapshot)
+    conversation.queued = snapshot.queued
+    let cleared = submissions[conversationId, default: .init()].reconcile(turns: snapshot.turns, coreConnected: true)
+    clearAttachments(cleared, for: conversationId)
+    interactions[conversationId, default: .init()].reconcile(
+      items: transcriptState.items,
+      turns: snapshot.turns,
+      plan: conversation.plan
+    )
+    syncTranscriptView()
+
+    let settled = wasWorking && !transcriptState.isWorking
+    let toolsChanged = priorToolSig != Self.stateToolSignature(transcriptState.snapshotItems)
+    if settled || refreshState || toolsChanged {
+      let todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
+      let plan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
+      let turnChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
+      let composer = (settled || refreshState)
+        ? (try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId)))
+        : nil
+      let latestReadiness = settled ? (try? await activeCore.call(Modules.Models.Readiness.self)) : nil
+      guard isCurrent(activeCore, token) else { return }
+      if let todos { conversation.todos = todos.todos }
+      if let turnChanges {
+        conversation.turnChanges = Dictionary(uniqueKeysWithValues: turnChanges.turns.map { ($0.requestId, $0) })
+      }
+      if settled || refreshState {
+        refreshGitStatus()
+      }
+      if let plan {
+        conversation.plan = plan
+        interactions[conversationId, default: .init()].reconcile(
+          items: transcriptState.items,
+          turns: snapshot.turns,
+          plan: plan
+        )
+      }
+      if var composer {
+        if let pending = pendingThinking[conversationId] { composer.thinking = pending.level }
+        conversation.composer = composer
+      }
+      if let latestReadiness { readiness = latestReadiness }
+      if settled {
+        _ = try? await reload(from: activeCore, connectionGeneration: token.connection)
+      }
+    }
+  }
+
+  @discardableResult
+  func loadOlderHistory() async -> Bool {
+    guard !design, let activeCore = core, case .running = phase else { return false }
+    let token = fence.token()
+    guard let conversationId = token.conversationId,
+      let cursor = transcriptState.beginLoadingOlder()
+    else { return false }
+    syncTranscriptView()
+
+    do {
+      let older = try await activeCore.call(
+        Modules.Conversations.Snapshot.self,
+        .init(conversationId: conversationId, page: .init(before: cursor))
+      )
+      guard isCurrent(activeCore, token) else { return false }
+      let loaded = transcriptState.applyOlderPage(older, requestedBefore: cursor)
+      syncTranscriptView()
+      return loaded
+    } catch {
+      if isCurrent(activeCore, token) {
+        transcriptState.cancelLoadingOlder()
+        syncTranscriptView()
+      }
+      return false
+    }
+  }
+
+  func wakePoll(refreshSnapshot: Bool = false) {
+    if refreshSnapshot { needsSnapshotRefresh = true }
+    if let waiter = pollWaiter {
+      pollWaiter = nil
+      waiter.continuation.resume()
+    } else {
+      pendingPollWake = true
+    }
+  }
+
+  func waitForNextPoll(_ duration: Duration) async {
+    if pendingPollWake {
+      pendingPollWake = false
+      return
+    }
+    let waitId = UUID()
+    let timer = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: duration)
+      guard !Task.isCancelled else { return }
+      self?.resumeWaiter(id: waitId)
+    }
+    await withTaskCancellationHandler {
+      await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        pollWaiter = (waitId, continuation)
+      }
+    } onCancel: {
+      Task { @MainActor [weak self] in self?.resumeWaiter(id: waitId) }
+    }
+    timer.cancel()
+    pendingPollWake = false
+  }
+
+  func resumeWaiter(id: UUID) {
+    guard let waiter = pollWaiter, waiter.id == id else { return }
+    pollWaiter = nil
+    waiter.continuation.resume()
+  }
+}

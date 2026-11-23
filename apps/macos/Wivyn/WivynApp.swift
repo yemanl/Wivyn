@@ -99,7 +99,7 @@ enum Appearance: String, CaseIterable, Identifiable {
 
   /// Set on the application rather than through SwiftUI's preferred colour scheme, which does not return a window to
   /// the system appearance once set.
-  func apply() {
+  @MainActor func apply() {
     NSApplication.shared.appearance = switch self {
     case .system: nil
     case .light: NSAppearance(named: .aqua)
