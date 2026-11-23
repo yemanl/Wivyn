@@ -145,10 +145,11 @@ struct ContentView: View {
   private var page: some View {
     detail
       .background { Palette.paper }
-      // A scroll view on macOS draws its content into the toolbar's area for the scroll edge effect; the page clips it
-      // so the transcript ends at the card's edge.
       .clipShape(.rect(cornerRadius: Metrics.radius))
       .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line, lineWidth: 0.5))
+      // Keep the page card 1pt below the window's top safe-area boundary so macOS ScrollViews inside `detail`
+      // never expand upward into `titleStrip` (NSScrollPocket / HostingScrollView) and steal clicks from its buttons.
+      .padding(.top, 1)
       .padding([.trailing, .bottom], Metrics.gutter)
       .padding(.leading, docked ? 0 : Metrics.gutter)
   }
