@@ -503,7 +503,7 @@ final class FeatureMapStore {
     if let repairError {
       command = "/feature-map 请修复当前项目的 `.wivyn/feature-map.json`（问题：\(repairError)）并重新校验。"
     } else {
-      command = "/feature-map 为当前项目生成带真实截图与层级拆解的 Feature Map。"
+      command = "/feature-map 为当前项目生成纯矢量 CAD 蓝图与分层拆解的 Feature Map。"
     }
     session.insertIntoComposer(command, replaceIfEmpty: true)
   }

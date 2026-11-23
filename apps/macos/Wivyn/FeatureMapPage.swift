@@ -233,7 +233,7 @@ private struct DiagnosticsStatusPill: View {
       }
       .padding(.horizontal, 7)
       .frame(height: 24)
-      .help("所有源码路径、截图资产与层级关系均已实时校验通过")
+      .help("所有源码路径、矢量蓝图与层级关系均已实时校验通过")
     }
   }
 }
@@ -255,7 +255,7 @@ private struct DiagnosticsPopoverContent: View {
         issueGroup(title: "缺失源码文件（\(missingFiles.count)）", items: missingFiles)
       }
       if let missingAssets = diag?.missingAssets, !missingAssets.isEmpty {
-        issueGroup(title: "缺失截图资产（\(missingAssets.count)）", items: missingAssets)
+        issueGroup(title: "缺失关联资产（\(missingAssets.count)）", items: missingAssets)
       }
       if let orphans = diag?.orphanParents, !orphans.isEmpty {
         issueGroup(title: "悬空父级引用（\(orphans.count)）", items: orphans)
@@ -263,7 +263,7 @@ private struct DiagnosticsPopoverContent: View {
 
       Button {
         close()
-        store.launchFeatureMapSkill(repairError: "存在 \(store.totalIssueCount) 处源码/截图/层级漂移")
+        store.launchFeatureMapSkill(repairError: "存在 \(store.totalIssueCount) 处源码/蓝图/层级漂移")
       } label: {
         HStack(spacing: 5) {
           Image(systemName: "wand.and.stars").font(Typeface.icon(11))
@@ -374,7 +374,7 @@ private struct FeatureMapMissingState: View {
         Text("\(projectName) 还没有 Feature Map")
           .font(Typeface.display(15))
           .foregroundStyle(Palette.ink)
-        Text("以硬件解剖图的精细度给前端每个区域与子控件建档——\n截图带引线标注、支持逐层拆解，Wivyn 也会自动读取这份术语词典。")
+        Text("以硬件解剖图的精细度给前端每个区域与子控件建档——\n纯矢量蓝图带引线标注、支持无限缩放与逐层拆解，Wivyn 也会自动读取这份术语词典。")
           .font(Typeface.ui(Metrics.ui))
           .foregroundStyle(Palette.ink3)
           .multilineTextAlignment(.center)
