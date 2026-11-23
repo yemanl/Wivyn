@@ -96,6 +96,21 @@ export async function openRuntime({
       },
       tool: name => registry.snapshot().tools().find(item => item.tool.name === name)?.tool,
       tools: () => registry.snapshot().tools().map(item => item.tool),
+      replaceTools(nextTools) {
+        const name = self();
+        if (!name || !defined) throw new Error('replace_tools_before_start');
+        const current = modules.get(name);
+        if (!current) return;
+        const updated: Module = { ...current, tools: [...nextTools] };
+        modules.set(name, updated);
+        registry.install(extensionOf(updated));
+        for (const other of modules.values()) {
+          if (other.name === name || !other.wraps?.length) continue;
+          if (other.wraps.some(wrap => 'all' in wrap || 'effect' in wrap)) {
+            registry.install(extensionOf(other));
+          }
+        }
+      },
       toolModule(name) {
         const owner=registry.snapshot().tools().find(item=>item.tool.name===name)?.extension.name;
         return owner ? {name:owner,rootOnly:Boolean(modules.get(owner)?.rootOnly)} : undefined;

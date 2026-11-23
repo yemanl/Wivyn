@@ -6,6 +6,7 @@ import conversations from './conversations/index.js';
 import skills from './skills/index.js';
 import memory from './memory/index.js';
 import mcp from './mcp/index.js';
+import plugins from './plugins/index.js';
 import context from './context/index.js';
 import { modelsModule } from './models/index.js';
 import notifications from './notifications/index.js';
@@ -23,7 +24,7 @@ import emotion from './emotion/index.js';
 import self from './self/index.js';
 
 export const BUILT_IN_MODULE_NAMES = [
-  'context', 'memory', 'tools', 'todo', 'plan', 'ask', 'task', 'changes', 'rewind',
+  'context', 'memory', 'plugins', 'tools', 'todo', 'plan', 'ask', 'task', 'changes', 'rewind',
   'mcp', 'web', 'skills', 'processes', 'models', 'pins', 'title', 'notifications',
   'activity', 'emotion', 'self', 'pulse', 'conversations',
 ] as const;
@@ -39,5 +40,5 @@ export function builtInModules({ env = process.env }: {
   /** Where Models reads the gateway configuration while `config.json` does not exist. */
   env?: NodeJS.ProcessEnv;
 } = {}): ModuleFactory[] {
-  return [context, memory, tools, todo, plan, ask, task, changes, rewind, mcp, web, skills, processes, modelsModule({ env }), pins, title, notifications, activity, emotion, self, pulse, conversations];
+  return [context, memory, plugins, tools, todo, plan, ask, task, changes, rewind, mcp, web, skills, processes, modelsModule({ env }), pins, title, notifications, activity, emotion, self, pulse, conversations];
 }

@@ -118,6 +118,22 @@ export default defineModule(async ctx => {
         throw error;
       }
     }
+    if (ctx.has('plugins')) {
+      const pluginSkills = await ctx.use('plugins').getEnabledSkills(cwd ?? undefined).catch(() => []);
+      const found = pluginSkills.find(item => item.name === name);
+      if (found) {
+        return FileSkillSchema.parse({
+          name: found.name,
+          description: found.description,
+          plugin: found.plugin,
+          ...(found.icon ? { icon: found.icon } : {}),
+          path: found.path,
+          instructions: found.instructions,
+          scope: 'global',
+          ...(found.commands ? { commands: [...found.commands] } : {}),
+        });
+      }
+    }
     throw new ModuleError('unknown_skill');
   }
 
@@ -137,6 +153,21 @@ export default defineModule(async ctx => {
         } catch {
           /* an invalid Skill is not offered */
         }
+      }
+    }
+    if (ctx.has('plugins')) {
+      const pluginSkills = await ctx.use('plugins').getEnabledSkills(cwd ?? undefined).catch(() => []);
+      for (const item of pluginSkills) {
+        if (skills.has(item.name) || skills.size >= MAX_SKILLS) continue;
+        skills.set(item.name, FileSkillSchema.parse({
+          name: item.name,
+          description: item.description,
+          plugin: item.plugin,
+          ...(item.icon ? { icon: item.icon } : {}),
+          path: item.path,
+          scope: 'global',
+          ...(item.commands ? { commands: [...item.commands] } : {}),
+        }));
       }
     }
     return Array.from(skills.values());

@@ -47,6 +47,7 @@ struct SettingsPages: View {
       case .general: GeneralSettings()
       case .appearance: AppearanceSettings()
       case .models: ModelSettingsPage()
+      case .plugins: PluginSettings()
       case .skills: SkillSettings()
       case .mcp: McpSettings()
       case .lsp: LspSettings()

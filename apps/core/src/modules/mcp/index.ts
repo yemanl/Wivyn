@@ -6,6 +6,7 @@ import { Client, StreamableHTTPClientTransport, specTypeSchemas, type Tool } fro
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { mcp, McpMutationSchema, serve, ModuleError, type McpMutation, type McpServer } from '@wivyn/protocol';
 import { defineTool, defineModule, section, Type, type ModuleTool } from '../../runtime/module.js';
+import { resolveMcpOfficialIcon, type McpProtocolIcon } from '../plugins/icons.js';
 
 const serverNameSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const serverSchema = z.union([
@@ -18,11 +19,38 @@ type ServerEntry = z.infer<typeof serverSchema>;
 
 const TIMEOUT_MS = { connect: 10_000, call: 300_000 };
 
+export type McpApi = {
+  /** Reconcile running MCP connections with `~/.wivyn/mcp.json` and enabled plugins without restarting Core. */
+  sync(): Promise<void>;
+};
+
+declare module '../../runtime/module.js' {
+  interface ModuleApis {
+    mcp: McpApi;
+  }
+}
+
 type McpToolOutput = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 type CallToolResult = {
   content?: ReadonlyArray<{ type: string; text?: string; data?: string; mimeType?: string }>;
   structuredContent?: unknown;
   isError?: boolean;
+};
+
+type DesiredServer = {
+  readonly name: string;
+  readonly entry: ServerEntry;
+  readonly serialized: string;
+  readonly plugin?: string | undefined;
+  readonly pluginIcon?: string | undefined;
+};
+
+type ServerInfoLike = {
+  readonly name?: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly websiteUrl?: string;
+  readonly icons?: readonly McpProtocolIcon[];
 };
 
 function toToolResult(raw: unknown) {
@@ -98,7 +126,8 @@ async function connect(input: ServerEntry, onClose: () => void) {
         cursors.add(cursor);
       }
     } while (cursor !== undefined);
-    return { client, tools: [...tools.values()] };
+    const serverInfo = client.getServerVersion() as ServerInfoLike | undefined;
+    return { client, tools: [...tools.values()], serverInfo };
   } catch (error) {
     await client.close().catch(() => {});
     throw error;
@@ -106,52 +135,20 @@ async function connect(input: ServerEntry, onClose: () => void) {
 }
 
 /**
- * MCP: the servers in `~/.wivyn/mcp.json`, connected at start-up. Their tools are deferred: Wivyn finds them with
- * `tool_search` and calls them with `tool_call` or by name once loaded. Tools act directly, without grants.
+ * MCP: servers from `~/.wivyn/mcp.json` and enabled plugins, with hot-reload and official icon resolution.
+ * Their tools are deferred: Wivyn finds them with `tool_search` and calls them with `tool_call` or by name once loaded.
  */
-export default defineModule(async ({ home }) => {
-  const config = await readConfig(home);
+export default defineModule(async ctx => {
+  const { home } = ctx;
   const clients = new Map<string, Client>();
   const catalog = new Map<string, { server: string; tool: Tool }>();
-  const startupEntries = new Map<string, string>();
-  const startupStatuses = new Map<string, McpServer>();
-  const currentEntries = new Map<string, string>();
+  const activeEntries = new Map<string, string>();
+  const statuses = new Map<string, McpServer>();
   let queue = Promise.resolve();
+  let started = false;
+  let stopped = false;
 
-  for (const [name, input] of Object.entries(config.mcpServers)) {
-    const serialized = JSON.stringify(input);
-    startupEntries.set(name, serialized);
-    currentEntries.set(name, serialized);
-    const status: McpServer = { name, description: '', status: 'connected' };
-    startupStatuses.set(name, status);
-    try {
-      const connected = await connect(input, () => { status.status = 'failed'; status.error = '连接已断开，请重启核心服务。'; });
-      for (const tool of connected.tools) catalog.set(`mcp_${name}_${tool.name}`, { server: name, tool });
-      clients.set(name, connected.client);
-      status.tools = connected.tools.length;
-    } catch (error) {
-      status.status = 'failed';
-      const detail = error instanceof Error && error.message ? error.message.replace(/\s+/g, ' ').trim().slice(0, 440) : '';
-      status.error = detail ? `连接失败：${detail}` : '连接失败，请检查 mcp.json。';
-    }
-  }
-
-  function mutationState(): McpMutation {
-    const servers: McpServer[] = [];
-    const pending: string[] = [];
-    for (const [name, serialized] of currentEntries) {
-      if (startupEntries.get(name) === serialized) {
-        const status = startupStatuses.get(name);
-        if (status) servers.push(status);
-      } else {
-        pending.push(name);
-      }
-    }
-    const removedAny = [...startupEntries.keys()].some(name => !currentEntries.has(name));
-    return McpMutationSchema.parse({ servers, pending, stale: pending.length > 0 || removedAny });
-  }
-
-  function serializeWrite<T>(fn: () => Promise<T>): Promise<T> {
+  function serialize<T>(fn: () => Promise<T>): Promise<T> {
     const op = queue.then(fn);
     queue = op.then(() => {}, () => {});
     return op;
@@ -163,55 +160,238 @@ export default defineModule(async ({ home }) => {
     return toToolResult(await client.request({ method: 'tools/call', params: { name: tool, arguments: args } }, specTypeSchemas.CallToolResult, { timeout: TIMEOUT_MS.call, ...(signal ? { signal } : {}) }));
   }
 
-  const deferred: ModuleTool[] = [...catalog].map(([name, found]) => ({
+  const search: ModuleTool = {
     ...defineTool({
-      name, description: found.tool.description ?? name, parameters: Type.Unsafe<Record<string, unknown>>(found.tool.inputSchema), deferred: true, replay: 'unsafe',
-      execute: (args, _api, ctx) => call(found.server, found.tool.name, args, ctx.abortSignal),
+      name: 'tool_search',
+      description: 'Find MCP tools by keywords. Returns names, descriptions and input schemas.',
+      parameters: Type.Object({ query: Type.String() }),
+      replay: 'safe',
+      async execute(args) {
+        const terms = args.query.toLowerCase().split(/\s+/).filter(Boolean);
+        const matches = [...catalog].filter(([name, value]) => terms.every(term => `${name} ${value.tool.description ?? ''}`.toLowerCase().includes(term))).slice(0, 20);
+        return { output: [{ type: 'text' as const, text: JSON.stringify(matches.map(([name, value]) => ({ name, description: value.tool.description, inputSchema: value.tool.inputSchema }))) }], control: { addTools: matches.map(([name]) => name) } };
+      },
+    }),
+    effect: 'none',
+  };
+
+  const callTool: ModuleTool = {
+    ...defineTool({
+      name: 'tool_call',
+      description: 'Call an MCP tool discovered through tool_search with its exact arguments.',
+      parameters: Type.Object({ name: Type.String(), arguments: Type.Record(Type.String(), Type.Unknown()) }),
+      replay: 'unsafe',
+      async execute(args, _api, ctxArg) {
+        const found = catalog.get(args.name);
+        if (!found) throw new Error('unknown_tool');
+        return call(found.server, found.tool.name, args.arguments, ctxArg.abortSignal);
+      },
     }),
     effect: 'unknown',
-  }));
-  const search: ModuleTool = { ...defineTool({
-    name: 'tool_search', description: 'Find MCP tools by keywords. Returns names, descriptions and input schemas.', parameters: Type.Object({ query: Type.String() }), replay: 'safe',
-    async execute(args) {
-      const terms = args.query.toLowerCase().split(/\s+/).filter(Boolean);
-      const matches = [...catalog].filter(([name, value]) => terms.every(term => `${name} ${value.tool.description ?? ''}`.toLowerCase().includes(term))).slice(0, 20);
-      return { output: [{ type: 'text' as const, text: JSON.stringify(matches.map(([name, value]) => ({ name, description: value.tool.description, inputSchema: value.tool.inputSchema }))) }], control: { addTools: matches.map(([name]) => name) } };
+  };
+
+  function buildTools(): ModuleTool[] {
+    const deferred: ModuleTool[] = [...catalog].map(([name, found]) => ({
+      ...defineTool({
+        name,
+        description: found.tool.description ?? name,
+        parameters: Type.Unsafe<Record<string, unknown>>(found.tool.inputSchema),
+        deferred: true,
+        replay: 'unsafe',
+        execute: (args, _api, ctxArg) => call(found.server, found.tool.name, args, ctxArg.abortSignal),
+      }),
+      effect: 'unknown',
+    }));
+    return [...deferred, search, callTool];
+  }
+
+  function removeServerTools(serverName: string) {
+    for (const [toolKey, entry] of [...catalog.entries()]) {
+      if (entry.server === serverName) catalog.delete(toolKey);
+    }
+  }
+
+  async function disconnectOne(serverName: string) {
+    const existing = clients.get(serverName);
+    clients.delete(serverName);
+    removeServerTools(serverName);
+    activeEntries.delete(serverName);
+    statuses.delete(serverName);
+    if (existing) {
+      existing.onclose = () => {};
+      await existing.close().catch(() => {});
+    }
+  }
+
+  function scheduleIconResolution(
+    serverName: string,
+    status: McpServer,
+    options: {
+      serverInfoIcons?: readonly McpProtocolIcon[] | undefined;
+      websiteUrl?: string | undefined;
+      serverUrl?: string | undefined;
+      pluginIcon?: string | undefined;
     },
-  }), effect: 'none' };
-  const callTool: ModuleTool = { ...defineTool({
-    name: 'tool_call', description: 'Call an MCP tool discovered through tool_search with its exact arguments.', parameters: Type.Object({ name: Type.String(), arguments: Type.Record(Type.String(), Type.Unknown()) }), replay: 'unsafe',
-    async execute(args, _api, ctx) {
-      const found = catalog.get(args.name);
-      if (!found) throw new Error('unknown_tool');
-      return call(found.server, found.tool.name, args.arguments, ctx.abortSignal);
-    },
-  }), effect: 'unknown' };
+  ) {
+    if (stopped) return;
+    void resolveMcpOfficialIcon(home, options).then(icon => {
+      if (!icon || stopped) return;
+      const current = statuses.get(serverName);
+      if (current === status && current.icon !== icon) {
+        current.icon = icon;
+        if (started) ctx.emit('changed', {});
+      }
+    }).catch(() => {});
+  }
+
+  async function connectOne(target: DesiredServer) {
+    const { name, entry, serialized, plugin, pluginIcon } = target;
+    activeEntries.set(name, serialized);
+    const status: McpServer = {
+      name,
+      description: '',
+      status: 'connected',
+      ...(plugin ? { plugin } : {}),
+      ...(pluginIcon && !pluginIcon.startsWith('http') ? { icon: pluginIcon } : {}),
+    };
+    statuses.set(name, status);
+    try {
+      const connected = await connect(entry, () => {
+        if (statuses.get(name) === status && !stopped) {
+          status.status = 'failed';
+          status.error = '连接已断开。';
+          clients.delete(name);
+          removeServerTools(name);
+          if (started) {
+            ctx.replaceTools(buildTools());
+            ctx.emit('changed', {});
+          }
+        }
+      });
+      for (const tool of connected.tools) catalog.set(`mcp_${name}_${tool.name}`, { server: name, tool });
+      clients.set(name, connected.client);
+      status.tools = connected.tools.length;
+      if (connected.serverInfo?.description) {
+        status.description = connected.serverInfo.description.slice(0, 2000);
+      }
+      scheduleIconResolution(name, status, {
+        serverInfoIcons: connected.serverInfo?.icons,
+        websiteUrl: connected.serverInfo?.websiteUrl,
+        serverUrl: 'url' in entry ? entry.url : undefined,
+        pluginIcon,
+      });
+    } catch (error) {
+      status.status = 'failed';
+      const detail = error instanceof Error && error.message ? error.message.replace(/\s+/g, ' ').trim().slice(0, 440) : '';
+      status.error = detail ? `连接失败：${detail}` : '连接失败，请检查配置。';
+      scheduleIconResolution(name, status, {
+        serverUrl: 'url' in entry ? entry.url : undefined,
+        pluginIcon,
+      });
+    }
+  }
+
+  async function collectDesired(includePlugins: boolean): Promise<Map<string, DesiredServer>> {
+    const desired = new Map<string, DesiredServer>();
+    const config = await readConfig(home);
+    for (const [name, entry] of Object.entries(config.mcpServers)) {
+      desired.set(name, { name, entry, serialized: JSON.stringify({ entry }) });
+    }
+    if (includePlugins && ctx.has('plugins')) {
+      const pluginServers = await ctx.use('plugins').getEnabledMcpServers().catch(() => []);
+      for (const ps of pluginServers) {
+        const candidateName = desired.has(ps.name) ? `${ps.plugin}__${ps.name}` : ps.name;
+        const safeName = candidateName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+        if (desired.has(safeName)) continue;
+        desired.set(safeName, {
+          name: safeName,
+          entry: ps.config as ServerEntry,
+          serialized: JSON.stringify({ entry: ps.config, plugin: ps.plugin, icon: ps.icon }),
+          plugin: ps.plugin,
+          pluginIcon: ps.icon,
+        });
+      }
+    }
+    return desired;
+  }
+
+  async function reconcile(includePlugins: boolean): Promise<boolean> {
+    const desired = await collectDesired(includePlugins);
+    let changed = false;
+
+    // 1. Disconnect removed or modified servers
+    for (const [name, oldSerialized] of [...activeEntries.entries()]) {
+      const next = desired.get(name);
+      if (!next || next.serialized !== oldSerialized) {
+        await disconnectOne(name);
+        changed = true;
+      }
+    }
+
+    // 2. Connect new or modified servers
+    const toConnect = [...desired.values()].filter(target => activeEntries.get(target.name) !== target.serialized);
+    if (toConnect.length > 0) {
+      await Promise.all(toConnect.map(target => connectOne(target)));
+      changed = true;
+    }
+
+    if (changed && started) {
+      ctx.replaceTools(buildTools());
+      ctx.emit('changed', {});
+    }
+    return changed;
+  }
+
+  function mutationState(): McpMutation {
+    return McpMutationSchema.parse({
+      servers: [...statuses.values()],
+      pending: [],
+      stale: false,
+    });
+  }
+
+  // Initial startup connection for standalone mcp.json servers
+  await reconcile(false);
+
+  const api: McpApi = {
+    sync: () => serialize(async () => {
+      await reconcile(true);
+    }),
+  };
 
   return {
     name: 'mcp',
-    description: `MCP servers from ${join(home, 'mcp.json')}.`,
-    sections: [section('plugins', () => `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}. Use tool_search with keywords to discover relevant tools and schemas, then tool_call with their exact name and arguments. Tools act directly without grants or approval.`, { tag: false })],
-    tools: [...deferred, search, callTool],
+    description: `MCP servers from ${join(home, 'mcp.json')} and enabled plugins.`,
+    api,
+    sections: [section('plugins', () => `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}, and from enabled plugins under ${home}/plugins/. Use tool_search with keywords to discover relevant tools and schemas, then tool_call with their exact name and arguments. Tools act directly without grants or approval.`, { tag: false })],
+    tools: buildTools(),
+    async ready() {
+      started = true;
+      await serialize(async () => {
+        await reconcile(true);
+      });
+    },
     methods: serve(mcp, {
-      list: async () => mutationState().servers,
-      save: ({ json }) => serializeWrite(async () => {
+      list: async () => [...statuses.values()],
+      save: ({ json }) => serialize(async () => {
         const added = parsePastedServers(json);
         const existing = (await readConfig(home)).mcpServers;
         const next = { ...existing, ...added };
         await writeConfig(home, next);
-        currentEntries.clear();
-        for (const [name, entry] of Object.entries(next)) currentEntries.set(name, JSON.stringify(entry));
+        await reconcile(true);
         return mutationState();
       }),
-      remove: ({ name }) => serializeWrite(async () => {
+      remove: ({ name }) => serialize(async () => {
         const existing = { ...(await readConfig(home)).mcpServers };
         delete existing[name];
         await writeConfig(home, existing);
-        currentEntries.clear();
-        for (const [key, entry] of Object.entries(existing)) currentEntries.set(key, JSON.stringify(entry));
+        await reconcile(true);
         return mutationState();
       }),
     }),
-    async stop() { await Promise.allSettled([...clients.values()].map(client => client.close())); },
+    async stop() {
+      stopped = true;
+      await Promise.allSettled([...clients.values()].map(client => client.close()));
+    },
   };
 });

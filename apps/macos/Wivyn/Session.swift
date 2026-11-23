@@ -385,6 +385,14 @@ final class Session {
       handleReminderFired(reminder)
       return
     }
+    if event.module == "plugins", event.event == "changed" {
+      settings.refreshPluginsAndRelated()
+      return
+    }
+    if event.module == "mcp", event.event == "changed" {
+      settings.refreshMcpServers()
+      return
+    }
     if event.event == "changed", ["memory", "emotion", "self", "pulse"].contains(event.module) {
       switch event.module {
       case "memory": mind.memoryChanged()

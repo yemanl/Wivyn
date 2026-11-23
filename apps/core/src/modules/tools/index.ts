@@ -7,9 +7,19 @@ import { defineModule, type Effect, type ToolContent, type ModuleTool } from '..
 import { attachContext, fileLists, rankFiles } from './mentions.js';
 import { wrapReadTool } from './read-format.js';
 import { searchTools } from './search.js';
-import { LspManager } from './lsp-manager.js';
+import { LspManager, type ServerSpec } from './lsp-manager.js';
 import { createLspTool, wrapFileWriteWithDiagnostics } from './lsp-tool.js';
 import { getGitStatus, NOT_A_GIT_REPO } from './git.js';
+
+export type ToolsApi = {
+  refreshLsp(): void;
+};
+
+declare module '../../runtime/module.js' {
+  interface ModuleApis {
+    tools: ToolsApi;
+  }
+}
 
 /** What each coding tool does to files and how its output reads. `bash` can do anything. */
 const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
@@ -40,7 +50,26 @@ export default defineModule(ctx => {
       }).catch(() => {});
     });
   };
-  const lsp = new LspManager({ home: ctx.home, onChange: emitLspChanged });
+  const lsp = new LspManager({
+    home: ctx.home,
+    onChange: emitLspChanged,
+    pluginSpecs: async () => {
+      if (!ctx.has('plugins')) return [];
+      const fromPlugins = await ctx.use('plugins').getEnabledLspSpecs().catch(() => []);
+      return fromPlugins.map((entry): ServerSpec => ({
+        id: entry.id,
+        displayName: entry.displayName,
+        extensions: entry.extensions,
+        binaries: [entry.command],
+        args: entry.args,
+        rootMarkers: entry.rootMarkers,
+        installHint: entry.installHint,
+        plugin: entry.plugin,
+        icon: entry.icon,
+        languageId: (ext: string) => entry.extensionToLanguage[ext.toLowerCase()] ?? entry.id,
+      }));
+    },
+  });
   const codingTools = (createCodingTools().tools ?? []).map((raw): ModuleTool => {
     const tool: ModuleTool = { ...raw, ...metadata[raw.name] };
     if (tool.name === 'read') return wrapReadTool(tool);
@@ -64,6 +93,7 @@ export default defineModule(ctx => {
   return {
     name: 'tools',
     description: 'The computer: read, write, edit, bash, find, grep and lsp, and the files a message mentions.',
+    api: { refreshLsp: () => lsp.refreshPluginSpecs() } satisfies ToolsApi,
     tools: [...codingTools, ...searchTools, createLspTool(lsp)],
     provides: { env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? homedir() }) },
     contributes: { 'conversations.input': ({ message, files, cwd }) => attachContext(message, files, cwd ?? homedir()) },

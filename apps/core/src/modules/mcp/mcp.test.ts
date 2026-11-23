@@ -40,14 +40,14 @@ for (const mode of [{ paging: true }, { cursor: true }]) test(`MCP discovery han
   } finally { await host.close(); await rm(root, { recursive: true, force: true }); }
 });
 
-test('MCP save and remove write mcp.json privately, track pending restarts and connect after core restart', async () => {
+test('MCP save and remove write mcp.json privately and hot-reload connections without restarting core', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-edit-mcp-'));
   const home = join(root, 'home');
   await mkdir(home, { recursive: true });
   const control = join(root, 'control.json'); const calls = join(root, 'calls'); const pid = join(root, 'pid');
   await writeFile(control, JSON.stringify({ paging: true }));
   const serverPath = join(import.meta.dirname, '../../testing/mcp-server.mjs');
-  let host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: [mcpModule] });
+  const host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: [mcpModule] });
   try {
     assert.deepEqual(await host.call({ module: 'mcp', method: 'list', input: {} }), []);
     await assert.rejects(host.call({ module: 'mcp', method: 'save', input: { json: '{not-json' } }), /invalid_mcp_config/);
@@ -64,39 +64,27 @@ test('MCP save and remove write mcp.json privately, track pending restarts and c
         }),
       },
     }) as McpMutation;
-    assert.deepEqual(saved, { servers: [], pending: ['fixture'], stale: true });
+    assert.equal(saved.stale, false);
+    assert.deepEqual(saved.pending, []);
+    assert.deepEqual(saved.servers, [{ name: 'fixture', description: '', status: 'connected', tools: 2 }]);
     assert.equal((await stat(join(home, 'mcp.json'))).mode & 0o777, 0o600);
 
-    const bareMerged = await host.call({
-      module: 'mcp',
-      method: 'save',
-      input: {
-        json: JSON.stringify({
-          extra: { url: 'https://example.com/mcp' },
-        }),
-      },
-    }) as McpMutation;
-    assert.deepEqual(bareMerged.pending, ['fixture', 'extra']);
-
-    const removedExtra = await host.call({
-      module: 'mcp',
-      method: 'remove',
-      input: { name: 'extra' },
-    }) as McpMutation;
-    assert.deepEqual(removedExtra, { servers: [], pending: ['fixture'], stale: true });
-
-    await host.close();
-    host = await openRuntime({ home, dataDirectory: join(root, 'data'), modules: [mcpModule] });
-    assert.deepEqual(await host.call({ module: 'mcp', method: 'list', input: {} }), [
-      { name: 'fixture', description: '', status: 'connected', tools: 2 },
-    ]);
+    // Hot-loaded tools are immediately searchable and callable without restarting Core.
+    const extension = host.extension('mcp')!;
+    const search = extension.tools?.find(tool => tool.name === 'tool_search');
+    assert.ok(search);
+    const api = {} as Parameters<typeof search.execute>[1];
+    const found = await search.execute({ query: 'fixture' }, api, BACKGROUND_CONTEXT);
+    assert.deepEqual(found.control?.addTools, ['mcp_fixture_fixture_read', 'mcp_fixture_fixture_later']);
 
     const removedLive = await host.call({
       module: 'mcp',
       method: 'remove',
       input: { name: 'fixture' },
     }) as McpMutation;
-    assert.deepEqual(removedLive, { servers: [], pending: [], stale: true });
+    assert.deepEqual(removedLive, { servers: [], pending: [], stale: false });
+    const afterRemove = await search.execute({ query: 'fixture' }, api, BACKGROUND_CONTEXT);
+    assert.deepEqual(afterRemove.control?.addTools, []);
   } finally {
     await host.close();
     await rm(root, { recursive: true, force: true });

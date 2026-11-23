@@ -48,9 +48,13 @@ private struct SkillRow: View {
   var body: some View {
     Button(action: open) {
       HStack(spacing: 12) {
+        if let icon = skill.icon, !icon.isEmpty {
+          BrandIconView(icon: icon, title: skill.plugin ?? skill.name, fallbackSymbol: "wand.and.stars", size: 24)
+        }
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 7) {
             Text("/" + skill.name).font(.system(size: Metrics.ui, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink)
+            if let plugin = skill.plugin, !plugin.isEmpty { Tag(text: plugin, tone: Palette.wisteriaInk) }
             if let commands = skill.commands, !commands.isEmpty { Tag(text: "\(commands.count) 个子命令") }
           }
           Text(skill.description).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineLimit(1)
@@ -88,6 +92,7 @@ private struct SkillPage: View {
 
         HStack(alignment: .lastTextBaseline) {
           Text("/" + skill.name).font(.system(size: 19, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink)
+          if let plugin = skill.plugin, !plugin.isEmpty { Tag(text: "来自 \(plugin)", tone: Palette.wisteriaInk) }
           Tag(text: skill.scope == .project ? "这个项目的" : "哪儿都能用")
           Spacer(minLength: 8)
           Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(QuietButton())
@@ -126,7 +131,7 @@ struct McpSettings: View {
   private var store: SettingsStore { session.settings }
 
   var body: some View {
-    SettingsPage(title: "MCP", note: "接到 Wivyn 身上的外部工具。它需要时会自己去翻有哪些能用，不会把所有工具都塞进每次对话。") {
+    SettingsPage(title: "MCP", note: "接到 Wivyn 身上的外部工具。保存、移除或启停插件后会自动热生效，不需要重启核心。") {
       Button("粘贴配置") { pasting = true }.buttonStyle(PrimaryButton())
     } content: {
       if let notice = store.mcpNotice {
@@ -184,15 +189,27 @@ private struct ServerRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 10) {
-        Circle().fill(server.status == .connected ? Palette.moss : Palette.rose).frame(width: 7, height: 7)
-          .accessibilityLabel(server.status == .connected ? "已连接" : "没连上")
+      HStack(spacing: 12) {
+        ZStack(alignment: .bottomTrailing) {
+          BrandIconView(icon: server.icon, title: server.name, fallbackSymbol: "point.3.connected.trianglepath.dotted", size: 28)
+          Circle()
+            .fill(server.status == .connected ? Palette.moss : Palette.rose)
+            .frame(width: 8, height: 8)
+            .overlay(Circle().strokeBorder(Palette.surface, lineWidth: 1.5))
+            .offset(x: 2, y: 2)
+            .accessibilityLabel(server.status == .connected ? "已连接" : "没连上")
+        }
         VStack(alignment: .leading, spacing: 3) {
-          Text(server.name).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.ink)
+          HStack(spacing: 7) {
+            Text(server.name).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.ink)
+            if let plugin = server.plugin, !plugin.isEmpty {
+              Tag(text: plugin, tone: Palette.wisteriaInk)
+            }
+          }
           if !server.description.isEmpty { Text(server.description).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineLimit(1) }
         }
         Spacer(minLength: 8)
-        if hovered {
+        if hovered, server.plugin == nil {
           Button("移除") { session.settings.removeServer(server.name) }.buttonStyle(QuietButton())
         } else if server.status == .connected {
           if let tools { Text("\(tools) 个工具").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink3) }
@@ -442,7 +459,9 @@ private struct LspServerRow: View {
               .font(.system(size: Metrics.meta, design: .monospaced))
               .foregroundStyle(Palette.ink4)
               .lineLimit(1)
-            if server.custom {
+            if let plugin = server.plugin, !plugin.isEmpty {
+              Tag(text: plugin, tone: Palette.wisteriaInk)
+            } else if server.custom {
               Tag(text: "自定义")
             }
           }

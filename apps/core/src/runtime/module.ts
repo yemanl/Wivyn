@@ -89,6 +89,8 @@ export type ModuleContext = {
   toolModule(name: string): { name: string; rootOnly: boolean } | undefined;
   /** Every installed tool with its metadata, in install order, for a Module that picks tools by what they do. */
   tools(): readonly ModuleTool[];
+  /** Replace this Module's own registered tools in place (e.g. MCP hot-reload). */
+  replaceTools(tools: readonly ModuleTool[]): void;
   /**
    * What every module contributes to `point` (see `Module.contributes`), in install order. Typed by the point's name in
    * `ContributionPoints`.

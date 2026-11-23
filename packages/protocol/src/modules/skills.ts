@@ -10,7 +10,7 @@ export const skills = defineContract({
       output: z.array(FileSkillSchema).max(256),
     },
     read: {
-      input: z.strictObject({ name: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/), conversationId: z.string().uuid().optional(), cwd: z.string().optional() }),
+      input: z.strictObject({ name: z.string().regex(/^[a-zA-Z0-9_:-]{1,120}$/), conversationId: z.string().uuid().optional(), cwd: z.string().optional() }),
       output: FileSkillSchema,
     },
   },

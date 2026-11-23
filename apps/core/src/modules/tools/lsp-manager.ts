@@ -14,6 +14,8 @@ export type ServerSpec = {
   readonly args: readonly string[];
   readonly rootMarkers: readonly string[];
   readonly installHint?: string | undefined;
+  readonly plugin?: string | undefined;
+  readonly icon?: string | undefined;
   readonly languageId: (ext: string) => string;
 };
 
@@ -226,6 +228,7 @@ export type ClientLookup =
 export type LspManagerOptions = {
   home?: string | undefined;
   specs?: readonly ServerSpec[] | undefined;
+  pluginSpecs?: (() => Promise<readonly ServerSpec[]>) | undefined;
   idleTtlMs?: number | undefined;
   postEditTimeoutMs?: number | undefined;
   onChange?: (() => void) | undefined;
@@ -271,6 +274,7 @@ function mergeConfigSpecs(base: readonly ServerSpec[], raw: LspConfigFile): Serv
  */
 export class LspManager {
   private readonly baseSpecs: readonly ServerSpec[];
+  private readonly pluginSpecsProvider?: (() => Promise<readonly ServerSpec[]>) | undefined;
   private readonly configPath: string | undefined;
   private readonly idleTtlMs: number;
   private readonly postEditTimeoutMs: number;
@@ -283,12 +287,29 @@ export class LspManager {
 
   constructor(options: LspManagerOptions = {}) {
     this.baseSpecs = options.specs ?? DEFAULT_SERVER_SPECS;
+    this.pluginSpecsProvider = options.pluginSpecs;
     this.configPath = options.home ? join(options.home, 'lsp.json') : undefined;
     this.idleTtlMs = options.idleTtlMs ?? 5 * 60 * 1000;
     this.postEditTimeoutMs = options.postEditTimeoutMs ?? 2500;
     this.onChange = options.onChange;
     this.sweeper = setInterval(() => { void this.evictIdle(); }, 60_000);
     this.sweeper.unref?.();
+  }
+
+  refreshPluginSpecs(): void {
+    this.resolvedBins.clear();
+    this.onChange?.();
+  }
+
+  private async combinedBaseSpecs(): Promise<readonly ServerSpec[]> {
+    if (!this.pluginSpecsProvider) return this.baseSpecs;
+    const fromPlugins = await this.pluginSpecsProvider().catch(() => []);
+    if (fromPlugins.length === 0) return this.baseSpecs;
+    const byId = new Map<string, ServerSpec>(this.baseSpecs.map(s => [s.id, s]));
+    for (const spec of fromPlugins) {
+      if (!byId.has(spec.id)) byId.set(spec.id, spec);
+    }
+    return [...byId.values()];
   }
 
   private async readConfigFile(): Promise<LspConfigFile> {
@@ -316,9 +337,10 @@ export class LspManager {
   }
 
   async activeSpecs(): Promise<readonly ServerSpec[]> {
-    if (!this.configPath) return this.baseSpecs;
-    await this.readConfigFile();
-    return this.cachedConfig ? this.cachedConfig.specs : this.baseSpecs;
+    const base = await this.combinedBaseSpecs();
+    if (!this.configPath) return base;
+    const raw = await this.readConfigFile();
+    return mergeConfigSpecs(base, raw);
   }
 
   async specFor(filePath: string): Promise<ServerSpec | undefined> {
@@ -487,9 +509,10 @@ export class LspManager {
     const active = await this.activeSpecs();
     const activeById = new Map(active.map(s => [s.id, s]));
 
-    // Build ordered union of baseSpecs + custom specs (keeping disabled built-in specs visible in UI)
+    // Build ordered union of baseSpecs + plugin specs + custom specs (keeping disabled built-in specs visible in UI)
+    const combinedBase = await this.combinedBaseSpecs();
     const orderedIds: string[] = [];
-    for (const s of this.baseSpecs) orderedIds.push(s.id);
+    for (const s of combinedBase) orderedIds.push(s.id);
     for (const id of Object.keys(customMap)) {
       if (!orderedIds.includes(id)) orderedIds.push(id);
     }
@@ -516,7 +539,7 @@ export class LspManager {
     const servers: LspServerStatus[] = [];
     for (const id of orderedIds) {
       const customEntry = customMap[id];
-      const baseSpec = this.baseSpecs.find(s => s.id === id);
+      const baseSpec = combinedBase.find(s => s.id === id);
       const isDisabled = Boolean(customEntry?.disabled);
       const spec = activeById.get(id) ?? baseSpec;
       if (!spec) {
@@ -546,6 +569,8 @@ export class LspManager {
           binary: null,
           installHint: spec.installHint ?? null,
           custom: Boolean(customEntry),
+          ...(spec.plugin ? { plugin: spec.plugin } : {}),
+          ...(spec.icon ? { icon: spec.icon } : {}),
           instances: [],
         });
         continue;
@@ -561,6 +586,8 @@ export class LspManager {
         binary,
         installHint: spec.installHint ?? null,
         custom: Boolean(customEntry),
+        ...(spec.plugin ? { plugin: spec.plugin } : {}),
+        ...(spec.icon ? { icon: spec.icon } : {}),
         instances,
       });
     }

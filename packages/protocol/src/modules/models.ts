@@ -125,6 +125,8 @@ export const FileSkillSchema = z.strictObject({
   name: z.string().max(200),
   description: z.string().max(2000),
   origin: z.string().max(64).optional(),
+  plugin: z.string().max(128).optional(),
+  icon: z.string().max(65_536).optional(),
   path: z.string().max(4096),
   instructions: z.string().max(131072).optional(),
   scope: z.enum(['global', 'project']).optional(),
@@ -136,6 +138,8 @@ export const McpServerSchema = z.strictObject({
   status: z.enum(['connected', 'failed']),
   tools: z.number().int().nonnegative().optional(),
   error: z.string().max(500).optional(),
+  plugin: z.string().max(128).optional(),
+  icon: z.string().max(65_536).optional(),
 });
 /** The model half of Settings; Skills come from Skills. */
 export const ModelSettingsSchema = z.strictObject({ model: ModelStatusSchema, modelSource: z.enum(['file', 'environment', 'none']) });

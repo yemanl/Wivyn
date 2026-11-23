@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createClient, changes, conversations, errorCode, models, rewind, SubmissionSchema, todo } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
-import { builtInModules } from '../index.js';
+import { BUILT_IN_MODULE_NAMES, builtInModules } from '../index.js';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
 import { rewindModule, type RewindFaultPoint } from './index.js';
 
@@ -290,9 +290,10 @@ test('apply journal self-heals on startup before harness.resume() across crashes
 
     const openWithFault = async () => {
       const base = builtInModules({ env: server.env() });
+      const rewindIndex = BUILT_IN_MODULE_NAMES.indexOf('rewind');
       // Replace the `rewind` factory (installed right after `changes`) with our fault-injecting instance.
       const factories = base.map((factory, idx) =>
-        idx === 8
+        idx === rewindIndex
           ? rewindModule({
               onFault(point) {
                 if (shouldFault && point === faultPoint) {

@@ -20,4 +20,7 @@ export const mcp = defineContract({
     save: { input: z.strictObject({ json: z.string().min(1).max(65_536) }), output: McpMutationSchema },
     remove: { input: z.strictObject({ name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/) }), output: McpMutationSchema },
   },
+  events: {
+    changed: z.strictObject({}),
+  },
 });
