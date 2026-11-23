@@ -593,15 +593,17 @@ private struct SendFlightDemoASpecimen: View {
   }
 }
 
-/// Demo B: 3-stage mirror counterpart to the quote orb flight:
-/// 1) Condense text in composer into a wisteria upward-arrow bead with launch recoil + pluck ring
-/// 2) High-momentum arc dive upward with stardust trail
-/// 3) Impact squash & bloom halo at the transcript landing slot, expanding horizontally into the bubble.
+/// Demo B (Polished v2): Zero-flicker 3-stage mirror counterpart to the quote orb flight:
+/// 1) Seamless frame-0 handoff from input text -> liquid condense into a faceted wisteria arrow bead
+/// 2) High-momentum upward arc with teardrop stretch & 5-mote silky stardust ribbon trail
+/// 3) Dual-ring petal bloom halo & breathing text reveal, then exact-pixel 1-frame deferred handoff.
 private struct SendFlightDemoBSpecimen: View {
   @State private var activeRun: SendFlightDemoRun?
   @State private var landed = false
+  @State private var revealLanded = false
   @State private var recoil = false
   @State private var recoilTask: Task<Void, Never>?
+  @State private var clearTask: Task<Void, Never>?
   @State private var inputFrame: CGRect = .zero
   @State private var targetFrame: CGRect = .zero
 
@@ -609,8 +611,8 @@ private struct SendFlightDemoBSpecimen: View {
 
   var body: some View {
     Specimen(
-      title: "方案 B · 镜像三段式「紫藤箭羽光珠」（0.54s）",
-      note: "与「引用」形成一收一放的镜像对称：输入框先下压蓄力，文字原地收束成带白色向上箭羽的紫藤光珠，拖着星尘疾射到右上落点，触碰瞬间荡开光环并哗地绽放成完整消息气泡。"
+      title: "方案 B（精修版）· 镜像三段式「紫藤箭羽晶珠」（0.48s）",
+      note: "零闪烁首尾无缝交接：文字原位直接液态收聚成通透紫藤箭羽晶珠，拖出 5 粒细密星尘丝带冲顶，双层柔光涟漪荡开并如花瓣般绽放成气泡，末帧同色域 0.5pt 描边 1:1 交接。"
     ) {
       SendFlightDemoStage(
         spaceName: "sendDemoB",
@@ -619,40 +621,51 @@ private struct SendFlightDemoBSpecimen: View {
         buttonId: "motionLab.sendDemoB",
         activeRun: activeRun,
         landed: landed,
+        revealLanded: revealLanded,
         recoil: recoil,
         onInputFrame: { inputFrame = $0 },
         onTargetFrame: { targetFrame = $0 },
         onLaunch: triggerLaunch,
         onComplete: { runId in
-          if activeRun?.id == runId { activeRun = nil }
+          guard activeRun?.id == runId else { return }
+          // Reveal the real destination bubble first, then remove the overlay 1 frame later (zero flicker).
+          revealLanded = true
+          clearTask?.cancel()
+          clearTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(20))
+            guard !Task.isCancelled, activeRun?.id == runId else { return }
+            activeRun = nil
+          }
         }
       )
     }
-    .onDisappear { recoilTask?.cancel() }
+    .onDisappear {
+      recoilTask?.cancel()
+      clearTask?.cancel()
+    }
   }
 
   private func triggerLaunch() {
     guard targetFrame.width > 0, inputFrame.width > 0 else { return }
+    clearTask?.cancel()
     landed = true
+    revealLanded = false
     recoilTask?.cancel()
-    withAnimation(.easeOut(duration: 0.085)) { recoil = true }
+    withAnimation(.easeOut(duration: 0.08)) { recoil = true }
     recoilTask = Task { @MainActor in
-      try? await Task.sleep(for: .milliseconds(90))
+      try? await Task.sleep(for: .milliseconds(82))
       guard !Task.isCancelled else { return }
-      withAnimation(.spring(response: 0.30, dampingFraction: 0.50)) { recoil = false }
+      withAnimation(.spring(response: 0.28, dampingFraction: 0.52)) { recoil = false }
     }
-    let startCenter = CGPoint(
-      x: inputFrame.minX + min(targetFrame.width * 0.46, inputFrame.width * 0.45),
-      y: inputFrame.midY
-    )
+    let startCenter = CGPoint(x: inputFrame.midX, y: inputFrame.midY)
     activeRun = SendFlightDemoRun(
       id: UUID(),
       mode: .mirrorOrbB,
       text: sampleText,
       startCenter: startCenter,
-      startSize: CGSize(width: min(inputFrame.width * 0.78, 250), height: 24),
+      startSize: CGSize(width: inputFrame.width, height: max(22, inputFrame.height + 4)),
       targetFrame: targetFrame,
-      duration: 0.54 * max(Motion.slow, 0.01)
+      duration: 0.48 * max(Motion.slow, 0.01)
     )
   }
 }
@@ -664,6 +677,7 @@ private struct SendFlightDemoStage: View {
   let buttonId: String
   let activeRun: SendFlightDemoRun?
   let landed: Bool
+  var revealLanded: Bool = false
   let recoil: Bool
   let onInputFrame: (CGRect) -> Void
   let onTargetFrame: (CGRect) -> Void
@@ -678,7 +692,7 @@ private struct SendFlightDemoStage: View {
       HStack {
         Spacer(minLength: 48)
         demoBubble(drawSurface: true)
-          .opacity(landed && !isFlying ? 1 : 0)
+          .opacity(landed && (!isFlying || revealLanded) ? 1 : 0)
           .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(spaceName)) } action: { rect in
             if rect.width > 0, rect.height > 0 { onTargetFrame(rect) }
           }
@@ -687,12 +701,13 @@ private struct SendFlightDemoStage: View {
 
       // Simulated composer bar with real physical recoil & subtle wisteria border flash
       HStack(spacing: 10) {
-        Text(isFlying ? "" : sampleText)
+        Text(sampleText)
           .font(.system(size: Metrics.body))
           .tracking(Metrics.bodyTracking)
           .foregroundStyle(Palette.ink2)
           .lineLimit(1)
           .truncationMode(.tail)
+          .opacity(isFlying && !revealLanded ? 0 : 1)
           .frame(maxWidth: .infinity, alignment: .leading)
           .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(spaceName)) } action: { rect in
             if rect.width > 0, rect.height > 0 { onInputFrame(rect) }
@@ -779,29 +794,52 @@ private struct SendFlightDemoStage: View {
       .foregroundStyle(Palette.ink2)
       .lineLimit(1)
       .truncationMode(.tail)
-      .padding(.horizontal, 6)
       .frame(width: run.startSize.width, height: run.startSize.height, alignment: .leading)
     let renderer = ImageRenderer(content: content)
     renderer.scale = scale
     return renderer.cgImage
   }
 
+  /// Faceted Wivyn jewel-like wisteria orb emblem: radial depth + specular dew glint + rim light + crisp upward arrow.
   private func renderArrowEmblem() -> CGImage? {
     let scale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
     let emblem = ZStack {
+      // Inner translucent depth glow
       Circle()
         .fill(
           RadialGradient(
-            colors: [Color.white.opacity(0.45), Color.white.opacity(0)],
-            center: UnitPoint(x: 0.30, y: 0.24),
-            startRadius: 0.5,
-            endRadius: 11
+            colors: [
+              Color.white.opacity(0.32),
+              Palette.wisteria.opacity(0.0),
+              Palette.wisteriaInk.opacity(0.32),
+            ],
+            center: UnitPoint(x: 0.32, y: 0.24),
+            startRadius: 1,
+            endRadius: 13
           )
         )
+      // Upper-left crisp dew specular glint
+      Ellipse()
+        .fill(Color.white.opacity(0.46))
+        .frame(width: 8, height: 4.5)
+        .rotationEffect(.degrees(-28))
+        .offset(x: -4, y: -6)
+        .blur(radius: 0.8)
+      // Subtle lower rim reflection
+      Circle()
+        .strokeBorder(
+          LinearGradient(
+            colors: [Color.white.opacity(0.55), Color.white.opacity(0.08), Palette.petal.opacity(0.45)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+          ),
+          lineWidth: 0.85
+        )
+      // Crisp white upward arrow glyph
       Image(systemName: "arrow.up")
-        .font(.system(size: 10, weight: .bold))
-        .foregroundStyle(Color.white.opacity(0.96))
-        .shadow(color: Color.black.opacity(0.14), radius: 1, y: 0.5)
+        .font(.system(size: 10.5, weight: .bold))
+        .foregroundStyle(Color.white.opacity(0.98))
+        .shadow(color: Palette.wisteriaInk.opacity(0.38), radius: 1.5, y: 0.8)
     }
     .frame(width: 24, height: 24)
     let renderer = ImageRenderer(content: emblem)
@@ -847,15 +885,17 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
   @MainActor final class Coordinator {
     var started = false
 
-    private static func blendedColor(_ a: NSColor, _ b: NSColor, t: CGFloat) -> CGColor {
-      let c1 = a.usingColorSpace(.sRGB) ?? a
-      let c2 = b.usingColorSpace(.sRGB) ?? b
+    private static func blendedColor(_ a: NSColor, _ b: NSColor, t: CGFloat, colorSpace: NSColorSpace) -> CGColor {
       let clamped = min(max(t, 0), 1)
+      if clamped <= 0.001 { return a.cgColor }
+      if clamped >= 0.999 { return b.cgColor }
+      let c1 = a.usingColorSpace(colorSpace) ?? a.usingColorSpace(.sRGB) ?? a
+      let c2 = b.usingColorSpace(colorSpace) ?? b.usingColorSpace(.sRGB) ?? b
       let r = c1.redComponent + (c2.redComponent - c1.redComponent) * clamped
       let g = c1.greenComponent + (c2.greenComponent - c1.greenComponent) * clamped
       let bl = c1.blueComponent + (c2.blueComponent - c1.blueComponent) * clamped
       let al = c1.alphaComponent + (c2.alphaComponent - c1.alphaComponent) * clamped
-      return NSColor(srgbRed: r, green: g, blue: bl, alpha: al).cgColor
+      return NSColor(colorSpace: colorSpace, components: [r, g, bl, al], count: 4).cgColor
     }
 
     func start(
@@ -1104,7 +1144,7 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
       CATransaction.commit()
     }
 
-    // MARK: Plan B - 3-stage mirror of quote orb: condense -> upward arrow wisteria orb -> bloom into bubble
+    // MARK: Plan B (Polished v2) - Zero-flicker liquid jewel orb + 5-mote silk ribbon + dual-ring petal bloom
     private func runMirrorOrbB(
       in root: CALayer,
       run: SendFlightDemoRun,
@@ -1113,77 +1153,97 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
       arrowEmblem: CGImage?,
       onComplete: @escaping @MainActor () -> Void
     ) {
-      let backingScale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+      let window = NSApp?.keyWindow ?? NSApp?.mainWindow
+      let backingScale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+      let colorSpace = window?.colorSpace ?? .displayP3
       let start = run.startCenter
       let end = CGPoint(x: run.targetFrame.midX, y: run.targetFrame.midY)
       let startSize = run.startSize
       let targetSize = run.targetFrame.size
-      let dotSize: CGFloat = 22
+      let dotSize: CGFloat = 24
 
-      // A) Launch pluck ring at composer
+      // A) Subtle departure mist ring left in the composer
       let launchRing = CALayer()
       launchRing.position = start
       launchRing.bounds = CGRect(origin: .zero, size: startSize)
       launchRing.cornerRadius = 8
       launchRing.cornerCurve = .continuous
-      launchRing.borderWidth = 1.25
-      launchRing.borderColor = NSColor(Palette.wisteria).withAlphaComponent(0.55).cgColor
-      launchRing.backgroundColor = NSColor(Palette.wisteriaSoft).withAlphaComponent(0.32).cgColor
+      launchRing.borderWidth = 1.0
+      launchRing.borderColor = NSColor(Palette.wisteria).withAlphaComponent(0.38).cgColor
+      launchRing.backgroundColor = NSColor(Palette.wisteriaSoft).withAlphaComponent(0.22).cgColor
       launchRing.opacity = 0
       root.addSublayer(launchRing)
 
-      // B) Bloom impact ring at destination bubble
-      let bloomRing = CALayer()
-      bloomRing.position = end
-      bloomRing.bounds = CGRect(x: 0, y: 0, width: 24, height: 14)
-      bloomRing.cornerRadius = 7
-      bloomRing.cornerCurve = .continuous
-      bloomRing.borderWidth = 1.4
-      bloomRing.borderColor = NSColor(Palette.wisteria).withAlphaComponent(0.55).cgColor
-      bloomRing.backgroundColor = NSColor(Palette.wisteriaSoft).withAlphaComponent(0.28).cgColor
-      bloomRing.opacity = 0
-      root.addSublayer(bloomRing)
+      // B1) Inner petal-contour bloom ring at destination
+      let innerBloomRing = CALayer()
+      innerBloomRing.position = end
+      innerBloomRing.bounds = CGRect(x: 0, y: 0, width: 26, height: 18)
+      innerBloomRing.cornerRadius = 9
+      innerBloomRing.cornerCurve = .continuous
+      innerBloomRing.borderWidth = 1.3
+      innerBloomRing.borderColor = NSColor(Palette.wisteria).withAlphaComponent(0.45).cgColor
+      innerBloomRing.opacity = 0
+      root.addSublayer(innerBloomRing)
 
-      // C) 3 trailing wisteria stardust motes
+      // B2) Outer soft atmospheric halo ring at destination
+      let outerBloomRing = CALayer()
+      outerBloomRing.position = end
+      outerBloomRing.bounds = CGRect(x: 0, y: 0, width: 28, height: 20)
+      outerBloomRing.cornerRadius = 10
+      outerBloomRing.cornerCurve = .continuous
+      outerBloomRing.borderWidth = 0.9
+      outerBloomRing.borderColor = NSColor(Palette.petal).withAlphaComponent(0.35).cgColor
+      outerBloomRing.backgroundColor = NSColor(Palette.wisteriaSoft).withAlphaComponent(0.18).cgColor
+      outerBloomRing.opacity = 0
+      root.addSublayer(outerBloomRing)
+
+      // C) 5 tight silky stardust ribbon motes trailing the orb
       let trailSpecs: [(size: CGFloat, lag: Int, maxAlpha: Double)] = [
-        (8.0, 2, 0.46),
-        (5.5, 4, 0.28),
-        (3.5, 6, 0.16),
+        (8.5, 1, 0.42),
+        (6.5, 2, 0.32),
+        (4.8, 3, 0.22),
+        (3.3, 4, 0.14),
+        (2.0, 5, 0.08),
       ]
       let trailLayers: [CALayer] = trailSpecs.map { spec in
         let mote = CALayer()
         mote.bounds = CGRect(x: 0, y: 0, width: spec.size, height: spec.size)
         mote.cornerRadius = spec.size * 0.5
         mote.backgroundColor = NSColor(Palette.petal).cgColor
+        mote.shadowColor = NSColor(Palette.wisteria).cgColor
+        mote.shadowRadius = 4
+        mote.shadowOffset = .zero
+        mote.shadowOpacity = 0.45
         mote.opacity = 0
         root.addSublayer(mote)
         return mote
       }
 
-      // 1) Container layer
+      // 1) Container layer (stays opacity = 1.0 end-to-end for zero start/end flicker)
       let container = CALayer()
       container.bounds = .zero
       container.position = end
-      container.opacity = 0
+      container.opacity = 1
       container.masksToBounds = false
-      container.shadowColor = NSColor(Palette.wisteriaInk).withAlphaComponent(0.45).cgColor
-      container.shadowRadius = 11
+      container.shadowColor = NSColor(Palette.wisteriaInk).withAlphaComponent(0.38).cgColor
+      container.shadowRadius = 12
       container.shadowOffset = CGSize(width: 0, height: 5)
       container.shadowOpacity = 0
       root.addSublayer(container)
 
-      // 2) Morphing shell layer
+      // 2) Morphing shell layer (exact final fill + 0.5pt border matching real OwnerBubble)
       let shell = CALayer()
       shell.position = .zero
       shell.bounds = CGRect(origin: .zero, size: targetSize)
       shell.cornerRadius = Metrics.radius
       shell.cornerCurve = .continuous
-      shell.borderColor = NSColor.white.withAlphaComponent(0.42).cgColor
-      shell.borderWidth = 0
+      shell.backgroundColor = NSColor(Palette.wisteriaSoft).cgColor
+      shell.borderColor = NSColor(Palette.line).withAlphaComponent(0.55).cgColor
+      shell.borderWidth = 0.5
       shell.masksToBounds = true
       container.addSublayer(shell)
 
-      // 3) Source text layer (condenses in Stage 1)
+      // 3) Source text layer (starts at exact inputFrame position & opacity = 1 on frame 0)
       let sourceLayer = CALayer()
       sourceLayer.bounds = CGRect(origin: .zero, size: startSize)
       sourceLayer.position = CGPoint(x: targetSize.width * 0.5, y: targetSize.height * 0.5)
@@ -1193,7 +1253,7 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
       sourceLayer.opacity = 0
       shell.addSublayer(sourceLayer)
 
-      // 4) Custom white upward-arrow emblem inside the flying wisteria orb
+      // 4) Faceted Wivyn jewel-like wisteria arrow emblem
       let emblemLayer = CALayer()
       emblemLayer.bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
       emblemLayer.position = CGPoint(x: targetSize.width * 0.5, y: targetSize.height * 0.5)
@@ -1203,46 +1263,52 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
       emblemLayer.opacity = 0
       shell.addSublayer(emblemLayer)
 
-      // 5) Final bubble text layer (blooms in Stage 3)
+      // 5) Final bubble text layer (blooms cleanly with gentle breathing scale)
       let bubbleTextLayer = CALayer()
       bubbleTextLayer.bounds = CGRect(origin: .zero, size: targetSize)
       bubbleTextLayer.position = CGPoint(x: targetSize.width * 0.5, y: targetSize.height * 0.5)
       bubbleTextLayer.contents = textSnapshot
       bubbleTextLayer.contentsGravity = .center
       bubbleTextLayer.contentsScale = backingScale
-      bubbleTextLayer.opacity = 0
+      bubbleTextLayer.opacity = 1
       shell.addSublayer(bubbleTextLayer)
 
-      let startSurface = NSColor(Palette.wisteriaSoft)
-      let dotSurface = NSColor(Palette.wisteria)
-      let endSurface = NSColor(Palette.wisteriaSoft)
+      let transparentStart = NSColor(Palette.wisteriaSoft).withAlphaComponent(0.0)
+      let softBubbleColor = NSColor(Palette.wisteriaSoft)
+      let orbColor = NSColor(Palette.wisteria)
+      let orbRimColor = NSColor.white.withAlphaComponent(0.45)
+      let finalBorderColor = NSColor(Palette.line).withAlphaComponent(0.55)
 
-      let steps = 64
-      let t1 = 0.25
-      let t2 = 0.68
+      let steps = 72
+      let t1 = 0.24 // End of Stage 1: liquid condense into orb
+      let t2 = 0.64 // End of Stage 2: silk-trail arc launch to landing
       let lerp: (Double, Double, Double) -> Double = { a, b, t in a + (b - a) * t }
 
       var keyTimes: [NSNumber] = []
       var positions: [NSValue] = []
       var rawPoints: [CGPoint] = []
       var rotations: [NSNumber] = []
-      var opacities: [NSNumber] = []
       var shadows: [NSNumber] = []
       var shellBounds: [NSValue] = []
       var shellCorners: [NSNumber] = []
       var shellColors: [CGColor] = []
-      var shellBorders: [NSNumber] = []
+      var shellBorderColors: [CGColor] = []
+      var shellBorderWidths: [NSNumber] = []
       var childCenters: [NSValue] = []
       var sourceOpacities: [NSNumber] = []
       var sourceScales: [NSNumber] = []
       var emblemOpacities: [NSNumber] = []
       var emblemScales: [NSNumber] = []
       var textOpacities: [NSNumber] = []
+      var textScales: [NSNumber] = []
       var launchRingBounds: [NSValue] = []
       var launchRingAlphas: [NSNumber] = []
-      var bloomRingBounds: [NSValue] = []
-      var bloomRingCorners: [NSNumber] = []
-      var bloomRingAlphas: [NSNumber] = []
+      var innerRingBounds: [NSValue] = []
+      var innerRingCorners: [NSNumber] = []
+      var innerRingAlphas: [NSNumber] = []
+      var outerRingBounds: [NSValue] = []
+      var outerRingCorners: [NSNumber] = []
+      var outerRingAlphas: [NSNumber] = []
       var trailStrengths: [Double] = []
 
       for i in 0...steps {
@@ -1256,105 +1322,133 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
         let h: Double
         let cr: Double
         let rot: Double
-        let dotMix: Double
+        let fillColor: CGColor
+        let borderColor: CGColor
+        let borderWidth: Double
         let srcAlpha: Double
         let embAlpha: Double
         let embScale: Double
         let txtAlpha: Double
+        let txtScale: Double
         let trail: Double
         let shAlpha: Double
 
         if p < t1 {
-          // Stage 1: brief downward press anticipation (0..0.28) then brisk upward condense into arrow orb
+          // Stage 1: Seamless frame-0 pickup -> liquid inward gather into a round jewel bead
           let u = p / t1
-          if u < 0.28 {
-            let lu = u / 0.28
+          let tintIn = Easing.easeOutCubic.evaluate(min(1, u / 0.25))
+          if u < 0.22 {
+            let lu = u / 0.22
             let ease = Easing.easeOutCubic.evaluate(lu)
-            w = startSize.width * (1.0 + 0.03 * ease)
-            h = startSize.height * (1.0 - 0.12 * ease)
-            cr = lerp(6.0, 9.0, ease)
-            arcY = 3.5 * ease // Slight downward press before firing up
-            rot = 0.02 * ease
+            w = startSize.width * (1.0 - 0.04 * ease)
+            h = startSize.height + 3.0 * ease // Gentle liquid plump as it detaches
+            cr = lerp(6.0, 11.0, ease)
+            arcY = 2.0 * ease // Tactile press-down anticipation inside composer
+            rot = 0
             xProg = 0
             yProg = 0
-            srcAlpha = 1.0 - 0.25 * ease
-            dotMix = 0.20 * ease
+            srcAlpha = 1.0 - 0.18 * ease
+            fillColor = Self.blendedColor(transparentStart, softBubbleColor, t: CGFloat(tintIn), colorSpace: colorSpace)
+            borderColor = NSColor.clear.cgColor
+            borderWidth = 0
             embAlpha = 0
-            embScale = 0.45
-            shAlpha = 0.22 * ease
+            embScale = 0.5
+            shAlpha = 0.16 * ease
           } else {
-            let cu = (u - 0.28) / 0.72
-            let condense = 0.35 * Easing.sineInOut.evaluate(cu) + 0.65 * Easing.easeInCubic.evaluate(cu)
-            w = lerp(startSize.width * 1.03, dotSize, condense)
-            h = lerp(startSize.height * 0.88, dotSize, condense)
-            cr = lerp(9.0, dotSize * 0.5, condense)
-            arcY = lerp(3.5, -8.0, Easing.easeOutCubic.evaluate(cu))
-            rot = sin(.pi * cu) * 0.15
-            let pre = 0.04 * Easing.easeInCubic.evaluate(cu)
+            let cu = (u - 0.22) / 0.78
+            // Width leads ahead of height for a sleek mercury-like condensation rather than a rigid bar
+            let wCondense = 0.25 * Easing.sineInOut.evaluate(cu) + 0.75 * Easing.easeInCubic.evaluate(cu)
+            let hCondense = Easing.sineInOut.evaluate(cu)
+            w = lerp(startSize.width * 0.96, dotSize, wCondense)
+            h = lerp(startSize.height + 3.0, dotSize, hCondense)
+            cr = lerp(11.0, dotSize * 0.5, wCondense)
+            arcY = lerp(2.0, -7.0, Easing.easeOutCubic.evaluate(cu))
+            // Keep tilt super refined (~2.2 deg) so it never looks like a spinning stiff stick
+            rot = sin(.pi * cu) * 0.038
+            let pre = 0.035 * Easing.easeInCubic.evaluate(cu)
             xProg = pre
             yProg = pre
-            srcAlpha = max(0, 0.75 * (1.0 - Easing.easeOutCubic.evaluate(min(1, cu / 0.50))))
-            dotMix = lerp(0.20, 1.0, Easing.easeOutCubic.evaluate(min(1, cu * 1.15)))
-            let ep = max(0, (cu - 0.34) / 0.66)
+            srcAlpha = max(0, 0.82 * (1.0 - Easing.easeOutCubic.evaluate(min(1, cu / 0.44))))
+            let orbMix = Easing.easeOutCubic.evaluate(min(1, cu * 1.12))
+            fillColor = Self.blendedColor(softBubbleColor, orbColor, t: CGFloat(orbMix), colorSpace: colorSpace)
+            borderColor = orbRimColor.cgColor
+            borderWidth = 0.65 * orbMix
+            let ep = max(0, (cu - 0.30) / 0.70)
             embAlpha = Easing.easeOutCubic.evaluate(ep)
-            embScale = lerp(0.45, 1.0, Easing.bumpy(overshoot: 1.12).evaluate(ep))
-            shAlpha = 0.24
+            embScale = lerp(0.50, 1.0, Easing.bumpy(overshoot: 1.08).evaluate(ep))
+            shAlpha = lerp(0.16, 0.24, cu)
           }
           txtAlpha = 0
+          txtScale = 0.94
           trail = 0
         } else if p < t2 {
-          // Stage 2: High-momentum upward arc launch with teardrop stretch & stardust trail
+          // Stage 2: High-momentum silky upward arc with subtle teardrop stretch & 5-mote ribbon trail
           let v = (p - t1) / (t2 - t1)
           let xCurve = Easing.sineInOut.evaluate(v)
-          let yCurve = 0.40 * Easing.sineInOut.evaluate(v) + 0.60 * Easing.easeOutCubic.evaluate(v)
-          xProg = lerp(0.04, 0.99, xCurve)
-          yProg = lerp(0.04, 1.00, yCurve)
-          arcY = -((1.0 - v) * 8.0 + sin(.pi * v) * 16.0)
+          let yCurve = 0.36 * Easing.sineInOut.evaluate(v) + 0.64 * Easing.easeOutCubic.evaluate(v)
+          xProg = lerp(0.035, 0.995, xCurve)
+          yProg = lerp(0.035, 1.00, yCurve)
+          arcY = -((1.0 - v) * 7.0 + sin(.pi * v) * 14.0)
 
-          let speed = sin(.pi * min(1, v * 0.88 + 0.12))
-          w = dotSize * (1.0 - 0.12 * speed)
-          h = dotSize * (1.0 + 0.18 * speed)
+          let speed = sin(.pi * min(1, v * 0.90 + 0.10))
+          w = dotSize * (1.0 - 0.11 * speed)
+          h = dotSize * (1.0 + 0.15 * speed)
           cr = min(w, h) * 0.5
-          rot = -sin(.pi * v) * 0.10
-          dotMix = 1.0
+          rot = -sin(.pi * v) * 0.055
+          fillColor = orbColor.cgColor
+          borderColor = orbRimColor.cgColor
+          borderWidth = 0.65
           srcAlpha = 0
           embAlpha = 1.0
           embScale = 1.0
           txtAlpha = 0
+          txtScale = 0.94
           trail = sin(.pi * v)
           shAlpha = 0.24 + 0.08 * sin(.pi * v)
         } else {
-          // Stage 3: Upward impact overshoot (-4.5pt) + squash -> energetic horizontal bloom into bubble
+          // Stage 3: Tactile top contact -> petal bloom into exact final bubble (zero fade-out, zero color shift)
           let bw = (p - t2) / (1.0 - t2)
-          xProg = lerp(0.99, 1.0, Easing.easeOutQuint.evaluate(min(1, bw * 2.5)))
+          xProg = lerp(0.995, 1.0, Easing.easeOutQuint.evaluate(min(1, bw * 2.8)))
           yProg = 1.0
-          arcY = bw < 0.46 ? -sin(.pi * (bw / 0.46)) * 4.5 : 0
+          arcY = bw < 0.44 ? -sin(.pi * (bw / 0.44)) * 3.8 : 0
           rot = 0
 
-          let squashEnd = 0.22
+          let squashEnd = 0.18
           if bw < squashEnd {
             let su = bw / squashEnd
             let se = Easing.easeOutCubic.evaluate(su)
-            w = lerp(dotSize * 0.92, max(dotSize * 2.8, targetSize.width * 0.28), se)
-            h = lerp(dotSize * 1.12, 16.0, se)
+            w = lerp(dotSize * 0.92, max(dotSize * 2.4, targetSize.width * 0.26), se)
+            h = lerp(dotSize * 1.08, max(18.0, targetSize.height * 0.56), se)
             cr = min(h * 0.5, Metrics.radius)
-            dotMix = lerp(1.0, 0.72, se)
+            let colorT = lerp(1.0, 0.65, se)
+            fillColor = Self.blendedColor(softBubbleColor, orbColor, t: CGFloat(colorT), colorSpace: colorSpace)
+            borderColor = Self.blendedColor(finalBorderColor, orbRimColor, t: CGFloat(colorT), colorSpace: colorSpace)
+            borderWidth = lerp(0.65, 0.55, se)
             embAlpha = 1.0 - se
-            embScale = lerp(1.0, 0.55, se)
+            embScale = lerp(1.0, 0.60, se)
             txtAlpha = 0
+            txtScale = 0.94
             shAlpha = lerp(0.24, 0.08, se)
           } else {
             let bu = (bw - squashEnd) / (1.0 - squashEnd)
-            let startW = max(dotSize * 2.8, targetSize.width * 0.28)
-            let expW = Easing.bumpy(overshoot: 1.025).evaluate(bu)
-            let expH = Easing.bumpy(overshoot: 1.04).evaluate(min(1, bu * 1.12))
+            let startW = max(dotSize * 2.4, targetSize.width * 0.26)
+            let startH = max(18.0, targetSize.height * 0.56)
+            let expW = Easing.bumpy(overshoot: 1.020).evaluate(bu)
+            let expH = Easing.easeOutQuint.evaluate(min(1, bu * 1.12))
             w = max(dotSize, lerp(startW, targetSize.width, expW))
-            h = max(16.0, lerp(16.0, targetSize.height, expH))
-            cr = lerp(8.0, Metrics.radius, Easing.easeOutCubic.evaluate(bu))
-            dotMix = max(0, 0.72 * (1.0 - Easing.easeOutCubic.evaluate(min(1, bu / 0.55))))
+            h = max(startH, lerp(startH, targetSize.height, expH))
+            cr = lerp(min(startH * 0.5, Metrics.radius), Metrics.radius, Easing.easeOutCubic.evaluate(bu))
+
+            let colorT = max(0, 0.65 * (1.0 - Easing.easeOutCubic.evaluate(min(1, bu / 0.52))))
+            fillColor = Self.blendedColor(softBubbleColor, orbColor, t: CGFloat(colorT), colorSpace: colorSpace)
+            borderColor = Self.blendedColor(finalBorderColor, orbRimColor, t: CGFloat(colorT), colorSpace: colorSpace)
+            borderWidth = lerp(0.55, 0.50, Easing.easeOutCubic.evaluate(min(1, bu / 0.6)))
             embAlpha = 0
-            embScale = 0.55
-            txtAlpha = Easing.easeOutCubic.evaluate(max(0, (bu - 0.14) / 0.52))
+            embScale = 0.60
+
+            let txtEase = Easing.easeOutCubic.evaluate(max(0, (bu - 0.10) / 0.52))
+            txtAlpha = txtEase
+            txtScale = lerp(0.95, 1.0, txtEase)
             shAlpha = 0.08 * (1.0 - Easing.easeOutCubic.evaluate(bu))
           }
           srcAlpha = 0
@@ -1366,48 +1460,52 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
         rawPoints.append(CGPoint(x: x, y: y))
         positions.append(NSValue(point: NSPoint(x: x, y: y)))
         rotations.append(NSNumber(value: rot))
-
-        let fadeIn = Easing.easeOutCubic.evaluate(min(1, p / 0.04))
-        let fadeOut = p > 0.94 ? 1.0 - Easing.easeOutCubic.evaluate((p - 0.94) / 0.06) : 1.0
-        opacities.append(NSNumber(value: fadeIn * fadeOut))
         shadows.append(NSNumber(value: shAlpha))
 
         shellBounds.append(NSValue(rect: CGRect(x: 0, y: 0, width: w, height: h)))
         shellCorners.append(NSNumber(value: cr))
-        shellBorders.append(NSNumber(value: 0.9 * dotMix))
+        shellColors.append(fillColor)
+        shellBorderColors.append(borderColor)
+        shellBorderWidths.append(NSNumber(value: borderWidth))
         childCenters.append(NSValue(point: NSPoint(x: w * 0.5, y: h * 0.5)))
 
-        let baseColor = p >= t2 ? endSurface : startSurface
-        shellColors.append(Self.blendedColor(baseColor, dotSurface, t: CGFloat(dotMix)))
-
         sourceOpacities.append(NSNumber(value: srcAlpha))
-        sourceScales.append(NSNumber(value: 0.78 + 0.22 * srcAlpha))
+        sourceScales.append(NSNumber(value: 0.84 + 0.16 * srcAlpha))
         emblemOpacities.append(NSNumber(value: embAlpha))
         emblemScales.append(NSNumber(value: embScale))
         textOpacities.append(NSNumber(value: txtAlpha))
+        textScales.append(NSNumber(value: txtScale))
         trailStrengths.append(trail)
 
+        // Departure mist ring (0..0.24)
         let pr = min(max(p / 0.24, 0), 1)
         let prE = Easing.easeOutCubic.evaluate(pr)
-        launchRingBounds.append(NSValue(rect: CGRect(x: 0, y: 0, width: startSize.width + 18 * prE, height: startSize.height + 10 * prE)))
-        launchRingAlphas.append(NSNumber(value: pr > 0 && pr < 1 ? sin(.pi * min(1, pr * 1.15)) * (1.0 - prE) * 0.85 : 0))
+        launchRingBounds.append(NSValue(rect: CGRect(x: 0, y: 0, width: startSize.width + 14 * prE, height: startSize.height + 8 * prE)))
+        launchRingAlphas.append(NSNumber(value: pr > 0 && pr < 1 ? sin(.pi * min(1, pr * 1.15)) * (1.0 - prE) * 0.72 : 0))
 
+        // Inner contour bloom ring (0.64..0.92)
         let ir = p >= t2 ? min(max((p - t2) / 0.28, 0), 1) : 0
         let irE = Easing.easeOutQuint.evaluate(ir)
-        let bwRing = 24 + (targetSize.width * 0.80) * irE
-        let bhRing = 14 + 28 * irE
-        bloomRingBounds.append(NSValue(rect: CGRect(x: 0, y: 0, width: bwRing, height: bhRing)))
-        bloomRingCorners.append(NSNumber(value: min(bhRing * 0.5, Metrics.radius + 2)))
-        bloomRingAlphas.append(NSNumber(value: ir > 0 && ir < 1 ? (1.0 - irE) * 0.85 : 0))
+        let iw = 26 + (targetSize.width - 14) * irE
+        let ih = 18 + (targetSize.height - 10) * irE
+        innerRingBounds.append(NSValue(rect: CGRect(x: 0, y: 0, width: iw, height: ih)))
+        innerRingCorners.append(NSNumber(value: min(ih * 0.5, Metrics.radius + 1)))
+        innerRingAlphas.append(NSNumber(value: ir > 0 && ir < 1 ? (1.0 - irE) * 0.78 : 0))
+
+        // Outer soft atmospheric halo ring (0.64..0.98)
+        let or = p >= t2 ? min(max((p - t2) / 0.34, 0), 1) : 0
+        let orE = Easing.easeOutCubic.evaluate(or)
+        let ow = 28 + (targetSize.width + 18) * orE
+        let oh = 20 + (targetSize.height + 10) * orE
+        outerRingBounds.append(NSValue(rect: CGRect(x: 0, y: 0, width: ow, height: oh)))
+        outerRingCorners.append(NSNumber(value: min(oh * 0.5, Metrics.radius + 4)))
+        outerRingAlphas.append(NSNumber(value: or > 0 && or < 1 ? (1.0 - orE) * 0.52 : 0))
       }
 
       let dur = run.duration
       CATransaction.begin()
-      CATransaction.setCompletionBlock { [weak container, weak launchRing, weak bloomRing] in
-        container?.removeFromSuperlayer()
-        launchRing?.removeFromSuperlayer()
-        bloomRing?.removeFromSuperlayer()
-        for mote in trailLayers { mote.removeFromSuperlayer() }
+      CATransaction.setCompletionBlock {
+        // Keep the settled frame mounted until the parent reveals the real bubble and tears down the host!
         Task { @MainActor in onComplete() }
       }
 
@@ -1426,9 +1524,13 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
       launchRing.add(kf("bounds", launchRingBounds), forKey: "b.lrBounds")
       launchRing.add(kf("opacity", launchRingAlphas, hold: true), forKey: "b.lrAlpha")
 
-      bloomRing.add(kf("bounds", bloomRingBounds), forKey: "b.brBounds")
-      bloomRing.add(kf("cornerRadius", bloomRingCorners), forKey: "b.brCorner")
-      bloomRing.add(kf("opacity", bloomRingAlphas, hold: true), forKey: "b.brAlpha")
+      innerBloomRing.add(kf("bounds", innerRingBounds), forKey: "b.irBounds")
+      innerBloomRing.add(kf("cornerRadius", innerRingCorners), forKey: "b.irCorner")
+      innerBloomRing.add(kf("opacity", innerRingAlphas, hold: true), forKey: "b.irAlpha")
+
+      outerBloomRing.add(kf("bounds", outerRingBounds), forKey: "b.orBounds")
+      outerBloomRing.add(kf("cornerRadius", outerRingCorners), forKey: "b.orCorner")
+      outerBloomRing.add(kf("opacity", outerRingAlphas, hold: true), forKey: "b.orAlpha")
 
       for (idx, mote) in trailLayers.enumerated() {
         let spec = trailSpecs[idx]
@@ -1443,15 +1545,15 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
         mote.add(kf("opacity", alphas, hold: true), forKey: "b.moteAlpha.\(idx)")
       }
 
-      container.add(kf("position", positions), forKey: "b.pos")
-      container.add(kf("transform.rotation.z", rotations), forKey: "b.rot")
-      container.add(kf("opacity", opacities, hold: true), forKey: "b.alpha")
-      container.add(kf("shadowOpacity", shadows), forKey: "b.shadow")
+      container.add(kf("position", positions, hold: true), forKey: "b.pos")
+      container.add(kf("transform.rotation.z", rotations, hold: true), forKey: "b.rot")
+      container.add(kf("shadowOpacity", shadows, hold: true), forKey: "b.shadow")
 
       shell.add(kf("bounds", shellBounds, hold: true), forKey: "b.bounds")
       shell.add(kf("cornerRadius", shellCorners, hold: true), forKey: "b.corner")
       shell.add(kf("backgroundColor", shellColors, hold: true), forKey: "b.bg")
-      shell.add(kf("borderWidth", shellBorders, hold: true), forKey: "b.border")
+      shell.add(kf("borderColor", shellBorderColors, hold: true), forKey: "b.borderColor")
+      shell.add(kf("borderWidth", shellBorderWidths, hold: true), forKey: "b.borderWidth")
 
       sourceLayer.add(kf("position", childCenters), forKey: "b.srcPos")
       sourceLayer.add(kf("opacity", sourceOpacities, hold: true), forKey: "b.srcAlpha")
@@ -1463,6 +1565,7 @@ private struct SendFlightDemoOverlay: NSViewRepresentable {
 
       bubbleTextLayer.add(kf("position", childCenters, hold: true), forKey: "b.txtPos")
       bubbleTextLayer.add(kf("opacity", textOpacities, hold: true), forKey: "b.txtAlpha")
+      bubbleTextLayer.add(kf("transform.scale", textScales, hold: true), forKey: "b.txtScale")
 
       CATransaction.commit()
     }
