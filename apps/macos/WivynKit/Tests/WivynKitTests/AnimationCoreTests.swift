@@ -136,19 +136,34 @@ final class AnimationCoreTests: XCTestCase {
     XCTAssertEqual(start.arcOffsetY, 0, accuracy: 1e-9)
     XCTAssertGreaterThan(start.width, 100)
 
-    // Stage 2: compact dot flying mid-air
+    // Stage 1 pluck anticipation: lifts upward and swells slightly off the transcript
+    let pluck = QuoteFlightMetrics.evaluate(progress: 0.08)
+    XCTAssertEqual(pluck.stage, .condense)
+    XCTAssertLessThan(pluck.arcOffsetY, -7, "Pluck anticipation should lift excerpt upward off the page")
+    XCTAssertGreaterThan(pluck.width, 140, "Pluck anticipation should swell slightly before condensing")
+    XCTAssertGreaterThan(pluck.pluckRippleProgress, 0.2)
+
+    // Stage 2: compact custom wisteria quote orb flying mid-air with comet trail
     let mid = QuoteFlightMetrics.evaluate(progress: 0.48)
     XCTAssertEqual(mid.stage, .flight)
-    XCTAssertLessThan(mid.width, 16, "Mid-flight should be a compact dot")
-    XCTAssertLessThan(mid.height, 16, "Mid-flight should be a compact dot")
+    XCTAssertLessThan(mid.width, 28, "Mid-flight should be a compact emblem orb")
     XCTAssertEqual(mid.dotColorMix, 1, accuracy: 1e-6)
+    XCTAssertEqual(mid.emblemOpacity, 1, accuracy: 1e-6)
+    XCTAssertGreaterThan(mid.trailOpacity, 0.5)
     XCTAssertEqual(mid.opacity, 1, accuracy: 1e-6)
     XCTAssertLessThan(mid.arcOffsetY, -8)
 
-    // Stage 3: expanding into the full-width quote bar at composer contact
-    let expand = QuoteFlightMetrics.evaluate(progress: 0.86)
+    // Stage 3a: impact squash & downward dip right on composer contact
+    let impact = QuoteFlightMetrics.evaluate(progress: 0.74)
+    XCTAssertEqual(impact.stage, .expand)
+    XCTAssertGreaterThan(impact.arcOffsetY, 1.5, "Impact should dip downward into the composer edge")
+    XCTAssertLessThan(impact.height, 18, "Impact should squash vertically on contact")
+    XCTAssertGreaterThan(impact.impactRippleProgress, 0.1)
+
+    // Stage 3b: blooming into the full-width quote bar
+    let expand = QuoteFlightMetrics.evaluate(progress: 0.88)
     XCTAssertEqual(expand.stage, .expand)
-    XCTAssertGreaterThan(expand.width, 200)
+    XCTAssertGreaterThan(expand.width, 220)
     XCTAssertGreaterThan(expand.barContentOpacity, 0.3)
 
     let end = QuoteFlightMetrics.evaluate(progress: 1)

@@ -56,12 +56,16 @@ struct ComposerQuoteBar: View {
           let isIncomingFlightRow = hidingLastForFlight && idx == quotes.count - 1
           QuoteDraftRow(quote: quote) { onRemove(quote.id) }
             .opacity(isIncomingFlightRow ? 0 : 1)
-            .transition(.opacity)
+            .transition(.asymmetric(
+              insertion: .opacity,
+              removal: .opacity.combined(with: .scale(scale: 0.94, anchor: .center))
+            ))
         }
       }
       .padding(.horizontal, 10)
       .padding(.top, 8)
       .padding(.bottom, 2)
+      .clipped()
       .accessibilityIdentifier("composer.quoteBar")
     }
   }
@@ -72,11 +76,30 @@ private struct QuoteDraftRow: View {
   let onRemove: () -> Void
 
   @State private var hoveringDismiss = false
+  @State private var dismissing = false
+  @State private var dismissTask: Task<Void, Never>?
 
   private var preview: String {
     quote.text
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .replacingOccurrences(of: #"\s*\n+\s*"#, with: " ", options: .regularExpression)
+  }
+
+  private func triggerDismiss() {
+    guard !dismissing else { return }
+    if Motion.reduce {
+      onRemove()
+      return
+    }
+    withAnimation(.easeIn(duration: 0.13)) {
+      dismissing = true
+    }
+    dismissTask?.cancel()
+    dismissTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(120))
+      guard !Task.isCancelled else { return }
+      onRemove()
+    }
   }
 
   var body: some View {
@@ -103,18 +126,20 @@ private struct QuoteDraftRow: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
-      Button(action: onRemove) {
+      Button(action: triggerDismiss) {
         Image(systemName: "xmark")
           .font(.system(size: 9.5, weight: .semibold))
           .foregroundStyle(hoveringDismiss ? Palette.ink : Palette.ink3)
+          .rotationEffect(.degrees(hoveringDismiss ? 90 : 0))
           .frame(width: 18, height: 18)
           .background(
-            RoundedRectangle(cornerRadius: 5)
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
               .fill(hoveringDismiss ? Palette.hover : .clear)
           )
       }
-      .buttonStyle(.plain)
+      .buttonStyle(Squish(small: true))
       .onHover { hoveringDismiss = $0 }
+      .animation(.spring(response: 0.24, dampingFraction: 0.78), value: hoveringDismiss)
       .help("移除引用")
       .accessibilityLabel("移除引用")
       .accessibilityIdentifier("composer.quote.dismiss")
@@ -123,6 +148,13 @@ private struct QuoteDraftRow: View {
     .padding(.vertical, 6)
     .fixedSize(horizontal: false, vertical: true)
     .background(Palette.well.opacity(0.72), in: .rect(cornerRadius: Metrics.smallRadius))
+    .scaleEffect(x: dismissing ? 0.94 : 1.0, y: dismissing ? 0.84 : 1.0, anchor: .center)
+    .offset(y: dismissing ? -3 : 0)
+    .opacity(dismissing ? 0 : 1)
+    .onDisappear {
+      dismissTask?.cancel()
+      dismissTask = nil
+    }
   }
 }
 

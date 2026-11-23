@@ -59,6 +59,10 @@ extension EnvironmentValues {
   private(set) var activeQuoteId: UUID?
   @ObservationIgnored private(set) var activeQuote: ActiveQuoteFlight?
 
+  /// Incremented at the exact moment a flying quote orb strikes the top edge of `Composer`,
+  /// letting `Composer` respond with a tactile downward dip and spring recoil.
+  private(set) var composerImpactNonce: Int = 0
+
   /// Non-observed geometry cache updated by `Composer` / `ComposerInput` without causing view redraws.
   @ObservationIgnored var inputFrame: CGRect = .zero
   @ObservationIgnored var composerFrame: CGRect = .zero
@@ -221,7 +225,7 @@ extension EnvironmentValues {
     }
 
     let flightId = UUID()
-    let duration = 0.56 * max(Motion.slow, 0.01)
+    let duration = 0.62 * max(Motion.slow, 0.01)
     let quoteFlight = ActiveQuoteFlight(
       id: flightId,
       preview: trimmed,
@@ -237,14 +241,13 @@ extension EnvironmentValues {
     activeQuote = quoteFlight
     activeQuoteId = flightId
 
-    // Stage 3 starts at p = 0.72: open ComposerQuoteBar space right as the dot touches the composer and expands.
-    if let onLanding {
-      let handoffMs = max(80, Int(duration * 0.70 * 1000))
-      quoteLandingTask = Task { @MainActor [weak self] in
-        try? await Task.sleep(for: .milliseconds(handoffMs))
-        guard !Task.isCancelled, self != nil else { return }
-        onLanding()
-      }
+    // Stage 3 impact hits at p = 0.69: trigger Composer recoil & open ComposerQuoteBar right on impact.
+    let impactMs = max(80, Int(duration * 0.68 * 1000))
+    quoteLandingTask = Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .milliseconds(impactMs))
+      guard !Task.isCancelled, let self else { return }
+      self.composerImpactNonce &+= 1
+      onLanding?()
     }
 
     quoteSettleTask = Task { @MainActor [weak self] in
@@ -457,10 +460,13 @@ private struct SendFlightLayerHost: NSViewRepresentable {
   }
 }
 
-/// GPU-composited 3-stage `CALayer` morph overlay:
-/// Stage 1 (Condense): selected excerpt condenses into a crisp wisteria dot.
-/// Stage 2 (Flight): the dot glides smoothly along a damped arc to the composer top edge.
-/// Stage 3 (Expand): upon touching the composer, the dot blooms into the full-width quote bar.
+/// GPU-composited 3-stage tactile `CALayer` morph overlay:
+/// Stage 1 (Pluck & Condense): lifts off the transcript with a crisp pluck ring and condenses into a
+///   custom Wivyn wisteria quote-emblem orb (`❝`).
+/// Stage 2 (Glide & Dive): accelerates toward the composer with subtle teardrop stretch and 3 stardust
+///   comet-trail motes.
+/// Stage 3 (Impact & Bloom): squashes on contact with an expanding impact halo, then blooms into the
+///   full-width quote bar seamlessly handing off to `ComposerQuoteBar`.
 struct QuoteFlightOverlay: View {
   let coordinator: FlightCoordinator
 
@@ -469,6 +475,7 @@ struct QuoteFlightOverlay: View {
       QuoteFlightLayerHost(
         flight: flight,
         sourceSnapshot: renderSourceSnapshot(for: flight),
+        emblemSnapshot: renderEmblemSnapshot(),
         barSnapshot: renderBarSnapshot(for: flight),
         onComplete: { coordinator.finishQuote(flightId: flight.id) }
       )
@@ -488,6 +495,31 @@ struct QuoteFlightOverlay: View {
       .padding(.horizontal, 6)
       .frame(width: flight.startSize.width, height: flight.startSize.height, alignment: .leading)
     let renderer = ImageRenderer(content: textView)
+    renderer.scale = scale
+    return renderer.cgImage
+  }
+
+  /// Wivyn signature flying emblem: crisp white opening quote mark with a soft specular dew glint.
+  private func renderEmblemSnapshot() -> CGImage? {
+    let scale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+    let emblem = ZStack {
+      // Subtle upper-left specular sheen so the wisteria orb feels like a tactile translucent bead
+      Circle()
+        .fill(
+          RadialGradient(
+            colors: [Color.white.opacity(0.42), Color.white.opacity(0)],
+            center: UnitPoint(x: 0.30, y: 0.24),
+            startRadius: 0.5,
+            endRadius: 11
+          )
+        )
+      Image(systemName: "quote.opening")
+        .font(.system(size: 9.5, weight: .bold))
+        .foregroundStyle(Color.white.opacity(0.96))
+        .shadow(color: Color.black.opacity(0.14), radius: 1, y: 0.5)
+    }
+    .frame(width: 24, height: 24)
+    let renderer = ImageRenderer(content: emblem)
     renderer.scale = scale
     return renderer.cgImage
   }
@@ -522,6 +554,7 @@ struct QuoteFlightOverlay: View {
 private struct QuoteFlightLayerHost: NSViewRepresentable {
   let flight: FlightCoordinator.ActiveQuoteFlight
   let sourceSnapshot: CGImage?
+  let emblemSnapshot: CGImage?
   let barSnapshot: CGImage?
   let onComplete: @MainActor () -> Void
 
@@ -539,6 +572,7 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
       in: nsView,
       flight: flight,
       sourceSnapshot: sourceSnapshot,
+      emblemSnapshot: emblemSnapshot,
       barSnapshot: barSnapshot,
       onComplete: onComplete
     )
@@ -569,6 +603,7 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
       in host: NSView,
       flight: FlightCoordinator.ActiveQuoteFlight,
       sourceSnapshot: CGImage?,
+      emblemSnapshot: CGImage?,
       barSnapshot: CGImage?,
       onComplete: @escaping @MainActor () -> Void
     ) {
@@ -578,29 +613,72 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
       }
 
       let backingScale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+      let dotSize: CGFloat = 22
 
-      // 1) Outer container layer: moves along the 3-stage trajectory and casts a soft floating shadow.
+      // A) Origin pluck ripple ring: left behind at the transcript selection as text lifts off the page.
+      let pluckRing = CALayer()
+      pluckRing.position = flight.startCenter
+      pluckRing.bounds = CGRect(origin: .zero, size: flight.startSize)
+      pluckRing.cornerRadius = 7
+      pluckRing.cornerCurve = .continuous
+      pluckRing.borderWidth = 1.25
+      pluckRing.borderColor = NSColor(Palette.wisteria).withAlphaComponent(0.55).cgColor
+      pluckRing.backgroundColor = NSColor(Palette.wisteriaSoft).withAlphaComponent(0.35).cgColor
+      pluckRing.opacity = 0
+      root.addSublayer(pluckRing)
+
+      // B) Composer impact ripple halo: bursts horizontally from the strike point when the orb hits composer.
+      let impactRing = CALayer()
+      impactRing.position = flight.targetCenter
+      impactRing.bounds = CGRect(x: 0, y: 0, width: 24, height: 10)
+      impactRing.cornerRadius = 5
+      impactRing.cornerCurve = .continuous
+      impactRing.borderWidth = 1.4
+      impactRing.borderColor = NSColor(Palette.wisteria).withAlphaComponent(0.50).cgColor
+      impactRing.backgroundColor = NSColor(Palette.wisteriaSoft).withAlphaComponent(0.28).cgColor
+      impactRing.opacity = 0
+      root.addSublayer(impactRing)
+
+      // C) 3 trailing wisteria stardust motes behind the flying quote orb.
+      let trailSpecs: [(size: CGFloat, lag: Int, maxAlpha: Double)] = [
+        (8.0, 2, 0.44),
+        (5.5, 4, 0.28),
+        (3.5, 6, 0.16),
+      ]
+      let trailLayers: [CALayer] = trailSpecs.map { spec in
+        let mote = CALayer()
+        mote.bounds = CGRect(x: 0, y: 0, width: spec.size, height: spec.size)
+        mote.cornerRadius = spec.size * 0.5
+        mote.backgroundColor = NSColor(Palette.petal).cgColor
+        mote.opacity = 0
+        root.addSublayer(mote)
+        return mote
+      }
+
+      // 1) Outer container layer: moves along the 3-stage trajectory with rotation and floating shadow.
       let containerLayer = CALayer()
       containerLayer.bounds = .zero
       containerLayer.position = flight.targetCenter
       containerLayer.opacity = 0
       containerLayer.masksToBounds = false
-      containerLayer.shadowColor = NSColor(Palette.shadow).cgColor
-      containerLayer.shadowRadius = 10
-      containerLayer.shadowOffset = CGSize(width: 0, height: 4)
+      containerLayer.shadowColor = NSColor(Palette.wisteriaInk).withAlphaComponent(0.45).cgColor
+      containerLayer.shadowRadius = 11
+      containerLayer.shadowOffset = CGSize(width: 0, height: 5)
       containerLayer.shadowOpacity = 0
       root.addSublayer(containerLayer)
 
-      // 2) Morphing shell layer: condenses from selection rect -> circular wisteria dot -> full quote bar.
+      // 2) Morphing shell layer: lifts -> condenses into wisteria bead -> squashes & blooms into quote bar.
       let shellLayer = CALayer()
       shellLayer.position = .zero
       shellLayer.bounds = CGRect(origin: .zero, size: flight.targetSize)
       shellLayer.cornerRadius = Metrics.smallRadius
       shellLayer.cornerCurve = .continuous
+      shellLayer.borderColor = NSColor.white.withAlphaComponent(0.42).cgColor
+      shellLayer.borderWidth = 0
       shellLayer.masksToBounds = true
       containerLayer.addSublayer(shellLayer)
 
-      // 3) Source excerpt text layer (centered inside shell, fades out quickly while condensing).
+      // 3) Source excerpt text layer (centered inside shell, lifts and fades out while condensing).
       let sourceLayer = CALayer()
       sourceLayer.bounds = CGRect(origin: .zero, size: flight.startSize)
       sourceLayer.position = CGPoint(x: flight.targetSize.width / 2, y: flight.targetSize.height / 2)
@@ -610,7 +688,17 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
       sourceLayer.opacity = 0
       shellLayer.addSublayer(sourceLayer)
 
-      // 4) Final quote bar content layer (centered inside shell, blooms in during Stage 3 expansion).
+      // 4) Custom Wivyn `❝` quote emblem + dew sheen centered inside the orb during Stage 1b & Stage 2.
+      let emblemLayer = CALayer()
+      emblemLayer.bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
+      emblemLayer.position = CGPoint(x: flight.targetSize.width / 2, y: flight.targetSize.height / 2)
+      emblemLayer.contents = emblemSnapshot
+      emblemLayer.contentsGravity = .center
+      emblemLayer.contentsScale = backingScale
+      emblemLayer.opacity = 0
+      shellLayer.addSublayer(emblemLayer)
+
+      // 5) Final quote bar content layer (centered inside shell, blooms in during Stage 3 expansion).
       let barLayer = CALayer()
       barLayer.bounds = CGRect(origin: .zero, size: flight.targetSize)
       barLayer.position = CGPoint(x: flight.targetSize.width / 2, y: flight.targetSize.height / 2)
@@ -622,20 +710,31 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
 
       let startSurface = NSColor(Palette.wisteriaSoft)
       let dotSurface = NSColor(Palette.wisteria)
-      let endSurface = NSColor(Palette.well).withAlphaComponent(0.72)
+      let endSurface = NSColor(Palette.well).withAlphaComponent(0.76)
 
-      let steps = 56
+      let steps = 64
       var keyTimes: [NSNumber] = []
       var positions: [NSValue] = []
+      var rawPoints: [CGPoint] = []
+      var rotations: [NSNumber] = []
       var opacities: [NSNumber] = []
       var shadows: [NSNumber] = []
       var shellBounds: [NSValue] = []
       var shellCorners: [NSNumber] = []
       var shellColors: [CGColor] = []
+      var shellBorders: [NSNumber] = []
       var childCenters: [NSValue] = []
       var sourceOpacities: [NSNumber] = []
       var sourceScales: [NSNumber] = []
+      var emblemOpacities: [NSNumber] = []
+      var emblemScales: [NSNumber] = []
       var barOpacities: [NSNumber] = []
+      var pluckRingBounds: [NSValue] = []
+      var pluckRingOpacities: [NSNumber] = []
+      var impactRingBounds: [NSValue] = []
+      var impactRingCorners: [NSNumber] = []
+      var impactRingOpacities: [NSNumber] = []
+      var trailStrengths: [Double] = []
 
       for i in 0...steps {
         let p = Double(i) / Double(steps)
@@ -643,39 +742,70 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
           progress: p,
           startWidth: flight.startSize.width,
           startHeight: flight.startSize.height,
-          dotSize: 12,
+          dotSize: dotSize,
           targetWidth: flight.targetSize.width,
           targetHeight: flight.targetSize.height,
-          arcLift: 16
+          arcLift: 18
         )
 
         let x = flight.startCenter.x + (flight.targetCenter.x - flight.startCenter.x) * m.horizontalProgress
         let y = flight.startCenter.y + (flight.targetCenter.y - flight.startCenter.y) * m.verticalProgress + m.arcOffsetY
+        let pt = CGPoint(x: x, y: y)
+        rawPoints.append(pt)
 
         keyTimes.append(NSNumber(value: p))
         positions.append(NSValue(point: NSPoint(x: x, y: y)))
+        rotations.append(NSNumber(value: m.rotationRadians))
         opacities.append(NSNumber(value: m.opacity))
         shadows.append(NSNumber(value: m.shadowOpacity))
 
         let rect = CGRect(x: 0, y: 0, width: m.width, height: m.height)
         shellBounds.append(NSValue(rect: rect))
         shellCorners.append(NSNumber(value: m.cornerRadius))
+        shellBorders.append(NSNumber(value: 0.9 * m.dotColorMix))
         childCenters.append(NSValue(point: NSPoint(x: m.width * 0.5, y: m.height * 0.5)))
 
         let baseColor = m.stage == .expand ? endSurface : startSurface
         shellColors.append(Self.blendedColor(baseColor, dotSurface, t: CGFloat(m.dotColorMix)))
 
         sourceOpacities.append(NSNumber(value: m.sourceTextOpacity))
-        let srcScale = 0.72 + 0.28 * m.sourceTextOpacity
-        sourceScales.append(NSNumber(value: srcScale))
+        sourceScales.append(NSNumber(value: 0.78 + 0.22 * m.sourceTextOpacity))
+
+        emblemOpacities.append(NSNumber(value: m.emblemOpacity))
+        emblemScales.append(NSNumber(value: m.emblemScale))
         barOpacities.append(NSNumber(value: m.barContentOpacity))
+        trailStrengths.append(m.trailOpacity)
+
+        // Pluck ripple ring at startCenter
+        let pr = Easing.easeOutCubic.evaluate(m.pluckRippleProgress)
+        let pluckW = flight.startSize.width + 18 * pr
+        let pluckH = flight.startSize.height + 10 * pr
+        pluckRingBounds.append(NSValue(rect: CGRect(x: 0, y: 0, width: pluckW, height: pluckH)))
+        let pluckAlpha = m.pluckRippleProgress > 0 && m.pluckRippleProgress < 1
+          ? sin(.pi * min(1, m.pluckRippleProgress * 1.15)) * (1.0 - pr) * 0.85
+          : 0
+        pluckRingOpacities.append(NSNumber(value: pluckAlpha))
+
+        // Impact ripple halo at targetCenter
+        let ir = Easing.easeOutQuint.evaluate(m.impactRippleProgress)
+        let impactW = 24 + (flight.targetSize.width * 0.72) * ir
+        let impactH = 10 + 26 * ir
+        impactRingBounds.append(NSValue(rect: CGRect(x: 0, y: 0, width: impactW, height: impactH)))
+        impactRingCorners.append(NSNumber(value: min(impactH * 0.5, 11)))
+        let impactAlpha = m.impactRippleProgress > 0 && m.impactRippleProgress < 1
+          ? (1.0 - ir) * 0.85
+          : 0
+        impactRingOpacities.append(NSNumber(value: impactAlpha))
       }
 
       let dur = flight.duration
 
       CATransaction.begin()
-      CATransaction.setCompletionBlock { [weak containerLayer] in
+      CATransaction.setCompletionBlock { [weak containerLayer, weak pluckRing, weak impactRing] in
         containerLayer?.removeFromSuperlayer()
+        pluckRing?.removeFromSuperlayer()
+        impactRing?.removeFromSuperlayer()
+        for mote in trailLayers { mote.removeFromSuperlayer() }
         Task { @MainActor in onComplete() }
       }
 
@@ -691,17 +821,43 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
         return anim
       }
 
+      pluckRing.add(makeKeyframe("bounds", values: pluckRingBounds), forKey: "quote.pluckBounds")
+      pluckRing.add(makeKeyframe("opacity", values: pluckRingOpacities, holdFinal: true), forKey: "quote.pluckOpacity")
+
+      impactRing.add(makeKeyframe("bounds", values: impactRingBounds), forKey: "quote.impactBounds")
+      impactRing.add(makeKeyframe("cornerRadius", values: impactRingCorners), forKey: "quote.impactCorner")
+      impactRing.add(makeKeyframe("opacity", values: impactRingOpacities, holdFinal: true), forKey: "quote.impactOpacity")
+
+      for (idx, mote) in trailLayers.enumerated() {
+        let spec = trailSpecs[idx]
+        var motePositions: [NSValue] = []
+        var moteOpacities: [NSNumber] = []
+        for i in 0...steps {
+          let lagged = rawPoints[max(0, i - spec.lag)]
+          motePositions.append(NSValue(point: NSPoint(x: lagged.x, y: lagged.y)))
+          moteOpacities.append(NSNumber(value: trailStrengths[i] * spec.maxAlpha))
+        }
+        mote.add(makeKeyframe("position", values: motePositions), forKey: "quote.trailPos.\(idx)")
+        mote.add(makeKeyframe("opacity", values: moteOpacities, holdFinal: true), forKey: "quote.trailAlpha.\(idx)")
+      }
+
       containerLayer.add(makeKeyframe("position", values: positions), forKey: "quote.pos")
+      containerLayer.add(makeKeyframe("transform.rotation.z", values: rotations), forKey: "quote.rot")
       containerLayer.add(makeKeyframe("opacity", values: opacities, holdFinal: true), forKey: "quote.opacity")
       containerLayer.add(makeKeyframe("shadowOpacity", values: shadows), forKey: "quote.shadow")
 
       shellLayer.add(makeKeyframe("bounds", values: shellBounds, holdFinal: true), forKey: "quote.bounds")
       shellLayer.add(makeKeyframe("cornerRadius", values: shellCorners, holdFinal: true), forKey: "quote.corner")
       shellLayer.add(makeKeyframe("backgroundColor", values: shellColors, holdFinal: true), forKey: "quote.bg")
+      shellLayer.add(makeKeyframe("borderWidth", values: shellBorders, holdFinal: true), forKey: "quote.border")
 
       sourceLayer.add(makeKeyframe("position", values: childCenters), forKey: "quote.srcPos")
       sourceLayer.add(makeKeyframe("opacity", values: sourceOpacities, holdFinal: true), forKey: "quote.srcOpacity")
       sourceLayer.add(makeKeyframe("transform.scale", values: sourceScales), forKey: "quote.srcScale")
+
+      emblemLayer.add(makeKeyframe("position", values: childCenters), forKey: "quote.embPos")
+      emblemLayer.add(makeKeyframe("opacity", values: emblemOpacities, holdFinal: true), forKey: "quote.embOpacity")
+      emblemLayer.add(makeKeyframe("transform.scale", values: emblemScales), forKey: "quote.embScale")
 
       barLayer.add(makeKeyframe("position", values: childCenters, holdFinal: true), forKey: "quote.barPos")
       barLayer.add(makeKeyframe("opacity", values: barOpacities, holdFinal: true), forKey: "quote.barOpacity")

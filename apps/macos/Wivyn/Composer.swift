@@ -35,6 +35,8 @@ struct Composer: View {
   /// Escape puts the suggestions away until the word that raised them is left.
   @State private var hushed = false
   @State private var proxy = ComposerProxy()
+  @State private var impactDepressed = false
+  @State private var impactTask: Task<Void, Never>?
 
   private var text: String { session.draftText(for: session.selection) }
   private var attachments: [Attachment] { session.attachments(for: session.selection) }
@@ -108,10 +110,31 @@ struct Composer: View {
     }
     .task(id: trigger) { await suggest() }
     .onChange(of: session.selection) { composing = false }
+    .onChange(of: flightCoordinator?.composerImpactNonce ?? 0) { _, newValue in
+      guard newValue > 0, !Motion.reduce else { return }
+      impactTask?.cancel()
+      withAnimation(.easeOut(duration: 0.075)) {
+        impactDepressed = true
+      }
+      impactTask = Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(78))
+        guard !Task.isCancelled else { return }
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.52)) {
+          impactDepressed = false
+        }
+      }
+    }
+    .scaleEffect(x: impactDepressed ? 1.007 : 1.0, y: impactDepressed ? 0.990 : 1.0, anchor: .bottom)
+    .offset(y: impactDepressed ? 3.5 : 0)
     .animation(Motion.hoverOut, value: focused)
     .animation(Motion.hoverOut, value: dropping)
     .animation(Motion.reveal ?? Motion.leave, value: attachments.map(\.id))
+    .animation(.spring(response: 0.26, dampingFraction: 0.86), value: quotes.map(\.id))
     .onAppear(perform: preset)
+    .onDisappear {
+      impactTask?.cancel()
+      impactTask = nil
+    }
     .onChange(of: session.composerFocusNonce) { proxy.focus() }
     .onChange(of: session.selection) {
       panel = nil
@@ -131,7 +154,15 @@ struct Composer: View {
     return VStack(alignment: .leading, spacing: 0) {
       if !attachments.isEmpty { tray }
       if !quotes.isEmpty {
-        ComposerQuoteBar(quotes: quotes) { session.removeQuote($0, for: session.selection) }
+        ComposerQuoteBar(quotes: quotes) { quoteId in
+          withAnimation(.spring(response: 0.26, dampingFraction: 0.86)) {
+            session.removeQuote(quoteId, for: session.selection)
+          }
+        }
+        .transition(.asymmetric(
+          insertion: .opacity,
+          removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+        ))
       }
       if let waitingAsk { askAssociationRow(waitingAsk) }
       if let activeNotice { noticeRow(activeNotice) }
@@ -193,7 +224,10 @@ struct Composer: View {
     // The edge is drawn under the sheet's content, so nothing that floats from it is crossed by it.
     .background {
       RoundedRectangle(cornerRadius: 14).fill(Palette.surface).shadow(color: Palette.shadow.opacity(0.07), radius: 3, y: 1)
-      RoundedRectangle(cornerRadius: 14).strokeBorder(focused ? Palette.petal : Palette.line2, lineWidth: focused ? 1 : 0.5)
+      RoundedRectangle(cornerRadius: 14).strokeBorder(
+        impactDepressed ? Palette.wisteria.opacity(0.55) : (focused ? Palette.petal : Palette.line2),
+        lineWidth: (focused || impactDepressed) ? 1 : 0.5
+      )
     }
   }
 
