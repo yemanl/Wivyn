@@ -6,8 +6,17 @@ import type { SleepPhase } from './sleep.js';
 import { promptConstants } from './prompts.js';
 import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
 export const CONSOLIDATION_SCHEMA = 'ALTER TABLE changesets ADD COLUMN sleep_data TEXT;';
-export const SLEEP_INPUT_TOKEN_LIMIT = 16000;
+export const SLEEP_INPUT_TOKEN_LIMIT = 64000;
+export const SLEEP_MIN_INPUT_TOKEN_LIMIT = 16000;
+export const SLEEP_MAX_INPUT_TOKEN_LIMIT = 128000;
 export const RELATED_EPISODE_LIMIT = 24;
+export function sleepInputTokenLimit(ctx: ModuleContext, outputReserve = 6000): number {
+  const limits = ctx.has('models') ? ctx.use('models').completionLimits('mind') : null;
+  if (!limits) return SLEEP_INPUT_TOKEN_LIMIT;
+  const safeCeiling = Math.max(2000, limits.contextWindow - outputReserve);
+  const scaled = Math.floor(safeCeiling * 0.6);
+  return Math.min(safeCeiling, SLEEP_MAX_INPUT_TOKEN_LIMIT, Math.max(SLEEP_MIN_INPUT_TOKEN_LIMIT, scaled));
+}
 export function sleepConsolidation(ctx: ModuleContext): SleepPhase {
   return {
     phase: 1,
@@ -47,7 +56,8 @@ export function sleepConsolidation(ctx: ModuleContext): SleepPhase {
           },
           now,
         );
-      while (estimateTokens(promptConstants.consolidation! + serialize()) > SLEEP_INPUT_TOKEN_LIMIT - 1000) {
+      const tokenLimit = sleepInputTokenLimit(ctx);
+      while (estimateTokens(promptConstants.consolidation! + serialize()) > tokenLimit - 1000) {
         if (related.length) related.pop();
         else if (neighbors.length) neighbors.pop();
         else if (episodes.length) episodes.pop();

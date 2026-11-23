@@ -50,7 +50,7 @@ export type ModelsApi = {
    * throws. It is not retried.
    */
   complete(request: CompletionRequest): Promise<string | undefined>;
-  completionLimits(): { contextWindow: number; maxTokens: number } | null;
+  completionLimits(slot?: ModelSlot): { contextWindow: number; maxTokens: number } | null;
   /**
    * One vector per text from the Embedding model in `config.json`, or null when none is configured or it cannot be
    * called (no key when remote or not OpenAI-compatible). A request that fails throws.
@@ -219,9 +219,8 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
       },
       api: {
         readiness,
-        completionLimits() {
-          const model =
-            current.model && current.models.getModel(current.model.provider, current.model.modelId);
+        completionLimits(slot?: ModelSlot) {
+          const model = resolveForSlot(slot);
           return readiness() === 'ready' && model
             ? { contextWindow: model.contextWindow, maxTokens: model.maxTokens }
             : null;

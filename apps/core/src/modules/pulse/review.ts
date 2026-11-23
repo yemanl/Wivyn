@@ -7,8 +7,10 @@ import type { ReviewCandidate } from '../self/review.js';
 import type { SleepPhase } from './sleep.js';
 import { promptConstants } from './prompts.js';
 import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
-import { SLEEP_INPUT_TOKEN_LIMIT } from './consolidation.js';
+import { sleepInputTokenLimit } from './consolidation.js';
 export const REVIEW_RELATED_EPISODE_LIMIT = 32;
+export const MIN_REVIEW_CANDIDATES = 5;
+export const REVIEW_QUOTE_SOFT_CAP = 400;
 export const REVIEW_QUEUE_SCHEMA =
   'CREATE TABLE candidate_reviews(id TEXT PRIMARY KEY, at INTEGER NOT NULL);';
 export const reviewTables = { candidate_reviews: { keys: ['id'], columns: ['id', 'at'] } };
@@ -123,13 +125,16 @@ export function sleepReview(ctx: ModuleContext, db: () => DatabaseSync): SleepPh
         },
       };
       const quotes = memory.evidenceQuotes(input.episodes.map(node => node.id));
-      let includeQuotes = true;
+      const episodeQuotes = new Map(
+        input.episodes.map(node => [node.id, (quotes[node.id] ?? []).map(item => ({ ...item }))]),
+      );
+      let quotesDropped = false;
       const serialize = () =>
         modelInput(
           {
             ...input,
             episodes: input.episodes.map(node =>
-              includeQuotes ? { ...node, quotes: quotes[node.id] ?? [] } : node,
+              quotesDropped ? node : { ...node, quotes: episodeQuotes.get(node.id) ?? [] },
             ),
             summaryBasisEpisodes: input.episodes
               .filter(node => state.basisIds.includes(node.id))
@@ -148,20 +153,120 @@ export function sleepReview(ctx: ModuleContext, db: () => DatabaseSync): SleepPh
         ]);
         input.episodes = input.episodes.filter(node => needed.has(node.id));
       }
-      while (estimateTokens(promptConstants.review! + serialize()) > SLEEP_INPUT_TOKEN_LIMIT - 1000) {
+      const trimmed = {
+        related: 0,
+        candidates: 0,
+        backgroundQuotes: 0,
+        excessQuotes: 0,
+        truncatedQuotes: 0,
+        stateRows: 0,
+        droppedQuotes: 0,
+        episodes: 0,
+      };
+      let maxQuotesPerEpisode = 2;
+      let quotesTruncated = false;
+      const dropOneBackgroundQuote = () => {
+        const support = new Set(input.candidates.flatMap(row => row.support));
+        for (const node of input.episodes) {
+          if (support.has(node.id)) continue;
+          const list = episodeQuotes.get(node.id);
+          if (list && list.length > 0) {
+            episodeQuotes.set(node.id, []);
+            trimmed.backgroundQuotes += list.length;
+            return true;
+          }
+        }
+        return false;
+      };
+      const trimExcessQuotes = () => {
+        while (maxQuotesPerEpisode >= 1) {
+          let removed = 0;
+          for (const node of input.episodes) {
+            const list = episodeQuotes.get(node.id);
+            if (!list || list.length <= maxQuotesPerEpisode) continue;
+            const owners = list.filter(item => item.role === 'owner');
+            const others = list.filter(item => item.role !== 'owner');
+            const kept = [...owners, ...others].slice(0, maxQuotesPerEpisode);
+            removed += list.length - kept.length;
+            episodeQuotes.set(node.id, kept);
+          }
+          maxQuotesPerEpisode--;
+          if (removed > 0) {
+            trimmed.excessQuotes += removed;
+            return true;
+          }
+        }
+        return false;
+      };
+      const truncateLongQuotes = () => {
+        if (quotesTruncated) return false;
+        quotesTruncated = true;
+        let count = 0;
+        for (const node of input.episodes) {
+          const list = episodeQuotes.get(node.id);
+          if (!list) continue;
+          for (const item of list) {
+            if (item.quote.length > REVIEW_QUOTE_SOFT_CAP) {
+              item.quote = `${item.quote.slice(0, REVIEW_QUOTE_SOFT_CAP)}…`;
+              count++;
+            }
+          }
+        }
+        if (count > 0) {
+          trimmed.truncatedQuotes += count;
+          return true;
+        }
+        return false;
+      };
+      const tokenLimit = sleepInputTokenLimit(ctx);
+      let serialized = serialize();
+      let estimatedTokens = estimateTokens(promptConstants.review! + serialized);
+      while (estimatedTokens > tokenLimit - 1000) {
         const related = retrieved.pop();
         if (related) {
           for (const row of input.candidates) row.related = row.related.filter(id => id !== related.node.id);
-        } else if (input.state.relationshipEvents.length) input.state.relationshipEvents.pop();
-        else if (input.state.autobiography.length) input.state.autobiography.pop();
-        else if (input.state.dispositions.length) input.state.dispositions.pop();
-        else if (includeQuotes) includeQuotes = false;
-        else if (input.candidates.length) input.candidates.pop();
-        else if (input.episodes.length) input.episodes.pop();
-        else throw new Error('review_prompt_exceeds_budget');
+          trimmed.related++;
+        } else if (input.candidates.length > MIN_REVIEW_CANDIDATES) {
+          input.candidates.pop();
+          trimmed.candidates++;
+        } else if (dropOneBackgroundQuote()) {
+          // Background episode quotes trimmed before touching candidate evidence or self state.
+        } else if (trimExcessQuotes()) {
+          // Excess quotes per episode reduced progressively (2 -> 1), preferring owner quotes.
+        } else if (truncateLongQuotes()) {
+          // Oversized quotes truncated to REVIEW_QUOTE_SOFT_CAP rather than wiped out.
+        } else if (input.state.relationshipEvents.length) {
+          input.state.relationshipEvents.pop();
+          trimmed.stateRows++;
+        } else if (input.state.autobiography.length) {
+          input.state.autobiography.pop();
+          trimmed.stateRows++;
+        } else if (input.state.dispositions.length) {
+          input.state.dispositions.pop();
+          trimmed.stateRows++;
+        } else if (!quotesDropped) {
+          for (const node of input.episodes) trimmed.droppedQuotes += episodeQuotes.get(node.id)?.length ?? 0;
+          episodeQuotes.clear();
+          quotesDropped = true;
+        } else if (input.candidates.length) {
+          input.candidates.pop();
+          trimmed.candidates++;
+        } else if (input.episodes.length) {
+          input.episodes.pop();
+          trimmed.episodes++;
+        } else throw new Error('review_prompt_exceeds_budget');
         // Dropped candidates and table rows must not leave their evidence consuming the remaining budget.
         pruneEpisodes();
+        serialized = serialize();
+        estimatedTokens = estimateTokens(promptConstants.review! + serialized);
       }
+      const budgetData = {
+        budget: tokenLimit,
+        estimatedTokens,
+        candidates: input.candidates.length,
+        episodes: input.episodes.length,
+        trimmed,
+      };
       if (
         !state.needsRebuild &&
         !input.candidates.length &&
@@ -174,14 +279,14 @@ export function sleepReview(ctx: ModuleContext, db: () => DatabaseSync): SleepPh
       const result = await completeMind(ctx, {
         slot: 'mind',
         system: promptConstants.review!,
-        input: serialize(),
+        input: serialized,
         maxTokens: 6000,
         timeoutMs: MIND_TIMEOUT_MS,
         signal,
       });
       if (typeof result !== 'string') {
         const planned = maintenance();
-        return { ops: planned.ops, rejected: [...planned.rejected, result] };
+        return { ops: planned.ops, rejected: [...planned.rejected, result], data: budgetData };
       }
       signal.throwIfAborted();
       let raw: unknown;
@@ -269,7 +374,7 @@ export function sleepReview(ctx: ModuleContext, db: () => DatabaseSync): SleepPh
           before: (db().prepare('SELECT * FROM candidate_reviews WHERE id=?').get(id) ?? null) as MindValue,
           after: { id, at: ctx.now() },
         });
-      return { ops: planned.ops, rejected: planned.rejected };
+      return { ops: planned.ops, rejected: planned.rejected, data: budgetData };
     },
   };
 }
