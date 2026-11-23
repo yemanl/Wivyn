@@ -6,7 +6,7 @@ import WivynKit
 /// Telegram `PanelAnimation`-inspired anchored panel container driven by Core Animation.
 ///
 /// Expands from `anchor` with staggered width/height curves and synchronized shadow & opacity reveal.
-/// Keyframe curves from `AnchoredPanelMetrics` are committed directly to a `CALayer` (`CAAnimationGroup`)
+/// Keyframe curves from `AnchoredPanelMetrics` are committed directly to a child `CALayer` (`CAAnimationGroup`)
 /// so the macOS Render Server composites every frame off the main thread — staying locked at 120fps
 /// even when the app or background build tasks saturate CPU, with zero SwiftUI per-frame body rebuilds
 /// and without `.drawingGroup()` (which blanks AppKit-backed `NSScrollView` lists).
@@ -130,13 +130,22 @@ private struct AnchoredPanelHost<RootView: View>: NSViewRepresentable {
   }
 }
 
+private final class FlippedSurfaceView: NSView {
+  override var isFlipped: Bool { true }
+}
+
 /// AppKit container that hosts the SwiftUI panel content and drives its open/close transition
 /// directly on Core Animation's Render Server via `CAKeyframeAnimation`.
+///
+/// The transform and shadow live on a dedicated child `animatedView` inside this flipped container
+/// so `animatedView.layer`'s parent coordinate system is deterministically top-left / Y-down
+/// (matching SwiftUI `UnitPoint`), regardless of how the enclosing SwiftUI host flips its own layers.
 @MainActor
 private final class AnchoredPanelContainerView<RootView: View>: NSView {
   private static var animationKey: String { "wivyn.anchoredPanel.transition" }
   private static var sampleCount: Int { 28 }
 
+  private let animatedView = FlippedSurfaceView(frame: .zero)
   private let controller: NSHostingController<RootView>
   private var spec: AnchoredPanelSpec
   private var onDismissed: @MainActor () -> Void
@@ -156,6 +165,8 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
 
   override var isFlipped: Bool { true }
 
+  private var animLayer: CALayer? { animatedView.layer }
+
   init(
     rootView: RootView,
     initialPresented: Bool,
@@ -174,10 +185,15 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
     layer?.masksToBounds = false
     layer?.backgroundColor = nil
 
+    animatedView.wantsLayer = true
+    animatedView.layer?.masksToBounds = false
+    animatedView.layer?.backgroundColor = nil
+    addSubview(animatedView)
+
     let hosted = controller.view
     hosted.wantsLayer = true
     hosted.layer?.backgroundColor = nil
-    addSubview(hosted)
+    animatedView.addSubview(hosted)
 
     configureShadowAppearance()
 
@@ -254,12 +270,22 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
 
   override func layout() {
     super.layout()
-    if controller.view.frame != bounds {
-      controller.view.frame = bounds
+    // Update child frame via bounds/position so an active transform on animatedView.layer is never clobbered.
+    let size = bounds.size
+    if let animLayer {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      animLayer.bounds = CGRect(origin: .zero, size: size)
+      let ap = animLayer.anchorPoint
+      animLayer.position = CGPoint(x: size.width * ap.x, y: size.height * ap.y)
+      CATransaction.commit()
+    }
+    if controller.view.frame != CGRect(origin: .zero, size: size) {
+      controller.view.frame = CGRect(origin: .zero, size: size)
     }
     updateShadowGeometry()
 
-    guard bounds.width > 0.5, bounds.height > 0.5 else { return }
+    guard size.width > 0.5, size.height > 0.5 else { return }
     hasLaidOut = true
 
     if pendingInitialOpen {
@@ -273,27 +299,32 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
   func tearDown() {
     generation &+= 1
     isAnimating = false
-    layer?.removeAnimation(forKey: Self.animationKey)
+    animLayer?.removeAnimation(forKey: Self.animationKey)
+  }
+
+  /// Whether `animLayer`'s transform & shadowOffset live in a Y-down (flipped) parent coordinate system.
+  private var parentIsYDown: Bool {
+    animLayer?.superlayer?.isGeometryFlipped ?? true
   }
 
   private func configureShadowAppearance() {
-    guard let layer else { return }
+    guard let animLayer else { return }
     effectiveAppearance.performAsCurrentDrawingAppearance {
-      layer.shadowColor = NSColor(Palette.shadow).cgColor
+      animLayer.shadowColor = NSColor(Palette.shadow).cgColor
     }
-    layer.shadowRadius = spec.shadowRadius
-    layer.shadowOffset = CGSize(width: 0, height: layer.isGeometryFlipped ? spec.shadowY : -spec.shadowY)
+    animLayer.shadowRadius = spec.shadowRadius
+    animLayer.shadowOffset = CGSize(width: 0, height: parentIsYDown ? spec.shadowY : -spec.shadowY)
   }
 
   private func updateShadowGeometry() {
-    guard let layer else { return }
-    layer.shadowRadius = spec.shadowRadius
-    layer.shadowOffset = CGSize(width: 0, height: layer.isGeometryFlipped ? spec.shadowY : -spec.shadowY)
+    guard let animLayer else { return }
+    animLayer.shadowRadius = spec.shadowRadius
+    animLayer.shadowOffset = CGSize(width: 0, height: parentIsYDown ? spec.shadowY : -spec.shadowY)
 
     guard bounds.width > 0.5, bounds.height > 0.5, lastShadowSize != bounds.size else { return }
     lastShadowSize = bounds.size
-    layer.shadowPath = CGPath(
-      roundedRect: bounds,
+    animLayer.shadowPath = CGPath(
+      roundedRect: CGRect(origin: .zero, size: bounds.size),
       cornerWidth: spec.cornerRadius,
       cornerHeight: spec.cornerRadius,
       transform: nil
@@ -307,17 +338,18 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
   }
 
   private func applyStatic(progress: Double) {
-    guard let layer else { return }
+    guard let animLayer else { return }
     let m = AnchoredPanelMetrics.evaluate(progress: progress, growingUpward: spec.growingUpward)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    layer.removeAnimation(forKey: Self.animationKey)
-    layer.transform = Self.makeTransform(
+    animLayer.removeAnimation(forKey: Self.animationKey)
+    animLayer.transform = Self.makeTransform(
       scaleX: m.scaleX, scaleY: m.scaleY, offsetY: m.contentOffsetY,
-      anchor: spec.anchor, size: bounds.size, isGeometryFlipped: layer.isGeometryFlipped
+      anchor: spec.anchor, layerAnchorPoint: animLayer.anchorPoint,
+      size: bounds.size, parentIsYDown: parentIsYDown
     )
-    layer.opacity = Float(m.opacity)
-    layer.shadowOpacity = Float(spec.shadowOpacity * m.shadowOpacity)
+    animLayer.opacity = Float(m.opacity)
+    animLayer.shadowOpacity = Float(spec.shadowOpacity * m.shadowOpacity)
     CATransaction.commit()
     animFrom = progress
     animTo = progress
@@ -325,7 +357,7 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
   }
 
   private func animate(toOpen: Bool) {
-    guard let layer else { return }
+    guard let animLayer else { return }
 
     let now = CACurrentMediaTime()
     let from = currentProgress(at: now)
@@ -345,7 +377,8 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
 
     let duration = baseDuration * min(max(distance, 0.25), 1.0) * max(Motion.slow, 0.01)
     let size = bounds.size
-    let flipped = layer.isGeometryFlipped
+    let yDown = parentIsYDown
+    let layerAP = animLayer.anchorPoint
     let steps = Self.sampleCount
 
     var keyTimes: [NSNumber] = []
@@ -364,7 +397,7 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
       keyTimes.append(NSNumber(value: t))
       transforms.append(NSValue(caTransform3D: Self.makeTransform(
         scaleX: m.scaleX, scaleY: m.scaleY, offsetY: m.contentOffsetY,
-        anchor: spec.anchor, size: size, isGeometryFlipped: flipped
+        anchor: spec.anchor, layerAnchorPoint: layerAP, size: size, parentIsYDown: yDown
       )))
       opacities.append(NSNumber(value: m.opacity))
       shadowOpacities.append(NSNumber(value: spec.shadowOpacity * m.shadowOpacity))
@@ -407,28 +440,29 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
         if !toOpen { self.onDismissed() }
       }
     }
-    layer.transform = Self.makeTransform(
+    animLayer.transform = Self.makeTransform(
       scaleX: finalM.scaleX, scaleY: finalM.scaleY, offsetY: finalM.contentOffsetY,
-      anchor: spec.anchor, size: size, isGeometryFlipped: flipped
+      anchor: spec.anchor, layerAnchorPoint: layerAP, size: size, parentIsYDown: yDown
     )
-    layer.opacity = Float(finalM.opacity)
-    layer.shadowOpacity = Float(spec.shadowOpacity * finalM.shadowOpacity)
-    layer.removeAnimation(forKey: Self.animationKey)
-    layer.add(group, forKey: Self.animationKey)
+    animLayer.opacity = Float(finalM.opacity)
+    animLayer.shadowOpacity = Float(spec.shadowOpacity * finalM.shadowOpacity)
+    animLayer.removeAnimation(forKey: Self.animationKey)
+    animLayer.add(group, forKey: Self.animationKey)
     CATransaction.commit()
   }
 
   private static func makeTransform(
     scaleX: Double, scaleY: Double, offsetY: Double,
-    anchor: UnitPoint, size: CGSize, isGeometryFlipped: Bool
+    anchor: UnitPoint, layerAnchorPoint: CGPoint, size: CGSize, parentIsYDown: Bool
   ) -> CATransform3D {
-    let ax = anchor.x * size.width
-    let ay = (isGeometryFlipped ? anchor.y : (1.0 - anchor.y)) * size.height
-    let ty = isGeometryFlipped ? offsetY : -offsetY
+    let targetY = parentIsYDown ? anchor.y : (1.0 - anchor.y)
+    let dx = (anchor.x - layerAnchorPoint.x) * size.width
+    let dy = (targetY - layerAnchorPoint.y) * size.height
+    let ty = parentIsYDown ? offsetY : -offsetY
     var t = CATransform3DIdentity
-    t = CATransform3DTranslate(t, ax, ay + ty, 0)
+    t = CATransform3DTranslate(t, dx, dy + ty, 0)
     t = CATransform3DScale(t, scaleX, scaleY, 1)
-    t = CATransform3DTranslate(t, -ax, -ay, 0)
+    t = CATransform3DTranslate(t, -dx, -dy, 0)
     return t
   }
 }
