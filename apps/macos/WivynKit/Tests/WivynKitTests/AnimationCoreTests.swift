@@ -131,13 +131,25 @@ final class AnimationCoreTests: XCTestCase {
 
   func testQuoteFlightMetricsArcAndHandoff() {
     let start = QuoteFlightMetrics.evaluate(progress: 0)
+    XCTAssertEqual(start.stage, .condense)
     XCTAssertEqual(start.opacity, 0, accuracy: 1e-9)
     XCTAssertEqual(start.arcOffsetY, 0, accuracy: 1e-9)
+    XCTAssertGreaterThan(start.width, 100)
 
-    let mid = QuoteFlightMetrics.evaluate(progress: 0.5)
-    XCTAssertLessThan(mid.arcOffsetY, -10)
+    // Stage 2: compact dot flying mid-air
+    let mid = QuoteFlightMetrics.evaluate(progress: 0.48)
+    XCTAssertEqual(mid.stage, .flight)
+    XCTAssertLessThan(mid.width, 16, "Mid-flight should be a compact dot")
+    XCTAssertLessThan(mid.height, 16, "Mid-flight should be a compact dot")
+    XCTAssertEqual(mid.dotColorMix, 1, accuracy: 1e-6)
     XCTAssertEqual(mid.opacity, 1, accuracy: 1e-6)
-    XCTAssertGreaterThan(mid.shadowOpacity, 0.15)
+    XCTAssertLessThan(mid.arcOffsetY, -8)
+
+    // Stage 3: expanding into the full-width quote bar at composer contact
+    let expand = QuoteFlightMetrics.evaluate(progress: 0.86)
+    XCTAssertEqual(expand.stage, .expand)
+    XCTAssertGreaterThan(expand.width, 200)
+    XCTAssertGreaterThan(expand.barContentOpacity, 0.3)
 
     let end = QuoteFlightMetrics.evaluate(progress: 1)
     XCTAssertEqual(end.horizontalProgress, 1, accuracy: 1e-9)

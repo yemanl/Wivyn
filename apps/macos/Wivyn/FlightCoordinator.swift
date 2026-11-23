@@ -43,8 +43,9 @@ extension EnvironmentValues {
     let id: UUID
     let preview: String
     let startCenter: CGPoint
+    let startSize: CGSize
     let targetCenter: CGPoint
-    let size: CGSize
+    let targetSize: CGSize
     let duration: Double
   }
 
@@ -154,11 +155,15 @@ extension EnvironmentValues {
     activeRequestId = nil
   }
 
-  /// Launches a GPU-composited `CALayer` quote card flight from the exact selection rect (or fallback pointer)
-  /// down into `ComposerQuoteBar`, invoking `onLanding` right as the card arrives so the quote bar opens in sync.
+  /// Launches a 3-stage GPU-composited `CALayer` morphing quote flight:
+  /// 1. Condense selected text into a wisteria dot
+  /// 2. Glide smoothly along a damped arc toward the composer top edge
+  /// 3. Expand from the dot into the full-width quote bar right as `ComposerQuoteBar` opens to catch it
   func launchQuote(
     text: String,
+    originRect: CGRect? = nil,
     originCenter: CGPoint? = nil,
+    composerHasQuotes: Bool = false,
     onLanding: (@MainActor () -> Void)? = nil
   ) {
     let trimmed = text
@@ -169,14 +174,40 @@ extension EnvironmentValues {
       return
     }
 
-    let cardWidth = min(max(composerFrame.width - 28, 220), 400)
-    let cardSize = CGSize(width: cardWidth, height: 38)
-    let targetCenter = CGPoint(x: composerFrame.midX, y: max(40, composerFrame.minY + 18))
+    let targetWidth = max(220, composerFrame.width - 36)
+    let targetHeight: CGFloat = 30
+    let targetSize = CGSize(width: targetWidth, height: targetHeight)
+    // Align directly with the real ComposerQuoteBar slot immediately above ComposerInput,
+    // regardless of whether a docked todo bar is visible above the composer sheet.
+    let barY: CGFloat
+    if inputFrame.height > 0 {
+      barY = composerHasQuotes
+        ? max(40, inputFrame.minY - 24)
+        : max(40, inputFrame.minY - 24)
+    } else {
+      barY = max(40, composerFrame.minY + 18)
+    }
+    let targetCenter = CGPoint(x: composerFrame.midX, y: barY)
+
+    let startWidth: CGFloat
+    let startHeight: CGFloat
+    let rawOrigin: CGPoint?
+    if let originRect, originRect.width > 0 {
+      startWidth = min(max(originRect.width, 72), 260)
+      startHeight = min(max(originRect.height, 22), 30)
+      rawOrigin = CGPoint(x: originRect.midX, y: originRect.midY)
+    } else {
+      startWidth = min(max(CGFloat(trimmed.count) * 11, 96), 220)
+      startHeight = 24
+      rawOrigin = originCenter
+    }
+    let startSize = CGSize(width: startWidth, height: startHeight)
 
     var startCenter: CGPoint
-    if let originCenter {
-      let clampedX = min(max(originCenter.x, cardWidth / 2 + 12), max(cardWidth / 2 + 12, conversationBounds.width - cardWidth / 2 - 12))
-      let clampedY = min(max(originCenter.y, 44), max(44, targetCenter.y - 48))
+    if let rawOrigin {
+      let halfW = startWidth / 2
+      let clampedX = min(max(rawOrigin.x, halfW + 12), max(halfW + 12, conversationBounds.width - halfW - 12))
+      let clampedY = min(max(rawOrigin.y, 44), max(44, targetCenter.y - 44))
       startCenter = CGPoint(x: clampedX, y: clampedY)
     } else {
       startCenter = CGPoint(x: composerFrame.midX, y: max(80, targetCenter.y - 160))
@@ -184,19 +215,20 @@ extension EnvironmentValues {
         let winPoint = window.mouseLocationOutsideOfEventStream
         let flippedY = window.frame.height - winPoint.y
         let clampedY = min(max(flippedY - 40, 72), max(72, targetCenter.y - 68))
-        let clampedX = min(max(composerFrame.midX + (winPoint.x - window.frame.width * 0.55) * 0.35, composerFrame.minX + cardWidth / 2), composerFrame.maxX - cardWidth / 2)
+        let clampedX = min(max(composerFrame.midX + (winPoint.x - window.frame.width * 0.55) * 0.35, composerFrame.minX + startWidth / 2), composerFrame.maxX - startWidth / 2)
         startCenter = CGPoint(x: clampedX, y: clampedY)
       }
     }
 
     let flightId = UUID()
-    let duration = 0.30 * max(Motion.slow, 0.01)
+    let duration = 0.56 * max(Motion.slow, 0.01)
     let quoteFlight = ActiveQuoteFlight(
       id: flightId,
       preview: trimmed,
       startCenter: startCenter,
+      startSize: startSize,
       targetCenter: targetCenter,
-      size: cardSize,
+      targetSize: targetSize,
       duration: duration
     )
 
@@ -205,8 +237,9 @@ extension EnvironmentValues {
     activeQuote = quoteFlight
     activeQuoteId = flightId
 
+    // Stage 3 starts at p = 0.72: open ComposerQuoteBar space right as the dot touches the composer and expands.
     if let onLanding {
-      let handoffMs = max(60, Int(duration * 0.52 * 1000))
+      let handoffMs = max(80, Int(duration * 0.70 * 1000))
       quoteLandingTask = Task { @MainActor [weak self] in
         try? await Task.sleep(for: .milliseconds(handoffMs))
         guard !Task.isCancelled, self != nil else { return }
@@ -215,7 +248,7 @@ extension EnvironmentValues {
     }
 
     quoteSettleTask = Task { @MainActor [weak self] in
-      try? await Task.sleep(for: .milliseconds(Int((duration + 0.08) * 1000)))
+      try? await Task.sleep(for: .milliseconds(Int((duration * 0.96) * 1000)))
       guard !Task.isCancelled, let self, self.activeQuote?.id == flightId else { return }
       self.finishQuote(flightId: flightId)
     }
@@ -424,7 +457,10 @@ private struct SendFlightLayerHost: NSViewRepresentable {
   }
 }
 
-/// GPU-composited `CALayer` overlay for flying a quoted excerpt down into `ComposerQuoteBar`.
+/// GPU-composited 3-stage `CALayer` morph overlay:
+/// Stage 1 (Condense): selected excerpt condenses into a crisp wisteria dot.
+/// Stage 2 (Flight): the dot glides smoothly along a damped arc to the composer top edge.
+/// Stage 3 (Expand): upon touching the composer, the dot blooms into the full-width quote bar.
 struct QuoteFlightOverlay: View {
   let coordinator: FlightCoordinator
 
@@ -432,7 +468,8 @@ struct QuoteFlightOverlay: View {
     if coordinator.activeQuoteId != nil, let flight = coordinator.activeQuote {
       QuoteFlightLayerHost(
         flight: flight,
-        snapshot: renderSnapshot(for: flight),
+        sourceSnapshot: renderSourceSnapshot(for: flight),
+        barSnapshot: renderBarSnapshot(for: flight),
         onComplete: { coordinator.finishQuote(flightId: flight.id) }
       )
       .allowsHitTesting(false)
@@ -440,26 +477,43 @@ struct QuoteFlightOverlay: View {
     }
   }
 
-  private func renderSnapshot(for flight: FlightCoordinator.ActiveQuoteFlight) -> CGImage? {
+  private func renderSourceSnapshot(for flight: FlightCoordinator.ActiveQuoteFlight) -> CGImage? {
     let scale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
-    let chip = HStack(alignment: .center, spacing: 8) {
-      RoundedRectangle(cornerRadius: 1, style: .continuous)
-        .fill(Palette.wisteria)
-        .frame(width: 2.5, height: 18)
+    let textView = Text(flight.preview)
+      .font(.system(size: Metrics.body))
+      .tracking(Metrics.bodyTracking)
+      .foregroundStyle(Palette.ink)
+      .lineLimit(1)
+      .truncationMode(.tail)
+      .padding(.horizontal, 6)
+      .frame(width: flight.startSize.width, height: flight.startSize.height, alignment: .leading)
+    let renderer = ImageRenderer(content: textView)
+    renderer.scale = scale
+    return renderer.cgImage
+  }
+
+  private func renderBarSnapshot(for flight: FlightCoordinator.ActiveQuoteFlight) -> CGImage? {
+    let scale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+    let barContent = HStack(alignment: .center, spacing: 8) {
+      RoundedRectangle(cornerRadius: 0.75)
+        .fill(Palette.petal)
+        .frame(width: 1.5, height: 16)
       Text(flight.preview)
         .font(.system(size: Metrics.ui))
         .tracking(Metrics.bodyTracking)
         .foregroundStyle(Palette.ink2)
         .lineLimit(1)
         .truncationMode(.tail)
-      Spacer(minLength: 0)
+      Spacer(minLength: 8)
+      Image(systemName: "xmark")
+        .font(.system(size: 9.5, weight: .semibold))
+        .foregroundStyle(Palette.ink3)
+        .frame(width: 18, height: 18)
     }
-    .padding(.horizontal, 11)
-    .frame(width: flight.size.width, height: flight.size.height)
-    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.surface))
-    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Palette.line2, lineWidth: 0.5))
+    .padding(.horizontal, 9)
+    .frame(width: flight.targetSize.width, height: flight.targetSize.height)
 
-    let renderer = ImageRenderer(content: chip)
+    let renderer = ImageRenderer(content: barContent)
     renderer.scale = scale
     return renderer.cgImage
   }
@@ -467,7 +521,8 @@ struct QuoteFlightOverlay: View {
 
 private struct QuoteFlightLayerHost: NSViewRepresentable {
   let flight: FlightCoordinator.ActiveQuoteFlight
-  let snapshot: CGImage?
+  let sourceSnapshot: CGImage?
+  let barSnapshot: CGImage?
   let onComplete: @MainActor () -> Void
 
   func makeNSView(context: Context) -> FlippedHostView {
@@ -480,7 +535,13 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
   func updateNSView(_ nsView: FlippedHostView, context: Context) {
     guard !context.coordinator.started else { return }
     context.coordinator.started = true
-    context.coordinator.startFlight(in: nsView, flight: flight, snapshot: snapshot, onComplete: onComplete)
+    context.coordinator.startFlight(
+      in: nsView,
+      flight: flight,
+      sourceSnapshot: sourceSnapshot,
+      barSnapshot: barSnapshot,
+      onComplete: onComplete
+    )
   }
 
   func makeCoordinator() -> Coordinator { Coordinator() }
@@ -493,10 +554,22 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
   @MainActor final class Coordinator {
     var started = false
 
+    private static func blendedColor(_ a: NSColor, _ b: NSColor, t: CGFloat) -> CGColor {
+      let c1 = a.usingColorSpace(.sRGB) ?? a
+      let c2 = b.usingColorSpace(.sRGB) ?? b
+      let clamped = min(max(t, 0), 1)
+      let r = c1.redComponent + (c2.redComponent - c1.redComponent) * clamped
+      let g = c1.greenComponent + (c2.greenComponent - c1.greenComponent) * clamped
+      let bl = c1.blueComponent + (c2.blueComponent - c1.blueComponent) * clamped
+      let al = c1.alphaComponent + (c2.alphaComponent - c1.alphaComponent) * clamped
+      return NSColor(srgbRed: r, green: g, blue: bl, alpha: al).cgColor
+    }
+
     func startFlight(
       in host: NSView,
       flight: FlightCoordinator.ActiveQuoteFlight,
-      snapshot: CGImage?,
+      sourceSnapshot: CGImage?,
+      barSnapshot: CGImage?,
       onComplete: @escaping @MainActor () -> Void
     ) {
       guard let root = host.layer else {
@@ -504,72 +577,134 @@ private struct QuoteFlightLayerHost: NSViewRepresentable {
         return
       }
 
-      let layer = CALayer()
-      layer.bounds = CGRect(origin: .zero, size: flight.size)
-      layer.position = flight.targetCenter
-      layer.opacity = 0
-      layer.contents = snapshot
-      layer.contentsGravity = .resizeAspect
-      layer.contentsScale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
-      layer.shadowColor = NSColor(Palette.shadow).cgColor
-      layer.shadowRadius = 12
-      layer.shadowOffset = CGSize(width: 0, height: 5)
-      layer.shadowOpacity = 0
-      layer.shadowPath = CGPath(roundedRect: layer.bounds, cornerWidth: 8, cornerHeight: 8, transform: nil)
-      root.addSublayer(layer)
+      let backingScale = NSApp?.keyWindow?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
 
-      let steps = 30
+      // 1) Outer container layer: moves along the 3-stage trajectory and casts a soft floating shadow.
+      let containerLayer = CALayer()
+      containerLayer.bounds = .zero
+      containerLayer.position = flight.targetCenter
+      containerLayer.opacity = 0
+      containerLayer.masksToBounds = false
+      containerLayer.shadowColor = NSColor(Palette.shadow).cgColor
+      containerLayer.shadowRadius = 10
+      containerLayer.shadowOffset = CGSize(width: 0, height: 4)
+      containerLayer.shadowOpacity = 0
+      root.addSublayer(containerLayer)
+
+      // 2) Morphing shell layer: condenses from selection rect -> circular wisteria dot -> full quote bar.
+      let shellLayer = CALayer()
+      shellLayer.position = .zero
+      shellLayer.bounds = CGRect(origin: .zero, size: flight.targetSize)
+      shellLayer.cornerRadius = Metrics.smallRadius
+      shellLayer.cornerCurve = .continuous
+      shellLayer.masksToBounds = true
+      containerLayer.addSublayer(shellLayer)
+
+      // 3) Source excerpt text layer (centered inside shell, fades out quickly while condensing).
+      let sourceLayer = CALayer()
+      sourceLayer.bounds = CGRect(origin: .zero, size: flight.startSize)
+      sourceLayer.position = CGPoint(x: flight.targetSize.width / 2, y: flight.targetSize.height / 2)
+      sourceLayer.contents = sourceSnapshot
+      sourceLayer.contentsGravity = .center
+      sourceLayer.contentsScale = backingScale
+      sourceLayer.opacity = 0
+      shellLayer.addSublayer(sourceLayer)
+
+      // 4) Final quote bar content layer (centered inside shell, blooms in during Stage 3 expansion).
+      let barLayer = CALayer()
+      barLayer.bounds = CGRect(origin: .zero, size: flight.targetSize)
+      barLayer.position = CGPoint(x: flight.targetSize.width / 2, y: flight.targetSize.height / 2)
+      barLayer.contents = barSnapshot
+      barLayer.contentsGravity = .center
+      barLayer.contentsScale = backingScale
+      barLayer.opacity = 0
+      shellLayer.addSublayer(barLayer)
+
+      let startSurface = NSColor(Palette.wisteriaSoft)
+      let dotSurface = NSColor(Palette.wisteria)
+      let endSurface = NSColor(Palette.well).withAlphaComponent(0.72)
+
+      let steps = 56
       var keyTimes: [NSNumber] = []
       var positions: [NSValue] = []
-      var scales: [NSNumber] = []
       var opacities: [NSNumber] = []
       var shadows: [NSNumber] = []
+      var shellBounds: [NSValue] = []
+      var shellCorners: [NSNumber] = []
+      var shellColors: [CGColor] = []
+      var childCenters: [NSValue] = []
+      var sourceOpacities: [NSNumber] = []
+      var sourceScales: [NSNumber] = []
+      var barOpacities: [NSNumber] = []
 
       for i in 0...steps {
         let p = Double(i) / Double(steps)
-        let m = QuoteFlightMetrics.evaluate(progress: p, arcLift: 14)
+        let m = QuoteFlightMetrics.evaluate(
+          progress: p,
+          startWidth: flight.startSize.width,
+          startHeight: flight.startSize.height,
+          dotSize: 12,
+          targetWidth: flight.targetSize.width,
+          targetHeight: flight.targetSize.height,
+          arcLift: 16
+        )
+
         let x = flight.startCenter.x + (flight.targetCenter.x - flight.startCenter.x) * m.horizontalProgress
         let y = flight.startCenter.y + (flight.targetCenter.y - flight.startCenter.y) * m.verticalProgress + m.arcOffsetY
+
         keyTimes.append(NSNumber(value: p))
         positions.append(NSValue(point: NSPoint(x: x, y: y)))
-        scales.append(NSNumber(value: m.scale))
         opacities.append(NSNumber(value: m.opacity))
         shadows.append(NSNumber(value: m.shadowOpacity))
+
+        let rect = CGRect(x: 0, y: 0, width: m.width, height: m.height)
+        shellBounds.append(NSValue(rect: rect))
+        shellCorners.append(NSNumber(value: m.cornerRadius))
+        childCenters.append(NSValue(point: NSPoint(x: m.width * 0.5, y: m.height * 0.5)))
+
+        let baseColor = m.stage == .expand ? endSurface : startSurface
+        shellColors.append(Self.blendedColor(baseColor, dotSurface, t: CGFloat(m.dotColorMix)))
+
+        sourceOpacities.append(NSNumber(value: m.sourceTextOpacity))
+        let srcScale = 0.72 + 0.28 * m.sourceTextOpacity
+        sourceScales.append(NSNumber(value: srcScale))
+        barOpacities.append(NSNumber(value: m.barContentOpacity))
       }
 
       let dur = flight.duration
 
       CATransaction.begin()
-      CATransaction.setCompletionBlock { [weak layer] in
-        layer?.removeFromSuperlayer()
+      CATransaction.setCompletionBlock { [weak containerLayer] in
+        containerLayer?.removeFromSuperlayer()
         Task { @MainActor in onComplete() }
       }
 
-      let posAnim = CAKeyframeAnimation(keyPath: "position")
-      posAnim.values = positions
-      posAnim.keyTimes = keyTimes
-      posAnim.duration = dur
-      layer.add(posAnim, forKey: "quote.position")
+      func makeKeyframe(_ keyPath: String, values: [Any], holdFinal: Bool = false) -> CAKeyframeAnimation {
+        let anim = CAKeyframeAnimation(keyPath: keyPath)
+        anim.values = values
+        anim.keyTimes = keyTimes
+        anim.duration = dur
+        if holdFinal {
+          anim.fillMode = .forwards
+          anim.isRemovedOnCompletion = false
+        }
+        return anim
+      }
 
-      let scaleAnim = CAKeyframeAnimation(keyPath: "transform.scale")
-      scaleAnim.values = scales
-      scaleAnim.keyTimes = keyTimes
-      scaleAnim.duration = dur
-      layer.add(scaleAnim, forKey: "quote.scale")
+      containerLayer.add(makeKeyframe("position", values: positions), forKey: "quote.pos")
+      containerLayer.add(makeKeyframe("opacity", values: opacities, holdFinal: true), forKey: "quote.opacity")
+      containerLayer.add(makeKeyframe("shadowOpacity", values: shadows), forKey: "quote.shadow")
 
-      let opacityAnim = CAKeyframeAnimation(keyPath: "opacity")
-      opacityAnim.values = opacities
-      opacityAnim.keyTimes = keyTimes
-      opacityAnim.duration = dur
-      opacityAnim.fillMode = .forwards
-      opacityAnim.isRemovedOnCompletion = false
-      layer.add(opacityAnim, forKey: "quote.opacity")
+      shellLayer.add(makeKeyframe("bounds", values: shellBounds, holdFinal: true), forKey: "quote.bounds")
+      shellLayer.add(makeKeyframe("cornerRadius", values: shellCorners, holdFinal: true), forKey: "quote.corner")
+      shellLayer.add(makeKeyframe("backgroundColor", values: shellColors, holdFinal: true), forKey: "quote.bg")
 
-      let shadowAnim = CAKeyframeAnimation(keyPath: "shadowOpacity")
-      shadowAnim.values = shadows
-      shadowAnim.keyTimes = keyTimes
-      shadowAnim.duration = dur
-      layer.add(shadowAnim, forKey: "quote.shadow")
+      sourceLayer.add(makeKeyframe("position", values: childCenters), forKey: "quote.srcPos")
+      sourceLayer.add(makeKeyframe("opacity", values: sourceOpacities, holdFinal: true), forKey: "quote.srcOpacity")
+      sourceLayer.add(makeKeyframe("transform.scale", values: sourceScales), forKey: "quote.srcScale")
+
+      barLayer.add(makeKeyframe("position", values: childCenters, holdFinal: true), forKey: "quote.barPos")
+      barLayer.add(makeKeyframe("opacity", values: barOpacities, holdFinal: true), forKey: "quote.barOpacity")
 
       CATransaction.commit()
     }

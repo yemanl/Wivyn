@@ -320,58 +320,178 @@ public struct ScrollEdgeMetrics: Sendable, Equatable {
   }
 }
 
-/// Frame state for flying a quoted excerpt from the transcript down into `ComposerQuoteBar`.
-///
-/// Mirrors `SendFlightMetrics` in reverse: lifts gently before arcing smoothly downward into the
-/// quote bar above the composer, shrinking slightly into a compact pill and landing cleanly.
+/// Frame state for the 3-stage morphing quote flight into `ComposerQuoteBar`:
+/// 1. Condense (`0.00...0.25`): selected excerpt smoothly condenses into a crisp wisteria dot.
+/// 2. Flight (`0.25...0.72`): the dot glides along a damped arc toward the top edge of the composer.
+/// 3. Expand (`0.72...1.00`): upon reaching the composer, the dot blooms horizontally into the quote bar with subtle damping overshoot.
 public struct QuoteFlightMetrics: Sendable, Equatable {
+  public enum Stage: Sendable, Equatable {
+    case condense
+    case flight
+    case expand
+  }
+
+  public let stage: Stage
   public let horizontalProgress: Double
   public let verticalProgress: Double
-  /// Subtle upward lift peak in points (negative moves upward) before descending to the quote bar.
+  /// Vertical lift/arc offset in points (negative moves upward).
   public let arcOffsetY: Double
-  public let scale: Double
+  /// Normalized width/height morph sizes in points.
+  public let width: Double
+  public let height: Double
+  public let cornerRadius: Double
+  /// `1` when rendered as the condensed wisteria dot, `0` when in light pill/bar surface.
+  public let dotColorMix: Double
+  /// Opacity of the initial selected excerpt ghost text while condensing.
+  public let sourceTextOpacity: Double
+  /// Opacity of the final quote bar content (bar + text) as it blooms in Stage 3.
+  public let barContentOpacity: Double
+  /// Overall overlay opacity (fades out cleanly during final handoff).
   public let opacity: Double
   public let shadowOpacity: Double
 
-  public static func evaluate(progress rawProgress: Double, arcLift: Double = 14) -> QuoteFlightMetrics {
+  public static func evaluate(
+    progress rawProgress: Double,
+    startWidth: Double = 140,
+    startHeight: Double = 24,
+    dotSize: Double = 12,
+    targetWidth: Double = 360,
+    targetHeight: Double = 34,
+    arcLift: Double = 16
+  ) -> QuoteFlightMetrics {
     let p = min(max(rawProgress, 0), 1)
+    let t1 = 0.25 // End of Stage 1 (condense -> dot)
+    let t2 = 0.72 // End of Stage 2 (dot flight -> composer contact)
+
     if p <= 0 {
       return QuoteFlightMetrics(
+        stage: .condense,
         horizontalProgress: 0,
         verticalProgress: 0,
         arcOffsetY: 0,
-        scale: 0.92,
+        width: startWidth,
+        height: startHeight,
+        cornerRadius: 6,
+        dotColorMix: 0,
+        sourceTextOpacity: 1,
+        barContentOpacity: 0,
         opacity: 0,
         shadowOpacity: 0
       )
     }
     if p >= 1 {
       return QuoteFlightMetrics(
+        stage: .expand,
         horizontalProgress: 1,
         verticalProgress: 1,
         arcOffsetY: 0,
-        scale: 1,
+        width: targetWidth,
+        height: targetHeight,
+        cornerRadius: 8,
+        dotColorMix: 0,
+        sourceTextOpacity: 0,
+        barContentOpacity: 1,
         opacity: 0,
         shadowOpacity: 0
       )
     }
 
-    let xProgress = Easing.easeOutCubic.evaluate(p)
-    let yProgress = Easing.easeOutCubic.evaluate(p)
-    let arcOffsetY = -sin(.pi * p) * max(0, arcLift)
-    let scale = 0.92 + 0.08 * Easing.easeOutCubic.evaluate(min(1, p * 1.4))
+    let lerp: (Double, Double, Double) -> Double = { a, b, t in a + (b - a) * t }
 
-    // Fade in briskly on liftoff, stay crisp in mid-air, and hand off smoothly into the real QuoteBar.
-    let fadeIn = Easing.easeOutCubic.evaluate(min(1, p / 0.16))
-    let fadeOut = p > 0.82 ? 1.0 - Easing.easeOutCubic.evaluate((p - 0.82) / 0.18) : 1.0
+    let stage: Stage
+    let xProgress: Double
+    let yProgress: Double
+    let arcOffsetY: Double
+    let width: Double
+    let height: Double
+    let cornerRadius: Double
+    let dotColorMix: Double
+    let sourceTextOpacity: Double
+    let barContentOpacity: Double
+    let shadowOpacity: Double
+
+    if p < t1 {
+      // Stage 1: Condense selected text into a crisp wisteria dot
+      stage = .condense
+      let u = p / t1
+      let condenseCurve = 0.45 * Easing.sineInOut.evaluate(u) + 0.55 * Easing.easeInCubic.evaluate(u)
+
+      width = lerp(startWidth, dotSize, condenseCurve)
+      height = lerp(startHeight, dotSize, condenseCurve)
+      cornerRadius = lerp(6.0, dotSize * 0.5, condenseCurve)
+
+      // Gentle pre-launch drift (0 -> 0.03) and slight upward gather
+      let preDrift = 0.03 * Easing.easeInCubic.evaluate(u)
+      xProgress = preDrift
+      yProgress = preDrift
+      arcOffsetY = -Easing.halfSine.evaluate(u) * (arcLift * 0.35)
+
+      sourceTextOpacity = 1.0 - Easing.easeOutCubic.evaluate(min(1, u / 0.55))
+      dotColorMix = Easing.easeOutCubic.evaluate(min(1, u * 1.25))
+      barContentOpacity = 0
+      shadowOpacity = 0.16 * Easing.easeOutCubic.evaluate(u)
+    } else if p < t2 {
+      // Stage 2: Smooth damped flight as a compact dot to the composer top edge
+      stage = .flight
+      let v = (p - t1) / (t2 - t1)
+      let xCurve = Easing.sineInOut.evaluate(v)
+      let yCurve = 0.62 * Easing.sineInOut.evaluate(v) + 0.38 * Easing.easeOutCubic.evaluate(v)
+
+      xProgress = lerp(0.03, 0.96, xCurve)
+      yProgress = lerp(0.03, 0.96, yCurve)
+
+      // Smooth continuous arc from Stage 1 lift through mid-air back to 0 at contact
+      let liftStart = arcLift * 0.35
+      let midPeak = sin(.pi * v) * arcLift
+      let carry = (1.0 - v) * liftStart
+      arcOffsetY = -(carry + midPeak * 0.65)
+
+      let pulse = 1.0 + 0.10 * sin(.pi * v)
+      width = dotSize * pulse
+      height = dotSize * pulse
+      cornerRadius = width * 0.5
+
+      sourceTextOpacity = 0
+      dotColorMix = 1.0
+      barContentOpacity = 0
+      shadowOpacity = 0.16 + 0.12 * sin(.pi * v)
+    } else {
+      // Stage 3: Expand smoothly from the dot into the full-width quote bar upon touching composer
+      stage = .expand
+      let w = (p - t2) / (1.0 - t2)
+      let settlePos = Easing.easeOutQuint.evaluate(w)
+      xProgress = lerp(0.96, 1.0, settlePos)
+      yProgress = lerp(0.96, 1.0, settlePos)
+      arcOffsetY = 0
+
+      // Width blooms with a subtle damped overshoot; height settles crisply
+      let expandW = Easing.bumpy(overshoot: 1.018).evaluate(w)
+      let expandH = Easing.easeOutQuint.evaluate(min(1, w * 1.15))
+      width = max(dotSize, lerp(dotSize, targetWidth, expandW))
+      height = max(dotSize, lerp(dotSize, targetHeight, expandH))
+      cornerRadius = lerp(dotSize * 0.5, 8.0, Easing.easeOutCubic.evaluate(w))
+
+      sourceTextOpacity = 0
+      dotColorMix = 1.0 - Easing.easeOutCubic.evaluate(min(1, w / 0.60))
+      barContentOpacity = Easing.easeOutCubic.evaluate(max(0, (w - 0.18) / 0.55))
+      shadowOpacity = 0.16 * (1.0 - Easing.easeOutCubic.evaluate(w))
+    }
+
+    let fadeIn = Easing.easeOutCubic.evaluate(min(1, p / 0.05))
+    let fadeOut = p > 0.93 ? 1.0 - Easing.easeOutCubic.evaluate((p - 0.93) / 0.07) : 1.0
     let opacity = fadeIn * fadeOut
-    let shadowOpacity = sin(.pi * p) * 0.20
 
     return QuoteFlightMetrics(
+      stage: stage,
       horizontalProgress: xProgress,
       verticalProgress: yProgress,
       arcOffsetY: arcOffsetY,
-      scale: scale,
+      width: width,
+      height: height,
+      cornerRadius: cornerRadius,
+      dotColorMix: dotColorMix,
+      sourceTextOpacity: sourceTextOpacity,
+      barContentOpacity: barContentOpacity,
       opacity: opacity,
       shadowOpacity: shadowOpacity
     )

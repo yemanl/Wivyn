@@ -46,13 +46,17 @@ func formattedQuotePrefix(_ quotes: [QuoteDraft]) -> String {
 struct ComposerQuoteBar: View {
   let quotes: [QuoteDraft]
   let onRemove: (UUID) -> Void
+  @Environment(\.flightCoordinator) private var flightCoordinator
 
   var body: some View {
     if !quotes.isEmpty {
+      let hidingLastForFlight = flightCoordinator?.activeQuoteId != nil
       VStack(alignment: .leading, spacing: 6) {
-        ForEach(quotes) { quote in
+        ForEach(Array(quotes.enumerated()), id: \.element.id) { idx, quote in
+          let isIncomingFlightRow = hidingLastForFlight && idx == quotes.count - 1
           QuoteDraftRow(quote: quote) { onRemove(quote.id) }
-            .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            .opacity(isIncomingFlightRow ? 0 : 1)
+            .transition(.opacity)
         }
       }
       .padding(.horizontal, 10)

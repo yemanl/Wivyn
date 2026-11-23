@@ -187,8 +187,9 @@ struct ConversationView: View {
           containerSize: flightCoordinator.conversationBounds.size,
           onQuote: { origin in
             let text = pill.text
+            let rect = pill.rect
             selectionPill = nil
-            quoteWithFlight(text, originCenter: origin)
+            quoteWithFlight(text, originRect: rect, originCenter: origin)
           },
           onDismiss: {
             withAnimation(.easeOut(duration: 0.12)) {
@@ -223,12 +224,14 @@ struct ConversationView: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: .wivynQuoteSelection)) { notification in
       guard let text = notification.userInfo?["text"] as? String else { return }
+      var originRect: CGRect?
       var origin: CGPoint?
       if let rectValue = notification.userInfo?["screenRect"] as? NSValue,
          let localRect = flightCoordinator.conversationRect(fromScreenRect: rectValue.rectValue) {
+        originRect = localRect
         origin = CGPoint(x: localRect.midX, y: localRect.midY)
       }
-      quoteWithFlight(text, originCenter: origin)
+      quoteWithFlight(text, originRect: originRect, originCenter: origin)
     }
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
   }
@@ -334,9 +337,15 @@ struct ConversationView: View {
     case .stopped: StoppedNote(readOnly: readOnly)
     }
   }
-  private func quoteWithFlight(_ text: String, originCenter: CGPoint? = nil) {
-    flightCoordinator.launchQuote(text: text, originCenter: originCenter) {
-      withAnimation(Motion.spring(0.28) ?? Motion.leave) {
+  private func quoteWithFlight(_ text: String, originRect: CGRect? = nil, originCenter: CGPoint? = nil) {
+    let hasQuotes = !session.quotes(for: session.selection).isEmpty
+    flightCoordinator.launchQuote(
+      text: text,
+      originRect: originRect,
+      originCenter: originCenter,
+      composerHasQuotes: hasQuotes
+    ) {
+      withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
         session.addQuote(text)
       }
     }

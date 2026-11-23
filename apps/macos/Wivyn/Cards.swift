@@ -455,8 +455,8 @@ extension RewindMode: @retroactive Identifiable {
   public var id: Self { self }
   var label: String {
     switch self {
-    case .conversationAndFiles: "恢复文件并分叉对话"
-    case .conversationOnly: "仅分叉对话"
+    case .conversationAndFiles: "对话与文件"
+    case .conversationOnly: "仅对话"
     }
   }
 }
@@ -465,84 +465,148 @@ extension RewindConflictDecision: @retroactive Identifiable {
   public var id: Self { self }
   var label: String {
     switch self {
-    case .skip: "保留现状"
-    case .overwrite: "还原覆盖"
+    case .skip: "保留"
+    case .overwrite: "覆盖"
     }
   }
 }
 
 struct RewindSheet: View {
   @Environment(Session.self) private var session
-  @State private var filesHeight: CGFloat = 0
+
+  private func stageHeight(for preview: RewindPreview) -> CGFloat {
+    guard !preview.files.isEmpty else { return 52 }
+    let rowsHeight = preview.files.reduce(CGFloat(0)) { acc, file in
+      acc + (file.status == .conflict ? 44 : 34)
+    }
+    let listHeight = min(max(rowsHeight + 4, 52), 176)
+    let warningHeight: CGFloat = (preview.hasRunningProcesses || preview.hasUnknownEffects) ? 26 : 0
+    return listHeight + warningHeight
+  }
 
   var body: some View {
     if let current = session.rewindSheet {
       let modeBinding = Binding<RewindMode>(
         get: { session.rewindSheet?.mode ?? current.mode },
-        set: { session.rewindSheet?.mode = $0 }
+        set: { next in
+          withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+            session.rewindSheet?.mode = next
+          }
+        }
       )
       VStack(alignment: .leading, spacing: 0) {
-        Text("回退到此轮之前")
-          .font(Typeface.display(17))
-          .tracking(0.5)
-          .foregroundStyle(Palette.ink)
-        Text("从这条消息之前分叉出一段新对话继续，原来的对话会完整保留。")
-          .font(.system(size: Metrics.label))
-          .foregroundStyle(Palette.ink3)
-          .padding(.top, 6)
-          .padding(.bottom, 16)
+        // Minimal clear header: single title + concise metadata
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Text("回退到此处")
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(Palette.ink)
+          Spacer(minLength: 8)
+          if let preview = current.preview {
+            Text("撤回 \(preview.undoneTurns) 轮 · 原对话保留")
+              .font(.system(size: 11.5))
+              .foregroundStyle(Palette.ink3)
+          }
+        }
+        .padding(.bottom, 14)
 
         if current.loading {
           HStack(spacing: 8) {
             Spinner(size: 11)
-            Text("正在核对文件与轮次状态…")
+            Text("核对变更中…")
               .font(.system(size: Metrics.label))
               .foregroundStyle(Palette.ink3)
           }
-          .padding(.vertical, 24)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .frame(height: 68)
         } else if let preview = current.preview {
           VStack(alignment: .leading, spacing: 12) {
-            Choice(options: RewindMode.allCases, selection: modeBinding) { Text($0.label) }
+            RewindSegmentBar(selection: modeBinding)
 
-            if current.mode == .conversationAndFiles {
-              if preview.hasUnknownEffects || preview.hasRunningProcesses {
-                Banner(
-                  symbol: "exclamationmark.circle",
-                  text: preview.hasRunningProcesses
-                    ? "当前仍有后台进程在运行，回退文件后可能被后台进程再次写入。"
-                    : "被撤回的轮次执行过终端命令，未经过文件工具的外部改动不会被自动撤回。"
-                )
-              }
-
-              if preview.files.isEmpty {
-                Text("这 \(preview.undoneTurns) 轮没有需要恢复的受追踪文件改动，确认后将直接分叉对话。")
-                  .font(.system(size: Metrics.label))
-                  .foregroundStyle(Palette.ink3)
-                  .padding(.vertical, 6)
-              } else {
-                ScrollView {
-                  VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(preview.files.enumerated()), id: \.element.path) { idx, file in
-                      if idx > 0 { Hairline() }
-                      rewindFileRow(file)
-                    }
+            // Constant-height crossfade stage so toggling the segment slider never causes layout jank.
+            let fixedHeight = stageHeight(for: preview)
+            ZStack {
+              // Mode 1: Conversation + Files
+              VStack(alignment: .leading, spacing: 8) {
+                if preview.files.isEmpty {
+                  HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle")
+                      .font(.system(size: 11.5))
+                      .foregroundStyle(Palette.ink4)
+                    Text("这 \(preview.undoneTurns) 轮未改动文件，直接分叉对话")
+                      .font(.system(size: 12))
+                      .foregroundStyle(Palette.ink3)
                   }
-                  .padding(.horizontal, 10)
-                  .background(Palette.paper, in: .rect(cornerRadius: 9))
-                  .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line, lineWidth: 0.5))
-                  .onGeometryChange(for: CGFloat.self, of: \.size.height) { filesHeight = $0 }
-                }
-                // A short list keeps its own height instead of the scroll view's whole allowance.
-                .frame(height: min(max(filesHeight, 1), 220))
-              }
-            } else {
-              Text("磁盘上的文件保持现在这样不动，只从这 \(preview.undoneTurns) 轮之前分叉出新对话。")
-                .font(.system(size: Metrics.label))
-                .foregroundStyle(Palette.ink3)
-                .padding(.vertical, 6)
-            }
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                  ScrollView(.vertical, showsIndicators: preview.files.count > 5) {
+                    VStack(alignment: .leading, spacing: 0) {
+                      ForEach(Array(preview.files.enumerated()), id: \.element.path) { idx, file in
+                        if idx > 0 {
+                          Rectangle()
+                            .fill(Palette.line.opacity(0.65))
+                            .frame(height: 0.5)
+                            .padding(.horizontal, 10)
+                        }
+                        rewindFileRow(file)
+                      }
+                    }
+                    .padding(.vertical, 2)
+                  }
+                  .frame(maxHeight: .infinity)
 
-            EraseMindRow(erase: Binding(get: { session.rewindSheet?.eraseMind ?? false }, set: { session.rewindSheet?.eraseMind = $0 }))
+                  if preview.hasRunningProcesses || preview.hasUnknownEffects {
+                    HStack(spacing: 5) {
+                      Image(systemName: "exclamationmark.circle")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Palette.roseInk)
+                      Text(
+                        preview.hasRunningProcesses
+                          ? "后台进程运行中，回退后可能被再次写入"
+                          : "终端命令产生的外部改动不会自动撤回"
+                      )
+                      .font(.system(size: 11))
+                      .foregroundStyle(Palette.ink3)
+                      .lineLimit(1)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 7)
+                  }
+                }
+              }
+              .opacity(current.mode == .conversationAndFiles ? 1 : 0)
+              .scaleEffect(current.mode == .conversationAndFiles ? 1 : 0.985)
+              .allowsHitTesting(current.mode == .conversationAndFiles)
+
+              // Mode 2: Conversation Only
+              HStack(spacing: 6) {
+                Image(systemName: "doc.text")
+                  .font(.system(size: 11.5))
+                  .foregroundStyle(Palette.ink4)
+                Text("保留磁盘文件现状，仅分叉出新对话")
+                  .font(.system(size: 12))
+                  .foregroundStyle(Palette.ink3)
+              }
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .opacity(current.mode == .conversationOnly ? 1 : 0)
+              .scaleEffect(current.mode == .conversationOnly ? 1 : 0.985)
+              .allowsHitTesting(current.mode == .conversationOnly)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: fixedHeight)
+            .background(Palette.well.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+              RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Palette.line.opacity(0.75), lineWidth: 0.5)
+            )
+            .clipped()
+            .animation(.easeOut(duration: 0.18), value: current.mode)
+
+            EraseMindRow(
+              erase: Binding(
+                get: { session.rewindSheet?.eraseMind ?? false },
+                set: { session.rewindSheet?.eraseMind = $0 }
+              )
+            )
           }
         }
 
@@ -553,7 +617,6 @@ struct RewindSheet: View {
             .padding(.top, 10)
         }
 
-        Hairline().padding(.top, 16).padding(.bottom, 12).padding(.horizontal, -22)
         HStack(spacing: 8) {
           Spacer()
           Button("取消") { session.closeRewind() }
@@ -564,7 +627,7 @@ struct RewindSheet: View {
           } label: {
             HStack(spacing: 6) {
               if current.applying { Spinner(size: 10) }
-              Text(current.applying ? "正在回退…" : "确认回退")
+              Text(current.applying ? "回退中…" : "确认回退")
             }
           }
           .buttonStyle(PrimaryButton())
@@ -573,11 +636,12 @@ struct RewindSheet: View {
           .opacity(current.loading || current.applying || current.preview == nil ? 0.45 : 1)
           .accessibilityIdentifier("rewind.confirm")
         }
+        .padding(.top, 16)
       }
-      .padding(.horizontal, 22)
-      .padding(.top, 20)
-      .padding(.bottom, 14)
-      .frame(width: 520)
+      .padding(.horizontal, 20)
+      .padding(.top, 18)
+      .padding(.bottom, 16)
+      .frame(width: 420)
     }
   }
 
@@ -587,62 +651,131 @@ struct RewindSheet: View {
       get: { session.rewindSheet?.decisions[file.path] ?? .skip },
       set: { session.rewindSheet?.decisions[file.path] = $0 }
     )
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 8) {
-        Text(file.displayPath)
-          .font(.system(size: Metrics.meta, design: .monospaced))
-          .foregroundStyle(Palette.ink)
-          .lineLimit(1)
-          .truncationMode(.middle)
-        Spacer(minLength: 8)
-        switch file.status {
-        case .clean:
-          Tag(
-            text: file.action == .delete ? "删除新建文件" : "恢复原内容",
-            tone: file.action == .delete ? Palette.roseInk : Palette.moss
-          )
-        case .conflict:
-          Tag(text: "外部已修改", tone: Palette.roseInk, ground: Palette.roseSoft)
-        case .incomplete:
-          Tag(text: "基线不完整 · 跳过", tone: Palette.ink4)
+    HStack(spacing: 8) {
+      Circle()
+        .fill(
+          file.status == .conflict
+            ? Palette.roseInk
+            : (file.action == .delete ? Palette.roseInk.opacity(0.75) : Palette.moss)
+        )
+        .frame(width: 5, height: 5)
+      Text(file.displayPath)
+        .font(.system(size: 11.5, design: .monospaced))
+        .foregroundStyle(Palette.ink)
+        .lineLimit(1)
+        .truncationMode(.middle)
+      Spacer(minLength: 8)
+      switch file.status {
+      case .clean:
+        Text(file.action == .delete ? "删除" : "还原")
+          .font(.system(size: 11, weight: .medium))
+          .foregroundStyle(file.action == .delete ? Palette.roseInk : Palette.ink3)
+      case .conflict:
+        HStack(spacing: 2) {
+          ForEach(RewindConflictDecision.allCases) { opt in
+            let active = decisionBinding.wrappedValue == opt
+            Button {
+              withAnimation(.easeOut(duration: 0.14)) {
+                decisionBinding.wrappedValue = opt
+              }
+            } label: {
+              Text(opt.label)
+                .font(.system(size: 10.5, weight: active ? .medium : .regular))
+                .foregroundStyle(active ? (opt == .overwrite ? Palette.roseInk : Palette.ink) : Palette.ink3)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(
+                  RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(active ? Palette.surface : Color.clear)
+                )
+            }
+            .buttonStyle(.plain)
+          }
         }
-      }
-      if file.status == .conflict {
-        HStack {
-          Text("此后在外部改过：")
-            .font(.system(size: Metrics.meta))
-            .foregroundStyle(Palette.ink3)
-          Spacer()
-          Choice(options: RewindConflictDecision.allCases, selection: decisionBinding) { Text($0.label) }
-        }
+        .padding(2)
+        .background(Palette.well, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+      case .incomplete:
+        Text("跳过")
+          .font(.system(size: 11))
+          .foregroundStyle(Palette.ink4)
       }
     }
-    .padding(.vertical, 9)
+    .padding(.horizontal, 11)
+    .frame(height: file.status == .conflict ? 42 : 34)
   }
 }
 
-/// Off, she keeps the undone turns and only weighs them less; on, what they left in her mind goes with them. The line
-/// under it says which, in the owner's words, as the switch moves.
+/// Zero-jank full-width 2-way segmented slider driven purely by GPU transform offset.
+private struct RewindSegmentBar: View {
+  @Binding var selection: RewindMode
+
+  private let options = RewindMode.allCases
+
+  var body: some View {
+    GeometryReader { proxy in
+      let inset: CGFloat = 2.5
+      let thumbWidth = max(0, (proxy.size.width - inset * 2) / CGFloat(max(options.count, 1)))
+      let activeIndex = options.firstIndex(of: selection) ?? 0
+
+      ZStack(alignment: .leading) {
+        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+          .fill(Palette.well)
+          .overlay(
+            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+              .strokeBorder(Palette.line.opacity(0.65), lineWidth: 0.5)
+          )
+
+        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+          .fill(Palette.surface)
+          .shadow(color: Color.black.opacity(0.06), radius: 2, y: 1)
+          .frame(width: thumbWidth, height: proxy.size.height - inset * 2)
+          .offset(x: inset + thumbWidth * CGFloat(activeIndex))
+          .animation(.spring(response: 0.26, dampingFraction: 0.86), value: activeIndex)
+
+        HStack(spacing: 0) {
+          ForEach(options) { option in
+            let isSelected = selection == option
+            Button {
+              guard selection != option else { return }
+              selection = option
+            } label: {
+              Text(option.label)
+                .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                .foregroundStyle(isSelected ? Palette.ink : Palette.ink3)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+          }
+        }
+        .padding(inset)
+      }
+    }
+    .frame(height: 30)
+  }
+}
+
+/// Minimal single-row mind-memory toggle with fixed height so toggling never shifts sheet layout.
 private struct EraseMindRow: View {
   @Binding var erase: Bool
 
   var body: some View {
-    HStack(alignment: .top, spacing: 14) {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("连同被回退轮次产生的心智记录一并抹除").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
-        Text(erase ? "这几轮里她记下的事、生出的心事和推断都会抹掉，她不会再想起。心境是连着的，不跟着退。" : "关着时，她会记得这几轮发生过，只是不再那么当真。")
-          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).lineSpacing(2)
-          .fixedSize(horizontal: false, vertical: true)
-          .id(erase)
-          .transition(.asymmetric(insertion: .mist(blur: 4, y: 4), removal: .opacity))
+    HStack(alignment: .center, spacing: 12) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text("抹除这几轮的心智记忆")
+          .font(.system(size: 12.5, weight: .medium))
+          .foregroundStyle(Palette.ink)
+        Text(erase ? "彻底抹除这些轮次产生的记忆与心事" : "保留印象，仅降低这几轮的权重")
+          .font(.system(size: 11))
+          .foregroundStyle(Palette.ink3)
+          .lineLimit(1)
+          .contentTransition(.opacity)
+          .animation(.easeOut(duration: 0.16), value: erase)
       }
       Spacer(minLength: 8)
       Switch(isOn: $erase).accessibilityIdentifier("rewind.eraseMind")
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 10)
-    .background(Palette.paper, in: .rect(cornerRadius: 9))
-    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.line, lineWidth: 0.5))
-    .animation(Motion.spring(0.3) ?? Motion.leave, value: erase)
+    .padding(.horizontal, 4)
+    .padding(.top, 2)
   }
 }
