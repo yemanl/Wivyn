@@ -28,3 +28,4 @@ Accepted decisions are durable project constraints. Create a numbered ADR for si
 - [ADR-0025: Atomic operation groups for curiosity replacement, accepted](0025-atomic-operation-groups.md)
 - [ADR-0026: Related episodes are citable sleep evidence, accepted](0026-related-sleep-episodes.md)
 - [ADR-0027: LayerFS 2.0 native workspaces for parallel subagents, accepted](0027-layerfs-parallel-workspaces.md)
+- [ADR-0028: Deterministic engineering guardrails and runtime verification, accepted](0028-engineering-guardrails.md)

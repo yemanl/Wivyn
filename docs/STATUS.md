@@ -43,6 +43,7 @@ Wivyn runs as a native macOS app over the core ([ADR-0019](DECISIONS/0019-native
   - **Mid-turn queue & steer**: `conversations.submit` accepts `mode: 'followUp' | 'steer'` (persisted in `Admissions` and forwarded as Pi Durable `whenBusy`), `conversations.snapshot` projects `queued` items in `pi.inbox` order, and `conversations.dequeue` withdraws a single queued input without aborting the live turn. On macOS, `Composer` lets the owner keep typing while a turn runs (Return queues `followUp`, 「插话」 injects `steer` at the next tool boundary), and `ComposerQueueBar` lets them promote queued items to steer, pop them back to the draft, or remove them.
   - **Context-only fork & quote-to-composer**: `conversations.fork` branches a settled conversation inclusively after any turn (preserving `cwd`, model, and thinking level without reverting disk files or triggering `rewind.after`). On macOS, message context menus expose 「从此处分叉对话」 and 「引用到输入框」, `Prose` exposes 「引用到输入框」 on selected text, and `ComposerQuoteBar` previews and prepends Markdown blockquotes on send.
   - **Workspace Git capsule**: `tools.gitStatus` inspects workspace Git state via `git status --porcelain=v2 --branch -z`, and the macOS composer rail displays `GitCapsuleButtonLabel` / `GitStatusPanel` with branch, ahead/behind, dirty files, and quick Review/Commit prompt actions. (Detailed code diff viewing stays out of Wivyn per `PRODUCT.md`.)
+- **Engineering guardrails & runtime verification ([ADR-0028](DECISIONS/0028-engineering-guardrails.md))**: `pnpm check` runs full TypeScript typechecking (including `scripts/` via `tsconfig.scripts.json`), `@biomejs/biome` linting, architectural & design-token ratchets (`scripts/guardrails.ts`, including zero-tolerance `Date.now()`/boundary/legacy-alias/Swift design-token gates and bidirectional [FEATURE-MAP](FEATURE-MAP.md) ↔ Swift accessibility ID drift checking), and doc link verification (`scripts/docs.mjs`). Core state lifecycles are documented in [STATECHARTS](STATECHARTS.md) and locked with seeded property-based tests in both `apps/core` and `WivynKit`; `pnpm verify:app` runs background `cua-driver` tree/screenshot inspection against isolated `UITest` builds.
 
 ## Mind runtime and release boundary
 
@@ -69,10 +70,11 @@ Use the [0.3.0 release checklist](RELEASE-030.md). Stable legacy cleanup, packag
 ## Verification
 
 ```bash
-pnpm typecheck && pnpm test && pnpm build && pnpm run docs
+pnpm check && pnpm test && pnpm build
 pnpm smoke
 (cd apps/macos/WivynKit && swift test)
 xcodebuild -project apps/macos/Wivyn.xcodeproj -scheme Wivyn -configuration Debug build
+pnpm verify:app -- --design --snapshot-tree
 pnpm smoke:gui
 ```
 
