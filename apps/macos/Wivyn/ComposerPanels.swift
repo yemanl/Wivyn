@@ -178,7 +178,7 @@ private struct PanelRow<Content: View>: View {
       HStack(spacing: 8) {
         content
         if let current {
-          Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Palette.wisteria)
+          Image(systemName: "checkmark").font(Typeface.ui(9.5, weight: .bold)).foregroundStyle(Palette.wisteria)
             .frame(width: 12).opacity(current ? 1 : 0)
         }
       }
@@ -336,7 +336,7 @@ struct ModelPanel: View {
                       .lineLimit(1)
                       .truncationMode(.middle)
                     Text(ns)
-                      .font(.system(size: 10.5))
+                      .font(Typeface.ui(10.5))
                       .foregroundStyle(Palette.ink4)
                       .lineLimit(1)
                       .truncationMode(.middle)
@@ -383,10 +383,10 @@ struct ModelPanel: View {
 
       VStack(spacing: 0) {
         PanelRow(action: manage) {
-          Image(systemName: "slider.horizontal.3").font(.system(size: 11.5)).foregroundStyle(Palette.ink3).frame(width: 15)
+          Image(systemName: "slider.horizontal.3").font(Typeface.ui(11.5)).foregroundStyle(Palette.ink3).frame(width: 15)
           Text("管理模型…").font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2)
           Spacer(minLength: 8)
-          Image(systemName: "chevron.right").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+          Image(systemName: "chevron.right").font(Typeface.ui(8.5, weight: .semibold)).foregroundStyle(Palette.ink4)
             .frame(width: 12)
         }
       }
@@ -408,7 +408,7 @@ private struct ModelRowButton<Content: View>: View {
     Button(action: action) {
       HStack(spacing: 8) {
         content
-        Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Palette.wisteria)
+        Image(systemName: "checkmark").font(Typeface.ui(9.5, weight: .bold)).foregroundStyle(Palette.wisteria)
           .frame(width: 12).opacity(current ? 1 : 0)
       }
       .padding(.horizontal, 8)
@@ -481,7 +481,7 @@ struct ThinkingPanel: View {
             stopGlyph(for: stop, selected: selected)
               .frame(height: 11, alignment: .bottom)
             Text(stop.short)
-              .font(.system(size: 10.5, weight: .medium))
+              .font(Typeface.ui(10.5, weight: .medium))
               .foregroundStyle(selected ? Palette.ink : hovered == stop ? Palette.ink2 : Palette.ink3)
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -639,7 +639,7 @@ struct ProjectPanel: View {
         PanelLabel(text: "项目")
         ForEach(recent, id: \.cwd) { project in
           PanelRow(current: project.cwd == current?.cwd, action: { choose(project.cwd) }) {
-            Image(systemName: "folder").font(.system(size: 12)).foregroundStyle(Palette.ink3).frame(width: 16)
+            Image(systemName: "folder").font(Typeface.ui(12)).foregroundStyle(Palette.ink3).frame(width: 16)
             Text(URL(filePath: project.cwd).lastPathComponent).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink).lineLimit(1)
             Text(abbreviated(project.cwd)).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).lineLimit(1).truncationMode(.head)
             Spacer(minLength: 8)
@@ -648,12 +648,12 @@ struct ProjectPanel: View {
         Hairline().padding(.vertical, 5).padding(.horizontal, 8)
       }
       PanelRow(action: pick) {
-        Image(systemName: "folder.badge.plus").font(.system(size: 12)).foregroundStyle(Palette.ink3).frame(width: 16)
+        Image(systemName: "folder.badge.plus").font(Typeface.ui(12)).foregroundStyle(Palette.ink3).frame(width: 16)
         Text("选择文件夹…").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
       }
       if current != nil {
         PanelRow(action: { choose(nil) }) {
-          Image(systemName: "bubble").font(.system(size: 12)).foregroundStyle(Palette.ink3).frame(width: 16)
+          Image(systemName: "bubble").font(Typeface.ui(12)).foregroundStyle(Palette.ink3).frame(width: 16)
           Text("不用项目，只是聊聊").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
         }
       }
@@ -699,12 +699,12 @@ struct SuggestionPanel: View {
       PanelLabel(text: title)
       ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
         HStack(spacing: 8) {
-          Image(systemName: suggestion.symbol).font(.system(size: 11.5)).foregroundStyle(index == picked ? Palette.wisteriaInk : Palette.ink3).frame(width: 16)
+          Image(systemName: suggestion.symbol).font(Typeface.ui(11.5)).foregroundStyle(index == picked ? Palette.wisteriaInk : Palette.ink3).frame(width: 16)
           Text(suggestion.title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink).lineLimit(1).layoutPriority(1)
           Text(suggestion.detail).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink4).lineLimit(1).truncationMode(.head)
           Spacer(minLength: 8)
           if index == picked {
-            Image(systemName: "return").font(.system(size: 9.5, weight: .medium)).foregroundStyle(Palette.ink3)
+            Image(systemName: "return").font(Typeface.ui(9.5, weight: .medium)).foregroundStyle(Palette.ink3)
           }
         }
         .padding(.horizontal, 8)
@@ -766,7 +766,7 @@ struct ProcessesPanel: View {
       let tail = session.processTails[process.id]?.text ?? ""
       if !tail.isEmpty {
         Text(lastLines(tail))
-          .font(.system(size: 10.5, design: .monospaced))
+          .font(Typeface.mono(10.5))
           .foregroundStyle(Palette.ink2)
           .lineSpacing(1.5)
           .textSelection(.enabled)
@@ -852,7 +852,7 @@ struct LspPanel: View {
 
       Hairline().padding(.vertical, 4)
       PanelRow(action: manage) {
-        Image(systemName: "curlybraces").font(.system(size: 11)).foregroundStyle(Palette.ink3).frame(width: 14)
+        Image(systemName: "curlybraces").font(Typeface.ui(11)).foregroundStyle(Palette.ink3).frame(width: 14)
         Text("管理 LSP…").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2)
         Spacer(minLength: 0)
       }

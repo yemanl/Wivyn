@@ -7,7 +7,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
 import { outcomes } from '../../testing/outcomes.js';
-import { chunk, gateway, openCore, settled } from '../../testing/core.js';
+import { chunk, gateway, openCore } from '../../testing/core.js';
 
 test('a held provider cannot redirect an admitted turn by changing or clearing its project', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-project-turn-'));
@@ -99,7 +99,7 @@ test('saved project cwd survives keyless reopen and drives bash and project inst
     await core.close();
     core = await openCore(root, { env });
     await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Write the file.' }));
-    let outcome;
+    let outcome: ReturnType<typeof outcomes>[number]['outcome'] | undefined;
     for (let i = 0; i < 200 && outcome?.status !== 'answered'; i++) { outcome = outcomes(await core.conversations.snapshot({ conversationId }))[0]?.outcome; await pause(25); }
     assert.deepEqual(outcome, { status: 'answered', answer: 'Wrote it.' });
     assert.equal(await readFile(target, 'utf8'), 'done');

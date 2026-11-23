@@ -227,7 +227,7 @@ struct Field: View {
           focused = true
         } label: {
           Image(systemName: "xmark.circle.fill")
-            .font(.system(size: 11))
+            .font(Typeface.ui(11))
             .foregroundStyle(Palette.ink4)
         }
         .buttonStyle(.plain)
@@ -236,7 +236,7 @@ struct Field: View {
         .transition(.mist(blur: 3, scale: 0.7))
       }
       if valid {
-        Image(systemName: "checkmark").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Palette.moss)
+        Image(systemName: "checkmark").font(Typeface.ui(10.5, weight: .semibold)).foregroundStyle(Palette.moss)
           .transition(.mist(blur: 4, scale: 0.5))
       }
     }
@@ -275,11 +275,11 @@ struct Sheet<Content: View>: View {
     Group {
       if mounted {
         ZStack {
-          Color.black.opacity(shown ? 0.18 : 0)
+          Palette.scrim.opacity(shown ? 0.18 : 0)
             .contentShape(.rect)
             .onTapGesture { if isPresented { close() } }
             .animation(
-              shown ? .easeOut(duration: 0.18) : .easeOut(duration: 0.14),
+              shown ? Motion.fade(0.18) : Motion.fade(0.14),
               value: shown
             )
 
@@ -292,7 +292,7 @@ struct Sheet<Content: View>: View {
               RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(
                   LinearGradient(
-                    colors: [Color.white.opacity(0.45), Palette.line2.opacity(0.5)],
+                    colors: [Palette.pureWhite.opacity(0.45), Palette.line2.opacity(0.5)],
                     startPoint: .top,
                     endPoint: .bottom
                   ),
@@ -304,18 +304,18 @@ struct Sheet<Content: View>: View {
                 .strokeBorder(Palette.line2, lineWidth: 0.5)
             )
             .compositingGroup()
-            .shadow(color: Color.black.opacity(shown ? 0.07 : 0), radius: 6, y: 2)
-            .shadow(color: Color.black.opacity(shown ? 0.15 : 0), radius: 28, y: 14)
+            .shadow(color: Palette.scrim.opacity(shown ? 0.07 : 0), radius: 6, y: 2)
+            .shadow(color: Palette.scrim.opacity(shown ? 0.15 : 0), radius: 28, y: 14)
             .padding(24)
             .scaleEffect(shown ? 1.0 : (reduceMotion ? 1.0 : 0.96), anchor: .center)
             .offset(y: shown ? 0 : (reduceMotion ? 0 : 8))
             .opacity(shown ? 1 : 0)
             .animation(
               reduceMotion
-                ? .easeOut(duration: 0.12)
+                ? Motion.fade(0.12)
                 : (shown
-                    ? .spring(response: 0.24, dampingFraction: 0.86)
-                    : .easeOut(duration: 0.14)),
+                    ? Motion.responseSpring(response: 0.24, dampingFraction: 0.86)
+                    : Motion.fade(0.14)),
               value: shown
             )
         }
@@ -399,7 +399,7 @@ struct SendSeal: View {
           .frame(width: running ? dot : side, height: running ? dot : side)
           .shadow(color: Palette.shadow.opacity(ready && !running ? (hovered ? 0.30 : 0.18) : 0), radius: hovered ? 5 : 1.5, y: hovered ? 2.5 : 1)
         if !running {
-          Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(ready ? Palette.paper : Palette.ink4)
+          Image(systemName: "arrow.up").font(Typeface.ui(12, weight: .bold)).foregroundStyle(ready ? Palette.paper : Palette.ink4)
             .transition(.asymmetric(insertion: .mist(blur: 4, scale: 0.6, y: 7), removal: .mist(blur: 4, scale: 0.7, y: -9)))
         }
         if sends > 0 && !Motion.reduce { SealRipple().id(sends) }
@@ -445,7 +445,7 @@ private struct SealRipple: View {
       .scaleEffect(spread ? 1.6 : 1)
       .opacity(spread ? 0 : 0.45)
       .allowsHitTesting(false)
-      .onAppear { withAnimation(.easeOut(duration: 0.6).speed(1 / Motion.slow)) { spread = true } }
+      .onAppear { withAnimation(Motion.fade(0.6)) { spread = true } }
   }
 }
 

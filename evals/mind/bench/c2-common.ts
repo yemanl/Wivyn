@@ -3,7 +3,7 @@ import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir, cpus, release } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openCore, type TestCore } from '../../../apps/core/src/testing/core.js';
+import { openCore } from '../../../apps/core/src/testing/core.js';
 import { defineModule, type ModuleContext } from '../../../apps/core/src/runtime/module.js';
 import { bigrams } from '../../../apps/core/src/modules/memory/lexical.js';
 import { localDay } from '../../../apps/core/src/runtime/local-day.js';
@@ -38,7 +38,7 @@ export async function openC2Meter(directory:string,item:string,accounting?:C2Acc
 }
 // The CLI reads Nightly; fake-model tests construct this same transport without reading a channel home.
 export async function openC2MeterFromConfiguration(config:any,directory:string,item:string,accounting?:C2Accounting){
- await mkdir(directory,{recursive:true});const{enabled,luna,second,targets}=configuredModels(config);
+ await mkdir(directory,{recursive:true});const{luna,second,targets}=configuredModels(config);
  const ledgerPath=join(directory,'ledger.json');
  const ledger:any=await readFile(ledgerPath,'utf8').then(JSON.parse,()=>({tokenLimit:300000000,calls:[],fatal:null}));
  if(ledger.fatal)throw Error('prior_live_stop');

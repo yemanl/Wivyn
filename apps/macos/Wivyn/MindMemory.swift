@@ -89,9 +89,9 @@ private struct NodeRow: View {
         HStack(spacing: 6) {
           Text(node.title).font(.system(size: Metrics.ui)).foregroundStyle(faded ? Palette.ink3 : Palette.ink).lineLimit(1)
           Spacer(minLength: 4)
-          if node.rewound { Image(systemName: "arrow.uturn.backward").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(Palette.fog).help("被回退过") }
-          if node.status == .superseded { Text("已改写").font(.system(size: 10)).foregroundStyle(Palette.ink4) }
-          if node.status == .archived { Text("沉底").font(.system(size: 10)).foregroundStyle(Palette.ink4) }
+          if node.rewound { Image(systemName: "arrow.uturn.backward").font(Typeface.ui(8.5, weight: .semibold)).foregroundStyle(Palette.fog).help("被回退过") }
+          if node.status == .superseded { Text("已改写").font(Typeface.ui(10)).foregroundStyle(Palette.ink4) }
+          if node.status == .archived { Text("沉底").font(Typeface.ui(10)).foregroundStyle(Palette.ink4) }
         }
         Text(node.whenToRecall).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).lineLimit(1)
       }
@@ -121,7 +121,7 @@ private struct NodePane: View {
         if let back = mind.trail.last {
           Button { mind.back() } label: {
             HStack(spacing: 5) {
-              Image(systemName: "arrow.left").font(.system(size: 9, weight: .semibold))
+              Image(systemName: "arrow.left").font(Typeface.ui(9, weight: .semibold))
               Text("回到「\(back.title)」").lineLimit(1)
             }
           }

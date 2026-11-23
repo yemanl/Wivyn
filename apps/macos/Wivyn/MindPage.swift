@@ -58,7 +58,7 @@ private struct MindStateLine: View {
       if !mind.alarms.isEmpty {
         Button { session.mind.facet = .prune } label: {
           HStack(spacing: 5) {
-            Image(systemName: "exclamationmark.shield").font(.system(size: 10.5, weight: .medium))
+            Image(systemName: "exclamationmark.shield").font(Typeface.ui(10.5, weight: .medium))
             Text("有异样")
           }
           .font(.system(size: Metrics.label))
@@ -93,7 +93,7 @@ private struct MindStateLine: View {
       if mind.state == .awake {
         Button { session.mind.sleepNow() } label: {
           HStack(spacing: 5) {
-            Image(systemName: "moon").font(.system(size: 10, weight: .medium))
+            Image(systemName: "moon").font(Typeface.ui(10, weight: .medium))
             Text("睡一觉")
           }
           .font(.system(size: Metrics.label, weight: .medium))
@@ -117,7 +117,7 @@ private struct MindStateLine: View {
   @ViewBuilder private func mark(_ state: MindState) -> some View {
     switch state {
     case .awake: Circle().fill(Palette.petal).frame(width: 5, height: 5)
-    case .sleeping: Image(systemName: "moon").font(.system(size: 10, weight: .medium)).foregroundStyle(Palette.fog).modifier(Breathing())
+    case .sleeping: Image(systemName: "moon").font(Typeface.ui(10, weight: .medium)).foregroundStyle(Palette.fog).modifier(Breathing())
     case .exploring: Bud()
     }
   }
@@ -138,7 +138,7 @@ struct Breathing: ViewModifier {
     if reduceMotion {
       content
     } else {
-      content.phaseAnimator([1.0, 0.45]) { view, opacity in view.opacity(opacity) } animation: { _ in .easeInOut(duration: 2.2) }
+      content.phaseAnimator([1.0, 0.45]) { view, opacity in view.opacity(opacity) } animation: { _ in Motion.easeInOut(2.2) }
     }
   }
 }
@@ -189,7 +189,7 @@ struct MindTile: View {
 
   var body: some View {
     Image(systemName: symbol)
-      .font(.system(size: 9.5, weight: .medium))
+      .font(Typeface.ui(9.5, weight: .medium))
       .foregroundStyle(tone)
       .frame(width: Metrics.traceMark, height: Metrics.traceMark)
       .background(ground, in: .rect(cornerRadius: Metrics.traceTileRadius))

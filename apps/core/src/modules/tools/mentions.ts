@@ -2,6 +2,7 @@ import { open, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { FILE_SEARCH_LIMITS } from '@wivyn/protocol';
+import { systemNow } from '../../runtime/clock.js';
 import type { InputPart } from '../conversations/index.js';
 import { filesUnder } from './search.js';
 
@@ -149,13 +150,13 @@ export function rankFiles(files: readonly string[], query: string, limit: number
 }
 
 /** The files of each project, listed at most every `LIST_MS`, so a search per keystroke does not list them again. */
-export function fileLists() {
+export function fileLists(now: () => number = systemNow) {
   const lists = new Map<string, { at: number; files: Promise<string[]> }>();
   return (root: string) => {
     const cached = lists.get(root);
-    if (cached && Date.now() - cached.at < LIST_MS) return cached.files;
+    if (cached && now() - cached.at < LIST_MS) return cached.files;
     const files = filesUnder(root);
-    lists.set(root, { at: Date.now(), files });
+    lists.set(root, { at: now(), files });
     files.catch(() => lists.delete(root));
     return files;
   };

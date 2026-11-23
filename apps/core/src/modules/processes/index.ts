@@ -197,9 +197,9 @@ export default defineModule(ctx => {
       },
     }),
     async start() {
-      await endLeftovers(leaders());
+      await endLeftovers(leaders(), ctx.now);
       if (ctx.channel === 'stable') {
-        await endLeftovers(join(ctx.home, 'modules', 'processes', 'running.json'));
+        await endLeftovers(join(ctx.home, 'modules', 'processes', 'running.json'), ctx.now);
       }
     },
     async stop() {
@@ -208,7 +208,7 @@ export default defineModule(ctx => {
       await table.close();
       await saving;
       // Ends anything a kill could not, and forgets the saved groups.
-      await endLeftovers(leaders());
+      await endLeftovers(leaders(), ctx.now);
     },
   };
 });

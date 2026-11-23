@@ -17,7 +17,12 @@ import {
   type RewindPreviewFile,
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineDoc, defineModule } from '../../runtime/module.js';
-import { inspectFileState, resolveObservedTargetPath, statesEqual, type ObservedFileState } from '../changes/observe.js';
+import {
+  inspectFileState,
+  resolveObservedTargetPath,
+  statesEqual,
+  type ObservedFileState,
+} from '../../runtime/file-observe.js';
 import type { TurnFileRecord } from '../changes/index.js';
 
 const FORK_SUFFIX = '（回退）';
@@ -277,7 +282,8 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
 
       for (let i = 0; i < initial.steps.length; i++) {
         const freshDoc = await ctx.harness().snapshot(RewindJournalDoc, context);
-        const currentEntry = freshDoc?.entries.find(e => e.operationId === operationId)!;
+        const currentEntry = freshDoc?.entries.find(e => e.operationId === operationId);
+        if (!currentEntry) throw new Error(`missing_rewind_journal_entry:${operationId}`);
         const step = currentEntry.steps[i]!;
         if (!step.applied) {
           await applySingleStep(step);

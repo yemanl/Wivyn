@@ -45,24 +45,52 @@ END;`;
 const payload = ({ hash: _, ...record }: ChangesetRecord) => record;
 function decode(row: Record<string, unknown>): ChangesetRecord {
   return {
-    id: String(row.id), seq: Number(row.seq), origin: row.origin as ChangesetRecord['origin'],
+    id: String(row.id),
+    seq: Number(row.seq),
+    origin: row.origin as ChangesetRecord['origin'],
     ...(row.kind == null ? {} : { kind: row.kind as ChangesetKind }),
-    ...(row.conversation_id === null ? {} : { turn: { conversationId: String(row.conversation_id), requestId: String(row.request_id) } }),
-    ...(row.sleep_id == null ? {} : { sleep: { id:String(row.sleep_id),phase:Number(row.sleep_phase),...row.sleep_data==null?{}:{data:JSON.parse(String(row.sleep_data))} } }),
-    summary: String(row.summary), ops: JSON.parse(String(row.ops)), rejected: JSON.parse(String(row.rejected)),
+    ...(row.conversation_id === null
+      ? {}
+      : { turn: { conversationId: String(row.conversation_id), requestId: String(row.request_id) } }),
+    ...(row.sleep_id == null
+      ? {}
+      : {
+          sleep: {
+            id: String(row.sleep_id),
+            phase: Number(row.sleep_phase),
+            ...(row.sleep_data == null ? {} : { data: JSON.parse(String(row.sleep_data)) }),
+          },
+        }),
+    summary: String(row.summary),
+    ops: JSON.parse(String(row.ops)),
+    rejected: JSON.parse(String(row.rejected)),
     ...(row.reverts === null ? {} : { reverts: String(row.reverts) }),
-    createdAt: Number(row.created_at), prevHash: row.prev_hash as Uint8Array, hash: row.hash as Uint8Array,
+    createdAt: Number(row.created_at),
+    prevHash: row.prev_hash as Uint8Array,
+    hash: row.hash as Uint8Array,
   };
 }
 const equalHash = (a: Uint8Array, b: Uint8Array) => a.length === b.length && timingSafeEqual(a, b);
-function rejectGroups(ops:readonly Op[],rejected:Rejection[],reason:string){
-  const groups=new Set(rejected.flatMap(row=>row.op.group?[row.op.group]:[]));
-  if(!groups.size)return false;
-  const already=new Set(rejected.map(row=>canonical(row.op)));let changed=false;
-  for(const op of ops)if(op.group&&groups.has(op.group)&&!already.has(canonical(op))){rejected.push({op,reason});already.add(canonical(op));changed=true;}
+function rejectGroups(ops: readonly Op[], rejected: Rejection[], reason: string) {
+  const groups = new Set(rejected.flatMap(row => (row.op.group ? [row.op.group] : [])));
+  if (!groups.size) return false;
+  const already = new Set(rejected.map(row => canonical(row.op)));
+  let changed = false;
+  for (const op of ops)
+    if (op.group && groups.has(op.group) && !already.has(canonical(op))) {
+      rejected.push({ op, reason });
+      already.add(canonical(op));
+      changed = true;
+    }
   return changed;
 }
-export function mindLog(db: DatabaseSync, participants: () => readonly MindParticipant[], now: () => number, injectedFor: (draft: ChangesetDraft) => ReadonlySet<string> = () => new Set(),changed:(record:ChangesetRecord)=>void=()=>{}) {
+export function mindLog(
+  db: DatabaseSync,
+  participants: () => readonly MindParticipant[],
+  now: () => number,
+  injectedFor: (draft: ChangesetDraft) => ReadonlySet<string> = () => new Set(),
+  changed: (record: ChangesetRecord) => void = () => {},
+) {
   const records = () => db.prepare('SELECT * FROM changesets ORDER BY seq').all().map(decode);
   let initialized = false;
   let tail = { seq: 0, hash: new Uint8Array() as Uint8Array };
@@ -81,12 +109,20 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
         if (stopped) return;
         const record = decode(row);
         if (!equalHash(record.prevHash, previous) || !equalHash(hash(payload(record)), record.hash)) {
-          db.prepare('INSERT INTO events VALUES (?,?,?,?)').run(randomUUID(), 'tamper', canonical({ reason: 'mind_hash_chain_mismatch', seq: record.seq }), now());
+          db.prepare('INSERT INTO events VALUES (?,?,?,?)').run(
+            randomUUID(),
+            'tamper',
+            canonical({ reason: 'mind_hash_chain_mismatch', seq: record.seq }),
+            now(),
+          );
           return;
         }
         previous = record.hash;
         through = record.seq;
-        if (performance.now() - started >= 4) { await setImmediate(); started = performance.now(); }
+        if (performance.now() - started >= 4) {
+          await setImmediate();
+          started = performance.now();
+        }
       }
     }
   }
@@ -99,21 +135,61 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     for (const participant of participants()) {
       const through = participant.appliedThrough();
       if (through < tail.seq) {
-        for (const row of db.prepare('SELECT * FROM changesets WHERE seq > ? ORDER BY seq').iterate(through)) participant.apply(decode(row));
+        for (const row of db.prepare('SELECT * FROM changesets WHERE seq > ? ORDER BY seq').iterate(through))
+          participant.apply(decode(row));
       }
     }
   }
   function append(draft: ChangesetDraft, rejected: readonly Rejection[]) {
     const record = transaction(db, () => {
-      const base = { ...draft, id: draft.id??randomUUID(), seq: tail.seq + 1, createdAt: now(), rejected, prevHash: tail.hash };
+      const base = {
+        ...draft,
+        id: draft.id ?? randomUUID(),
+        seq: tail.seq + 1,
+        createdAt: now(),
+        rejected,
+        prevHash: tail.hash,
+      };
       const record = { ...base, hash: hash(base) };
-      db.prepare('INSERT INTO changesets (seq,id,origin,kind,conversation_id,request_id,summary,ops,rejected,reverts,created_at,prev_hash,hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        .run(record.seq, record.id, record.origin, record.kind, record.turn?.conversationId ?? null, record.turn?.requestId ?? null, record.summary, canonical(record.ops), canonical(rejected), record.reverts ?? null, record.createdAt, record.prevHash, record.hash);
-      if(record.sleep){
-        db.prepare('UPDATE changesets SET sleep_id=?,sleep_phase=? WHERE id=?').run(record.sleep.id,record.sleep.phase,record.id);
-        if(record.sleep.data!==undefined)db.prepare('UPDATE changesets SET sleep_data=? WHERE id=?').run(JSON.stringify(record.sleep.data),record.id);
-        db.prepare("UPDATE sleeps SET phase=?,ended_at=?,state=? WHERE id=?").run(record.sleep.phase,record.sleep.phase===4?record.createdAt:null,record.sleep.phase===4?'completed':'sleeping',record.sleep.id);
-        db.prepare('UPDATE jobs SET phase=?,checkpoint=? WHERE id=?').run(String(record.sleep.phase),JSON.stringify({sleepId:record.sleep.id,phase:record.sleep.phase}),record.sleep.id);
+      db.prepare(
+        'INSERT INTO changesets (seq,id,origin,kind,conversation_id,request_id,summary,ops,rejected,reverts,created_at,prev_hash,hash) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      ).run(
+        record.seq,
+        record.id,
+        record.origin,
+        record.kind,
+        record.turn?.conversationId ?? null,
+        record.turn?.requestId ?? null,
+        record.summary,
+        canonical(record.ops),
+        canonical(rejected),
+        record.reverts ?? null,
+        record.createdAt,
+        record.prevHash,
+        record.hash,
+      );
+      if (record.sleep) {
+        db.prepare('UPDATE changesets SET sleep_id=?,sleep_phase=? WHERE id=?').run(
+          record.sleep.id,
+          record.sleep.phase,
+          record.id,
+        );
+        if (record.sleep.data !== undefined)
+          db.prepare('UPDATE changesets SET sleep_data=? WHERE id=?').run(
+            JSON.stringify(record.sleep.data),
+            record.id,
+          );
+        db.prepare('UPDATE sleeps SET phase=?,ended_at=?,state=? WHERE id=?').run(
+          record.sleep.phase,
+          record.sleep.phase === 4 ? record.createdAt : null,
+          record.sleep.phase === 4 ? 'completed' : 'sleeping',
+          record.sleep.id,
+        );
+        db.prepare('UPDATE jobs SET phase=?,checkpoint=? WHERE id=?').run(
+          String(record.sleep.phase),
+          JSON.stringify({ sleepId: record.sleep.id, phase: record.sleep.phase }),
+          record.sleep.id,
+        );
       }
       return record;
     });
@@ -128,84 +204,214 @@ export function mindLog(db: DatabaseSync, participants: () => readonly MindParti
     replay();
     if (draft.reverts) throw new Error('use_revert');
     if (draft.origin === 'turn' && !draft.turn) throw new Error('mind_turn_required');
-    draft={...draft,ops:draft.ops.map(op=>{
-      if(op.turn||op.module==='memory'||op.op==='expectation_voids'||draft.rejected?.some(rejection=>canonical(rejection.op)===canonical(op)))return op;
-      const row=(op.after??op.before) as Record<string,unknown>|null;
-      let turn=row?.conversation_id&&row?.request_id?{conversationId:String(row.conversation_id),requestId:String(row.request_id)}:undefined;
-      if(op.op==='expectations'&&row?.settled_request)turn={conversationId:String(row.settled_conversation),requestId:String(row.settled_request)};
-      if(op.op==='stances'){const event=draft.ops.find(event=>event.op==='stance_events'&&(event.after as Record<string,unknown>|null)?.stance_id===row?.id)?.after as Record<string,unknown>|undefined;if(event)turn={conversationId:String(event.conversation_id),requestId:String(event.request_id)};}
-      turn??=draft.turn;
-      return turn?{...op,turn}:op;
-    })};
-    const rejected: Rejection[] = [...draft.rejected ?? []];
+    draft = {
+      ...draft,
+      ops: draft.ops.map(op => {
+        if (
+          op.turn ||
+          op.module === 'memory' ||
+          op.op === 'expectation_voids' ||
+          draft.rejected?.some(rejection => canonical(rejection.op) === canonical(op))
+        )
+          return op;
+        const row = (op.after ?? op.before) as Record<string, unknown> | null;
+        let turn =
+          row?.conversation_id && row?.request_id
+            ? { conversationId: String(row.conversation_id), requestId: String(row.request_id) }
+            : undefined;
+        if (op.op === 'expectations' && row?.settled_request)
+          turn = { conversationId: String(row.settled_conversation), requestId: String(row.settled_request) };
+        if (op.op === 'stances') {
+          const event = draft.ops.find(
+            event =>
+              event.op === 'stance_events' &&
+              (event.after as Record<string, unknown> | null)?.stance_id === row?.id,
+          )?.after as Record<string, unknown> | undefined;
+          if (event)
+            turn = { conversationId: String(event.conversation_id), requestId: String(event.request_id) };
+        }
+        turn ??= draft.turn;
+        return turn ? { ...op, turn } : op;
+      }),
+    };
+    const rejected: Rejection[] = [...(draft.rejected ?? [])];
     const available = participants();
-    for (const op of draft.ops) if (!available.some(p => p.name === op.module)) rejected.push({ op, reason: 'participant_unavailable' });
-    const context=(ops:readonly Op[])=>({origin:draft.origin,...draft.turn?{turn:draft.turn}:{},now:now(),injected,forgetting:ops.some(op=>op.module==='memory'&&op.op==='tombstones'&&op.after!==null&&['node','turns'].includes(String((op.after as Record<string,unknown>).scope)))&&ops.some(op=>op.module==='memory'&&op.op==='nodes'&&op.after===null)});
-    for (const participant of available) rejected.push(...participant.validate(draft.ops.filter(op => op.module === participant.name),context(draft.ops)));
-    while(rejectGroups(draft.ops,rejected,'atomic_group_rejected')){
-      const remaining=draft.ops.filter(op=>!rejected.some(row=>canonical(row.op)===canonical(op)));
-      for(const participant of available)for(const rejection of participant.validate(remaining.filter(op=>op.module===participant.name),context(remaining)))if(!rejected.some(row=>canonical(row.op)===canonical(rejection.op)))rejected.push(rejection);
+    for (const op of draft.ops)
+      if (!available.some(p => p.name === op.module))
+        rejected.push({ op, reason: 'participant_unavailable' });
+    const context = (ops: readonly Op[]) => ({
+      origin: draft.origin,
+      ...(draft.turn ? { turn: draft.turn } : {}),
+      now: now(),
+      injected,
+      forgetting:
+        ops.some(
+          op =>
+            op.module === 'memory' &&
+            op.op === 'tombstones' &&
+            op.after !== null &&
+            ['node', 'turns'].includes(String((op.after as Record<string, unknown>).scope)),
+        ) && ops.some(op => op.module === 'memory' && op.op === 'nodes' && op.after === null),
+    });
+    for (const participant of available)
+      rejected.push(
+        ...participant.validate(
+          draft.ops.filter(op => op.module === participant.name),
+          context(draft.ops),
+        ),
+      );
+    while (rejectGroups(draft.ops, rejected, 'atomic_group_rejected')) {
+      const remaining = draft.ops.filter(op => !rejected.some(row => canonical(row.op) === canonical(op)));
+      for (const participant of available)
+        for (const rejection of participant.validate(
+          remaining.filter(op => op.module === participant.name),
+          context(remaining),
+        ))
+          if (!rejected.some(row => canonical(row.op) === canonical(rejection.op))) rejected.push(rejection);
     }
     const ops = draft.ops.filter(op => !rejected.some(r => canonical(r.op) === canonical(op)));
     return { changesetId: append({ ...draft, ops }, rejected), rejected };
   }
-  function revert(id: string, restored:readonly string[] = [], selected?:readonly Op[],extra:readonly Op[] = [],kind:'revert'|'revert_night_phase'|'rewind_revert'='revert') {
+  function revert(
+    id: string,
+    restored: readonly string[] = [],
+    selected?: readonly Op[],
+    extra: readonly Op[] = [],
+    kind: 'revert' | 'revert_night_phase' | 'rewind_revert' = 'revert',
+  ) {
     replay();
     const row = db.prepare('SELECT * FROM changesets WHERE id=?').get(id);
     if (!row) throw new Error('unknown_changeset');
-    const decoded=decode(row);
-    const original = selected?{...decoded,ops:decoded.ops.filter(op=>selected.some(candidate=>canonical(candidate)===canonical(op)))}:decoded;
+    const decoded = decode(row);
+    const original = selected
+      ? {
+          ...decoded,
+          ops: decoded.ops.filter(op => selected.some(candidate => canonical(candidate) === canonical(op))),
+        }
+      : decoded;
     const skipped: Rejection[] = [];
     const available = participants();
-    if(selected)for(const op of original.ops)if(op.group&&decoded.ops.some(member=>member.group===op.group&&!original.ops.some(chosen=>canonical(chosen)===canonical(member))))skipped.push({op,reason:'atomic_group_partial'});
+    if (selected)
+      for (const op of original.ops)
+        if (
+          op.group &&
+          decoded.ops.some(
+            member =>
+              member.group === op.group &&
+              !original.ops.some(chosen => canonical(chosen) === canonical(member)),
+          )
+        )
+          skipped.push({ op, reason: 'atomic_group_partial' });
     for (const op of original.ops) {
-      if(skipped.some(row=>canonical(row.op)===canonical(op)))continue;
+      if (skipped.some(row => canonical(row.op) === canonical(op))) continue;
       if (!available.some(p => p.name === op.module)) skipped.push({ op, reason: 'participant_unavailable' });
-      else if (db.prepare(`SELECT 1 FROM changesets AS c, json_each(c.ops) AS o
+      else if (
+        db
+          .prepare(`SELECT 1 FROM changesets AS c, json_each(c.ops) AS o
         WHERE c.seq > ? AND json_extract(o.value, '$.module') = ?
           AND json_extract(o.value, '$.op') = ? AND json_extract(o.value, '$.id') = ?
           AND c.id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`)
-        .get(original.seq, op.module, op.op, op.id,JSON.stringify(restored))) skipped.push({ op, reason: 'changed_after_changeset' });
+          .get(original.seq, op.module, op.op, op.id, JSON.stringify(restored))
+      )
+        skipped.push({ op, reason: 'changed_after_changeset' });
     }
     // Removing a conflicted dependent can make its parent impossible to remove too.
     let changed = true;
     while (changed) {
-      changed = rejectGroups(original.ops,skipped,'atomic_group_conflict');
+      changed = rejectGroups(original.ops, skipped, 'atomic_group_conflict');
       for (const participant of available) {
-        const candidate = { ...original, ops: original.ops.filter(op => !skipped.some(r => canonical(r.op) === canonical(op))) };
-        const conflicts = participant.conflicts(candidate).filter(r => !skipped.some(s => canonical(s.op) === canonical(r.op)));
-        if (conflicts.length) { skipped.push(...conflicts); changed = true; }
+        const candidate = {
+          ...original,
+          ops: original.ops.filter(op => !skipped.some(r => canonical(r.op) === canonical(op))),
+        };
+        const conflicts = participant
+          .conflicts(candidate)
+          .filter(r => !skipped.some(s => canonical(s.op) === canonical(r.op)));
+        if (conflicts.length) {
+          skipped.push(...conflicts);
+          changed = true;
+        }
       }
     }
-    const ops: Op[] = [...original.ops].reverse().filter(op => !skipped.some(r => canonical(r.op) === canonical(op))).map(op => ({ ...op, before: op.after, after: op.before }));
-    const candidate={...original,ops:original.ops.filter(op=>!skipped.some(r=>canonical(r.op)===canonical(op)))};
-    const effects=available.flatMap(participant=>participant.revertEffects?.(candidate,now())??[]);
-    return { changesetId: append({ origin: 'owner', kind, summary: `Reverted ${id}`, reverts: id, ops:[...ops,...effects,...extra] }, skipped), skipped };
+    const ops: Op[] = [...original.ops]
+      .reverse()
+      .filter(op => !skipped.some(r => canonical(r.op) === canonical(op)))
+      .map(op => ({ ...op, before: op.after, after: op.before }));
+    const candidate = {
+      ...original,
+      ops: original.ops.filter(op => !skipped.some(r => canonical(r.op) === canonical(op))),
+    };
+    const effects = available.flatMap(participant => participant.revertEffects?.(candidate, now()) ?? []);
+    return {
+      changesetId: append(
+        {
+          origin: 'owner',
+          kind,
+          summary: `Reverted ${id}`,
+          reverts: id,
+          ops: [...ops, ...effects, ...extra],
+        },
+        skipped,
+      ),
+      skipped,
+    };
   }
-  return { commit, revert, replay, verify, records, startVerification() { verification ??= verify(); return verification; }, async close() { stopped = true; await verification; } };
+  return {
+    commit,
+    revert,
+    replay,
+    verify,
+    records,
+    startVerification() {
+      verification ??= verify();
+      return verification;
+    },
+    async close() {
+      stopped = true;
+      await verification;
+    },
+  };
 }
 
 // One FIFO protects every production write while startup reconciliation owns the derived trees.
 export function readyMindLog(log: ReturnType<typeof mindLog>, ready: () => Promise<void>) {
   let pending: Promise<unknown> = Promise.resolve();
   let initialization: Promise<void> | undefined;
-  let initialized = false, queued = 0;
-  const open = () => initialization ??= ready().then(() => { initialized = true; });
+  let initialized = false,
+    queued = 0;
+  const open = () =>
+    (initialization ??= ready().then(() => {
+      initialized = true;
+    }));
   function enqueue<T>(action: () => T): Promise<T> {
     // Keep preflight through application synchronous once the startup queue has drained.
     if (initialized && !queued) {
-      try { return Promise.resolve(action()); } catch (error) { return Promise.reject(error); }
+      try {
+        return Promise.resolve(action());
+      } catch (error) {
+        return Promise.reject(error);
+      }
     }
     queued++;
-    const next = pending.then(open).then(action).finally(() => { queued--; });
+    const next = pending
+      .then(open)
+      .then(action)
+      .finally(() => {
+        queued--;
+      });
     pending = next.catch(() => {});
     return next;
   }
-  return { ...log, open,
+  return {
+    ...log,
+    open,
     commit: (...args: Parameters<typeof log.commit>) => enqueue(() => log.commit(...args)),
     revert: (...args: Parameters<typeof log.revert>) => enqueue(() => log.revert(...args)),
     replay: () => enqueue(() => log.replay()),
-    async close() { await pending; await log.close(); },
+    async close() {
+      await pending;
+      await log.close();
+    },
   };
 }
 

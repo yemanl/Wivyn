@@ -106,7 +106,7 @@ test('the alternate mind target is Terra even if another configured model preced
 
 test('aborting a stream with valid JSON content but no DONE is a transport failure, not a completed result',async()=>{
  const root=await mkdtemp(join(tmpdir(),'c2-partial-json-'));
- const source=await upstream((_req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write('data: {"model":"codex/gpt-6-luna","choices":[{"delta":{"content":"{\\\"scene\\\":\\\"synthetic\\\"}"},"finish_reason":"stop"}]}\n\n');});
+ const source=await upstream((_req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write('data: {"model":"codex/gpt-6-luna","choices":[{"delta":{"content":"{\\"scene\\":\\"synthetic\\"}"},"finish_reason":"stop"}]}\n\n');});
  const meter=await openC2MeterFromConfiguration(config(source.port),root,'cancel');
  try{
   const response=await request(meter.stateUrl),reader=response.body!.getReader();const first=await reader.read();assert.equal(first.done,false);

@@ -33,7 +33,14 @@ test('reminders persist, fire on schedule, honor quiet hours when requested, and
   const root = await mkdtemp(join(tmpdir(), 'wivyn-reminders-'));
   let now = localTime(2, 0);
   let ctx!: ModuleContext;
-  const extra = [defineModule(c => ({ name: 'fixture-reminders', start() { ctx = c; } }))];
+  const extra = [
+    defineModule(c => ({
+      name: 'fixture-reminders',
+      start() {
+        ctx = c;
+      },
+    })),
+  ];
   let core = await openCore(root, { now: () => now, extra });
   const firedEvents = () =>
     core.events.filter(e => e.module === 'pulse' && e.event === 'reminder').map(e => e.payload as Reminder);

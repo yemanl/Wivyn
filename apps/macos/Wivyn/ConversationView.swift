@@ -119,14 +119,14 @@ struct ConversationView: View {
                   .overlay(alignment: .topLeading) {
                     if let focused, block.id == Self.firstBlock(of: focused, in: blocks)?.id {
                       // A clear Text, because an empty view never reaches the accessibility tree.
-                      Text(" ").font(.system(size: 1)).foregroundStyle(.clear).accessibilityLabel("从记忆回到的这一轮")
+                      Text(" ").font(Typeface.ui(1)).foregroundStyle(.clear).accessibilityLabel("从记忆回到的这一轮")
                     }
                   }
                   .id(block.id)
                   .transition(.opacity.combined(with: .offset(y: 6)))
                 }
               }
-              .animation(reduceMotion ? nil : .spring(response: 0.30, dampingFraction: 0.88), value: flightHoldingTrailing)
+              .animation(reduceMotion ? nil : Motion.responseSpring(response: 0.30, dampingFraction: 0.88), value: flightHoldingTrailing)
               .frame(maxWidth: Metrics.column)
               .padding(.horizontal, 32)
               .padding(.top, 28)
@@ -142,7 +142,7 @@ struct ConversationView: View {
           .defaultScrollAnchor(.bottom, for: .sizeChanges)
           .id(session.selection)
           .transition(.opacity)
-          .animation(.easeOut(duration: 0.15), value: session.selection)
+          .animation(Motion.fade(0.15), value: session.selection)
           .onScrollGeometryChange(for: ScrollEdgeMetrics.self) { geo in
             let topDistance = max(0, geo.contentOffset.y + geo.contentInsets.top)
             let maxOffset = max(0, geo.contentSize.height + geo.contentInsets.top + geo.contentInsets.bottom - geo.containerSize.height)
@@ -219,7 +219,7 @@ struct ConversationView: View {
             quoteWithFlight(text, originRect: rect, originCenter: origin)
           },
           onDismiss: {
-            withAnimation(.easeOut(duration: 0.12)) {
+            withAnimation(Motion.fade(0.12)) {
               selectionPill = nil
             }
           }
@@ -249,7 +249,7 @@ struct ConversationView: View {
             let payload = notification.userInfo?["payload"] as? SelectionPopoverPayload,
             let localRect = flightCoordinator.conversationRect(fromScreenRect: payload.screenRect) else {
         if selectionPill != nil {
-          withAnimation(.easeOut(duration: 0.12)) { selectionPill = nil }
+          withAnimation(Motion.fade(0.12)) { selectionPill = nil }
         }
         return
       }
@@ -378,7 +378,7 @@ struct ConversationView: View {
       originCenter: originCenter,
       composerHasQuotes: hasQuotes
     ) {
-      withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+      withAnimation(Motion.responseSpring(response: 0.24, dampingFraction: 0.88)) {
         session.addQuote(text)
       }
     }
@@ -511,7 +511,7 @@ private struct OwnerBubbleContent: View {
   private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {
     HStack(spacing: 4) {
       Image(systemName: symbol)
-        .font(.system(size: 10.5))
+        .font(Typeface.ui(10.5))
         .foregroundStyle(Palette.wisteriaInk)
       Text(label)
         .font(.system(size: Metrics.meta, weight: .medium))
@@ -546,7 +546,7 @@ private struct OwnerMessage: View {
       if canRewind {
         Button(action: onRewind) {
           Image(systemName: "arrow.uturn.backward")
-            .font(.system(size: 10.5, weight: .medium))
+            .font(Typeface.ui(10.5, weight: .medium))
             .foregroundStyle(Palette.ink3)
             .frame(width: 24, height: 24)
             .background(Palette.surface.opacity(hovered ? 1 : 0), in: .rect(cornerRadius: 6))
@@ -592,7 +592,7 @@ private struct OwnerMessage: View {
 private struct ExplorationNote: View {
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: ChangesetOrigin.explore.symbol).font(.system(size: 10.5)).foregroundStyle(Palette.wisteriaInk)
+      Image(systemName: ChangesetOrigin.explore.symbol).font(Typeface.ui(10.5)).foregroundStyle(Palette.wisteriaInk)
       Text("这是她自己出门去弄明白的事，在这里只能看。")
         .font(.system(size: Metrics.label))
         .foregroundStyle(Palette.ink3)

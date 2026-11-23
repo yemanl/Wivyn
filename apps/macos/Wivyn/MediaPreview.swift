@@ -169,7 +169,7 @@ private struct LightboxContent: View {
         } else {
           VStack(spacing: 8) {
             Image(systemName: "photo.badge.exclamationmark")
-              .font(.system(size: 24))
+              .font(Typeface.ui(24))
               .foregroundStyle(Palette.ink3)
             Text("无法加载图片")
               .font(.system(size: Metrics.ui))
@@ -346,7 +346,7 @@ struct ImageBlock: View {
   private func barButton(symbol: String, help: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       Image(systemName: symbol)
-        .font(.system(size: 11, weight: .medium))
+        .font(Typeface.ui(11, weight: .medium))
         .foregroundStyle(Palette.ink2)
         .frame(width: 24, height: 22)
         .contentShape(.rect)
@@ -381,7 +381,7 @@ struct ImageBlock: View {
   private var failedCard: some View {
     HStack(spacing: 8) {
       Image(systemName: "photo.badge.exclamationmark")
-        .font(.system(size: 13))
+        .font(Typeface.ui(13))
         .foregroundStyle(Palette.ink3)
       VStack(alignment: .leading, spacing: 2) {
         Text(alt.isEmpty ? "图片无法加载" : alt)
@@ -469,7 +469,7 @@ struct ImageGenerationCard: View {
         VStack(alignment: .leading, spacing: 0) {
           HStack(spacing: 7) {
             Image(systemName: "photo.artframe")
-              .font(.system(size: 11.5, weight: .medium))
+              .font(Typeface.ui(11.5, weight: .medium))
               .foregroundStyle(Palette.wisteriaInk)
             Text(step.isImageGenerationPoll ? "正在等待成图…" : "正在绘制图片…")
               .font(.system(size: Metrics.label, weight: .medium))
@@ -580,7 +580,7 @@ private struct OwnerThumbnailTile: View {
         ZStack {
           Palette.surface.opacity(0.7)
           Image(systemName: "photo")
-            .font(.system(size: 14))
+            .font(Typeface.ui(14))
             .foregroundStyle(Palette.ink4)
         }
         .frame(width: size.width, height: size.height)

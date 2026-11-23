@@ -1,0 +1,38 @@
+{
+  "tsMinifiedLines": {
+    "apps/core/src/modules/mcp/index.ts": 2,
+    "apps/core/src/modules/memory/views.ts": 1,
+    "apps/core/src/modules/pulse/exploration-observation.ts": 1,
+    "apps/core/src/modules/pulse/sleep.ts": 1,
+    "apps/core/src/modules/self/views.ts": 1,
+    "apps/core/src/modules/web/index.ts": 1
+  },
+  "swiftRawFonts": {},
+  "swiftRawColors": {},
+  "swiftRawAnimations": {},
+  "swiftUnsafeEscapes": {
+    "apps/macos/Wivyn/AgentWorkIndicator.swift": 2,
+    "apps/macos/Wivyn/ComposerInput.swift": 5,
+    "apps/macos/Wivyn/ProseBlocks.swift": 1,
+    "apps/macos/Wivyn/WindowControlsOccupancy.swift": 1
+  },
+  "fileLineBudgets": {
+    "apps/core/src/modules/conversations/index.ts": 623,
+    "apps/core/src/modules/task/workspace.ts": 552,
+    "apps/core/src/modules/tools/lsp-manager.ts": 656,
+    "apps/macos/Wivyn/Composer.swift": 764,
+    "apps/macos/Wivyn/ComposerPanels.swift": 864,
+    "apps/macos/Wivyn/Controls.swift": 590,
+    "apps/macos/Wivyn/ConversationView.swift": 630,
+    "apps/macos/Wivyn/MediaPreview.swift": 624,
+    "apps/macos/Wivyn/MindStore.swift": 639,
+    "apps/macos/Wivyn/Prose.swift": 748,
+    "apps/macos/Wivyn/SettingsStore.swift": 740,
+    "apps/macos/Wivyn/SettingsTools.swift": 563,
+    "apps/macos/Wivyn/Sidebar.swift": 575,
+    "apps/macos/Wivyn/TraceView.swift": 567,
+    "apps/macos/WivynKit/Sources/WivynKit/AnimationCore.swift": 853,
+    "apps/macos/WivynKit/Sources/WivynKit/ConversationLive.swift": 934,
+    "apps/macos/WivynKit/Sources/WivynKit/Trace.swift": 590
+  }
+}

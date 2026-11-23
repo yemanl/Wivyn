@@ -1,5 +1,11 @@
 export { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate';
-import { ProviderApiSchema, TASK_TOOL, TaskDetailsSchema, type ProviderApi, type TranscriptItem } from '@wivyn/protocol';
+import {
+  ProviderApiSchema,
+  TASK_TOOL,
+  TaskDetailsSchema,
+  type ProviderApi,
+  type TranscriptItem,
+} from '@wivyn/protocol';
 import { BUILT_IN_MODULE_NAMES, REQUIRED_EVAL_MODULES } from '../modules/index.js';
 
 export type EvalModelConfig = {
@@ -16,18 +22,24 @@ export type MeteredUsage = {
 
 export function parseEvalModelEnv(env: NodeJS.ProcessEnv, cliApi?: string): EvalModelConfig {
   if (env.WIVYN_MODEL_ENABLED === '0') {
-    throw new Error('WIVYN_MODEL_ENABLED is 0; set WIVYN_MODEL_ENABLED=1 (or unset it) to run the evaluation.');
+    throw new Error(
+      'WIVYN_MODEL_ENABLED is 0; set WIVYN_MODEL_ENABLED=1 (or unset it) to run the evaluation.',
+    );
   }
   const base = env.WIVYN_MODEL_BASE_URL?.trim();
   const id = env.WIVYN_MODEL_ID?.trim();
   const key = env.WIVYN_MODEL_API_KEY?.trim();
   if (!base || !id || !key) {
-    throw new Error('Set WIVYN_MODEL_BASE_URL, WIVYN_MODEL_ID and WIVYN_MODEL_API_KEY (and optionally WIVYN_MODEL_API) to run the evaluation.');
+    throw new Error(
+      'Set WIVYN_MODEL_BASE_URL, WIVYN_MODEL_ID and WIVYN_MODEL_API_KEY (and optionally WIVYN_MODEL_API) to run the evaluation.',
+    );
   }
   const rawApi = cliApi?.trim() || env.WIVYN_MODEL_API?.trim() || 'openai-completions';
   const parsedApi = ProviderApiSchema.safeParse(rawApi);
   if (!parsedApi.success) {
-    throw new Error(`Invalid model protocol "${rawApi}". Expected one of: ${ProviderApiSchema.options.join(', ')}.`);
+    throw new Error(
+      `Invalid model protocol "${rawApi}". Expected one of: ${ProviderApiSchema.options.join(', ')}.`,
+    );
   }
   return { baseUrl: new URL(base), id, key, api: parsedApi.data };
 }
@@ -35,10 +47,16 @@ export function parseEvalModelEnv(env: NodeJS.ProcessEnv, cliApi?: string): Eval
 export function validateOffModules(rawOff?: string): string[] {
   const valid = new Set<string>(BUILT_IN_MODULE_NAMES);
   const required = new Set<string>(REQUIRED_EVAL_MODULES);
-  const requested = rawOff?.split(',').map(name => name.trim()).filter(Boolean) ?? [];
+  const requested =
+    rawOff
+      ?.split(',')
+      .map(name => name.trim())
+      .filter(Boolean) ?? [];
   const unknown = requested.filter(name => !valid.has(name));
   if (unknown.length) {
-    throw new Error(`Unknown module(s) in --off: ${unknown.join(', ')}. Valid modules: ${BUILT_IN_MODULE_NAMES.join(', ')}.`);
+    throw new Error(
+      `Unknown module(s) in --off: ${unknown.join(', ')}. Valid modules: ${BUILT_IN_MODULE_NAMES.join(', ')}.`,
+    );
   }
   const blocked = requested.filter(name => required.has(name));
   if (blocked.length) {
@@ -47,7 +65,11 @@ export function validateOffModules(rawOff?: string): string[] {
   return [...new Set(['title', ...requested])];
 }
 
-export function isMeteredRequest(method: string | undefined, rawUrl: string | undefined, api: ProviderApi): boolean {
+export function isMeteredRequest(
+  method: string | undefined,
+  rawUrl: string | undefined,
+  api: ProviderApi,
+): boolean {
   if (method !== 'POST') return false;
   const pathname = new URL(rawUrl ?? '/', 'http://meter').pathname;
   switch (api) {
@@ -67,7 +89,9 @@ function payloadsOf(text: string): Record<string, unknown>[] {
   if (trimmed.startsWith('{')) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? [parsed as Record<string, unknown>] : [];
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? [parsed as Record<string, unknown>]
+        : [];
     } catch {
       return [];
     }
@@ -79,7 +103,8 @@ function payloadsOf(text: string): Record<string, unknown>[] {
     if (!raw || raw === '[DONE]') continue;
     try {
       const parsed = JSON.parse(raw) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) out.push(parsed as Record<string, unknown>);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+        out.push(parsed as Record<string, unknown>);
     } catch {
       // Partial chunk or non-JSON SSE payload
     }
@@ -87,9 +112,12 @@ function payloadsOf(text: string): Record<string, unknown>[] {
   return out;
 }
 
-const num = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+const num = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 const obj = (value: unknown): Record<string, unknown> | undefined =>
-  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
 
 /**
  * Extracts token usage from a plain JSON or SSE response body for any supported provider protocol.
@@ -126,7 +154,10 @@ export function usageOf(text: string, api: ProviderApi): MeteredUsage | undefine
       if (startUsage) {
         const baseInput = num(startUsage.input_tokens);
         if (baseInput !== undefined) {
-          inputTokens = baseInput + (num(startUsage.cache_read_input_tokens) ?? 0) + (num(startUsage.cache_creation_input_tokens) ?? 0);
+          inputTokens =
+            baseInput +
+            (num(startUsage.cache_read_input_tokens) ?? 0) +
+            (num(startUsage.cache_creation_input_tokens) ?? 0);
         }
         const startOutput = num(startUsage.output_tokens);
         if (startOutput !== undefined) outputTokens = startOutput;
@@ -135,13 +166,18 @@ export function usageOf(text: string, api: ProviderApi): MeteredUsage | undefine
       if (usage) {
         const baseInput = num(usage.input_tokens);
         if (baseInput !== undefined) {
-          inputTokens = baseInput + (num(usage.cache_read_input_tokens) ?? 0) + (num(usage.cache_creation_input_tokens) ?? 0);
+          inputTokens =
+            baseInput +
+            (num(usage.cache_read_input_tokens) ?? 0) +
+            (num(usage.cache_creation_input_tokens) ?? 0);
         }
         const out = num(usage.output_tokens);
         if (out !== undefined) outputTokens = out;
       }
     }
-    return inputTokens !== undefined && outputTokens !== undefined ? { inputTokens, outputTokens } : undefined;
+    return inputTokens !== undefined && outputTokens !== undefined
+      ? { inputTokens, outputTokens }
+      : undefined;
   }
 
   let found: MeteredUsage | undefined;
@@ -171,7 +207,9 @@ export async function collectTaskMetrics(
     if (!parsed.success) continue;
     const childIds = parsed.data.tasks?.length
       ? parsed.data.tasks.map(t => t.conversationId)
-      : (parsed.data.conversationId ? [parsed.data.conversationId] : []);
+      : parsed.data.conversationId
+        ? [parsed.data.conversationId]
+        : [];
     for (const childId of childIds) {
       if (seen.has(childId)) continue;
       seen.add(childId);

@@ -24,5 +24,7 @@ test('projects accept existing canonical directories and read the current git br
     const nested = join(root, 'nested');
     await mkdir(nested);
     assert.equal(await projectBranch(nested), 'project-two');
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

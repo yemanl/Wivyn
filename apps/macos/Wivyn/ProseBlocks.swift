@@ -271,11 +271,10 @@ enum Highlighter {
     "range", "lambda", "pass", "with", "yield", "not", "and", "or", "then", "fi", "done", "init", "actor", "nonisolated",
   ]
 
-  private static func pattern(hash: Bool) -> NSRegularExpression {
+  private static func pattern(hash: Bool) -> NSRegularExpression? {
     let comment = hash ? #"#[^\n]*"# : #"//[^\n]*|/\*[\s\S]*?\*/"#
     let string = #""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`"#
-    // swiftlint:disable:next force_try
-    return try! NSRegularExpression(pattern: "(\(comment))|(\(string))|\\b(\\d[\\w.]*)\\b|\\b([A-Za-z_]\\w*)\\b")
+    return try? NSRegularExpression(pattern: "(\(comment))|(\(string))|\\b(\\d[\\w.]*)\\b|\\b([A-Za-z_]\\w*)\\b")
   }
   private static let slashes = pattern(hash: false)
   private static let hashes = pattern(hash: true)
@@ -308,7 +307,7 @@ enum Highlighter {
       return out
     }
 
-    let expression = hashComments.contains(normalized) ? hashes : slashes
+    guard let expression = hashComments.contains(normalized) ? hashes : slashes else { return out }
     for match in expression.matches(in: code, range: NSRange(0..<(code as NSString).length)) {
       if match.range(at: 1).location != NSNotFound {
         paint(match.range, Palette.ink4)

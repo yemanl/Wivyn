@@ -7,7 +7,7 @@ export function variance(moment: Moment) {
   return Math.max(0, moment.squares / moment.n - (moment.sum / moment.n) ** 2);
 }
 export function soakTrend(soak: any) {
-  let prior: Record<string, Moment> = {};
+  const prior: Record<string, Moment> = {};
   return soak.checkpoints.map((checkpoint: any) => {
     const mood = Object.fromEntries(['valence', 'arousal', 'dominance'].map(dim => {
       const current = checkpoint.ranges[`mood.${dim}`] as Moment;

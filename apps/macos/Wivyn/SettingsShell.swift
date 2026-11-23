@@ -10,7 +10,7 @@ struct SettingsNav: View {
     VStack(spacing: 1) {
       Button { session.back() } label: {
         HStack(spacing: 9) {
-          Image(systemName: "chevron.left").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Palette.wisteria).frame(width: 18)
+          Image(systemName: "chevron.left").font(Typeface.ui(10.5, weight: .semibold)).foregroundStyle(Palette.wisteria).frame(width: 18)
           Text("返回").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
           Spacer(minLength: 0)
           Keycap(text: "esc")
@@ -193,7 +193,7 @@ struct Tag: View {
   var ground = Palette.well
 
   var body: some View {
-    Text(text).font(.system(size: 10.5, weight: .medium)).foregroundStyle(tone)
+    Text(text).font(Typeface.ui(10.5, weight: .medium)).foregroundStyle(tone)
       .padding(.horizontal, 6).frame(height: 17)
       .background(ground, in: .rect(cornerRadius: 5))
   }
@@ -208,7 +208,7 @@ struct Banner<Action: View>: View {
 
   var body: some View {
     HStack(spacing: 9) {
-      Image(systemName: symbol).font(.system(size: 11.5, weight: .medium)).foregroundStyle(tone)
+      Image(systemName: symbol).font(Typeface.ui(11.5, weight: .medium)).foregroundStyle(tone)
       Text(text).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 8)
       action
@@ -259,7 +259,7 @@ struct AppearanceSettings: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(option == appearance ? Palette.wisteria : Palette.line2, lineWidth: option == appearance ? 1.5 : 0.5))
               HStack(spacing: 6) {
                 Text(option.name).font(.system(size: Metrics.ui, weight: option == appearance ? .medium : .regular)).foregroundStyle(Palette.ink)
-                if option == appearance { Image(systemName: "checkmark").font(.system(size: 9.5, weight: .bold)).foregroundStyle(Palette.wisteria) }
+                if option == appearance { Image(systemName: "checkmark").font(Typeface.ui(9.5, weight: .bold)).foregroundStyle(Palette.wisteria) }
               }
               .padding(.horizontal, 2)
             }

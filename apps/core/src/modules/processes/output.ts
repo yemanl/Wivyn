@@ -9,8 +9,8 @@ const ESCAPE_MAX = 64;
 
 /** Where the text's unfinished end starts: an escape still waiting for its end, or a `\r` that may begin `\r\n`. */
 function unfinishedAt(text: string) {
-  const escape = text.lastIndexOf(ESC);
-  if (escape >= 0 && text.length - escape < ESCAPE_MAX && UNFINISHED.test(text.slice(escape))) return escape;
+  const escIndex = text.lastIndexOf(ESC);
+  if (escIndex >= 0 && text.length - escIndex < ESCAPE_MAX && UNFINISHED.test(text.slice(escIndex))) return escIndex;
   return text.endsWith('\r') ? text.length - 1 : text.length;
 }
 

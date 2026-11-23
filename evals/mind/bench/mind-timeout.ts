@@ -20,7 +20,6 @@ const model=provider?.models.find((m:any)=>m.id==='codex/gpt-6-luna');
 if(!model||provider.api!=='openai-completions'||!provider.apiKey)throw Error('nightly_luna_unavailable');
 const endpoint=new URL(provider.baseUrl);
 if(endpoint.hostname!=='127.0.0.1'||endpoint.port!=='3425')throw Error('unexpected_gateway');
-const ref={provider:provider.id,modelId:model.id};
 const prompts={system:'Generate public synthetic diagnostic records. Return plain text only.',longOutput:'Write 80 numbered records. Each record must contain 60 English words describing a different fictional durable-queue recovery check: setup, interrupted write, observation and next action. Include concrete fictional identifiers. Write every record in full; do not shorten the list or replace records with a summary. No introduction or conclusion. This is synthetic throughput measurement.'};
 const hits=personaHits(prompts);if(hits.length)throw Error('persona_check_failed');
 const runnerSha256=createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex');

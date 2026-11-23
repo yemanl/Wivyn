@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { SubmissionSchema, AskArgumentsSchema, type Snapshot } from '@wivyn/protocol';
-import { type TestCore } from '../../apps/core/src/testing/core.js';
+import type { TestCore } from '../../apps/core/src/testing/core.js';
 
 export class MindClock {
   constructor(private time = Date.UTC(2026, 10, 14, 12)) {}

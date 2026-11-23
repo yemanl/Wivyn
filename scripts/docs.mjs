@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const required = ['README.md','AGENTS.md','docs/README.md','docs/PRODUCT.md','docs/ARCHITECTURE.md','docs/PROTOCOL.md','docs/CONFIGURATION.md','docs/STATUS.md','docs/WORKFLOW.md','docs/DECISIONS/README.md'];
+const required = ['README.md','AGENTS.md','docs/README.md','docs/PRODUCT.md','docs/ARCHITECTURE.md','docs/FEATURE-MAP.md','docs/STATECHARTS.md','docs/PROTOCOL.md','docs/CONFIGURATION.md','docs/STATUS.md','docs/WORKFLOW.md','docs/DECISIONS/README.md'];
 const errors=[];
 for(const f of required) if(!existsSync(join(root,f))) errors.push('Missing '+f);
 let files=0, links=0;

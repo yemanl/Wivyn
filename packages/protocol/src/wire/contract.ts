@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { z } from 'zod';
 import { ErrorCodeSchema, type ModuleEvent, type Transport } from './envelope.js';
 
 export type MethodSpec = { input: z.ZodType; output: z.ZodType };
@@ -38,7 +38,7 @@ export function readEvent<C extends Contract, K extends keyof C['events'] & stri
   return parsed.success ? parsed.data as EventPayload<C, K> : undefined;
 }
 
-const VINE_ERROR = Symbol.for('wivyn.module-error');
+const MODULE_ERROR_BRAND = Symbol.for('wivyn.module-error');
 
 /**
  * An expected failure, sent across the channel as its code. Any other exception becomes `module_failed` and its message
@@ -46,11 +46,11 @@ const VINE_ERROR = Symbol.for('wivyn.module-error');
  * module copy is still recognised.
  */
 export class ModuleError extends Error {
-  readonly [VINE_ERROR] = true;
+  readonly [MODULE_ERROR_BRAND] = true;
   constructor(readonly code: string) { super(code); }
 }
 export function errorCode(error: unknown, fallback = 'module_failed'): string {
-  const code = (error as { [VINE_ERROR]?: boolean; code?: unknown } | null)?.[VINE_ERROR] ? (error as { code: unknown }).code : undefined;
+  const code = (error as { [MODULE_ERROR_BRAND]?: boolean; code?: unknown } | null)?.[MODULE_ERROR_BRAND] ? (error as { code: unknown }).code : undefined;
   return ErrorCodeSchema.safeParse(code).success ? code as string : fallback;
 }
 

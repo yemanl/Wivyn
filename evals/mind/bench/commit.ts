@@ -34,7 +34,8 @@ try {
     times.sort((a, b) => a - b);
     results.push({ initialChangesets: size, warmup: 100, samples: 500, p50: times[249], p95: times[474] });
     console.log(results.at(-1));
-    db.close(); stores.forEach(store => store.close());
+    db.close();
+    for (const store of stores) store.close();
   }
   await writeFile(process.argv[2] ?? '/tmp/pulse-commit.json', JSON.stringify({ machine: cpus()[0]?.model, cores: cpus().length, memoryGiB: totalmem() / 2 ** 30, os: release(), arch: arch(), node: process.version, results }, null, 2) + '\n');
 } finally { await rm(root, { recursive: true, force: true }); }

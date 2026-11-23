@@ -13,7 +13,7 @@ struct GitCapsuleButtonLabel: View {
   var body: some View {
     HStack(spacing: 4) {
       Image(systemName: "arrow.triangle.branch")
-        .font(.system(size: 10.5))
+        .font(Typeface.ui(10.5))
       ViewThatFits(in: .horizontal) {
         Text(branchLabel)
           .fixedSize()
@@ -24,7 +24,7 @@ struct GitCapsuleButtonLabel: View {
       }
       if status.dirtyCount > 0 {
         Text("\(status.dirtyCount)")
-          .font(.system(size: 10, weight: .medium).monospacedDigit())
+          .font(Typeface.ui(10, weight: .medium).monospacedDigit())
           .foregroundStyle(Palette.wisteriaInk)
           .padding(.horizontal, 4.5)
           .padding(.vertical, 0.5)
@@ -47,7 +47,7 @@ struct GitStatusPanel: View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 6) {
         Image(systemName: "arrow.triangle.branch")
-          .font(.system(size: 11, weight: .medium))
+          .font(Typeface.ui(11, weight: .medium))
           .foregroundStyle(Palette.wisteriaInk)
         Text(status.branch ?? "HEAD")
           .font(.system(size: Metrics.ui, weight: .medium, design: .monospaced))
@@ -74,7 +74,7 @@ struct GitStatusPanel: View {
               Spinner(size: 10)
             } else {
               Image(systemName: "arrow.clockwise")
-                .font(.system(size: 10.5, weight: .medium))
+                .font(Typeface.ui(10.5, weight: .medium))
                 .foregroundStyle(Palette.ink3)
             }
           }
@@ -109,7 +109,7 @@ struct GitStatusPanel: View {
             .foregroundStyle(Palette.ink3)
           if status.truncated {
             Text("仅显示前 \(status.files.count) 项")
-              .font(.system(size: 10.5))
+              .font(Typeface.ui(10.5))
               .foregroundStyle(Palette.ink4)
           }
           Spacer(minLength: 0)
@@ -131,7 +131,7 @@ struct GitStatusPanel: View {
                 Spacer(minLength: 4)
                 if file.staged && !file.unstaged {
                   Text("已暂存")
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(Typeface.ui(9.5, weight: .medium))
                     .foregroundStyle(Palette.moss)
                 }
               }
@@ -167,7 +167,7 @@ struct GitStatusPanel: View {
     case .conflicted: ("!", Palette.roseInk)
     }
     return Text(label)
-      .font(.system(size: 10, weight: .semibold, design: .monospaced))
+      .font(Typeface.mono(10, weight: .semibold))
       .foregroundStyle(tone)
       .frame(width: 13, alignment: .center)
   }
@@ -183,7 +183,7 @@ private struct GitPanelActionRow: View {
     Button(action: action) {
       HStack(spacing: 7) {
         Image(systemName: symbol)
-          .font(.system(size: 11))
+          .font(Typeface.ui(11))
           .foregroundStyle(hovered ? Palette.wisteriaInk : Palette.ink3)
           .frame(width: 14)
         Text(title)

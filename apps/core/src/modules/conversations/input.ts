@@ -24,18 +24,30 @@ export type InputContribution = (input: {
 
 declare module '../../runtime/module.js' {
   /** `conversations.input`: what a Module adds to each owner's message before the model reads it. */
-  interface ContributionPoints { 'conversations.input': InputContribution }
+  interface ContributionPoints {
+    'conversations.input': InputContribution;
+  }
 }
 
 /**
  * What the model reads of an owner's message: the typed text first (when non-empty), then its images, then what each
  * Module adds. Text alone stays plain text; attachment-only sends omit the empty text block so providers accept them.
  */
-export function inputOf(message: string, images: readonly MessageImage[], added: readonly InputPart[][], files: readonly string[] = []) {
-  const parts: InputPart[] = [...images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mediaType })), ...added.flat()];
+export function inputOf(
+  message: string,
+  images: readonly MessageImage[],
+  added: readonly InputPart[][],
+  files: readonly string[] = [],
+) {
+  const parts: InputPart[] = [
+    ...images.map(image => ({ type: 'image' as const, data: image.data, mimeType: image.mediaType })),
+    ...added.flat(),
+  ];
   if (message) return parts.length ? [{ type: 'text' as const, text: message }, ...parts] : message;
   if (parts.length) return parts;
-  return files.length ? [{ type: 'text' as const, text: files.map(path => `<file path=${JSON.stringify(path)} />`).join('\n') }] : message;
+  return files.length
+    ? [{ type: 'text' as const, text: files.map(path => `<file path=${JSON.stringify(path)} />`).join('\n') }]
+    : message;
 }
 
 const ImagesSchema = z.array(MessageImageSchema);
@@ -56,10 +68,16 @@ export function waitingImages(directory: () => string) {
     },
     /** The images kept for `requestId`, none when there are none or they cannot be read. */
     read: async (requestId: string): Promise<MessageImage[]> =>
-      readFile(file(requestId), 'utf8').then(text => ImagesSchema.parse(JSON.parse(text)), () => []),
+      readFile(file(requestId), 'utf8').then(
+        text => ImagesSchema.parse(JSON.parse(text)),
+        () => [],
+      ),
     drop: (requestId: string) => rm(file(requestId), { force: true }),
     /** The request IDs with images waiting. */
-    ids: async () => (await readdir(folder()).catch(() => [])).flatMap(name => name.endsWith('.json') ? [name.slice(0, -5)] : []),
+    ids: async () =>
+      (await readdir(folder()).catch(() => [])).flatMap(name =>
+        name.endsWith('.json') ? [name.slice(0, -5)] : [],
+      ),
   };
 }
 
@@ -79,7 +97,10 @@ export function storedImages(directory: () => string) {
   const cache = new Map<string, string[]>();
   const sanitize = (key: string) => key.replace(/[^a-zA-Z0-9._-]/g, '_');
 
-  async function writeBlocks(key: string, blocks: readonly { data: string; mimeType: string }[]): Promise<string[]> {
+  async function writeBlocks(
+    key: string,
+    blocks: readonly { data: string; mimeType: string }[],
+  ): Promise<string[]> {
     if (!blocks.length) return [];
     const safeKey = sanitize(key);
     const dir = folder();
@@ -102,8 +123,14 @@ export function storedImages(directory: () => string) {
 
   return {
     save: (requestId: string, images: readonly MessageImage[]) =>
-      writeBlocks(requestId, images.map(img => ({ data: img.data, mimeType: img.mediaType }))),
-    materialize: async (key: string, blocks: readonly { data: string; mimeType: string }[]): Promise<string[]> => {
+      writeBlocks(
+        requestId,
+        images.map(img => ({ data: img.data, mimeType: img.mediaType })),
+      ),
+    materialize: async (
+      key: string,
+      blocks: readonly { data: string; mimeType: string }[],
+    ): Promise<string[]> => {
       const hit = cache.get(key);
       if (hit && hit.length === blocks.length && hit.every(p => existsSync(p))) return hit;
       return writeBlocks(key, blocks);

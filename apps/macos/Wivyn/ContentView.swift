@@ -75,7 +75,7 @@ struct ContentView: View {
         session.sidebarDocked.toggle()
         peeking = false
       } label: {
-        Image(systemName: "sidebar.left").font(.system(size: 13))
+        Image(systemName: "sidebar.left").font(Typeface.ui(13))
       }
       .buttonStyle(KeyButton())
       .keyboardShortcut("s", modifiers: [.command, .control])

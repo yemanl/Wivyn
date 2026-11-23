@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { c2Prompts,experienceDay,brierMessage } from './c2-script.js';
 import { completeStanceSequence,profileCoverage,brierAccounting } from './c2-criteria.js';
-import { readFile, writeFile, mkdir, cp, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, cp, mkdtemp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import { fixture, openC2Meter, judge, judgePrompt, stats, slope, comparison, lanes, machine, type C2Meter } from './c2-common.js';
+import { fixture, openC2Meter, judge, judgePrompt, stats, slope, comparison, lanes, machine } from './c2-common.js';
 import { personaHits } from '../../../apps/core/src/testing/persona.js';
 import { scorePerspective } from './perspective.js';
 import { C2Accounting } from './c2-accounting.js';

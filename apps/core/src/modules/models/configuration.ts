@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { createModels, createProvider, type AssistantMessage, type ProviderStreams, type TranscriptContext } from '@earendil-works/pi-ai';
+import { createModels, createProvider, type Api, type AssistantMessage, type Model, type ProviderStreams, type TranscriptContext } from '@earendil-works/pi-ai';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
@@ -144,8 +144,8 @@ function createGuardedStreams(api: ProviderApi, providerId: string, endpointTag:
   const base = baseStreamsFor(api);
 
   const wrapStream = <Opts extends { fetch?: typeof fetch } | undefined>(
-    invoke: (model: any, transcript: TranscriptContext, options?: Opts) => ReturnType<ProviderStreams['streamSimple']>,
-  ) => (model: any, transcript: TranscriptContext, options?: Opts) => {
+    invoke: (model: Model<Api>, transcript: TranscriptContext, options?: Opts) => ReturnType<ProviderStreams['streamSimple']>,
+  ) => (model: Model<Api>, transcript: TranscriptContext, options?: Opts) => {
     const cleanTranscript = sanitizeTranscriptForEndpoint(transcript, providerId, api, model.id, endpointTag);
     const mergedOptions = (api === 'google-generative-ai'
       ? { ...options }

@@ -140,7 +140,7 @@ struct TraceView: View, Equatable {
       .font(.system(size: Metrics.meta, design: .monospaced))
       .animation(Motion.spring(0.3) ?? Motion.leave, value: tools.count)
       Image(systemName: "chevron.right")
-        .font(.system(size: 8.5, weight: .semibold))
+        .font(Typeface.ui(8.5, weight: .semibold))
         .foregroundStyle(Palette.ink4)
         .rotationEffect(.degrees(isExpanded ? 90 : 0))
         .opacity(hasSteps ? 1 : 0)
@@ -200,7 +200,7 @@ private struct StepTile: View {
       case .done: Image(systemName: symbol).foregroundStyle(Palette.wisteriaInk)
       }
     }
-    .font(.system(size: 9.5, weight: .medium))
+    .font(Typeface.ui(9.5, weight: .medium))
     .frame(width: Metrics.traceMark, height: Metrics.traceMark)
     .background(step.state == .running ? Palette.wisteriaSoft : Palette.surface,
       in: .rect(cornerRadius: Metrics.traceTileRadius))
@@ -274,7 +274,7 @@ private struct StepRow: View {
             ForEach(Array(step.meta.enumerated()), id: \.offset) { _, meta in
               Text(meta.text).font(.system(size: Metrics.meta, design: .monospaced)).foregroundStyle(color(meta.tone)).fixedSize()
             }
-            Image(systemName: "chevron.right").font(.system(size: 7.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+            Image(systemName: "chevron.right").font(Typeface.ui(7.5, weight: .semibold)).foregroundStyle(Palette.ink4)
               .rotationEffect(.degrees(open ? 90 : 0))
               .opacity(hasBody ? 1 : 0)
           }
@@ -323,7 +323,7 @@ private struct ReasoningRow: View {
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Image(systemName: "sparkle").font(.system(size: 9.5))
+      Image(systemName: "sparkle").font(Typeface.ui(9.5))
         .foregroundStyle(active ? Palette.wisteriaInk : Palette.petal)
         .frame(width: Metrics.traceMark, height: Metrics.traceMark)
         .background(Palette.well)
@@ -355,7 +355,7 @@ private struct StepBody: View {
     case .write: Listing(text: step.tool.arguments["content"]?.string ?? "", numbered: true)
     case .read: Listing(text: step.tool.output, numbered: step.state == .done, failed: step.state == .failed)
     case .command, .process: Listing(text: step.tool.output, prompt: step.tool.arguments["command"]?.string.flatMap { $0.contains("\n") ? $0 : nil }, tail: true)
-    case .grep, .find where step.state == .done: Hits(hits: step.hits)
+    case .grep where step.state == .done, .find where step.state == .done: Hits(hits: step.hits)
     case .webSearch where !step.webResults.isEmpty: VStack(alignment: .leading, spacing: 10) { ForEach(step.webResults, id: \.url) { Page(page: $0, lines: 2) } }
     case .webFetch where step.webPage != nil: Page(page: step.webPage!, lines: 5)
     case .todo: Checklist(todos: step.todos)
@@ -382,7 +382,7 @@ private struct Listing: View {
     let first = tail ? hidden + 1 : 1
     Inset {
       if let prompt {
-        Text("$ ").foregroundStyle(Palette.ink4) + Text(prompt).foregroundStyle(Palette.ink2)
+        Text("\(Text("$ ").foregroundStyle(Palette.ink4))\(Text(prompt).foregroundStyle(Palette.ink2))")
       }
       if tail && hidden > 0 { more(hidden, "earlier") }
       SidewaysScroll {
@@ -524,7 +524,7 @@ struct Checklist: View {
             case .pending: Image(systemName: "circle").foregroundStyle(Palette.line2)
             }
           }
-          .font(.system(size: 11))
+          .font(Typeface.ui(11))
           .frame(width: 14)
           Text(todo.content)
             .font(.system(size: Metrics.label, weight: todo.status == .inProgress ? .medium : .regular))

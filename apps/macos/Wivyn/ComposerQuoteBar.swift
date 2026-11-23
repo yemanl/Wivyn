@@ -91,7 +91,7 @@ private struct QuoteDraftRow: View {
       onRemove()
       return
     }
-    withAnimation(.easeIn(duration: 0.13)) {
+    withAnimation(Motion.easeIn(0.13)) {
       dismissing = true
     }
     dismissTask?.cancel()
@@ -128,7 +128,7 @@ private struct QuoteDraftRow: View {
 
       Button(action: triggerDismiss) {
         Image(systemName: "xmark")
-          .font(.system(size: 9.5, weight: .semibold))
+          .font(Typeface.ui(9.5, weight: .semibold))
           .foregroundStyle(hoveringDismiss ? Palette.ink : Palette.ink3)
           .rotationEffect(.degrees(hoveringDismiss ? 90 : 0))
           .frame(width: 18, height: 18)
@@ -139,7 +139,7 @@ private struct QuoteDraftRow: View {
       }
       .buttonStyle(Squish(small: true))
       .onHover { hoveringDismiss = $0 }
-      .animation(.spring(response: 0.24, dampingFraction: 0.78), value: hoveringDismiss)
+      .animation(Motion.responseSpring(response: 0.24, dampingFraction: 0.78), value: hoveringDismiss)
       .help("移除引用")
       .accessibilityLabel("移除引用")
       .accessibilityIdentifier("composer.quote.dismiss")
@@ -194,10 +194,10 @@ struct SelectionActionPill: View {
       } label: {
         HStack(spacing: 5) {
           Image(systemName: "quote.opening")
-            .font(.system(size: 10.5, weight: .semibold))
+            .font(Typeface.ui(10.5, weight: .semibold))
             .foregroundStyle(Palette.wisteriaInk)
           Text("引用")
-            .font(.system(size: 12, weight: .medium))
+            .font(Typeface.ui(12, weight: .medium))
             .foregroundStyle(Palette.ink)
         }
         .padding(.horizontal, 10)
@@ -229,11 +229,11 @@ struct SelectionActionPill: View {
       } label: {
         HStack(spacing: 5) {
           Image(systemName: copied ? "checkmark" : "doc.on.doc")
-            .font(.system(size: 10.5, weight: .medium))
+            .font(Typeface.ui(10.5, weight: .medium))
             .contentTransition(.symbolEffect(.replace))
             .foregroundStyle(copied ? Palette.moss : Palette.ink3)
           Text(copied ? "已复制" : "复制")
-            .font(.system(size: 12, weight: .medium))
+            .font(Typeface.ui(12, weight: .medium))
             .foregroundStyle(copied ? Palette.moss : Palette.ink)
         }
         .padding(.horizontal, 10)
@@ -260,14 +260,14 @@ struct SelectionActionPill: View {
         .strokeBorder(Palette.line2, lineWidth: 0.5)
     )
     .compositingGroup()
-    .shadow(color: Color.black.opacity(0.06), radius: 3, y: 1)
-    .shadow(color: Color.black.opacity(0.12), radius: 12, y: 5)
+    .shadow(color: Palette.scrim.opacity(0.06), radius: 3, y: 1)
+    .shadow(color: Palette.scrim.opacity(0.12), radius: 12, y: 5)
     .scaleEffect(appeared ? 1.0 : 0.92, anchor: .bottom)
     .offset(y: appeared ? 0 : 4)
     .opacity(appeared ? 1 : 0)
     .position(centerPoint)
     .onAppear {
-      withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
+      withAnimation(Motion.responseSpring(response: 0.22, dampingFraction: 0.82)) {
         appeared = true
       }
     }

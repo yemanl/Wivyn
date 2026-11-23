@@ -1,5 +1,5 @@
 // pnpm nightly:seed exports home assets and a one-way mind snapshot; --blank skips mind export.
-import { seedChannelHome } from '../apps/core/src/runtime/seed.ts';
+import { seedChannelHome } from '../apps/core/src/runtime/seed.js';
 
 if (process.argv.slice(2).some(arg => arg !== '--blank')) throw new Error('unknown_seed_option');
 const result = await seedChannelHome({

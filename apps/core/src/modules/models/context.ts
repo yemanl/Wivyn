@@ -39,7 +39,7 @@ export function contextUsage(
   compacting: boolean,
   preference: CompactionPreference = { enabled: true, thresholdPercent: 85 },
 ) {
-  let measured;
+  let measured: (typeof view.contributions)[number][number] | undefined;
   const after = view.head?.id ?? Number.NEGATIVE_INFINITY;
   for (let index = view.entries.length - 1; index >= 0 && measured === undefined; index--) {
     if (view.entries[index]!.id <= after) continue;

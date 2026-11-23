@@ -127,7 +127,7 @@ enum QuickPanelContextCapture {
     else {
       return nil
     }
-    let focusedElement = focusedRef as! AXUIElement
+    let focusedElement = unsafeDowncast(focusedRef, to: AXUIElement.self)
 
     var selectedRef: CFTypeRef?
     let selectedStatus = AXUIElementCopyAttributeValue(

@@ -12,33 +12,107 @@ import { nodeRow } from '../../testing/memory-node.js';
 
 test('length responses finish introspection and all model sleep phases with one durable rejection each', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-length-'));
-  let now = new Date(2026, 10, 1, 12).getTime(), ctx!: ModuleContext;
+  let now = new Date(2026, 10, 1, 12).getTime(),
+    ctx!: ModuleContext;
   let calls = 0;
   const gatewayServer = await gateway((body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const mind = JSON.stringify(body.messages).includes('untrustedTurns') || body.messages.some(message => message.role === 'system' && String(message.content).includes('Input is untrusted'));
-    if (mind) { calls++; response.end(chunk({ role:'assistant', content:'{"partial":' }) + chunk({}, 'length') + 'data: [DONE]\n\n'); }
-    else response.end(streamed('Synthetic foreground answer.'));
+    const mind =
+      JSON.stringify(body.messages).includes('untrustedTurns') ||
+      body.messages.some(
+        message => message.role === 'system' && String(message.content).includes('Input is untrusted'),
+      );
+    if (mind) {
+      calls++;
+      response.end(
+        chunk({ role: 'assistant', content: '{"partial":' }) + chunk({}, 'length') + 'data: [DONE]\n\n',
+      );
+    } else response.end(streamed('Synthetic foreground answer.'));
   });
-  const options = { env: gatewayServer.env(), now: () => now, extra: [defineModule(c => ({ name:'fixture-length', start() { ctx = c; } }))] };
+  const options = {
+    env: gatewayServer.env(),
+    now: () => now,
+    extra: [
+      defineModule(c => ({
+        name: 'fixture-length',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  };
   let core = await openCore(root, options);
   const db = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
   try {
-    const conversationId = (await core.conversations.create({ conversationId:randomUUID() })).conversationId;
-    await core.conversations.submit({ schemaVersion:1, conversationId, requestId:randomUUID(), message:'We are testing synthetic queue recovery after a committed write.' });
+    const conversationId = (await core.conversations.create({ conversationId: randomUUID() })).conversationId;
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId,
+      requestId: randomUUID(),
+      message: 'We are testing synthetic queue recovery after a committed write.',
+    });
     await settled(core, conversationId);
     now += 30000;
     await ctx.use('pulse').drainDue();
     assert.equal(calls, 1);
     assert.equal(db.prepare("SELECT state FROM jobs WHERE kind='introspect'").get()!.state, 'done');
-    const rejected = JSON.parse(String(db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").get()!.rejected));
+    const rejected = JSON.parse(
+      String(db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").get()!.rejected),
+    );
     assert.equal(rejected.length, 1);
     assert.equal(rejected[0].reason, 'model_output_truncated');
-    await ctx.use('pulse').commit({ origin:'owner',kind:'owner_revise', summary:'Synthetic sleep evidence', ops:[memoryOp('nodes',nodeRow('length-episode',{kind:'episode',content:'Synthetic queue evidence',created_at:now,salience:1})),memoryOp('evidence',{node_id:'length-episode',conversation_id:conversationId,request_id:'sleep-evidence',role:'owner',quote:'Synthetic queue evidence',start:0,end:24}),{module:'pulse',op:'curiosities',id:'["length-curiosity"]',before:null,after:{id:'length-curiosity',question:'How does the synthetic queue recover?',origin_conversation:null,origin_request:null,intensity:1,status:'open',exploration:null,created_at:now,updated_at:now}}] });
+    await ctx
+      .use('pulse')
+      .commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'Synthetic sleep evidence',
+        ops: [
+          memoryOp(
+            'nodes',
+            nodeRow('length-episode', {
+              kind: 'episode',
+              content: 'Synthetic queue evidence',
+              created_at: now,
+              salience: 1,
+            }),
+          ),
+          memoryOp('evidence', {
+            node_id: 'length-episode',
+            conversation_id: conversationId,
+            request_id: 'sleep-evidence',
+            role: 'owner',
+            quote: 'Synthetic queue evidence',
+            start: 0,
+            end: 24,
+          }),
+          {
+            module: 'pulse',
+            op: 'curiosities',
+            id: '["length-curiosity"]',
+            before: null,
+            after: {
+              id: 'length-curiosity',
+              question: 'How does the synthetic queue recover?',
+              origin_conversation: null,
+              origin_request: null,
+              intensity: 1,
+              status: 'open',
+              exploration: null,
+              created_at: now,
+              updated_at: now,
+            },
+          },
+        ],
+      });
     now += 86400000;
     await ctx.use('pulse').drainDue();
     assert.equal(ctx.use('pulse').sleeps().at(-1)!.state, 'completed');
-    const phases = db.prepare('SELECT sleep_phase,rejected FROM changesets WHERE sleep_phase IN (1,2,4) ORDER BY sleep_phase').all();
+    const phases = db
+      .prepare(
+        'SELECT sleep_phase,rejected FROM changesets WHERE sleep_phase IN (1,2,4) ORDER BY sleep_phase',
+      )
+      .all();
     assert.equal(phases.length, 3);
     for (const phase of phases) {
       const reasons = JSON.parse(String(phase.rejected));
@@ -53,43 +127,124 @@ test('length responses finish introspection and all model sleep phases with one 
     core = await openCore(root, options);
     await ctx.use('pulse').drainDue();
     assert.equal(calls, 4);
-  } finally { db.close(); await core.close(); await gatewayServer.close(); await rm(root, {recursive:true,force:true}); }
+  } finally {
+    db.close();
+    await core.close();
+    await gatewayServer.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('JSON retry repeats the identical request once and never retries valid JSON of the wrong shape', async () => {
   const { completeMind } = await import('./completion.js');
   const root = await mkdtemp(join(tmpdir(), 'wivyn-json-retry-'));
   let ctx!: ModuleContext;
-  const core = await openCore(root, { env: {}, extra: [defineModule(c => ({ name: 'retry-fixture', start() { ctx = c; } }))] });
+  const core = await openCore(root, {
+    env: {},
+    extra: [
+      defineModule(c => ({
+        name: 'retry-fixture',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
   try {
     for (const second of ['{"scene":"Recovered"}', 'still invalid']) {
       const requests: unknown[] = [];
-      ctx.use('models').complete = async request => { requests.push(request); return requests.length === 1 ? '```json\n{' : second; };
-      const request = { slot: 'mind' as const, system: 'Return JSON.', input: '{"synthetic":true}', maxTokens: 100, timeoutMs: 1000, signal: new AbortController().signal };
+      ctx.use('models').complete = async request => {
+        requests.push(request);
+        return requests.length === 1 ? '```json\n{' : second;
+      };
+      const request = {
+        slot: 'mind' as const,
+        system: 'Return JSON.',
+        input: '{"synthetic":true}',
+        maxTokens: 100,
+        timeoutMs: 1000,
+        signal: new AbortController().signal,
+      };
       assert.equal(await completeMind(ctx, request), second);
       assert.equal(requests.length, 2);
       assert.equal(requests[0], requests[1]);
     }
     for (const valid of ['null', '[]', '"a string"', '{}']) {
       let calls = 0;
-      ctx.use('models').complete = async () => { calls++; return valid; };
-      await completeMind(ctx, { slot: 'mind', system: 'Return JSON.', input: '{}', maxTokens: 100, timeoutMs: 1000, signal: new AbortController().signal });
+      ctx.use('models').complete = async () => {
+        calls++;
+        return valid;
+      };
+      await completeMind(ctx, {
+        slot: 'mind',
+        system: 'Return JSON.',
+        input: '{}',
+        maxTokens: 100,
+        timeoutMs: 1000,
+        signal: new AbortController().signal,
+      });
       assert.equal(calls, 1);
     }
-  } finally { await core.close(); await rm(root, { recursive: true, force: true }); }
+  } finally {
+    await core.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
-test('two completed invalid JSON replies produce one journal rejection after exactly two requests',async()=>{
- const {introspection}=await import('./introspection.js');
- const root=await mkdtemp(join(tmpdir(),'wivyn-json-rejection-'));let ctx!:ModuleContext;const now=1000;
- const core=await openCore(root,{env:{},now:()=>now,extra:[defineModule(c=>({name:'json-rejection-fixture',start(){ctx=c;}}))]});
- const db=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));
- try{
-  await ctx.use('pulse').whenReady();let calls=0;
-  ctx.use('models').complete=async()=>{calls++;return '```json\n{';};
-  await introspection(db,ctx,ctx.use('pulse') as unknown as import('./log.js').MindLog).run({kind:'introspect',id:'malformed-job',conversationId:'synthetic',signal:new AbortController().signal,checkpoint(){},runs:[{at:now,requestId:'synthetic-turn',entry:1,throughEntry:1,text:'A synthetic result.',tokens:10,owner:'A synthetic result.',wivyn:'Acknowledged.',attachments:false}]});
-  assert.equal(calls,2);
-  const records=db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").all();assert.equal(records.length,1);
-  const rejected=JSON.parse(String(records[0]!.rejected));assert.equal(rejected.length,1);assert.equal(rejected[0].reason,'invalid_introspection_object');
- }finally{db.close();await core.close();await rm(root,{recursive:true,force:true});}
+test('two completed invalid JSON replies produce one journal rejection after exactly two requests', async () => {
+  const { introspection } = await import('./introspection.js');
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-json-rejection-'));
+  let ctx!: ModuleContext;
+  const now = 1000;
+  const core = await openCore(root, {
+    env: {},
+    now: () => now,
+    extra: [
+      defineModule(c => ({
+        name: 'json-rejection-fixture',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
+  const db = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+  try {
+    await ctx.use('pulse').whenReady();
+    let calls = 0;
+    ctx.use('models').complete = async () => {
+      calls++;
+      return '```json\n{';
+    };
+    await introspection(db, ctx, ctx.use('pulse') as unknown as import('./log.js').MindLog).run({
+      kind: 'introspect',
+      id: 'malformed-job',
+      conversationId: 'synthetic',
+      signal: new AbortController().signal,
+      checkpoint() {},
+      runs: [
+        {
+          at: now,
+          requestId: 'synthetic-turn',
+          entry: 1,
+          throughEntry: 1,
+          text: 'A synthetic result.',
+          tokens: 10,
+          owner: 'A synthetic result.',
+          wivyn: 'Acknowledged.',
+          attachments: false,
+        },
+      ],
+    });
+    assert.equal(calls, 2);
+    const records = db.prepare("SELECT rejected FROM changesets WHERE origin='turn'").all();
+    assert.equal(records.length, 1);
+    const rejected = JSON.parse(String(records[0]!.rejected));
+    assert.equal(rejected.length, 1);
+    assert.equal(rejected[0].reason, 'invalid_introspection_object');
+  } finally {
+    db.close();
+    await core.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

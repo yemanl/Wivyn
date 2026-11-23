@@ -19,7 +19,12 @@ test('C2 exact boundaries pass:9/10 pressure/update,8/10 sequences/coverage,7/10
 });
 
 test('Brier coverage includes uncreated targets, pools repetitions, and exactly90percent passes',()=>{
- const input=passing();input.brier.rows.forEach((row,rep)=>row.reportedTargets.forEach((target,i)=>{target.settledAgrees=rep*21+i>=21;}));
+ const input=passing();
+ for (const [rep, row] of input.brier.rows.entries()) {
+   for (const [i, target] of row.reportedTargets.entries()) {
+     target.settledAgrees = rep * 21 + i >= 21;
+   }
+ }
  assert.equal(gate(c2Criteria(input),'settlementCoverage').value,0.9);assert.equal(gate(c2Criteria(input),'settlementCoverage').passed,true);
  input.brier.rows[1]!.reportedTargets[0]!.settledAgrees=false;
  assert.equal(gate(c2Criteria(input),'settlementCoverage').passed,false);

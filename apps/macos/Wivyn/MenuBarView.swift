@@ -12,7 +12,7 @@ struct MenuBarLabel: View {
   var body: some View {
     HStack(spacing: 3) {
       Image(systemName: symbol)
-        .font(.system(size: 13, weight: .regular))
+        .font(Typeface.ui(13, weight: .regular))
         .symbolRenderingMode(.hierarchical)
       if attention {
         Circle()
@@ -130,7 +130,7 @@ struct MenuBarView: View {
           }
         }
         Text(statusLine)
-          .font(.system(size: 11.5))
+          .font(Typeface.ui(11.5))
           .foregroundStyle(Palette.ink3)
       }
 
@@ -142,7 +142,7 @@ struct MenuBarView: View {
         session.updateQuietHours(next)
       } label: {
         Image(systemName: session.quietHours.enabled ? "moon.fill" : "moon")
-          .font(.system(size: 12))
+          .font(Typeface.ui(12))
           .foregroundStyle(isQuietNow ? Palette.wisteria : Palette.ink3)
           .frame(width: 26, height: 26)
           .background(isQuietNow ? Palette.wisteriaSoft : Palette.well, in: .rect(cornerRadius: 7))
@@ -185,7 +185,7 @@ struct MenuBarView: View {
   private func section<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       Text(title)
-        .font(.system(size: 11, weight: .medium))
+        .font(Typeface.ui(11, weight: .medium))
         .foregroundStyle(Palette.ink3)
         .padding(.horizontal, 2)
       VStack(spacing: 4) {
@@ -208,13 +208,13 @@ struct MenuBarView: View {
             .padding(.top, 4)
           VStack(alignment: .leading, spacing: 2) {
             Text(reminder.title)
-              .font(.system(size: 12.5, weight: .medium))
+              .font(Typeface.ui(12.5, weight: .medium))
               .foregroundStyle(Palette.ink)
               .lineLimit(2)
               .multilineTextAlignment(.leading)
             if !reminder.body.isEmpty {
               Text(reminder.body)
-                .font(.system(size: 11.5))
+                .font(Typeface.ui(11.5))
                 .foregroundStyle(Palette.ink3)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -229,7 +229,7 @@ struct MenuBarView: View {
       Button("知道了") {
         session.dismissReminder(reminder.id)
       }
-      .font(.system(size: 11))
+      .font(Typeface.ui(11))
       .foregroundStyle(Palette.ink3)
       .padding(.horizontal, 7)
       .padding(.vertical, 3)
@@ -253,12 +253,12 @@ struct MenuBarView: View {
           .fill(working ? Palette.petal : Palette.wisteria)
           .frame(width: 6, height: 6)
         Text(conv.title)
-          .font(.system(size: 12.5))
+          .font(Typeface.ui(12.5))
           .foregroundStyle(Palette.ink)
           .lineLimit(1)
         Spacer(minLength: 8)
         Text(working ? "处理中" : "刚完成")
-          .font(.system(size: 11))
+          .font(Typeface.ui(11))
           .foregroundStyle(working ? Palette.ink3 : Palette.wisteriaInk)
       }
       .padding(.horizontal, 10)
@@ -274,11 +274,11 @@ struct MenuBarView: View {
     HStack(spacing: 8) {
       VStack(alignment: .leading, spacing: 2) {
         Text(reminder.title)
-          .font(.system(size: 12))
+          .font(Typeface.ui(12))
           .foregroundStyle(Palette.ink2)
           .lineLimit(1)
         Text(Self.dueLabel(for: reminder.dueAt))
-          .font(.system(size: 11))
+          .font(Typeface.ui(11))
           .foregroundStyle(Palette.ink4)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -287,7 +287,7 @@ struct MenuBarView: View {
         session.cancelReminder(reminder.id)
       } label: {
         Image(systemName: "xmark")
-          .font(.system(size: 10, weight: .medium))
+          .font(Typeface.ui(10, weight: .medium))
           .foregroundStyle(Palette.ink4)
           .frame(width: 20, height: 20)
       }
@@ -301,7 +301,7 @@ struct MenuBarView: View {
 
   private var emptyState: some View {
     Text("一切安静，随时都在。")
-      .font(.system(size: 12))
+      .font(Typeface.ui(12))
       .foregroundStyle(Palette.ink4)
       .frame(maxWidth: .infinity, alignment: .center)
       .padding(.vertical, 18)
@@ -313,7 +313,7 @@ struct MenuBarView: View {
         dismiss()
         session.showQuickPanel()
       }
-      .font(.system(size: 12, weight: .medium))
+      .font(Typeface.ui(12, weight: .medium))
       .foregroundStyle(Palette.wisteriaInk)
       .buttonStyle(.plain)
 
@@ -321,7 +321,7 @@ struct MenuBarView: View {
         openMainWindow()
         session.newConversation()
       }
-      .font(.system(size: 12))
+      .font(Typeface.ui(12))
       .foregroundStyle(Palette.ink2)
       .buttonStyle(.plain)
 
@@ -331,7 +331,7 @@ struct MenuBarView: View {
         openMainWindow()
         session.openSettings(.general)
       }
-      .font(.system(size: 12))
+      .font(Typeface.ui(12))
       .foregroundStyle(Palette.ink3)
       .buttonStyle(.plain)
     }

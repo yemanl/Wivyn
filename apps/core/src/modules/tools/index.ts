@@ -36,7 +36,7 @@ const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
  * the project's files to mention, and attached or mentioned small text files go to the model with the message.
  */
 export default defineModule(ctx => {
-  const listed = fileLists();
+  const listed = fileLists(ctx.now);
   let stopped = false;
   let emitQueued = false;
   const emitLspChanged = () => {
@@ -53,6 +53,7 @@ export default defineModule(ctx => {
   const lsp = new LspManager({
     home: ctx.home,
     onChange: emitLspChanged,
+    now: ctx.now,
     pluginSpecs: async () => {
       if (!ctx.has('plugins')) return [];
       const fromPlugins = await ctx.use('plugins').getEnabledLspSpecs().catch(() => []);

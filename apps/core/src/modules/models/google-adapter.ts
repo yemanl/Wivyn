@@ -1,5 +1,6 @@
+import { systemNow } from '../../runtime/clock.js';
 import { observeCompletionResponse } from './completion.js';
-import type { AssistantMessage, Model, ProviderStreams, SimpleStreamOptions, StreamOptions, ThinkingContent, TextContent, ToolCall, ToolChoice, TranscriptContext } from '@earendil-works/pi-ai';
+import type { Api, AssistantMessage, Model, ProviderStreams, SimpleStreamOptions, StreamOptions, ThinkingContent, TextContent, ToolCall, ToolChoice, TranscriptContext } from '@earendil-works/pi-ai';
 import {
   convertMessages,
   convertTools,
@@ -214,9 +215,9 @@ async function* iterateSseJsonChunks(response: Response): AsyncGenerator<GoogleC
  * `@earendil-works/pi-ai@1.4.0`'s built-in Google SDK wrapper rejects custom `fetch` and does not set `redirect: 'error'`;
  * this adapter reuses `pi-ai/api/google-shared` message, tool and signature conversion over direct `redirect: 'error'` SSE.
  */
-export function googleGenerativeAiRedirectSafeApi(): ProviderStreams {
+export function googleGenerativeAiRedirectSafeApi(now: () => number = systemNow): ProviderStreams {
   const stream = (
-    rawModel: Model<any>,
+    rawModel: Model<Api>,
     context: TranscriptContext,
     options?: GoogleStreamOptions,
   ) => {
@@ -240,7 +241,7 @@ export function googleGenerativeAiRedirectSafeApi(): ProviderStreams {
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
         },
         stopReason: 'pending',
-        timestamp: Date.now(),
+        timestamp: now(),
       };
 
       try {
@@ -346,7 +347,7 @@ export function googleGenerativeAiRedirectSafeApi(): ProviderStreams {
                 const providedId = part.functionCall.id;
                 const needsNewId = !providedId || blocks.some(b => b.type === 'toolCall' && b.id === providedId);
                 const toolCallId = needsNewId
-                  ? `${part.functionCall.name || 'call'}_${Date.now()}_${++googleToolCallCounter}`
+                  ? `${part.functionCall.name || 'call'}_${now()}_${++googleToolCallCounter}`
                   : providedId;
                 const toolCall: ToolCall = {
                   type: 'toolCall',
@@ -410,7 +411,7 @@ export function googleGenerativeAiRedirectSafeApi(): ProviderStreams {
   };
 
   const streamSimple = (
-    rawModel: Model<any>,
+    rawModel: Model<Api>,
     context: TranscriptContext,
     options?: SimpleStreamOptions,
   ) => {

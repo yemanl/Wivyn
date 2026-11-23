@@ -175,7 +175,7 @@ private struct ModelRow: View {
                 store.removeModel(model.id)
               } label: {
                 Image(systemName: "xmark")
-                  .font(.system(size: 10, weight: .semibold))
+                  .font(Typeface.ui(10, weight: .semibold))
                   .foregroundStyle(Palette.ink3)
                   .frame(width: 22, height: 22)
                   .background(Palette.well, in: .circle)
@@ -195,7 +195,7 @@ private struct ModelRow: View {
             .help("会先思考再回答")
           }
           if model.images {
-            Image(systemName: "photo").font(.system(size: 10.5)).foregroundStyle(Palette.ink4).help("能看图")
+            Image(systemName: "photo").font(Typeface.ui(10.5)).foregroundStyle(Palette.ink4).help("能看图")
           }
           Text(compact(model.contextWindow))
             .font(.system(size: Metrics.meta).monospacedDigit())
@@ -288,7 +288,7 @@ private struct SlotGroup: View {
           Text(chosen(value))
             .font(.system(size: Metrics.label, weight: .medium))
             .foregroundStyle(Palette.ink)
-          Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(Palette.ink3)
+          Image(systemName: "chevron.up.chevron.down").font(Typeface.ui(9, weight: .semibold)).foregroundStyle(Palette.ink3)
         }
         .padding(.horizontal, 10)
         .frame(height: 26)
@@ -411,7 +411,7 @@ private struct GatewayForm: View {
                     } label: {
                       HStack(spacing: 8) {
                         Image(systemName: included ? "checkmark.square.fill" : "square")
-                          .font(.system(size: 13))
+                          .font(Typeface.ui(13))
                           .foregroundStyle(included ? Palette.wisteriaInk : Palette.ink4)
                         Text(model.label ?? model.id)
                           .font(.system(size: Metrics.label))
@@ -450,9 +450,10 @@ private struct GatewayForm: View {
           }
           .buttonStyle(QuietButton())
           .disabled(!draft.wrappedValue.ready || store.trial == .running)
+          .accessibilityIdentifier("gateway.test")
 
           if store.trial == .passed {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 13)).foregroundStyle(Palette.moss)
+            Image(systemName: "checkmark.circle.fill").font(Typeface.ui(13)).foregroundStyle(Palette.moss)
             Text("能通").font(.system(size: Metrics.label)).foregroundStyle(Palette.moss)
           } else if let words = store.trial.words {
             Text(words).font(.system(size: Metrics.label)).foregroundStyle(Palette.roseInk).lineLimit(1)

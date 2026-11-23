@@ -21,7 +21,7 @@ import {
   verifyLayerFSBinaries,
   verifyNodeBinary,
   type PackageChannel,
-} from '../apps/core/src/runtime/packager.ts';
+} from '../apps/core/src/runtime/packager.js';
 
 const execFileAsync = promisify(execFile);
 const repoRoot = resolve(import.meta.dirname, '..');

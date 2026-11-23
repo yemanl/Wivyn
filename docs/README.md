@@ -10,6 +10,8 @@ Start with [ARCHITECTURE](ARCHITECTURE.md) for where things live and [STATUS](ST
 | [BRAND](BRAND.md) | Identity, voice and visual behaviour | Visual or copy direction changes |
 | [design](design/README.md) | The visual baseline: the 藤雾 palette and the shell (partly outdated) | Visual direction changes |
 | [ARCHITECTURE](ARCHITECTURE.md) | Processes, the repository map, modules, and where to look | Structure changes |
+| [FEATURE-MAP](FEATURE-MAP.md) | User-facing UI atlas & verified accessibility IDs for runtime checks | A UI surface or accessibility ID changes |
+| [STATECHARTS](STATECHARTS.md) | Mermaid statecharts for conversation turns, mind pulse/sleep, and LayerFS workspaces | A core lifecycle transition changes |
 | [PROTOCOL](PROTOCOL.md) | Every method and event between the app and the core | A contract changes |
 | [CONFIGURATION](CONFIGURATION.md) | Channel storage, mind databases, model, Skills, Web and MCP | A home file changes |
 | [RELEASE-030](RELEASE-030.md) | Owner upgrade steps and 0.3.0 verification | Release preparation |

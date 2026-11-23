@@ -1,0 +1,153 @@
+import Foundation
+import WivynKit
+
+extension Session {
+  // MARK: Places & Navigation
+
+  func openSettings(_ section: SettingsSection? = nil) {
+    if let section { self.section = section }
+    place = .settings
+    settings.load()
+  }
+
+  func openMind(_ facet: MindStore.Facet? = nil) {
+    if let facet { mind.facet = facet }
+    place = .mind
+    mind.load()
+  }
+
+  func hear(text: String?, composedAt: String?) {
+    presence = text
+    presenceComposedAt = text == nil ? nil : composedAt
+  }
+
+  /// A new conversation's page showed her line: the core marks it seen, so she says it once.
+  func presenceShown() {
+    guard !design, let core, let composedAt = presenceComposedAt else { return }
+    presenceComposedAt = nil
+    Task { _ = try? await core.call(Modules.Pulse.PresenceShown.self, .init(composedAt: composedAt)) }
+  }
+
+  /// Back to the conversation a memory was taken from, at the turn its words were said in.
+  func openEvidence(_ evidence: EvidenceView) {
+    focus = (evidence.conversationId, evidence.requestId)
+    selection = evidence.conversationId
+  }
+
+  /// One of her explorations, opened as the conversation it is.
+  func openExploration(_ conversationId: ConversationId) {
+    exploring = conversationId
+    selection = conversationId
+  }
+
+  func back() {
+    place = .conversation
+    if let selection {
+      finished.remove(selection)
+    }
+    if !design, core != nil, selection != nil {
+      needsStateRefresh = true
+      wakePoll(refreshSnapshot: true)
+    }
+  }
+
+  // MARK: Lifecycle & Model Refresh
+
+  /// Starts the core again: after it failed, or because a setting it reads only at startup changed. Conversations
+  /// live in the core's database, so nothing is lost by it. Serialized through `CoreSupervisor` so old processes
+  /// always finish closing and release `engine.lock` before a new one spawns.
+  func restart() {
+    let generation = fence.advanceConnection()
+    creatingConversation = false
+    phase = .starting
+    restarted = true
+    readiness = nil
+    working.removeAll()
+    _ = supervisor.detachCurrent()
+    core = nil
+    releaseSubscription(detachFrom: nil)
+    lifecycleTask?.cancel()
+    if design {
+      let task = Task<Void, Never> { [weak self] in
+        await self?.startDesign(generation: generation)
+      }
+      lifecycleTask = task
+      return
+    }
+    let task = Task { [weak self] in
+      guard let self else { return }
+      await self.connectCore(generation: generation)
+      if self.fence.acceptsConnection(generation) {
+        self.lifecycleTask = nil
+      }
+    }
+    lifecycleTask = task
+  }
+
+  /// Cleanly stops any running or closing Core process before application exit so `engine.lock` is released.
+  func shutdown() async {
+    _ = fence.advanceConnection()
+    creatingConversation = false
+    lifecycleTask?.cancel()
+    lifecycleTask = nil
+    let active = supervisor.detachCurrent()
+    core = nil
+    releaseSubscription(detachFrom: nil)
+    await supervisor.close(active, gracePeriod: .seconds(2))
+  }
+
+  func refreshModels() async {
+    guard !design, let activeCore = core else { return }
+    let connectionGen = fence.connection
+    let latestReadiness = try? await activeCore.call(Modules.Models.Readiness.self)
+    guard isCurrentConnection(activeCore, connectionGen) else { return }
+    if let latestReadiness {
+      readiness = latestReadiness
+      if latestReadiness == .ready {
+        for id in submissions.keys where submissions[id]?.notice?.action == .configureModel {
+          submissions[id]?.notice = nil
+        }
+        if fallbackSubmission.notice?.action == .configureModel {
+          fallbackSubmission.notice = nil
+        }
+      }
+    }
+    if let conversationId = selection {
+      let token = fence.token()
+      if var composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId)),
+        isCurrent(activeCore, token)
+      {
+        if let pending = pendingThinking[conversationId] { composer.thinking = pending.level }
+        conversation.composer = composer
+      }
+    } else {
+      let token = fence.token()
+      if let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: nil)),
+        isCurrent(activeCore, token)
+      {
+        var updated = Conversation(
+          plan: conversation.plan,
+          composer: composer,
+          skills: conversation.skills,
+          loaded: true
+        )
+        applyDraftModelAndThinking(to: &updated)
+        conversation = updated
+      }
+    }
+  }
+
+  @discardableResult
+  func reload(from targetCore: Core? = nil, connectionGeneration: Int? = nil) async throws -> ConversationId? {
+    guard let activeCore = targetCore ?? core else { return nil }
+    let expectedGeneration = connectionGeneration ?? fence.connection
+    let list = try await activeCore.call(Modules.Conversations.List.self)
+    let latestPins = (try? await activeCore.call(Modules.Pins.Read.self))?.conversationIds
+    guard isCurrentConnection(activeCore, expectedGeneration) else { return nil }
+    projects = list.projects
+    conversations = list.conversations
+    working = Set(list.working)
+    if let latestPins { pins = latestPins }
+    return list.selectedConversationId
+  }
+}

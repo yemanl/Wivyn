@@ -28,7 +28,6 @@ const model = provider?.models.find((m: any) => m.id === 'codex/gpt-6-luna');
 if (!model || provider.api !== 'openai-completions' || !provider.apiKey) throw Error('nightly_luna_unavailable');
 const endpoint = new URL(provider.baseUrl);
 if (endpoint.hostname !== '127.0.0.1' || endpoint.port !== '3425') throw Error('unexpected_gateway');
-const ref = { provider: provider.id, modelId: model.id };
 const contextWindow = Math.min(model.contextWindow, 200000);
 const prior = { requests: 44, inputTokens: 680445, outputTokens: 6024, reasoningTokens: 706 };
 const runnerSha256 = createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex');

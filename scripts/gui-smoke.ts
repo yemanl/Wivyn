@@ -175,7 +175,7 @@ async function seedNight(root: string, cwd: string) {
 }
 
 const session = `wivyn-smoke-${randomUUID().slice(0, 8)}`;
-const { readWindow, waitForWindow, clickId, typeId, sendComposerMessage, quitAppCleanly } = driver(session);
+const { waitForWindow, clickId, typeId, sendComposerMessage, quitAppCleanly } = driver(session);
 const tempRoot = await mkdtemp(join(tmpdir(), 'wivyn-cua-smoke-'));
 const homeDir = join(tempRoot, 'home');
 const dataDir = join(tempRoot, 'data');
@@ -235,32 +235,31 @@ async function waitForNewWindow(appPid: number): Promise<number> {
 try {
   let { pid, windowId } = await launchIsolatedApp();
 
-  // 1. First-run model configuration.
+  // 1. First-run single-gateway model configuration.
   await clickId(pid, windowId, 'start.configureModel', 12_000);
-  const { value: addBtnToken } = await waitForWindow(
+  const { value: configureBtnToken } = await waitForWindow(
     pid,
     windowId,
-    s => findTokenById(s, 'models.emptyAddProvider') ?? findTokenById(s, 'models.addProvider'),
-    'Add Provider button',
+    s => findTokenById(s, 'models.emptyConfigureGateway') ?? findTokenById(s, 'models.configureGateway'),
+    'Configure Gateway button',
   );
-  await cua('click', { target: { kind: 'window', pid, window_id: windowId }, element_token: addBtnToken, session });
+  await cua('click', { target: { kind: 'window', pid, window_id: windowId }, element_token: configureBtnToken, session });
 
   await waitForWindow(
     pid,
     windowId,
-    s => findTokenById(s, 'provider.name') && findTokenById(s, 'provider.baseUrl') && findTokenById(s, 'provider.apiKey'),
-    'Provider form fields',
+    s => findTokenById(s, 'gateway.name') && findTokenById(s, 'gateway.baseUrl') && findTokenById(s, 'gateway.apiKey'),
+    'Gateway form fields',
   );
-  await typeId(pid, windowId, 'provider.name', 'Local');
-  await typeId(pid, windowId, 'provider.baseUrl', gateway.baseUrl);
-  await typeId(pid, windowId, 'provider.apiKey', 'smoke-local-key');
+  await typeId(pid, windowId, 'gateway.name', 'Local');
+  await typeId(pid, windowId, 'gateway.baseUrl', gateway.baseUrl);
+  await typeId(pid, windowId, 'gateway.apiKey', 'smoke-local-key');
 
-  await clickId(pid, windowId, 'provider.discover', 5_000);
-
-  await clickId(pid, windowId, 'provider.found.offline', 8_000);
-  await clickId(pid, windowId, 'provider.test', 5_000);
-  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('通了，offline 有回音'), 'provider connection test passed', 8_000);
-  await clickId(pid, windowId, 'provider.save', 5_000);
+  await clickId(pid, windowId, 'gateway.sync', 5_000);
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('已选 1 / 1 个模型'), 'synced model list', 8_000);
+  await clickId(pid, windowId, 'gateway.test', 5_000);
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('能通'), 'gateway connection test passed', 8_000);
+  await clickId(pid, windowId, 'gateway.save', 5_000);
 
   const configPath = join(homeDir, 'config.json');
   const configDeadline = Date.now() + 8_000;
@@ -339,7 +338,7 @@ try {
   const { state: rewindSheet } = await waitForWindow(
     pid,
     windowId,
-    s => findTokenById(s, 'rewind.confirm', true) && (s.tree_markdown ?? '').includes('恢复原内容') ? true : null,
+    s => findTokenById(s, 'rewind.confirm', true) && (s.tree_markdown ?? '').includes('还原') ? true : null,
     'rewind preview',
     8_000,
   );

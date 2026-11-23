@@ -16,7 +16,13 @@ import { BACKGROUND_CONTEXT as context, defineModule, type ModuleFactory } from 
 import { GATEWAY, isLoopbackHttpEndpoint, openConfigFile } from './configuration.js';
 import { compactionSettingsFor, contextUsage } from './context.js';
 import { embed } from './embedding.js';
-import { CompletionLengthError, CompletionHttpError, CompletionTimeoutError, CompletionWhitespaceError, completionResponse } from './completion.js';
+import {
+  CompletionLengthError,
+  CompletionHttpError,
+  CompletionTimeoutError,
+  CompletionWhitespaceError,
+  completionResponse,
+} from './completion.js';
 import { detectLocalMagpieGateway, ModelProbeError, probeModel } from './probe.js';
 
 type ModelRef = { provider: string; modelId: string };
@@ -64,10 +70,15 @@ export type ModelsApi = {
 };
 
 declare module '../../runtime/module.js' {
-  interface ModuleApis { models: ModelsApi }
+  interface ModuleApis {
+    models: ModelsApi;
+  }
 }
 
-function mergeThinkingPreferences(synced: GatewayModel[], previous?: readonly GatewayModel[]): GatewayModel[] {
+function mergeThinkingPreferences(
+  synced: GatewayModel[],
+  previous?: readonly GatewayModel[],
+): GatewayModel[] {
   if (!previous || previous.length === 0) return synced;
   const savedThinking = new Map(previous.map(m => [m.id, m.thinking]));
   return synced.map(model => {
@@ -87,7 +98,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
     let current = file.configuration();
     let closed = false;
     const listeners: ((previousThinking: ReadonlyMap<string, ThinkingLevel>) => Promise<void>)[] = [];
-    const readiness = (): AgentReadiness => closed ? 'unavailable' : current.readiness;
+    const readiness = (): AgentReadiness => (closed ? 'unavailable' : current.readiness);
     const conversations = () => ctx.use('conversations');
     const settings = () => ({ model: file.status(), modelSource: file.source() });
 
@@ -99,7 +110,10 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
     }
 
     const resolveModel = (ref: ModelRef | undefined) =>
-      ref ? (current.models.getModel(ref.provider, ref.modelId) ?? current.models.getModel(GATEWAY, ref.modelId)) : undefined;
+      ref
+        ? (current.models.getModel(ref.provider, ref.modelId) ??
+          current.models.getModel(GATEWAY, ref.modelId))
+        : undefined;
 
     const seesImages = (ref: ModelRef | undefined) => Boolean(resolveModel(ref)?.input.includes('image'));
     const thinkingFor = (ref: ModelRef | undefined, saved?: ThinkingLevel): ThinkingLevel => {
@@ -110,8 +124,10 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
 
     const resolveForSlot = (slot: ModelSlot | undefined) => {
       const chosenId = slot ? current.slots[slot] : undefined;
-      return (chosenId ? current.models.getModel(GATEWAY, chosenId) : undefined)
-        ?? (current.model ? current.models.getModel(current.model.provider, current.model.modelId) : undefined);
+      return (
+        (chosenId ? current.models.getModel(GATEWAY, chosenId) : undefined) ??
+        (current.model ? current.models.getModel(current.model.provider, current.model.modelId) : undefined)
+      );
     };
 
     async function composer(conversationId?: string) {
@@ -146,7 +162,14 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
         current: selected?.modelId ?? null,
         currentProvider: selected?.provider ?? null,
         thinking: thinkingFor(selected, savedThinking.success ? savedThinking.data : undefined),
-        context: model ? contextUsage(await conversation.context(context), model.contextWindow, Boolean(live?.compactions?.length), current.compaction) : null,
+        context: model
+          ? contextUsage(
+              await conversation.context(context),
+              model.contextWindow,
+              Boolean(live?.compactions?.length),
+              current.compaction,
+            )
+          : null,
         images: seesImages(selected),
       });
     }
@@ -156,19 +179,25 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
       const saved = file.currentInput();
       if (!saved) return;
       try {
-        const synced = await probeModel({
-          api: saved.gateway.api,
-          baseUrl: saved.gateway.baseUrl,
-          modelId: '',
-          ...(saved.gateway.apiKey ? { apiKey: saved.gateway.apiKey } : {}),
-        }, 'model_sync', 2_500);
+        const synced = await probeModel(
+          {
+            api: saved.gateway.api,
+            baseUrl: saved.gateway.baseUrl,
+            modelId: '',
+            ...(saved.gateway.apiKey ? { apiKey: saved.gateway.apiKey } : {}),
+          },
+          'model_sync',
+          2_500,
+        );
         if (closed || synced.length === 0) return;
         const excluded = new Set(saved.gateway.excludedModels ?? []);
         const filtered = synced.filter(m => !excluded.has(m.id));
         if (filtered.length === 0) return;
         const merged = mergeThinkingPreferences(filtered, saved.gateway.models);
         if (JSON.stringify(merged) === JSON.stringify(saved.gateway.models)) return;
-        const defaultModel = merged.some(m => m.id === saved.defaultModel) ? saved.defaultModel : merged[0]!.id;
+        const defaultModel = merged.some(m => m.id === saved.defaultModel)
+          ? saved.defaultModel
+          : merged[0]!.id;
         const previousThinking = new Map(current.thinking);
         current = await file.save({
           ...saved,
@@ -183,7 +212,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
 
     return {
       name: 'models',
-      description: 'Model gateway, the default model and each conversation\'s model.',
+      description: "Model gateway, the default model and each conversation's model.",
       provides: {
         models: () => current.models,
         settings: () => ({ compaction: compactionSettingsFor(current.models, current.compaction) }),
@@ -191,10 +220,22 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
       api: {
         readiness,
         completionLimits() {
-          const model = current.model && current.models.getModel(current.model.provider, current.model.modelId);
-          return readiness() === 'ready' && model ? { contextWindow: model.contextWindow, maxTokens: model.maxTokens } : null;
+          const model =
+            current.model && current.models.getModel(current.model.provider, current.model.modelId);
+          return readiness() === 'ready' && model
+            ? { contextWindow: model.contextWindow, maxTokens: model.maxTokens }
+            : null;
         },
-        async complete({ slot, system, input, maxTokens, timeoutMs, signal, temperature = 0.2, jsonObject = false }) {
+        async complete({
+          slot,
+          system,
+          input,
+          maxTokens,
+          timeoutMs,
+          signal,
+          temperature = 0.2,
+          jsonObject = false,
+        }) {
           if (readiness() !== 'ready' || !current.model) return undefined;
           const model = resolveForSlot(slot);
           if (!model) return undefined;
@@ -212,7 +253,25 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
               timer = setTimeout(() => controller.abort(new CompletionTimeoutError()), timeoutMs);
             });
             const consume = completionResponse.run(response, async () => {
-              const stream = current.models.streamSimple(model, { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] }, { signal: combined, maxTokens: Math.min(maxTokens, model.maxTokens), temperature, timeoutMs, maxRetries: 0, ...(jsonObject && model.api === 'openai-completions' ? { onPayload: (payload: unknown) => ({ ...(payload as object), response_format: { type: 'json_object' } }) } : {}) });
+              const stream = current.models.streamSimple(
+                model,
+                { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] },
+                {
+                  signal: combined,
+                  maxTokens: Math.min(maxTokens, model.maxTokens),
+                  temperature,
+                  timeoutMs,
+                  maxRetries: 0,
+                  ...(jsonObject && model.api === 'openai-completions'
+                    ? {
+                        onPayload: (payload: unknown) => ({
+                          ...(payload as object),
+                          response_format: { type: 'json_object' },
+                        }),
+                      }
+                    : {}),
+                },
+              );
               let whitespace = 0;
               for await (const event of stream) {
                 combined.throwIfAborted();
@@ -232,21 +291,31 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           } catch (error) {
             signal.throwIfAborted();
             if (controller.signal.aborted) throw controller.signal.reason;
-            if (response.status !== undefined && response.status >= 400) throw new CompletionHttpError(response.status);
+            if (response.status !== undefined && response.status >= 400)
+              throw new CompletionHttpError(response.status);
             throw error;
           } finally {
             clearTimeout(timer);
             if (onAbort) combined.removeEventListener('abort', onAbort);
           }
           signal.throwIfAborted();
-          if (result.stopReason !== 'stop' && response.status !== undefined && response.status >= 400) throw new CompletionHttpError(response.status);
+          if (result.stopReason !== 'stop' && response.status !== undefined && response.status >= 400)
+            throw new CompletionHttpError(response.status);
           if (result.stopReason === 'length') throw new CompletionLengthError();
-          if (result.stopReason !== 'stop') throw new Error(result.errorMessage ?? `the model stopped with ${result.stopReason}`);
-          return result.content.map(block => block.type === 'text' ? block.text : '').join('');
+          if (result.stopReason !== 'stop')
+            throw new Error(result.errorMessage ?? `the model stopped with ${result.stopReason}`);
+          return result.content.map(block => (block.type === 'text' ? block.text : '')).join('');
         },
         embeddingModel() {
           const target = closed ? undefined : file.embedding();
-          return target ? { fingerprint: createHash('sha256').update(JSON.stringify([target.url, target.modelId, target.dimensions])).digest('hex'), dimensions: target.dimensions } : null;
+          return target
+            ? {
+                fingerprint: createHash('sha256')
+                  .update(JSON.stringify([target.url, target.modelId, target.dimensions]))
+                  .digest('hex'),
+                dimensions: target.dimensions,
+              }
+            : null;
         },
         async embed(texts, signal) {
           const target = closed ? undefined : file.embedding();
@@ -259,7 +328,9 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
         thinkingFor,
         seesImages,
         keys: () => file.keys(),
-        onChange: listener => { listeners.push(listener); },
+        onChange: listener => {
+          listeners.push(listener);
+        },
       } satisfies ModelsApi,
       methods: serve(models, {
         readiness: async () => readiness(),
@@ -275,7 +346,10 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           return mergeThinkingPreferences(synced, file.currentInput()?.gateway.models);
         },
         detect: () => detectLocalMagpieGateway(env),
-        test: async input => { await probe(input, 'model_test'); return null; },
+        test: async input => {
+          await probe(input, 'model_test');
+          return null;
+        },
         composer: ({ conversationId }) => composer(conversationId),
         async choose({ conversationId, modelId, provider, thinking }) {
           const conversation = await conversations().resolve(conversationId);
@@ -293,7 +367,9 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
         },
       }),
       start() {
-        ctx.harness().subscribeClose(() => { closed = true; });
+        ctx.harness().subscribeClose(() => {
+          closed = true;
+        });
         void syncConfiguredGatewayInBackground();
       },
     };
