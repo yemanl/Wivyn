@@ -643,12 +643,12 @@ final class ProseFragment: NSTextLayoutFragment {
     }
     switch block.kind {
     case .paragraph(let text):
-      out.append(inline(text, size: Typesetter.size, weight: .regular, tracking: Metrics.bodyTracking, color: block.quote > 0 ? Palette.ink2 : Palette.ink))
+      out.append(inline(text, size: Typesetter.size, weight: .regular, tracking: Metrics.bodyTracking, color: block.quote > 0 ? Palette.ink2 : Palette.inkBody, strongColor: block.quote > 0 ? Palette.inkBody : Palette.ink))
     case .heading(let level, let text):
       let idx = min(max(level, 1), 4) - 1
       let size = Typesetter.headingSizes[idx, default: Typesetter.size]
       let tracking = Typesetter.headingTracking[idx, default: 0]
-      out.append(inline(text, size: size, weight: .semibold, tracking: tracking, color: Palette.ink))
+      out.append(inline(text, size: size, weight: .semibold, tracking: tracking, color: Palette.ink, strongColor: Palette.ink))
     case .rule:
       out.append(NSAttributedString(string: " ", attributes: [.proseRule: true, .font: NSFont.systemFont(ofSize: 4)]))
     case .code(let language, let text):
@@ -689,23 +689,16 @@ final class ProseFragment: NSTextLayoutFragment {
     return Prose.chipGap
   }
 
-  private func inline(_ text: AttributedString, size: CGFloat, weight: NSFont.Weight, tracking: CGFloat, color: Color) -> NSAttributedString {
+  private func inline(_ text: AttributedString, size: CGFloat, weight: NSFont.Weight, tracking: CGFloat, color: Color, strongColor: Color) -> NSAttributedString {
     let out = NSMutableAttributedString()
     for run in text.runs {
       let intent = run.inlinePresentationIntent ?? []
       let code = intent.contains(.code)
-      let resolvedWeight: NSFont.Weight = intent.contains(.stronglyEmphasized) ? (weight == .semibold ? .bold : .medium) : weight
+      let strong = intent.contains(.stronglyEmphasized)
+      let resolvedWeight: NSFont.Weight = strong ? (weight == .semibold ? .bold : .medium) : weight
       var font = code ? NSFont.monospacedSystemFont(ofSize: Typesetter.codeSize, weight: resolvedWeight) : NSFont.systemFont(ofSize: size, weight: resolvedWeight)
       if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
-      let resolvedColor: Color = if intent.contains(.strikethrough) {
-        Palette.ink3
-      } else if run.link != nil {
-        Palette.wisteriaInk
-      } else if code {
-        Palette.codeInk
-      } else {
-        color
-      }
+      let resolvedColor: Color = intent.contains(.strikethrough) ? Palette.ink3 : run.link != nil ? Palette.wisteriaInk : code ? Palette.codeInk : strong ? strongColor : color
       let ink = NSColor(resolvedColor)
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font,

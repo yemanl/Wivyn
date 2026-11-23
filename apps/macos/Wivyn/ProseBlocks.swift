@@ -173,7 +173,7 @@ private struct CodeBlock: View {
       Text(painted)
         .font(.system(size: Metrics.body - 1.5, design: .monospaced))
         .lineSpacing(4.5)
-        .foregroundStyle(Palette.ink)
+        .foregroundStyle(Palette.inkBody)
         .textSelection(.enabled)
         .fixedSize()
         .padding(.horizontal, 12)
@@ -228,7 +228,7 @@ private struct TableBlock: View {
         ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
           GridRow {
             ForEach(Array(row.enumerated()), id: \.offset) { column, cell in
-              self.cell(cell, column: column).font(.system(size: Metrics.ui).monospacedDigit()).foregroundStyle(Palette.ink)
+              self.cell(cell, column: column).font(.system(size: Metrics.ui).monospacedDigit()).foregroundStyle(Palette.inkBody)
             }
           }
           if index < table.rows.count - 1 { rule(Palette.lineSoft) }

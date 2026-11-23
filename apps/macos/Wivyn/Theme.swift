@@ -9,8 +9,10 @@ import SwiftUI
 /// - Light, 藤雾: a violet mist, never white. Grounds at L 0.93–0.98, softened by lightness rather than by warming the
 ///   hue, with violet-black ink.
 /// - Dark, 漆夜 (lacquer night): a flat ink-violet near-black, like lacquer, with just enough chroma (≈0.024) to read
-///   as violet and no glow or gradient; the words in warm ivory, everything secondary in violet-grey; wisteria muted
-///   and kept to a few small marks. Layers separate by lightness steps of ≈0.03, hairlines do the rest.
+///   as violet and no glow or gradient; headings and emphasis sit in calm moonlit silver (`ink`), long-form reading
+///   and input prose settle a step softer (`inkBody`) to prevent halation on deep lacquer, and secondary copy steps
+///   evenly down in violet-grey; wisteria muted and kept to a few small marks. Layers separate by lightness steps of
+///   ≈0.03, hairlines do the rest.
 /// Every reading pair is at least 4.5:1; `ink4`, used only for timestamps and placeholders, is at least 3.4:1.
 enum Palette {
   // Grounds, from farthest to nearest.
@@ -28,16 +30,17 @@ enum Palette {
   static let line = Color(light: (0.898, 0.020, 302), dark: (0.255, 0.026, 298))
   static let line2 = Color(light: (0.848, 0.028, 302), dark: (0.315, 0.030, 298))
 
-  // Text: reading, secondary, labels, timestamps and placeholders.
-  static let ink = Color(light: (0.205, 0.032, 296), dark: (0.915, 0.012, 85))
-  static let ink2 = Color(light: (0.380, 0.034, 298), dark: (0.790, 0.016, 300))
-  static let ink3 = Color(light: (0.495, 0.032, 300), dark: (0.655, 0.022, 300))
-  static let ink4 = Color(light: (0.575, 0.028, 302), dark: (0.555, 0.026, 300))
+  // Text: emphasis/titles, reading body, secondary, labels, timestamps and placeholders.
+  static let ink = Color(light: (0.205, 0.032, 296), dark: (0.848, 0.010, 296))
+  static let inkBody = Color(light: (0.220, 0.032, 296), dark: (0.778, 0.013, 298))
+  static let ink2 = Color(light: (0.380, 0.034, 298), dark: (0.695, 0.018, 299))
+  static let ink3 = Color(light: (0.495, 0.032, 300), dark: (0.608, 0.022, 300))
+  static let ink4 = Color(light: (0.575, 0.028, 302), dark: (0.538, 0.025, 300))
 
   // Prose inline code & blockquote accents (whisper-light wisteria mist).
   static let codeFill = Color(light: (0.955, 0.017, 296), dark: (0.218, 0.030, 298))
   static let codeBorder = Color(light: (0.905, 0.028, 295), dark: (0.285, 0.038, 298))
-  static let codeInk = Color(light: (0.370, 0.090, 293), dark: (0.825, 0.055, 295))
+  static let codeInk = Color(light: (0.370, 0.090, 293), dark: (0.768, 0.056, 294))
   static let quoteFill = Color(light: (0.960, 0.011, 298), dark: (0.192, 0.025, 298))
   static let quoteBar = Color(light: (0.720, 0.078, 295), dark: (0.480, 0.072, 296))
 
@@ -47,7 +50,7 @@ enum Palette {
   static let wisteriaPressed = Color(light: (0.420, 0.125, 292), dark: (0.610, 0.088, 295))
   static let wisteriaSoft = Color(light: (0.915, 0.034, 296), dark: (0.232, 0.034, 298))
   static let wisteriaSoftHover = Color(light: (0.895, 0.042, 295), dark: (0.260, 0.040, 298))
-  static let wisteriaInk = Color(light: (0.430, 0.125, 292), dark: (0.790, 0.065, 296))
+  static let wisteriaInk = Color(light: (0.430, 0.125, 292), dark: (0.760, 0.068, 295))
   static let petal = Color(light: (0.690, 0.095, 296), dark: (0.640, 0.075, 296))
   /// The ink sealed in the title's ends: the one place the dark theme lets wisteria run deep, and the light it holds.
   static let mist = Color(light: (0.560, 0.150, 292), dark: (0.600, 0.180, 293))
@@ -69,8 +72,8 @@ enum Palette {
   static let agentFlowLight = Color(light: (0.720, 0.125, 290), dark: (0.800, 0.110, 290))
   static let agentFlowSilver = Color(light: (0.950, 0.025, 285), dark: (0.975, 0.022, 285))
 
-  // The thumb of a switch: white by day, ivory like the words at night.
-  static let thumb = Color(light: (0.995, 0.003, 302), dark: (0.905, 0.014, 85))
+  // The thumb of a switch: white by day, calm silver at night.
+  static let thumb = Color(light: (0.995, 0.003, 302), dark: (0.865, 0.010, 296))
 
   // States: waiting, done, failed.
   static let fog = Color(light: (0.550, 0.055, 275), dark: (0.740, 0.050, 275))

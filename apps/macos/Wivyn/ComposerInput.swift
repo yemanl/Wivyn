@@ -201,7 +201,7 @@ private final class InputView: NSTextView {
     let style = NSMutableParagraphStyle()
     style.lineSpacing = Metrics.bodyLeading
     return [
-      .font: NSFont.systemFont(ofSize: Metrics.body), .foregroundColor: NSColor(Palette.ink), .paragraphStyle: style,
+      .font: NSFont.systemFont(ofSize: Metrics.body), .foregroundColor: NSColor(Palette.inkBody), .paragraphStyle: style,
       .kern: Metrics.bodyTracking,
     ]
   }

@@ -492,7 +492,7 @@ private struct OwnerBubbleContent: View {
           // PingFang SC 13pt natural line height is ~18pt; +5pt gives ~23pt airy spacing matching Prose.
           .lineSpacing(Metrics.bodyLeading)
           .tracking(Metrics.bodyTracking)
-          .foregroundStyle(Palette.ink)
+          .foregroundStyle(Palette.inkBody)
           .textSelection(.enabled)
           .accessibilityIdentifier("transcript.owner")
       }

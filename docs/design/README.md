@@ -91,10 +91,11 @@ How the scale is built:
 | surface | `#F8F6FC` | `#191522` | Raised: the composer, popovers |
 | well / hover / select | `#EEEBF5` `#EBE7F4` `#E1DCF2` | `#15111E` `#1C1725` `#241E31` | Inset area / hover fill / selected row |
 | line-soft / line / line-2 | `#EAE6F1` `#DFD9E9` `#D1CADF` | `#181520` `#24202E` `#332E3F` | Dividers / card borders / control borders |
-| ink | `#282238` | `#E4DFD5` | Reading text, Wivyn's and the owner's words |
-| ink-2 / ink-3 / ink-4 | `#524B62` `#6C657A` `#7F788B` | `#B5B2BD` `#928E9C` `#757080` | Secondary / labels / timestamps and placeholders |
+| ink | `#282238` | `#CDCCD3` | Headings, bold emphasis, primary UI titles |
+| ink-body | `#2B253B` | `#B7B5BE` | Long-form reading & input: `ProseView` body, `OwnerBubble`, `ComposerInput` |
+| ink-2 / ink-3 / ink-4 | `#524B62` `#6C657A` `#7F788B` | `#9E9BA7` `#84808E` `#706B7B` | Secondary / labels / timestamps and placeholders |
 | wisteria (hover, pressed) | `#6852AD` (`#5B459C`, `#503C8A`) | `#9687C4` (`#A597D1`, `#8778B3`) | The one primary action per view, live work, the spinner |
-| wisteria-soft / wisteria-ink | `#E4DFF8` / `#533F8D` | `#1F1A2B` / `#BEB3E0` | The owner's words, highlights / accent text, links |
+| wisteria-soft / wisteria-ink | `#E4DFF8` / `#533F8D` | `#1F1A2B` / `#B4A9D8` | The owner's words, highlights / accent text, links |
 | petal | `#A08FD0` | `#9083B5` | Focus ring, reasoning marks |
 | fog / moss / rose | `#686F92` `#416F52` `#B0455C` | `#A1A9CB` `#84B99C` `#DC8492` | Waiting / done / failed |
 | rose-soft / rose-ink | `#FAE3E6` / `#8E3649` | `#391D23` / `#EFACB5` | Error fill / error text |

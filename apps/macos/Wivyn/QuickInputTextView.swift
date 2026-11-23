@@ -27,7 +27,7 @@ struct QuickInputTextView: NSViewRepresentable {
     textView.isAutomaticQuoteSubstitutionEnabled = false
     textView.isAutomaticDashSubstitutionEnabled = false
     textView.font = NSFont.systemFont(ofSize: 14)
-    textView.textColor = NSColor(Palette.ink)
+    textView.textColor = NSColor(Palette.inkBody)
     textView.insertionPointColor = NSColor(Palette.wisteria)
     textView.textContainerInset = NSSize(width: 2, height: 6)
     textView.isVerticallyResizable = true

@@ -38,7 +38,7 @@ struct SendFlightOverlay<BubbleContent: View>: View {
     let view = Text(singleLine)
       .font(.system(size: Metrics.body))
       .tracking(Metrics.bodyTracking)
-      .foregroundStyle(Palette.ink)
+      .foregroundStyle(Palette.inkBody)
       .lineLimit(1)
       .truncationMode(.tail)
       .frame(width: flight.startSize.width, height: flight.startSize.height, alignment: .leading)

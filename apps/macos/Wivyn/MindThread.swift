@@ -195,7 +195,7 @@ private struct PortraitView: View {
         Text("她才来不久，还说不出自己是什么样的。等她睡过几觉，这里会慢慢有字。")
           .font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink3).lineSpacing(3).padding(.horizontal, 2)
       } else {
-        HerWords(text: narrative, tone: Palette.ink).padding(.horizontal, 2)
+        HerWords(text: narrative, tone: Palette.inkBody).padding(.horizontal, 2)
       }
       if !relationship.isEmpty {
         VStack(alignment: .leading, spacing: 7) {
