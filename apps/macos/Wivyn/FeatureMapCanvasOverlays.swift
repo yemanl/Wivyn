@@ -268,8 +268,8 @@ struct CanvasControlHUD: View {
       if hasDarkVariant {
         Rectangle().fill(Palette.line).frame(width: 0.5, height: 16)
         HStack(spacing: 2) {
-          appearanceButton(.light, symbol: "sun.max", help: "查看浅色截图")
-          appearanceButton(.dark, symbol: "moon", help: "查看深色截图")
+          appearanceButton(.light, symbol: "sun.max", help: "切换浅色画板", id: "featureMap.plate.light")
+          appearanceButton(.dark, symbol: "moon", help: "切换深色画板", id: "featureMap.plate.dark")
         }
       }
 
@@ -284,6 +284,7 @@ struct CanvasControlHUD: View {
         .buttonStyle(.plain)
         .foregroundStyle(store.zoom > 0.65 ? Palette.ink2 : Palette.ink4)
         .disabled(store.zoom <= 0.65)
+        .accessibilityIdentifier("featureMap.zoomOut")
         .help("缩小（⌘-）")
 
         Button {
@@ -296,6 +297,7 @@ struct CanvasControlHUD: View {
             .frame(minWidth: 38, minHeight: 22)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("featureMap.zoomReset")
         .help("重置缩放与居中（⌘0）")
 
         Button {
@@ -306,6 +308,7 @@ struct CanvasControlHUD: View {
         .buttonStyle(.plain)
         .foregroundStyle(store.zoom < 2.95 ? Palette.ink2 : Palette.ink4)
         .disabled(store.zoom >= 2.95)
+        .accessibilityIdentifier("featureMap.zoomIn")
         .help("放大（⌘+）")
       }
     }
@@ -316,7 +319,7 @@ struct CanvasControlHUD: View {
     .shadow(color: Palette.shadow.opacity(0.10), radius: 12, x: 0, y: 4)
   }
 
-  private func appearanceButton(_ mode: FeatureMapStore.PlateAppearance, symbol: String, help: String) -> some View {
+  private func appearanceButton(_ mode: FeatureMapStore.PlateAppearance, symbol: String, help: String, id: String) -> some View {
     let store = session.featureMap
     let active = store.plateAppearance == mode
     return Button {
@@ -329,6 +332,7 @@ struct CanvasControlHUD: View {
         .background(active ? Palette.wisteriaSoft : Color.clear, in: .rect(cornerRadius: 5))
     }
     .buttonStyle(.plain)
+    .accessibilityIdentifier(id)
     .help(help)
   }
 }

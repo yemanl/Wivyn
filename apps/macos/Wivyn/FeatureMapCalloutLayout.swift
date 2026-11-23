@@ -331,6 +331,34 @@ enum FeatureCalloutLayout {
     return (NSImage(cgImage: cropped, size: NSSize(width: cropped.width / 2, height: cropped.height / 2)), FeatureRegionBounds(x: x0, y: y0, width: w, height: h))
   }
 
+  static func paddedCropBounds(around bounds: FeatureRegionBounds, marginX: Double = 0.025, marginY: Double = 0.025) -> FeatureRegionBounds {
+    let x0 = max(0, bounds.x - marginX)
+    let y0 = max(0, bounds.y - marginY)
+    let x1 = min(1, bounds.x + bounds.width + marginX)
+    let y1 = min(1, bounds.y + bounds.height + marginY)
+    return FeatureRegionBounds(x: x0, y: y0, width: max(0.04, x1 - x0), height: max(0.04, y1 - y0))
+  }
+
+  /// Remaps a term into `crop` without clamping off-edge geometry so sibling/parent context clips cleanly.
+  static func remapTermUnclamped(_ term: FeatureTerm, into crop: FeatureRegionBounds) -> FeatureTerm {
+    var remapped = term
+    if let b = term.bounds {
+      remapped.bounds = FeatureRegionBounds(
+        x: (b.x - crop.x) / crop.width,
+        y: (b.y - crop.y) / crop.height,
+        width: b.width / crop.width,
+        height: b.height / crop.height
+      )
+    }
+    if let a = term.anchor {
+      remapped.anchor = FeatureAnchor(
+        x: (a.x - crop.x) / crop.width,
+        y: (a.y - crop.y) / crop.height
+      )
+    }
+    return remapped
+  }
+
   static func remapTerm(_ term: FeatureTerm, into crop: FeatureRegionBounds) -> FeatureTerm {
     var remapped = term
     if let b = term.bounds {

@@ -17,7 +17,7 @@ final class FeatureMapStore {
       switch self {
       case .anatomy: "解剖标注"
       case .spotlight: "聚焦"
-      case .clean: "原图"
+      case .clean: "纯净"
       }
     }
   }
@@ -213,6 +213,14 @@ final class FeatureMapStore {
     guard let img = NSImage(contentsOfFile: absPath) else { return nil }
     imageCache[absPath] = img
     return img
+  }
+
+  func resolvedPlateColorScheme(system: ColorScheme) -> ColorScheme {
+    switch plateAppearance {
+    case .auto: system
+    case .light: .light
+    case .dark: .dark
+    }
   }
 
   func hasDarkVariant(for screen: FeatureScreen) -> Bool {

@@ -47,6 +47,8 @@ struct TermSpecimenDossier: View {
 
           if let loupeImage {
             opticalLoupeCard(image: loupeImage)
+          } else if let bounds = term.bounds {
+            vectorLoupeCard(bounds: bounds, plateScheme: store.resolvedPlateColorScheme(system: colorScheme))
           }
 
           VStack(alignment: .leading, spacing: 6) {
@@ -196,6 +198,68 @@ struct TermSpecimenDossier: View {
         .buttonStyle(Squish(small: true))
         .animation(Motion.hoverOut, value: copiedTerm)
         .help("复制术语名称")
+      }
+    }
+  }
+
+  private func vectorLoupeCard(bounds: FeatureRegionBounds, plateScheme: ColorScheme) -> some View {
+    let screenAspect: CGFloat = if let vp = screen.viewport, vp.height > 0 {
+      CGFloat(vp.width / vp.height)
+    } else {
+      CGFloat(screen.aspectRatio ?? 1.56)
+    }
+    let padX = min(0.08, max(0.03, bounds.width * 0.16))
+    let padY = min(0.08, max(0.03, bounds.height * 0.22))
+    var crop = FeatureCalloutLayout.paddedCropBounds(around: bounds, marginX: padX, marginY: padY)
+    // Keep true 1:1 geometric aspect ratio (never stretch ultra-wide strips like TitleStrip);
+    // instead expand surrounding context along the shorter axis to fit cleanly within [0.65, 3.2].
+    let maxAspect: Double = 3.2
+    let minAspect: Double = 0.65
+    let rawAspect = Double(screenAspect) * (crop.width / max(0.02, crop.height))
+    if rawAspect > maxAspect {
+      let targetH = min(1.0, (Double(screenAspect) * crop.width) / maxAspect)
+      let cy = crop.y + crop.height * 0.5
+      let newY = max(0, min(1.0 - targetH, cy - targetH * 0.5))
+      crop = FeatureRegionBounds(x: crop.x, y: newY, width: crop.width, height: targetH)
+    } else if rawAspect < minAspect {
+      let targetW = min(1.0, (minAspect * crop.height) / max(0.2, Double(screenAspect)))
+      let cx = crop.x + crop.width * 0.5
+      let newX = max(0, min(1.0 - targetW, cx - targetW * 0.5))
+      crop = FeatureRegionBounds(x: newX, y: crop.y, width: targetW, height: crop.height)
+    }
+    let remapped = screen.terms.map { FeatureCalloutLayout.remapTermUnclamped($0, into: crop) }
+    let cropAspect = screenAspect * CGFloat(crop.width / max(0.02, crop.height))
+
+    return VStack(alignment: .leading, spacing: 5) {
+      GeometryReader { geo in
+        let fitted = FeatureCalloutLayout.fittedSize(aspect: cropAspect, in: CGSize(width: geo.size.width - 12, height: geo.size.height - 12))
+        FeatureMapBlueprintSurface(
+          screen: screen,
+          allTerms: remapped,
+          activeTermId: term.id,
+          overlayMode: .anatomy,
+          size: fitted,
+          isCroppedMacro: true,
+          showRuler: false
+        )
+        .environment(\.colorScheme, plateScheme)
+        .clipShape(.rect(cornerRadius: 5))
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.line, lineWidth: 0.5))
+        .frame(width: geo.size.width, height: geo.size.height)
+      }
+      .frame(maxWidth: .infinity)
+      .frame(height: 112)
+      .background(Palette.well, in: .rect(cornerRadius: 8))
+      .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.line, lineWidth: 0.5))
+
+      HStack {
+        Text("矢量微距蓝图")
+          .font(Typeface.ui(10))
+          .foregroundStyle(Palette.ink4)
+        Spacer()
+        Text(FeatureCalloutLayout.dimensionBadge(bounds: bounds, viewport: screen.viewport))
+          .font(Typeface.mono(10))
+          .foregroundStyle(Palette.ink4)
       }
     }
   }

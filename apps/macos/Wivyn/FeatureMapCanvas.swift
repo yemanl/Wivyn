@@ -14,13 +14,19 @@ struct FeatureMapCanvas: View {
 
   var body: some View {
     let store = session.featureMap
+    let plateScheme = store.resolvedPlateColorScheme(system: colorScheme)
     let baseImage = store.activeScreenshot(for: screen, systemColorScheme: colorScheme)
+    let drillCropBounds: FeatureRegionBounds? = store.drilledParentTerm?.bounds.map {
+      FeatureCalloutLayout.paddedCropBounds(around: $0, marginX: 0.022, marginY: 0.024)
+    }
     let subPlate = resolveSubAssemblyPlate(store: store, baseImage: baseImage)
+    let cropBounds = subPlate?.cropBounds ?? drillCropBounds
     let activeImage = subPlate?.image ?? baseImage
     let rawTerms = store.visibleCanvasTerms
-    let terms = subPlate.map { plate in rawTerms.map { FeatureCalloutLayout.remapTerm($0, into: plate.cropBounds) } } ?? rawTerms
+    let terms = cropBounds.map { crop in rawTerms.map { FeatureCalloutLayout.remapTerm($0, into: crop) } } ?? rawTerms
+    let blueprintTerms = cropBounds.map { crop in screen.terms.map { FeatureCalloutLayout.remapTermUnclamped($0, into: crop) } } ?? screen.terms
     let childCounts = store.childCounts(in: screen)
-    let plateAspect = resolvedAspect(image: activeImage, subBounds: subPlate?.cropBounds)
+    let plateAspect = resolvedAspect(image: activeImage, subBounds: cropBounds)
 
     ZStack {
       DraftingMatBackdrop()
@@ -68,11 +74,12 @@ struct FeatureMapCanvas: View {
           SpecimenPlateSurface(
             screen: screen,
             image: activeImage,
-            terms: terms,
+            blueprintTerms: blueprintTerms,
             plateRect: plateRect,
             activeTerm: activeTerm,
             overlayMode: store.overlayMode,
-            cropBounds: subPlate?.cropBounds
+            cropBounds: cropBounds,
+            plateColorScheme: plateScheme
           )
 
           if store.overlayMode != .clean {
@@ -133,7 +140,7 @@ struct FeatureMapCanvas: View {
         .padding(.horizontal, 16)
         .padding(.top, 12)
         Spacer(minLength: 0)
-        CanvasControlHUD(screen: screen, hasDarkVariant: store.hasDarkVariant(for: screen))
+        CanvasControlHUD(screen: screen, hasDarkVariant: activeImage == nil || store.hasDarkVariant(for: screen))
           .padding(.bottom, 14)
       }
     }
@@ -220,14 +227,14 @@ private struct DraftingMatBackdrop: View {
 // MARK: - Specimen Plate Surface & Optical Spotlight
 
 private struct SpecimenPlateSurface: View {
-  @Environment(\.colorScheme) private var colorScheme
   let screen: FeatureScreen
   let image: NSImage?
-  let terms: [FeatureTerm]
+  let blueprintTerms: [FeatureTerm]
   let plateRect: CGRect
   let activeTerm: FeatureTerm?
   let overlayMode: FeatureMapStore.OverlayMode
   let cropBounds: FeatureRegionBounds?
+  let plateColorScheme: ColorScheme
 
   var body: some View {
     let radius: CGFloat = 10
@@ -247,13 +254,20 @@ private struct SpecimenPlateSurface: View {
           .interpolation(.high)
           .frame(width: plateRect.width, height: plateRect.height)
       } else {
-        SchematicWireframeSurface(screen: screen, terms: terms, size: plateRect.size)
+        FeatureMapBlueprintSurface(
+          screen: screen,
+          allTerms: blueprintTerms,
+          activeTermId: overlayMode == .clean ? nil : activeTerm?.id,
+          overlayMode: overlayMode,
+          size: plateRect.size,
+          isCroppedMacro: cropBounds != nil,
+          showRuler: overlayMode != .clean
+        )
       }
 
       if overlayMode != .clean, let focus = activeLocalRect {
-        // Keep the Retina specimen plate 100% vivid in `.anatomy` mode; engage cinema vignette in `.spotlight` mode.
-        if overlayMode == .spotlight {
-          let scrimOpacity: Double = colorScheme == .dark ? 0.50 : 0.25
+        if image != nil && overlayMode == .spotlight {
+          let scrimOpacity: Double = plateColorScheme == .dark ? 0.50 : 0.25
           Path { path in
             path.addRect(CGRect(origin: .zero, size: plateRect.size))
             path.addRoundedRect(in: focus.insetBy(dx: -2, dy: -2), cornerSize: CGSize(width: 6, height: 6))
@@ -266,11 +280,12 @@ private struct SpecimenPlateSurface: View {
           .allowsHitTesting(false)
       }
     }
+    .environment(\.colorScheme, plateColorScheme)
     .frame(width: plateRect.width, height: plateRect.height)
     .clipShape(.rect(cornerRadius: radius))
     .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Palette.line2, lineWidth: 0.75))
-    .shadow(color: Palette.shadow.opacity(colorScheme == .dark ? 0.38 : 0.12), radius: 22, x: 0, y: 10)
-    .shadow(color: Palette.shadow.opacity(colorScheme == .dark ? 0.22 : 0.06), radius: 4, x: 0, y: 1)
+    .shadow(color: Palette.shadow.opacity(plateColorScheme == .dark ? 0.38 : 0.11), radius: 22, x: 0, y: 10)
+    .shadow(color: Palette.shadow.opacity(plateColorScheme == .dark ? 0.22 : 0.05), radius: 4, x: 0, y: 1)
     .position(x: plateRect.midX, y: plateRect.midY)
   }
 
@@ -327,34 +342,6 @@ private struct PrecisionRegionFrame: View {
           .offset(x: max(4, rect.minX), y: placeAbove ? rect.minY - 20 : rect.maxY + 4)
       }
     }
-  }
-}
-
-private struct SchematicWireframeSurface: View {
-  let screen: FeatureScreen
-  let terms: [FeatureTerm]
-  let size: CGSize
-
-  var body: some View {
-    ZStack(alignment: .topLeading) {
-      Palette.paper
-      ForEach(terms, id: \.id) { term in
-        if let b = term.bounds {
-          let r = CGRect(
-            x: CGFloat(b.x) * size.width,
-            y: CGFloat(b.y) * size.height,
-            width: max(12, CGFloat(b.width) * size.width),
-            height: max(12, CGFloat(b.height) * size.height)
-          )
-          RoundedRectangle(cornerRadius: 4)
-            .fill(Palette.surface.opacity(0.9))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.line, lineWidth: 0.75))
-            .frame(width: r.width, height: r.height)
-            .offset(x: r.minX, y: r.minY)
-        }
-      }
-    }
-    .frame(width: size.width, height: size.height)
   }
 }
 

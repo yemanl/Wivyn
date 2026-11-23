@@ -1485,6 +1485,33 @@ public struct FeatureAnchor: Codable, Hashable, Sendable {
   }
 }
 
+public enum FeatureBlueprint: String, Codable, Hashable, Sendable, CaseIterable {
+  case titlebar = "titlebar"
+  case sidebar = "sidebar"
+  case search = "search"
+  case navList = "nav-list"
+  case stream = "stream"
+  case bubble = "bubble"
+  case trace = "trace"
+  case prose = "prose"
+  case diffBar = "diff-bar"
+  case composer = "composer"
+  case todoStrip = "todo-strip"
+  case input = "input"
+  case button = "button"
+  case iconButton = "icon-button"
+  case pill = "pill"
+  case segmented = "segmented"
+  case `switch` = "switch"
+  case gauge = "gauge"
+  case timeline = "timeline"
+  case cardList = "card-list"
+  case card = "card"
+  case statusStrip = "status-strip"
+  case badge = "badge"
+  case region = "region"
+}
+
 public enum FeatureCalloutSide: String, Codable, Hashable, Sendable, CaseIterable {
   case auto = "auto"
   case left = "left"
@@ -1794,6 +1821,7 @@ public struct FeatureTerm: Codable, Hashable, Sendable {
   public var label: String?
   public var aliases: [String]?
   public var kind: WivynKit.FeatureNodeKind?
+  public var blueprint: WivynKit.FeatureBlueprint?
   public var category: String?
   public var summary: String
   public var notes: String?
@@ -1808,12 +1836,13 @@ public struct FeatureTerm: Codable, Hashable, Sendable {
   public var specs: [WivynKit.FeatureSpec]?
   public var states: [WivynKit.FeatureState]?
 
-  public init(id: String, term: String, label: String? = nil, aliases: [String]? = nil, kind: WivynKit.FeatureNodeKind? = nil, category: String? = nil, summary: String, notes: String? = nil, files: [String]? = nil, symbols: [String]? = nil, accessibilityIds: [String]? = nil, parentId: String? = nil, bounds: WivynKit.FeatureRegionBounds? = nil, anchor: WivynKit.FeatureAnchor? = nil, calloutSide: WivynKit.FeatureCalloutSide? = nil, closeup: String? = nil, specs: [WivynKit.FeatureSpec]? = nil, states: [WivynKit.FeatureState]? = nil) {
+  public init(id: String, term: String, label: String? = nil, aliases: [String]? = nil, kind: WivynKit.FeatureNodeKind? = nil, blueprint: WivynKit.FeatureBlueprint? = nil, category: String? = nil, summary: String, notes: String? = nil, files: [String]? = nil, symbols: [String]? = nil, accessibilityIds: [String]? = nil, parentId: String? = nil, bounds: WivynKit.FeatureRegionBounds? = nil, anchor: WivynKit.FeatureAnchor? = nil, calloutSide: WivynKit.FeatureCalloutSide? = nil, closeup: String? = nil, specs: [WivynKit.FeatureSpec]? = nil, states: [WivynKit.FeatureState]? = nil) {
     self.id = id
     self.term = term
     self.label = label
     self.aliases = aliases
     self.kind = kind
+    self.blueprint = blueprint
     self.category = category
     self.summary = summary
     self.notes = notes
@@ -1829,7 +1858,7 @@ public struct FeatureTerm: Codable, Hashable, Sendable {
     self.states = states
   }
 
-  enum CodingKeys: String, CodingKey { case id; case term; case label; case aliases; case kind; case category; case summary; case notes; case files; case symbols; case accessibilityIds; case parentId; case bounds; case anchor; case calloutSide; case closeup; case specs; case states }
+  enum CodingKeys: String, CodingKey { case id; case term; case label; case aliases; case kind; case blueprint; case category; case summary; case notes; case files; case symbols; case accessibilityIds; case parentId; case bounds; case anchor; case calloutSide; case closeup; case specs; case states }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1838,6 +1867,7 @@ public struct FeatureTerm: Codable, Hashable, Sendable {
     label = try container.decodeIfPresent(String.self, forKey: .label)
     aliases = try container.decodeIfPresent([String].self, forKey: .aliases)
     kind = try container.decodeIfPresent(WivynKit.FeatureNodeKind.self, forKey: .kind)
+    blueprint = try container.decodeIfPresent(WivynKit.FeatureBlueprint.self, forKey: .blueprint)
     category = try container.decodeIfPresent(String.self, forKey: .category)
     summary = try container.decode(String.self, forKey: .summary)
     notes = try container.decodeIfPresent(String.self, forKey: .notes)
@@ -1860,6 +1890,7 @@ public struct FeatureTerm: Codable, Hashable, Sendable {
     try container.encodeIfPresent(label, forKey: .label)
     try container.encodeIfPresent(aliases, forKey: .aliases)
     try container.encodeIfPresent(kind, forKey: .kind)
+    try container.encodeIfPresent(blueprint, forKey: .blueprint)
     try container.encodeIfPresent(category, forKey: .category)
     try container.encode(summary, forKey: .summary)
     try container.encodeIfPresent(notes, forKey: .notes)

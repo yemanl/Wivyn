@@ -48,6 +48,35 @@ export type FeatureNodeKind = z.infer<typeof FeatureNodeKindSchema>;
 export const FeatureCalloutSideSchema = z.enum(['auto', 'left', 'right']);
 export type FeatureCalloutSide = z.infer<typeof FeatureCalloutSideSchema>;
 
+/** Semantic vector schematic archetype for resolution-independent architectural wireframe rendering. */
+export const FeatureBlueprintSchema = z.enum([
+  'titlebar',
+  'sidebar',
+  'search',
+  'nav-list',
+  'stream',
+  'bubble',
+  'trace',
+  'prose',
+  'diff-bar',
+  'composer',
+  'todo-strip',
+  'input',
+  'button',
+  'icon-button',
+  'pill',
+  'segmented',
+  'switch',
+  'gauge',
+  'timeline',
+  'card-list',
+  'card',
+  'status-strip',
+  'badge',
+  'region',
+]);
+export type FeatureBlueprint = z.infer<typeof FeatureBlueprintSchema>;
+
 /** A named UI component, region, or interaction concept inside a screen. */
 export const FeatureTermSchema = z.strictObject({
   id: z.string().min(1).max(120),
@@ -55,6 +84,7 @@ export const FeatureTermSchema = z.strictObject({
   label: z.string().min(1).max(120).optional(),
   aliases: z.array(z.string().min(1).max(80)).max(16).optional(),
   kind: FeatureNodeKindSchema.optional(),
+  blueprint: FeatureBlueprintSchema.optional(),
   category: z.string().min(1).max(60).optional(),
   summary: z.string().min(1).max(400),
   notes: z.string().max(1200).optional(),

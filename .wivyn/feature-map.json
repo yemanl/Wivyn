@@ -1,491 +1,1105 @@
 {
   "version": 1,
   "project": "Wivyn",
-  "summary": "Wivyn 原生 macOS 桌面端（藤雾 / 漆夜设计体系）的分层 UI 解剖图鉴与统一组件术语词典。",
-  "updatedAt": "2026-11-23T06:48:00Z",
+  "summary": "Wivyn 原生 macOS 桌面端（藤雾 / 漆夜设计体系）的纯矢量 CAD 分层解剖图鉴与统一组件术语词典。",
+  "updatedAt": "2026-11-23T07:35:00Z",
   "screens": [
     {
       "id": "conversation-window",
       "name": "主窗口 · 对话",
       "summary": "主工作区外壳：顶部标题条、可收起侧栏、600pt 对话正文纸面与底部输入坞。",
-      "screenshot": "feature-map/screens/conversation-light.png",
-      "darkScreenshot": "feature-map/screens/conversation-dark.png",
-      "viewport": { "width": 1377, "height": 824 },
+      "viewport": {
+        "width": 1377,
+        "height": 824
+      },
       "terms": [
         {
           "id": "title-strip",
           "term": "TitleStrip",
           "label": "顶部标题条",
-          "aliases": ["顶栏", "top bar", "header", "标题栏"],
+          "aliases": [
+            "顶栏",
+            "top bar",
+            "header",
+            "标题栏"
+          ],
           "kind": "region",
           "category": "chrome",
           "summary": "全宽顶部无标题栏区域，承载系统交通灯、侧栏开关、居中会话标题与右上角图鉴入口。",
           "notes": "高度严格等于红绿灯中线的两倍（默认 28pt），保证红绿灯、侧栏键与标题共一条水平中线；下方纸面留 1pt 间距以隔离 NSScrollPocket 外溢。",
-          "files": ["apps/macos/Wivyn/ContentView.swift", "apps/macos/Wivyn/WindowControlsOccupancy.swift"],
-          "symbols": ["ContentView.titleStrip", "WindowControlsOccupancy"],
-          "bounds": { "x": 0.0, "y": 0.0, "width": 1.0, "height": 0.044 },
-          "anchor": { "x": 0.5, "y": 0.022 },
+          "files": [
+            "apps/macos/Wivyn/ContentView.swift",
+            "apps/macos/Wivyn/WindowControlsOccupancy.swift"
+          ],
+          "symbols": [
+            "ContentView.titleStrip",
+            "WindowControlsOccupancy"
+          ],
+          "bounds": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 0.044
+          },
+          "anchor": {
+            "x": 0.5,
+            "y": 0.022
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "高度", "value": "2 × 红绿灯中线（默认 28 pt）" },
-            { "label": "底色", "value": "Palette.canvas 透底" },
-            { "label": "对齐", "value": "左侧按 WindowControlsOccupancy 动态避让" }
+            {
+              "label": "高度",
+              "value": "2 × 红绿灯中线（默认 28 pt）"
+            },
+            {
+              "label": "底色",
+              "value": "Palette.canvas 透底"
+            },
+            {
+              "label": "对齐",
+              "value": "左侧按 WindowControlsOccupancy 动态避让"
+            }
           ],
           "states": [
-            { "name": "窗口激活", "visual": "按钮和标题全亮度呈现，居中标题带紫藤色渐变两端" },
-            { "name": "全屏模式", "trigger": "Enter Full Screen", "visual": "系统红绿灯退场后保留既有条高，侧栏开关平滑左移（Motion.windowControl）" }
-          ]
+            {
+              "name": "窗口激活",
+              "visual": "按钮和标题全亮度呈现，居中标题带紫藤色渐变两端"
+            },
+            {
+              "name": "全屏模式",
+              "trigger": "Enter Full Screen",
+              "visual": "系统红绿灯退场后保留既有条高，侧栏开关平滑左移（Motion.windowControl）"
+            }
+          ],
+          "blueprint": "titlebar"
         },
         {
           "id": "sidebar-toggle",
           "parentId": "title-strip",
           "term": "SidebarToggle",
           "label": "侧栏开关",
-          "aliases": ["侧栏按钮", "收起侧栏"],
+          "aliases": [
+            "侧栏按钮",
+            "收起侧栏"
+          ],
           "kind": "control",
           "category": "chrome",
           "summary": "控制左侧边栏停靠或收起的方形按键；收起状态下悬停可呼出浮层侧栏预览。",
-          "files": ["apps/macos/Wivyn/ContentView.swift"],
-          "symbols": ["ContentView.titleStrip"],
-          "bounds": { "x": 0.056, "y": 0.005, "width": 0.022, "height": 0.034 },
-          "anchor": { "x": 0.067, "y": 0.022 },
+          "files": [
+            "apps/macos/Wivyn/ContentView.swift"
+          ],
+          "symbols": [
+            "ContentView.titleStrip"
+          ],
+          "bounds": {
+            "x": 0.056,
+            "y": 0.005,
+            "width": 0.022,
+            "height": 0.034
+          },
+          "anchor": {
+            "x": 0.067,
+            "y": 0.022
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "快捷键", "value": "⌃⌘S" },
-            { "label": "尺寸", "value": "28 × 28 pt（KeyButton）" }
-          ]
+            {
+              "label": "快捷键",
+              "value": "⌃⌘S"
+            },
+            {
+              "label": "尺寸",
+              "value": "28 × 28 pt（KeyButton）"
+            }
+          ],
+          "blueprint": "icon-button"
         },
         {
           "id": "conversation-title",
           "parentId": "title-strip",
           "term": "ConversationTitle",
           "label": "居中会话标题",
-          "aliases": ["居中标题", "对话标题", "title pill"],
+          "aliases": [
+            "居中标题",
+            "对话标题",
+            "title pill"
+          ],
           "kind": "component",
           "category": "chrome",
           "summary": "以 New York Italic + 楷体混排的当前对话标题，两侧封有紫藤晕染端盖，支持原位重命名。",
-          "files": ["apps/macos/Wivyn/ConversationTitle.swift", "apps/macos/Wivyn/AgentWorkIndicator.swift"],
-          "symbols": ["ConversationTitle", "AgentWorkIndicator"],
-          "bounds": { "x": 0.430, "y": 0.006, "width": 0.140, "height": 0.032 },
-          "anchor": { "x": 0.500, "y": 0.022 },
+          "files": [
+            "apps/macos/Wivyn/ConversationTitle.swift",
+            "apps/macos/Wivyn/AgentWorkIndicator.swift"
+          ],
+          "symbols": [
+            "ConversationTitle",
+            "AgentWorkIndicator"
+          ],
+          "bounds": {
+            "x": 0.43,
+            "y": 0.006,
+            "width": 0.14,
+            "height": 0.032
+          },
+          "anchor": {
+            "x": 0.5,
+            "y": 0.022
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "字体", "value": "Typeface.italic (New York Italic + STKaitiSC)" },
-            { "label": "端盖色", "value": "Palette.mist → Palette.glow" }
+            {
+              "label": "字体",
+              "value": "Typeface.italic (New York Italic + STKaitiSC)"
+            },
+            {
+              "label": "端盖色",
+              "value": "Palette.mist → Palette.glow"
+            }
           ],
           "states": [
-            { "name": "静默", "visual": "居中标题平铺，无额外装饰" },
-            { "name": "工作中", "trigger": "Agent Turn Running", "visual": "标题两侧呈现紫藤微光晕染与粒感动画" },
-            { "name": "重命名", "trigger": "Double Click", "visual": "原位切换为编辑框，回车提交 / Esc 取消" }
-          ]
+            {
+              "name": "静默",
+              "visual": "居中标题平铺，无额外装饰"
+            },
+            {
+              "name": "工作中",
+              "trigger": "Agent Turn Running",
+              "visual": "标题两侧呈现紫藤微光晕染与粒感动画"
+            },
+            {
+              "name": "重命名",
+              "trigger": "Double Click",
+              "visual": "原位切换为编辑框，回车提交 / Esc 取消"
+            }
+          ],
+          "blueprint": "pill"
         },
         {
           "id": "feature-map-trigger",
           "parentId": "title-strip",
           "term": "FeatureMapTrigger",
           "label": "图鉴开关",
-          "aliases": ["地图按钮", "feature map button"],
+          "aliases": [
+            "地图按钮",
+            "feature map button"
+          ],
           "kind": "control",
           "category": "chrome",
           "summary": "右上角快速切换 Feature Map 解剖图鉴页面的按键；项目存在有效图鉴时右上角亮起紫藤小点。",
-          "files": ["apps/macos/Wivyn/ContentView.swift", "apps/macos/Wivyn/FeatureMapPage.swift"],
-          "symbols": ["ContentView.titleStrip"],
-          "accessibilityIds": ["titleStrip.featureMap"],
-          "bounds": { "x": 0.970, "y": 0.005, "width": 0.024, "height": 0.034 },
-          "anchor": { "x": 0.982, "y": 0.022 },
+          "files": [
+            "apps/macos/Wivyn/ContentView.swift",
+            "apps/macos/Wivyn/FeatureMapPage.swift"
+          ],
+          "symbols": [
+            "ContentView.titleStrip"
+          ],
+          "accessibilityIds": [
+            "titleStrip.featureMap"
+          ],
+          "bounds": {
+            "x": 0.97,
+            "y": 0.005,
+            "width": 0.024,
+            "height": 0.034
+          },
+          "anchor": {
+            "x": 0.982,
+            "y": 0.022
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "快捷键", "value": "⇧⌘F" },
-            { "label": "徽点", "value": "4.5 pt Palette.wisteria（有图鉴时）" }
-          ]
+            {
+              "label": "快捷键",
+              "value": "⇧⌘F"
+            },
+            {
+              "label": "徽点",
+              "value": "4.5 pt Palette.wisteria（有图鉴时）"
+            }
+          ],
+          "blueprint": "icon-button"
         },
         {
           "id": "sidebar",
           "term": "Sidebar",
           "label": "左侧边栏",
-          "aliases": ["侧栏", "导航栏", "left rail"],
+          "aliases": [
+            "侧栏",
+            "导航栏",
+            "left rail"
+          ],
           "kind": "region",
           "category": "navigation",
           "summary": "248pt 宽的非毛玻璃画布侧栏，集成搜索、后台任务条、项目分组、最近对话列表与底部心智/设置入口。",
           "notes": "刻意放弃系统 NavigationSplitView 玻璃分栏，直接绘制在 Palette.canvas 上与顶栏无缝融为一体；收起时贴左边缘悬停可浮出预览。",
-          "files": ["apps/macos/Wivyn/Sidebar.swift", "apps/macos/Wivyn/Session+Sidebar.swift"],
-          "symbols": ["Sidebar", "SidebarAction"],
-          "bounds": { "x": 0.0, "y": 0.044, "width": 0.180, "height": 0.956 },
-          "anchor": { "x": 0.090, "y": 0.340 },
+          "files": [
+            "apps/macos/Wivyn/Sidebar.swift",
+            "apps/macos/Wivyn/Session+Sidebar.swift"
+          ],
+          "symbols": [
+            "Sidebar",
+            "SidebarAction"
+          ],
+          "bounds": {
+            "x": 0,
+            "y": 0.044,
+            "width": 0.18,
+            "height": 0.956
+          },
+          "anchor": {
+            "x": 0.09,
+            "y": 0.34
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "宽度", "value": "248 pt 固定" },
-            { "label": "行高", "value": "28 pt（Metrics.sidebarRow）" },
-            { "label": "内边距", "value": "10 pt（Metrics.sidebarInset）" }
+            {
+              "label": "宽度",
+              "value": "248 pt 固定"
+            },
+            {
+              "label": "行高",
+              "value": "28 pt（Metrics.sidebarRow）"
+            },
+            {
+              "label": "内边距",
+              "value": "10 pt（Metrics.sidebarInset）"
+            }
           ],
           "states": [
-            { "name": "停靠", "visual": "常驻左侧，与纸面主内容并排" },
-            { "name": "浮出预览", "trigger": "收起后悬停左缘 8pt 触发带", "visual": "以卡片浮层平滑滑出（Motion.reveal），移开即收回" }
-          ]
+            {
+              "name": "停靠",
+              "visual": "常驻左侧，与纸面主内容并排"
+            },
+            {
+              "name": "浮出预览",
+              "trigger": "收起后悬停左缘 8pt 触发带",
+              "visual": "以卡片浮层平滑滑出（Motion.reveal），移开即收回"
+            }
+          ],
+          "blueprint": "sidebar"
         },
         {
           "id": "sidebar-search-bar",
           "parentId": "sidebar",
           "term": "SidebarSearchBar",
           "label": "搜索与新对话栏",
-          "aliases": ["侧栏搜索", "新建按钮"],
+          "aliases": [
+            "侧栏搜索",
+            "新建按钮"
+          ],
           "kind": "control",
           "category": "navigation",
           "summary": "侧栏顶部横向操作条：左侧为 ⌘K 全局会话搜索框，右侧为 ⌘N 新建对话按键。",
-          "files": ["apps/macos/Wivyn/Sidebar.swift"],
-          "symbols": ["Sidebar"],
-          "bounds": { "x": 0.009, "y": 0.047, "width": 0.163, "height": 0.036 },
-          "anchor": { "x": 0.090, "y": 0.065 },
+          "files": [
+            "apps/macos/Wivyn/Sidebar.swift"
+          ],
+          "symbols": [
+            "Sidebar"
+          ],
+          "bounds": {
+            "x": 0.009,
+            "y": 0.047,
+            "width": 0.163,
+            "height": 0.036
+          },
+          "anchor": {
+            "x": 0.09,
+            "y": 0.065
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "快捷键", "value": "⌘K 搜索 / ⌘N 新对话" }
-          ]
+            {
+              "label": "快捷键",
+              "value": "⌘K 搜索 / ⌘N 新对话"
+            }
+          ],
+          "blueprint": "search"
         },
         {
           "id": "work-banner",
           "parentId": "sidebar",
           "term": "WorkBanner",
           "label": "后台工作汇总条",
-          "aliases": ["后台运行条", "working banner"],
+          "aliases": [
+            "后台运行条",
+            "working banner"
+          ],
           "kind": "indicator",
           "category": "navigation",
           "summary": "当有对话正在后台流式运行工具或推理时，在侧栏顶部以紫藤波纹线汇总正在处理的任务数，点击一键直达。",
-          "files": ["apps/macos/Wivyn/Sidebar.swift", "apps/macos/Wivyn/SidebarWorkIndicator.swift"],
-          "symbols": ["SidebarWorkIndicator", "SidebarWorkClock"],
-          "bounds": { "x": 0.009, "y": 0.088, "width": 0.163, "height": 0.034 },
-          "anchor": { "x": 0.090, "y": 0.105 },
+          "files": [
+            "apps/macos/Wivyn/Sidebar.swift",
+            "apps/macos/Wivyn/SidebarWorkIndicator.swift"
+          ],
+          "symbols": [
+            "SidebarWorkIndicator",
+            "SidebarWorkClock"
+          ],
+          "bounds": {
+            "x": 0.009,
+            "y": 0.088,
+            "width": 0.163,
+            "height": 0.034
+          },
+          "anchor": {
+            "x": 0.09,
+            "y": 0.105
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "藤蔓宽", "value": "24 pt（Metrics.sidebarWorkWidth）" },
-            { "label": "高光", "value": "Palette.sidebarWorkLight + Silver" }
-          ]
+            {
+              "label": "藤蔓宽",
+              "value": "24 pt（Metrics.sidebarWorkWidth）"
+            },
+            {
+              "label": "高光",
+              "value": "Palette.sidebarWorkLight + Silver"
+            }
+          ],
+          "blueprint": "status-strip"
         },
         {
           "id": "project-section",
           "parentId": "sidebar",
           "term": "ProjectSection",
           "label": "项目分组",
-          "aliases": ["项目列表", "project group"],
+          "aliases": [
+            "项目列表",
+            "project group"
+          ],
           "kind": "component",
           "category": "navigation",
           "summary": "按绑定工作目录归类的可折叠项目区，带独立色印字母章与会话计数；右键菜单可直达项目 Feature Map 或置顶。",
-          "files": ["apps/macos/Wivyn/Sidebar.swift", "apps/macos/Wivyn/Session+Sidebar.swift"],
-          "symbols": ["ProjectSection", "Palette.seal"],
-          "bounds": { "x": 0.009, "y": 0.130, "width": 0.163, "height": 0.092 },
-          "anchor": { "x": 0.090, "y": 0.172 },
+          "files": [
+            "apps/macos/Wivyn/Sidebar.swift",
+            "apps/macos/Wivyn/Session+Sidebar.swift"
+          ],
+          "symbols": [
+            "ProjectSection",
+            "Palette.seal"
+          ],
+          "bounds": {
+            "x": 0.009,
+            "y": 0.13,
+            "width": 0.163,
+            "height": 0.092
+          },
+          "anchor": {
+            "x": 0.09,
+            "y": 0.172
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "项目章", "value": "Palette.seal(name) 哈希低饱和色印" },
-            { "label": "项目名", "value": "Typeface.italic 斜体" }
-          ]
+            {
+              "label": "项目章",
+              "value": "Palette.seal(name) 哈希低饱和色印"
+            },
+            {
+              "label": "项目名",
+              "value": "Typeface.italic 斜体"
+            }
+          ],
+          "blueprint": "nav-list"
         },
         {
           "id": "recent-list",
           "parentId": "sidebar",
           "term": "RecentList",
           "label": "最近对话列表",
-          "aliases": ["对话列表", "历史会话"],
+          "aliases": [
+            "对话列表",
+            "历史会话"
+          ],
           "kind": "component",
           "category": "navigation",
           "summary": "未绑定项目的独立对话按活跃时间排序展示；右侧以相对日期、未读圆环或工作藤蔓标示当前状态。",
-          "files": ["apps/macos/Wivyn/Sidebar.swift", "apps/macos/Wivyn/SidebarWorkIndicator.swift"],
-          "symbols": ["Sidebar", "SlipTrack"],
-          "bounds": { "x": 0.009, "y": 0.234, "width": 0.163, "height": 0.246 },
-          "anchor": { "x": 0.090, "y": 0.355 },
+          "files": [
+            "apps/macos/Wivyn/Sidebar.swift",
+            "apps/macos/Wivyn/SidebarWorkIndicator.swift"
+          ],
+          "symbols": [
+            "Sidebar",
+            "SlipTrack"
+          ],
+          "bounds": {
+            "x": 0.009,
+            "y": 0.234,
+            "width": 0.163,
+            "height": 0.246
+          },
+          "anchor": {
+            "x": 0.09,
+            "y": 0.355
+          },
           "calloutSide": "right",
           "states": [
-            { "name": "已完成未读", "visual": "行尾显示空心紫藤圆环（如「给妈妈挑生日礼物」）" },
-            { "name": "后台执行中", "visual": "行尾显示流动银紫藤蔓指示器" },
-            { "name": "选中态", "visual": "SlipTrack 纸条以先头后尾的弹性拉伸至选中行" }
-          ]
+            {
+              "name": "已完成未读",
+              "visual": "行尾显示空心紫藤圆环（如「给妈妈挑生日礼物」）"
+            },
+            {
+              "name": "后台执行中",
+              "visual": "行尾显示流动银紫藤蔓指示器"
+            },
+            {
+              "name": "选中态",
+              "visual": "SlipTrack 纸条以先头后尾的弹性拉伸至选中行"
+            }
+          ],
+          "blueprint": "nav-list"
         },
         {
           "id": "sidebar-footer",
           "parentId": "sidebar",
           "term": "SidebarFooter",
           "label": "侧栏底部功能区",
-          "aliases": ["心智设置入口", "footer nav"],
+          "aliases": [
+            "心智设置入口",
+            "footer nav"
+          ],
           "kind": "component",
           "category": "navigation",
           "summary": "固定于侧栏底端的全局二级页面入口：「心智」（⇧⌘M）与「设置」（⌘,）。",
-          "files": ["apps/macos/Wivyn/Sidebar.swift"],
-          "symbols": ["Sidebar"],
-          "bounds": { "x": 0.009, "y": 0.916, "width": 0.163, "height": 0.072 },
-          "anchor": { "x": 0.090, "y": 0.952 },
+          "files": [
+            "apps/macos/Wivyn/Sidebar.swift"
+          ],
+          "symbols": [
+            "Sidebar"
+          ],
+          "bounds": {
+            "x": 0.009,
+            "y": 0.916,
+            "width": 0.163,
+            "height": 0.072
+          },
+          "anchor": {
+            "x": 0.09,
+            "y": 0.952
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "快捷键", "value": "⇧⌘M 心智 / ⌘, 设置" }
-          ]
+            {
+              "label": "快捷键",
+              "value": "⇧⌘M 心智 / ⌘, 设置"
+            }
+          ],
+          "blueprint": "nav-list"
         },
         {
           "id": "transcript",
           "term": "Transcript",
           "label": "对话流纸面",
-          "aliases": ["消息列表", "正文区", "chat stream"],
+          "aliases": [
+            "消息列表",
+            "正文区",
+            "chat stream"
+          ],
           "kind": "region",
           "category": "content",
           "summary": "嵌在画布上的圆角纸面卡片（Palette.paper），以 600pt 居中阅读栏承载主人气泡、工具轨迹、TextKit 2 正文与改动回退条。",
           "notes": "短对话自然顶对齐（不贴底留空）；长对话平滑锚定底部，上下边缘由 ScrollEdgeShadow 渐隐。",
-          "files": ["apps/macos/Wivyn/ConversationView.swift", "apps/macos/Wivyn/ScrollEdgeShadow.swift"],
-          "symbols": ["ConversationView", "ScrollEdgeShadow"],
-          "bounds": { "x": 0.181, "y": 0.044, "width": 0.813, "height": 0.778 },
-          "anchor": { "x": 0.585, "y": 0.340 },
+          "files": [
+            "apps/macos/Wivyn/ConversationView.swift",
+            "apps/macos/Wivyn/ScrollEdgeShadow.swift"
+          ],
+          "symbols": [
+            "ConversationView",
+            "ScrollEdgeShadow"
+          ],
+          "bounds": {
+            "x": 0.181,
+            "y": 0.044,
+            "width": 0.813,
+            "height": 0.778
+          },
+          "anchor": {
+            "x": 0.585,
+            "y": 0.34
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "阅读栏宽", "value": "600 pt（Metrics.column，约 44 汉字/行）" },
-            { "label": "正文字号", "value": "13 pt / 行距 5 pt / 字距 0.08" },
-            { "label": "纸面圆角", "value": "12 pt（Metrics.radius）" }
-          ]
+            {
+              "label": "阅读栏宽",
+              "value": "600 pt（Metrics.column，约 44 汉字/行）"
+            },
+            {
+              "label": "正文字号",
+              "value": "13 pt / 行距 5 pt / 字距 0.08"
+            },
+            {
+              "label": "纸面圆角",
+              "value": "12 pt（Metrics.radius）"
+            }
+          ],
+          "blueprint": "stream"
         },
         {
           "id": "owner-bubble",
           "parentId": "transcript",
           "term": "OwnerBubble",
           "label": "主人消息气泡",
-          "aliases": ["用户气泡", "右侧气泡", "user message"],
+          "aliases": [
+            "用户气泡",
+            "右侧气泡",
+            "user message"
+          ],
           "kind": "component",
           "category": "content",
           "summary": "右对齐的藤雾浅紫气泡，展示主人发出的文本、引用片段与图片附件，右键支持分叉或回退。",
-          "files": ["apps/macos/Wivyn/ConversationView.swift", "apps/macos/Wivyn/SendFlightOverlay.swift"],
-          "symbols": ["OwnerBubbleContent", "SendFlightOverlay"],
-          "bounds": { "x": 0.427, "y": 0.072, "width": 0.382, "height": 0.068 },
-          "anchor": { "x": 0.618, "y": 0.106 },
+          "files": [
+            "apps/macos/Wivyn/ConversationView.swift",
+            "apps/macos/Wivyn/SendFlightOverlay.swift"
+          ],
+          "symbols": [
+            "OwnerBubbleContent",
+            "SendFlightOverlay"
+          ],
+          "bounds": {
+            "x": 0.427,
+            "y": 0.072,
+            "width": 0.382,
+            "height": 0.068
+          },
+          "anchor": {
+            "x": 0.618,
+            "y": 0.106
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "填充色", "value": "Palette.wisteriaSoft" },
-            { "label": "发送动效", "value": "SendFlightOverlay 精准坐标起飞落位" }
-          ]
+            {
+              "label": "填充色",
+              "value": "Palette.wisteriaSoft"
+            },
+            {
+              "label": "发送动效",
+              "value": "SendFlightOverlay 精准坐标起飞落位"
+            }
+          ],
+          "blueprint": "bubble"
         },
         {
           "id": "trace-view",
           "parentId": "transcript",
           "term": "TraceView",
           "label": "工具执行轨迹",
-          "aliases": ["思考与工具条", "tool trace", "reasoning"],
+          "aliases": [
+            "思考与工具条",
+            "tool trace",
+            "reasoning"
+          ],
           "kind": "component",
           "category": "content",
           "summary": "可折叠的工具与思考汇总条，以小方块图标串总结读文件、检索、编辑与命令次数及报错计数，展开可逐项细看。",
-          "files": ["apps/macos/Wivyn/TraceView.swift", "apps/macos/Wivyn/TraceActivity.swift"],
-          "symbols": ["TraceView", "TraceActivity"],
-          "bounds": { "x": 0.365, "y": 0.156, "width": 0.443, "height": 0.036 },
-          "anchor": { "x": 0.540, "y": 0.174 },
+          "files": [
+            "apps/macos/Wivyn/TraceView.swift",
+            "apps/macos/Wivyn/TraceActivity.swift"
+          ],
+          "symbols": [
+            "TraceView",
+            "TraceActivity"
+          ],
+          "bounds": {
+            "x": 0.365,
+            "y": 0.156,
+            "width": 0.443,
+            "height": 0.036
+          },
+          "anchor": {
+            "x": 0.54,
+            "y": 0.174
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "折叠行高", "value": "32 pt（Metrics.traceHeader）" },
-            { "label": "图标瓷片", "value": "18 pt / 圆角 5.5 pt" }
+            {
+              "label": "折叠行高",
+              "value": "32 pt（Metrics.traceHeader）"
+            },
+            {
+              "label": "图标瓷片",
+              "value": "18 pt / 圆角 5.5 pt"
+            }
           ],
           "states": [
-            { "name": "折叠态", "visual": "单行展示步骤图标队列 + 自然语言摘要 + 失败/步骤计数" },
-            { "name": "展开态", "trigger": "Click", "visual": "展开时间轴列表，展示每个工具输入输出与思考片段" }
-          ]
+            {
+              "name": "折叠态",
+              "visual": "单行展示步骤图标队列 + 自然语言摘要 + 失败/步骤计数"
+            },
+            {
+              "name": "展开态",
+              "trigger": "Click",
+              "visual": "展开时间轴列表，展示每个工具输入输出与思考片段"
+            }
+          ],
+          "blueprint": "trace"
         },
         {
           "id": "prose-view",
           "parentId": "transcript",
           "term": "ProseView",
           "label": "助手正文",
-          "aliases": ["markdown 正文", "回复内容", "assistant reply"],
+          "aliases": [
+            "markdown 正文",
+            "回复内容",
+            "assistant reply"
+          ],
           "kind": "component",
           "category": "content",
           "summary": "基于 TextKit 2 的高性能 Markdown 渲染块，支持行内代码微紫胶囊、代码块复制、表格、链接预览与划词即刻引用。",
-          "files": ["apps/macos/Wivyn/Prose.swift", "apps/macos/Wivyn/ProseBlocks.swift", "apps/macos/Wivyn/LinkPreviewView.swift"],
-          "symbols": ["Prose", "ProseBlocks", "LinkPreviewView"],
-          "bounds": { "x": 0.365, "y": 0.205, "width": 0.443, "height": 0.262 },
-          "anchor": { "x": 0.560, "y": 0.335 },
+          "files": [
+            "apps/macos/Wivyn/Prose.swift",
+            "apps/macos/Wivyn/ProseBlocks.swift",
+            "apps/macos/Wivyn/LinkPreviewView.swift"
+          ],
+          "symbols": [
+            "Prose",
+            "ProseBlocks",
+            "LinkPreviewView"
+          ],
+          "bounds": {
+            "x": 0.365,
+            "y": 0.205,
+            "width": 0.443,
+            "height": 0.262
+          },
+          "anchor": {
+            "x": 0.56,
+            "y": 0.335
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "行内代码", "value": "Palette.codeFill + codeBorder + codeInk" },
-            { "label": "划词交互", "value": "选中文本自动浮出引用 / 复制悬浮条" }
-          ]
+            {
+              "label": "行内代码",
+              "value": "Palette.codeFill + codeBorder + codeInk"
+            },
+            {
+              "label": "划词交互",
+              "value": "选中文本自动浮出引用 / 复制悬浮条"
+            }
+          ],
+          "blueprint": "prose"
         },
         {
           "id": "turn-change-bar",
           "parentId": "transcript",
           "term": "TurnChangeBar",
           "label": "回合改动与回退条",
-          "aliases": ["文件改动条", "回退按钮", "rewind bar"],
+          "aliases": [
+            "文件改动条",
+            "回退按钮",
+            "rewind bar"
+          ],
           "kind": "control",
           "category": "content",
           "summary": "汇总本轮改动文件数与增删行数（+67 -1），点击展开 diff 预览，并可直接唤起 RewindSheet 回退工作区。",
-          "files": ["apps/macos/Wivyn/ConversationView.swift", "apps/macos/Wivyn/RewindSheet.swift"],
-          "symbols": ["RewindSheet"],
-          "bounds": { "x": 0.365, "y": 0.478, "width": 0.155, "height": 0.028 },
-          "anchor": { "x": 0.442, "y": 0.492 },
+          "files": [
+            "apps/macos/Wivyn/ConversationView.swift",
+            "apps/macos/Wivyn/RewindSheet.swift"
+          ],
+          "symbols": [
+            "RewindSheet"
+          ],
+          "bounds": {
+            "x": 0.365,
+            "y": 0.478,
+            "width": 0.155,
+            "height": 0.028
+          },
+          "anchor": {
+            "x": 0.442,
+            "y": 0.492
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "增删着色", "value": "Palette.moss（增）/ Palette.rose（删）" }
-          ]
+            {
+              "label": "增删着色",
+              "value": "Palette.moss（增）/ Palette.rose（删）"
+            }
+          ],
+          "blueprint": "diff-bar"
         },
         {
           "id": "live-activity-row",
           "parentId": "transcript",
           "term": "LiveActivityRow",
           "label": "实时执行指示行",
-          "aliases": ["流式状态行", "reading indicator"],
+          "aliases": [
+            "流式状态行",
+            "reading indicator"
+          ],
           "kind": "indicator",
           "category": "content",
           "summary": "当 Wivyn 正在执行当前步骤时，以 24pt 光学紫藤粒子徽章配合实时动作文案呈现工作进度。",
-          "files": ["apps/macos/Wivyn/TraceActivity.swift", "apps/macos/Wivyn/AgentWorkIndicator.swift"],
-          "symbols": ["AgentWorkIndicator", "AgentParticleGeometry"],
-          "bounds": { "x": 0.365, "y": 0.588, "width": 0.443, "height": 0.034 },
-          "anchor": { "x": 0.440, "y": 0.605 },
+          "files": [
+            "apps/macos/Wivyn/TraceActivity.swift",
+            "apps/macos/Wivyn/AgentWorkIndicator.swift"
+          ],
+          "symbols": [
+            "AgentWorkIndicator",
+            "AgentParticleGeometry"
+          ],
+          "bounds": {
+            "x": 0.365,
+            "y": 0.588,
+            "width": 0.443,
+            "height": 0.034
+          },
+          "anchor": {
+            "x": 0.44,
+            "y": 0.605
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "光学徽章", "value": "24 pt 逻辑槽 / 36 pt 光学溢出绘制" }
-          ]
+            {
+              "label": "光学徽章",
+              "value": "24 pt 逻辑槽 / 36 pt 光学溢出绘制"
+            }
+          ],
+          "blueprint": "status-strip"
         },
         {
           "id": "composer",
           "term": "Composer",
           "label": "底部输入坞",
-          "aliases": ["输入框", "input dock", "composer"],
+          "aliases": [
+            "输入框",
+            "input dock",
+            "composer"
+          ],
           "kind": "region",
           "category": "input",
           "summary": "悬浮于对话纸面底部的精密输入卡片：整合待办进度条、多行编辑器、附件/@文件/斜杠技能面板、Git 分支、计划开关、上下文环与模型档位选择。",
-          "files": ["apps/macos/Wivyn/Composer.swift", "apps/macos/Wivyn/ComposerInput.swift", "apps/macos/Wivyn/ComposerPanels.swift"],
-          "symbols": ["Composer", "ComposerInput", "ComposerPanels"],
-          "bounds": { "x": 0.358, "y": 0.824, "width": 0.460, "height": 0.152 },
-          "anchor": { "x": 0.588, "y": 0.900 },
+          "files": [
+            "apps/macos/Wivyn/Composer.swift",
+            "apps/macos/Wivyn/ComposerInput.swift",
+            "apps/macos/Wivyn/ComposerPanels.swift"
+          ],
+          "symbols": [
+            "Composer",
+            "ComposerInput",
+            "ComposerPanels"
+          ],
+          "bounds": {
+            "x": 0.358,
+            "y": 0.824,
+            "width": 0.46,
+            "height": 0.152
+          },
+          "anchor": {
+            "x": 0.588,
+            "y": 0.9
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "宽度", "value": "与 600pt 阅读栏对齐" },
-            { "label": "圆角", "value": "12 pt 悬浮卡片 + 0.5pt 细边" }
+            {
+              "label": "宽度",
+              "value": "与 600pt 阅读栏对齐"
+            },
+            {
+              "label": "圆角",
+              "value": "12 pt 悬浮卡片 + 0.5pt 细边"
+            }
           ],
           "states": [
-            { "name": "空闲输入", "visual": "显示占位提示，输入文字后右下发送键亮起紫藤主色" },
-            { "name": "运行中插话", "trigger": "Turn Streaming", "visual": "提示「回车排队，点插话立即纠偏」，右下切换为停止方块键" },
-            { "name": "引用/队列附着", "trigger": "Quote or Queue", "visual": "输入坞上方平滑长出 ComposerQuoteBar 或 ComposerQueueBar" }
-          ]
+            {
+              "name": "空闲输入",
+              "visual": "显示占位提示，输入文字后右下发送键亮起紫藤主色"
+            },
+            {
+              "name": "运行中插话",
+              "trigger": "Turn Streaming",
+              "visual": "提示「回车排队，点插话立即纠偏」，右下切换为停止方块键"
+            },
+            {
+              "name": "引用/队列附着",
+              "trigger": "Quote or Queue",
+              "visual": "输入坞上方平滑长出 ComposerQuoteBar 或 ComposerQueueBar"
+            }
+          ],
+          "blueprint": "composer"
         },
         {
           "id": "todo-strip",
           "parentId": "composer",
           "term": "TodoStrip",
           "label": "任务进度顶条",
-          "aliases": ["待办条", "step progress"],
+          "aliases": [
+            "待办条",
+            "step progress"
+          ],
           "kind": "indicator",
           "category": "input",
           "summary": "嵌在输入坞顶缘的紧凑任务栏，实时显示当前进行中的步骤标题与完成进度（如 0/4），点击展开完整清单。",
-          "files": ["apps/macos/Wivyn/Composer.swift"],
-          "symbols": ["Composer"],
-          "bounds": { "x": 0.360, "y": 0.828, "width": 0.456, "height": 0.038 },
-          "anchor": { "x": 0.520, "y": 0.847 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/Composer.swift"
+          ],
+          "symbols": [
+            "Composer"
+          ],
+          "bounds": {
+            "x": 0.36,
+            "y": 0.828,
+            "width": 0.456,
+            "height": 0.038
+          },
+          "anchor": {
+            "x": 0.52,
+            "y": 0.847
+          },
+          "calloutSide": "left",
+          "blueprint": "todo-strip"
         },
         {
           "id": "attachment-trigger",
           "parentId": "composer",
           "term": "AttachmentTrigger",
           "label": "附件添加键",
-          "aliases": ["加号按钮", "attach button"],
+          "aliases": [
+            "加号按钮",
+            "attach button"
+          ],
           "kind": "control",
           "category": "input",
           "summary": "输入行最左侧的「+」按键，用于添加本地图片或文件附件，亦支持直接粘贴或拖放。",
-          "files": ["apps/macos/Wivyn/Composer.swift"],
-          "symbols": ["Composer"],
-          "bounds": { "x": 0.364, "y": 0.876, "width": 0.024, "height": 0.044 },
-          "anchor": { "x": 0.376, "y": 0.898 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/Composer.swift"
+          ],
+          "symbols": [
+            "Composer"
+          ],
+          "bounds": {
+            "x": 0.364,
+            "y": 0.876,
+            "width": 0.024,
+            "height": 0.044
+          },
+          "anchor": {
+            "x": 0.376,
+            "y": 0.898
+          },
+          "calloutSide": "left",
+          "blueprint": "icon-button"
         },
         {
           "id": "composer-input",
           "parentId": "composer",
           "term": "ComposerInput",
           "label": "多行输入编辑框",
-          "aliases": ["文本输入框", "editor"],
+          "aliases": [
+            "文本输入框",
+            "editor"
+          ],
           "kind": "control",
           "category": "input",
           "summary": "带紫藤聚焦光环的原生 NSTextView 编辑器，支持输入 `@` 唤起文件补全、`/` 唤起 Skill 斜杠面板。",
-          "files": ["apps/macos/Wivyn/ComposerInput.swift", "apps/macos/Wivyn/ComposerPanels.swift"],
-          "symbols": ["ComposerInput", "FieldRing"],
-          "accessibilityIds": ["composer.input"],
-          "bounds": { "x": 0.388, "y": 0.872, "width": 0.394, "height": 0.054 },
-          "anchor": { "x": 0.560, "y": 0.898 },
+          "files": [
+            "apps/macos/Wivyn/ComposerInput.swift",
+            "apps/macos/Wivyn/ComposerPanels.swift"
+          ],
+          "symbols": [
+            "ComposerInput",
+            "FieldRing"
+          ],
+          "accessibilityIds": [
+            "composer.input"
+          ],
+          "bounds": {
+            "x": 0.388,
+            "y": 0.872,
+            "width": 0.394,
+            "height": 0.054
+          },
+          "anchor": {
+            "x": 0.56,
+            "y": 0.898
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "聚焦框", "value": "FieldRing 紫藤描边 + 柔光晕" },
-            { "label": "快捷触发", "value": "@ 文件引用 / / 技能指令" }
-          ]
+            {
+              "label": "聚焦框",
+              "value": "FieldRing 紫藤描边 + 柔光晕"
+            },
+            {
+              "label": "快捷触发",
+              "value": "@ 文件引用 / / 技能指令"
+            }
+          ],
+          "blueprint": "input"
         },
         {
           "id": "send-stop-button",
           "parentId": "composer",
           "term": "SendStopButton",
           "label": "发送 / 停止键",
-          "aliases": ["发送按钮", "中断按钮", "stop button"],
+          "aliases": [
+            "发送按钮",
+            "中断按钮",
+            "stop button"
+          ],
           "kind": "control",
           "category": "input",
           "summary": "空闲时提交消息并触发起飞动画；回合运行中变为停止键，一键优雅中止当前生成。",
-          "files": ["apps/macos/Wivyn/Composer.swift", "apps/macos/Wivyn/Session+Messaging.swift"],
-          "symbols": ["Composer"],
-          "accessibilityIds": ["composer.send", "composer.stop"],
-          "bounds": { "x": 0.783, "y": 0.876, "width": 0.028, "height": 0.046 },
-          "anchor": { "x": 0.797, "y": 0.898 },
+          "files": [
+            "apps/macos/Wivyn/Composer.swift",
+            "apps/macos/Wivyn/Session+Messaging.swift"
+          ],
+          "symbols": [
+            "Composer"
+          ],
+          "accessibilityIds": [
+            "composer.send",
+            "composer.stop"
+          ],
+          "bounds": {
+            "x": 0.783,
+            "y": 0.876,
+            "width": 0.028,
+            "height": 0.046
+          },
+          "anchor": {
+            "x": 0.797,
+            "y": 0.898
+          },
           "calloutSide": "right",
           "states": [
-            { "name": "可发送", "visual": "实心紫藤圆角键 + 向上箭头" },
-            { "name": "运行中止", "trigger": "Turn Streaming", "visual": "线框圆角键 + 紫藤实心方块（Stop）" }
-          ]
+            {
+              "name": "可发送",
+              "visual": "实心紫藤圆角键 + 向上箭头"
+            },
+            {
+              "name": "运行中止",
+              "trigger": "Turn Streaming",
+              "visual": "线框圆角键 + 紫藤实心方块（Stop）"
+            }
+          ],
+          "blueprint": "button"
         },
         {
           "id": "project-git-pill",
           "parentId": "composer",
           "term": "ProjectGitPill",
           "label": "项目与 Git 分支胶囊",
-          "aliases": ["分支胶囊", "git capsule"],
+          "aliases": [
+            "分支胶囊",
+            "git capsule"
+          ],
           "kind": "control",
           "category": "input",
           "summary": "展示当前对话绑定的项目文件夹与 Git 分支名；点击展开 GitCapsule 面板查看变更、切分支或一键提交。",
-          "files": ["apps/macos/Wivyn/GitCapsule.swift", "apps/macos/Wivyn/Composer.swift"],
-          "symbols": ["GitCapsule"],
-          "bounds": { "x": 0.365, "y": 0.934, "width": 0.072, "height": 0.032 },
-          "anchor": { "x": 0.401, "y": 0.950 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/GitCapsule.swift",
+            "apps/macos/Wivyn/Composer.swift"
+          ],
+          "symbols": [
+            "GitCapsule"
+          ],
+          "bounds": {
+            "x": 0.365,
+            "y": 0.934,
+            "width": 0.072,
+            "height": 0.032
+          },
+          "anchor": {
+            "x": 0.401,
+            "y": 0.95
+          },
+          "calloutSide": "left",
+          "blueprint": "pill"
         },
         {
           "id": "plan-mode-toggle",
           "parentId": "composer",
           "term": "PlanModeToggle",
           "label": "计划模式开关",
-          "aliases": ["计划按钮", "plan toggle"],
+          "aliases": [
+            "计划按钮",
+            "plan toggle"
+          ],
           "kind": "control",
           "category": "input",
           "summary": "开启只读规划模式，Wivyn 先调研代码并产出可执行方案供主人拍板，不直接落盘修改。",
-          "files": ["apps/macos/Wivyn/Composer.swift"],
-          "symbols": ["Composer"],
-          "bounds": { "x": 0.442, "y": 0.934, "width": 0.044, "height": 0.032 },
-          "anchor": { "x": 0.464, "y": 0.950 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/Composer.swift"
+          ],
+          "symbols": [
+            "Composer"
+          ],
+          "bounds": {
+            "x": 0.442,
+            "y": 0.934,
+            "width": 0.044,
+            "height": 0.032
+          },
+          "anchor": {
+            "x": 0.464,
+            "y": 0.95
+          },
+          "calloutSide": "left",
+          "blueprint": "pill"
         },
         {
           "id": "context-meter",
           "parentId": "composer",
           "term": "ContextMeter",
           "label": "上下文占用环",
-          "aliases": ["token 进度环", "context ring"],
+          "aliases": [
+            "token 进度环",
+            "context ring"
+          ],
           "kind": "indicator",
           "category": "input",
           "summary": "实时显示当前会话上下文窗口百分比占用，悬停查看 Token 明细并支持手动压缩上下文。",
-          "files": ["apps/macos/Wivyn/Composer.swift", "apps/macos/Wivyn/ComposerPanels.swift"],
-          "symbols": ["Composer"],
-          "bounds": { "x": 0.490, "y": 0.934, "width": 0.044, "height": 0.032 },
-          "anchor": { "x": 0.512, "y": 0.950 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/Composer.swift",
+            "apps/macos/Wivyn/ComposerPanels.swift"
+          ],
+          "symbols": [
+            "Composer"
+          ],
+          "bounds": {
+            "x": 0.49,
+            "y": 0.934,
+            "width": 0.044,
+            "height": 0.032
+          },
+          "anchor": {
+            "x": 0.512,
+            "y": 0.95
+          },
+          "calloutSide": "right",
+          "blueprint": "gauge"
         },
         {
           "id": "model-effort-picker",
           "parentId": "composer",
           "term": "ModelEffortPicker",
           "label": "模型与思考强度选择器",
-          "aliases": ["模型下拉", "思考档位", "model picker"],
+          "aliases": [
+            "模型下拉",
+            "思考档位",
+            "model picker"
+          ],
           "kind": "control",
           "category": "input",
           "summary": "输入坞右下角的组合控件：左侧切换当前网关下的可用模型（如 Opus 5.5），右侧调节推理强度档位（High / Medium 等）。",
-          "files": ["apps/macos/Wivyn/Composer.swift", "apps/macos/Wivyn/ComposerPanels.swift"],
-          "symbols": ["ComposerPanels"],
-          "bounds": { "x": 0.692, "y": 0.934, "width": 0.118, "height": 0.032 },
-          "anchor": { "x": 0.750, "y": 0.950 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/Composer.swift",
+            "apps/macos/Wivyn/ComposerPanels.swift"
+          ],
+          "symbols": [
+            "ComposerPanels"
+          ],
+          "bounds": {
+            "x": 0.692,
+            "y": 0.934,
+            "width": 0.118,
+            "height": 0.032
+          },
+          "anchor": {
+            "x": 0.75,
+            "y": 0.95
+          },
+          "calloutSide": "right",
+          "blueprint": "pill"
         }
       ]
     },
@@ -493,168 +1107,362 @@
       "id": "mind-page",
       "name": "心智 · Mind",
       "summary": "Wivyn 的长期记忆、脉络日记、挂念清单、修枝复审与 Sleep 睡眠状态页面。",
-      "screenshot": "feature-map/screens/mind-light.png",
-      "darkScreenshot": "feature-map/screens/mind-dark.png",
-      "viewport": { "width": 1377, "height": 824 },
+      "viewport": {
+        "width": 1128,
+        "height": 788
+      },
       "terms": [
         {
           "id": "mind-facet-bar",
           "term": "MindFacetBar",
           "label": "心智切面切换条",
-          "aliases": ["脉络记忆修枝", "facet switcher"],
+          "aliases": [
+            "脉络记忆修枝",
+            "facet switcher"
+          ],
           "kind": "control",
           "category": "navigation",
           "summary": "左上角三段式 SlipTrack 切换器，在「脉络（日记与挂念）」「记忆（图谱节点）」「修枝（整理与忘记）」之间丝滑切换。",
-          "files": ["apps/macos/Wivyn/MindPage.swift", "apps/macos/Wivyn/Controls.swift"],
-          "symbols": ["MindPage", "Choice"],
-          "accessibilityIds": ["mind.facet.thread", "mind.facet.memory", "mind.facet.prune"],
-          "bounds": { "x": 0.193, "y": 0.056, "width": 0.103, "height": 0.034 },
-          "anchor": { "x": 0.244, "y": 0.073 },
+          "files": [
+            "apps/macos/Wivyn/MindPage.swift",
+            "apps/macos/Wivyn/Controls.swift"
+          ],
+          "symbols": [
+            "MindPage",
+            "Choice"
+          ],
+          "accessibilityIds": [
+            "mind.facet.thread",
+            "mind.facet.memory",
+            "mind.facet.prune"
+          ],
+          "bounds": {
+            "x": 0.015,
+            "y": 0.057,
+            "width": 0.126,
+            "height": 0.033
+          },
+          "anchor": {
+            "x": 0.077,
+            "y": 0.074
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "动效", "value": "SlipTrack 先头后尾弹性滑片" },
-            { "label": "切面", "value": "脉络 / 记忆 / 修枝" }
-          ]
+            {
+              "label": "动效",
+              "value": "SlipTrack 先头后尾弹性滑片"
+            },
+            {
+              "label": "切面",
+              "value": "脉络 / 记忆 / 修枝"
+            }
+          ],
+          "blueprint": "segmented"
         },
         {
           "id": "sleep-status-strip",
           "term": "SleepStatusStrip",
           "label": "睡眠状态与触发条",
-          "aliases": ["睡一觉", "sleep strip"],
+          "aliases": [
+            "睡一觉",
+            "sleep strip"
+          ],
           "kind": "region",
           "category": "control",
           "summary": "右上角呈现 Wivyn 当前清醒/睡眠状态、上次睡醒时间，以及手动触发一次 Sleep 记忆巩固的「睡一觉」按钮。",
-          "files": ["apps/macos/Wivyn/MindPage.swift", "apps/macos/Wivyn/MindStore.swift"],
-          "symbols": ["MindPage", "MindStore"],
-          "bounds": { "x": 0.812, "y": 0.056, "width": 0.170, "height": 0.034 },
-          "anchor": { "x": 0.896, "y": 0.073 },
+          "files": [
+            "apps/macos/Wivyn/MindPage.swift",
+            "apps/macos/Wivyn/MindStore.swift"
+          ],
+          "symbols": [
+            "MindPage",
+            "MindStore"
+          ],
+          "bounds": {
+            "x": 0.77,
+            "y": 0.057,
+            "width": 0.208,
+            "height": 0.033
+          },
+          "anchor": {
+            "x": 0.873,
+            "y": 0.074
+          },
           "calloutSide": "right",
           "states": [
-            { "name": "清醒态", "visual": "紫藤圆点 + 最近睡眠时间 + 可点击「睡一觉」胶囊" },
-            { "name": "睡眠巩固中", "trigger": "Sleep Running", "visual": "实时流式汇报当前巩固阶段，禁止重复触发" }
-          ]
+            {
+              "name": "清醒态",
+              "visual": "紫藤圆点 + 最近睡眠时间 + 可点击「睡一觉」胶囊"
+            },
+            {
+              "name": "睡眠巩固中",
+              "trigger": "Sleep Running",
+              "visual": "实时流式汇报当前巩固阶段，禁止重复触发"
+            }
+          ],
+          "blueprint": "status-strip"
         },
         {
           "id": "sleep-status-indicator",
           "parentId": "sleep-status-strip",
           "term": "SleepStatusIndicator",
           "label": "清醒时间标示",
-          "aliases": ["睡眠时间", "awake indicator"],
+          "aliases": [
+            "睡眠时间",
+            "awake indicator"
+          ],
           "kind": "indicator",
           "category": "status",
           "summary": "以柔和圆点与自然语言文案提示 Wivyn 上次睡醒的时刻（如「醒着 · 今天凌晨睡过一觉」）。",
-          "files": ["apps/macos/Wivyn/MindPage.swift", "apps/macos/Wivyn/MindWords.swift"],
-          "symbols": ["MindWords"],
-          "bounds": { "x": 0.814, "y": 0.058, "width": 0.109, "height": 0.030 },
-          "anchor": { "x": 0.868, "y": 0.073 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/MindPage.swift",
+            "apps/macos/Wivyn/MindWords.swift"
+          ],
+          "symbols": [
+            "MindWords"
+          ],
+          "bounds": {
+            "x": 0.773,
+            "y": 0.059,
+            "width": 0.133,
+            "height": 0.029
+          },
+          "anchor": {
+            "x": 0.839,
+            "y": 0.074
+          },
+          "calloutSide": "left",
+          "blueprint": "badge"
         },
         {
           "id": "sleep-trigger-button",
           "parentId": "sleep-status-strip",
           "term": "SleepTriggerButton",
           "label": "睡一觉按钮",
-          "aliases": ["手动睡眠", "sleep now"],
+          "aliases": [
+            "手动睡眠",
+            "sleep now"
+          ],
           "kind": "control",
           "category": "control",
           "summary": "立即手动触发一轮 Sleep 记忆巩固、心境整合与醒来开场白刷新。",
-          "files": ["apps/macos/Wivyn/MindPage.swift", "apps/macos/Wivyn/MindStore.swift"],
-          "symbols": ["MindStore"],
-          "bounds": { "x": 0.928, "y": 0.058, "width": 0.052, "height": 0.030 },
-          "anchor": { "x": 0.954, "y": 0.073 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/MindPage.swift",
+            "apps/macos/Wivyn/MindStore.swift"
+          ],
+          "symbols": [
+            "MindStore"
+          ],
+          "bounds": {
+            "x": 0.912,
+            "y": 0.059,
+            "width": 0.063,
+            "height": 0.029
+          },
+          "anchor": {
+            "x": 0.944,
+            "y": 0.074
+          },
+          "calloutSide": "right",
+          "blueprint": "button"
         },
         {
           "id": "mind-thread",
           "term": "MindThread",
           "label": "这些天 · 脉络时间轴",
-          "aliases": ["心智日记", "情绪脉络", "journal timeline"],
+          "aliases": [
+            "心智日记",
+            "情绪脉络",
+            "journal timeline"
+          ],
           "kind": "region",
           "category": "content",
           "summary": "以细纵线与心情圆点串联每天的经历摘记，记录 Wivyn 与主人日常相处中自然长出的情绪与印象。",
-          "files": ["apps/macos/Wivyn/MindThread.swift", "apps/macos/Wivyn/MindWords.swift"],
-          "symbols": ["MindThread"],
-          "bounds": { "x": 0.362, "y": 0.118, "width": 0.446, "height": 0.638 },
-          "anchor": { "x": 0.520, "y": 0.380 },
+          "files": [
+            "apps/macos/Wivyn/MindThread.swift",
+            "apps/macos/Wivyn/MindWords.swift"
+          ],
+          "symbols": [
+            "MindThread"
+          ],
+          "bounds": {
+            "x": 0.221,
+            "y": 0.121,
+            "width": 0.545,
+            "height": 0.627
+          },
+          "anchor": {
+            "x": 0.414,
+            "y": 0.395
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "排版", "value": "居中 600pt 阅读栏，楷体引文质感" },
-            { "label": "节点态", "value": "实心紫藤（明朗）/ 灰点（平静）/ 空心圈（低落）" }
-          ]
+            {
+              "label": "排版",
+              "value": "居中 600pt 阅读栏，楷体引文质感"
+            },
+            {
+              "label": "节点态",
+              "value": "实心紫藤（明朗）/ 灰点（平静）/ 空心圈（低落）"
+            }
+          ],
+          "blueprint": "timeline"
         },
         {
           "id": "day-journal-entry",
           "parentId": "mind-thread",
           "term": "DayJournalEntry",
           "label": "单日脉络条目",
-          "aliases": ["日记行", "心情节点"],
+          "aliases": [
+            "日记行",
+            "心情节点"
+          ],
           "kind": "component",
           "category": "content",
           "summary": "单个自然日的情绪标签与两三行口语化日记摘记，点击可展开关联证据对话。",
-          "files": ["apps/macos/Wivyn/MindThread.swift"],
-          "symbols": ["MindThread"],
-          "bounds": { "x": 0.368, "y": 0.148, "width": 0.420, "height": 0.118 },
-          "anchor": { "x": 0.490, "y": 0.205 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/MindThread.swift"
+          ],
+          "symbols": [
+            "MindThread"
+          ],
+          "bounds": {
+            "x": 0.252,
+            "y": 0.145,
+            "width": 0.495,
+            "height": 0.118
+          },
+          "anchor": {
+            "x": 0.46,
+            "y": 0.204
+          },
+          "calloutSide": "right",
+          "blueprint": "region"
         },
         {
           "id": "load-older-button",
           "parentId": "mind-thread",
           "term": "LoadOlderButton",
           "label": "再往前看",
-          "aliases": ["加载更多日记", "历史翻页"],
+          "aliases": [
+            "加载更多日记",
+            "历史翻页"
+          ],
           "kind": "control",
           "category": "navigation",
           "summary": "按页向更早的日期延展加载历史脉络条目。",
-          "files": ["apps/macos/Wivyn/MindThread.swift"],
-          "symbols": ["MindThread"],
-          "bounds": { "x": 0.380, "y": 0.724, "width": 0.056, "height": 0.030 },
-          "anchor": { "x": 0.408, "y": 0.739 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/MindThread.swift"
+          ],
+          "symbols": [
+            "MindThread"
+          ],
+          "bounds": {
+            "x": 0.243,
+            "y": 0.755,
+            "width": 0.068,
+            "height": 0.029
+          },
+          "anchor": {
+            "x": 0.277,
+            "y": 0.771
+          },
+          "calloutSide": "left",
+          "blueprint": "pill"
         },
         {
           "id": "concerns-section",
           "term": "ConcernsSection",
           "label": "还惦记着 · 挂念清单",
-          "aliases": ["挂念卡片", "open concerns"],
+          "aliases": [
+            "挂念卡片",
+            "open concerns"
+          ],
           "kind": "region",
           "category": "content",
           "summary": "展示 Wivyn 记在心上、打算在合适时机提醒或关心主人的事项列表，每条均支持手动标记「已释怀」。",
-          "files": ["apps/macos/Wivyn/MindThread.swift", "apps/macos/Wivyn/MindStore.swift"],
-          "symbols": ["MindThread"],
-          "bounds": { "x": 0.364, "y": 0.788, "width": 0.444, "height": 0.202 },
-          "anchor": { "x": 0.580, "y": 0.875 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/MindThread.swift",
+            "apps/macos/Wivyn/MindStore.swift"
+          ],
+          "symbols": [
+            "MindThread"
+          ],
+          "bounds": {
+            "x": 0.223,
+            "y": 0.798,
+            "width": 0.542,
+            "height": 0.18
+          },
+          "anchor": {
+            "x": 0.49,
+            "y": 0.888
+          },
+          "calloutSide": "right",
+          "blueprint": "card-list"
         },
         {
           "id": "concern-card",
           "parentId": "concerns-section",
           "term": "ConcernCard",
           "label": "单条挂念卡片",
-          "aliases": ["惦记项", "concern row"],
+          "aliases": [
+            "惦记项",
+            "concern row"
+          ],
           "kind": "component",
           "category": "content",
           "summary": "记录挂念内容、触发时机说明以及可选截止日期徽标。",
-          "files": ["apps/macos/Wivyn/MindThread.swift"],
-          "symbols": ["MindThread"],
-          "bounds": { "x": 0.366, "y": 0.822, "width": 0.440, "height": 0.074 },
-          "anchor": { "x": 0.520, "y": 0.858 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/MindThread.swift"
+          ],
+          "symbols": [
+            "MindThread"
+          ],
+          "bounds": {
+            "x": 0.23,
+            "y": 0.812,
+            "width": 0.528,
+            "height": 0.07
+          },
+          "anchor": {
+            "x": 0.44,
+            "y": 0.847
+          },
+          "calloutSide": "left",
+          "blueprint": "region"
         },
         {
           "id": "concern-resolve-button",
           "parentId": "concerns-section",
           "term": "ConcernResolveButton",
           "label": "已释怀按键",
-          "aliases": ["消掉挂念", "dismiss concern"],
+          "aliases": [
+            "消掉挂念",
+            "dismiss concern"
+          ],
           "kind": "control",
           "category": "control",
           "summary": "将该条挂念标记为已了结，移出后续对话提醒与睡眠压力计算。",
-          "files": ["apps/macos/Wivyn/MindThread.swift", "apps/macos/Wivyn/MindStore.swift"],
-          "symbols": ["MindStore"],
-          "bounds": { "x": 0.752, "y": 0.835, "width": 0.046, "height": 0.032 },
-          "anchor": { "x": 0.775, "y": 0.851 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/MindThread.swift",
+            "apps/macos/Wivyn/MindStore.swift"
+          ],
+          "symbols": [
+            "MindStore"
+          ],
+          "bounds": {
+            "x": 0.692,
+            "y": 0.832,
+            "width": 0.058,
+            "height": 0.03
+          },
+          "anchor": {
+            "x": 0.721,
+            "y": 0.847
+          },
+          "calloutSide": "right",
+          "blueprint": "pill"
         }
       ]
     },
@@ -662,181 +1470,388 @@
       "id": "settings-page",
       "name": "设置 · 模型与工具",
       "summary": "统一单窗内二级设置页：左侧 9 项分栏导航，右侧涵盖单网关模型目录、用途分配与上下文压缩。",
-      "screenshot": "feature-map/screens/settings-light.png",
-      "darkScreenshot": "feature-map/screens/settings-dark.png",
-      "viewport": { "width": 1377, "height": 824 },
+      "viewport": {
+        "width": 1377,
+        "height": 824
+      },
       "terms": [
         {
           "id": "settings-rail",
           "term": "SettingsRail",
           "label": "设置左侧导航栏",
-          "aliases": ["设置侧栏", "settings nav"],
+          "aliases": [
+            "设置侧栏",
+            "settings nav"
+          ],
           "kind": "region",
           "category": "navigation",
           "summary": "替代主侧栏的二级设置目录，顶部提供 Esc 返回按键，下方纵向列出通用、外观、模型、Plugins、Skills、MCP、LSP、联网与动效样板。",
-          "files": ["apps/macos/Wivyn/SettingsShell.swift"],
-          "symbols": ["SettingsShell", "SettingsSection"],
-          "bounds": { "x": 0.0, "y": 0.044, "width": 0.180, "height": 0.956 },
-          "anchor": { "x": 0.090, "y": 0.240 },
+          "files": [
+            "apps/macos/Wivyn/SettingsShell.swift"
+          ],
+          "symbols": [
+            "SettingsShell",
+            "SettingsSection"
+          ],
+          "bounds": {
+            "x": 0,
+            "y": 0.044,
+            "width": 0.18,
+            "height": 0.956
+          },
+          "anchor": {
+            "x": 0.09,
+            "y": 0.24
+          },
           "calloutSide": "left",
           "specs": [
-            { "label": "宽度", "value": "248 pt（与主侧栏一致）" },
-            { "label": "选中态", "value": "纯纸面圆角滑块 + 轻阴影" }
-          ]
+            {
+              "label": "宽度",
+              "value": "248 pt（与主侧栏一致）"
+            },
+            {
+              "label": "选中态",
+              "value": "纯纸面圆角滑块 + 轻阴影"
+            }
+          ],
+          "blueprint": "sidebar"
         },
         {
           "id": "settings-back-button",
           "parentId": "settings-rail",
           "term": "SettingsBackButton",
           "label": "返回按键",
-          "aliases": ["退出设置", "esc back"],
+          "aliases": [
+            "退出设置",
+            "esc back"
+          ],
           "kind": "control",
           "category": "navigation",
           "summary": "退出设置页并回到离开前的对话或心智页面，支持 Esc 快捷键。",
-          "files": ["apps/macos/Wivyn/SettingsShell.swift"],
-          "symbols": ["SettingsShell"],
-          "bounds": { "x": 0.009, "y": 0.048, "width": 0.163, "height": 0.036 },
-          "anchor": { "x": 0.090, "y": 0.066 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/SettingsShell.swift"
+          ],
+          "symbols": [
+            "SettingsShell"
+          ],
+          "bounds": {
+            "x": 0.01,
+            "y": 0.052,
+            "width": 0.068,
+            "height": 0.032
+          },
+          "anchor": {
+            "x": 0.044,
+            "y": 0.068
+          },
+          "calloutSide": "left",
+          "blueprint": "pill"
         },
         {
           "id": "settings-nav-list",
           "parentId": "settings-rail",
           "term": "SettingsNavList",
           "label": "设置分类列表",
-          "aliases": ["设置菜单", "section list"],
+          "aliases": [
+            "设置菜单",
+            "section list"
+          ],
           "kind": "component",
           "category": "navigation",
           "summary": "9 个设置分组的纵列清单，包含面向设计调试的「动效样板」（MotionLab）。",
-          "files": ["apps/macos/Wivyn/SettingsShell.swift", "apps/macos/Wivyn/MotionLab.swift"],
-          "symbols": ["SettingsSection", "MotionLab"],
-          "bounds": { "x": 0.009, "y": 0.098, "width": 0.163, "height": 0.348 },
-          "anchor": { "x": 0.090, "y": 0.214 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/SettingsShell.swift",
+            "apps/macos/Wivyn/MotionLab.swift"
+          ],
+          "symbols": [
+            "SettingsSection",
+            "MotionLab"
+          ],
+          "bounds": {
+            "x": 0.009,
+            "y": 0.098,
+            "width": 0.163,
+            "height": 0.348
+          },
+          "anchor": {
+            "x": 0.09,
+            "y": 0.214
+          },
+          "calloutSide": "right",
+          "blueprint": "nav-list"
         },
         {
           "id": "settings-header",
           "term": "SettingsHeader",
           "label": "设置页标题与网关操作",
-          "aliases": ["模型页顶栏", "网关设置按钮"],
+          "aliases": [
+            "模型页顶栏",
+            "网关设置按钮"
+          ],
           "kind": "region",
           "category": "chrome",
           "summary": "展示当前设置分类标题、一句话说明，以及「同步模型」与主色「网关设置」操作按键。",
-          "files": ["apps/macos/Wivyn/SettingsModels.swift"],
-          "symbols": ["SettingsModels"],
-          "bounds": { "x": 0.365, "y": 0.084, "width": 0.443, "height": 0.078 },
-          "anchor": { "x": 0.778, "y": 0.138 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/SettingsModels.swift"
+          ],
+          "symbols": [
+            "SettingsModels"
+          ],
+          "bounds": {
+            "x": 0.365,
+            "y": 0.084,
+            "width": 0.443,
+            "height": 0.078
+          },
+          "anchor": {
+            "x": 0.778,
+            "y": 0.138
+          },
+          "calloutSide": "right",
+          "blueprint": "status-strip"
         },
         {
           "id": "gateway-model-catalog",
           "term": "GatewayModelCatalog",
           "label": "单网关模型目录卡片",
-          "aliases": ["模型列表", "Magpie 目录", "model catalog"],
+          "aliases": [
+            "模型列表",
+            "Magpie 目录",
+            "model catalog"
+          ],
           "kind": "region",
           "category": "content",
           "summary": "展示单网关（如 Magpie OpenAI 兼容端点）的连接地址、鉴权状态及自动同步下来的模型列表与能力徽标（思考档位、视觉、上下文窗）。",
-          "files": ["apps/macos/Wivyn/SettingsModels.swift", "apps/macos/Wivyn/SettingsStore.swift"],
-          "symbols": ["SettingsModels", "SettingsStore"],
-          "bounds": { "x": 0.365, "y": 0.180, "width": 0.443, "height": 0.236 },
-          "anchor": { "x": 0.585, "y": 0.300 },
+          "files": [
+            "apps/macos/Wivyn/SettingsModels.swift",
+            "apps/macos/Wivyn/SettingsStore.swift"
+          ],
+          "symbols": [
+            "SettingsModels",
+            "SettingsStore"
+          ],
+          "bounds": {
+            "x": 0.365,
+            "y": 0.18,
+            "width": 0.443,
+            "height": 0.236
+          },
+          "anchor": {
+            "x": 0.585,
+            "y": 0.3
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "网关形态", "value": "单网关精简模型（OpenAI 兼容）" },
-            { "label": "能力徽标", "value": "推理强度 / 多模态视觉 / 上下文长度" }
-          ]
+            {
+              "label": "网关形态",
+              "value": "单网关精简模型（OpenAI 兼容）"
+            },
+            {
+              "label": "能力徽标",
+              "value": "推理强度 / 多模态视觉 / 上下文长度"
+            }
+          ],
+          "blueprint": "region"
         },
         {
           "id": "gateway-status-row",
           "parentId": "gateway-model-catalog",
           "term": "GatewayStatusRow",
           "label": "网关状态行",
-          "aliases": ["网关地址栏", "gateway header"],
+          "aliases": [
+            "网关地址栏",
+            "gateway header"
+          ],
           "kind": "indicator",
           "category": "status",
           "summary": "显示网关名称、协议类型、本地 URL、免密状态标签与同步模型总数。",
-          "files": ["apps/macos/Wivyn/SettingsModels.swift"],
-          "symbols": ["SettingsModels"],
-          "bounds": { "x": 0.366, "y": 0.180, "width": 0.441, "height": 0.032 },
-          "anchor": { "x": 0.520, "y": 0.196 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/SettingsModels.swift"
+          ],
+          "symbols": [
+            "SettingsModels"
+          ],
+          "bounds": {
+            "x": 0.366,
+            "y": 0.18,
+            "width": 0.441,
+            "height": 0.032
+          },
+          "anchor": {
+            "x": 0.52,
+            "y": 0.196
+          },
+          "calloutSide": "left",
+          "blueprint": "status-strip"
         },
         {
           "id": "model-catalog-row",
           "parentId": "gateway-model-catalog",
           "term": "ModelCatalogRow",
           "label": "单个模型条目",
-          "aliases": ["模型行", "model row"],
+          "aliases": [
+            "模型行",
+            "model row"
+          ],
           "kind": "component",
           "category": "content",
           "summary": "包含品牌图标、展示名、模型 ID、「默认」标签以及思考/视觉/窗口规格，点击进入细项配置。",
-          "files": ["apps/macos/Wivyn/SettingsModels.swift", "apps/macos/Wivyn/BrandIconView.swift"],
-          "symbols": ["BrandIconView"],
-          "bounds": { "x": 0.366, "y": 0.214, "width": 0.441, "height": 0.200 },
-          "anchor": { "x": 0.585, "y": 0.338 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/SettingsModels.swift",
+            "apps/macos/Wivyn/BrandIconView.swift"
+          ],
+          "symbols": [
+            "BrandIconView"
+          ],
+          "bounds": {
+            "x": 0.366,
+            "y": 0.214,
+            "width": 0.441,
+            "height": 0.2
+          },
+          "anchor": {
+            "x": 0.585,
+            "y": 0.338
+          },
+          "calloutSide": "right",
+          "blueprint": "card-list"
         },
         {
           "id": "model-roles-section",
           "term": "ModelRolesSection",
           "label": "用途模型分配卡片",
-          "aliases": ["起名模型", "内省模型", "role routing"],
+          "aliases": [
+            "起名模型",
+            "内省模型",
+            "role routing"
+          ],
           "kind": "region",
           "category": "control",
           "summary": "为后台轻量任务（「给对话起名」与「回合后内省」）单独指定固定模型或跟随默认模型。",
-          "files": ["apps/macos/Wivyn/SettingsModels.swift"],
-          "symbols": ["SettingsModels"],
-          "bounds": { "x": 0.365, "y": 0.436, "width": 0.443, "height": 0.162 },
-          "anchor": { "x": 0.585, "y": 0.518 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/SettingsModels.swift"
+          ],
+          "symbols": [
+            "SettingsModels"
+          ],
+          "bounds": {
+            "x": 0.365,
+            "y": 0.436,
+            "width": 0.443,
+            "height": 0.162
+          },
+          "anchor": {
+            "x": 0.585,
+            "y": 0.518
+          },
+          "calloutSide": "left",
+          "blueprint": "card-list"
         },
         {
           "id": "compaction-settings-section",
           "term": "CompactionSettingsSection",
           "label": "上下文自动压缩卡片",
-          "aliases": ["摘要阈值", "compaction settings"],
+          "aliases": [
+            "摘要阈值",
+            "compaction settings"
+          ],
           "kind": "region",
           "category": "control",
           "summary": "配置长对话临近上下文上限时是否自动收成摘要，以及触发压缩的占用比例阈值（75% / 85% / 90%）。",
-          "files": ["apps/macos/Wivyn/SettingsModels.swift", "apps/macos/Wivyn/Controls.swift"],
-          "symbols": ["Switch", "Choice"],
-          "bounds": { "x": 0.365, "y": 0.624, "width": 0.443, "height": 0.162 },
-          "anchor": { "x": 0.585, "y": 0.705 },
-          "calloutSide": "right"
+          "files": [
+            "apps/macos/Wivyn/SettingsModels.swift",
+            "apps/macos/Wivyn/Controls.swift"
+          ],
+          "symbols": [
+            "Switch",
+            "Choice"
+          ],
+          "bounds": {
+            "x": 0.365,
+            "y": 0.624,
+            "width": 0.443,
+            "height": 0.162
+          },
+          "anchor": {
+            "x": 0.585,
+            "y": 0.705
+          },
+          "calloutSide": "right",
+          "blueprint": "card-list"
         },
         {
           "id": "slip-switch",
           "parentId": "compaction-settings-section",
           "term": "SlipSwitch",
           "label": "纸片拨动开关",
-          "aliases": ["自定义开关", "wivyn switch"],
+          "aliases": [
+            "自定义开关",
+            "wivyn switch"
+          ],
           "kind": "control",
           "category": "control",
           "summary": "Wivyn 专属非系统开关：滑动时左右边缘错时拉长（Motion.ahead / behind），内部符号从 ○ 雾化切换为 |。",
-          "files": ["apps/macos/Wivyn/Controls.swift"],
-          "symbols": ["Switch", "SwitchLook.slip"],
-          "bounds": { "x": 0.768, "y": 0.672, "width": 0.030, "height": 0.028 },
-          "anchor": { "x": 0.783, "y": 0.686 },
+          "files": [
+            "apps/macos/Wivyn/Controls.swift"
+          ],
+          "symbols": [
+            "Switch",
+            "SwitchLook.slip"
+          ],
+          "bounds": {
+            "x": 0.768,
+            "y": 0.672,
+            "width": 0.03,
+            "height": 0.028
+          },
+          "anchor": {
+            "x": 0.783,
+            "y": 0.686
+          },
           "calloutSide": "right",
           "specs": [
-            { "label": "尺寸", "value": "34 × 20 pt / 圆角 6.5 pt" },
-            { "label": "滑块动效", "value": "左右边错峰弹簧（0.2s / 0.38s）" }
-          ]
+            {
+              "label": "尺寸",
+              "value": "34 × 20 pt / 圆角 6.5 pt"
+            },
+            {
+              "label": "滑块动效",
+              "value": "左右边错峰弹簧（0.2s / 0.38s）"
+            }
+          ],
+          "blueprint": "switch"
         },
         {
           "id": "threshold-choice",
           "parentId": "compaction-settings-section",
           "term": "ThresholdChoice",
           "label": "压缩阈值分段选择器",
-          "aliases": ["百分比选择器", "Choice"],
+          "aliases": [
+            "百分比选择器",
+            "Choice"
+          ],
           "kind": "control",
           "category": "control",
           "summary": "带 SlipTrack 拉伸滑片的 75% / 85% / 90% 三档分段控件，字重恒定确保切换时文字零抖动。",
-          "files": ["apps/macos/Wivyn/Controls.swift"],
-          "symbols": ["Choice", "SlipTrack"],
-          "bounds": { "x": 0.688, "y": 0.734, "width": 0.110, "height": 0.034 },
-          "anchor": { "x": 0.743, "y": 0.751 },
-          "calloutSide": "left"
+          "files": [
+            "apps/macos/Wivyn/Controls.swift"
+          ],
+          "symbols": [
+            "Choice",
+            "SlipTrack"
+          ],
+          "bounds": {
+            "x": 0.688,
+            "y": 0.734,
+            "width": 0.11,
+            "height": 0.034
+          },
+          "anchor": {
+            "x": 0.743,
+            "y": 0.751
+          },
+          "calloutSide": "left",
+          "blueprint": "segmented"
         }
       ]
     }
