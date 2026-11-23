@@ -36,6 +36,7 @@ struct SidebarWorkIndicator: View {
   var open = false
   @Environment(SidebarWorkClock.self) private var clock
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.appearsActive) private var appearsActive
   @State private var visible = false
 
   var body: some View {
@@ -46,7 +47,7 @@ struct SidebarWorkIndicator: View {
           .foregroundStyle(Palette.petal)
           .transition(.opacity)
       } else {
-        TimelineView(.animation(paused: !visible || !clock.isRunning || reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !visible || !appearsActive || !clock.isRunning || reduceMotion)) { timeline in
           let frame = clock.frame(at: timeline.date, reduced: reduceMotion)
           Canvas { context, size in
             context.translateBy(x: size.width / 2, y: size.height / 2 + Metrics.sidebarWorkBaseline)

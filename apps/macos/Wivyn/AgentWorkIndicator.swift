@@ -70,7 +70,7 @@ struct AgentWorkIndicator: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    TimelineView(.animation(paused: !clock.isRunning || reduceMotion)) { timeline in
+    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !clock.isRunning || reduceMotion)) { timeline in
       AgentParticleCanvas(frame: clock.frame(at: timeline.date, reduced: reduceMotion), dark: scheme == .dark)
     }
     .accessibilityElement(children: .ignore)

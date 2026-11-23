@@ -233,7 +233,7 @@ private struct PanelSpecimen: View {
   private let models = ["Fable 5.2", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]
 
   var body: some View {
-    Specimen(title: "锚点生长面板", note: "由单时钟 AnimationEngine 驱动：从触发按钮的锚点宽先高后展开，动画中走离屏 Metal 合成；中途点关会从当前进度无缝倒回。") {
+    Specimen(title: "锚点生长面板", note: "由 Core Animation Render Server 驱动：从触发按钮的锚点宽先高后展开，使用静态 shadowPath 与独立 GPU 合成，CPU 满载也能稳住 120fps；中途点关会从当前进度无缝倒回。") {
       Button { open.toggle() } label: {
         HStack(spacing: 5) {
           Text(picked)

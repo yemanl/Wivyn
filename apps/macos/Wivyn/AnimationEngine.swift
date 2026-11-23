@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Observation
 import QuartzCore
+import SwiftUI
 import WivynKit
 
 /// Single-clock frame scheduler modeled after Telegram Desktop's `Ui::Animations::Manager`.
@@ -233,6 +234,90 @@ import WivynKit
     if let token {
       AnimationEngine.shared.unregister(token)
       self.token = nil
+    }
+  }
+}
+
+/// GPU-composited border dash runner for the composer seal, driven on Core Animation's Render Server
+/// (`CAShapeLayer` + `lineDashPhase`) so the orbit stays silky even under heavy CPU load.
+@MainActor
+final class SealRunnerLayerView: NSView {
+  private static let animKey = "wivyn.sealRunner.dash"
+  private let shapeLayer = CAShapeLayer()
+  private var currentSide: CGFloat = 0
+  private var currentDuration: Double = 0
+
+  override var isFlipped: Bool { true }
+
+  init(side: CGFloat) {
+    super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
+    wantsLayer = true
+    layer?.backgroundColor = nil
+    shapeLayer.fillColor = nil
+    shapeLayer.lineWidth = 1.5
+    shapeLayer.lineCap = .round
+    layer?.addSublayer(shapeLayer)
+    updateColor()
+    update(side: side, duration: 1.5 * max(Motion.slow, 0.01))
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    updateColor()
+  }
+
+  override func layout() {
+    super.layout()
+    shapeLayer.frame = bounds
+  }
+
+  func update(side: CGFloat, duration: Double) {
+    let sideChanged = abs(currentSide - side) > 0.01
+    let durationChanged = abs(currentDuration - duration) > 0.001
+    guard sideChanged || durationChanged || shapeLayer.animation(forKey: Self.animKey) == nil else { return }
+
+    currentSide = side
+    currentDuration = duration
+
+    let inset: CGFloat = 0.75
+    let edge = max(1, side - inset * 2)
+    let radius = min(8 - inset, edge * 0.5)
+    let around = 4 * (edge - 2 * radius) + 2 * .pi * radius
+
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    shapeLayer.frame = CGRect(x: 0, y: 0, width: side, height: side)
+    shapeLayer.path = CGPath(
+      roundedRect: CGRect(x: inset, y: inset, width: edge, height: edge),
+      cornerWidth: radius,
+      cornerHeight: radius,
+      transform: nil
+    )
+    shapeLayer.lineDashPattern = [NSNumber(value: around * 0.24), NSNumber(value: around * 0.76)]
+    CATransaction.commit()
+
+    let anim = CABasicAnimation(keyPath: "lineDashPhase")
+    anim.fromValue = 0
+    anim.toValue = -around
+    anim.duration = duration
+    anim.repeatCount = .infinity
+    anim.isRemovedOnCompletion = false
+    shapeLayer.removeAnimation(forKey: Self.animKey)
+    shapeLayer.add(anim, forKey: Self.animKey)
+  }
+
+  func stop() {
+    shapeLayer.removeAnimation(forKey: Self.animKey)
+  }
+
+  private func updateColor() {
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      shapeLayer.strokeColor = NSColor(Palette.wisteria).cgColor
     }
   }
 }

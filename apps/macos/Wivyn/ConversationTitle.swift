@@ -41,7 +41,7 @@ struct ConversationTitle: View {
 
   var body: some View {
     let still = reduceMotion || !appearsActive
-    TimelineView(.animation(paused: still || (stretch.activity.atRest && settled))) { timeline in
+    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: still || (stretch.activity.atRest && settled))) { timeline in
       plate(still ? stretch.still : stretch.levels(at: timeline.date))
     }
     .onChange(of: activity, initial: true) { _, activity in

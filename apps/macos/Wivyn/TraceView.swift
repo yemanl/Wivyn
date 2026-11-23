@@ -158,7 +158,7 @@ struct TraceView: View, Equatable {
   }
 }
 
-/// A band of light crosses live text on the trace's own clock.
+/// A band of light crosses live text on Core Animation's Render Server (zero main-thread ticks).
 private struct Shimmer: ViewModifier {
   let on: Bool
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -167,15 +167,13 @@ private struct Shimmer: ViewModifier {
   func body(content: Content) -> some View {
     content.overlay {
       if on && !reduceMotion {
-        TimelineView(.animation(paused: !clock.isRunning)) { timeline in
-          let phase = AgentParticleGeometry.wrap(clock.time(at: timeline.date) - 0.2,
-            duration: Metrics.traceFlowPeriod) / Metrics.traceFlowPeriod
-          GeometryReader { area in
-            LinearGradient(colors: [.clear, Palette.agentFlowSilver.opacity(0.60), .clear], startPoint: .leading, endPoint: .trailing)
-              .frame(width: Metrics.traceGleamWidth)
-              .offset(x: (area.size.width + Metrics.traceGleamWidth) * phase - Metrics.traceGleamWidth)
-          }
-        }
+        SheenSweepLayerView(
+          isRunning: clock.isRunning,
+          period: Metrics.traceFlowPeriod,
+          sweepDuration: Metrics.traceFlowPeriod,
+          bandWidth: Metrics.traceGleamWidth,
+          silverOpacity: 0.60
+        )
         .mask(content)
         .allowsHitTesting(false)
       }

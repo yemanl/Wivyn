@@ -421,19 +421,13 @@ struct SendSeal: View {
 }
 
 /// A stroke of light that walks the seal's frame while Wivyn works.
-private struct SealRunner: View {
+/// Driven directly on Core Animation's Render Server (`SealRunnerLayerView`).
+private struct SealRunner: NSViewRepresentable {
   let side: CGFloat
 
-  var body: some View {
-    // The length of the line the stroke is drawn on: the frame, inset by half the stroke.
-    let radius = 8 - 0.75, edge = side - 1.5
-    let around = 4 * (edge - 2 * radius) + 2 * .pi * radius
-    TimelineView(.animation) { context in
-      let turn = (context.date.timeIntervalSinceReferenceDate / (1.5 * Motion.slow)).truncatingRemainder(dividingBy: 1)
-      RoundedRectangle(cornerRadius: 8, style: .circular)
-        .strokeBorder(Palette.wisteria, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [around * 0.24, around * 0.76], dashPhase: -turn * around))
-    }
-  }
+  func makeNSView(context: Context) -> SealRunnerLayerView { SealRunnerLayerView(side: side) }
+  func updateNSView(_ view: SealRunnerLayerView, context: Context) { view.update(side: side, duration: 1.5 * max(Motion.slow, 0.01)) }
+  static func dismantleNSView(_ view: SealRunnerLayerView, coordinator: ()) { view.stop() }
 }
 
 /// The mark a seal leaves as it comes down: one ring that widens and is gone.

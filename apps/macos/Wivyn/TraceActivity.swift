@@ -1,3 +1,5 @@
+import AppKit
+import QuartzCore
 import SwiftUI
 
 /// Anchors follow measured content, including wrapped thoughts and opened tool output.
@@ -17,7 +19,7 @@ struct TraceActivityFlow: View {
   @Environment(AgentWorkClock.self) private var clock
 
   var body: some View {
-    TimelineView(.animation(paused: !clock.isRunning || systemReduced)) { timeline in
+    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !clock.isRunning || systemReduced)) { timeline in
       let reduced = systemReduced
       let time = clock.time(at: timeline.date)
       Canvas { context, _ in
@@ -66,23 +68,177 @@ struct TraceActivityFlow: View {
   }
 }
 
-/// A reflection crosses the running tool's symbol.
+/// A reflection crosses the running tool's symbol, composited on Core Animation's Render Server
+/// (`CAGradientLayer` + `CAKeyframeAnimation`) with zero per-frame main-thread work.
 struct TraceToolSheen: View {
   @Environment(\.accessibilityReduceMotion) private var systemReduced
   @Environment(AgentWorkClock.self) private var clock
+
   var body: some View {
-    TimelineView(.animation(paused: !clock.isRunning || systemReduced)) { timeline in
-      let phase = AgentParticleGeometry.wrap(clock.time(at: timeline.date) - 4.4,
-        duration: Metrics.traceFlowPeriod)
-      GeometryReader { area in
-        if !systemReduced && phase < 1.1 {
-          LinearGradient(colors: [.clear, Palette.agentFlowSilver, .clear], startPoint: .leading, endPoint: .trailing)
-            .frame(width: area.size.width * 0.6)
-            .offset(x: (area.size.width * 1.6) * phase / 1.1 - area.size.width * 0.6)
-        }
-      }
-    }
+    SheenSweepLayerView(
+      isRunning: clock.isRunning && !systemReduced,
+      period: Metrics.traceFlowPeriod,
+      sweepDuration: 1.1,
+      bandWidth: nil,
+      silverOpacity: 1.0
+    )
     .allowsHitTesting(false)
     .accessibilityHidden(true)
+  }
+}
+
+/// GPU-composited horizontal sheen band driven by `CAKeyframeAnimation` on `CAGradientLayer`.
+/// Runs entirely on macOS's Render Server so shimmer & sheen effects consume 0% main-thread CPU.
+struct SheenSweepLayerView: NSViewRepresentable {
+  let isRunning: Bool
+  let period: Double
+  let sweepDuration: Double
+  let bandWidth: CGFloat?
+  let silverOpacity: Double
+
+  func makeNSView(context: Context) -> SheenLayerHostView {
+    SheenLayerHostView()
+  }
+
+  func updateNSView(_ view: SheenLayerHostView, context: Context) {
+    view.configure(
+      isRunning: isRunning,
+      period: period * max(Motion.slow, 0.01),
+      sweepDuration: sweepDuration * max(Motion.slow, 0.01),
+      bandWidth: bandWidth,
+      silverOpacity: silverOpacity
+    )
+  }
+
+  static func dismantleNSView(_ view: SheenLayerHostView, coordinator: ()) {
+    view.stop()
+  }
+
+  @MainActor
+  final class SheenLayerHostView: NSView {
+    private static let animKey = "wivyn.sheen.sweep"
+    private let bandLayer = CAGradientLayer()
+
+    private var isRunning = false
+    private var period: Double = Metrics.traceFlowPeriod
+    private var sweepDuration: Double = Metrics.traceFlowPeriod
+    private var fixedBandWidth: CGFloat?
+    private var silverOpacity: Double = 0.60
+    private var lastBoundsSize: CGSize = .zero
+    private var activeConfigSignature: String = ""
+
+    override var isFlipped: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+      super.init(frame: frameRect)
+      wantsLayer = true
+      layer?.masksToBounds = true
+      layer?.backgroundColor = nil
+      bandLayer.startPoint = CGPoint(x: 0, y: 0.5)
+      bandLayer.endPoint = CGPoint(x: 1, y: 0.5)
+      bandLayer.locations = [0, 0.5, 1]
+      bandLayer.isHidden = true
+      layer?.addSublayer(bandLayer)
+      updateColors()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+      super.viewDidChangeEffectiveAppearance()
+      updateColors()
+    }
+
+    override func layout() {
+      super.layout()
+      if lastBoundsSize != bounds.size {
+        lastBoundsSize = bounds.size
+        syncAnimation(force: true)
+      }
+    }
+
+    func configure(
+      isRunning: Bool,
+      period: Double,
+      sweepDuration: Double,
+      bandWidth: CGFloat?,
+      silverOpacity: Double
+    ) {
+      let colorChanged = abs(self.silverOpacity - silverOpacity) > 0.001
+      self.isRunning = isRunning
+      self.period = max(0.1, period)
+      self.sweepDuration = min(max(0.05, sweepDuration), self.period)
+      self.fixedBandWidth = bandWidth
+      self.silverOpacity = silverOpacity
+      if colorChanged {
+        updateColors()
+      }
+      syncAnimation(force: false)
+    }
+
+    func stop() {
+      bandLayer.removeAnimation(forKey: Self.animKey)
+      bandLayer.isHidden = true
+      activeConfigSignature = ""
+    }
+
+    private func updateColors() {
+      effectiveAppearance.performAsCurrentDrawingAppearance {
+        let silver = NSColor(Palette.agentFlowSilver).withAlphaComponent(silverOpacity).cgColor
+        let clear = NSColor(Palette.agentFlowSilver).withAlphaComponent(0).cgColor
+        bandLayer.colors = [clear, silver, clear]
+      }
+    }
+
+    private func syncAnimation(force: Bool) {
+      guard isRunning, bounds.width > 0.5, bounds.height > 0.5 else {
+        if !bandLayer.isHidden || bandLayer.animation(forKey: Self.animKey) != nil {
+          CATransaction.begin()
+          CATransaction.setDisableActions(true)
+          bandLayer.removeAnimation(forKey: Self.animKey)
+          bandLayer.isHidden = true
+          CATransaction.commit()
+          activeConfigSignature = ""
+        }
+        return
+      }
+
+      let width = fixedBandWidth ?? max(4, bounds.width * 0.6)
+      let signature = "\(Int(bounds.width.rounded()))x\(Int(bounds.height.rounded()))-\(Int(width.rounded()))-\(period)-\(sweepDuration)"
+      guard force || signature != activeConfigSignature || bandLayer.animation(forKey: Self.animKey) == nil else {
+        return
+      }
+      activeConfigSignature = signature
+
+      let startX = -width * 0.5
+      let endX = bounds.width + width * 0.5
+
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      bandLayer.isHidden = false
+      bandLayer.frame = CGRect(x: startX - width * 0.5, y: 0, width: width, height: bounds.height)
+      bandLayer.position = CGPoint(x: startX, y: bounds.height * 0.5)
+      CATransaction.commit()
+
+      let sweepFraction = min(max(sweepDuration / period, 0.01), 1.0)
+      let anim = CAKeyframeAnimation(keyPath: "position.x")
+      if sweepFraction >= 0.999 {
+        anim.values = [startX, endX]
+        anim.keyTimes = [0, 1]
+      } else {
+        anim.values = [startX, endX, endX]
+        anim.keyTimes = [0, NSNumber(value: sweepFraction), 1]
+      }
+      anim.duration = period
+      anim.repeatCount = .infinity
+      anim.calculationMode = .linear
+      anim.isRemovedOnCompletion = false
+
+      bandLayer.removeAnimation(forKey: Self.animKey)
+      bandLayer.add(anim, forKey: Self.animKey)
+    }
   }
 }

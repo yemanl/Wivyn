@@ -515,7 +515,7 @@ struct ImageGenerationCard: View {
 /// Slow wisteria-mist shimmer sweeping across the developing image canvas.
 private struct CanvasMistSheen: View {
   var body: some View {
-    TimelineView(.animation) { timeline in
+    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
       let t = timeline.date.timeIntervalSinceReferenceDate
       let phase = (t.truncatingRemainder(dividingBy: 2.8)) / 2.8
       GeometryReader { proxy in
