@@ -278,3 +278,40 @@ test('conversations.fork rejects unknown_request, conversation_archived, convers
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('conversations.fork cuts at a steer that was stopped before reaching history', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-fork-unplaced-'));
+  let held = false;
+  const server = await gateway((_body, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (!held) {
+      held = true;
+      res.write(chunk({ role: 'assistant', content: 'Working...' }, null));
+      return;
+    }
+    res.end(streamed('Done.'));
+  });
+
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const convId = await core.root();
+    const live = submission(convId, 'Live turn');
+    await core.conversations.submit(live);
+    await until(() => held);
+    const steer = { ...submission(convId, 'Are you stuck?'), mode: 'steer' as const };
+    await core.conversations.submit(steer);
+    await core.conversations.cancel({ conversationId: convId, requestId: live.requestId });
+    const source = await settled(core, convId);
+    assert.ok(outcomes(source).some(item => item.requestId === steer.requestId));
+
+    const fork = await core.conversations.fork({ conversationId: convId, requestId: steer.requestId, select: false });
+    const ids = outcomes(await core.conversations.snapshot({ conversationId: fork.conversationId })).map(
+      item => item.requestId,
+    );
+    assert.deepEqual(ids, [live.requestId]);
+  } finally {
+    await core.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

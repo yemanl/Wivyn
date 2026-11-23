@@ -42,14 +42,15 @@ async function resolveForkCutEntry(
   conversation: Conversation,
   all: readonly Request[],
   cutIndex: number,
-  cutEntry: EntryId,
+  cutEntry: EntryId | undefined,
   inclusive: boolean,
 ): Promise<EntryId | undefined> {
-  if (!inclusive) {
+  if (!inclusive && cutEntry !== undefined) {
     // The last entry before the message; a fork includes the entry it is made at.
     return (await conversation.entries({ maxEntryId: (cutEntry - 1) as EntryId }, 1, undefined, context))
       .items[0]?.id;
   }
+  // An unplaced request (stopped steer) owns no history, so cutting before it equals cutting after it.
   const nextPlaced = all.slice(cutIndex + 1).find(item => item.entry !== undefined);
   if (nextPlaced && nextPlaced.entry !== undefined) {
     return (
@@ -119,7 +120,7 @@ export async function forkConversation(
   const index = all.findIndex(request => request.requestId === requestId);
   const cut = all[index];
   const cutRaw = storedLedger.requests.find(item => item.requestId === requestId);
-  if (!cut || cut.entry === undefined) throw new ModuleError('unknown_request');
+  if (!cut) throw new ModuleError('unknown_request');
   if (all.some(request => request.status === 'pending') || isWorking(conversationId)) {
     throw new ModuleError('conversation_busy');
   }
