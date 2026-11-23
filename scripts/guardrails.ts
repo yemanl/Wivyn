@@ -229,10 +229,27 @@ export async function runGuardrails(
   }
 
   const swiftFiles = await walkFiles(join(root, 'apps/macos'), isProductionSwift, root);
+  const swiftAccessibilityIds = new Set<string>();
+  const swiftAccessibilityPrefixes = new Set<string>();
+
   for (const rel of swiftFiles) {
     const content = await readFile(join(root, rel), 'utf8');
     const lines = content.split('\n');
     const fileName = basename(rel);
+
+    // Collect accessibility IDs (literal and interpolated prefixes) for feature-map drift checks.
+    for (const match of content.matchAll(
+      /(?:(?:accessibilityIdentifier|accessibilityId|setAccessibilityIdentifier)\s*(?:\(|:\s*)|identifier:\s*\{\s*)"([^"]+)"/g,
+    )) {
+      const rawId = match[1]!;
+      const interpIndex = rawId.indexOf('\\(');
+      if (interpIndex >= 0) {
+        const prefix = rawId.slice(0, interpIndex);
+        if (prefix) swiftAccessibilityPrefixes.add(prefix);
+      } else {
+        swiftAccessibilityIds.add(rawId);
+      }
+    }
 
     if (lines.length > MAX_NEW_FILE_LINES) {
       measured.fileLineBudgets[rel] = lines.length;
@@ -254,6 +271,67 @@ export async function runGuardrails(
       if (fileName !== 'Motion.swift' && fileName !== 'MotionLab.swift') {
         const rawAnims = countPatternMatches(lines, /(?<!Motion)\.(spring|easeOut|easeIn|easeInOut)\s*\(/g);
         if (rawAnims > 0) measured.swiftRawAnimations[rel] = rawAnims;
+      }
+    }
+  }
+
+  // Verify docs/FEATURE-MAP.md and scripts/gui-smoke.ts only reference real Swift accessibility IDs.
+  if (swiftAccessibilityIds.size > 0 || swiftAccessibilityPrefixes.size > 0) {
+    const hasSwiftId = (id: string): boolean => {
+      if (swiftAccessibilityIds.has(id)) return true;
+      for (const prefix of swiftAccessibilityPrefixes) {
+        if (id.startsWith(prefix)) return true;
+      }
+      return false;
+    };
+
+    const featureMapPath = join(root, 'docs/FEATURE-MAP.md');
+    const featureMap = await readFile(featureMapPath, 'utf8').catch(() => null);
+    if (featureMap !== null) {
+      const lines = featureMap.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]!;
+        if (!line.startsWith('|')) continue;
+        const cells = line.split('|').map(c => c.trim());
+        const idCell = cells[3];
+        if (!idCell || idCell === 'Accessibility ID' || idCell === '---') continue;
+        for (const match of idCell.matchAll(/`([a-zA-Z0-9._-]+)(?:<[^>]+>)?`/g)) {
+          const base = match[1]!;
+          const isPrefix = match[0].includes('<');
+          const matched = isPrefix ? swiftAccessibilityPrefixes.has(base) : hasSwiftId(base);
+          if (!matched) {
+            violations.push({
+              rule: 'feature-map-drift',
+              file: 'docs/FEATURE-MAP.md',
+              line: i + 1,
+              message: `Accessibility ID \`${match[0].slice(1, -1)}\` listed in FEATURE-MAP.md does not exist in apps/macos/Wivyn/**/*.swift.`,
+              fix: 'Update docs/FEATURE-MAP.md or restore the missing `.accessibilityIdentifier(...)` in Swift.',
+            });
+          }
+        }
+      }
+    }
+
+    const smokePath = join(root, 'scripts/gui-smoke.ts');
+    const smokeContent = await readFile(smokePath, 'utf8').catch(() => null);
+    if (smokeContent !== null) {
+      const smokeLines = smokeContent.split('\n');
+      for (let i = 0; i < smokeLines.length; i++) {
+        const line = smokeLines[i]!;
+        for (const match of line.matchAll(
+          /\b(?:clickId|typeId|findTokenById)\([^,]+,\s*(?:[^,]+,\s*)?'([a-zA-Z0-9._-]+)'/g,
+        )) {
+          const id = match[1]!;
+          if (!hasSwiftId(id)) {
+            violations.push({
+              rule: 'feature-map-drift',
+              file: 'scripts/gui-smoke.ts',
+              line: i + 1,
+              message: `GUI smoke references accessibility ID '${id}', which does not exist in apps/macos/Wivyn/**/*.swift.`,
+              fix: 'Update scripts/gui-smoke.ts to match the current identifier in docs/FEATURE-MAP.md and Swift.',
+            });
+          }
+        }
       }
     }
   }

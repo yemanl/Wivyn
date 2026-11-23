@@ -450,6 +450,7 @@ private struct GatewayForm: View {
           }
           .buttonStyle(QuietButton())
           .disabled(!draft.wrappedValue.ready || store.trial == .running)
+          .accessibilityIdentifier("gateway.test")
 
           if store.trial == .passed {
             Image(systemName: "checkmark.circle.fill").font(Typeface.ui(13)).foregroundStyle(Palette.moss)

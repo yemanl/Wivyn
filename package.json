@@ -17,6 +17,7 @@
     "test": "node scripts/test.mjs",
     "smoke": "pnpm exec tsx --conditions=development scripts/smoke.ts",
     "smoke:gui": "pnpm exec tsx --conditions=development scripts/gui-smoke.ts",
+    "verify:app": "pnpm exec tsx --conditions=development scripts/verify-app.ts",
     "eval": "pnpm exec tsx --conditions=development scripts/eval.ts",
     "bench:mind": "node --expose-gc --import tsx scripts/bench-mind.ts",
     "eval:mind:c1": "pnpm exec tsx --conditions=development scripts/eval-mind-c1.ts",
