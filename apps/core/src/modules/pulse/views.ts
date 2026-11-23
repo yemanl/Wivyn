@@ -1,4 +1,4 @@
-import { ModuleError,pulse,type ChangesetSummary,type OpView } from '@wivyn/protocol';
+import { ModuleError,type pulse,type ChangesetSummary,type OpView } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';

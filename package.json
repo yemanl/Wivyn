@@ -9,7 +9,11 @@
     "pnpm": "10.6.0"
   },
   "scripts": {
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck && tsc -p tsconfig.scripts.json --noEmit",
+    "lint": "biome lint --diagnostic-level=error",
+    "format": "biome format --write",
+    "check:guardrails": "pnpm exec tsx --conditions=development scripts/guardrails.ts",
+    "check": "pnpm typecheck && pnpm lint && pnpm check:guardrails && pnpm run docs",
     "test": "node scripts/test.mjs",
     "smoke": "pnpm exec tsx --conditions=development scripts/smoke.ts",
     "smoke:gui": "pnpm exec tsx --conditions=development scripts/gui-smoke.ts",
@@ -30,6 +34,7 @@
     "docs": "node scripts/docs.mjs"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.8",
     "@types/node": "22.19.15",
     "@wivyn/protocol": "workspace:*",
     "tsx": "4.23.15",

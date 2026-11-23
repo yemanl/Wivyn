@@ -112,7 +112,9 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           const target = (proposal as { target?: string }).target;
           if (target && targets.has(target)) { reject(path, item, 'duplicate_supersession'); continue; }
           const prepared = memory.propose(proposal, encoding);
-          if (prepared.rejected.length) prepared.rejected.forEach(r => reject(path, item, r.reason));
+          if (prepared.rejected.length) {
+            for (const r of prepared.rejected) reject(path, item, r.reason);
+          }
           else { ops.push(...prepared.ops.filter(op => op.op !== 'evidence_order' || !ops.some(prior => prior.op === op.op && prior.id === op.id))); if (target) targets.add(target); }
         } else if (key === 'expectations') {
           try{if(!self)throw new Error('self_unavailable');ops.push(self.expect(introspectionSchemas.expectations.parse(parsed.data),turn,now));}

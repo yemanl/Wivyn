@@ -189,7 +189,7 @@ test('Stable and Nightly run concurrently with isolated processes, FTS indexes, 
   // Each channel's own session_search, which only her tool reaches.
   const searches: Record<string, (query: string) => Promise<{ sessions: unknown[] }>> = {};
   const searchOf = (channel: string) => defineModule(ctx => ({ name: 'fixture-session-search', start() { searches[channel] = query => ctx.use('memory').search(query); } }));
-  let stableHost = await openRuntime({
+  const stableHost = await openRuntime({
     home: stablePaths.home,
     dataDirectory: stablePaths.dataDirectory,
     channel: 'stable',

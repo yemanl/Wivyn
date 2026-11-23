@@ -138,13 +138,28 @@ export async function openRuntime({
     return {
       name: module.name,
       ...(module.tools ? { tools: module.tools } : {}),
-      ...(module.sections ? { sections: module.sections.map(part => module.rootOnly ? {...part,async render(input,context) {
-        const conversations=modules.get('conversations')?.api as import('../modules/conversations/index.js').ConversationsApi | undefined;
-        if(!conversations)return undefined;
-        const id=await conversations.idOf(input.conversationId);
-        if(!id||!(await conversations.inputState(id)).root)return undefined;
-        return part.render(input,context);
-      }} : part) } : {}),
+      ...(module.sections
+        ? {
+            sections: module.sections.map(part =>
+              module.rootOnly
+                ? {
+                    ...part,
+                    async render(input, context) {
+                      type RootLookup = {
+                        idOf(native: unknown): Promise<string | undefined>;
+                        inputState(id: string): Promise<{ root: boolean }>;
+                      };
+                      const conversations = modules.get('conversations')?.api as RootLookup | undefined;
+                      if (!conversations) return undefined;
+                      const id = await conversations.idOf(input.conversationId);
+                      if (!id || !(await conversations.inputState(id)).root) return undefined;
+                      return part.render(input, context);
+                    },
+                  }
+                : part,
+            ),
+          }
+        : {}),
       ...(module.hooks ? { hooks: module.hooks } : {}),
       ...(module.tasks ? { tasks: module.tasks } : {}),
       ...(wraps.length ? { wraps } : {}),

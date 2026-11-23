@@ -111,7 +111,7 @@ type TaskItemInput = { kind: TaskKind; description: string; prompt: string; mode
 
 export default defineModule(ctx => {
   const conversations = () => ctx.use('conversations');
-  const workspaces = new TurnWorkspaceManager(() => ctx.directory);
+  const workspaces = new TurnWorkspaceManager(() => ctx.directory, ctx.now);
   const childMounts = new Map<Conversation['id'], { projectCwd: string; mountPath: string }>();
 
   const applyDirectly = async (projectCwd: string, edits: readonly WorkspaceFileEdit[]): Promise<void> => {

@@ -96,6 +96,9 @@ export async function until(check: () => Promise<boolean> | boolean, message = '
 /** The snapshot once no turn is pending. */
 export async function settled(core: TestCore, conversationId: string): Promise<Snapshot> {
   let snapshot!: Snapshot;
-  await until(async () => (snapshot = await core.conversations.snapshot({ conversationId })).turns.every(turn => turn.status !== 'pending'), 'Submission did not settle.');
+  await until(async () => {
+    snapshot = await core.conversations.snapshot({ conversationId });
+    return snapshot.turns.every(turn => turn.status !== 'pending');
+  }, 'Submission did not settle.');
   return snapshot;
 }

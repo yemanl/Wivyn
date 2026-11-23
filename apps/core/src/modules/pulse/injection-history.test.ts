@@ -12,7 +12,7 @@ function oracle(db: DatabaseSync, conversation: string, epoch: number) {
  const excluded = new Set<string>(), windows = new Map<string,string>();
  let ownerLine: string | undefined;
  for (const row of db.prepare('SELECT node_ids,content,window_versions FROM injections WHERE conversation_id=? AND epoch=? ORDER BY created_at,rowid').all(conversation, epoch)) {
-  JSON.parse(String(row.node_ids)).forEach((id:string)=>excluded.add(id));
+  for (const id of JSON.parse(String(row.node_ids)) as string[]) excluded.add(id);
   for(const [id,version] of Object.entries(JSON.parse(String(row.window_versions??'{}')) as Record<string,string>))windows.set(id,version);
   const line = String(row.content).split('\n').find(line=>line.startsWith('Owner state:')); if(line) ownerLine=line;
  }

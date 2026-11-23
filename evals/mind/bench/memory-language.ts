@@ -93,7 +93,7 @@ async function run(language:Language,rep:number){
  finally{delete active[id];await f.close();}
 }
 try{await lanes((['zh','en'] as const).flatMap(language=>Array.from({length:repetitions},(_,i)=>({language,rep:i+1}))),async job=>{
- const row=await meter.recovery.run(`memory-${job.language}-${job.rep}`,10,()=>run(job.language,job.rep),routes=>routes.forEach(id=>accounting.discard(id)));
+ const row=await meter.recovery.run(`memory-${job.language}-${job.rep}`,10,()=>run(job.language,job.rep),routes=>{for(const id of routes)accounting.discard(id);});
  if('error' in row)failures.push(row);
  else {const {attemptMisses,...result}=row;results.push(result);missed.push(...attemptMisses);}
  console.log(JSON.stringify({...job,complete:!('error' in row)}));await save();

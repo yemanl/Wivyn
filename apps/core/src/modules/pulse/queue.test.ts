@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
 import { openCore, gateway, streamed, settled } from '../../testing/core.js';
-import type { MindJob, MindJobHandler } from './queue.js';
+import type { MindJobHandler } from './queue.js';
 import type { PulseApi } from './types.js';
 
 async function fixture(){
@@ -70,7 +70,7 @@ test('worker checkpoint resumes without replaying completed ranges and shutdown 
   const f=await fixture();
   const seen:string[]=[];
   let started!:()=>void;
-  let began=new Promise<void>(resolve=>{started=resolve;});
+  const began=new Promise<void>(resolve=>{started=resolve;});
   f.setRunner(async job=>{
     seen.push(job.runs[0]!.requestId);job.checkpoint(job.runs[0]!.throughEntry);started();
     await new Promise<void>(resolve=>job.signal.addEventListener('abort',()=>resolve(),{once:true}));

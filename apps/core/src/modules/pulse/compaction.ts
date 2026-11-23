@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js'
 import { hash, canonical } from '../../runtime/mind-store.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import { promptConstants } from './prompts.js';
-import { CompletionLengthError, CompletionHttpError } from '../models/completion.js';
+import { CompletionHttpError, CompletionLengthError } from '../../runtime/completion-errors.js';
 export const SUMMARIES_SCHEMA = `CREATE TABLE summaries(cache_key TEXT PRIMARY KEY, summary TEXT NOT NULL, degraded INTEGER NOT NULL, created_at INTEGER NOT NULL);`;
 // WIVYN-198: maximum of three complete 300k-window hooks, 26,172.231 ms × 1.5, rounded up.
 export const COMPACTION_TIMEOUT_MS = 40000;

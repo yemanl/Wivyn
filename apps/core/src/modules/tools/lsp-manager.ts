@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { LspActiveInstance, LspOverview, LspServerStatus } from '@wivyn/protocol';
+import { systemNow } from '../../runtime/clock.js';
 import { LspClient, type LspDiagnostic } from './lsp-client.js';
 
 export type ServerSpec = {
@@ -229,6 +230,7 @@ export type LspManagerOptions = {
   idleTtlMs?: number | undefined;
   postEditTimeoutMs?: number | undefined;
   onChange?: (() => void) | undefined;
+  now?: (() => number) | undefined;
 };
 
 function mergeConfigSpecs(base: readonly ServerSpec[], raw: LspConfigFile): ServerSpec[] {
@@ -275,6 +277,7 @@ export class LspManager {
   private readonly idleTtlMs: number;
   private readonly postEditTimeoutMs: number;
   private readonly onChange?: (() => void) | undefined;
+  private readonly now: () => number;
   private readonly clients = new Map<string, Promise<LspClient>>();
   private readonly resolvedBins = new Map<string, string>();
   private readonly hintedMissing = new Set<string>();
@@ -287,6 +290,7 @@ export class LspManager {
     this.idleTtlMs = options.idleTtlMs ?? 5 * 60 * 1000;
     this.postEditTimeoutMs = options.postEditTimeoutMs ?? 2500;
     this.onChange = options.onChange;
+    this.now = options.now ?? systemNow;
     this.sweeper = setInterval(() => { void this.evictIdle(); }, 60_000);
     this.sweeper.unref?.();
   }
@@ -362,19 +366,25 @@ export class LspManager {
     if (pending) {
       const existing = await pending.catch(() => null);
       if (existing && !existing.isClosed) {
-        existing.lastUsedAt = Date.now();
+        existing.lastUsedAt = this.now();
         return { status: 'ready', client: existing, spec, root, languageId: spec.languageId(extname(filePath).toLowerCase()) };
       }
       this.clients.delete(key);
     }
 
     pending = (async () => {
-      const client = new LspClient(bin, spec.args, root, () => {
-        if (this.clients.get(key) === pending) {
-          this.clients.delete(key);
-          this.onChange?.();
-        }
-      });
+      const client = new LspClient(
+        bin,
+        spec.args,
+        root,
+        () => {
+          if (this.clients.get(key) === pending) {
+            this.clients.delete(key);
+            this.onChange?.();
+          }
+        },
+        this.now,
+      );
       try {
         await client.initialize();
         this.onChange?.();
@@ -615,7 +625,7 @@ export class LspManager {
   }
 
   private async evictIdle(): Promise<void> {
-    const now = Date.now();
+    const now = this.now();
     let changed = false;
     for (const [key, pending] of [...this.clients.entries()]) {
       const client = await pending.catch(() => null);

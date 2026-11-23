@@ -19,7 +19,7 @@ test('owner state from introspection uses only fixed words, expires after six in
    const rendered=async()=>JSON.stringify(await input({conversationId:id,requestId:randomUUID(),message:'Continue.',files:[],cwd:root}));
    if(disabled){assert.doesNotMatch(await rendered(),/Owner state/);continue;}
    const state=ctx.use('self').ownerState(now)!;assert.equal(state.mode,'delivering');
-   let text=await rendered();assert.match(text,/Owner state: energy slightly low, load high, mode delivering/);assert.doesNotMatch(text,/PRIVATE_FREE_FORM_NOTE/);
+   const text=await rendered();assert.match(text,/Owner state: energy slightly low, load high, mode delivering/);assert.doesNotMatch(text,/PRIVATE_FREE_FORM_NOTE/);
    assert.ok(estimateTokens(JSON.parse(text)[0].text)<=400);
    now=state.at+21600000;assert.ok(ctx.use('self').ownerState(now));assert.doesNotMatch(await rendered(),/Owner state/);
    now++;assert.equal(ctx.use('self').ownerState(now),null);assert.doesNotMatch(await rendered(),/Owner state/);

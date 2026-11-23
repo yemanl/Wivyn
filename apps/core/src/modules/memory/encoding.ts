@@ -1,22 +1,17 @@
+import { randomUUID } from 'node:crypto';
+import type { z } from 'zod';
 import { independentEpisodes, reflectionPositions } from '../../runtime/mind-episodes.js';
 import type { EpisodeBasis } from '../../runtime/mind-episodes.js';
 import { exactQuote } from '../../runtime/mind-evidence.js';
-import { randomUUID } from 'node:crypto';
-import { z } from 'zod';
+import {
+  MemoryProposalSchema,
+  ReflectionProposalSchema,
+  type MemoryProposal,
+} from '../../runtime/mind-schemas.js';
 import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
 import { memoryOp, type MemoryStore } from './store.js';
 
-const text = z.string().min(1).max(4000);
-const quote = z.strictObject({ requestId: z.string().min(1), role: z.enum(['owner', 'wivyn']), text });
-const link = z.strictObject({ to: z.string().min(1), kind: z.enum(['evokes','caused_by','refines','contradicts','relates_to']) });
-export const MemoryProposalSchema = z.strictObject({
-  op: z.enum(['add','supersede']), target: z.string().min(1).optional(),
-  kind: z.enum(['episode','concept','belief','procedure']), title: text, content: text, whenToRecall: text,
-  source: z.enum(['told','observed','inferred']), confidence: z.number().int().min(1).max(3),
-  evidence: z.array(quote).min(1).max(8), triggers: z.array(text).max(8).default([]), links: z.array(link).max(8).default([]),
-});
-export const ReflectionProposalSchema=MemoryProposalSchema.omit({source:true,evidence:true}).extend({episodes:z.array(z.string().min(1)).min(1).max(40)});
-export type MemoryProposal = z.input<typeof MemoryProposalSchema>;
+export { MemoryProposalSchema, ReflectionProposalSchema, type MemoryProposal };
 export const evidencePosition = (conversationId: string, requestId: string) => JSON.stringify([conversationId, requestId]);
 export function memoryEncoding(store: MemoryStore) {
   function blocked(turns: readonly { conversationId: string; requestId: string }[]): boolean {
@@ -35,7 +30,7 @@ export function memoryEncoding(store: MemoryStore) {
     const positions: number[] = [];
     const id = randomUUID();
     for (const quote of proposal.evidence) {
-      let checked;
+      let checked: ReturnType<typeof exactQuote>;
       try { checked=exactQuote(quote,context.turns); }
       catch(error){return refusal(error instanceof Error?error.message:'invalid_evidence');}
       const {turn,start}=checked;

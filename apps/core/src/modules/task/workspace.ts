@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { lstat, mkdir, readdir, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
+import { systemNow } from '../../runtime/clock.js';
 import { LayerFSClient, resolveLayerFSBinaries, type LayerFSBinaries } from './layerfs.js';
 import { isTextBuffer, threeWayMerge } from './merge.js';
 
@@ -195,6 +196,7 @@ function buildStagedPreview(edits: readonly WorkspaceFileEdit[]): string {
 
 export class TurnWorkspaceManager {
   private readonly getDataDirectory: () => string;
+  private readonly now: () => number;
   private cachedBaseRoot: string | null = null;
   private readonly sessions = new Map<string, TurnSession>();
   private readonly projectInitChains = new Map<string, Promise<void>>();
@@ -202,8 +204,9 @@ export class TurnWorkspaceManager {
   private readonly stagedBranches = new Map<string, StagedBranchRecord>();
   private binariesPromise: Promise<LayerFSBinaries> | null = null;
 
-  constructor(getDataDirectory: () => string) {
+  constructor(getDataDirectory: () => string, now: () => number = systemNow) {
     this.getDataDirectory = getDataDirectory;
+    this.now = now;
   }
 
   private get baseRoot(): string {
@@ -516,7 +519,7 @@ export class TurnWorkspaceManager {
             description: branchLabel,
             projectCwd: opts.projectCwd,
             edits: sortedEdits,
-            createdAt: Date.now(),
+            createdAt: this.now(),
           });
           return {
             changedFiles: sortedEdits.map(e => e.relPath),

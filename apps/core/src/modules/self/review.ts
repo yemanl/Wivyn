@@ -98,14 +98,14 @@ export function selfReview(db:DatabaseSync){
       if(source&&source.id!==id&&source.status!=='retired'&&normalizeStatement(source.statement)===normalized)dispositions.set(source.id,{...source,status:'retired',updated_at:context.now});
      }else if(field==='autobiography'){
       if(!evidence.some(id=>!recorded.autobiography.has(id)))throw new Error('duplicate_episode_support');
-      evidence.forEach(id=>recorded.autobiography.add(id));
+      for (const id of evidence) recorded.autobiography.add(id);
       const proposed=biography.parse(value);ops.push(op('autobiography',['id'],{id:randomUUID(),at:context.now,text:proposed.text,episodes:JSON.stringify(evidence),created_at:context.now}));
      }else{
       if(!evidence.some(id=>!recorded.relationshipEvents.has(id)))throw new Error('duplicate_episode_support');
       const proposed=event.parse(value),id=randomUUID();
       if(typeof data.relationshipSummary!=='string'||!Array.isArray(data.summaryEpisodes)||!evidence.every(id=>(data.summaryEpisodes as unknown[]).includes(id)))throw new Error('relationship_summary_required');
       ops.push(op('relationship_events',['id'],{id,kind:proposed.kind,text:proposed.text,episode:JSON.stringify(evidence),at:context.now}),op('relationship_impacts',['event_id'],{event_id:id,...proposed.impact}));
-      evidence.forEach(id=>recorded.relationshipEvents.add(id));
+      for (const id of evidence) recorded.relationshipEvents.add(id);
       for(const dim of ['trust','ease','resonance'] as const)impacts[dim]+=proposed.impact[dim];
      }
      for(const id of evidence)covered.add(id);

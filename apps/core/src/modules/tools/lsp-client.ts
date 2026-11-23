@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { systemNow } from '../../runtime/clock.js';
 
 export type LspPosition = { line: number; character: number };
 export type LspRange = { start: LspPosition; end: LspPosition };
@@ -56,7 +57,8 @@ export class LspClient {
   private closed = false;
   private initialized = false;
   private supportsPullDiagnostics = false;
-  public lastUsedAt = Date.now();
+  private readonly now: () => number;
+  public lastUsedAt: number;
   private readonly onExit?: (() => void) | undefined;
 
   constructor(
@@ -64,7 +66,10 @@ export class LspClient {
     public readonly args: readonly string[],
     public readonly rootPath: string,
     onExit?: () => void,
+    now: () => number = systemNow,
   ) {
+    this.now = now;
+    this.lastUsedAt = now();
     this.onExit = onExit;
     this.child = spawn(command, [...args], {
       cwd: rootPath,
@@ -114,7 +119,7 @@ export class LspClient {
   }
 
   async syncDocument(filePath: string, languageId: string, text: string, { save = false }: { save?: boolean } = {}): Promise<{ uri: string; changed: boolean; diagSeqBefore: number }> {
-    this.lastUsedAt = Date.now();
+    this.lastUsedAt = this.now();
     const uri = pathToFileURL(filePath).href;
     const diagSeqBefore = this.diagnostics.get(uri)?.version ?? 0;
     const existing = this.openedDocs.get(uri);
@@ -148,7 +153,7 @@ export class LspClient {
   }
 
   async getDiagnostics(uri: string, { waitForUpdateAfter, timeoutMs = 2500 }: { waitForUpdateAfter?: number | undefined; timeoutMs?: number | undefined } = {}): Promise<LspDiagnostic[]> {
-    this.lastUsedAt = Date.now();
+    this.lastUsedAt = this.now();
     if (this.supportsPullDiagnostics) {
       try {
         const res = await this.request('textDocument/diagnostic', { textDocument: { uri } }, timeoutMs) as { kind?: string; items?: LspDiagnostic[] } | null;
@@ -190,13 +195,13 @@ export class LspClient {
   }
 
   async definition(uri: string, position: LspPosition, timeoutMs = 8000): Promise<LspLocation[]> {
-    this.lastUsedAt = Date.now();
+    this.lastUsedAt = this.now();
     const res = await this.request('textDocument/definition', { textDocument: { uri }, position }, timeoutMs);
     return normalizeLocations(res);
   }
 
   async references(uri: string, position: LspPosition, includeDeclaration = true, timeoutMs = 8000): Promise<LspLocation[]> {
-    this.lastUsedAt = Date.now();
+    this.lastUsedAt = this.now();
     const res = await this.request('textDocument/references', {
       textDocument: { uri },
       position,
@@ -206,14 +211,14 @@ export class LspClient {
   }
 
   async documentSymbols(uri: string, timeoutMs = 8000): Promise<(LspDocumentSymbol | LspSymbolInformation)[]> {
-    this.lastUsedAt = Date.now();
+    this.lastUsedAt = this.now();
     const res = await this.request('textDocument/documentSymbol', { textDocument: { uri } }, timeoutMs);
     return Array.isArray(res) ? res as (LspDocumentSymbol | LspSymbolInformation)[] : [];
   }
 
   request(method: string, params: unknown, timeoutMs = 10_000): Promise<unknown> {
     if (this.closed) return Promise.reject(new Error(`LSP server (${this.command}) is closed`));
-    this.lastUsedAt = Date.now();
+    this.lastUsedAt = this.now();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -228,7 +233,7 @@ export class LspClient {
 
   notify(method: string, params: unknown): void {
     if (this.closed) return;
-    this.lastUsedAt = Date.now();
+    this.lastUsedAt = this.now();
     this.writeMessage({ jsonrpc: '2.0', method, params });
   }
 

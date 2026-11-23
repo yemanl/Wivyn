@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { memoryOp } from './store.js';
 import type { MindValue } from '../../runtime/mind.js';
-import { memory,ModuleError,type NodeSummary,type NodeView } from '@wivyn/protocol';
+import { type memory,ModuleError,type NodeSummary,type NodeView } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { SQLInputValue } from 'node:sqlite';
 import type { EdgeKind } from './types.js';

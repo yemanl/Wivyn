@@ -11,6 +11,12 @@ import web, { extractHtml, isPrivateOrLocalHost } from './index.js';
 
 const open = (root: string) => openRuntime({ home: join(root, 'home'), dataDirectory: join(root, 'data'), modules: [web] });
 
+function firstOutputText(result: { output?: readonly unknown[] }): string {
+  const first = result.output?.[0] as { text?: string } | undefined;
+  assert.ok(first && typeof first.text === 'string', 'expected tool output text block');
+  return first.text;
+}
+
 test('web_fetch cleans HTML out of the box and web_search reads web.json on demand', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-web-module-'));
   const home = join(root, 'home');
@@ -60,7 +66,7 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
 
       const fetched = await fetchTool.execute({ url: `http://127.0.0.1:${address.port}/page` }, api, BACKGROUND_CONTEXT);
       assert.equal(fetched.isError, undefined);
-      const parsedFetch = JSON.parse((fetched.output?.[0] as { text: string }).text);
+      const parsedFetch = JSON.parse(firstOutputText(fetched));
       assert.equal(parsedFetch.title, 'Wivyn & Module');
       assert.equal(parsedFetch.contentType, 'text/html');
       assert.equal(parsedFetch.content, 'Hello\n\nReadable paragraph.');
@@ -71,7 +77,7 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
 
       const unconfigured = await searchTool.execute({ query: 'wivyn' }, api, BACKGROUND_CONTEXT);
       assert.equal(unconfigured.isError, true);
-      assert.match((unconfigured.output?.[0] as { text: string }).text, /web\.json/);
+      assert.match(firstOutputText(unconfigured), /web\.json/);
 
       const savedBrave = await host.call({
         module: 'web',
@@ -108,7 +114,7 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
 
       const searched = await searchTool.execute({ query: 'wivyn', limit: 1 }, api, BACKGROUND_CONTEXT);
       assert.equal(searched.isError, undefined);
-      assert.deepEqual(JSON.parse((searched.output?.[0] as { text: string }).text), {
+      assert.deepEqual(JSON.parse(firstOutputText(searched)), {
         provider: 'brave',
         query: 'wivyn',
         results: [{ title: 'Result One', url: 'https://example.com/one', snippet: 'First snippet' }],
@@ -130,7 +136,7 @@ test('web_fetch cleans HTML out of the box and web_search reads web.json on dema
       });
       const searxSearched = await searchTool.execute({ query: 'wivyn', limit: 1 }, api, BACKGROUND_CONTEXT);
       assert.equal(searxSearched.isError, undefined);
-      assert.deepEqual(JSON.parse((searxSearched.output?.[0] as { text: string }).text), {
+      assert.deepEqual(JSON.parse(firstOutputText(searxSearched)), {
         provider: 'searxng',
         query: 'wivyn',
         results: [{ title: 'SearX Result', url: 'https://example.org/searx', snippet: 'Local instance snippet' }],
@@ -214,7 +220,7 @@ test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips
       });
       const exaRes = await fetchTool.execute({ url: 'https://github.com/Ephemeral-AI-Lab/layerfs' }, api, BACKGROUND_CONTEXT);
       assert.equal(exaRes.isError, undefined);
-      assert.deepEqual(JSON.parse((exaRes.output?.[0] as { text: string }).text), {
+      assert.deepEqual(JSON.parse(firstOutputText(exaRes)), {
         url: 'https://github.com/Ephemeral-AI-Lab/layerfs',
         title: 'LayerFS on GitHub',
         provider: 'exa',
@@ -227,7 +233,7 @@ test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips
       // Localhost / loopback bypasses external provider and uses cleaned local HTML extraction.
       const localRes = await fetchTool.execute({ url: `http://127.0.0.1:${address.port}/local-page` }, api, BACKGROUND_CONTEXT);
       assert.equal(localRes.isError, undefined);
-      const parsedLocal = JSON.parse((localRes.output?.[0] as { text: string }).text);
+      const parsedLocal = JSON.parse(firstOutputText(localRes));
       assert.equal(exaCalls, 1);
       assert.equal(parsedLocal.provider, undefined);
       assert.equal(parsedLocal.description, 'Local page summary');
@@ -244,7 +250,7 @@ test('web_fetch uses Exa /contents and Tavily /extract for public URLs and skips
       });
       const tavilyRes = await fetchTool.execute({ url: 'https://example.com/docs' }, api, BACKGROUND_CONTEXT);
       assert.equal(tavilyRes.isError, undefined);
-      assert.deepEqual(JSON.parse((tavilyRes.output?.[0] as { text: string }).text), {
+      assert.deepEqual(JSON.parse(firstOutputText(tavilyRes)), {
         url: 'https://example.com/docs',
         title: 'Tavily Extracted',
         provider: 'tavily',

@@ -115,7 +115,7 @@ test('long existing/fresh candidates remain balanced under the token cap and all
    const existing=new Set(data.candidates.filter((row:{id:string;statement:string})=>row.statement.codePointAt(0)!-0x4e00<20).map((row:{id:string})=>row.id));
    const old=data.candidates.filter((c:{id:string})=>existing.has(c.id)),fresh=data.candidates.filter((c:{id:string})=>!existing.has(c.id));
    assert.ok(old.length>0&&fresh.length>0);assert.ok(Math.abs(old.length-fresh.length)<=1);assert.ok(data.candidates.length<24,'the long fixture actually exhausts its input budget');
-   old.forEach((c:{statement:string})=>seen.add(`disposition-${c.statement.codePointAt(0)!-0x4e00}`));
+   for (const c of old as { statement: string }[]) seen.add(`disposition-${c.statement.codePointAt(0)! - 0x4e00}`);
    return JSON.stringify({verdicts:data.candidates.map((c:{id:string})=>({candidate:c.id,decision:'keep',supportingEpisodes:data.episodes.map((e:{id:string})=>e.id),opposingEpisodes:[]}))});
   };
   f.advance(1200000);await f.ctx.use('pulse').drainDue();measuring=true;

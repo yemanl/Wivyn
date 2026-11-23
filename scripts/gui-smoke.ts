@@ -175,7 +175,7 @@ async function seedNight(root: string, cwd: string) {
 }
 
 const session = `wivyn-smoke-${randomUUID().slice(0, 8)}`;
-const { readWindow, waitForWindow, clickId, typeId, sendComposerMessage, quitAppCleanly } = driver(session);
+const { waitForWindow, clickId, typeId, sendComposerMessage, quitAppCleanly } = driver(session);
 const tempRoot = await mkdtemp(join(tmpdir(), 'wivyn-cua-smoke-'));
 const homeDir = join(tempRoot, 'home');
 const dataDir = join(tempRoot, 'data');

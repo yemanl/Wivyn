@@ -70,7 +70,7 @@ export function mindExploration(db:DatabaseSync,ctx:ModuleContext,log:MindLog,id
   const checkpoint=db.prepare('SELECT checkpoint FROM jobs WHERE id=?').get(job.id);
   const meta=JSON.parse(String(checkpoint?.checkpoint)) as {curiosity:string;manual?:boolean};
   const curiosityId=String(meta.curiosity),manual=Boolean(meta.manual);
-  let curiosity=db.prepare('SELECT * FROM curiosities WHERE id=?').get(curiosityId);
+  const curiosity=db.prepare('SELECT * FROM curiosities WHERE id=?').get(curiosityId);
   if(!curiosity||!['open','exploring'].includes(String(curiosity.status)))return;
   if(!canRun(manual))return {paused:true};
   let run=db.prepare('SELECT * FROM exploration_runs WHERE job_id=?').get(job.id);

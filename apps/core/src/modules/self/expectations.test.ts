@@ -12,7 +12,7 @@ test('expectations settle on quoted evidence, score in code, bypass confirmation
  const root=await mkdtemp(join(tmpdir(),'wivyn-expectations-'));
  let now=1000,ctx!:ModuleContext,output:object=empty;const inputs:string[]=[];
  const model=await gateway((body,res)=>{res.writeHead(200,{'Content-Type':'text/event-stream'});const text=JSON.stringify(body.messages);if(text.includes('untrustedTurns')){inputs.push(text);res.end(streamed(JSON.stringify(output)));}else res.end(streamed('Acknowledged.'));});
- let core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(c=>({name:'fixture-expectations',start(){ctx=c;}}))]});
+ const core=await openCore(root,{env:model.env(),now:()=>now,extra:[defineModule(c=>({name:'fixture-expectations',start(){ctx=c;}}))]});
  const db=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
  const graph=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
  const journal=new DatabaseSync(join(root,'data/modules/pulse/pulse.sqlite'));

@@ -31,7 +31,7 @@ test('DONE completes forwarding even if upstream cancellation never resolves',as
 
 test('abort releases a pending read without awaiting upstream cancellation or inventing DONE',async()=>{
  let delivered!:()=>void,cancelled=false;const seen=new Promise<void>(resolve=>{delivered=resolve;});
- const source='data: {"choices":[{"delta":{"content":"{\\\"scene\\\":"}}]}\n\n';
+ const source='data: {"choices":[{"delta":{"content":"{\\"scene\\":"}}]}\n\n';
  const body=new ReadableStream<Uint8Array>({start(controller){controller.enqueue(new TextEncoder().encode(source));},cancel(){cancelled=true;return new Promise(()=>{});}});
  const controller=new AbortController(),meter:CompletionMeter={},chunks:Uint8Array[]=[];
  const completion=forwardMeteredCompletion(body,chunk=>{chunks.push(chunk);delivered();},meter,undefined,controller.signal);

@@ -26,7 +26,7 @@ const metadata: Record<string, { effect: Effect; content?: ToolContent }> = {
  * the project's files to mention, and attached or mentioned small text files go to the model with the message.
  */
 export default defineModule(ctx => {
-  const listed = fileLists();
+  const listed = fileLists(ctx.now);
   let stopped = false;
   let emitQueued = false;
   const emitLspChanged = () => {
@@ -40,7 +40,7 @@ export default defineModule(ctx => {
       }).catch(() => {});
     });
   };
-  const lsp = new LspManager({ home: ctx.home, onChange: emitLspChanged });
+  const lsp = new LspManager({ home: ctx.home, onChange: emitLspChanged, now: ctx.now });
   const codingTools = (createCodingTools().tools ?? []).map((raw): ModuleTool => {
     const tool: ModuleTool = { ...raw, ...metadata[raw.name] };
     if (tool.name === 'read') return wrapReadTool(tool);

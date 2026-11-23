@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MemoryProposalSchema } from '../memory/encoding.js';
+import { MemoryProposalSchema } from '../../runtime/mind-schemas.js';
 const text = z.string().min(1).max(4000);
 const ordinal = z.union([z.literal(-2),z.literal(-1),z.literal(0),z.literal(1),z.literal(2)]);
 const quote = z.strictObject({ requestId: text, role: z.enum(['owner','wivyn']), text });

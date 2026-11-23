@@ -22,7 +22,7 @@ ALTER TABLE injections ADD COLUMN window_versions TEXT;
 UPDATE injections SET window_versions=saved_window_versions;
 ALTER TABLE injections DROP COLUMN saved_window_versions;`;
 export const INNER_TOKEN_BUDGET = 1200;
-const escape=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const escapeXml=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const band=(value:number)=>value<=-0.6?promptConstants.low:value<=-0.15?promptConstants.slightlyLow:value<0.15?promptConstants.even:value<0.6?promptConstants.slightlyHigh:promptConstants.high;
 const dimensions=['valence','arousal','dominance'] as const;
 export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType<typeof workspaceActivity>):InputContribution{
@@ -57,7 +57,7 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
         const minutes=Math.floor(Math.max(0,now-at)/60000);
         const age=minutes>=1440?`${Math.floor(minutes/1440)} ${promptConstants.days}`:minutes>=60?`${Math.floor(minutes/60)} ${promptConstants.hours}`:`${minutes} ${promptConstants.minutes}`;
         const scene=String(saved.scene).replace(/\s+/gu,' ').split(/[。！？.!?]/u)[0]!.slice(0,48);
-        const line=`<window>${escape(row.title.slice(0,32))}${row.project?` (${escape(basename(row.project.cwd).slice(0,24))})`:''}: ${escape(scene)}; ${age} ${promptConstants.ago}</window>`;
+        const line=`<window>${escapeXml(row.title.slice(0,32))}${row.project?` (${escapeXml(basename(row.project.cwd).slice(0,24))})`:''}: ${escapeXml(scene)}; ${age} ${promptConstants.ago}</window>`;
         return [{id:row.conversationId,version,line,at}];
       }).sort((a,b)=>b.at-a.at||a.id.localeCompare(b.id));
       const meaningful=windowLines.length>0||gap>=10800000||activation.focus.length>0||activation.tips.length>0||due.length>0||dimensions.some(d=>Math.abs(mood[d])>=0.15)||Boolean(mood.felt)||Boolean(owner);
@@ -72,17 +72,17 @@ export function mindInput(db:DatabaseSync,ctx:ModuleContext,workspace:ReturnType
         if(id)ids.push(id);
         return true;
       }
-      const wroteMood=moodGate&&add(`${promptConstants.mood}: ${promptConstants.valence} ${band(mood.valence)}, ${promptConstants.arousal} ${band(mood.arousal)}, ${promptConstants.control} ${band(mood.dominance)}.${gap<21600000&&mood.felt?` ${promptConstants.lastFelt}: ${escape(mood.felt)}.`:''}`);
+      const wroteMood=moodGate&&add(`${promptConstants.mood}: ${promptConstants.valence} ${band(mood.valence)}, ${promptConstants.arousal} ${band(mood.arousal)}, ${promptConstants.control} ${band(mood.dominance)}.${gap<21600000&&mood.felt?` ${promptConstants.lastFelt}: ${escapeXml(mood.felt)}.`:''}`);
       if(owner){
         const words=[promptConstants.low,promptConstants.slightlyLow,promptConstants.even,promptConstants.slightlyHigh,promptConstants.high];
         const line=`${promptConstants.ownerState}: ${promptConstants.energy} ${words[owner.energy+2]}, ${promptConstants.load} ${words[owner.load+2]}, ${promptConstants.mode} ${promptConstants[owner.mode]}.`;
         if(line!==priorOwnerLine)add(line);
       }
-      for(const concern of due)add(`<concern id="${escape(concern.id)}">${escape(concern.summary)}</concern>`);
+      for(const concern of due)add(`<concern id="${escapeXml(concern.id)}">${escapeXml(concern.summary)}</concern>`);
       for(const {node} of activation.focus){
-        if(!add(`<m id="${escape(node.id)}" at="${localDay(node.createdAt).date}">${escape(node.content)}</m>`,node.id))add(`<tip id="${escape(node.id)}">${escape(node.title)}: ${escape(node.whenToRecall)}</tip>`,node.id);
+        if(!add(`<m id="${escapeXml(node.id)}" at="${localDay(node.createdAt).date}">${escapeXml(node.content)}</m>`,node.id))add(`<tip id="${escapeXml(node.id)}">${escapeXml(node.title)}: ${escapeXml(node.whenToRecall)}</tip>`,node.id);
       }
-      for(const tip of activation.tips)add(`<tip id="${escape(tip.id)}">${escape(tip.title)}: ${escape(tip.whenToRecall)}</tip>`,tip.id);
+      for(const tip of activation.tips)add(`<tip id="${escapeXml(tip.id)}">${escapeXml(tip.title)}: ${escapeXml(tip.whenToRecall)}</tip>`,tip.id);
       if(gap>=10800000){
         const days=Math.round((Date.parse(`${localDay(now).date}T00:00:00Z`)-Date.parse(`${localDay(Number(prior!.created_at)).date}T00:00:00Z`))/86400000);
         add(`${promptConstants.elapsed}: ${days>0?`${days} ${promptConstants.days}`:`${Math.floor(gap/3600000)} ${promptConstants.hours}`}.`);

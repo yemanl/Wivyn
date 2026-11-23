@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { openCore } from '../../testing/core.js';
 import { defineModule,type ModuleContext } from '../../runtime/module.js';

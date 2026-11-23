@@ -2,7 +2,7 @@ import type { EvidenceTurn } from '../../runtime/mind.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { AgentDoc, configure, LiveDoc, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type InboxItem, type InboxState, type LiveState, type SubmissionId, type Tx } from '@earendil-works/pi-durable';
+import { AgentDoc, configure, type Conversation, type TaskGraph, type TaskGraphWatch, type EntryId, type EntryRecord, type InboxItem, type InboxState, type LiveState, type SubmissionId, type Tx } from '@earendil-works/pi-durable';
 import { AdmissionSchema, ConversationListSchema, ConversationMetadataSchema, ConversationTitleSchema, conversations, DequeueOutcomeSchema, serve, SnapshotSchema, ModuleError, ThinkingLevelSchema, type ConversationMetadata, type ConversationUpdate, type MessageImage, type QueuedInput, type Submission, type ThinkingLevel, type TranscriptPage, type Turn } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { inputOf, storedImages, waitingImages } from './input.js';
@@ -614,7 +614,7 @@ export default defineModule(ctx => {
         status,
       })),
       async evidenceTurns(conversationId) {
-        const { conversation,entry } = await find(conversationId, true);
+        const { conversation } = await find(conversationId, true);
         const [entries, admitted,stored] = await Promise.all([entriesOf(conversation), requests(conversation),ledger(conversation)]);
         const messages = messagesOf(entries, admitted);
         return admitted.flatMap((request,index) => {

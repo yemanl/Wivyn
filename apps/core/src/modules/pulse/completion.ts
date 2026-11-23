@@ -2,7 +2,7 @@ import { modelAliases } from './model-aliases.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { Rejection } from '../../runtime/mind.js';
 import type { CompletionRequest } from '../models/index.js';
-import { CompletionLengthError, CompletionHttpError } from '../models/completion.js';
+import { CompletionHttpError, CompletionLengthError } from '../../runtime/completion-errors.js';
 
 // WIVYN-198: (19.442456 s first text + 6,000 / 55.496313 visible tokens/s) × 1.5, rounded up.
 export const MIND_TIMEOUT_MS = 192000;

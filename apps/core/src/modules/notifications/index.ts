@@ -1,6 +1,6 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { ASK_TOOL, NoticeSchema, PLAN_TOOL } from '@wivyn/protocol';
-import { defineModule, z, type ConversationId, type ModuleTool } from '../../runtime/module.js';
+import { defineModule, type z, type ConversationId, type ModuleTool } from '../../runtime/module.js';
 
 /** An ask answered this soon was answered already (a replay after a restart), so it never waited on the owner. */
 const ASK_SETTLE_MS = 300;
