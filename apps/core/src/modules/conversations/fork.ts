@@ -8,8 +8,8 @@ import {
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import {
-  type AdmittedSnapshot,
   Admissions,
+  type AdmittedSnapshot,
   type Entry,
   type Inherited,
   type Ledger,
@@ -50,7 +50,11 @@ async function resolveForkCutEntry(
     return (await conversation.entries({ maxEntryId: (cutEntry - 1) as EntryId }, 1, undefined, context))
       .items[0]?.id;
   }
-  // An unplaced request (stopped steer) owns no history, so cutting before it equals cutting after it.
+  // An unplaced request (stopped steer/follow-up) owns no history: if no earlier request reached history either,
+  // cutting at it yields an empty conversation instead of grabbing unrelated trailing entries.
+  if (cutEntry === undefined && !all.slice(0, cutIndex).some(item => item.entry !== undefined)) {
+    return undefined;
+  }
   const nextPlaced = all.slice(cutIndex + 1).find(item => item.entry !== undefined);
   if (nextPlaced && nextPlaced.entry !== undefined) {
     return (
@@ -60,11 +64,7 @@ async function resolveForkCutEntry(
   return (await conversation.entries({}, 1, undefined, context)).items[0]?.id;
 }
 
-function collectInheritedRequests(
-  all: readonly Request[],
-  storedLedger: Ledger,
-  endExclusive: number,
-) {
+function collectInheritedRequests(all: readonly Request[], storedLedger: Ledger, endExclusive: number) {
   // Requests that never reached the history (stopped while queued) have nothing to carry over.
   return all.slice(0, endExclusive).flatMap(item => {
     if (item.entry === undefined) return [];
@@ -89,6 +89,32 @@ function collectInheritedRequests(
   });
 }
 
+async function resolveForkTarget(
+  deps: Pick<ForkDependencies, 'find' | 'ledger' | 'requests' | 'isWorking'>,
+  conversationId: string,
+  requestId: string,
+) {
+  const { entry: source, conversation } = await deps.find(conversationId);
+  const storedLedger = await deps.ledger(conversation);
+  const all = await deps.requests(conversation);
+  const index = all.findIndex(request => request.requestId === requestId);
+  const cut = all[index];
+  const cutRaw = storedLedger.requests.find(item => item.requestId === requestId);
+  if (!cut) throw new ModuleError('unknown_request');
+  if (all.some(request => request.status === 'pending') || deps.isWorking(conversationId)) {
+    throw new ModuleError('conversation_busy');
+  }
+  return { source, conversation, storedLedger, all, index, cut, cutRaw };
+}
+
+export async function assertForkable(
+  deps: Pick<ForkDependencies, 'find' | 'ledger' | 'requests' | 'isWorking'>,
+  conversationId: string,
+  requestId: string,
+): Promise<void> {
+  await resolveForkTarget(deps, conversationId, requestId);
+}
+
 export async function forkConversation(
   deps: ForkDependencies,
   conversationId: string,
@@ -96,7 +122,7 @@ export async function forkConversation(
   title: string,
   options: ForkOptions = {},
 ): Promise<ConversationMetadata> {
-  const { ctx, registry, find, ledger, requests, isWorking, configureOne, publicEntry, changed } = deps;
+  const { ctx, registry, configureOne, publicEntry, changed } = deps;
   const harness = ctx.harness();
   const models = ctx.use('models');
 
@@ -114,16 +140,11 @@ export async function forkConversation(
     }
   }
 
-  const { entry: source, conversation } = await find(conversationId);
-  const storedLedger = await ledger(conversation);
-  const all = await requests(conversation);
-  const index = all.findIndex(request => request.requestId === requestId);
-  const cut = all[index];
-  const cutRaw = storedLedger.requests.find(item => item.requestId === requestId);
-  if (!cut) throw new ModuleError('unknown_request');
-  if (all.some(request => request.status === 'pending') || isWorking(conversationId)) {
-    throw new ModuleError('conversation_busy');
-  }
+  const { source, conversation, storedLedger, all, index, cut, cutRaw } = await resolveForkTarget(
+    deps,
+    conversationId,
+    requestId,
+  );
 
   const inclusive = options.inclusive ?? false;
   const at = await resolveForkCutEntry(conversation, all, index, cut.entry, inclusive);

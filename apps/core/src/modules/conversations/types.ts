@@ -80,6 +80,11 @@ export type ConversationsApi = {
   evidenceTurns(conversationId: string): Promise<readonly EvidenceTurn[]>;
   requestEntry(conversationId: string, requestId: string): Promise<number | undefined>;
   /**
+   * Verifies that `conversationId` can be forked at `requestId` right now (`unknown_conversation`, `unknown_request`,
+   * or `conversation_busy` otherwise). Shared with `rewind` so journals are never written for unforkable targets.
+   */
+  assertForkable(conversationId: string, requestId: string): Promise<void>;
+  /**
    * A new conversation of the owner's, titled `title`, with this one's history up to just before `requestId`'s
    * message: the turns before it, as they settled, its agent and project, and every conversation document as its
    * definition forks. This conversation stays as it is. Refused while a turn of it is pending.

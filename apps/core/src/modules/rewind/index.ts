@@ -1,75 +1,41 @@
-import type { TurnRef } from '../../runtime/mind.js';
 import './after.js';
-import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
 import { chmod, lstat, mkdir, open, rename, rm, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
-  REWIND_LIMITS,
   rewind as contract,
-  RewindApplyResultSchema,
-  RewindPreviewSchema,
-  serve,
-  errorCode,
   ModuleError,
+  REWIND_LIMITS,
   type RewindApplyResult,
-  type RewindMode,
+  RewindApplyResultSchema,
   type RewindPreview,
   type RewindPreviewFile,
+  RewindPreviewSchema,
+  serve,
 } from '@wivyn/protocol';
-import { BACKGROUND_CONTEXT as context, defineDoc, defineModule } from '../../runtime/module.js';
 import {
   inspectFileState,
+  type ObservedFileState,
   resolveObservedTargetPath,
   statesEqual,
-  type ObservedFileState,
 } from '../../runtime/file-observe.js';
+import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import type { TurnFileRecord } from '../changes/index.js';
+import {
+  failedJournalError,
+  type JournalStep,
+  PERMANENT_RECOVERY_ERRORS,
+  pruneFinishedJournalEntries,
+  RewindJournalDoc,
+  recoveryErrorCode,
+} from './journal.js';
 
 const FORK_SUFFIX = '（回退）';
 export const forkTitle = (title: string) =>
   `${title.replace(new RegExp(`${FORK_SUFFIX}$`), '').slice(0, 100 - FORK_SUFFIX.length)}${FORK_SUFFIX}`;
 
-type JournalStep = {
-  path: string;
-  action: 'restore' | 'delete';
-  blobHash?: string;
-  mode?: number;
-  applied: boolean;
-};
-
-type JournalEntry = {
-  operationId: string;
-  conversationId: string;
-  requestId: string;
-  forkTitle: string;
-  forkedConversationId: string;
-  mode: RewindMode;
-  eraseMind:boolean;
-  undoneTurns:TurnRef[];
-  afterApplied:number;
-  steps: JournalStep[];
-  restored: string[];
-  deleted: string[];
-  skipped: string[];
-  status: 'pending' | 'completed';
-};
-
-const MAX_JOURNAL_ENTRIES = 100;
-
-const RewindJournalDoc = defineDoc<{ entries: JournalEntry[] }>({
-  kind: 'wivyn.rewind-journal',
-  version: 1,
-  scope: 'session',
-  initial: () => ({ entries: [] }),
-  checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
-});
-
-export type RewindFaultPoint =
-  | 'after_journal_init'
-  | 'after_first_file'
-  | 'before_fork'
-  | 'after_mind';
+export type RewindFaultPoint = 'after_journal_init' | 'after_first_file' | 'before_fork' | 'after_mind';
 
 type EvaluatedFile = RewindPreviewFile & {
   targetBaseline: ObservedFileState;
@@ -81,11 +47,15 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
     const conversations = () => ctx.use('conversations');
     const changes = () => ctx.use('changes');
 
-    async function evaluatePlan(conversationId: string, requestId: string): Promise<{
+    async function evaluatePlan(
+      conversationId: string,
+      requestId: string,
+    ): Promise<{
       preview: RewindPreview;
       evaluatedFiles: EvaluatedFile[];
       sourceTitle: string;
     }> {
+      await conversations().assertForkable(conversationId, requestId);
       const list = await conversations().workspaces();
       const sourceMeta = list.find(c => c.conversationId === conversationId);
       if (!sourceMeta) throw new ModuleError('unknown_conversation');
@@ -93,15 +63,14 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
       const turns = await conversations().turns(conversationId);
       const index = turns.findIndex(t => t.requestId === requestId);
       if (index === -1) throw new ModuleError('unknown_request');
-      if (turns.some(t => t.status === 'pending') || conversations().isWorking(conversationId)) {
-        throw new ModuleError('conversation_busy');
-      }
 
       const undoneTurns = turns.slice(index);
       const undoneIds = new Set(undoneTurns.map(t => t.requestId));
       const changeTurns = (await changes().turns(conversationId)).filter(t => undoneIds.has(t.requestId));
 
-      const hasRunningProcesses = ctx.has('processes') ? ctx.use('processes').hasRunning(conversationId) : false;
+      const hasRunningProcesses = ctx.has('processes')
+        ? ctx.use('processes').hasRunning(conversationId)
+        : false;
       const hasUnknownEffects = changeTurns.some(t => t.hasUnknownEffects);
 
       const byPath = new Map<string, { first: TurnFileRecord; last: TurnFileRecord }>();
@@ -119,7 +88,9 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
       const blobs = changes().blobs();
       const evaluatedFiles: EvaluatedFile[] = [];
 
-      for (const [filePath, { first, last }] of [...byPath.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      for (const [filePath, { first, last }] of [...byPath.entries()].sort((a, b) =>
+        a[0].localeCompare(b[0]),
+      )) {
         if (evaluatedFiles.length >= REWIND_LIMITS.files) break;
 
         const targetBaseline = first.baseline;
@@ -147,7 +118,9 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
         }
 
         if (targetBaseline.kind === 'file') {
-          const hasBlob = Boolean(targetBaseline.blobHash && (await changes().readBlob(targetBaseline.blobHash)));
+          const hasBlob = Boolean(
+            targetBaseline.blobHash && (await changes().readBlob(targetBaseline.blobHash)),
+          );
           if (!hasBlob) {
             evaluatedFiles.push({
               path: filePath,
@@ -265,10 +238,16 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
       }
     }
 
-    async function driveJournalToCompletion(operationId: string, injectFaults: boolean): Promise<RewindApplyResult> {
+    async function driveJournalToCompletion(
+      operationId: string,
+      injectFaults: boolean,
+    ): Promise<RewindApplyResult> {
       const snapshot = await ctx.harness().snapshot(RewindJournalDoc, context);
       const initial = snapshot?.entries.find(e => e.operationId === operationId);
       if (!initial) throw new ModuleError('unknown_rewind_operation');
+      if (initial.status === 'failed') {
+        throw failedJournalError(initial.failedReason);
+      }
       if (initial.status === 'completed') {
         return RewindApplyResultSchema.parse({
           operationId: initial.operationId,
@@ -312,11 +291,20 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
         select: true,
       });
 
-      const handlers=ctx.contributions('rewind.after');
-      for(let index=initial.afterApplied;index<handlers.length;index++){
-        await handlers[index]!({operationId:initial.operationId,conversationId:initial.conversationId,forkedConversationId:initial.forkedConversationId,turns:initial.undoneTurns,mode:initial.eraseMind?'erase':'remember'});
-        if(injectFaults)await options.onFault?.('after_mind');
-        await ctx.harness().commit(async tx=>{const doc=await tx.doc(RewindJournalDoc);doc.entries.find(entry=>entry.operationId===operationId)!.afterApplied=index+1;},context);
+      const handlers = ctx.contributions('rewind.after');
+      for (let index = initial.afterApplied; index < handlers.length; index++) {
+        await handlers[index]!({
+          operationId: initial.operationId,
+          conversationId: initial.conversationId,
+          forkedConversationId: initial.forkedConversationId,
+          turns: initial.undoneTurns,
+          mode: initial.eraseMind ? 'erase' : 'remember',
+        });
+        if (injectFaults) await options.onFault?.('after_mind');
+        await ctx.harness().commit(async tx => {
+          const doc = await tx.doc(RewindJournalDoc);
+          doc.entries.find(entry => entry.operationId === operationId)!.afterApplied = index + 1;
+        }, context);
       }
 
       let finalResult!: RewindApplyResult;
@@ -331,17 +319,7 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
           deleted: [...target.deleted],
           skipped: [...target.skipped],
         });
-        if (doc.entries.length > MAX_JOURNAL_ENTRIES) {
-          const completedRemovable = doc.entries.length - MAX_JOURNAL_ENTRIES;
-          let removed = 0;
-          for (let idx = 0; idx < doc.entries.length && removed < completedRemovable; idx++) {
-            if (doc.entries[idx]!.status === 'completed' && doc.entries[idx]!.operationId !== operationId) {
-              doc.entries.splice(idx, 1);
-              idx--;
-              removed++;
-            }
-          }
-        }
+        pruneFinishedJournalEntries(doc.entries, operationId);
       }, context);
 
       return finalResult;
@@ -349,7 +327,8 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
 
     return {
       name: 'rewind',
-      description: 'Safe conversation and file rewind with post-state conflict detection and crash-recoverable apply journal.',
+      description:
+        'Safe conversation and file rewind with post-state conflict detection and crash-recoverable apply journal.',
       methods: serve(contract, {
         async preview({ conversationId, requestId }) {
           const { preview } = await evaluatePlan(conversationId, requestId);
@@ -364,10 +343,10 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
             );
             if (existingJournal) {
               if (
-                existingJournal.conversationId !== input.conversationId
-                || existingJournal.requestId !== input.requestId
-                || existingJournal.mode !== input.mode
-                || existingJournal.eraseMind !== (input.eraseMind??false)
+                existingJournal.conversationId !== input.conversationId ||
+                existingJournal.requestId !== input.requestId ||
+                existingJournal.mode !== input.mode ||
+                existingJournal.eraseMind !== (input.eraseMind ?? false)
               ) {
                 throw new ModuleError('operation_id_conflict');
               }
@@ -380,8 +359,13 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
                   skipped: existingJournal.skipped,
                 });
               }
+              if (existingJournal.status === 'failed') {
+                throw failedJournalError(existingJournal.failedReason);
+              }
               const pendingPaths = existingJournal.steps.map(s => s.path);
-              return changes().withPathLocks(pendingPaths, () => driveJournalToCompletion(input.operationId, false));
+              return changes().withPathLocks(pendingPaths, () =>
+                driveJournalToCompletion(input.operationId, false),
+              );
             }
 
             // 2. Preliminary plan check to gather candidate paths, then re-evaluate under cross-conversation path locks!
@@ -432,8 +416,10 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
               const forkedConversationId = randomUUID();
               const title = forkTitle(verified.sourceTitle);
 
-              const turns=await conversations().turns(input.conversationId);
-              const undoneTurns=turns.slice(turns.findIndex(turn=>turn.requestId===input.requestId)).map(turn=>({conversationId:input.conversationId,requestId:turn.requestId}));
+              const turns = await conversations().turns(input.conversationId);
+              const undoneTurns = turns
+                .slice(turns.findIndex(turn => turn.requestId === input.requestId))
+                .map(turn => ({ conversationId: input.conversationId, requestId: turn.requestId }));
               await ctx.harness().commit(async tx => {
                 const doc = await tx.doc(RewindJournalDoc);
                 doc.entries.push({
@@ -443,9 +429,9 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
                   forkTitle: title,
                   forkedConversationId,
                   mode: input.mode,
-                  eraseMind:input.eraseMind??false,
+                  eraseMind: input.eraseMind ?? false,
                   undoneTurns,
-                  afterApplied:0,
+                  afterApplied: 0,
                   steps,
                   restored: [],
                   deleted: [],
@@ -467,15 +453,30 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
         const journal = await ctx.harness().snapshot(RewindJournalDoc, context);
         const pending = (journal?.entries ?? []).filter(e => e.status === 'pending');
         for (const entry of pending) {
-          // One broken journal must not take the whole runtime down; it stays pending and is retried next start.
-          await conversations().withMutationLock(() =>
-            changes().withPathLocks(
-              entry.steps.map(s => s.path),
-              () => driveJournalToCompletion(entry.operationId, false),
-            ),
-          ).catch(error =>
-            console.error('rewind recovery failed', entry.operationId, errorCode(error, error instanceof Error ? error.name : 'Error')),
-          );
+          try {
+            await conversations().withMutationLock(() =>
+              changes().withPathLocks(
+                entry.steps.map(s => s.path),
+                () => driveJournalToCompletion(entry.operationId, false),
+              ),
+            );
+          } catch (error) {
+            const reason = recoveryErrorCode(error);
+            console.error('rewind recovery failed', entry.operationId, reason);
+            await ctx.harness().commit(async tx => {
+              const doc = await tx.doc(RewindJournalDoc);
+              const target = doc.entries.find(e => e.operationId === entry.operationId);
+              if (target?.status !== 'pending') return;
+              // Never leave unapplied blind disk writes armed across an open session where the owner may keep editing,
+              // and never retry permanent errors forever. Only pure post-disk DB/mind steps with transient failures retry.
+              const hasUnappliedFileSteps = target.steps.some(step => !step.applied);
+              if (hasUnappliedFileSteps || PERMANENT_RECOVERY_ERRORS.has(reason)) {
+                target.status = 'failed';
+                target.failedReason = reason;
+                pruneFinishedJournalEntries(doc.entries, target.operationId);
+              }
+            }, context);
+          }
         }
       },
     };

@@ -4,11 +4,20 @@ import { chmod, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { createClient, changes, conversations, errorCode, models, rewind, SubmissionSchema, todo } from '@wivyn/protocol';
+import {
+  changes,
+  conversations,
+  createClient,
+  errorCode,
+  models,
+  rewind,
+  SubmissionSchema,
+  todo,
+} from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
-import { BUILT_IN_MODULE_NAMES, builtInModules } from '../index.js';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
-import { rewindModule, type RewindFaultPoint } from './index.js';
+import { BUILT_IN_MODULE_NAMES, builtInModules } from '../index.js';
+import { type RewindFaultPoint, rewindModule } from './index.js';
 
 type Body = { messages: { role: string; content: unknown }[] };
 
@@ -34,11 +43,17 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
 
     if (lastUser.includes('TURN_1')) {
       if (!toolMsgs.length) {
-        res.end(toolCalls(
-          { id: 'w1', name: 'write', arguments: { path: 'app.ts', content: 'export const v = 1;\n' } },
-          { id: 'w2', name: 'write', arguments: { path: 'build.sh', content: '#!/bin/sh\necho v1\n' } },
-          { id: 'td1', name: 'todo_write', arguments: { todos: [{ content: 'Step 1 done', status: 'completed' }] } },
-        ));
+        res.end(
+          toolCalls(
+            { id: 'w1', name: 'write', arguments: { path: 'app.ts', content: 'export const v = 1;\n' } },
+            { id: 'w2', name: 'write', arguments: { path: 'build.sh', content: '#!/bin/sh\necho v1\n' } },
+            {
+              id: 'td1',
+              name: 'todo_write',
+              arguments: { todos: [{ content: 'Step 1 done', status: 'completed' }] },
+            },
+          ),
+        );
       } else {
         res.end(streamed('Turn 1 finished.'));
       }
@@ -47,11 +62,22 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
 
     if (lastUser.includes('TURN_2')) {
       if (!toolMsgs.length) {
-        res.end(toolCalls(
-          { id: 'w3', name: 'write', arguments: { path: 'app.ts', content: 'export const v = 2;\n' } },
-          { id: 'w4', name: 'write', arguments: { path: 'added.txt', content: 'new file\n' } },
-          { id: 'td2', name: 'todo_write', arguments: { todos: [{ content: 'Step 1 done', status: 'completed' }, { content: 'Step 2', status: 'in_progress' }] } },
-        ));
+        res.end(
+          toolCalls(
+            { id: 'w3', name: 'write', arguments: { path: 'app.ts', content: 'export const v = 2;\n' } },
+            { id: 'w4', name: 'write', arguments: { path: 'added.txt', content: 'new file\n' } },
+            {
+              id: 'td2',
+              name: 'todo_write',
+              arguments: {
+                todos: [
+                  { content: 'Step 1 done', status: 'completed' },
+                  { content: 'Step 2', status: 'in_progress' },
+                ],
+              },
+            },
+          ),
+        );
       } else {
         res.end(streamed('Turn 2 finished.'));
       }
@@ -60,9 +86,13 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
 
     if (lastUser.includes('TURN_3_TAINTED')) {
       if (!toolMsgs.length) {
-        res.end(toolCalls({ id: 'b1', name: 'bash', arguments: { command: `echo shell > "${taintedFile}"` } }));
+        res.end(
+          toolCalls({ id: 'b1', name: 'bash', arguments: { command: `echo shell > "${taintedFile}"` } }),
+        );
       } else if (toolMsgs.length === 1) {
-        res.end(toolCalls({ id: 'w5', name: 'write', arguments: { path: taintedFile, content: 'after-shell\n' } }));
+        res.end(
+          toolCalls({ id: 'w5', name: 'write', arguments: { path: taintedFile, content: 'after-shell\n' } }),
+        );
       } else {
         res.end(streamed('Turn 3 finished.'));
       }
@@ -83,7 +113,14 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
         apiKey: 'test-key',
         models: [
           { id: 'default-m', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
-          { id: 'custom-reasoner', contextWindow: 128_000, maxTokens: 8_192, reasoning: true, thinking: 'low', images: false },
+          {
+            id: 'custom-reasoner',
+            contextWindow: 128_000,
+            maxTokens: 8_192,
+            reasoning: true,
+            thinking: 'low',
+            images: false,
+          },
         ],
       },
       defaultModel: 'default-m',
@@ -92,20 +129,36 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
 
     const convId = await core.root();
     await core.conversations.update({ action: 'project', conversationId: convId, cwd: projectA });
-    await core.models.choose({ conversationId: convId, provider: 'wivyn-gateway', modelId: 'custom-reasoner', thinking: 'high' });
+    await core.models.choose({
+      conversationId: convId,
+      provider: 'wivyn-gateway',
+      modelId: 'custom-reasoner',
+      thinking: 'high',
+    });
 
     const r1 = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: r1, message: 'TURN_1' }));
+    await core.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: r1, message: 'TURN_1' }),
+    );
     await settled(core, convId);
 
     const r2 = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: r2, message: 'TURN_2' }));
+    await core.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: r2, message: 'TURN_2' }),
+    );
     await settled(core, convId);
 
     // Later switch project to `projectB` before Turn 3 to verify historical project restoration on rewind!
     await core.conversations.update({ action: 'project', conversationId: convId, cwd: projectB });
     const r3 = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: r3, message: 'TURN_3_TAINTED' }));
+    await core.conversations.submit(
+      SubmissionSchema.parse({
+        schemaVersion: 1,
+        conversationId: convId,
+        requestId: r3,
+        message: 'TURN_3_TAINTED',
+      }),
+    );
     await settled(core, convId);
 
     // 1. At `A2` (`export const v = 2;\n`), previewing rewind to `r1` sees `app.ts` as CLEAN (matches `A2` post-state, not falsely compared to `A0`!)
@@ -181,11 +234,13 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
 
     // Forked conversation has Turn 1's `Todo` list and `projectA`, while original `convId` still has 3 turns!
     assert.equal((await core.conversations.snapshot({ conversationId: convId })).turns.length, 3);
-    assert.equal((await core.conversations.snapshot({ conversationId: appliedR2.forkedConversationId })).turns.length, 1);
-    assert.deepEqual(
-      (await core.todo.read({ conversationId: appliedR2.forkedConversationId })).todos,
-      [{ content: 'Step 1 done', status: 'completed' }],
+    assert.equal(
+      (await core.conversations.snapshot({ conversationId: appliedR2.forkedConversationId })).turns.length,
+      1,
     );
+    assert.deepEqual((await core.todo.read({ conversationId: appliedR2.forkedConversationId })).todos, [
+      { content: 'Step 1 done', status: 'completed' },
+    ]);
 
     // 4. Rewind BEFORE Turn 1 (`r1`) with `overwrite` on `app.ts`:
     //    - Restores `app.ts` to `A0` (`v = 0`) and `build.sh` to `v0` with `0755` executable mode preserved!
@@ -213,8 +268,14 @@ test('rewind detects A0->A1->A2->external E conflicts via post-state, enforces p
     const fork0Composer = await core.models.composer({ conversationId: appliedR1.forkedConversationId });
     assert.equal(fork0Composer.current, 'custom-reasoner');
     assert.equal(fork0Composer.thinking, 'high');
-    const fork0Meta = (await core.conversations.list({})).conversations.find(c => c.conversationId === appliedR1.forkedConversationId);
-    assert.equal(fork0Meta?.project?.cwd, projectA, 'pre-Turn-1 historical projectA is restored rather than later projectB');
+    const fork0Meta = (await core.conversations.list({})).conversations.find(
+      c => c.conversationId === appliedR1.forkedConversationId,
+    );
+    assert.equal(
+      fork0Meta?.project?.cwd,
+      projectA,
+      'pre-Turn-1 historical projectA is restored rather than later projectB',
+    );
   } finally {
     await core.close();
     await server.close();
@@ -229,26 +290,40 @@ test('rewind deletes a file created in the same tool batch as a background proce
   const server = await gateway((body: Body, res) => {
     const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (body.messages.slice(lastUserIdx + 1).some(m => m.role === 'tool')) return void res.end(streamed('Done.'));
+    if (body.messages.slice(lastUserIdx + 1).some(m => m.role === 'tool'))
+      return void res.end(streamed('Done.'));
     // The shape that left the file behind in Nightly: one model message with a write and a process side by side.
-    res.end(toolCalls(
-      { id: 'w1', name: 'write', arguments: { path: 'notes.txt', content: 'hello\n' } },
-      { id: 'p1', name: 'process_start', arguments: { command: 'echo started' } },
-    ));
+    res.end(
+      toolCalls(
+        { id: 'w1', name: 'write', arguments: { path: 'notes.txt', content: 'hello\n' } },
+        { id: 'p1', name: 'process_start', arguments: { command: 'echo started' } },
+      ),
+    );
   });
   const core = await openCore(root, { env: server.env() });
   try {
     const conversationId = await core.root();
     await core.conversations.update({ action: 'project', conversationId, cwd: project });
     const requestId = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'write and run' }));
+    await core.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'write and run' }),
+    );
     await settled(core, conversationId);
     assert.equal(await readFile(created, 'utf8'), 'hello\n');
 
     const preview = await core.rewind.preview({ conversationId, requestId });
     assert.equal(preview.hasUnknownEffects, true);
-    assert.deepEqual(preview.files.map(f => [f.path, f.status, f.action]), [[created, 'clean', 'delete']]);
-    const applied = await core.rewind.apply({ operationId: randomUUID(), conversationId, requestId, previewToken: preview.previewToken, mode: 'conversation_and_files' });
+    assert.deepEqual(
+      preview.files.map(f => [f.path, f.status, f.action]),
+      [[created, 'clean', 'delete']],
+    );
+    const applied = await core.rewind.apply({
+      operationId: randomUUID(),
+      conversationId,
+      requestId,
+      previewToken: preview.previewToken,
+      mode: 'conversation_and_files',
+    });
     assert.deepEqual(applied.deleted, [created]);
     await assert.rejects(stat(created), { code: 'ENOENT' });
   } finally {
@@ -270,10 +345,12 @@ test('apply journal self-heals on startup before harness.resume() across crashes
       const toolMsgs = body.messages.filter(m => m.role === 'tool');
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       if (!toolMsgs.length) {
-        res.end(toolCalls(
-          { id: 'c1', name: 'write', arguments: { path: 'one.txt', content: 'one-v1\n' } },
-          { id: 'c2', name: 'write', arguments: { path: 'two.txt', content: 'two-created\n' } },
-        ));
+        res.end(
+          toolCalls(
+            { id: 'c1', name: 'write', arguments: { path: 'one.txt', content: 'one-v1\n' } },
+            { id: 'c2', name: 'write', arguments: { path: 'two.txt', content: 'two-created\n' } },
+          ),
+        );
       } else {
         res.end(streamed('Edited both.'));
       }
@@ -309,7 +386,10 @@ test('apply journal self-heals on startup before harness.resume() across crashes
         modules: factories,
         off: ['title'],
       });
-      const transport = () => ({ call: (m: string, method: string, input: unknown) => host.call({ module: m, method, input }), on: () => () => {} });
+      const transport = () => ({
+        call: (m: string, method: string, input: unknown) => host.call({ module: m, method, input }),
+        on: () => () => {},
+      });
       return {
         host,
         conversations: createClient(conversations, transport),
@@ -325,7 +405,14 @@ test('apply journal self-heals on startup before harness.resume() across crashes
       const convId = (await inst.conversations.list({})).conversations[0]!.conversationId;
       await inst.conversations.update({ action: 'project', conversationId: convId, cwd: project });
       const reqId = randomUUID();
-      await inst.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: reqId, message: 'Edit two files' }));
+      await inst.conversations.submit(
+        SubmissionSchema.parse({
+          schemaVersion: 1,
+          conversationId: convId,
+          requestId: reqId,
+          message: 'Edit two files',
+        }),
+      );
       await settled({ conversations: inst.conversations } as never, convId);
 
       assert.equal(await readFile(f1, 'utf8'), 'one-v1\n');
@@ -352,8 +439,16 @@ test('apply journal self-heals on startup before harness.resume() across crashes
       assert.equal(await readFile(f1, 'utf8'), 'one-v0\n', `f1 restored after crash at ${faultPoint}`);
       await assert.rejects(stat(f2), { code: 'ENOENT' }, `f2 deleted after crash at ${faultPoint}`);
       const allConvs = await inst.conversations.list({});
-      assert.equal(allConvs.conversations.length, 2, `exact single fork published after crash at ${faultPoint}`);
-      assert.equal(allConvs.selectedConversationId, allConvs.conversations[1]!.conversationId, 'forked conversation is selected');
+      assert.equal(
+        allConvs.conversations.length,
+        2,
+        `exact single fork published after crash at ${faultPoint}`,
+      );
+      assert.equal(
+        allConvs.selectedConversationId,
+        allConvs.conversations[1]!.conversationId,
+        'forked conversation is selected',
+      );
     } finally {
       await inst.host.close().catch(() => {});
       await server.close();
@@ -362,7 +457,7 @@ test('apply journal self-heals on startup before harness.resume() across crashes
   }
 });
 
-test('a journal that cannot be recovered does not block startup and is retried on the next start', async () => {
+test('a failed file recovery does not block startup and never silently overwrites later edits on subsequent restarts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-rewind-stuck-'));
   const project = await realpath(await mkdtemp(join(root, 'proj-')));
   const file = join(project, 'one.txt');
@@ -385,13 +480,24 @@ test('a journal that cannot be recovered does not block startup and is retried o
       dataDirectory: join(root, 'data'),
       modules: builtInModules({ env: server.env() }).map((factory, idx) =>
         idx === rewindIndex
-          ? rewindModule({ onFault(point) { if (crash && point === 'after_journal_init') throw new Error('injected_crash'); } })
+          ? rewindModule({
+              onFault(point) {
+                if (crash && point === 'after_journal_init') throw new Error('injected_crash');
+              },
+            })
           : factory,
       ),
       off: ['title'],
     });
-    const transport = () => ({ call: (m: string, method: string, input: unknown) => host.call({ module: m, method, input }), on: () => () => {} });
-    return { host, conversations: createClient(conversations, transport), rewind: createClient(rewind, transport) };
+    const transport = () => ({
+      call: (m: string, method: string, input: unknown) => host.call({ module: m, method, input }),
+      on: () => () => {},
+    });
+    return {
+      host,
+      conversations: createClient(conversations, transport),
+      rewind: createClient(rewind, transport),
+    };
   };
 
   let inst = await open();
@@ -399,26 +505,60 @@ test('a journal that cannot be recovered does not block startup and is retried o
     const conversationId = (await inst.conversations.list({})).conversations[0]!.conversationId;
     await inst.conversations.update({ action: 'project', conversationId, cwd: project });
     const requestId = randomUUID();
-    await inst.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'Edit' }));
+    await inst.conversations.submit(
+      SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'Edit' }),
+    );
     await settled({ conversations: inst.conversations } as never, conversationId);
     const preview = await inst.rewind.preview({ conversationId, requestId });
-    await assert.rejects(inst.rewind.apply({
-      operationId: randomUUID(), conversationId, requestId, previewToken: preview.previewToken, mode: 'conversation_and_files',
-    }));
+    const operationId = randomUUID();
+    await assert.rejects(
+      inst.rewind.apply({
+        operationId,
+        conversationId,
+        requestId,
+        previewToken: preview.previewToken,
+        mode: 'conversation_and_files',
+      }),
+    );
     await inst.host.close();
     crash = false;
 
-    // A read-only project makes the pending restore step fail during recovery.
+    // 1. A read-only project makes the pending restore step fail during recovery.
+    //    Startup stays alive and marks the journal failed so blind disk writes are disarmed.
     await chmod(project, 0o500);
     inst = await open();
-    assert.equal((await inst.conversations.list({})).conversations.length, 1, 'runtime opens without the fork');
+    assert.equal(
+      (await inst.conversations.list({})).conversations.length,
+      1,
+      'runtime opens without the fork',
+    );
     assert.equal(await readFile(file, 'utf8'), 'one-v1\n');
     await inst.host.close();
 
+    // 2. Permissions return and the owner continues editing the file.
+    //    The next restart MUST NOT silently overwrite the owner's new work back to `one-v0`.
     await chmod(project, 0o755);
+    await writeFile(file, 'one-v2-owner-work\n');
     inst = await open();
-    assert.equal(await readFile(file, 'utf8'), 'one-v0\n', 'recovery retried on the next start');
-    assert.equal((await inst.conversations.list({})).conversations.length, 2);
+    assert.equal(
+      await readFile(file, 'utf8'),
+      'one-v2-owner-work\n',
+      'owner edits are preserved across restart',
+    );
+    assert.equal((await inst.conversations.list({})).conversations.length, 1, 'no surprise fork created');
+
+    // 3. Replaying the failed operationId rejects cleanly without touching disk.
+    await assert.rejects(
+      inst.rewind.apply({
+        operationId,
+        conversationId,
+        requestId,
+        previewToken: preview.previewToken,
+        mode: 'conversation_and_files',
+      }),
+      err => errorCode(err) === 'rewind_recovery_failed',
+    );
+    assert.equal(await readFile(file, 'utf8'), 'one-v2-owner-work\n');
   } finally {
     await chmod(project, 0o755).catch(() => {});
     await inst.host.close().catch(() => {});

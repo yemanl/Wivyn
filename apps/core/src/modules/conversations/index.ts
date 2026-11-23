@@ -19,15 +19,10 @@ import {
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
-import { forkConversation } from './fork.js';
+import { assertForkable, forkConversation } from './fork.js';
 import { storedImages, waitingImages } from './input.js';
 import { projectBranch, projectDirectory } from './project.js';
-import {
-  buildConversationSnapshot,
-  buildEvidenceTurns,
-  buildSettledRuns,
-  entriesOf,
-} from './projections.js';
+import { buildConversationSnapshot, buildEvidenceTurns, buildSettledRuns, entriesOf } from './projections.js';
 import { projectList } from './projects.js';
 import {
   bootstrapRegistry,
@@ -363,7 +358,10 @@ export default defineModule(ctx => {
       ownerWorkspaces,
       async messages(conversationId, after) {
         const { conversation } = await find(conversationId, true);
-        const [entries, admitted] = await Promise.all([entriesOf(conversation, after), requests(conversation)]);
+        const [entries, admitted] = await Promise.all([
+          entriesOf(conversation, after),
+          requests(conversation),
+        ]);
         return { messages: messagesOf(entries, admitted), last: entries.at(-1)?.id ?? after };
       },
       ids: async (tx, options) =>
@@ -410,6 +408,7 @@ export default defineModule(ctx => {
         ]);
         return buildSettledRuns(entries, admitted, stored);
       },
+      assertForkable: (conversationId, requestId) => assertForkable(forkDeps, conversationId, requestId),
       fork: (conversationId, requestId, title) =>
         serialize(() => forkConversation(forkDeps, conversationId, requestId, title)),
       withMutationLock: operation => serialize(operation),
@@ -613,10 +612,7 @@ export default defineModule(ctx => {
       stopped = true;
       await recovery;
       await graph?.stop();
-      await Promise.all([
-        runMutation(() => Promise.resolve()),
-        runCreation(() => Promise.resolve()),
-      ]);
+      await Promise.all([runMutation(() => Promise.resolve()), runCreation(() => Promise.resolve())]);
     },
   };
 });
