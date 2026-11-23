@@ -10,6 +10,7 @@ import {
   RewindApplyResultSchema,
   RewindPreviewSchema,
   serve,
+  errorCode,
   ModuleError,
   type RewindApplyResult,
   type RewindMode,
@@ -466,11 +467,14 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
         const journal = await ctx.harness().snapshot(RewindJournalDoc, context);
         const pending = (journal?.entries ?? []).filter(e => e.status === 'pending');
         for (const entry of pending) {
+          // One broken journal must not take the whole runtime down; it stays pending and is retried next start.
           await conversations().withMutationLock(() =>
             changes().withPathLocks(
               entry.steps.map(s => s.path),
               () => driveJournalToCompletion(entry.operationId, false),
             ),
+          ).catch(error =>
+            console.error('rewind recovery failed', entry.operationId, errorCode(error, error instanceof Error ? error.name : 'Error')),
           );
         }
       },

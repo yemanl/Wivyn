@@ -361,3 +361,68 @@ test('apply journal self-heals on startup before harness.resume() across crashes
     }
   }
 });
+
+test('a journal that cannot be recovered does not block startup and is retried on the next start', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-rewind-stuck-'));
+  const project = await realpath(await mkdtemp(join(root, 'proj-')));
+  const file = join(project, 'one.txt');
+  await writeFile(file, 'one-v0\n');
+
+  const server = await gateway((body: Body, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (!body.messages.some(m => m.role === 'tool')) {
+      res.end(toolCalls({ id: 'c1', name: 'write', arguments: { path: 'one.txt', content: 'one-v1\n' } }));
+    } else {
+      res.end(streamed('Edited.'));
+    }
+  });
+
+  let crash = true;
+  const open = async () => {
+    const rewindIndex = BUILT_IN_MODULE_NAMES.indexOf('rewind');
+    const host = await openRuntime({
+      home: join(root, 'home'),
+      dataDirectory: join(root, 'data'),
+      modules: builtInModules({ env: server.env() }).map((factory, idx) =>
+        idx === rewindIndex
+          ? rewindModule({ onFault(point) { if (crash && point === 'after_journal_init') throw new Error('injected_crash'); } })
+          : factory,
+      ),
+      off: ['title'],
+    });
+    const transport = () => ({ call: (m: string, method: string, input: unknown) => host.call({ module: m, method, input }), on: () => () => {} });
+    return { host, conversations: createClient(conversations, transport), rewind: createClient(rewind, transport) };
+  };
+
+  let inst = await open();
+  try {
+    const conversationId = (await inst.conversations.list({})).conversations[0]!.conversationId;
+    await inst.conversations.update({ action: 'project', conversationId, cwd: project });
+    const requestId = randomUUID();
+    await inst.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId, message: 'Edit' }));
+    await settled({ conversations: inst.conversations } as never, conversationId);
+    const preview = await inst.rewind.preview({ conversationId, requestId });
+    await assert.rejects(inst.rewind.apply({
+      operationId: randomUUID(), conversationId, requestId, previewToken: preview.previewToken, mode: 'conversation_and_files',
+    }));
+    await inst.host.close();
+    crash = false;
+
+    // A read-only project makes the pending restore step fail during recovery.
+    await chmod(project, 0o500);
+    inst = await open();
+    assert.equal((await inst.conversations.list({})).conversations.length, 1, 'runtime opens without the fork');
+    assert.equal(await readFile(file, 'utf8'), 'one-v1\n');
+    await inst.host.close();
+
+    await chmod(project, 0o755);
+    inst = await open();
+    assert.equal(await readFile(file, 'utf8'), 'one-v0\n', 'recovery retried on the next start');
+    assert.equal((await inst.conversations.list({})).conversations.length, 2);
+  } finally {
+    await chmod(project, 0o755).catch(() => {});
+    await inst.host.close().catch(() => {});
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
