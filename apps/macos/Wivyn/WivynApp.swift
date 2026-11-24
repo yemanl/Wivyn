@@ -43,6 +43,12 @@ struct WivynApp: App {
       CommandGroup(before: .sidebar) {
         Button("心智") { session.openMind() }.keyboardShortcut("m", modifiers: [.command, .shift])
       }
+      CommandGroup(replacing: .sidebar) {
+        Button(session.sidebarDocked ? "收起侧栏" : "展开侧栏") {
+          session.sidebarDocked.toggle()
+        }
+        .keyboardShortcut("b", modifiers: .command)
+      }
     }
 
     MenuBarExtra(isInserted: $session.menuBarEnabled) {

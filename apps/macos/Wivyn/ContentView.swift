@@ -54,6 +54,7 @@ struct ContentView: View {
       session.openMainWindow = { [openWindow] in openWindow(id: "main") }
     }
     .onChange(of: animateWork, initial: true) { _, running in workClock.setRunning(running) }
+    .onChange(of: docked) { _, _ in peeking = false }
     .onDisappear { workClock.setRunning(false) }
     .animation(Motion.reveal, value: docked)
     .animation(Motion.reveal ?? Motion.leave, value: peeking)
@@ -79,7 +80,7 @@ struct ContentView: View {
       }
       .buttonStyle(KeyButton())
       .keyboardShortcut("s", modifiers: [.command, .control])
-      .help(docked ? "收起侧栏" : "停靠侧栏")
+      .help(docked ? "收起侧栏（⌘B）" : "停靠侧栏（⌘B）")
       .onHover { if $0 && !docked { peeking = true } }
       .padding(.leading, toggleInset)
       .opacity(windowControlsEnd == nil ? 0 : 1)
