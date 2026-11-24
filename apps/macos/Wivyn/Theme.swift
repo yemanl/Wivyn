@@ -19,9 +19,6 @@ enum Palette {
   static let canvas = Color(light: (0.938, 0.013, 302), dark: (0.140, 0.022, 298))
   static let paper = Color(light: (0.974, 0.007, 302), dark: (0.172, 0.024, 298))
   static let surface = Color(light: (0.986, 0.005, 302), dark: (0.205, 0.026, 298))
-  /// Wivyn's reply bubble: moon-glaze lift over paper in light, gentle lacquer step above paper in dark.
-  static let wivynBubble = Color(light: (0.992, 0.004, 302), dark: (0.206, 0.022, 298))
-  static let wivynBubbleBorder = Color(light: (0.912, 0.017, 302), dark: (0.258, 0.024, 298))
 
   // Interactive fills.
   static let well = Color(light: (0.954, 0.011, 302), dark: (0.190, 0.025, 298))
@@ -144,8 +141,6 @@ enum Metrics {
   static let meta: CGFloat = 11
   static let hero: CGFloat = 16.5
   static let column: CGFloat = 600
-  static let wivynBubbleMaxWidth: CGFloat = 548
-  static let bubbleGroupCorner: CGFloat = 4.5
   static let radius: CGFloat = 12
   static let smallRadius: CGFloat = 8
   static let gutter: CGFloat = 8

@@ -7,8 +7,6 @@ import WivynKit
 struct Prose: NSViewRepresentable, Equatable {
   let text: String
   let live: Bool
-  /// When set, the view hugs its text width tightly up to this cap (for chat bubbles).
-  var maxBubbleWidth: CGFloat? = nil
 
   /// Room on both sides of the text for what is drawn past it (an inline code ground at the start of a line).
   /// The view is that much wider than the column on each side, so the words still line up with it.
@@ -29,16 +27,6 @@ struct Prose: NSViewRepresentable, Equatable {
   static func dismantleNSView(_ view: ProseView, coordinator: ()) { view.stop() }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseView, context: Context) -> CGSize? {
-    if let cap = maxBubbleWidth {
-      switch proposal.width {
-      case .some(let w) where w <= 0:
-        return CGSize(width: 0, height: nsView.height(for: nsView.preferredWidth))
-      case .some(let w) where w.isFinite:
-        return nsView.fittedSize(maxWidth: min(w, cap))
-      default:
-        return nsView.fittedSize(maxWidth: cap)
-      }
-    }
     switch proposal.width {
     case .some(let w) where w <= 0:
       return CGSize(width: 0, height: nsView.height(for: nsView.preferredWidth))
@@ -65,7 +53,6 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   private var clock: CADisplayLink?
   private var last: CFTimeInterval = 0
   private var heightCache: [Int: CGFloat] = [:]
-  private var fittedCache: [Int: CGSize] = [:]
 
   var preferredWidth: CGFloat {
     bounds.width > 0 ? bounds.width : Metrics.column + Prose.bleed * 2
@@ -221,7 +208,6 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     }
     if contentChanged {
       heightCache.removeAll(keepingCapacity: true)
-      fittedCache.removeAll(keepingCapacity: true)
       invalidateIntrinsicContentSize()
     }
   }
@@ -292,81 +278,6 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     return measured
   }
 
-  /// Measures the tight width needed by the current text up to `maxWidth`, so short chat bubbles hug their words
-  /// while code blocks, tables, math blocks, and multi-line replies expand smoothly up to the bubble cap.
-  func fittedSize(maxWidth: CGFloat) -> CGSize {
-    let clampedMax = max(40, maxWidth)
-    let key = Int((clampedMax * 2).rounded())
-    if let cached = fittedCache[key] { return cached }
-    guard let manager = textLayoutManager, let container = textContainer, let storage = textStorage else {
-      return CGSize(width: clampedMax, height: 0)
-    }
-
-    if abs(container.size.width - clampedMax) > 0.25 {
-      container.size = CGSize(width: clampedMax, height: 0)
-    }
-    manager.ensureLayout(for: manager.documentRange)
-    placeBlocks()
-    let baseHeight = ceil(manager.usageBoundsForTextContainer.maxY)
-
-    var hasFullWidthBlock = false
-    storage.enumerateAttribute(.attachment, in: NSRange(0..<storage.length)) { value, _, stop in
-      guard let block = value as? BlockAttachment else { return }
-      switch block.model.content {
-      case .code, .table, .math:
-        hasFullWidthBlock = true
-        stop.pointee = true
-      case .image:
-        break
-      }
-    }
-
-    if hasFullWidthBlock {
-      let size = CGSize(width: clampedMax, height: baseHeight)
-      fittedCache[key] = size
-      return size
-    }
-
-    let textBudget = max(24, clampedMax - Prose.bleed * 2)
-    let measuredRect = storage.boundingRect(
-      with: CGSize(width: textBudget, height: .greatestFiniteMagnitude),
-      options: [.usesLineFragmentOrigin, .usesFontLeading]
-    )
-    let padded = ceil(measuredRect.width + Prose.bleed * 2 + 4.0)
-    let targetWidth = min(clampedMax, max(24, padded))
-    var finalWidth = targetWidth
-    var finalHeight = baseHeight
-
-    if targetWidth < clampedMax - 0.5 {
-      container.size = CGSize(width: targetWidth, height: 0)
-      manager.ensureLayout(for: manager.documentRange)
-      let shrunkHeight = ceil(manager.usageBoundsForTextContainer.maxY)
-      if shrunkHeight > baseHeight + 1 {
-        // Avoid accidental extra wrap from subpixel rounding or inline-code chip gaps at the exact edge.
-        let safeWidth = min(clampedMax, targetWidth + 10)
-        container.size = CGSize(width: safeWidth, height: 0)
-        manager.ensureLayout(for: manager.documentRange)
-        let safeHeight = ceil(manager.usageBoundsForTextContainer.maxY)
-        if safeHeight > baseHeight + 1 {
-          container.size = CGSize(width: clampedMax, height: 0)
-          manager.ensureLayout(for: manager.documentRange)
-          finalWidth = clampedMax
-          finalHeight = baseHeight
-        } else {
-          finalWidth = safeWidth
-          finalHeight = safeHeight
-        }
-      } else {
-        finalHeight = shrunkHeight
-      }
-      placeBlocks()
-    }
-
-    let result = CGSize(width: finalWidth, height: finalHeight)
-    fittedCache[key] = result
-    return result
-  }
-
   /// SwiftUI asks for the height at several widths and may ask about a narrow one last; the words are set for the
   /// width the view actually gets, not for the last one asked about.
   override func setFrameSize(_ size: NSSize) {
@@ -416,7 +327,6 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     }
     if invalidated {
       heightCache.removeAll(keepingCapacity: true)
-      fittedCache.removeAll(keepingCapacity: true)
       invalidateIntrinsicContentSize()
     }
   }
