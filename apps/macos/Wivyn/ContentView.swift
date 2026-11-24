@@ -14,7 +14,7 @@ struct ContentView: View {
   @State private var peeking = false
   @State private var workClock = SidebarWorkClock()
   @State private var quickSwitcher = QuickSwitcherController()
-  @State private var paperPointer = CGPoint(x: -1, y: -1)
+  @State private var paperPointer = CircadianPointerAnchor()
   @State private var circadianStart = Date()
   @State private var atmosphere = AtmospherePreferences.shared
 
@@ -166,8 +166,8 @@ struct ContentView: View {
           TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || !appearsActive)) { timeline in
             let elapsed = timeline.date.timeIntervalSince(circadianStart)
             let hour = CircadianOptics.currentHour(from: timeline.date)
-            let ptrX = Float(paperPointer.x)
-            let ptrY = Float(paperPointer.y)
+            let ptrX = Float(paperPointer.point.x)
+            let ptrY = Float(paperPointer.point.y)
             Rectangle()
               .fill(Palette.paper)
               .visualEffect { content, proxy in
@@ -209,16 +209,16 @@ struct ContentView: View {
       }
       .onContinuousHover { phase in
         guard liveStartPage else {
-          if paperPointer.x >= 0 { paperPointer = CGPoint(x: -1, y: -1) }
+          if paperPointer.point.x >= 0 { paperPointer.point = CGPoint(x: -1, y: -1) }
           return
         }
         switch phase {
         case .active(let pt):
           let w = max(600, MainWindow.current?.frame.width ?? 1180)
           let h = max(480, MainWindow.current?.frame.height ?? 780)
-          paperPointer = CGPoint(x: max(0, min(1, pt.x / w)), y: max(0, min(1, pt.y / h)))
+          paperPointer.point = CGPoint(x: max(0, min(1, pt.x / w)), y: max(0, min(1, pt.y / h)))
         case .ended:
-          paperPointer = CGPoint(x: -1, y: -1)
+          paperPointer.point = CGPoint(x: -1, y: -1)
         }
       }
       .clipShape(.rect(cornerRadius: Metrics.radius))

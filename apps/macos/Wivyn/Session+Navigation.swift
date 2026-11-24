@@ -136,6 +136,12 @@ extension Session {
     presenceComposedAt = text == nil ? nil : composedAt
   }
 
+  func acknowledgeWakeBeacon() {
+    if let composedAt = presenceComposedAt {
+      acknowledgedWakeBeaconAt = composedAt
+    }
+  }
+
   /// Lightly refreshes her latest qualitative tone and top open concern so title optics, particles,
   /// and QuickPanel's whisper stay alive even before the owner opens MindPage.
   func refreshAmbientMind(from activeCore: Core, connectionGeneration: Int) async {

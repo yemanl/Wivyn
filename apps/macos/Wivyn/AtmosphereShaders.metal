@@ -192,8 +192,8 @@ static float hourWeight(float hour, float center, float radius) {
   return half4(half3(clamp(mixed, 0.0, 1.0)), color.a);
 }
 
-/// Soft optical veil drawn over the Mind page during the "睡一觉" (Sleep) ritual.
-/// A silky organic mist curtain descends from the top edge, pooling into a calm lunar glow while dreaming.
+/// Soft optical veil rendered onto a dedicated overlay Rectangle above MindPage during the "睡一觉" ritual.
+/// Outputs premultiplied alpha so the underlying native ScrollViews are never rasterized offscreen.
 [[ stitchable ]] half4 sleepCurtain(
   float2 position,
   half4 color,
@@ -203,7 +203,7 @@ static float hourWeight(float hour, float center, float radius) {
   float dark
 ) {
   if (progress <= 0.001 || size.x <= 1.0 || size.y <= 1.0) {
-    return color;
+    return half4(0.0, 0.0, 0.0, 0.0);
   }
 
   float2 uv = position / size;
@@ -231,8 +231,9 @@ static float hourWeight(float hour, float center, float radius) {
   // Subtle ribbon of mist along the descending hem.
   float hem = exp(-pow((uv.y - edge) / 0.08, 2.0)) * sin(progress * 3.14159);
   sleepColor += lunarTint * (hem * 0.16);
+  sleepColor = clamp(sleepColor, 0.0, 1.0);
 
-  float alpha = clamp(cover * (dark > 0.5 ? 0.91 : 0.85) * smoothstep(0.0, 0.18, progress), 0.0, 0.93);
-  float3 mixed = mix(float3(color.rgb), sleepColor, alpha);
-  return half4(half3(clamp(mixed, 0.0, 1.0)), color.a);
+  float alpha = clamp(cover * (dark > 0.5 ? 0.92 : 0.86) * smoothstep(0.0, 0.18, progress), 0.0, 0.94);
+  // Premultiplied RGBA for SwiftUI colorEffect overlay blending.
+  return half4(half3(sleepColor * alpha), half(alpha));
 }

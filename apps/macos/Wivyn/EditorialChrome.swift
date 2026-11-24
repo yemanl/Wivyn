@@ -88,7 +88,7 @@ struct TranscriptBookmarkRow<Content: View>: View {
           toggleBookmark()
         } label: {
           SwallowtailBookmarkTab(pinned: pinned, hovered: hovered)
-            .offset(x: pinned ? 32 : (hovered ? 36 : 44), y: 2)
+            .offset(x: pinned ? 22 : (hovered ? 24 : 30), y: 2)
         }
         .buttonStyle(.plain)
         .opacity(pinned ? 1 : (hovered ? 0.92 : 0))
@@ -98,6 +98,7 @@ struct TranscriptBookmarkRow<Content: View>: View {
       }
     }
     .onHover { inside in
+      if inside && ScrollActivity.isScrolling { return }
       withAnimation(inside ? Motion.hoverIn : Motion.hoverOut) {
         hovered = inside
       }

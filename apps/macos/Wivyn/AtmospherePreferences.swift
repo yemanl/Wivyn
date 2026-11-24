@@ -143,6 +143,11 @@ final class AtmospherePreferences {
   }
 }
 
+/// Non-observable pointer holder so StartPage hover parallax costs zero SwiftUI view redraws.
+@MainActor final class CircadianPointerAnchor {
+  var point = CGPoint(x: -1, y: -1)
+}
+
 /// Shared circadian color accents for borders, status dots, and quiet time indicators.
 enum CircadianOptics {
   static func currentHour(from date: Date = .now) -> Double {

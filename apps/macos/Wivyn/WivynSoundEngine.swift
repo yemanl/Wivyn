@@ -133,6 +133,12 @@ final class WivynSoundEngine {
 
   func trigger(_ cue: Cue, profile overrideProfile: Profile? = nil, force: Bool = false) {
     if Session.isolatedTest { return }
+    let prefs = AtmospherePreferences.shared
+    soundEnabled = prefs.soundEnabled
+    hapticEnabled = prefs.hapticsEnabled
+    profile = prefs.soundProfile
+    volume = prefs.soundVolume
+
     let now = Date()
     if !force, let last = lastTriggeredAt[cue], now.timeIntervalSince(last) < 0.12 {
       return
@@ -160,9 +166,11 @@ final class WivynSoundEngine {
       return engine.isRunning ? (player, format) : nil
     }
 
+    let audioEngine = AVAudioEngine()
+    let hwFormat = audioEngine.outputNode.outputFormat(forBus: 0)
+    guard hwFormat.channelCount > 0, hwFormat.sampleRate > 0 else { return nil }
     let sampleRate = 44_100.0
     guard let stereo = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else { return nil }
-    let audioEngine = AVAudioEngine()
     let node = AVAudioPlayerNode()
     audioEngine.attach(node)
     audioEngine.connect(node, to: audioEngine.mainMixerNode, format: stereo)

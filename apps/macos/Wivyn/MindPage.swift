@@ -8,13 +8,47 @@ struct MindPage: View {
   @Environment(Session.self) private var session
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var curtainProgress: Double = 0
+  @State private var curtainTarget: Double = 0
+  @State private var curtainFrom: Double = 0
+  @State private var curtainTransitionStart = Date.distantPast
+  @State private var curtainMounted = false
   @State private var peekBehindCurtain = false
   @State private var justAwakenedLine: String?
   @State private var wasSleeping = false
 
   private var isSleepingNow: Bool {
     session.mind.state == .sleeping || session.mind.triggeringSleep
+  }
+
+  private static let curtainDuration: Double = 0.95
+
+  private func transitionCurtain(to next: Double, animated: Bool) {
+    let now = Date()
+    let current = curtainValue(at: now)
+    curtainFrom = animated && !reduceMotion ? current : next
+    curtainTarget = next
+    curtainTransitionStart = animated && !reduceMotion ? now : .distantPast
+    if next > 0.001 {
+      curtainMounted = true
+    } else if !animated || reduceMotion {
+      curtainMounted = false
+    } else {
+      let expectedStart = curtainTransitionStart
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(Int((Self.curtainDuration + 0.08) * 1000)))
+        if curtainTarget <= 0.001, curtainTransitionStart == expectedStart {
+          curtainMounted = false
+        }
+      }
+    }
+  }
+
+  private func curtainValue(at date: Date) -> Double {
+    guard curtainTransitionStart != .distantPast else { return curtainTarget }
+    let elapsed = max(0, date.timeIntervalSince(curtainTransitionStart))
+    let t = min(1, elapsed / Self.curtainDuration)
+    let eased = t * t * (3 - 2 * t)
+    return curtainFrom + (curtainTarget - curtainFrom) * eased
   }
 
   private var dreamFragments: [String] {
@@ -95,8 +129,6 @@ struct MindPage: View {
       }
 
       ZStack {
-        let curtainVal = Float(curtainProgress)
-        let darkFlag: Float = colorScheme == .dark ? 1 : 0
         ZStack {
           switch mind.facet {
           case .thread: ThreadFacet()
@@ -108,43 +140,55 @@ struct MindPage: View {
         // A facet comes into focus in place; it does not slide in from the side it was picked on.
         .transition(.asymmetric(insertion: .mist(blur: 6, scale: 0.99), removal: .opacity.animation(Motion.leave)))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .visualEffect { content, proxy in
-          content.colorEffect(
-            ShaderLibrary.sleepCurtain(
-              .float2(proxy.size),
-              .float(curtainVal),
-              .float(Float(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000))),
-              .float(darkFlag)
-            )
-          )
-        }
 
-        if curtainProgress > 0.02 {
-          MindSleepVeilOverlay(
-            progress: curtainProgress,
-            fragments: dreamFragments,
-            onPeek: {
-              withAnimation(Motion.spring(0.42) ?? Motion.leave) {
-                peekBehindCurtain = true
-                curtainProgress = 0
+        // Sleep curtain lives on its own overlay layer and is only mounted while sleeping/transitioning,
+        // so native ScrollViews inside Thread/Memory/Prune are never rasterized offscreen.
+        if curtainMounted {
+          let darkFlag: Float = colorScheme == .dark ? 1 : 0
+          TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion && curtainTransitionStart == .distantPast)) { timeline in
+            let progress = curtainValue(at: timeline.date)
+            let shaderTime = Float(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000))
+            ZStack {
+              Rectangle()
+                .fill(Palette.pureWhite)
+                .visualEffect { content, proxy in
+                  content.colorEffect(
+                    ShaderLibrary.sleepCurtain(
+                      .float2(proxy.size),
+                      .float(Float(progress)),
+                      .float(shaderTime),
+                      .float(darkFlag)
+                    )
+                  )
+                }
+                .allowsHitTesting(progress > 0.15)
+
+              if progress > 0.05 {
+                MindSleepVeilOverlay(
+                  progress: progress,
+                  time: timeline.date.timeIntervalSinceReferenceDate,
+                  fragments: dreamFragments,
+                  onPeek: {
+                    peekBehindCurtain = true
+                    transitionCurtain(to: 0, animated: true)
+                  }
+                )
               }
             }
-          )
-          .transition(.opacity)
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if isSleepingNow && peekBehindCurtain {
           VStack {
             Spacer()
             Button {
-              withAnimation(Motion.spring(0.5) ?? Motion.leave) {
-                peekBehindCurtain = false
-                curtainProgress = 1
-              }
+              peekBehindCurtain = false
+              transitionCurtain(to: 1, animated: true)
             } label: {
               HStack(spacing: 6) {
                 Image(systemName: "moon").font(Typeface.ui(10))
                 Text("拉回梦境纱帘")
               }
-              .font(.system(size: Metrics.meta, weight: .medium))
+              .font(Typeface.ui(Metrics.meta, weight: .medium))
               .foregroundStyle(Palette.wisteriaInk)
               .padding(.horizontal, 11)
               .frame(height: 26)
@@ -165,21 +209,18 @@ struct MindPage: View {
     .background { facetKeys }
     .onAppear {
       mind.load()
+      session.acknowledgeWakeBeacon()
       wasSleeping = isSleepingNow
-      curtainProgress = showCurtain ? 1 : 0
+      transitionCurtain(to: showCurtain ? 1 : 0, animated: false)
     }
     .onChange(of: isSleepingNow) { oldVal, sleeping in
       if sleeping {
         wasSleeping = true
         peekBehindCurtain = false
         justAwakenedLine = nil
-        withAnimation(reduceMotion ? Motion.leave : Motion.easeInOut(1.05)) {
-          curtainProgress = 1
-        }
+        transitionCurtain(to: 1, animated: true)
       } else {
-        withAnimation(reduceMotion ? Motion.leave : Motion.easeInOut(0.95)) {
-          curtainProgress = 0
-        }
+        transitionCurtain(to: 0, animated: true)
         if oldVal || wasSleeping {
           wasSleeping = false
           WivynSoundEngine.shared.trigger(.wakeChime)
@@ -300,52 +341,51 @@ private struct MindStateLine: View {
 /// Calm dream core floating over the sleep curtain while Wivyn consolidates memories.
 private struct MindSleepVeilOverlay: View {
   let progress: Double
+  let time: Double
   let fragments: [String]
   let onPeek: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
-      let t = timeline.date.timeIntervalSinceReferenceDate
-      let frame = AgentParticleGeometry.batch(AgentParticleGeometry.field(at: t * 0.42, events: [], reduced: reduceMotion))
+    let t = time
+    let frame = AgentParticleGeometry.batch(AgentParticleGeometry.field(at: t * 0.42, events: [], reduced: reduceMotion))
 
-      ZStack {
-        VStack(spacing: 14) {
-          ZStack {
-            ForEach(Array(fragments.enumerated()), id: \.offset) { idx, word in
-              let angle = t * 0.24 + Double(idx) * (Double.pi * 2 / 3)
-              let orbitX = cos(angle) * 168 * progress
-              let orbitY = sin(angle) * 62 * progress
-              let wordAlpha = (reduceMotion ? 0.65 : max(0, sin(t * 0.78 + Double(idx) * 2.1) * 0.40 + 0.52)) * progress
-              Text(word)
-                .font(Typeface.italic(12))
-                .foregroundStyle(Color(nsColor: .oklch((0.90, 0.05, 80))).opacity(wordAlpha))
-                .offset(x: orbitX, y: orbitY)
-            }
-
-            MoodParticleCanvas(frame: frame, dark: true, valence: 0.78, arousal: 0.14, side: 82)
-              .scaleEffect(0.86 + 0.14 * progress)
+    ZStack {
+      VStack(spacing: 14) {
+        ZStack {
+          ForEach(Array(fragments.enumerated()), id: \.offset) { idx, word in
+            let angle = t * 0.24 + Double(idx) * (Double.pi * 2 / 3)
+            let orbitX = cos(angle) * 168 * progress
+            let orbitY = sin(angle) * 62 * progress
+            let wordAlpha = (reduceMotion ? 0.65 : max(0, sin(t * 0.78 + Double(idx) * 2.1) * 0.40 + 0.52)) * progress
+            Text(word)
+              .font(Typeface.italic(12))
+              .foregroundStyle(Color(nsColor: .oklch((0.90, 0.05, 80))).opacity(wordAlpha))
+              .offset(x: orbitX, y: orbitY)
           }
-          .frame(height: 152)
 
-          Text(Typeface.voice("把今天的碎片收进梦里…", size: 14))
-            .foregroundStyle(Color(nsColor: .oklch((0.92, 0.04, 82))).opacity(0.92))
-
-          Button("轻掀纱帘看看") {
-            onPeek()
-          }
-          .buttonStyle(.plain)
-          .font(.system(size: Metrics.meta))
-          .foregroundStyle(Color(nsColor: .oklch((0.84, 0.04, 290))).opacity(0.75))
-          .padding(.horizontal, 10)
-          .frame(height: 24)
-          .background(Palette.pureWhite.opacity(0.08), in: Capsule())
-          .padding(.top, 6)
+          MoodParticleCanvas(frame: frame, dark: true, valence: 0.78, arousal: 0.14, side: 82)
+            .scaleEffect(0.86 + 0.14 * progress)
         }
-        .opacity(max(0, (progress - 0.15) / 0.85))
+        .frame(height: 152)
+
+        Text(Typeface.voice("把今天的碎片收进梦里…", size: 14))
+          .foregroundStyle(Color(nsColor: .oklch((0.92, 0.04, 82))).opacity(0.92))
+
+        Button("轻掀纱帘看看") {
+          onPeek()
+        }
+        .buttonStyle(.plain)
+        .font(Typeface.ui(Metrics.meta))
+        .foregroundStyle(Color(nsColor: .oklch((0.84, 0.04, 290))).opacity(0.75))
+        .padding(.horizontal, 10)
+        .frame(height: 24)
+        .background(Palette.pureWhite.opacity(0.08), in: Capsule())
+        .padding(.top, 6)
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .opacity(max(0, (progress - 0.15) / 0.85))
     }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 }
 

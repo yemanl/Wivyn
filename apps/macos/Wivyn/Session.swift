@@ -107,12 +107,16 @@ final class Session {
   var latestMoodTone: MindDay.Tone?
   /// Top open concern summary refreshed quietly for QuickPanel's ambient whisper strip.
   var ambientConcernSummary: String?
+  /// The `presenceComposedAt` value already acknowledged when the owner visited MindPage.
+  var acknowledgedWakeBeaconAt: String?
   /// True when Wivyn recently woke up with a fresh presence line the owner hasn't seen yet.
   var hasUnseenWakeBeacon: Bool {
-    AtmospherePreferences.shared.moodOpticsEnabled
-      && presence != nil
-      && presenceComposedAt != nil
-      && place != .mind
+    guard AtmospherePreferences.shared.moodOpticsEnabled,
+          presence != nil,
+          let composedAt = presenceComposedAt,
+          place != .mind
+    else { return false }
+    return acknowledgedWakeBeaconAt != composedAt
   }
   /// Qualitative optical expression derived from real mind state and time of day.
   var moodOptics: MoodOpticsProfile {
