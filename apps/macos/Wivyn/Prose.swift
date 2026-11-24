@@ -86,6 +86,7 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     view.textContainerInset = .zero
     view.textContainer?.lineFragmentPadding = Prose.bleed
     view.textContainer?.widthTracksTextView = false
+    view.selectedTextAttributes = [.backgroundColor: NSColor(Palette.select)]
     view.linkTextAttributes = [
       .underlineStyle: NSUnderlineStyle.single.rawValue,
       .underlineColor: NSColor(Palette.petal).withAlphaComponent(0.55),

@@ -104,12 +104,12 @@ import WivynKit
     }
     switch block.kind {
     case .paragraph(let text):
-      out.append(inline(text, size: Typesetter.size, weight: .regular, tracking: Metrics.bodyTracking, color: block.quote > 0 ? Palette.ink2 : Palette.inkBody, strongColor: block.quote > 0 ? Palette.inkBody : Palette.ink, appearance: appearance))
+      out.append(inline(text, size: Typesetter.size, weight: .regular, tracking: Metrics.bodyTracking, color: block.quote > 0 ? Palette.ink2 : Palette.inkBody, strongColor: block.quote > 0 ? Palette.ink2 : Palette.inkBody, appearance: appearance))
     case .heading(let level, let text):
       let idx = min(max(level, 1), 4) - 1
       let size = Typesetter.headingSizes[idx, default: Typesetter.size]
       let tracking = Typesetter.headingTracking[idx, default: 0]
-      out.append(inline(text, size: size, weight: .semibold, tracking: tracking, color: Palette.ink, strongColor: Palette.ink, appearance: appearance))
+      out.append(inline(text, size: size, weight: .semibold, tracking: tracking, color: Palette.inkBody, strongColor: Palette.inkBody, appearance: appearance))
     case .rule:
       out.append(NSAttributedString(string: " ", attributes: [.proseRule: true, .font: NSFont.systemFont(ofSize: 4)]))
     case .code(let language, let text):
@@ -168,7 +168,7 @@ import WivynKit
       }
 
       let code = intent.contains(.code)
-      let resolvedWeight: NSFont.Weight = strong ? (weight == .semibold ? .bold : .medium) : weight
+      let resolvedWeight: NSFont.Weight = strong ? (weight == .semibold ? .bold : .semibold) : weight
       var font = code ? NSFont.monospacedSystemFont(ofSize: Typesetter.codeSize, weight: resolvedWeight) : NSFont.systemFont(ofSize: size, weight: resolvedWeight)
       if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
       let resolvedColor: Color = intent.contains(.strikethrough) ? Palette.ink3 : run.link != nil ? Palette.wisteriaInk : code ? Palette.codeInk : strong ? strongColor : color

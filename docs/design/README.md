@@ -91,8 +91,8 @@ How the scale is built:
 | surface | `#F8F6FC` | `#191522` | Raised: the composer, popovers |
 | well / hover / select | `#EEEBF5` `#EBE7F4` `#E1DCF2` | `#15111E` `#1C1725` `#241E31` | Inset area / hover fill / selected row |
 | line-soft / line / line-2 | `#EAE6F1` `#DFD9E9` `#D1CADF` | `#181520` `#24202E` `#332E3F` | Dividers / card borders / control borders |
-| ink | `#282238` | `#A3A2AA` | Headings, bold emphasis, primary UI titles |
-| ink-body | `#2B253B` | `#93909A` | Long-form reading & input: `ProseView` body, `OwnerBubble`, `ComposerInput` |
+| ink | `#282238` | `#A3A2AA` | Primary UI titles and focused controls |
+| ink-body | `#2B253B` | `#93909A` | Conversation reading & input: `ProseView` (body, headings, bold, math), `OwnerBubble`, `ComposerInput` |
 | ink-2 / ink-3 / ink-4 | `#524B62` `#6C657A` `#7F788B` | `#817E8A` `#76717F` `#6A6674` | Secondary / labels / timestamps and placeholders |
 | wisteria (hover, pressed) | `#6852AD` (`#5B459C`, `#503C8A`) | `#9687C4` (`#A597D1`, `#8778B3`) | The one primary action per view, live work, the spinner |
 | wisteria-soft / wisteria-ink | `#E4DFF8` / `#533F8D` | `#1F1A2B` / `#958CB4` | The owner's words, highlights / accent text, links |

@@ -274,9 +274,9 @@ private struct MathBlock: View {
 
   private func resolvedInkColor() -> NSColor {
     let appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
-    var color = NSColor(Palette.ink)
+    var color = NSColor(Palette.inkBody)
     appearance?.performAsCurrentDrawingAppearance {
-      color = NSColor(Palette.ink).usingColorSpace(.sRGB) ?? NSColor(Palette.ink)
+      color = NSColor(Palette.inkBody).usingColorSpace(.sRGB) ?? NSColor(Palette.inkBody)
     }
     return color
   }
