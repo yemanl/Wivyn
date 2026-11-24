@@ -9,32 +9,38 @@ struct EditorialTimeDivider: View {
     VStack(spacing: header.major ? 5 : 2) {
       HStack(spacing: 12) {
         LinearGradient(
-          colors: [.clear, Palette.line2.opacity(header.major ? 0.9 : 0.6)],
+          colors: [.clear, Palette.line2.opacity(header.major ? 0.72 : 0.48)],
           startPoint: .leading,
           endPoint: .trailing
         )
-        .frame(height: 0.75)
+        .frame(height: 0.5)
 
         if header.major {
-          Circle().fill(Palette.wisteria.opacity(0.55)).frame(width: 3.5, height: 3.5)
+          Rectangle()
+            .fill(Palette.wisteria.opacity(0.46))
+            .frame(width: 3.2, height: 3.2)
+            .rotationEffect(.degrees(45))
         }
 
         Text(header.title)
           .font(header.major ? Typeface.greeting(13.5) : Typeface.greeting(12))
-          .tracking(header.major ? 1.6 : 1.1)
+          .tracking(header.major ? 2.0 : 1.2)
           .foregroundStyle(header.major ? Palette.ink2 : Palette.ink3)
           .fixedSize()
 
         if header.major {
-          Circle().fill(Palette.wisteria.opacity(0.55)).frame(width: 3.5, height: 3.5)
+          Rectangle()
+            .fill(Palette.wisteria.opacity(0.46))
+            .frame(width: 3.2, height: 3.2)
+            .rotationEffect(.degrees(45))
         }
 
         LinearGradient(
-          colors: [Palette.line2.opacity(header.major ? 0.9 : 0.6), .clear],
+          colors: [Palette.line2.opacity(header.major ? 0.72 : 0.48), .clear],
           startPoint: .leading,
           endPoint: .trailing
         )
-        .frame(height: 0.75)
+        .frame(height: 0.5)
       }
 
       if let subtitle = header.subtitle {
@@ -97,15 +103,20 @@ struct TranscriptBookmarkRow<Content: View>: View {
         Button {
           toggleBookmark()
         } label: {
-          SwallowtailBookmarkTab(pinned: pinned, hovered: showTab)
+          ZStack {
+            // Keeps the button's hit-test and Accessibility geometry alive at rest with zero visual contrast against the page.
+            Palette.paper.opacity(0.004).frame(width: 30, height: 20)
+            SwallowtailBookmarkTab(pinned: pinned, hovered: showTab)
+              .opacity(pinned ? 1 : (showTab ? 0.92 : 0))
+          }
+          .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { inside in
           if inside && ScrollActivity.isScrolling { return }
           withAnimation(inside ? Motion.hoverIn : Motion.hoverOut) { tabHovered = inside }
         }
-        .offset(x: pinned ? 22 : (showTab ? 22 : 25), y: 2)
-        .opacity(pinned ? 1 : (showTab ? 0.95 : 0.26))
+        .offset(x: pinned ? 22 : (showTab ? 22 : 26), y: 2)
         .help(pinned ? "取下这枚紫藤书签" : "在纸缘夹一枚紫藤书签")
         .accessibilityLabel(pinned ? "取下紫藤书签" : "夹一枚紫藤书签")
       }
@@ -121,10 +132,11 @@ struct TranscriptBookmarkRow<Content: View>: View {
   }
 
   private func bookmarkNoteStrip(_ bookmark: PassageBookmark) -> some View {
-    HStack(spacing: 6) {
-      Image(systemName: "bookmark.fill")
-        .font(Typeface.ui(9.5))
-        .foregroundStyle(Palette.wisteria)
+    HStack(spacing: 8) {
+      Capsule()
+        .fill(Palette.wisteria.opacity(0.68))
+        .frame(width: 1.5, height: 14)
+
       if editingNote {
         TextField("写一句眉批…", text: $draftNote)
           .textFieldStyle(.plain)
@@ -137,8 +149,8 @@ struct TranscriptBookmarkRow<Content: View>: View {
           .font(Typeface.ui(10.5, weight: .medium))
           .foregroundStyle(Palette.wisteria)
       } else {
-        Text(Typeface.voice("书签眉批：\(bookmark.note.isEmpty ? "留一页记号" : bookmark.note)", size: 11.5))
-          .foregroundStyle(Palette.wisteriaInk)
+        Text(Typeface.voice(bookmark.note.isEmpty ? "留一页记号" : bookmark.note, size: 11.5))
+          .foregroundStyle(Palette.ink3)
           .onTapGesture {
             draftNote = bookmark.note
             editingNote = true
@@ -154,12 +166,12 @@ struct TranscriptBookmarkRow<Content: View>: View {
             .foregroundStyle(Palette.ink4)
         }
         .buttonStyle(.plain)
+        .opacity(rowHovered || tabHovered ? 0.85 : 0.35)
         .help("取下书签")
       }
     }
-    .padding(.horizontal, 9)
-    .padding(.vertical, 5)
-    .background(Palette.wisteriaSoft.opacity(0.62), in: .rect(cornerRadius: 7))
+    .padding(.leading, 2)
+    .padding(.vertical, 2)
   }
 
   private func toggleBookmark() {
@@ -187,13 +199,20 @@ private struct SwallowtailBookmarkTab: View {
         LinearGradient(
           colors: pinned
             ? [Palette.wisteria, Palette.wisteriaHover]
-            : [Palette.wisteriaSoft, Palette.wisteria.opacity(0.38)],
+            : [Palette.wisteriaSoft, Palette.wisteria.opacity(0.36)],
           startPoint: .leading,
           endPoint: .trailing
         )
       )
-      .frame(width: 26, height: 14)
-      .shadow(color: Palette.shadow.opacity(pinned ? 0.22 : 0.08), radius: 3, y: 1.5)
+      .overlay(alignment: .top) {
+        if pinned {
+          Rectangle()
+            .fill(Palette.pureWhite.opacity(0.28))
+            .frame(height: 0.5)
+        }
+      }
+      .frame(width: 24, height: 12)
+      .shadow(color: Palette.shadow.opacity(pinned ? 0.18 : 0.06), radius: 2.5, y: 1)
       .padding(.vertical, 4)
       .padding(.horizontal, 3)
       .contentShape(.rect)

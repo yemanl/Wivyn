@@ -36,17 +36,17 @@ enum AgentOptics {
           endCenter: glint.position, endRadius: glint.radius, options: [])
       }
     } else {
-      let warmMix = max(0, min(1, (mood.warmth - 0.35) / 0.65))
-      let hueShift = (mood.warmth - 0.5) * 26.0
+      let pearlMix = max(0, min(1, (mood.warmth - 0.35) / 0.65))
+      let hueShift = (mood.warmth - 0.5) * 16.0
       let silverColor = NSColor.oklch((
-        dark ? 0.985 : 0.94,
-        dark ? 0.012 + warmMix * 0.052 : 0.030 + warmMix * 0.042,
-        warmMix > 0.32 ? 78.0 : 286.0
+        dark ? 0.985 : 0.945,
+        dark ? 0.012 + pearlMix * 0.016 : 0.026 + pearlMix * 0.018,
+        290.0 + pearlMix * 10.0
       ))
       let rimColor = NSColor.oklch((
         dark ? 0.88 : 0.58,
         dark ? 0.072 : 0.130,
-        290.0 + hueShift
+        292.0 + hueShift
       ))
       for batch in frame.batches {
         let body = NSColor.oklch((

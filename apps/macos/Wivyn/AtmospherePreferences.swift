@@ -46,19 +46,21 @@ struct MoodOpticsProfile: Equatable {
   }
 
   func titleMistColor(dark: Bool) -> Color {
-    let hue = 292.0 + (warmth - 0.5) * 40.0
+    // Stay strictly inside the wisteria hue corridor (284°–302°): reflective iris to soft orchid.
+    let hue = 293.0 + (warmth - 0.5) * 18.0
     return Color(nsColor: .oklch((
-      dark ? 0.60 + (warmth - 0.5) * 0.09 : 0.56 + (warmth - 0.5) * 0.05,
-      dark ? 0.175 - max(0, warmth - 0.5) * 0.035 : 0.145,
+      dark ? 0.60 + (warmth - 0.5) * 0.06 : 0.56 + (warmth - 0.5) * 0.04,
+      dark ? 0.165 : 0.145,
       hue
     )))
   }
 
   func titleGlowColor(dark: Bool) -> Color {
-    let warmMix = max(0, (warmth - 0.56) / 0.44)
-    let hue = warmMix > 0.05 ? 76.0 : (dark ? 300.0 : 296.0)
-    let chroma = warmMix > 0.05 ? (0.04 + warmMix * 0.095) : (dark ? 0.075 : 0.090)
-    return Color(nsColor: .oklch((dark ? 0.89 + warmMix * 0.03 : 0.77 + warmMix * 0.04, chroma, hue)))
+    // Pearlescent moonlight shimmer (low chroma <= 0.045, strictly inside wisteria/violet-pearl family).
+    let pearlLift = max(0, (warmth - 0.5) * 2.0)
+    let hue = 292.0 + pearlLift * 10.0
+    let chroma = dark ? (0.060 - pearlLift * 0.038) : (0.085 - pearlLift * 0.040)
+    return Color(nsColor: .oklch((dark ? 0.90 + pearlLift * 0.04 : 0.78 + pearlLift * 0.05, chroma, hue)))
   }
 }
 
@@ -143,12 +145,8 @@ final class AtmospherePreferences {
   }
 }
 
-/// Non-observable pointer holder so StartPage hover parallax costs zero SwiftUI view redraws.
-@MainActor final class CircadianPointerAnchor {
-  var point = CGPoint(x: -1, y: -1)
-}
-
-/// Shared circadian color accents for borders, status dots, and quiet time indicators.
+/// Shared circadian color accents for specular bevels, status beacons, and quiet time indicators.
+/// Strictly disciplined within Wivyn's wisteria-to-pearl-moonlight family (zero muddy yellow).
 enum CircadianOptics {
   static func currentHour(from date: Date = .now) -> Double {
     let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
@@ -158,34 +156,47 @@ enum CircadianOptics {
   static func rimTint(for hour: Double, dark: Bool) -> Color {
     switch hour {
     case 5..<10.5:
-      Color(light: (0.76, 0.08, 78), dark: (0.80, 0.07, 82))
+      // Dawn pearl-lavender
+      Color(light: (0.74, 0.065, 294), dark: (0.80, 0.060, 294))
     case 10.5..<16.5:
-      Palette.wisteria.opacity(dark ? 0.45 : 0.35)
+      // Clear daylight wisteria
+      Color(light: (0.72, 0.070, 290), dark: (0.78, 0.075, 292))
     case 16.5..<20.5:
-      Color(light: (0.68, 0.11, 32), dark: (0.78, 0.10, 34))
+      // Dusk rose-wisteria
+      Color(light: (0.70, 0.075, 304), dark: (0.78, 0.080, 304))
     default:
-      Color(light: (0.60, 0.09, 290), dark: (0.88, 0.09, 76))
+      // Quiet midnight moonlit silver-violet
+      Color(light: (0.72, 0.055, 286), dark: (0.86, 0.045, 288))
     }
   }
+
+  /// Unified moonlit wisteria-pearl dot color for presence whispers and wake beacons.
+  static let pearlBeacon = Color(light: (0.56, 0.145, 294), dark: (0.84, 0.085, 294))
 }
 
-/// Quiet warm door-crack light beside 「心智」 in the sidebar when an unseen waking presence line awaits.
+/// Quiet moonlit wisteria-pearl beacon beside 「心智」 in the sidebar when an unseen waking presence line awaits.
 struct SidebarWakeBeacon: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  private let tint = Color(light: (0.68, 0.10, 74), dark: (0.91, 0.09, 78))
+  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
+    let dark = colorScheme == .dark
     TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: reduceMotion)) { timeline in
       let t = timeline.date.timeIntervalSinceReferenceDate
-      let breath = reduceMotion ? 0.85 : (0.52 + 0.48 * sin(t * 1.8))
+      let breath = reduceMotion ? 0.85 : (0.55 + 0.45 * sin(t * 1.7))
       ZStack {
         Circle()
-          .fill(tint.opacity(0.34 * breath))
-          .frame(width: 14, height: 14)
-          .blur(radius: 3)
+          .fill(CircadianOptics.pearlBeacon.opacity((dark ? 0.36 : 0.24) * breath))
+          .frame(width: 13, height: 13)
+          .blur(radius: 2.8)
         Circle()
-          .fill(tint.opacity(0.68 + 0.32 * breath))
+          .fill(CircadianOptics.pearlBeacon.opacity(0.75 + 0.25 * breath))
           .frame(width: 5, height: 5)
+        if dark {
+          Circle()
+            .fill(Palette.pureWhite.opacity(0.65 * breath))
+            .frame(width: 2.2, height: 2.2)
+        }
       }
       .frame(width: 16, height: 16)
     }
@@ -193,7 +204,7 @@ struct SidebarWakeBeacon: View {
   }
 }
 
-/// Real 820-grain optical particle renderer with smooth OKLCH mood color-temperature modulation (used by MindPage sleep core).
+/// Real 820-grain optical particle renderer with smooth OKLCH mood modulation inside the wisteria-pearl spectrum.
 struct MoodParticleCanvas: View {
   let frame: AgentParticleGeometry.Frame
   let dark: Bool
@@ -204,17 +215,17 @@ struct MoodParticleCanvas: View {
   var body: some View {
     Canvas { context, size in
       context.withCGContext { ctx in
-        let warmMix = max(0, min(1, (valence - 0.35) / 0.65))
-        let hueShift = (valence - 0.5) * 28.0
+        let pearlMix = max(0, min(1, (valence - 0.35) / 0.65))
+        let hueShift = (valence - 0.5) * 16.0
         let silverColor = NSColor.oklch((
-          dark ? 0.985 : 0.94,
-          dark ? 0.012 + warmMix * 0.055 : 0.030 + warmMix * 0.045,
-          warmMix > 0.35 ? 78.0 : 286.0
+          dark ? 0.985 : 0.945,
+          dark ? 0.012 + pearlMix * 0.016 : 0.025 + pearlMix * 0.018,
+          290.0 + pearlMix * 10.0
         ))
         let rimColor = NSColor.oklch((
           dark ? 0.88 : 0.58,
-          0.075 + arousal * 0.05,
-          290.0 + hueShift
+          0.075 + arousal * 0.045,
+          292.0 + hueShift
         ))
 
         ctx.saveGState()

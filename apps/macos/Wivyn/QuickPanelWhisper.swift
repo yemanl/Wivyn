@@ -49,10 +49,17 @@ struct QuickPanelWhisperStrip: View {
 
   var body: some View {
     HStack(alignment: .center, spacing: 9) {
-      Circle()
-        .fill(Color(light: (0.68, 0.10, 74), dark: (0.91, 0.09, 78)))
-        .frame(width: 5.5, height: 5.5)
-        .modifier(Breathing())
+      ZStack {
+        Circle()
+          .fill(CircadianOptics.pearlBeacon.opacity(0.28))
+          .frame(width: 11, height: 11)
+          .blur(radius: 2)
+        Circle()
+          .fill(CircadianOptics.pearlBeacon)
+          .frame(width: 5, height: 5)
+      }
+      .frame(width: 11, height: 11)
+      .modifier(Breathing())
 
       Text(Typeface.voice(whisper.text, size: 12.5))
         .foregroundStyle(Palette.ink2)

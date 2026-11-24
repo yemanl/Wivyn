@@ -91,7 +91,7 @@ struct MindPage: View {
       if let line = justAwakenedLine, !isSleepingNow {
         HStack(spacing: 10) {
           Circle()
-            .fill(Color(light: (0.68, 0.10, 74), dark: (0.91, 0.09, 78)))
+            .fill(CircadianOptics.pearlBeacon)
             .frame(width: 5.5, height: 5.5)
           Text(Typeface.voice("“\(line)”", size: 12.5))
             .foregroundStyle(Palette.ink)
@@ -360,7 +360,7 @@ private struct MindSleepVeilOverlay: View {
             let wordAlpha = (reduceMotion ? 0.65 : max(0, sin(t * 0.78 + Double(idx) * 2.1) * 0.40 + 0.52)) * progress
             Text(word)
               .font(Typeface.italic(12))
-              .foregroundStyle(Color(nsColor: .oklch((0.90, 0.05, 80))).opacity(wordAlpha))
+              .foregroundStyle(Color(nsColor: .oklch((0.92, 0.025, 290))).opacity(wordAlpha))
               .offset(x: orbitX, y: orbitY)
           }
 
@@ -370,17 +370,18 @@ private struct MindSleepVeilOverlay: View {
         .frame(height: 152)
 
         Text(Typeface.voice("把今天的碎片收进梦里…", size: 14))
-          .foregroundStyle(Color(nsColor: .oklch((0.92, 0.04, 82))).opacity(0.92))
+          .foregroundStyle(Color(nsColor: .oklch((0.95, 0.018, 292))).opacity(0.92))
 
         Button("轻掀纱帘看看") {
           onPeek()
         }
         .buttonStyle(.plain)
         .font(Typeface.ui(Metrics.meta))
-        .foregroundStyle(Color(nsColor: .oklch((0.84, 0.04, 290))).opacity(0.75))
-        .padding(.horizontal, 10)
+        .foregroundStyle(Color(nsColor: .oklch((0.88, 0.032, 292))).opacity(0.84))
+        .padding(.horizontal, 11)
         .frame(height: 24)
         .background(Palette.pureWhite.opacity(0.08), in: Capsule())
+        .overlay(Capsule().strokeBorder(Palette.pureWhite.opacity(0.16), lineWidth: 0.5))
         .padding(.top, 6)
       }
       .opacity(max(0, (progress - 0.15) / 0.85))

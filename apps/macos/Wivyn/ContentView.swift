@@ -14,7 +14,6 @@ struct ContentView: View {
   @State private var peeking = false
   @State private var workClock = SidebarWorkClock()
   @State private var quickSwitcher = QuickSwitcherController()
-  @State private var paperPointer = CircadianPointerAnchor()
   @State private var circadianStart = Date()
   @State private var atmosphere = AtmospherePreferences.shared
 
@@ -74,33 +73,11 @@ struct ContentView: View {
 
   /// The mist belongs to the canvas, so it continues under the page's inset and rounded corners.
   private var canvas: some View {
-    let dark = colorScheme == .dark
-    let hour = CircadianOptics.currentHour()
-    let warmGlow = CircadianOptics.rimTint(for: hour, dark: dark)
-    return Palette.canvas
-      .overlay(alignment: .topLeading) {
-        if atmosphere.circadianLightEnabled {
-          RadialGradient(
-            colors: [warmGlow.opacity(dark ? 0.11 : 0.16), .clear],
-            center: .topLeading,
-            startRadius: 10,
-            endRadius: 340
-          )
-          .allowsHitTesting(false)
-        }
-      }
-      .overlay(alignment: .bottom) {
-        LinearGradient(
-          colors: [
-            Palette.petal.opacity(0),
-            (atmosphere.circadianLightEnabled ? warmGlow : Palette.petal).opacity(dark ? 0.12 : 0.16),
-          ],
-          startPoint: .top,
-          endPoint: .bottom
-        )
+    Palette.canvas.overlay(alignment: .bottom) {
+      LinearGradient(colors: [Palette.petal.opacity(0), Palette.petal.opacity(0.16)], startPoint: .top, endPoint: .bottom)
         .frame(height: 260)
         .allowsHitTesting(false)
-      }
+    }
   }
 
   private var titleStrip: some View {
@@ -188,8 +165,6 @@ struct ContentView: View {
           TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || !appearsActive)) { timeline in
             let elapsed = timeline.date.timeIntervalSince(circadianStart)
             let hour = CircadianOptics.currentHour(from: timeline.date)
-            let ptrX = Float(paperPointer.point.x)
-            let ptrY = Float(paperPointer.point.y)
             Rectangle()
               .fill(Palette.paper)
               .visualEffect { content, proxy in
@@ -198,7 +173,6 @@ struct ContentView: View {
                     .float2(proxy.size),
                     .float(Float(hour)),
                     .float(Float(elapsed)),
-                    .float2(ptrX, ptrY),
                     .float(dark ? 1 : 0),
                     .float(1.0)
                   )
@@ -211,7 +185,7 @@ struct ContentView: View {
               let hour = CircadianOptics.currentHour(from: timeline.date)
               Rectangle()
                 .fill(Palette.paper)
-                .frame(height: 320)
+                .frame(height: 96)
                 .visualEffect { content, proxy in
                   content.colorEffect(
                     ShaderLibrary.circadianReadingGlaze(
@@ -229,38 +203,28 @@ struct ContentView: View {
           Palette.paper
         }
       }
-      .onContinuousHover { phase in
-        guard liveStartPage else {
-          if paperPointer.point.x >= 0 { paperPointer.point = CGPoint(x: -1, y: -1) }
-          return
-        }
-        switch phase {
-        case .active(let pt):
-          let w = max(600, MainWindow.current?.frame.width ?? 1180)
-          let h = max(480, MainWindow.current?.frame.height ?? 780)
-          paperPointer.point = CGPoint(x: max(0, min(1, pt.x / w)), y: max(0, min(1, pt.y / h)))
-        case .ended:
-          paperPointer.point = CGPoint(x: -1, y: -1)
-        }
-      }
       .clipShape(.rect(cornerRadius: Metrics.radius))
       .overlay {
+        RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line, lineWidth: 0.5)
+      }
+      .overlay(alignment: .top) {
         if showCircadian {
-          RoundedRectangle(cornerRadius: Metrics.radius)
-            .strokeBorder(
-              LinearGradient(
-                stops: [
-                  .init(color: CircadianOptics.rimTint(for: currentHour, dark: dark).opacity(liveStartPage ? (dark ? 0.36 : 0.30) : (dark ? 0.24 : 0.18)), location: 0),
-                  .init(color: Palette.line, location: 0.28),
-                  .init(color: Palette.line, location: 1.0),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-              ),
-              lineWidth: liveStartPage ? 0.75 : 0.55
-            )
-        } else {
-          RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line, lineWidth: 0.5)
+          // Razor-fine top-center specular bevel: light grazing the upper crest of fine paper or obsidian lacquer.
+          let rim = CircadianOptics.rimTint(for: currentHour, dark: dark)
+          LinearGradient(
+            stops: [
+              .init(color: .clear, location: 0.08),
+              .init(color: rim.opacity(liveStartPage ? (dark ? 0.34 : 0.45) : (dark ? 0.22 : 0.32)), location: 0.36),
+              .init(color: Palette.pureWhite.opacity(dark ? 0.20 : 0.72), location: 0.50),
+              .init(color: rim.opacity(liveStartPage ? (dark ? 0.34 : 0.45) : (dark ? 0.22 : 0.32)), location: 0.64),
+              .init(color: .clear, location: 0.92),
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+          )
+          .frame(height: 0.75)
+          .clipShape(.rect(cornerRadius: Metrics.radius))
+          .allowsHitTesting(false)
         }
       }
       // Keep the page card 1pt below the window's top safe-area boundary so macOS ScrollViews inside `detail`

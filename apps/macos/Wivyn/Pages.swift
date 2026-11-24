@@ -146,12 +146,14 @@ private struct Resume: View {
       WivynSoundEngine.shared.trigger(.pulseTap, profile: .hapticOnly)
       session.selection = conversation.conversationId
     } label: {
-      ZStack(alignment: .topTrailing) {
-        VStack(alignment: .leading, spacing: 5) {
+      // Stacked desk-corner stationery slip: a quiet second letter sheet peeking 3.5pt below the top sheet.
+      HStack(spacing: 11) {
+        Capsule()
+          .fill(hovered ? Palette.wisteria : Palette.wisteria.opacity(0.36))
+          .frame(width: 2, height: 26)
+
+        VStack(alignment: .leading, spacing: 4) {
           HStack(spacing: 6) {
-            Circle()
-              .fill(hovered ? Palette.wisteria : Palette.petal.opacity(0.85))
-              .frame(width: 5, height: 5)
             Text(EditorialTime.resumeStamp(updatedAt: conversation.updatedAt))
               .font(Typeface.ui(10.5))
               .foregroundStyle(Palette.ink4)
@@ -178,24 +180,30 @@ private struct Resume: View {
             }
           }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .frame(maxWidth: 420, alignment: .leading)
-        .background(Palette.paper.opacity(0.88), in: .rect(cornerRadius: 10))
-        .overlay(
-          RoundedRectangle(cornerRadius: 10)
-            .strokeBorder(hovered ? Palette.wisteria.opacity(0.42) : Palette.line, lineWidth: hovered ? 0.8 : 0.5)
-        )
-        .shadow(
-          color: Palette.shadow.opacity(hovered ? 0.13 : 0.05),
-          radius: hovered ? 14 : 6,
-          y: hovered ? 5 : 2
-        )
-
-        ResumeDogEar(lifted: hovered)
       }
-      .rotationEffect(.degrees(hovered ? -0.35 : 0), anchor: .bottomLeading)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 10)
+      .frame(maxWidth: 420, alignment: .leading)
+      .background(Palette.paper.opacity(0.95), in: .rect(cornerRadius: 10))
+      .overlay(
+        RoundedRectangle(cornerRadius: 10)
+          .strokeBorder(hovered ? Palette.wisteria.opacity(0.38) : Palette.line, lineWidth: 0.5)
+      )
+      .shadow(
+        color: Palette.shadow.opacity(hovered ? 0.10 : 0.045),
+        radius: hovered ? 12 : 5,
+        y: hovered ? 4 : 2
+      )
       .offset(y: hovered ? -1.5 : 0)
+      .background(alignment: .bottom) {
+        RoundedRectangle(cornerRadius: 10)
+          .fill(Palette.well.opacity(0.86))
+          .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.line, lineWidth: 0.5))
+          .padding(.horizontal, 12)
+          .frame(height: 22)
+          .offset(y: hovered ? 5.0 : 3.5)
+      }
+      .padding(.bottom, 5)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -227,32 +235,6 @@ private struct Resume: View {
     .onHover { hovered = $0 }
     .frame(maxWidth: Metrics.column)
     .accessibilityLabel("接着聊：\(conversation.title)")
-  }
-}
-
-private struct ResumeDogEar: View {
-  let lifted: Bool
-
-  var body: some View {
-    let size: CGFloat = lifted ? 14 : 10
-    Path { p in
-      p.move(to: CGPoint(x: size, y: 0))
-      p.addLine(to: CGPoint(x: size, y: size))
-      p.addLine(to: CGPoint(x: 0, y: size))
-      p.closeSubpath()
-    }
-    .fill(Palette.wisteriaSoft.opacity(lifted ? 0.92 : 0.5))
-    .overlay {
-      Path { p in
-        p.move(to: CGPoint(x: size, y: 0))
-        p.addLine(to: CGPoint(x: 0, y: size))
-      }
-      .stroke(Palette.line2, lineWidth: 0.5)
-    }
-    .frame(width: size, height: size)
-    .clipShape(.rect(topTrailingRadius: 10))
-    .opacity(lifted ? 1 : 0.65)
-    .allowsHitTesting(false)
   }
 }
 
