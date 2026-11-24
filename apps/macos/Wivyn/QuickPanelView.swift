@@ -96,8 +96,39 @@ struct QuickPanelView: View {
     )
   }
 
+  private var ambientWhisper: QuickPanelWhisper? {
+    QuickPanelWhisper.resolve(session: session, model: model)
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
+      if let whisper = ambientWhisper {
+        QuickPanelWhisperStrip(
+          whisper: whisper,
+          onReply: {
+            withAnimation(Motion.spring(0.26) ?? Motion.leave) {
+              if model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !whisper.replyPrompt.isEmpty {
+                model.text = whisper.replyPrompt
+              }
+              model.dismissedWhisperKey = whisper.key
+              model.focusTrigger &+= 1
+            }
+            if let reminderId = whisper.reminderId { session.dismissReminder(reminderId) }
+            WivynSoundEngine.shared.trigger(.quoteTuck)
+          },
+          onDismiss: {
+            withAnimation(Motion.spring(0.26) ?? Motion.leave) {
+              model.dismissedWhisperKey = whisper.key
+            }
+            if let reminderId = whisper.reminderId { session.dismissReminder(reminderId) }
+            WivynSoundEngine.shared.trigger(.pulseTap)
+          }
+        )
+        .transition(.asymmetric(
+          insertion: .mist(blur: 4, scale: 0.985, y: -4),
+          removal: .mist(blur: 3, scale: 0.985, y: -4)
+        ))
+      }
       header
       if let context = model.frontmostContext {
         contextPill(context)
@@ -133,6 +164,7 @@ struct QuickPanelView: View {
     .frame(width: 560)
     .background(Palette.surface, in: .rect(cornerRadius: 16))
     .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.line2, lineWidth: 0.75))
+    .animation(Motion.spring(0.28) ?? Motion.leave, value: ambientWhisper)
     .onExitCommand { onDismiss() }
   }
 

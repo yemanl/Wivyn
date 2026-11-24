@@ -189,6 +189,7 @@ extension EnvironmentValues {
     settleTask?.cancel()
     settleTask = nil
     activeRequestId = nil
+    WivynSoundEngine.shared.trigger(.messageLand)
     overlayTearDownTask?.cancel()
     overlayTearDownTask = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .milliseconds(20))
@@ -213,6 +214,7 @@ extension EnvironmentValues {
       .trimmingCharacters(in: .whitespacesAndNewlines)
       .replacingOccurrences(of: #"\s*\n+\s*"#, with: " ", options: .regularExpression)
     guard !Motion.reduce, !trimmed.isEmpty, composerFrame.width > 0 else {
+      WivynSoundEngine.shared.trigger(.quoteTuck)
       onLanding?()
       return
     }
@@ -281,6 +283,7 @@ extension EnvironmentValues {
       try? await Task.sleep(for: .milliseconds(impactMs))
       guard !Task.isCancelled, let self else { return }
       self.composerImpactNonce &+= 1
+      WivynSoundEngine.shared.trigger(.quoteTuck)
       onLanding?()
     }
 

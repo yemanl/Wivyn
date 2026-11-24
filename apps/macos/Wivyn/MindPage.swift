@@ -6,9 +6,44 @@ import WivynKit
 /// taken back). Quiet by rule: no figures anywhere on it, no meters, no graphs (docs/design/README.md#the-mind-page).
 struct MindPage: View {
   @Environment(Session.self) private var session
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var curtainProgress: Double = 0
+  @State private var peekBehindCurtain = false
+  @State private var justAwakenedLine: String?
+  @State private var wasSleeping = false
+
+  private var isSleepingNow: Bool {
+    session.mind.state == .sleeping || session.mind.triggeringSleep
+  }
+
+  private var dreamFragments: [String] {
+    func clip(_ raw: String) -> String {
+      let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+      let clause = clean.split(whereSeparator: { "，。！？；、".contains($0) }).first.map(String.init) ?? clean
+      if clause.count <= 9 { return clause }
+      return String(clause.prefix(8)) + "…"
+    }
+    var picks: [String] = []
+    for concern in session.mind.openConcerns.prefix(2) {
+      let short = clip(concern.summary)
+      if !short.isEmpty && !picks.contains(short) { picks.append(short) }
+    }
+    if let felt = session.mind.days.first?.felt.first {
+      let short = clip(felt)
+      if !short.isEmpty && !picks.contains(short) { picks.append(short) }
+    }
+    let fallbacks = ["藤雾微光", "收拢白日", "留一盏灯"]
+    for item in fallbacks where picks.count < 3 {
+      if !picks.contains(item) { picks.append(item) }
+    }
+    return Array(picks.prefix(3))
+  }
 
   var body: some View {
     @Bindable var mind = session.mind
+    let showCurtain = isSleepingNow && !peekBehindCurtain
+
     VStack(spacing: 0) {
       HStack(spacing: 16) {
         Choice(options: MindStore.Facet.allCases, selection: $mind.facet, identifier: { "mind.facet.\($0.rawValue)" }) { Text($0.title) }
@@ -19,22 +54,150 @@ struct MindPage: View {
       .padding(.top, 14)
       .padding(.bottom, 6)
 
+      if let line = justAwakenedLine, !isSleepingNow {
+        HStack(spacing: 10) {
+          Circle()
+            .fill(Color(light: (0.68, 0.10, 74), dark: (0.91, 0.09, 78)))
+            .frame(width: 5.5, height: 5.5)
+          Text(Typeface.voice("“\(line)”", size: 12.5))
+            .foregroundStyle(Palette.ink)
+            .lineSpacing(3)
+            .fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 8)
+          Button("去聊聊") {
+            justAwakenedLine = nil
+            session.newConversation()
+          }
+          .buttonStyle(.plain)
+          .font(.system(size: Metrics.label, weight: .medium))
+          .foregroundStyle(Palette.wisteriaInk)
+          .padding(.horizontal, 8)
+          .frame(height: 22)
+          .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 6))
+
+          Button {
+            withAnimation(Motion.leave) { justAwakenedLine = nil }
+          } label: {
+            Image(systemName: "xmark")
+              .font(Typeface.ui(9.5, weight: .medium))
+              .foregroundStyle(Palette.ink4)
+          }
+          .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .background(Palette.wisteriaSoft.opacity(0.55), in: .rect(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.wisteria.opacity(0.24), lineWidth: 0.5))
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .padding(.bottom, 4)
+        .transition(.mist(blur: 5, scale: 0.99, y: -4))
+      }
+
       ZStack {
-        switch mind.facet {
-        case .thread: ThreadFacet()
-        case .memory: MemoryFacet()
-        case .prune: PruneFacet()
+        let curtainVal = Float(curtainProgress)
+        let darkFlag: Float = colorScheme == .dark ? 1 : 0
+        ZStack {
+          switch mind.facet {
+          case .thread: ThreadFacet()
+          case .memory: MemoryFacet()
+          case .prune: PruneFacet()
+          }
+        }
+        .id(mind.facet)
+        // A facet comes into focus in place; it does not slide in from the side it was picked on.
+        .transition(.asymmetric(insertion: .mist(blur: 6, scale: 0.99), removal: .opacity.animation(Motion.leave)))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .visualEffect { content, proxy in
+          content.colorEffect(
+            ShaderLibrary.sleepCurtain(
+              .float2(proxy.size),
+              .float(curtainVal),
+              .float(Float(Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 10_000))),
+              .float(darkFlag)
+            )
+          )
+        }
+
+        if curtainProgress > 0.02 {
+          MindSleepVeilOverlay(
+            progress: curtainProgress,
+            fragments: dreamFragments,
+            onPeek: {
+              withAnimation(Motion.spring(0.42) ?? Motion.leave) {
+                peekBehindCurtain = true
+                curtainProgress = 0
+              }
+            }
+          )
+          .transition(.opacity)
+        } else if isSleepingNow && peekBehindCurtain {
+          VStack {
+            Spacer()
+            Button {
+              withAnimation(Motion.spring(0.5) ?? Motion.leave) {
+                peekBehindCurtain = false
+                curtainProgress = 1
+              }
+            } label: {
+              HStack(spacing: 6) {
+                Image(systemName: "moon").font(Typeface.ui(10))
+                Text("拉回梦境纱帘")
+              }
+              .font(.system(size: Metrics.meta, weight: .medium))
+              .foregroundStyle(Palette.wisteriaInk)
+              .padding(.horizontal, 11)
+              .frame(height: 26)
+              .background(Palette.surface.opacity(0.92), in: Capsule())
+              .overlay(Capsule().strokeBorder(Palette.line2, lineWidth: 0.5))
+              .shadow(color: Palette.shadow.opacity(0.14), radius: 10, y: 4)
+            }
+            .buttonStyle(Squish())
+            .padding(.bottom, 16)
+          }
         }
       }
-      .id(mind.facet)
-      // A facet comes into focus in place; it does not slide in from the side it was picked on.
-      .transition(.asymmetric(insertion: .mist(blur: 6, scale: 0.99), removal: .opacity.animation(Motion.leave)))
       .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     .animation(Motion.spring(0.34) ?? Motion.leave, value: mind.facet)
+    .animation(Motion.spring(0.35) ?? Motion.leave, value: justAwakenedLine)
     .sheet(mind.form != nil, close: { mind.form = nil }) { MindForm() }
     .background { facetKeys }
-    .onAppear { mind.load() }
+    .onAppear {
+      mind.load()
+      wasSleeping = isSleepingNow
+      curtainProgress = showCurtain ? 1 : 0
+    }
+    .onChange(of: isSleepingNow) { oldVal, sleeping in
+      if sleeping {
+        wasSleeping = true
+        peekBehindCurtain = false
+        justAwakenedLine = nil
+        withAnimation(reduceMotion ? Motion.leave : Motion.easeInOut(1.05)) {
+          curtainProgress = 1
+        }
+      } else {
+        withAnimation(reduceMotion ? Motion.leave : Motion.easeInOut(0.95)) {
+          curtainProgress = 0
+        }
+        if oldVal || wasSleeping {
+          wasSleeping = false
+          WivynSoundEngine.shared.trigger(.wakeChime)
+          if let line = session.presence {
+            withAnimation(Motion.spring(0.45) ?? Motion.leave) {
+              justAwakenedLine = line
+            }
+          }
+        }
+      }
+    }
+    .onChange(of: session.presence) { _, newLine in
+      if !isSleepingNow, let newLine, justAwakenedLine == nil, wasSleeping {
+        withAnimation(Motion.spring(0.45) ?? Motion.leave) {
+          justAwakenedLine = newLine
+        }
+      }
+    }
   }
 
   /// ⌘1, ⌘2 and ⌘3 go to the facets.
@@ -91,7 +254,10 @@ private struct MindStateLine: View {
       .id(mind.state)
       .transition(.asymmetric(insertion: .mist(blur: 4, y: 5), removal: .mist(blur: 4, y: -5)))
       if mind.state == .awake {
-        Button { session.mind.sleepNow() } label: {
+        Button {
+          WivynSoundEngine.shared.trigger(.pulseTap)
+          session.mind.sleepNow()
+        } label: {
           HStack(spacing: 5) {
             Image(systemName: "moon").font(Typeface.ui(10, weight: .medium))
             Text("睡一觉")
@@ -127,6 +293,58 @@ private struct MindStateLine: View {
     case .awake: "醒着 · " + (mind.lastSleepAt.map { MindWords.slept($0) + "睡过一觉" } ?? "还没睡过觉")
     case .sleeping: "睡着了 · 在把白天的事理一遍"
     case .exploring: "出门探索了" + (mind.explorations.first(where: \.live).map { " · " + $0.title } ?? "")
+    }
+  }
+}
+
+/// Calm dream core floating over the sleep curtain while Wivyn consolidates memories.
+private struct MindSleepVeilOverlay: View {
+  let progress: Double
+  let fragments: [String]
+  let onPeek: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  var body: some View {
+    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { timeline in
+      let t = timeline.date.timeIntervalSinceReferenceDate
+      let frame = AgentParticleGeometry.batch(AgentParticleGeometry.field(at: t * 0.42, events: [], reduced: reduceMotion))
+
+      ZStack {
+        VStack(spacing: 14) {
+          ZStack {
+            ForEach(Array(fragments.enumerated()), id: \.offset) { idx, word in
+              let angle = t * 0.24 + Double(idx) * (Double.pi * 2 / 3)
+              let orbitX = cos(angle) * 168 * progress
+              let orbitY = sin(angle) * 62 * progress
+              let wordAlpha = (reduceMotion ? 0.65 : max(0, sin(t * 0.78 + Double(idx) * 2.1) * 0.40 + 0.52)) * progress
+              Text(word)
+                .font(Typeface.italic(12))
+                .foregroundStyle(Color(nsColor: .oklch((0.90, 0.05, 80))).opacity(wordAlpha))
+                .offset(x: orbitX, y: orbitY)
+            }
+
+            MoodParticleCanvas(frame: frame, dark: true, valence: 0.78, arousal: 0.14, side: 82)
+              .scaleEffect(0.86 + 0.14 * progress)
+          }
+          .frame(height: 152)
+
+          Text(Typeface.voice("把今天的碎片收进梦里…", size: 14))
+            .foregroundStyle(Color(nsColor: .oklch((0.92, 0.04, 82))).opacity(0.92))
+
+          Button("轻掀纱帘看看") {
+            onPeek()
+          }
+          .buttonStyle(.plain)
+          .font(.system(size: Metrics.meta))
+          .foregroundStyle(Color(nsColor: .oklch((0.84, 0.04, 290))).opacity(0.75))
+          .padding(.horizontal, 10)
+          .frame(height: 24)
+          .background(Palette.pureWhite.opacity(0.08), in: Capsule())
+          .padding(.top, 6)
+        }
+        .opacity(max(0, (progress - 0.15) / 0.85))
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
   }
 }

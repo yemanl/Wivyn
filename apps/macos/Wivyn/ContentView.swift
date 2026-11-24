@@ -10,9 +10,13 @@ struct ContentView: View {
   @Environment(\.appearsActive) private var appearsActive
   private var docked: Bool { session.sidebarDocked }
   @Environment(\.openWindow) private var openWindow
+  @Environment(\.colorScheme) private var colorScheme
   @State private var peeking = false
   @State private var workClock = SidebarWorkClock()
   @State private var quickSwitcher = QuickSwitcherController()
+  @State private var paperPointer = CGPoint(x: -1, y: -1)
+  @State private var circadianStart = Date()
+  @State private var atmosphere = AtmospherePreferences.shared
 
   private var animateWork: Bool {
     (docked || peeking || quickSwitcher.isPresented) && session.place != .settings && !session.workingConversations.isEmpty && appearsActive && !reduceMotion
@@ -151,10 +155,92 @@ struct ContentView: View {
   }
 
   private var page: some View {
-    detail
-      .background { Palette.paper }
+    let showCircadian = atmosphere.circadianLightEnabled && session.place != .settings
+    let liveStartPage = showCircadian && mood == .alive
+    let dark = colorScheme == .dark
+    let currentHour = CircadianOptics.currentHour()
+
+    return detail
+      .background {
+        if liveStartPage {
+          TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion || !appearsActive)) { timeline in
+            let elapsed = timeline.date.timeIntervalSince(circadianStart)
+            let hour = CircadianOptics.currentHour(from: timeline.date)
+            let ptrX = Float(paperPointer.x)
+            let ptrY = Float(paperPointer.y)
+            Rectangle()
+              .fill(Palette.paper)
+              .visualEffect { content, proxy in
+                content.colorEffect(
+                  ShaderLibrary.circadianPaper(
+                    .float2(proxy.size),
+                    .float(Float(hour)),
+                    .float(Float(elapsed)),
+                    .float2(ptrX, ptrY),
+                    .float(dark ? 1 : 0),
+                    .float(1.0)
+                  )
+                )
+              }
+          }
+        } else if showCircadian {
+          Palette.paper.overlay(alignment: .top) {
+            TimelineView(.periodic(from: .now, by: 300)) { timeline in
+              let hour = CircadianOptics.currentHour(from: timeline.date)
+              Rectangle()
+                .fill(Palette.paper)
+                .frame(height: 156)
+                .visualEffect { content, proxy in
+                  content.colorEffect(
+                    ShaderLibrary.circadianReadingGlaze(
+                      .float2(proxy.size),
+                      .float(Float(hour)),
+                      .float(dark ? 1 : 0),
+                      .float(1.0)
+                    )
+                  )
+                }
+            }
+            .allowsHitTesting(false)
+          }
+        } else {
+          Palette.paper
+        }
+      }
+      .onContinuousHover { phase in
+        guard liveStartPage else {
+          if paperPointer.x >= 0 { paperPointer = CGPoint(x: -1, y: -1) }
+          return
+        }
+        switch phase {
+        case .active(let pt):
+          let w = max(600, MainWindow.current?.frame.width ?? 1180)
+          let h = max(480, MainWindow.current?.frame.height ?? 780)
+          paperPointer = CGPoint(x: max(0, min(1, pt.x / w)), y: max(0, min(1, pt.y / h)))
+        case .ended:
+          paperPointer = CGPoint(x: -1, y: -1)
+        }
+      }
       .clipShape(.rect(cornerRadius: Metrics.radius))
-      .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line, lineWidth: 0.5))
+      .overlay {
+        if showCircadian {
+          RoundedRectangle(cornerRadius: Metrics.radius)
+            .strokeBorder(
+              LinearGradient(
+                stops: [
+                  .init(color: CircadianOptics.rimTint(for: currentHour, dark: dark).opacity(liveStartPage ? (dark ? 0.36 : 0.30) : (dark ? 0.24 : 0.18)), location: 0),
+                  .init(color: Palette.line, location: 0.28),
+                  .init(color: Palette.line, location: 1.0),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+              ),
+              lineWidth: liveStartPage ? 0.75 : 0.55
+            )
+        } else {
+          RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line, lineWidth: 0.5)
+        }
+      }
       // Keep the page card 1pt below the window's top safe-area boundary so macOS ScrollViews inside `detail`
       // never expand upward into `titleStrip` (NSScrollPocket / HostingScrollView) and steal clicks from its buttons.
       .padding(.top, 1)

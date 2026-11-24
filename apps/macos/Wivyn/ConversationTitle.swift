@@ -29,6 +29,7 @@ extension Session {
 struct ConversationTitle: View {
   let title: String
   let activity: TitleActivity
+  @Environment(Session.self) private var session
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.appearsActive) private var appearsActive
   @Environment(\.colorScheme) private var colorScheme
@@ -61,8 +62,15 @@ struct ConversationTitle: View {
   }
 
   private func plate(_ levels: Levels) -> some View {
-    let strength = colorScheme == .dark ? 1.0 : 0.7
-    let shape = TitleShape(levels)
+    let dark = colorScheme == .dark
+    let strength = dark ? 1.0 : 0.7
+    let optics = session.moodOptics
+    let useMood = AtmospherePreferences.shared.moodOpticsEnabled
+    let mistTone = useMood ? optics.titleMistColor(dark: dark) : Palette.mist
+    let glowTone = useMood ? optics.titleGlowColor(dark: dark) : Palette.glow
+    let shapedPhase = levels.phase * (useMood ? optics.cadence : 1.0)
+    let pacedLevels = Levels(phase: shapedPhase, stir: levels.stir, flow: levels.flow, grey: levels.grey)
+    let shape = TitleShape(pacedLevels)
     return Text(title)
       .font(Typeface.title)
       .tracking(0.5)
@@ -77,43 +85,43 @@ struct ConversationTitle: View {
       .background {
         // The ink's light, just showing past each point.
         HStack {
-          Ellipse().fill(Palette.mist).frame(width: 22, height: 13)
+          Ellipse().fill(mistTone).frame(width: 22, height: 13)
           Spacer(minLength: 0)
-          Ellipse().fill(Palette.mist).frame(width: 22, height: 13)
+          Ellipse().fill(mistTone).frame(width: 22, height: 13)
         }
         .blur(radius: 8)
-        .opacity((0.2 + 0.22 * levels.stir) * (1 - levels.grey))
+        .opacity((0.2 + 0.22 * pacedLevels.stir) * (1 - pacedLevels.grey))
       }
       .background {
         shape.fill(Palette.paper)
           .visualEffect { content, proxy in
             content.colorEffect(ShaderLibrary.titleMist(
-              .float2(proxy.size), .float(levels.phase), .float(levels.stir), .float(levels.flow), .float(levels.grey),
-              .float(strength), .color(Palette.mist), .color(Palette.glow)))
+              .float2(proxy.size), .float(pacedLevels.phase), .float(pacedLevels.stir), .float(pacedLevels.flow), .float(pacedLevels.grey),
+              .float(strength), .color(mistTone), .color(glowTone)))
           }
       }
-      .overlay { shape.strokeBorder(rim(levels), lineWidth: 0.75) }
+      .overlay { shape.strokeBorder(rim(pacedLevels, accent: mistTone), lineWidth: 0.75) }
       .overlay {
         // Lacquer catches a little light along its top edge.
-        shape.strokeBorder(LinearGradient(colors: [Palette.glow.opacity(0.16), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.75)
+        shape.strokeBorder(LinearGradient(colors: [glowTone.opacity(0.18), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.75)
       }
       .overlay {
         // Replying, a gleam travels the rim with the ink inside it.
-        if levels.flow > 0.01 {
-          let at = (levels.phase * 0.22).truncatingRemainder(dividingBy: 1.3) - 0.15
+        if pacedLevels.flow > 0.01 {
+          let at = (pacedLevels.phase * 0.22).truncatingRemainder(dividingBy: 1.3) - 0.15
           shape.strokeBorder(
-            LinearGradient(stops: [.init(color: .clear, location: at - 0.14), .init(color: Palette.glow, location: at), .init(color: .clear, location: at + 0.14)], startPoint: .leading, endPoint: .trailing),
+            LinearGradient(stops: [.init(color: .clear, location: at - 0.14), .init(color: glowTone, location: at), .init(color: .clear, location: at + 0.14)], startPoint: .leading, endPoint: .trailing),
             lineWidth: 0.75
           )
-          .opacity(0.8 * levels.flow)
+          .opacity(0.8 * pacedLevels.flow)
         }
       }
   }
 
   /// The line is deepest where the ink is, at the ends, and fades to a hairline over the words.
-  private func rim(_ levels: Levels) -> LinearGradient {
-    let end = Palette.wisteria.opacity((0.5 + 0.35 * levels.stir) * (1 - 0.6 * levels.grey))
-    let shoulder = Palette.wisteria.opacity(0.22 + 0.15 * levels.stir)
+  private func rim(_ levels: Levels, accent: Color) -> LinearGradient {
+    let end = accent.opacity((0.5 + 0.35 * levels.stir) * (1 - 0.6 * levels.grey))
+    let shoulder = accent.opacity(0.22 + 0.15 * levels.stir)
     return LinearGradient(stops: [
       .init(color: end, location: 0), .init(color: shoulder, location: 0.16), .init(color: Palette.line2, location: 0.36),
       .init(color: Palette.line2, location: 0.64), .init(color: shoulder, location: 0.84), .init(color: end, location: 1),

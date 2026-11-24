@@ -102,6 +102,24 @@ final class Session {
   @ObservationIgnored private(set) lazy var settings = SettingsStore(session: self)
   @ObservationIgnored private(set) lazy var mind = MindStore(session: self)
   @ObservationIgnored private(set) lazy var featureMap = FeatureMapStore(session: self)
+  @ObservationIgnored private(set) lazy var bookmarks = WivynBookmarkStore(channel: runtimePaths.channel)
+  /// Latest qualitative emotional tone read from `emotion.thread`, used to tint optical chrome without raw figures.
+  var latestMoodTone: MindDay.Tone?
+  /// Top open concern summary refreshed quietly for QuickPanel's ambient whisper strip.
+  var ambientConcernSummary: String?
+  /// True when Wivyn recently woke up with a fresh presence line the owner hasn't seen yet.
+  var hasUnseenWakeBeacon: Bool {
+    AtmospherePreferences.shared.moodOpticsEnabled
+      && presence != nil
+      && presenceComposedAt != nil
+      && place != .mind
+  }
+  /// Qualitative optical expression derived from real mind state and time of day.
+  var moodOptics: MoodOpticsProfile {
+    guard AtmospherePreferences.shared.moodOpticsEnabled else { return .neutral }
+    let tone = latestMoodTone ?? mind.days.first?.tone
+    return MoodOpticsProfile.resolve(tone: tone, state: mind.state)
+  }
   /// Live LSP language-server overview (built-in + custom `lsp.json`, plus active instances).
   var lsp: LspOverview?
   /// Current workspace Git status for the active project (pulled on demand and after turns).
@@ -311,6 +329,9 @@ final class Session {
       await refreshReminders(from: spawned, connectionGeneration: generation)
       await refreshQuietHours(from: spawned, connectionGeneration: generation)
       await refreshLsp(from: spawned, connectionGeneration: generation)
+      Task { [weak self] in
+        await self?.refreshAmbientMind(from: spawned, connectionGeneration: generation)
+      }
 
       let persistedSelection = try await reload(from: spawned, connectionGeneration: generation)
       guard isCurrentConnection(spawned, generation) else { return }
@@ -390,6 +411,9 @@ final class Session {
       notify(notice)
     case .presenceUpdated(let text, let composedAt):
       hear(text: text, composedAt: composedAt)
+      Task { [weak self] in
+        await self?.refreshAmbientMind(from: core, connectionGeneration: connectionGeneration)
+      }
     case .reminderFired(let reminder):
       handleReminderFired(reminder)
     case .pluginsChanged:
@@ -406,6 +430,9 @@ final class Session {
         await refreshQuietHours(from: core, connectionGeneration: connectionGeneration)
       case .emotion, .self:
         mind.threadChanged()
+        Task { [weak self] in
+          await self?.refreshAmbientMind(from: core, connectionGeneration: connectionGeneration)
+        }
       }
     case .conversationChanged(let conversationId):
       _ = try? await reload(from: core, connectionGeneration: connectionGeneration)

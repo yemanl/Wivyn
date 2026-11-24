@@ -73,6 +73,7 @@ test('tool calls, their output and diffs read back unchanged after a restart, pa
       snapshot = await core.conversations.snapshot({ conversationId });
     }
     assert.equal(snapshot.turns[0]?.status, 'answered');
+    assert.ok(snapshot.turns[0]?.createdAt && !Number.isNaN(Date.parse(snapshot.turns[0].createdAt)));
 
     const { items } = snapshot;
     assert.deepEqual(

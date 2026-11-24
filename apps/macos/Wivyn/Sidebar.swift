@@ -36,7 +36,8 @@ struct Sidebar: View {
       .scrollIndicators(.never)
 
       VStack(spacing: 1) {
-        SidebarAction(title: "心智", symbol: "camera.macro", shortcut: "⇧⌘M", selected: session.place == .mind, note: mindNote) { session.openMind() }
+        SidebarAction(title: "心智", symbol: "camera.macro", shortcut: "⇧⌘M", selected: session.place == .mind, note: mindNote, wakeBeacon: session.hasUnseenWakeBeacon && mindNote == nil) { session.openMind() }
+          .help(session.hasUnseenWakeBeacon ? "刚睡醒，留了句话给你" : "")
           .accessibilityIdentifier("sidebar.mind")
         SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { session.openSettings() }
           .accessibilityIdentifier("sidebar.settings")
@@ -401,6 +402,7 @@ struct SidebarAction: View {
   var selected = false
   /// A word at the end of the row; the shortcut takes its place under the pointer.
   var note: String?
+  var wakeBeacon = false
   let action: () -> Void
   @State private var hovered = false
   @State private var nudges = 0
@@ -409,28 +411,26 @@ struct SidebarAction: View {
     Button(action: action) {
       HStack(spacing: 9) {
         Image(systemName: symbol)
-          .font(.system(size: Metrics.ui, weight: .medium))
-          .symbolRenderingMode(.hierarchical)
-          .foregroundStyle(Palette.wisteria)
-          .symbolEffect(.bounce.up.byLayer, value: nudges)
-          .frame(width: 18)
+          .font(.system(size: Metrics.ui, weight: .medium)).symbolRenderingMode(.hierarchical)
+          .foregroundStyle(wakeBeacon ? Color(light: (0.66, 0.11, 74), dark: (0.90, 0.09, 78)) : Palette.wisteria)
+          .symbolEffect(.bounce.up.byLayer, value: nudges).frame(width: 18)
         Text(title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
         Spacer(minLength: 0)
         if let shortcut, hovered {
           Keycap(text: shortcut)
+        } else if wakeBeacon {
+          SidebarWakeBeacon().transition(.mist(blur: 4, scale: 0.6))
         } else if let note {
           Text(note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).transition(.mist(blur: 3))
         }
       }
-      .padding(.horizontal, Metrics.sidebarInset)
-      .frame(height: Metrics.sidebarRow)
-      .modifier(Haze(active: !selected, instant: true))
-      .slipMark(selected ? title : nil)
-      .contentShape(.rect)
+      .padding(.horizontal, Metrics.sidebarInset).frame(height: Metrics.sidebarRow)
+      .modifier(Haze(active: !selected, instant: true)).slipMark(selected ? title : nil).contentShape(.rect)
     }
     .buttonStyle(.plain)
     .onHover { hovered = $0; if $0 { nudges += 1 } }
     .accessibilityAddTraits(selected ? .isSelected : [])
+    .animation(Motion.spring(0.32) ?? Motion.leave, value: wakeBeacon)
   }
 }
 

@@ -24,6 +24,8 @@ final class QuickPanelModel {
   var replyConversationId: ConversationId?
   var replyBaselineSeq: Int?
   var copiedReply = false
+  /// Key of an ambient whisper the owner dismissed for this session so it stays politely tucked away.
+  var dismissedWhisperKey: String?
 
   var hasContent: Bool {
     !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
@@ -130,13 +132,28 @@ final class QuickPanelController: NSObject, NSWindowDelegate {
 
     let panel = ensurePanel(session: session)
     positionPanel(panel)
+    let restingFrame = panel.frame
     panel.alphaValue = 0
+    if !Motion.reduce {
+      panel.setFrameOrigin(NSPoint(x: restingFrame.origin.x, y: restingFrame.origin.y - 6))
+    }
     panel.orderFrontRegardless()
     panel.makeKey()
     NSAnimationContext.runAnimationGroup { ctx in
-      ctx.duration = 0.14
+      ctx.duration = 0.16
       ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
       panel.animator().alphaValue = 1
+      if !Motion.reduce {
+        panel.animator().setFrameOrigin(restingFrame.origin)
+      }
+    }
+    let hasWhisper = session.reminders.contains(where: { $0.status == .fired })
+      || (session.presence != nil && session.presenceComposedAt != nil)
+      || session.ambientConcernSummary != nil
+    if hasWhisper {
+      WivynSoundEngine.shared.trigger(.pulseTap)
+    } else {
+      WivynSoundEngine.shared.trigger(.pulseTap, profile: .hapticOnly)
     }
     model.focusTrigger &+= 1
   }

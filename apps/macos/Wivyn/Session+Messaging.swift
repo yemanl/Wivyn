@@ -288,7 +288,7 @@ extension Session {
     justSentRequestId = request
     withAnimation(Motion.spring(0.38, bounce: 0.16) ?? Motion.leave) {
       conversation.items.append(.message(.init(seq: seq, requestId: request, live: false, role: .owner, text: message, images: images, files: files)))
-      conversation.turns.append(Turn(requestId: request, message: message, images: images, files: files, status: .pending))
+      conversation.turns.append(Turn(requestId: request, message: message, images: images, files: files, createdAt: Date().formatted(.iso8601), status: .pending))
     }
     if let conversationId { working.insert(conversationId) }
     arriving = Task { [weak self] in

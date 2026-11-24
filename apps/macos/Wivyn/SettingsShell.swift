@@ -247,6 +247,7 @@ struct EmptyNote<Action: View>: View {
 struct AppearanceSettings: View {
   @Environment(Session.self) private var session
   @AppStorage(Appearance.key) private var appearance = Appearance.system
+  @State private var atmosphere = AtmospherePreferences.shared
 
   var body: some View {
     let paths = session.runtimePaths
@@ -270,6 +271,49 @@ struct AppearanceSettings: View {
         }
       }
       .padding(.bottom, 28)
+
+      SettingsGroup(title: "书房氛围") {
+        SettingsRow(title: "窗外天色微光", note: "随清晨、午后、薄暮与深夜为纸面边缘染上极克制的色温微光与漆夜星尘，不降低文字对比度。") {
+          Switch(isOn: $atmosphere.circadianLightEnabled)
+            .accessibilityIdentifier("appearance.circadianLight")
+        }
+        SettingsRow(title: "心境光语", note: "让标题漆梭、光学粒子与侧栏「心智」门缝微光随她的心境与苏醒轻轻呼吸。") {
+          Switch(isOn: $atmosphere.moodOpticsEnabled)
+            .accessibilityIdentifier("appearance.moodOptics")
+        }
+        SettingsRow(title: "手账页眉与紫藤书签", note: "跨日续聊时落一枚时辰页眉，可在任意回复纸缘夹入燕尾紫藤书签，起始页保留上次停笔的一页。") {
+          Switch(isOn: $atmosphere.editorialEnabled)
+            .accessibilityIdentifier("appearance.editorial")
+        }
+        SettingsRow(title: "微声提示", note: "气泡落纸、引用归位与后台任务完成时响起柔和的原生合成微声，免打扰时段自动静默。") {
+          Switch(isOn: $atmosphere.soundEnabled)
+            .accessibilityIdentifier("appearance.sound")
+        }
+        if atmosphere.soundEnabled {
+          SettingsRow(title: "音色质感", note: atmosphere.soundProfile.subtitle) {
+            HStack(spacing: 8) {
+              Choice(
+                options: [WivynSoundEngine.Profile.paperWood, .harmonicChime],
+                selection: Binding(
+                  get: { atmosphere.soundProfile == .harmonicChime ? .harmonicChime : .paperWood },
+                  set: { atmosphere.soundProfile = $0 }
+                )
+              ) { item in
+                Text(item.title)
+              }
+              .fixedSize()
+              Button("试听") {
+                WivynSoundEngine.shared.trigger(.turnComplete, force: true)
+              }
+              .buttonStyle(QuietButton())
+            }
+          }
+        }
+        SettingsRow(title: "触控板微震", note: "在消息落纸、夹取书签与呼出悬浮入口时提供轻柔的 Force Touch 指尖回响。") {
+          Switch(isOn: $atmosphere.hapticsEnabled)
+            .accessibilityIdentifier("appearance.haptics")
+        }
+      }
 
       SettingsGroup(title: "版本与存储") {
         SettingsRow(title: paths.channel.productName, note: "各通道的记忆、配置与会话库彼此独立。") {

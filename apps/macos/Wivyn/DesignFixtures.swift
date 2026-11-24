@@ -211,7 +211,9 @@ enum DesignFixtures {
         hasUnknownEffects: true
       ),
     ]
-    return Conversation(items: s.items, turns: [Turn(requestId: "r1", message: "", status: .answered), Turn(requestId: "r2", message: "", status: reply == codingReply ? .answered : .pending)], todos: todos, turnChanges: sampleChanges)
+    let overnight = Date().addingTimeInterval(-9 * 3600).formatted(.iso8601)
+    let nowIso = Date().formatted(.iso8601)
+    return Conversation(items: s.items, turns: [Turn(requestId: "r1", message: "", createdAt: overnight, status: .answered), Turn(requestId: "r2", message: "", createdAt: nowIso, status: reply == codingReply ? .answered : .pending)], todos: todos, turnChanges: sampleChanges)
   }
 
   static func rewindPreview(conversationId: String, requestId: String) -> RewindPreview {

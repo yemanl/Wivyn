@@ -8,9 +8,11 @@ struct ConversationView: View {
   /// The turn the evidence led to, kept for its marker; `glowing` is the brief light on it.
   @State private var focused: String?
   @State private var glowing = false
+  @State private var bookmarkedFocusBlockId: String?
   @State private var flightCoordinator = FlightCoordinator()
   @State private var scrollEdgeModel = ScrollEdgeModel()
   @State private var selectionPill: (id: UUID, text: String, rect: CGRect)?
+  @State private var atmosphere = AtmospherePreferences.shared
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Namespace private var composerSpace
 
@@ -53,6 +55,12 @@ struct ConversationView: View {
       return Array(rawBlocks.prefix(ownerIdx + 1))
     }()
     let settledTurnIds = Set(conversation.turns.filter { $0.status != .pending }.map(\.requestId))
+    let turnDates: [String: Date] = conversation.turns.reduce(into: [:]) { acc, turn in
+      if let iso = turn.createdAt, let parsed = EditorialTime.parseISO(iso) {
+        acc[turn.requestId] = parsed
+      }
+    }
+    let activeBookmarks = atmosphere.editorialEnabled ? session.bookmarks.bookmarks(for: session.selection) : []
     let lastBlockForTurn: [String: String] = blocks.reduce(into: [:]) { acc, block in
       if let reqId = block.turnRequestId, settledTurnIds.contains(reqId) {
         acc[reqId] = block.id
@@ -95,7 +103,19 @@ struct ConversationView: View {
                 }
                 ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
                   let previous = index > 0 ? blocks[index - 1] : nil
+                  let dividerHeader: EditorialTime.SectionHeader? = {
+                    guard atmosphere.editorialEnabled,
+                          let reqId = block.turnRequestId,
+                          reqId != previous?.turnRequestId,
+                          let currentDate = turnDates[reqId]
+                    else { return nil }
+                    let prevDate = blocks[..<index].reversed().lazy.compactMap { $0.turnRequestId.flatMap { turnDates[$0] } }.first
+                    return EditorialTime.divider(from: prevDate, to: currentDate)
+                  }()
                   VStack(alignment: .leading, spacing: 8) {
+                    if let dividerHeader {
+                      EditorialTimeDivider(header: dividerHeader)
+                    }
                     blockView(block)
                     if let reqId = block.turnRequestId,
                        lastBlockForTurn[reqId] == block.id,
@@ -109,7 +129,7 @@ struct ConversationView: View {
                       )
                     }
                   }
-                  .padding(.top, Self.blockSpacing(before: block, after: previous))
+                  .padding(.top, dividerHeader != nil ? 6 : Self.blockSpacing(before: block, after: previous))
                   .background {
                     if glowing, let focused, block.turnRequestId == focused {
                       RoundedRectangle(cornerRadius: Metrics.radius + 4).fill(Palette.wisteriaSoft.opacity(0.6)).padding(-10)
@@ -157,6 +177,32 @@ struct ConversationView: View {
             }
           }
           .overlay { ScrollEdgeShadowOverlay(model: scrollEdgeModel) }
+          .overlay(alignment: .topTrailing) {
+            if !activeBookmarks.isEmpty {
+              BookmarkIndexPill(
+                bookmarks: activeBookmarks,
+                onJump: { item in
+                  WivynSoundEngine.shared.trigger(.quoteTuck)
+                  withAnimation(Motion.spring(0.36) ?? Motion.leave) {
+                    reader.scrollTo(item.blockId, anchor: .center)
+                    bookmarkedFocusBlockId = item.blockId
+                  }
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    if bookmarkedFocusBlockId == item.blockId {
+                      withAnimation(Motion.fade(0.45)) { bookmarkedFocusBlockId = nil }
+                    }
+                  }
+                },
+                onRemove: { item in
+                  session.bookmarks.remove(conversationId: item.conversationId, blockId: item.blockId)
+                  WivynSoundEngine.shared.trigger(.pulseTap)
+                }
+              )
+              .padding(.top, 12)
+              .padding(.trailing, 14)
+              .transition(.mist(blur: 4, scale: 0.92))
+            }
+          }
           .onScrollGeometryChange(for: Int.self) { Int($0.visibleRect.height) } action: { _, _ in
             guard flightCoordinator.isFlying else { return }
             reader.scrollTo("transcript-bottom", anchor: .bottom)
@@ -345,16 +391,31 @@ struct ConversationView: View {
         }
       }
     case .wivyn(let message):
-      VStack(alignment: .leading, spacing: 8) {
-        Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
-        if !message.live {
-          LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480)
+      TranscriptBookmarkRow(
+        conversationId: session.selection,
+        blockId: block.id,
+        messageText: message.text,
+        live: message.live,
+        highlighted: bookmarkedFocusBlockId == block.id
+      ) {
+        VStack(alignment: .leading, spacing: 8) {
+          Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
+          if !message.live {
+            LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480)
+          }
         }
       }
       .contextMenu {
         if !message.text.isEmpty {
           Button("引用到输入框", systemImage: "text.quote") {
             quoteWithFlight(message.text)
+          }
+          if atmosphere.editorialEnabled, !message.live, let convId = session.selection {
+            let isPinned = session.bookmarks.bookmark(conversationId: convId, blockId: block.id) != nil
+            Button(isPinned ? "取下紫藤书签" : "夹一枚紫藤书签", systemImage: isPinned ? "bookmark.slash" : "bookmark") {
+              let added = session.bookmarks.toggle(conversationId: convId, blockId: block.id, text: message.text)
+              WivynSoundEngine.shared.trigger(added ? .quoteTuck : .pulseTap)
+            }
           }
         }
         if !busy, !readOnly, let reqId = message.requestId {

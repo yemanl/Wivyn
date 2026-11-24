@@ -142,13 +142,24 @@ export function projectTranscript({
   tool: (name: string) => ModuleTool | undefined;
   imagePathsFor?: (requestId: string | null, entryId: EntryId) => string[] | undefined;
 }): { turns: Turn[]; items: TranscriptItem[] } {
-  const turns: Turn[] = requests.map(({ requestId, message, images, files, status }) => ({
-    requestId,
-    message,
-    ...(images ? { images } : {}),
-    ...(files?.length ? { files } : {}),
-    status,
-  }));
+  const entryTimestamp = new Map<EntryId, string>();
+  for (const entry of entries) {
+    const ts = entry.model?.[0]?.timestamp;
+    if (typeof ts === 'number' && Number.isFinite(ts)) {
+      entryTimestamp.set(entry.id, new Date(ts).toISOString());
+    }
+  }
+  const turns: Turn[] = requests.map(({ requestId, message, images, files, status, entry }) => {
+    const createdAt = entry !== undefined ? entryTimestamp.get(entry) : undefined;
+    return {
+      requestId,
+      message,
+      ...(images ? { images } : {}),
+      ...(files?.length ? { files } : {}),
+      ...(createdAt ? { createdAt } : {}),
+      status,
+    };
+  });
   const status = new Map(turns.map(turn => [turn.requestId, turn.status]));
   const requestOf = new Map(
     requests.flatMap(request =>

@@ -220,6 +220,7 @@ extension Session {
       reminders.insert(reminder, at: 0)
     }
     guard notificationsEnabled else { return }
+    WivynSoundEngine.shared.trigger(.wakeChime)
     let prefix = runtimePaths.channel == .nightly ? "[Nightly] " : ""
     let body = reminder.body.isEmpty ? "到点了，点开回到对话。" : reminder.body
     Self.notifier.post(

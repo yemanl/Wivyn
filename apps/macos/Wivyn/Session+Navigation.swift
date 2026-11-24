@@ -136,6 +136,24 @@ extension Session {
     presenceComposedAt = text == nil ? nil : composedAt
   }
 
+  /// Lightly refreshes her latest qualitative tone and top open concern so title optics, particles,
+  /// and QuickPanel's whisper stay alive even before the owner opens MindPage.
+  func refreshAmbientMind(from activeCore: Core, connectionGeneration: Int) async {
+    guard !design else { return }
+    async let threadCall = try? activeCore.call(Modules.Emotion.Thread.self, .init(days: 7))
+    async let concernsCall = try? activeCore.call(Modules.Emotion.Concerns.self, .init(cursor: nil))
+    let (thread, concernsPage) = await (threadCall, concernsCall)
+    guard isCurrentConnection(activeCore, connectionGeneration) else { return }
+    if let latestDay = thread?.days.reversed().first(where: { !$0.felt.isEmpty }) ?? thread?.days.last {
+      latestMoodTone = latestDay.tone
+    }
+    if let open = concernsPage?.concerns.first(where: { [.open, .surfaced].contains($0.status) }) {
+      ambientConcernSummary = open.summary
+    } else if concernsPage != nil {
+      ambientConcernSummary = nil
+    }
+  }
+
   /// A new conversation's page showed her line: the core marks it seen, so she says it once.
   func presenceShown() {
     guard !design, let core, let composedAt = presenceComposedAt else { return }

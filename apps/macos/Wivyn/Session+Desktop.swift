@@ -43,6 +43,9 @@ extension Session {
 
   func notify(_ notice: Notice) {
     guard noticeGate.admit(notice, enabled: notificationsEnabled, viewing: viewing) else { return }
+    if !quietHours.isQuiet() {
+      WivynSoundEngine.shared.trigger(.turnComplete)
+    }
     let title = conversations.first { $0.conversationId == notice.conversationId }?.title ?? runtimePaths.channel.productName
     let prefix = runtimePaths.channel == .nightly ? "[Nightly] " : ""
     Self.notifier.post(id: notice.eventId, title: prefix + title, body: notice.kind.line, conversationId: notice.conversationId, reminderId: nil)
