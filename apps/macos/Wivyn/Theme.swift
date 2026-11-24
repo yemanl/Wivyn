@@ -31,16 +31,16 @@ enum Palette {
   static let line2 = Color(light: (0.848, 0.028, 302), dark: (0.315, 0.030, 298))
 
   // Text: emphasis/titles, reading body, secondary, labels, timestamps and placeholders.
-  static let ink = Color(light: (0.205, 0.032, 296), dark: (0.848, 0.010, 296))
-  static let inkBody = Color(light: (0.220, 0.032, 296), dark: (0.778, 0.013, 298))
-  static let ink2 = Color(light: (0.380, 0.034, 298), dark: (0.695, 0.018, 299))
-  static let ink3 = Color(light: (0.495, 0.032, 300), dark: (0.608, 0.022, 300))
-  static let ink4 = Color(light: (0.575, 0.028, 302), dark: (0.538, 0.025, 300))
+  static let ink = Color(light: (0.205, 0.032, 296), dark: (0.715, 0.012, 296))
+  static let inkBody = Color(light: (0.220, 0.032, 296), dark: (0.660, 0.014, 298))
+  static let ink2 = Color(light: (0.380, 0.034, 298), dark: (0.600, 0.018, 299))
+  static let ink3 = Color(light: (0.495, 0.032, 300), dark: (0.558, 0.021, 300))
+  static let ink4 = Color(light: (0.575, 0.028, 302), dark: (0.518, 0.023, 300))
 
   // Prose inline code & blockquote accents (whisper-light wisteria mist).
   static let codeFill = Color(light: (0.955, 0.017, 296), dark: (0.218, 0.030, 298))
   static let codeBorder = Color(light: (0.905, 0.028, 295), dark: (0.285, 0.038, 298))
-  static let codeInk = Color(light: (0.370, 0.090, 293), dark: (0.768, 0.056, 294))
+  static let codeInk = Color(light: (0.370, 0.090, 293), dark: (0.668, 0.050, 294))
   static let quoteFill = Color(light: (0.960, 0.011, 298), dark: (0.192, 0.025, 298))
   static let quoteBar = Color(light: (0.720, 0.078, 295), dark: (0.480, 0.072, 296))
 
@@ -50,7 +50,7 @@ enum Palette {
   static let wisteriaPressed = Color(light: (0.420, 0.125, 292), dark: (0.610, 0.088, 295))
   static let wisteriaSoft = Color(light: (0.915, 0.034, 296), dark: (0.232, 0.034, 298))
   static let wisteriaSoftHover = Color(light: (0.895, 0.042, 295), dark: (0.260, 0.040, 298))
-  static let wisteriaInk = Color(light: (0.430, 0.125, 292), dark: (0.760, 0.068, 295))
+  static let wisteriaInk = Color(light: (0.430, 0.125, 292), dark: (0.662, 0.060, 295))
   static let petal = Color(light: (0.690, 0.095, 296), dark: (0.640, 0.075, 296))
   /// The ink sealed in the title's ends: the one place the dark theme lets wisteria run deep, and the light it holds.
   static let mist = Color(light: (0.560, 0.150, 292), dark: (0.600, 0.180, 293))
@@ -76,11 +76,11 @@ enum Palette {
   static let thumb = Color(light: (0.995, 0.003, 302), dark: (0.865, 0.010, 296))
 
   // States: waiting, done, failed.
-  static let fog = Color(light: (0.550, 0.055, 275), dark: (0.740, 0.050, 275))
-  static let moss = Color(light: (0.500, 0.070, 155), dark: (0.740, 0.070, 160))
-  static let rose = Color(light: (0.540, 0.140, 10), dark: (0.710, 0.110, 10))
+  static let fog = Color(light: (0.550, 0.055, 275), dark: (0.680, 0.048, 275))
+  static let moss = Color(light: (0.500, 0.070, 155), dark: (0.680, 0.064, 160))
+  static let rose = Color(light: (0.540, 0.140, 10), dark: (0.675, 0.100, 10))
   static let roseSoft = Color(light: (0.935, 0.025, 10), dark: (0.270, 0.045, 5))
-  static let roseInk = Color(light: (0.460, 0.120, 10), dark: (0.810, 0.080, 10))
+  static let roseInk = Color(light: (0.460, 0.120, 10), dark: (0.735, 0.072, 10))
 
 
   /// A project's seal: one of a few muted hues, picked by its name, so each project keeps a colour of its own.

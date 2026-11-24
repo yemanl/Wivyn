@@ -91,14 +91,14 @@ How the scale is built:
 | surface | `#F8F6FC` | `#191522` | Raised: the composer, popovers |
 | well / hover / select | `#EEEBF5` `#EBE7F4` `#E1DCF2` | `#15111E` `#1C1725` `#241E31` | Inset area / hover fill / selected row |
 | line-soft / line / line-2 | `#EAE6F1` `#DFD9E9` `#D1CADF` | `#181520` `#24202E` `#332E3F` | Dividers / card borders / control borders |
-| ink | `#282238` | `#CDCCD3` | Headings, bold emphasis, primary UI titles |
-| ink-body | `#2B253B` | `#B7B5BE` | Long-form reading & input: `ProseView` body, `OwnerBubble`, `ComposerInput` |
-| ink-2 / ink-3 / ink-4 | `#524B62` `#6C657A` `#7F788B` | `#9E9BA7` `#84808E` `#706B7B` | Secondary / labels / timestamps and placeholders |
+| ink | `#282238` | `#A3A2AA` | Headings, bold emphasis, primary UI titles |
+| ink-body | `#2B253B` | `#93909A` | Long-form reading & input: `ProseView` body, `OwnerBubble`, `ComposerInput` |
+| ink-2 / ink-3 / ink-4 | `#524B62` `#6C657A` `#7F788B` | `#817E8A` `#76717F` `#6A6674` | Secondary / labels / timestamps and placeholders |
 | wisteria (hover, pressed) | `#6852AD` (`#5B459C`, `#503C8A`) | `#9687C4` (`#A597D1`, `#8778B3`) | The one primary action per view, live work, the spinner |
-| wisteria-soft / wisteria-ink | `#E4DFF8` / `#533F8D` | `#1F1A2B` / `#B4A9D8` | The owner's words, highlights / accent text, links |
+| wisteria-soft / wisteria-ink | `#E4DFF8` / `#533F8D` | `#1F1A2B` / `#958CB4` | The owner's words, highlights / accent text, links |
 | petal | `#A08FD0` | `#9083B5` | Focus ring, reasoning marks |
-| fog / moss / rose | `#686F92` `#416F52` `#B0455C` | `#A1A9CB` `#84B99C` `#DC8492` | Waiting / done / failed |
-| rose-soft / rose-ink | `#FAE3E6` / `#8E3649` | `#391D23` / `#EFACB5` | Error fill / error text |
+| fog / moss / rose | `#686F92` `#416F52` `#B0455C` | `#8F96B7` `#75A58B` `#CC7C89` | Waiting / done / failed |
+| rose-soft / rose-ink | `#FAE3E6` / `#8E3649` | `#391D23` / `#D2979F` | Error fill / error text |
 
 Radii are 6 (inline code, navigation), 10 (controls), 12 (rows, the page), 16 (cards) and 24 (the composer). Durations are .12s for feedback, .24s for opening and switching and .36s for entrances, eased `cubic-bezier(.22,1,.36,1)`; loops ease in and out. Two shadows: card `0 10px 30px rgb(60 40 120 / .07)` and pop `0 20px 50px rgb(60 40 120 / .14)`. Lucide icons get an animate-ui-style hover motion (`animate-icon-*`), off under reduced motion. Fonts stay system fonts: Songti SC for the wordmark, SF Mono for code and the dango.
 
