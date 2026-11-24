@@ -6,8 +6,16 @@ let package = Package(
   name: "WivynKit",
   platforms: [.macOS("27.0")],
   products: [.library(name: "WivynKit", targets: ["WivynKit"])],
+  dependencies: [
+    .package(url: "https://github.com/mgriebling/SwiftMath.git", exact: "1.7.3"),
+  ],
   targets: [
-    .target(name: "WivynKit"),
+    .target(
+      name: "WivynKit",
+      dependencies: [
+        .product(name: "SwiftMath", package: "SwiftMath"),
+      ]
+    ),
     .testTarget(name: "WivynKitTests", dependencies: ["WivynKit"]),
   ]
 )

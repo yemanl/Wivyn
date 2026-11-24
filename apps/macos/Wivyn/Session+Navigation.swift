@@ -19,7 +19,90 @@ extension Session {
   func openFeatureMap(cwd: String? = nil) {
     let targetCwd = cwd ?? activeProjectCwd
     place = .featureMap
+    recordSwitchVisit(.featureMap)
     featureMap.load(cwd: targetCwd, force: false)
+  }
+
+  func recordSwitchVisit(_ target: QuickSwitchTarget) {
+    recentSwitchTargets.removeAll { $0 == target }
+    recentSwitchTargets.insert(target, at: 0)
+    if recentSwitchTargets.count > 20 {
+      recentSwitchTargets.removeLast(recentSwitchTargets.count - 20)
+    }
+  }
+
+  var currentSwitchTarget: QuickSwitchTarget? {
+    switch place {
+    case .featureMap:
+      return .featureMap
+    case .conversation:
+      if let selection { return .conversation(selection) }
+      return nil
+    case .mind, .settings:
+      return nil
+    }
+  }
+
+  /// Returns up to 5 recent active conversations in MRU order plus Feature Map (when a project is active).
+  func quickSwitchItems() -> [QuickSwitchTarget] {
+    let activeConversations = conversations.filter { !$0.archived }
+    let activeById = Dictionary(uniqueKeysWithValues: activeConversations.map { ($0.conversationId, $0) })
+    let canOpenFeatureMap = activeProjectCwd != nil
+
+    var items: [QuickSwitchTarget] = []
+    var conversationCount = 0
+    var includedFeatureMap = false
+
+    func tryAppend(_ target: QuickSwitchTarget) {
+      guard !items.contains(target) else { return }
+      switch target {
+      case .conversation(let id):
+        guard conversationCount < 5, activeById[id] != nil else { return }
+        items.append(target)
+        conversationCount += 1
+      case .featureMap:
+        guard canOpenFeatureMap, !includedFeatureMap else { return }
+        items.append(target)
+        includedFeatureMap = true
+      }
+    }
+
+    // Current destination always anchors slot 0 when applicable so a single `Ctrl+Tab` jumps to the previous one.
+    if let current = currentSwitchTarget {
+      tryAppend(current)
+    }
+
+    for target in recentSwitchTargets {
+      tryAppend(target)
+    }
+
+    if conversationCount < 5 {
+      let byRecentUpdate = activeConversations.sorted { $0.updatedAt > $1.updatedAt }
+      for conv in byRecentUpdate where conversationCount < 5 {
+        tryAppend(.conversation(conv.conversationId))
+      }
+    }
+
+    if canOpenFeatureMap && !includedFeatureMap {
+      items.append(.featureMap)
+    }
+
+    return items
+  }
+
+  func activateSwitchTarget(_ target: QuickSwitchTarget) {
+    switch target {
+    case .conversation(let id):
+      if selection == id {
+        place = .conversation
+        finished.remove(id)
+        recordSwitchVisit(.conversation(id))
+      } else {
+        selection = id
+      }
+    case .featureMap:
+      openFeatureMap()
+    }
   }
 
   func toggleFeatureMap() {

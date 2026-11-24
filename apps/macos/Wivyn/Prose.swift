@@ -150,10 +150,15 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     }
   }
 
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    if started { render(fading: false) }
+  }
+
   private func render(fading: Bool, at now: CFTimeInterval = CACurrentMediaTime()) {
     guard let storage = textStorage, let content = textContentStorage else { return }
     let prefix = String(target[..<String.Index(utf16Offset: shown, in: target)])
-    let next = typesetter.set(Markdown.parse(prefix, live: live || shown < target.utf16.count))
+    let next = typesetter.set(Markdown.parse(prefix, live: live || shown < target.utf16.count), appearance: effectiveAppearance)
 
     // Only what differs from the text on screen is replaced, so the layout above the change is kept.
     // Compare against canonical `.proseInk` so active fade alphas in `storage` do not force re-layout.
@@ -402,7 +407,13 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     var out = ""
     for value in selectedRanges {
       storage.enumerateAttribute(.attachment, in: value.rangeValue) { attachment, range, _ in
-        out += (attachment as? BlockAttachment)?.model.content.plain ?? (storage.string as NSString).substring(with: range)
+        if let block = attachment as? BlockAttachment {
+          out += block.model.content.plain
+        } else if let math = attachment as? InlineMathAttachment {
+          out += math.plain
+        } else {
+          out += (storage.string as NSString).substring(with: range)
+        }
       }
     }
     return out.replacingOccurrences(of: "\u{2028}", with: "\n")
@@ -545,196 +556,3 @@ final class ProseFragment: NSTextLayoutFragment {
   }
 }
 
-/// Blocks to one attributed string. The reading sizes and the space between blocks are decided here.
-@MainActor final class Typesetter {
-  nonisolated static let quoteIndent: CGFloat = 14
-  private static let size = Metrics.body
-  private static let codeSize = Metrics.body - 1.5
-  private static let headingSizes: [CGFloat] = [15.5, 14.0, 13.25]
-  private static let headingLineHeights: [CGFloat] = [25, 24.5, 24.5]
-  private static let headingTracking: [CGFloat] = [-0.20, -0.10, 0]
-
-  private var attachments: [Int: BlockAttachment] = [:]
-  /// Attachments kept from the last pass whose content changed in this one.
-  private(set) var grown: [BlockAttachment] = []
-
-  func set(_ blocks: [MarkdownBlock]) -> NSAttributedString {
-    grown = []
-    let out = NSMutableAttributedString()
-    for (index, block) in blocks.enumerated() {
-      let prev = index > 0 ? blocks[index - 1] : nil
-      let next = index + 1 < blocks.count ? blocks[index + 1] : nil
-      let piece = self.piece(block, at: index)
-
-      let levels = block.list.map { $0.ordered ? 24.0 : 20.0 }
-      let indent = CGFloat(block.quote) * Typesetter.quoteIndent + levels.reduce(0, +)
-      let style = NSMutableParagraphStyle()
-      style.headIndent = indent
-      style.firstLineHeadIndent = block.leadsItem ? indent - (levels.last ?? 0) : indent
-      if block.quote > 0 { style.tailIndent = -10 }
-      // The marker ends just before the text, so "9." and "10." share a right edge.
-      style.tabStops = [NSTextTab(textAlignment: .right, location: indent - 7), NSTextTab(textAlignment: .left, location: indent)]
-      style.paragraphSpacing = gap(block, next)
-      switch block.kind {
-      case .paragraph:
-        style.minimumLineHeight = Prose.readingLineHeight
-        style.maximumLineHeight = Prose.readingLineHeight
-      case .heading(let level, _):
-        let lh = Typesetter.headingLineHeights[min(max(level, 1), 4) - 1, default: Prose.readingLineHeight]
-        style.minimumLineHeight = lh
-        style.maximumLineHeight = lh
-      case .rule:
-        style.minimumLineHeight = 9
-        style.maximumLineHeight = 9
-      case .code, .table, .image: break
-      }
-      var attributes: [NSAttributedString.Key: Any] = [.paragraphStyle: style]
-      if block.quote > 0 {
-        attributes[.proseQuote] = (1...block.quote).map { depth in
-          ProseQuoteLevel(starts: (prev?.quote ?? 0) < depth, continues: depth <= (next?.quote ?? 0))
-        }
-      }
-      piece.addAttributes(attributes, range: NSRange(0..<piece.length))
-      out.append(piece)
-      if next != nil { out.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: style])) }
-    }
-    attachments = attachments.filter { $0.key < blocks.count }
-    return out
-  }
-
-  private func gap(_ block: MarkdownBlock, _ next: MarkdownBlock?) -> CGFloat {
-    guard let next else { return 0 }
-    switch (block.kind, next.kind) {
-    case (_, .heading(let level, _)): return level == 1 ? 24 : level == 2 ? 20 : 16
-    case (.heading(let level, _), _): return level == 1 ? 8 : level == 2 ? 7 : 6
-    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.rule, _), (_, .rule): return 15
-    default:
-      if (block.quote == 0) != (next.quote == 0) { return 14 }
-      if block.quote > 0 && next.quote > 0 { return 10 }
-      if block.list.isEmpty || next.list.isEmpty { return 14 }
-      // Returning from a nested sub-list to a higher-level bullet starts a new section: give it clear separation.
-      if block.list.count > next.list.count { return 15 }
-      // Stepping from a parent bullet into its first child stays tightly grouped.
-      if block.list.count < next.list.count { return 7 }
-      return block.list.count == 1 ? 10 : 9
-    }
-  }
-
-  private func piece(_ block: MarkdownBlock, at index: Int) -> NSMutableAttributedString {
-    let out = NSMutableAttributedString()
-    if block.leadsItem, let item = block.list.last {
-      let marker: String
-      let markerFont: NSFont
-      if item.ordered {
-        marker = "\(item.ordinal)."
-        markerFont = NSFont.monospacedDigitSystemFont(ofSize: Typesetter.size - 0.5, weight: .medium)
-      } else {
-        let depth = block.list.count
-        marker = depth == 1 ? "•" : depth == 2 ? "◦" : "–"
-        markerFont = NSFont.systemFont(ofSize: depth == 1 ? Typesetter.size : Typesetter.size - 0.5, weight: .regular)
-      }
-      let markerInk = NSColor(Palette.ink3)
-      out.append(NSAttributedString(string: "\t\(marker)\t", attributes: [
-        .font: markerFont,
-        .foregroundColor: markerInk,
-        .proseInk: markerInk,
-        .baselineOffset: Typesetter.lift,
-      ]))
-    }
-    switch block.kind {
-    case .paragraph(let text):
-      out.append(inline(text, size: Typesetter.size, weight: .regular, tracking: Metrics.bodyTracking, color: block.quote > 0 ? Palette.ink2 : Palette.inkBody, strongColor: block.quote > 0 ? Palette.inkBody : Palette.ink))
-    case .heading(let level, let text):
-      let idx = min(max(level, 1), 4) - 1
-      let size = Typesetter.headingSizes[idx, default: Typesetter.size]
-      let tracking = Typesetter.headingTracking[idx, default: 0]
-      out.append(inline(text, size: size, weight: .semibold, tracking: tracking, color: Palette.ink, strongColor: Palette.ink))
-    case .rule:
-      out.append(NSAttributedString(string: " ", attributes: [.proseRule: true, .font: NSFont.systemFont(ofSize: 4)]))
-    case .code(let language, let text):
-      out.append(attachment(.code(language: language, text: text), at: index))
-    case .table(let table):
-      out.append(attachment(.table(table), at: index))
-    case .image(let alt, let url):
-      out.append(attachment(.image(alt: alt, url: url), at: index))
-    }
-    return out
-  }
-
-  /// A block still being written keeps its attachment, so its view is not rebuilt on every word.
-  private func attachment(_ content: BlockModel.Content, at index: Int) -> NSAttributedString {
-    if let kept = attachments[index], kept.model.content.sameKind(as: content) {
-      if kept.model.content != content {
-        kept.model.content = content
-        grown.append(kept)
-      }
-      return NSAttributedString(attachment: kept)
-    }
-    let made = BlockAttachment(model: BlockModel(content: content))
-    attachments[index] = made
-    return NSAttributedString(attachment: made)
-  }
-
-  /// Lifts the text to the middle of its fixed line; TextKit otherwise rests it on the bottom.
-  private static let lift: CGFloat = 3.0
-
-  private static func codeEdgeGap(adjacentTo ch: unichar) -> CGFloat {
-    // Space/tab already provides horizontal separation; only add a hairline so chip border clears the previous glyph.
-    if ch == 0x20 || ch == 0x09 || ch == 0x0A || ch == 0x2028 { return Prose.chipSpaceGap }
-    // CJK full-width punctuation carries its own built-in whitespace.
-    if (0x3000...0x303F).contains(ch) || (0xFF00...0xFFEF).contains(ch)
-      || ch == 0x2014 || ch == 0x2026 || ch == 0x201C || ch == 0x201D || ch == 0x2018 || ch == 0x2019 {
-      return Prose.chipPunctuationGap
-    }
-    return Prose.chipGap
-  }
-
-  private func inline(_ text: AttributedString, size: CGFloat, weight: NSFont.Weight, tracking: CGFloat, color: Color, strongColor: Color) -> NSAttributedString {
-    let out = NSMutableAttributedString()
-    for run in text.runs {
-      let intent = run.inlinePresentationIntent ?? []
-      let code = intent.contains(.code)
-      let strong = intent.contains(.stronglyEmphasized)
-      let resolvedWeight: NSFont.Weight = strong ? (weight == .semibold ? .bold : .medium) : weight
-      var font = code ? NSFont.monospacedSystemFont(ofSize: Typesetter.codeSize, weight: resolvedWeight) : NSFont.systemFont(ofSize: size, weight: resolvedWeight)
-      if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
-      let resolvedColor: Color = intent.contains(.strikethrough) ? Palette.ink3 : run.link != nil ? Palette.wisteriaInk : code ? Palette.codeInk : strong ? strongColor : color
-      let ink = NSColor(resolvedColor)
-      var attributes: [NSAttributedString.Key: Any] = [
-        .font: font,
-        .foregroundColor: ink,
-        .proseInk: ink,
-        .kern: code ? 0 : tracking,
-        .baselineOffset: Typesetter.lift,
-      ]
-      if code { attributes[.proseCode] = true }
-      if intent.contains(.strikethrough) {
-        attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
-        attributes[.strikethroughColor] = NSColor(Palette.ink4)
-      }
-      if let link = run.link { attributes[.link] = link }
-      let string = intent.contains(.lineBreak) ? "\u{2028}" : String(text[run.range].characters)
-      out.append(NSAttributedString(string: string, attributes: attributes))
-    }
-
-    // Room for the code chip: adaptive kerning so spaces don't double-gap while CJK stays clear.
-    let ns = out.string as NSString
-    out.enumerateAttribute(.proseCode, in: NSRange(0..<out.length)) { value, range, _ in
-      guard value != nil, range.length > 0 else { return }
-      let endIdx = NSMaxRange(range)
-      if endIdx < ns.length {
-        let afterGap = Typesetter.codeEdgeGap(adjacentTo: ns.character(at: endIdx))
-        out.addAttribute(.kern, value: afterGap, range: NSRange(location: endIdx - 1, length: 1))
-      }
-      if range.location > 0 {
-        let beforeGap = Typesetter.codeEdgeGap(adjacentTo: ns.character(at: range.location - 1))
-        out.addAttribute(.kern, value: beforeGap, range: NSRange(location: range.location - 1, length: 1))
-      }
-    }
-    return out
-  }
-}
-
-private extension Array {
-  subscript(index: Int, default fallback: Element) -> Element { indices.contains(index) ? self[index] : fallback }
-}

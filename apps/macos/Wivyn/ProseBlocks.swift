@@ -9,10 +9,11 @@ import WivynKit
     case code(language: String?, text: String)
     case table(MarkdownTable)
     case image(alt: String, url: URL)
+    case math(String)
 
     func sameKind(as other: Content) -> Bool {
       switch (self, other) {
-      case (.code, .code), (.table, .table), (.image, .image): true
+      case (.code, .code), (.table, .table), (.image, .image), (.math, .math): true
       default: false
       }
     }
@@ -25,6 +26,8 @@ import WivynKit
         ([table.header] + table.rows).map { $0.map { String($0.characters) }.joined(separator: "\t") }.joined(separator: "\n")
       case .image(let alt, let url):
         alt.isEmpty ? url.absoluteString : "![\(alt)](\(url.absoluteString))"
+      case .math(let latex):
+        "$$\n\(latex)\n$$"
       }
     }
   }
@@ -147,6 +150,75 @@ final class BlockAttachment: NSTextAttachment {
   }
 }
 
+/// An inline LaTeX formula standing inside a TextKit 2 paragraph with exact TeX baseline alignment.
+final class InlineMathAttachment: NSTextAttachment {
+  let latex: String
+  let rendered: RenderedMath
+
+  var plain: String { "$\(latex)$" }
+
+  init(latex: String, rendered: RenderedMath) {
+    self.latex = latex
+    self.rendered = rendered
+    super.init(data: nil, ofType: nil)
+    self.image = rendered.image
+    self.bounds = CGRect(x: 0, y: -rendered.descent, width: rendered.width, height: rendered.size.height)
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  override func isEqual(_ object: Any?) -> Bool {
+    guard let other = object as? InlineMathAttachment else { return false }
+    return latex == other.latex && image === other.image && bounds == other.bounds
+  }
+
+  override var hash: Int {
+    var hasher = Hasher()
+    hasher.combine(latex)
+    hasher.combine(bounds.width)
+    hasher.combine(bounds.height)
+    return hasher.finalize()
+  }
+
+  /// Builds an attributed inline math attachment or falls back to monospace when `SwiftMath` cannot parse the LaTeX.
+  @MainActor static func attributed(
+    latex: String,
+    fontSize: CGFloat,
+    codeSize: CGFloat,
+    lift: CGFloat,
+    color: Color,
+    link: URL?,
+    appearance: NSAppearance?
+  ) -> NSAttributedString {
+    let baseInk = NSColor(color)
+    var resolvedInk = baseInk
+    if let appearance {
+      appearance.performAsCurrentDrawingAppearance {
+        resolvedInk = baseInk.usingColorSpace(.sRGB) ?? baseInk
+      }
+    }
+    if let rendered = MathRenderer.render(latex, fontSize: fontSize + 0.5, display: false, color: resolvedInk) {
+      let mathStr = NSMutableAttributedString(attachment: InlineMathAttachment(latex: latex, rendered: rendered))
+      var attrs: [NSAttributedString.Key: Any] = [
+        .baselineOffset: lift,
+        .foregroundColor: baseInk,
+        .proseInk: baseInk,
+      ]
+      if let link { attrs[.link] = link }
+      mathStr.addAttributes(attrs, range: NSRange(0..<mathStr.length))
+      return mathStr
+    }
+    let fallbackInk = NSColor(Palette.codeInk)
+    return NSAttributedString(string: latex, attributes: [
+      .font: NSFont.monospacedSystemFont(ofSize: codeSize, weight: .regular),
+      .foregroundColor: fallbackInk,
+      .proseInk: fallbackInk,
+      .proseCode: true,
+      .baselineOffset: lift,
+    ])
+  }
+}
+
 struct BlockView: View {
   let model: BlockModel
 
@@ -155,7 +227,82 @@ struct BlockView: View {
     case .code(let language, let text): CodeBlock(language: language, text: text, painted: model.painted)
     case .table(let table): TableBlock(table: table)
     case .image(let alt, let url): ImageBlock(alt: alt, url: url, onLayoutChange: model.onLayoutChange)
+    case .math(let latex): MathBlock(latex: latex)
     }
+  }
+}
+
+/// Display math block (`$$...$$` / `\[...\]`): centered vector TeX with horizontal scroll for wide equations
+/// and a quiet hover copy button that copies raw LaTeX.
+private struct MathBlock: View {
+  let latex: String
+  @Environment(\.colorScheme) private var colorScheme
+  @State private var hovered = false
+  @State private var copied = false
+
+  var body: some View {
+    let resolvedColor = resolvedInkColor()
+    let rendered = MathRenderer.render(latex, fontSize: Metrics.body + 2.5, display: true, color: resolvedColor)
+
+    Group {
+      if let rendered {
+        SidewaysScroll {
+          Image(nsImage: rendered.image)
+            .interpolation(.high)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(minWidth: Metrics.column - 16, alignment: .center)
+        }
+      } else {
+        SidewaysScroll {
+          Text(latex)
+            .font(.system(size: Metrics.body - 1.5, design: .monospaced))
+            .foregroundStyle(Palette.inkBody)
+            .textSelection(.enabled)
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .center)
+    .background(Palette.well.opacity(0.45), in: .rect(cornerRadius: Metrics.smallRadius))
+    .overlay(RoundedRectangle(cornerRadius: Metrics.smallRadius).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+    .overlay(alignment: .topTrailing) { copyCorner }
+    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+  }
+
+  private func resolvedInkColor() -> NSColor {
+    let appearance = NSAppearance(named: colorScheme == .dark ? .darkAqua : .aqua)
+    var color = NSColor(Palette.ink)
+    appearance?.performAsCurrentDrawingAppearance {
+      color = NSColor(Palette.ink).usingColorSpace(.sRGB) ?? NSColor(Palette.ink)
+    }
+    return color
+  }
+
+  private var copyCorner: some View {
+    Button {
+      NSPasteboard.general.clearContents()
+      NSPasteboard.general.setString(latex, forType: .string)
+      copied = true
+      Task {
+        try? await Task.sleep(for: .seconds(1.4))
+        copied = false
+      }
+    } label: {
+      Text(copied ? "已复制" : "复制 LaTeX")
+        .font(.system(size: Metrics.meta))
+        .foregroundStyle(Palette.ink2)
+        .padding(.horizontal, 6)
+        .frame(height: 20)
+        .background(Palette.well, in: .rect(cornerRadius: 5))
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .padding(5)
+    .opacity(hovered || copied ? 1 : 0)
+    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
   }
 }
 

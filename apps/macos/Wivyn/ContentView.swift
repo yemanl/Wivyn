@@ -12,9 +12,10 @@ struct ContentView: View {
   @Environment(\.openWindow) private var openWindow
   @State private var peeking = false
   @State private var workClock = SidebarWorkClock()
+  @State private var quickSwitcher = QuickSwitcherController()
 
   private var animateWork: Bool {
-    (docked || peeking) && session.place != .settings && !session.workingConversations.isEmpty && appearsActive && !reduceMotion
+    (docked || peeking || quickSwitcher.isPresented) && session.place != .settings && !session.workingConversations.isEmpty && appearsActive && !reduceMotion
   }
 
   /// As tall as twice the line through the window buttons, so they, the toggle and the title share one middle line.
@@ -42,6 +43,8 @@ struct ContentView: View {
           .contentShape(.rect).onHover { if $0 { peeking = true } }
         if peeking { peek }
       }
+
+      QuickSwitcherOverlay(controller: quickSwitcher)
     }
     .background { canvas }
     .ignoresSafeArea()
@@ -51,11 +54,15 @@ struct ContentView: View {
     .background { if !session.design && !Session.isolatedTest { WindowFrameKeeper() } }
     .onAppear {
       workClock.setRunning(animateWork)
+      quickSwitcher.attach(to: session)
       session.openMainWindow = { [openWindow] in openWindow(id: "main") }
     }
     .onChange(of: animateWork, initial: true) { _, running in workClock.setRunning(running) }
     .onChange(of: docked) { _, _ in peeking = false }
-    .onDisappear { workClock.setRunning(false) }
+    .onDisappear {
+      workClock.setRunning(false)
+      quickSwitcher.detach()
+    }
     .animation(Motion.reveal, value: docked)
     .animation(Motion.reveal ?? Motion.leave, value: peeking)
     .animation(Motion.leave, value: session.place)

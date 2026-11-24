@@ -1,5 +1,24 @@
 import Foundation
 
+/// Custom `AttributedString` attribute carrying raw LaTeX for inline math spans (`$...$` / `\(...\)`).
+public enum InlineMathAttribute: AttributedStringKey {
+  public typealias Value = String
+  public static let name = "WivynInlineMath"
+}
+
+public extension AttributeScopes {
+  struct WivynMarkdownAttributes: AttributeScope {
+    public let inlineMath: InlineMathAttribute
+  }
+  var wivynMarkdown: WivynMarkdownAttributes.Type { WivynMarkdownAttributes.self }
+}
+
+public extension AttributeDynamicLookup {
+  subscript<T: AttributedStringKey>(dynamicMember keyPath: KeyPath<AttributeScopes.WivynMarkdownAttributes, T>) -> T {
+    self[T.self]
+  }
+}
+
 /// One block of a reply, flattened: a list item or a quoted paragraph is a paragraph that carries where it sits.
 public struct MarkdownBlock: Hashable, Sendable {
   public enum Kind: Hashable, Sendable {
@@ -8,6 +27,7 @@ public struct MarkdownBlock: Hashable, Sendable {
     case code(language: String?, text: String)
     case table(MarkdownTable)
     case image(alt: String, url: URL)
+    case math(String)
     case rule
   }
 
@@ -38,7 +58,9 @@ public enum Markdown {
   /// `live` text is still arriving: its unfinished emphasis, code and links are closed so they do not flash as symbols.
   public static func parse(_ text: String, live: Bool = false) -> [MarkdownBlock] {
     let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
-    let prepared = normalizeEmptyImageAlt(live ? mend(text) : text)
+    let mended = live ? mend(text) : text
+    let extracted = extractMath(mended)
+    let prepared = normalizeEmphasisBoundaries(normalizeEmptyImageAlt(extracted.text))
     guard let parsed = try? AttributedString(markdown: prepared, options: options) else {
       return [MarkdownBlock(kind: .paragraph(AttributedString(text)))]
     }
@@ -71,7 +93,7 @@ public enum Markdown {
       if let item { block.leadsItem = led.insert(item).inserted }
 
       switch leaf.kind {
-      case .header(let level): block.kind = .heading(level, inline(parsed[range]))
+      case .header(let level): block.kind = .heading(level, inline(parsed[range], inlineMath: extracted.inline))
       case .codeBlock(let hint):
         var code = String(parsed[range].characters)
         if code.hasSuffix("\n") { code.removeLast() }
@@ -94,7 +116,7 @@ public enum Markdown {
         }
         guard case .table(var value) = blocks[blocks.count - 1].kind else { continue }
         // Empty cells have no run, so a cell lands by its indexes and the gaps are filled.
-        let cell = inline(parsed[range])
+        let cell = inline(parsed[range], inlineMath: extracted.inline)
         if row == 0 {
           value.header += Array(repeating: AttributedString(), count: max(0, column - value.header.count)) + [cell]
         } else {
@@ -104,7 +126,7 @@ public enum Markdown {
         blocks[blocks.count - 1].kind = .table(value)
         continue
       default:
-        let split = paragraphBlocks(parsed[range], template: block)
+        let split = paragraphBlocks(parsed[range], template: block, inlineMath: extracted.inline, blockMath: extracted.block)
         openTable = nil
         blocks.append(contentsOf: split)
         continue
@@ -125,11 +147,24 @@ public enum Markdown {
     }
   }
 
-  /// Splits a paragraph containing Markdown images (`![alt](url)`) into text paragraphs and standalone image blocks.
-  private static func paragraphBlocks(_ slice: AttributedSubstring, template: MarkdownBlock) -> [MarkdownBlock] {
-    guard slice.runs.contains(where: { $0.imageURL != nil }) else {
+  /// Splits a paragraph containing Markdown images (`![alt](url)`) or display math placeholders into standalone blocks.
+  private static func paragraphBlocks(
+    _ slice: AttributedSubstring,
+    template: MarkdownBlock,
+    inlineMath: [String],
+    blockMath: [String]
+  ) -> [MarkdownBlock] {
+    let rawPlain = String(slice.characters).trimmingCharacters(in: .whitespacesAndNewlines)
+    if let blockIdx = parseBlockMathToken(rawPlain), blockMath.indices.contains(blockIdx) {
+      var mathBlock = template
+      mathBlock.kind = .math(blockMath[blockIdx])
+      return [mathBlock]
+    }
+
+    let hasBlockTokens = !blockMath.isEmpty && rawPlain.contains(mathTokenStart)
+    guard slice.runs.contains(where: { $0.imageURL != nil }) || hasBlockTokens else {
       var single = template
-      single.kind = .paragraph(inline(slice))
+      single.kind = .paragraph(inline(slice, inlineMath: inlineMath))
       return [single]
     }
     var out: [MarkdownBlock] = []
@@ -169,7 +204,21 @@ public enum Markdown {
       } else {
         var piece = AttributedString(slice[run.range])
         piece.presentationIntent = nil
-        current.append(piece)
+        stripBoundarySentinels(from: &piece)
+        let pieces = splitBlockMathTokens(in: piece, blockMath: blockMath)
+        for segment in pieces {
+          switch segment {
+          case .text(let attr):
+            current.append(expandInlineMath(attr, inlineMath: inlineMath))
+          case .mathBlock(let latex):
+            flushText()
+            var block = template
+            block.leadsItem = first ? template.leadsItem : false
+            block.kind = .math(latex)
+            out.append(block)
+            first = false
+          }
+        }
       }
     }
     flushText()
@@ -202,14 +251,16 @@ public enum Markdown {
     }.joined(separator: "\n")
   }
 
+
   /// A line break inside a paragraph reads as a space in Latin text, and as nothing next to a Chinese character.
-  private static func inline(_ slice: AttributedSubstring) -> AttributedString {
+  private static func inline(_ slice: AttributedSubstring, inlineMath: [String]) -> AttributedString {
     var out = AttributedString()
     for run in slice.runs {
       guard run.inlinePresentationIntent?.contains(.softBreak) == true else {
         var piece = AttributedString(slice[run.range])
         piece.presentationIntent = nil
-        out.append(piece)
+        stripBoundarySentinels(from: &piece)
+        out.append(expandInlineMath(piece, inlineMath: inlineMath))
         continue
       }
       let characters = slice.characters
@@ -220,7 +271,7 @@ public enum Markdown {
     return out
   }
 
-  private static func wide(_ character: Character?) -> Bool {
+  static func wide(_ character: Character?) -> Bool {
     guard let value = character?.unicodeScalars.first?.value else { return false }
     return (0x2E80...0x9FFF).contains(value) || (0xF900...0xFAFF).contains(value) || (0xFF00...0xFFEF).contains(value)
   }

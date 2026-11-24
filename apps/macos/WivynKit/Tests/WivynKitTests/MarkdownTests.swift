@@ -98,3 +98,93 @@ private func plain(_ text: AttributedString) -> String { String(text.characters)
   #expect(url == URL(string: "https://example.com/a.png"))
   #expect(plain(after).trimmingCharacters(in: .whitespaces) == "后面还有字")
 }
+
+@Test func emphasisNextToCJKPunctuationParsesCleanly() {
+  let samples: [(input: String, expectedPlain: String, expectedStrong: [String])] = [
+    (
+      "遇到图里那种**明明是麻雀、标签硬写“老鹰”**的错标图",
+      "遇到图里那种明明是麻雀、标签硬写“老鹰”的错标图",
+      ["明明是麻雀、标签硬写“老鹰”"]
+    ),
+    (
+      "这是**“老鹰”**和**（麻雀）**的对比",
+      "这是“老鹰”和（麻雀）的对比",
+      ["“老鹰”", "（麻雀）"]
+    ),
+    (
+      "把**100%**的权重给**《方案A》**试试",
+      "把100%的权重给《方案A》试试",
+      ["100%", "《方案A》"]
+    ),
+  ]
+
+  for sample in samples {
+    let blocks = Markdown.parse(sample.input)
+    guard case .paragraph(let text) = blocks.first?.kind else {
+      Issue.record("expected paragraph for \(sample.input)")
+      continue
+    }
+    #expect(plain(text) == sample.expectedPlain)
+    #expect(!plain(text).contains("\u{E000}"))
+    let strongRuns = text.runs
+      .filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }
+      .map { String(text[$0.range].characters) }
+    #expect(strongRuns == sample.expectedStrong)
+  }
+
+  // Inline code and fenced code must stay untouched.
+  let codeBlocks = Markdown.parse("看 `**“老鹰”**的` 和\n```\n**“老鹰”**的\n```")
+  guard case .paragraph(let inlineCodePara) = codeBlocks.first?.kind,
+        case .code(_, let fenced) = codeBlocks.last?.kind else {
+    Issue.record("expected paragraph and code block")
+    return
+  }
+  #expect(plain(inlineCodePara).contains("**“老鹰”**的"))
+  #expect(fenced == "**“老鹰”**的")
+}
+
+@Test func mathParsesInlineAndBlockAndAvoidsCurrency() {
+  let blocks = Markdown.parse("""
+    截断到不低于 $10^{-7}$，价格是 $5 到 $10 不算公式。
+
+    $$
+    L = L_{CE} + 0.05 \\cdot L_{RCE}
+    $$
+
+    也支持 \\(x_i + y_i\\) 和行内代码 `$10^{-7}$`。
+    """)
+
+  #expect(blocks.count == 3)
+  guard case .paragraph(let first) = blocks[0].kind,
+        case .math(let display) = blocks[1].kind,
+        case .paragraph(let third) = blocks[2].kind else {
+    Issue.record("expected paragraph, math, paragraph; got \(blocks.map(\.kind))")
+    return
+  }
+
+  let firstMath = first.runs.compactMap(\.inlineMath)
+  #expect(firstMath == ["10^{-7}"])
+  #expect(plain(first).contains("$5 到 $10"))
+  #expect(display == #"L = L_{CE} + 0.05 \cdot L_{RCE}"#)
+
+  let thirdMath = third.runs.compactMap(\.inlineMath)
+  #expect(thirdMath == ["x_i + y_i"])
+  #expect(plain(third).contains("$10^{-7}$"))
+}
+
+@Test @MainActor func mathRendererProducesVectorImageWithMetrics() {
+  #if canImport(AppKit)
+  let rendered = MathRenderer.render(#"10^{-7}"#, fontSize: 13.5, display: false, color: .labelColor)
+  #expect(rendered != nil)
+  if let rendered {
+    #expect(rendered.width > 10)
+    #expect(rendered.ascent > 5)
+    #expect(rendered.size.width > 10)
+    #expect(rendered.size.height > 10)
+  }
+
+  let frac = MathRenderer.render(#"\frac{1}{N}\sum_{i=1}^N \mathcal{L}(x_i, y_i)"#, fontSize: 15, display: true, color: .labelColor)
+  #expect(frac != nil)
+  #expect((frac?.width ?? 0) > 40)
+  #endif
+}

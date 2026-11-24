@@ -43,6 +43,12 @@ struct RewindSheetState: Equatable {
 /// What the page shows: a conversation, her mind, a project's feature map, or settings (which also take the sidebar).
 enum Place { case conversation, mind, featureMap, settings }
 
+/// A destination offered by the `Control + Tab` quick switcher.
+enum QuickSwitchTarget: Hashable {
+  case conversation(ConversationId)
+  case featureMap
+}
+
 /// The app's live connection to the core and what the window shows from it.
 @MainActor @Observable
 final class Session {
@@ -69,6 +75,8 @@ final class Session {
   }
   /// Pinned conversations, in the owner's order.
   var pins: [ConversationId] = []
+  /// Most-recently-used targets (conversations & Feature Map) for `Control + Tab` quick switching.
+  var recentSwitchTargets: [QuickSwitchTarget] = []
   /// Conversations with a run going, their own or a subagent's.
   var working: Set<ConversationId> = [] {
     didSet {
@@ -114,6 +122,7 @@ final class Session {
       place = .conversation
       if let selection {
         finished.remove(selection)
+        recordSwitchVisit(.conversation(selection))
       }
       guard selection != oldValue else { return }
       if selection != exploring { exploring = nil }
