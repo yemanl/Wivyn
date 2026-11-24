@@ -200,7 +200,7 @@ struct ConversationView: View {
     .environment(\.flightCoordinator, flightCoordinator)
     .overlay(alignment: .topLeading) {
       SendFlightOverlay(coordinator: flightCoordinator) { message in
-        OwnerBubbleContent(message: message, drawSurface: false)
+        OwnerTextBubble(text: message.text, drawSurface: false)
       }
     }
     .overlay(alignment: .topLeading) {
@@ -312,13 +312,14 @@ struct ConversationView: View {
   private func blockView(_ block: TranscriptBlock) -> some View {
     switch block {
     case .owner(let message):
+      let canFlyText = !reduceMotion && !message.text.isEmpty
       let isJustSent = message.requestId != nil && message.requestId == session.justSentRequestId
       let isFlying = flightCoordinator.isFlying(message.requestId)
       OwnerMessage(
         message: message,
         canRewind: !busy && !readOnly && message.requestId != nil,
-        trackFlight: !reduceMotion && (isJustSent || isFlying),
-        hiddenForFlight: !reduceMotion && (isJustSent || isFlying),
+        trackFlight: canFlyText && (isJustSent || isFlying),
+        hiddenForFlight: canFlyText && (isJustSent || isFlying),
         onBubbleFrame: { rect in
           handleOwnerBubbleFrame(message: message, targetFrame: rect)
         },
@@ -338,6 +339,11 @@ struct ConversationView: View {
           }
         }
       )
+      .task(id: isJustSent) {
+        if isJustSent, !canFlyText, let reqId = message.requestId {
+          _ = session.consumeJustSent(reqId)
+        }
+      }
     case .wivyn(let message):
       VStack(alignment: .leading, spacing: 8) {
         Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
@@ -453,82 +459,134 @@ private extension TranscriptBlock {
   }
 }
 
-/// The owner's bubble surface, shared between the transcript row and the in-flight send overlay.
-private struct OwnerBubbleContent: View {
-  let message: TranscriptItem.Message
+/// The owner's text bubble surface, shared between the transcript row and the in-flight send overlay.
+private struct OwnerTextBubble: View {
+  let text: String
   var drawSurface: Bool = true
 
-  private var imageCount: Int { message.images ?? 0 }
-  private var imagePaths: [String] { message.imagePaths ?? [] }
-  private var files: [String] { message.files ?? [] }
-  private var hasBadgeAttachments: Bool { (imagePaths.isEmpty && imageCount > 0) || !files.isEmpty }
-
   var body: some View {
-    VStack(alignment: .trailing, spacing: 6) {
-      if !imagePaths.isEmpty {
-        OwnerImageThumbnails(paths: imagePaths)
-      }
-      if hasBadgeAttachments {
-        HStack(spacing: 6) {
-          if imagePaths.isEmpty && imageCount > 0 {
-            attachmentBadge(symbol: "photo", label: "\(imageCount) 张图片", helpText: nil)
-          }
-          ForEach(Array(files.enumerated()), id: \.offset) { _, path in
-            let isFolder = path.hasSuffix("/")
-            let cleaned = isFolder && path != "/" ? String(path.dropLast()) : path
-            let leaf = URL(filePath: cleaned).lastPathComponent
-            let display = leaf.isEmpty ? path : leaf
-            attachmentBadge(
-              symbol: isFolder ? "folder" : fileSymbol(for: display),
-              label: display,
-              helpText: path
-            )
-          }
+    Text(text)
+      .font(.system(size: Metrics.body))
+      // PingFang SC 13pt natural line height is ~18pt; +5pt gives ~23pt airy spacing matching Prose.
+      .lineSpacing(Metrics.bodyLeading)
+      .tracking(Metrics.bodyTracking)
+      .foregroundStyle(Palette.inkBody)
+      .textSelection(.enabled)
+      .accessibilityIdentifier("transcript.owner")
+      .padding(.horizontal, 12)
+      .padding(.vertical, 7.5)
+      .background {
+        if drawSurface {
+          RoundedRectangle(cornerRadius: Metrics.radius)
+            .fill(Palette.wisteriaSoft)
+            .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55), lineWidth: 0.5))
         }
       }
-      if !message.text.isEmpty {
-        Text(message.text)
-          .font(.system(size: Metrics.body))
-          // PingFang SC 13pt natural line height is ~18pt; +5pt gives ~23pt airy spacing matching Prose.
-          .lineSpacing(Metrics.bodyLeading)
-          .tracking(Metrics.bodyTracking)
-          .foregroundStyle(Palette.inkBody)
-          .textSelection(.enabled)
-          .accessibilityIdentifier("transcript.owner")
-      }
-    }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 7.5)
-    .background {
-      if drawSurface {
-        RoundedRectangle(cornerRadius: Metrics.radius)
-          .fill(Palette.wisteriaSoft)
-          .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55), lineWidth: 0.5))
-      }
-    }
-  }
-
-  private func attachmentBadge(symbol: String, label: String, helpText: String?) -> some View {
-    HStack(spacing: 4) {
-      Image(systemName: symbol)
-        .font(Typeface.ui(10.5))
-        .foregroundStyle(Palette.wisteriaInk)
-      Text(label)
-        .font(.system(size: Metrics.meta, weight: .medium))
-        .foregroundStyle(Palette.ink2)
-        .lineLimit(1)
-        .truncationMode(.middle)
-        .frame(maxWidth: 160)
-    }
-    .padding(.horizontal, 7)
-    .padding(.vertical, 3.5)
-    .background(Palette.surface.opacity(0.76), in: .rect(cornerRadius: 6))
-    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line, lineWidth: 0.5))
-    .help(helpText ?? label)
   }
 }
 
-/// The owner's words and any attached images/files: set apart by a quiet tinted ground on the right.
+/// A standalone file or folder card sent by the owner, matching the composer tray's visual grammar.
+private struct OwnerAttachmentCard: View {
+  let path: String
+  @State private var hovered = false
+
+  private var isFolder: Bool { path.hasSuffix("/") }
+  private var cleanedPath: String { isFolder && path != "/" ? String(path.dropLast()) : path }
+  private var fileURL: URL { URL(filePath: cleanedPath) }
+  private var displayName: String {
+    let leaf = fileURL.lastPathComponent
+    return leaf.isEmpty ? path : leaf
+  }
+  private var kindLabel: String {
+    if isFolder { return "文件夹" }
+    let ext = (displayName as NSString).pathExtension.uppercased()
+    return ext.isEmpty ? "文件" : "\(ext) 文件"
+  }
+
+  var body: some View {
+    Button {
+      openFile()
+    } label: {
+      HStack(spacing: 9) {
+        Image(systemName: isFolder ? "folder" : fileSymbol(for: displayName))
+          .font(Typeface.ui(12, weight: .medium))
+          .foregroundStyle(Palette.wisteriaInk)
+          .frame(width: 28, height: 28)
+          .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 7))
+
+        VStack(alignment: .leading, spacing: 1.5) {
+          Text(displayName)
+            .font(.system(size: Metrics.label, weight: .medium))
+            .foregroundStyle(Palette.ink)
+            .lineLimit(1)
+            .truncationMode(.middle)
+          Text(kindLabel)
+            .font(.system(size: Metrics.meta))
+            .foregroundStyle(Palette.ink3)
+            .lineLimit(1)
+        }
+        .frame(maxWidth: 260, alignment: .leading)
+      }
+      .padding(.leading, 8)
+      .padding(.trailing, 12)
+      .padding(.vertical, 7)
+      .background(hovered ? Palette.hover : Palette.surface, in: .rect(cornerRadius: Metrics.radius))
+      .overlay(
+        RoundedRectangle(cornerRadius: Metrics.radius)
+          .strokeBorder(hovered ? Palette.line2 : Palette.line, lineWidth: 0.5)
+      )
+      .contentShape(.rect(cornerRadius: Metrics.radius))
+    }
+    .buttonStyle(.plain)
+    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
+    .help(path)
+    .contextMenu {
+      Button("打开", systemImage: "arrow.up.forward.app") {
+        openFile()
+      }
+      Button("在访达中显示", systemImage: "folder") {
+        ImageCache.revealOrOpen(fileURL)
+      }
+      Button("复制路径", systemImage: "doc.on.doc") {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(cleanedPath, forType: .string)
+      }
+    }
+    .accessibilityLabel("\(kindLabel) \(displayName)")
+    .accessibilityIdentifier("transcript.owner.file")
+  }
+
+  private func openFile() {
+    if FileManager.default.fileExists(atPath: cleanedPath) {
+      NSWorkspace.shared.open(fileURL)
+    } else {
+      ImageCache.revealOrOpen(fileURL)
+    }
+  }
+}
+
+/// Fallback badge for older transcript turns that only recorded an image count without local paths.
+private struct OwnerFallbackImagePill: View {
+  let count: Int
+
+  var body: some View {
+    HStack(spacing: 5) {
+      Image(systemName: "photo")
+        .font(Typeface.ui(11, weight: .medium))
+        .foregroundStyle(Palette.wisteriaInk)
+      Text("\(count) 张图片")
+        .font(.system(size: Metrics.label, weight: .medium))
+        .foregroundStyle(Palette.ink2)
+    }
+    .padding(.horizontal, 10)
+    .padding(.vertical, 6)
+    .background(Palette.surface, in: .rect(cornerRadius: Metrics.radius))
+    .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line, lineWidth: 0.5))
+  }
+}
+
+/// The owner's turn on the right: standalone images, standalone file cards, and the tinted text bubble stacked cleanly.
 private struct OwnerMessage: View {
   let message: TranscriptItem.Message
   var canRewind = false
@@ -540,8 +598,12 @@ private struct OwnerMessage: View {
   var onQuote: () -> Void = {}
   @State private var hovered = false
 
+  private var imageCount: Int { message.images ?? 0 }
+  private var imagePaths: [String] { message.imagePaths ?? [] }
+  private var files: [String] { message.files ?? [] }
+
   var body: some View {
-    HStack(alignment: .center, spacing: 8) {
+    HStack(alignment: .bottom, spacing: 8) {
       Spacer(minLength: 72)
       if canRewind {
         Button(action: onRewind) {
@@ -555,31 +617,54 @@ private struct OwnerMessage: View {
         .buttonStyle(.plain)
         // Faint but visible at rest: a hover-only control was never found (WIVYN-118).
         .opacity(hovered ? 1 : 0.32)
+        .padding(.bottom, 4.5)
         .help("回退到此轮之前…")
         .accessibilityLabel("回退到此轮之前")
         .accessibilityIdentifier("transcript.rewind.\(message.requestId ?? "")")
       }
       VStack(alignment: .trailing, spacing: 6) {
-        OwnerBubbleContent(message: message)
+        if !imagePaths.isEmpty {
+          OwnerImageThumbnails(paths: imagePaths)
+            .opacity(hiddenForFlight ? 0 : 1)
+            .animation(Motion.fade(0.16), value: hiddenForFlight)
+        } else if imageCount > 0 {
+          OwnerFallbackImagePill(count: imageCount)
+            .opacity(hiddenForFlight ? 0 : 1)
+            .animation(Motion.fade(0.16), value: hiddenForFlight)
+        }
+
+        if !files.isEmpty {
+          VStack(alignment: .trailing, spacing: 5) {
+            ForEach(Array(files.enumerated()), id: \.offset) { _, path in
+              OwnerAttachmentCard(path: path)
+            }
+          }
           .opacity(hiddenForFlight ? 0 : 1)
-          .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { rect in
-            if trackFlight {
-              onBubbleFrame(rect)
+          .animation(Motion.fade(0.16), value: hiddenForFlight)
+        }
+
+        if !message.text.isEmpty {
+          OwnerTextBubble(text: message.text)
+            .opacity(hiddenForFlight ? 0 : 1)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { rect in
+              if trackFlight {
+                onBubbleFrame(rect)
+              }
             }
-          }
-          .contextMenu {
-            if !message.text.isEmpty {
-              Button("引用到输入框", systemImage: "text.quote", action: onQuote)
-            }
-            if canRewind {
-              Button("从此处分叉对话", systemImage: "arrow.triangle.branch", action: onFork)
-              Button("回退到此轮之前…", systemImage: "arrow.uturn.backward", action: onRewind)
-            }
-          }
+        }
 
         if !message.text.isEmpty {
           LinkPreviewStrip(text: message.text, alignment: .trailing, maxWidth: 420)
             .opacity(hiddenForFlight ? 0 : 1)
+        }
+      }
+      .contextMenu {
+        if !message.text.isEmpty {
+          Button("引用到输入框", systemImage: "text.quote", action: onQuote)
+        }
+        if canRewind {
+          Button("从此处分叉对话", systemImage: "arrow.triangle.branch", action: onFork)
+          Button("回退到此轮之前…", systemImage: "arrow.uturn.backward", action: onRewind)
         }
       }
     }

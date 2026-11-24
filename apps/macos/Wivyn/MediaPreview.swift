@@ -539,59 +539,106 @@ private struct CanvasMistSheen: View {
   }
 }
 
-/// Real image thumbnails rendered inside an owner message bubble (single image preserves aspect; 2–4 images form a compact strip).
+/// Standalone image thumbnails rendered above an owner message:
+/// single image preserves its exact aspect ratio with zero letterboxing; 2–3 form a horizontal strip; 4 form a 2×2 grid.
 struct OwnerImageThumbnails: View {
   let paths: [String]
 
   var body: some View {
-    HStack(spacing: 6) {
-      ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
-        OwnerThumbnailTile(url: URL(filePath: path), single: paths.count == 1)
+    if paths.count == 1, let first = paths.first {
+      OwnerThumbnailTile(url: URL(filePath: first), style: .single)
+    } else if paths.count == 4 {
+      VStack(alignment: .trailing, spacing: 6) {
+        HStack(spacing: 6) {
+          OwnerThumbnailTile(url: URL(filePath: paths[0]), style: .grid(side: 104))
+          OwnerThumbnailTile(url: URL(filePath: paths[1]), style: .grid(side: 104))
+        }
+        HStack(spacing: 6) {
+          OwnerThumbnailTile(url: URL(filePath: paths[2]), style: .grid(side: 104))
+          OwnerThumbnailTile(url: URL(filePath: paths[3]), style: .grid(side: 104))
+        }
+      }
+    } else {
+      let side: CGFloat = paths.count == 2 ? 104 : 88
+      HStack(spacing: 6) {
+        ForEach(Array(paths.enumerated()), id: \.offset) { _, path in
+          OwnerThumbnailTile(url: URL(filePath: path), style: .grid(side: side))
+        }
       }
     }
   }
 }
 
 private struct OwnerThumbnailTile: View {
+  enum Style {
+    case single
+    case grid(side: CGFloat)
+  }
+
   let url: URL
-  let single: Bool
+  let style: Style
   @State private var image: NSImage?
   @State private var hovered = false
 
-  private var singleSize: CGSize {
+  private var isSingle: Bool {
+    if case .single = style { return true }
+    return false
+  }
+
+  private var cornerRadius: CGFloat {
+    isSingle ? Metrics.radius : Metrics.smallRadius
+  }
+
+  /// Exact fitted frame for a single image, plus whether an extreme aspect ratio hit the safety floor.
+  private var singleLayout: (size: CGSize, clamped: Bool) {
     let pixel = image?.size ?? ImageCache.localPixelSize(for: url)
-    guard let pixel, pixel.width > 0, pixel.height > 0 else { return CGSize(width: 180, height: 120) }
-    let maxW: CGFloat = 240
-    let maxH: CGFloat = 180
+    guard let pixel, pixel.width > 0, pixel.height > 0 else {
+      return (CGSize(width: 200, height: 132), false)
+    }
+    let maxW: CGFloat = 280
+    let maxH: CGFloat = 220
     let scale = min(1, min(maxW / pixel.width, maxH / pixel.height))
-    return CGSize(width: max(68, pixel.width * scale), height: max(68, pixel.height * scale))
+    let rawW = pixel.width * scale
+    let rawH = pixel.height * scale
+    let clampedW = max(48, rawW)
+    let clampedH = max(36, rawH)
+    return (CGSize(width: clampedW, height: clampedH), clampedW != rawW || clampedH != rawH)
   }
 
   var body: some View {
-    let size = single ? singleSize : CGSize(width: 82, height: 82)
+    let layout: (size: CGSize, fill: Bool) = {
+      switch style {
+      case .single:
+        let fit = singleLayout
+        return (fit.size, fit.clamped)
+      case .grid(let side):
+        return (CGSize(width: side, height: side), true)
+      }
+    }()
+
     Group {
       if let image {
         Image(nsImage: image)
           .resizable()
-          .aspectRatio(contentMode: single ? .fit : .fill)
-          .frame(width: size.width, height: size.height)
+          .aspectRatio(contentMode: layout.fill ? .fill : .fit)
+          .frame(width: layout.size.width, height: layout.size.height)
           .clipped()
       } else {
         ZStack {
-          Palette.surface.opacity(0.7)
+          Palette.surface
           Image(systemName: "photo")
             .font(Typeface.ui(14))
             .foregroundStyle(Palette.ink4)
         }
-        .frame(width: size.width, height: size.height)
+        .frame(width: layout.size.width, height: layout.size.height)
       }
     }
-    .clipShape(.rect(cornerRadius: Metrics.smallRadius))
+    .clipShape(.rect(cornerRadius: cornerRadius))
     .overlay(
-      RoundedRectangle(cornerRadius: Metrics.smallRadius)
+      RoundedRectangle(cornerRadius: cornerRadius)
         .strokeBorder(hovered ? Palette.petal : Palette.line, lineWidth: hovered ? 1 : 0.5)
     )
-    .contentShape(.rect(cornerRadius: Metrics.smallRadius))
+    .contentShape(.rect(cornerRadius: cornerRadius))
     .onTapGesture {
       MediaLightbox.shared.open(url: url, title: url.lastPathComponent, image: image)
     }
