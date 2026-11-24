@@ -105,6 +105,7 @@ struct ConversationView: View {
                 }
                 ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
                   let previous = index > 0 ? blocks[index - 1] : nil
+                  let next = index + 1 < blocks.count ? blocks[index + 1] : nil
                   let dividerHeader: EditorialTime.SectionHeader? = {
                     guard atmosphere.editorialEnabled,
                           let reqId = block.turnRequestId,
@@ -115,11 +116,41 @@ struct ConversationView: View {
                     let prevDate = blocks[..<index].reversed().lazy.compactMap { $0.turnRequestId.flatMap { turnDates[$0] ?? ($0 == firstTurnId ? fallbackStartDate : nil) } }.first
                     return EditorialTime.divider(from: prevDate, to: currentDate)
                   }()
+                  let hasTurnChanges: Bool = {
+                    guard let reqId = block.turnRequestId,
+                          lastBlockForTurn[reqId] == block.id,
+                          let summary = conversation.turnChanges[reqId]
+                    else { return false }
+                    return !summary.files.isEmpty
+                  }()
+                  let prevHadTurnChanges: Bool = {
+                    guard let prev = previous,
+                          let reqId = prev.turnRequestId,
+                          lastBlockForTurn[reqId] == prev.id,
+                          let summary = conversation.turnChanges[reqId]
+                    else { return false }
+                    return !summary.files.isEmpty
+                  }()
+                  let joinedFromPrevious: Bool = {
+                    guard dividerHeader == nil, !prevHadTurnChanges, case .wivyn = block, case .wivyn = previous else { return false }
+                    return true
+                  }()
+                  let joinedToNext: Bool = {
+                    guard !hasTurnChanges, case .wivyn = block, case .wivyn = next else { return false }
+                    if atmosphere.editorialEnabled, let nextReqId = next?.turnRequestId, nextReqId != block.turnRequestId {
+                      let nextDate = turnDates[nextReqId]
+                      let curDate = block.turnRequestId.flatMap { turnDates[$0] ?? ($0 == firstTurnId ? fallbackStartDate : nil) }
+                      if let nextDate, EditorialTime.divider(from: curDate, to: nextDate) != nil {
+                        return false
+                      }
+                    }
+                    return true
+                  }()
                   VStack(alignment: .leading, spacing: 8) {
                     if let dividerHeader {
                       EditorialTimeDivider(header: dividerHeader)
                     }
-                    blockView(block)
+                    blockView(block, joinedFromPrevious: joinedFromPrevious, joinedToNext: joinedToNext)
                     if let reqId = block.turnRequestId,
                        lastBlockForTurn[reqId] == block.id,
                        let summary = conversation.turnChanges[reqId],
@@ -324,6 +355,7 @@ struct ConversationView: View {
     if case .owner = current { return 22 }
     switch (previous, current) {
     case (.owner, _): return 13
+    case (.wivyn, .wivyn): return 4
     case (.trace, .wivyn), (.wivyn, .trace), (.trace, .trace): return 8
     default: return 11
     }
@@ -358,7 +390,11 @@ struct ConversationView: View {
   }
 
   @ViewBuilder
-  private func blockView(_ block: TranscriptBlock) -> some View {
+  private func blockView(
+    _ block: TranscriptBlock,
+    joinedFromPrevious: Bool = false,
+    joinedToNext: Bool = false
+  ) -> some View {
     switch block {
     case .owner(let message):
       let canFlyText = !reduceMotion && !message.text.isEmpty
@@ -394,36 +430,51 @@ struct ConversationView: View {
         }
       }
     case .wivyn(let message):
+      let segments = WivynBubbleSplitter.split(message.text, live: message.live)
+      let cleanPlain = WivynBubbleSplitter.plainText(message.text)
       TranscriptBookmarkRow(
         conversationId: session.selection,
         blockId: block.id,
-        messageText: message.text,
+        messageText: cleanPlain,
         live: message.live,
         highlighted: bookmarkedFocusBlockId == block.id
       ) {
         VStack(alignment: .leading, spacing: 8) {
-          Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
-          if !message.live {
-            LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480)
-          }
-        }
-      }
-      .contextMenu {
-        if !message.text.isEmpty {
-          Button("引用到输入框", systemImage: "text.quote") {
-            quoteWithFlight(message.text)
-          }
-          if atmosphere.editorialEnabled, !message.live, let convId = session.selection {
-            let isPinned = session.bookmarks.bookmark(conversationId: convId, blockId: block.id) != nil
-            Button(isPinned ? "取下紫藤书签" : "夹一枚紫藤书签", systemImage: isPinned ? "bookmark.slash" : "bookmark") {
-              let added = session.bookmarks.toggle(conversationId: convId, blockId: block.id, text: message.text)
-              WivynSoundEngine.shared.trigger(added ? .quoteTuck : .pulseTap)
+          if !segments.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+              ForEach(Array(segments.enumerated()), id: \.offset) { segIndex, segment in
+                let joinedTop = segIndex > 0 || joinedFromPrevious
+                let joinedBottom = segIndex < segments.count - 1 || joinedToNext
+                let segmentLive = message.live && segIndex == segments.count - 1
+                WivynMessageBubble(
+                  text: segment,
+                  live: segmentLive,
+                  joinedTop: joinedTop,
+                  joinedBottom: joinedBottom
+                )
+                .contextMenu {
+                  Button("引用到输入框", systemImage: "text.quote") {
+                    quoteWithFlight(segment)
+                  }
+                  if atmosphere.editorialEnabled, !message.live, let convId = session.selection {
+                    let isPinned = session.bookmarks.bookmark(conversationId: convId, blockId: block.id) != nil
+                    Button(isPinned ? "取下紫藤书签" : "夹一枚紫藤书签", systemImage: isPinned ? "bookmark.slash" : "bookmark") {
+                      let added = session.bookmarks.toggle(conversationId: convId, blockId: block.id, text: cleanPlain)
+                      WivynSoundEngine.shared.trigger(added ? .quoteTuck : .pulseTap)
+                    }
+                  }
+                  if !busy, !readOnly, let reqId = message.requestId {
+                    Button("从此处分叉对话", systemImage: "arrow.triangle.branch") {
+                      session.forkConversation(from: reqId)
+                    }
+                  }
+                }
+                .transition(.opacity.combined(with: .offset(y: 4)))
+              }
             }
           }
-        }
-        if !busy, !readOnly, let reqId = message.requestId {
-          Button("从此处分叉对话", systemImage: "arrow.triangle.branch") {
-            session.forkConversation(from: reqId)
+          if !message.live {
+            LinkPreviewStrip(text: cleanPlain, alignment: .leading, maxWidth: 480)
           }
         }
       }
