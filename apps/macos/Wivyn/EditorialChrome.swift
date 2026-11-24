@@ -7,22 +7,30 @@ struct EditorialTimeDivider: View {
 
   var body: some View {
     VStack(spacing: header.major ? 5 : 2) {
-      HStack(spacing: 14) {
+      HStack(spacing: 12) {
         LinearGradient(
-          colors: [.clear, Palette.line2.opacity(header.major ? 0.85 : 0.55)],
+          colors: [.clear, Palette.line2.opacity(header.major ? 0.9 : 0.6)],
           startPoint: .leading,
           endPoint: .trailing
         )
         .frame(height: 0.75)
 
+        if header.major {
+          Circle().fill(Palette.wisteria.opacity(0.55)).frame(width: 3.5, height: 3.5)
+        }
+
         Text(header.title)
           .font(header.major ? Typeface.greeting(13.5) : Typeface.greeting(12))
-          .tracking(header.major ? 1.5 : 1.0)
+          .tracking(header.major ? 1.6 : 1.1)
           .foregroundStyle(header.major ? Palette.ink2 : Palette.ink3)
           .fixedSize()
 
+        if header.major {
+          Circle().fill(Palette.wisteria.opacity(0.55)).frame(width: 3.5, height: 3.5)
+        }
+
         LinearGradient(
-          colors: [Palette.line2.opacity(header.major ? 0.85 : 0.55), .clear],
+          colors: [Palette.line2.opacity(header.major ? 0.9 : 0.6), .clear],
           startPoint: .leading,
           endPoint: .trailing
         )
@@ -96,8 +104,8 @@ struct TranscriptBookmarkRow<Content: View>: View {
           if inside && ScrollActivity.isScrolling { return }
           withAnimation(inside ? Motion.hoverIn : Motion.hoverOut) { tabHovered = inside }
         }
-        .offset(x: pinned ? 22 : (showTab ? 22 : 24), y: 2)
-        .opacity(pinned ? 1 : (showTab ? 0.94 : 0.001))
+        .offset(x: pinned ? 22 : (showTab ? 22 : 25), y: 2)
+        .opacity(pinned ? 1 : (showTab ? 0.95 : 0.26))
         .help(pinned ? "取下这枚紫藤书签" : "在纸缘夹一枚紫藤书签")
         .accessibilityLabel(pinned ? "取下紫藤书签" : "夹一枚紫藤书签")
       }

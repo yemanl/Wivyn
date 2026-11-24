@@ -55,6 +55,8 @@ struct ConversationView: View {
       return Array(rawBlocks.prefix(ownerIdx + 1))
     }()
     let settledTurnIds = Set(conversation.turns.filter { $0.status != .pending }.map(\.requestId))
+    let fallbackStartDate = session.selected.flatMap { EditorialTime.parseISO($0.createdAt) }
+    let firstTurnId = blocks.first?.turnRequestId
     let turnDates: [String: Date] = conversation.turns.reduce(into: [:]) { acc, turn in
       if let iso = turn.createdAt, let parsed = EditorialTime.parseISO(iso) {
         acc[turn.requestId] = parsed
@@ -106,10 +108,11 @@ struct ConversationView: View {
                   let dividerHeader: EditorialTime.SectionHeader? = {
                     guard atmosphere.editorialEnabled,
                           let reqId = block.turnRequestId,
-                          reqId != previous?.turnRequestId,
-                          let currentDate = turnDates[reqId]
+                          reqId != previous?.turnRequestId
                     else { return nil }
-                    let prevDate = blocks[..<index].reversed().lazy.compactMap { $0.turnRequestId.flatMap { turnDates[$0] } }.first
+                    let currentDate = turnDates[reqId] ?? (reqId == firstTurnId ? fallbackStartDate : nil)
+                    guard let currentDate else { return nil }
+                    let prevDate = blocks[..<index].reversed().lazy.compactMap { $0.turnRequestId.flatMap { turnDates[$0] ?? ($0 == firstTurnId ? fallbackStartDate : nil) } }.first
                     return EditorialTime.divider(from: prevDate, to: currentDate)
                   }()
                   VStack(alignment: .leading, spacing: 8) {

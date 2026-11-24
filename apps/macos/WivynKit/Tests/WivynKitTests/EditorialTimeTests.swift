@@ -14,10 +14,28 @@ struct EditorialTimeTests {
     shanghai.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
   }
 
+  @Test func openingTurnProducesDateHeader() {
+    let first = date(2026, 11, 24, 3, 30)
+    let header = EditorialTime.divider(from: nil, to: first, calendar: shanghai)
+    #expect(header != nil)
+    #expect(header?.major == true)
+    #expect(header?.title == "十一月廿四 · 深夜")
+    #expect(header?.subtitle == nil)
+  }
+
   @Test func shortReplyHasNoDivider() {
     let a = date(2026, 11, 24, 14, 10)
     let b = date(2026, 11, 24, 14, 45)
     #expect(EditorialTime.divider(from: a, to: b, calendar: shanghai) == nil)
+  }
+
+  @Test func sameDayPeriodShiftProducesMinorDivider() {
+    let a = date(2026, 11, 24, 4, 6)
+    let b = date(2026, 11, 24, 6, 24)
+    let header = EditorialTime.divider(from: a, to: b, calendar: shanghai)
+    #expect(header != nil)
+    #expect(header?.major == false)
+    #expect(header?.title == "清晨 · 隔了两小时")
   }
 
   @Test func sameDayLongGapProducesMinorDivider() {
@@ -26,7 +44,7 @@ struct EditorialTimeTests {
     let header = EditorialTime.divider(from: a, to: b, calendar: shanghai)
     #expect(header != nil)
     #expect(header?.major == false)
-    #expect(header?.title == "隔了八小时 · 薄暮")
+    #expect(header?.title == "薄暮 · 隔了八小时")
   }
 
   @Test func overnightCrossDayProducesMajorEditorialHeader() {

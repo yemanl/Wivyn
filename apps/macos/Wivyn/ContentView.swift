@@ -74,11 +74,33 @@ struct ContentView: View {
 
   /// The mist belongs to the canvas, so it continues under the page's inset and rounded corners.
   private var canvas: some View {
-    Palette.canvas.overlay(alignment: .bottom) {
-      LinearGradient(colors: [Palette.petal.opacity(0), Palette.petal.opacity(0.16)], startPoint: .top, endPoint: .bottom)
+    let dark = colorScheme == .dark
+    let hour = CircadianOptics.currentHour()
+    let warmGlow = CircadianOptics.rimTint(for: hour, dark: dark)
+    return Palette.canvas
+      .overlay(alignment: .topLeading) {
+        if atmosphere.circadianLightEnabled {
+          RadialGradient(
+            colors: [warmGlow.opacity(dark ? 0.11 : 0.16), .clear],
+            center: .topLeading,
+            startRadius: 10,
+            endRadius: 340
+          )
+          .allowsHitTesting(false)
+        }
+      }
+      .overlay(alignment: .bottom) {
+        LinearGradient(
+          colors: [
+            Palette.petal.opacity(0),
+            (atmosphere.circadianLightEnabled ? warmGlow : Palette.petal).opacity(dark ? 0.12 : 0.16),
+          ],
+          startPoint: .top,
+          endPoint: .bottom
+        )
         .frame(height: 260)
         .allowsHitTesting(false)
-    }
+      }
   }
 
   private var titleStrip: some View {
@@ -189,7 +211,7 @@ struct ContentView: View {
               let hour = CircadianOptics.currentHour(from: timeline.date)
               Rectangle()
                 .fill(Palette.paper)
-                .frame(height: 156)
+                .frame(height: 320)
                 .visualEffect { content, proxy in
                   content.colorEffect(
                     ShaderLibrary.circadianReadingGlaze(

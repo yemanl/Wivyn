@@ -21,7 +21,9 @@ struct Composer: View {
   private enum Panel { case project, git, context, processes, lsp, model, thinking }
 
   @Environment(Session.self) private var session
+  @Environment(\.colorScheme) private var colorScheme
   @Environment(\.flightCoordinator) private var flightCoordinator
+  @State private var atmosphere = AtmospherePreferences.shared
   @State private var attachmentNotice: String?
   @State private var focused = false
   @State private var composing = false
@@ -92,8 +94,24 @@ struct Composer: View {
     }
     .padding(4)
     .background {
-      RoundedRectangle(cornerRadius: 18).fill(Palette.well)
-      RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.line, lineWidth: 0.5)
+      let dark = colorScheme == .dark
+      let warmAura = atmosphere.circadianLightEnabled
+        ? CircadianOptics.rimTint(for: CircadianOptics.currentHour(), dark: dark)
+        : Palette.wisteria
+      RoundedRectangle(cornerRadius: 18)
+        .fill(Palette.well)
+        .shadow(
+          color: (focused ? warmAura : Palette.shadow).opacity(focused ? (dark ? 0.16 : 0.18) : (dark ? 0.18 : 0.04)),
+          radius: focused ? 18 : 8,
+          y: focused ? 4 : 2
+        )
+      RoundedRectangle(cornerRadius: 18)
+        .strokeBorder(
+          focused && (atmosphere.circadianLightEnabled || atmosphere.moodOpticsEnabled)
+            ? warmAura.opacity(dark ? 0.42 : 0.52)
+            : Palette.line,
+          lineWidth: focused ? 0.85 : 0.5
+        )
     }
     .overlay { if dropping { landing } }
     .floating(!suggestions.isEmpty, fill: true, close: { _ in hush() }) {

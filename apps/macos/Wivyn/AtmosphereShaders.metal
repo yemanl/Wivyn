@@ -124,30 +124,30 @@ static float hourWeight(float hour, float center, float radius) {
     }
   }
 
-  // Calibrated tints for light (藤雾) and dark (漆夜).
-  float3 dawnTint  = dark > 0.5 ? float3(0.76, 0.74, 0.91) : float3(1.00, 0.965, 0.89);
-  float3 noonTint  = dark > 0.5 ? float3(0.68, 0.62, 0.86) : float3(0.955, 0.935, 1.00);
-  float3 duskTint  = dark > 0.5 ? float3(0.88, 0.63, 0.59) : float3(0.985, 0.855, 0.80);
-  float3 nightLamp = dark > 0.5 ? float3(0.96, 0.83, 0.64) : float3(0.74, 0.66, 0.89);
-  float3 moteTint  = dark > 0.5 ? float3(0.97, 0.91, 0.78) : float3(0.62, 0.52, 0.82);
+  // Calibrated tints for light (藤雾) and dark (漆夜): visibly warm and atmospheric without softening ink contrast.
+  float3 dawnTint  = dark > 0.5 ? float3(0.82, 0.78, 0.92) : float3(1.00, 0.935, 0.830);
+  float3 noonTint  = dark > 0.5 ? float3(0.70, 0.64, 0.88) : float3(0.99, 0.955, 0.905);
+  float3 duskTint  = dark > 0.5 ? float3(0.90, 0.63, 0.56) : float3(0.99, 0.865, 0.790);
+  float3 nightLamp = dark > 0.5 ? float3(0.97, 0.81, 0.58) : float3(0.985, 0.930, 0.840);
+  float3 moteTint  = dark > 0.5 ? float3(0.98, 0.91, 0.76) : float3(0.66, 0.54, 0.84);
 
   float3 outRgb = float3(color.rgb);
 
-  float dawnAmt = wDawn * morningMask * (dark > 0.5 ? 0.11 : 0.34);
-  float noonAmt = wNoon * noonMask * (dark > 0.5 ? 0.045 : 0.13);
-  float duskAmt = wDusk * duskMask * (dark > 0.5 ? 0.14 : 0.25);
-  float lampAmt = wNight * (lampPool * (dark > 0.5 ? 0.135 : 0.095) + topLip * (dark > 0.5 ? 0.17 : 0.075));
-  float ptrAmt  = ptrPool * (dark > 0.5 ? 0.075 : 0.095);
+  float dawnAmt = wDawn * morningMask * (dark > 0.5 ? 0.16 : 0.48);
+  float noonAmt = wNoon * noonMask * (dark > 0.5 ? 0.08 : 0.24);
+  float duskAmt = wDusk * duskMask * (dark > 0.5 ? 0.20 : 0.44);
+  float lampAmt = wNight * (lampPool * (dark > 0.5 ? 0.20 : 0.34) + topLip * (dark > 0.5 ? 0.24 : 0.18));
+  float ptrAmt  = ptrPool * (dark > 0.5 ? 0.10 : 0.14);
 
-  outRgb = mix(outRgb, dawnTint, clamp(dawnAmt * strength, 0.0, 0.42));
-  outRgb = mix(outRgb, noonTint, clamp(noonAmt * strength, 0.0, 0.20));
-  outRgb = mix(outRgb, duskTint, clamp(duskAmt * strength, 0.0, 0.32));
-  outRgb = mix(outRgb, nightLamp, clamp(lampAmt * strength, 0.0, 0.26));
+  outRgb = mix(outRgb, dawnTint, clamp(dawnAmt * strength, 0.0, 0.56));
+  outRgb = mix(outRgb, noonTint, clamp(noonAmt * strength, 0.0, 0.30));
+  outRgb = mix(outRgb, duskTint, clamp(duskAmt * strength, 0.0, 0.48));
+  outRgb = mix(outRgb, nightLamp, clamp(lampAmt * strength, 0.0, 0.38));
 
   float3 ptrTint = mix(mix(dawnTint, duskTint, wDusk), nightLamp, wNight);
-  outRgb = mix(outRgb, ptrTint, clamp(ptrAmt * strength, 0.0, 0.15));
+  outRgb = mix(outRgb, ptrTint, clamp(ptrAmt * strength, 0.0, 0.20));
 
-  outRgb += moteTint * (wNight * moteGlow * (dark > 0.5 ? 0.46 : 0.14) * strength);
+  outRgb += moteTint * (wNight * moteGlow * (dark > 0.5 ? 0.52 : 0.18) * strength);
 
   // Subtle corner vignette at late night to draw eyes calmly into the paper center.
   float vig = smoothstep(0.48, 1.18, length(p * float2(0.80, 0.94)));
@@ -158,8 +158,9 @@ static float hourWeight(float hour, float center, float radius) {
   return half4(half3(clamp(outRgb, 0.0, 1.0)), color.a);
 }
 
-/// Ultra-lightweight static top-edge sky glaze for reading views (Transcript / Mind):
-/// zero animation tick overhead while preserving the quiet circadian warmth along the top 150pt of the paper card.
+/// Zero-tick window-side sky glaze for reading views (Transcript / Mind):
+/// projects a genuinely perceptible, velvety slanted daylight / dusk / desk-lamp warmth across the upper 320pt
+/// of the paper sheet while keeping body ink contrast pristine.
 [[ stitchable ]] half4 circadianReadingGlaze(
   float2 position,
   half4 color,
@@ -179,17 +180,27 @@ static float hourWeight(float hour, float center, float radius) {
   float total = max(wDawn + wNoon + wDusk + wNight, 0.001);
   wDawn /= total; wNoon /= total; wDusk /= total; wNight /= total;
 
-  float arch = exp(-pow((uv.x - 0.5) / 0.58, 2.0)) * pow(1.0 - clamp(uv.y, 0.0, 1.0), 2.3);
-  float lip = exp(-uv.y * 12.0) * exp(-pow((uv.x - 0.5) / 0.46, 2.0));
-  float3 tint =
-    wDawn  * (dark > 0.5 ? float3(0.76, 0.74, 0.91) : float3(1.00, 0.96, 0.88)) +
-    wNoon  * (dark > 0.5 ? float3(0.66, 0.60, 0.85) : float3(0.95, 0.93, 1.00)) +
-    wDusk  * (dark > 0.5 ? float3(0.88, 0.63, 0.59) : float3(0.985, 0.86, 0.80)) +
-    wNight * (dark > 0.5 ? float3(0.95, 0.82, 0.63) : float3(0.74, 0.66, 0.88));
+  float yFalloff = pow(1.0 - clamp(uv.y, 0.0, 1.0), 1.75);
+  // Slanted upper-right window sunbeam for morning/afternoon, warm arch for dusk/night lamp.
+  float slant = (1.0 - uv.x) * 0.78 + uv.y * 0.58;
+  float sunbeam = exp(-pow((slant - 0.24) / 0.44, 2.0)) * yFalloff;
+  float lampArch = exp(-pow((uv.x - 0.5) / 0.56, 2.0)) * yFalloff;
+  float topLip = exp(-uv.y * 10.5) * exp(-pow((uv.x - 0.5) / 0.54, 2.0));
+  float fineGrain = (atmoHash(position * 0.75) - 0.5) * 0.004;
 
-  float amt = (arch * (dark > 0.5 ? 0.075 : 0.14) + lip * (dark > 0.5 ? 0.11 : 0.06)) * strength;
-  float3 mixed = mix(float3(color.rgb), tint, clamp(amt, 0.0, 0.20));
-  return half4(half3(clamp(mixed, 0.0, 1.0)), color.a);
+  float3 dawnTint  = dark > 0.5 ? float3(0.82, 0.76, 0.90) : float3(1.00, 0.925, 0.815);
+  float3 noonTint  = dark > 0.5 ? float3(0.70, 0.64, 0.88) : float3(0.99, 0.955, 0.905);
+  float3 duskTint  = dark > 0.5 ? float3(0.92, 0.62, 0.55) : float3(0.99, 0.865, 0.785);
+  float3 nightTint = dark > 0.5 ? float3(0.97, 0.80, 0.56) : float3(0.985, 0.930, 0.840);
+
+  float3 outRgb = float3(color.rgb);
+  outRgb = mix(outRgb, dawnTint,  clamp(wDawn  * (sunbeam * (dark > 0.5 ? 0.16 : 0.48) + topLip * (dark > 0.5 ? 0.14 : 0.20)) * strength, 0.0, 0.52));
+  outRgb = mix(outRgb, noonTint,  clamp(wNoon  * (sunbeam * (dark > 0.5 ? 0.08 : 0.26) + topLip * (dark > 0.5 ? 0.08 : 0.14)) * strength, 0.0, 0.30));
+  outRgb = mix(outRgb, duskTint,  clamp(wDusk  * (lampArch * (dark > 0.5 ? 0.20 : 0.44) + topLip * (dark > 0.5 ? 0.18 : 0.22)) * strength, 0.0, 0.48));
+  outRgb = mix(outRgb, nightTint, clamp(wNight * (lampArch * (dark > 0.5 ? 0.19 : 0.36) + topLip * (dark > 0.5 ? 0.22 : 0.18)) * strength, 0.0, 0.38));
+
+  outRgb += fineGrain * strength;
+  return half4(half3(clamp(outRgb, 0.0, 1.0)), color.a);
 }
 
 /// Soft optical veil rendered onto a dedicated overlay Rectangle above MindPage during the "睡一觉" ritual.

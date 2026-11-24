@@ -19,19 +19,26 @@ public enum EditorialTime {
     "七月", "八月", "九月", "十月", "十一月", "十二月",
   ]
 
-  /// Returns an editorial header between `previous` and `current` when the conversation crosses a calendar day
-  /// or pauses for at least four hours. Returns `nil` for ordinary back-and-forth exchanges.
+  /// Returns an editorial header for the opening turn of a conversation (`previous == nil`),
+  /// whenever the conversation crosses a calendar day, moves into a new time-of-day period after >= 30 minutes,
+  /// or pauses for at least two hours.
   public static func divider(
     from previous: Date?,
     to current: Date,
     calendar: Calendar = .current
   ) -> SectionHeader? {
-    guard let previous else { return nil }
+    let period = periodWord(for: current, calendar: calendar)
+
+    // Opening header for the very first turn of the transcript page.
+    guard let previous else {
+      let dayTitle = chineseDate(for: current, calendar: calendar)
+      return SectionHeader(title: "\(dayTitle) · \(period)", subtitle: nil, major: true)
+    }
+
     let delta = current.timeIntervalSince(previous)
     guard delta > 0 else { return nil }
 
     let sameDay = calendar.isDate(previous, inSameDayAs: current)
-    let period = periodWord(for: current, calendar: calendar)
 
     if !sameDay {
       let dayTitle = chineseDate(for: current, calendar: calendar)
@@ -39,9 +46,15 @@ public enum EditorialTime {
       return SectionHeader(title: "\(dayTitle) · \(period)", subtitle: subtitle, major: true)
     }
 
-    if delta >= 4 * 3600 {
+    let prevPeriod = periodWord(for: previous, calendar: calendar)
+    if delta >= 2 * 3600 {
       let hours = Int((delta / 3600).rounded())
-      return SectionHeader(title: "隔了\(chineseSmallCount(hours))小时 · \(period)", subtitle: nil, major: false)
+      return SectionHeader(title: "\(period) · 隔了\(chineseSmallCount(hours))小时", subtitle: nil, major: false)
+    }
+    if prevPeriod != period && delta >= 30 * 60 {
+      let minutes = Int((delta / 60).rounded())
+      let span = minutes >= 60 ? "隔了\(chineseSmallCount(Int((delta / 3600).rounded())))小时" : "隔了 \(minutes) 分钟"
+      return SectionHeader(title: "\(period) · \(span)", subtitle: nil, major: false)
     }
 
     return nil
