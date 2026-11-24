@@ -57,7 +57,7 @@ final class WivynBookmarkStore {
       .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
       .trimmingCharacters(in: .whitespacesAndNewlines)
     let excerpt = String(clean.prefix(72))
-    let defaultNote = Self.suggestedNote(from: clean)
+    let defaultNote = Self.suggestedNote(from: text)
     items[key] = PassageBookmark(
       id: key,
       conversationId: conversationId,
@@ -99,11 +99,17 @@ final class WivynBookmarkStore {
   }
 
   private static func suggestedNote(from text: String) -> String {
-    let firstClause = text
-      .split(whereSeparator: { "。！？\n.!?".contains($0) })
+    let firstLine = text
+      .split(whereSeparator: \.isNewline)
       .first
       .map(String.init)?
+      .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
       .trimmingCharacters(in: .whitespacesAndNewlines) ?? text
+    let firstClause = firstLine
+      .split(whereSeparator: { "。！？：:；;.!?".contains($0) })
+      .first
+      .map(String.init)?
+      .trimmingCharacters(in: .whitespacesAndNewlines) ?? firstLine
     if firstClause.count <= 16 { return firstClause.isEmpty ? "留一页记号" : firstClause }
     return String(firstClause.prefix(15)) + "…"
   }

@@ -137,7 +137,8 @@ final class Session {
   /// What she woke up wanting to say, shown once on a new conversation's page; nothing when she has nothing to say.
   var presence: String?
   /// When that line was composed, which is what the core is told back once the owner has seen it.
-  @ObservationIgnored var presenceComposedAt: String?
+  /// Observable so the sidebar wake beacon and QuickPanel whisper react immediately when acknowledged.
+  var presenceComposedAt: String?
   var selection: ConversationId? {
     didSet {
       // Choosing a conversation leaves settings, also when it is the one already open.
@@ -274,7 +275,8 @@ final class Session {
     pins = DesignFixtures.pins
     working = DesignFixtures.working
     finished = DesignFixtures.finished
-    presence = UserDefaults.standard.string(forKey: "presence") == "none" ? nil : DesignFixtures.mind.presence
+    let samplePresence = UserDefaults.standard.string(forKey: "presence") == "none" ? nil : DesignFixtures.mind.presence
+    hear(text: samplePresence, composedAt: samplePresence == nil ? nil : "design-presence-1")
     mind.load()
     // The background sample ends after a while, so the bud can be watched opening.
     Task { [weak self] in
@@ -310,6 +312,12 @@ final class Session {
       phase = .running
       // `-sheet rewind` opens the rewind sheet over the sample conversation.
       if !restarted, UserDefaults.standard.string(forKey: "sheet") == "rewind" { openRewind(requestId: "r1") }
+      if !restarted, UserDefaults.standard.bool(forKey: "quickPanel") {
+        Task { @MainActor in
+          try? await Task.sleep(for: .milliseconds(350))
+          self.showQuickPanel()
+        }
+      }
     }
   }
 

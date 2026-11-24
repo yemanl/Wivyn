@@ -51,7 +51,8 @@ struct TranscriptBookmarkRow<Content: View>: View {
   @ViewBuilder var content: Content
 
   @Environment(Session.self) private var session
-  @State private var hovered = false
+  @State private var rowHovered = false
+  @State private var tabHovered = false
   @State private var editingNote = false
   @State private var draftNote = ""
   @State private var atmosphere = AtmospherePreferences.shared
@@ -66,6 +67,7 @@ struct TranscriptBookmarkRow<Content: View>: View {
 
   var body: some View {
     let pinned = existing != nil
+    let showTab = pinned || rowHovered || tabHovered
     VStack(alignment: .leading, spacing: 8) {
       content
 
@@ -87,12 +89,15 @@ struct TranscriptBookmarkRow<Content: View>: View {
         Button {
           toggleBookmark()
         } label: {
-          SwallowtailBookmarkTab(pinned: pinned, hovered: hovered)
-            .offset(x: pinned ? 22 : (hovered ? 24 : 30), y: 2)
+          SwallowtailBookmarkTab(pinned: pinned, hovered: showTab)
         }
         .buttonStyle(.plain)
-        .opacity(pinned ? 1 : (hovered ? 0.92 : 0))
-        .allowsHitTesting(pinned || hovered)
+        .onHover { inside in
+          if inside && ScrollActivity.isScrolling { return }
+          withAnimation(inside ? Motion.hoverIn : Motion.hoverOut) { tabHovered = inside }
+        }
+        .offset(x: pinned ? 22 : (showTab ? 22 : 24), y: 2)
+        .opacity(pinned ? 1 : (showTab ? 0.94 : 0.001))
         .help(pinned ? "取下这枚紫藤书签" : "在纸缘夹一枚紫藤书签")
         .accessibilityLabel(pinned ? "取下紫藤书签" : "夹一枚紫藤书签")
       }
@@ -100,7 +105,7 @@ struct TranscriptBookmarkRow<Content: View>: View {
     .onHover { inside in
       if inside && ScrollActivity.isScrolling { return }
       withAnimation(inside ? Motion.hoverIn : Motion.hoverOut) {
-        hovered = inside
+        rowHovered = inside
       }
     }
     .animation(Motion.spring(0.32, bounce: 0.14) ?? Motion.leave, value: pinned)
@@ -229,6 +234,8 @@ struct BookmarkIndexPill: View {
     .buttonStyle(Squish(small: true))
     .onHover { hovered = $0 }
     .help("本页夹了 \(bookmarks.count) 枚紫藤书签")
+    .accessibilityLabel("本页夹了 \(bookmarks.count) 枚紫藤书签")
+    .accessibilityIdentifier("transcript.bookmarkIndex")
     .popover(isPresented: $open, arrowEdge: .bottom) {
       VStack(alignment: .leading, spacing: 6) {
         HStack {
