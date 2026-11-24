@@ -21,7 +21,7 @@ struct StartPage: View {
     Below {
       VStack(spacing: 7) {
         Text(Self.greeting(Date()))
-          .font(Typeface.display(22)).tracking(1).foregroundStyle(Palette.ink)
+          .font(Typeface.greeting(22)).tracking(1).foregroundStyle(Palette.ink)
         // What she woke up wanting to say takes the place of the line about her; with nothing to say, the page is
         // as it always was. It is hers, so it speaks in the italic voice, and comes into focus after the greeting.
         if let line {
@@ -54,7 +54,7 @@ struct StartPage: View {
     }
     .overlay(alignment: .bottom) {
       // The colophon: the name and what it promises, set like a printer's line at the foot of a page.
-      Text("Wivyn — grows with you").font(Typeface.name(Metrics.meta, weight: .regular)).italic().tracking(0.4)
+      Text("Wivyn — grows with you").font(Typeface.colophon(Metrics.meta)).italic().tracking(0.4)
         .foregroundStyle(Palette.ink4).padding(.bottom, 14)
         .accessibilityHidden(true)
     }

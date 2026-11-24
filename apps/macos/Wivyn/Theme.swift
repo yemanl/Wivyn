@@ -189,6 +189,10 @@ enum Typeface {
   static func icon(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
     .system(size: size, weight: weight)
   }
+  /// The original Songti display voice for the landing greeting under the wisteria.
+  static func greeting(_ size: CGFloat) -> Font { .custom("STSongti-SC-Regular", size: size) }
+  /// The original New York serif voice for the colophon line at the foot of the landing page.
+  static func colophon(_ size: CGFloat) -> Font { .system(size: size, weight: .regular, design: .serif) }
   /// The italic voice, after the tagline under the wisteria: New York italic for the Latin, and for the Chinese, which
   /// has no italic, Kaiti, the hand that plays italic's part in Chinese setting. Kaiti's characters sit small on the
   /// body, so it is drawn a little larger to stand level with the Latin. Figures are old-style, as in a book.
