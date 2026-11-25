@@ -4,26 +4,49 @@ import WivynKit
 
 /// How long Wivyn thinks before it answers, kept per model in `config.json` and per conversation in the core.
 enum Thinking: Int, CaseIterable, Identifiable {
-  case off, light, medium, deep, utmost
+  case off, minimal, low, medium, high, xhigh, max, ultra
   var id: Self { self }
+
+  static let fallbackStops: [Thinking] = [.off, .low, .medium, .high, .max]
+
+  static func stops(for levels: [ThinkingLevel]?) -> [Thinking] {
+    guard let levels, !levels.isEmpty else { return fallbackStops }
+    var seen = Set<Thinking>()
+    let mapped = levels.map(Thinking.init).filter { seen.insert($0).inserted }
+    return mapped.isEmpty ? fallbackStops : mapped
+  }
+
+  static func defaultStop(in stops: [Thinking]) -> Thinking {
+    if stops.contains(.medium) { return .medium }
+    if stops.contains(.high) { return .high }
+    if stops.contains(.low) { return .low }
+    if stops.contains(.minimal) { return .minimal }
+    return stops.first(where: { $0 != .off }) ?? stops.first ?? .medium
+  }
 
   init(_ level: ThinkingLevel?) {
     switch level {
     case .off: self = .off
-    case .low: self = .light
+    case .minimal: self = .minimal
+    case .low: self = .low
     case .medium, nil: self = .medium
-    case .high: self = .deep
-    case .max: self = .utmost
+    case .high: self = .high
+    case .xhigh: self = .xhigh
+    case .max: self = .max
+    case .ultra: self = .ultra
     }
   }
 
   var protocolLevel: ThinkingLevel {
     switch self {
     case .off: .off
-    case .light: .low
+    case .minimal: .minimal
+    case .low: .low
     case .medium: .medium
-    case .deep: .high
-    case .utmost: .max
+    case .high: .high
+    case .xhigh: .xhigh
+    case .max: .max
+    case .ultra: .ultra
     }
   }
 
@@ -31,24 +54,36 @@ enum Thinking: Int, CaseIterable, Identifiable {
   var title: String {
     switch self {
     case .off: "Off"
-    case .light: "Low"
+    case .minimal: "Minimal"
+    case .low: "Low"
     case .medium: "Medium"
-    case .deep: "High"
-    case .utmost: "Max"
+    case .high: "High"
+    case .xhigh: "XHigh"
+    case .max: "Max"
+    case .ultra: "Ultra"
     }
   }
 
-  /// On the rail and scale, where all five stops share a compact cadence.
-  var short: String { self == .medium ? "Med" : title }
+  /// On the rail and scale, where stops share a compact cadence.
+  var short: String {
+    switch self {
+    case .minimal: "Min"
+    case .medium: "Med"
+    default: title
+    }
+  }
 
   /// Quiet Chinese hint shown in the thinking panel header.
   var note: String {
     switch self {
     case .off: "直接回答"
-    case .light: "轻度思考"
+    case .minimal: "极简思考"
+    case .low: "轻度思考"
     case .medium: "均衡推演"
-    case .deep: "深度拆解"
-    case .utmost: "穷尽推演"
+    case .high: "深度拆解"
+    case .xhigh: "极致思考"
+    case .max: "穷尽推演"
+    case .ultra: "超维推演"
     }
   }
 }
@@ -423,16 +458,33 @@ private struct ModelRowButton<Content: View>: View {
   }
 }
 
-/// The thinking level at a glance: four bars that rise like the scale they stand for, lit up to the level.
+/// The thinking level at a glance: rising bars lit proportionally to the model's own scale.
 struct ThinkingMeter: View {
   let level: Thinking
+  var stops: [Thinking] = Thinking.fallbackStops
+
+  private var nonOffStops: [Thinking] { stops.filter { $0 != .off } }
+
+  private var barCount: Int {
+    let count = nonOffStops.count
+    return count > 0 ? min(count, 4) : 4
+  }
+
+  private var litBars: Int {
+    guard level != .off, !nonOffStops.isEmpty else { return 0 }
+    guard let index = nonOffStops.firstIndex(of: level) else {
+      return min(barCount, max(1, Int(round(Double(level.rawValue) / Double(Thinking.allCases.count - 1) * Double(barCount)))))
+    }
+    if nonOffStops.count <= 4 { return index + 1 }
+    return min(barCount, max(1, Int(round(Double(index + 1) / Double(nonOffStops.count) * Double(barCount)))))
+  }
 
   var body: some View {
     HStack(alignment: .bottom, spacing: 2) {
-      ForEach(1..<Thinking.allCases.count, id: \.self) { bar in
+      ForEach(1...barCount, id: \.self) { bar in
         RoundedRectangle(cornerRadius: 1)
-          .fill(bar <= level.rawValue ? Palette.wisteria : Palette.line2)
-          .frame(width: 3, height: 3 + CGFloat(bar) * 2)
+          .fill(bar <= litBars ? Palette.wisteria : Palette.line2)
+          .frame(width: 3, height: 3 + CGFloat(bar) * (8.0 / CGFloat(barCount)))
       }
     }
     .frame(height: 11, alignment: .bottom)
@@ -441,13 +493,19 @@ struct ThinkingMeter: View {
   }
 }
 
-/// Five tactile stops in a recessed track: the chosen stop rides on Wivyn's stretching `SelectionSlip`, each stop shows
-/// its rising bar cadence above a constant-weight label so nothing shifts, and scrubbing across stops applies boundary
-/// hysteresis so pointer micro-tremors never chatter.
+/// Tactile stops in a recessed track matching the active model's supported thinking levels: the chosen stop rides on
+/// Wivyn's stretching `SelectionSlip`, each stop shows its rising bar cadence above a constant-weight label, and
+/// scrubbing across stops applies boundary hysteresis so pointer micro-tremors never chatter.
 struct ThinkingPanel: View {
   @Binding var level: Thinking
+  let stops: [Thinking]
   @State private var hovered: Thinking?
   @State private var scrubbing = false
+
+  private var effectiveStops: [Thinking] { stops.isEmpty ? Thinking.fallbackStops : stops }
+  private var nonOffStops: [Thinking] { effectiveStops.filter { $0 != .off } }
+  private var activeIndex: Int { effectiveStops.firstIndex(of: level) ?? 0 }
+  private var panelWidth: CGFloat { max(210, CGFloat(effectiveStops.count) * 52 + 8) }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -467,19 +525,20 @@ struct ThinkingPanel: View {
     .padding(.horizontal, 12)
     .padding(.top, 11)
     .padding(.bottom, 12)
-    .frame(width: 268)
+    .frame(width: panelWidth)
   }
 
   private var scale: some View {
     GeometryReader { geometry in
-      let count = Thinking.allCases.count
+      let allStops = effectiveStops
+      let count = max(allStops.count, 1)
       let cellWidth = max(geometry.size.width / CGFloat(count), 1)
       HStack(spacing: 0) {
-        ForEach(Thinking.allCases) { stop in
+        ForEach(Array(allStops.enumerated()), id: \.element.id) { index, stop in
           let selected = stop == level
           VStack(spacing: 4) {
-            stopGlyph(for: stop, selected: selected)
-              .frame(height: 11, alignment: .bottom)
+            stopGlyph(for: stop, index: index, selected: selected)
+              .frame(height: 12, alignment: .bottom)
             Text(stop.short)
               .font(Typeface.ui(10.5, weight: .medium))
               .foregroundStyle(selected ? Palette.ink : hovered == stop ? Palette.ink2 : Palette.ink3)
@@ -499,16 +558,19 @@ struct ThinkingPanel: View {
             if !scrubbing {
               scrubbing = true
               let picked = min(max(Int(x / cellWidth), 0), count - 1)
-              if let next = Thinking(rawValue: picked), next != level { level = next }
+              let next = allStops[picked]
+              if next != level { level = next }
               return
             }
             // Hysteresis deadzone (±5pt around active stop borders) prevents boundary chatter while dragging.
-            let leftEdge = CGFloat(level.rawValue) * cellWidth
-            let rightEdge = CGFloat(level.rawValue + 1) * cellWidth
+            let currentIdx = activeIndex
+            let leftEdge = CGFloat(currentIdx) * cellWidth
+            let rightEdge = CGFloat(currentIdx + 1) * cellWidth
             let deadzone: CGFloat = 5
             guard x < leftEdge - deadzone || x > rightEdge + deadzone else { return }
             let picked = min(max(Int(x / cellWidth), 0), count - 1)
-            if let next = Thinking(rawValue: picked), next != level { level = next }
+            let next = allStops[picked]
+            if next != level { level = next }
           }
           .onEnded { _ in scrubbing = false }
       )
@@ -523,24 +585,33 @@ struct ThinkingPanel: View {
     .accessibilityLabel("Thinking")
     .accessibilityValue(level.title)
     .accessibilityAdjustableAction { direction in
-      level = Thinking(rawValue: level.rawValue + (direction == .increment ? 1 : -1)) ?? level
+      let allStops = effectiveStops
+      let nextIndex = min(max(activeIndex + (direction == .increment ? 1 : -1), 0), allStops.count - 1)
+      level = allStops[nextIndex]
     }
   }
 
   @ViewBuilder
-  private func stopGlyph(for stop: Thinking, selected: Bool) -> some View {
+  private func stopGlyph(for stop: Thinking, index: Int, selected: Bool) -> some View {
     if stop == .off {
       Circle()
         .strokeBorder(selected ? Palette.ink2 : Palette.ink4.opacity(0.75), lineWidth: 1.25)
         .frame(width: 6, height: 6)
         .padding(.bottom, 1.5)
     } else {
-      let passed = stop.rawValue < level.rawValue
-      HStack(alignment: .bottom, spacing: 1.75) {
-        ForEach(1...stop.rawValue, id: \.self) { bar in
+      let nonOff = nonOffStops
+      let bars = (nonOff.firstIndex(of: stop) ?? 0) + 1
+      let passed = index < activeIndex
+      let compact = nonOff.count > 4
+      let barWidth: CGFloat = compact ? 2.1 : 2.6
+      let barSpacing: CGFloat = compact ? 1.35 : 1.75
+      let heightStep: CGFloat = compact ? (8.5 / CGFloat(max(nonOff.count, 1))) : 2.0
+      let baseHeight: CGFloat = compact ? 3.0 : 3.5
+      HStack(alignment: .bottom, spacing: barSpacing) {
+        ForEach(1...bars, id: \.self) { bar in
           RoundedRectangle(cornerRadius: 1)
             .fill(selected ? Palette.wisteria : passed ? Palette.wisteria.opacity(0.46) : Palette.ink4.opacity(0.32))
-            .frame(width: 2.6, height: 3.5 + CGFloat(bar) * 2)
+            .frame(width: barWidth, height: baseHeight + CGFloat(bar) * heightStep)
         }
       }
     }

@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
+import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { LiveDoc } from '@earendil-works/pi-durable';
 import {
   ComposerValueSchema,
   models,
+  resolveThinkingLevel,
   serve,
   ModuleError,
   ThinkingLevelSchema,
@@ -84,7 +86,7 @@ function mergeThinkingPreferences(
   return synced.map(model => {
     const prev = savedThinking.get(model.id);
     if (!model.reasoning || !prev) return model;
-    return { ...model, thinking: prev };
+    return { ...model, thinking: resolveThinkingLevel(prev, model.thinkingLevels) };
   });
 }
 
@@ -119,7 +121,9 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
     const thinkingFor = (ref: ModelRef | undefined, saved?: ThinkingLevel): ThinkingLevel => {
       const resolved = resolveModel(ref);
       if (!resolved?.reasoning) return 'off';
-      return saved ?? current.thinking.get(`${resolved.provider}/${resolved.id}`) ?? 'medium';
+      const key = `${resolved.provider}/${resolved.id}`;
+      const levels = current.thinkingLevels.get(key);
+      return resolveThinkingLevel(saved ?? current.thinking.get(key), levels);
     };
 
     const resolveForSlot = (slot: ModelSlot | undefined) => {
@@ -131,14 +135,18 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
     };
 
     async function composer(conversationId?: string) {
-      const modelsList = current.models.getModels().map(item => ({
-        id: item.id,
-        label: item.name,
-        provider: item.provider,
-        providerName: current.groups.get(item.id) ?? current.gatewayName,
-        contextWindow: item.contextWindow,
-        reasoning: item.reasoning,
-      }));
+      const modelsList = current.models.getModels().map(item => {
+        const thinkingLevels = current.thinkingLevels.get(`${item.provider}/${item.id}`);
+        return {
+          id: item.id,
+          label: item.name,
+          provider: item.provider,
+          providerName: current.groups.get(item.id) ?? current.gatewayName,
+          contextWindow: item.contextWindow,
+          reasoning: item.reasoning,
+          ...(thinkingLevels ? { thinkingLevels: [...thinkingLevels] } : {}),
+        };
+      });
       if (!conversationId) {
         return ComposerValueSchema.parse({
           conversationId: null,
@@ -355,13 +363,13 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
           const model = resolveModel({ provider: provider ?? GATEWAY, modelId });
           if (!model) throw new ModuleError('unknown_model');
           const ref = { provider: model.provider, modelId: model.id };
-          await conversation.configure({ model: ref, thinkingLevel: thinkingFor(ref, thinking) }, context);
+          await conversation.configure({ model: ref, thinkingLevel: thinkingFor(ref, thinking) as ModelThinkingLevel }, context);
           return composer(conversationId);
         },
         async thinking({ conversationId, thinking }) {
           const conversation = await conversations().resolve(conversationId);
           const agent = await conversation.agent(context);
-          await conversation.configure({ thinkingLevel: thinkingFor(agent.model, thinking) }, context);
+          await conversation.configure({ thinkingLevel: thinkingFor(agent.model, thinking) as ModelThinkingLevel }, context);
           return composer(conversationId);
         },
       }),

@@ -459,16 +459,18 @@ struct Composer: View {
           ModelPanel(models: composer.models, current: model, manage: { panel = nil; session.openSettings(.models) }) { session.choose($0); panel = nil }
         }
         if let model, model.reasoning != false {
+          let stops = Thinking.stops(for: model.thinkingLevels)
+          let widestLabel = stops.map(\.short).max(by: { $0.count < $1.count }) ?? "High"
           RailRule()
           RailButton(active: panel == .thinking, help: "回答前想多久（\(thinking.title) · \(thinking.note)）", action: { toggle(.thinking) }) {
-            ThinkingMeter(level: thinking)
+            ThinkingMeter(level: thinking, stops: stops)
             ZStack(alignment: .leading) {
-              Text("High").hidden()
+              Text(widestLabel).hidden()
               Text(thinking.short).foregroundStyle(Palette.ink2)
             }
           }
           .accessibilityLabel("Thinking \(thinking.title)")
-          .floating(panel == .thinking, edge: .trailing, close: close) { ThinkingPanel(level: thinkingBinding) }
+          .floating(panel == .thinking, edge: .trailing, close: close) { ThinkingPanel(level: thinkingBinding, stops: stops) }
         }
       }
     }

@@ -3,8 +3,11 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import {
+  defaultThinkingLevel,
   inferModelCapabilities,
   ModuleError,
+  THINKING_LEVEL_ORDER,
+  ThinkingLevelSchema,
   type GatewayDetect,
   type GatewayModel,
   type ModelProbeCode,
@@ -35,6 +38,7 @@ const openAiModelEntry = z.object({
   max_output_tokens: z.number().int().positive().optional(),
   reasoning: z.boolean().optional(),
   reasoning_levels: z.array(z.string()).optional(),
+  supported_reasoning_levels: z.array(z.object({ effort: z.string() })).optional(),
   modalities: z.object({
     input: z.array(z.string()).optional(),
   }).optional(),
@@ -164,13 +168,23 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.trunc(value)));
 }
 
-function defaultThinkingFromLevels(levels?: string[]): ThinkingLevel {
-  if (!levels || levels.length === 0) return 'medium';
-  if (levels.includes('medium')) return 'medium';
-  if (levels.includes('high')) return 'high';
-  if (levels.includes('low')) return 'low';
-  if (levels.includes('max') || levels.includes('xhigh') || levels.includes('ultra')) return 'max';
-  return 'medium';
+function normalizeReasoningLevels(
+  rawLevels?: readonly string[],
+  supportedLevels?: readonly { effort: string }[],
+): ThinkingLevel[] | undefined {
+  const source = rawLevels && rawLevels.length > 0
+    ? rawLevels
+    : supportedLevels?.map(item => item.effort);
+  if (!source || source.length === 0) return undefined;
+  const recognized = new Set<ThinkingLevel>();
+  for (const raw of source) {
+    const normalized = raw.trim().toLowerCase();
+    const mapped = normalized === 'none' ? 'off' : normalized;
+    const parsed = ThinkingLevelSchema.safeParse(mapped);
+    if (parsed.success) recognized.add(parsed.data);
+  }
+  if (recognized.size === 0) return undefined;
+  return THINKING_LEVEL_ORDER.filter(level => recognized.has(level));
 }
 
 function groupForModel(id: string, ownedBy?: string): string | undefined {
@@ -190,15 +204,17 @@ function toGatewayModel(entry: z.infer<typeof openAiModelEntry>): GatewayModel {
   const contextWindow = clamp(rawContext, 4_096, 4_000_000);
   const rawMaxTokens = entry.max_output_tokens ?? inferred.maxTokens;
   const maxTokens = clamp(rawMaxTokens, 256, Math.min(256_000, contextWindow - 1));
+  const parsedLevels = normalizeReasoningLevels(entry.reasoning_levels, entry.supported_reasoning_levels);
   const reasoning = typeof entry.reasoning === 'boolean'
     ? entry.reasoning
-    : (Array.isArray(entry.reasoning_levels) && entry.reasoning_levels.some(level => level !== 'none')) || inferred.reasoning;
+    : (Boolean(parsedLevels?.some(level => level !== 'off')) || inferred.reasoning);
   const images = Array.isArray(entry.modalities?.input)
     ? entry.modalities.input.includes('image')
     : inferred.images;
   const label = entry.display_name && entry.display_name !== entry.id ? entry.display_name : undefined;
   const group = groupForModel(entry.id, entry.owned_by);
-  const thinking = reasoning ? defaultThinkingFromLevels(entry.reasoning_levels) : undefined;
+  const thinkingLevels = reasoning && parsedLevels ? parsedLevels : undefined;
+  const thinking = reasoning ? defaultThinkingLevel(thinkingLevels) : undefined;
 
   return {
     id: entry.id,
@@ -208,6 +224,7 @@ function toGatewayModel(entry: z.infer<typeof openAiModelEntry>): GatewayModel {
     maxTokens,
     reasoning,
     ...(thinking ? { thinking } : {}),
+    ...(thinkingLevels ? { thinkingLevels } : {}),
     images,
   };
 }

@@ -1049,17 +1049,19 @@ public struct ComposerModel: Codable, Hashable, Sendable {
   public var providerName: String?
   public var contextWindow: Int?
   public var reasoning: Bool?
+  public var thinkingLevels: [WivynKit.ThinkingLevel]?
 
-  public init(id: String, label: String, provider: String, providerName: String? = nil, contextWindow: Int? = nil, reasoning: Bool? = nil) {
+  public init(id: String, label: String, provider: String, providerName: String? = nil, contextWindow: Int? = nil, reasoning: Bool? = nil, thinkingLevels: [WivynKit.ThinkingLevel]? = nil) {
     self.id = id
     self.label = label
     self.provider = provider
     self.providerName = providerName
     self.contextWindow = contextWindow
     self.reasoning = reasoning
+    self.thinkingLevels = thinkingLevels
   }
 
-  enum CodingKeys: String, CodingKey { case id; case label; case provider; case providerName; case contextWindow; case reasoning }
+  enum CodingKeys: String, CodingKey { case id; case label; case provider; case providerName; case contextWindow; case reasoning; case thinkingLevels }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1069,6 +1071,7 @@ public struct ComposerModel: Codable, Hashable, Sendable {
     providerName = try container.decodeIfPresent(String.self, forKey: .providerName)
     contextWindow = try container.decodeIfPresent(Int.self, forKey: .contextWindow)
     reasoning = try container.decodeIfPresent(Bool.self, forKey: .reasoning)
+    thinkingLevels = try container.decodeIfPresent([WivynKit.ThinkingLevel].self, forKey: .thinkingLevels)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -1079,6 +1082,7 @@ public struct ComposerModel: Codable, Hashable, Sendable {
     try container.encodeIfPresent(providerName, forKey: .providerName)
     try container.encodeIfPresent(contextWindow, forKey: .contextWindow)
     try container.encodeIfPresent(reasoning, forKey: .reasoning)
+    try container.encodeIfPresent(thinkingLevels, forKey: .thinkingLevels)
   }
 }
 
@@ -2690,9 +2694,10 @@ public struct GatewayModel: Codable, Hashable, Sendable {
   public var maxTokens: Int
   public var reasoning: Bool
   public var thinking: WivynKit.ThinkingLevel?
+  public var thinkingLevels: [WivynKit.ThinkingLevel]?
   public var images: Bool
 
-  public init(id: String, label: String? = nil, group: String? = nil, contextWindow: Int, maxTokens: Int, reasoning: Bool, thinking: WivynKit.ThinkingLevel? = nil, images: Bool) {
+  public init(id: String, label: String? = nil, group: String? = nil, contextWindow: Int, maxTokens: Int, reasoning: Bool, thinking: WivynKit.ThinkingLevel? = nil, thinkingLevels: [WivynKit.ThinkingLevel]? = nil, images: Bool) {
     self.id = id
     self.label = label
     self.group = group
@@ -2700,10 +2705,11 @@ public struct GatewayModel: Codable, Hashable, Sendable {
     self.maxTokens = maxTokens
     self.reasoning = reasoning
     self.thinking = thinking
+    self.thinkingLevels = thinkingLevels
     self.images = images
   }
 
-  enum CodingKeys: String, CodingKey { case id; case label; case group; case contextWindow; case maxTokens; case reasoning; case thinking; case images }
+  enum CodingKeys: String, CodingKey { case id; case label; case group; case contextWindow; case maxTokens; case reasoning; case thinking; case thinkingLevels; case images }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -2714,6 +2720,7 @@ public struct GatewayModel: Codable, Hashable, Sendable {
     maxTokens = try container.decode(Int.self, forKey: .maxTokens)
     reasoning = try container.decode(Bool.self, forKey: .reasoning)
     thinking = try container.decodeIfPresent(WivynKit.ThinkingLevel.self, forKey: .thinking)
+    thinkingLevels = try container.decodeIfPresent([WivynKit.ThinkingLevel].self, forKey: .thinkingLevels)
     images = try container.decode(Bool.self, forKey: .images)
   }
 
@@ -2726,6 +2733,7 @@ public struct GatewayModel: Codable, Hashable, Sendable {
     try container.encode(maxTokens, forKey: .maxTokens)
     try container.encode(reasoning, forKey: .reasoning)
     try container.encodeIfPresent(thinking, forKey: .thinking)
+    try container.encodeIfPresent(thinkingLevels, forKey: .thinkingLevels)
     try container.encode(images, forKey: .images)
   }
 }
@@ -5420,10 +5428,13 @@ public struct TelegramStatus: Codable, Hashable, Sendable {
 
 public enum ThinkingLevel: String, Codable, Hashable, Sendable, CaseIterable {
   case off = "off"
+  case minimal = "minimal"
   case low = "low"
   case medium = "medium"
   case high = "high"
+  case xhigh = "xhigh"
   case max = "max"
+  case ultra = "ultra"
 }
 
 public struct TimeBlock: Codable, Hashable, Sendable {

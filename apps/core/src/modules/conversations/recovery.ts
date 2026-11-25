@@ -1,3 +1,4 @@
+import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { AgentDoc, type Conversation } from '@earendil-works/pi-durable';
 import { type ThinkingLevel, ThinkingLevelSchema } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
@@ -66,7 +67,7 @@ export async function configureConversation(
     switchedModel ||
     savedThinking === undefined ||
     (previousDefault !== undefined && savedThinking === previousDefault);
-  const thinkingLevel = models.thinkingFor(model, followsDefault ? undefined : savedThinking);
+  const thinkingLevel = models.thinkingFor(model, followsDefault ? undefined : savedThinking) as ModelThinkingLevel;
   const change = {
     ...(agent?.extensions ? { extensions: null } : {}),
     ...(agent?.tools ? { tools: null } : {}),

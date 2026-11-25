@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { createModels, createProvider, type Api, type AssistantMessage, type Model, type ProviderStreams, type TranscriptContext } from '@earendil-works/pi-ai';
+import { createModels, createProvider, type Api, type AssistantMessage, type Model, type ProviderStreams, type ThinkingLevelMap, type TranscriptContext } from '@earendil-works/pi-ai';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
@@ -12,8 +12,11 @@ import {
   ModelInputSchema,
   ModuleError,
   ProviderApiSchema,
+  resolveThinkingLevel,
+  ThinkingLevelSchema,
   type AgentReadiness,
   type CompactionPreference,
+  type GatewayModel,
   type ModelInput,
   type ModelSlots,
   type ModelStatus,
@@ -34,10 +37,39 @@ export type ProviderConfiguration = {
   model: { provider: string; modelId: string } | undefined;
   compaction: CompactionPreference;
   thinking: ReadonlyMap<string, ThinkingLevel>;
+  thinkingLevels: ReadonlyMap<string, readonly ThinkingLevel[]>;
   slots: ModelSlots;
   gatewayName: string;
   groups: ReadonlyMap<string, string>;
 };
+
+const PI_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+
+function buildThinkingLevelMap(model: GatewayModel): ThinkingLevelMap | undefined {
+  if (!model.reasoning) return undefined;
+  const levels = model.thinkingLevels;
+  if (!levels || levels.length === 0) {
+    // Gateway didn't advertise per-model levels: enable standard stops including max so pi-ai doesn't clamp max -> high.
+    return {
+      minimal: null,
+      low: 'low',
+      medium: 'medium',
+      high: 'high',
+      xhigh: null,
+      max: 'max',
+    };
+  }
+  const set = new Set(levels);
+  const map: ThinkingLevelMap = {};
+  for (const level of PI_THINKING_LEVELS) {
+    if (level === 'off') {
+      map.off = set.has('off') ? 'none' : null;
+    } else {
+      map[level] = set.has(level) ? level : null;
+    }
+  }
+  return map;
+}
 
 /** Where the configuration came from: an input, or the reason there is none to use. */
 type Source = ModelInput | 'not_configured' | 'misconfigured';
@@ -147,10 +179,19 @@ function createGuardedStreams(api: ProviderApi, providerId: string, endpointTag:
     invoke: (model: Model<Api>, transcript: TranscriptContext, options?: Opts) => ReturnType<ProviderStreams['streamSimple']>,
   ) => (model: Model<Api>, transcript: TranscriptContext, options?: Opts) => {
     const cleanTranscript = sanitizeTranscriptForEndpoint(transcript, providerId, api, model.id, endpointTag);
-    const mergedOptions = (api === 'google-generative-ai'
+    let effectiveModel = model;
+    let mergedOptions = (api === 'google-generative-ai'
       ? { ...options }
       : { ...options, fetch: noRedirectFetch }) as Opts;
-    const inner = invoke(model, cleanTranscript, mergedOptions);
+    // pi-ai's built-in thinking ladder stops at "max"; forward "ultra" natively through a per-call thinkingLevelMap.
+    if ((mergedOptions as { reasoning?: string } | undefined)?.reasoning === 'ultra') {
+      effectiveModel = {
+        ...model,
+        thinkingLevelMap: { ...model.thinkingLevelMap, max: 'ultra' },
+      };
+      mergedOptions = { ...mergedOptions, reasoning: 'max' } as Opts;
+    }
+    const inner = invoke(effectiveModel, cleanTranscript, mergedOptions);
     const outer = new AssistantMessageEventStream();
     void (async () => {
       try {
@@ -192,24 +233,29 @@ function effectiveGatewayKey(baseUrl: string, apiKey?: string): string | undefin
 export function providerConfiguration(input: Source): ProviderConfiguration {
   const models = createModels();
   const thinking = new Map<string, ThinkingLevel>();
+  const thinkingLevels = new Map<string, readonly ThinkingLevel[]>();
   const groups = new Map<string, string>();
   if (input === 'not_configured' || input === 'misconfigured') {
-    return { models, readiness: input, model: undefined, compaction: DEFAULT_COMPACTION, thinking, slots: {}, gatewayName: 'Magpie', groups };
+    return { models, readiness: input, model: undefined, compaction: DEFAULT_COMPACTION, thinking, thinkingLevels, slots: {}, gatewayName: 'Magpie', groups };
   }
   const gw = input.gateway;
   if (!gw.models.some(item => item.id === input.defaultModel)) {
-    return { models, readiness: 'misconfigured', model: undefined, compaction: input.compaction, thinking, slots: {}, gatewayName: gw.name, groups };
+    return { models, readiness: 'misconfigured', model: undefined, compaction: input.compaction, thinking, thinkingLevels, slots: {}, gatewayName: gw.name, groups };
   }
   const key = effectiveGatewayKey(gw.baseUrl, gw.apiKey);
   if (!key) {
-    return { models, readiness: 'not_configured', model: undefined, compaction: input.compaction, thinking, slots: {}, gatewayName: gw.name, groups };
+    return { models, readiness: 'not_configured', model: undefined, compaction: input.compaction, thinking, thinkingLevels, slots: {}, gatewayName: gw.name, groups };
   }
 
   const api: ProviderApi = gw.api ?? 'openai-completions';
   const baseUrl = normalizedEndpoint(gw.baseUrl, api);
   const endpointTag = endpointSignatureTag(baseUrl, api);
   for (const model of gw.models) {
-    thinking.set(`${GATEWAY}/${model.id}`, model.reasoning ? (model.thinking ?? 'medium') : 'off');
+    const refKey = `${GATEWAY}/${model.id}`;
+    if (model.reasoning && model.thinkingLevels && model.thinkingLevels.length > 0) {
+      thinkingLevels.set(refKey, model.thinkingLevels);
+    }
+    thinking.set(refKey, model.reasoning ? resolveThinkingLevel(model.thinking, model.thinkingLevels) : 'off');
     if (model.group) groups.set(model.id, model.group);
   }
   models.setProvider(createProvider({
@@ -217,18 +263,22 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
     name: gw.name,
     baseUrl,
     auth: { apiKey: { name: gw.name + ' key', resolve: async () => ({ auth: { apiKey: key } }) } },
-    models: gw.models.map(model => ({
-      id: model.id,
-      name: model.label ?? model.id,
-      api,
-      provider: GATEWAY,
-      baseUrl,
-      reasoning: model.reasoning,
-      input: model.images ? ['text', 'image'] : ['text'],
-      contextWindow: model.contextWindow,
-      maxTokens: model.maxTokens,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    })),
+    models: gw.models.map(model => {
+      const thinkingLevelMap = buildThinkingLevelMap(model);
+      return {
+        id: model.id,
+        name: model.label ?? model.id,
+        api,
+        provider: GATEWAY,
+        baseUrl,
+        reasoning: model.reasoning,
+        ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
+        input: model.images ? ['text', 'image'] : ['text'],
+        contextWindow: model.contextWindow,
+        maxTokens: model.maxTokens,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      };
+    }),
     api: createGuardedStreams(api, GATEWAY, endpointTag),
   }));
 
@@ -238,6 +288,7 @@ export function providerConfiguration(input: Source): ProviderConfiguration {
     model: { provider: GATEWAY, modelId: input.defaultModel },
     compaction: input.compaction,
     thinking,
+    thinkingLevels,
     slots: input.slots ?? {},
     gatewayName: gw.name,
     groups,
@@ -293,7 +344,7 @@ const LegacyConfigSchema = z.object({
       contextWindow: z.number(),
       maxTokens: z.number(),
       reasoning: z.boolean().default(false),
-      thinking: z.enum(['off', 'low', 'medium', 'high', 'max']).optional(),
+      thinking: ThinkingLevelSchema.optional(),
       images: z.boolean().default(false),
     })),
   })).min(1),

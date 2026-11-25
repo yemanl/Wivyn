@@ -121,7 +121,12 @@ extension Session {
   func choose(_ model: ComposerModel) {
     let configuredThinking = settings.models?.gateway.models
       .first { $0.id == model.id }?.thinking
-    let nextThinking: ThinkingLevel = model.reasoning == false ? .off : (configuredThinking ?? .medium)
+    let stops = Thinking.stops(for: model.thinkingLevels)
+    let supported = stops.map(\.protocolLevel)
+    let fallback = Thinking.defaultStop(in: stops).protocolLevel
+    let nextThinking: ThinkingLevel = model.reasoning == false
+      ? .off
+      : (configuredThinking.flatMap { supported.contains($0) ? $0 : nil } ?? fallback)
     if design {
       if selection == nil {
         draftModel = (model.id, model.provider)

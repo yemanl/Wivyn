@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {
   type Conversation,
   configure,
@@ -314,7 +315,7 @@ export default defineModule(ctx => {
           }
           const cwd = await projectDirectory(input.cwd);
           const model = models().modelFor(undefined);
-          const thinkingLevel = models().thinkingFor(model);
+          const thinkingLevel = models().thinkingFor(model) as ModelThinkingLevel;
           return harness().createConversation(
             {
               ownership: { kind: 'ownerless' },
@@ -506,7 +507,7 @@ export default defineModule(ctx => {
             project: cwd ? { cwd, branch: null } : null,
           };
           const model = models().modelFor(undefined);
-          const thinkingLevel = models().thinkingFor(model);
+          const thinkingLevel = models().thinkingFor(model) as ModelThinkingLevel;
           await harness().createConversation(
             {
               ownership: { kind: 'ownerless' },

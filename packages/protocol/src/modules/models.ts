@@ -15,8 +15,38 @@ export const ProviderApiSchema = z.enum([
 ]);
 export type ProviderApi = z.infer<typeof ProviderApiSchema>;
 
-export const ThinkingLevelSchema = z.enum(['off', 'low', 'medium', 'high', 'max']);
+export const THINKING_LEVEL_ORDER = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
+export const ThinkingLevelSchema = z.enum(THINKING_LEVEL_ORDER);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
+export const DEFAULT_THINKING_LEVELS: readonly ThinkingLevel[] = ['off', 'low', 'medium', 'high', 'max'];
+
+/** Pick a sensible default thinking level from a model's declared levels (or `'medium'` when unspecified). */
+export function defaultThinkingLevel(levels?: readonly ThinkingLevel[]): ThinkingLevel {
+  if (!levels || levels.length === 0) return 'medium';
+  if (levels.includes('medium')) return 'medium';
+  if (levels.includes('high')) return 'high';
+  if (levels.includes('low')) return 'low';
+  if (levels.includes('minimal')) return 'minimal';
+  const nonOff = levels.find(level => level !== 'off');
+  return nonOff ?? levels[0]!;
+}
+
+/** Resolve a preferred thinking level against a model's supported levels, clamping to the nearest supported stop. */
+export function resolveThinkingLevel(preferred: ThinkingLevel | undefined, levels?: readonly ThinkingLevel[]): ThinkingLevel {
+  if (!levels || levels.length === 0) return preferred ?? 'medium';
+  if (!preferred) return defaultThinkingLevel(levels);
+  if (levels.includes(preferred)) return preferred;
+  const idx = THINKING_LEVEL_ORDER.indexOf(preferred);
+  for (let i = idx + 1; i < THINKING_LEVEL_ORDER.length; i++) {
+    const candidate = THINKING_LEVEL_ORDER[i]!;
+    if (levels.includes(candidate)) return candidate;
+  }
+  for (let i = idx - 1; i >= 0; i--) {
+    const candidate = THINKING_LEVEL_ORDER[i]!;
+    if (levels.includes(candidate)) return candidate;
+  }
+  return defaultThinkingLevel(levels);
+}
 
 export const GatewayModelSchema = z.strictObject({
   id: z.string().trim().min(1).max(200),
@@ -27,6 +57,8 @@ export const GatewayModelSchema = z.strictObject({
   reasoning: z.boolean().default(false),
   /** Default thinking level when a conversation picks this reasoning model. */
   thinking: ThinkingLevelSchema.optional(),
+  /** Thinking levels declared by the upstream gateway for this model, in ascending order. */
+  thinkingLevels: z.array(ThinkingLevelSchema).min(1).max(8).optional(),
   /** The model sees images, so a message may carry them. */
   images: z.boolean().default(false),
 }).refine(value => value.maxTokens < value.contextWindow);
@@ -171,6 +203,7 @@ export const ComposerModelSchema = z.strictObject({
   providerName: z.string().min(1).max(100).optional(),
   contextWindow: z.number().int().min(4_096).max(4_000_000).optional(),
   reasoning: z.boolean().optional(),
+  thinkingLevels: z.array(ThinkingLevelSchema).min(1).max(8).optional(),
 });
 const tokens = z.number().int().nonnegative().safe();
 export const ComposerContextSchema = z.strictObject({

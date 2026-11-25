@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { type Conversation, configure, type EntryId, type Tx } from '@earendil-works/pi-durable';
 import {
   type ConversationMetadata,
@@ -180,7 +181,7 @@ export async function forkConversation(
       await configure(tx, nativeId, {
         ...(entry.project ? { cwd: entry.project.cwd } : {}),
         ...(resolvedPreTurnModel
-          ? { model: resolvedPreTurnModel, thinkingLevel: resolvedPreTurnThinking }
+          ? { model: resolvedPreTurnModel, thinkingLevel: resolvedPreTurnThinking as ModelThinkingLevel }
           : {}),
       });
     } else if (historicalCwd !== (source.project?.cwd ?? null)) {

@@ -187,9 +187,10 @@ private struct ModelRow: View {
           }
         } else {
           if model.reasoning {
-            let level = Thinking(model.thinking)
+            let stops = Thinking.stops(for: model.thinkingLevels)
+            let level = model.thinking.map(Thinking.init) ?? Thinking.defaultStop(in: stops)
             HStack(spacing: 5) {
-              ThinkingMeter(level: level)
+              ThinkingMeter(level: level, stops: stops)
               Text(level.title).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
             }
             .help("会先思考再回答")
@@ -228,18 +229,22 @@ private struct ModelRow: View {
       }
 
       if opened {
+        let stops = Thinking.stops(for: model.thinkingLevels)
+        let options = stops.map(\.protocolLevel)
+        let fallback = Thinking.defaultStop(in: stops).protocolLevel
+        let compactLabels = options.count >= 6
         HStack {
           Text("默认思考强度")
             .font(.system(size: Metrics.label))
             .foregroundStyle(Palette.ink3)
           Spacer()
           Choice(
-            options: ThinkingLevel.allCases,
+            options: options,
             selection: Binding(
-              get: { model.thinking ?? .medium },
+              get: { model.thinking.flatMap { options.contains($0) ? $0 : nil } ?? fallback },
               set: { store.setThinking($0, for: model.id) }
             )
-          ) { Text(Thinking($0).title) }
+          ) { Text(compactLabels ? Thinking($0).short : Thinking($0).title) }
         }
         .padding(.horizontal, 14)
         .padding(.top, 2)

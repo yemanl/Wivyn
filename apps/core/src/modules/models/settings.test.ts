@@ -171,6 +171,7 @@ test('models.sync maps Magpie /v1/models metadata accurately', async () => {
         maxTokens: 16_384,
         reasoning: true,
         thinking: 'medium',
+        thinkingLevels: ['low', 'medium', 'high'],
         images: true,
       },
       {
@@ -181,6 +182,7 @@ test('models.sync maps Magpie /v1/models metadata accurately', async () => {
         maxTokens: 32_768,
         reasoning: true,
         thinking: 'high',
+        thinkingLevels: ['high'],
         images: false,
       },
       {
@@ -309,6 +311,99 @@ test('excludedModels are persisted and not re-added by background sync on restar
     const settings = await core.models.settings({});
     assert.deepEqual(settings.model?.gateway.excludedModels, ['skip-me']);
     assert.deepEqual(settings.model?.gateway.models.map(m => m.id), ['keep-me', 'brand-new']);
+  } finally {
+    await core.close();
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('per-model thinkingLevels are exposed in composer, clamped, and forwarded on the wire including xhigh, max, ultra and none', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-thinking-levels-'));
+  const efforts: (string | undefined)[] = [];
+  const server = createServer(async (request, response) => {
+    if (request.url === '/v1/models') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({
+        data: [
+          {
+            id: 'codex/gpt-6.2-sol',
+            display_name: 'GPT-6.2-Sol',
+            owned_by: 'codex',
+            context_window: 500_000,
+            max_output_tokens: 128_000,
+            reasoning: true,
+            reasoning_levels: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+            modalities: { input: ['text', 'image'] },
+          },
+          {
+            id: 'auto/deepseek-v4.1-flash',
+            display_name: 'Deepseek-V4.1-Flash',
+            owned_by: 'workbuddy-ai',
+            context_window: 1_000_000,
+            max_output_tokens: 64_000,
+            reasoning: true,
+            supported_reasoning_levels: [{ effort: 'none' }, { effort: 'low' }, { effort: 'high' }, { effort: 'max' }],
+            modalities: { input: ['text'] },
+          },
+        ],
+      }));
+      return;
+    }
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    const input = JSON.parse(body) as { model?: string; reasoning_effort?: string };
+    efforts.push(input.reasoning_effort);
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const text = `effort:${input.reasoning_effort ?? 'omitted'}`;
+    response.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 0, model: input.model, choices: [{ index: 0, delta: { role: 'assistant', content: text }, finish_reason: null }] })}\n\n`);
+    response.write(`data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 0, model: input.model, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 8, completion_tokens: 4, total_tokens: 12 } })}\n\n`);
+    response.end('data: [DONE]\n\n');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as { port: number };
+  const baseUrl = `http://127.0.0.1:${port}/v1`;
+  const core = await openCore(root);
+  try {
+    const synced = await core.models.sync({ api: 'openai-completions', baseUrl, modelId: '' });
+    assert.deepEqual(synced[0]?.thinkingLevels, ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+    assert.deepEqual(synced[1]?.thinkingLevels, ['off', 'low', 'high', 'max']);
+    assert.equal(synced[1]?.thinking, 'high');
+
+    await core.models.save({
+      gateway: { name: 'Magpie', api: 'openai-completions', baseUrl, models: synced },
+      defaultModel: 'codex/gpt-6.2-sol',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+
+    const id = await core.root();
+    async function send(message: string) {
+      await core.conversations.submit(SubmissionSchema.parse({ schemaVersion: 1, conversationId: id, requestId: randomUUID(), message }));
+      await until(async () => (await core.conversations.snapshot({ conversationId: id })).turns.every(turn => turn.status === 'answered'));
+    }
+    const initial = await core.models.composer({ conversationId: id });
+    assert.deepEqual(initial.models.find(m => m.id === 'codex/gpt-6.2-sol')?.thinkingLevels, ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+    assert.deepEqual(initial.models.find(m => m.id === 'auto/deepseek-v4.1-flash')?.thinkingLevels, ['off', 'low', 'high', 'max']);
+
+    // Unsupported 'off' on gpt-6.2-sol clamps to lowest supported level ('low').
+    const clampedOff = await core.models.thinking({ conversationId: id, thinking: 'off' });
+    assert.equal(clampedOff.thinking, 'low');
+
+    for (const level of ['xhigh', 'max', 'ultra'] as const) {
+      const updated = await core.models.thinking({ conversationId: id, thinking: level });
+      assert.equal(updated.thinking, level);
+      await send(`test ${level}`);
+    }
+
+    // Switch to deepseek-v4.1-flash (supports 'off' -> sends 'none'; 'medium' clamps up to 'high').
+    const switched = await core.models.choose({ conversationId: id, modelId: 'auto/deepseek-v4.1-flash', thinking: 'medium' });
+    assert.equal(switched.thinking, 'high');
+    const turnedOff = await core.models.thinking({ conversationId: id, thinking: 'off' });
+    assert.equal(turnedOff.thinking, 'off');
+    await send('test off');
+
+    assert.deepEqual(efforts, ['xhigh', 'max', 'ultra', 'none']);
   } finally {
     await core.close();
     server.closeAllConnections();
