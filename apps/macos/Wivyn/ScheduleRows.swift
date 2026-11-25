@@ -32,7 +32,7 @@ struct DayStripCell: View {
       .contentShape(.rect)
     }
     .buttonStyle(Squish(small: true))
-    .onHover { hovered = $0 }
+    .scrollSafeHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .animation(Motion.hoverOut, value: selected)
   }
@@ -120,7 +120,7 @@ struct TimelineEntryRow: View {
     }
     .padding(.horizontal, 14).padding(.vertical, 10)
     .background(hovered ? Palette.hover.opacity(0.55) : .clear)
-    .onHover { hovered = $0 }
+    .scrollSafeHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
   }
 }
@@ -178,7 +178,7 @@ struct DeadlineItemRow: View {
     }
     .padding(.horizontal, 14).padding(.vertical, 10)
     .background(hovered ? Palette.hover.opacity(0.55) : .clear)
-    .onHover { hovered = $0 }
+    .scrollSafeHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
   }
 }
@@ -221,7 +221,7 @@ struct PendingTaskRow: View {
     }
     .padding(.horizontal, 14).padding(.vertical, 9)
     .background(hovered ? Palette.hover.opacity(0.55) : .clear)
-    .onHover { hovered = $0 }
+    .scrollSafeHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
   }
 }

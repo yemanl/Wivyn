@@ -3,8 +3,8 @@ import WivynKit
 
 /// The reading column and the composer under it.
 struct ConversationView: View {
-  let conversation: Conversation
   @Environment(Session.self) private var session
+  private var conversation: Conversation { session.conversation }
   /// The turn the evidence led to, kept for its marker; `glowing` is the brief light on it.
   @State private var focused: String?
   @State private var glowing = false
@@ -68,6 +68,25 @@ struct ConversationView: View {
         acc[reqId] = block.id
       }
     }
+    let dividerHeaders: [String: EditorialTime.SectionHeader] = {
+      guard atmosphere.editorialEnabled else { return [:] }
+      var out: [String: EditorialTime.SectionHeader] = [:]
+      var lastSeenReqId: String?
+      var lastSeenDate: Date?
+      for block in blocks {
+        if let reqId = block.turnRequestId, reqId != lastSeenReqId {
+          let currentDate = turnDates[reqId] ?? (reqId == firstTurnId ? fallbackStartDate : nil)
+          if let currentDate {
+            if let header = EditorialTime.divider(from: lastSeenDate, to: currentDate) {
+              out[block.id] = header
+            }
+            lastSeenDate = currentDate
+          }
+          lastSeenReqId = reqId
+        }
+      }
+      return out
+    }()
     VStack(spacing: 0) {
       if conversation.items.isEmpty && !readOnly {
         if conversation.loaded {
@@ -105,16 +124,7 @@ struct ConversationView: View {
                 }
                 ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
                   let previous = index > 0 ? blocks[index - 1] : nil
-                  let dividerHeader: EditorialTime.SectionHeader? = {
-                    guard atmosphere.editorialEnabled,
-                          let reqId = block.turnRequestId,
-                          reqId != previous?.turnRequestId
-                    else { return nil }
-                    let currentDate = turnDates[reqId] ?? (reqId == firstTurnId ? fallbackStartDate : nil)
-                    guard let currentDate else { return nil }
-                    let prevDate = blocks[..<index].reversed().lazy.compactMap { $0.turnRequestId.flatMap { turnDates[$0] ?? ($0 == firstTurnId ? fallbackStartDate : nil) } }.first
-                    return EditorialTime.divider(from: prevDate, to: currentDate)
-                  }()
+                  let dividerHeader = dividerHeaders[block.id]
                   VStack(alignment: .leading, spacing: 8) {
                     if let dividerHeader {
                       EditorialTimeDivider(header: dividerHeader)
@@ -166,13 +176,19 @@ struct ConversationView: View {
           .id(session.selection)
           .transition(.opacity)
           .animation(Motion.fade(0.15), value: session.selection)
-          .onScrollGeometryChange(for: ScrollEdgeMetrics.self) { geo in
+          .onScrollGeometryChange(for: TranscriptScrollSample.self) { geo in
             let topDistance = max(0, geo.contentOffset.y + geo.contentInsets.top)
             let maxOffset = max(0, geo.contentSize.height + geo.contentInsets.top + geo.contentInsets.bottom - geo.containerSize.height)
             let bottomDistance = max(0, maxOffset - topDistance)
-            return ScrollEdgeMetrics.evaluate(distanceFromTop: topDistance, distanceFromBottom: bottomDistance)
-          } action: { _, metrics in
-            scrollEdgeModel.update(metrics)
+            return TranscriptScrollSample(
+              edges: ScrollEdgeMetrics.evaluate(distanceFromTop: topDistance, distanceFromBottom: bottomDistance),
+              visibleHeight: Int(geo.visibleRect.height)
+            )
+          } action: { oldValue, newValue in
+            scrollEdgeModel.update(newValue.edges)
+            if oldValue.visibleHeight != newValue.visibleHeight, flightCoordinator.isFlying {
+              reader.scrollTo("transcript-bottom", anchor: .bottom)
+            }
           }
           .onScrollPhaseChange { _, newPhase in
             if newPhase != .idle, selectionPill != nil {
@@ -205,10 +221,6 @@ struct ConversationView: View {
               .padding(.trailing, 14)
               .transition(.mist(blur: 4, scale: 0.92))
             }
-          }
-          .onScrollGeometryChange(for: Int.self) { Int($0.visibleRect.height) } action: { _, _ in
-            guard flightCoordinator.isFlying else { return }
-            reader.scrollTo("transcript-bottom", anchor: .bottom)
           }
           .task(id: flightCoordinator.activeRequestId ?? session.justSentRequestId) {
             guard (flightCoordinator.activeRequestId ?? session.justSentRequestId) != nil else { return }
@@ -404,7 +416,7 @@ struct ConversationView: View {
         VStack(alignment: .leading, spacing: 8) {
           Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
           if !message.live {
-            LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480)
+            LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480).equatable()
           }
         }
       }
@@ -602,7 +614,7 @@ private struct OwnerAttachmentCard: View {
       .contentShape(.rect(cornerRadius: Metrics.radius))
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+    .scrollSafeHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .help(path)
     .contextMenu {
@@ -710,15 +722,18 @@ private struct OwnerMessage: View {
         if !message.text.isEmpty {
           OwnerTextBubble(text: message.text)
             .opacity(hiddenForFlight ? 0 : 1)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { rect in
+            .background {
               if trackFlight {
-                onBubbleFrame(rect)
+                Color.clear
+                  .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { rect in
+                    onBubbleFrame(rect)
+                  }
               }
             }
         }
 
         if !message.text.isEmpty {
-          LinkPreviewStrip(text: message.text, alignment: .trailing, maxWidth: 420)
+          LinkPreviewStrip(text: message.text, alignment: .trailing, maxWidth: 420).equatable()
             .opacity(hiddenForFlight ? 0 : 1)
         }
       }
@@ -732,7 +747,7 @@ private struct OwnerMessage: View {
         }
       }
     }
-    .onHover { hovered = $0 }
+    .scrollSafeHover { hovered = $0 }
     .animation(Motion.hoverOut, value: hovered)
   }
 }
@@ -775,4 +790,9 @@ private struct OlderHistoryHeader: View {
     }
     .padding(.bottom, 4)
   }
+}
+
+private struct TranscriptScrollSample: Equatable {
+  let edges: ScrollEdgeMetrics
+  let visibleHeight: Int
 }

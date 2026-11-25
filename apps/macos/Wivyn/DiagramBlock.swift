@@ -242,7 +242,7 @@ struct DiagramBlock: View {
         .strokeBorder(Palette.line, lineWidth: 0.5)
     )
     .clipShape(RoundedRectangle(cornerRadius: Metrics.smallRadius))
-    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+    .scrollSafeHover { hovered = $0 }
   }
 
   // MARK: - Source Fallback / Toggle Card
@@ -317,7 +317,7 @@ struct DiagramBlock: View {
         .strokeBorder(Palette.line, lineWidth: 0.5)
     )
     .clipShape(RoundedRectangle(cornerRadius: Metrics.smallRadius))
-    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+    .scrollSafeHover { hovered = $0 }
   }
 
   private func failureSummary(_ failure: PeleRenderFailure) -> String {

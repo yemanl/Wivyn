@@ -1,5 +1,90 @@
 import AppKit
 import SwiftUI
+import WivynKit
+
+/// A project is a heading, not a folder: its name, flattened directly into the sidebar's `LazyVStack`
+/// so expanded projects materialize only visible conversation rows while scrolling.
+struct ProjectHeaderRow: View {
+  let project: SidebarProject
+  let count: Int
+  let expanded: Bool
+  let onToggle: () -> Void
+  @Environment(Session.self) private var session
+  @State private var hovered = false
+  private enum Control { case disclosure, menu, create }
+  @FocusState private var focus: Control?
+
+  private var name: String { URL(filePath: project.cwd).lastPathComponent }
+
+  var body: some View {
+    HStack(spacing: Metrics.gutter) {
+      Button(action: onToggle) {
+        HStack(spacing: 7) {
+          Seal(name: name)
+          Text(name).font(Typeface.italic(14)).tracking(0.2).foregroundStyle(Palette.ink)
+            .lineLimit(1)
+          // A closed project always says so; an open one only offers to close when pointed at.
+          Image(systemName: "chevron.right")
+            .font(.system(size: Metrics.sidebarChevron, weight: .semibold))
+            .foregroundStyle(Palette.ink4)
+            .rotationEffect(.degrees(expanded ? 90 : 0))
+            .opacity(!expanded || hovered || focus != nil ? 1 : 0)
+          if !expanded, count > 0 {
+            Text("\(count)").font(Typeface.italic(Metrics.ui)).foregroundStyle(Palette.ink4)
+          }
+          Spacer(minLength: 0)
+        }
+        .frame(maxHeight: .infinity)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .focused($focus, equals: .disclosure)
+      .accessibilityLabel(name)
+      .accessibilityValue(expanded ? "已展开" : "已收起")
+      .help(project.cwd)
+
+      HStack(spacing: 2) {
+        Menu { menu } label: {
+          Image(systemName: "ellipsis").frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .focused($focus, equals: .menu)
+        .accessibilityLabel("\(name) 的更多操作")
+        Button {
+          session.expandedProjects.insert(project.cwd)
+          session.newConversation(cwd: project.cwd)
+        } label: {
+          Image(systemName: "plus").frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
+        }
+        .buttonStyle(.plain)
+        .focused($focus, equals: .create)
+        .help("在 \(name) 中新建对话")
+        .accessibilityLabel("在 \(name) 中新建对话")
+      }
+      .font(.system(size: Metrics.meta, weight: .medium)).foregroundStyle(Palette.ink3)
+      .opacity(hovered || focus != nil ? 1 : 0)
+    }
+    .padding(.leading, Metrics.sidebarInset)
+    .padding(.trailing, 6)
+    .frame(height: Metrics.sidebarRow)
+    .padding(.top, Metrics.sidebarSectionGap - 8)
+    .contentShape(.rect)
+    .scrollSafeHover { hovered = $0 }
+    .contextMenu { menu }
+  }
+
+  private var menu: some View {
+    Group {
+      Button("界面词汇图（Feature Map）", systemImage: "map") { session.openFeatureMap(cwd: project.cwd) }
+      Button(project.pinned ? "取消置顶" : "置顶", systemImage: project.pinned ? "pin.slash" : "pin") { session.updateProject(.pin(.init(cwd: project.cwd, pinned: !project.pinned))) }
+      Button("在访达中显示", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: project.cwd)]) }
+      Divider()
+      Button("添加项目…", systemImage: "plus") { pickProject(session) }
+      Button("移除项目", systemImage: "xmark") { session.updateProject(.remove(.init(cwd: project.cwd))) }
+        .help("只移除侧边栏入口，保留文件夹和对话")
+    }
+  }
+}
 
 struct Seal: View {
   let name: String
@@ -21,7 +106,14 @@ private struct Initial: Shape {
   /// The letter's outline, its ink centred on the origin.
   private let outline: Path
 
-  init(letter: String, font: NSFont) {
+  @MainActor private static var outlineCache: [String: Path] = [:]
+
+  @MainActor init(letter: String, font: NSFont) {
+    let key = "\(letter)|\(font.fontName)|\(Int((font.pointSize * 2).rounded()))"
+    if let cached = Self.outlineCache[key] {
+      self.outline = cached
+      return
+    }
     let line = CTLineCreateWithAttributedString(NSAttributedString(string: letter, attributes: [.font: font]))
     let glyphs = CGMutablePath()
     for run in CTLineGetGlyphRuns(line) as? [CTRun] ?? [] {
@@ -43,7 +135,10 @@ private struct Initial: Shape {
     // Glyphs are drawn y-up; the view is y-down.
     let flipped = Path(glyphs).applying(CGAffineTransform(scaleX: 1, y: -1))
     let ink = flipped.boundingRect
-    outline = flipped.applying(CGAffineTransform(translationX: -ink.midX, y: -ink.midY))
+    let centered = flipped.applying(CGAffineTransform(translationX: -ink.midX, y: -ink.midY))
+    if Self.outlineCache.count >= 128 { Self.outlineCache.removeAll(keepingCapacity: true) }
+    Self.outlineCache[key] = centered
+    self.outline = centered
   }
 
   func path(in rect: CGRect) -> Path { outline.applying(CGAffineTransform(translationX: rect.midX, y: rect.midY)) }

@@ -295,7 +295,7 @@ private struct MathBlock: View {
     .background(Palette.well.opacity(0.45), in: .rect(cornerRadius: Metrics.smallRadius))
     .overlay(RoundedRectangle(cornerRadius: Metrics.smallRadius).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
     .overlay(alignment: .topTrailing) { copyCorner }
-    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+    .scrollSafeHover { hovered = $0 }
   }
 
   private func resolvedInkColor() -> NSColor {
@@ -356,7 +356,7 @@ private struct CodeBlock: View {
     .background(Palette.well, in: .rect(cornerRadius: Metrics.smallRadius))
     .overlay(RoundedRectangle(cornerRadius: Metrics.smallRadius).strokeBorder(Palette.line, lineWidth: 0.5))
     .overlay(alignment: .topTrailing) { corner }
-    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+    .scrollSafeHover { hovered = $0 }
   }
 
   private var corner: some View {

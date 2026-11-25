@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 import WivynKit
 
@@ -53,7 +54,13 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   private var fades: [(range: NSRange, began: CFTimeInterval)] = []
   private var clock: CADisplayLink?
   private var last: CFTimeInterval = 0
+  private var lastRenderAt: CFTimeInterval = 0
+  private var lastFadeAt: CFTimeInterval = 0
   private var heightCache: [Int: CGFloat] = [:]
+  private var lastReportedHeight: CGFloat = -1
+  private var pendingIntrinsicInvalidation = false
+  private var scrollObserverId: UUID?
+  private var lastCursorPoint: CGPoint?
 
   var preferredWidth: CGFloat {
     bounds.width > 0 ? bounds.width : Metrics.column + Prose.bleed * 2
@@ -101,8 +108,39 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   // MARK: Showing text
 
   func stop() {
+    stopClock()
+    if let scrollObserverId {
+      ScrollActivity.removeObserver(scrollObserverId)
+      self.scrollObserverId = nil
+    }
+    pendingIntrinsicInvalidation = false
+  }
+
+  private func stopClock() {
     clock?.invalidate()
     clock = nil
+  }
+
+  private func ensureScrollObserver() {
+    guard scrollObserverId == nil else { return }
+    scrollObserverId = ScrollActivity.addObserver { [weak self] scrolling in
+      guard let self, !scrolling, self.pendingIntrinsicInvalidation else { return }
+      self.pendingIntrinsicInvalidation = false
+      self.invalidateIntrinsicContentSizeIfHeightChanged(force: true)
+    }
+  }
+
+  private func invalidateIntrinsicContentSizeIfHeightChanged(force: Bool = false) {
+    if ScrollActivity.isScrolling {
+      pendingIntrinsicInvalidation = true
+      ensureScrollObserver()
+      return
+    }
+    let measured = height(for: preferredWidth)
+    if force || abs(measured - lastReportedHeight) > 0.5 {
+      lastReportedHeight = measured
+      invalidateIntrinsicContentSize()
+    }
   }
 
   func show(_ text: String, live: Bool) {
@@ -123,8 +161,12 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       render(fading: false)
     } else if clock == nil {
       last = CACurrentMediaTime()
-      clock = displayLink(target: self, selector: #selector(tick))
-      clock?.add(to: .main, forMode: .common)
+      lastRenderAt = 0
+      lastFadeAt = 0
+      let link = displayLink(target: self, selector: #selector(tick))
+      link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+      link.add(to: .main, forMode: .common)
+      clock = link
     }
   }
 
@@ -133,21 +175,25 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     let elapsed = min(now - last, 0.05)
     last = now
 
-    // The pace follows the backlog, so bursts from the model come out as a steady flow about a quarter second behind.
+    // Pace Markdown re-parse & typesetting at ~30Hz while keeping poured-ink alpha fades silky at ~60Hz.
     let backlog = target.utf16.count - shown
     if backlog > 0 {
       credit += max(40, Double(backlog) / 0.25) * elapsed
       let step = Int(credit)
-      if step > 0 {
+      if step > 0, (now - lastRenderAt >= 0.032 || step >= backlog) {
         credit -= Double(step)
+        lastRenderAt = now
         let from = String.Index(utf16Offset: shown, in: target)
         shown = (target.index(from, offsetBy: step, limitedBy: target.endIndex) ?? target.endIndex).utf16Offset(in: target)
         render(fading: true, at: now)
       }
     }
-    paintFades(at: now)
+    if !fades.isEmpty, now - lastFadeAt >= 0.0155 {
+      lastFadeAt = now
+      paintFades(at: now)
+    }
     if shown == target.utf16.count && fades.isEmpty {
-      stop()
+      stopClock()
       if !live { render(fading: false) }
     }
   }
@@ -205,11 +251,16 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       if same < next.length { fades.append((NSRange(same..<next.length), now)) }
     } else {
       fades.removeAll()
-      if shown == target.utf16.count { stop() }
+      if shown == target.utf16.count { stopClock() }
     }
     if contentChanged {
       heightCache.removeAll(keepingCapacity: true)
-      invalidateIntrinsicContentSize()
+      if fading {
+        invalidateIntrinsicContentSizeIfHeightChanged(force: false)
+      } else {
+        lastReportedHeight = -1
+        invalidateIntrinsicContentSizeIfHeightChanged(force: true)
+      }
     }
   }
 
@@ -328,6 +379,7 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     }
     if invalidated {
       heightCache.removeAll(keepingCapacity: true)
+      lastReportedHeight = -1
       invalidateIntrinsicContentSize()
     }
   }
@@ -341,21 +393,66 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   // MARK: Selection
 
   /// A selection belongs to the reply being read; leaving it for another clears it, so two replies never both look selected.
-  // A panel floating over this text keeps the arrow; while scrolling, skip TextKit link/cursor hit-testing.
+  /// Handles hover cursors locally via TextKit 2 without calling `super.mouseMoved(with:)`, which invokes
+  /// `+[NSWindow windowNumberAtPoint:belowWindowWithWindowNumber:]` and blocks the main thread on WindowServer IPC.
   override func mouseMoved(with event: NSEvent) {
+    guard !ScrollActivity.isScrolling else { return }
     if PanelCover.covers(event) {
       NSCursor.arrow.set()
-    } else if !ScrollActivity.isScrolling {
-      super.mouseMoved(with: event)
+      return
     }
+    updateLocalCursor(for: event, force: false)
   }
 
   override func cursorUpdate(with event: NSEvent) {
+    guard !ScrollActivity.isScrolling else { return }
     if PanelCover.covers(event) {
       NSCursor.arrow.set()
-    } else if !ScrollActivity.isScrolling {
-      super.cursorUpdate(with: event)
+      return
     }
+    updateLocalCursor(for: event, force: true)
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    lastCursorPoint = nil
+    super.mouseExited(with: event)
+  }
+
+  private func updateLocalCursor(for event: NSEvent, force: Bool) {
+    let pt = convert(event.locationInWindow, from: nil)
+    guard !visibleRect.isEmpty, visibleRect.contains(pt) else { return }
+    if !force, let last = lastCursorPoint, hypot(pt.x - last.x, pt.y - last.y) < 2.0 {
+      return
+    }
+    lastCursorPoint = pt
+    if isPointOverLink(pt) {
+      NSCursor.pointingHand.set()
+    } else {
+      NSCursor.iBeam.set()
+    }
+  }
+
+  private func isPointOverLink(_ point: CGPoint) -> Bool {
+    guard let manager = textLayoutManager,
+          let content = textContentStorage,
+          let storage = textStorage,
+          storage.length > 0
+    else { return false }
+    let containerPoint = CGPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+    guard let fragment = manager.textLayoutFragment(for: containerPoint) else { return false }
+    let fragOrigin = fragment.layoutFragmentFrame.origin
+    let localY = containerPoint.y - fragOrigin.y
+    for line in fragment.textLineFragments {
+      guard line.typographicBounds.minY <= localY && localY <= line.typographicBounds.maxY else { continue }
+      let linePoint = CGPoint(x: containerPoint.x - fragOrigin.x, y: localY)
+      guard line.typographicBounds.contains(linePoint) else { return false }
+      let charOffset = line.characterIndex(for: linePoint)
+      let baseOffset = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
+      let index = baseOffset + charOffset
+      guard index >= 0 && index < storage.length else { return false }
+      return storage.attribute(.link, at: index, effectiveRange: nil) != nil
+    }
+    return false
   }
 
   override func resignFirstResponder() -> Bool {

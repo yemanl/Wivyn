@@ -31,23 +31,25 @@ struct ContentView: View {
   private var toggleInset: CGFloat { (windowControlsEnd ?? 0) + Metrics.gutter }
 
   var body: some View {
-    ZStack(alignment: .topLeading) {
-      VStack(spacing: 0) {
-        titleStrip
-        HStack(spacing: 0) {
-          if docked { sidebar.frame(width: sidebarWidth).transition(.move(edge: .leading)) }
-          page
+    FixedWindowBoundsLayout(minSize: WindowFrameKeeper.minimum, idealSize: CGSize(width: 1180, height: 780)) {
+      ZStack(alignment: .topLeading) {
+        VStack(spacing: 0) {
+          titleStrip
+          HStack(spacing: 0) {
+            if docked { sidebar.frame(width: sidebarWidth).transition(.move(edge: .leading)) }
+            page
+          }
         }
-      }
 
-      if !docked {
-        // A thin edge strip that brings the sidebar out, as Linear does.
-        Color.clear.frame(width: 8).frame(maxHeight: .infinity).padding(.top, strip)
-          .contentShape(.rect).onHover { if $0 { peeking = true } }
-        if peeking { peek }
-      }
+        if !docked {
+          // A thin edge strip that brings the sidebar out, as Linear does.
+          Color.clear.frame(width: 8).frame(maxHeight: .infinity).padding(.top, strip)
+            .contentShape(.rect).onHover { if $0 { peeking = true } }
+          if peeking { peek }
+        }
 
-      QuickSwitcherOverlay(controller: quickSwitcher)
+        QuickSwitcherOverlay(controller: quickSwitcher)
+      }
     }
     .background { canvas }
     .ignoresSafeArea()
@@ -181,7 +183,7 @@ struct ContentView: View {
           }
         } else if showCircadian {
           Palette.paper.overlay(alignment: .top) {
-            TimelineView(.periodic(from: .now, by: 300)) { timeline in
+            TimelineView(.periodic(from: circadianStart, by: 300)) { timeline in
               let hour = CircadianOptics.currentHour(from: timeline.date)
               Rectangle()
                 .fill(Palette.paper)
@@ -251,6 +253,7 @@ struct ContentView: View {
         .transition(.move(edge: .leading).combined(with: .opacity))
     }
     .padding(.top, strip)
+    .hoverModalScope(peeking)
   }
 
   /// Settings take the sidebar for their sections, as Linear's do; everywhere else it lists the conversations.
@@ -279,7 +282,7 @@ struct ContentView: View {
       case (.running, .conversation):
         // ScrollViewReader inside ConversationView carries `.id(session.selection)` so scroll positions stay isolated
         // while allowing the composer to glide smoothly from StartPage into the conversation on first send.
-        ConversationView(conversation: session.conversation)
+        ConversationView()
       case (.running, .mind): MindPage()
       case (.running, .schedule): SchedulePage(store: session.schedule)
       case (.running, .featureMap): FeatureMapPage()
@@ -293,10 +296,34 @@ struct ContentView: View {
     case (_, .settings): nil
     case (.starting, _): .growing
     case (.failed, _): .withered
-    case (.running, .conversation): session.conversation.items.isEmpty ? .alive : nil
+    case (.running, .conversation): session.conversationIsEmpty ? .alive : nil
     case (.running, .mind): nil
     case (.running, .schedule): nil
     case (.running, .featureMap): nil
+    }
+  }
+}
+
+/// Pins the root window's min/ideal/max layout bounds in O(1) so `NSHostingView.minSize()` / `maxSize()`
+/// never recursively walks the entire SwiftUI view tree (including ScrollViews and TextKit 2 replies) on
+/// every animation tick or state update.
+private struct FixedWindowBoundsLayout: Layout {
+  let minSize: CGSize
+  let idealSize: CGSize
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let w = proposal.width.map { max(minSize.width, $0) } ?? idealSize.width
+    let h = proposal.height.map { max(minSize.height, $0) } ?? idealSize.height
+    return CGSize(
+      width: w.isFinite ? w : 10_000,
+      height: h.isFinite ? h : 10_000
+    )
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let childProposal = ProposedViewSize(width: bounds.width, height: bounds.height)
+    for subview in subviews {
+      subview.place(at: bounds.origin, anchor: .topLeading, proposal: childProposal)
     }
   }
 }

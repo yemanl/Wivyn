@@ -213,7 +213,7 @@ private struct ModelRow: View {
       .padding(.horizontal, 14)
       .frame(height: 40)
       .contentShape(.rect)
-      .onHover { hovered = $0 }
+      .scrollSafeHover { hovered = $0 }
       .onTapGesture {
         guard model.reasoning else { return }
         open = opened ? nil : model.id

@@ -4,24 +4,17 @@ import WivynKit
 
 /// The menu bar glyph: quiet by default, with a soft wisteria glow dot when a reminder fired, a turn finished
 /// elsewhere, or she woke with a line to share.
+///
+/// Rendered via a cached AppKit `NSImage` instead of a compound SwiftUI view hierarchy so macOS's
+/// `NSStatusItem._redrawReplicantSnapshot` never enters a `setAppearance:` / SwiftUI invalidation loop.
 struct MenuBarLabel: View {
   let attention: Bool
   let working: Bool
   let quiet: Bool
 
   var body: some View {
-    HStack(spacing: 3) {
-      Image(systemName: symbol)
-        .font(Typeface.ui(13, weight: .regular))
-        .symbolRenderingMode(.hierarchical)
-      if attention {
-        Circle()
-          .fill(Palette.wisteria)
-          .frame(width: 5.5, height: 5.5)
-          .shadow(color: Palette.glow.opacity(0.85), radius: 2.5)
-      }
-    }
-    .accessibilityLabel(accessibilityText)
+    Image(nsImage: MenuBarGlyphCache.image(symbol: symbol, attention: attention))
+      .accessibilityLabel(accessibilityText)
   }
 
   private var symbol: String {
@@ -35,6 +28,66 @@ struct MenuBarLabel: View {
     if working { return "Wivyn 正在处理中" }
     if quiet { return "Wivyn 免打扰中" }
     return "Wivyn"
+  }
+}
+
+@MainActor private enum MenuBarGlyphCache {
+  private struct Key: Hashable {
+    let symbol: String
+    let attention: Bool
+  }
+
+  private static var cache: [Key: NSImage] = [:]
+
+  static func image(symbol: String, attention: Bool) -> NSImage {
+    let key = Key(symbol: symbol, attention: attention)
+    if let cached = cache[key] { return cached }
+
+    let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+      .applying(.init(hierarchicalColor: .labelColor))
+    let baseSymbol = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+      .withSymbolConfiguration(config)
+    let symbolSize = baseSymbol?.size ?? NSSize(width: 15, height: 15)
+
+    let dotDiameter: CGFloat = 5.5
+    let spacing: CGFloat = attention ? 3 : 0
+    let glowPad: CGFloat = attention ? 3 : 0
+    let width = ceil(symbolSize.width + (attention ? spacing + dotDiameter + glowPad : 0))
+    let height = max(18, ceil(symbolSize.height))
+
+    let rendered = NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
+      let symbolRect = NSRect(
+        x: 0,
+        y: (rect.height - symbolSize.height) / 2,
+        width: symbolSize.width,
+        height: symbolSize.height
+      )
+      if let sym = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) {
+        sym.draw(in: symbolRect, from: .zero, operation: .sourceOver, fraction: 1)
+      }
+
+      if attention {
+        let dotRect = NSRect(
+          x: symbolSize.width + spacing,
+          y: (rect.height - dotDiameter) / 2,
+          width: dotDiameter,
+          height: dotDiameter
+        )
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor(Palette.glow).withAlphaComponent(0.85)
+        shadow.shadowBlurRadius = 2.5
+        shadow.shadowOffset = .zero
+        shadow.set()
+        NSColor(Palette.wisteria).setFill()
+        NSBezierPath(ovalIn: dotRect).fill()
+        NSGraphicsContext.restoreGraphicsState()
+      }
+      return true
+    }
+    rendered.isTemplate = !attention
+    cache[key] = rendered
+    return rendered
   }
 }
 

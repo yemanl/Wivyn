@@ -288,11 +288,16 @@ extension Session {
     let list = try await activeCore.call(Modules.Conversations.List.self)
     let latestPins = (try? await activeCore.call(Modules.Pins.Read.self))?.conversationIds
     guard isCurrentConnection(activeCore, expectedGeneration) else { return nil }
-    projects = list.projects
-    featureMap.refreshSummaries(cwds: list.projects.map(\.cwd))
-    conversations = list.conversations
-    working = Set(list.working)
-    if let latestPins { pins = latestPins }
+    if projects != list.projects { projects = list.projects }
+    let projectCwds = list.projects.map(\.cwd)
+    if lastRefreshedFeatureMapCwds != projectCwds {
+      lastRefreshedFeatureMapCwds = projectCwds
+      featureMap.refreshSummaries(cwds: projectCwds)
+    }
+    if conversations != list.conversations { conversations = list.conversations }
+    let nextWorking = Set(list.working)
+    if working != nextWorking { working = nextWorking }
+    if let latestPins, pins != latestPins { pins = latestPins }
     return list.selectedConversationId
   }
 }

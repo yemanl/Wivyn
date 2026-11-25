@@ -73,6 +73,7 @@ final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
 
   /// Before launch finishes, so a notification click that launched Wivyn reaches the center's delegate.
   func applicationWillFinishLaunching(_ notification: Notification) {
+    ScrollActivity.ensureInstalled()
     (Session.notifier as? SystemNotificationBackend)?.install()
   }
 

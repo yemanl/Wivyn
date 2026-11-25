@@ -325,6 +325,7 @@ struct Sheet<Content: View>: View {
           }
         }
         .allowsHitTesting(isPresented)
+        .hoverModalScope(isPresented)
       }
     }
     .onChange(of: isPresented) { _, nowUp in

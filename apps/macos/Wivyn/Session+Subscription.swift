@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import QuartzCore
 import SwiftUI
 import WivynKit
 
@@ -186,32 +187,83 @@ extension Session {
         }
         activeStream = (activeCore, attached.streamId)
         var tracker = ActivityStreamTracker(conversationId: conversationId, streamId: attached.streamId)
+        var lastProjection: ActivityProjection?
+        var lastSnapshotAt = CACurrentMediaTime()
+        var deferredSnapshotNeeded = false
+        var consecutiveBurstPolls = 0
 
         while !Task.isCancelled, isCurrent(activeCore, token) {
           let events = try await activeCore.call(Modules.Activity.Poll.self, .init(streamId: attached.streamId))
           guard !Task.isCancelled, isCurrent(activeCore, token) else { break }
 
+          let now = CACurrentMediaTime()
           switch tracker.apply(events) {
           case .unchanged:
             if needsSnapshotRefresh || needsStateRefresh {
               needsSnapshotRefresh = false
+              deferredSnapshotNeeded = false
+              lastSnapshotAt = now
+              await calibrateSnapshot(core: activeCore, token: token)
+            } else if deferredSnapshotNeeded, !ScrollActivity.isScrolling {
+              deferredSnapshotNeeded = false
+              lastSnapshotAt = now
               await calibrateSnapshot(core: activeCore, token: token)
             }
           case .updated(let projection):
-            needsSnapshotRefresh = false
+            let previous = lastProjection
+            lastProjection = projection
             transcriptState.apply(activity: projection)
-            await calibrateSnapshot(core: activeCore, token: token)
+            syncTranscriptView()
+
+            let structuralChange = previous == nil
+              || projection.status != previous?.status
+              || projection.tools != previous?.tools
+              || projection.requests != previous?.requests
+              || needsSnapshotRefresh
+              || needsStateRefresh
+
+            let usableProvisional: Bool = {
+              guard let provisional = projection.provisional, !provisional.text.isEmpty else { return false }
+              return !provisional.truncated && !provisional.text.contains("[redacted]")
+            }()
+
+            let elapsed = now - lastSnapshotAt
+            let periodicDue = usableProvisional ? (elapsed >= 1.5) : (elapsed >= 0.35)
+
+            if structuralChange {
+              needsSnapshotRefresh = false
+              deferredSnapshotNeeded = false
+              lastSnapshotAt = now
+              await calibrateSnapshot(core: activeCore, token: token)
+            } else if periodicDue {
+              if ScrollActivity.isScrolling && elapsed < 0.85 {
+                deferredSnapshotNeeded = true
+              } else {
+                deferredSnapshotNeeded = false
+                lastSnapshotAt = now
+                await calibrateSnapshot(core: activeCore, token: token)
+              }
+            } else if !usableProvisional {
+              deferredSnapshotNeeded = true
+            }
           case .resyncRequired:
             needsSnapshotRefresh = false
+            deferredSnapshotNeeded = false
             activeStream = nil
             _ = try? await activeCore.call(Modules.Activity.Detach.self, .init(streamId: attached.streamId))
             transcriptState.clearActivity()
+            lastSnapshotAt = now
             await calibrateSnapshot(core: activeCore, token: token)
             break
           }
 
           guard activeStream?.streamId == attached.streamId else { break }
-          if events.count >= 8 { continue }
+          if events.count >= 8 && consecutiveBurstPolls < 2 {
+            consecutiveBurstPolls += 1
+            await Task.yield()
+            continue
+          }
+          consecutiveBurstPolls = 0
           await waitForNextPoll(transcriptState.isWorking ? .milliseconds(60) : .milliseconds(250))
         }
       } catch {
@@ -267,10 +319,19 @@ extension Session {
   }
 
   func syncTranscriptView() {
-    conversation.turns = transcriptState.turns
-    conversation.items = transcriptState.items
-    conversation.hasMoreHistory = transcriptState.hasMoreHistory
-    conversation.isLoadingOlder = transcriptState.isLoadingOlder
+    let nextTurns = transcriptState.turns
+    let nextItems = transcriptState.items
+    let nextHasMore = transcriptState.hasMoreHistory
+    let nextLoadingOlder = transcriptState.isLoadingOlder
+    var updated = conversation
+    var changed = false
+    if updated.turns != nextTurns { updated.turns = nextTurns; changed = true }
+    if updated.items != nextItems { updated.items = nextItems; changed = true }
+    if updated.hasMoreHistory != nextHasMore { updated.hasMoreHistory = nextHasMore; changed = true }
+    if updated.isLoadingOlder != nextLoadingOlder { updated.isLoadingOlder = nextLoadingOlder; changed = true }
+    if changed {
+      conversation = updated
+    }
   }
 
   static func stateToolSignature(_ items: [TranscriptItem]) -> [String] {
@@ -296,14 +357,24 @@ extension Session {
     }
 
     transcriptState.apply(snapshot: snapshot)
-    conversation.queued = snapshot.queued
-    let cleared = submissions[conversationId, default: .init()].reconcile(turns: snapshot.turns, coreConnected: true)
+    if conversation.queued != snapshot.queued {
+      conversation.queued = snapshot.queued
+    }
+    var nextSubmission = submissions[conversationId] ?? ConversationSubmissionState()
+    let cleared = nextSubmission.reconcile(turns: snapshot.turns, coreConnected: true)
+    if submissions[conversationId] != nextSubmission {
+      submissions[conversationId] = nextSubmission
+    }
     clearAttachments(cleared, for: conversationId)
-    interactions[conversationId, default: .init()].reconcile(
+    var nextInteraction = interactions[conversationId] ?? ConversationInteractionState()
+    nextInteraction.reconcile(
       items: transcriptState.items,
       turns: snapshot.turns,
       plan: conversation.plan
     )
+    if interactions[conversationId] != nextInteraction {
+      interactions[conversationId] = nextInteraction
+    }
     syncTranscriptView()
 
     let settled = wasWorking && !transcriptState.isWorking
@@ -317,26 +388,31 @@ extension Session {
         : nil
       let latestReadiness = settled ? (try? await activeCore.call(Modules.Models.Readiness.self)) : nil
       guard isCurrent(activeCore, token) else { return }
-      if let todos { conversation.todos = todos.todos }
+      if let todos, conversation.todos != todos.todos { conversation.todos = todos.todos }
       if let turnChanges {
-        conversation.turnChanges = Dictionary(uniqueKeysWithValues: turnChanges.turns.map { ($0.requestId, $0) })
+        let mapped = Dictionary(uniqueKeysWithValues: turnChanges.turns.map { ($0.requestId, $0) })
+        if conversation.turnChanges != mapped { conversation.turnChanges = mapped }
       }
       if settled || refreshState {
         refreshGitStatus()
       }
       if let plan {
-        conversation.plan = plan
-        interactions[conversationId, default: .init()].reconcile(
+        if conversation.plan != plan { conversation.plan = plan }
+        var reconciled = interactions[conversationId] ?? ConversationInteractionState()
+        reconciled.reconcile(
           items: transcriptState.items,
           turns: snapshot.turns,
           plan: plan
         )
+        if interactions[conversationId] != reconciled {
+          interactions[conversationId] = reconciled
+        }
       }
       if var composer {
         if let pending = pendingThinking[conversationId] { composer.thinking = pending.level }
-        conversation.composer = composer
+        if conversation.composer != composer { conversation.composer = composer }
       }
-      if let latestReadiness { readiness = latestReadiness }
+      if let latestReadiness, readiness != latestReadiness { readiness = latestReadiness }
       if settled {
         _ = try? await reload(from: activeCore, connectionGeneration: token.connection)
       }

@@ -6,8 +6,71 @@ import WivynKit
 /// then each project's conversations and the loose ones under 最近, pinned ones first within their group. Search also finds archived history.
 struct Sidebar: View {
   @Environment(Session.self) private var session
+  @State private var expandedShowAllProjects: Set<String> = []
 
   private var hasNow: Bool { !session.workingConversations.isEmpty || !session.finishedConversations.isEmpty }
+
+  private enum ListEntry: Identifiable {
+    case projectHeader(project: SidebarProject, count: Int, expanded: Bool)
+    case projectConversation(ConversationMetadata)
+    case projectEmpty(cwd: String)
+    case projectToggleMore(cwd: String, hiddenCount: Int, showAll: Bool)
+    case emptyProjectsPrompt
+    case groupLabel(id: String, title: String)
+    case looseConversation(ConversationMetadata)
+    case emptyLoosePrompt
+
+    var id: String {
+      switch self {
+      case .projectHeader(let project, _, _): "project.header.\(project.cwd)"
+      case .projectConversation(let c): "conv.\(c.conversationId)"
+      case .projectEmpty(let cwd): "project.empty.\(cwd)"
+      case .projectToggleMore(let cwd, _, _): "project.more.\(cwd)"
+      case .emptyProjectsPrompt: "project.empty.prompt"
+      case .groupLabel(let id, _): "label.\(id)"
+      case .looseConversation(let c): "conv.\(c.conversationId)"
+      case .emptyLoosePrompt: "loose.empty.prompt"
+      }
+    }
+  }
+
+  private var groupEntries: [ListEntry] {
+    var out: [ListEntry] = []
+    if session.projects.isEmpty {
+      out.append(.groupLabel(id: "projects", title: "项目"))
+      out.append(.emptyProjectsPrompt)
+    } else {
+      for project in session.projects {
+        let convs = session.conversations(in: project)
+        let expanded = session.expandedProjects.contains(project.cwd)
+        out.append(.projectHeader(project: project, count: convs.count, expanded: expanded))
+        if expanded {
+          if convs.isEmpty {
+            out.append(.projectEmpty(cwd: project.cwd))
+          } else {
+            let showAll = expandedShowAllProjects.contains(project.cwd)
+            let visible = showAll ? convs : Array(convs.prefix(5))
+            for conv in visible {
+              out.append(.projectConversation(conv))
+            }
+            if convs.count > 5 {
+              out.append(.projectToggleMore(cwd: project.cwd, hiddenCount: convs.count - 5, showAll: showAll))
+            }
+          }
+        }
+      }
+    }
+    out.append(.groupLabel(id: "recent", title: "最近"))
+    let loose = session.looseConversations
+    if loose.isEmpty {
+      out.append(.emptyLoosePrompt)
+    } else {
+      for conv in loose {
+        out.append(.looseConversation(conv))
+      }
+    }
+    return out
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -32,6 +95,8 @@ struct Sidebar: View {
         .padding(.bottom, 8)
         .animation(Motion.reveal, value: session.conversations.map(\.conversationId))
         .animation(Motion.reveal, value: session.pins)
+        .animation(Motion.reveal, value: session.expandedProjects)
+        .animation(Motion.reveal, value: expandedShowAllProjects)
       }
       .scrollIndicators(.never)
 
@@ -66,20 +131,50 @@ struct Sidebar: View {
   }
 
   private var groups: some View {
-    Group {
-      ForEach(session.projects, id: \.cwd) { project in ProjectSection(project: project) }
-      if session.projects.isEmpty {
-        GroupLabel(title: "项目")
+    ForEach(groupEntries) { entry in
+      switch entry {
+      case .projectHeader(let project, let count, let expanded):
+        ProjectHeaderRow(
+          project: project,
+          count: count,
+          expanded: expanded,
+          onToggle: {
+            if expanded {
+              session.expandedProjects.remove(project.cwd)
+              expandedShowAllProjects.remove(project.cwd)
+            } else {
+              session.expandedProjects.insert(project.cwd)
+            }
+          }
+        )
+      case .projectConversation(let conv), .looseConversation(let conv):
+        ConversationRow(conversation: conv)
+      case .projectEmpty:
+        Text("还没有对话")
+          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.leading, Metrics.sidebarInset)
+          .frame(height: Metrics.sidebarRow)
+      case .projectToggleMore(let cwd, let hiddenCount, let showAll):
+        Button(showAll ? "收起" : "还有 \(hiddenCount) 段") {
+          if showAll { expandedShowAllProjects.remove(cwd) }
+          else { expandedShowAllProjects.insert(cwd) }
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, Metrics.sidebarInset)
+        .frame(height: Metrics.sidebarRow)
+      case .emptyProjectsPrompt:
         Button("添加文件夹，把相关对话放在一起") { pickProject(session) }
           .buttonStyle(.plain)
           .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, Metrics.sidebarInset)
           .frame(height: Metrics.sidebarRow)
-      }
-      GroupLabel(title: "最近")
-      ForEach(session.looseConversations, id: \.conversationId) { ConversationRow(conversation: $0) }
-      if session.looseConversations.isEmpty {
+      case .groupLabel(_, let title):
+        GroupLabel(title: title)
+      case .emptyLoosePrompt:
         Text("从一段新对话开始")
           .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,7 +198,7 @@ struct Sidebar: View {
   }
 }
 
-@MainActor private func pickProject(_ session: Session) {
+@MainActor func pickProject(_ session: Session) {
   let panel = NSOpenPanel()
   panel.canChooseDirectories = true
   panel.canChooseFiles = false
@@ -175,117 +270,6 @@ extension ConversationMetadata {
     let query = query.trimmingCharacters(in: .whitespaces)
     guard !query.isEmpty else { return true }
     return title.localizedCaseInsensitiveContains(query) || (project?.cwd.split(separator: "/").last.map { $0.localizedCaseInsensitiveContains(query) } ?? false)
-  }
-}
-
-/// A project is a heading, not a folder: its name, then its conversations at the same inset as every other row.
-private struct ProjectSection: View {
-  let project: SidebarProject
-  @Environment(Session.self) private var session
-  @State private var hovered = false
-  @State private var showAll = false
-  private enum Control { case disclosure, menu, create }
-  @FocusState private var focus: Control?
-
-  private var expanded: Bool { session.expandedProjects.contains(project.cwd) }
-  private var name: String { URL(filePath: project.cwd).lastPathComponent }
-
-  var body: some View {
-    let conversations = session.conversations(in: project)
-    VStack(spacing: 1) {
-      HStack(spacing: Metrics.gutter) {
-        Button {
-          if expanded { session.expandedProjects.remove(project.cwd); showAll = false }
-          else { session.expandedProjects.insert(project.cwd) }
-        } label: {
-          HStack(spacing: 7) {
-            Seal(name: name)
-            Text(name).font(Typeface.italic(14)).tracking(0.2).foregroundStyle(Palette.ink)
-              .lineLimit(1)
-            // A closed project always says so; an open one only offers to close when pointed at.
-            Image(systemName: "chevron.right")
-              .font(.system(size: Metrics.sidebarChevron, weight: .semibold))
-              .foregroundStyle(Palette.ink4)
-              .rotationEffect(.degrees(expanded ? 90 : 0))
-              .opacity(!expanded || hovered || focus != nil ? 1 : 0)
-            if !expanded, !conversations.isEmpty {
-              Text("\(conversations.count)").font(Typeface.italic(Metrics.ui)).foregroundStyle(Palette.ink4)
-            }
-            Spacer(minLength: 0)
-          }
-          .frame(maxHeight: .infinity)
-          .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .focused($focus, equals: .disclosure)
-        .accessibilityLabel(name)
-        .accessibilityValue(expanded ? "已展开" : "已收起")
-        .help(project.cwd)
-
-        HStack(spacing: 2) {
-          Menu { menu } label: {
-            Image(systemName: "ellipsis").frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
-          }
-          .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-          .focused($focus, equals: .menu)
-          .accessibilityLabel("\(name) 的更多操作")
-          Button {
-            session.expandedProjects.insert(project.cwd)
-            session.newConversation(cwd: project.cwd)
-          } label: {
-            Image(systemName: "plus").frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
-          }
-          .buttonStyle(.plain)
-          .focused($focus, equals: .create)
-          .help("在 \(name) 中新建对话")
-          .accessibilityLabel("在 \(name) 中新建对话")
-        }
-        .font(.system(size: Metrics.meta, weight: .medium)).foregroundStyle(Palette.ink3)
-        .opacity(hovered || focus != nil ? 1 : 0)
-      }
-      .padding(.leading, Metrics.sidebarInset)
-      .padding(.trailing, 6)
-      .frame(height: Metrics.sidebarRow)
-      .padding(.top, Metrics.sidebarSectionGap - 8)
-      .contentShape(.rect)
-      .onHover { hovered = $0 }
-      .contextMenu { menu }
-
-      if expanded {
-        ForEach(showAll ? conversations : Array(conversations.prefix(5)), id: \.conversationId) { conversation in
-          ConversationRow(conversation: conversation)
-        }
-        if conversations.isEmpty {
-          Text("还没有对话")
-            .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, Metrics.sidebarInset)
-            .frame(height: Metrics.sidebarRow)
-        }
-        if conversations.count > 5 {
-          Button(showAll ? "收起" : "还有 \(conversations.count - 5) 段") { showAll.toggle() }
-            .buttonStyle(.plain)
-            .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, Metrics.sidebarInset)
-            .frame(height: Metrics.sidebarRow)
-        }
-      }
-    }
-    .animation(Motion.reveal, value: expanded)
-    .animation(Motion.reveal, value: showAll)
-  }
-
-  private var menu: some View {
-    Group {
-      Button("界面词汇图（Feature Map）", systemImage: "map") { session.openFeatureMap(cwd: project.cwd) }
-      Button(project.pinned ? "取消置顶" : "置顶", systemImage: project.pinned ? "pin.slash" : "pin") { session.updateProject(.pin(.init(cwd: project.cwd, pinned: !project.pinned))) }
-      Button("在访达中显示", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: project.cwd)]) }
-      Divider()
-      Button("添加项目…", systemImage: "plus") { pickProject(session) }
-      Button("移除项目", systemImage: "xmark") { session.updateProject(.remove(.init(cwd: project.cwd))) }
-        .help("只移除侧边栏入口，保留文件夹和对话")
-    }
   }
 }
 
@@ -362,12 +346,11 @@ private struct SearchRest: View {
       }
       .padding(.horizontal, Metrics.sidebarInset)
       .frame(height: Metrics.sidebarRow)
-      .modifier(Haze())
+      .modifier(Haze(onHoverChange: { if $0 { nudges += 1 } }))
       .background(Palette.well, in: .rect(cornerRadius: 7))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .onHover { if $0 { nudges += 1 } }
   }
 }
 
@@ -386,11 +369,10 @@ private struct IconButton: View {
         .foregroundStyle(hovered ? Palette.wisteriaHover : Palette.wisteria)
         .symbolEffect(.bounce.up.byLayer, value: nudges)
         .frame(width: Metrics.sidebarRow, height: Metrics.sidebarRow)
-        .modifier(Haze())
+        .modifier(Haze(onHoverChange: { hovered = $0; if $0 { nudges += 1 } }))
         .contentShape(.rect)
     }
     .buttonStyle(Squish(small: true))
-    .onHover { hovered = $0; if $0 { nudges += 1 } }
     .help(help)
     .accessibilityLabel(help)
   }
@@ -427,10 +409,9 @@ struct SidebarAction: View {
         }
       }
       .padding(.horizontal, Metrics.sidebarInset).frame(height: Metrics.sidebarRow)
-      .modifier(Haze(active: !selected, instant: true)).slipMark(selected ? title : nil).contentShape(.rect)
+      .modifier(Haze(active: !selected, instant: true, onHoverChange: { hovered = $0; if $0 { nudges += 1 } })).slipMark(selected ? title : nil).contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0; if $0 { nudges += 1 } }
     .accessibilityAddTraits(selected ? .isSelected : [])
     .animation(Motion.spring(0.32) ?? Motion.leave, value: wakeBeacon)
   }
@@ -493,10 +474,9 @@ private struct ConversationRow: View {
     .padding(.leading, Metrics.sidebarInset)
     .padding(.trailing, 6)
     .frame(height: Metrics.sidebarRow)
-    .modifier(Haze(active: !selected, instant: true))
+    .modifier(Haze(active: !selected, instant: true, onHoverChange: { hovered = $0 }))
     .slipMark(selected ? id : nil)
     .contentShape(.rect)
-    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
     .onTapGesture { session.selection = id }
     .focusable(session.renaming != id)
     .focused($rowFocused)

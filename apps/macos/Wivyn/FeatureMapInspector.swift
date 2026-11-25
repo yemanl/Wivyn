@@ -215,7 +215,7 @@ private struct OutlineTreeRow: View {
       }
     }
     .onTapGesture { store.selectTerm(term.id, syncDrillLevel: true) }
-    .onHover { hovering in
+    .scrollSafeHover { hovering in
       store.hoveredTermId = hovering ? term.id : (store.hoveredTermId == term.id ? nil : store.hoveredTermId)
     }
   }

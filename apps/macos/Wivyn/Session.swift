@@ -81,7 +81,11 @@ final class Session {
   var working: Set<ConversationId> = [] {
     didSet {
       let currentViewing = viewing
-      finished.formUnion(oldValue.subtracting(working).filter { $0 != currentViewing })
+      let newlyFinished = oldValue.subtracting(working).filter { $0 != currentViewing }
+      if !newlyFinished.isEmpty {
+        finished.formUnion(newlyFinished)
+      }
+      syncDerivedShellState()
     }
   }
   /// Runs that ended while the owner was looking elsewhere, until they open the conversation. The app keeps this
@@ -91,7 +95,15 @@ final class Session {
   var reminders: [Reminder] = []
   /// Quiet-hours schedule synced with core pulse.
   var quietHours = QuietHours.default
-  var conversation = Conversation()
+  var conversation = Conversation() {
+    didSet { syncDerivedShellState() }
+  }
+  /// Fine-grained shell flags derived from `conversation`, `submissions`, `interactions`, and `working` with
+  /// equality guards so streaming tokens or composer keystrokes never invalidate `ContentView` or `Sidebar`.
+  var conversationIsEmpty = true
+  var currentTitleActivity = TitleActivity.idle
+  var waitingAskForSelection = false
+  var submittingConversations: Set<ConversationId> = []
   var place = Place.conversation
   /// The settings section last looked at; settings open there again.
   var section = Session.isolatedTest ? .appearance : (SettingsSection(rawValue: UserDefaults.standard.string(forKey: "settings.section") ?? "") ?? .appearance) {
@@ -143,11 +155,12 @@ final class Session {
   var selection: ConversationId? {
     didSet {
       // Choosing a conversation leaves settings, also when it is the one already open.
-      place = .conversation
+      if place != .conversation { place = .conversation }
       if let selection {
-        finished.remove(selection)
+        if finished.contains(selection) { finished.remove(selection) }
         recordSwitchVisit(.conversation(selection))
       }
+      syncDerivedShellState()
       guard selection != oldValue else { return }
       if selection != exploring { exploring = nil }
       if selection != focus?.conversationId { focus = nil }
@@ -217,35 +230,40 @@ final class Session {
   let runtimePaths = CoreCommand.runtimePaths()
 
   let supervisor: CoreSupervisor
-  var fence = SessionGenerationFence()
+  @ObservationIgnored var fence = SessionGenerationFence()
 
   init() {
     self.supervisor = CoreSupervisor(asyncCommand: { await CoreCommand.make() })
   }
-  var lifecycleTask: Task<Void, Never>?
-  var hadConnectedCore = false
+  @ObservationIgnored var lifecycleTask: Task<Void, Never>?
+  @ObservationIgnored var hadConnectedCore = false
   var creatingConversation = false
-  var arriving: Task<Void, Never>?
-  var subscriptionTask: Task<Void, Never>?
-  var activeStream: (core: Core, streamId: String)?
-  var transcriptState = TranscriptState()
+  @ObservationIgnored var arriving: Task<Void, Never>?
+  @ObservationIgnored var subscriptionTask: Task<Void, Never>?
+  @ObservationIgnored var activeStream: (core: Core, streamId: String)?
+  @ObservationIgnored var transcriptState = TranscriptState()
   var justSentRequestId: String?
-  var submissions: [ConversationId: ConversationSubmissionState] = [:]
+  var submissions: [ConversationId: ConversationSubmissionState] = [:] {
+    didSet { syncDerivedShellState() }
+  }
   var fallbackSubmission = ConversationSubmissionState()
-  var interactions: [ConversationId: ConversationInteractionState] = [:]
+  var interactions: [ConversationId: ConversationInteractionState] = [:] {
+    didSet { syncDerivedShellState() }
+  }
   var attachmentDrafts: [ConversationId: [Attachment]] = [:]
   var fallbackAttachments: [Attachment] = []
   var draftProject: ConversationProject?
   var draftModel: (id: String, provider: String)?
   var draftThinking: ThinkingLevel?
   var draftPlanMode = false
-  var thinkingClock = 0
-  var pendingThinking: [ConversationId: (seq: Int, level: ThinkingLevel)] = [:]
-  var pollWaiter: (id: UUID, continuation: CheckedContinuation<Void, Never>)?
-  var pendingPollWake = false
-  var needsSnapshotRefresh = false
-  var needsStateRefresh = false
-  var restarted = false
+  @ObservationIgnored var thinkingClock = 0
+  @ObservationIgnored var pendingThinking: [ConversationId: (seq: Int, level: ThinkingLevel)] = [:]
+  @ObservationIgnored var pollWaiter: (id: UUID, continuation: CheckedContinuation<Void, Never>)?
+  @ObservationIgnored var pendingPollWake = false
+  @ObservationIgnored var needsSnapshotRefresh = false
+  @ObservationIgnored var needsStateRefresh = false
+  @ObservationIgnored var restarted = false
+  @ObservationIgnored var lastRefreshedFeatureMapCwds: [String]?
 
   var selected: ConversationMetadata? { conversations.first { $0.conversationId == selection } }
   var activeProject: ConversationProject? { selection != nil ? selected?.project : draftProject }

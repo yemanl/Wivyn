@@ -11,16 +11,45 @@ import WivynKit
   private static let headingLineSpacing: [CGFloat] = [5.5, 5.5, 5.5]
   private static let headingTracking: [CGFloat] = [-0.20, -0.10, 0]
 
+  private struct BlockCacheKey: Equatable {
+    let block: MarkdownBlock
+    let prevQuote: Int
+    let nextQuote: Int
+    let hasNext: Bool
+    let spacing: CGFloat
+    let appearanceName: String
+  }
+
   private var attachments: [Int: BlockAttachment] = [:]
+  private var blockCache: [(key: BlockCacheKey, rendered: NSAttributedString)] = []
   /// Attachments kept from the last pass whose content changed in this one.
   private(set) var grown: [BlockAttachment] = []
 
   func set(_ blocks: [MarkdownBlock], appearance: NSAppearance? = nil) -> NSAttributedString {
     grown = []
+    let appearanceName = appearance?.name.rawValue ?? ""
+    var nextCache: [(key: BlockCacheKey, rendered: NSAttributedString)] = []
+    nextCache.reserveCapacity(blocks.count)
     let out = NSMutableAttributedString()
     for (index, block) in blocks.enumerated() {
       let prev = index > 0 ? blocks[index - 1] : nil
       let next = index + 1 < blocks.count ? blocks[index + 1] : nil
+      let spacing = gap(block, next)
+      let key = BlockCacheKey(
+        block: block,
+        prevQuote: prev?.quote ?? 0,
+        nextQuote: next?.quote ?? 0,
+        hasNext: next != nil,
+        spacing: spacing,
+        appearanceName: appearanceName
+      )
+      if index < blockCache.count && blockCache[index].key == key {
+        let cached = blockCache[index]
+        nextCache.append(cached)
+        out.append(cached.rendered)
+        continue
+      }
+
       let piece = self.piece(block, at: index, appearance: appearance)
 
       let levels = block.list.map { $0.ordered ? 24.0 : 20.0 }
@@ -31,7 +60,7 @@ import WivynKit
       if block.quote > 0 { style.tailIndent = -10 }
       // The marker ends just before the text, so "9." and "10." share a right edge.
       style.tabStops = [NSTextTab(textAlignment: .right, location: indent - 7), NSTextTab(textAlignment: .left, location: indent)]
-      style.paragraphSpacing = gap(block, next)
+      style.paragraphSpacing = spacing
       switch block.kind {
       case .paragraph:
         style.lineSpacing = Prose.readingLineSpacing
@@ -49,9 +78,12 @@ import WivynKit
         }
       }
       piece.addAttributes(attributes, range: NSRange(0..<piece.length))
-      out.append(piece)
-      if next != nil { out.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: style])) }
+      if next != nil { piece.append(NSAttributedString(string: "\n", attributes: [.paragraphStyle: style])) }
+      let rendered = NSAttributedString(attributedString: piece)
+      nextCache.append((key: key, rendered: rendered))
+      out.append(rendered)
     }
+    blockCache = nextCache
     attachments = attachments.filter { $0.key < blocks.count }
     return out
   }

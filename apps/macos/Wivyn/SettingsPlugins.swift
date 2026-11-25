@@ -124,8 +124,7 @@ private struct PluginRow: View {
       .buttonStyle(.plain)
     }
     .padding(.horizontal, 14).padding(.vertical, 10)
-    .modifier(Haze(radius: 0, instant: true))
-    .onHover { hovered = $0 }
+    .modifier(Haze(radius: 0, instant: true, onHoverChange: { hovered = $0 }))
   }
 }
 

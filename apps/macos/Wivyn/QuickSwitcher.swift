@@ -218,6 +218,7 @@ struct QuickSwitcherOverlay: View {
         .padding(.horizontal, 28)
         .transition(.opacity.combined(with: .scale(scale: 0.97)))
       }
+      .hoverModalScope(true)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .animation(Motion.leave, value: controller.isPresented)
       .animation(Motion.ahead, value: controller.selectedIndex)

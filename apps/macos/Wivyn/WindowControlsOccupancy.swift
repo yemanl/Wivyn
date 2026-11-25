@@ -17,7 +17,9 @@ struct WindowControlsOccupancy: NSViewRepresentable {
 
   func updateNSView(_ view: Probe, context: Context) {
     view.changed = changed
-    view.scheduleMeasurement()
+    if !view.hasMeasured {
+      view.scheduleMeasurement()
+    }
   }
 
   static func dismantleNSView(_ view: Probe, coordinator: ()) { view.stop() }
@@ -25,6 +27,7 @@ struct WindowControlsOccupancy: NSViewRepresentable {
   final class Probe: NSView {
     var changed: (Occupancy) -> Void
     private var last: Occupancy?
+    var hasMeasured: Bool { last != nil }
     private var scheduled = false
     private var changingFullScreen = false
 

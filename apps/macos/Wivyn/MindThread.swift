@@ -173,7 +173,7 @@ private struct ConcernRow: View {
     .padding(.horizontal, 14)
     .padding(.vertical, 11)
     .contentShape(.rect)
-    .onHover { hovered = $0 }
+    .scrollSafeHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .transition(.asymmetric(insertion: .mist(blur: 5), removal: .mist(blur: 6, scale: 0.98)))
   }

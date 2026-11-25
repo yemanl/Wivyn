@@ -51,8 +51,38 @@ extension Session {
   }
 
   func isConversationWorking(_ id: ConversationId) -> Bool {
-    if id == selection, waitingAsk != nil { return false }
-    return working.contains(id) || isSubmitting(id)
+    if id == selection, waitingAskForSelection { return false }
+    return working.contains(id) || submittingConversations.contains(id)
+  }
+
+  func syncDerivedShellState() {
+    let nextEmpty = conversation.items.isEmpty
+    if conversationIsEmpty != nextEmpty { conversationIsEmpty = nextEmpty }
+
+    let confirmed = selection.flatMap { interactions[$0]?.confirmedAnswers } ?? [:]
+    let nextWaitingAsk = WaitingAsk.current(in: conversation.items, confirmedAnswers: confirmed) != nil
+    if waitingAskForSelection != nextWaitingAsk { waitingAskForSelection = nextWaitingAsk }
+
+    var nextSubmitting = Set<ConversationId>()
+    for (id, state) in submissions where state.isSubmitting {
+      nextSubmitting.insert(id)
+    }
+    if submittingConversations != nextSubmitting { submittingConversations = nextSubmitting }
+
+    let nextTitle: TitleActivity = {
+      switch conversation.items.last {
+      case .partial(let partial) where partial.live: return .replying
+      case .message(let message) where message.role == .wivyn && message.live: return .replying
+      default: break
+      }
+      if nextWaitingAsk { return .idle }
+      let turn = conversation.turns.last
+      if turn?.status == .failed { return .failed }
+      let activeWork = turn?.status == .pending
+        || (selection.map { working.contains($0) || nextSubmitting.contains($0) } ?? false)
+      return activeWork ? .thinking : .idle
+    }()
+    if currentTitleActivity != nextTitle { currentTitleActivity = nextTitle }
   }
 
   /// Conversations with a run going, newest first.

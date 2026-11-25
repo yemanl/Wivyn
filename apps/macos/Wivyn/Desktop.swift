@@ -179,6 +179,8 @@ extension Notice.Kind {
         closing = nil
         guard let window else { return }
         MainWindow.current = window
+        window.contentMinSize = WindowFrameKeeper.minimum
+        ScrollActivity.ensureInstalled()
         closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak window] _ in
           MainActor.assumeIsolated { if MainWindow.current === window { MainWindow.current = nil } }
         }

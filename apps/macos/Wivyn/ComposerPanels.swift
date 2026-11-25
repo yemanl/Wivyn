@@ -195,7 +195,7 @@ private struct OutsideClick: NSViewRepresentable {
 /// The panels on screen. A text view lying under one must not show its I-beam through it, so the app's text views ask
 /// here before they set their cursor.
 @MainActor enum PanelCover {
-  fileprivate static var panels: [NSView] = []
+  static var panels: [NSView] = []
 
   static func covers(_ event: NSEvent) -> Bool {
     panels.contains { $0.window === event.window && $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) }

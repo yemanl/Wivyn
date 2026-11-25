@@ -306,7 +306,7 @@ struct ImageBlock: View {
         .onTapGesture {
           MediaLightbox.shared.open(url: url, title: alt, image: image)
         }
-        .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+        .scrollSafeHover { hovered = $0 }
         .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
         .contextMenu { contextMenu(image: image) }
         .accessibilityLabel(alt.isEmpty ? "图片" : alt)
@@ -642,7 +642,7 @@ private struct OwnerThumbnailTile: View {
     .onTapGesture {
       MediaLightbox.shared.open(url: url, title: url.lastPathComponent, image: image)
     }
-    .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+    .scrollSafeHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .contextMenu {
       Button("查看大图", systemImage: "arrow.up.left.and.arrow.down.right") {

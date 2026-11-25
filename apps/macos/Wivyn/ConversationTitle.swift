@@ -5,19 +5,7 @@ import WivynKit
 enum TitleActivity { case idle, thinking, replying, failed }
 
 extension Session {
-  var titleActivity: TitleActivity {
-    // Words still arriving are a reply whatever the turn says; the sample transcripts stream without one.
-    switch conversation.items.last {
-    case .partial(let partial) where partial.live: return .replying
-    case .message(let message) where message.role == .wivyn && message.live: return .replying
-    default: break
-    }
-    // Waiting on `ask_owner` is waiting on the owner, not active thinking.
-    if waitingAsk != nil { return .idle }
-    let turn = conversation.turns.last
-    if turn?.status == .failed { return .failed }
-    return turn?.status == .pending || (selection.map { isConversationWorking($0) } ?? false) ? .thinking : .idle
-  }
+  var titleActivity: TitleActivity { currentTitleActivity }
 }
 
 /// The open conversation's title: a lacquer shuttle whose two ends draw out into points, like the start and finish of

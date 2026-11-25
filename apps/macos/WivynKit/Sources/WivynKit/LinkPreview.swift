@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Parsed Open Graph / Twitter Card metadata for a web URL shown as a link preview card.
 public struct LinkMetadata: Equatable, Hashable, Sendable, Codable {
@@ -26,37 +27,59 @@ public struct LinkMetadata: Equatable, Hashable, Sendable, Codable {
 public enum LinkPreviewParser {
   private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif"]
 
+  private struct ExtractionCache {
+    let imageRegex = try? NSRegularExpression(pattern: #"!\[[^\]]*\]\([^)\s]+\)"#)
+    let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    var results: [String: [URL]] = [:]
+  }
+
+  private static let extractionCache = Mutex(ExtractionCache())
+
   /// Extracts up to `maxCount` unique HTTP(S) URLs from message text, skipping Markdown image URLs (`![alt](url)`).
   public static func extractURLs(from text: String, maxCount: Int = 3) -> [URL] {
     guard text.contains("http://") || text.contains("https://") else { return [] }
-    // Strip Markdown images so inline images rendered by ImageBlock don't also produce link cards.
-    let cleaned = text.replacingOccurrences(of: #"!\[[^\]]*\]\([^)\s]+\)"#, with: " ", options: .regularExpression)
-    guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
-    let range = NSRange(cleaned.startIndex..<cleaned.endIndex, in: cleaned)
-    var seen = Set<String>()
-    var results: [URL] = []
-
-    for match in detector.matches(in: cleaned, options: [], range: range) {
-      guard let url = match.url,
-            let scheme = url.scheme?.lowercased(),
-            scheme == "http" || scheme == "https",
-            let host = url.host()?.lowercased(),
-            !host.isEmpty,
-            host != "localhost",
-            !host.hasPrefix("127."),
-            !host.hasPrefix("0.")
-      else { continue }
-
-      let ext = url.pathExtension.lowercased()
-      if imageExtensions.contains(ext) { continue }
-
-      let normalized = url.absoluteString
-      if seen.insert(normalized).inserted {
-        results.append(url)
-        if results.count >= maxCount { break }
+    let cacheKey = "\(maxCount)|\(text.count)|\(text.hashValue)|\(text.prefix(48))|\(text.suffix(48))"
+    return extractionCache.withLock { cache in
+      if let hit = cache.results[cacheKey] { return hit }
+      // Strip Markdown images so inline images rendered by ImageBlock don't also produce link cards.
+      let cleaned: String
+      if let imageRegex = cache.imageRegex {
+        let fullRange = NSRange(location: 0, length: (text as NSString).length)
+        cleaned = imageRegex.stringByReplacingMatches(in: text, options: [], range: fullRange, withTemplate: " ")
+      } else {
+        cleaned = text
       }
+      guard let detector = cache.detector else { return [] }
+      let range = NSRange(cleaned.startIndex..<cleaned.endIndex, in: cleaned)
+      var seen = Set<String>()
+      var results: [URL] = []
+
+      for match in detector.matches(in: cleaned, options: [], range: range) {
+        guard let url = match.url,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host()?.lowercased(),
+              !host.isEmpty,
+              host != "localhost",
+              !host.hasPrefix("127."),
+              !host.hasPrefix("0.")
+        else { continue }
+
+        let ext = url.pathExtension.lowercased()
+        if imageExtensions.contains(ext) { continue }
+
+        let normalized = url.absoluteString
+        if seen.insert(normalized).inserted {
+          results.append(url)
+          if results.count >= maxCount { break }
+        }
+      }
+      if cache.results.count >= 512 {
+        cache.results.removeAll(keepingCapacity: true)
+      }
+      cache.results[cacheKey] = results
+      return results
     }
-    return results
   }
 
   /// Detects `x.com/<user>/status/<id>` or `twitter.com/<user>/status/<id>` URLs.

@@ -74,7 +74,7 @@ import WivynKit
 }
 
 /// Renders rich link preview cards (Open Graph / X cards) for HTTP(S) URLs found in a message.
-struct LinkPreviewStrip: View {
+struct LinkPreviewStrip: View, Equatable {
   let text: String
   var alignment: HorizontalAlignment = .leading
   var maxWidth: CGFloat = 460
@@ -157,7 +157,7 @@ private struct LinkPreviewCard: View {
           .contentShape(.rect(cornerRadius: Metrics.smallRadius))
         }
         .buttonStyle(.plain)
-        .onHover { hovered = $0 && !ScrollActivity.isScrolling }
+        .scrollSafeHover { hovered = $0 }
         .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
         .contextMenu {
           Button("在浏览器中打开", systemImage: "safari") {

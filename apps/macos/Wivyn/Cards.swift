@@ -146,13 +146,12 @@ private struct OptionRow: View {
       }
       .padding(.horizontal, 12)
       .padding(.vertical, 9)
-      .modifier(Haze(radius: 0, active: !disabled, instant: true))
+      .modifier(Haze(radius: 0, active: !disabled, instant: true, onHoverChange: { hovered = $0 }))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .disabled(disabled)
     .keyboardShortcut(KeyEquivalent(Character(String(index))), modifiers: .command)
-    .onHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .accessibilityIdentifier("ask.option.\(index)")
   }
@@ -253,7 +252,7 @@ struct PlanCard: View {
         }
         .buttonStyle(.plain)
         .disabled(!canRetry)
-        .onHover { hovered = $0 }
+        .scrollSafeHover { hovered = $0 }
         .accessibilityLabel("重试失败轮次")
         .accessibilityIdentifier("transcript.retryFailedTurn")
       }

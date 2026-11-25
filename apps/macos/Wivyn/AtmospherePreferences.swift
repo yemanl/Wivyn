@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import QuartzCore
 import SwiftUI
 import WivynKit
 
@@ -175,32 +176,147 @@ enum CircadianOptics {
 }
 
 /// Quiet moonlit wisteria-pearl beacon beside 「心智」 in the sidebar when an unseen waking presence line awaits.
+/// Driven directly on Core Animation's Render Server (`CABasicAnimation`) for 0% main-thread CPU at 120fps.
 struct SidebarWakeBeacon: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.appearsActive) private var appearsActive
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
-    let dark = colorScheme == .dark
-    TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: reduceMotion)) { timeline in
-      let t = timeline.date.timeIntervalSinceReferenceDate
-      let breath = reduceMotion ? 0.85 : (0.55 + 0.45 * sin(t * 1.7))
-      ZStack {
-        Circle()
-          .fill(CircadianOptics.pearlBeacon.opacity((dark ? 0.36 : 0.24) * breath))
-          .frame(width: 13, height: 13)
-          .blur(radius: 2.8)
-        Circle()
-          .fill(CircadianOptics.pearlBeacon.opacity(0.75 + 0.25 * breath))
-          .frame(width: 5, height: 5)
-        if dark {
-          Circle()
-            .fill(Palette.pureWhite.opacity(0.65 * breath))
-            .frame(width: 2.2, height: 2.2)
-        }
-      }
-      .frame(width: 16, height: 16)
-    }
+    SidebarWakeBeaconLayerView(
+      dark: colorScheme == .dark,
+      animating: !reduceMotion && appearsActive
+    )
+    .frame(width: 16, height: 16)
     .accessibilityLabel("刚睡醒，留了句话给你")
+  }
+}
+
+private struct SidebarWakeBeaconLayerView: NSViewRepresentable {
+  let dark: Bool
+  let animating: Bool
+
+  func makeNSView(context: Context) -> BeaconHostView { BeaconHostView() }
+
+  func updateNSView(_ view: BeaconHostView, context: Context) {
+    view.configure(dark: dark, animating: animating)
+  }
+
+  static func dismantleNSView(_ view: BeaconHostView, coordinator: ()) {
+    view.stop()
+  }
+
+  @MainActor
+  final class BeaconHostView: NSView {
+    private static let animKey = "wivyn.wakeBeacon.breath"
+    private let haloLayer = CAGradientLayer()
+    private let coreLayer = CALayer()
+    private let glintLayer = CALayer()
+    private var isDark = false
+    private var isAnimating = false
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override init(frame frameRect: NSRect) {
+      super.init(frame: frameRect)
+      wantsLayer = true
+      layer?.backgroundColor = nil
+
+      haloLayer.type = .radial
+      haloLayer.startPoint = CGPoint(x: 0.5, y: 0.5)
+      haloLayer.endPoint = CGPoint(x: 1, y: 1)
+      haloLayer.locations = [0, 0.42, 0.78, 1]
+      haloLayer.frame = CGRect(x: 0, y: 0, width: 16, height: 16)
+
+      coreLayer.frame = CGRect(x: 5.5, y: 5.5, width: 5, height: 5)
+      coreLayer.cornerRadius = 2.5
+
+      glintLayer.frame = CGRect(x: 6.9, y: 6.9, width: 2.2, height: 2.2)
+      glintLayer.cornerRadius = 1.1
+
+      layer?.addSublayer(haloLayer)
+      layer?.addSublayer(coreLayer)
+      layer?.addSublayer(glintLayer)
+      applyAppearance()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidChangeEffectiveAppearance() {
+      super.viewDidChangeEffectiveAppearance()
+      applyAppearance()
+    }
+
+    func configure(dark: Bool, animating: Bool) {
+      let darkChanged = isDark != dark
+      let animChanged = isAnimating != animating
+      isDark = dark
+      isAnimating = animating
+      if darkChanged { applyAppearance() }
+      if darkChanged || animChanged { syncAnimation() }
+    }
+
+    func stop() {
+      haloLayer.removeAnimation(forKey: Self.animKey)
+      coreLayer.removeAnimation(forKey: Self.animKey)
+      glintLayer.removeAnimation(forKey: Self.animKey)
+    }
+
+    private func applyAppearance() {
+      effectiveAppearance.performAsCurrentDrawingAppearance {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let pearl = NSColor(CircadianOptics.pearlBeacon)
+        let haloPeak: CGFloat = isDark ? 0.36 : 0.24
+        haloLayer.colors = [
+          pearl.withAlphaComponent(haloPeak).cgColor,
+          pearl.withAlphaComponent(haloPeak * 0.72).cgColor,
+          pearl.withAlphaComponent(haloPeak * 0.18).cgColor,
+          pearl.withAlphaComponent(0).cgColor,
+        ]
+        coreLayer.backgroundColor = pearl.cgColor
+        glintLayer.backgroundColor = NSColor(Palette.pureWhite).cgColor
+        glintLayer.isHidden = !isDark
+        CATransaction.commit()
+      }
+    }
+
+    private func syncAnimation() {
+      stop()
+      guard isAnimating else {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        haloLayer.opacity = 0.85
+        coreLayer.opacity = 0.96
+        glintLayer.opacity = 0.55
+        CATransaction.commit()
+        return
+      }
+
+      let halfPeriod = (Double.pi / 1.7) * max(Motion.slow, 0.01)
+      let timing = CAMediaTimingFunction(name: .easeInEaseOut)
+
+      func addPulse(to target: CALayer, from: Float, to: Float) {
+        let anim = CABasicAnimation(keyPath: "opacity")
+        anim.fromValue = from
+        anim.toValue = to
+        anim.duration = halfPeriod
+        anim.autoreverses = true
+        anim.repeatCount = .infinity
+        anim.timingFunction = timing
+        anim.isRemovedOnCompletion = false
+        target.opacity = to
+        target.add(anim, forKey: Self.animKey)
+      }
+
+      addPulse(to: haloLayer, from: 0.12, to: 1.0)
+      addPulse(to: coreLayer, from: 0.78, to: 1.0)
+      if isDark {
+        addPulse(to: glintLayer, from: 0.08, to: 0.65)
+      }
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 
 /// How things move. Four steps and no others: feedback (hover, press, focus), settling (something lands in a new
@@ -74,117 +75,114 @@ extension AnyTransition {
 // MARK: Scroll activity
 
 /// Tracks whether any `NSScrollView` in the window is in a live scroll or momentum glide, outside `@Observable` state
-/// so starting or ending a scroll never invalidates SwiftUI views; rows passing under a stationary pointer skip hover
-/// pool churn until the scroll settles.
+/// so starting or ending a scroll never invalidates SwiftUI views. Observers register with `queue: nil` (synchronous
+/// on the main thread) plus a local `.scrollWheel` event monitor so hover and cursor work pauses on the very first
+/// scroll frame instead of one RunLoop turn late.
 @MainActor enum ScrollActivity {
   private static var installed = false
   private static var active = false
   private static var lastTick: CFTimeInterval = 0
+  private static var settleWorkItem: DispatchWorkItem?
+  private static var wheelMonitor: Any?
+  private static var observers: [UUID: @MainActor (Bool) -> Void] = [:]
 
   static var isScrolling: Bool {
     ensureInstalled()
     guard active else { return false }
     if CACurrentMediaTime() - lastTick > 0.14 {
-      active = false
+      markEnded()
       return false
     }
     return true
+  }
+
+  @discardableResult
+  static func addObserver(_ handler: @escaping @MainActor (Bool) -> Void) -> UUID {
+    ensureInstalled()
+    let id = UUID()
+    observers[id] = handler
+    return id
+  }
+
+  static func removeObserver(_ id: UUID) {
+    observers.removeValue(forKey: id)
   }
 
   static func ensureInstalled() {
     guard !installed else { return }
     installed = true
     let center = NotificationCenter.default
-    center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: nil, queue: .main) { _ in
-      MainActor.assumeIsolated {
-        active = true
-        lastTick = CACurrentMediaTime()
+    let runSyncOnMain: (@escaping @MainActor () -> Void) -> Void = { body in
+      if Thread.isMainThread {
+        MainActor.assumeIsolated(body)
+      } else {
+        Task { @MainActor in body() }
       }
     }
-    center.addObserver(forName: NSScrollView.didLiveScrollNotification, object: nil, queue: .main) { _ in
-      MainActor.assumeIsolated {
-        active = true
-        lastTick = CACurrentMediaTime()
-      }
+    center.addObserver(forName: NSScrollView.willStartLiveScrollNotification, object: nil, queue: nil) { _ in
+      runSyncOnMain { markActive() }
     }
-    center.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: .main) { note in
+    center.addObserver(forName: NSScrollView.didLiveScrollNotification, object: nil, queue: nil) { _ in
+      runSyncOnMain { markActive() }
+    }
+    center.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: nil) { note in
       guard note.object is NSClipView else { return }
-      MainActor.assumeIsolated {
-        active = true
-        lastTick = CACurrentMediaTime()
-      }
+      runSyncOnMain { markActive() }
     }
-    center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: nil, queue: .main) { _ in
-      MainActor.assumeIsolated {
-        active = false
+    center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: nil, queue: nil) { _ in
+      runSyncOnMain { markEnded() }
+    }
+    wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+      if event.momentumPhase == .ended || event.momentumPhase == .cancelled {
+        markEnded()
+      } else if event.phase == .began || event.phase == .changed
+        || event.momentumPhase == .began || event.momentumPhase == .changed
+        || abs(event.scrollingDeltaY) > 0.01 || abs(event.scrollingDeltaX) > 0.01
+      {
+        markActive()
       }
+      return event
     }
   }
-}
 
-// MARK: Haze
+  private static func markActive() {
+    let wasActive = active
+    active = true
+    lastTick = CACurrentMediaTime()
+    scheduleSettleCheck()
+    if !wasActive {
+      notifyObservers(true)
+    }
+  }
 
-/// Hover is the mist the app is named for, not a grey fill: a thin veil of wisteria over the control and a denser
-/// pool of it under the pointer, which follows the pointer as the light on the wisteria plate does. Pressed, the
-/// veil thickens. It tints whatever ground it is on, so one hover serves the canvas, a card and a panel.
-///
-/// It is drawn behind the view it is applied to: put it before a ground of the control's own, not after.
-struct Haze: ViewModifier {
-  var radius: CGFloat = 7
-  var pressed = false
-  /// Shown without a pointer, pooled in the middle: a still specimen, or a control whose panel is open.
-  var forced = false
-  var active = true
-  /// A list under a moving pointer takes the haze at once; a fade-in there reads as lag.
-  var instant = false
-  @State private var inside = false
-  @State private var lingered = false
-  @State private var point: CGPoint?
-  @State private var lingerTask: Task<Void, Never>?
+  private static func markEnded() {
+    settleWorkItem?.cancel()
+    settleWorkItem = nil
+    guard active else { return }
+    active = false
+    notifyObservers(false)
+  }
 
-  func body(content: Content) -> some View {
-    let on = active && (inside || forced || pressed)
-    content
-      .background {
-        if on || lingered {
-          GeometryReader { geometry in
-            let size = geometry.size
-            let centre = UnitPoint(x: (point?.x ?? size.width / 2) / max(size.width, 1), y: (point?.y ?? size.height / 2) / max(size.height, 1))
-            ZStack {
-              Palette.wisteria.opacity(pressed ? 0.17 : 0.07)
-              RadialGradient(colors: [Palette.wisteria.opacity(0.17), Palette.wisteria.opacity(0)], center: centre, startRadius: 0, endRadius: max(34, size.width * 0.55))
-            }
-          }
-          .clipShape(.rect(cornerRadius: radius))
-          .opacity(on ? 1 : 0)
-          .animation(on ? (instant ? nil : Motion.hoverIn) : Motion.hoverOut, value: on)
-          .animation(Motion.pressIn, value: pressed)
-        }
-      }
-      .onChange(of: on) { _, nowOn in
-        lingerTask?.cancel()
-        if nowOn {
-          lingered = true
+  private static func scheduleSettleCheck() {
+    settleWorkItem?.cancel()
+    let work = DispatchWorkItem {
+      MainActor.assumeIsolated {
+        guard active else { return }
+        if CACurrentMediaTime() - lastTick >= 0.13 {
+          markEnded()
         } else {
-          lingerTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(Int(200 * Motion.slow)))
-            guard !Task.isCancelled else { return }
-            lingered = false
-          }
+          scheduleSettleCheck()
         }
       }
-      .onContinuousHover { phase in
-        switch phase {
-        case .active(let location):
-          guard active, !ScrollActivity.isScrolling else { return }
-          if !inside { inside = true }
-          if let last = point, hypot(location.x - last.x, location.y - last.y) < 1.5 { return }
-          point = location
-        // The last place is kept, so the pool fades where the pointer left it.
-        case .ended:
-          if inside { inside = false }
-        }
-      }
+    }
+    settleWorkItem = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14, execute: work)
+  }
+
+  private static func notifyObservers(_ scrolling: Bool) {
+    for handler in observers.values {
+      handler(scrolling)
+    }
   }
 }
 
@@ -337,12 +335,17 @@ private struct PressableLabel: View {
       .padding(.horizontal, kind == .key ? 0 : filled ? 12 : 9)
       .frame(width: kind == .key ? Metrics.key : nil, height: kind == .key ? Metrics.key : filled ? 26 : 24)
       .background(fill(hovered: hovered, pressed: pressed), in: .rect(cornerRadius: radius))
-      .modifier(Haze(radius: radius, pressed: pressed, forced: forced == .hover, active: !filled && enabled))
+      .modifier(Haze(
+        radius: radius,
+        pressed: pressed,
+        forced: forced == .hover,
+        active: !filled && enabled,
+        onHoverChange: forced == nil ? { over = $0 } : nil
+      ))
       .shadow(color: Palette.shadow.opacity(lifted ? (pressed ? 0 : hovered ? 0.30 : 0.18) : 0), radius: pressed ? 0 : hovered ? 5 : 1.5, y: pressed ? 0 : hovered ? 2.5 : 1)
       .overlay { RoundedRectangle(cornerRadius: radius + 3).strokeBorder(Palette.wisteria.opacity(focused ? 0.55 : 0), lineWidth: 2).padding(-3.5) }
       .contentShape(.rect)
       .scaleEffect(pressed ? Motion.scale(small: kind == .key) : 1)
-      .onHover { over = $0 }
       .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
       .animation(pressed ? Motion.pressIn : Motion.release, value: pressed)
   }

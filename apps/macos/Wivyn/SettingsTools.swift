@@ -63,11 +63,10 @@ private struct SkillRow: View {
         Image(systemName: "chevron.right").font(.system(size: Metrics.sidebarChevron, weight: .semibold)).foregroundStyle(Palette.ink4).opacity(hovered ? 1 : 0.5)
       }
       .padding(.horizontal, 14).padding(.vertical, 10)
-      .modifier(Haze(radius: 0, instant: true))
+      .modifier(Haze(radius: 0, instant: true, onHoverChange: { hovered = $0 }))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .onHover { hovered = $0 }
   }
 }
 
@@ -177,7 +176,7 @@ private struct PendingServerRow: View {
     }
     .padding(.horizontal, 14).frame(height: 44)
     .contentShape(.rect)
-    .onHover { hovered = $0 }
+    .scrollSafeHover { hovered = $0 }
   }
 }
 
@@ -229,7 +228,7 @@ private struct ServerRow: View {
     .padding(.horizontal, 14).padding(.vertical, 11)
     .frame(minHeight: 44)
     .contentShape(.rect)
-    .onHover { hovered = $0 }
+    .scrollSafeHover { hovered = $0 }
   }
 }
 

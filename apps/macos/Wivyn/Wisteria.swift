@@ -30,11 +30,6 @@ struct WisteriaPage<Content: View>: View {
       }
       content
     }
-    // The light is kept outside the view's state, so a moving pointer costs no view update.
-    .onContinuousHover { phase in
-      guard mood != nil else { return }
-      if case .active(let point) = phase { light.pointer = point } else { light.pointer = nil }
-    }
     .animation(Motion.enter, value: mood == nil)
   }
 }
@@ -188,6 +183,12 @@ private final class VineView: NSView {
     }
 
     // The light: the pointer's, or its own slow wander when the pointer is elsewhere.
+    if let window, window.isKeyWindow, NSApp.isActive, !ScrollActivity.isScrolling {
+      let pt = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+      light.pointer = bounds.contains(pt) ? pt : nil
+    } else {
+      light.pointer = nil
+    }
     let rest = CGPoint(x: size.width * (0.34 + 0.12 * sin(time * 0.07)), y: size.height * (0.20 + 0.05 * cos(time * 0.05)))
     let target = light.pointer ?? rest
     let position = light.position.map { CGPoint(x: $0.x + (target.x - $0.x) * 0.07, y: $0.y + (target.y - $0.y) * 0.07) } ?? target

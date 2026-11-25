@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Editorial Chinese calendar & quiet-hour phrasing for transcript section headers and the StartPage resume sheet.
 public enum EditorialTime {
@@ -92,13 +93,35 @@ public enum EditorialTime {
     return "\(monthWord)\(chineseDay(d))"
   }
 
+  private struct ParseCache {
+    let withFrac: ISO8601DateFormatter
+    let plain: ISO8601DateFormatter
+    var dates: [String: Date?] = [:]
+
+    init() {
+      let f1 = ISO8601DateFormatter()
+      f1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+      self.withFrac = f1
+      let f2 = ISO8601DateFormatter()
+      f2.formatOptions = [.withInternetDateTime]
+      self.plain = f2
+    }
+  }
+
+  private static let isoCache = Mutex(ParseCache())
+
   public static func parseISO(_ string: String) -> Date? {
-    let withFrac = ISO8601DateFormatter()
-    withFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let d = withFrac.date(from: string) { return d }
-    let plain = ISO8601DateFormatter()
-    plain.formatOptions = [.withInternetDateTime]
-    return plain.date(from: string)
+    isoCache.withLock { cache in
+      if let hit = cache.dates[string] {
+        return hit
+      }
+      let parsed = cache.withFrac.date(from: string) ?? cache.plain.date(from: string)
+      if cache.dates.count >= 1024 {
+        cache.dates.removeAll(keepingCapacity: true)
+      }
+      cache.dates[string] = parsed
+      return parsed
+    }
   }
 
   private static func gapNote(seconds: TimeInterval, previous: Date, current: Date, calendar: Calendar) -> String {

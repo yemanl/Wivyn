@@ -112,8 +112,7 @@ struct TranscriptBookmarkRow<Content: View>: View {
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .onHover { inside in
-          if inside && ScrollActivity.isScrolling { return }
+        .scrollSafeHover { inside in
           withAnimation(inside ? Motion.hoverIn : Motion.hoverOut) { tabHovered = inside }
         }
         .offset(x: pinned ? 22 : (showTab ? 22 : 26), y: 2)
@@ -121,8 +120,7 @@ struct TranscriptBookmarkRow<Content: View>: View {
         .accessibilityLabel(pinned ? "取下紫藤书签" : "夹一枚紫藤书签")
       }
     }
-    .onHover { inside in
-      if inside && ScrollActivity.isScrolling { return }
+    .scrollSafeHover { inside in
       withAnimation(inside ? Motion.hoverIn : Motion.hoverOut) {
         rowHovered = inside
       }
