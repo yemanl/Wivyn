@@ -1,10 +1,10 @@
 import SwiftUI
 import WivynKit
 
-/// Unified context & prompt cache inspector anchored above the composer's context gauge.
-/// Designed for high information density in a compact footprint: occupancy and active breakdown
-/// share the upper zone, prompt cache continuity lives directly below on a bare hairline baseline,
-/// and heavy tool outputs fold behind a single-line progressive disclosure row.
+/// Bespoke context & prompt cache instrument anchored above the composer's context gauge.
+/// Mirrors `ContextGauge`'s 270° open-arc motif as a dual-concentric dial paired with an asymmetric
+/// editorial ledger, a full-width continuous prompt-cache trace curve with break knots, and a
+/// progressive-disclosure tool-output table with proportional wisteria mist bars.
 struct ContextPanelWithObservability: View {
   let context: ComposerContext
   let conversationId: ConversationId?
@@ -32,36 +32,51 @@ struct ContextPanelWithObservability: View {
     return (context.cacheRead ?? 0) > 0
   }
 
-  private var actionableWarnings: [ObservabilityDiagnostic] {
-    (activeInspection?.diagnostics ?? []).filter { $0.level == .warn }
-  }
-
   private var topToolOutputs: [TopToolOutput] {
     Array((activeInspection?.topToolOutputs ?? []).prefix(5))
   }
 
+  private var actionableWarnings: [ObservabilityDiagnostic] {
+    (activeInspection?.diagnostics ?? []).filter { $0.level == .warn }
+  }
+
+  /// Fold `large_tool_results` directly into the footer trigger row when top outputs are shown.
+  private var foldedToolSharePercent: Int? {
+    guard !topToolOutputs.isEmpty,
+      let insp = activeInspection,
+      actionableWarnings.contains(where: { $0.code == "large_tool_results" })
+    else { return nil }
+    let total = max(insp.breakdown.totalEstimatedTokens, 1)
+    return Int((Double(insp.breakdown.toolResults) / Double(total) * 100).rounded())
+  }
+
+  private var standaloneWarnings: [ObservabilityDiagnostic] {
+    guard foldedToolSharePercent != nil else { return actionableWarnings }
+    return actionableWarnings.filter { $0.code != "large_tool_results" }
+  }
+
   private var hasFooterZone: Bool {
-    !topToolOutputs.isEmpty || !actionableWarnings.isEmpty
+    !topToolOutputs.isEmpty || !standaloneWarnings.isEmpty
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      occupancyAndBreakdownZone
+      instrumentHeaderZone
 
       if hasCacheZone {
-        panelDivider.padding(.vertical, 12)
-        cacheZone
+        panelDivider.padding(.top, 13).padding(.bottom, 11)
+        cacheTraceZone
       }
 
       if hasFooterZone {
-        panelDivider.padding(.top, 12).padding(.bottom, 8)
+        panelDivider.padding(.top, 11).padding(.bottom, 7)
         footerZone
       }
     }
     .padding(.horizontal, 16)
-    .padding(.top, 14)
-    .padding(.bottom, (hasFooterZone && actionableWarnings.isEmpty && !showToolOutputs) ? 10 : 14)
-    .frame(width: 292, alignment: .leading)
+    .padding(.top, 15)
+    .padding(.bottom, (hasFooterZone && standaloneWarnings.isEmpty && !showToolOutputs) ? 10 : 14)
+    .frame(width: 312, alignment: .leading)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("context.observability")
     .onAppear {
@@ -78,7 +93,7 @@ struct ContextPanelWithObservability: View {
 
   private var panelDivider: some View {
     Rectangle()
-      .fill(Palette.line.opacity(0.65))
+      .fill(Palette.line.opacity(0.6))
       .frame(height: 0.5)
   }
 
@@ -114,126 +129,89 @@ struct ContextPanelWithObservability: View {
     }
   }
 
-  // MARK: Zone 1 — Occupancy & Active Breakdown
-
-  private var occupancyAccent: Color {
-    if context.tokens >= context.compaction.blockingAt { return Palette.roseInk }
-    if let folding = context.compaction.backgroundAt, context.compaction.enabled, context.tokens >= folding {
-      return Palette.fog
-    }
-    return Palette.wisteriaInk
-  }
+  // MARK: Zone 1 — Dual-Concentric Instrument Dial + Editorial Ledger
 
   private var occupancyBarColor: Color {
     context.tone == Palette.ink3 ? Palette.wisteria : context.tone
   }
 
-  private var occupancyAndBreakdownZone: some View {
+  private var compactionFraction: Double? {
+    guard context.compaction.enabled,
+      let folding = context.compaction.backgroundAt,
+      context.limit > 0
+    else { return nil }
+    return min(max(Double(folding) / Double(context.limit), 0.04), 0.98)
+  }
+
+  private var instrumentHeaderZone: some View {
     let items = activeInspection.map { breakdownSegments(for: $0.breakdown) } ?? []
     let breakdownTotal = items.reduce(0) { $0 + $1.tokens }
     let hoveredSeg = hoveredSegmentId.flatMap { id in items.first { $0.id == id } }
 
-    return VStack(alignment: .leading, spacing: 0) {
-      // Header: title + percentage on left, exact usage / window on right.
-      HStack(alignment: .firstTextBaseline, spacing: 6) {
-        Text("上下文")
-          .font(.system(size: Metrics.label, weight: .medium))
-          .foregroundStyle(Palette.ink2)
-        Text(context.fraction.formatted(.percent.precision(.fractionLength(0))))
-          .font(.system(size: Metrics.label, weight: .semibold).monospacedDigit())
-          .foregroundStyle(occupancyAccent)
-          .contentTransition(.numericText(value: context.fraction))
-          .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
-        Spacer(minLength: 8)
+    return HStack(alignment: .center, spacing: 16) {
+      ContextInstrumentDial(
+        occupancyFraction: context.fraction,
+        occupancyColor: occupancyBarColor,
+        thresholdFraction: compactionFraction,
+        segments: items,
+        breakdownTotal: breakdownTotal,
+        hoveredSegmentId: hoveredSegmentId
+      )
+
+      VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
           Text(compact(context.tokens))
-            .font(.system(size: Metrics.label, weight: .medium).monospacedDigit())
+            .font(Typeface.ui(16, weight: .semibold).monospacedDigit())
             .foregroundStyle(Palette.ink)
             .contentTransition(.numericText(value: Double(context.tokens)))
           Text("/ \(compact(context.limit))")
-            .font(.system(size: Metrics.meta).monospacedDigit())
+            .font(Typeface.ui(11.5).monospacedDigit())
             .foregroundStyle(Palette.ink4)
         }
         .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(compact(context.tokens)) / \(compact(context.limit))")
-      }
 
-      // Occupancy track: locked 4pt height with centered 8pt auto-compaction threshold mark.
-      GeometryReader { geometry in
-        let width = max(geometry.size.width, 0)
-        let fillWidth = context.tokens > 0 ? max(width * context.fraction, 4) : 0
-        ZStack(alignment: .leading) {
-          Capsule()
-            .fill(Palette.line.opacity(0.85))
-            .frame(height: 4)
-          Capsule()
-            .fill(occupancyBarColor)
-            .frame(width: min(fillWidth, width), height: 4)
-          if let folding = context.compaction.backgroundAt, context.compaction.enabled, context.limit > 0 {
-            let tickX = min(max(width * Double(folding) / Double(context.limit), 2), max(width - 2, 2))
-            Capsule()
-              .fill(Palette.ink3.opacity(0.75))
-              .frame(width: 1.5, height: 8)
-              .offset(x: tickX - 0.75)
+        ledgerSubtitle(hovered: hoveredSeg, breakdownTotal: breakdownTotal)
+          .padding(.top, 3)
+          .animation(Motion.hoverOut, value: hoveredSegmentId)
+
+        if breakdownTotal > 0 {
+          VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 24) {
+              ledgerCell(items[0])
+              ledgerCell(items[1])
+            }
+            HStack(spacing: 24) {
+              ledgerCell(items[2])
+              ledgerCell(items[3])
+            }
           }
-        }
-        .frame(maxHeight: .infinity, alignment: .center)
-      }
-      .frame(height: 8)
-      .padding(.top, 7)
-      .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
-
-      // Quiet single-line meta row: compaction threshold on left; active inventory (or hovered breakdown detail) on right.
-      HStack(alignment: .firstTextBaseline, spacing: 6) {
-        compactionCaption
-        Spacer(minLength: 6)
-        breakdownRightCaption(hovered: hoveredSeg, breakdownTotal: breakdownTotal)
-      }
-      .padding(.top, 5)
-      .animation(Motion.hoverOut, value: hoveredSegmentId)
-
-      // Active token composition: 5pt segmented bar + balanced 4-column micro-legend.
-      if breakdownTotal > 0 {
-        segmentedBar(items: items, total: breakdownTotal)
           .padding(.top, 11)
-
-        HStack(alignment: .top, spacing: 8) {
-          ForEach(items) { item in
-            breakdownColumn(item)
+        } else if loading {
+          HStack(spacing: 5) {
+            Spinner(size: 8.5)
+            Text("分析上下文构成…")
+              .font(Typeface.ui(10.5))
+              .foregroundStyle(Palette.ink4)
           }
-        }
-        .padding(.top, 8)
-      }
-    }
-  }
-
-  @ViewBuilder
-  private var compactionCaption: some View {
-    if context.compacting {
-      HStack(spacing: 5) {
-        Spinner(size: 8.5)
-        Text("正在摘要…")
-          .font(Typeface.ui(10.5))
+          .padding(.top, 12)
+        } else if loadFailed {
+          Button("重试分析") {
+            Task { await reload() }
+          }
+          .buttonStyle(.plain)
+          .font(Typeface.ui(10.5, weight: .medium))
           .foregroundStyle(Palette.wisteriaInk)
+          .padding(.top, 12)
+        }
       }
-    } else if let folding = context.compaction.backgroundAt, context.compaction.enabled {
-      let count = activeInspection?.compactionCount ?? 0
-      let suffix = count > 0 ? " · 已压 \(count) 次" : ""
-      Text("摘要线 \(compact(folding))\(suffix)")
-        .font(Typeface.ui(10.5).monospacedDigit())
-        .foregroundStyle(Palette.ink4)
-        .lineLimit(1)
-    } else {
-      Text("上限 \(compact(context.compaction.blockingAt))")
-        .font(Typeface.ui(10.5).monospacedDigit())
-        .foregroundStyle(Palette.ink4)
-        .lineLimit(1)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 
   @ViewBuilder
-  private func breakdownRightCaption(hovered: BreakdownSegment?, breakdownTotal: Int) -> some View {
+  private func ledgerSubtitle(hovered: ContextBreakdownSegment?, breakdownTotal: Int) -> some View {
     if let hovered, let insp = activeInspection {
       let share = breakdownTotal > 0 ? Int((Double(hovered.tokens) / Double(breakdownTotal) * 100).rounded()) : 0
       Text(segmentDetail(hovered, breakdown: insp.breakdown, share: share))
@@ -241,113 +219,75 @@ struct ContextPanelWithObservability: View {
         .foregroundStyle(Palette.ink2)
         .lineLimit(1)
         .truncationMode(.tail)
-    } else if let insp = activeInspection {
-      let toolCount = insp.breakdown.builtinToolsCount + insp.breakdown.mcpToolsCount
-      Text(toolCount > 0 ? "\(toolCount) 工具 · \(insp.activeEntryCount) 条" : "\(insp.activeEntryCount) 条")
+    } else if context.compacting {
+      HStack(spacing: 5) {
+        Spinner(size: 8)
+        Text("正在收成摘要…")
+          .font(Typeface.ui(10.5))
+          .foregroundStyle(Palette.wisteriaInk)
+      }
+    } else {
+      let toolCount = activeInspection.map { $0.breakdown.builtinToolsCount + $0.breakdown.mcpToolsCount } ?? 0
+      let compactCount = activeInspection?.compactionCount ?? 0
+      let left: String = {
+        if let folding = context.compaction.backgroundAt, context.compaction.enabled {
+          return compactCount > 0 ? "摘要 \(compact(folding)) · 已压 \(compactCount)" : "摘要 \(compact(folding))"
+        }
+        return "上限 \(compact(context.compaction.blockingAt))"
+      }()
+      let right = toolCount > 0 ? " · \(toolCount) 工具" : (activeInspection.map { " · \($0.activeEntryCount) 条" } ?? "")
+      Text(left + right)
         .font(Typeface.ui(10.5).monospacedDigit())
         .foregroundStyle(Palette.ink4)
         .lineLimit(1)
-    } else if loading {
-      HStack(spacing: 4) {
-        Spinner(size: 8)
-        Text("分析中")
-          .font(Typeface.ui(10.5))
-          .foregroundStyle(Palette.ink4)
-      }
-    } else if loadFailed {
-      Button("重试") {
-        Task { await reload() }
-      }
-      .buttonStyle(.plain)
-      .font(Typeface.ui(10.5, weight: .medium))
-      .foregroundStyle(Palette.wisteriaInk)
+        .truncationMode(.tail)
     }
   }
 
-  private struct BreakdownSegment: Identifiable {
-    let id: String
-    let label: String
-    let tokens: Int
-    let color: Color
-  }
-
-  private func breakdownSegments(for breakdown: ContextBreakdown) -> [BreakdownSegment] {
+  private func breakdownSegments(for breakdown: ContextBreakdown) -> [ContextBreakdownSegment] {
     [
-      BreakdownSegment(id: "system", label: "系统", tokens: max(0, breakdown.systemAndTools), color: Palette.fog),
-      BreakdownSegment(id: "tools", label: "工具", tokens: max(0, breakdown.toolCalls + breakdown.toolResults), color: Palette.wisteria),
-      BreakdownSegment(id: "dialogue", label: "对话", tokens: max(0, breakdown.userMessages + breakdown.assistantText), color: Palette.moss),
-      BreakdownSegment(id: "reasoning", label: "思考", tokens: max(0, breakdown.assistantReasoning), color: Palette.ink4),
+      ContextBreakdownSegment(id: "tools", label: "工具", tokens: max(0, breakdown.toolCalls + breakdown.toolResults), color: Palette.wisteria),
+      ContextBreakdownSegment(id: "system", label: "系统", tokens: max(0, breakdown.systemAndTools), color: Palette.fog),
+      ContextBreakdownSegment(id: "dialogue", label: "对话", tokens: max(0, breakdown.userMessages + breakdown.assistantText), color: Palette.moss),
+      ContextBreakdownSegment(id: "reasoning", label: "思考", tokens: max(0, breakdown.assistantReasoning), color: Palette.ink4),
     ]
   }
 
-  private func segmentDetail(_ segment: BreakdownSegment, breakdown: ContextBreakdown, share: Int) -> String {
+  private func segmentDetail(_ segment: ContextBreakdownSegment, breakdown: ContextBreakdown, share: Int) -> String {
     switch segment.id {
     case "system":
       let toolCount = breakdown.builtinToolsCount + breakdown.mcpToolsCount
       return toolCount > 0 ? "含 \(toolCount) 工具定义 · \(share)%" : "系统提示 · \(share)%"
     case "tools":
       if breakdown.toolCalls > 0, breakdown.toolResults > 0 {
-        return "调用 \(compact(breakdown.toolCalls)) · 输出 \(compact(breakdown.toolResults)) · \(share)%"
+        return "调用 \(compact(breakdown.toolCalls)) · 输出 \(compact(breakdown.toolResults))"
       }
-      return "工具输出 · \(share)%"
+      return "工具调用与输出 · \(share)%"
     case "dialogue":
-      return "用户 \(compact(breakdown.userMessages)) · 助手 \(compact(breakdown.assistantText)) · \(share)%"
+      return "用户 \(compact(breakdown.userMessages)) · 助手 \(compact(breakdown.assistantText))"
     case "reasoning":
-      return "推理思考 · \(share)%"
+      return "模型推理思考 · \(share)%"
     default:
       return "\(share)%"
     }
   }
 
-  private func segmentedBar(items: [BreakdownSegment], total: Int) -> some View {
-    let nonZero = items.filter { $0.tokens > 0 }
-    return GeometryReader { proxy in
-      let gap: CGFloat = 1.5
-      let totalGap = CGFloat(max(nonZero.count - 1, 0)) * gap
-      let usable = max(proxy.size.width - totalGap, 0)
-      HStack(spacing: gap) {
-        ForEach(nonZero) { item in
-          let rawWidth = usable * CGFloat(item.tokens) / CGFloat(max(total, 1))
-          let dimmed = hoveredSegmentId != nil && hoveredSegmentId != item.id
-          Rectangle()
-            .fill(item.color)
-            .opacity(dimmed ? 0.25 : 0.92)
-            .frame(width: max(2.5, rawWidth), height: 5)
-            .frame(maxHeight: .infinity)
-            .contentShape(.rect)
-            .onHover { over in
-              if over {
-                hoveredSegmentId = item.id
-              } else if hoveredSegmentId == item.id {
-                hoveredSegmentId = nil
-              }
-            }
-        }
-      }
-      .frame(height: 5)
-      .clipShape(Capsule())
-      .frame(maxHeight: .infinity, alignment: .center)
-    }
-    .frame(height: 11)
-    .animation(Motion.hoverOut, value: hoveredSegmentId)
-  }
-
-  private func breakdownColumn(_ item: BreakdownSegment) -> some View {
+  private func ledgerCell(_ item: ContextBreakdownSegment) -> some View {
     let isHovered = hoveredSegmentId == item.id
     let isDimmed = hoveredSegmentId != nil && !isHovered
-    return VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 4) {
-        Circle()
-          .fill(item.color)
-          .opacity(item.tokens > 0 ? (isDimmed ? 0.3 : 1) : 0.35)
-          .frame(width: 5, height: 5)
-        Text(item.label)
-          .font(Typeface.ui(10.5))
-          .foregroundStyle(isDimmed ? Palette.ink4 : (isHovered ? Palette.ink : Palette.ink3))
-          .lineLimit(1)
-      }
+
+    return HStack(spacing: 4) {
+      Circle()
+        .fill(item.color)
+        .opacity(item.tokens > 0 ? (isDimmed ? 0.25 : 1) : 0.35)
+        .frame(width: 5, height: 5)
+      Text(item.label)
+        .font(Typeface.ui(10.5))
+        .foregroundStyle(isDimmed ? Palette.ink4 : (isHovered ? Palette.ink : Palette.ink3))
+        .lineLimit(1)
+      Spacer(minLength: 2)
       Text(item.tokens > 0 ? compact(item.tokens) : "–")
-        .font(.system(size: Metrics.label, weight: .medium).monospacedDigit())
+        .font(Typeface.ui(11, weight: .medium).monospacedDigit())
         .foregroundStyle(item.tokens == 0 || isDimmed ? Palette.ink4 : Palette.ink)
         .lineLimit(1)
     }
@@ -363,9 +303,9 @@ struct ContextPanelWithObservability: View {
     .animation(Motion.hoverOut, value: hoveredSegmentId)
   }
 
-  // MARK: Zone 2 — Prompt Cache
+  // MARK: Zone 2 — Prompt Cache Continuity Curve
 
-  private var cacheZone: some View {
+  private var cacheTraceZone: some View {
     let turns = activeInspection?.turns ?? []
     let recentTurns = Array(turns.suffix(28))
     let rate = min(max(activeInspection?.overallCacheHitRate ?? 0, 0), 1)
@@ -373,14 +313,14 @@ struct ContextPanelWithObservability: View {
     let breakCount = turns.filter(\.cacheBroke).count
     let inspectedTurn = activeTurnIndex.flatMap { idx in recentTurns.first { $0.turnIndex == idx } }
 
-    return VStack(alignment: .leading, spacing: 8) {
+    return VStack(alignment: .leading, spacing: 7) {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Text("缓存")
           .font(.system(size: Metrics.meta, weight: .medium))
           .foregroundStyle(Palette.ink3)
         if !turns.isEmpty {
           Text("\(percent)%")
-            .font(.system(size: Metrics.label, weight: .semibold).monospacedDigit())
+            .font(Typeface.ui(12, weight: .semibold).monospacedDigit())
             .foregroundStyle(cacheRateTone(rate))
         }
         Spacer(minLength: 6)
@@ -389,7 +329,16 @@ struct ContextPanelWithObservability: View {
       .animation(Motion.hoverOut, value: activeTurnIndex)
 
       if !recentTurns.isEmpty {
-        cacheSparkline(recentTurns)
+        CacheTraceCurve(
+          turns: recentTurns,
+          overallTone: cacheRateTone(rate),
+          activeTurnIndex: activeTurnIndex,
+          onHoverTurn: { hoveredTurnIndex = $0 },
+          onPinTurn: { idx in
+            pinnedTurnIndex = pinnedTurnIndex == idx ? nil : idx
+          }
+        )
+        .help(inspectedTurn.map(ContextObservabilityCopy.turnTooltip) ?? "悬停查看每轮缓存命中，点击可固定")
       }
     }
   }
@@ -399,16 +348,12 @@ struct ContextPanelWithObservability: View {
     if let turn = inspectedTurn {
       let pct = Int((min(max(turn.hitRate, 0), 1) * 100).rounded())
       HStack(alignment: .firstTextBaseline, spacing: 4) {
-        Text("#\(turn.turnIndex)")
-          .foregroundStyle(Palette.ink3)
-        Text("\(pct)%")
-          .foregroundStyle(turn.cacheBroke ? Palette.roseInk : Palette.ink2)
+        Text("#\(turn.turnIndex)").foregroundStyle(Palette.ink3)
+        Text("\(pct)%").foregroundStyle(turn.cacheBroke ? Palette.roseInk : Palette.ink2)
         if let reason = turn.breakReason {
-          Text("· \(breakReasonLabel(reason))")
-            .foregroundStyle(Palette.roseInk)
+          Text("· \(ContextObservabilityCopy.breakReasonLabel(reason))").foregroundStyle(Palette.roseInk)
         } else if turn.cacheReadTokens > 0 {
-          Text("· 读 \(compact(turn.cacheReadTokens))")
-            .foregroundStyle(Palette.ink4)
+          Text("· 读 \(compact(turn.cacheReadTokens))").foregroundStyle(Palette.ink4)
         }
       }
       .font(Typeface.ui(10.5).monospacedDigit())
@@ -437,95 +382,18 @@ struct ContextPanelWithObservability: View {
     }
   }
 
-  private func cacheSparkline(_ turns: [TurnCacheMetric]) -> some View {
-    let dense = turns.count > 24
-    let barWidth: CGFloat = dense ? 3.5 : 4.5
-    let spacing: CGFloat = dense ? 2.5 : 3
-
-    return VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .bottom, spacing: spacing) {
-        ForEach(turns, id: \.entryId) { turn in
-          sparkBar(turn, width: barWidth)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .frame(height: 15, alignment: .bottom)
-
-      Rectangle()
-        .fill(Palette.line.opacity(0.65))
-        .frame(height: 0.5)
-    }
-  }
-
-  private func sparkBar(_ turn: TurnCacheMetric, width: CGFloat) -> some View {
-    let clamped = min(max(turn.hitRate, 0), 1)
-    let height = max(2.5, CGFloat(clamped) * 14)
-    let isActive = activeTurnIndex == turn.turnIndex
-    let isDimmed = activeTurnIndex != nil && !isActive
-    let color: Color = turn.cacheBroke
-      ? Palette.rose
-      : clamped >= 0.7 ? Palette.moss : Palette.wisteria
-
-    return Button {
-      pinnedTurnIndex = pinnedTurnIndex == turn.turnIndex ? nil : turn.turnIndex
-    } label: {
-      VStack(spacing: 0) {
-        Spacer(minLength: 0)
-        UnevenRoundedRectangle(
-          topLeadingRadius: 1.5,
-          bottomLeadingRadius: 0.5,
-          bottomTrailingRadius: 0.5,
-          topTrailingRadius: 1.5
-        )
-        .fill(color)
-        .opacity(isDimmed ? 0.25 : (isActive ? 1 : 0.80))
-        .frame(width: width, height: height)
-      }
-      .frame(width: width + 2, height: 15, alignment: .bottom)
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .onHover { over in
-      if over {
-        hoveredTurnIndex = turn.turnIndex
-      } else if hoveredTurnIndex == turn.turnIndex {
-        hoveredTurnIndex = nil
-      }
-    }
-    .help(turnTooltip(turn))
-  }
-
   private func cacheRateTone(_ rate: Double) -> Color {
     if rate >= 0.7 { return Palette.moss }
     if rate >= 0.35 { return Palette.wisteriaInk }
     return Palette.roseInk
   }
 
-  private func breakReasonLabel(_ reason: CacheBreakReason) -> String {
-    switch reason {
-    case .modelSwitch: "切换模型"
-    case .compaction: "触发压缩"
-    case .prefixDrift: "前缀漂移"
-    case .coldStart: "冷启动"
-    }
-  }
-
-  private func turnTooltip(_ turn: TurnCacheMetric) -> String {
-    let pct = Int((min(max(turn.hitRate, 0), 1) * 100).rounded())
-    var parts = ["第 \(turn.turnIndex) 轮", "命中 \(pct)%"]
-    let shortModel = turn.model.split(separator: "/").last.map(String.init) ?? turn.model
-    if !shortModel.isEmpty { parts.append(shortModel) }
-    if turn.cacheReadTokens > 0 { parts.append("读回 \(compact(turn.cacheReadTokens))") }
-    if turn.inputTokens > 0 { parts.append("输入 \(compact(turn.inputTokens))") }
-    if let reason = turn.breakReason { parts.append("失效：\(breakReasonLabel(reason))") }
-    return parts.joined(separator: " · ")
-  }
-
-  // MARK: Zone 3 — Tool Offenders & Concise Localized Warnings
+  // MARK: Zone 3 — Unified Smart Footer & Proportional Mist-Bar Table
 
   private var footerZone: some View {
     let maxNameLen = topToolOutputs.map(\.toolName.count).max() ?? 4
-    let toolColumnWidth = min(max(CGFloat(maxNameLen) * 6.5, 30), 66)
+    let toolColumnWidth = min(max(CGFloat(maxNameLen) * 6.4, 30), 66)
+    let maxTokens = max(topToolOutputs.map(\.estimatedTokens).max() ?? 1, 1)
 
     return VStack(alignment: .leading, spacing: 0) {
       if let top = topToolOutputs.first {
@@ -534,7 +402,7 @@ struct ContextPanelWithObservability: View {
             showToolOutputs.toggle()
           }
         } label: {
-          HStack(spacing: 6) {
+          HStack(spacing: 5) {
             Text("最大输出")
               .font(.system(size: Metrics.meta))
               .foregroundStyle(Palette.ink3)
@@ -546,6 +414,11 @@ struct ContextPanelWithObservability: View {
               Text(compact(top.estimatedTokens))
                 .font(.system(size: Metrics.meta).monospacedDigit())
                 .foregroundStyle(Palette.ink2)
+            }
+            if let share = foldedToolSharePercent {
+              Text(showToolOutputs ? "占 \(share)%" : "· 占 \(share)%")
+                .font(Typeface.ui(10.5, weight: .medium).monospacedDigit())
+                .foregroundStyle(Palette.roseInk)
             }
             Spacer(minLength: 4)
             if topToolOutputs.count > 1 {
@@ -568,95 +441,70 @@ struct ContextPanelWithObservability: View {
         .padding(.horizontal, -6)
 
         if showToolOutputs {
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: 3) {
             ForEach(topToolOutputs, id: \.entryId) { output in
-              let cleaned = sanitizedPreview(output.preview)
-              HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(output.toolName)
-                  .font(Typeface.mono(10.5, weight: .medium))
-                  .foregroundStyle(Palette.codeInk)
-                  .lineLimit(1)
-                  .truncationMode(.tail)
-                  .frame(width: toolColumnWidth, alignment: .leading)
-                if !cleaned.isEmpty {
-                  Text(cleaned)
-                    .font(Typeface.ui(10.5))
-                    .foregroundStyle(Palette.ink4)
+              let cleaned = ContextObservabilityCopy.sanitizedPreview(output.preview)
+              let weight = min(max(Double(output.estimatedTokens) / Double(maxTokens), 0.06), 1.0)
+              ZStack(alignment: .leading) {
+                GeometryReader { geo in
+                  RoundedRectangle(cornerRadius: 4.5, style: .continuous)
+                    .fill(Palette.wisteriaSoft.opacity(0.85))
+                    .frame(width: max(12, geo.size.width * weight), height: geo.size.height)
+                }
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                  Text(output.toolName)
+                    .font(Typeface.mono(10.5, weight: .medium))
+                    .foregroundStyle(Palette.codeInk)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .frame(width: toolColumnWidth, alignment: .leading)
+                  if !cleaned.isEmpty {
+                    Text(cleaned)
+                      .font(Typeface.ui(10.5))
+                      .foregroundStyle(Palette.ink3)
+                      .lineLimit(1)
+                      .truncationMode(.tail)
+                  }
+                  Spacer(minLength: 4)
+                  Text(compact(output.estimatedTokens))
+                    .font(Typeface.ui(10.5, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Palette.ink2)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
-                Spacer(minLength: 4)
-                Text(compact(output.estimatedTokens))
-                  .font(Typeface.ui(10.5).monospacedDigit())
-                  .foregroundStyle(Palette.ink2)
-                  .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 6)
               }
-              .frame(height: 19)
+              .frame(height: 21)
               .help(cleaned.isEmpty ? output.toolName : "\(output.toolName) · \(cleaned)")
             }
           }
-          .padding(.top, 4)
+          .padding(.horizontal, -6)
+          .padding(.top, 5)
           .padding(.bottom, 2)
           .transition(.mist(blur: 2, y: -2))
         }
       }
 
-      if !actionableWarnings.isEmpty {
+      if !standaloneWarnings.isEmpty {
         VStack(alignment: .leading, spacing: 4) {
-          ForEach(Array(actionableWarnings.enumerated()), id: \.offset) { _, diagnostic in
+          ForEach(Array(standaloneWarnings.enumerated()), id: \.offset) { _, diagnostic in
             HStack(alignment: .firstTextBaseline, spacing: 5) {
               Image(systemName: "exclamationmark.triangle.fill")
                 .font(Typeface.ui(9.5))
                 .foregroundStyle(Palette.rose)
-              Text(localizedWarning(diagnostic))
-                .font(Typeface.ui(10.5))
-                .foregroundStyle(Palette.roseInk)
-                .lineSpacing(1.5)
-                .fixedSize(horizontal: false, vertical: true)
+              Text(ContextObservabilityCopy.localizedWarning(
+                diagnostic,
+                inspection: activeInspection,
+                contextFraction: context.fraction
+              ))
+              .font(Typeface.ui(10.5))
+              .foregroundStyle(Palette.roseInk)
+              .lineSpacing(1.5)
+              .fixedSize(horizontal: false, vertical: true)
             }
           }
         }
         .padding(.top, topToolOutputs.isEmpty ? 2 : 7)
       }
     }
-  }
-
-  private func localizedWarning(_ diagnostic: ObservabilityDiagnostic) -> String {
-    guard let insp = activeInspection else { return diagnostic.message }
-    switch diagnostic.code {
-    case "high_context_occupancy":
-      let pct = Int(((insp.occupancyRatio ?? context.fraction) * 100).rounded())
-      return "上下文已达 \(pct)%，建议压缩或开新对话"
-    case "low_cache_hit_rate":
-      let pct = Int((min(max(insp.overallCacheHitRate, 0), 1) * 100).rounded())
-      return "缓存命中仅 \(pct)%，留意模型切换或前缀变化"
-    case "model_switch_cache_break":
-      let switches = insp.turns.filter { $0.cacheBroke && $0.breakReason == .modelSwitch }.count
-      return switches > 0 ? "切模型致缓存失效 \(switches) 次" : "切模型导致缓存失效"
-    case "large_tool_results":
-      let total = max(insp.breakdown.totalEstimatedTokens, 1)
-      let pct = Int((Double(insp.breakdown.toolResults) / Double(total) * 100).rounded())
-      if topToolOutputs.isEmpty, let top = insp.topToolOutputs.first {
-        return "工具输出占 \(pct)%（最大 \(top.toolName) \(compact(top.estimatedTokens))）"
-      }
-      return "工具输出占 \(pct)%"
-    default:
-      return diagnostic.message
-    }
-  }
-
-  /// Cleans literal escape sequences (`\n`, `\t`, `\r`) and collapses whitespace for scannable 1-line previews.
-  private func sanitizedPreview(_ raw: String) -> String {
-    raw
-      .replacingOccurrences(of: "\\r\\n", with: " ")
-      .replacingOccurrences(of: "\\n", with: " ")
-      .replacingOccurrences(of: "\\t", with: " ")
-      .replacingOccurrences(of: "\\r", with: " ")
-      .replacingOccurrences(of: "\r\n", with: " ")
-      .replacingOccurrences(of: "\n", with: " ")
-      .replacingOccurrences(of: "\t", with: " ")
-      .replacingOccurrences(of: "\r", with: " ")
-      .split(whereSeparator: \.isWhitespace)
-      .joined(separator: " ")
   }
 }
