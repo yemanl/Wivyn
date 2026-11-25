@@ -33,6 +33,13 @@ import WivynKit
   }
 
   var onLayoutChange: (@MainActor () -> Void)?
+  var showingDiagramSource = false {
+    didSet {
+      if showingDiagramSource != oldValue {
+        onLayoutChange?()
+      }
+    }
+  }
 
   var content: Content {
     didSet {
@@ -83,12 +90,12 @@ final class BlockAttachment: NSTextAttachment {
   /// TextKit's own attachment views are not used: the text view does not load them for a block that arrives in a
   /// later edit, below the frame it had when it last laid out.
   @MainActor private(set) lazy var host: BlockHostView = {
-    let host = BlockHostView(rootView: BlockView(model: model))
+    let host = BlockHostView(rootView: BlockView(model: model, measuring: false))
     host.sizingOptions = []
     return host
   }()
   @MainActor private lazy var sizer: NSHostingController<BlockView> = {
-    let controller = NSHostingController(rootView: BlockView(model: model))
+    let controller = NSHostingController(rootView: BlockView(model: model, measuring: true))
     controller.sizingOptions = []
     return controller
   }()
@@ -221,10 +228,29 @@ final class InlineMathAttachment: NSTextAttachment {
 
 struct BlockView: View {
   let model: BlockModel
+  var measuring: Bool = false
+
+  private var showDiagramSourceBinding: Binding<Bool> {
+    Binding(
+      get: { model.showingDiagramSource },
+      set: { model.showingDiagramSource = $0 }
+    )
+  }
 
   var body: some View {
     switch model.content {
-    case .code(let language, let text): CodeBlock(language: language, text: text, painted: model.painted)
+    case .code(let language, let text):
+      if language?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "mermaid" {
+        DiagramBlock(
+          source: text,
+          paintedSource: model.painted,
+          showSource: showDiagramSourceBinding,
+          measuring: measuring,
+          onLayoutChange: model.onLayoutChange
+        )
+      } else {
+        CodeBlock(language: language, text: text, painted: model.painted)
+      }
     case .table(let table): TableBlock(table: table)
     case .image(let alt, let url): ImageBlock(alt: alt, url: url, onLayoutChange: model.onLayoutChange)
     case .math(let latex): MathBlock(latex: latex)

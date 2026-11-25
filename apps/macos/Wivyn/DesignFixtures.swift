@@ -42,6 +42,7 @@ enum DesignFixtures {
     switch index {
     case 0: (coding(stage: 0, reply: nil), codingScript())
     case 1: (Conversation(items: asking, turns: [Turn(requestId: "r1", message: "", status: .pending)]), nil)
+    case 2: (Conversation(items: diagrams, turns: [Turn(requestId: "r1", message: "", status: .answered)]), nil)
     case 3: (Conversation(items: reading), AsyncStream { continuation in
         let task = Task {
           for await item in arriving() { continuation.yield(Conversation(items: reading + [item])) }
@@ -399,6 +400,44 @@ enum DesignFixtures {
 
     这个类是 `Sendable` 的，可以直接传进任何任务里用，调用方一个 `await` 都不用写。
     """
+
+  /// Sample diagrams for verifying Pele inline layout and panoramic inspector (small + large architecture charts).
+  static let diagrams: [TranscriptItem] = [
+    .message(.init(seq: 1, live: false, role: .owner, text: "把 Wivyn 下一代常驻架构和时序交互画两张图给我看看。")),
+    .message(.init(seq: 2, live: false, role: .wivyn, text: """
+      先看核心四模块闭环（自动适配阅读栏宽度）：
+
+      ```mermaid
+      flowchart LR
+        S["行程感知 & 时间大脑<br/>(Apple EventKit + 本地排期/精力画像)"] <--> A["常驻托付引擎<br/>(Cron + Heartbeat)"]
+        A <--> Q["总控 & 离桌触达<br/>(QuickPanel 总控 + 手机通道)"]
+        Q --> S
+        H["工程底座护栏<br/>(Lifecycle Hooks + Context/Cache 透视)"] -.保驾护航.-> A
+      ```
+
+      再看一张横向较宽的多端时序图（保持可读字号，不压缩成蚂蚁字，可一键展开全景）：
+
+      ```mermaid
+      sequenceDiagram
+        participant Owner as 主人 (macOS / 手机)
+        participant App as Wivyn.app (SwiftUI)
+        participant Core as Wivyn Core (Pi Durable)
+        participant Mind as Mind SQLite (记忆/脉络)
+        participant Hooks as Lifecycle Hooks
+        participant Tools as LayerFS / MCP 工具层
+
+        Owner->>App: 发起长程任务托付
+        App->>Core: JSON-RPC turn.start
+        Core->>Mind: recall() 注入长期记忆与挂念
+        Mind-->>Core: 返回高置信度节点
+        Core->>Hooks: beforeToolCall 护栏校验
+        Hooks->>Tools: 启动隔离 LayerFS 沙箱执行
+        Tools-->>Core: 返回 diff 与实测日志
+        Core-->>App: 流式推送正文与工具轨迹
+        App-->>Owner: 原生桌面渲染 + 离桌通知触达
+      ```
+      """)),
+  ]
 
   /// The reply as a model sends it: a few characters at a time, in uneven bursts.
   static func arriving() -> AsyncStream<TranscriptItem> {
