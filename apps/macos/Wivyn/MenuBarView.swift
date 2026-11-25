@@ -89,17 +89,21 @@ struct MenuBarView: View {
           }
 
           if !session.schedule.timelineEntries.isEmpty {
+            let conflicts = session.schedule.conflictingEntryIds
+            let topEntries = Array(session.schedule.timelineEntries.prefix(3))
             section(title: "今日日程") {
-              ForEach(Array(session.schedule.timelineEntries.prefix(3))) { entry in
+              ForEach(topEntries) { entry in
+                let dotColor = scheduleDotColor(entry: entry, conflicts: conflicts)
                 Button {
                   openMainWindow()
                   session.openSchedule()
                 } label: {
                   HStack(spacing: 8) {
+                    Circle().fill(dotColor).frame(width: 5, height: 5)
                     Text(entry.timeRangeLabel)
-                      .font(.system(size: Metrics.meta).monospacedDigit())
-                      .foregroundStyle(Palette.wisteria)
-                      .frame(width: 78, alignment: .leading)
+                      .font(Typeface.mono(Metrics.meta))
+                      .foregroundStyle(Palette.ink3)
+                      .frame(width: 84, alignment: .leading)
                     Text(entry.title)
                       .font(.system(size: Metrics.ui))
                       .foregroundStyle(Palette.ink)
@@ -108,6 +112,7 @@ struct MenuBarView: View {
                   }
                   .padding(.horizontal, 10)
                   .padding(.vertical, 6)
+                  .modifier(Haze())
                   .background(Palette.well, in: .rect(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
@@ -142,6 +147,12 @@ struct MenuBarView: View {
     }
     .frame(width: 316)
     .background(Palette.paper)
+  }
+
+  private func scheduleDotColor(entry: ScheduleTimelineEntry, conflicts: Set<ScheduleId>) -> Color {
+    if conflicts.contains(entry.entityId) { return Palette.rose }
+    if case .block = entry { return Palette.wisteria }
+    return Palette.fog
   }
 
   private var header: some View {

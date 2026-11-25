@@ -67,15 +67,29 @@ struct SettingsNav: View {
       .padding(.top, 6)
       .accessibilityIdentifier("settings.back")
 
-      GroupLabel(title: "设置")
-      ForEach(SettingsSection.allCases.filter { session.design || $0 != .motion }) { section in
-        SidebarAction(title: section.title, symbol: section.symbol, shortcut: nil, selected: session.section == section) { session.section = section }
-          .accessibilityIdentifier("settings.section.\(section.rawValue)")
+      GroupLabel(title: "基础")
+      ForEach([SettingsSection.general, .appearance, .models]) { section in
+        navRow(section)
+      }
+      GroupLabel(title: "常驻与自动化")
+      ForEach([SettingsSection.automations, .hooks, .channels]) { section in
+        navRow(section)
+      }
+      GroupLabel(title: "扩展与工具")
+      ForEach([SettingsSection.plugins, .skills, .mcp, .lsp, .web] + (session.design ? [.motion] : [])) { section in
+        navRow(section)
       }
       Spacer(minLength: 0)
     }
     .modifier(SlipTrack())
     .padding(.horizontal, Metrics.sidebarInset)
+  }
+
+  private func navRow(_ section: SettingsSection) -> some View {
+    SidebarAction(title: section.title, symbol: section.symbol, shortcut: nil, selected: session.section == section) {
+      session.section = section
+    }
+    .accessibilityIdentifier("settings.section.\(section.rawValue)")
   }
 }
 

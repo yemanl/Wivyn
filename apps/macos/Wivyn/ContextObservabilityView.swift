@@ -19,7 +19,7 @@ struct ContextPanelWithObservability: View {
       }
     }
     .scrollIndicators(.never)
-    .frame(width: 288)
+    .frame(width: 304)
     .frame(maxHeight: 460)
   }
 }
@@ -34,6 +34,7 @@ struct ContextObservabilitySection: View {
   @State private var loading = false
   @State private var loadFailed = false
   @State private var selectedTurnIndex: Int?
+  @State private var showAllTools = false
 
   var body: some View {
     Group {
@@ -268,14 +269,28 @@ struct ContextObservabilitySection: View {
   private func turnDetailLine(_ turn: TurnCacheMetric) -> some View {
     let pct = Int((min(max(turn.hitRate, 0), 1) * 100).rounded())
     let reason = turn.breakReason.map(breakReasonLabel)
-    return HStack(spacing: 5) {
-      Text("第 \(turn.turnIndex + 1) 轮 · 命中 \(pct)%")
-        .font(.system(size: Metrics.meta).monospacedDigit())
-        .foregroundStyle(Palette.ink2)
-      if let reason {
-        Tag(text: reason, tone: Palette.roseInk, ground: Palette.roseSoft)
+    let shortModel = turn.model.split(separator: "/").last.map(String.init)
+    return VStack(alignment: .leading, spacing: 3) {
+      HStack(spacing: 5) {
+        Text("第 \(turn.turnIndex + 1) 轮 · 命中 \(pct)%")
+          .font(.system(size: Metrics.meta).monospacedDigit())
+          .foregroundStyle(Palette.ink2)
+        if let reason {
+          Tag(text: reason, tone: Palette.roseInk, ground: Palette.roseSoft)
+        }
+        Spacer(minLength: 0)
       }
-      Spacer(minLength: 0)
+      HStack(spacing: 6) {
+        if let shortModel, !shortModel.isEmpty {
+          Text(shortModel)
+            .font(Typeface.mono(Metrics.meta))
+            .foregroundStyle(Palette.ink3)
+            .lineLimit(1)
+        }
+        Text("读回 \(compact(turn.cacheReadTokens)) · 输入 \(compact(turn.inputTokens))")
+          .font(.system(size: Metrics.meta).monospacedDigit())
+          .foregroundStyle(Palette.ink4)
+      }
     }
   }
 
@@ -316,13 +331,27 @@ struct ContextObservabilitySection: View {
   // MARK: Heaviest Tool Outputs
 
   private func topToolOutputsSection(_ outputs: [TopToolOutput]) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
-      Text("最重工具输出")
-        .font(.system(size: Metrics.meta, weight: .medium))
-        .foregroundStyle(Palette.ink2)
+    let visible = showAllTools ? outputs : Array(outputs.prefix(3))
+    let hiddenCount = max(0, outputs.count - visible.count)
+
+    return VStack(alignment: .leading, spacing: 5) {
+      HStack(alignment: .firstTextBaseline) {
+        Text("最重工具输出")
+          .font(.system(size: Metrics.meta, weight: .medium))
+          .foregroundStyle(Palette.ink2)
+        Spacer(minLength: 4)
+        if outputs.count > 3 {
+          Button(showAllTools ? "收起" : "其余 \(hiddenCount) 项") {
+            withAnimation(Motion.leave) { showAllTools.toggle() }
+          }
+          .buttonStyle(.plain)
+          .font(.system(size: Metrics.meta))
+          .foregroundStyle(Palette.wisteriaInk)
+        }
+      }
 
       VStack(alignment: .leading, spacing: 4) {
-        ForEach(outputs, id: \.entryId) { output in
+        ForEach(visible, id: \.entryId) { output in
           let singleLine = output.preview
             .replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)

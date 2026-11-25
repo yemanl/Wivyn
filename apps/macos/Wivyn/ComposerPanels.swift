@@ -622,7 +622,7 @@ struct ContextPanel: View {
     .font(.system(size: Metrics.meta))
     .lineSpacing(3)
     .padding(14)
-    .frame(width: 264, alignment: .leading)
+    .frame(minWidth: 264, maxWidth: .infinity, alignment: .leading)
   }
 }
 

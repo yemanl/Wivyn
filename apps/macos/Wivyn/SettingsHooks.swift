@@ -72,7 +72,9 @@ struct HooksSettings: View {
         }
       }
 
-      recentRunsSection
+      if !rules.isEmpty || !recentRuns.isEmpty {
+        recentRunsSection
+      }
     }
     .task(id: "\(session.core != nil)::\(cwd ?? "")") {
       await loadAll()
@@ -99,7 +101,7 @@ struct HooksSettings: View {
   // MARK: Rule Rows
 
   private func hookRuleRow(_ rule: HookRule) -> some View {
-    let source = sourceBadge(rule.source)
+    let source = sourceLabelText(rule)
     let target = rule.type == .http ? (rule.url ?? "") : (rule.command ?? "")
     let isTesting = testingIds.contains(rule.id)
     let outcome = testOutcomes[rule.id]
@@ -108,25 +110,20 @@ struct HooksSettings: View {
       HStack(alignment: .top, spacing: 12) {
         VStack(alignment: .leading, spacing: 5) {
           HStack(spacing: 6) {
-            Tag(text: source.label, tone: source.tone, ground: source.ground)
-            if let matcher = rule.matcher, !matcher.isEmpty {
-              Text(matcher)
-                .font(Typeface.mono(Metrics.meta, weight: .medium))
-                .foregroundStyle(Palette.codeInk)
-                .padding(.horizontal, 6)
-                .frame(height: 17)
-                .background(Palette.codeFill, in: .rect(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.codeBorder, lineWidth: 0.5))
-            } else {
-              Tag(text: "*", tone: Palette.ink4)
+            Text(rule.matcher?.isEmpty == false ? (rule.matcher ?? "*") : "*")
+              .font(Typeface.mono(Metrics.meta, weight: .medium))
+              .foregroundStyle(Palette.codeInk)
+              .padding(.horizontal, 6)
+              .frame(height: 17)
+              .background(Palette.codeFill, in: .rect(cornerRadius: 5))
+              .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Palette.codeBorder, lineWidth: 0.5))
+            if rule.type == .http {
+              Tag(text: "HTTP", tone: Palette.wisteriaInk, ground: Palette.wisteriaSoft)
             }
-            Tag(text: rule.type == .http ? "HTTP" : "命令", tone: Palette.ink3)
-            if !rule.sourceLabel.isEmpty {
-              Text(rule.sourceLabel)
-                .font(.system(size: Metrics.meta))
-                .foregroundStyle(Palette.ink4)
-                .lineLimit(1)
-            }
+            Text(source)
+              .font(.system(size: Metrics.meta))
+              .foregroundStyle(Palette.ink4)
+              .lineLimit(1)
           }
 
           if !target.isEmpty {
@@ -370,20 +367,23 @@ struct HooksSettings: View {
     }
   }
 
-  private func sourceBadge(_ source: HookSource) -> (label: String, tone: Color, ground: Color) {
-    switch source {
-    case .global: ("全局", Palette.ink2, Palette.well)
-    case .project: ("项目", Palette.wisteriaInk, Palette.wisteriaSoft)
-    case .plugin: ("插件", Palette.fog, Palette.well)
+  private func sourceLabelText(_ rule: HookRule) -> String {
+    let prefix = switch rule.source {
+    case .global: "全局"
+    case .project: "项目"
+    case .plugin: "插件"
     }
+    let clean = rule.sourceLabel.replacingOccurrences(of: "plugin:", with: "")
+    if clean.isEmpty || clean == "global" || clean == "project" { return prefix }
+    return "\(prefix) · \(clean)"
   }
 
   private func statusBadge(_ status: HookRunStatus) -> (label: String, tone: Color, ground: Color) {
     switch status {
-    case .ok: ("ok", Palette.moss, Palette.well)
-    case .blocked: ("blocked", Palette.roseInk, Palette.roseSoft)
-    case .error: ("error", Palette.roseInk, Palette.roseSoft)
-    case .timeout: ("timeout", Palette.fog, Palette.well)
+    case .ok: ("通过", Palette.moss, Palette.well)
+    case .blocked: ("已拦截", Palette.roseInk, Palette.roseSoft)
+    case .error: ("出错", Palette.roseInk, Palette.roseSoft)
+    case .timeout: ("超时", Palette.fog, Palette.well)
     }
   }
 
