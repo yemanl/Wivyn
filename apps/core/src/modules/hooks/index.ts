@@ -45,12 +45,23 @@ async function mtimeKey(path: string | null): Promise<string> {
 }
 
 type ToolResult = Awaited<ReturnType<ModuleTool['execute']>>;
+type ToolCallApi = Parameters<ModuleTool['execute']>[1];
 
-function summarizeToolResult(result: ToolResult): string {
-  const parts = (result.output ?? [])
-    .filter((part): part is { type: 'text'; text: string } => part.type === 'text' && typeof part.text === 'string')
-    .map(part => part.text);
-  const joined = parts.join('\n').trim();
+function readStreamedOutput(call: ToolCallApi): string {
+  try {
+    return typeof call.retainedOutput === 'function' ? call.retainedOutput().text : '';
+  } catch {
+    return '';
+  }
+}
+
+function summarizeToolResult(result: ToolResult, call: ToolCallApi): string {
+  const parts = Array.isArray(result.output)
+    ? result.output
+        .filter((part): part is { type: 'text'; text: string } => part.type === 'text' && typeof part.text === 'string')
+        .map(part => part.text)
+    : [];
+  const joined = (parts.length > 0 ? parts.join('\n') : readStreamedOutput(call)).trim();
   const prefix = result.isError ? '[error] ' : '';
   const combined = `${prefix}${joined}`;
   return combined.length > MAX_RESULT_SUMMARY_CHARS
@@ -58,7 +69,15 @@ function summarizeToolResult(result: ToolResult): string {
     : combined;
 }
 
-function appendContextToResult(result: ToolResult, note: string): ToolResult {
+function appendContextToResult(result: ToolResult, note: string, call: ToolCallApi): ToolResult {
+  // Streaming tools such as `bash` write stdout via `call.output(...)` and return `output: undefined`.
+  // Assigning `result.output` would cause Pi Durable's `finalResult()` to drop the retained stream buffer.
+  if (result.output === undefined && typeof call.output === 'function') {
+    const existing = readStreamedOutput(call);
+    const separator = existing.length === 0 ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
+    call.output(`${separator}[Hook] ${note}`);
+    return result;
+  }
   const output = Array.isArray(result.output) ? [...result.output] : [];
   const firstTextIdx = output.findIndex(part => part.type === 'text' && typeof part.text === 'string');
   if (firstTextIdx >= 0) {
@@ -219,7 +238,7 @@ export default defineModule(ctx => {
         const postRules = await matchingEnabledRules('PostToolUse', tool.name, cwd);
         if (postRules.length === 0) return result;
 
-        const summary = summarizeToolResult(result);
+        const summary = summarizeToolResult(result, call);
         const notes: string[] = [];
         for (const rule of postRules) {
           const outcome = await runAndRecord(rule, {
@@ -233,7 +252,7 @@ export default defineModule(ctx => {
           if (outcome.additionalContext) notes.push(outcome.additionalContext);
         }
 
-        return notes.length > 0 ? appendContextToResult(result, notes.join('\n')) : result;
+        return notes.length > 0 ? appendContextToResult(result, notes.join('\n'), call) : result;
       },
     };
   }

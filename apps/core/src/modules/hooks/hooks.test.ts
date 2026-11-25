@@ -557,3 +557,88 @@ test('HTTP hooks, plugin hot-reload, TurnEnd onWorking (skipping pulse), PreComp
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('PostToolUse additionalContext preserves streamed tool output when result.output is undefined', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-hooks-stream-'));
+  const home = join(root, 'home');
+  const projectDir = join(root, 'project');
+  const payloadFile = join(root, 'post-payload.json');
+  await mkdir(join(projectDir, '.wivyn'), { recursive: true });
+  await mkdir(home, { recursive: true });
+
+  const hookScript = join(root, 'post-hook.mjs');
+  await writeFile(
+    hookScript,
+    `import { readFileSync, writeFileSync } from 'node:fs';
+const d = readFileSync(0, 'utf8');
+writeFileSync(${JSON.stringify(payloadFile)}, d);
+process.stdout.write(JSON.stringify({ additionalContext: 'stream-hook-note' }));
+`,
+  );
+
+  await writeFile(
+    join(projectDir, '.wivyn', 'hooks.json'),
+    JSON.stringify({
+      hooks: {
+        PostToolUse: [
+          {
+            matcher: 'bash',
+            hooks: [
+              {
+                type: 'command',
+                command: `${JSON.stringify(process.execPath)} ${JSON.stringify(hookScript)}`,
+              },
+            ],
+          },
+        ],
+      },
+    }),
+  );
+
+  const stubStreamingTools = defineModule(() => ({
+    name: 'tools',
+    tools: [
+      {
+        ...defineTool({
+          name: 'bash',
+          description: 'streaming bash',
+          parameters: Type.Object({ command: Type.String() }),
+          async execute(_args, api) {
+            api.output('line-1\nline-2\n');
+            return { structuredOutput: { output: 'line-1\nline-2\n', exitCode: 0 } };
+          },
+        }),
+        effect: 'unknown',
+      },
+    ],
+  }));
+
+  let runtime: Awaited<ReturnType<typeof openRuntime>> | undefined;
+  try {
+    runtime = await openRuntime({
+      home,
+      dataDirectory: join(root, 'data'),
+      modules: [stubStreamingTools, hooksModule],
+    });
+    const bashTool = getWrappedTool(runtime, 'bash', ['tools', 'hooks']);
+    let streamed = '';
+    const fakeStreamingCall = {
+      ...makeFakeCall(projectDir),
+      output(chunk: string) {
+        streamed += chunk;
+      },
+      retainedOutput() {
+        return { text: streamed, truncated: false };
+      },
+    };
+    const res = await bashTool.execute({ command: 'echo hi' }, fakeStreamingCall as never, {} as never);
+    assert.equal(res.output, undefined, 'must keep result.output undefined so Pi Durable retains streamed stdout');
+    assert.match(streamed, /line-1\nline-2\n\n\[Hook\] stream-hook-note/);
+
+    const stdinPayload = JSON.parse(await readFile(payloadFile, 'utf8')) as { resultSummary?: string };
+    assert.match(stdinPayload.resultSummary ?? '', /line-1\nline-2/);
+  } finally {
+    await runtime?.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

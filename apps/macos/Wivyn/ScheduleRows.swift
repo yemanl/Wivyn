@@ -70,7 +70,8 @@ struct TimelineEntryRow: View {
   var body: some View {
     HStack(alignment: .center, spacing: 11) {
       Text(entry.timeRangeLabel).font(Typeface.mono(Metrics.meta)).foregroundStyle(isDone ? Palette.ink4 : Palette.ink3)
-        .frame(width: 88, alignment: .leading)
+        .lineLimit(1)
+        .frame(width: 98, alignment: .leading)
       Capsule().fill(accentColor).frame(width: 2.5, height: 22)
       VStack(alignment: .leading, spacing: 2) {
         HStack(spacing: 6) {

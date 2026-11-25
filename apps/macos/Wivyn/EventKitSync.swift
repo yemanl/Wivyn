@@ -400,26 +400,68 @@ final class EventKitSync {
       return match
     }
 
-    let calendar = EKCalendar(for: .event, eventStore: eventStore)
-    calendar.title = targetName
-    if let preferredSource = preferredWritableSource() {
-      calendar.source = preferredSource
+    // Try writable sources in priority order: some CalDAV accounts (notably Google) allow editing events
+    // but reject creating new sub-calendars via EventKit (`该账户不允许添加或移除日历`).
+    var lastSaveError: Error?
+    for source in writableSourceCandidates() {
+      let calendar = EKCalendar(for: .event, eventStore: eventStore)
+      calendar.title = targetName
+      calendar.source = source
+      do {
+        try eventStore.saveCalendar(calendar, commit: true)
+        return calendar
+      } catch {
+        lastSaveError = error
+      }
     }
-    try eventStore.saveCalendar(calendar, commit: true)
-    return calendar
+
+    // If no account permits creating a dedicated calendar, fall back to the default writable calendar.
+    if let fallback = eventStore.defaultCalendarForNewEvents, fallback.allowsContentModifications {
+      return fallback
+    }
+    if let firstWritable = writable.first {
+      return firstWritable
+    }
+    throw lastSaveError ?? NSError(
+      domain: "Wivyn.EventKitSync",
+      code: 1,
+      userInfo: [NSLocalizedDescriptionKey: "没有找到可写入的 Apple 日历账户。"]
+    )
   }
 
-  private func preferredWritableSource() -> EKSource? {
-    if let defaultSource = eventStore.defaultCalendarForNewEvents?.source,
-       defaultSource.sourceType != .subscribed && defaultSource.sourceType != .birthdays
-    {
-      return defaultSource
+  private func writableSourceCandidates() -> [EKSource] {
+    var ordered: [EKSource] = []
+    var seen: Set<String> = []
+    func appendIfEligible(_ source: EKSource?) {
+      guard let source else { return }
+      guard source.sourceType != .subscribed && source.sourceType != .birthdays else { return }
+      guard seen.insert(source.sourceIdentifier).inserted else { return }
+      ordered.append(source)
     }
+
     let sources = eventStore.sources
-    return sources.first(where: { $0.sourceType == .calDAV })
-      ?? sources.first(where: { $0.sourceType == .local })
-      ?? sources.first(where: { $0.sourceType == .exchange })
-      ?? sources.first(where: { $0.sourceType != .subscribed && $0.sourceType != .birthdays })
+    // Prefer iCloud first (supports sub-calendar creation & multi-device sync), then default source,
+    // then other CalDAV / Local / Exchange accounts.
+    for source in sources where source.sourceType == .calDAV && source.title.localizedCaseInsensitiveContains("icloud") {
+      appendIfEligible(source)
+    }
+    appendIfEligible(eventStore.defaultCalendarForNewEvents?.source)
+    for source in sources where source.sourceType == .calDAV && !source.calendars(for: .event).isEmpty {
+      appendIfEligible(source)
+    }
+    for source in sources where source.sourceType == .local {
+      appendIfEligible(source)
+    }
+    for source in sources where source.sourceType == .exchange {
+      appendIfEligible(source)
+    }
+    for source in sources where source.sourceType == .calDAV {
+      appendIfEligible(source)
+    }
+    for source in sources {
+      appendIfEligible(source)
+    }
+    return ordered
   }
 
   private static func mapStatus(_ status: EKAuthorizationStatus) -> AuthorizationState {

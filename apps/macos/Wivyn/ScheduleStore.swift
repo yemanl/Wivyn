@@ -295,7 +295,7 @@ final class ScheduleStore {
     let targetDate = selectedDate
     runMutation(core: core, onFinish: { self.planning = false }) {
       let result = try await core.call(Modules.Schedule.PlanDay.self, .init(date: targetDate, apply: apply))
-      self.lastNotice = result.summary
+      self.lastNotice = Self.formatPlanNotice(result)
     }
   }
 
@@ -307,7 +307,7 @@ final class ScheduleStore {
         .init(targetId: block.id, targetKind: .block, shiftMinutes: minutes)
       )
       self.lastConflicts = result.conflicts
-      self.lastNotice = result.summary
+      self.lastNotice = Self.formatRescheduleNotice(block: block, minutes: minutes, result: result)
     }
   }
 
@@ -425,6 +425,31 @@ final class ScheduleStore {
     let cal = Calendar.current
     let dayStart = ScheduleDateCodec.parseLocalDate(dateString, calendar: cal) ?? cal.startOfDay(for: Date())
     return dayStart.addingTimeInterval(18 * 3_600)
+  }
+
+  private static func formatPlanNotice(_ result: SchedulePlanDayResult) -> String {
+    if result.blocks.isEmpty {
+      return result.unplacedIds.isEmpty ? "当天没有待排入的时间块。" : "当天空闲时段不足，还有 \(result.unplacedIds.count) 项未排入。"
+    }
+    let slots = result.blocks.prefix(3).map { block -> String in
+      let range: String
+      if let start = ScheduleDateCodec.parseISO(block.startAt), let end = ScheduleDateCodec.parseISO(block.endAt) {
+        range = "\(ScheduleDateCodec.localTimeString(start))–\(ScheduleDateCodec.localTimeString(end))"
+      } else {
+        range = ""
+      }
+      return range.isEmpty ? block.title : "\(range) \(block.title)"
+    }.joined(separator: "、")
+    let overflow = result.blocks.count > 3 ? " 等 \(result.blocks.count) 项" : ""
+    let unplacedNote = result.unplacedIds.isEmpty ? "" : "；另有 \(result.unplacedIds.count) 项未排入"
+    return "已排好 \(result.blocks.count) 个时间块：\(slots)\(overflow)\(unplacedNote)"
+  }
+
+  private static func formatRescheduleNotice(block: TimeBlock, minutes: Int, result: ScheduleRescheduleResult) -> String {
+    let dir = minutes >= 0 ? "顺延 \(minutes)" : "提前 \(-minutes)"
+    let extra = result.movedBlocks.count > 1 ? "，并联动顺延后续 \(result.movedBlocks.count - 1) 个时间块" : ""
+    let conflict = result.conflicts.isEmpty ? "" : "（存在 \(result.conflicts.count) 处时段冲突）"
+    return "已将「\(block.title)」\(dir) 分钟\(extra)\(conflict)"
   }
 
   private static func priorityRank(_ priority: SchedulePriority) -> Int {

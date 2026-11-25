@@ -129,28 +129,37 @@ struct AutomationsSettings: View {
   // MARK: Automations
 
   private var automationsSection: some View {
-    SettingsGroup(title: "定时托付") {
-      if !automations.isEmpty { Tag(text: "\(automations.count) 项", tone: Palette.ink2) }
-    } content: {
+    Group {
       if automations.isEmpty, loaded {
-        EmptyNote(
-          title: "还没有定时托付",
-          note: "可以安排零 Token 本地脚本检查、后台代理巡检，或在独立 LayerFS 沙盒中自动预演改动。"
-        ) {
-          Button("新建托付") {
-            editingAutomation = AutomationDraft(cwd: session.activeProjectCwd ?? "")
+        VStack(alignment: .leading, spacing: 8) {
+          Text("定时托付")
+            .font(.system(size: Metrics.label, weight: .medium))
+            .foregroundStyle(Palette.ink3)
+          EmptyNote(
+            title: "还没有定时托付",
+            note: "可以安排零 Token 本地脚本检查、后台代理巡检，或在独立 LayerFS 沙盒中自动预演改动。"
+          ) {
+            Button("新建托付") {
+              editingAutomation = AutomationDraft(cwd: session.activeProjectCwd ?? "")
+            }
+            .buttonStyle(PrimaryButton())
           }
-          .buttonStyle(PrimaryButton())
         }
-        .padding(14)
-      } else if automations.isEmpty {
-        HStack(spacing: 8) {
-          Spinner(size: 10)
-          Text("正在读取定时托付…").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 14)
+        .padding(.bottom, 22)
       } else {
-        ForEach(automations, id: \.id) { automationRow($0) }
+        SettingsGroup(title: "定时托付") {
+          if !automations.isEmpty { Tag(text: "\(automations.count) 项", tone: Palette.ink2) }
+        } content: {
+          if automations.isEmpty {
+            HStack(spacing: 8) {
+              Spinner(size: 10)
+              Text("正在读取定时托付…").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 14)
+          } else {
+            ForEach(automations, id: \.id) { automationRow($0) }
+          }
+        }
       }
     }
   }
