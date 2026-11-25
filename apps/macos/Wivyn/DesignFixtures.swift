@@ -75,8 +75,79 @@ enum DesignFixtures {
     ]
     let tokens = [76_400, 21_800, 0, 172_300, 9_600, 131_000][min(index, 5)]
     let context = ComposerContext(tokens: tokens, reportedTokens: tokens, estimatedTokens: tokens, limit: 200_000,
+      cacheRead: index == 0 ? 72_800 : nil,
       compaction: .init(enabled: true, blockingAt: 184_000, backgroundAt: 170_000), compacting: index == 5)
     return ComposerValue(conversationId: conversations[min(index, 5)].conversationId, models: models, current: "claude-opus-5-5", currentProvider: "anthropic", thinking: .high, context: context, images: true)
+  }
+
+  /// Realistic active context & prompt cache inspection fixture for `-design YES -composer context`.
+  static func contextInspection(for conversationId: ConversationId?) -> ContextInspection {
+    let cid = conversationId ?? conversations[0].conversationId
+    let rates: [(Double, Bool, CacheBreakReason?)] = [
+      (0.08, false, nil), (0.86, false, nil), (0.91, false, nil), (0.94, false, nil),
+      (0.95, false, nil), (0.96, false, nil), (0.14, true, .modelSwitch), (0.88, false, nil),
+      (0.93, false, nil), (0.95, false, nil), (0.96, false, nil), (0.97, false, nil),
+      (0.97, false, nil), (0.98, false, nil), (0.97, false, nil), (0.98, false, nil),
+      (0.97, false, nil), (0.98, false, nil),
+    ]
+    let turns = rates.enumerated().map { idx, spec in
+      TurnCacheMetric(
+        turnIndex: idx + 1,
+        entryId: 100 + idx,
+        model: "claude-opus-5-5",
+        provider: "anthropic",
+        inputTokens: Int(Double(76_400) * (1 - spec.0)),
+        outputTokens: 640,
+        cacheReadTokens: Int(Double(76_400) * spec.0),
+        cacheWriteTokens: idx == 0 || spec.1 ? 18_400 : 0,
+        hitRate: spec.0,
+        cacheBroke: spec.1,
+        breakReason: spec.2
+      )
+    }
+    return ContextInspection(
+      conversationId: cid,
+      observedAt: "2026-11-25T10:00:00Z",
+      activeEntryCount: 177,
+      totalEntryCount: 177,
+      compactionCount: 0,
+      breakdown: ContextBreakdown(
+        systemAndTools: 28_400,
+        builtinToolsCount: 24,
+        mcpToolsCount: 134,
+        toolSchemasTokens: 19_200,
+        userMessages: 1_800,
+        assistantText: 1_700,
+        assistantReasoning: 3_900,
+        toolCalls: 2_600,
+        toolResults: 38_000,
+        totalEstimatedTokens: 76_400
+      ),
+      topToolOutputs: [
+        TopToolOutput(toolName: "bash", estimatedTokens: 12_900, entryId: 12, preview: "ok 277 - a local clock rollover in Asia/Shanghai completes without drift"),
+        TopToolOutput(toolName: "bash", estimatedTokens: 12_900, entryId: 18, preview: "\\n\\ttype AuthResolutionOverrides,\\n\\tModelsErr..."),
+        TopToolOutput(toolName: "bash", estimatedTokens: 10_600, entryId: 24, preview: "apps/core/node_modules/@earendil-works/pi-ai/dist/providers.js"),
+        TopToolOutput(toolName: "read", estimatedTokens: 4_800, entryId: 31, preview: "apps/macos/Wivyn/ComposerPanels.swift (lines 1-420)"),
+        TopToolOutput(toolName: "grep", estimatedTokens: 2_100, entryId: 39, preview: "142 matches across apps/core/src/modules/observability"),
+      ],
+      turns: turns,
+      totalTurns: turns.count,
+      totalInputTokens: 98_000,
+      totalOutputTokens: 11_520,
+      totalCacheReadTokens: 1_190_000,
+      totalCacheWriteTokens: 36_800,
+      overallCacheHitRate: 0.94,
+      latestContextTokens: 76_400,
+      contextWindow: 200_000,
+      occupancyRatio: 0.382,
+      diagnostics: [
+        ObservabilityDiagnostic(
+          level: .warn,
+          code: "large_tool_results",
+          message: "Tool outputs account for 50% of active context (~38,000 tokens). Largest output came from bash."
+        ),
+      ]
+    )
   }
 
   static let skills = [

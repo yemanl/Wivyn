@@ -17,6 +17,7 @@ struct AnchoredPanel<Content: View>: View {
 
   @Environment(\.self) private var environment
   @State private var mounted: Bool
+  @State private var contentSize: CGSize = .zero
 
   init(
     isPresented: Bool,
@@ -53,10 +54,16 @@ struct AnchoredPanel<Content: View>: View {
         AnchoredPanelHost(
           isPresented: isPresented,
           spec: spec,
+          contentSize: contentSize,
           onDismissed: {
             if !isPresented { mounted = false }
           },
-          rootView: PanelChrome(cornerRadius: spec.cornerRadius, content: content)
+          rootView: PanelChrome(cornerRadius: spec.cornerRadius, onContentSize: { next in
+            guard next.width > 0.5, next.height > 0.5 else { return }
+            if abs(next.width - contentSize.width) > 0.5 || abs(next.height - contentSize.height) > 0.5 {
+              contentSize = next
+            }
+          }, content: content)
             .environment(\.self, environment)
         )
         .allowsHitTesting(isPresented)
@@ -84,6 +91,7 @@ private struct AnchoredPanelSpec: Equatable {
 
 private struct PanelChrome<Content: View>: View {
   let cornerRadius: CGFloat
+  let onContentSize: (CGSize) -> Void
   @ViewBuilder let content: () -> Content
 
   var body: some View {
@@ -91,12 +99,14 @@ private struct PanelChrome<Content: View>: View {
       .background(Palette.surface, in: .rect(cornerRadius: cornerRadius))
       .overlay(RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(Palette.line2, lineWidth: 0.5))
       .clipShape(.rect(cornerRadius: cornerRadius))
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { onContentSize($0) }
   }
 }
 
 private struct AnchoredPanelHost<RootView: View>: NSViewRepresentable {
   let isPresented: Bool
   let spec: AnchoredPanelSpec
+  let contentSize: CGSize
   let onDismissed: @MainActor () -> Void
   let rootView: RootView
 
@@ -110,7 +120,7 @@ private struct AnchoredPanelHost<RootView: View>: NSViewRepresentable {
   }
 
   func updateNSView(_ view: AnchoredPanelContainerView<RootView>, context: Context) {
-    view.update(rootView: rootView, isPresented: isPresented, spec: spec, onDismissed: onDismissed)
+    view.update(rootView: rootView, isPresented: isPresented, spec: spec, contentSize: contentSize, onDismissed: onDismissed)
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: AnchoredPanelContainerView<RootView>, context: Context) -> CGSize? {
@@ -154,6 +164,7 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
   private var pendingInitialOpen = false
   private var hasLaidOut = false
   private var lastShadowSize: CGSize = .zero
+  private var lastReportedContentSize: CGSize = .zero
 
   private var animFrom: Double = 0
   private var animTo: Double = 0
@@ -234,6 +245,7 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
     rootView: RootView,
     isPresented: Bool,
     spec: AnchoredPanelSpec,
+    contentSize: CGSize,
     onDismissed: @escaping @MainActor () -> Void
   ) {
     controller.rootView = rootView
@@ -243,6 +255,11 @@ private final class AnchoredPanelContainerView<RootView: View>: NSView {
       || self.spec.shadowOpacity != spec.shadowOpacity
     self.spec = spec
     self.onDismissed = onDismissed
+
+    if contentSize != lastReportedContentSize {
+      lastReportedContentSize = contentSize
+      invalidateIntrinsicContentSize()
+    }
 
     if shadowChanged {
       lastShadowSize = .zero

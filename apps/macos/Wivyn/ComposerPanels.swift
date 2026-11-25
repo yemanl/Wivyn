@@ -650,50 +650,7 @@ struct ContextPanel: View {
   let context: ComposerContext
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 9) {
-      HStack(alignment: .firstTextBaseline) {
-        Text("上下文").font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2)
-        Spacer()
-        Text("\(compact(context.tokens)) / \(compact(context.limit))")
-          .font(.system(size: Metrics.label).monospacedDigit())
-          .foregroundStyle(Palette.ink)
-          .contentTransition(.numericText(value: Double(context.tokens)))
-          .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
-      }
-      GeometryReader { geometry in
-        ZStack(alignment: .leading) {
-          Capsule().fill(Palette.line)
-          Capsule().fill(context.tone == Palette.ink3 ? Palette.wisteria : context.tone).frame(width: max(geometry.size.width * context.fraction, 4))
-          // Where old turns start being folded into a summary.
-          if let folding = context.compaction.backgroundAt, context.compaction.enabled {
-            Rectangle().fill(Palette.ink3).frame(width: 1, height: 10)
-              .offset(x: geometry.size.width * Double(folding) / Double(max(context.limit, 1)))
-          }
-        }
-      }
-      .frame(height: 4)
-      .padding(.vertical, 3)
-
-      if let cacheRead = context.cacheRead, cacheRead > 0 {
-        let writeSuffix = (context.cacheWrite ?? 0) > 0 ? " · 新写入 \(compact(context.cacheWrite ?? 0))" : ""
-        Text("缓存读回 \(compact(cacheRead))\(writeSuffix)").foregroundStyle(Palette.ink3).monospacedDigit()
-      }
-
-      if context.compacting {
-        HStack(spacing: 6) {
-          Spinner(size: 10)
-          Text("正在把较早的对话收成摘要…").foregroundStyle(Palette.ink2)
-        }
-      } else if let folding = context.compaction.backgroundAt, context.compaction.enabled {
-        Text("到 \(compact(folding)) 时，较早的对话会收成摘要，留出地方。").foregroundStyle(Palette.ink3)
-      } else {
-        Text("到 \(compact(context.compaction.blockingAt)) 就装不下了，得先压缩才能继续。").foregroundStyle(Palette.ink3)
-      }
-    }
-    .font(.system(size: Metrics.meta))
-    .lineSpacing(3)
-    .padding(14)
-    .frame(minWidth: 264, maxWidth: .infinity, alignment: .leading)
+    ContextPanelWithObservability(context: context, conversationId: nil, core: nil)
   }
 }
 
