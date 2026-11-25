@@ -13,8 +13,9 @@ struct Prose: NSViewRepresentable, Equatable {
   nonisolated static let bleed: CGFloat = 4
   /// Composer line step: natural 16pt fragments at 13pt + 5pt `Metrics.bodyLeading`.
   nonisolated static let lineHeight: CGFloat = 21
-  /// A reply's lines: 24.5pt (~1.88x of 13pt) so small delicate CJK type and inline code chips have generous air.
-  nonisolated static let readingLineHeight: CGFloat = 24.5
+  /// A reply's extra leading between wrapped lines: natural 16pt fragments at 13pt + 6pt leading = 22pt line step,
+  /// keeping glyphs and selection highlights vertically centred instead of pinned to the bottom of a fixed line box.
+  nonisolated static let readingLineSpacing: CGFloat = 6.0
   /// The space an inline code chip adds beside directly adjacent CJK/Latin characters, punctuation, or spaces.
   nonisolated static let chipGap: CGFloat = 2.75
   nonisolated static let chipPunctuationGap: CGFloat = 1.0

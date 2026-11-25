@@ -8,7 +8,7 @@ import WivynKit
   private static let size = Metrics.body
   private static let codeSize = Metrics.body - 1.5
   private static let headingSizes: [CGFloat] = [15.5, 14.0, 13.25]
-  private static let headingLineHeights: [CGFloat] = [25, 24.5, 24.5]
+  private static let headingLineSpacing: [CGFloat] = [5.5, 5.5, 5.5]
   private static let headingTracking: [CGFloat] = [-0.20, -0.10, 0]
 
   private var attachments: [Int: BlockAttachment] = [:]
@@ -33,17 +33,10 @@ import WivynKit
       style.tabStops = [NSTextTab(textAlignment: .right, location: indent - 7), NSTextTab(textAlignment: .left, location: indent)]
       style.paragraphSpacing = gap(block, next)
       switch block.kind {
-      case .paragraph(let text):
-        style.minimumLineHeight = Prose.readingLineHeight
-        if !text.runs.contains(where: { $0.inlineMath != nil }) {
-          style.maximumLineHeight = Prose.readingLineHeight
-        }
-      case .heading(let level, let text):
-        let lh = Typesetter.headingLineHeights[min(max(level, 1), 4) - 1, default: Prose.readingLineHeight]
-        style.minimumLineHeight = lh
-        if !text.runs.contains(where: { $0.inlineMath != nil }) {
-          style.maximumLineHeight = lh
-        }
+      case .paragraph:
+        style.lineSpacing = Prose.readingLineSpacing
+      case .heading(let level, _):
+        style.lineSpacing = Typesetter.headingLineSpacing[min(max(level, 1), 4) - 1, default: Prose.readingLineSpacing]
       case .rule:
         style.minimumLineHeight = 9
         style.maximumLineHeight = 9
@@ -67,17 +60,17 @@ import WivynKit
     guard let next else { return 0 }
     switch (block.kind, next.kind) {
     case (_, .heading(let level, _)): return level == 1 ? 24 : level == 2 ? 20 : 16
-    case (.heading(let level, _), _): return level == 1 ? 8 : level == 2 ? 7 : 6
-    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.math, _), (_, .math), (.rule, _), (_, .rule): return 15
+    case (.heading(let level, _), _): return level == 1 ? 11 : level == 2 ? 10 : 9
+    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.math, _), (_, .math), (.rule, _), (_, .rule): return 16
     default:
-      if (block.quote == 0) != (next.quote == 0) { return 14 }
-      if block.quote > 0 && next.quote > 0 { return 10 }
-      if block.list.isEmpty || next.list.isEmpty { return 14 }
+      if (block.quote == 0) != (next.quote == 0) { return 16 }
+      if block.quote > 0 && next.quote > 0 { return 12 }
+      if block.list.isEmpty || next.list.isEmpty { return 16 }
       // Returning from a nested sub-list to a higher-level bullet starts a new section: give it clear separation.
-      if block.list.count > next.list.count { return 15 }
+      if block.list.count > next.list.count { return 16 }
       // Stepping from a parent bullet into its first child stays tightly grouped.
-      if block.list.count < next.list.count { return 7 }
-      return block.list.count == 1 ? 10 : 9
+      if block.list.count < next.list.count { return 9 }
+      return block.list.count == 1 ? 12 : 11
     }
   }
 
@@ -99,7 +92,6 @@ import WivynKit
         .font: markerFont,
         .foregroundColor: markerInk,
         .proseInk: markerInk,
-        .baselineOffset: Typesetter.lift,
       ]))
     }
     switch block.kind {
@@ -138,9 +130,6 @@ import WivynKit
     return NSAttributedString(attachment: made)
   }
 
-  /// Lifts the text to the middle of its fixed line; TextKit otherwise rests it on the bottom.
-  private static let lift: CGFloat = 3.0
-
   private static func codeEdgeGap(adjacentTo ch: unichar) -> CGFloat {
     // Space/tab already provides horizontal separation; only add a hairline so chip border clears the previous glyph.
     if ch == 0x20 || ch == 0x09 || ch == 0x0A || ch == 0x2028 { return Prose.chipSpaceGap }
@@ -161,7 +150,7 @@ import WivynKit
       if let latex = run.inlineMath {
         let resolvedColor: Color = intent.contains(.strikethrough) ? Palette.ink3 : run.link != nil ? Palette.wisteriaInk : strong ? strongColor : color
         out.append(InlineMathAttachment.attributed(
-          latex: latex, fontSize: size, codeSize: Typesetter.codeSize, lift: Typesetter.lift,
+          latex: latex, fontSize: size, codeSize: Typesetter.codeSize, lift: 0,
           color: resolvedColor, link: run.link, appearance: appearance
         ))
         continue
@@ -178,7 +167,6 @@ import WivynKit
         .foregroundColor: ink,
         .proseInk: ink,
         .kern: code ? 0 : tracking,
-        .baselineOffset: Typesetter.lift,
       ]
       if code { attributes[.proseCode] = true }
       if intent.contains(.strikethrough) {
