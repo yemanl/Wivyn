@@ -215,6 +215,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Wivyn Dev";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Wivyn 需要访问日历以双向同步你的每日日程与时间块。";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "Wivyn 需要访问日历以双向同步你的每日日程与时间块。";
 				INFOPLIST_KEY_WivynChannel = dev;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -239,6 +241,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = Wivyn;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Wivyn 需要访问日历以双向同步你的每日日程与时间块。";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "Wivyn 需要访问日历以双向同步你的每日日程与时间块。";
 				INFOPLIST_KEY_WivynChannel = stable;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -263,6 +267,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Wivyn Nightly";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Wivyn 需要访问日历以双向同步你的每日日程与时间块。";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "Wivyn 需要访问日历以双向同步你的每日日程与时间块。";
 				INFOPLIST_KEY_WivynChannel = nightly;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -286,6 +292,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Wivyn 需要访问日历以双向同步你的每日日程与时间块。";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "Wivyn 需要访问日历以双向同步你的每日日程与时间块。";
 				INFOPLIST_KEY_WivynChannel = uitest;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

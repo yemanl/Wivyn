@@ -40,8 +40,8 @@ struct RewindSheetState: Equatable {
   var error: String?
 }
 
-/// What the page shows: a conversation, her mind, a project's feature map, or settings (which also take the sidebar).
-enum Place { case conversation, mind, featureMap, settings }
+/// What the page shows: a conversation, her mind, schedule, a project's feature map, or settings (which also take the sidebar).
+enum Place { case conversation, mind, schedule, featureMap, settings }
 
 /// A destination offered by the `Control + Tab` quick switcher.
 enum QuickSwitchTarget: Hashable {
@@ -101,6 +101,7 @@ final class Session {
   var draft: String?
   @ObservationIgnored private(set) lazy var settings = SettingsStore(session: self)
   @ObservationIgnored private(set) lazy var mind = MindStore(session: self)
+  @ObservationIgnored private(set) lazy var schedule = ScheduleStore()
   @ObservationIgnored private(set) lazy var featureMap = FeatureMapStore(session: self)
   @ObservationIgnored private(set) lazy var bookmarks = WivynBookmarkStore(channel: runtimePaths.channel)
   /// Latest qualitative emotional tone read from `emotion.thread`, used to tint optical chrome without raw figures.
@@ -367,6 +368,7 @@ final class Session {
         place = activePlace
       }
       phase = .running
+      schedule.attach(core: spawned)
       if place == .settings { settings.load() }
 
       for await event in spawned.events() {
@@ -398,6 +400,7 @@ final class Session {
 
   func handleUnexpectedDisconnect(detail: String) {
     creatingConversation = false
+    schedule.detach()
     releaseSubscription(detachFrom: nil)
     working.removeAll()
     transcriptState.clearActivity()

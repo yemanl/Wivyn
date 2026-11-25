@@ -41,6 +41,7 @@ struct WivynApp: App {
         Button("搜索对话") { session.searching = true }.keyboardShortcut("k")
       }
       CommandGroup(before: .sidebar) {
+        Button("日程") { session.openSchedule() }.keyboardShortcut("t", modifiers: [.command, .shift])
         Button("心智") { session.openMind() }.keyboardShortcut("m", modifiers: [.command, .shift])
       }
       CommandGroup(replacing: .sidebar) {

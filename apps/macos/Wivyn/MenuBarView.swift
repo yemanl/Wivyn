@@ -88,6 +88,33 @@ struct MenuBarView: View {
             }
           }
 
+          if !session.schedule.timelineEntries.isEmpty {
+            section(title: "今日日程") {
+              ForEach(Array(session.schedule.timelineEntries.prefix(3))) { entry in
+                Button {
+                  openMainWindow()
+                  session.openSchedule()
+                } label: {
+                  HStack(spacing: 8) {
+                    Text(entry.timeRangeLabel)
+                      .font(.system(size: Metrics.meta).monospacedDigit())
+                      .foregroundStyle(Palette.wisteria)
+                      .frame(width: 78, alignment: .leading)
+                    Text(entry.title)
+                      .font(.system(size: Metrics.ui))
+                      .foregroundStyle(Palette.ink)
+                      .lineLimit(1)
+                    Spacer(minLength: 4)
+                  }
+                  .padding(.horizontal, 10)
+                  .padding(.vertical, 6)
+                  .background(Palette.well, in: .rect(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+              }
+            }
+          }
+
           if !session.pendingReminders.isEmpty {
             section(title: "接下来的提醒") {
               ForEach(session.pendingReminders, id: \.id) { reminder in
@@ -98,6 +125,7 @@ struct MenuBarView: View {
 
           if session.firedReminders.isEmpty,
             session.pendingReminders.isEmpty,
+            session.schedule.timelineEntries.isEmpty,
             session.workingConversations.isEmpty,
             session.finishedConversations.isEmpty,
             (session.presence ?? "").isEmpty || isQuietNow

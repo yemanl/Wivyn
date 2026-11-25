@@ -18,10 +18,13 @@ import {
   SKILL_BYTES,
   sanitizePluginDataSlug,
 } from './components.js';
+import { parsePluginHooksPayload, type PluginHookEntry, type PluginHookEvent } from './hooks.js';
 
 export {
   expandPluginVars,
   sanitizePluginDataSlug,
+  type PluginHookEntry,
+  type PluginHookEvent,
   type PluginLspEntry,
   type PluginMcpEntry,
   type PluginSkillEntry,
@@ -39,6 +42,7 @@ export type ParsedPlugin = {
   readonly skills: readonly PluginSkillEntry[];
   readonly mcpServers: readonly PluginMcpEntry[];
   readonly lspServers: readonly PluginLspEntry[];
+  readonly hooks: readonly PluginHookEntry[];
   readonly userConfig: readonly PluginUserConfigField[];
   readonly warnings: readonly string[];
 };
@@ -315,16 +319,73 @@ export async function parsePluginDirectory(
     }
   }
 
+  // 4. Hooks (`hooks/hooks.json` + manifest `hooks`)
+  const hooks: PluginHookEntry[] = [];
+  const loadedHookFiles = new Set<string>();
+  const loadHooksFile = async (absPath: string) => {
+    const resolvedPath = resolve(absPath);
+    if (loadedHookFiles.has(resolvedPath) || !isInsideDir(pluginDir, resolvedPath)) return;
+    loadedHookFiles.add(resolvedPath);
+    let json: unknown;
+    try {
+      json = JSON.parse(await readFile(resolvedPath, 'utf8'));
+    } catch {
+      return;
+    }
+    hooks.push(
+      ...parsePluginHooksPayload(
+        json,
+        { plugin: name, pluginDisplayName: displayName, pluginRoot: pluginDir, sourceFile: resolvedPath },
+        vars,
+      ),
+    );
+  };
+
+  await loadHooksFile(join(pluginDir, 'hooks', 'hooks.json'));
+  if (typeof manifest?.hooks === 'string') {
+    await loadHooksFile(resolve(pluginDir, manifest.hooks));
+  } else if (Array.isArray(manifest?.hooks)) {
+    const inlineItems: unknown[] = [];
+    for (const item of manifest.hooks) {
+      if (typeof item === 'string') {
+        await loadHooksFile(resolve(pluginDir, item));
+      } else {
+        inlineItems.push(item);
+      }
+    }
+    if (inlineItems.length > 0) {
+      hooks.push(
+        ...parsePluginHooksPayload(
+          inlineItems,
+          {
+            plugin: name,
+            pluginDisplayName: displayName,
+            pluginRoot: pluginDir,
+            sourceFile: join(pluginDir, '.claude-plugin', 'plugin.json'),
+          },
+          vars,
+        ),
+      );
+    }
+  } else if (manifest?.hooks && typeof manifest.hooks === 'object') {
+    hooks.push(
+      ...parsePluginHooksPayload(
+        manifest.hooks,
+        {
+          plugin: name,
+          pluginDisplayName: displayName,
+          pluginRoot: pluginDir,
+          sourceFile: join(pluginDir, '.claude-plugin', 'plugin.json'),
+        },
+        vars,
+      ),
+    );
+  }
+
   // Warn about unsupported Phase B components if present (transparently, without failing load)
-  const [hasHooks, hasAgents] = await Promise.all([
-    stat(join(pluginDir, 'hooks', 'hooks.json'))
-      .then(s => s.isFile())
-      .catch(() => false),
-    stat(join(pluginDir, 'agents'))
-      .then(s => s.isDirectory())
-      .catch(() => false),
-  ]);
-  if (hasHooks) warnings.push('包含 hooks/hooks.json（当前版本暂不执行插件 Hooks）');
+  const hasAgents = await stat(join(pluginDir, 'agents'))
+    .then(s => s.isDirectory())
+    .catch(() => false);
   if (hasAgents) warnings.push('包含 agents/ 定义（当前版本暂不加载插件自定义 Subagents）');
 
   return {
@@ -338,6 +399,7 @@ export async function parsePluginDirectory(
     skills: [...skillMap.values()],
     mcpServers: [...mcpMap.values()],
     lspServers: [...lspMap.values()],
+    hooks,
     userConfig,
     warnings,
   };

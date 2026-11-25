@@ -22,3 +22,8 @@ export * from './emotion.js';
 export * from './self.js';
 export * from './pulse.js';
 export * from './feature-map.js';
+export * from './schedule.js';
+export * from './automations.js';
+export * from './hooks.js';
+export * from './observability.js';
+export * from './channels.js';

@@ -264,6 +264,7 @@ struct ContentView: View {
     case .conversation: session.selected?.title ?? session.mind.explorations.first { $0.conversationId == session.selection }?.title ?? ""
     case .settings: "设置 · " + session.section.title
     case .mind: "心智 · " + session.mind.facet.title
+    case .schedule: "日程 · " + session.schedule.selectedDate
     case .featureMap: "Feature Map · " + session.featureMap.projectDisplayName
     }
   }
@@ -280,6 +281,7 @@ struct ContentView: View {
         // while allowing the composer to glide smoothly from StartPage into the conversation on first send.
         ConversationView(conversation: session.conversation)
       case (.running, .mind): MindPage()
+      case (.running, .schedule): SchedulePage(store: session.schedule)
       case (.running, .featureMap): FeatureMapPage()
       }
     }
@@ -293,6 +295,7 @@ struct ContentView: View {
     case (.failed, _): .withered
     case (.running, .conversation): session.conversation.items.isEmpty ? .alive : nil
     case (.running, .mind): nil
+    case (.running, .schedule): nil
     case (.running, .featureMap): nil
     }
   }

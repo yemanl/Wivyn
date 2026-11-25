@@ -113,7 +113,7 @@ test('forgetting blocks every old conversation, edits only injected nodes and su
         name: 'Fixture',
         baseUrl: `http://127.0.0.1:${model.port}/v1`,
         apiKey: 'synthetic',
-        models: [{ id: 'small', contextWindow: 8192, maxTokens: 1024, reasoning: false, images: false }],
+        models: [{ id: 'small', contextWindow: 12288, maxTokens: 1024, reasoning: false, images: false }],
       },
       defaultModel: 'small',
       compaction: { enabled: true, thresholdPercent: 85 },

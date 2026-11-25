@@ -201,30 +201,32 @@ export default defineModule(async ctx => {
   const search: ModuleTool = {
     ...defineTool({
       name: 'tool_search',
-      description: 'Find MCP tools by keywords. Returns names, descriptions and input schemas.',
+      description: 'Find deferred tools (MCP, schedule, automations) by keywords.',
       parameters: Type.Object({ query: Type.String() }),
       replay: 'safe',
       async execute(args) {
         const terms = args.query.toLowerCase().split(/\s+/).filter(Boolean);
-        const matches = [...catalog]
-          .filter(([name, value]) =>
-            terms.every(term => `${name} ${value.tool.description ?? ''}`.toLowerCase().includes(term)),
-          )
-          .slice(0, 20);
+        const matches: Array<{ name: string; description: string; inputSchema: unknown }> = [];
+        const seen = new Set<string>();
+        for (const [name, value] of catalog) {
+          if (terms.every(term => `${name} ${value.tool.description ?? ''}`.toLowerCase().includes(term))) {
+            seen.add(name);
+            matches.push({ name, description: value.tool.description ?? name, inputSchema: value.tool.inputSchema });
+          }
+        }
+        for (const tool of ctx.tools()) {
+          if (!tool.deferred || seen.has(tool.name)) continue;
+          const owner = ctx.toolModule(tool.name);
+          if (owner?.name === 'plan') continue;
+          if (terms.every(term => `${tool.name} ${tool.description ?? ''}`.toLowerCase().includes(term))) {
+            seen.add(tool.name);
+            matches.push({ name: tool.name, description: tool.description ?? tool.name, inputSchema: tool.parameters });
+          }
+        }
+        const limited = matches.slice(0, 20);
         return {
-          output: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify(
-                matches.map(([name, value]) => ({
-                  name,
-                  description: value.tool.description,
-                  inputSchema: value.tool.inputSchema,
-                })),
-              ),
-            },
-          ],
-          control: { addTools: matches.map(([name]) => name) },
+          output: [{ type: 'text' as const, text: JSON.stringify(limited) }],
+          control: { addTools: limited.map(item => item.name) },
         };
       },
     }),

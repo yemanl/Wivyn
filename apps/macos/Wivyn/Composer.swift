@@ -389,7 +389,7 @@ struct Composer: View {
             .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
         }
         .accessibilityLabel("上下文")
-        .floating(panel == .context, close: close) { ContextPanel(context: context) }
+        .floating(panel == .context, close: close) { ContextPanelWithObservability(context: context, conversationId: session.selection, core: session.core) }
       }
 
       // Only while something runs: no process, no capsule.

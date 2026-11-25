@@ -2,41 +2,6 @@ import AppKit
 import Observation
 import WivynKit
 
-enum SettingsSection: String, CaseIterable, Identifiable {
-  case general, appearance, models, plugins, skills, mcp, lsp, web
-  /// The motion sample page; on sample data only.
-  case motion
-  var id: Self { self }
-
-  var title: String {
-    switch self {
-    case .general: "通用"
-    case .appearance: "外观"
-    case .models: "模型"
-    case .plugins: "Plugins"
-    case .skills: "Skills"
-    case .mcp: "MCP"
-    case .lsp: "LSP"
-    case .web: "联网"
-    case .motion: "动效样板"
-    }
-  }
-
-  var symbol: String {
-    switch self {
-    case .general: "gearshape"
-    case .appearance: "circle.lefthalf.filled"
-    case .models: "sparkles"
-    case .plugins: "puzzlepiece.extension"
-    case .skills: "wand.and.stars"
-    case .mcp: "point.3.connected.trianglepath.dotted"
-    case .lsp: "curlybraces"
-    case .web: "globe"
-    case .motion: "waveform.path"
-    }
-  }
-}
-
 /// The gateway being connected or updated. Nothing reaches the core until it is saved.
 struct GatewayDraft: Equatable {
   var name = "Magpie"

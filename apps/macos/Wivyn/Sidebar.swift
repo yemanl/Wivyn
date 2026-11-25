@@ -36,6 +36,8 @@ struct Sidebar: View {
       .scrollIndicators(.never)
 
       VStack(spacing: 1) {
+        SidebarAction(title: "日程", symbol: "calendar", shortcut: "⇧⌘T", selected: session.place == .schedule) { session.openSchedule() }
+          .accessibilityIdentifier("sidebar.schedule")
         SidebarAction(title: "心智", symbol: "camera.macro", shortcut: "⇧⌘M", selected: session.place == .mind, note: mindNote, wakeBeacon: session.hasUnseenWakeBeacon && mindNote == nil) { session.openMind() }
           .help(session.hasUnseenWakeBeacon ? "刚睡醒，留了句话给你" : "")
           .accessibilityIdentifier("sidebar.mind")

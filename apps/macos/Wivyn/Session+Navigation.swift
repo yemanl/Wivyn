@@ -16,6 +16,11 @@ extension Session {
     mind.load()
   }
 
+  func openSchedule() {
+    place = .schedule
+    schedule.load()
+  }
+
   func openFeatureMap(cwd: String? = nil) {
     let targetCwd = cwd ?? activeProjectCwd
     place = .featureMap
@@ -38,7 +43,7 @@ extension Session {
     case .conversation:
       if let selection { return .conversation(selection) }
       return nil
-    case .mind, .settings:
+    case .mind, .schedule, .settings:
       return nil
     }
   }

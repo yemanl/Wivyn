@@ -22,10 +22,13 @@ import {
   parsePluginDirectory,
   sanitizePluginDataSlug,
   type ParsedPlugin,
+  type PluginHookEntry,
   type PluginLspEntry,
   type PluginMcpEntry,
   type PluginSkillEntry,
 } from './manifest.js';
+
+export type { PluginHookEntry } from './manifest.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -44,6 +47,7 @@ export type PluginsApi = {
   getEnabledSkills(cwd?: string): Promise<readonly PluginSkillEntry[]>;
   getEnabledMcpServers(): Promise<readonly PluginMcpEntry[]>;
   getEnabledLspSpecs(): Promise<readonly PluginLspEntry[]>;
+  getEnabledHooks(cwd?: string): Promise<readonly PluginHookEntry[]>;
 };
 
 declare module '../../runtime/module.js' {
@@ -244,7 +248,11 @@ export default defineModule(async ctx => {
         .catch(() => {});
     }
     if (ctx.has('tools')) {
-      ctx.use('tools').refreshLsp();
+      ctx.use('tools')?.refreshLsp?.();
+    }
+    if (ctx.has('hooks')) {
+      const hooksApi = ctx.use('hooks') as { reload?: () => Promise<unknown> } | undefined;
+      await hooksApi?.reload?.().catch(() => {});
     }
     ctx.emit('changed', {});
   }
@@ -466,6 +474,10 @@ export default defineModule(async ctx => {
     async getEnabledLspSpecs() {
       const items = await scanInstalled({ onlyEnabled: true });
       return items.flatMap(item => item.parsed.lspServers);
+    },
+    async getEnabledHooks(cwd?: string) {
+      const items = await scanInstalled({ cwd, onlyEnabled: true });
+      return items.flatMap(item => item.parsed.hooks);
     },
   };
 

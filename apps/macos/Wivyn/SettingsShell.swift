@@ -2,6 +2,47 @@ import AppKit
 import SwiftUI
 import WivynKit
 
+enum SettingsSection: String, CaseIterable, Identifiable {
+  case general, appearance, models, automations, hooks, channels, plugins, skills, mcp, lsp, web
+  /// The motion sample page; on sample data only.
+  case motion
+  var id: Self { self }
+
+  var title: String {
+    switch self {
+    case .general: "通用"
+    case .appearance: "外观"
+    case .models: "模型"
+    case .automations: "常驻托付"
+    case .hooks: "生命周期钩子"
+    case .channels: "离桌通道"
+    case .plugins: "Plugins"
+    case .skills: "Skills"
+    case .mcp: "MCP"
+    case .lsp: "LSP"
+    case .web: "联网"
+    case .motion: "动效样板"
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .general: "gearshape"
+    case .appearance: "circle.lefthalf.filled"
+    case .models: "sparkles"
+    case .automations: "clock.badge.checkmark"
+    case .hooks: "bolt.horizontal"
+    case .channels: "paperplane"
+    case .plugins: "puzzlepiece.extension"
+    case .skills: "wand.and.stars"
+    case .mcp: "point.3.connected.trianglepath.dotted"
+    case .lsp: "curlybraces"
+    case .web: "globe"
+    case .motion: "waveform.path"
+    }
+  }
+}
+
 /// Settings in the sidebar's place, after Linear: the way back on top, then the sections. Escape goes back too,
 /// unless a form is open over the page, which Escape closes first.
 struct SettingsNav: View {
@@ -47,6 +88,9 @@ struct SettingsPages: View {
       case .general: GeneralSettings()
       case .appearance: AppearanceSettings()
       case .models: ModelSettingsPage()
+      case .automations: AutomationsSettings()
+      case .hooks: HooksSettings()
+      case .channels: ChannelsSettings()
       case .plugins: PluginSettings()
       case .skills: SkillSettings()
       case .mcp: McpSettings()
