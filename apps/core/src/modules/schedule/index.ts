@@ -32,6 +32,12 @@ import { scheduleTools } from './tools.js';
 
 const MAX_PROMPT_CHARS = 1_200;
 
+const SCHEDULE_GUIDE = [
+  'Schedule & two-way Apple Calendar tools are deferred: call `tool_search({ query: "schedule" })` then invoke them directly by name.',
+  '- `schedule_capture`: batch-extract events, deadlines & tasks (including pasted notices) with checklists, conflict checks & reminder suggestions (pair with `reminder_set`).',
+  '- `schedule_overview`: read timeline/deadlines/prefs; `schedule_plan_day`: energy-aware time-blocking; `schedule_update`: edit/complete/delete or cascade-reschedule.',
+].join('\n');
+
 export interface ScheduleApi {
   overview(input?: ScheduleOverviewInput): ScheduleOverview;
   captureItems(items: readonly UpsertScheduleItemInput[]): CaptureItemsResult;
@@ -228,7 +234,10 @@ export default defineModule(ctx => {
     rootOnly: true,
     description: 'Owner schedule, itinerary, daily time-blocking, cascade rescheduling, and EventKit sync.',
     api,
-    sections: [section('schedule', () => api.promptSummary(ctx.now()))],
+    sections: [
+      section('schedule_guide', () => SCHEDULE_GUIDE),
+      section('schedule', () => api.promptSummary(ctx.now())),
+    ],
     tools: scheduleTools(
       {
         store: requireStore,

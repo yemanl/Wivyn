@@ -493,8 +493,17 @@ test('standing orders, prompt section, run history, tools metadata, and protocol
       assert.equal(isExploreSafe(tool), false);
     }
 
-    // Empty standing_orders section returns undefined
+    // Static automations guide section is always available while empty standing_orders returns undefined
     const ext = host.extension('automations');
+    const guideSection = ext?.sections?.find(s => s.key === 'automations');
+    assert.ok(guideSection, 'automations module must expose static automations guide section');
+    const guideText = await guideSection.render({} as never, BACKGROUND_CONTEXT);
+    assert.ok(
+      typeof guideText === 'string' &&
+        guideText.includes('script_only') &&
+        guideText.includes('code_dry_run') &&
+        guideText.includes(`${home}/scripts/`),
+    );
     const standingSection = ext?.sections?.find(s => s.key === 'standing_orders');
     assert.ok(standingSection);
     assert.equal(await standingSection.render({} as never, BACKGROUND_CONTEXT), undefined);

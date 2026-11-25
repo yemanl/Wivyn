@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createClient, type ModuleEvent, readEvent } from '@wivyn/protocol';
 import { channels as protocolChannels } from '@wivyn/protocol';
-import { defineModule, type ModuleContext } from '../../runtime/module.js';
+import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
 import { openRuntime } from '../../runtime/runtime.js';
 import { automationsModule } from '../automations/index.js';
 import scheduleModule from '../schedule/index.js';
@@ -475,6 +475,14 @@ test('automation forwarding pushes succeeded/failed runs and stop() aborts activ
     home: join(root, 'home'),
     dataDirectory: join(root, 'data'),
     modules: [
+      defineModule(() => ({
+        name: 'conversations',
+        api: {
+          idOf: async () => 'root-conv',
+          inputState: async () => ({ root: true }),
+          onWorking: () => () => {},
+        },
+      })),
       automationsModule({
         pollIntervalMs: 0,
         getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
@@ -530,6 +538,36 @@ test('automation forwarding pushes succeeded/failed runs and stop() aborts activ
     const direct = await ctx.use('channels').sendToOwner('Direct ping');
     assert.deepEqual(direct, { sentCount: 1, chatIds: ['5555'] });
     assert.equal(mock.sentMessages.at(-1)!.text, 'Direct ping');
+
+    // Prompt section reflects connected status without volatile timestamps, and deferred telegram_send tool works.
+    const channelsExt = host.extension('channels');
+    const channelsSection = channelsExt?.sections?.find(s => s.key === 'channels');
+    assert.ok(channelsSection, 'channels module must expose channels prompt section');
+    const connectedPrompt = await channelsSection.render({} as never, BACKGROUND_CONTEXT);
+    assert.ok(
+      typeof connectedPrompt === 'string' &&
+        connectedPrompt.includes('1 paired chat(s)') &&
+        connectedPrompt.includes('telegram_send') &&
+        connectedPrompt.includes('/today'),
+    );
+
+    const sendTool = channelsExt?.tools?.find(t => t.name === 'telegram_send');
+    assert.ok(sendTool && sendTool.deferred === true && sendTool.replay === 'unsafe');
+    const sendRes = await sendTool.execute({ text: 'Hello from tool!' }, {} as never, {} as never);
+    assert.equal(sendRes.isError, undefined);
+    assert.equal(mock.sentMessages.at(-1)!.text, 'Hello from tool!');
+
+    // Disabling channel blocks telegram_send cleanly and updates prompt section.
+    await client.configure({ enabled: false });
+    const disabledRes = await sendTool.execute({ text: 'Should fail' }, {} as never, {} as never);
+    assert.equal(disabledRes.isError, true);
+    const disabledPrompt = await channelsSection.render({} as never, BACKGROUND_CONTEXT);
+    assert.ok(typeof disabledPrompt === 'string' && disabledPrompt.includes('disabled'));
+
+    // Re-enable before closing so host.close() still verifies aborting an active long poll.
+    const prevUpdates = mock.stats.getUpdatesCalls;
+    await client.configure({ enabled: true });
+    await waitUntil(() => mock.stats.getUpdatesCalls > prevUpdates);
 
     const stopStart = Date.now();
     await host.close();

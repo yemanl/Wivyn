@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createClient, type ModuleEvent } from '@wivyn/protocol';
 import { schedule as protocolSchedule } from '@wivyn/protocol';
-import { defineModule, type ModuleContext } from '../../runtime/module.js';
+import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
 import { openRuntime } from '../../runtime/runtime.js';
 import scheduleModule from './index.js';
 import {
@@ -379,6 +379,13 @@ test('schedule module integrates via protocol contract, ModuleApis, prompt secti
     now,
     onEvent: e => events.push(e),
     modules: [
+      defineModule(() => ({
+        name: 'conversations',
+        api: {
+          idOf: async () => 'root-conv',
+          inputState: async () => ({ root: true }),
+        },
+      })),
       scheduleModule,
       defineModule(c => ({
         name: 'fixture-schedule',
@@ -398,6 +405,11 @@ test('schedule module integrates via protocol contract, ModuleApis, prompt secti
     const api = ctx.use('schedule');
     // Empty prompt summary returns undefined.
     assert.equal(api.promptSummary(now()), undefined);
+    const scheduleExt = host.extension('schedule');
+    const guideSection = scheduleExt?.sections?.find(s => s.key === 'schedule_guide');
+    assert.ok(guideSection, 'schedule module must expose static schedule_guide section');
+    const guideText = await guideSection.render({} as never, BACKGROUND_CONTEXT);
+    assert.ok(typeof guideText === 'string' && guideText.includes('tool_search') && guideText.includes('schedule_capture'));
 
     // Tool metadata check: effect: 'none', mutatesState on mutating tools only.
     const tools = new Map(ctx.tools().map(t => [t.name, t]));

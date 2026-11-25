@@ -128,7 +128,16 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
       rootOnly: true,
       description:
         'Resident delegation engine: scheduled watchdogs, background agent automations, code dry-runs, and standing orders.',
-      sections: [section('standing_orders', () => (store ? store.renderStandingOrdersSection() : undefined))],
+      sections: [
+        section('automations', () =>
+          [
+            'Resident automations & standing orders are deferred: call `tool_search({ query: "automation" })` or `tool_search({ query: "standing_order" })` then call them directly.',
+            '- One-off ping -> `reminder_set`; ongoing prompt rule -> `standing_order_set`; facts/episodes -> `memory_remember`; scheduled run (`cron`/`interval`/`once`) -> `automation_create` (`automation_list`/`automation_update`/`automation_run_now`, gating: `respectQuietHours`/`idleOnly`/active hours).',
+            `- Modes: \`script_only\` (zero-token script under \`${ctx.home}/scripts/\`, secrets stripped; exit 0 + empty stdout = silent, stdout = alert, non-zero = fail), \`agent\`, \`code_dry_run\` (LayerFS staged branch).`,
+          ].join('\n'),
+        ),
+        section('standing_orders', () => (store ? store.renderStandingOrdersSection() : undefined)),
+      ],
       tools: automationTools(() => ({
         list: includeDisabled => api.list({ includeDisabled: includeDisabled ?? true }),
         create: input => api.create(input),

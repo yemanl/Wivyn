@@ -201,7 +201,7 @@ export default defineModule(async ctx => {
   const search: ModuleTool = {
     ...defineTool({
       name: 'tool_search',
-      description: 'Find deferred tools (MCP, schedule, automations) by keywords.',
+      description: 'Find deferred tools (MCP, schedule, automations, telegram) by keywords and load them for use.',
       parameters: Type.Object({ query: Type.String() }),
       replay: 'safe',
       async execute(args) {
@@ -236,7 +236,8 @@ export default defineModule(async ctx => {
   const callTool: ModuleTool = {
     ...defineTool({
       name: 'tool_call',
-      description: 'Call an MCP tool discovered through tool_search with its exact arguments.',
+      description:
+        'Call an MCP tool discovered through tool_search with its exact arguments. Built-in deferred tools (schedule_*, automation_*, standing_order_set, telegram_send) are called directly by name after tool_search.',
       parameters: Type.Object({ name: Type.String(), arguments: Type.Record(Type.String(), Type.Unknown()) }),
       replay: 'unsafe',
       async execute(args, _api, ctxArg) {
@@ -436,7 +437,7 @@ export default defineModule(async ctx => {
       section(
         'plugins',
         () =>
-          `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}, and from enabled plugins under ${home}/plugins/. Use tool_search with keywords to discover relevant tools and schemas, then tool_call with their exact name and arguments. Tools act directly without grants or approval.`,
+          `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}, and from enabled plugins under ${home}/plugins/. Use tool_search with keywords to discover and load deferred tools (both MCP tools and built-in schedule/automation/telegram tools). Call built-in deferred tools directly by name once loaded; call MCP tools directly or via tool_call with their exact name and arguments. Tools act directly without grants or approval.`,
         { tag: false },
       ),
     ],

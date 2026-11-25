@@ -637,6 +637,18 @@ process.stdout.write(JSON.stringify({ additionalContext: 'stream-hook-note' }));
 
     const stdinPayload = JSON.parse(await readFile(payloadFile, 'utf8')) as { resultSummary?: string };
     assert.match(stdinPayload.resultSummary ?? '', /line-1\nline-2/);
+
+    // Hooks module also renders static capability guide with exact home hooks.json path.
+    const hooksExt = runtime.extension('hooks');
+    const hooksSection = hooksExt?.sections?.find(s => s.key === 'hooks');
+    assert.ok(hooksSection, 'hooks module must expose static hooks guide section');
+    const hooksGuide = await hooksSection.render({} as never, {} as never);
+    assert.ok(
+      typeof hooksGuide === 'string' &&
+        hooksGuide.includes(`${home}/hooks.json`) &&
+        hooksGuide.includes('PreToolUse') &&
+        hooksGuide.includes('additionalContext'),
+    );
   } finally {
     await runtime?.close();
     await rm(root, { recursive: true, force: true });

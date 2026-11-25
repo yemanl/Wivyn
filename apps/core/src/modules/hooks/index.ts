@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { CompactionTask, type ConversationId } from '@earendil-works/pi-durable';
 import { ModuleError, serve } from '@wivyn/protocol';
-import { defineModule, hook, type ModuleTool } from '../../runtime/module.js';
+import { defineModule, hook, section, type ModuleTool } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
 import type { PluginHookEntry } from '../plugins/manifest.js';
 import {
@@ -37,6 +37,13 @@ export type {
 } from './types.js';
 
 const MAX_RESULT_SUMMARY_CHARS = 1000;
+
+function buildHooksGuide(home: string): string {
+  return [
+    `Lifecycle hooks (\`PreToolUse\`, \`PostToolUse\`, \`TurnEnd\`/\`Stop\`, \`PreCompact\`) merge & hot-reload from \`${home}/hooks.json\`, \`<project>/.wivyn/hooks.json\`, and plugin \`hooks/hooks.json\`: \`{"hooks":{"<Event>":[{"matcher":"bash|edit|*","hooks":[{"type":"command","command":"..."}]}]}}\` (or \`type:"http",url\`).`,
+    'Matchers accept regex & Claude aliases (`Bash`/`Edit`/`Write`/`Read`). Stdin JSON: `{event,toolName,args,resultSummary,cwd,conversationId}` (env: `WIVYN_HOOK_EVENT`, `WIVYN_PROJECT_DIR`). `PreToolUse` exit 2 or `{"decision":"block","reason"}` blocks; `PostToolUse` `{"additionalContext"}` appends a `[Hook]` note.',
+  ].join('\n');
+}
 
 async function mtimeKey(path: string | null): Promise<string> {
   if (!path) return 'none';
@@ -312,6 +319,7 @@ export default defineModule(ctx => {
     description:
       'Deterministic lifecycle hooks (PreToolUse, PostToolUse, TurnEnd, PreCompact) from global, project, and plugin hooks.json.',
     api,
+    sections: [section('hooks', () => buildHooksGuide(home))],
     wraps: [{ all: true, wrap: wrapTool }],
     hooks: [
       hook(CompactionTask, {

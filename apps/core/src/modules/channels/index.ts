@@ -1,7 +1,14 @@
 import { randomInt } from 'node:crypto';
 import { join } from 'node:path';
 import { ModuleError, serve } from '@wivyn/protocol';
-import { defineModule, type ModuleContext } from '../../runtime/module.js';
+import {
+  defineModule,
+  defineTool,
+  type ModuleContext,
+  type ModuleTool,
+  section,
+  Type,
+} from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
 import type { AutomationRun } from '../automations/schema.js';
 import {
@@ -361,6 +368,99 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       await sendToChats(formatAutomationRunMessage(run, name), config.allowedChatIds);
     }
 
+    function renderChannelsSection(): string {
+      const botTag = config.botUsername ? ` (@${config.botUsername})` : '';
+      const pairedCount = config.allowedChatIds.length;
+      if (config.enabled && config.botToken && pairedCount > 0) {
+        return (
+          `Telegram off-desk channel: ${connected ? 'connected' : 'enabled'}${botTag}, ${pairedCount} paired chat(s) ` +
+          `(forward: automations=${config.forwardAutomations ? 'on' : 'off'}, reminders=${config.forwardReminders ? 'on' : 'off'}). ` +
+          'Call `tool_search({ query: "telegram" })` then `telegram_send` only when asked to message Telegram. ' +
+          'Phone commands: `/today`, `/capture <text>`, `/status`, or direct chat.'
+        );
+      }
+      const status = config.botToken
+        ? `configured${botTag} (${!config.enabled ? 'disabled' : 'unpaired'})`
+        : 'not configured';
+      return `Telegram off-desk channel: ${status} (setup in Settings -> 离桌通道; phone commands: \`/today\`, \`/capture <text>\`, \`/status\`).`;
+    }
+
+    const telegramSendTool: ModuleTool = {
+      ...defineTool({
+        name: 'telegram_send',
+        description:
+          'Send a text message to the owner on their paired Telegram chat(s). Use only when the owner asks to message their phone/Telegram or deliver an off-desk update.',
+        replay: 'unsafe',
+        parameters: Type.Object({
+          text: Type.String({
+            minLength: 1,
+            maxLength: 16_000,
+            description: 'Message text to deliver to the owner via Telegram.',
+          }),
+        }),
+        async execute(input) {
+          const text = input.text.trim();
+          if (!text) {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: 'message_text_required' }],
+            };
+          }
+          if (!config.enabled || !config.botToken) {
+            return {
+              isError: true,
+              output: [
+                {
+                  type: 'text',
+                  text: 'telegram_not_connected: enable and configure Telegram in Settings -> 离桌通道 first.',
+                },
+              ],
+            };
+          }
+          if (config.allowedChatIds.length === 0) {
+            return {
+              isError: true,
+              output: [
+                {
+                  type: 'text',
+                  text: 'no_paired_chats: pair an owner Telegram chat in Settings -> 离桌通道 first.',
+                },
+              ],
+            };
+          }
+          try {
+            const result = await sendToChats(text, config.allowedChatIds);
+            return {
+              output: [
+                {
+                  type: 'text',
+                  text: JSON.stringify({
+                    ok: result.sentCount > 0,
+                    sentCount: result.sentCount,
+                    chatIds: result.chatIds,
+                  }),
+                },
+              ],
+            };
+          } catch (error) {
+            const rawMsg = error instanceof Error ? error.message : String(error);
+            return {
+              isError: true,
+              output: [
+                {
+                  type: 'text',
+                  text: `telegram_send_failed: ${redactTelegramToken(rawMsg, config.botToken).slice(0, 500)}`,
+                },
+              ],
+            };
+          }
+        },
+      }),
+      deferred: true as const,
+      effect: 'none',
+      mutatesState: true,
+    };
+
     const api: ChannelsApi = {
       status: () => currentStatus(),
       sendToOwner: async text =>
@@ -374,6 +474,8 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       rootOnly: true,
       description: 'Telegram off-desk channel: long polling, pairing, slash commands, and forwarding.',
       api,
+      sections: [section('channels', () => renderChannelsSection())],
+      tools: [telegramSendTool],
       methods: serve(channelsContract, {
         status: async () => currentStatus(),
         configure: input =>
