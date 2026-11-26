@@ -84,6 +84,14 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     super.scrollWheel(with: event)
   }
 
+  /// Expose embedded SwiftUI block hosts (video players, images, diagrams, code blocks) to VoiceOver and AX drivers.
+  override func accessibilityChildren() -> [Any]? {
+    let base = super.accessibilityChildren() ?? []
+    let hosts = subviews.filter { $0 is BlockHostView }
+    guard !hosts.isEmpty else { return base.isEmpty ? nil : base }
+    return base + hosts
+  }
+
   static func make() -> ProseView {
     let view = ProseView(usingTextLayoutManager: true)
     view.isEditable = false
@@ -380,6 +388,10 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     if invalidated {
       heightCache.removeAll(keepingCapacity: true)
       lastReportedHeight = -1
+      if let manager = textLayoutManager {
+        manager.ensureLayout(for: manager.documentRange)
+      }
+      placeBlocks()
       invalidateIntrinsicContentSize()
     }
   }

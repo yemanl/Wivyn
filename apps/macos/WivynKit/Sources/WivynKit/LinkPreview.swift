@@ -25,7 +25,10 @@ public struct LinkMetadata: Equatable, Hashable, Sendable, Codable {
 
 /// Pure-Swift URL extraction and Open Graph / X metadata parsing (tested in WivynKit).
 public enum LinkPreviewParser {
-  private static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif"]
+  private static let mediaExtensions: Set<String> = [
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif",
+    "mp4", "mov", "m4v", "webm",
+  ]
 
   private struct ExtractionCache {
     let imageRegex = try? NSRegularExpression(pattern: #"!\[[^\]]*\]\([^)\s]+\)"#)
@@ -66,7 +69,7 @@ public enum LinkPreviewParser {
         else { continue }
 
         let ext = url.pathExtension.lowercased()
-        if imageExtensions.contains(ext) { continue }
+        if mediaExtensions.contains(ext) { continue }
 
         let normalized = url.absoluteString
         if seen.insert(normalized).inserted {

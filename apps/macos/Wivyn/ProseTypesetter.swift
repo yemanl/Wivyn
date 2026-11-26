@@ -69,7 +69,7 @@ import WivynKit
       case .rule:
         style.minimumLineHeight = 9
         style.maximumLineHeight = 9
-      case .code, .table, .image, .math: break
+      case .code, .table, .image, .video, .math: break
       }
       var attributes: [NSAttributedString.Key: Any] = [.paragraphStyle: style]
       if block.quote > 0 {
@@ -93,7 +93,8 @@ import WivynKit
     switch (block.kind, next.kind) {
     case (_, .heading(let level, _)): return level == 1 ? 24 : level == 2 ? 20 : 16
     case (.heading(let level, _), _): return level == 1 ? 11 : level == 2 ? 10 : 9
-    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (.math, _), (_, .math), (.rule, _), (_, .rule): return 16
+    case (.video, _): return 10
+    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (_, .video), (.math, _), (_, .math), (.rule, _), (_, .rule): return 16
     default:
       if (block.quote == 0) != (next.quote == 0) { return 16 }
       if block.quote > 0 && next.quote > 0 { return 12 }
@@ -142,6 +143,8 @@ import WivynKit
       out.append(attachment(.table(table), at: index))
     case .image(let alt, let url):
       out.append(attachment(.image(alt: alt, url: url), at: index))
+    case .video(let title, let url):
+      out.append(attachment(.video(title: title, url: url), at: index))
     case .math(let latex):
       out.append(attachment(.math(latex), at: index))
     }

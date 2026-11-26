@@ -99,6 +99,28 @@ private func plain(_ text: AttributedString) -> String { String(text.characters)
   #expect(plain(after).trimmingCharacters(in: .whitespaces) == "后面还有字")
 }
 
+@Test func videoBlocksParseMediaSyntaxAndStandaloneLinks() {
+  let blocks = Markdown.parse("""
+    组件演示录屏：
+
+    ![视频播放器演示](file:///tmp/demo.mp4)
+
+    ![](/tmp/clip.mov)
+
+    [远程演示](https://example.com/walkthrough.m4v)
+
+    正文里顺手提一句 [clip.mp4](file:///tmp/inline.mp4) 不应拆行。
+    """)
+  #expect(blocks.count == 5)
+  guard case .paragraph(let intro) = blocks[0].kind else { Issue.record("expected intro paragraph"); return }
+  #expect(plain(intro) == "组件演示录屏：")
+  #expect(blocks[1].kind == .video(title: "视频播放器演示", url: URL(string: "file:///tmp/demo.mp4")!))
+  #expect(blocks[2].kind == .video(title: "", url: URL(filePath: "/tmp/clip.mov")))
+  #expect(blocks[3].kind == .video(title: "远程演示", url: URL(string: "https://example.com/walkthrough.m4v")!))
+  guard case .paragraph(let trailing) = blocks[4].kind else { Issue.record("inline link must stay paragraph"); return }
+  #expect(plain(trailing).contains("clip.mp4"))
+}
+
 @Test func emphasisNextToCJKPunctuationParsesCleanly() {
   let samples: [(input: String, expectedPlain: String, expectedStrong: [String])] = [
     (

@@ -10,7 +10,7 @@ enum DesignFixtures {
     ("Swift 并发里的 Mutex", "2026-11-08T15:30:00Z", "/Users/yem/Developer/Wivyn"),
     ("给妈妈挑生日礼物", "2026-11-07T19:48:00Z", nil),
     ("整理 11 月的账单", "2026-11-06T10:02:00Z", nil),
-    ("东京公寓的租约条款", "2026-11-03T08:20:00Z", nil),
+    (UserDefaults.standard.string(forKey: "videoFixture") != nil ? "内嵌视频播放组件演示" : "东京公寓的租约条款", "2026-11-03T08:20:00Z", nil),
     ("WWDC 笔记：SwiftUI 新布局", "2026-10-21T14:10:00Z", nil),
     ("旧版 Electron 外壳的退役清单", "2026-10-12T11:00:00Z", "/Users/yem/Developer/Wivyn"),
     ("优化侧边栏的项目布局", "2026-11-09T12:00:00Z", "/Users/yem/Developer/Wivyn"),
@@ -54,6 +54,7 @@ enum DesignFixtures {
     case 5: (Conversation(items: planning, turns: [Turn(requestId: "r1", message: "", status: .answered)],
         todos: planSteps.map { Todo(content: $0, status: .pending) },
         plan: PlanState(conversationId: conversations[5].conversationId, on: true, ready: "plan-1")), nil)
+    case 6: (Conversation(items: videoShowcase(), turns: [Turn(requestId: "r1", message: "", status: .answered)]), nil)
     default: (Conversation(), nil)
     }
   }
@@ -509,6 +510,24 @@ enum DesignFixtures {
       ```
       """)),
   ]
+
+  /// Sample conversation showcasing the inline video player when `-videoFixture <path>` is passed in `-design YES`.
+  private static func videoShowcase() -> [TranscriptItem] {
+    guard let path = UserDefaults.standard.string(forKey: "videoFixture"), !path.isEmpty else {
+      return []
+    }
+    let url = URL(filePath: path).absoluteString
+    return [
+      .message(.init(seq: 1, live: false, role: .owner, text: "把刚才新做的组件交互完整演示录一段视频发我看看，别发多帧拼图。")),
+      .message(.init(seq: 2, live: false, role: .wivyn, text: """
+        录好啦，直接原地就能点开看——悬停会浮出磨砂控制条，拖进度条带磁吸时间气泡，也能切倍速、静音或者一键放大：
+
+        ![Wivyn 主界面与心智页交互实录](\(url))
+
+        点画面任意处秒切播放/暂停，播放时移开鼠标控制条会自动收隐，只留一条贴底的紫藤细进度线。
+        """)),
+    ]
+  }
 
   /// The reply as a model sends it: a few characters at a time, in uneven bursts.
   static func arriving() -> AsyncStream<TranscriptItem> {

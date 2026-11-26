@@ -27,6 +27,7 @@ public struct MarkdownBlock: Hashable, Sendable {
     case code(language: String?, text: String)
     case table(MarkdownTable)
     case image(alt: String, url: URL)
+    case video(title: String, url: URL)
     case math(String)
     case rule
   }
@@ -147,7 +148,8 @@ public enum Markdown {
     }
   }
 
-  /// Splits a paragraph containing Markdown images (`![alt](url)`) or display math placeholders into standalone blocks.
+  /// Splits a paragraph containing Markdown images (`![alt](url)`), inline videos (`![title](...mp4)` or standalone
+  /// `[title](...mp4)`), or display math placeholders into standalone blocks.
   private static func paragraphBlocks(
     _ slice: AttributedSubstring,
     template: MarkdownBlock,
@@ -159,6 +161,13 @@ public enum Markdown {
       var mathBlock = template
       mathBlock.kind = .math(blockMath[blockIdx])
       return [mathBlock]
+    }
+
+    // Standalone Markdown link pointing to a video file (`[demo.mp4](file:///.../demo.mp4)`) becomes an inline video block.
+    if let standalone = standaloneVideoLink(in: slice) {
+      var videoBlock = template
+      videoBlock.kind = .video(title: standalone.title, url: standalone.url)
+      return [videoBlock]
     }
 
     let hasBlockTokens = !blockMath.isEmpty && rawPlain.contains(mathTokenStart)
@@ -186,14 +195,14 @@ public enum Markdown {
     }
 
     for run in slice.runs {
-      if let rawURL = run.imageURL, let resolved = resolveImageURL(rawURL) {
+      if let rawURL = run.imageURL, let resolved = resolveMediaURL(rawURL) {
         flushText()
         let alt = String(slice[run.range].characters)
           .replacingOccurrences(of: "\u{200B}", with: "")
           .trimmingCharacters(in: .whitespacesAndNewlines)
         var block = template
         block.leadsItem = first ? template.leadsItem : false
-        block.kind = .image(alt: alt, url: resolved)
+        block.kind = isVideoURL(resolved) ? .video(title: alt, url: resolved) : .image(alt: alt, url: resolved)
         out.append(block)
         first = false
       } else if run.inlinePresentationIntent?.contains(.softBreak) == true {
@@ -225,7 +234,35 @@ public enum Markdown {
     return out
   }
 
-  private static func resolveImageURL(_ raw: URL) -> URL? {
+  private static let videoExtensions: Set<String> = ["mp4", "mov", "m4v", "webm"]
+
+  /// Whether a resolved media URL points to a video asset suitable for inline playback.
+  public static func isVideoURL(_ url: URL) -> Bool {
+    videoExtensions.contains(url.pathExtension.lowercased())
+  }
+
+  /// Detects a paragraph consisting solely of a single Markdown link to a video file (`[label](url.mp4)`).
+  private static func standaloneVideoLink(in slice: AttributedSubstring) -> (title: String, url: URL)? {
+    var linkURL: URL?
+    var titleParts: [String] = []
+    for run in slice.runs {
+      let text = String(slice[run.range].characters)
+      if let rawLink = run.link {
+        guard let resolved = resolveMediaURL(rawLink), isVideoURL(resolved) else { return nil }
+        if let existing = linkURL, existing != resolved { return nil }
+        linkURL = resolved
+        titleParts.append(text)
+      } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        return nil
+      }
+    }
+    guard let url = linkURL else { return nil }
+    let joined = titleParts.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+    let title = (joined == url.absoluteString || joined == url.path(percentEncoded: false)) ? "" : joined
+    return (title: title, url: url)
+  }
+
+  private static func resolveMediaURL(_ raw: URL) -> URL? {
     if let scheme = raw.scheme?.lowercased() {
       if scheme == "http" || scheme == "https" || scheme == "file" { return raw }
       return nil

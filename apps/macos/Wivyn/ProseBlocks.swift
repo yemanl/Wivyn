@@ -9,11 +9,12 @@ import WivynKit
     case code(language: String?, text: String)
     case table(MarkdownTable)
     case image(alt: String, url: URL)
+    case video(title: String, url: URL)
     case math(String)
 
     func sameKind(as other: Content) -> Bool {
       switch (self, other) {
-      case (.code, .code), (.table, .table), (.image, .image), (.math, .math): true
+      case (.code, .code), (.table, .table), (.image, .image), (.video, .video), (.math, .math): true
       default: false
       }
     }
@@ -26,6 +27,8 @@ import WivynKit
         ([table.header] + table.rows).map { $0.map { String($0.characters) }.joined(separator: "\t") }.joined(separator: "\n")
       case .image(let alt, let url):
         alt.isEmpty ? url.absoluteString : "![\(alt)](\(url.absoluteString))"
+      case .video(let title, let url):
+        title.isEmpty ? url.absoluteString : "![\(title)](\(url.absoluteString))"
       case .math(let latex):
         "$$\n\(latex)\n$$"
       }
@@ -33,6 +36,7 @@ import WivynKit
   }
 
   var onLayoutChange: (@MainActor () -> Void)?
+  var layoutRevision = 0
   var showingDiagramSource = false {
     didSet {
       if showingDiagramSource != oldValue {
@@ -94,11 +98,14 @@ final class BlockAttachment: NSTextAttachment {
     host.sizingOptions = []
     return host
   }()
-  @MainActor private lazy var sizer: NSHostingController<BlockView> = {
+  @MainActor private var cachedSizer: NSHostingController<BlockView>?
+  @MainActor private var sizer: NSHostingController<BlockView> {
+    if let cachedSizer { return cachedSizer }
     let controller = NSHostingController(rootView: BlockView(model: model, measuring: true))
     controller.sizingOptions = []
+    cachedSizer = controller
     return controller
-  }()
+  }
 
   init(model: BlockModel) {
     self.model = model
@@ -117,6 +124,8 @@ final class BlockAttachment: NSTextAttachment {
   @MainActor private func invalidateHeight() {
     heightsByWidth.removeAll(keepingCapacity: true)
     lastMeasured = nil
+    model.layoutRevision &+= 1
+    cachedSizer = nil
     onHeightChange?()
   }
 
@@ -238,6 +247,7 @@ struct BlockView: View {
   }
 
   var body: some View {
+    let _ = model.layoutRevision
     switch model.content {
     case .code(let language, let text):
       if language?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "mermaid" {
@@ -253,6 +263,7 @@ struct BlockView: View {
       }
     case .table(let table): TableBlock(table: table)
     case .image(let alt, let url): ImageBlock(alt: alt, url: url, onLayoutChange: model.onLayoutChange)
+    case .video(let title, let url): VideoBlock(title: title, url: url, measuring: measuring, onLayoutChange: model.onLayoutChange)
     case .math(let latex): MathBlock(latex: latex)
     }
   }
