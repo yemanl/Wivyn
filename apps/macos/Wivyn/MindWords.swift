@@ -69,6 +69,17 @@ enum MindWords {
   }
 
   private static func year(_ value: Int) -> String { String(value).compactMap(\.wholeNumberValue).map { digits[$0] }.joined() }
+
+  /// Friendly display label for a node scope path; internal exploration sandboxes are labelled gracefully.
+  static func scopeLabel(_ scope: String) -> String {
+    if isSandboxScope(scope) { return "探索沙盒" }
+    let name = URL(filePath: scope).lastPathComponent
+    return name.isEmpty ? scope : name
+  }
+
+  static func isSandboxScope(_ scope: String) -> Bool {
+    scope.contains("/Wivyn/sandbox/")
+  }
 }
 
 extension NodeKind {
@@ -78,6 +89,15 @@ extension NodeKind {
     case .concept: "认识"
     case .belief: "看法"
     case .procedure: "做法"
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .episode: "clock"
+    case .concept: "book.closed"
+    case .belief: "quote.opening"
+    case .procedure: "list.bullet"
     }
   }
 }
@@ -166,6 +186,24 @@ extension DispositionView.Kind {
     case .habit: "习惯"
     case .value: "在意"
     case .aversion: "不喜欢"
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .value: "sparkle"
+    case .taste: "leaf"
+    case .habit: "arrow.triangle.2.circlepath"
+    case .aversion: "minus.circle"
+    }
+  }
+
+  var note: String {
+    switch self {
+    case .value: "做事与相处时放在心上的分寸"
+    case .taste: "审美、质感与日常里的偏爱"
+    case .habit: "一起磨合出来的顺手节拍"
+    case .aversion: "明确避开、不愿将就的事"
     }
   }
 }

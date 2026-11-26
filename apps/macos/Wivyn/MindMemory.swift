@@ -1,79 +1,282 @@
+import AppKit
 import SwiftUI
 import WivynKit
 
-/// 记忆: what she remembers, one node at a time. On the left a search and the nodes; on the right the open one: what
-/// it is and where it came from, its 书腰 (when she should think of it), what it says, what it is tied to, and the
-/// very words it was taken from. The owner can revise a node or have her forget it.
+/// 记忆: a high-density management workbench for hundreds of graph nodes.
+/// Left pane pairs search, kind/scope/active filters, context menus and batch selection;
+/// right pane (`MindMemoryDetail.swift`) keeps actions pinned above the Songti title, 书腰 obi band, links and evidence.
 struct MemoryFacet: View {
   @Environment(Session.self) private var session
 
   var body: some View {
     let mind = session.mind
-    if mind.nodes.isEmpty && mind.query.isEmpty && mind.kind == nil {
+    if mind.nodes.isEmpty && !mind.hasMemoryFilters {
       MindColumn {
         EmptyNote(title: "她还没记住什么", note: "你和她说过的事、她看到和想通的事，会一条条出现在这里。\n每一条都能追到当时的原话。") { EmptyView() }
       }
     } else {
       HStack(spacing: 0) {
-        NodeList().frame(width: 280)
-        Rectangle().fill(Palette.lineSoft).frame(width: 0.5).padding(.vertical, 12)
+        NodeList()
+          .frame(width: 316)
+
+        MindPaneDivider()
+
         Group {
           if let detail = mind.detail {
-            NodePane(detail: detail).id(detail.node.id)
-              .transition(.asymmetric(insertion: .mist(blur: 5, scale: 0.995), removal: .opacity.animation(Motion.leave)))
+            NodePane(detail: detail)
+              .id(detail.node.id)
+              .transition(.asymmetric(insertion: .mist(blur: 4, scale: 0.996), removal: .opacity.animation(Motion.leave)))
           } else {
-            Color.clear
+            VStack(spacing: 8) {
+              Image(systemName: "books.vertical")
+                .font(Typeface.ui(20, weight: .light))
+                .foregroundStyle(Palette.ink4)
+              Text(mind.visibleNodes.isEmpty ? "当前筛选下没有记忆" : "从左侧挑一条记忆看看")
+                .font(.system(size: Metrics.ui))
+                .foregroundStyle(Palette.ink3)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(Motion.spring(0.3) ?? Motion.leave, value: mind.detail?.node.id)
+        .animation(Motion.spring(0.28) ?? Motion.leave, value: mind.detail?.node.id)
       }
     }
   }
 }
 
-// MARK: The list
+// MARK: Left Index & Batch Workbench
 
 private struct NodeList: View {
   @Environment(Session.self) private var session
   @FocusState private var listFocused: Bool
 
+  private var scopeButtonLabel: String {
+    if let scope = session.mind.scope {
+      return MindWords.scopeLabel(scope)
+    }
+    return "全部范围"
+  }
+
   var body: some View {
     @Bindable var mind = session.mind
-    VStack(alignment: .leading, spacing: 8) {
-      Field(prompt: "搜她记得的事", text: $mind.query, accessibilityId: "mind.memory.search")
-        .onSubmit { listFocused = true }
-      Choice(options: [NodeKind?.none] + NodeKind.allCases.map { $0 }, selection: $mind.kind) { Text($0?.word ?? "全部") }
-      ScrollViewReader { proxy in
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 1) {
-            ForEach(mind.nodes, id: \.id) { node in
-              NodeRow(node: node).id(node.id)
-                .onAppear { if node.id == mind.nodes.last?.id { mind.findMoreNodes() } }
+    let visible = mind.visibleNodes
+
+    ZStack(alignment: .bottom) {
+      VStack(alignment: .leading, spacing: 8) {
+        MindSearchField(
+          prompt: "搜她记得的事（⌘F）",
+          text: $mind.query,
+          focusNonce: mind.facet == .memory ? mind.searchFocusNonce : 0,
+          accessibilityId: "mind.memory.search",
+          onSubmit: { listFocused = true }
+        )
+
+        MemoryKindChoice(options: [NodeKind?.none] + NodeKind.allCases.map { $0 }, selection: $mind.kind)
+
+        HStack(spacing: 5) {
+          Menu {
+            Button {
+              mind.scope = nil
+            } label: {
+              HStack {
+                Text("全部范围")
+                if mind.scope == nil { Image(systemName: "checkmark") }
+              }
             }
-            if mind.nodes.isEmpty {
-              Text("没有找到。换个说法试试。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).padding(.horizontal, 10).padding(.top, 8)
+            if !mind.knownScopes.isEmpty {
+              Divider()
+              ForEach(mind.knownScopes, id: \.self) { cwd in
+                Button {
+                  mind.scope = cwd
+                } label: {
+                  HStack {
+                    Text(MindWords.scopeLabel(cwd))
+                    if mind.scope == cwd { Image(systemName: "checkmark") }
+                  }
+                }
+              }
+            }
+          } label: {
+            HStack(spacing: 4) {
+              Image(systemName: "folder")
+                .font(Typeface.ui(9.5, weight: .medium))
+                .foregroundStyle(mind.scope != nil ? Palette.wisteriaInk : Palette.ink3)
+              Text(scopeButtonLabel)
+                .font(.system(size: Metrics.meta, weight: mind.scope != nil ? .medium : .regular))
+                .foregroundStyle(mind.scope != nil ? Palette.wisteriaInk : Palette.ink2)
+                .lineLimit(1)
+              Image(systemName: "chevron.up.chevron.down")
+                .font(Typeface.ui(7.5, weight: .semibold))
+                .foregroundStyle(Palette.ink4)
+            }
+            .padding(.horizontal, 7.5)
+            .frame(height: 22)
+            .background(mind.scope != nil ? Palette.wisteriaSoft : Palette.well, in: .rect(cornerRadius: 6))
+            .overlay(
+              RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(mind.scope != nil ? Palette.wisteria.opacity(0.32) : Palette.lineSoft, lineWidth: 0.5)
+            )
+          }
+          .menuStyle(.borderlessButton)
+          .menuIndicator(.hidden)
+          .fixedSize()
+          .help("按项目范围筛选记忆")
+
+          MindFilterChip(
+            title: mind.activeOnly ? "仅活跃" : "含历史",
+            active: !mind.activeOnly
+          ) {
+            withAnimation(Motion.spring(0.24) ?? Motion.leave) {
+              mind.activeOnly.toggle()
             }
           }
-          .modifier(SlipTrack())
-          .padding(.bottom, 12)
-          .animation(Motion.reveal, value: mind.nodes.map(\.id))
+          .help(mind.activeOnly ? "当前隐藏已改写与沉底记录；点击查看全部" : "当前显示包含已改写与沉底的全部记录")
+
+          Spacer(minLength: 4)
+
+          MindFilterChip(
+            title: mind.batchMode ? "完成" : "整理",
+            symbol: mind.batchMode ? "checkmark" : "checklist",
+            active: mind.batchMode
+          ) {
+            WivynSoundEngine.shared.trigger(.pulseTap)
+            withAnimation(Motion.responseSpring(response: 0.28, dampingFraction: 0.84) ?? Motion.leave) {
+              mind.batchMode.toggle()
+            }
+          }
+          .help(mind.batchMode ? "退出批量整理" : "多选批量清理记忆（支持 Shift 连选）")
         }
-        .scrollIndicators(.never)
-        .onChange(of: mind.selected) { _, id in
-          guard let id else { return }
-          withAnimation(Motion.reveal) { proxy.scrollTo(id) }
+
+        HStack(spacing: 6) {
+          let countText = mind.moreNodes != nil ? "已载入 \(visible.count)+ 条" : "\(visible.count) 条记忆"
+          MindCountLabel(text: countText)
+          let hiddenCount = mind.nodes.count - visible.count
+          if hiddenCount > 0 {
+            Button("· 另有 \(hiddenCount) 条历史") {
+              withAnimation(Motion.spring(0.24) ?? Motion.leave) { mind.activeOnly = false }
+            }
+            .buttonStyle(.plain)
+            .font(Typeface.ui(10.5))
+            .foregroundStyle(Palette.ink4)
+          }
+          Spacer(minLength: 4)
+          if mind.hasMemoryFilters || !mind.activeOnly {
+            Button("重置筛选") {
+              withAnimation(Motion.spring(0.24) ?? Motion.leave) { mind.clearMemoryFilters() }
+            }
+            .buttonStyle(.plain)
+            .font(Typeface.ui(10.5, weight: .medium))
+            .foregroundStyle(Palette.wisteriaInk)
+          }
+        }
+        .padding(.horizontal, 2)
+
+        ScrollViewReader { proxy in
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+              ForEach(visible, id: \.id) { node in
+                NodeRow(node: node)
+                  .id(node.id)
+                  .onAppear {
+                    if node.id == visible.last?.id { mind.findMoreNodes() }
+                  }
+              }
+
+              if visible.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                  Text(mind.hasHiddenInactiveNodes ? "这一筛选下只有已改写或沉底的旧记忆。" : "没有找到匹配的记忆，换个词或放宽筛选试试。")
+                    .font(.system(size: Metrics.meta))
+                    .foregroundStyle(Palette.ink3)
+                    .lineSpacing(3)
+                  if mind.hasHiddenInactiveNodes {
+                    Button("显示已改写与沉底") {
+                      mind.activeOnly = false
+                    }
+                    .buttonStyle(QuietButton())
+                  } else if mind.hasMemoryFilters {
+                    Button("清空全部筛选") {
+                      mind.clearMemoryFilters()
+                    }
+                    .buttonStyle(QuietButton())
+                  }
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 12)
+              }
+            }
+            .modifier(SlipTrack())
+            .padding(.bottom, mind.batchMode ? 68 : 16)
+            .animation(Motion.reveal, value: visible.map(\.id))
+          }
+          .scrollIndicators(.never)
+          .onChange(of: mind.selected) { _, id in
+            guard let id else { return }
+            withAnimation(Motion.reveal) { proxy.scrollTo(id) }
+          }
+        }
+        .focusable()
+        .focused($listFocused)
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) { mind.step(-1); return .handled }
+        .onKeyPress(.downArrow) { mind.step(1); return .handled }
+        .onKeyPress(.escape) {
+          if mind.batchMode {
+            withAnimation(Motion.responseSpring(response: 0.26, dampingFraction: 0.86) ?? Motion.leave) {
+              mind.batchMode = false
+            }
+            return .handled
+          }
+          return .ignored
         }
       }
-      .focusable()
-      .focused($listFocused)
-      .focusEffectDisabled()
-      .onKeyPress(.upArrow) { mind.step(-1); return .handled }
-      .onKeyPress(.downArrow) { mind.step(1); return .handled }
+      .padding(.horizontal, 12)
+      .padding(.top, 12)
+
+      if mind.batchMode {
+        MemoryBatchDock()
+          .padding(.horizontal, 10)
+          .padding(.bottom, 10)
+          .transition(.asymmetric(
+            insertion: .mist(blur: 4, scale: 0.96, y: 14),
+            removal: .mist(blur: 3, scale: 0.96, y: 10)
+          ))
+      }
     }
-    .padding(.horizontal, 12)
-    .padding(.top, 8)
-    .background { Button("搜索") { mind.facet = .memory }.keyboardShortcut("f").opacity(0).accessibilityHidden(true) }
+    .animation(Motion.responseSpring(response: 0.28, dampingFraction: 0.84) ?? Motion.leave, value: mind.batchMode)
+  }
+}
+
+private struct MemoryKindChoice: View {
+  let options: [NodeKind?]
+  @Binding var selection: NodeKind?
+  @State private var hovered: NodeKind??
+
+  var body: some View {
+    HStack(spacing: 1) {
+      ForEach(options, id: \.self) { option in
+        let active = option == selection
+        let over = hovered == option
+        Button { selection = option } label: {
+          Text(option?.word ?? "全部")
+            .font(.system(size: Metrics.meta, weight: .medium))
+            .foregroundStyle(active ? Palette.ink : over ? Palette.ink2 : Palette.ink3)
+            .frame(maxWidth: .infinity)
+            .frame(height: 22)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .slipMark(active ? option : nil)
+        .onHover { hovered = $0 ? option : hovered == option ? nil : hovered }
+        .accessibilityAddTraits(active ? .isSelected : [])
+      }
+    }
+    .modifier(SlipTrack(axis: .horizontal))
+    .padding(2)
+    .background(Palette.well, in: .rect(cornerRadius: 8.5))
+    .overlay(RoundedRectangle(cornerRadius: 8.5).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+    .animation(Motion.hoverOut, value: selection)
+    .animation(Motion.hoverOut, value: hovered)
   }
 }
 
@@ -82,303 +285,169 @@ private struct NodeRow: View {
   @Environment(Session.self) private var session
 
   var body: some View {
-    let selected = session.mind.selected == node.id
+    let mind = session.mind
+    let selected = !mind.batchMode && mind.selected == node.id
+    let checked = mind.batchMode && mind.batchSelection.contains(node.id)
     let faded = node.status != .active
-    Button { session.mind.select(node.id) } label: {
-      VStack(alignment: .leading, spacing: 3) {
-        HStack(spacing: 6) {
-          Text(node.title).font(.system(size: Metrics.ui)).foregroundStyle(faded ? Palette.ink3 : Palette.ink).lineLimit(1)
-          Spacer(minLength: 4)
-          if node.rewound { Image(systemName: "arrow.uturn.backward").font(Typeface.ui(8.5, weight: .semibold)).foregroundStyle(Palette.fog).help("被回退过") }
-          if node.status == .superseded { Text("已改写").font(Typeface.ui(10)).foregroundStyle(Palette.ink4) }
-          if node.status == .archived { Text("沉底").font(Typeface.ui(10)).foregroundStyle(Palette.ink4) }
+
+    Button {
+      if mind.batchMode {
+        let shift = NSEvent.modifierFlags.contains(.shift)
+        WivynSoundEngine.shared.trigger(.pulseTap)
+        withAnimation(Motion.spring(0.2) ?? Motion.leave) {
+          mind.toggleBatchItem(node.id, range: shift)
         }
-        Text(node.whenToRecall).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3).lineLimit(1)
+      } else {
+        mind.select(node.id)
       }
-      .padding(.horizontal, 10)
-      .padding(.vertical, 7)
+    } label: {
+      HStack(alignment: .top, spacing: 8) {
+        if mind.batchMode {
+          ZStack {
+            RoundedRectangle(cornerRadius: 4.5)
+              .fill(checked ? Palette.wisteria : Palette.paper)
+            RoundedRectangle(cornerRadius: 4.5)
+              .strokeBorder(checked ? Palette.wisteria : Palette.line2, lineWidth: checked ? 1 : 0.75)
+            if checked {
+              Image(systemName: "checkmark")
+                .font(Typeface.ui(8.5, weight: .bold))
+                .foregroundStyle(Palette.paper)
+                .transition(.mist(blur: 2, scale: 0.5))
+            }
+          }
+          .frame(width: 15, height: 15)
+          .padding(.top, 2)
+          .transition(.mist(blur: 3, scale: 0.7))
+        } else {
+          Image(systemName: node.kind.symbol)
+            .font(Typeface.ui(9.5, weight: .medium))
+            .foregroundStyle(selected ? Palette.wisteriaInk : faded ? Palette.ink4 : Palette.ink3)
+            .frame(width: 18, height: 18)
+            .background(selected ? Palette.wisteriaSoft : Palette.well.opacity(0.85), in: .rect(cornerRadius: 5))
+            .padding(.top, 1)
+        }
+
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(node.title)
+              .font(.system(size: Metrics.ui, weight: selected ? .medium : .regular))
+              .foregroundStyle(faded ? Palette.ink3 : Palette.ink)
+              .lineLimit(1)
+            Spacer(minLength: 4)
+            if node.rewound {
+              Image(systemName: "arrow.uturn.backward")
+                .font(Typeface.ui(8.5, weight: .semibold))
+                .foregroundStyle(Palette.fog)
+                .help("被回退过")
+            }
+            if node.status == .superseded {
+              Text("已改写").font(Typeface.ui(9.5)).foregroundStyle(Palette.ink4)
+            } else if node.status == .archived {
+              Text("沉底").font(Typeface.ui(9.5)).foregroundStyle(Palette.ink4)
+            } else {
+              Text(MindWords.day(node.createdAt))
+                .font(Typeface.ui(10))
+                .foregroundStyle(Palette.ink4)
+            }
+          }
+
+          HStack(spacing: 6) {
+            Text(node.whenToRecall)
+              .font(.system(size: Metrics.meta))
+              .foregroundStyle(Palette.ink3)
+              .lineLimit(1)
+            if let scope = node.scope, !scope.isEmpty, mind.scope == nil {
+              Spacer(minLength: 2)
+              Text(MindWords.scopeLabel(scope))
+                .font(Typeface.ui(9.5))
+                .foregroundStyle(Palette.ink4)
+                .padding(.horizontal, 4.5)
+                .padding(.vertical, 1)
+                .background(Palette.well, in: .rect(cornerRadius: 3.5))
+                .lineLimit(1)
+            }
+          }
+        }
+      }
+      .padding(.horizontal, 9)
+      .padding(.vertical, 7.5)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .modifier(Haze(active: !selected, instant: true))
+      .background(checked ? Palette.wisteriaSoft.opacity(0.65) : .clear, in: .rect(cornerRadius: 7))
+      .modifier(Haze(active: !selected && !checked, instant: true))
       .slipMark(selected ? node.id : nil)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
+    .contextMenu {
+      Button("修订这条记忆…") {
+        mind.requestRevise(node)
+      }
+      .disabled(node.kind == .episode || node.status != .active)
+
+      if let scope = node.scope, !scope.isEmpty, !MindWords.isSandboxScope(scope) {
+        Button("只看「\(MindWords.scopeLabel(scope))」相关记忆") {
+          mind.scope = scope
+        }
+      }
+
+      Button("复制标题与书腰") {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString("\(node.title)\n书腰：\(node.whenToRecall)", forType: .string)
+      }
+
+      Divider()
+
+      Button("遗忘这条记忆…", role: .destructive) {
+        mind.requestForget(node)
+      }
+    }
   }
 }
 
-// MARK: The open node
-
-private struct NodePane: View {
-  let detail: NodeDetail
+private struct MemoryBatchDock: View {
   @Environment(Session.self) private var session
 
   var body: some View {
-    let node = detail.node
     let mind = session.mind
-    ScrollView {
-      VStack(alignment: .leading, spacing: 0) {
-        if let back = mind.trail.last {
-          Button { mind.back() } label: {
-            HStack(spacing: 5) {
-              Image(systemName: "arrow.left").font(Typeface.ui(9, weight: .semibold))
-              Text("回到「\(back.title)」").lineLimit(1)
-            }
-          }
-          .buttonStyle(QuietButton())
-          .padding(.leading, -9)
-          .padding(.bottom, 10)
-          .transition(.mist(blur: 4, y: -4))
-        }
+    let count = mind.batchSelection.count
+    let allSelected = !mind.visibleNodes.isEmpty && count == mind.visibleNodes.count
 
-        HStack(alignment: .center, spacing: 8) {
-          Tag(text: node.kind.word, tone: Palette.wisteriaInk, ground: Palette.wisteriaSoft)
-          Text(node.source.word + " · " + MindWords.day(node.createdAt)).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
-          if let scope = node.scope { Tag(text: URL(filePath: scope).lastPathComponent) }
-          if node.rewound { Tag(text: "被回退过", tone: Palette.fog) }
-          if node.status == .archived { Tag(text: "沉底了") }
-          Spacer(minLength: 12)
-          Button("修订") { mind.form = .revise(node) }
-            .buttonStyle(QuietButton())
-            .disabled(node.kind == .episode || node.status != .active)
-            .help(node.kind == .episode ? "经历是发生过的事，不能改写；不对的话可以让她忘了它" : "改写这一条，旧的一版会留着")
-          Button("遗忘…") { mind.form = .forget(node) }
-            .buttonStyle(QuietButton())
-            .accessibilityIdentifier("mind.memory.forget")
-        }
-
-        Text(node.title)
-          .font(Typeface.display(17)).tracking(0.5).foregroundStyle(node.status == .active ? Palette.ink : Palette.ink3)
-          .fixedSize(horizontal: false, vertical: true)
-          .textSelection(.enabled)
-          .padding(.top, 14)
-
-        Obi(text: node.whenToRecall).padding(.top, 16).padding(.bottom, 18)
-
-        Text(node.content)
-          .font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).lineSpacing(Metrics.bodyLeading)
-          .foregroundStyle(Palette.ink)
-          .fixedSize(horizontal: false, vertical: true)
-          .textSelection(.enabled)
-
-        if node.status == .superseded, let newer = node.supersededBy {
-          Banner(symbol: "arrow.triangle.2.circlepath", text: "这一条已经改写过，她现在记得的是新的一版。") {
-            Button("看新的一版") { mind.select(newer, following: true) }.buttonStyle(QuietButton())
-          }
-          .padding(.top, 18)
-        }
-
-        if !detail.links.isEmpty {
-          MindSection(title: "关联") {
-            VStack(spacing: 1) {
-              ForEach(detail.links, id: \.self) { link in LinkRow(link: link) }
-            }
-          }
-          .padding(.top, 30)
-          .padding(.bottom, -32)
-        }
-
-        if !detail.evidence.isEmpty {
-          MindSection(title: "证据", note: "她从这些原话里记下了它") {
-            VStack(spacing: 8) {
-              ForEach(Array(detail.evidence.enumerated()), id: \.offset) { _, evidence in EvidenceRow(evidence: evidence) }
-            }
-          }
-          .padding(.top, 30)
-        }
+    HStack(spacing: 8) {
+      HStack(spacing: 4) {
+        Text("已选")
+          .font(.system(size: Metrics.meta))
+          .foregroundStyle(Palette.ink3)
+        Text("\(count)")
+          .font(.system(size: Metrics.meta, weight: .semibold).monospacedDigit())
+          .foregroundStyle(count > 0 ? Palette.wisteriaInk : Palette.ink3)
+          .contentTransition(.numericText())
       }
-      .frame(maxWidth: 560, alignment: .leading)
-      .padding(.horizontal, 30)
-      .padding(.top, 18)
-      .padding(.bottom, 40)
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-    .scrollIndicators(.never)
-    .animation(Motion.spring(0.3) ?? Motion.leave, value: mind.trail.count)
-  }
-}
 
-/// 书腰: the band round a book that says what it is for. Here, when she should think of this.
-private struct Obi: View {
-  let text: String
-
-  var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Text("书腰").font(Typeface.label(Metrics.meta)).tracking(2).foregroundStyle(Palette.wisteriaInk)
-      Text(text).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink2).fixedSize(horizontal: false, vertical: true)
-    }
-    .padding(.horizontal, 30)
-    .padding(.vertical, 9)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Palette.wisteriaSoft.opacity(0.7))
-    .overlay(alignment: .top) { Rectangle().fill(Palette.petal.opacity(0.45)).frame(height: 0.5) }
-    .overlay(alignment: .bottom) { Rectangle().fill(Palette.petal.opacity(0.45)).frame(height: 0.5) }
-    .padding(.horizontal, -30)
-  }
-}
-
-private struct LinkRow: View {
-  let link: NodeDetail.Link
-  @Environment(Session.self) private var session
-
-  var body: some View {
-    Button { session.mind.select(link.other.id, following: true) } label: {
-      HStack(spacing: 12) {
-        Text(link.edge.kind.word(outgoing: link.outgoing)).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
-          .frame(width: 92, alignment: .leading)
-        Text(link.other.title).font(.system(size: Metrics.ui)).foregroundStyle(link.other.status == .active ? Palette.ink : Palette.ink3).lineLimit(1)
-        Spacer(minLength: 8)
-        Text(link.other.kind.word).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-      }
-      .padding(.horizontal, 8)
-      .frame(height: 30)
-      .modifier(Haze(instant: true))
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .padding(.horizontal, -8)
-  }
-}
-
-private struct EvidenceRow: View {
-  let evidence: EvidenceView
-  @Environment(Session.self) private var session
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .firstTextBaseline) {
-        Text(evidence.role == .owner ? "你说" : "她说").font(Typeface.label(Metrics.meta)).tracking(1).foregroundStyle(Palette.ink3)
-        Spacer(minLength: 8)
-        if evidence.available {
-          Button("回到那段对话") { session.openEvidence(evidence) }
-            .buttonStyle(.plain)
-            .font(.system(size: Metrics.meta, weight: .medium))
-            .foregroundStyle(Palette.wisteriaInk)
-            .accessibilityIdentifier("mind.memory.evidence")
+      Button(allSelected ? "全不选" : "全选") {
+        if allSelected {
+          mind.clearBatchSelection()
         } else {
-          Text("那段对话已经不在了").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
+          mind.selectAllVisibleForBatch()
         }
       }
-      Text("「" + evidence.quote + "」")
-        .font(.system(size: Metrics.body)).lineSpacing(Metrics.bodyLeading - 1)
-        .foregroundStyle(evidence.available ? Palette.ink2 : Palette.ink3)
-        .fixedSize(horizontal: false, vertical: true)
-        .textSelection(.enabled)
+      .buttonStyle(.plain)
+      .font(.system(size: Metrics.meta, weight: .medium))
+      .foregroundStyle(Palette.ink2)
+
+      Spacer(minLength: 4)
+
+      Button("批量遗忘…") {
+        mind.requestForgetBatch()
+      }
+      .buttonStyle(DangerButton())
+      .disabled(count == 0)
+      .opacity(count == 0 ? 0.45 : 1)
     }
     .padding(.horizontal, 12)
-    .padding(.vertical, 10)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Palette.well, in: .rect(cornerRadius: 9))
-    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
-  }
-}
-
-// MARK: Forms
-
-/// The form over the mind page: revising a node, or the one question forgetting asks.
-struct MindForm: View {
-  @Environment(Session.self) private var session
-
-  var body: some View {
-    switch session.mind.form {
-    case .revise(let node): ReviseForm(node: node)
-    case .forget(let node): ForgetForm(node: node)
-    case nil: EmptyView()
-    }
-  }
-}
-
-private struct ReviseForm: View {
-  let node: NodeView
-  @Environment(Session.self) private var session
-  @State private var title = ""
-  @State private var whenToRecall = ""
-  @State private var content = ""
-  @FocusState private var contentFocused: Bool
-
-  private var changed: Bool { title != node.title || whenToRecall != node.whenToRecall || content != node.content }
-  private var complete: Bool { ![title, whenToRecall, content].contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text("修订这条\(node.kind.word)").font(Typeface.display(17)).tracking(0.5).foregroundStyle(Palette.ink)
-      Text("修订会留下新的一版，旧的一版标为已改写；当时的原话都还在。").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3)
-        .padding(.top, 6).padding(.bottom, 18)
-      VStack(alignment: .leading, spacing: 14) {
-        Labeled(label: "标题") { Field(prompt: "一句话说它是什么", text: $title) }
-        Labeled(label: "书腰", note: "她在什么时候该想起它") { Field(prompt: "比如：再说起镰仓的时候", text: $whenToRecall) }
-        Labeled(label: "内容") {
-          TextEditor(text: $content)
-            .font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
-            .scrollContentBackground(.hidden)
-            .focused($contentFocused)
-            .frame(height: 112)
-            .modifier(FieldRing(lit: contentFocused, height: nil))
-        }
-      }
-      Hairline().padding(.top, 18).padding(.bottom, 12).padding(.horizontal, -22)
-      HStack(spacing: 8) {
-        if let refusal = session.mind.formError { FormRefusal(text: refusal) }
-        Spacer(minLength: 0)
-        Button("取消") { session.mind.form = nil }.buttonStyle(QuietButton())
-        Button("保存修订") {
-          session.mind.revise(node, title: title.trimmingCharacters(in: .whitespacesAndNewlines), whenToRecall: whenToRecall.trimmingCharacters(in: .whitespacesAndNewlines),
-            content: content.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
-        .buttonStyle(PrimaryButton())
-        .keyboardShortcut(.defaultAction)
-        .disabled(!changed || !complete)
-        .opacity(changed && complete ? 1 : 0.45)
-      }
-    }
-    .padding(.horizontal, 22)
-    .padding(.top, 20)
-    .padding(.bottom, 14)
-    .frame(width: 520)
-    .onAppear { (title, whenToRecall, content) = (node.title, node.whenToRecall, node.content) }
-  }
-}
-
-/// Forgetting cannot be taken back, so it is the one act on the page that asks first; the default button is the
-/// way out, and the act itself is rose.
-private struct ForgetForm: View {
-  let node: NodeView
-  @Environment(Session.self) private var session
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text("让她忘了这件事？").font(Typeface.display(17)).tracking(0.5).foregroundStyle(Palette.ink)
-      Text("「\(node.title)」会从她的记忆里摘掉，和它连着的关联、由它推出来的看法也一起拿掉。下一轮起，她就想不起来了。")
-        .font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink2).lineSpacing(3)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, 12)
-      Text("这一步不能撤回。原来的对话还在，她只是不再从里面记得这件事。")
-        .font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineSpacing(2)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, 8)
-      Hairline().padding(.top, 18).padding(.bottom, 12).padding(.horizontal, -22)
-      HStack(spacing: 8) {
-        if let refusal = session.mind.formError { FormRefusal(text: refusal) }
-        Spacer(minLength: 0)
-        Button("先不了") { session.mind.form = nil }.buttonStyle(QuietButton()).keyboardShortcut(.defaultAction)
-        Button("遗忘") { withAnimation(Motion.spring(0.3) ?? Motion.leave) { session.mind.forget(node) } }
-          .buttonStyle(DangerButton())
-          .accessibilityIdentifier("mind.memory.confirmForget")
-      }
-    }
-    .padding(.horizontal, 22)
-    .padding(.top, 20)
-    .padding(.bottom, 14)
-    .frame(width: 440)
-  }
-}
-
-/// What the core would not do, said beside the form's buttons.
-private struct FormRefusal: View {
-  let text: String
-
-  var body: some View {
-    Text(text).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk).lineLimit(2)
-      .transition(.mist(blur: 4, y: 3))
+    .padding(.vertical, 8)
+    .background(Palette.surface, in: .rect(cornerRadius: 11))
+    .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Palette.line2, lineWidth: 0.6))
+    .shadow(color: Palette.shadow.opacity(0.14), radius: 14, y: 5)
   }
 }
