@@ -1,9 +1,8 @@
 import SwiftUI
 import WivynKit
 
-/// 修枝: a master-detail journal workbench for inspecting and selectively reverting mind changes.
-/// Left pane keeps hundreds of changesets scannable by origin and keyword without accordion jumps;
-/// right pane (`MindPruneDetail.swift`) inspects every phase, before/after operation diff, rejected proposal, and revert action.
+/// 修枝: framed timeline & borderless change ledger — mirrors 记忆's exact proportions so switching
+/// facets feels calm and structurally steady.
 struct PruneFacet: View {
   @Environment(Session.self) private var session
 
@@ -14,9 +13,10 @@ struct PruneFacet: View {
         EmptyNote(title: "还没有变化", note: "她每记下、想通或放下一件事，这里就多一行。\n哪一步不对，可以单独把它退回去。") { EmptyView() }
       }
     } else {
-      HStack(spacing: 0) {
+      HStack(alignment: .top, spacing: 0) {
         PruneList()
-          .frame(width: 336)
+          .frame(width: MindLayout.indexWidth)
+          .padding(.trailing, MindLayout.columnGutter / 2)
 
         MindPaneDivider()
 
@@ -24,22 +24,21 @@ struct PruneFacet: View {
           if let selected = mind.selectedPruneEntry {
             PruneDetailPane(entry: selected)
               .id(selected.id)
-              .transition(.asymmetric(insertion: .mist(blur: 4, scale: 0.996), removal: .opacity.animation(Motion.leave)))
+              .transition(.asymmetric(insertion: .mist(blur: 3, scale: 0.996), removal: .opacity.animation(Motion.leave)))
           } else {
-            VStack(spacing: 8) {
-              Image(systemName: "scissors")
-                .font(Typeface.ui(20, weight: .light))
-                .foregroundStyle(Palette.ink4)
-              Text("这一筛选下暂时没有变化记录")
-                .font(.system(size: Metrics.ui))
-                .foregroundStyle(Palette.ink3)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("这一筛选下暂时没有变化记录")
+              .font(.system(size: Metrics.ui))
+              .foregroundStyle(Palette.ink4)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(Motion.spring(0.28) ?? Motion.leave, value: mind.selectedPruneEntry?.id)
+        .padding(.leading, MindLayout.columnGutter / 2)
+        .animation(Motion.spring(0.26) ?? Motion.leave, value: mind.selectedPruneEntry?.id)
       }
+      .frame(maxWidth: MindLayout.maxWidth)
+      .padding(.horizontal, MindLayout.outerPadding)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
       .onAppear {
         mind.ensurePruneSelection()
       }
@@ -83,15 +82,28 @@ private struct PruneList: View {
     let groups = groupedByDay(entries)
     let activeId = mind.selectedPruneEntry?.id
 
-    VStack(alignment: .leading, spacing: 8) {
-      MindSearchField(
-        prompt: "搜变更或事件（⌘F）",
-        text: $mind.pruneQuery,
-        focusNonce: mind.facet == .prune ? mind.searchFocusNonce : 0,
-        onSubmit: { listFocused = true }
-      )
+    VStack(alignment: .leading, spacing: 9) {
+      // Row 1: slim search + quiet count
+      HStack(spacing: 8) {
+        MindSearchField(
+          prompt: "搜变更…",
+          text: $mind.pruneQuery,
+          focusNonce: mind.facet == .prune ? mind.searchFocusNonce : 0,
+          accessibilityId: "mind.prune.search",
+          onSubmit: { listFocused = true }
+        )
+        MindCountLabel(text: mind.moreChangesets != nil ? "\(entries.count)+" : "\(entries.count)")
+      }
 
-      PruneOriginChoice(options: Self.origins, selection: $mind.origin)
+      // Row 2: borderless origin tabs
+      MindTextTabs(
+        options: Self.origins,
+        selection: $mind.origin,
+        spacing: 9,
+        label: { $0?.word ?? "全部" },
+        identifier: { "mind.prune.origin.\($0?.rawValue ?? "all")" }
+      )
+      .padding(.horizontal, 1)
 
       if !mind.alarms.isEmpty {
         Button {
@@ -101,9 +113,9 @@ private struct PruneList: View {
             mind.selectPrune(.event(first))
           }
         } label: {
-          HStack(spacing: 8) {
+          HStack(spacing: 6) {
             Image(systemName: "exclamationmark.shield.fill")
-              .font(Typeface.ui(11))
+              .font(Typeface.ui(10))
               .foregroundStyle(Palette.rose)
             Text(alarmWords(mind.alarms))
               .font(.system(size: Metrics.meta, weight: .medium))
@@ -111,74 +123,63 @@ private struct PruneList: View {
               .lineLimit(1)
             Spacer(minLength: 4)
             Text("查看")
-              .font(Typeface.ui(10.5, weight: .medium))
+              .font(Typeface.ui(10, weight: .medium))
               .foregroundStyle(Palette.roseInk)
           }
-          .padding(.horizontal, 10)
-          .padding(.vertical, 7)
-          .background(Palette.roseSoft, in: .rect(cornerRadius: 8))
-          .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.rose.opacity(0.28), lineWidth: 0.5))
+          .padding(.horizontal, 8)
+          .padding(.vertical, 6)
+          .background(Palette.roseSoft.opacity(0.68), in: .rect(cornerRadius: 6.5))
           .contentShape(.rect)
         }
-        .buttonStyle(Squish())
+        .buttonStyle(Squish(small: true))
+        .accessibilityIdentifier("mind.prune.alarmBanner")
       }
-
-      HStack(spacing: 8) {
-        let countText = mind.moreChangesets != nil && mind.pruneQuery.isEmpty && mind.origin == nil
-          ? "已载入 \(entries.count)+ 条"
-          : "\(entries.count) 条变化"
-        MindCountLabel(text: countText)
-        Spacer(minLength: 4)
-        if mind.origin != nil || !mind.pruneQuery.isEmpty {
-          Button("重置筛选") {
-            withAnimation(Motion.spring(0.24) ?? Motion.leave) {
-              mind.origin = nil
-              mind.pruneQuery = ""
-            }
-          }
-          .buttonStyle(.plain)
-          .font(Typeface.ui(10.5, weight: .medium))
-          .foregroundStyle(Palette.wisteriaInk)
-        }
-      }
-      .padding(.horizontal, 2)
 
       ScrollViewReader { proxy in
         ScrollView {
-          LazyVStack(alignment: .leading, spacing: 2) {
-            if entries.isEmpty {
-              Text("这一类里暂时没有匹配的变化。")
-                .font(.system(size: Metrics.meta))
-                .foregroundStyle(Palette.ink3)
-                .padding(.horizontal, 8)
-                .padding(.top, 12)
-            } else {
-              ForEach(groups, id: \.day) { group in
-                HStack(spacing: 6) {
-                  Text(group.day)
-                    .font(Typeface.label(10.5))
-                    .tracking(0.8)
-                    .foregroundStyle(Palette.ink4)
-                  Rectangle()
-                    .fill(Palette.lineSoft)
-                    .frame(height: 0.5)
+          LazyVStack(alignment: .leading, spacing: 1) {
+            if groups.isEmpty {
+              VStack(alignment: .leading, spacing: 8) {
+                Text("没有找到匹配的记录。")
+                  .font(.system(size: Metrics.meta))
+                  .foregroundStyle(Palette.ink4)
+                if mind.origin != nil || !mind.pruneQuery.isEmpty {
+                  MindQuietTextButton(title: "清空筛选", tone: Palette.wisteriaInk, hoverTone: Palette.wisteriaHover) {
+                    mind.origin = nil
+                    mind.pruneQuery = ""
+                  }
                 }
-                .padding(.horizontal, 6)
-                .padding(.top, group.day == groups.first?.day ? 4 : 12)
-                .padding(.bottom, 3)
+              }
+              .padding(.horizontal, 4)
+              .padding(.top, 10)
+            } else {
+              ForEach(Array(groups.enumerated()), id: \.offset) { groupIdx, group in
+                Text(group.day.isEmpty ? "更早" : group.day)
+                  .font(Typeface.ui(10.5, weight: .medium))
+                  .foregroundStyle(Palette.ink4)
+                  .padding(.horizontal, 8)
+                  .padding(.top, groupIdx == 0 ? 2 : 12)
+                  .padding(.bottom, 3)
 
                 ForEach(group.entries) { entry in
-                  PruneListRow(entry: entry, selected: activeId == entry.id)
+                  PruneListRow(entry: entry, selected: entry.id == activeId)
                     .id(entry.id)
-                    .onAppear {
-                      if entry.id == entries.last?.id { mind.findMoreChangesets() }
-                    }
                 }
+              }
+
+              if mind.moreChangesets != nil {
+                Button("再往前看") { mind.findMoreChangesets() }
+                  .buttonStyle(.plain)
+                  .font(.system(size: Metrics.meta, weight: .medium))
+                  .foregroundStyle(Palette.ink3)
+                  .padding(.horizontal, 8)
+                  .padding(.top, 10)
+                  .onAppear { mind.findMoreChangesets() }
               }
             }
           }
           .modifier(SlipTrack())
-          .padding(.bottom, 18)
+          .padding(.bottom, 28)
         }
         .scrollIndicators(.never)
         .onChange(of: activeId) { _, id in
@@ -192,42 +193,7 @@ private struct PruneList: View {
       .onKeyPress(.upArrow) { mind.stepPrune(-1); return .handled }
       .onKeyPress(.downArrow) { mind.stepPrune(1); return .handled }
     }
-    .padding(.horizontal, 12)
-    .padding(.top, 12)
-  }
-}
-
-/// Compact horizontal SlipTrack filter tailored for 6 origin items in the 336pt column.
-private struct PruneOriginChoice: View {
-  let options: [ChangesetOrigin?]
-  @Binding var selection: ChangesetOrigin?
-  @State private var hovered: ChangesetOrigin??
-
-  var body: some View {
-    HStack(spacing: 1) {
-      ForEach(options, id: \.self) { option in
-        let active = option == selection
-        let over = hovered == option
-        Button { selection = option } label: {
-          Text(option?.word ?? "全部")
-            .font(.system(size: Metrics.meta, weight: .medium))
-            .foregroundStyle(active ? Palette.ink : over ? Palette.ink2 : Palette.ink3)
-            .frame(maxWidth: .infinity)
-            .frame(height: 22)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .slipMark(active ? option : nil)
-        .onHover { hovered = $0 ? option : hovered == option ? nil : hovered }
-        .accessibilityAddTraits(active ? .isSelected : [])
-      }
-    }
-    .modifier(SlipTrack(axis: .horizontal))
-    .padding(2)
-    .background(Palette.well, in: .rect(cornerRadius: 8.5))
-    .overlay(RoundedRectangle(cornerRadius: 8.5).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
-    .animation(Motion.hoverOut, value: selection)
-    .animation(Motion.hoverOut, value: hovered)
+    .padding(.top, 18)
   }
 }
 
@@ -241,33 +207,30 @@ private struct PruneListRow: View {
     return false
   }
 
-  private var tileTone: Color {
+  private var iconTone: Color {
     if isAlarmingEvent { return Palette.rose }
-    if entry.isReverted { return Palette.ink4 }
+    if entry.isReverted { return Palette.ink4.opacity(0.6) }
     if case .event = entry { return Palette.fog }
-    return selected ? Palette.wisteriaInk : Palette.ink3
-  }
-
-  private var tileGround: Color {
-    if isAlarmingEvent { return Palette.roseSoft }
-    if selected { return Palette.wisteriaSoft }
-    return Palette.surface
+    return selected ? Palette.wisteriaInk : Palette.ink4
   }
 
   var body: some View {
     Button {
       session.mind.selectPrune(entry)
     } label: {
-      HStack(alignment: .top, spacing: 9) {
-        MindTile(symbol: entry.symbol, tone: tileTone, ground: tileGround)
+      HStack(alignment: .top, spacing: 7) {
+        Image(systemName: entry.symbol)
+          .font(Typeface.ui(10, weight: .medium))
+          .foregroundStyle(iconTone)
+          .frame(width: 14, height: 16)
           .padding(.top, 1)
 
-        VStack(alignment: .leading, spacing: 2.5) {
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(entry.titleWords)
               .font(.system(size: Metrics.ui, weight: selected || isAlarmingEvent ? .medium : .regular))
               .foregroundStyle(isAlarmingEvent ? Palette.roseInk : entry.isReverted ? Palette.ink4 : Palette.ink)
-              .strikethrough(entry.isReverted, color: Palette.ink4.opacity(0.6))
+              .strikethrough(entry.isReverted, color: Palette.ink4.opacity(0.55))
               .lineLimit(1)
             Spacer(minLength: 4)
             if entry.isReverted {
@@ -292,15 +255,16 @@ private struct PruneListRow: View {
           }
         }
       }
-      .padding(.horizontal, 9)
-      .padding(.vertical, 7.5)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 6.5)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(isAlarmingEvent && !selected ? Palette.roseSoft.opacity(0.45) : .clear, in: .rect(cornerRadius: 7))
+      .background(isAlarmingEvent && !selected ? Palette.roseSoft.opacity(0.42) : .clear, in: .rect(cornerRadius: 7))
       .modifier(Haze(active: !selected, instant: true))
       .slipMark(selected ? entry.id : nil)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
+    .accessibilityIdentifier("mind.prune.row.\(entry.id)")
   }
 }

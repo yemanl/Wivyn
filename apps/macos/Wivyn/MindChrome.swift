@@ -1,10 +1,20 @@
 import SwiftUI
 import WivynKit
 
+/// Shared proportions for the Mind studio: generous outer whitespace framing compact, high-density panes.
+enum MindLayout {
+  static let maxWidth: CGFloat = 900
+  static let outerPadding: CGFloat = 32
+  static let indexWidth: CGFloat = 268
+  static let dockWidth: CGFloat = 292
+  static let columnGutter: CGFloat = 44
+  static let portraitGutter: CGFloat = 56
+}
+
 // MARK: Facet switcher & state line
 
-/// Four-way facet bar built on Wivyn's stretching SlipTrack, pairing a fine symbol with each title
-/// and a quiet indicator dot when open concerns or security alerts are waiting.
+/// Text-first four-way facet switcher on Wivyn's stretching SlipTrack — no decorative icons,
+/// only a quiet dot when open concerns or security alerts wait.
 struct MindFacetSwitcher: View {
   @Binding var selection: MindStore.Facet
   let hasOpenConcerns: Bool
@@ -21,10 +31,7 @@ struct MindFacetSwitcher: View {
             selection = facet
           }
         } label: {
-          HStack(spacing: 5.5) {
-            Image(systemName: facet.symbol)
-              .font(Typeface.ui(10, weight: active ? .semibold : .medium))
-              .foregroundStyle(active ? Palette.wisteriaInk : over ? Palette.ink2 : Palette.ink3)
+          HStack(spacing: 4.5) {
             Text(facet.title)
               .font(.system(size: Metrics.label, weight: .medium))
               .foregroundStyle(active ? Palette.ink : over ? Palette.ink2 : Palette.ink3)
@@ -38,8 +45,8 @@ struct MindFacetSwitcher: View {
                 .frame(width: 4, height: 4)
             }
           }
-          .padding(.horizontal, 10)
-          .frame(height: 24)
+          .padding(.horizontal, 11)
+          .frame(height: 23)
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -51,76 +58,87 @@ struct MindFacetSwitcher: View {
     }
     .modifier(SlipTrack(axis: .horizontal))
     .padding(2)
-    .background(Palette.well, in: .rect(cornerRadius: 9))
-    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+    .background(Palette.well.opacity(0.85), in: .rect(cornerRadius: 8))
     .animation(Motion.hoverOut, value: selection)
     .animation(Motion.hoverOut, value: hovered)
   }
 }
 
-/// How she is right now, in a few words at the top of the page: awake, asleep, or out on an exploration of her own;
-/// and, when something was done to her mind that the owner must see, a mark that leads to it.
+/// How she is right now, in a few quiet words at the top right: awake, asleep, or exploring.
 struct MindStateLine: View {
   @Environment(Session.self) private var session
+  @State private var sleepHovered = false
 
   var body: some View {
     let mind = session.mind
-    HStack(spacing: 12) {
+    HStack(spacing: 10) {
       if !mind.alarms.isEmpty {
         Button { session.mind.facet = .prune } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "exclamationmark.shield").font(Typeface.ui(10.5, weight: .medium))
+          HStack(spacing: 4) {
+            Image(systemName: "exclamationmark.shield").font(Typeface.ui(10, weight: .medium))
             Text("有异样")
           }
-          .font(.system(size: Metrics.label))
+          .font(.system(size: Metrics.meta, weight: .medium))
           .foregroundStyle(Palette.roseInk)
-          .padding(.horizontal, 8).frame(height: 22)
-          .background(Palette.roseSoft, in: .rect(cornerRadius: 6))
+          .padding(.horizontal, 7).frame(height: 21)
+          .background(Palette.roseSoft, in: .rect(cornerRadius: 5.5))
           .contentShape(.rect)
         }
-        .buttonStyle(Squish())
+        .buttonStyle(Squish(small: true))
         .help("去修枝里看")
-        .transition(.mist(blur: 4, scale: 0.8))
+        .accessibilityIdentifier("mind.alarmBadge")
+        .transition(.mist(blur: 4, scale: 0.85))
       }
+
       if let error = mind.sleepError {
         Text(error)
-          .font(.system(size: Metrics.label))
+          .font(.system(size: Metrics.meta))
           .foregroundStyle(Palette.roseInk)
           .lineLimit(1)
           .transition(.mist(blur: 4, scale: 0.9))
       }
-      HStack(spacing: 7) {
-        mark(mind.state).frame(width: 12)
-        Text(words(mind)).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineLimit(1)
+
+      HStack(spacing: 6) {
+        mark(mind.state).frame(width: 10)
+        Text(words(mind))
+          .font(.system(size: Metrics.meta))
+          .foregroundStyle(Palette.ink3)
+          .lineLimit(1)
         if mind.state == .exploring, let live = mind.explorations.first(where: \.live) {
-          Button("去看看") { session.openExploration(live.conversationId) }
+          Button("查看") { session.openExploration(live.conversationId) }
             .buttonStyle(.plain)
-            .font(.system(size: Metrics.label, weight: .medium))
+            .font(.system(size: Metrics.meta, weight: .medium))
             .foregroundStyle(Palette.wisteriaInk)
         }
       }
       .id(mind.state)
-      .transition(.asymmetric(insertion: .mist(blur: 4, y: 5), removal: .mist(blur: 4, y: -5)))
+      .transition(.asymmetric(insertion: .mist(blur: 4, y: 4), removal: .mist(blur: 4, y: -4)))
+
       if mind.state == .awake {
         Button {
           WivynSoundEngine.shared.trigger(.pulseTap)
           session.mind.sleepNow()
         } label: {
-          HStack(spacing: 5) {
-            Image(systemName: "moon").font(Typeface.ui(10, weight: .medium))
+          HStack(spacing: 4.5) {
+            Image(systemName: "moon").font(Typeface.ui(9.5, weight: .medium))
             Text("睡一觉")
           }
-          .font(.system(size: Metrics.label, weight: .medium))
+          .font(.system(size: Metrics.meta, weight: .medium))
           .foregroundStyle(Palette.wisteriaInk)
-          .padding(.horizontal, 9).frame(height: 24)
-          .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 6.5))
-          .overlay(RoundedRectangle(cornerRadius: 6.5).strokeBorder(Palette.wisteria.opacity(0.18), lineWidth: 0.5))
+          .padding(.horizontal, 8.5)
+          .frame(height: 22)
+          .background(
+            sleepHovered ? Palette.wisteriaSoftHover : Palette.wisteriaSoft.opacity(0.72),
+            in: .rect(cornerRadius: 6)
+          )
           .contentShape(.rect)
         }
-        .buttonStyle(Squish())
+        .buttonStyle(Squish(small: true))
+        .onHover { sleepHovered = $0 }
         .disabled(mind.triggeringSleep)
         .accessibilityIdentifier("mind.sleepNow")
-        .help("现在把最近的经历整理一遍")
+        .help("把最近的经历整理一遍")
+        .animation(sleepHovered ? Motion.hoverIn : Motion.hoverOut, value: sleepHovered)
         .transition(.mist(blur: 4, scale: 0.9))
       }
     }
@@ -131,17 +149,17 @@ struct MindStateLine: View {
 
   @ViewBuilder private func mark(_ state: MindState) -> some View {
     switch state {
-    case .awake: Circle().fill(Palette.petal).frame(width: 5.5, height: 5.5)
-    case .sleeping: Image(systemName: "moon").font(Typeface.ui(10, weight: .medium)).foregroundStyle(Palette.fog).modifier(Breathing())
+    case .awake: Circle().fill(Palette.petal).frame(width: 5, height: 5)
+    case .sleeping: Image(systemName: "moon").font(Typeface.ui(9.5, weight: .medium)).foregroundStyle(Palette.fog).modifier(Breathing())
     case .exploring: Bud()
     }
   }
 
   private func words(_ mind: MindStore) -> String {
     switch mind.state {
-    case .awake: "醒着 · " + (mind.lastSleepAt.map { MindWords.slept($0) + "睡过一觉" } ?? "还没睡过觉")
-    case .sleeping: "睡着了 · 在把白天的事理一遍"
-    case .exploring: "出门探索了" + (mind.explorations.first(where: \.live).map { " · " + $0.title } ?? "")
+    case .awake: "醒着 · " + (mind.lastSleepAt.map { MindWords.slept($0) + "睡过" } ?? "尚未入眠")
+    case .sleeping: "睡着了 · 整理中"
+    case .exploring: "探索中" + (mind.explorations.first(where: \.live).map { " · " + $0.title } ?? "")
     }
   }
 }
@@ -210,26 +228,7 @@ struct Breathing: ViewModifier {
   }
 }
 
-// MARK: Shared Studio Primitives
-
-/// A section of a facet: its name in the label sans, then what it holds.
-struct MindSection<Content: View>: View {
-  let title: String
-  var note: String?
-  @ViewBuilder var content: Content
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .lastTextBaseline, spacing: 10) {
-        Text(title).font(Typeface.label(Metrics.label)).tracking(1).foregroundStyle(Palette.ink3)
-        if let note { Text(note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4) }
-      }
-      .padding(.horizontal, 2)
-      content
-    }
-    .padding(.bottom, 26)
-  }
-}
+// MARK: Shared Airy Primitives
 
 /// A facet's centred reading column, used for empty states.
 struct MindColumn<Content: View>: View {
@@ -239,8 +238,8 @@ struct MindColumn<Content: View>: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) { content }
         .frame(maxWidth: Metrics.column, alignment: .leading)
-        .padding(.horizontal, 32)
-        .padding(.top, 28)
+        .padding(.horizontal, MindLayout.outerPadding)
+        .padding(.top, 36)
         .padding(.bottom, 48)
         .frame(maxWidth: .infinity)
     }
@@ -248,7 +247,55 @@ struct MindColumn<Content: View>: View {
   }
 }
 
-/// Compact search bar with magnifying glass, clear button and external ⌘F focus support.
+/// Borderless, whisper-light text tab strip with a hairline wisteria indicator beneath the active choice.
+struct MindTextTabs<Option: Hashable>: View {
+  let options: [Option]
+  @Binding var selection: Option
+  var spacing: CGFloat = 12
+  var label: (Option) -> String
+  var identifier: ((Option) -> String)? = nil
+
+  @State private var hovered: Option?
+  @Namespace private var underline
+
+  var body: some View {
+    HStack(spacing: spacing) {
+      ForEach(options, id: \.self) { option in
+        let active = option == selection
+        let over = hovered == option
+        Button {
+          if selection != option {
+            withAnimation(Motion.spring(0.26) ?? Motion.leave) { selection = option }
+          }
+        } label: {
+          Text(label(option))
+            .font(.system(size: Metrics.meta, weight: active ? .medium : .regular))
+            .foregroundStyle(active ? Palette.wisteriaInk : over ? Palette.ink : Palette.ink3)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.top, 2)
+            .padding(.bottom, 5)
+            .overlay(alignment: .bottom) {
+              if active {
+                Capsule()
+                  .fill(Palette.wisteria)
+                  .frame(height: 1.5)
+                  .matchedGeometryEffect(id: "tab-line", in: underline)
+              }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 ? option : hovered == option ? nil : hovered }
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .optionalAccessibilityIdentifier(identifier?(option))
+      }
+    }
+    .animation(Motion.hoverOut, value: hovered)
+  }
+}
+
+/// Slim inline search field without heavy outer chrome, with ⌘F focus support and clear control.
 struct MindSearchField: View {
   let prompt: String
   @Binding var text: String
@@ -260,7 +307,7 @@ struct MindSearchField: View {
   var body: some View {
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass")
-        .font(Typeface.ui(10.5, weight: .medium))
+        .font(Typeface.ui(10, weight: .medium))
         .foregroundStyle(focused ? Palette.wisteriaInk : Palette.ink4)
       TextField("", text: $text)
         .optionalAccessibilityIdentifier(accessibilityId)
@@ -272,12 +319,10 @@ struct MindSearchField: View {
         .overlay(alignment: .leading) {
           if text.isEmpty {
             Text(prompt)
-              .font(.system(size: Metrics.ui))
+              .font(.system(size: Metrics.meta))
               .foregroundStyle(Palette.ink4)
               .lineLimit(1)
-              .offset(x: focused ? 2 : 0)
               .allowsHitTesting(false)
-              .transition(.mist(blur: 3).combined(with: .offset(x: 6)))
           }
         }
       if !text.isEmpty {
@@ -286,73 +331,113 @@ struct MindSearchField: View {
           focused = true
         } label: {
           Image(systemName: "xmark.circle.fill")
-            .font(Typeface.ui(11))
+            .font(Typeface.ui(10.5))
             .foregroundStyle(Palette.ink4)
         }
         .buttonStyle(.plain)
         .help("清空搜索")
         .accessibilityLabel("清空搜索")
-        .transition(.mist(blur: 3, scale: 0.7))
+        .accessibilityIdentifier("mind.search.clear")
+        .transition(.mist(blur: 2, scale: 0.8))
       }
     }
-    .modifier(FieldRing(lit: focused))
+    .padding(.horizontal, 8.5)
+    .frame(height: 27)
+    .background(focused ? Palette.surface : Palette.well.opacity(0.68), in: .rect(cornerRadius: 7))
+    .overlay(
+      RoundedRectangle(cornerRadius: 7)
+        .strokeBorder(focused ? Palette.wisteria.opacity(0.45) : Palette.lineSoft.opacity(0.8), lineWidth: focused ? 0.75 : 0.5)
+    )
     .animation(Motion.hoverOut, value: focused)
-    .animation(Motion.spring(0.24) ?? Motion.leave, value: text.isEmpty)
+    .animation(Motion.spring(0.22) ?? Motion.leave, value: text.isEmpty)
     .onChange(of: focusNonce) { _, _ in
       focused = true
     }
   }
 }
 
-/// Hairline vertical divider between split studio panes.
+/// Hairline vertical divider between open studio panes (respects top & bottom breathing room).
 struct MindPaneDivider: View {
   var body: some View {
     Rectangle()
       .fill(Palette.lineSoft)
       .frame(width: 0.5)
-      .ignoresSafeArea(.all, edges: .bottom)
+      .padding(.vertical, 20)
   }
 }
 
-/// Restrained rectangular filter tag (never a pill) with haze hover and squish press.
-struct MindFilterChip: View {
-  let title: String
-  var symbol: String? = nil
-  let active: Bool
+/// Weightless icon button for secondary toolbar controls (filter, organize, copy, search toggle).
+struct MindIconAction: View {
+  let symbol: String
+  var active: Bool = false
+  var dot: Bool = false
   var tone: Color = Palette.wisteriaInk
+  var helpText: String
+  var accessibilityId: String? = nil
   let action: () -> Void
   @State private var hovered = false
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 4.5) {
-        if let symbol {
-          Image(systemName: symbol)
-            .font(Typeface.ui(9.5, weight: .medium))
-            .foregroundStyle(active ? tone : Palette.ink3)
+      ZStack(alignment: .topTrailing) {
+        Image(systemName: symbol)
+          .font(Typeface.ui(11, weight: active ? .semibold : .medium))
+          .foregroundStyle(active ? tone : hovered ? Palette.ink : Palette.ink3)
+          .frame(width: 26, height: 26)
+          .background(active ? Palette.wisteriaSoft.opacity(0.78) : hovered ? Palette.hover.opacity(0.75) : .clear, in: .rect(cornerRadius: 6))
+          .contentShape(.rect)
+        if dot {
+          Circle()
+            .fill(Palette.wisteria)
+            .frame(width: 4.5, height: 4.5)
+            .offset(x: -3, y: 3)
         }
-        Text(title)
-          .font(.system(size: Metrics.meta, weight: active ? .medium : .regular))
-          .foregroundStyle(active ? tone : hovered ? Palette.ink : Palette.ink2)
-          .lineLimit(1)
       }
-      .padding(.horizontal, 8)
-      .frame(height: 22)
-      .background(active ? Palette.wisteriaSoft : hovered ? Palette.hover : Palette.well, in: .rect(cornerRadius: 6))
-      .overlay(
-        RoundedRectangle(cornerRadius: 6)
-          .strokeBorder(active ? Palette.wisteria.opacity(0.32) : Palette.lineSoft, lineWidth: 0.5)
-      )
-      .contentShape(.rect)
     }
     .buttonStyle(Squish(small: true))
     .onHover { hovered = $0 }
+    .help(helpText)
+    .accessibilityLabel(helpText)
+    .optionalAccessibilityIdentifier(accessibilityId)
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .animation(Motion.hoverOut, value: active)
   }
 }
 
-/// Ultra-quiet tabular count label used beside management filters.
+/// Weightless text action (replaces heavy bordered QuietButton boxes inside dense lists and headers).
+struct MindQuietTextButton: View {
+  let title: String
+  var symbol: String? = nil
+  var tone: Color = Palette.ink3
+  var hoverTone: Color = Palette.ink
+  var disabled: Bool = false
+  var accessibilityId: String? = nil
+  let action: () -> Void
+  @State private var hovered = false
+
+  var body: some View {
+    Button(action: action) {
+      HStack(spacing: 4) {
+        if let symbol {
+          Image(systemName: symbol).font(Typeface.ui(9.5, weight: .medium))
+        }
+        Text(title).font(.system(size: Metrics.meta, weight: .medium))
+      }
+      .foregroundStyle(disabled ? Palette.ink4.opacity(0.55) : hovered ? hoverTone : tone)
+      .padding(.horizontal, 6)
+      .frame(height: 22)
+      .background(hovered && !disabled ? Palette.hover.opacity(0.75) : .clear, in: .rect(cornerRadius: 5))
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .disabled(disabled)
+    .onHover { hovered = $0 }
+    .optionalAccessibilityIdentifier(accessibilityId)
+    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
+  }
+}
+
+/// Ultra-quiet tabular count label used beside headers.
 struct MindCountLabel: View {
   let text: String
 
@@ -364,22 +449,6 @@ struct MindCountLabel: View {
   }
 }
 
-/// The small square a row of the mind page leads with, after the tiles of a run's steps.
-struct MindTile: View {
-  let symbol: String
-  var tone = Palette.wisteriaInk
-  var ground = Palette.surface
-
-  var body: some View {
-    Image(systemName: symbol)
-      .font(Typeface.ui(9.5, weight: .medium))
-      .foregroundStyle(tone)
-      .frame(width: Metrics.traceMark, height: Metrics.traceMark)
-      .background(ground, in: .rect(cornerRadius: Metrics.traceTileRadius))
-      .overlay(RoundedRectangle(cornerRadius: Metrics.traceTileRadius).strokeBorder(Palette.line2, lineWidth: 0.5))
-  }
-}
-
 /// Text that is hers: the italic voice, as the title and the colophon speak.
 struct HerWords: View {
   let text: String
@@ -388,7 +457,7 @@ struct HerWords: View {
 
   var body: some View {
     Text(Typeface.voice(text, size: size)).foregroundStyle(tone)
-      .lineSpacing(Metrics.bodyLeading - 1).fixedSize(horizontal: false, vertical: true)
+      .lineSpacing(Metrics.bodyLeading - 1.5).fixedSize(horizontal: false, vertical: true)
       .textSelection(.enabled)
   }
 }

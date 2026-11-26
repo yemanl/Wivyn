@@ -1,9 +1,9 @@
 import SwiftUI
 import WivynKit
 
-/// 心智: Wivyn's inner studio — four focused workspaces over one mind:
-/// 脉络 (mood ribbon, daily journal, open concerns & explorations), 自画像 (narrative, relationship & dispositions),
-/// 记忆 (scoped/filterable graph workbench with batch management), and 修枝 (master-detail journal & revert studio).
+/// 心智: Wivyn's inner studio — four airy, high-density workspaces framed inside calm whitespace:
+/// 脉络 (days, inline mood strand, concerns & explorations), 自画像 (narrative & typographic trait index),
+/// 记忆 (slim index & serene reading dossier), and 修枝 (timeline & borderless change ledger).
 struct MindPage: View {
   @Environment(Session.self) private var session
   @Environment(\.colorScheme) private var colorScheme
@@ -79,28 +79,32 @@ struct MindPage: View {
     let showCurtain = isSleepingNow && !peekBehindCurtain
 
     VStack(spacing: 0) {
-      HStack(spacing: 16) {
-        MindFacetSwitcher(
-          selection: $mind.facet,
-          hasOpenConcerns: !mind.openConcerns.isEmpty,
-          hasAlarms: !mind.alarms.isEmpty
-        )
-        Spacer(minLength: 16)
-        MindStateLine()
-      }
-      .padding(.horizontal, 20)
-      .padding(.top, 12)
-      .padding(.bottom, 10)
+      VStack(spacing: 0) {
+        HStack(spacing: 16) {
+          MindFacetSwitcher(
+            selection: $mind.facet,
+            hasOpenConcerns: !mind.openConcerns.isEmpty,
+            hasAlarms: !mind.alarms.isEmpty
+          )
+          Spacer(minLength: 16)
+          MindStateLine()
+        }
+        .padding(.top, 16)
+        .padding(.bottom, 12)
 
-      Rectangle()
-        .fill(Palette.lineSoft)
-        .frame(height: 0.5)
+        Rectangle()
+          .fill(Palette.lineSoft)
+          .frame(height: 0.5)
+      }
+      .frame(maxWidth: MindLayout.maxWidth)
+      .padding(.horizontal, MindLayout.outerPadding)
+      .frame(maxWidth: .infinity)
 
       if let line = justAwakenedLine, !isSleepingNow {
         HStack(spacing: 10) {
           Circle()
             .fill(CircadianOptics.pearlBeacon)
-            .frame(width: 5.5, height: 5.5)
+            .frame(width: 5, height: 5)
           Text(Typeface.voice("“\(line)”", size: 12.5))
             .foregroundStyle(Palette.ink)
             .lineSpacing(3)
@@ -111,27 +115,25 @@ struct MindPage: View {
             session.newConversation()
           }
           .buttonStyle(.plain)
-          .font(.system(size: Metrics.label, weight: .medium))
+          .font(.system(size: Metrics.meta, weight: .medium))
           .foregroundStyle(Palette.wisteriaInk)
-          .padding(.horizontal, 8)
-          .frame(height: 22)
-          .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 6))
 
           Button {
             withAnimation(Motion.leave) { justAwakenedLine = nil }
           } label: {
             Image(systemName: "xmark")
-              .font(Typeface.ui(9.5, weight: .medium))
+              .font(Typeface.ui(9, weight: .medium))
               .foregroundStyle(Palette.ink4)
           }
           .buttonStyle(.plain)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(Palette.wisteriaSoft.opacity(0.55), in: .rect(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.wisteria.opacity(0.24), lineWidth: 0.5))
-        .padding(.horizontal, 20)
-        .padding(.top, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Palette.wisteriaSoft.opacity(0.45), in: .rect(cornerRadius: 8))
+        .frame(maxWidth: MindLayout.maxWidth)
+        .padding(.horizontal, MindLayout.outerPadding)
+        .padding(.top, 12)
+        .frame(maxWidth: .infinity)
         .transition(.mist(blur: 5, scale: 0.99, y: -4))
       }
 
@@ -145,7 +147,7 @@ struct MindPage: View {
           }
         }
         .id(mind.facet)
-        .transition(.asymmetric(insertion: .mist(blur: 5, scale: 0.994), removal: .opacity.animation(Motion.leave)))
+        .transition(.asymmetric(insertion: .mist(blur: 4, scale: 0.995), removal: .opacity.animation(Motion.leave)))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         if curtainMounted {

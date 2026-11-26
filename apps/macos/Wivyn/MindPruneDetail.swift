@@ -1,7 +1,7 @@
 import SwiftUI
 import WivynKit
 
-// MARK: Right Inspection & Revert Studio
+// MARK: Right Pane — Borderless Change Ledger
 
 struct PruneDetailPane: View {
   let entry: PruneEntry
@@ -14,7 +14,6 @@ struct PruneDetailPane: View {
     case .change(let change):
       ChangesetDetailPane(
         ids: [change.id],
-        symbol: change.origin.symbol,
         title: change.words,
         meta: "\(change.origin.word) · \(MindWords.day(change.createdAt))\(MindWords.time(change.createdAt))",
         reverted: change.reverted,
@@ -26,9 +25,8 @@ struct PruneDetailPane: View {
       let at = phases.first?.createdAt ?? ""
       ChangesetDetailPane(
         ids: phases.map(\.id),
-        symbol: ChangesetOrigin.sleep.symbol,
         title: "睡了一觉",
-        meta: "睡眠整理 · \(MindWords.day(at))\(MindWords.time(at)) · \(phases.count) 个阶段",
+        meta: "睡眠 · \(MindWords.day(at))\(MindWords.time(at)) · \(phases.count) 阶段",
         reverted: reverted,
         canRevert: !reverted,
         exploration: nil
@@ -44,23 +42,19 @@ private struct EventDetailPane: View {
   var body: some View {
     let alarming = event.kind.alarming
     ScrollView {
-      VStack(alignment: .leading, spacing: 18) {
-        HStack(alignment: .center, spacing: 12) {
-          MindTile(
-            symbol: event.kind.symbol,
-            tone: alarming ? Palette.rose : Palette.fog,
-            ground: alarming ? Palette.roseSoft : Palette.surface
-          )
-          VStack(alignment: .leading, spacing: 3) {
-            Text(event.kind.word)
-              .font(Typeface.greeting(18))
-              .foregroundStyle(alarming ? Palette.roseInk : Palette.ink)
-            Text(MindWords.day(event.at) + MindWords.time(event.at))
-              .font(.system(size: Metrics.meta))
-              .foregroundStyle(Palette.ink4)
-          }
-          Spacer(minLength: 8)
+      VStack(alignment: .leading, spacing: 14) {
+        HStack(spacing: 6) {
+          Image(systemName: event.kind.symbol)
+            .font(Typeface.ui(10.5, weight: .medium))
+            .foregroundStyle(alarming ? Palette.rose : Palette.fog)
+          Text(MindWords.day(event.at) + MindWords.time(event.at))
+            .font(.system(size: Metrics.meta))
+            .foregroundStyle(Palette.ink4)
         }
+
+        Text(event.kind.word)
+          .font(Typeface.greeting(19))
+          .foregroundStyle(alarming ? Palette.roseInk : Palette.ink)
 
         if let account = event.account {
           Text(account)
@@ -68,33 +62,24 @@ private struct EventDetailPane: View {
             .lineSpacing(Metrics.bodyLeading)
             .foregroundStyle(Palette.inkBody)
             .textSelection(.enabled)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(alarming ? Palette.roseSoft.opacity(0.55) : Palette.well, in: .rect(cornerRadius: 10))
-            .overlay(
-              RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(alarming ? Palette.rose.opacity(0.32) : Palette.lineSoft, lineWidth: 0.5)
-            )
+            .padding(.top, 2)
         }
 
         if let conversationId = event.conversationId {
-          Button {
+          MindQuietTextButton(
+            title: "回到那段对话 ↗",
+            tone: Palette.wisteriaInk,
+            hoverTone: Palette.wisteriaHover
+          ) {
             session.selection = conversationId
-          } label: {
-            HStack(spacing: 6) {
-              Image(systemName: "bubble.left.and.bubble.right")
-                .font(Typeface.ui(10.5, weight: .medium))
-              Text("回到那段对话")
-            }
           }
-          .buttonStyle(QuietButton())
+          .padding(.leading, -6)
+          .padding(.top, 4)
         }
       }
-      .frame(maxWidth: 580, alignment: .leading)
-      .padding(.horizontal, 28)
-      .padding(.top, 24)
-      .padding(.bottom, 40)
       .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.top, 20)
+      .padding(.bottom, 48)
     }
     .scrollIndicators(.never)
   }
@@ -102,7 +87,6 @@ private struct EventDetailPane: View {
 
 private struct ChangesetDetailPane: View {
   let ids: [MindId]
-  let symbol: String
   let title: String
   let meta: String
   let reverted: Bool
@@ -120,91 +104,89 @@ private struct ChangesetDetailPane: View {
     let ops = phases.flatMap { mind.detail(of: $0.id).ops }
     let rejected = phases.flatMap { mind.detail(of: $0.id).rejected }
 
-    VStack(spacing: 0) {
-      HStack(alignment: .center, spacing: 11) {
-        MindTile(
-          symbol: symbol,
-          tone: reverted ? Palette.ink4 : Palette.wisteriaInk,
-          ground: reverted ? Palette.well : Palette.wisteriaSoft
-        )
-        VStack(alignment: .leading, spacing: 2.5) {
-          HStack(spacing: 8) {
-            Text(title)
-              .font(Typeface.greeting(17))
-              .foregroundStyle(reverted ? Palette.ink3 : Palette.ink)
-              .strikethrough(reverted, color: Palette.ink4.opacity(0.6))
-              .lineLimit(2)
-            if reverted { Tag(text: "已回滚") }
-          }
-          Text(meta)
+    VStack(alignment: .leading, spacing: 0) {
+      // Weightless pinned utility line (matches Memory's NodePane rhythm)
+      HStack(alignment: .center, spacing: 8) {
+        Text(meta)
+          .font(.system(size: Metrics.meta))
+          .foregroundStyle(Palette.ink4)
+          .lineLimit(1)
+
+        if reverted {
+          Text("· 已回滚")
             .font(.system(size: Metrics.meta))
             .foregroundStyle(Palette.ink4)
         }
-        Spacer(minLength: 10)
+
+        Spacer(minLength: 8)
 
         if let exploration {
-          Button("看这次探索") { session.openExploration(exploration.conversationId) }
-            .buttonStyle(QuietButton())
+          MindQuietTextButton(
+            title: "看这次探索 ↗",
+            tone: Palette.wisteriaInk,
+            hoverTone: Palette.wisteriaHover
+          ) {
+            session.openExploration(exploration.conversationId)
+          }
         }
 
         if canRevert {
-          Button {
+          MindQuietTextButton(
+            title: isNight ? "退回这一夜" : "回滚这一步",
+            symbol: "arrow.uturn.backward",
+            tone: Palette.ink3,
+            hoverTone: Palette.roseInk,
+            accessibilityId: "mind.prune.revert"
+          ) {
             WivynSoundEngine.shared.trigger(.quoteTuck)
-            withAnimation(Motion.spring(0.32) ?? Motion.leave) { mind.revert(ids) }
-          } label: {
-            HStack(spacing: 5) {
-              Image(systemName: "arrow.uturn.backward")
-                .font(Typeface.ui(9.5, weight: .semibold))
-              Text(isNight ? "退回这一夜" : "回滚这一步")
-            }
+            withAnimation(Motion.spring(0.30) ?? Motion.leave) { mind.revert(ids) }
           }
-          .buttonStyle(QuietButton())
-          .accessibilityIdentifier("mind.prune.revert")
-          .help(isNight ? "一夜的睡眠是一起退回的：她会回到睡前的样子" : "她的心智回到这一步之前；之后已经用上它的改动会留着并在此说明")
+          .help(isNight
+            ? "一夜的睡眠是一起退回的：退回后她会回到睡前的样子"
+            : "回滚这一步会把她的心智退回到此之前；之后已经依赖它的记录会自动保留")
         }
       }
-      .padding(.horizontal, 28)
-      .padding(.vertical, 13)
-      .background(Palette.paper.opacity(0.85))
-
-      Rectangle().fill(Palette.lineSoft).frame(height: 0.5)
+      .padding(.top, 18)
+      .padding(.bottom, 12)
 
       ScrollView {
         VStack(alignment: .leading, spacing: 18) {
+          Text(title)
+            .font(Typeface.greeting(19))
+            .tracking(0.4)
+            .foregroundStyle(reverted ? Palette.ink3 : Palette.ink)
+            .strikethrough(reverted, color: Palette.ink4.opacity(0.6))
+            .fixedSize(horizontal: false, vertical: true)
+
           if let refused = ids.first.flatMap({ mind.refused[$0] }) {
             Banner(symbol: "exclamationmark.triangle", text: refused, tone: Palette.rose)
           }
 
           if let skipped = ids.first.flatMap({ mind.skipped[$0] }) {
-            SkippedBox(skipped: skipped)
+            SkippedNotice(skipped: skipped)
           }
 
           if !loaded {
             HStack(spacing: 8) {
-              Spinner(size: 12)
-              Text("正在展开这一步的变动细节…")
+              Spinner(size: 11)
+              Text("正在读取变动…")
                 .font(.system(size: Metrics.meta))
-                .foregroundStyle(Palette.ink3)
+                .foregroundStyle(Palette.ink4)
             }
-            .padding(.top, 8)
           } else if isNight {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 20) {
               ForEach(Array(phases.enumerated()), id: \.element.id) { order, phase in
-                VStack(alignment: .leading, spacing: 8) {
-                  HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 6) {
+                  HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(phase.words)
-                      .font(Typeface.label(Metrics.label))
-                      .foregroundStyle(Palette.ink2)
+                      .font(Typeface.label(Metrics.meta))
+                      .foregroundStyle(Palette.ink3)
                     Text(MindWords.time(phase.createdAt))
-                      .font(.system(size: Metrics.meta))
+                      .font(Typeface.ui(10.5))
                       .foregroundStyle(Palette.ink4)
                   }
                   OpDiffList(ops: mind.detail(of: phase.id).ops)
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Palette.surface, in: .rect(cornerRadius: 11))
-                .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
                 .modifier(Arrival(order: order))
               }
             }
@@ -214,24 +196,12 @@ private struct ChangesetDetailPane: View {
 
           if !rejected.isEmpty {
             RejectedPile(rejected: rejected)
-              .padding(.top, 4)
-          }
-
-          if canRevert {
-            Text(isNight
-              ? "一夜的睡眠是一起退回的：退回后她会回到睡前的样子。"
-              : "回滚这一步会把她的心智退回到此之前；之后已经依赖它的记录会自动保留，并在上方列出原因。")
-              .font(.system(size: Metrics.meta))
-              .foregroundStyle(Palette.ink4)
-              .lineSpacing(3)
-              .padding(.top, 4)
+              .padding(.top, 2)
           }
         }
-        .frame(maxWidth: 600, alignment: .leading)
-        .padding(.horizontal, 28)
-        .padding(.top, 20)
-        .padding(.bottom, 44)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, 4)
+        .padding(.bottom, 48)
       }
       .scrollIndicators(.never)
     }
@@ -241,7 +211,7 @@ private struct ChangesetDetailPane: View {
   }
 }
 
-/// Visual before/after operation cards: crisp module badge, human summary, and restrained diff typography.
+/// Borderless, scannable ledger of before/after operations separated by hairlines.
 private struct OpDiffList: View {
   let ops: [OpView]
 
@@ -249,29 +219,32 @@ private struct OpDiffList: View {
     let readable = ops.filter(\.readable)
     let hiddenCount = ops.count - readable.count
 
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 0) {
       if !readable.isEmpty {
         ForEach(Array(readable.enumerated()), id: \.offset) { index, op in
-          OpDiffCard(op: op)
+          OpDiffRow(op: op)
             .modifier(Arrival(order: index))
+          if index < readable.count - 1 {
+            Rectangle().fill(Palette.lineSoft).frame(height: 0.5)
+          }
         }
       }
 
       if hiddenCount > 0 {
-        Text(readable.isEmpty ? "只动了她内部的联系与索引，没有可直接阅读的文字。" : "另有 \(hiddenCount) 处内部联系与索引随同更新。")
+        Text(readable.isEmpty ? "只动了内部联系与索引，没有可读文字。" : "另有 \(hiddenCount) 处内部联系与索引随同更新")
           .font(.system(size: Metrics.meta))
           .foregroundStyle(Palette.ink4)
-          .padding(.horizontal, 2)
+          .padding(.top, readable.isEmpty ? 0 : 10)
       } else if ops.isEmpty {
         Text("这一步没有留下可读的文字变动。")
-          .font(.system(size: Metrics.label))
-          .foregroundStyle(Palette.ink3)
+          .font(.system(size: Metrics.meta))
+          .foregroundStyle(Palette.ink4)
       }
     }
   }
 }
 
-private struct OpDiffCard: View {
+private struct OpDiffRow: View {
   let op: OpView
 
   var body: some View {
@@ -280,81 +253,63 @@ private struct OpDiffCard: View {
     let isAdd = before == nil && after != nil
     let isRemove = before != nil && after == nil
 
-    VStack(alignment: .leading, spacing: 7) {
-      HStack(spacing: 7) {
-        Text(op.module.word)
-          .font(Typeface.label(10))
-          .tracking(0.8)
-          .foregroundStyle(Palette.wisteriaInk)
-          .padding(.horizontal, 6)
-          .padding(.vertical, 2)
-          .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 4.5))
+    HStack(alignment: .top, spacing: 10) {
+      VStack(alignment: .leading, spacing: 3.5) {
+        if let before, before != after {
+          HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text("−")
+              .font(Typeface.mono(11, weight: .semibold))
+              .foregroundStyle(Palette.roseInk.opacity(0.8))
+              .frame(width: 10, alignment: .center)
+            Text(before)
+              .font(.system(size: Metrics.ui))
+              .foregroundStyle(isRemove ? Palette.ink2 : Palette.ink3)
+              .strikethrough(after != nil, color: Palette.ink4.opacity(0.6))
+              .lineSpacing(2.5)
+              .fixedSize(horizontal: false, vertical: true)
+              .textSelection(.enabled)
+          }
+        }
 
-        Text(op.words)
-          .font(.system(size: Metrics.meta, weight: .medium))
-          .foregroundStyle(Palette.ink2)
-
-        Spacer(minLength: 4)
-
-        if isAdd {
-          Text("新增").font(Typeface.ui(10)).foregroundStyle(Palette.moss)
-        } else if isRemove {
-          Text("移除").font(Typeface.ui(10)).foregroundStyle(Palette.roseInk)
-        } else {
-          Text("调整").font(Typeface.ui(10)).foregroundStyle(Palette.ink4)
+        if let after {
+          HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Text(isAdd ? "+" : "→")
+              .font(Typeface.mono(11, weight: .semibold))
+              .foregroundStyle(isAdd ? Palette.moss : Palette.wisteriaInk)
+              .frame(width: 10, alignment: .center)
+            Text(after)
+              .font(.system(size: Metrics.ui))
+              .foregroundStyle(Palette.ink)
+              .lineSpacing(3)
+              .fixedSize(horizontal: false, vertical: true)
+              .textSelection(.enabled)
+          }
         }
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
 
-      if let before, before != after {
-        HStack(alignment: .top, spacing: 7) {
-          Text("−")
-            .font(Typeface.mono(11, weight: .semibold))
-            .foregroundStyle(Palette.roseInk.opacity(0.75))
-            .frame(width: 10)
-          Text(before)
-            .font(.system(size: Metrics.ui))
-            .foregroundStyle(Palette.ink3)
-            .strikethrough(after != nil, color: Palette.ink4.opacity(0.6))
-            .lineSpacing(2.5)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-        }
-      }
-
-      if let after {
-        HStack(alignment: .top, spacing: 7) {
-          Text(before == nil ? "+" : "→")
-            .font(Typeface.mono(11, weight: .semibold))
-            .foregroundStyle(before == nil ? Palette.moss : Palette.wisteriaInk)
-            .frame(width: 10)
-          Text(after)
-            .font(.system(size: Metrics.ui))
-            .foregroundStyle(Palette.ink)
-            .lineSpacing(3)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-        }
-      }
+      Text("\(op.module.word) · \(op.words)")
+        .font(Typeface.ui(10.5))
+        .foregroundStyle(Palette.ink4)
+        .lineLimit(1)
+        .padding(.top, 1.5)
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 10)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Palette.well, in: .rect(cornerRadius: 9))
-    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+    .padding(.vertical, 9)
   }
 }
 
-/// What the checks turned away. Closed, a small pile of tiles, one for each, marked with the part of her it was
-/// for; opened, each tile goes to the head of its own row and the reason stands beside it.
+/// What the checks turned away: quiet stacked tiles that fan out into hairline rows on click.
 private struct RejectedPile: View {
   let rejected: [RejectedOpView]
   @State private var open = false
   @Namespace private var space
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 6) {
+      Rectangle().fill(Palette.lineSoft).frame(height: 0.5).padding(.bottom, 4)
+
       Button { open.toggle() } label: {
-        HStack(spacing: 8) {
+        HStack(spacing: 7) {
           if !open {
             HStack(spacing: -4) {
               ForEach(Array(rejected.enumerated()), id: \.offset) { index, item in
@@ -362,32 +317,30 @@ private struct RejectedPile: View {
               }
             }
           }
-          Text(open ? "被校验剔除的提议（\(rejected.count)）" : "有 \(rejected.count) 条提议没过校验，被剔除了")
-            .font(.system(size: Metrics.label, weight: .medium))
-            .foregroundStyle(open ? Palette.ink3 : Palette.ink2)
+          Text(open ? "被校验剔除的提议 · \(rejected.count)" : "\(rejected.count) 条提议未过校验")
+            .font(.system(size: Metrics.meta, weight: .medium))
+            .foregroundStyle(open ? Palette.ink3 : Palette.roseInk)
             .id(open)
-            .transition(.asymmetric(insertion: .mist(blur: 4, y: 5), removal: .mist(blur: 4, y: -5)))
+            .transition(.asymmetric(insertion: .mist(blur: 3, y: 3), removal: .mist(blur: 3, y: -3)))
           Spacer(minLength: 0)
           Image(systemName: "chevron.right")
-            .font(Typeface.ui(8.5, weight: .semibold))
+            .font(Typeface.ui(8, weight: .semibold))
             .foregroundStyle(Palette.ink4)
             .rotationEffect(.degrees(open ? 90 : 0))
         }
-        .padding(.horizontal, 10)
-        .frame(height: 30)
-        .background(Palette.roseSoft.opacity(0.42), in: .rect(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.rose.opacity(0.22), lineWidth: 0.5))
+        .padding(.vertical, 4)
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
       .accessibilityLabel(open ? "收起被剔除的提议" : "展开被剔除的提议")
+      .accessibilityIdentifier("mind.prune.rejected")
 
       if open {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
           ForEach(Array(rejected.enumerated()), id: \.offset) { index, item in
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
               Seed(module: item.op.module).matchedGeometryEffect(id: index, in: space)
-              VStack(alignment: .leading, spacing: 3) {
+              VStack(alignment: .leading, spacing: 2.5) {
                 Text(item.op.afterText ?? item.op.beforeText ?? item.op.words)
                   .font(.system(size: Metrics.ui))
                   .foregroundStyle(Palette.ink2)
@@ -397,17 +350,17 @@ private struct RejectedPile: View {
                   .fixedSize(horizontal: false, vertical: true)
               }
             }
-            .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.surface, in: .rect(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
             .modifier(Arrival(order: index))
+
+            if index < rejected.count - 1 {
+              Rectangle().fill(Palette.lineSoft).frame(height: 0.5)
+            }
           }
         }
       }
     }
-    .animation(Motion.spring(0.34) ?? Motion.leave, value: open)
+    .animation(Motion.spring(0.32) ?? Motion.leave, value: open)
   }
 }
 
@@ -418,44 +371,41 @@ private struct Seed: View {
     Text(String(module.word.prefix(1)))
       .font(Typeface.label(9.5))
       .foregroundStyle(Palette.roseInk)
-      .frame(width: 16, height: 16)
-      .background(Palette.surface, in: .rect(cornerRadius: 4.5))
-      .overlay(RoundedRectangle(cornerRadius: 4.5).strokeBorder(Palette.rose.opacity(0.45), lineWidth: 0.5))
+      .frame(width: 15, height: 15)
+      .background(Palette.roseSoft.opacity(0.65), in: .rect(cornerRadius: 4))
   }
 }
 
-private struct SkippedBox: View {
+private struct SkippedNotice: View {
   let skipped: [RejectedOpView]
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 6) {
       if skipped.isEmpty {
-        Label("这一步已全部退回。", systemImage: "checkmark.circle.fill")
-          .font(.system(size: Metrics.label, weight: .medium))
+        Label("这一步已全部退回。", systemImage: "checkmark")
+          .font(.system(size: Metrics.meta, weight: .medium))
           .foregroundStyle(Palette.moss)
       } else {
         Text("已退回，但以下几项因后续依赖留着没动：")
-          .font(.system(size: Metrics.label, weight: .medium))
-          .foregroundStyle(Palette.ink2)
+          .font(.system(size: Metrics.meta, weight: .medium))
+          .foregroundStyle(Palette.ink3)
         ForEach(Array(skipped.enumerated()), id: \.offset) { index, item in
-          VStack(alignment: .leading, spacing: 3) {
+          VStack(alignment: .leading, spacing: 2) {
             Text(item.op.afterText ?? item.op.beforeText ?? item.op.words)
               .font(.system(size: Metrics.ui))
               .foregroundStyle(Palette.ink2)
             Text(item.because)
               .font(.system(size: Metrics.meta))
-              .foregroundStyle(Palette.ink3)
+              .foregroundStyle(Palette.ink4)
               .fixedSize(horizontal: false, vertical: true)
           }
+          .padding(.vertical, 4)
           .modifier(Arrival(order: index))
         }
       }
     }
-    .padding(12)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Palette.well, in: .rect(cornerRadius: 9))
-    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
-    .transition(.mist(blur: 5))
+    .padding(.vertical, 6)
+    .transition(.mist(blur: 4))
   }
 }
 
@@ -465,9 +415,9 @@ private struct Arrival: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .modifier(Mist(blur: shown ? 0 : 4, scale: shown ? 1 : 0.988, y: shown ? 0 : 3, opacity: shown ? 1 : 0))
+      .modifier(Mist(blur: shown ? 0 : 3, scale: shown ? 1 : 0.99, y: shown ? 0 : 2, opacity: shown ? 1 : 0))
       .onAppear {
-        withAnimation((Motion.spring(0.30) ?? Motion.leave).delay(Motion.reduce ? 0 : Double(min(order, 8)) * 0.03 * Motion.slow)) { shown = true }
+        withAnimation((Motion.spring(0.28) ?? Motion.leave).delay(Motion.reduce ? 0 : Double(min(order, 8)) * 0.025 * Motion.slow)) { shown = true }
       }
   }
 }
