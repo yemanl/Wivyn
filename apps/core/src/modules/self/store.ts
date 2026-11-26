@@ -29,7 +29,7 @@ export const selfTables = {
   relationship: config('id trust ease resonance summary live_from updated_at'),
   relationship_events: config('id kind text episode at'),
 };
-export const GROUND_BYTE_BUDGET = 6000;
+export const GROUND_BYTE_BUDGET = 12_000;
 function bounded(text: string, bytes: number) {
   let result = '';
   for (const character of text) {

@@ -51,7 +51,7 @@ async function fixture() {
   let core = await open();
   await core.models.save({
     gateway: { name: 'Local', baseUrl: `http://127.0.0.1:${server.port}/v1`, apiKey: 'synthetic', models: [
-      { id: 'small', contextWindow: 8_192, maxTokens: 1_024, reasoning: false, images: false },
+      { id: 'small', contextWindow: 16_384, maxTokens: 1_024, reasoning: false, images: false },
     ] },
     defaultModel: 'small',
     compaction: { enabled: true, thresholdPercent: 85 },
