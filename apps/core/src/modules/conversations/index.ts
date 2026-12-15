@@ -22,7 +22,7 @@ import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/modul
 import { createSerialQueue } from '../../runtime/serial-queue.js';
 import { assertForkable, forkConversation } from './fork.js';
 import { storedImages, waitingImages } from './input.js';
-import { projectBranch, projectDirectory } from './project.js';
+import { projectBranches, projectDirectory } from './project.js';
 import { buildConversationSnapshot, buildEvidenceTurns, buildSettledRuns, entriesOf } from './projections.js';
 import { projectList } from './projects.js';
 import {
@@ -172,20 +172,23 @@ export default defineModule(ctx => {
   }
 
   async function track(tasks: TaskGraph['tasks']) {
+    const active = Object.values(tasks).filter(task => !task.background);
+    if (!active.length && !working.size) return;
+    const list = (await registry()).conversations;
+    const byId = new Map<string, Entry>(list.map(item => [item.conversationId, item]));
+    const byNative = new Map(list.map(item => [item.nativeId, item]));
     const next = new Set<string>();
-    for (const task of Object.values(tasks)) {
-      if (task.background) continue;
-      const id = await rootOf(task.conversationId);
-      if (id) next.add(id);
+    for (const task of active) {
+      let entry = byNative.get(task.conversationId);
+      while (entry?.parent) entry = byId.get(entry.parent);
+      if (entry?.conversationId) next.add(entry.conversationId);
     }
     const flipped = [...next].filter(id => !working.has(id)).concat([...working].filter(id => !next.has(id)));
     working = next;
     for (const id of flipped) {
       changed(id);
-      const entry = (await registry()).conversations.find(row => row.conversationId === id);
-      for (const listener of workingListeners) {
-        listener(id, next.has(id), { origin: entry?.origin ?? 'owner' });
-      }
+      const origin = byId.get(id)?.origin ?? 'owner';
+      for (const listener of workingListeners) listener(id, next.has(id), { origin });
     }
   }
 
@@ -461,22 +464,20 @@ export default defineModule(ctx => {
         serialize(async () => {
           const entries = await owned();
           const selected = (await harness().snapshot(Selection, context))?.conversationId;
+          const publicEntries = entries.map(publicEntry);
+          const branches = await projectBranches(
+            publicEntries.flatMap(entry => (entry.project ? [entry.project.cwd] : [])),
+          );
           return ConversationListSchema.parse({
-            conversations: await Promise.all(
-              entries.map(async entry => ({
-                ...publicEntry(entry),
-                project: entry.project
-                  ? { cwd: entry.project.cwd, branch: await projectBranch(entry.project.cwd) }
-                  : null,
-              })),
-            ),
-            projects: await projects.list(entries.map(publicEntry)),
-            selectedConversationId: entries.some(entry => entry.conversationId === selected)
-              ? selected
-              : null,
-            working: entries
-              .filter(entry => working.has(entry.conversationId))
-              .map(entry => entry.conversationId),
+            conversations: publicEntries.map(entry => ({
+              ...entry,
+              project: entry.project
+                ? { cwd: entry.project.cwd, branch: branches.get(entry.project.cwd) ?? null }
+                : null,
+            })),
+            projects: await projects.list(publicEntries),
+            selectedConversationId: entries.some(entry => entry.conversationId === selected) ? selected : null,
+            working: entries.filter(entry => working.has(entry.conversationId)).map(entry => entry.conversationId),
           });
         }),
       project: input =>

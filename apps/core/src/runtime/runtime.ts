@@ -66,6 +66,24 @@ export async function openRuntime({
   const registry = createRegistry<ModuleTool>();
   /** The modules, by name, in install order. */
   const modules = new Map<string, Module>();
+  let toolCache: { byName: Map<string, ModuleTool>; ownerByName: Map<string, { name: string; rootOnly: boolean }>; all: ModuleTool[] } | undefined;
+  const invalidateToolCache = () => { toolCache = undefined; };
+  const getToolCache = () => {
+    if (toolCache) return toolCache;
+    const items = registry.snapshot().tools();
+    const byName = new Map<string, ModuleTool>();
+    const ownerByName = new Map<string, { name: string; rootOnly: boolean }>();
+    const all: ModuleTool[] = new Array(items.length);
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i]!;
+      all[i] = item.tool;
+      byName.set(item.tool.name, item.tool);
+      const owner = item.extension.name;
+      ownerByName.set(item.tool.name, { name: owner, rootOnly: Boolean(modules.get(owner)?.rootOnly) });
+    }
+    toolCache = { byName, ownerByName, all };
+    return toolCache;
+  };
   const inflight = new Set<Promise<unknown>>();
   let harness: Harness | undefined;
   let defined = false;
@@ -94,8 +112,8 @@ export async function openRuntime({
       emit(event, payload) {
         if (!closing) onEvent({ module: self(), event, payload });
       },
-      tool: name => registry.snapshot().tools().find(item => item.tool.name === name)?.tool,
-      tools: () => registry.snapshot().tools().map(item => item.tool),
+      tool: name => getToolCache().byName.get(name),
+      tools: () => getToolCache().all,
       replaceTools(nextTools) {
         const name = self();
         if (!name || !defined) throw new Error('replace_tools_before_start');
@@ -110,10 +128,10 @@ export async function openRuntime({
             registry.install(extensionOf(other));
           }
         }
+        invalidateToolCache();
       },
       toolModule(name) {
-        const owner=registry.snapshot().tools().find(item=>item.tool.name===name)?.extension.name;
-        return owner ? {name:owner,rootOnly:Boolean(modules.get(owner)?.rootOnly)} : undefined;
+        return getToolCache().ownerByName.get(name);
       },
       contributions: ((point: string) => [...modules.values()].flatMap(module => module.contributes?.[point] !== undefined ? [module.contributes[point]] : [])) as ModuleContext['contributions'],
     };
@@ -194,6 +212,7 @@ export async function openRuntime({
     checkFit();
     defined = true;
     for (const module of modules.values()) registry.install(extensionOf(module));
+    invalidateToolCache();
     const emptyModels = createModels();
     harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'wivyn.sqlite')), {
       registry,

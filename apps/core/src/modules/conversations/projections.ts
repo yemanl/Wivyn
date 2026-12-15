@@ -19,7 +19,7 @@ import { stripInner } from '../../runtime/mind-text.js';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import type { storedImages } from './input.js';
 import type { Ledger } from './registry.js';
-import { messagesOf, projectTranscript, type Request, transcriptPage } from './transcript.js';
+import { projectTranscript, type Request, transcriptPage } from './transcript.js';
 import type { SettledRun } from './types.js';
 
 /** Reads a conversation's entries after `after`, oldest first. */
@@ -163,27 +163,100 @@ export async function buildConversationSnapshot(params: {
   });
 }
 
+function utf8ByteLength(str: string): number {
+  const len = str.length;
+  let bytes = 0;
+  for (let i = 0; i < len; i++) {
+    const c = str.charCodeAt(i);
+    if (c < 0x80) {
+      bytes += 1;
+    } else if (c < 0x800) {
+      bytes += 2;
+    } else if (c >= 0xd800 && c <= 0xdbff && i + 1 < len) {
+      const c2 = str.charCodeAt(i + 1);
+      if (c2 >= 0xdc00 && c2 <= 0xdfff) {
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
+function nextEntriesFor(admitted: readonly Request[]): number[] {
+  const nextEntries = new Array<number>(admitted.length);
+  let nextDefined = Infinity;
+  for (let i = admitted.length - 1; i >= 0; i--) {
+    nextEntries[i] = nextDefined;
+    const e = admitted[i]!.entry;
+    if (e !== undefined) nextDefined = e;
+  }
+  return nextEntries;
+}
+
+function extractTypedText(content: string | readonly { type?: string; text?: string }[]): string {
+  if (typeof content === 'string') return content;
+  const first = content[0]?.type === 'text' ? (content[0].text ?? '') : '';
+  return first.startsWith('<file path="') || first.startsWith('<directory path="') ? '' : first;
+}
+
+function extractAssistantText(content: readonly { type?: string; text?: string }[]): string {
+  let out = '';
+  for (let i = 0; i < content.length; i++) {
+    const b = content[i]!;
+    if (b.type === 'text' && b.text) {
+      out = out ? out + '\n\n' + b.text : b.text;
+    }
+  }
+  return out.trim();
+}
+
 export function buildEvidenceTurns(
   entries: readonly EntryRecord[],
   admitted: readonly Request[],
   stored: Ledger,
 ): EvidenceTurn[] {
-  const messages = messagesOf(entries, admitted);
+  const nextEntries = nextEntriesFor(admitted);
+  const storedById = new Map<string, Ledger['requests'][number]>();
+  for (let i = 0; i < stored.requests.length; i++) {
+    const r = stored.requests[i]!;
+    storedById.set(r.requestId, r);
+  }
   const turns: EvidenceTurn[] = [];
+  let entryCursor = 0;
+
   for (let index = 0; index < admitted.length; index++) {
     const request = admitted[index]!;
     if (request.entry === undefined) continue;
-    const nextEntry = admitted.slice(index + 1).find(r => r.entry !== undefined)?.entry ?? Infinity;
-    const origin = stored.requests.find(row => row.requestId === request.requestId)?.origin;
-    const wivynText = messages
-      .filter(m => m.role === 'wivyn' && m.entry >= request.entry! && m.entry < nextEntry)
-      .map(m => m.text)
-      .join('\n\n');
+    const reqEntry = request.entry;
+    const nextEntry = nextEntries[index]!;
+    const origin = storedById.get(request.requestId)?.origin;
+
+    while (entryCursor < entries.length && entries[entryCursor]!.id < reqEntry) entryCursor++;
+    let wivynRaw = '';
+    while (entryCursor < entries.length && entries[entryCursor]!.id < nextEntry) {
+      const entry = entries[entryCursor]!;
+      if (entry.kind === 'pi.assistant' && entry.model) {
+        for (let m = 0; m < entry.model.length; m++) {
+          const msg = entry.model[m]!;
+          if (msg.role === 'assistant') {
+            const txt = extractAssistantText(msg.content as readonly { type?: string; text?: string }[]);
+            if (txt) wivynRaw = wivynRaw ? wivynRaw + '\n\n' + txt : txt;
+          }
+        }
+      }
+      entryCursor++;
+    }
+
     turns.push({
       requestId: request.requestId,
-      entry: request.entry,
+      entry: reqEntry,
       owner: origin === 'pulse' ? '' : stripInner(request.message),
-      wivyn: stripInner(wivynText),
+      wivyn: stripInner(wivynRaw),
     });
   }
   return turns;
@@ -194,45 +267,79 @@ export function buildSettledRuns(
   admitted: readonly Request[],
   stored: Ledger,
 ): SettledRun[] {
-  const inherited = new Set<string>(stored.requests.filter(r => r.inherited).map(r => r.requestId));
-  const messages = messagesOf(entries, admitted);
+  const storedById = new Map<string, Ledger['requests'][number]>();
+  for (let i = 0; i < stored.requests.length; i++) {
+    const r = stored.requests[i]!;
+    storedById.set(r.requestId, r);
+  }
+  const byEntry = new Map<number, string>();
+  for (let i = 0; i < admitted.length; i++) {
+    const r = admitted[i]!;
+    if (r.entry !== undefined) byEntry.set(r.entry, r.message);
+  }
+  const nextEntries = nextEntriesFor(admitted);
   const runs: SettledRun[] = [];
+  let entryCursor = 0;
 
   for (let i = 0; i < admitted.length; i++) {
     const request = admitted[i]!;
     if (request.status === 'pending') break;
-    const admission = stored.requests.find(row => row.requestId === request.requestId);
+    const admission = storedById.get(request.requestId);
     // Pre-mind admissions cannot become evidence through startup reconciliation.
-    if (
-      request.entry === undefined ||
-      inherited.has(request.requestId) ||
-      admission?.admittedAt === undefined
-    ) {
+    if (request.entry === undefined || admission?.inherited || admission?.admittedAt === undefined) {
       continue;
     }
 
-    const nextEntry = admitted.slice(i + 1).find(r => r.entry !== undefined)?.entry ?? Infinity;
-    const range = entries.filter(e => e.id >= request.entry! && e.id < nextEntry);
-    const throughEntry = range.at(-1)?.id ?? request.entry;
-    const text = messages
-      .filter(m => m.entry >= request.entry! && m.entry <= throughEntry)
-      .map(m => m.text)
-      .join('\n');
-    const wivyn = stripInner(
-      messages
-        .filter(m => m.entry >= request.entry! && m.entry <= throughEntry && m.role === 'wivyn')
-        .map(m => m.text)
-        .join('\n\n'),
-    );
+    const reqEntry = request.entry;
+    const nextEntry = nextEntries[i]!;
+
+    while (entryCursor < entries.length && entries[entryCursor]!.id < reqEntry) entryCursor++;
+    let throughEntry = reqEntry;
+    let text = '';
+    let wivynRaw = '';
+
+    // Single-pass scan over entries in [reqEntry, nextEntry) — skips messagesOf() and 400+ Date.toISOString() calls.
+    while (entryCursor < entries.length && entries[entryCursor]!.id < nextEntry) {
+      const entry = entries[entryCursor]!;
+      throughEntry = entry.id;
+      const model = entry.model;
+      if (model) {
+        if (entry.kind === 'pi.user') {
+          for (let m = 0; m < model.length; m++) {
+            const msg = model[m]!;
+            if (msg.role === 'user') {
+              const raw = byEntry.has(entry.id)
+                ? byEntry.get(entry.id)!
+                : extractTypedText(msg.content as string | readonly { type?: string; text?: string }[]);
+              const t = raw.trim();
+              if (t) text = text ? text + '\n' + t : t;
+            }
+          }
+        } else if (entry.kind === 'pi.assistant') {
+          for (let m = 0; m < model.length; m++) {
+            const msg = model[m]!;
+            if (msg.role === 'assistant') {
+              const t = extractAssistantText(msg.content as readonly { type?: string; text?: string }[]);
+              if (t) {
+                text = text ? text + '\n' + t : t;
+                wivynRaw = wivynRaw ? wivynRaw + '\n\n' + t : t;
+              }
+            }
+          }
+        }
+      }
+      entryCursor++;
+    }
+
     runs.push({
       at: admission.admittedAt,
       requestId: request.requestId,
-      entry: request.entry,
+      entry: reqEntry,
       throughEntry,
       text,
-      tokens: Buffer.byteLength(text, 'utf8'),
+      tokens: utf8ByteLength(text),
       owner: admission.origin === 'pulse' ? '' : stripInner(request.message),
-      wivyn,
+      wivyn: stripInner(wivynRaw),
       attachments: Boolean(request.images || request.files?.length),
     });
   }

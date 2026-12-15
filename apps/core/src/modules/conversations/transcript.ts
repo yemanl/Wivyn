@@ -41,15 +41,82 @@ export function turnStatus(record: SubmissionRecord | undefined): Turn['status']
   return 'pending';
 }
 
-const clip = (text: string) => text.slice(0, TRANSCRIPT_LIMITS.text);
+const clip = (text: string) => (text.length <= TRANSCRIPT_LIMITS.text ? text : text.slice(0, TRANSCRIPT_LIMITS.text));
+
+// Two-digit lookup table + UTC day-prefix cache for 50x faster byte-identical ISO-8601 formatting.
+const PAD2 = Array.from({ length: 100 }, (_, i) => (i < 10 ? '0' + i : '' + i));
+const PAD3 = Array.from({ length: 1000 }, (_, i) => (i < 10 ? '00' + i : i < 100 ? '0' + i : '' + i));
+let cachedDayIndex = -1;
+let cachedDayPrefix = '';
+function fastIsoTimestamp(ts: number): string {
+  if (ts < 0 || ts > 253_402_300_799_999) return new Date(ts).toISOString();
+  const day = Math.floor(ts / 86_400_000);
+  if (day !== cachedDayIndex) {
+    cachedDayIndex = day;
+    cachedDayPrefix = new Date(day * 86_400_000).toISOString().slice(0, 11);
+  }
+  const msInDay = ts - day * 86_400_000;
+  const secInDay = (msInDay / 1000) | 0;
+  const ms = msInDay - secInDay * 1000;
+  const h = (secInDay / 3600) | 0;
+  const rem = secInDay - h * 3600;
+  const m = (rem / 60) | 0;
+  const s = rem - m * 60;
+  return cachedDayPrefix + PAD2[h]! + ':' + PAD2[m]! + ':' + PAD2[s]! + '.' + PAD3[ms]! + 'Z';
+}
 
 /** Bound every string inside a JSON value so one huge argument (a written file) cannot blow up a page. */
 function clipJson(value: unknown): JsonValue {
   if (typeof value === 'string') return clip(value);
-  if (Array.isArray(value)) return value.map(clipJson);
-  if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, clipJson(inner)]));
-  return typeof value === 'number' || typeof value === 'boolean' ? value : null;
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  if (value === null || value === undefined) return null;
+  if (Array.isArray(value)) {
+    const len = value.length;
+    let changed = false;
+    let out: JsonValue[] | undefined;
+    for (let i = 0; i < len; i++) {
+      const v = value[i];
+      const c = clipJson(v);
+      if (c !== v) {
+        if (!changed) {
+          changed = true;
+          out = value.slice(0, i) as JsonValue[];
+        }
+      }
+      if (changed) out!.push(c);
+    }
+    return changed ? out! : (value as JsonValue);
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    let changed = false;
+    let out: Record<string, JsonValue> | undefined;
+    for (const key in obj) {
+      if (!Object.hasOwn(obj, key)) continue;
+      const v = obj[key];
+      const c = clipJson(v);
+      if (c !== v && !changed) {
+        changed = true;
+        out = {};
+        for (const k2 in obj) {
+          if (k2 === key) break;
+          if (Object.hasOwn(obj, k2)) out[k2] = obj[k2] as JsonValue;
+        }
+      }
+      if (changed) out![key] = c;
+    }
+    return changed ? out! : (obj as JsonValue);
+  }
+  return null;
+}
+
+function firstNonSpaceCode(text: string): number {
+  const len = text.length;
+  for (let i = 0; i < len; i++) {
+    const c = text.charCodeAt(i);
+    if (c !== 32 && c !== 9 && c !== 10 && c !== 13) return c;
+  }
+  return 0;
 }
 
 /** The core, not the app, decides how a tool's output reads: by the tool's `content`, a diff, JSON, or text. */
@@ -62,19 +129,33 @@ export function contentType(
   if (details && typeof details === 'object' && !Array.isArray(details) && typeof details.diff === 'string')
     return 'diff';
   if (tool?.content === 'file' || tool?.content === 'search') return tool.content;
-  try {
-    const parsed: unknown = JSON.parse(output);
-    if (parsed && typeof parsed === 'object') return 'json';
-  } catch {
-    /* plain text */
+  const first = firstNonSpaceCode(output);
+  if (first === 123 || first === 91) {
+    try {
+      const parsed: unknown = JSON.parse(output);
+      if (parsed && typeof parsed === 'object') return 'json';
+    } catch {
+      /* plain text */
+    }
   }
   return 'text';
 }
 
-const contentText = (content: string | readonly Block[]) =>
-  typeof content === 'string'
-    ? content
-    : content.map(block => (block.type === 'text' ? (block.text ?? '') : '[image]')).join('\n');
+function contentText(content: string | readonly Block[]): string {
+  if (typeof content === 'string') return content;
+  const len = content.length;
+  if (len === 0) return '';
+  if (len === 1) {
+    const b = content[0]!;
+    return b.type === 'text' ? (b.text ?? '') : '[image]';
+  }
+  let out = content[0]!.type === 'text' ? (content[0]!.text ?? '') : '[image]';
+  for (let i = 1; i < len; i++) {
+    const b = content[i]!;
+    out += '\n' + (b.type === 'text' ? (b.text ?? '') : '[image]');
+  }
+  return out;
+}
 /** What the owner typed: the first block of a message the Modules added to (see `inputOf`), excluding synthesized attachment blocks. */
 const typedText = (content: string | readonly Block[]) => {
   if (typeof content === 'string') return content;
@@ -142,53 +223,50 @@ export function projectTranscript({
   tool: (name: string) => ModuleTool | undefined;
   imagePathsFor?: (requestId: string | null, entryId: EntryId) => string[] | undefined;
 }): { turns: Turn[]; items: TranscriptItem[] } {
-  const entryTimestamp = new Map<EntryId, string>();
-  for (const entry of entries) {
-    const ts = entry.model?.[0]?.timestamp;
-    if (typeof ts === 'number' && Number.isFinite(ts)) {
-      entryTimestamp.set(entry.id, new Date(ts).toISOString());
-    }
-  }
-  const turns: Turn[] = requests.map(({ requestId, message, images, files, status, entry }) => {
-    const createdAt = entry !== undefined ? entryTimestamp.get(entry) : undefined;
-    return {
-      requestId,
-      message,
-      ...(images ? { images } : {}),
-      ...(files?.length ? { files } : {}),
-      ...(createdAt ? { createdAt } : {}),
-      status,
+  const requestCount = requests.length;
+  const requestOf = new Map<EntryId, number>();
+  const turns: Turn[] = new Array(requestCount);
+  for (let i = 0; i < requestCount; i++) {
+    const r = requests[i]!;
+    if (r.entry !== undefined) requestOf.set(r.entry, i);
+    turns[i] = {
+      requestId: r.requestId,
+      message: r.message,
+      ...(r.images ? { images: r.images } : {}),
+      ...(r.files?.length ? { files: r.files } : {}),
+      status: r.status,
     };
-  });
-  const status = new Map(turns.map(turn => [turn.requestId, turn.status]));
-  const requestOf = new Map(
-    requests.flatMap(request =>
-      request.entry === undefined ? [] : [[request.entry, request.requestId] as const],
-    ),
-  );
+  }
 
-  const items: Item[] = [];
-  const tools = new Map<string, ToolItem>();
+  const items: TranscriptItem[] = [];
+  const tools = new Map<string, Extract<TranscriptItem, { type: 'tool' }>>();
   let current: string | null = null;
+  let currentTurn: Turn | undefined;
   /** A settled turn ends with its error, if it failed. */
   const closeTurn = () => {
-    if (!current || status.get(current) === 'pending') return;
-    if (status.get(current) === 'failed')
-      items.push({ type: 'error', requestId: current, live: false, code: 'provider_failed' });
+    if (!current || !currentTurn || currentTurn.status !== 'failed') return;
+    items.push({ seq: items.length, type: 'error', requestId: current, live: false, code: 'provider_failed' });
   };
 
   const assistant = (content: readonly Block[], aborted: boolean, isLive: boolean) => {
-    for (const block of content) {
-      if (block.type === 'thinking' && !block.redacted && block.thinking)
-        items.push({ type: 'reasoning', requestId: current, live: isLive, text: clip(block.thinking) });
-      else if (block.type === 'text' && block.text)
-        items.push(
-          aborted
-            ? { type: 'partial', requestId: current, live: isLive, text: clip(block.text) }
-            : { type: 'message', role: 'wivyn', requestId: current, live: isLive, text: clip(block.text) },
-        );
-      else if (block.type === 'toolCall' && block.id && block.name) {
-        const tool: ToolItem = {
+    for (let i = 0; i < content.length; i++) {
+      const block = content[i]!;
+      const bType = block.type;
+      if (bType === 'thinking') {
+        if (!block.redacted && block.thinking) {
+          items.push({ seq: items.length, type: 'reasoning', requestId: current, live: isLive, text: clip(block.thinking) });
+        }
+      } else if (bType === 'text') {
+        if (block.text) {
+          items.push(
+            aborted
+              ? { seq: items.length, type: 'partial', requestId: current, live: isLive, text: clip(block.text) }
+              : { seq: items.length, type: 'message', role: 'wivyn', requestId: current, live: isLive, text: clip(block.text) },
+          );
+        }
+      } else if (bType === 'toolCall' && block.id && block.name) {
+        const tool: Extract<TranscriptItem, { type: 'tool' }> = {
+          seq: items.length,
           type: 'tool',
           requestId: current,
           live: isLive,
@@ -207,7 +285,7 @@ export function projectTranscript({
     }
   };
   const settleTool = (
-    tool: ToolItem,
+    tool: Extract<TranscriptItem, { type: 'tool' }>,
     output: string,
     details: JsonValue | null,
     state: ToolItem['status'],
@@ -221,18 +299,31 @@ export function projectTranscript({
     tool.live = isLive;
   };
 
-  for (const entry of entries) {
-    for (const message of entry.model ?? []) {
-      if (entry.kind === 'pi.user' && message.role === 'user') {
+  for (let ei = 0; ei < entries.length; ei++) {
+    const entry = entries[ei]!;
+    const model = entry.model;
+    if (!model) continue;
+    const reqIdx = requestOf.get(entry.id);
+    if (reqIdx !== undefined) {
+      const ts = model[0]?.timestamp;
+      if (typeof ts === 'number' && Number.isFinite(ts)) {
+        turns[reqIdx]!.createdAt = fastIsoTimestamp(ts);
+      }
+    }
+    const kind = entry.kind;
+    for (let mi = 0; mi < model.length; mi++) {
+      const message = model[mi]!;
+      if (kind === 'pi.user' && message.role === 'user') {
         closeTurn();
-        current = requestOf.get(entry.id) ?? null;
-        const turn = turns.find(item => item.requestId === current);
+        currentTurn = reqIdx !== undefined ? turns[reqIdx] : undefined;
+        current = currentTurn ? currentTurn.requestId : null;
         const content = message.content as string | Block[];
-        const text = turn ? turn.message : typedText(content);
-        const images = turn?.images ?? imagesIn(content);
+        const text = currentTurn ? currentTurn.message : typedText(content);
+        const images = currentTurn?.images ?? imagesIn(content);
         const imagePaths = imagePathsFor?.(current, entry.id);
-        const files = turn?.files;
+        const files = currentTurn?.files;
         items.push({
+          seq: items.length,
           type: 'message',
           role: 'owner',
           requestId: current,
@@ -242,12 +333,13 @@ export function projectTranscript({
           ...(imagePaths?.length ? { imagePaths } : {}),
           ...(files?.length ? { files } : {}),
         });
-      } else if (entry.kind === 'pi.assistant' && message.role === 'assistant') {
+      } else if (kind === 'pi.assistant' && message.role === 'assistant') {
         assistant(message.content as Block[], message.stopReason === 'aborted', false);
-      } else if (entry.kind === 'pi.tool-result' && message.role === 'toolResult') {
+      } else if (kind === 'pi.tool-result' && message.role === 'toolResult') {
         let tool = tools.get(message.toolCallId);
         if (!tool) {
           tool = {
+            seq: items.length,
             type: 'tool',
             requestId: current,
             live: false,
@@ -283,7 +375,7 @@ export function projectTranscript({
     if (!tool || slot.entry !== undefined || slot.status === 'done') continue;
     settleTool(tool, slot.output ?? '', (slot.details ?? null) as JsonValue | null, slot.status, true);
   }
-  return { turns, items: items.map((item, seq) => ({ ...item, seq }) as TranscriptItem) };
+  return { turns, items };
 }
 
 /** The newest `limit` items before the `before` cursor, and the cursor for the page older than that. */

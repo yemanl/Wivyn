@@ -1,7 +1,6 @@
-import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
-import { byteLength, CallSchema, errorCode, WIRE_LIMITS } from '@wivyn/protocol';
-import type { Call, CoreMessage, ModuleEvent, Reply } from '@wivyn/protocol';
+import { CallSchema, errorCode, WIRE_LIMITS } from '@wivyn/protocol';
+import type { Call, CoreMessage, ModuleEvent } from '@wivyn/protocol';
 
 export type Dispatch = (call: Call) => Promise<unknown>;
 export type Streams = {
@@ -13,6 +12,26 @@ export type Streams = {
   readonly log?: (message: string) => void;
 };
 
+const UUID_RE =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
+const MODULE_RE = /^[a-z][a-z0-9-]{0,39}$/;
+const METHOD_RE = /^[a-z][A-Za-z0-9]{0,63}$/;
+
+function fastParseCall(raw: unknown): Call | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const id = obj.id;
+  const mod = obj.module;
+  const method = obj.method;
+  if (typeof id !== 'string' || typeof mod !== 'string' || typeof method !== 'string') return null;
+  if (id.length !== 36 || !UUID_RE.test(id)) return null;
+  if (!MODULE_RE.test(mod) || !METHOD_RE.test(method)) return null;
+  for (const k in obj) {
+    if (k !== 'id' && k !== 'module' && k !== 'method' && k !== 'input') return null;
+  }
+  return obj as Call;
+}
+
 /**
  * The core's end of the one channel (ADR-0019). Calls run concurrently and each module orders its own work. Every call
  * gets exactly one reply: a value, or a failure code that never carries a message. The end of the input closes the
@@ -23,19 +42,38 @@ export function serveChannel({ input, output, log = () => {} }: Streams, dispatc
   let closing: Promise<void> | undefined;
   let notifyClosed!: () => void;
   const closed = new Promise<void>(resolve => { notifyClosed = resolve; });
-  const send = (message: CoreMessage) => { output.write(JSON.stringify(message) + '\n'); };
+
+  const canCork = typeof output.cork === 'function' && typeof output.uncork === 'function';
+  let corked = false;
+  const writeLine = (lineWithNewline: string) => {
+    if (canCork && !corked) {
+      corked = true;
+      output.cork();
+      queueMicrotask(() => {
+        corked = false;
+        output.uncork();
+      });
+    }
+    output.write(lineWithNewline);
+  };
+  const send = (message: CoreMessage) => { writeLine(JSON.stringify(message) + '\n'); };
+  const exceedsBytes = (json: string, limit: number) => json.length * 3 > limit && Buffer.byteLength(json) > limit;
 
   async function answer(call: Call) {
-    let reply: Reply;
     try {
       if (closing) throw new Error('closing');
       const value = await dispatch(call);
-      reply = { id: call.id, ok: true, value: value ?? null };
-      if (byteLength(reply) > WIRE_LIMITS.replyBytes) reply = { id: call.id, ok: false, code: 'reply_too_large' };
+      const valJson = JSON.stringify(value ?? null);
+      // Fast-path envelope construction avoids allocating wrapper object + concatenating twice.
+      const line = `{"id":"${call.id}","ok":true,"value":${valJson}}\n`;
+      if (line.length - 1 > WIRE_LIMITS.replyBytes / 3 && Buffer.byteLength(line) - 1 > WIRE_LIMITS.replyBytes) {
+        send({ id: call.id, ok: false, code: 'reply_too_large' });
+      } else {
+        writeLine(line);
+      }
     } catch (error) {
-      reply = { id: call.id, ok: false, code: closing ? 'runtime_unavailable' : errorCode(error) };
+      send({ id: call.id, ok: false, code: closing ? 'runtime_unavailable' : errorCode(error) });
     }
-    send(reply);
   }
 
   /** A line that names a call id gets a refusal; anything else cannot be answered and is only logged. */
@@ -48,13 +86,27 @@ export function serveChannel({ input, output, log = () => {} }: Streams, dispatc
   }
 
   function receive(line: string) {
-    if (!line.trim()) return;
-    if (Buffer.byteLength(line) > WIRE_LIMITS.callBytes) return refuse(line, 'call_too_large');
+    const len = line.length;
+    if (len === 0) return;
+    // Fast skip whitespace-only lines without allocating a trimmed string.
+    let nonWs = false;
+    for (let i = 0; i < len; i++) {
+      const c = line.charCodeAt(i);
+      if (c > 32) { nonWs = true; break; }
+    }
+    if (!nonWs) return;
+    if (exceedsBytes(line, WIRE_LIMITS.callBytes)) return refuse(line, 'call_too_large');
     let call: Call;
     try {
-      const parsed = CallSchema.safeParse(JSON.parse(line));
-      if (!parsed.success) return refuse(line, 'invalid_call');
-      call = parsed.data;
+      const raw: unknown = JSON.parse(line);
+      const fast = fastParseCall(raw);
+      if (fast !== null) {
+        call = fast;
+      } else {
+        const parsed = CallSchema.safeParse(raw);
+        if (!parsed.success) return refuse(line, 'invalid_call');
+        call = parsed.data;
+      }
     } catch { return refuse(line, 'invalid_call'); }
     const task = answer(call);
     running.add(task);
@@ -71,14 +123,50 @@ export function serveChannel({ input, output, log = () => {} }: Streams, dispatc
     return closing;
   }
 
-  const lines = createInterface({ input, crlfDelay: Infinity });
-  lines.on('line', receive);
-  lines.on('close', () => { void shutdown(); });
+  // Direct newline framing on Readable stream eliminates node:readline's regex/char-state overhead.
+  let remainder = '';
+  const onData = (chunk: Buffer | string) => {
+    const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+    let start = 0;
+    let nl = text.indexOf('\n');
+    if (nl === -1) {
+      remainder += text;
+      return;
+    }
+    if (remainder.length > 0) {
+      const end = nl > 0 && text.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+      const first = remainder + text.slice(0, end);
+      remainder = '';
+      receive(first.endsWith('\r') ? first.slice(0, -1) : first);
+      start = nl + 1;
+      nl = text.indexOf('\n', start);
+    }
+    while (nl !== -1) {
+      const end = nl > start && text.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+      receive(text.slice(start, end));
+      start = nl + 1;
+      nl = text.indexOf('\n', start);
+    }
+    if (start < text.length) remainder = text.slice(start);
+  };
+  const onEnd = () => {
+    if (remainder.length > 0) {
+      const line = remainder.endsWith('\r') ? remainder.slice(0, -1) : remainder;
+      remainder = '';
+      receive(line);
+    }
+    void shutdown();
+  };
+  input.on('data', onData);
+  input.on('end', onEnd);
+  input.on('close', () => { void shutdown(); });
 
   return {
     /** Forward a module event. An event over the byte limit is dropped; the app re-reads on its own. */
     emit(event: ModuleEvent) {
-      if (!closing && byteLength(event) <= WIRE_LIMITS.eventBytes) send(event);
+      if (closing) return;
+      const json = JSON.stringify(event);
+      if (!exceedsBytes(json, WIRE_LIMITS.eventBytes)) writeLine(json + '\n');
     },
     /** Close without waiting for the end of the input, as a signal asks. */
     shutdown,
