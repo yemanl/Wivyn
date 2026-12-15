@@ -183,9 +183,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
     weak var tableView: NSTableView?
 
     private var heightCache: [String: (fingerprint: Int, width: Int, height: CGFloat)] = [:]
-    private var cellCache: [String: NativeTableHostingCell] = [:]
-    private var cellLRU: [String] = []
-    private let maxCachedCells = 48
+    private let cellPool = NativeTableCellPool()
     private var lastViewportWidth: Int = 0
     private var hasLoadedOnce: Bool = false
     private var isPinnedToBottom: Bool
@@ -216,6 +214,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
     }
 
     func teardown() {
+      cellPool.cancelPrewarm()
       if let boundsObserver { NotificationCenter.default.removeObserver(boundsObserver); self.boundsObserver = nil }
       if let frameObserver { NotificationCenter.default.removeObserver(frameObserver); self.frameObserver = nil }
       if let token = scrollActivityToken { ScrollActivity.removeObserver(token); scrollActivityToken = nil }
@@ -229,9 +228,16 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
         forName: NSView.frameDidChangeNotification, object: scroll.contentView, queue: nil
       ) { [weak self] _ in MainActor.assumeIsolated { self?.handleViewportResize() } }
       scrollActivityToken = ScrollActivity.addObserver { [weak self] active in
-        guard let self, !active, let queued = self.pendingRows else { return }
-        self.pendingRows = nil
-        self.applyUpdate(newRows: queued, newScopeKey: self.scopeKey)
+        guard let self else { return }
+        if active {
+          self.cellPool.cancelPrewarm()
+          return
+        }
+        if let queued = self.pendingRows {
+          self.pendingRows = nil
+          self.applyUpdate(newRows: queued, newScopeKey: self.scopeKey)
+        }
+        self.kickIdlePrewarm()
       }
     }
 
@@ -249,7 +255,9 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
         scrollToBottom(animated: false)
         scheduleInitialBottomSnap()
       }
+      table.prepareContent(in: table.visibleRect)
       scroll.emitGeometryIfChanged()
+      kickIdlePrewarm()
     }
 
     func scheduleInitialBottomSnap() {
@@ -330,8 +338,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
         scopeKey = newScopeKey
         rows = newRows
         heightCache.removeAll(keepingCapacity: true)
-        cellCache.removeAll(keepingCapacity: true)
-        cellLRU.removeAll(keepingCapacity: true)
+        cellPool.removeAll()
         isPinnedToBottom = anchorBottomInitially
         table.reloadData()
         if anchorBottomInitially {
@@ -340,7 +347,9 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
         } else {
           scrollToOriginY(minScrollY(), animated: false)
         }
+        table.prepareContent(in: table.visibleRect)
         scroll.emitGeometryIfChanged()
+        kickIdlePrewarm()
         return
       }
 
@@ -381,8 +390,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
 
         let validIds = Set(newIds)
         heightCache = heightCache.filter { validIds.contains($0.key) }
-        cellCache = cellCache.filter { validIds.contains($0.key) }
-        cellLRU.removeAll { !validIds.contains($0) }
+        cellPool.filter(validIds: validIds)
         table.reloadData()
 
         if let shiftedIndex = prepended, shiftedIndex > 0, !wasPinned {
@@ -391,6 +399,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
         } else if oldIds.isEmpty && anchorBottomInitially {
           scrollToBottom(animated: false)
         }
+        kickIdlePrewarm()
       }
 
       if keepBottomPinnedOnGrowth && wasPinned && !ScrollActivity.isScrolling { scrollToBottom(animated: false) }
@@ -416,8 +425,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
       guard rowIndex >= 0 && rowIndex < rows.count else { return nil }
       let row = rows[rowIndex]
       let colW = effectiveColumnWidth(table: tableView)
-      if let cached = cellCache[row.id] {
-        touchLRU(row.id)
+      if let cached = cellPool.cell(for: row.id) {
         if !cached.matches(rowId: row.id, fingerprint: row.fingerprint, width: colW) {
           cached.configure(rowId: row.id, fingerprint: row.fingerprint, view: makeHostedRow(id: row.id, index: rowIndex, width: colW), width: colW)
         }
@@ -425,33 +433,25 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
       }
       let cell = NativeTableHostingCell()
       cell.configure(rowId: row.id, fingerprint: row.fingerprint, view: makeHostedRow(id: row.id, index: rowIndex, width: colW), width: colW)
-      cellCache[row.id] = cell
-      touchLRU(row.id)
-      evictLRUIfNeeded(tableView: tableView)
+      cellPool.store(cell, for: row.id, tableView: tableView, rows: rows)
       return cell
     }
 
-    private func touchLRU(_ id: String) {
-      if let idx = cellLRU.firstIndex(of: id) { cellLRU.remove(at: idx) }
-      cellLRU.append(id)
-    }
-
-    private func evictLRUIfNeeded(tableView: NSTableView) {
-      guard cellCache.count > maxCachedCells else { return }
-      let visible = tableView.rows(in: tableView.visibleRect)
-      let visibleIds: Set<String> = Set(
-        (max(0, visible.location)..<min(rows.count, visible.location + visible.length)).map { rows[$0].id }
-      )
-      var idx = 0
-      while cellCache.count > maxCachedCells && idx < cellLRU.count {
-        let candidate = cellLRU[idx]
-        if !visibleIds.contains(candidate) {
-          cellLRU.remove(at: idx)
-          cellCache.removeValue(forKey: candidate)
-        } else {
-          idx += 1
+    private func kickIdlePrewarm() {
+      guard hasLoadedOnce, !ScrollActivity.isScrolling, let table = tableView, !rows.isEmpty else { return }
+      let colW = effectiveColumnWidth(table: table)
+      cellPool.schedulePrewarm(
+        tableView: table,
+        rows: rows,
+        width: colW,
+        heightForRow: { [weak self, weak table] idx in
+          guard let self, let table else { return 1 }
+          return self.tableView(table, heightOfRow: idx)
+        },
+        makeView: { [weak self] id, idx, width in
+          self?.makeHostedRow(id: id, index: idx, width: width) ?? AnyView(EmptyView())
         }
-      }
+      )
     }
 
     private func handleCellHeightChange(tableView: NSTableView, rowId: String, newHeight: CGFloat) {
@@ -526,6 +526,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
 
     private func scrollToOriginY(_ y: CGFloat, animated: Bool) {
       guard let scroll = scrollView else { return }
+      scroll.syncExternalScrollOriginY(y)
       let point = CGPoint(x: scroll.contentView.bounds.origin.x, y: y)
       if animated {
         NSAnimationContext.runAnimationGroup { ctx in

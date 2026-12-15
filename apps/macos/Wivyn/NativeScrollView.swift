@@ -348,6 +348,7 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
 
     private func scrollToPoint(_ point: CGPoint, animated: Bool) {
       guard let scroll = scrollView else { return }
+      scroll.syncExternalScrollOriginY(point.y)
       if animated {
         NSAnimationContext.runAnimationGroup { ctx in
           ctx.duration = 0.24

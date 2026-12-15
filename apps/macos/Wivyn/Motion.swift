@@ -81,6 +81,7 @@ extension AnyTransition {
 @MainActor enum ScrollActivity {
   private static var installed = false
   private static var active = false
+  private static var vsyncEngineActive = false
   private static var lastTick: CFTimeInterval = 0
   private static var settleWorkItem: DispatchWorkItem?
   private static var wheelMonitor: Any?
@@ -88,12 +89,26 @@ extension AnyTransition {
 
   static var isScrolling: Bool {
     ensureInstalled()
+    if vsyncEngineActive { return true }
     guard active else { return false }
     if CACurrentMediaTime() - lastTick > 0.14 {
       markEnded()
       return false
     }
     return true
+  }
+
+  /// Called by `VSyncScrollEngine` when a 160Hz VSync-locked gesture begins.
+  static func markVSyncActive() {
+    ensureInstalled()
+    vsyncEngineActive = true
+    markActive()
+  }
+
+  /// Called by `VSyncScrollEngine` only after VSync-resampled motion & momentum have fully come to rest.
+  static func markVSyncSettled() {
+    vsyncEngineActive = false
+    scheduleDeferredEnd(delay: 0.03)
   }
 
   @discardableResult
@@ -130,7 +145,9 @@ extension AnyTransition {
       runSyncOnMain { markActive() }
     }
     center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: nil, queue: nil) { _ in
-      runSyncOnMain { markEnded() }
+      // Debounce didEndLiveScroll by 90ms so lifting fingers right before momentumPhase == .began
+      // never triggers a premature flush/remeasure hitch on the first momentum frame.
+      runSyncOnMain { scheduleDeferredEnd(delay: 0.09) }
     }
     wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
       noteWheelEvent(event)
@@ -140,7 +157,11 @@ extension AnyTransition {
 
   static func noteWheelEvent(_ event: NSEvent) {
     if event.momentumPhase == .ended || event.momentumPhase == .cancelled {
-      markEnded()
+      scheduleDeferredEnd(delay: 0.04)
+    } else if event.phase == .ended || event.phase == .cancelled {
+      // Hold scrolling state across the ~2-16ms finger-lift-to-momentum hand-off gap.
+      lastTick = CACurrentMediaTime()
+      scheduleDeferredEnd(delay: 0.095)
     } else if event.phase == .began || event.phase == .changed
       || event.momentumPhase == .began || event.momentumPhase == .changed
       || abs(event.scrollingDeltaY) > 0.01 || abs(event.scrollingDeltaX) > 0.01
@@ -149,10 +170,31 @@ extension AnyTransition {
     }
   }
 
+  private static func scheduleDeferredEnd(delay: TimeInterval) {
+    guard active else { return }
+    settleWorkItem?.cancel()
+    let scheduledAt = CACurrentMediaTime()
+    let work = DispatchWorkItem {
+      MainActor.assumeIsolated {
+        settleWorkItem = nil
+        guard active, !vsyncEngineActive else { return }
+        if lastTick <= scheduledAt + 0.005 {
+          markEnded()
+        } else {
+          scheduleSettleCheck()
+        }
+      }
+    }
+    settleWorkItem = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+  }
+
   private static func markActive() {
     let wasActive = active
     active = true
     lastTick = CACurrentMediaTime()
+    settleWorkItem?.cancel()
+    settleWorkItem = nil
     scheduleSettleCheck()
     if !wasActive {
       notifyObservers(true)
@@ -160,6 +202,7 @@ extension AnyTransition {
   }
 
   private static func markEnded() {
+    guard !vsyncEngineActive else { return }
     settleWorkItem?.cancel()
     settleWorkItem = nil
     guard active else { return }

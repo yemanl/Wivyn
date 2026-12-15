@@ -12,15 +12,8 @@ final class ZeroOverdrawClipView: NSClipView {
   override var mouseDownCanMoveWindow: Bool { false }
   override func updateLayer() {}
 
-  override func updateTrackingAreas() {
-    guard !ScrollActivity.isScrolling else { return }
-    super.updateTrackingAreas()
-  }
-
-  override func resetCursorRects() {
-    guard !ScrollActivity.isScrolling else { return }
-    super.resetCursorRects()
-  }
+  override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
+  override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
@@ -46,6 +39,7 @@ final class ZeroOverdrawScrollView: NSScrollView {
   var onGeometryChange: ((ScrollGeometry) -> Void)?
   var onScrollingChange: ((Bool) -> Void)?
   var forwardVerticalWheelToOuter: Bool = false
+  var usesVSyncResampling: Bool = true
   var telemetryTag: String = "native-scroll"
   var opaqueBackdropColor: Color? {
     didSet { refreshBackdropColor() }
@@ -53,6 +47,7 @@ final class ZeroOverdrawScrollView: NSScrollView {
 
   private static weak var activeWheelTarget: ZeroOverdrawScrollView?
   private static var wheelFastPathInstalled = false
+  private var vsyncEngine: VSyncScrollEngine?
   private var rateHoldLink: CADisplayLink?
   private var releaseTask: Task<Void, Never>?
   private var liveScrolling = false
@@ -100,13 +95,15 @@ final class ZeroOverdrawScrollView: NSScrollView {
       }
       if let target = activeWheelTarget,
          !target.forwardVerticalWheelToOuter,
-         let win = target.window, win === event.window,
-         (event.phase == .changed || event.momentumPhase == .began || event.momentumPhase == .changed)
+         let win = target.window, win === event.window
       {
-        let local = target.convert(event.locationInWindow, from: nil)
-        if target.bounds.contains(local) {
+        let isContinuation = event.phase == .changed || event.phase == .ended || event.phase == .cancelled
+          || event.momentumPhase == .began || event.momentumPhase == .changed
+          || event.momentumPhase == .ended || event.momentumPhase == .cancelled
+        if isContinuation, target.bounds.contains(target.convert(event.locationInWindow, from: nil)) {
           ScrollActivity.noteWheelEvent(event)
           target.scrollWheel(with: event)
+          if event.momentumPhase == .ended || event.momentumPhase == .cancelled { activeWheelTarget = nil }
           return nil
         }
       }
@@ -128,15 +125,8 @@ final class ZeroOverdrawScrollView: NSScrollView {
     return super.hitTest(point)
   }
 
-  override func updateTrackingAreas() {
-    guard !liveScrolling && !ScrollActivity.isScrolling else { return }
-    super.updateTrackingAreas()
-  }
-
-  override func resetCursorRects() {
-    guard !liveScrolling && !ScrollActivity.isScrolling else { return }
-    super.resetCursorRects()
-  }
+  override func updateTrackingAreas() { guard !liveScrolling && !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
+  override func resetCursorRects() { guard !liveScrolling && !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
 
   override init(frame frameRect: NSRect) {
     super.init(frame: frameRect)
@@ -152,6 +142,13 @@ final class ZeroOverdrawScrollView: NSScrollView {
     layerContentsRedrawPolicy = .never
     disableSystemScrollPockets()
     Self.installWheelFastPathIfNeeded()
+    let engine = VSyncScrollEngine(scrollView: self)
+    if Self.telemetryEnabled {
+      engine.onVSyncSample = { [weak self] t, dtMs, y in
+        self?.recordTelemetrySample(t: t, dtMs: dtMs, y: y)
+      }
+    }
+    self.vsyncEngine = engine
     installObservers()
   }
 
@@ -163,7 +160,35 @@ final class ZeroOverdrawScrollView: NSScrollView {
       NotificationCenter.default.removeObserver(token)
     }
     observerTokens.removeAll()
+    vsyncEngine?.teardown()
     releaseRateHold()
+  }
+
+  func syncExternalScrollOriginY(_ y: CGFloat) {
+    vsyncEngine?.syncExternalOriginY(y)
+  }
+
+  func notifyVSyncScrollStateChanged(_ scrolling: Bool) {
+    if scrolling {
+      liveScrolling = true
+      onScrollingChange?(true)
+      if Self.telemetryEnabled {
+        telFrames.removeAll(keepingCapacity: true)
+      }
+    } else {
+      liveScrolling = false
+      onScrollingChange?(false)
+      if Self.telemetryEnabled && telFrames.count >= 6 {
+        flushTelemetry()
+      }
+      telFrames.removeAll(keepingCapacity: true)
+    }
+  }
+
+  private func recordTelemetrySample(t: CFTimeInterval, dtMs: Double, y: Double) {
+    if dtMs > 0.5 && dtMs < 250 {
+      telFrames.append((t, dtMs, y))
+    }
   }
 
   private func installObservers() {
@@ -209,6 +234,9 @@ final class ZeroOverdrawScrollView: NSScrollView {
       Self.activeWheelTarget = self
     } else if event.momentumPhase == .ended || event.momentumPhase == .cancelled {
       if Self.activeWheelTarget === self { Self.activeWheelTarget = nil }
+    }
+    if usesVSyncResampling && !forwardVerticalWheelToOuter, let engine = vsyncEngine, engine.handleScrollWheel(event) {
+      return
     }
     engageRateHold()
     super.scrollWheel(with: event)
@@ -419,14 +447,15 @@ final class ZeroOverdrawTableView: NSTableView {
   override func updateLayer() {}
   override func drawBackground(inClipRect clipRect: NSRect) {}
   override func drawGrid(inClipRect clipRect: NSRect) {}
-  override func updateTrackingAreas() {
-    guard !ScrollActivity.isScrolling else { return }
-    super.updateTrackingAreas()
+  override func prepareContent(in rect: NSRect) {
+    // Keep a generous ±2400pt overdraw band attached in the window so scrolling up/down never
+    // detaches rows or purges CALayer glyph backing stores (`CABackingStoreUpdate_` / `ripc_DrawGlyphs`).
+    let pad = max(2400, rect.height * 2.5)
+    let expanded = rect.insetBy(dx: 0, dy: -pad).intersection(bounds)
+    super.prepareContent(in: expanded.isNull ? rect : expanded)
   }
-  override func resetCursorRects() {
-    guard !ScrollActivity.isScrolling else { return }
-    super.resetCursorRects()
-  }
+  override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
+  override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
 }
 
 /// `NSHostingView` subclass that stays frozen (`layout` & `needsUpdateConstraints` skipped) while scrolling
@@ -451,6 +480,9 @@ final class ScrollFrozenHostingView<Content: View>: NSHostingView<Content> {
     contentDirty = true
   }
 
+  override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
+  override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
+
   override func layout() {
     if ScrollActivity.isScrolling && !contentDirty && bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 {
       return
@@ -467,6 +499,9 @@ final class NativeTableHostingCell: NSView {
   private var currentRowId: String = ""
   private var currentFingerprint: Int = 0
   private var currentWidth: Int = 0
+
+  override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
+  override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
 
   init() {
     self.hostView = ScrollFrozenHostingView(rootView: AnyView(EmptyView()))
@@ -498,10 +533,12 @@ final class NativeTableHostingCell: NSView {
     needsLayout = true
   }
 
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window != nil && appearance != nil { appearance = nil }
+  }
   override func layout() {
     super.layout()
-    if hostView.frame != bounds {
-      hostView.frame = bounds
-    }
+    if hostView.frame != bounds { hostView.frame = bounds }
   }
 }
