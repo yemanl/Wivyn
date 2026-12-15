@@ -83,7 +83,13 @@ import WivynKit
     lastWallTime = CACurrentMediaTime()
 
     if let screen = NSApp?.keyWindow?.screen ?? NSApp?.mainWindow?.screen ?? NSScreen.main {
+      let maxHz = max(60, screen.maximumFramesPerSecond)
       let link = screen.displayLink(target: self, selector: #selector(handleDisplayLink(_:)))
+      link.preferredFrameRateRange = CAFrameRateRange(
+        minimum: Float(min(120, maxHz)),
+        maximum: Float(maxHz),
+        preferred: Float(maxHz)
+      )
       link.add(to: .main, forMode: .common)
       displayLink = link
     } else {

@@ -59,7 +59,7 @@ struct PortraitFacet: View {
   // MARK: Left Leaf — Narrative & Relationship
 
   private var narrativeLeaf: some View {
-    ScrollView {
+    NativeScrollView(showsIndicators: false, tag: "mind-portrait") {
       VStack(alignment: .leading, spacing: 24) {
         HStack(alignment: .center, spacing: 8) {
           Text("她眼里的自己")
@@ -122,13 +122,12 @@ struct PortraitFacet: View {
       .padding(.top, 24)
       .padding(.bottom, 48)
     }
-    .scrollIndicators(.never)
   }
 
   // MARK: Right Leaf — Borderless Typographic Disposition Index
 
   private var dispositionLeaf: some View {
-    ScrollView {
+    NativeScrollView(showsIndicators: false, tag: "mind-portrait") {
       VStack(alignment: .leading, spacing: 18) {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
           Text("慢慢长出来的")
@@ -197,7 +196,6 @@ struct PortraitFacet: View {
       .padding(.top, 26)
       .padding(.bottom, 48)
     }
-    .scrollIndicators(.never)
   }
 
   private func paragraphs(_ raw: String) -> [String] {

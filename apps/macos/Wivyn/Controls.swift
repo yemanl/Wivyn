@@ -495,7 +495,11 @@ final class HorizontalClipScrollView<Content: View>: NSScrollView {
     self.controller = NSHostingController(rootView: rootView)
     self.fillsWidth = fillsWidth
     controller.sizingOptions = []
+    controller.safeAreaRegions = []
     super.init(frame: .zero)
+    contentView = ZeroOverdrawClipView(frame: .zero)
+    wantsLayer = true
+    layerContentsRedrawPolicy = .never
     drawsBackground = false
     borderType = .noBorder
     hasVerticalScroller = false

@@ -258,7 +258,7 @@ private struct AgentWorkLayerView: NSViewRepresentable {
           // Cap at 60fps (16ms) to preserve smooth grain motion without redundant 120Hz CPU geometry work.
           guard now - self.lastDrawWall >= 0.0155 else { return true }
           self.lastDrawWall = now
-          guard !self.visibleRect.isEmpty else { return true }
+          guard !ScrollActivity.isScrolling, !self.visibleRect.isEmpty else { return true }
           self.currentFrame = self.clock?.frame(at: .now, reduced: self.isReduced)
           self.needsDisplay = true
           return true

@@ -403,7 +403,7 @@ private struct GatewayForm: View {
             }
 
             if !draft.wrappedValue.models.isEmpty {
-              ScrollView {
+              NativeScrollView(shrinkToFit: true, tag: "settings-models-list") {
                 VStack(spacing: 0) {
                   ForEach(draft.wrappedValue.models, id: \.id) { model in
                     let included = !draft.wrappedValue.excludedModels.contains(model.id)

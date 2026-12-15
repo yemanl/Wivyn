@@ -20,7 +20,7 @@ struct NodePane: View {
       // Weightless pinned utility line (no tinted card background, no heavy divider)
       VStack(alignment: .leading, spacing: 6) {
         if !mind.trail.isEmpty {
-          ScrollView(.horizontal) {
+          NativeScrollView(.horizontal, showsIndicators: false, tag: "mind-memory-trail") {
             HStack(spacing: 4) {
               ForEach(Array(mind.trail.enumerated()), id: \.offset) { index, crumb in
                 Button {
@@ -48,7 +48,6 @@ struct NodePane: View {
                 .lineLimit(1)
             }
           }
-          .scrollIndicators(.never)
           .transition(.mist(blur: 3, y: -2))
         }
 
@@ -122,7 +121,7 @@ struct NodePane: View {
       .padding(.bottom, 12)
       .animation(Motion.spring(0.26) ?? Motion.leave, value: mind.trail.count)
 
-      ScrollView {
+      NativeScrollView(showsIndicators: false, tag: "mind-memory-detail") {
         VStack(alignment: .leading, spacing: 0) {
           Text(node.title)
             .font(Typeface.greeting(19))
@@ -230,7 +229,6 @@ struct NodePane: View {
         .padding(.top, 6)
         .padding(.bottom, 48)
       }
-      .scrollIndicators(.never)
     }
   }
 

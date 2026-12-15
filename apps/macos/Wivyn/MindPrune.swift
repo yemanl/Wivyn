@@ -51,6 +51,7 @@ struct PruneFacet: View {
 private struct PruneList: View {
   @Environment(Session.self) private var session
   @FocusState private var listFocused: Bool
+  @State private var scrollProxy = NativeScrollProxy()
 
   private static let origins: [ChangesetOrigin?] = [nil, .turn, .sleep, .tool, .owner, .explore]
 
@@ -135,57 +136,55 @@ private struct PruneList: View {
         .accessibilityIdentifier("mind.prune.alarmBanner")
       }
 
-      ScrollViewReader { proxy in
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 1) {
-            if groups.isEmpty {
-              VStack(alignment: .leading, spacing: 8) {
-                Text("没有找到匹配的记录。")
-                  .font(.system(size: Metrics.meta))
-                  .foregroundStyle(Palette.ink4)
-                if mind.origin != nil || !mind.pruneQuery.isEmpty {
-                  MindQuietTextButton(title: "清空筛选", tone: Palette.wisteriaInk, hoverTone: Palette.wisteriaHover) {
-                    mind.origin = nil
-                    mind.pruneQuery = ""
-                  }
+      NativeScrollView(showsIndicators: false, proxy: scrollProxy, tag: "mind-prune-list") {
+        VStack(alignment: .leading, spacing: 1) {
+          if groups.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+              Text("没有找到匹配的记录。")
+                .font(.system(size: Metrics.meta))
+                .foregroundStyle(Palette.ink4)
+              if mind.origin != nil || !mind.pruneQuery.isEmpty {
+                MindQuietTextButton(title: "清空筛选", tone: Palette.wisteriaInk, hoverTone: Palette.wisteriaHover) {
+                  mind.origin = nil
+                  mind.pruneQuery = ""
                 }
-              }
-              .padding(.horizontal, 4)
-              .padding(.top, 10)
-            } else {
-              ForEach(Array(groups.enumerated()), id: \.offset) { groupIdx, group in
-                Text(group.day.isEmpty ? "更早" : group.day)
-                  .font(Typeface.ui(10.5, weight: .medium))
-                  .foregroundStyle(Palette.ink4)
-                  .padding(.horizontal, 8)
-                  .padding(.top, groupIdx == 0 ? 2 : 12)
-                  .padding(.bottom, 3)
-
-                ForEach(group.entries) { entry in
-                  PruneListRow(entry: entry, selected: entry.id == activeId)
-                    .id(entry.id)
-                }
-              }
-
-              if mind.moreChangesets != nil {
-                Button("再往前看") { mind.findMoreChangesets() }
-                  .buttonStyle(.plain)
-                  .font(.system(size: Metrics.meta, weight: .medium))
-                  .foregroundStyle(Palette.ink3)
-                  .padding(.horizontal, 8)
-                  .padding(.top, 10)
-                  .onAppear { mind.findMoreChangesets() }
               }
             }
+            .padding(.horizontal, 4)
+            .padding(.top, 10)
+          } else {
+            ForEach(Array(groups.enumerated()), id: \.offset) { groupIdx, group in
+              Text(group.day.isEmpty ? "更早" : group.day)
+                .font(Typeface.ui(10.5, weight: .medium))
+                .foregroundStyle(Palette.ink4)
+                .padding(.horizontal, 8)
+                .padding(.top, groupIdx == 0 ? 2 : 12)
+                .padding(.bottom, 3)
+
+              ForEach(group.entries) { entry in
+                PruneListRow(entry: entry, selected: entry.id == activeId)
+                  .id(entry.id)
+                  .nativeScrollAnchor(entry.id)
+              }
+            }
+
+            if mind.moreChangesets != nil {
+              Button("再往前看") { mind.findMoreChangesets() }
+                .buttonStyle(.plain)
+                .font(.system(size: Metrics.meta, weight: .medium))
+                .foregroundStyle(Palette.ink3)
+                .padding(.horizontal, 8)
+                .padding(.top, 10)
+                .onAppear { mind.findMoreChangesets() }
+            }
           }
-          .modifier(SlipTrack())
-          .padding(.bottom, 28)
         }
-        .scrollIndicators(.never)
-        .onChange(of: activeId) { _, id in
-          guard let id else { return }
-          withAnimation(Motion.reveal) { proxy.scrollTo(id) }
-        }
+        .modifier(SlipTrack())
+        .padding(.bottom, 28)
+      }
+      .onChange(of: activeId) { _, id in
+        guard let id else { return }
+        scrollProxy.scrollTo(id, anchor: .center, animated: true)
       }
       .focusable()
       .focused($listFocused)

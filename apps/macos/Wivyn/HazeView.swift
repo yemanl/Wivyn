@@ -86,9 +86,22 @@ private struct ScrollSafeHoverModifier: ViewModifier {
   }
 }
 
+private struct ScrollSafeHelpModifier: ViewModifier {
+  let text: String
+  @Environment(\.hoverScope) private var hoverScope
+
+  func body(content: Content) -> some View {
+    content.background {
+      HoverSensorRepresentable(active: !text.isEmpty, hoverScope: hoverScope, helpText: text, onChange: { _ in })
+        .allowsHitTesting(false)
+    }
+  }
+}
+
 private struct HoverSensorRepresentable: NSViewRepresentable {
   let active: Bool
   let hoverScope: Int
+  var helpText: String? = nil
   let onChange: (Bool) -> Void
 
   func makeNSView(context: Context) -> HoverSensorView {
@@ -96,7 +109,7 @@ private struct HoverSensorRepresentable: NSViewRepresentable {
   }
 
   func updateNSView(_ view: HoverSensorView, context: Context) {
-    view.update(active: active, hoverScope: hoverScope, onChange: onChange)
+    view.update(active: active, hoverScope: hoverScope, helpText: helpText, onChange: onChange)
   }
 
   static func dismantleNSView(_ view: HoverSensorView, coordinator: ()) {
@@ -109,6 +122,7 @@ final class HoverSensorView: NSView {
   private(set) var hoverScope: Int = 0
   private var isActive = true
   private var isHovered = false
+  private var helpText: String?
   private var onChange: (Bool) -> Void
   private weak var registeredWindow: NSWindow?
 
@@ -123,9 +137,15 @@ final class HoverSensorView: NSView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError() }
 
-  func update(active: Bool, hoverScope: Int, onChange: @escaping (Bool) -> Void) {
+  func update(active: Bool, hoverScope: Int, helpText: String? = nil, onChange: @escaping (Bool) -> Void) {
     self.hoverScope = hoverScope
+    self.helpText = helpText
     self.onChange = onChange
+    if isHovered, let helpText, !helpText.isEmpty, !ScrollActivity.isScrolling {
+      if toolTip != helpText { toolTip = helpText }
+    } else if toolTip != nil {
+      toolTip = nil
+    }
     if self.isActive != active {
       self.isActive = active
       if !active { setHovered(false) }
@@ -136,6 +156,11 @@ final class HoverSensorView: NSView {
   func setHovered(_ hovered: Bool) {
     guard isHovered != hovered else { return }
     isHovered = hovered
+    if hovered, let helpText, !helpText.isEmpty, !ScrollActivity.isScrolling {
+      toolTip = helpText
+    } else if toolTip != nil {
+      toolTip = nil
+    }
     onChange(hovered)
   }
 
@@ -176,6 +201,12 @@ extension View {
   /// Scroll-safe hover callback driven by `PointerHoverCoordinator` without creating a SwiftUI `HoverResponder`.
   func scrollSafeHover(active: Bool = true, _ onChange: @escaping (Bool) -> Void) -> some View {
     modifier(ScrollSafeHoverModifier(active: active, onChange: onChange))
+  }
+
+  /// Scroll-safe tooltip driven by `PointerHoverCoordinator` instead of SwiftUI `.help()`,
+  /// avoiding `NSViewDynamicToolTipManager` WindowServer IPC stalls during scroll.
+  func scrollSafeHelp(_ text: String) -> some View {
+    modifier(ScrollSafeHelpModifier(text: text))
   }
 
   /// Isolates hover hit-testing to this overlay while `active`.

@@ -261,7 +261,7 @@ struct Composer: View {
   }
 
   private var tray: some View {
-    ScrollView(.horizontal) {
+    NativeScrollView(.horizontal, showsIndicators: false, tag: "composer-tray") {
       HStack(spacing: 8) {
         ForEach(attachments) { attachment in
           AttachmentTile(attachment: attachment) { session.removeAttachment(attachment.id, for: session.selection) }
@@ -271,7 +271,6 @@ struct Composer: View {
       // Room for the remove marks, which sit on the tiles' corners.
       .padding(.top, 6).padding(.trailing, 6)
     }
-    .scrollIndicators(.never)
     .padding(.horizontal, 10)
     .padding(.top, 4)
   }

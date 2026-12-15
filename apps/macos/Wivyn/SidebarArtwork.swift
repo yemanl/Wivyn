@@ -41,7 +41,7 @@ struct ProjectHeaderRow: View {
       .focused($focus, equals: .disclosure)
       .accessibilityLabel(name)
       .accessibilityValue(expanded ? "已展开" : "已收起")
-      .help(project.cwd)
+      .scrollSafeHelp(project.cwd)
 
       HStack(spacing: 2) {
         Menu { menu } label: {
@@ -58,7 +58,7 @@ struct ProjectHeaderRow: View {
         }
         .buttonStyle(.plain)
         .focused($focus, equals: .create)
-        .help("在 \(name) 中新建对话")
+        .scrollSafeHelp("在 \(name) 中新建对话")
         .accessibilityLabel("在 \(name) 中新建对话")
       }
       .font(.system(size: Metrics.meta, weight: .medium)).foregroundStyle(Palette.ink3)
@@ -81,7 +81,7 @@ struct ProjectHeaderRow: View {
       Divider()
       Button("添加项目…", systemImage: "plus") { pickProject(session) }
       Button("移除项目", systemImage: "xmark") { session.updateProject(.remove(.init(cwd: project.cwd))) }
-        .help("只移除侧边栏入口，保留文件夹和对话")
+        .scrollSafeHelp("只移除侧边栏入口，保留文件夹和对话")
     }
   }
 }

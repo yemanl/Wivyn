@@ -352,7 +352,7 @@ struct ModelPanel: View {
   var body: some View {
     let width = panelWidth
     VStack(alignment: .leading, spacing: 0) {
-      ScrollView {
+      NativeScrollView(shrinkToFit: true, tag: "model-picker") {
         VStack(alignment: .leading, spacing: 1) {
           ForEach(providers, id: \.name) { provider in
             PanelLabel(text: provider.name)
@@ -410,7 +410,6 @@ struct ModelPanel: View {
         .padding(.top, 6)
         .padding(.bottom, 4)
       }
-      .scrollIndicators(.automatic)
       .frame(maxHeight: 420)
       .fixedSize(horizontal: false, vertical: true)
 
@@ -758,7 +757,7 @@ struct ProcessesPanel: View {
   @Environment(Session.self) private var session
 
   var body: some View {
-    ScrollView {
+    NativeScrollView(showsIndicators: false, shrinkToFit: true, tag: "processes-panel") {
       VStack(alignment: .leading, spacing: 0) {
         ForEach(Array(processes.enumerated()), id: \.element.id) { index, process in
           if index > 0 { Hairline().padding(.vertical, 8) }
@@ -767,7 +766,6 @@ struct ProcessesPanel: View {
       }
       .padding(12)
     }
-    .scrollIndicators(.never)
     .frame(width: 420)
     .frame(maxHeight: 360)
     .fixedSize(horizontal: false, vertical: true)

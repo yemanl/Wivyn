@@ -153,7 +153,7 @@ private struct PluginDetailPage: View {
   }
 
   var body: some View {
-    ScrollView {
+    NativeScrollView(showsIndicators: false, tag: "settings-plugin-detail") {
       VStack(alignment: .leading, spacing: 0) {
         Button { store.openPlugin(nil) } label: {
           HStack(spacing: 5) {
@@ -263,7 +263,6 @@ private struct PluginDetailPage: View {
       .padding(.horizontal, 32).padding(.top, 40).padding(.bottom, 48)
       .frame(maxWidth: .infinity)
     }
-    .scrollIndicators(.never)
     .onAppear {
       var initial: [String: String] = [:]
       for field in plugin.userConfig {
@@ -402,7 +401,7 @@ private struct InstallPluginSheet: View {
           .frame(maxWidth: .infinity, alignment: .center)
           .padding(.vertical, 28)
       } else {
-        ScrollView {
+        NativeScrollView(shrinkToFit: true, tag: "settings-plugin-candidates") {
           VStack(spacing: 6) {
             ForEach(store.claudeCandidates, id: \.id) { item in
               HStack(spacing: 10) {

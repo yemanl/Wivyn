@@ -21,7 +21,7 @@ struct TermSpecimenDossier: View {
     let loupeImage = store.closeupImage(for: term, in: screen, systemColorScheme: colorScheme)
 
     VStack(spacing: 0) {
-      ScrollView {
+      NativeScrollView(showsIndicators: false, tag: "feature-map-dossier") {
         VStack(alignment: .leading, spacing: 14) {
           headerBlock(ancestors: ancestors, store: store)
 
@@ -98,7 +98,7 @@ struct TermSpecimenDossier: View {
           if let aliases = term.aliases, !aliases.isEmpty {
             VStack(alignment: .leading, spacing: 5) {
               SectionCaption("常用别名")
-              ScrollView(.horizontal) {
+              NativeScrollView(.horizontal, showsIndicators: false, tag: "feature-map-aliases") {
                 HStack(spacing: 4) {
                   ForEach(aliases, id: \.self) { alias in
                     Text(alias)
@@ -110,13 +110,11 @@ struct TermSpecimenDossier: View {
                   }
                 }
               }
-              .scrollIndicators(.never)
             }
           }
         }
         .padding(14)
       }
-      .scrollIndicators(.never)
       .onChange(of: term.id) { _, _ in
         selectedStateIndex = 0
         copiedTerm = false
@@ -358,7 +356,7 @@ private struct VisualStatesCard: View {
 
     VStack(alignment: .leading, spacing: 6) {
       SectionCaption("交互状态")
-      ScrollView(.horizontal) {
+      NativeScrollView(.horizontal, showsIndicators: false, tag: "feature-map-states") {
         HStack(spacing: 4) {
           ForEach(Array(states.enumerated()), id: \.offset) { idx, st in
             let active = idx == safeIndex
@@ -376,7 +374,6 @@ private struct VisualStatesCard: View {
           }
         }
       }
-      .scrollIndicators(.never)
 
       VStack(alignment: .leading, spacing: 5) {
         if let trigger = current.trigger, !trigger.isEmpty {
@@ -411,7 +408,7 @@ private struct CopyableChipStrip: View {
   let onCopy: (String) -> Void
 
   var body: some View {
-    ScrollView(.horizontal) {
+    NativeScrollView(.horizontal, showsIndicators: false, tag: "feature-map-chips") {
       HStack(spacing: 4) {
         ForEach(items, id: \.self) { item in
           let isCopied = copiedChip == item
@@ -441,7 +438,6 @@ private struct CopyableChipStrip: View {
         }
       }
     }
-    .scrollIndicators(.never)
   }
 }
 

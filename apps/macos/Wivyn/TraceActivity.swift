@@ -17,9 +17,11 @@ struct TraceActivityFlow: View {
   let destination: CGRect
   @Environment(\.accessibilityReduceMotion) private var systemReduced
   @Environment(AgentWorkClock.self) private var clock
+  @State private var scrolling = false
+  @State private var scrollToken: UUID?
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !clock.isRunning || systemReduced)) { timeline in
+    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !clock.isRunning || systemReduced || scrolling)) { timeline in
       let reduced = systemReduced
       let time = clock.time(at: timeline.date)
       Canvas { context, _ in
@@ -65,6 +67,18 @@ struct TraceActivityFlow: View {
     }
     .allowsHitTesting(false)
     .accessibilityHidden(true)
+    .onAppear {
+      guard scrollToken == nil else { return }
+      scrollToken = ScrollActivity.addObserver { active in
+        if scrolling != active { scrolling = active }
+      }
+    }
+    .onDisappear {
+      if let token = scrollToken {
+        ScrollActivity.removeObserver(token)
+        scrollToken = nil
+      }
+    }
   }
 }
 

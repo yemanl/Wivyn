@@ -85,8 +85,8 @@ struct Sidebar: View {
       .padding(.horizontal, Metrics.sidebarInset)
       .padding(.top, 6)
 
-      ScrollView {
-        LazyVStack(spacing: 1, pinnedViews: []) {
+      NativeScrollView(showsIndicators: false, tag: "sidebar") {
+        VStack(spacing: 1) {
           if session.searching && !session.query.isEmpty { results } else { groups }
         }
         // The slip is drawn once, behind the rows, and stretches from one to the next.
@@ -98,7 +98,6 @@ struct Sidebar: View {
         .animation(Motion.reveal, value: session.expandedProjects)
         .animation(Motion.reveal, value: expandedShowAllProjects)
       }
-      .scrollIndicators(.never)
 
       VStack(spacing: 1) {
         SidebarAction(title: "日程", symbol: "calendar", shortcut: "⇧⌘T", selected: session.place == .schedule) { session.openSchedule() }
@@ -483,7 +482,7 @@ private struct ConversationRow: View {
     .onKeyPress(.return) { session.selection = id; return .handled }
     .onKeyPress(.space) { session.selection = id; return .handled }
     .accessibilityAction { session.selection = id }
-    .help(conversation.title + " · " + timeText + (conversation.archived ? " · 已归档" : ""))
+    .scrollSafeHelp(conversation.title + " · " + timeText + (conversation.archived ? " · 已归档" : ""))
     .contextMenu { ConversationMenu(conversation: conversation) }
     .accessibilityElement(children: .combine)
     .accessibilityLabel(conversation.title)
@@ -494,7 +493,7 @@ private struct ConversationRow: View {
 
   @ViewBuilder private func trailing(timeText: String) -> some View {
     HStack(spacing: 6) {
-      if working || finished { SidebarWorkIndicator(open: !working).help(working ? "正在进行" : "已经停下，等你看") }
+      if working || finished { SidebarWorkIndicator(open: !working).scrollSafeHelp(working ? "正在进行" : "已经停下，等你看") }
       if hovered || rowFocused || menuFocused {
         Menu { ConversationMenu(conversation: conversation) } label: {
           Image(systemName: "ellipsis")
@@ -508,7 +507,7 @@ private struct ConversationRow: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .focused($menuFocused)
-        .help("更多")
+        .scrollSafeHelp("更多")
       } else if let note {
         Text(note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).lineLimit(1)
       } else if session.pins.contains(id) {

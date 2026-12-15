@@ -78,7 +78,7 @@ private struct SkillPage: View {
   private var file: URL { URL(filePath: (skill.path as NSString).expandingTildeInPath) }
 
   var body: some View {
-    ScrollView {
+    NativeScrollView(showsIndicators: false, tag: "settings-tools") {
       VStack(alignment: .leading, spacing: 0) {
         Button { session.settings.open(nil) } label: {
           HStack(spacing: 5) {
@@ -116,7 +116,6 @@ private struct SkillPage: View {
       .padding(.horizontal, 32).padding(.top, 28).padding(.bottom, 48)
       .frame(maxWidth: .infinity)
     }
-    .scrollIndicators(.never)
   }
 }
 

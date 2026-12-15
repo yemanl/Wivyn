@@ -1,0 +1,363 @@
+import AppKit
+import QuartzCore
+import SwiftUI
+
+// MARK: - Anchor Registration for NativeScrollView
+
+private struct NativeScrollAnchorKey: EnvironmentKey {
+  static let defaultValue: (@MainActor (String, CGRect) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+  var registerNativeScrollAnchor: (@MainActor (String, CGRect) -> Void)? {
+    get { self[NativeScrollAnchorKey.self] }
+    set { self[NativeScrollAnchorKey.self] = newValue }
+  }
+}
+
+private struct NativeScrollAnchorProbe: NSViewRepresentable {
+  let id: String
+  let register: @MainActor (String, CGRect) -> Void
+
+  func makeNSView(context: Context) -> AnchorView {
+    AnchorView(id: id, register: register)
+  }
+
+  func updateNSView(_ view: AnchorView, context: Context) {
+    view.anchorId = id
+    view.register = register
+    view.reportFrame()
+  }
+
+  final class AnchorView: NSView {
+    var anchorId: String
+    var register: @MainActor (String, CGRect) -> Void
+
+    init(id: String, register: @escaping @MainActor (String, CGRect) -> Void) {
+      self.anchorId = id
+      self.register = register
+      super.init(frame: .zero)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+    override func layout() {
+      super.layout()
+      reportFrame()
+    }
+
+    override func viewDidMoveToSuperview() {
+      super.viewDidMoveToSuperview()
+      reportFrame()
+    }
+
+    func reportFrame() {
+      var cursor: NSView? = superview
+      while let v = cursor {
+        if let doc = v as? FlippedHostingDocumentViewBase {
+          let rect = convert(bounds, to: doc)
+          register(anchorId, rect)
+          return
+        }
+        cursor = v.superview
+      }
+    }
+  }
+}
+
+extension View {
+  /// Registers this view's frame inside the enclosing `NativeScrollView` so `NativeScrollProxy.scrollTo(id)` can jump to it.
+  func nativeScrollAnchor(_ id: String) -> some View {
+    modifier(NativeScrollAnchorModifier(id: id))
+  }
+}
+
+private struct NativeScrollAnchorModifier: ViewModifier {
+  let id: String
+  @Environment(\.registerNativeScrollAnchor) private var register
+
+  func body(content: Content) -> some View {
+    content.background {
+      if let register {
+        NativeScrollAnchorProbe(id: id, register: register)
+          .allowsHitTesting(false)
+      }
+    }
+  }
+}
+
+// MARK: - NativeScrollView (Replaces non-table SwiftUI ScrollViews)
+
+/// Drop-in replacement for SwiftUI `ScrollView` backed by `ZeroOverdrawScrollView` + `ZeroOverdrawClipView` (`TGClipView`).
+struct NativeScrollView<Content: View>: View {
+  let axes: Axis.Set
+  let showsIndicators: Bool
+  let shrinkToFit: Bool
+  let proxy: NativeScrollProxy?
+  let tag: String
+  let content: Content
+
+  @Environment(\.self) private var environment
+
+  init(
+    _ axes: Axis.Set = .vertical,
+    showsIndicators: Bool = true,
+    shrinkToFit: Bool = false,
+    proxy: NativeScrollProxy? = nil,
+    tag: String = "native-scroll",
+    @ViewBuilder content: () -> Content
+  ) {
+    self.axes = axes
+    self.showsIndicators = showsIndicators
+    self.shrinkToFit = shrinkToFit
+    self.proxy = proxy
+    self.tag = tag
+    self.content = content()
+  }
+
+  var body: some View {
+    _NativeScrollRepresentable(
+      axes: axes,
+      showsIndicators: showsIndicators,
+      shrinkToFit: shrinkToFit,
+      proxy: proxy,
+      tag: tag,
+      environment: environment,
+      content: content
+    )
+  }
+}
+
+@MainActor
+class FlippedHostingDocumentViewBase: NSView {
+  override var isFlipped: Bool { true }
+  override var mouseDownCanMoveWindow: Bool { false }
+  override func updateTrackingAreas() {
+    guard !ScrollActivity.isScrolling else { return }
+    super.updateTrackingAreas()
+  }
+  override func resetCursorRects() {
+    guard !ScrollActivity.isScrolling else { return }
+    super.resetCursorRects()
+  }
+}
+
+@MainActor
+private final class FlippedHostingDocumentView<Hosted: View>: FlippedHostingDocumentViewBase {
+  let controller: NSHostingController<Hosted>
+  var host: NSView { controller.view }
+  var isHorizontal: Bool
+  private var syncing = false
+
+  init(rootView: Hosted, isHorizontal: Bool) {
+    self.controller = NSHostingController(rootView: rootView)
+    self.isHorizontal = isHorizontal
+    super.init(frame: .zero)
+    wantsLayer = true
+    layerContentsRedrawPolicy = .never
+    controller.sizingOptions = []
+    controller.safeAreaRegions = []
+    controller.view.wantsLayer = true
+    controller.view.layerContentsRedrawPolicy = .onSetNeedsDisplay
+    addSubview(controller.view)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+  func measureSize(in proposal: CGSize) -> CGSize {
+    controller.sizeThatFits(in: proposal)
+  }
+
+  func syncSize(viewportSize: CGSize) {
+    guard !syncing, !ScrollActivity.isScrolling, viewportSize.width > 0 || viewportSize.height > 0 else { return }
+    syncing = true
+    defer { syncing = false }
+    if isHorizontal {
+      let targetH = max(1, viewportSize.height)
+      let fit = controller.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: targetH))
+      let contentW = max(1, ceil(fit.width))
+      let targetW = max(viewportSize.width, contentW)
+      let finalH = max(targetH, ceil(fit.height))
+      if abs(frame.width - targetW) > 0.5 || abs(frame.height - finalH) > 0.5 {
+        frame = CGRect(x: 0, y: 0, width: targetW, height: finalH)
+      }
+      controller.view.frame = CGRect(x: 0, y: 0, width: contentW, height: finalH)
+    } else {
+      let targetW = max(1, viewportSize.width)
+      let fit = controller.sizeThatFits(in: CGSize(width: targetW, height: CGFloat.greatestFiniteMagnitude))
+      let contentH = max(1, ceil(fit.height))
+      let targetH = max(viewportSize.height, contentH)
+      if abs(frame.width - targetW) > 0.5 || abs(frame.height - targetH) > 0.5 {
+        frame = CGRect(x: 0, y: 0, width: targetW, height: targetH)
+      }
+      // Pin SwiftUI content to y = 0 at the top of the flipped document view.
+      controller.view.frame = CGRect(x: 0, y: 0, width: targetW, height: contentH)
+    }
+  }
+}
+
+private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
+  typealias Hosted = AnyView
+
+  let axes: Axis.Set
+  let showsIndicators: Bool
+  let shrinkToFit: Bool
+  let proxy: NativeScrollProxy?
+  let tag: String
+  let environment: EnvironmentValues
+  let content: Content
+
+  private var isHorizontal: Bool { axes == .horizontal }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  private func wrappedContent(coordinator: Coordinator) -> AnyView {
+    let horizontal = isHorizontal
+    return AnyView(
+      content
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { oldSize, newSize in
+          guard !ScrollActivity.isScrolling else { return }
+          let changed = horizontal
+            ? abs(newSize.width - oldSize.width) > 1
+            : abs(newSize.height - oldSize.height) > 1
+          guard changed, let scroll = coordinator.scrollView, let doc = coordinator.documentView else { return }
+          doc.syncSize(viewportSize: scroll.contentSize)
+        }
+        .transformEnvironment(\.self) { $0 = environment }
+        .environment(\.registerNativeScrollAnchor) { id, rect in
+          coordinator.anchors[id] = rect
+        }
+    )
+  }
+
+  func makeNSView(context: Context) -> ZeroOverdrawScrollView {
+    let scroll = ZeroOverdrawScrollView(frame: .zero)
+    scroll.telemetryTag = tag
+    scroll.hasVerticalScroller = !isHorizontal && showsIndicators
+    scroll.hasHorizontalScroller = isHorizontal && showsIndicators
+    scroll.forwardVerticalWheelToOuter = isHorizontal
+
+    let doc = FlippedHostingDocumentView(rootView: wrappedContent(coordinator: context.coordinator), isHorizontal: isHorizontal)
+    scroll.documentView = doc
+
+    context.coordinator.scrollView = scroll
+    context.coordinator.documentView = doc
+    context.coordinator.attachProxy(proxy, isHorizontal: isHorizontal)
+    context.coordinator.observeViewportResize(scroll: scroll)
+    return scroll
+  }
+
+  func updateNSView(_ scroll: ZeroOverdrawScrollView, context: Context) {
+    scroll.telemetryTag = tag
+    scroll.hasVerticalScroller = !isHorizontal && showsIndicators
+    scroll.hasHorizontalScroller = isHorizontal && showsIndicators
+    scroll.forwardVerticalWheelToOuter = isHorizontal
+
+    let c = context.coordinator
+    c.attachProxy(proxy, isHorizontal: isHorizontal)
+    if let doc = c.documentView {
+      doc.isHorizontal = isHorizontal
+      doc.controller.rootView = wrappedContent(coordinator: c)
+      if !ScrollActivity.isScrolling {
+        doc.syncSize(viewportSize: scroll.contentSize)
+      }
+    }
+  }
+
+  static func dismantleNSView(_ scroll: ZeroOverdrawScrollView, coordinator: Coordinator) {
+    coordinator.teardown()
+    scroll.teardown()
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: ZeroOverdrawScrollView, context: Context) -> CGSize? {
+    guard let doc = context.coordinator.documentView else { return nil }
+    if isHorizontal {
+      let fit = doc.measureSize(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: proposal.height ?? CGFloat.greatestFiniteMagnitude))
+      let fitH = max(1, ceil(fit.height))
+      let w = proposal.width ?? ceil(fit.width)
+      let h = proposal.height.map { min($0, fitH) } ?? fitH
+      return CGSize(width: w, height: h)
+    }
+    if shrinkToFit {
+      let targetW = proposal.width ?? max(200, nsView.contentSize.width)
+      let fit = doc.measureSize(in: CGSize(width: targetW, height: CGFloat.greatestFiniteMagnitude))
+      let fitH = max(1, ceil(fit.height))
+      let h = proposal.height.map { min($0, fitH) } ?? fitH
+      return CGSize(width: targetW, height: h)
+    }
+    if let w = proposal.width, let h = proposal.height {
+      return CGSize(width: w, height: h)
+    }
+    return nil
+  }
+
+  @MainActor
+  final class Coordinator {
+    weak var scrollView: ZeroOverdrawScrollView?
+    weak var documentView: FlippedHostingDocumentView<Hosted>?
+    var anchors: [String: CGRect] = [:]
+    private var frameObserver: NSObjectProtocol?
+
+    func teardown() {
+      if let frameObserver {
+        NotificationCenter.default.removeObserver(frameObserver)
+        self.frameObserver = nil
+      }
+    }
+
+    func observeViewportResize(scroll: ZeroOverdrawScrollView) {
+      frameObserver = NotificationCenter.default.addObserver(
+        forName: NSView.frameDidChangeNotification,
+        object: scroll.contentView,
+        queue: nil
+      ) { [weak self, weak scroll] _ in
+        MainActor.assumeIsolated {
+          guard let self, let scroll, let doc = self.documentView else { return }
+          doc.syncSize(viewportSize: scroll.contentSize)
+        }
+      }
+    }
+
+    func attachProxy(_ proxy: NativeScrollProxy?, isHorizontal: Bool) {
+      guard let proxy else { return }
+      proxy.onScrollToTop = { [weak self] animated in
+        self?.scrollToPoint(.zero, animated: animated)
+      }
+      proxy.onScrollToBottom = { [weak self] animated in
+        guard let scroll = self?.scrollView, let doc = self?.documentView else { return }
+        let maxY = max(0, doc.bounds.height - scroll.contentView.bounds.height)
+        self?.scrollToPoint(CGPoint(x: scroll.contentView.bounds.origin.x, y: maxY), animated: animated)
+      }
+      proxy.onScrollToId = { [weak self] id, anchor, animated in
+        guard let self, let scroll = self.scrollView, let doc = self.documentView,
+              let rect = self.anchors[id] else { return }
+        let clip = scroll.contentView.bounds
+        if isHorizontal {
+          let targetX = rect.minX - (clip.width - rect.width) * anchor.x
+          let maxX = max(0, doc.bounds.width - clip.width)
+          self.scrollToPoint(CGPoint(x: min(max(0, targetX), maxX), y: clip.origin.y), animated: animated)
+        } else {
+          let targetY = rect.minY - (clip.height - rect.height) * anchor.y
+          let maxY = max(0, doc.bounds.height - clip.height)
+          self.scrollToPoint(CGPoint(x: clip.origin.x, y: min(max(0, targetY), maxY)), animated: animated)
+        }
+      }
+    }
+
+    private func scrollToPoint(_ point: CGPoint, animated: Bool) {
+      guard let scroll = scrollView else { return }
+      if animated {
+        NSAnimationContext.runAnimationGroup { ctx in
+          ctx.duration = 0.24
+          ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+          scroll.contentView.animator().setBoundsOrigin(point)
+        }
+      } else {
+        scroll.contentView.scroll(to: point)
+        scroll.reflectScrolledClipView(scroll.contentView)
+      }
+    }
+  }
+}

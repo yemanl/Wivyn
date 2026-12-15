@@ -112,7 +112,7 @@ private struct FeatureMapHeader: View {
           get: { store.activeScreen?.id ?? screens.first?.id ?? "" },
           set: { store.selectScreen($0) }
         )
-        ScrollView(.horizontal) {
+        NativeScrollView(.horizontal, showsIndicators: false, tag: "feature-map-screens") {
           Choice(
             options: screens.map(\.id),
             selection: selection,
@@ -121,7 +121,6 @@ private struct FeatureMapHeader: View {
             Text(screens.first(where: { $0.id == id })?.name ?? id)
           }
         }
-        .scrollIndicators(.never)
       } else if let screen = store.activeScreen {
         HStack(spacing: 8) {
           Text(screen.name)

@@ -129,7 +129,7 @@ struct SettingsPage<Accessory: View, Content: View>: View {
   @ViewBuilder var content: Content
 
   var body: some View {
-    ScrollView {
+    NativeScrollView(showsIndicators: false, tag: "settings-page") {
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .lastTextBaseline) {
           VStack(alignment: .leading, spacing: 7) {
@@ -148,7 +148,6 @@ struct SettingsPage<Accessory: View, Content: View>: View {
       .padding(.bottom, 48)
       .frame(maxWidth: .infinity)
     }
-    .scrollIndicators(.never)
   }
 }
 

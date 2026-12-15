@@ -49,7 +49,7 @@ struct SchedulePage: View {
   }
 
   var body: some View {
-    ScrollView {
+    NativeScrollView(showsIndicators: false, tag: "schedule") {
       VStack(alignment: .leading, spacing: 22) {
         headerSection
         quickCaptureBar
@@ -61,7 +61,6 @@ struct SchedulePage: View {
       .padding(.horizontal, 32).padding(.top, 26).padding(.bottom, 52)
       .frame(maxWidth: .infinity)
     }
-    .scrollIndicators(.never)
     .accessibilityIdentifier("schedule.page")
     .onAppear {
       store.load()

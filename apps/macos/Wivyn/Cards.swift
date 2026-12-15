@@ -385,7 +385,7 @@ struct PlanCard: View {
           .buttonStyle(.plain)
           .disabled(!canRewind)
           .opacity(canRewind ? 1 : 0.4)
-          .help(canRewind ? "回退到此轮之前…" : "这一轮结束后才能回退")
+          .scrollSafeHelp(canRewind ? "回退到此轮之前…" : "这一轮结束后才能回退")
           .accessibilityLabel("回退到此轮之前")
           .accessibilityIdentifier("transcript.turnChanges.rewind.\(summary.requestId)")
           Spacer(minLength: 0)

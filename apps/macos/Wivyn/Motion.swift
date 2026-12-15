@@ -133,15 +133,19 @@ extension AnyTransition {
       runSyncOnMain { markEnded() }
     }
     wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
-      if event.momentumPhase == .ended || event.momentumPhase == .cancelled {
-        markEnded()
-      } else if event.phase == .began || event.phase == .changed
-        || event.momentumPhase == .began || event.momentumPhase == .changed
-        || abs(event.scrollingDeltaY) > 0.01 || abs(event.scrollingDeltaX) > 0.01
-      {
-        markActive()
-      }
+      noteWheelEvent(event)
       return event
+    }
+  }
+
+  static func noteWheelEvent(_ event: NSEvent) {
+    if event.momentumPhase == .ended || event.momentumPhase == .cancelled {
+      markEnded()
+    } else if event.phase == .began || event.phase == .changed
+      || event.momentumPhase == .began || event.momentumPhase == .changed
+      || abs(event.scrollingDeltaY) > 0.01 || abs(event.scrollingDeltaX) > 0.01
+    {
+      markActive()
     }
   }
 
@@ -164,9 +168,11 @@ extension AnyTransition {
   }
 
   private static func scheduleSettleCheck() {
-    settleWorkItem?.cancel()
+    // Coalesce to a single pending timer per gesture instead of reallocating DispatchWorkItem at 160Hz+.
+    guard settleWorkItem == nil else { return }
     let work = DispatchWorkItem {
       MainActor.assumeIsolated {
+        settleWorkItem = nil
         guard active else { return }
         if CACurrentMediaTime() - lastTick >= 0.13 {
           markEnded()

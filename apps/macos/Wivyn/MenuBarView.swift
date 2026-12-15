@@ -116,7 +116,7 @@ struct MenuBarView: View {
       header
       Divider().overlay(Palette.lineSoft)
 
-      ScrollView {
+      NativeScrollView(shrinkToFit: true, tag: "menubar") {
         VStack(alignment: .leading, spacing: 14) {
           if let line = session.presence, !line.isEmpty, !isQuietNow {
             presenceCard(line)

@@ -68,7 +68,7 @@ struct RewindSheet: View {
                   }
                   .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                  ScrollView(.vertical, showsIndicators: preview.files.count > 5) {
+                  NativeScrollView(.vertical, showsIndicators: preview.files.count > 5, tag: "rewind-files") {
                     VStack(alignment: .leading, spacing: 0) {
                       ForEach(Array(preview.files.enumerated()), id: \.element.path) { idx, file in
                         if idx > 0 {

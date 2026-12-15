@@ -52,6 +52,7 @@ struct MemoryFacet: View {
 private struct NodeList: View {
   @Environment(Session.self) private var session
   @FocusState private var listFocused: Bool
+  @State private var scrollProxy = NativeScrollProxy()
 
   var body: some View {
     @Bindable var mind = session.mind
@@ -173,46 +174,44 @@ private struct NodeList: View {
           .transition(.mist(blur: 3, y: -2))
         }
 
-        ScrollViewReader { proxy in
-          ScrollView {
-            LazyVStack(alignment: .leading, spacing: 1) {
-              ForEach(visible, id: \.id) { node in
-                NodeRow(node: node)
-                  .id(node.id)
-                  .onAppear {
-                    if node.id == visible.last?.id { mind.findMoreNodes() }
-                  }
-              }
+        NativeScrollView(showsIndicators: false, proxy: scrollProxy, tag: "mind-memory-list") {
+          VStack(alignment: .leading, spacing: 1) {
+            ForEach(visible, id: \.id) { node in
+              NodeRow(node: node)
+                .id(node.id)
+                .nativeScrollAnchor(node.id)
+                .onAppear {
+                  if node.id == visible.last?.id { mind.findMoreNodes() }
+                }
+            }
 
-              if visible.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                  Text(mind.hasHiddenInactiveNodes ? "这一筛选下只有已改写或沉底的旧记忆。" : "没有找到匹配的记忆。")
-                    .font(.system(size: Metrics.meta))
-                    .foregroundStyle(Palette.ink4)
-                    .lineSpacing(3)
-                  if mind.hasHiddenInactiveNodes {
-                    MindQuietTextButton(title: "显示已改写与沉底", tone: Palette.wisteriaInk, hoverTone: Palette.wisteriaHover) {
-                      mind.activeOnly = false
-                    }
-                  } else if mind.hasMemoryFilters {
-                    MindQuietTextButton(title: "清空筛选", tone: Palette.wisteriaInk, hoverTone: Palette.wisteriaHover) {
-                      mind.clearMemoryFilters()
-                    }
+            if visible.isEmpty {
+              VStack(alignment: .leading, spacing: 8) {
+                Text(mind.hasHiddenInactiveNodes ? "这一筛选下只有已改写或沉底的旧记忆。" : "没有找到匹配的记忆。")
+                  .font(.system(size: Metrics.meta))
+                  .foregroundStyle(Palette.ink4)
+                  .lineSpacing(3)
+                if mind.hasHiddenInactiveNodes {
+                  MindQuietTextButton(title: "显示已改写与沉底", tone: Palette.wisteriaInk, hoverTone: Palette.wisteriaHover) {
+                    mind.activeOnly = false
+                  }
+                } else if mind.hasMemoryFilters {
+                  MindQuietTextButton(title: "清空筛选", tone: Palette.wisteriaInk, hoverTone: Palette.wisteriaHover) {
+                    mind.clearMemoryFilters()
                   }
                 }
-                .padding(.horizontal, 4)
-                .padding(.top, 12)
               }
+              .padding(.horizontal, 4)
+              .padding(.top, 12)
             }
-            .modifier(SlipTrack())
-            .padding(.bottom, mind.batchMode ? 64 : 24)
-            .animation(Motion.reveal, value: visible.map(\.id))
           }
-          .scrollIndicators(.never)
-          .onChange(of: mind.selected) { _, id in
-            guard let id else { return }
-            withAnimation(Motion.reveal) { proxy.scrollTo(id) }
-          }
+          .modifier(SlipTrack())
+          .padding(.bottom, mind.batchMode ? 64 : 24)
+          .animation(Motion.reveal, value: visible.map(\.id))
+        }
+        .onChange(of: mind.selected) { _, id in
+          guard let id else { return }
+          scrollProxy.scrollTo(id, anchor: .center, animated: true)
         }
         .focusable()
         .focused($listFocused)

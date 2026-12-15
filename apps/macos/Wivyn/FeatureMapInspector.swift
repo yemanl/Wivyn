@@ -6,6 +6,7 @@ import WivynKit
 
 struct FeatureMapInspector: View {
   @Environment(Session.self) private var session
+  @State private var scrollProxy = NativeScrollProxy()
   let screen: FeatureScreen
 
   var body: some View {
@@ -58,31 +59,27 @@ struct FeatureMapInspector: View {
         .frame(maxWidth: .infinity)
         .frame(height: 150)
       } else {
-        ScrollViewReader { proxy in
-          ScrollView {
-            LazyVStack(spacing: 1) {
-              ForEach(entries) { entry in
-                OutlineTreeRow(
-                  entry: entry,
-                  isSelected: store.selectedTerm?.id == entry.id,
-                  isHovered: store.hoveredTermId == entry.id,
-                  isExpanded: store.expandedParentIds.contains(entry.id) || store.drilledParentId == entry.id,
-                  isDrilled: store.drilledParentId == entry.id
-                )
-                .id(entry.id)
-              }
+        NativeScrollView(showsIndicators: false, shrinkToFit: true, proxy: scrollProxy, tag: "feature-map-outline") {
+          VStack(spacing: 1) {
+            ForEach(entries) { entry in
+              OutlineTreeRow(
+                entry: entry,
+                isSelected: store.selectedTerm?.id == entry.id,
+                isHovered: store.hoveredTermId == entry.id,
+                isExpanded: store.expandedParentIds.contains(entry.id) || store.drilledParentId == entry.id,
+                isDrilled: store.drilledParentId == entry.id
+              )
+              .id(entry.id)
+              .nativeScrollAnchor(entry.id)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
           }
-          .scrollIndicators(.never)
-          .frame(minHeight: 148, maxHeight: 248)
-          .onChange(of: store.selectedTermId) { _, newId in
-            if let newId {
-              withAnimation(Motion.leave) {
-                proxy.scrollTo(newId, anchor: .center)
-              }
-            }
+          .padding(.horizontal, 8)
+          .padding(.vertical, 6)
+        }
+        .frame(minHeight: 148, maxHeight: 248)
+        .onChange(of: store.selectedTermId) { _, newId in
+          if let newId {
+            scrollProxy.scrollTo(newId, anchor: .center, animated: true)
           }
         }
       }

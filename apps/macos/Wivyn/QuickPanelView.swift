@@ -5,6 +5,7 @@ import WivynKit
 struct QuickPanelView: View {
   @Environment(Session.self) private var session
   @Bindable var model: QuickPanelModel
+  @State private var replyScrollProxy = NativeScrollProxy()
   let onSend: (Bool) -> Void
   let onDismiss: () -> Void
   let onImportClipboard: () -> Void
@@ -263,38 +264,33 @@ struct QuickPanelView: View {
         Spacer(minLength: 8)
       }
 
-      ScrollViewReader { proxy in
-        ScrollView(.vertical, showsIndicators: true) {
-          VStack(alignment: .leading, spacing: 0) {
-            if !reply.text.isEmpty {
-              Text(reply.text)
-                .font(.system(size: Metrics.body))
-                .lineSpacing(Metrics.bodyLeading)
-                .tracking(Metrics.bodyTracking)
-                .foregroundStyle(Palette.ink)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else if reply.hasError {
-              Text("回复出错了，可以在主窗口查看详情。")
-                .font(.system(size: Metrics.ui))
-                .foregroundStyle(Palette.roseInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else if reply.isWorking {
-              Text("正在组织回复…")
-                .font(.system(size: Metrics.ui))
-                .foregroundStyle(Palette.ink4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            Color.clear
-              .frame(height: 1)
-              .id("quick-reply-bottom")
+      NativeScrollView(.vertical, showsIndicators: true, shrinkToFit: true, proxy: replyScrollProxy, tag: "quick-panel-reply") {
+        VStack(alignment: .leading, spacing: 0) {
+          if !reply.text.isEmpty {
+            Text(reply.text)
+              .font(.system(size: Metrics.body))
+              .lineSpacing(Metrics.bodyLeading)
+              .tracking(Metrics.bodyTracking)
+              .foregroundStyle(Palette.ink)
+              .textSelection(.enabled)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          } else if reply.hasError {
+            Text("回复出错了，可以在主窗口查看详情。")
+              .font(.system(size: Metrics.ui))
+              .foregroundStyle(Palette.roseInk)
+              .frame(maxWidth: .infinity, alignment: .leading)
+          } else if reply.isWorking {
+            Text("正在组织回复…")
+              .font(.system(size: Metrics.ui))
+              .foregroundStyle(Palette.ink4)
+              .frame(maxWidth: .infinity, alignment: .leading)
           }
-          .padding(.vertical, 2)
         }
-        .frame(minHeight: 36, maxHeight: 240)
-        .onChange(of: reply.text) { _, _ in
-          proxy.scrollTo("quick-reply-bottom", anchor: .bottom)
-        }
+        .padding(.vertical, 2)
+      }
+      .frame(minHeight: 36, maxHeight: 240)
+      .onChange(of: reply.text) { _, _ in
+        replyScrollProxy.scrollToBottom(animated: false)
       }
 
       HStack(spacing: 6) {
@@ -409,7 +405,7 @@ struct QuickPanelView: View {
   }
 
   private var attachmentStrip: some View {
-    ScrollView(.horizontal, showsIndicators: false) {
+    NativeScrollView(.horizontal, showsIndicators: false, tag: "quick-panel-attachments") {
       HStack(spacing: 8) {
         ForEach(model.attachments) { item in
           HStack(spacing: 6) {

@@ -36,7 +36,7 @@ struct ThreadRightDock: View {
 
   var body: some View {
     let mind = session.mind
-    ScrollView {
+    NativeScrollView(showsIndicators: false, tag: "mind-thread-dock") {
       VStack(alignment: .leading, spacing: 28) {
         // MARK: Concerns
         VStack(alignment: .leading, spacing: 10) {
@@ -158,7 +158,6 @@ struct ThreadRightDock: View {
       .padding(.top, 20)
       .padding(.bottom, 44)
     }
-    .scrollIndicators(.never)
   }
 }
 

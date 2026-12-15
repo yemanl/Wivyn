@@ -235,7 +235,7 @@ struct MindColumn<Content: View>: View {
   @ViewBuilder var content: Content
 
   var body: some View {
-    ScrollView {
+    NativeScrollView(showsIndicators: false, tag: "mind-chrome") {
       VStack(alignment: .leading, spacing: 0) { content }
         .frame(maxWidth: Metrics.column, alignment: .leading)
         .padding(.horizontal, MindLayout.outerPadding)
@@ -243,7 +243,6 @@ struct MindColumn<Content: View>: View {
         .padding(.bottom, 48)
         .frame(maxWidth: .infinity)
     }
-    .scrollIndicators(.never)
   }
 }
 

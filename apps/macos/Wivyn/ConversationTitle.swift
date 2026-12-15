@@ -23,6 +23,8 @@ struct ConversationTitle: View {
   @Environment(\.colorScheme) private var colorScheme
   @State private var stretch = Stretch()
   @State private var settled = true
+  @State private var scrolling = false
+  @State private var scrollToken: UUID?
 
   private static let height: CGFloat = 21
   /// Room for the ink at each end, clear of the words.
@@ -30,8 +32,20 @@ struct ConversationTitle: View {
 
   var body: some View {
     let still = reduceMotion || !appearsActive
-    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: still || (stretch.activity.atRest && settled))) { timeline in
+    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still || scrolling || (stretch.activity.atRest && settled))) { timeline in
       plate(still ? stretch.still : stretch.levels(at: timeline.date))
+    }
+    .onAppear {
+      guard scrollToken == nil else { return }
+      scrollToken = ScrollActivity.addObserver { active in
+        if scrolling != active { scrolling = active }
+      }
+    }
+    .onDisappear {
+      if let token = scrollToken {
+        ScrollActivity.removeObserver(token)
+        scrollToken = nil
+      }
     }
     .onChange(of: activity, initial: true) { _, activity in
       guard activity != stretch.activity else { return }

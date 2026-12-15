@@ -147,6 +147,7 @@ private struct DayJournalPane: View {
 
   @Environment(Session.self) private var session
   @State private var hoveredBead: MindDay?
+  @State private var scrollProxy = NativeScrollProxy()
 
   private static let initialKnotLimit = 10
 
@@ -213,89 +214,85 @@ private struct DayJournalPane: View {
   }
 
   var body: some View {
-    ScrollViewReader { proxy in
-      ScrollView {
-        VStack(alignment: .leading, spacing: 0) {
-          headerRow
-            .padding(.top, 20)
-            .padding(.bottom, (showSearch || toneFilter != nil || !query.isEmpty) ? 10 : 14)
+    NativeScrollView(showsIndicators: false, proxy: scrollProxy, tag: "mind-thread") {
+      VStack(alignment: .leading, spacing: 0) {
+        headerRow
+          .padding(.top, 20)
+          .padding(.bottom, (showSearch || toneFilter != nil || !query.isEmpty) ? 10 : 14)
 
-          if showSearch || toneFilter != nil || !query.isEmpty {
-            filterRow
-              .padding(.bottom, 14)
-              .transition(.mist(blur: 4, y: -3))
+        if showSearch || toneFilter != nil || !query.isEmpty {
+          filterRow
+            .padding(.bottom, 14)
+            .transition(.mist(blur: 4, y: -3))
+        }
+
+        if visibleKnots.isEmpty {
+          VStack(alignment: .leading, spacing: 8) {
+            Text(isFiltering ? "没有符合筛选的心境记录。" : "这些天还没有记下心境。")
+              .font(.system(size: Metrics.ui))
+              .foregroundStyle(Palette.ink3)
+            if isFiltering {
+              MindQuietTextButton(title: "清除筛选", tone: Palette.wisteriaInk, hoverTone: Palette.wisteriaHover) {
+                withAnimation(Motion.spring(0.24) ?? Motion.leave) {
+                  query = ""
+                  toneFilter = nil
+                }
+              }
+            }
+          }
+          .padding(.top, 8)
+        } else {
+          VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(visibleKnots.enumerated()), id: \.element.id) { index, knot in
+              let isFirst = index == 0
+              let isLast = index == visibleKnots.count - 1 && hiddenKnotCount == 0
+              switch knot {
+              case .day(let day):
+                DayJournalRow(
+                  day: day,
+                  first: isFirst,
+                  last: isLast,
+                  expanded: isExpanded(day.date),
+                  highlighted: highlightedDate == day.date,
+                  onToggle: { onToggleDay(day.date) }
+                )
+                .id(day.date)
+                .nativeScrollAnchor(day.date)
+              case .quiet(let run):
+                QuietRunRow(days: run, first: isFirst, last: isLast)
+                  .id(knot.id)
+              }
+            }
           }
 
-          if visibleKnots.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-              Text(isFiltering ? "没有符合筛选的心境记录。" : "这些天还没有记下心境。")
-                .font(.system(size: Metrics.ui))
+          if hiddenKnotCount > 0 {
+            Button {
+              withAnimation(Motion.spring(0.28) ?? Motion.leave) { showOlder = true }
+            } label: {
+              Text("再往前看")
+                .font(.system(size: Metrics.meta, weight: .medium))
                 .foregroundStyle(Palette.ink3)
-              if isFiltering {
-                MindQuietTextButton(title: "清除筛选", tone: Palette.wisteriaInk, hoverTone: Palette.wisteriaHover) {
-                  withAnimation(Motion.spring(0.24) ?? Motion.leave) {
-                    query = ""
-                    toneFilter = nil
-                  }
-                }
-              }
+                .padding(.vertical, 4)
             }
-            .padding(.top, 8)
-          } else {
-            LazyVStack(alignment: .leading, spacing: 0) {
-              ForEach(Array(visibleKnots.enumerated()), id: \.element.id) { index, knot in
-                let isFirst = index == 0
-                let isLast = index == visibleKnots.count - 1 && hiddenKnotCount == 0
-                switch knot {
-                case .day(let day):
-                  DayJournalRow(
-                    day: day,
-                    first: isFirst,
-                    last: isLast,
-                    expanded: isExpanded(day.date),
-                    highlighted: highlightedDate == day.date,
-                    onToggle: { onToggleDay(day.date) }
-                  )
-                  .id(day.date)
-                case .quiet(let run):
-                  QuietRunRow(days: run, first: isFirst, last: isLast)
-                    .id(knot.id)
-                }
-              }
-            }
-
-            if hiddenKnotCount > 0 {
-              Button {
-                withAnimation(Motion.spring(0.28) ?? Motion.leave) { showOlder = true }
-              } label: {
-                Text("再往前看")
-                  .font(.system(size: Metrics.meta, weight: .medium))
-                  .foregroundStyle(Palette.ink3)
-                  .padding(.vertical, 4)
-              }
-              .buttonStyle(.plain)
-              .padding(.leading, 22)
-              .padding(.top, 4)
-              .accessibilityIdentifier("mind.thread.showOlder")
-            }
+            .buttonStyle(.plain)
+            .padding(.leading, 22)
+            .padding(.top, 4)
+            .accessibilityIdentifier("mind.thread.showOlder")
           }
         }
-        .padding(.bottom, 44)
-        .animation(Motion.spring(0.26) ?? Motion.leave, value: showSearch)
-        .animation(Motion.spring(0.26) ?? Motion.leave, value: toneFilter)
       }
-      .scrollIndicators(.never)
-      .onChange(of: scrollTargetDate) { _, target in
-        guard let target else { return }
-        withAnimation(Motion.spring(0.32) ?? Motion.leave) {
-          proxy.scrollTo(target, anchor: .top)
-        }
-        Task { @MainActor in scrollTargetDate = nil }
-      }
-      .onChange(of: session.mind.searchFocusNonce) { _, _ in
-        if session.mind.facet == .thread {
-          withAnimation(Motion.spring(0.24) ?? Motion.leave) { showSearch = true }
-        }
+      .padding(.bottom, 44)
+      .animation(Motion.spring(0.26) ?? Motion.leave, value: showSearch)
+      .animation(Motion.spring(0.26) ?? Motion.leave, value: toneFilter)
+    }
+    .onChange(of: scrollTargetDate) { _, target in
+      guard let target else { return }
+      scrollProxy.scrollTo(target, anchor: .top, animated: true)
+      Task { @MainActor in scrollTargetDate = nil }
+    }
+    .onChange(of: session.mind.searchFocusNonce) { _, _ in
+      if session.mind.facet == .thread {
+        withAnimation(Motion.spring(0.24) ?? Motion.leave) { showSearch = true }
       }
     }
   }

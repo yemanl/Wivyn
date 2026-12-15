@@ -148,7 +148,7 @@ private struct SidebarWorkLayerView: NSViewRepresentable {
           // 45fps gives silky motion for a 10.8s vine loop while keeping CPU negligible even with multiple rows.
           guard now - self.lastDrawWall >= 0.021 else { return true }
           self.lastDrawWall = now
-          guard !self.visibleRect.isEmpty else { return true }
+          guard !ScrollActivity.isScrolling, !self.visibleRect.isEmpty else { return true }
           self.currentFrame = self.clock?.frame(at: .now, reduced: self.isReduced)
           self.needsDisplay = true
           return true

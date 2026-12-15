@@ -116,7 +116,7 @@ struct TranscriptBookmarkRow<Content: View>: View {
           withAnimation(inside ? Motion.hoverIn : Motion.hoverOut) { tabHovered = inside }
         }
         .offset(x: pinned ? 22 : (showTab ? 22 : 26), y: 2)
-        .help(pinned ? "取下这枚紫藤书签" : "在纸缘夹一枚紫藤书签")
+        .scrollSafeHelp(pinned ? "取下这枚紫藤书签" : "在纸缘夹一枚紫藤书签")
         .accessibilityLabel(pinned ? "取下紫藤书签" : "夹一枚紫藤书签")
       }
     }
@@ -165,7 +165,7 @@ struct TranscriptBookmarkRow<Content: View>: View {
         }
         .buttonStyle(.plain)
         .opacity(rowHovered || tabHovered ? 0.85 : 0.35)
-        .help("取下书签")
+        .scrollSafeHelp("取下书签")
       }
     }
     .padding(.leading, 2)
@@ -304,7 +304,7 @@ struct BookmarkIndexPill: View {
                 .frame(width: 18, height: 18)
             }
             .buttonStyle(.plain)
-            .help("取下书签")
+            .scrollSafeHelp("取下书签")
           }
           .padding(.horizontal, 8)
           .padding(.vertical, 7)

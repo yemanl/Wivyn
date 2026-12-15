@@ -118,7 +118,7 @@ struct GitStatusPanel: View {
         .padding(.top, 4)
         .padding(.bottom, 4)
 
-        ScrollView {
+        NativeScrollView(shrinkToFit: true, tag: "git-capsule") {
           VStack(alignment: .leading, spacing: 1) {
             ForEach(status.files, id: \.path) { file in
               HStack(spacing: 6) {

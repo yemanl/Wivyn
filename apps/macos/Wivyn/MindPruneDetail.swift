@@ -41,7 +41,7 @@ private struct EventDetailPane: View {
 
   var body: some View {
     let alarming = event.kind.alarming
-    ScrollView {
+    NativeScrollView(showsIndicators: false, tag: "mind-prune-detail") {
       VStack(alignment: .leading, spacing: 14) {
         HStack(spacing: 6) {
           Image(systemName: event.kind.symbol)
@@ -81,7 +81,6 @@ private struct EventDetailPane: View {
       .padding(.top, 20)
       .padding(.bottom, 48)
     }
-    .scrollIndicators(.never)
   }
 }
 
@@ -149,7 +148,7 @@ private struct ChangesetDetailPane: View {
       .padding(.top, 18)
       .padding(.bottom, 12)
 
-      ScrollView {
+      NativeScrollView(showsIndicators: false, tag: "mind-prune-detail") {
         VStack(alignment: .leading, spacing: 18) {
           Text(title)
             .font(Typeface.greeting(19))
@@ -203,7 +202,6 @@ private struct ChangesetDetailPane: View {
         .padding(.top, 4)
         .padding(.bottom, 48)
       }
-      .scrollIndicators(.never)
     }
     .onAppear {
       mind.readDetails(ids)
