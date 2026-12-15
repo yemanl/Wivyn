@@ -191,17 +191,25 @@ public final class Core: Sendable {
     let lines: [Data] = state.withLock { state in
       state.buffer.append(data)
       var lines: [Data] = []
-      while let newline = state.buffer.firstIndex(of: 0x0A) {
-        lines.append(state.buffer[state.buffer.startIndex..<newline])
-        state.buffer.removeSubrange(state.buffer.startIndex...newline)
+      var cursor = state.buffer.startIndex
+      let end = state.buffer.endIndex
+      while let newline = state.buffer[cursor..<end].firstIndex(of: 0x0A) {
+        lines.append(Data(state.buffer[cursor..<newline]))
+        cursor = state.buffer.index(after: newline)
+      }
+      if cursor == end {
+        state.buffer.removeAll(keepingCapacity: true)
+      } else if cursor > state.buffer.startIndex {
+        state.buffer.removeSubrange(state.buffer.startIndex..<cursor)
       }
       return lines
     }
-    for line in lines { dispatch(Data(line)) }
+    for line in lines { dispatch(line) }
   }
 
   private func dispatch(_ line: Data) {
-    guard let head = try? JSONDecoder().decode(Head.self, from: line) else { return }
+    let head = parseEnvelopePrefix(line) ?? (try? JSONDecoder().decode(Head.self, from: line))
+    guard let head else { return }
     if let id = head.id {
       guard let reply = state.withLock({ $0.pending.removeValue(forKey: id) }) else { return }
       reply(head.ok == true ? .success(line) : .failure(CoreError(head.code ?? "invalid_reply")))
@@ -209,6 +217,89 @@ public final class Core: Sendable {
       let listeners = state.withLock { Array($0.listeners.values) }
       for listener in listeners { listener.yield(RawEvent(module: module, event: event, line: line)) }
     }
+  }
+
+  /// O(1) prefix scanner for JSON-RPC envelopes (`{"id":...,"ok":...,"value":...}` or `{"module":...,"event":...,"payload":...}`)
+  /// that stops before `"value"` / `"payload"`, avoiding a second full `JSONDecoder` parse of 200KB–2MB transcript replies.
+  public static func parseEnvelopePrefix(_ data: Data) -> (id: String?, ok: Bool?, code: String?, module: String?, event: String?)? {
+    data.withUnsafeBytes { raw in
+      let buf = raw.bindMemory(to: UInt8.self)
+      let n = buf.count
+      var i = 0
+      func skipWS() { while i < n && (buf[i] == 0x20 || buf[i] == 0x09 || buf[i] == 0x0A || buf[i] == 0x0D) { i += 1 } }
+      func readSimpleString() -> String? {
+        guard i < n && buf[i] == 0x22 else { return nil }
+        i += 1
+        let start = i
+        while i < n && buf[i] != 0x22 {
+          if buf[i] == 0x5C { return nil } // fall back to JSONDecoder on escaped strings
+          i += 1
+        }
+        guard i < n else { return nil }
+        let s = String(decoding: buf[start..<i], as: UTF8.self)
+        i += 1
+        return s
+      }
+      skipWS()
+      guard i < n && buf[i] == 0x7B else { return nil } // '{'
+      i += 1
+
+      var id: String?
+      var ok: Bool?
+      var code: String?
+      var module: String?
+      var event: String?
+
+      for _ in 0..<8 {
+        skipWS()
+        if i >= n { return nil }
+        if buf[i] == 0x7D { break } // '}'
+        if buf[i] == 0x2C { i += 1; skipWS() } // ','
+        guard let key = readSimpleString() else { return nil }
+        skipWS()
+        guard i < n && buf[i] == 0x3A else { return nil } // ':'
+        i += 1
+        skipWS()
+        if key == "value" || key == "payload" {
+          if (id != nil && ok == true) || (module != nil && event != nil) {
+            return (id, ok, code, module, event)
+          }
+          return nil
+        }
+        if key == "id" {
+          guard let v = readSimpleString() else { return nil }
+          id = v
+        } else if key == "code" {
+          guard let v = readSimpleString() else { return nil }
+          code = v
+        } else if key == "module" {
+          guard let v = readSimpleString() else { return nil }
+          module = v
+        } else if key == "event" {
+          guard let v = readSimpleString() else { return nil }
+          event = v
+        } else if key == "ok" {
+          if i + 4 <= n && buf[i] == 0x74 && buf[i+1] == 0x72 && buf[i+2] == 0x75 && buf[i+3] == 0x65 {
+            ok = true; i += 4
+          } else if i + 5 <= n && buf[i] == 0x66 && buf[i+1] == 0x61 && buf[i+2] == 0x6C && buf[i+3] == 0x73 && buf[i+4] == 0x65 {
+            ok = false; i += 5
+          } else {
+            return nil
+          }
+        } else {
+          return nil
+        }
+      }
+      if (id != nil && ok != nil) || (module != nil && event != nil) {
+        return (id, ok, code, module, event)
+      }
+      return nil
+    }
+  }
+
+  private func parseEnvelopePrefix(_ data: Data) -> Head? {
+    guard let p = Self.parseEnvelopePrefix(data) else { return nil }
+    return Head(id: p.id, ok: p.ok, code: p.code, module: p.module, event: p.event)
   }
 
   private func fail() {

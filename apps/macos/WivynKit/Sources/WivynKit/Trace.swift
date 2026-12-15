@@ -528,32 +528,33 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
   ) -> [TranscriptBlock] {
     let cancelled = Set(turns.filter { $0.status == .cancelled }.map(\.requestId))
     var blocks: [TranscriptBlock] = []
+    blocks.reserveCapacity(items.count)
+    var traceId: String?
+    var traceSteps: [TranscriptItem] = []
+    func flushTrace() {
+      guard let id = traceId else { return }
+      blocks.append(.trace(id: id, steps: traceSteps, turnThinking: false))
+      traceId = nil
+      traceSteps.removeAll(keepingCapacity: true)
+    }
     for (index, item) in items.enumerated() {
       switch item {
-      case .message(let message):
-        blocks.append(message.role == .owner ? .owner(message) : .wivyn(message))
-      case .tool(let tool) where StepKind(tool: tool.name) == .ask:
-        blocks.append(.ask(tool))
-      case .tool(let tool) where StepKind(tool: tool.name) == .plan:
-        blocks.append(.plan(tool))
+      case .message(let m): flushTrace(); blocks.append(m.role == .owner ? .owner(m) : .wivyn(m))
+      case .tool(let t) where StepKind(tool: t.name) == .ask: flushTrace(); blocks.append(.ask(t))
+      case .tool(let t) where StepKind(tool: t.name) == .plan: flushTrace(); blocks.append(.plan(t))
       case .reasoning, .tool:
-        if case .trace(let id, let steps, _) = blocks.last {
-          blocks[blocks.count - 1] = .trace(id: id, steps: steps + [item], turnThinking: false)
-        } else {
-          blocks.append(.trace(id: "t\(item.seq)", steps: [item], turnThinking: false))
-        }
-      case .partial(let partial):
-        blocks.append(.wivyn(.init(seq: partial.seq, live: partial.live, role: .wivyn, text: partial.text)))
-      case .error(let error):
-        blocks.append(.failed(error.seq, error.requestId))
+        if traceId == nil { traceId = "t\(item.seq)" }
+        traceSteps.append(item)
+      case .partial(let p): flushTrace(); blocks.append(.wivyn(.init(seq: p.seq, live: p.live, role: .wivyn, text: p.text)))
+      case .error(let e): flushTrace(); blocks.append(.failed(e.seq, e.requestId))
       }
-      // A stopped turn is marked after its last item.
       if let request = item.requestId, cancelled.contains(request),
         index + 1 == items.count || items[index + 1].requestId != request
       {
-        blocks.append(.stopped(item.seq))
+        flushTrace(); blocks.append(.stopped(item.seq))
       }
     }
+    flushTrace()
 
     if let activeTurn = turns.last(where: { $0.status == .pending }),
       items.contains(where: { $0.requestId == activeTurn.requestId }),
@@ -561,16 +562,12 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
       !isStreamingVisibleReply(items.last),
       !isTerminalError(items.last)
     {
-      if case .trace(let id, let steps, _) = blocks.last,
-        steps.last?.requestId == activeTurn.requestId
-      {
+      if case .trace(let id, let steps, _) = blocks.last, steps.last?.requestId == activeTurn.requestId {
         blocks[blocks.count - 1] = .trace(id: id, steps: steps, turnThinking: true)
       } else {
-        let nextSeq = (items.last?.seq ?? -1) + 1
-        blocks.append(.trace(id: "t\(nextSeq)", steps: [], turnThinking: true))
+        blocks.append(.trace(id: "t\((items.last?.seq ?? -1) + 1)", steps: [], turnThinking: true))
       }
     }
-
     return blocks
   }
 

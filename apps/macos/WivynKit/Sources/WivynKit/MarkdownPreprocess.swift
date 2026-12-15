@@ -21,9 +21,14 @@ extension Markdown {
 
   /// Inserts invisible sentinels inside punctuation-adjacent emphasis delimiters outside code spans/fences and URLs.
   static func normalizeEmphasisBoundaries(_ text: String) -> String {
-    guard text.contains("*") || text.contains("~") else { return text }
+    normalizeEmphasisBoundariesFast(text).text
+  }
+
+  static func normalizeEmphasisBoundariesFast(_ text: String) -> (text: String, insertedSentinels: Bool) {
+    guard text.utf8.contains(0x2A) || text.utf8.contains(0x7E) else { return (text, false) }
     var out = ""
-    out.reserveCapacity(text.count + 16)
+    out.reserveCapacity(text.utf8.count + 16)
+    var insertedSentinels = false
 
     let chars = Array(text)
     let n = chars.count
@@ -95,9 +100,11 @@ extension Markdown {
           if allowSingleStar && prevPunct && nextWord {
             out.append(boundarySentinel)
             out.append(contentsOf: chars[i..<k])
+            insertedSentinels = true
           } else if allowSingleStar && prevWord && nextPunct {
             out.append(contentsOf: chars[i..<k])
             out.append(boundarySentinel)
+            insertedSentinels = true
           } else {
             out.append(contentsOf: chars[i..<k])
           }
@@ -112,7 +119,7 @@ extension Markdown {
       i += 1
     }
 
-    return out
+    return (insertedSentinels ? out : text, insertedSentinels)
   }
 
   static func stripBoundarySentinels(from text: inout AttributedString) {
