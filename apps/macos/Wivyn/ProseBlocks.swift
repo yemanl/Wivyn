@@ -81,6 +81,9 @@ final class BlockHostView: NSHostingView<BlockView> {
     }
   }
 
+  override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
+  override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
+
   override func layout() {
     if ScrollActivity.isScrolling && bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 {
       return
@@ -401,6 +404,18 @@ struct NativeCodeTextView: NSViewRepresentable {
 
   final class CodeNSTextView: NSTextView {
     private var lastAppliedId: ObjectIdentifier?
+
+    override var enclosingScrollView: NSScrollView? { nil }
+
+    override var needsUpdateConstraints: Bool {
+      get { super.needsUpdateConstraints }
+      set { if !(newValue && ScrollActivity.isScrolling) { super.needsUpdateConstraints = newValue } }
+    }
+
+    override func invalidateIntrinsicContentSize() {
+      guard !ScrollActivity.isScrolling else { return }
+      super.invalidateIntrinsicContentSize()
+    }
 
     func apply(_ text: NSAttributedString) {
       let id = ObjectIdentifier(text)

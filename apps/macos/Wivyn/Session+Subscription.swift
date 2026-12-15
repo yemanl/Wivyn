@@ -16,7 +16,24 @@ extension Session {
     self.core === targetCore && fence.accepts(token)
   }
 
+  func publishConversation(_ next: Conversation, deferIfScrolling: Bool) {
+    if deferIfScrolling && ScrollActivity.isScrolling {
+      deferredConversationUpdate = next
+      if scrollFlushObserverId == nil {
+        scrollFlushObserverId = ScrollActivity.addObserver { [weak self] scrolling in
+          guard let self, !scrolling, let pending = self.deferredConversationUpdate else { return }
+          self.deferredConversationUpdate = nil
+          self.conversation = pending
+        }
+      }
+      return
+    }
+    deferredConversationUpdate = nil
+    conversation = next
+  }
+
   func releaseSubscription(detachFrom fallbackCore: Core?) {
+    deferredConversationUpdate = nil
     arriving?.cancel()
     arriving = nil
     subscriptionTask?.cancel()
@@ -132,12 +149,12 @@ extension Session {
       frame.loaded = true
       return frame
     }
-    conversation = dress(sample.first)
+    publishConversation(dress(sample.first), deferIfScrolling: false)
     if let script = sample.script {
       arriving = Task { [weak self] in
         for await frame in script where !Task.isCancelled {
           guard let self, self.fence.accepts(token) else { break }
-          self.conversation = dress(frame)
+          self.publishConversation(dress(frame), deferIfScrolling: true)
         }
       }
     }
@@ -235,7 +252,7 @@ extension Session {
             let previous = lastProjection
             lastProjection = projection
             transcriptState.apply(activity: projection)
-            syncTranscriptView()
+            syncTranscriptView(deferIfScrolling: true)
 
             let structuralChange = previous == nil
               || projection.status != previous?.status
@@ -253,10 +270,14 @@ extension Session {
             let periodicDue = usableProvisional ? (elapsed >= 1.5) : (elapsed >= 0.35)
 
             if structuralChange {
-              needsSnapshotRefresh = false
-              deferredSnapshotNeeded = false
-              lastSnapshotAt = now
-              await calibrateSnapshot(core: activeCore, token: token)
+              if ScrollActivity.isScrolling && elapsed < 1.2 {
+                deferredSnapshotNeeded = true
+              } else {
+                needsSnapshotRefresh = false
+                deferredSnapshotNeeded = false
+                lastSnapshotAt = now
+                await calibrateSnapshot(core: activeCore, token: token)
+              }
             } else if periodicDue {
               if ScrollActivity.isScrolling && elapsed < 0.85 {
                 deferredSnapshotNeeded = true
@@ -340,19 +361,19 @@ extension Session {
     }
   }
 
-  func syncTranscriptView() {
+  func syncTranscriptView(deferIfScrolling: Bool = false) {
     let nextTurns = transcriptState.turns
     let nextItems = transcriptState.items
     let nextHasMore = transcriptState.hasMoreHistory
     let nextLoadingOlder = transcriptState.isLoadingOlder
-    var updated = conversation
+    var updated = deferredConversationUpdate ?? conversation
     var changed = false
     if updated.turns != nextTurns { updated.turns = nextTurns; changed = true }
     if updated.items != nextItems { updated.items = nextItems; changed = true }
     if updated.hasMoreHistory != nextHasMore { updated.hasMoreHistory = nextHasMore; changed = true }
     if updated.isLoadingOlder != nextLoadingOlder { updated.isLoadingOlder = nextLoadingOlder; changed = true }
     if changed {
-      conversation = updated
+      publishConversation(updated, deferIfScrolling: deferIfScrolling)
     }
   }
 
@@ -374,7 +395,7 @@ extension Session {
     guard let snapshot = try? await activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId)),
       isCurrent(activeCore, token)
     else {
-      if isCurrent(activeCore, token) { syncTranscriptView() }
+      if isCurrent(activeCore, token) { syncTranscriptView(deferIfScrolling: true) }
       return
     }
 
@@ -397,7 +418,7 @@ extension Session {
     if interactions[conversationId] != nextInteraction {
       interactions[conversationId] = nextInteraction
     }
-    syncTranscriptView()
+    syncTranscriptView(deferIfScrolling: true)
 
     let settled = wasWorking && !transcriptState.isWorking
     let toolsChanged = priorToolSig != Self.stateToolSignature(transcriptState.snapshotItems)

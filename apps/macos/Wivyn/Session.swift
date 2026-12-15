@@ -248,6 +248,8 @@ final class Session {
   /// Bounded stale-while-revalidate snapshot cache so switching back to recent conversations renders in <0.1ms.
   @ObservationIgnored var conversationCache: [ConversationId: Conversation] = [:]
   @ObservationIgnored var conversationCacheOrder: [ConversationId] = []
+  @ObservationIgnored var deferredConversationUpdate: Conversation?
+  @ObservationIgnored var scrollFlushObserverId: UUID?
   var justSentRequestId: String?
   var submissions: [ConversationId: ConversationSubmissionState] = [:] {
     didSet { syncDerivedShellState() }

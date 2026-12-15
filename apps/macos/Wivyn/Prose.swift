@@ -22,23 +22,27 @@ struct Prose: NSViewRepresentable, Equatable {
   nonisolated static let chipPunctuationGap: CGFloat = 1.0
   nonisolated static let chipSpaceGap: CGFloat = 0.5
 
-  func makeNSView(context: Context) -> ProseView { ProseView.make() }
+  func makeNSView(context: Context) -> ProseIsolationContainerView { ProseIsolationContainerView() }
 
-  func updateNSView(_ view: ProseView, context: Context) { view.show(text, live: live) }
+  func updateNSView(_ container: ProseIsolationContainerView, context: Context) {
+    container.proseView.show(text, live: live)
+    container.syncFrameIfNeeded()
+  }
 
-  static func dismantleNSView(_ view: ProseView, coordinator: ()) { view.stop() }
+  static func dismantleNSView(_ container: ProseIsolationContainerView, coordinator: ()) { container.proseView.stop() }
 
-  func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseView, context: Context) -> CGSize? {
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseIsolationContainerView, context: Context) -> CGSize? {
+    let view = nsView.proseView
     switch proposal.width {
     case .some(let w) where w <= 0:
-      return CGSize(width: 0, height: nsView.height(for: nsView.preferredWidth))
+      return CGSize(width: 0, height: view.height(for: view.preferredWidth))
     case .some(let w) where !w.isFinite:
-      return CGSize(width: .infinity, height: nsView.height(for: nsView.preferredWidth))
+      return CGSize(width: .infinity, height: view.height(for: view.preferredWidth))
     case .some(let w):
-      return CGSize(width: w, height: nsView.height(for: w))
+      return CGSize(width: w, height: view.height(for: w))
     case .none:
       let ideal = Metrics.column + Prose.bleed * 2
-      return CGSize(width: ideal, height: nsView.height(for: ideal))
+      return CGSize(width: ideal, height: view.height(for: ideal))
     }
   }
 }
@@ -69,6 +73,11 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   /// Each reply lays out its full height in place; hiding the outer transcript `NSScrollView` stops TextKit 2's
   /// `NSTextViewportLayoutController` from re-running viewport layout across every reply on every scroll pixel.
   override var enclosingScrollView: NSScrollView? { nil }
+
+  override var needsUpdateConstraints: Bool {
+    get { super.needsUpdateConstraints }
+    set { if !(newValue && ScrollActivity.isScrolling) { super.needsUpdateConstraints = newValue } }
+  }
 
   override func updateTrackingAreas() {
     guard !ScrollActivity.isScrolling else { return }
@@ -158,6 +167,7 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     if force || abs(measured - lastReportedHeight) > 0.5 {
       lastReportedHeight = measured
       invalidateIntrinsicContentSize()
+      superview?.invalidateIntrinsicContentSize()
     }
   }
 
@@ -192,6 +202,7 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
 
   @objc private func tick(_ link: CADisplayLink) {
     let now = CACurrentMediaTime()
+    if ScrollActivity.isScrolling { last = now; return }
     let elapsed = min(now - last, 0.05)
     last = now
 
