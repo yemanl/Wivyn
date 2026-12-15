@@ -58,17 +58,51 @@ function matching(table: string, terms: readonly string[]) {
   return { where: clauses.join(' AND '), params, ranked: indexed.length > 0 };
 }
 
+const PRAGMAS = 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-16000;';
+
 /** Rebuildable index of original owner and assistant messages, without tool output or injected thoughts. */
 export async function openSearchIndex(path: string) {
   let db: DatabaseSync;
   try {
     db = new DatabaseSync(path);
+    db.exec(PRAGMAS);
     db.exec(SCHEMA);
   } catch {
     // The conversation ledger remains authoritative if the derived index is corrupt.
     await rm(path, { force: true });
     db = new DatabaseSync(path);
+    db.exec(PRAGMAS);
     db.exec(SCHEMA);
+  }
+
+  const selectKnownStmt = db.prepare('SELECT id, title, project, last FROM conversations');
+  selectKnownStmt.setReturnArrays(true);
+  const dataVersionStmt = db.prepare('PRAGMA data_version');
+  dataVersionStmt.setReturnArrays(true);
+  const insertMsgStmt = db.prepare('INSERT INTO messages (text, conversation, role, at) VALUES (?, ?, ?, ?)');
+  const upsertConvStmt = db.prepare(
+    'INSERT INTO conversations (id, title, project, last) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET title = excluded.title, project = excluded.project, last = excluded.last',
+  );
+  const deleteMsgsStmt = db.prepare('DELETE FROM messages WHERE conversation = ?');
+  const deleteConvStmt = db.prepare('DELETE FROM conversations WHERE id = ?');
+  const searchStmtCache = new Map<string, ReturnType<DatabaseSync['prepare']>>();
+  const queryResultCache = new Map<string, SessionHit[]>();
+  let indexVersion = 0;
+
+  type KnownRow = { id: string; title: string; project: string | null; last: number | null };
+  let knownMap: Map<string, KnownRow> | null = null;
+  let knownDataVersion = -1;
+
+  function loadKnown(): Map<string, KnownRow> {
+    const dv = (dataVersionStmt.get() as unknown as [number])[0];
+    if (knownMap && dv === knownDataVersion) return knownMap;
+    const map = new Map<string, KnownRow>();
+    for (const row of selectKnownStmt.all() as unknown as [string, string, string | null, number | null][]) {
+      map.set(row[0], { id: row[0], title: row[1], project: row[2], last: row[3] });
+    }
+    knownMap = map;
+    knownDataVersion = dv;
+    return map;
   }
 
   const transaction = (work: () => void) => {
@@ -84,42 +118,83 @@ export async function openSearchIndex(path: string) {
 
   /** Add the messages each conversation gained since the last refresh, and keep titles and projects current. */
   async function refreshSessions(source: SessionSource) {
-    const known = new Map(
-      (db.prepare('SELECT id, last FROM conversations').all() as { id: string; last: number | null }[]).map(
-        row => [row.id, row.last ?? undefined],
-      ),
-    );
+    const known = loadKnown();
     const listed = await source.list();
-    for (const conversation of listed) {
-      const after = known.get(conversation.conversationId);
-      const { messages, last } = await source.messages(conversation.conversationId, after);
-      transaction(() => {
-        const insert = db.prepare('INSERT INTO messages (text, conversation, role, at) VALUES (?, ?, ?, ?)');
-        for (const message of messages)
-          insert.run(
-            message.text.slice(0, MESSAGE_LIMIT),
-            conversation.conversationId,
-            message.role,
-            message.at,
-          );
-        db.prepare(
-          'INSERT INTO conversations (id, title, project, last) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET title = excluded.title, project = excluded.project, last = excluded.last',
-        ).run(
-          conversation.conversationId,
-          conversation.title,
-          conversation.project?.cwd ?? null,
-          last ?? null,
-        );
-      });
+    const count = listed.length;
+
+    // Issue all incremental message checks concurrently instead of awaiting 200 serial hops.
+    const msgPromises: Promise<{ messages: readonly ConversationMessage[]; last: number | undefined }>[] = new Array(
+      count,
+    );
+    let knownHits = 0;
+    for (let i = 0; i < count; i++) {
+      const conversation = listed[i]!;
+      const prev = known.get(conversation.conversationId);
+      if (prev !== undefined) knownHits++;
+      msgPromises[i] = source.messages(conversation.conversationId, prev?.last ?? undefined);
     }
-    const ids = new Set(listed.map(conversation => conversation.conversationId));
-    for (const id of known.keys()) {
-      if (!ids.has(id))
-        transaction(() => {
-          db.prepare('DELETE FROM messages WHERE conversation = ?').run(id);
-          db.prepare('DELETE FROM conversations WHERE id = ?').run(id);
-        });
+    const fetched = await Promise.all(msgPromises);
+
+    const pendingWrites: {
+      conversation: (typeof listed)[number];
+      messages: readonly ConversationMessage[];
+      last: number | null;
+      project: string | null;
+    }[] = [];
+
+    for (let i = 0; i < count; i++) {
+      const conversation = listed[i]!;
+      const prev = known.get(conversation.conversationId);
+      const { messages, last } = fetched[i]!;
+      const nextLast = last ?? null;
+      const nextProject = conversation.project?.cwd ?? null;
+      if (
+        messages.length === 0 &&
+        prev !== undefined &&
+        prev.title === conversation.title &&
+        prev.project === nextProject &&
+        prev.last === nextLast
+      ) {
+        continue;
+      }
+      pendingWrites.push({ conversation, messages, last: nextLast, project: nextProject });
     }
+
+    // Fast skip deletion scan when every known conversation is still present in `listed`.
+    let toDelete: string[] | null = null;
+    if (knownHits < known.size) {
+      const listedIds = new Set<string>();
+      for (let i = 0; i < count; i++) listedIds.add(listed[i]!.conversationId);
+      toDelete = [];
+      for (const id of known.keys()) {
+        if (!listedIds.has(id)) toDelete.push(id);
+      }
+    }
+
+    if (pendingWrites.length === 0 && (!toDelete || toDelete.length === 0)) return;
+
+    transaction(() => {
+      for (let i = 0; i < pendingWrites.length; i++) {
+        const item = pendingWrites[i]!;
+        const cid = item.conversation.conversationId;
+        for (let j = 0; j < item.messages.length; j++) {
+          const message = item.messages[j]!;
+          insertMsgStmt.run(message.text.slice(0, MESSAGE_LIMIT), cid, message.role, message.at);
+        }
+        upsertConvStmt.run(cid, item.conversation.title, item.project, item.last);
+        known.set(cid, { id: cid, title: item.conversation.title, project: item.project, last: item.last });
+      }
+      if (toDelete) {
+        for (let i = 0; i < toDelete.length; i++) {
+          const id = toDelete[i]!;
+          deleteMsgsStmt.run(id);
+          deleteConvStmt.run(id);
+          known.delete(id);
+        }
+      }
+    });
+    indexVersion++;
+    queryResultCache.clear();
   }
 
   return {
@@ -131,17 +206,26 @@ export async function openSearchIndex(path: string) {
     ): SessionHit[] {
       const terms = termsOf(query);
       if (!terms.length) return [];
+      const cacheKey = `${indexVersion}\0${limit}\0${project ?? ''}\0${except ?? ''}\0${terms.join('\x1f')}`;
+      const cached = queryResultCache.get(cacheKey);
+      if (cached) return cached;
+
       const { where, params, ranked } = matching('messages', terms);
       const filters = [
         where,
         ...(project ? ['conversations.project = ?'] : []),
         ...(except ? ['conversations.id != ?'] : []),
       ].join(' AND ');
-      const rows = db
-        .prepare(`SELECT messages.text, messages.role, messages.at, conversations.id, conversations.title, conversations.project
+      const sql = `SELECT messages.text, messages.role, messages.at, conversations.id, conversations.title, conversations.project
         FROM messages JOIN conversations ON conversations.id = messages.conversation
-        WHERE ${filters} ORDER BY ${ranked ? 'bm25(messages), ' : ''}messages.at DESC LIMIT ?`)
-        .all(...params, ...(project ? [project] : []), ...(except ? [except] : []), limit) as {
+        WHERE ${filters} ORDER BY ${ranked ? 'bm25(messages), ' : ''}messages.at DESC LIMIT ?`;
+      let stmt = searchStmtCache.get(sql);
+      if (!stmt) {
+        if (searchStmtCache.size >= 64) searchStmtCache.clear();
+        stmt = db.prepare(sql);
+        searchStmtCache.set(sql, stmt);
+      }
+      const rows = stmt.all(...params, ...(project ? [project] : []), ...(except ? [except] : []), limit) as {
         text: string;
         role: SessionHit['role'];
         at: string;
@@ -149,7 +233,7 @@ export async function openSearchIndex(path: string) {
         title: string;
         project: string | null;
       }[];
-      return rows.map(row => ({
+      const result = rows.map(row => ({
         conversationId: row.id,
         title: row.title,
         project: row.project,
@@ -157,6 +241,9 @@ export async function openSearchIndex(path: string) {
         at: row.at,
         snippet: snippetOf(row.text, terms),
       }));
+      if (queryResultCache.size >= 128) queryResultCache.clear();
+      queryResultCache.set(cacheKey, result);
+      return result;
     },
     close: () => db.close(),
   };

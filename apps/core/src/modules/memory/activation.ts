@@ -1,8 +1,15 @@
 import { setImmediate } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import type { Op, Pad } from '../../runtime/mind.js';
-import { memoryOp, nodeFromRow, type MemoryStore } from './store.js';
+import { memoryOp, NODE_SELECT_SQL, nodeFromRow, nodeFromTuple, type MemoryStore } from './store.js';
 import type { Activation, EdgeKind, MemoryNode, Recalled } from './types.js';
+import {
+  cleanupDiffusion,
+  compileCsrGraph,
+  runDiffusion,
+  type CompiledGraph,
+  type EdgeEntry,
+} from './activation-csr.js';
 
 export const activationParameters = Object.freeze({
   alpha: 0.4, // Blueprint range 0.25–0.5.
@@ -22,15 +29,7 @@ export const activationParameters = Object.freeze({
   tips: 8,
   rewound: 0.5,
 });
-const edgeTypes: Record<EdgeKind, number> = {
-  evokes: 1,
-  caused_by: 0.9,
-  refines: 0.8,
-  contradicts: 0.7,
-  relates_to: 0.5,
-  similar_cue: 0.7,
-  co_activated: 1,
-};
+
 export type ActivationCue = {
   text: string;
   cwd: string | null;
@@ -39,6 +38,7 @@ export type ActivationCue = {
   exclude: ReadonlySet<string>;
   now: number;
 };
+
 export async function activationEngine(
   store: MemoryStore,
   parameters: { [K in keyof typeof activationParameters]: number } = activationParameters,
@@ -47,144 +47,384 @@ export async function activationEngine(
   if (!Number.isFinite(parameters.mood) || parameters.mood < 0 || parameters.mood > 0.15)
     throw new Error('mood_coefficient_limit');
   const nodes = new Map<string, MemoryNode>();
-  const adjacency = new Map<string, Map<string, { dst: string; kind: EdgeKind; weight: number }>>();
+  const adjacency = new Map<string, Map<string, EdgeEntry>>();
   const inbound = new Map<string, number>();
   const scopes = new Map<string, Set<string>>();
+  let compiled: CompiledGraph | null = null;
+
+  function addNode(node: MemoryNode) {
+    nodes.set(node.id, node);
+    if (node.scope) {
+      let ids = scopes.get(node.scope);
+      if (!ids) {
+        ids = new Set<string>();
+        scopes.set(node.scope, ids);
+      }
+      ids.add(node.id);
+    }
+  }
+
+  function addEdgeDirect(src: string, dst: string, kind: EdgeKind, weight: number) {
+    const opId = `["${src}","${dst}","${kind}"]`;
+    let edges = adjacency.get(src);
+    if (!edges) {
+      edges = new Map();
+      adjacency.set(src, edges);
+    }
+    edges.set(opId, { dst, kind, weight });
+    inbound.set(dst, (inbound.get(dst) ?? 0) + 1);
+  }
+
   function update(ops: readonly Op[]) {
-    for (const op of ops) {
+    let dirty = false;
+    for (let i = 0; i < ops.length; i++) {
+      const op = ops[i]!;
       if (op.op === 'nodes') {
         const row = (op.after ?? op.before) as Record<string, unknown>;
-        const old = nodes.get(String(row.id));
+        const id = String(row.id);
+        const old = nodes.get(id);
         if (old?.scope) scopes.get(old.scope)?.delete(old.id);
-        if (op.after === null) nodes.delete(String(row.id));
-        else {
-          const node = nodeFromRow(row);
-          nodes.set(node.id, node);
-          if (node.scope) {
-            const ids = scopes.get(node.scope) ?? new Set<string>();
-            ids.add(node.id);
-            scopes.set(node.scope, ids);
-          }
-        }
-      }
-      if (op.op === 'edges') {
+        if (op.after === null) nodes.delete(id);
+        else addNode(nodeFromRow(row));
+        dirty = true;
+      } else if (op.op === 'edges') {
         const row = (op.after ?? op.before) as { src: string; dst: string; kind: EdgeKind; weight: number };
-        const edges = adjacency.get(row.src) ?? new Map();
+        let edges = adjacency.get(row.src);
+        if (!edges) {
+          edges = new Map();
+          adjacency.set(row.src, edges);
+        }
         if (edges.has(op.id)) inbound.set(row.dst, (inbound.get(row.dst) ?? 1) - 1);
         if (op.after === null) edges.delete(op.id);
         else {
           edges.set(op.id, row);
           inbound.set(row.dst, (inbound.get(row.dst) ?? 0) + 1);
         }
-        adjacency.set(row.src, edges);
+        dirty = true;
       }
+    }
+    if (dirty) compiled = null;
+  }
+
+  let started = performance.now();
+  let tick = 0;
+  const loadNodesStmt = store.db.prepare(`SELECT ${NODE_SELECT_SQL} FROM nodes`);
+  loadNodesStmt.setReturnArrays(true);
+  for (const tuple of loadNodesStmt.iterate() as IterableIterator<unknown[]>) {
+    addNode(nodeFromTuple(tuple));
+    if ((++tick & 127) === 0 && performance.now() - started >= 4) {
+      await setImmediate();
+      started = performance.now();
     }
   }
-  let started = performance.now();
-  for (const table of ['nodes', 'edges'] as const)
-    for (const row of store.db.prepare(`SELECT * FROM ${table}`).iterate()) {
-      update([memoryOp(table, row as never)]);
-      if (performance.now() - started >= 4) {
-        await setImmediate();
-        started = performance.now();
+  const loadEdgesStmt = store.db.prepare('SELECT src,dst,kind,weight FROM edges');
+  loadEdgesStmt.setReturnArrays(true);
+  for (const tuple of loadEdgesStmt.iterate() as IterableIterator<[string, string, EdgeKind, number]>) {
+    addEdgeDirect(tuple[0], tuple[1], tuple[2], tuple[3]);
+    if ((++tick & 127) === 0 && performance.now() - started >= 4) {
+      await setImmediate();
+      started = performance.now();
+    }
+  }
+  store.onChange(update);
+
+  const selectNodeById = store.db.prepare('SELECT * FROM nodes WHERE id=?');
+  const selectCoActivated = store.db.prepare("SELECT * FROM edges WHERE src=? AND dst=? AND kind='co_activated'");
+
+  const negDecay = -parameters.decay;
+  const invOneMinusDecay = 1 / (1 - parameters.decay);
+
+  function computeBaseTerm(g: CompiledGraph, idx: number, now: number, pBaseline: number): number {
+    if (g.baseStamp[idx] === g.baseEpoch) return g.baseTerm[idx]!;
+    let base = 0;
+    const r0 = g.recent0Arr[idx]!;
+    if (!Number.isNaN(r0)) {
+      const age = (now - r0) * 0.001;
+      base = (age > 1 ? age : 1) ** negDecay;
+    } else {
+      const recent = g.nodeList[idx]!.recentAccess;
+      if (recent.length) {
+        for (let r = 0; r < recent.length; r++) {
+          const age = (now - recent[r]!) * 0.001;
+          base += (age > 1 ? age : 1) ** negDecay;
+        }
+      } else {
+        const age = (now - g.createdAtArr[idx]!) * 0.001;
+        base = (age > 1 ? age : 1) ** negDecay;
       }
     }
-  store.onChange(update);
+    const ac = g.accessCountArr[idx]!;
+    if (ac > 8) {
+      const age = (now - g.createdAtArr[idx]!) * 0.001;
+      base += (ac - 8) * invOneMinusDecay * (age > 1 ? age : 1) ** negDecay;
+    }
+    // Algebraic identity: 1 / (1 + exp(-(ln(base) + ln(1 + salience)))) === (base*(1+sal)) / (1 + base*(1+sal)).
+    const x = (base > Number.MIN_VALUE ? base : Number.MIN_VALUE) * g.onePlusSalience[idx]!;
+    const term = (pBaseline * x) / (1 + x);
+    g.baseStamp[idx] = g.baseEpoch;
+    g.baseTerm[idx] = term;
+    return term;
+  }
+
+  function ensureCompiled(): CompiledGraph {
+    if (!compiled) compiled = compileCsrGraph(nodes, adjacency, inbound, scopes, parameters);
+    return compiled;
+  }
+
   function rank(cue: ActivationCue): Recalled[] {
-    const seeds = store.lexical(cue.text, parameters.seeds);
-    if (cue.concerns.length)
-      for (const [id, weight] of store.lexical(cue.concerns.join(' '), parameters.seeds))
-        seeds.set(id, (seeds.get(id) ?? 0) + weight);
-    if (cue.cwd)
-      for (const id of [...(scopes.get(cue.cwd) ?? [])].slice(0, parameters.seeds))
-        seeds.set(id, (seeds.get(id) ?? 0) + parameters.context);
-    for (const id of store.triggers.match(cue.text)) seeds.set(id, (seeds.get(id) ?? 0) + 2);
-    for (const id of cue.concerns) if (nodes.has(id)) seeds.set(id, (seeds.get(id) ?? 0) + 1);
-    // Scope is only a contextual bias; a matching directory alone must not manufacture relevant memories.
-    for (const [id, score] of seeds)
-      if (nodes.get(id)?.scope === cue.cwd && cue.cwd !== null) seeds.set(id, score + parameters.context);
-    const selected = [...seeds]
-      .filter(([id]) => nodes.get(id)?.status === 'active')
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, parameters.seeds);
-    if (!selected.length || selected[0]![1] < parameters.seedThreshold) return [];
-    const total = selected.reduce((sum, [, w]) => sum + w, 0);
-    const residual = new Map(selected.map(([id, w]) => [id, w / total]));
-    const queue = selected.map(([id]) => id);
-    const queued = new Set(queue);
-    const diffusion = new Map<string, number>();
-    for (let cursor = 0; cursor < queue.length && cursor < parameters.pushes; cursor++) {
-      const id = queue[cursor]!;
-      queued.delete(id);
-      const mass = residual.get(id) ?? 0;
-      residual.set(id, 0);
-      diffusion.set(id, (diffusion.get(id) ?? 0) + parameters.alpha * mass);
-      const edges = adjacency.get(id);
-      if (!edges?.size) continue;
-      const sum = [...edges.values()].reduce((sum, e) => sum + edgeTypes[e.kind] * e.weight, 0);
-      if (sum === 0) continue;
-      for (const edge of edges.values()) {
-        const value =
-          (residual.get(edge.dst) ?? 0) +
-          ((1 - parameters.alpha) * mass * edgeTypes[edge.kind] * edge.weight) / sum / Math.sqrt(edges.size);
-        residual.set(edge.dst, value);
-        if (value >= parameters.residual && !queued.has(edge.dst) && queue.length < parameters.pushes) {
-          queue.push(edge.dst);
-          queued.add(edge.dst);
+    const g = ensureCompiled();
+    const state = runDiffusion(g, store, cue, parameters);
+    if (!state) return [];
+    const { touchedLen, peak, hasConcerns, cwdScopeId } = state;
+    const scored: { idx: number; score: number }[] = [];
+    if (peak >= parameters.diffusionThreshold) {
+      const {
+        nodeIds,
+        nodeScopeId,
+        activeFlag,
+        rewoundMul,
+        invSqrtInbound,
+        valenceArr,
+        arousalArr,
+        diffusion,
+        touched,
+        concernStamp,
+        concernEpoch,
+        baseStamp,
+        baseTerm: baseTermArr,
+        baseEpoch,
+      } = g;
+      const diffOverPeak = parameters.diffusion / peak;
+      const minRes = parameters.residual;
+      const moodVal = cue.mood.valence;
+      const moodAro = cue.mood.arousal;
+      const pBaseline = parameters.baseline;
+      const pMood = parameters.mood;
+      const pContext = parameters.context;
+      const now = cue.now;
+      const exclude = cue.exclude;
+      const hasExclude = exclude.size > 0;
+
+      for (let t = 0; t < touchedLen; t++) {
+        const idx = touched[t]!;
+        const value = diffusion[idx]!;
+        if (value < minRes || !activeFlag[idx]) continue;
+        if (hasExclude && exclude.has(nodeIds[idx]!)) continue;
+
+        const baseTerm = baseStamp[idx] === baseEpoch ? baseTermArr[idx]! : computeBaseTerm(g, idx, now, pBaseline);
+        const congruence = 1 - (Math.abs(valenceArr[idx]! - moodVal) + Math.abs(arousalArr[idx]! - moodAro)) / 3;
+        const context =
+          (cwdScopeId > 0 && nodeScopeId[idx] === cwdScopeId ? 1 : 0) +
+          (hasConcerns && concernStamp[idx] === concernEpoch ? 1 : 0);
+        const score =
+          (diffOverPeak * value * invSqrtInbound[idx]! + baseTerm + pMood * congruence + pContext * context) *
+          rewoundMul[idx]!;
+        scored.push({ idx, score });
+      }
+      scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+    }
+    cleanupDiffusion(g, touchedLen);
+    const out: Recalled[] = new Array(scored.length);
+    for (let i = 0; i < scored.length; i++) {
+      const s = scored[i]!;
+      out[i] = { node: g.nodeList[s.idx]!, score: s.score };
+    }
+    return out;
+  }
+
+  // Reusable small top-K & exploratory buffers for activate() (zero per-call TypedArray allocation).
+  const topKCap = parameters.focus + parameters.tips;
+  const topIdx = new Int32Array(Math.max(1, topKCap));
+  const topScore = new Float64Array(Math.max(1, topKCap));
+  const expCap = parameters.focus + 1;
+  const expIdx = new Int32Array(Math.max(1, expCap));
+  const expAc = new Int32Array(Math.max(1, expCap));
+  const expScore = new Float64Array(Math.max(1, expCap));
+
+  function activate(cue: ActivationCue): Activation {
+    const g = ensureCompiled();
+    const state = runDiffusion(g, store, cue, parameters);
+    if (!state) return { focus: [], tips: [], markers: [] };
+    const { touchedLen, peak, hasConcerns, cwdScopeId } = state;
+    if (peak < parameters.diffusionThreshold) {
+      cleanupDiffusion(g, touchedLen);
+      return { focus: [], tips: [], markers: [] };
+    }
+
+    const {
+      nodeList,
+      nodeIds,
+      nodeScopeId,
+      activeFlag,
+      rewoundMul,
+      invSqrtInbound,
+      valenceArr,
+      arousalArr,
+      accessCountArr,
+      diffusion,
+      touched,
+      concernStamp,
+      concernEpoch,
+      baseStamp,
+      baseTerm: baseTermArr,
+      baseEpoch,
+    } = g;
+
+    const diffOverPeak = parameters.diffusion / peak;
+    const minRes = parameters.residual;
+    const moodVal = cue.mood.valence;
+    const moodAro = cue.mood.arousal;
+    const pBaseline = parameters.baseline;
+    const pMood = parameters.mood;
+    const pContext = parameters.context;
+    const now = cue.now;
+    const exclude = cue.exclude;
+    const hasExclude = exclude.size > 0;
+    const maxStaticExtra = pBaseline + pMood + (cwdScopeId > 0 ? pContext : 0) + (hasConcerns ? pContext : 0);
+
+    let topLen = 0;
+    let minTopScore = -Infinity;
+    let expLen = 0;
+    let maxExpAc = 0x7fffffff;
+
+    for (let t = 0; t < touchedLen; t++) {
+      const idx = touched[t]!;
+      const value = diffusion[idx]!;
+      if (value < minRes || !activeFlag[idx]) continue;
+      if (hasExclude && exclude.has(nodeIds[idx]!)) continue;
+
+      const ac = accessCountArr[idx]!;
+      const needExp = expLen < expCap || ac <= maxExpAc;
+      const diffPart = diffOverPeak * value * invSqrtInbound[idx]!;
+      const rw = rewoundMul[idx]!;
+
+      // Exact mathematical upper-bound pruning: skip baseTerm + mood + context when node can enter neither topK nor exp.
+      if (!needExp && topLen === topKCap && (diffPart + maxStaticExtra) * rw < minTopScore) {
+        continue;
+      }
+
+      const baseTerm = baseStamp[idx] === baseEpoch ? baseTermArr[idx]! : computeBaseTerm(g, idx, now, pBaseline);
+      const congruence = 1 - (Math.abs(valenceArr[idx]! - moodVal) + Math.abs(arousalArr[idx]! - moodAro)) / 3;
+      const context =
+        (cwdScopeId > 0 && nodeScopeId[idx] === cwdScopeId ? 1 : 0) +
+        (hasConcerns && concernStamp[idx] === concernEpoch ? 1 : 0);
+      const score = (diffPart + baseTerm + pMood * congruence + pContext * context) * rw;
+
+      if (topKCap > 0 && (topLen < topKCap || score >= minTopScore)) {
+        const wasFull = topLen === topKCap;
+        let pos = wasFull ? topKCap - 1 : topLen++;
+        if (wasFull && score === topScore[pos]! && idx > topIdx[pos]!) {
+          // Tie broken by smaller pre-sorted index; does not enter topK.
+        } else {
+          while (pos > 0) {
+            const prevSc = topScore[pos - 1]!;
+            if (score > prevSc || (score === prevSc && idx < topIdx[pos - 1]!)) {
+              topScore[pos] = prevSc;
+              topIdx[pos] = topIdx[pos - 1]!;
+              pos--;
+            } else {
+              break;
+            }
+          }
+          topScore[pos] = score;
+          topIdx[pos] = idx;
+          if (topLen === topKCap) minTopScore = topScore[topKCap - 1]!;
+        }
+      }
+
+      if (needExp) {
+        const expWasFull = expLen === expCap;
+        let pos = expWasFull ? expCap - 1 : expLen++;
+        let beatsLast = true;
+        if (expWasFull) {
+          const lastAc = expAc[pos]!;
+          if (
+            ac > lastAc ||
+            (ac === lastAc && (score < expScore[pos]! || (score === expScore[pos]! && idx > expIdx[pos]!)))
+          ) {
+            beatsLast = false;
+          }
+        }
+        if (beatsLast) {
+          while (pos > 0) {
+            const prevAc = expAc[pos - 1]!;
+            const better =
+              ac < prevAc ||
+              (ac === prevAc &&
+                (score > expScore[pos - 1]! || (score === expScore[pos - 1]! && idx < expIdx[pos - 1]!)));
+            if (better) {
+              expAc[pos] = prevAc;
+              expScore[pos] = expScore[pos - 1]!;
+              expIdx[pos] = expIdx[pos - 1]!;
+              pos--;
+            } else {
+              break;
+            }
+          }
+          expAc[pos] = ac;
+          expScore[pos] = score;
+          expIdx[pos] = idx;
+          if (expLen === expCap) maxExpAc = expAc[expCap - 1]!;
         }
       }
     }
-    const peak = Math.max(0, ...diffusion.values());
-    if (peak < parameters.diffusionThreshold) return [];
-    const scored: Recalled[] = [];
-    for (const [id, value] of diffusion) {
-      const node = nodes.get(id);
-      if (!node || node.status !== 'active' || cue.exclude.has(id) || value < parameters.residual) continue;
-      const ages = (node.recentAccess.length ? node.recentAccess : [node.createdAt]).map(at =>
-        Math.max(1, (cue.now - at) / 1000),
-      );
-      let base = ages.reduce((sum, age) => sum + age ** -parameters.decay, 0);
-      if (node.accessCount > 8)
-        base +=
-          ((node.accessCount - 8) / (1 - parameters.decay)) *
-          Math.max(1, (cue.now - node.createdAt) / 1000) ** -parameters.decay;
-      const baseline = Math.log(Math.max(Number.MIN_VALUE, base)) + Math.log1p(node.salience);
-      const congruence =
-        1 - (Math.abs(node.valence - cue.mood.valence) + Math.abs(node.arousal - cue.mood.arousal)) / 3;
-      const context = Number(cue.cwd !== null && node.scope === cue.cwd) + Number(cue.concerns.includes(id));
-      const score =
-        ((parameters.diffusion * value) / peak / Math.sqrt(Math.max(1, inbound.get(id) ?? 0)) +
-          parameters.baseline / (1 + Math.exp(-baseline)) +
-          parameters.mood * congruence +
-          parameters.context * context) *
-        (node.rewound ? parameters.rewound : 1);
-      scored.push({ node, score });
+
+    cleanupDiffusion(g, touchedLen);
+
+    const focusCount = Math.min(topLen, parameters.focus);
+    const tipsCount = Math.min(Math.max(0, topLen - focusCount), parameters.tips);
+    const focus: Recalled[] = new Array(focusCount);
+    let weights = 0;
+    for (let i = 0; i < focusCount; i++) {
+      const node = nodeList[topIdx[i]!]!;
+      const score = topScore[i]!;
+      focus[i] = { node, score };
+      weights += score;
     }
-    scored.sort((a, b) => b.score - a.score || a.node.id.localeCompare(b.node.id));
-    return scored;
-  }
-  function activate(cue: ActivationCue): Activation {
-    const scored = rank(cue);
-    const focus = scored.slice(0, parameters.focus);
-    const rest = scored.slice(focus.length);
-    const tips = rest.slice(0, parameters.tips);
-    const exploratory = [...rest].sort(
-      (a, b) =>
-        a.node.accessCount - b.node.accessCount || b.score - a.score || a.node.id.localeCompare(b.node.id),
-    )[0];
-    if (exploratory && !tips.includes(exploratory)) tips[tips.length - 1] = exploratory;
-    const weights = focus.reduce((sum, item) => sum + item.score, 0);
-    return {
-      focus,
-      tips: tips.map(({ node }) => ({ id: node.id, title: node.title, whenToRecall: node.whenToRecall })),
-      markers: focus.map(({ node, score }) => ({
-        valence: node.valence,
-        arousal: node.arousal,
+
+    let expNodeIdx = -1;
+    for (let i = 0; i < expLen; i++) {
+      const cand = expIdx[i]!;
+      let inFocus = false;
+      for (let f = 0; f < focusCount; f++) {
+        if (topIdx[f] === cand) {
+          inFocus = true;
+          break;
+        }
+      }
+      if (!inFocus) {
+        expNodeIdx = cand;
+        break;
+      }
+    }
+
+    const tips: { id: string; title: string; whenToRecall: string }[] = new Array(tipsCount);
+    let expAlreadyInTips = false;
+    for (let i = 0; i < tipsCount; i++) {
+      const idx = topIdx[focusCount + i]!;
+      if (idx === expNodeIdx) expAlreadyInTips = true;
+      const node = nodeList[idx]!;
+      tips[i] = { id: node.id, title: node.title, whenToRecall: node.whenToRecall };
+    }
+    if (expNodeIdx !== -1 && tipsCount > 0 && !expAlreadyInTips) {
+      const node = nodeList[expNodeIdx]!;
+      tips[tipsCount - 1] = { id: node.id, title: node.title, whenToRecall: node.whenToRecall };
+    }
+
+    const markers = new Array(focusCount);
+    for (let i = 0; i < focusCount; i++) {
+      const f = focus[i]!;
+      markers[i] = {
+        valence: f.node.valence,
+        arousal: f.node.arousal,
         dominance: 0,
-        weight: score / weights,
-      })),
-    };
+        weight: f.score / weights,
+      };
+    }
+
+    return { focus, tips, markers };
   }
+
   async function recall(
     query: {
       text: string;
@@ -215,6 +455,7 @@ export async function activationEngine(
       )
       .slice(0, query.limit ?? 20);
   }
+
   function used(input: {
     used: readonly string[];
     injected: ReadonlySet<string>;
@@ -222,7 +463,7 @@ export async function activationEngine(
   }): readonly Op[] {
     const confirmed = [...new Set(input.used)].filter(id => input.injected.has(id) && nodes.has(id));
     const ops: Op[] = confirmed.map(id => {
-      const before = store.db.prepare('SELECT * FROM nodes WHERE id=?').get(id)!;
+      const before = selectNodeById.get(id)!;
       const node = nodes.get(id)!;
       return memoryOp(
         'nodes',
@@ -237,10 +478,7 @@ export async function activationEngine(
     for (const src of confirmed)
       for (const dst of confirmed)
         if (src !== dst) {
-          const before =
-            store.db
-              .prepare("SELECT * FROM edges WHERE src=? AND dst=? AND kind='co_activated'")
-              .get(src, dst) ?? null;
+          const before = selectCoActivated.get(src, dst) ?? null;
           const h =
             Number(before?.weight ?? 0) *
             Math.exp(
@@ -263,5 +501,6 @@ export async function activationEngine(
         }
     return ops;
   }
+
   return { activate, recall, used };
 }

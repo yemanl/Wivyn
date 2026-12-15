@@ -1,5 +1,5 @@
 import { rowMerkle } from './mind-merkle.js';
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
 import { appliedThrough, applyOnce, canonical } from './mind-store.js';
 import type { MindModule, MindParticipant, MindValue, Op, Rejection } from './mind.js';
 
@@ -26,12 +26,13 @@ export async function rowParticipant(
       ]),
   );
   let merkle = rowMerkle(db, digestTables);
-  const nullable = new Map(
-    Object.keys(tables).map(name => [
-      name,
-      new Set(
+  const nullableCache = new Map<string, Set<string>>();
+  function getNullable(tableName: string): Set<string> {
+    let set = nullableCache.get(tableName);
+    if (!set) {
+      set = new Set(
         db
-          .prepare(`PRAGMA table_info("${name.replaceAll('"', '""')}")`)
+          .prepare(`PRAGMA table_info("${tableName.replaceAll('"', '""')}")`)
           .all()
           .filter(
             row =>
@@ -39,9 +40,11 @@ export async function rowParticipant(
               (row.dflt_value === null || String(row.dflt_value).toUpperCase() === 'NULL'),
           )
           .map(row => String(row.name)),
-      ),
-    ]),
-  );
+      );
+      nullableCache.set(tableName, set);
+    }
+    return set;
+  }
 
   const mismatch = (actual: Uint8Array) => {
     const row = db.prepare('SELECT seq,digest FROM applied ORDER BY seq DESC LIMIT 1').get();
@@ -71,60 +74,99 @@ export async function rowParticipant(
       throw new Error('invalid_object_key');
     return values as SQLInputValue[];
   }
+  type TableStmts = {
+    select?: StatementSync;
+    remove?: StatementSync;
+    upsert?: StatementSync;
+    selectSql: string;
+    removeSql: string;
+    upsertSql: string;
+    colSet: Set<string>;
+    blobs: Set<string>;
+  };
+  const stmts = new Map<string, TableStmts>();
+  for (const [tableName, config] of Object.entries(tables)) {
+    const whereClause = config.keys.map(k => `${k}=?`).join(' AND ');
+    const updateCols = config.columns.filter(k => !config.keys.includes(k));
+    const colList = config.columns.join(',');
+    const placeholders = config.columns.map(() => '?').join(',');
+    const conflictClause = updateCols.length
+      ? `DO UPDATE SET ${updateCols.map(k => `${k}=excluded.${k}`).join(',')}`
+      : 'DO NOTHING';
+    stmts.set(tableName, {
+      selectSql: `SELECT * FROM ${tableName} WHERE ${whereClause}`,
+      removeSql: `DELETE FROM ${tableName} WHERE ${whereClause}`,
+      upsertSql: `INSERT INTO ${tableName} (${colList}) VALUES (${placeholders}) ON CONFLICT (${config.keys.join(',')}) ${conflictClause}`,
+      colSet: new Set(config.columns),
+      blobs: new Set(config.blobs ?? []),
+    });
+  }
+
   function read(op: Op): MindValue {
-    const config = table(op);
-    const row = db
-      .prepare(`SELECT * FROM ${op.op} WHERE ${config.keys.map(k => `${k}=?`).join(' AND ')}`)
-      .get(...key(op));
+    table(op);
+    const entry = stmts.get(op.op)!;
+    if (!entry.select) entry.select = db.prepare(entry.selectSql);
+    const row = entry.select.get(...key(op));
     return row ? (row as MindValue) : null;
   }
   // Historical row images can omit appended nullable columns; their SQL meaning is NULL, never a new decision.
   function write(op: Op) {
     const config = table(op);
+    const entry = stmts.get(op.op)!;
     const keys = key(op);
     if (op.after === null) {
-      db.prepare(`DELETE FROM ${op.op} WHERE ${config.keys.map(k => `${k}=?`).join(' AND ')}`).run(...keys);
+      if (!entry.remove) entry.remove = db.prepare(entry.removeSql);
+      entry.remove.run(...keys);
       return;
     }
     if (typeof op.after !== 'object' || Array.isArray(op.after)) throw new Error('invalid_row');
     const row = op.after as Record<string, MindValue>;
-    if (canonical(config.keys.map(k => row[k])) !== canonical(keys)) throw new Error('object_key_mismatch');
-    const values = config.columns.map(k => {
-      const v = Object.hasOwn(row, k) ? row[k] : nullable.get(op.op)!.has(k) ? null : undefined;
+    for (let i = 0; i < config.keys.length; i++) {
+      if (row[config.keys[i]!] !== keys[i]) throw new Error('object_key_mismatch');
+    }
+    const nullCols = getNullable(op.op);
+    const values: SQLInputValue[] = new Array(config.columns.length);
+    for (let i = 0; i < config.columns.length; i++) {
+      const k = config.columns[i]!;
+      const v = Object.hasOwn(row, k) ? row[k] : nullCols.has(k) ? null : undefined;
       if (
-        config.blobs?.includes(k) &&
+        entry.blobs.has(k) &&
         (v instanceof Uint8Array ||
           (Array.isArray(v) &&
             v.every(n => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 255)))
-      )
-        return Buffer.from(v as number[]);
+      ) {
+        values[i] = Buffer.from(v as number[]);
+        continue;
+      }
       if (v !== null && typeof v !== 'number' && typeof v !== 'string')
         throw new Error('invalid_column_value');
       if (typeof v === 'number' && !Number.isFinite(v)) throw new Error('invalid_number');
-      return v as SQLInputValue;
-    });
-    const update = config.columns.filter(k => !config.keys.includes(k));
-    db.prepare(
-      `INSERT INTO ${op.op} (${config.columns.join(',')}) VALUES (${config.columns.map(() => '?').join(',')}) ON CONFLICT (${config.keys.join(',')}) ${update.length ? `DO UPDATE SET ${update.map(k => `${k}=excluded.${k}`).join(',')}` : 'DO NOTHING'}`,
-    ).run(...values);
+      values[i] = v as SQLInputValue;
+    }
+    if (!entry.upsert) entry.upsert = db.prepare(entry.upsertSql);
+    entry.upsert.run(...values);
   }
   const currentImage = (op: Op, value: MindValue): MindValue => {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
     const row = Object.fromEntries(Object.entries(value).filter(([key]) => table(op).columns.includes(key)));
     for (const key of table(op).columns)
-      if (!Object.hasOwn(row, key) && nullable.get(op.op)!.has(key)) row[key] = null;
+      if (!Object.hasOwn(row, key) && getNullable(op.op).has(key)) row[key] = null;
     return row;
   };
   // SQLite rolls these derived dirty keys back with validation savepoints and failed writes.
-  db.exec(
+  const dirtyDdl: string[] = [
     'CREATE TEMP TABLE mind_dirty(table_name TEXT, object_key TEXT, PRIMARY KEY(table_name,object_key)) WITHOUT ROWID',
-  );
-  for (const [name, config] of Object.entries(digestTables))
-    for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
-      const source = event === 'DELETE' ? 'old' : 'new';
-      db.exec(`CREATE TEMP TRIGGER mind_dirty_${name}_${event} AFTER ${event} ON main.${name} BEGIN
-      INSERT INTO mind_dirty VALUES ('${name}',json_array(${config.keys.map(key => `${source}.${key}`).join(',')})) ON CONFLICT DO NOTHING; END`);
-    }
+  ];
+  for (const [tableName, config] of Object.entries(digestTables)) {
+    const newCols = config.keys.map(k => `new.${k}`).join(',');
+    const oldCols = config.keys.map(k => `old.${k}`).join(',');
+    dirtyDdl.push(
+      `CREATE TEMP TRIGGER mind_dirty_${tableName}_INSERT AFTER INSERT ON main.${tableName} BEGIN INSERT INTO mind_dirty VALUES ('${tableName}',json_array(${newCols})) ON CONFLICT DO NOTHING; END`,
+      `CREATE TEMP TRIGGER mind_dirty_${tableName}_UPDATE AFTER UPDATE ON main.${tableName} BEGIN INSERT INTO mind_dirty VALUES ('${tableName}',json_array(${newCols})) ON CONFLICT DO NOTHING; END`,
+      `CREATE TEMP TRIGGER mind_dirty_${tableName}_DELETE AFTER DELETE ON main.${tableName} BEGIN INSERT INTO mind_dirty VALUES ('${tableName}',json_array(${oldCols})) ON CONFLICT DO NOTHING; END`,
+    );
+  }
+  db.exec(dirtyDdl.join(';'));
   function refresh(dirty: readonly { table_name: string; object_key: string }[]) {
     for (const key of dirty) {
       const op = { op: key.table_name, id: key.object_key } as Op;
@@ -160,13 +202,15 @@ export async function rowParticipant(
             const id = `${op.op}:${op.id}`;
             if (seen.has(id)) throw new Error('duplicate_object');
             seen.add(id);
-            if (
-              op.after !== null &&
-              typeof op.after === 'object' &&
-              !Array.isArray(op.after) &&
-              canonical(Object.keys(op.after).sort()) !== canonical([...table(op).columns].sort())
-            )
-              throw new Error('invalid_row_columns');
+            if (op.after !== null && typeof op.after === 'object' && !Array.isArray(op.after)) {
+              table(op);
+              const afterKeys = Object.keys(op.after);
+              const colSet = stmts.get(op.op)!.colSet;
+              if (afterKeys.length !== colSet.size) throw new Error('invalid_row_columns');
+              for (let i = 0; i < afterKeys.length; i++) {
+                if (!colSet.has(afterKeys[i]!)) throw new Error('invalid_row_columns');
+              }
+            }
             if (canonical(read(op)) !== canonical(op.before)) throw new Error('stale_before');
             write(op);
             db.exec('RELEASE mind_operation');
