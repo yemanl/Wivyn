@@ -70,6 +70,16 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   /// `NSTextViewportLayoutController` from re-running viewport layout across every reply on every scroll pixel.
   override var enclosingScrollView: NSScrollView? { nil }
 
+  override func updateTrackingAreas() {
+    guard !ScrollActivity.isScrolling else { return }
+    super.updateTrackingAreas()
+  }
+
+  override func resetCursorRects() {
+    guard !ScrollActivity.isScrolling else { return }
+    super.resetCursorRects()
+  }
+
   /// Forward scroll gestures directly to the enclosing page `NSScrollView`, skipping `NSTextView`'s per-event
   /// autoscroll and viewport responder work.
   override func scrollWheel(with event: NSEvent) {
@@ -162,8 +172,9 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     }
     let continues = started && text.utf16.prefix(shown).elementsEqual(target.utf16.prefix(shown))
     target = text
-    // What is already there when the reply is first seen is not typed out again.
-    if !started || !continues || !(live || clock != nil) || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+    // What is already there when the reply is first seen (or while offscreen for measurement) is not typed out again.
+    if !started || !continues || !(live || clock != nil) || window == nil || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      stopClock()
       started = true
       shown = text.utf16.count
       render(fading: false)
@@ -171,8 +182,9 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       last = CACurrentMediaTime()
       lastRenderAt = 0
       lastFadeAt = 0
+      let maxHz = max(60, window?.screen?.maximumFramesPerSecond ?? NSScreen.main?.maximumFramesPerSecond ?? 120)
       let link = displayLink(target: self, selector: #selector(tick))
-      link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+      link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: Float(maxHz), preferred: Float(maxHz))
       link.add(to: .main, forMode: .common)
       clock = link
     }
@@ -214,21 +226,41 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   private func render(fading: Bool, at now: CFTimeInterval = CACurrentMediaTime()) {
     guard let storage = textStorage, let content = textContentStorage else { return }
     let prefix = String(target[..<String.Index(utf16Offset: shown, in: target)])
-    let next = typesetter.set(Markdown.parse(prefix, live: live || shown < target.utf16.count), appearance: effectiveAppearance)
+    let oldLength = storage.length
+    let update = typesetter.setIncremental(
+      Markdown.parse(prefix, live: live || shown < target.utf16.count),
+      appearance: effectiveAppearance,
+      storageLength: oldLength
+    )
+    let prefixUTF16 = min(update.unchangedPrefixUTF16, oldLength)
+    let tail = update.tail
 
     // Only what differs from the text on screen is replaced, so the layout above the change is kept.
-    // Compare against canonical `.proseInk` so active fade alphas in `storage` do not force re-layout.
-    let same = ((storage.string as NSString).commonPrefix(with: next.string, options: .literal) as NSString).length
-    var keep = 0
+    // Settled prefix blocks already matched by `Typesetter.blockCache` are skipped in O(1).
+    let tailSame: Int
+    if prefixUTF16 == oldLength || tail.length == 0 {
+      tailSame = 0
+    } else {
+      let storageTail = (storage.string as NSString).substring(from: prefixUTF16) as NSString
+      tailSame = (storageTail.commonPrefix(with: tail.string, options: .literal) as NSString).length
+    }
+    let same = prefixUTF16 + tailSame
+    var keep = prefixUTF16
     while keep < same {
       var old = NSRange(), new = NSRange()
-      let before = storage.attributes(at: keep, effectiveRange: &old), after = next.attributes(at: keep, effectiveRange: &new)
+      let before = storage.attributes(at: keep, effectiveRange: &old)
+      let after = tail.attributes(at: keep - prefixUTF16, effectiveRange: &new)
       guard Self.sameUnfadedAttributes(before, after) else { break }
-      keep = min(same, NSMaxRange(old), NSMaxRange(new))
+      keep = min(same, NSMaxRange(old), prefixUTF16 + NSMaxRange(new))
     }
-    let oldLength = storage.length
+    let tailReplaceStart = keep - prefixUTF16
     content.performEditingTransaction {
-      storage.replaceCharacters(in: NSRange(keep..<storage.length), with: next.attributedSubstring(from: NSRange(keep..<next.length)))
+      if keep < oldLength || tailReplaceStart < tail.length {
+        let replacement = tailReplaceStart == 0
+          ? tail
+          : tail.attributedSubstring(from: NSRange(tailReplaceStart..<tail.length))
+        storage.replaceCharacters(in: NSRange(keep..<storage.length), with: replacement)
+      }
       if !fading {
         for fade in fades {
           let preserved = NSIntersectionRange(fade.range, NSRange(0..<min(keep, storage.length)))
@@ -249,14 +281,14 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
       }
     }
 
-    let contentChanged = keep < oldLength || keep < next.length || !grown.isEmpty
+    let contentChanged = keep < oldLength || keep < update.totalLength || !grown.isEmpty
     if fading {
       fades = fades.compactMap { fade in
         guard fade.range.location < same else { return nil }
         let clampedLength = min(fade.range.length, same - fade.range.location)
         return clampedLength > 0 ? (NSRange(location: fade.range.location, length: clampedLength), fade.began) : nil
       }
-      if same < next.length { fades.append((NSRange(same..<next.length), now)) }
+      if same < update.totalLength { fades.append((NSRange(same..<update.totalLength), now)) }
     } else {
       fades.removeAll()
       if shown == target.utf16.count { stopClock() }
@@ -273,10 +305,18 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   }
 
   private static func sameUnfadedAttributes(_ a: [NSAttributedString.Key: Any], _ b: [NSAttributedString.Key: Any]) -> Bool {
-    var lhs = a, rhs = b
-    if let base = lhs[.proseInk] { lhs[.foregroundColor] = base }
-    if let base = rhs[.proseInk] { rhs[.foregroundColor] = base }
-    return (lhs as NSDictionary).isEqual(to: rhs)
+    guard a.count == b.count else { return false }
+    let aHasInk = a[.proseInk] != nil
+    let bHasInk = b[.proseInk] != nil
+    for (key, aVal) in a {
+      if key == .foregroundColor, aHasInk, bHasInk { continue }
+      guard let bVal = b[key] else { return false }
+      let aObj = aVal as AnyObject
+      let bObj = bVal as AnyObject
+      if aObj === bObj { continue }
+      guard aObj.isEqual(bObj) else { return false }
+    }
+    return true
   }
 
   /// New words come in from clear to ink over a moment, which is what makes arriving text feel poured, not typed.

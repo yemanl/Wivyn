@@ -11,9 +11,12 @@ struct ConversationView: View {
   @State private var bookmarkedFocusBlockId: String?
   @State private var flightCoordinator = FlightCoordinator()
   @State private var scrollEdgeModel = ScrollEdgeModel()
+  @State private var scrollProxy = NativeScrollProxy()
+  @State private var lastVisibleHeight = 0
   @State private var selectionPill: (id: UUID, text: String, rect: CGRect)?
   @State private var atmosphere = AtmospherePreferences.shared
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.colorScheme) private var colorScheme
   @Namespace private var composerSpace
 
   private var busy: Bool {
@@ -100,143 +103,158 @@ struct ConversationView: View {
           Spacer()
         }
       } else {
-        ScrollViewReader { reader in
-          ScrollView {
-            VStack(spacing: 0) {
-              VStack(alignment: .leading, spacing: 0) {
-                if conversation.hasMoreHistory || conversation.isLoadingOlder {
-                  OlderHistoryHeader(loading: conversation.isLoadingOlder) {
-                    let anchorId = blocks.first?.id
-                    Task { @MainActor in
-                      let loaded = await session.loadOlderHistory()
-                      guard loaded, let anchorId else { return }
-                      withTransaction(Transaction(animation: nil)) {
-                        reader.scrollTo(anchorId, anchor: .top)
-                      }
-                      await Task.yield()
-                      withTransaction(Transaction(animation: nil)) {
-                        reader.scrollTo(anchorId, anchor: .top)
-                      }
-                    }
-                  }
-                  .padding(.bottom, 16)
-                  .id("older-history-header")
-                }
-                ForEach(Array(blocks.enumerated()), id: \.element.id) { index, block in
-                  let previous = index > 0 ? blocks[index - 1] : nil
-                  let dividerHeader = dividerHeaders[block.id]
-                  VStack(alignment: .leading, spacing: 8) {
-                    if let dividerHeader {
-                      EditorialTimeDivider(header: dividerHeader)
-                    }
-                    blockView(block)
-                    if let reqId = block.turnRequestId,
-                       lastBlockForTurn[reqId] == block.id,
-                       let summary = conversation.turnChanges[reqId],
-                       !summary.files.isEmpty
-                    {
-                      TurnChangesNote(
-                        summary: summary,
-                        canRewind: !busy && !readOnly,
-                        onRewind: { session.openRewind(requestId: reqId) }
-                      )
-                    }
-                  }
-                  .padding(.top, dividerHeader != nil ? 6 : Self.blockSpacing(before: block, after: previous))
-                  .background {
-                    if glowing, let focused, block.turnRequestId == focused {
-                      RoundedRectangle(cornerRadius: Metrics.radius + 4).fill(Palette.wisteriaSoft.opacity(0.6)).padding(-10)
-                        .transition(.mist(blur: 8, scale: 0.98))
-                    }
-                  }
-                  .overlay(alignment: .topLeading) {
-                    if let focused, block.id == Self.firstBlock(of: focused, in: blocks)?.id {
-                      // A clear Text, because an empty view never reaches the accessibility tree.
-                      Text(" ").font(Typeface.ui(1)).foregroundStyle(.clear).accessibilityLabel("从记忆回到的这一轮")
-                    }
-                  }
-                  .id(block.id)
-                  .transition(.opacity.combined(with: .offset(y: 6)))
-                }
-              }
-              .animation(reduceMotion ? nil : Motion.responseSpring(response: 0.30, dampingFraction: 0.88), value: flightHoldingTrailing)
-              .frame(maxWidth: Metrics.column)
-              .padding(.horizontal, 32)
-              .padding(.top, 28)
-              .padding(.bottom, 24)
-              .frame(maxWidth: .infinity)
-              Color.clear
-                .frame(height: 1)
-                .id("transcript-bottom")
-            }
+        let hasOlderHeader = conversation.hasMoreHistory || conversation.isLoadingOlder
+        let firstFocusedId = focused.flatMap { Self.firstBlock(of: $0, in: blocks)?.id }
+        let bookmarkedIds = Set(activeBookmarks.map(\.blockId))
+        let blockById: [String: (index: Int, block: TranscriptBlock)] = Dictionary(
+          uniqueKeysWithValues: blocks.enumerated().map { ($0.element.id, ($0.offset, $0.element)) }
+        )
+        let tableRows = ConversationTranscriptRows.buildDescriptors(
+          blocks: blocks,
+          hasOlderHeader: hasOlderHeader,
+          isLoadingOlder: conversation.isLoadingOlder,
+          dividerHeaders: dividerHeaders,
+          lastBlockForTurn: lastBlockForTurn,
+          turnChanges: conversation.turnChanges,
+          focused: focused,
+          glowing: glowing,
+          firstFocusedBlockId: firstFocusedId,
+          bookmarkedFocusBlockId: bookmarkedFocusBlockId,
+          bookmarkedBlockIds: bookmarkedIds,
+          justSentRequestId: session.justSentRequestId,
+          flyingRequestId: flightCoordinator.activeRequestId,
+          busy: busy,
+          readOnly: readOnly,
+          reduceMotion: reduceMotion,
+          editorialEnabled: atmosphere.editorialEnabled,
+          colorScheme: colorScheme,
+          planActionable: { session.isPlanActionable(callId: $0) },
+          spacingFor: { idx in
+            let prev = idx > 0 ? blocks[idx - 1] : nil
+            return dividerHeaders[blocks[idx].id] != nil ? 6 : Self.blockSpacing(before: blocks[idx], after: prev)
           }
-          .defaultScrollAnchor(.top, for: .alignment)
-          .defaultScrollAnchor(.bottom, for: .initialOffset)
-          .defaultScrollAnchor(.bottom, for: .sizeChanges)
-          .id(session.selection)
-          .transition(.opacity)
-          .animation(Motion.fade(0.15), value: session.selection)
-          .onScrollGeometryChange(for: TranscriptScrollSample.self) { geo in
-            let topDistance = max(0, geo.contentOffset.y + geo.contentInsets.top)
-            let maxOffset = max(0, geo.contentSize.height + geo.contentInsets.top + geo.contentInsets.bottom - geo.containerSize.height)
-            let bottomDistance = max(0, maxOffset - topDistance)
-            return TranscriptScrollSample(
-              edges: ScrollEdgeMetrics.evaluate(distanceFromTop: topDistance, distanceFromBottom: bottomDistance),
-              visibleHeight: Int(geo.visibleRect.height)
+        )
+
+        NativeTableScrollView(
+          rows: tableRows,
+          scopeKey: session.selection ?? "__draft__",
+          showsIndicators: true,
+          anchorBottomInitially: true,
+          keepBottomPinnedOnGrowth: true,
+          topPadding: 28,
+          bottomPadding: 24,
+          proxy: scrollProxy,
+          telemetryTag: "conversation",
+          opaqueBackdropColor: Palette.paper,
+          onGeometryChange: { geo in
+            scrollEdgeModel.update(
+              ScrollEdgeMetrics.evaluate(distanceFromTop: geo.distanceFromTop, distanceFromBottom: geo.distanceFromBottom)
             )
-          } action: { oldValue, newValue in
-            scrollEdgeModel.update(newValue.edges)
-            if oldValue.visibleHeight != newValue.visibleHeight, flightCoordinator.isFlying {
-              reader.scrollTo("transcript-bottom", anchor: .bottom)
+            if lastVisibleHeight != geo.visibleHeight {
+              lastVisibleHeight = geo.visibleHeight
+              if flightCoordinator.isFlying {
+                scrollProxy.scrollToBottom(animated: false)
+              }
             }
-          }
-          .onScrollPhaseChange { _, newPhase in
-            if newPhase != .idle, selectionPill != nil {
+          },
+          onScrollingChange: { isScrolling in
+            if isScrolling, selectionPill != nil {
               selectionPill = nil
             }
           }
-          .overlay { ScrollEdgeShadowOverlay(model: scrollEdgeModel) }
-          .overlay(alignment: .topTrailing) {
-            if !activeBookmarks.isEmpty {
-              BookmarkIndexPill(
-                bookmarks: activeBookmarks,
-                onJump: { item in
-                  WivynSoundEngine.shared.trigger(.quoteTuck)
-                  withAnimation(Motion.spring(0.36) ?? Motion.leave) {
-                    reader.scrollTo(item.blockId, anchor: .center)
-                    bookmarkedFocusBlockId = item.blockId
-                  }
-                  DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    if bookmarkedFocusBlockId == item.blockId {
-                      withAnimation(Motion.fade(0.45)) { bookmarkedFocusBlockId = nil }
-                    }
-                  }
-                },
-                onRemove: { item in
-                  session.bookmarks.remove(conversationId: item.conversationId, blockId: item.blockId)
-                  WivynSoundEngine.shared.trigger(.pulseTap)
-                }
-              )
-              .padding(.top, 12)
-              .padding(.trailing, 14)
-              .transition(.mist(blur: 4, scale: 0.92))
-            }
-          }
-          .task(id: flightCoordinator.activeRequestId ?? session.justSentRequestId) {
-            guard (flightCoordinator.activeRequestId ?? session.justSentRequestId) != nil else { return }
-            await Task.yield()
-            if reduceMotion {
-              reader.scrollTo("transcript-bottom", anchor: .bottom)
-            } else {
-              withAnimation(Motion.spring(0.32, bounce: 0.04) ?? Motion.leave) {
-                reader.scrollTo("transcript-bottom", anchor: .bottom)
+        ) { rowId, _ in
+          if rowId == ConversationTranscriptRows.olderHistoryId {
+            OlderHistoryHeader(loading: conversation.isLoadingOlder) {
+              let anchorId = blocks.first?.id
+              Task { @MainActor in
+                let loaded = await session.loadOlderHistory()
+                guard loaded, let anchorId else { return }
+                scrollProxy.scrollTo(anchorId, anchor: .top, animated: false)
+                await Task.yield()
+                scrollProxy.scrollTo(anchorId, anchor: .top, animated: false)
               }
             }
+            .padding(.bottom, 16)
+            .frame(maxWidth: Metrics.column)
+            .padding(.horizontal, 32)
+            .frame(maxWidth: .infinity)
+          } else if let entry = blockById[rowId] {
+            let block = entry.block
+            let previous = entry.index > 0 ? blocks[entry.index - 1] : nil
+            let dividerHeader = dividerHeaders[block.id]
+            VStack(alignment: .leading, spacing: 8) {
+              if let dividerHeader {
+                EditorialTimeDivider(header: dividerHeader)
+              }
+              blockView(block)
+              if let reqId = block.turnRequestId,
+                 lastBlockForTurn[reqId] == block.id,
+                 let summary = conversation.turnChanges[reqId],
+                 !summary.files.isEmpty
+              {
+                TurnChangesNote(
+                  summary: summary,
+                  canRewind: !busy && !readOnly,
+                  onRewind: { session.openRewind(requestId: reqId) }
+                )
+              }
+            }
+            .padding(.top, dividerHeader != nil ? 6 : Self.blockSpacing(before: block, after: previous))
+            .background {
+              if glowing, let focused, block.turnRequestId == focused {
+                RoundedRectangle(cornerRadius: Metrics.radius + 4).fill(Palette.wisteriaSoft.opacity(0.6)).padding(-10)
+                  .transition(.mist(blur: 8, scale: 0.98))
+              }
+            }
+            .overlay(alignment: .topLeading) {
+              if firstFocusedId == block.id {
+                // A clear Text, because an empty view never reaches the accessibility tree.
+                Text(" ").font(Typeface.ui(1)).foregroundStyle(.clear).accessibilityLabel("从记忆回到的这一轮")
+              }
+            }
+            .frame(maxWidth: Metrics.column, alignment: .leading)
+            .padding(.horizontal, 32)
+            .frame(maxWidth: .infinity)
           }
-          .task(id: session.focus?.requestId) {
-            guard let requestId = session.focus?.requestId else { return }
-            await land(on: requestId, reader: reader)
+        }
+        .transition(.opacity)
+        .animation(Motion.fade(0.15), value: session.selection)
+        .overlay { ScrollEdgeShadowOverlay(model: scrollEdgeModel) }
+        .overlay(alignment: .topTrailing) {
+          if !activeBookmarks.isEmpty {
+            BookmarkIndexPill(
+              bookmarks: activeBookmarks,
+              onJump: { item in
+                WivynSoundEngine.shared.trigger(.quoteTuck)
+                scrollProxy.scrollTo(item.blockId, anchor: .center, animated: !reduceMotion)
+                withAnimation(Motion.spring(0.36) ?? Motion.leave) {
+                  bookmarkedFocusBlockId = item.blockId
+                }
+                Task { @MainActor in
+                  try? await Task.sleep(for: .seconds(1.5))
+                  if bookmarkedFocusBlockId == item.blockId {
+                    withAnimation(Motion.fade(0.45)) { bookmarkedFocusBlockId = nil }
+                  }
+                }
+              },
+              onRemove: { item in
+                session.bookmarks.remove(conversationId: item.conversationId, blockId: item.blockId)
+                WivynSoundEngine.shared.trigger(.pulseTap)
+              }
+            )
+            .padding(.top, 12)
+            .padding(.trailing, 14)
+            .transition(.mist(blur: 4, scale: 0.92))
           }
+        }
+        .task(id: flightCoordinator.activeRequestId ?? session.justSentRequestId) {
+          guard (flightCoordinator.activeRequestId ?? session.justSentRequestId) != nil else { return }
+          await Task.yield()
+          scrollProxy.scrollToBottom(animated: !reduceMotion)
+        }
+        .task(id: session.focus?.requestId) {
+          guard let requestId = session.focus?.requestId else { return }
+          await land(on: requestId)
         }
         if readOnly {
           ExplorationNote().frame(maxWidth: Metrics.column).padding(.horizontal, 32).padding(.bottom, 16)
@@ -352,7 +370,7 @@ struct ConversationView: View {
 
   /// Loads older pages until the turn is there, scrolls it to the middle and lights it briefly, the way things come
   /// into focus in the app. A turn that never turns up leaves the conversation where it opened.
-  private func land(on requestId: String, reader: ScrollViewProxy) async {
+  private func land(on requestId: String) async {
     var target = Self.firstBlock(of: requestId, in: loadedBlocks)
     while target == nil, session.conversation.hasMoreHistory {
       guard await session.loadOlderHistory() else { break }
@@ -361,9 +379,9 @@ struct ConversationView: View {
     guard let target, !Task.isCancelled else { return }
     focused = requestId
     await Task.yield()
-    withTransaction(Transaction(animation: nil)) { reader.scrollTo(target.id, anchor: .center) }
+    scrollProxy.scrollTo(target.id, anchor: .center, animated: false)
     await Task.yield()
-    withTransaction(Transaction(animation: nil)) { reader.scrollTo(target.id, anchor: .center) }
+    scrollProxy.scrollTo(target.id, anchor: .center, animated: false)
     withAnimation(Motion.reveal ?? Motion.enter) { glowing = true }
     try? await Task.sleep(for: .seconds(1.6))
     withAnimation(Motion.leave) { glowing = false }
@@ -381,8 +399,10 @@ struct ConversationView: View {
         canRewind: !busy && !readOnly && message.requestId != nil,
         trackFlight: canFlyText && (isJustSent || isFlying),
         hiddenForFlight: canFlyText && (isJustSent || isFlying),
-        onBubbleFrame: { rect in
-          handleOwnerBubbleFrame(message: message, targetFrame: rect)
+        onBubbleFrame: { screenRect in
+          if let local = flightCoordinator.conversationRect(fromScreenRect: screenRect) {
+            handleOwnerBubbleFrame(message: message, targetFrame: local)
+          }
         },
         onRewind: {
           if let reqId = message.requestId {
@@ -514,7 +534,7 @@ private extension ConversationView {
   }
 }
 
-private extension TranscriptBlock {
+extension TranscriptBlock {
   var turnRequestId: String? {
     switch self {
     case .owner(let msg), .wivyn(let msg): msg.requestId
@@ -616,7 +636,7 @@ private struct OwnerAttachmentCard: View {
     .buttonStyle(.plain)
     .scrollSafeHover { hovered = $0 }
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
-    .help(path)
+    .scrollSafeHelp(path)
     .contextMenu {
       Button("打开", systemImage: "arrow.up.forward.app") {
         openFile()
@@ -694,7 +714,7 @@ private struct OwnerMessage: View {
         // Faint but visible at rest: a hover-only control was never found (WIVYN-118).
         .opacity(hovered ? 1 : 0.32)
         .padding(.bottom, 4.5)
-        .help("回退到此轮之前…")
+        .scrollSafeHelp("回退到此轮之前…")
         .accessibilityLabel("回退到此轮之前")
         .accessibilityIdentifier("transcript.rewind.\(message.requestId ?? "")")
       }
@@ -724,10 +744,10 @@ private struct OwnerMessage: View {
             .opacity(hiddenForFlight ? 0 : 1)
             .background {
               if trackFlight {
-                Color.clear
-                  .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { rect in
-                    onBubbleFrame(rect)
-                  }
+                ScreenRectProbe { screenRect in
+                  onBubbleFrame(screenRect)
+                }
+                .allowsHitTesting(false)
               }
             }
         }
@@ -790,9 +810,4 @@ private struct OlderHistoryHeader: View {
     }
     .padding(.bottom, 4)
   }
-}
-
-private struct TranscriptScrollSample: Equatable {
-  let edges: ScrollEdgeMetrics
-  let visibleHeight: Int
 }

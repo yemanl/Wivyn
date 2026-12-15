@@ -11,7 +11,7 @@ import WebKit
 ///   with a persistent "展开全景" control and double-click launch into `DiagramInspector`.
 struct DiagramBlock: View {
   let source: String
-  let paintedSource: AttributedString
+  let paintedSource: NSAttributedString
   @Binding var showSource: Bool
   var measuring: Bool = false
   var onLayoutChange: (() -> Void)? = nil
@@ -173,7 +173,7 @@ struct DiagramBlock: View {
           ) {
             DiagramInspector.shared.open(source: source, diagramType: diagram.diagramType)
           }
-          .help("在全景画布中无损缩放与拖拽查看（双击图表也可打开）")
+          .scrollSafeHelp("在全景画布中无损缩放与拖拽查看（双击图表也可打开）")
           .opacity(hovered || metrics.overflows ? 1 : 0)
         }
         .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
@@ -299,12 +299,7 @@ struct DiagramBlock: View {
       }
 
       SidewaysScroll {
-        Text(paintedSource)
-          .font(.system(size: Metrics.body - 1.5, design: .monospaced))
-          .lineSpacing(4.5)
-          .foregroundStyle(Palette.inkBody)
-          .textSelection(.enabled)
-          .fixedSize()
+        NativeCodeTextView(attributedText: paintedSource)
           .padding(.horizontal, 12)
           .padding(.vertical, 10)
       }

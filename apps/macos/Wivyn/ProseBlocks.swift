@@ -50,7 +50,7 @@ import WivynKit
       if content != oldValue { refreshPainted() }
     }
   }
-  private(set) var painted: AttributedString = AttributedString()
+  private(set) var paintedNS: NSAttributedString = NSAttributedString()
 
   init(content: Content) {
     self.content = content
@@ -59,9 +59,9 @@ import WivynKit
 
   private func refreshPainted() {
     if case .code(let language, let text) = content {
-      painted = Highlighter.paint(text, language: language)
+      paintedNS = Highlighter.paintNS(text, language: language)
     } else {
-      painted = AttributedString()
+      paintedNS = NSAttributedString()
     }
   }
 }
@@ -69,6 +69,26 @@ import WivynKit
 /// Hosting view for an embedded code block or table that passes vertical scroll gestures straight to the outer
 /// transcript `NSScrollView` in one hop whenever no inner horizontal `NSScrollView` is handling them.
 final class BlockHostView: NSHostingView<BlockView> {
+  private var lastLaidOutSize: CGSize = .zero
+
+  override var needsUpdateConstraints: Bool {
+    get { super.needsUpdateConstraints }
+    set {
+      if ScrollActivity.isScrolling && newValue && bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 {
+        return
+      }
+      super.needsUpdateConstraints = newValue
+    }
+  }
+
+  override func layout() {
+    if ScrollActivity.isScrolling && bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 {
+      return
+    }
+    super.layout()
+    lastLaidOutSize = bounds.size
+  }
+
   override func scrollWheel(with event: NSEvent) {
     var ancestor = superview
     while let view = ancestor {
@@ -96,6 +116,7 @@ final class BlockAttachment: NSTextAttachment {
   @MainActor private(set) lazy var host: BlockHostView = {
     let host = BlockHostView(rootView: BlockView(model: model, measuring: false))
     host.sizingOptions = []
+    host.safeAreaRegions = []
     return host
   }()
   @MainActor private var cachedSizer: NSHostingController<BlockView>?
@@ -103,6 +124,7 @@ final class BlockAttachment: NSTextAttachment {
     if let cachedSizer { return cachedSizer }
     let controller = NSHostingController(rootView: BlockView(model: model, measuring: true))
     controller.sizingOptions = []
+    controller.safeAreaRegions = []
     cachedSizer = controller
     return controller
   }
@@ -253,13 +275,13 @@ struct BlockView: View {
       if language?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "mermaid" {
         DiagramBlock(
           source: text,
-          paintedSource: model.painted,
+          paintedSource: model.paintedNS,
           showSource: showDiagramSourceBinding,
           measuring: measuring,
           onLayoutChange: model.onLayoutChange
         )
       } else {
-        CodeBlock(language: language, text: text, painted: model.painted)
+        CodeBlock(language: language, text: text, paintedNS: model.paintedNS)
       }
     case .table(let table): TableBlock(table: table)
     case .image(let alt, let url): ImageBlock(alt: alt, url: url, onLayoutChange: model.onLayoutChange)
@@ -343,23 +365,74 @@ private struct MathBlock: View {
   }
 }
 
+/// Native AppKit code text view rendering `NSAttributedString` directly without `AttributedString` bridging.
+struct NativeCodeTextView: NSViewRepresentable {
+  let attributedText: NSAttributedString
+
+  func makeNSView(context: Context) -> CodeNSTextView {
+    let view = CodeNSTextView()
+    view.drawsBackground = false
+    view.isEditable = false
+    view.isSelectable = true
+    view.isRichText = true
+    view.importsGraphics = false
+    view.allowsUndo = false
+    view.usesFindBar = false
+    view.textContainerInset = .zero
+    view.textContainer?.lineFragmentPadding = 0
+    view.textContainer?.widthTracksTextView = false
+    view.textContainer?.heightTracksTextView = false
+    view.textContainer?.containerSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+    view.isHorizontallyResizable = false
+    view.isVerticallyResizable = false
+    view.wantsLayer = true
+    view.layerContentsRedrawPolicy = .onSetNeedsDisplay
+    view.apply(attributedText)
+    return view
+  }
+
+  func updateNSView(_ view: CodeNSTextView, context: Context) {
+    view.apply(attributedText)
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: CodeNSTextView, context: Context) -> CGSize? {
+    Highlighter.measureNS(attributedText)
+  }
+
+  final class CodeNSTextView: NSTextView {
+    private var lastAppliedId: ObjectIdentifier?
+
+    func apply(_ text: NSAttributedString) {
+      let id = ObjectIdentifier(text)
+      guard lastAppliedId != id else { return }
+      lastAppliedId = id
+      textStorage?.setAttributedString(text)
+    }
+
+    override func updateTrackingAreas() {
+      guard !ScrollActivity.isScrolling else { return }
+      super.updateTrackingAreas()
+    }
+
+    override func resetCursorRects() {
+      guard !ScrollActivity.isScrolling else { return }
+      super.resetCursorRects()
+    }
+  }
+}
+
 /// Code on an inset ground. Long lines scroll sideways instead of wrapping; the corner names the language and, under
 /// the pointer, copies.
 private struct CodeBlock: View {
   let language: String?
   let text: String
-  let painted: AttributedString
+  let paintedNS: NSAttributedString
   @State private var hovered = false
   @State private var copied = false
 
   var body: some View {
     SidewaysScroll {
-      Text(painted)
-        .font(.system(size: Metrics.body - 1.5, design: .monospaced))
-        .lineSpacing(4.5)
-        .foregroundStyle(Palette.inkBody)
-        .textSelection(.enabled)
-        .fixedSize()
+      NativeCodeTextView(attributedText: paintedNS)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
     }
@@ -438,73 +511,5 @@ private struct TableBlock: View {
       .fixedSize(horizontal: false, vertical: true)
       .padding(.vertical, 7)
       .gridColumnAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
-  }
-}
-
-/// A light, language-blind highlight: comments recede, strings and keywords take one quiet colour each.
-/// It is no parser; it only has to make the shape of the code readable at a glance.
-enum Highlighter {
-  private static let hashComments: Set<String> = ["python", "py", "sh", "bash", "zsh", "shell", "yaml", "yml", "toml", "ruby", "rb", "r", "dockerfile", "makefile", "perl"]
-  private static let plain: Set<String> = ["text", "txt", "plaintext", "console", "output", "markdown", "md"]
-  private static let keywords: Set<String> = [
-    "let", "var", "const", "func", "function", "def", "class", "struct", "enum", "protocol", "extension", "interface", "type",
-    "import", "from", "export", "package", "return", "if", "else", "elif", "for", "while", "switch", "case", "default", "break",
-    "continue", "do", "try", "catch", "throw", "throws", "finally", "except", "raise", "async", "await", "in", "of", "new",
-    "nil", "null", "undefined", "true", "false", "self", "this", "super", "public", "private", "static", "final", "extends",
-    "implements", "guard", "defer", "where", "as", "is", "fn", "impl", "pub", "use", "mod", "match", "mut", "go", "select",
-    "range", "lambda", "pass", "with", "yield", "not", "and", "or", "then", "fi", "done", "init", "actor", "nonisolated",
-  ]
-
-  private static func pattern(hash: Bool) -> NSRegularExpression? {
-    let comment = hash ? #"#[^\n]*"# : #"//[^\n]*|/\*[\s\S]*?\*/"#
-    let string = #""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`"#
-    return try? NSRegularExpression(pattern: "(\(comment))|(\(string))|\\b(\\d[\\w.]*)\\b|\\b([A-Za-z_]\\w*)\\b")
-  }
-  private static let slashes = pattern(hash: false)
-  private static let hashes = pattern(hash: true)
-
-  private struct CacheKey: Hashable {
-    let language: String
-    let code: String
-  }
-  @MainActor private static var cache: [CacheKey: AttributedString] = [:]
-
-  @MainActor static func paint(_ code: String, language: String?) -> AttributedString {
-    let normalized = language?.lowercased() ?? ""
-    if normalized.isEmpty || plain.contains(normalized) { return AttributedString(code) }
-    let key = CacheKey(language: normalized, code: code)
-    if let hit = cache[key] { return hit }
-
-    var out = AttributedString(code)
-    let paint = { (range: NSRange, color: Color) in
-      if let range = Range(range, in: code), let lower = AttributedString.Index(range.lowerBound, within: out), let upper = AttributedString.Index(range.upperBound, within: out) {
-        out[lower..<upper].swiftUI.foregroundColor = color
-      }
-    }
-
-    if normalized == "diff" {
-      (code as NSString).enumerateSubstrings(in: NSRange(0..<(code as NSString).length), options: .byLines) { line, range, _, _ in
-        if line?.hasPrefix("+") == true { paint(range, Palette.moss) } else if line?.hasPrefix("-") == true { paint(range, Palette.roseInk) } else if line?.hasPrefix("@@") == true { paint(range, Palette.ink4) }
-      }
-      if cache.count >= 256 { cache.removeAll(keepingCapacity: true) }
-      cache[key] = out
-      return out
-    }
-
-    guard let expression = hashComments.contains(normalized) ? hashes : slashes else { return out }
-    for match in expression.matches(in: code, range: NSRange(0..<(code as NSString).length)) {
-      if match.range(at: 1).location != NSNotFound {
-        paint(match.range, Palette.ink4)
-      } else if match.range(at: 2).location != NSNotFound {
-        paint(match.range, Palette.moss)
-      } else if match.range(at: 3).location != NSNotFound {
-        paint(match.range, Palette.fog)
-      } else if keywords.contains((code as NSString).substring(with: match.range)) {
-        paint(match.range, Palette.wisteriaInk)
-      }
-    }
-    if cache.count >= 256 { cache.removeAll(keepingCapacity: true) }
-    cache[key] = out
-    return out
   }
 }
