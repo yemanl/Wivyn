@@ -37,6 +37,18 @@ extension Session {
     }
   }
 
+  func cacheConversation(_ snapshot: Conversation, for id: ConversationId) {
+    conversationCache[id] = snapshot
+    if let idx = conversationCacheOrder.firstIndex(of: id) {
+      conversationCacheOrder.remove(at: idx)
+    }
+    conversationCacheOrder.append(id)
+    while conversationCacheOrder.count > 24 {
+      let evicted = conversationCacheOrder.removeFirst()
+      conversationCache.removeValue(forKey: evicted)
+    }
+  }
+
   func beginConversationSubscription(
     preserveVisible: Bool = false,
     token explicitToken: SessionGenerationFence.Token? = nil
@@ -70,7 +82,11 @@ extension Session {
       return
     }
     if !preserveVisible {
-      conversation = Conversation()
+      if let cached = conversationCache[conversationId] {
+        conversation = cached
+      } else {
+        conversation = Conversation()
+      }
     }
     guard let activeCore = core else { return }
     subscriptionTask = Task { [weak self] in
@@ -130,26 +146,30 @@ extension Session {
   func runLiveConversation(core activeCore: Core, token: SessionGenerationFence.Token) async {
     guard let conversationId = token.conversationId else { return }
     needsStateRefresh = false
-    let snapshot = try? await activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId))
-    var todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
-    var plan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
-    var turnChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
-    let processes = try? await activeCore.call(Modules.Processes.List.self, .init(conversationId: conversationId))
-    let composer = try? await activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId))
-    let skills = try? await activeCore.call(Modules.Skills.List.self, .init(conversationId: conversationId))
+    async let snapshotCall = try? activeCore.call(Modules.Conversations.Snapshot.self, .init(conversationId: conversationId))
+    async let todosCall = try? activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
+    async let planCall = try? activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
+    async let turnChangesCall = try? activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
+    async let processesCall = try? activeCore.call(Modules.Processes.List.self, .init(conversationId: conversationId))
+    async let composerCall = try? activeCore.call(Modules.Models.Composer.self, .init(conversationId: conversationId))
+    async let skillsCall = try? activeCore.call(Modules.Skills.List.self, .init(conversationId: conversationId))
+    let (snapshot, fetchedTodos, fetchedPlan, fetchedChanges, processes, composer, skills) = await (
+      snapshotCall, todosCall, planCall, turnChangesCall, processesCall, composerCall, skillsCall
+    )
+    var todos = fetchedTodos
+    var plan = fetchedPlan
+    var turnChanges = fetchedChanges
     guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
 
     if needsStateRefresh {
       needsStateRefresh = false
-      if let freshTodos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId)) {
-        todos = freshTodos
-      }
-      if let freshPlan = try? await activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId)) {
-        plan = freshPlan
-      }
-      if let freshChanges = try? await activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId)) {
-        turnChanges = freshChanges
-      }
+      async let freshTodosCall = try? activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
+      async let freshPlanCall = try? activeCore.call(Modules.Plan.Read.self, .init(conversationId: conversationId))
+      async let freshChangesCall = try? activeCore.call(Modules.Changes.List.self, .init(conversationId: conversationId))
+      let (freshTodos, freshPlan, freshChanges) = await (freshTodosCall, freshPlanCall, freshChangesCall)
+      if let freshTodos { todos = freshTodos }
+      if let freshPlan { plan = freshPlan }
+      if let freshChanges { turnChanges = freshChanges }
       guard !Task.isCancelled, isCurrent(activeCore, token) else { return }
     }
 
@@ -163,7 +183,7 @@ extension Session {
         plan: plan
       )
     }
-    conversation = Conversation(
+    let hydrated = Conversation(
       items: transcriptState.items,
       turns: transcriptState.turns,
       queued: snapshot?.queued ?? [],
@@ -177,6 +197,8 @@ extension Session {
       isLoadingOlder: transcriptState.isLoadingOlder,
       loaded: true
     )
+    conversation = hydrated
+    cacheConversation(hydrated, for: conversationId)
 
     while !Task.isCancelled, isCurrent(activeCore, token) {
       do {
@@ -476,6 +498,12 @@ extension Session {
     }
     timer.cancel()
     pendingPollWake = false
+  }
+
+  func refreshPresence(from targetCore: Core, connectionGeneration: Int) async {
+    guard let line = try? await targetCore.call(Modules.Pulse.Presence.self, .init()) else { return }
+    guard isCurrentConnection(targetCore, connectionGeneration) else { return }
+    hear(text: line.text, composedAt: line.composedAt)
   }
 
   func resumeWaiter(id: UUID) {

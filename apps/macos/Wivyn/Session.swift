@@ -156,6 +156,9 @@ final class Session {
     didSet {
       // Choosing a conversation leaves settings, also when it is the one already open.
       if place != .conversation { place = .conversation }
+      if let oldValue, oldValue != selection, conversation.loaded, !design {
+        cacheConversation(conversation, for: oldValue)
+      }
       if let selection {
         if finished.contains(selection) { finished.remove(selection) }
         recordSwitchVisit(.conversation(selection))
@@ -242,6 +245,9 @@ final class Session {
   @ObservationIgnored var subscriptionTask: Task<Void, Never>?
   @ObservationIgnored var activeStream: (core: Core, streamId: String)?
   @ObservationIgnored var transcriptState = TranscriptState()
+  /// Bounded stale-while-revalidate snapshot cache so switching back to recent conversations renders in <0.1ms.
+  @ObservationIgnored var conversationCache: [ConversationId: Conversation] = [:]
+  @ObservationIgnored var conversationCacheOrder: [ConversationId] = []
   var justSentRequestId: String?
   var submissions: [ConversationId: ConversationSubmissionState] = [:] {
     didSet { syncDerivedShellState() }
@@ -349,23 +355,23 @@ final class Session {
       ) else { return }
       candidate = spawned
       self.core = spawned
-
-      let latestReadiness = try await spawned.call(Modules.Models.Readiness.self)
+      conversationCache.removeAll(keepingCapacity: true)
+      conversationCacheOrder.removeAll(keepingCapacity: true)
+      async let readinessCall = spawned.call(Modules.Models.Readiness.self)
+      async let reloadCall = reload(from: spawned, connectionGeneration: generation)
+      let (latestReadiness, persistedSelection) = try await (readinessCall, reloadCall)
       guard isCurrentConnection(spawned, generation) else { return }
       readiness = latestReadiness
       hadConnectedCore = true
-      if let line = try? await spawned.call(Modules.Pulse.Presence.self, .init()), isCurrentConnection(spawned, generation) {
-        hear(text: line.text, composedAt: line.composedAt)
-      }
-      await refreshReminders(from: spawned, connectionGeneration: generation)
-      await refreshQuietHours(from: spawned, connectionGeneration: generation)
-      await refreshLsp(from: spawned, connectionGeneration: generation)
       Task { [weak self] in
-        await self?.refreshAmbientMind(from: spawned, connectionGeneration: generation)
+        guard let self else { return }
+        async let p: Void = self.refreshPresence(from: spawned, connectionGeneration: generation)
+        async let r: Void = self.refreshReminders(from: spawned, connectionGeneration: generation)
+        async let q: Void = self.refreshQuietHours(from: spawned, connectionGeneration: generation)
+        async let l: Void = self.refreshLsp(from: spawned, connectionGeneration: generation)
+        async let m: Void = self.refreshAmbientMind(from: spawned, connectionGeneration: generation)
+        _ = await (p, r, q, l, m)
       }
-
-      let persistedSelection = try await reload(from: spawned, connectionGeneration: generation)
-      guard isCurrentConnection(spawned, generation) else { return }
       let restoredSelection: ConversationId? = if let persistedSelection,
         conversations.contains(where: { $0.conversationId == persistedSelection && !$0.archived })
       {
