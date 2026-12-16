@@ -56,13 +56,13 @@ struct StepTile: View {
 /// One tool call: its tile, what was done to what, and how it ended. It opens onto its output when it has any.
 struct StepRow: View {
   let step: Step
-  /// Its place in the run: the rows come into focus one after another as the run opens.
-  let order: Int
   let space: Namespace.ID
+  var inPile = false
+  var traceExpanded = true
   var active = false
   @State private var open = TraceView.expanded
   @State private var bodyMounted = TraceView.expanded
-  @State private var shown = false
+  @State private var revealed = TraceView.expanded
 
   private var hasBody: Bool {
     switch step.kind {
@@ -73,25 +73,37 @@ struct StepRow: View {
     }
   }
 
+  private static let stepToggleDuration: Double = 0.28
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       Button {
+        let anim = Motion.spring(Self.stepToggleDuration) ?? Motion.leave
         if open {
-          withAnimation(Motion.spring(0.28) ?? Motion.leave) { open = false }
-          Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 360_000_000)
-            if !open { bodyMounted = false }
-          }
+          withAnimation(anim) { open = false }
         } else {
-          withAnimation(Motion.spring(0.28) ?? Motion.leave) {
+          withAnimation(anim) {
             bodyMounted = true
             open = true
           }
         }
       } label: {
         HStack(spacing: 8) {
-          StepTile(step: step).matchedGeometryEffect(id: step.tool.seq, in: space)
-            .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { active ? ["active": $0] : [:] }
+          if inPile {
+            if traceExpanded {
+              StepTile(step: step)
+                .matchedGeometryEffect(id: step.tool.seq, in: space)
+                .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { active ? ["active": $0] : [:] }
+                .transition(.opacity)
+            } else {
+              Color.clear.frame(width: Metrics.traceMark, height: Metrics.traceMark)
+            }
+          } else {
+            StepTile(step: step)
+              .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { active ? ["active": $0] : [:] }
+              .offset(y: revealed ? 0 : -4)
+              .opacity(revealed ? 1 : 0)
+          }
           Group {
             Text(step.state == .running ? step.doing : step.verb).font(.system(size: Metrics.label + 0.5, weight: .medium))
               .foregroundStyle(active ? Palette.wisteriaInk : Palette.ink2).fixedSize()
@@ -108,8 +120,8 @@ struct StepRow: View {
               .rotationEffect(.degrees(open ? 90 : 0))
               .opacity(hasBody ? 1 : 0)
           }
-          .offset(y: shown ? 0 : -4)
-          .opacity(shown ? 1 : 0)
+          .offset(y: revealed ? 0 : -4)
+          .opacity(revealed ? 1 : 0)
         }
         .padding(.horizontal, 6)
         .frame(height: Metrics.traceRow)
@@ -127,13 +139,27 @@ struct StepRow: View {
       .allowsHitTesting(hasBody)
 
       if bodyMounted && hasBody {
-        AnimatedCollapse(expanded: open) {
+        AnimatedCollapse(
+          expanded: open,
+          initiallyExpanded: TraceView.expanded,
+          duration: Self.stepToggleDuration,
+          clipsToBounds: true,
+          fadeContent: true,
+          onCollapseComplete: {
+            if !open { bodyMounted = false }
+          }
+        ) {
           StepBody(step: step).padding(.leading, 30).padding(.trailing, 6).padding(.top, 2).padding(.bottom, 6)
         }
       }
     }
     .onAppear {
-      withAnimation((Motion.spring(0.28) ?? Motion.leave).delay(Double(min(order, 8)) * 0.028 * Motion.slow)) { shown = true }
+      if traceExpanded && !revealed {
+        withAnimation(Motion.spring(TraceView.toggleDuration) ?? Motion.leave) { revealed = true }
+      }
+    }
+    .onChange(of: traceExpanded) { _, expanded in
+      withAnimation(Motion.spring(TraceView.toggleDuration) ?? Motion.leave) { revealed = expanded }
     }
   }
 }
@@ -149,8 +175,10 @@ private func color(_ tone: StepMeta.Tone) -> Color {
 /// A thought among the steps: three lines, and all of it on a click.
 struct ReasoningRow: View {
   let text: String
+  var traceExpanded = true
   var active = false
   @State private var open = false
+  @State private var revealed = TraceView.expanded
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -168,8 +196,18 @@ struct ReasoningRow: View {
       Spacer(minLength: 0)
     }
     .padding(.vertical, 7).padding(.horizontal, 6)
+    .offset(y: revealed ? 0 : -4)
+    .opacity(revealed ? 1 : 0)
     .contentShape(.rect)
     .onTapGesture { open.toggle() }
+    .onAppear {
+      if traceExpanded && !revealed {
+        withAnimation(Motion.spring(TraceView.toggleDuration) ?? Motion.leave) { revealed = true }
+      }
+    }
+    .onChange(of: traceExpanded) { _, expanded in
+      withAnimation(Motion.spring(TraceView.toggleDuration) ?? Motion.leave) { revealed = expanded }
+    }
   }
 }
 

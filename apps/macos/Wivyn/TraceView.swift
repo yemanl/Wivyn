@@ -15,9 +15,10 @@ struct TraceView: View, Equatable {
   }
   /// `-expand YES` opens every trace and step, for looking at them all in one screenshot.
   static let expanded = UserDefaults.standard.bool(forKey: "expand")
+  /// Symmetric duration for both expand and collapse so height, tiles, well, and rows move on the same spring.
+  static let toggleDuration: Double = 0.30
   @State private var open = TraceView.expanded
   @State private var bodyMounted = TraceView.expanded
-  @State private var collapsing = false
   @State private var clock = AgentWorkClock()
   @State private var visible = false
   @Environment(\.appearsActive) private var appearsActive
@@ -40,23 +41,17 @@ struct TraceView: View, Equatable {
   private var pile: [Step] { Array(tools.filter { $0.state != .running && $0.state != .waiting }.suffix(5).reversed()) }
 
   var body: some View {
+    let pileSeqs = Set(pile.map(\.tool.seq))
     VStack(alignment: .leading, spacing: 0) {
       Button {
         guard hasSteps else { return }
+        let anim = Motion.spring(Self.toggleDuration) ?? Motion.leave
         if open {
-          withAnimation(Motion.spring(0.26) ?? Motion.leave) {
+          withAnimation(anim) {
             open = false
-            collapsing = true
-          }
-          Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 380_000_000)
-            guard !open else { return }
-            bodyMounted = false
-            collapsing = false
           }
         } else {
-          withAnimation(Motion.spring(0.36) ?? Motion.leave) {
-            collapsing = false
+          withAnimation(anim) {
             bodyMounted = true
             open = true
           }
@@ -76,13 +71,33 @@ struct TraceView: View, Equatable {
       }
 
       if bodyMounted && hasSteps {
-        AnimatedCollapse(expanded: isExpanded) {
+        AnimatedCollapse(
+          expanded: isExpanded,
+          initiallyExpanded: TraceView.expanded,
+          duration: Self.toggleDuration,
+          clipsToBounds: false,
+          fadeContent: false,
+          onCollapseComplete: {
+            if !open { bodyMounted = false }
+          }
+        ) {
           VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(steps.reversed().enumerated()), id: \.element.seq) { order, step in
+            ForEach(Array(steps.reversed().enumerated()), id: \.element.seq) { _, step in
               switch step {
-              case .tool(let tool): StepRow(step: Step(tool), order: order, space: space, active: running?.tool.seq == tool.seq)
+              case .tool(let tool):
+                StepRow(
+                  step: Step(tool),
+                  space: space,
+                  inPile: pileSeqs.contains(tool.seq),
+                  traceExpanded: isExpanded,
+                  active: running?.tool.seq == tool.seq
+                )
               case .reasoning(let reasoning) where !reasoning.text.isEmpty:
-                ReasoningRow(text: reasoning.text, active: reasoning.live && running == nil)
+                ReasoningRow(
+                  text: reasoning.text,
+                  traceExpanded: isExpanded,
+                  active: reasoning.live && running == nil
+                )
               default: EmptyView()
               }
             }
@@ -126,12 +141,14 @@ struct TraceView: View, Equatable {
           .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { ["source": $0] }
           .transition(.mist(blur: 3, scale: 0.5))
       }
-      if !isExpanded && !collapsing && !pile.isEmpty {
+      if !isExpanded && !pile.isEmpty {
         // Overlapped only as far as each tile's margin, so every symbol stays whole.
         HStack(spacing: -3) {
           ForEach(pile, id: \.tool.seq) { step in
-            StepTile(step: step).matchedGeometryEffect(id: step.tool.seq, in: space).zIndex(-Double(step.tool.seq))
-              .transition(.mist(blur: 3, scale: 0.5))
+            StepTile(step: step)
+              .matchedGeometryEffect(id: step.tool.seq, in: space)
+              .zIndex(-Double(step.tool.seq))
+              .transition(.opacity)
           }
         }
       }

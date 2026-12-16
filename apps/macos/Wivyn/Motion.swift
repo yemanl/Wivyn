@@ -82,6 +82,7 @@ extension AnyTransition {
   private static var installed = false
   private static var active = false
   private static var vsyncEngineActive = false
+  private static var programmaticDepth = 0
   private static var lastTick: CFTimeInterval = 0
   private static var settleWorkItem: DispatchWorkItem?
   private static var wheelMonitor: Any?
@@ -96,6 +97,14 @@ extension AnyTransition {
       return false
     }
     return true
+  }
+
+  /// Runs a synchronous programmatic scroll adjustment (such as bottom-pinning during streaming or row height
+  /// animation) without marking `ScrollActivity.isScrolling = true` for 140ms.
+  static func performProgrammaticScroll(_ body: () -> Void) {
+    programmaticDepth += 1
+    defer { programmaticDepth -= 1 }
+    body()
   }
 
   /// Called by `VSyncScrollEngine` when a 160Hz VSync-locked gesture begins.
@@ -142,7 +151,10 @@ extension AnyTransition {
     }
     center.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: nil) { note in
       guard note.object is NSClipView else { return }
-      runSyncOnMain { markActive() }
+      runSyncOnMain {
+        guard programmaticDepth == 0 else { return }
+        markActive()
+      }
     }
     center.addObserver(forName: NSScrollView.didEndLiveScrollNotification, object: nil, queue: nil) { _ in
       // Debounce didEndLiveScroll by 90ms so lifting fingers right before momentumPhase == .began

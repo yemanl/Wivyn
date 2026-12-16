@@ -203,4 +203,58 @@ final class AnimationCoreTests: XCTestCase {
     XCTAssertEqual(open.cardOffsetY, 0, accuracy: 1e-9)
     XCTAssertEqual(open.cardOpacity, 1, accuracy: 1e-9)
   }
+
+  func testCriticallyDampedSpringIsSymmetricAndFrameRateIndependent() {
+    let span = 240.0
+    let duration = 0.30
+
+    var expand120 = CriticallyDampedSpring(0, duration: duration)
+    expand120.setTarget(span, duration: duration)
+    var collapse120 = CriticallyDampedSpring(span, duration: duration)
+    collapse120.setTarget(0, duration: duration)
+
+    var expand60 = CriticallyDampedSpring(0, duration: duration)
+    expand60.setTarget(span, duration: duration)
+
+    for stepIndex in 1...60 {
+      expand120.step(dt: 1.0 / 120.0, clampingToLowerBound: 0)
+      collapse120.step(dt: 1.0 / 120.0, clampingToLowerBound: 0)
+      XCTAssertEqual(expand120.value + collapse120.value, span, accuracy: 1e-6, "Expand and collapse must be exact mirror images")
+      XCTAssertGreaterThanOrEqual(expand120.value, 0)
+      XCTAssertLessThanOrEqual(expand120.value, span + 1e-6)
+      if stepIndex % 2 == 0 {
+        expand60.step(dt: 1.0 / 60.0, clampingToLowerBound: 0)
+        XCTAssertEqual(expand120.value, expand60.value, accuracy: 1e-6, "Analytical spring must be identical at 60Hz and 120Hz")
+      }
+    }
+
+    while expand120.isAnimating { expand120.step(dt: 1.0 / 120.0, clampingToLowerBound: 0) }
+    while collapse120.isAnimating { collapse120.step(dt: 1.0 / 120.0, clampingToLowerBound: 0) }
+    XCTAssertEqual(expand120.value, span, accuracy: 1e-9)
+    XCTAssertEqual(collapse120.value, 0, accuracy: 1e-9)
+  }
+
+  func testCriticallyDampedSpringReversesContinuouslyMidFlight() {
+    var spring = CriticallyDampedSpring(0, duration: 0.30)
+    spring.setTarget(200, duration: 0.30)
+    for _ in 0..<12 {
+      spring.step(dt: 1.0 / 120.0, clampingToLowerBound: 0)
+    }
+    let midValue = spring.value
+    let midVelocity = spring.velocity
+    XCTAssertGreaterThan(midValue, 40)
+    XCTAssertGreaterThan(midVelocity, 0)
+
+    spring.setTarget(0, duration: 0.30)
+    XCTAssertEqual(spring.value, midValue, accuracy: 1e-9, "Mid-flight reversal must not jump position")
+    XCTAssertEqual(spring.velocity, midVelocity, accuracy: 1e-9, "Mid-flight reversal must preserve velocity")
+
+    var steps = 0
+    while spring.isAnimating && steps < 240 {
+      spring.step(dt: 1.0 / 120.0, clampingToLowerBound: 0)
+      steps += 1
+    }
+    XCTAssertFalse(spring.isAnimating)
+    XCTAssertEqual(spring.value, 0, accuracy: 1e-9)
+  }
 }

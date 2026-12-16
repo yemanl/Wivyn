@@ -850,3 +850,83 @@ public struct SheetMetrics: Sendable, Equatable {
     )
   }
 }
+
+/// Exact analytical critically damped spring (`x'' + 2ω x' + ω²(x - target) = 0`) matching SwiftUI's
+/// `.spring(duration: d, bounce: 0)` (`ω = 2π / d`).
+///
+/// Stepping analytically makes trajectories identical across 60Hz, 120Hz and 160Hz displays, symmetric between
+/// expand and collapse, and continuous in both position and velocity across mid-flight reversals.
+public struct CriticallyDampedSpring: Sendable, Equatable {
+  public private(set) var value: Double
+  public private(set) var velocity: Double
+  public private(set) var target: Double
+  public private(set) var omega: Double
+  public private(set) var isAnimating: Bool
+
+  public init(_ initial: Double = 0, duration: Double = 0.30) {
+    self.value = initial
+    self.velocity = 0
+    self.target = initial
+    self.omega = (2.0 * .pi) / max(0.05, duration)
+    self.isAnimating = false
+  }
+
+  public mutating func snap(to newValue: Double) {
+    value = newValue
+    target = newValue
+    velocity = 0
+    isAnimating = false
+  }
+
+  public mutating func setTarget(
+    _ newTarget: Double,
+    duration: Double,
+    epsilonPosition: Double = 0.25,
+    epsilonVelocity: Double = 2.0
+  ) {
+    omega = (2.0 * .pi) / max(0.05, duration)
+    target = newTarget
+    if abs(target - value) <= epsilonPosition && abs(velocity) <= epsilonVelocity {
+      value = target
+      velocity = 0
+      isAnimating = false
+    } else {
+      isAnimating = true
+    }
+  }
+
+  /// Advances the spring by `dt` seconds. Returns `true` while still in motion, `false` once settled.
+  @discardableResult
+  public mutating func step(
+    dt rawDt: Double,
+    clampingToLowerBound lowerBound: Double? = nil,
+    epsilonPosition: Double = 0.25,
+    epsilonVelocity: Double = 2.0
+  ) -> Bool {
+    guard isAnimating else { return false }
+    let dt = max(0, rawDt)
+    if dt == 0 { return true }
+
+    let x0 = value - target
+    let v0 = velocity
+    let w = omega
+    let e = exp(-w * dt)
+    let c1 = x0
+    let c2 = v0 + w * x0
+    let nextX = (c1 + c2 * dt) * e
+    let nextV = (c2 - w * (c1 + c2 * dt)) * e
+    let rawNext = target + nextX
+    let nextValue = lowerBound.map { max($0, rawNext) } ?? rawNext
+
+    if abs(nextValue - target) < epsilonPosition && abs(nextV) < epsilonVelocity {
+      value = target
+      velocity = 0
+      isAnimating = false
+      return false
+    }
+
+    value = nextValue
+    velocity = nextV
+    return true
+  }
+}

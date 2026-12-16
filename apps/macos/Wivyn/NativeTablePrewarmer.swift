@@ -260,7 +260,7 @@ final class ScrollFrozenHostingView<Content: View>: NSHostingView<Content> {
     if ScrollActivity.isScrolling && isLayoutCurrent { return }
     super.layout()
     lastLaidOutSize = bounds.size
-    if let scale = window?.backingScaleFactor {
+    if let scale = window?.backingScaleFactor, scale != lastLaidOutScale || contentDirty {
       lastLaidOutScale = scale
       Self.applyContentsScale(scale, to: layer)
     }

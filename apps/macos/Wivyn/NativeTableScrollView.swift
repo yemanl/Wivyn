@@ -192,6 +192,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
     private var frameObserver: NSObjectProtocol?
     private var scrollActivityToken: UUID?
     private var pendingRows: [NativeTableRowDescriptor]?
+    private var pendingHeightUpdates: [String: CGFloat] = [:]
     private var measureController: NSHostingController<AnyView>?
     private var measureNonce: Int = 0
 
@@ -237,6 +238,13 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
           self.pendingRows = nil
           self.applyUpdate(newRows: queued, newScopeKey: self.scopeKey)
         }
+        if !self.pendingHeightUpdates.isEmpty, let table = self.tableView {
+          let updates = self.pendingHeightUpdates
+          self.pendingHeightUpdates.removeAll(keepingCapacity: true)
+          for (rowId, h) in updates {
+            self.handleCellHeightChange(tableView: table, rowId: rowId, newHeight: h)
+          }
+        }
         self.kickIdlePrewarm()
       }
     }
@@ -281,7 +289,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
 
     private func contentTotalHeight(table: NSTableView) -> CGFloat {
       guard !rows.isEmpty else { return 0 }
-      return max(table.bounds.height, table.rect(ofRow: rows.count - 1).maxY)
+      return table.rect(ofRow: rows.count - 1).maxY
     }
 
     private func maxScrollY(scroll: ZeroOverdrawScrollView, table: NSTableView) -> CGFloat {
@@ -335,6 +343,7 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
 
       if newScopeKey != scopeKey {
         pendingRows = nil
+        pendingHeightUpdates.removeAll(keepingCapacity: true)
         scopeKey = newScopeKey
         rows = newRows
         heightCache.removeAll(keepingCapacity: true)
@@ -457,15 +466,22 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
     private func handleCellHeightChange(tableView: NSTableView, rowId: String, newHeight: CGFloat) {
       guard let idx = rows.firstIndex(where: { $0.id == rowId }) else { return }
       let colW = Int(effectiveColumnWidth(table: tableView).rounded())
-      let clamped = max(1, ceil(newHeight))
-      if let existing = heightCache[rowId], abs(existing.height - clamped) < 1.0, existing.width == colW { return }
+      let clamped = max(1, (newHeight * 2).rounded() / 2)
+      if let existing = heightCache[rowId], abs(existing.height - clamped) < 0.5, existing.width == colW { return }
       let wasPinned = isPinnedToBottom
       heightCache[rowId] = (rows[idx].fingerprint, colW, clamped)
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
       NSAnimationContext.runAnimationGroup { ctx in
         ctx.duration = 0
+        ctx.allowsImplicitAnimation = false
         tableView.noteHeightOfRows(withIndexesChanged: IndexSet(integer: idx))
       }
-      if keepBottomPinnedOnGrowth && wasPinned && !ScrollActivity.isScrolling { scrollToBottom(animated: false) }
+      if keepBottomPinnedOnGrowth && wasPinned && !ScrollActivity.isScrolling, let scroll = scrollView {
+        scrollToOriginY(maxScrollY(scroll: scroll, table: tableView), animated: false)
+        isPinnedToBottom = true
+      }
+      CATransaction.commit()
       scrollView?.emitGeometryIfChanged()
     }
 
@@ -476,15 +492,19 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
     private func makeHostedRow(id: String, index: Int, width: CGFloat) -> AnyView {
       let env = environment
       let onResize: (CGFloat) -> Void = { [weak self] newHeight in
-        guard let self, !ScrollActivity.isScrolling, let table = self.tableView else { return }
+        guard let self, let table = self.tableView else { return }
+        if ScrollActivity.isScrolling {
+          self.pendingHeightUpdates[id] = newHeight
+          return
+        }
         self.handleCellHeightChange(tableView: table, rowId: id, newHeight: newHeight)
       }
       return AnyView(
         rowContent(id, index)
           .frame(width: width, alignment: .topLeading)
-          .onGeometryChange(for: Int.self) { Int($0.size.height.rounded()) } action: { oldH, newH in
-            guard oldH > 0, newH > 1, abs(newH - oldH) > 1 else { return }
-            onResize(CGFloat(newH))
+          .onGeometryChange(for: CGFloat.self) { ($0.size.height * 2).rounded() / 2 } action: { oldH, newH in
+            guard oldH > 0, newH > 1, abs(newH - oldH) >= 0.5 else { return }
+            onResize(newH)
           }
           .transformEnvironment(\.self) { $0 = env }
       )
@@ -535,8 +555,10 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
           scroll.contentView.animator().setBoundsOrigin(point)
         }
       } else {
-        scroll.contentView.scroll(to: point)
-        scroll.reflectScrolledClipView(scroll.contentView)
+        ScrollActivity.performProgrammaticScroll {
+          scroll.contentView.scroll(to: point)
+          scroll.reflectScrolledClipView(scroll.contentView)
+        }
       }
       scroll.emitGeometryIfChanged()
     }

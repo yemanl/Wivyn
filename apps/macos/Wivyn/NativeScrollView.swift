@@ -356,8 +356,10 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
           scroll.contentView.animator().setBoundsOrigin(point)
         }
       } else {
-        scroll.contentView.scroll(to: point)
-        scroll.reflectScrolledClipView(scroll.contentView)
+        ScrollActivity.performProgrammaticScroll {
+          scroll.contentView.scroll(to: point)
+          scroll.reflectScrolledClipView(scroll.contentView)
+        }
       }
     }
   }
