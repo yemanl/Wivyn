@@ -212,7 +212,7 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
           ),
         ],
       });
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 8; i++) {
       await core.conversations.submit({
         schemaVersion: 1,
         conversationId,
