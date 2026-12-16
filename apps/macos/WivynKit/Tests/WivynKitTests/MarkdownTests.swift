@@ -51,6 +51,27 @@ private func plain(_ text: AttributedString) -> String { String(text.characters)
   #expect(text("first\nsecond") == "first second")
 }
 
+@Test func htmlBreaksBecomeLineBreaksInParagraphsAndTableCells() {
+  let blocks = Markdown.parse("""
+    第一行<br>第二行
+
+    | 方案 | 说明 |
+    | :-- | :-- |
+    | A | 甲<br>乙<br/>丙 |
+    """)
+  guard case .paragraph(let paragraph) = blocks[0].kind, case .table(let table) = blocks[1].kind else {
+    Issue.record("expected paragraph and table")
+    return
+  }
+  #expect(plain(paragraph) == "第一行\u{2028}第二行")
+  #expect(table.rows.map { $0.map(plain) } == [["A", "甲\u{2028}乙\u{2028}丙"]])
+  guard case .paragraph(let code) = Markdown.parse("`a<br>b`").first?.kind else {
+    Issue.record("expected inline code paragraph")
+    return
+  }
+  #expect(plain(code) == "a<br>b")
+}
+
 @Test func arrivingTextClosesWhatItLeftOpen() {
   #expect(Markdown.mend("这是 **加粗") == "这是 **加粗**")
   #expect(Markdown.mend("这是 **") == "这是 ")

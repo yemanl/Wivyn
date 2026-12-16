@@ -141,8 +141,8 @@ struct ConversationView: View {
           showsIndicators: true,
           anchorBottomInitially: true,
           keepBottomPinnedOnGrowth: true,
-          topPadding: 28,
-          bottomPadding: 24,
+          topPadding: 32,
+          bottomPadding: 28,
           proxy: scrollProxy,
           telemetryTag: "conversation",
           opaqueBackdropColor: Palette.paper,
@@ -351,11 +351,11 @@ struct ConversationView: View {
   /// Turn-aware vertical rhythm: generous air before a new owner turn, tight grouping between trace and reply.
   private static func blockSpacing(before current: TranscriptBlock, after previous: TranscriptBlock?) -> CGFloat {
     guard let previous else { return 0 }
-    if case .owner = current { return 22 }
+    if case .owner = current { return 32 }
     switch (previous, current) {
-    case (.owner, _): return 13
-    case (.trace, .wivyn), (.wivyn, .trace), (.trace, .trace): return 8
-    default: return 11
+    case (.owner, _): return 20
+    case (.trace, .wivyn), (.wivyn, .trace), (.trace, .trace): return 14
+    default: return 16
     }
   }
 
@@ -433,7 +433,7 @@ struct ConversationView: View {
         live: message.live,
         highlighted: bookmarkedFocusBlockId == block.id
       ) {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
           Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
           if !message.live {
             LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480).equatable()
@@ -569,8 +569,8 @@ private struct OwnerTextBubble: View {
       .foregroundStyle(Palette.inkBody)
       .textSelection(.enabled)
       .accessibilityIdentifier("transcript.owner")
-      .padding(.horizontal, 12)
-      .padding(.vertical, 7.5)
+      .padding(.horizontal, 14)
+      .padding(.vertical, 9.5)
       .background {
         if drawSurface {
           RoundedRectangle(cornerRadius: Metrics.radius)

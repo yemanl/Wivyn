@@ -70,26 +70,39 @@ import WivynKit
 /// transcript `NSScrollView` in one hop whenever no inner horizontal `NSScrollView` is handling them.
 final class BlockHostView: NSHostingView<BlockView> {
   private var lastLaidOutSize: CGSize = .zero
+  private var lastLaidOutScale: CGFloat = 0
+
+  private var isLayoutCurrent: Bool {
+    let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+    return bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 && lastLaidOutScale == scale
+  }
 
   override var needsUpdateConstraints: Bool {
     get { super.needsUpdateConstraints }
     set {
-      if ScrollActivity.isScrolling && newValue && bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 {
-        return
-      }
+      if ScrollActivity.isScrolling && newValue && isLayoutCurrent { return }
       super.needsUpdateConstraints = newValue
     }
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if let scale = window?.backingScaleFactor, scale != lastLaidOutScale { needsLayout = true; needsDisplay = true }
+  }
+
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    if let scale = window?.backingScaleFactor, scale != lastLaidOutScale { needsLayout = true; needsDisplay = true }
   }
 
   override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
   override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
 
   override func layout() {
-    if ScrollActivity.isScrolling && bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 {
-      return
-    }
+    if ScrollActivity.isScrolling && isLayoutCurrent { return }
     super.layout()
     lastLaidOutSize = bounds.size
+    if let scale = window?.backingScaleFactor { lastLaidOutScale = scale }
   }
 
   override func scrollWheel(with event: NSEvent) {
@@ -388,6 +401,7 @@ struct NativeCodeTextView: NSViewRepresentable {
     view.textContainer?.containerSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     view.isHorizontallyResizable = false
     view.isVerticallyResizable = false
+    view.selectedTextAttributes = [.backgroundColor: NSColor(Palette.codeSelect)]
     view.wantsLayer = true
     view.layerContentsRedrawPolicy = .onSetNeedsDisplay
     view.apply(attributedText)
@@ -448,8 +462,8 @@ private struct CodeBlock: View {
   var body: some View {
     SidewaysScroll {
       NativeCodeTextView(attributedText: paintedNS)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(Palette.well, in: .rect(cornerRadius: Metrics.smallRadius))
@@ -484,47 +498,3 @@ private struct CodeBlock: View {
   }
 }
 
-/// A table with hairlines under its rows and nothing else: no box, no column rules. Wider than the column, it scrolls.
-private struct TableBlock: View {
-  let table: MarkdownTable
-
-  var body: some View {
-    SidewaysScroll {
-      Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 28, verticalSpacing: 0) {
-        GridRow {
-          ForEach(Array(table.header.enumerated()), id: \.offset) { column, cell in
-            self.cell(cell, column: column).font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink3)
-          }
-        }
-        rule(Palette.line2)
-        ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
-          GridRow {
-            ForEach(Array(row.enumerated()), id: \.offset) { column, cell in
-              self.cell(cell, column: column).font(.system(size: Metrics.ui).monospacedDigit()).foregroundStyle(Palette.inkBody)
-            }
-          }
-          if index < table.rows.count - 1 { rule(Palette.lineSoft) }
-        }
-      }
-      .padding(.bottom, 1)
-    }
-  }
-
-  private func rule(_ color: Color) -> some View {
-    Rectangle().fill(color).frame(height: 0.5).gridCellUnsizedAxes(.horizontal)
-  }
-
-  private func cell(_ text: AttributedString, column: Int) -> some View {
-    let alignment = table.alignments.indices.contains(column) ? table.alignments[column] : .leading
-    // An empty cell still holds a line, so its row keeps the height and baseline of the others.
-    return Text(text.characters.isEmpty ? AttributedString(" ") : text)
-      .lineSpacing(4)
-      .tint(Palette.wisteriaInk)
-      .textSelection(.enabled)
-      .multilineTextAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
-      .frame(maxWidth: 280, alignment: alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
-      .fixedSize(horizontal: false, vertical: true)
-      .padding(.vertical, 7)
-      .gridColumnAlignment(alignment == .trailing ? .trailing : alignment == .center ? .center : .leading)
-  }
-}

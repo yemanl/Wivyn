@@ -222,6 +222,7 @@ final class VSyncScrollEngine: NSObject {
     let moved = abs(nextY - displayY) >= 0.01
     displayY = nextY
 
+    let scale = max(1.0, scroll.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0)
     if moved {
       // Never wrap in explicit CATransaction.begin/commit inside a CADisplayLink callback:
       // doing so forces a synchronous root CA::Transaction::commit() inside vsyncTick AND a second
@@ -244,8 +245,8 @@ final class VSyncScrollEngine: NSObject {
     let inputQuiet = !inFingerGesture && !inMomentum && now >= settleDeadline && timeSinceEvent >= 0.04
     let staleGesture = timeSinceEvent >= 0.25 && abs(targetY - displayY) <= 0.25
     if (atRest && inputQuiet) || staleGesture {
-      let clamped = min(max(bounds.minY, displayY), bounds.maxY)
-      if abs(clamped - scroll.contentView.bounds.origin.y) >= 0.05 {
+      let clamped = (min(max(bounds.minY, displayY), bounds.maxY) * scale).rounded() / scale
+      if abs(clamped - scroll.contentView.bounds.origin.y) >= 0.01 {
         scroll.contentView.scroll(to: CGPoint(x: scroll.contentView.bounds.origin.x, y: clamped))
         scroll.reflectScrolledClipView(scroll.contentView)
       }

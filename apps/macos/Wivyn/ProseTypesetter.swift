@@ -7,9 +7,9 @@ import WivynKit
   nonisolated static let quoteIndent: CGFloat = 14
   private static let size = Metrics.body
   private static let codeSize = Metrics.body - 1.5
-  private static let headingSizes: [CGFloat] = [15.5, 14.0, 13.25]
-  private static let headingLineSpacing: [CGFloat] = [5.5, 5.5, 5.5]
-  private static let headingTracking: [CGFloat] = [-0.20, -0.10, 0]
+  private static let headingSizes: [CGFloat] = [16.5, 15.0, 14.25]
+  private static let headingLineSpacing: [CGFloat] = [6.0, 6.0, 5.5]
+  private static let headingTracking: [CGFloat] = [-0.22, -0.10, 0]
 
   // Cached fonts & dynamic NSColors so inline runs never repeatedly bridge Color -> NSColor or invoke NSFontManager.
   private struct FontKey: Hashable {
@@ -200,19 +200,19 @@ import WivynKit
   private func gap(_ block: MarkdownBlock, _ next: MarkdownBlock?) -> CGFloat {
     guard let next else { return 0 }
     switch (block.kind, next.kind) {
-    case (_, .heading(let level, _)): return level == 1 ? 24 : level == 2 ? 20 : 16
-    case (.heading(let level, _), _): return level == 1 ? 11 : level == 2 ? 10 : 9
-    case (.video, _): return 10
-    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (_, .video), (.math, _), (_, .math), (.rule, _), (_, .rule): return 16
+    case (_, .heading(let level, _)): return level == 1 ? 30 : level == 2 ? 26 : 22
+    case (.heading(let level, _), _): return level == 1 ? 14 : level == 2 ? 13 : 12
+    case (.video, _): return 12
+    case (.code, _), (_, .code), (.table, _), (_, .table), (.image, _), (_, .image), (_, .video), (.math, _), (_, .math), (.rule, _), (_, .rule): return 20
     default:
-      if (block.quote == 0) != (next.quote == 0) { return 16 }
-      if block.quote > 0 && next.quote > 0 { return 12 }
-      if block.list.isEmpty || next.list.isEmpty { return 16 }
+      if (block.quote == 0) != (next.quote == 0) { return 20 }
+      if block.quote > 0 && next.quote > 0 { return 14 }
+      if block.list.isEmpty || next.list.isEmpty { return 20 }
       // Returning from a nested sub-list to a higher-level bullet starts a new section: give it clear separation.
-      if block.list.count > next.list.count { return 16 }
+      if block.list.count > next.list.count { return 18 }
       // Stepping from a parent bullet into its first child stays tightly grouped.
-      if block.list.count < next.list.count { return 9 }
-      return block.list.count == 1 ? 12 : 11
+      if block.list.count < next.list.count { return 10 }
+      return block.list.count == 1 ? 15 : 14
     }
   }
 

@@ -53,6 +53,8 @@ final class ZeroOverdrawScrollView: NSScrollView {
   private var liveScrolling = false
   private var lastGeometry: ScrollGeometry?
   private var observerTokens: [NSObjectProtocol] = []
+  private var activeNestedScroll: (any HorizontalScrollable)?
+  private var pendingNestedScroll: (any HorizontalScrollable)?
 
   // Opt-in telemetry (`WIVYN_SCROLL_TELEMETRY=1`) for real-app 160Hz verification.
   private static let telemetryEnabled = ProcessInfo.processInfo.environment["WIVYN_SCROLL_TELEMETRY"] == "1"
@@ -219,6 +221,9 @@ final class ZeroOverdrawScrollView: NSScrollView {
   }
 
   override func scrollWheel(with event: NSEvent) {
+    if !forwardVerticalWheelToOuter, routeNestedHorizontalWheel(event, at: event.locationInWindow) {
+      return
+    }
     if forwardVerticalWheelToOuter {
       let dx = abs(event.scrollingDeltaX)
       let dy = abs(event.scrollingDeltaY)
@@ -247,6 +252,52 @@ final class ZeroOverdrawScrollView: NSScrollView {
     } else if event.phase.isEmpty && event.momentumPhase.isEmpty {
       scheduleRateHoldRelease(after: 0.22)
     }
+  }
+
+  /// Yields horizontal-dominant gestures over a wide code block, table, diff or formula to its own scroll view,
+  /// while vertical gestures keep the 160Hz VSync path of this page. Returns `true` when the event was consumed.
+  func routeNestedHorizontalWheel(_ event: NSEvent, at windowPoint: NSPoint) -> Bool {
+    let phase = event.phase
+    let momentum = event.momentumPhase
+    let dx = abs(event.scrollingDeltaX)
+    let dy = abs(event.scrollingDeltaY)
+
+    if phase == .mayBegin { return false }
+    if phase.isEmpty && momentum.isEmpty {
+      activeNestedScroll = nil
+      pendingNestedScroll = nil
+      guard let target = HorizontalScrollRegistry.scrollable(at: windowPoint, in: window),
+            dx > dy * 1.15, dx > 0.01 else { return false }
+      target.scrollView.scrollWheel(with: event)
+      return true
+    }
+    if phase == .began {
+      activeNestedScroll = nil
+      pendingNestedScroll = HorizontalScrollRegistry.scrollable(at: windowPoint, in: window)
+    }
+    if let target = activeNestedScroll {
+      target.scrollView.scrollWheel(with: event)
+      if momentum == .ended || momentum == .cancelled || phase == .cancelled { activeNestedScroll = nil }
+      return true
+    }
+    if momentum == .began || momentum == .changed {
+      return false
+    }
+    guard pendingNestedScroll != nil else { return false }
+    if phase == .ended || phase == .cancelled {
+      pendingNestedScroll = nil
+      return false
+    }
+    if dx <= 0.001 && dy <= 0.001 {
+      return true
+    }
+    guard let target = pendingNestedScroll else { return false }
+    pendingNestedScroll = nil
+    guard dx > dy else { return false }
+    activeNestedScroll = target
+    target.scrollView.scrollWheel(with: event)
+    if phase == .cancelled { activeNestedScroll = nil }
+    return true
   }
 
   override func viewDidMoveToWindow() {
@@ -456,89 +507,4 @@ final class ZeroOverdrawTableView: NSTableView {
   }
   override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
   override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
-}
-
-/// `NSHostingView` subclass that stays frozen (`layout` & `needsUpdateConstraints` skipped) while scrolling
-/// when neither its content nor its bounds changed, preventing `geometryInWindowDidChange` from bubbling
-/// constraint invalidations up to the root window `NSHostingView`.
-@MainActor
-final class ScrollFrozenHostingView<Content: View>: NSHostingView<Content> {
-  private var lastLaidOutSize: CGSize = .zero
-  private var contentDirty = true
-
-  override var needsUpdateConstraints: Bool {
-    get { super.needsUpdateConstraints }
-    set {
-      if ScrollActivity.isScrolling && newValue && !contentDirty && bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 {
-        return
-      }
-      super.needsUpdateConstraints = newValue
-    }
-  }
-
-  func markContentDirty() {
-    contentDirty = true
-  }
-
-  override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
-  override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
-
-  override func layout() {
-    if ScrollActivity.isScrolling && !contentDirty && bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 {
-      return
-    }
-    super.layout()
-    lastLaidOutSize = bounds.size
-    contentDirty = false
-  }
-}
-
-@MainActor
-final class NativeTableHostingCell: NSView {
-  private let hostView: ScrollFrozenHostingView<AnyView>
-  private var currentRowId: String = ""
-  private var currentFingerprint: Int = 0
-  private var currentWidth: Int = 0
-
-  override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
-  override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
-
-  init() {
-    self.hostView = ScrollFrozenHostingView(rootView: AnyView(EmptyView()))
-    super.init(frame: .zero)
-    wantsLayer = true
-    layerContentsRedrawPolicy = .never
-    hostView.sizingOptions = []
-    hostView.safeAreaRegions = []
-    hostView.wantsLayer = true
-    hostView.layerContentsRedrawPolicy = .onSetNeedsDisplay
-    addSubview(hostView)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
-
-  func matches(rowId: String, fingerprint: Int, width: CGFloat) -> Bool {
-    rowId == currentRowId && fingerprint == currentFingerprint && Int(width.rounded()) == currentWidth
-  }
-
-  func configure(rowId: String, fingerprint: Int, view: AnyView, width: CGFloat) {
-    let wKey = Int(width.rounded())
-    if rowId == currentRowId && fingerprint == currentFingerprint && wKey == currentWidth { return }
-    currentRowId = rowId
-    currentFingerprint = fingerprint
-    currentWidth = wKey
-    hostView.markContentDirty()
-    hostView.rootView = view
-    needsLayout = true
-  }
-
-  override func viewDidMoveToWindow() {
-    super.viewDidMoveToWindow()
-    if window != nil && appearance != nil { appearance = nil }
-  }
-  override func layout() {
-    super.layout()
-    if hostView.frame != bounds { hostView.frame = bounds }
-  }
 }

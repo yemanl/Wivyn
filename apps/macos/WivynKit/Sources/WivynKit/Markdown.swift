@@ -444,7 +444,9 @@ public enum Markdown {
     }
 
     for run in slice.runs {
-      if let rawURL = run.imageURL, let resolved = resolveMediaURL(rawURL) {
+      if isHTMLBreak(String(slice[run.range].characters), intent: run.inlinePresentationIntent) {
+        current.append(lineBreakRun())
+      } else if let rawURL = run.imageURL, let resolved = resolveMediaURL(rawURL) {
         flushText()
         let alt = String(slice[run.range].characters)
           .replacingOccurrences(of: "\u{200B}", with: "")

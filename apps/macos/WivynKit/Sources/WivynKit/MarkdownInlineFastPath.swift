@@ -210,11 +210,31 @@ extension Markdown {
     }.joined(separator: "\n")
   }
 
+  /// Whether a parsed run is an inline HTML line break (`<br>`, `<br/>`, `<br />`), never an inline code span.
+  static func isHTMLBreak(_ text: String, intent: InlinePresentationIntent?) -> Bool {
+    guard let intent, !intent.contains(.code) else { return false }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard trimmed.hasPrefix("<br"), trimmed.hasSuffix(">") else { return false }
+    let inner = trimmed.dropFirst(3).dropLast().replacingOccurrences(of: " ", with: "")
+    return inner.isEmpty || inner == "/"
+  }
+
+  static func lineBreakRun() -> AttributedString {
+    var br = AttributedString("\u{2028}")
+    br.inlinePresentationIntent = .lineBreak
+    return br
+  }
+
   /// A line break inside a paragraph reads as a space in Latin text, and as nothing next to a Chinese character.
   static func inline(_ slice: AttributedSubstring, inlineMath: [String], hasSentinels: Bool = true) -> AttributedString {
     var out = AttributedString()
     for run in slice.runs {
-      guard run.inlinePresentationIntent?.contains(.softBreak) == true else {
+      let intent = run.inlinePresentationIntent
+      if isHTMLBreak(String(slice[run.range].characters), intent: intent) {
+        out.append(lineBreakRun())
+        continue
+      }
+      guard intent?.contains(.softBreak) == true else {
         var piece = AttributedString(slice[run.range])
         piece.presentationIntent = nil
         if hasSentinels { stripBoundarySentinels(from: &piece) }

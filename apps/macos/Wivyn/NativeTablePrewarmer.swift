@@ -140,7 +140,6 @@ final class NativeTableCellPool {
       return
     }
     let start = CACurrentMediaTime()
-    let appearance = tableView.effectiveAppearance
     while cursor < queue.count {
       if ScrollActivity.isScrolling || gen != generation {
         scheduled = false
@@ -149,19 +148,10 @@ final class NativeTableCellPool {
       let idx = queue[cursor]
       cursor += 1
       guard idx >= 0 && idx < rows.count else { continue }
-      let row = rows[idx]
-      if let existing = cellCache[row.id], existing.matches(rowId: row.id, fingerprint: row.fingerprint, width: width) {
-        continue
-      }
-      let h = heightForRow(idx)
-      let cell = cellCache[row.id] ?? NativeTableHostingCell()
-      cell.appearance = appearance
-      cell.configure(rowId: row.id, fingerprint: row.fingerprint, view: makeView(row.id, idx, width), width: width)
-      cell.frame = CGRect(x: 0, y: 0, width: width, height: h)
-      cell.layoutSubtreeIfNeeded()
-      cellCache[row.id] = cell
-      touchLRU(row.id)
-      evictLRUIfNeeded(tableView: tableView, rows: rows)
+      // Pre-warm row heights only while offscreen; never call `layoutSubtreeIfNeeded()` on a detached
+      // `NSHostingView` (`window == nil`), which would rasterize SwiftUI `Text` layers at 1x non-Retina scale.
+      // In-window Retina cell warm-up is handled natively by `ZeroOverdrawTableView.prepareContent(in:)`.
+      _ = heightForRow(idx)
 
       if (CACurrentMediaTime() - start) >= budgetSeconds {
         break
@@ -202,5 +192,141 @@ final class NativeTableCellPool {
         idx += 1
       }
     }
+  }
+}
+
+/// `NSHostingView` subclass that stays frozen (`layout` & `needsUpdateConstraints` skipped) while scrolling
+/// when neither its content, bounds, nor backing scale factor changed, preventing `geometryInWindowDidChange`
+/// from bubbling constraint invalidations while guaranteeing native Retina crispness on every display.
+@MainActor
+final class ScrollFrozenHostingView<Content: View>: NSHostingView<Content> {
+  private var lastLaidOutSize: CGSize = .zero
+  private var lastLaidOutScale: CGFloat = 0
+  private var contentDirty = true
+
+  private var effectiveScale: CGFloat {
+    window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+  }
+
+  private var isLayoutCurrent: Bool {
+    !contentDirty && bounds.size == lastLaidOutSize && lastLaidOutSize.width > 0 && lastLaidOutScale == effectiveScale
+  }
+
+  override var needsUpdateConstraints: Bool {
+    get { super.needsUpdateConstraints }
+    set {
+      if ScrollActivity.isScrolling && newValue && isLayoutCurrent { return }
+      super.needsUpdateConstraints = newValue
+    }
+  }
+
+  func markContentDirty() {
+    contentDirty = true
+  }
+
+  func syncBackingScaleIfNeeded() {
+    guard let scale = window?.backingScaleFactor, scale != lastLaidOutScale else { return }
+    contentDirty = true
+    Self.applyContentsScale(scale, to: layer)
+    needsLayout = true
+    needsDisplay = true
+  }
+
+  private static func applyContentsScale(_ scale: CGFloat, to layer: CALayer?) {
+    guard let layer else { return }
+    if layer.contentsScale != scale {
+      layer.contentsScale = scale
+      layer.setNeedsDisplay()
+    }
+    if let sublayers = layer.sublayers {
+      for sub in sublayers { applyContentsScale(scale, to: sub) }
+    }
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    syncBackingScaleIfNeeded()
+  }
+
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    syncBackingScaleIfNeeded()
+  }
+
+  override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
+  override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
+
+  override func layout() {
+    if ScrollActivity.isScrolling && isLayoutCurrent { return }
+    super.layout()
+    lastLaidOutSize = bounds.size
+    if let scale = window?.backingScaleFactor {
+      lastLaidOutScale = scale
+      Self.applyContentsScale(scale, to: layer)
+    }
+    contentDirty = false
+  }
+}
+
+@MainActor
+final class NativeTableHostingCell: NSView {
+  private let hostView: ScrollFrozenHostingView<AnyView>
+  private var currentRowId: String = ""
+  private var currentFingerprint: Int = 0
+  private var currentWidth: Int = 0
+
+  override func updateTrackingAreas() { guard !ScrollActivity.isScrolling else { return }; super.updateTrackingAreas() }
+  override func resetCursorRects() { guard !ScrollActivity.isScrolling else { return }; super.resetCursorRects() }
+
+  init() {
+    self.hostView = ScrollFrozenHostingView(rootView: AnyView(EmptyView()))
+    super.init(frame: .zero)
+    wantsLayer = true
+    layerContentsRedrawPolicy = .never
+    hostView.sizingOptions = []
+    hostView.safeAreaRegions = []
+    hostView.wantsLayer = true
+    hostView.layerContentsRedrawPolicy = .onSetNeedsDisplay
+    addSubview(hostView)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+  func matches(rowId: String, fingerprint: Int, width: CGFloat) -> Bool {
+    rowId == currentRowId && fingerprint == currentFingerprint && Int(width.rounded()) == currentWidth
+  }
+
+  func configure(rowId: String, fingerprint: Int, view: AnyView, width: CGFloat) {
+    let wKey = Int(width.rounded())
+    if rowId == currentRowId && fingerprint == currentFingerprint && wKey == currentWidth { return }
+    currentRowId = rowId
+    currentFingerprint = fingerprint
+    currentWidth = wKey
+    hostView.markContentDirty()
+    hostView.rootView = view
+    needsLayout = true
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window != nil && appearance != nil { appearance = nil }
+    if let scale = window?.backingScaleFactor {
+      layer?.contentsScale = scale
+      hostView.syncBackingScaleIfNeeded()
+    }
+  }
+
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    if let scale = window?.backingScaleFactor {
+      layer?.contentsScale = scale
+      hostView.syncBackingScaleIfNeeded()
+    }
+  }
+
+  override func layout() {
+    super.layout()
+    if hostView.frame != bounds { hostView.frame = bounds }
   }
 }
