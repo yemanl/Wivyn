@@ -19,7 +19,7 @@ import SwiftUI
   private static let codeFont = NSFont.monospacedSystemFont(ofSize: Metrics.body - 1.5, weight: .regular)
   private static let codeParagraphStyle: NSParagraphStyle = {
     let style = NSMutableParagraphStyle()
-    style.lineSpacing = 5.0
+    style.lineSpacing = 4.5
     return style
   }()
   private static let baseCodeAttrs: [NSAttributedString.Key: Any] = [

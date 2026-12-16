@@ -12,11 +12,11 @@ struct Prose: NSViewRepresentable, Equatable {
   /// Room on both sides of the text for what is drawn past it (an inline code ground at the start of a line).
   /// The view is that much wider than the column on each side, so the words still line up with it.
   nonisolated static let bleed: CGFloat = 4
-  /// Composer line step: natural 17pt fragments at 14pt + 6pt `Metrics.bodyLeading`.
-  nonisolated static let lineHeight: CGFloat = 23
-  /// A reply's extra leading between wrapped lines: natural 17pt fragments at 14pt + 7.5pt leading = 24.5pt line step,
+  /// Composer line step: natural 16pt fragments at 13pt + 5pt `Metrics.bodyLeading`.
+  nonisolated static let lineHeight: CGFloat = 21
+  /// A reply's extra leading between wrapped lines: natural 16pt fragments at 13pt + 6pt leading = 22pt line step,
   /// keeping glyphs and selection highlights vertically centred instead of pinned to the bottom of a fixed line box.
-  nonisolated static let readingLineSpacing: CGFloat = 7.5
+  nonisolated static let readingLineSpacing: CGFloat = 6.0
   /// The space an inline code chip adds beside directly adjacent CJK/Latin characters, punctuation, or spaces.
   nonisolated static let chipGap: CGFloat = 2.75
   nonisolated static let chipPunctuationGap: CGFloat = 1.0

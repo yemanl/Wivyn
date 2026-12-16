@@ -132,17 +132,17 @@ enum Palette {
 
 /// Sizes. Small type, after Linear: one reading size for everyone (no dramatic scale), the chrome half a step under
 /// it, labels and timestamps under that. System fonts throughout (SF with PingFang SC for Chinese).
-/// Chinese wants air: the reading leading comes to about 1.75, and a hair of tracking keeps small CJK from clotting.
-/// The column holds about 44 Chinese characters (or 80 Latin) a line, the comfortable end for reading.
+/// Chinese wants air: the reading leading comes to about 1.7, and a hair of tracking keeps small CJK from clotting.
+/// The column holds about 58 Chinese characters (or 100 Latin) a line, keeping prose airy and code/tables comfortable.
 enum Metrics {
-  static let body: CGFloat = 14
-  static let bodyLeading: CGFloat = 6
-  static let bodyTracking: CGFloat = 0.12
+  static let body: CGFloat = 13
+  static let bodyLeading: CGFloat = 5
+  static let bodyTracking: CGFloat = 0.08
   static let ui: CGFloat = 12
   static let label: CGFloat = 11.5
   static let meta: CGFloat = 11
   static let hero: CGFloat = 16.5
-  static let column: CGFloat = 560
+  static let column: CGFloat = 760
   static let radius: CGFloat = 12
   static let smallRadius: CGFloat = 8
   static let gutter: CGFloat = 8

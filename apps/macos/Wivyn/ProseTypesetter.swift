@@ -7,9 +7,9 @@ import WivynKit
   nonisolated static let quoteIndent: CGFloat = 14
   private static let size = Metrics.body
   private static let codeSize = Metrics.body - 1.5
-  private static let headingSizes: [CGFloat] = [16.5, 15.0, 14.25]
-  private static let headingLineSpacing: [CGFloat] = [6.0, 6.0, 5.5]
-  private static let headingTracking: [CGFloat] = [-0.22, -0.10, 0]
+  private static let headingSizes: [CGFloat] = [15.5, 14.0, 13.25]
+  private static let headingLineSpacing: [CGFloat] = [5.5, 5.5, 5.5]
+  private static let headingTracking: [CGFloat] = [-0.20, -0.10, 0]
 
   // Cached fonts & dynamic NSColors so inline runs never repeatedly bridge Color -> NSColor or invoke NSFontManager.
   private struct FontKey: Hashable {
