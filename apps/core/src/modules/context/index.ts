@@ -23,6 +23,7 @@ export default defineModule(ctx => {
     description: 'Identity, project instructions and the environment in every prompt.',
     sections: [
       section('wivyn', () => `${promptConstants.principles}\n\nYour home is ${home}.`, { tag: false }),
+      section('reply', () => promptConstants.reply, { tag: false }),
       section('soul', async input => {
         const {conversationId}=input;
         if(!ctx.has('self'))return promptConstants.base;
