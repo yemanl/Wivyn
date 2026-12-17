@@ -525,6 +525,12 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   }
 
   override func mouseDown(with event: NSEvent) {
+    // Embedded block hosts (tables, math, media) do not accept first responder, so mouseDown
+    // bubbles here without NSWindow promoting ProseView; claim first responder so selection
+    // draws with Palette.select instead of the unfocused system grey and clears on blur.
+    if window?.firstResponder !== self {
+      window?.makeFirstResponder(self)
+    }
     NotificationCenter.default.post(name: .wivynSelectionChanged, object: self, userInfo: nil)
     super.mouseDown(with: event)
     // NSTextView tracks drag-selection in a modal loop inside super.mouseDown and consumes mouseUp.
