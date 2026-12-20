@@ -264,8 +264,10 @@ final class VSyncScrollEngine: NSObject {
     inFingerGesture = false
     inMomentum = false
     velocityY = 0
-    if notifyEnd && wasActive {
-      scrollView?.notifyVSyncScrollStateChanged(false)
+    if wasActive {
+      if notifyEnd {
+        scrollView?.notifyVSyncScrollStateChanged(false)
+      }
       ScrollActivity.markVSyncSettled()
     }
   }

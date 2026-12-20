@@ -487,7 +487,7 @@ final class Session {
       if let todos = try? await core.call(Modules.Todo.Read.self, .init(conversationId: conversationId)),
         isCurrent(core, token)
       {
-        conversation.todos = todos.todos
+        updateConversation { if $0.todos != todos.todos { $0.todos = todos.todos } }
       }
       wakePoll(refreshSnapshot: false)
     case .processesChanged(let conversationId):
@@ -502,12 +502,15 @@ final class Session {
       lsp = overview
     case .changesChanged(let conversationId):
       guard conversationId == selection else { return }
+      needsStateRefresh = true
       let token = fence.token()
       if let list = try? await core.call(Modules.Changes.List.self, .init(conversationId: conversationId)),
         isCurrent(core, token)
       {
-        conversation.turnChanges = Dictionary(uniqueKeysWithValues: list.turns.map { ($0.requestId, $0) })
+        let mapped = Dictionary(uniqueKeysWithValues: list.turns.map { ($0.requestId, $0) })
+        updateConversation { if $0.turnChanges != mapped { $0.turnChanges = mapped } }
       }
+      wakePoll(refreshSnapshot: false)
     case .planChanged(let conversationId):
       guard conversationId == selection else { return }
       needsStateRefresh = true
@@ -515,10 +518,11 @@ final class Session {
       if let plan = try? await core.call(Modules.Plan.Read.self, .init(conversationId: conversationId)),
         isCurrent(core, token)
       {
-        conversation.plan = plan
+        updateConversation { if $0.plan != plan { $0.plan = plan } }
+        let current = deferredConversationUpdate ?? conversation
         interactions[conversationId, default: .init()].reconcile(
-          items: conversation.items,
-          turns: conversation.turns,
+          items: current.items,
+          turns: current.turns,
           plan: plan
         )
       }

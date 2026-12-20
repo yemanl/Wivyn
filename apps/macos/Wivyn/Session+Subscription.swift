@@ -16,6 +16,14 @@ extension Session {
     self.core === targetCore && fence.accepts(token)
   }
 
+  func updateConversation(_ mutate: (inout Conversation) -> Void) {
+    if deferredConversationUpdate != nil {
+      mutate(&deferredConversationUpdate!)
+      return
+    }
+    mutate(&conversation)
+  }
+
   func publishConversation(_ next: Conversation, deferIfScrolling: Bool) {
     if deferIfScrolling && ScrollActivity.isScrolling {
       deferredConversationUpdate = next
@@ -389,6 +397,7 @@ extension Session {
   func calibrateSnapshot(core activeCore: Core, token: SessionGenerationFence.Token) async {
     guard let conversationId = token.conversationId else { return }
     let wasWorking = transcriptState.isWorking
+    let priorSettledTurns = transcriptState.turns.filter { $0.status != .pending }.map { "\($0.requestId):\($0.status.rawValue)" }
     let priorToolSig = Self.stateToolSignature(transcriptState.snapshotItems)
     let refreshState = needsStateRefresh
     needsStateRefresh = false
@@ -400,8 +409,8 @@ extension Session {
     }
 
     transcriptState.apply(snapshot: snapshot)
-    if conversation.queued != snapshot.queued {
-      conversation.queued = snapshot.queued
+    updateConversation {
+      if $0.queued != snapshot.queued { $0.queued = snapshot.queued }
     }
     var nextSubmission = submissions[conversationId] ?? ConversationSubmissionState()
     let cleared = nextSubmission.reconcile(turns: snapshot.turns, coreConnected: true)
@@ -413,14 +422,15 @@ extension Session {
     nextInteraction.reconcile(
       items: transcriptState.items,
       turns: snapshot.turns,
-      plan: conversation.plan
+      plan: (deferredConversationUpdate ?? conversation).plan
     )
     if interactions[conversationId] != nextInteraction {
       interactions[conversationId] = nextInteraction
     }
     syncTranscriptView(deferIfScrolling: true)
 
-    let settled = wasWorking && !transcriptState.isWorking
+    let currentSettledTurns = transcriptState.turns.filter { $0.status != .pending }.map { "\($0.requestId):\($0.status.rawValue)" }
+    let settled = (wasWorking && !transcriptState.isWorking) || (priorSettledTurns != currentSettledTurns)
     let toolsChanged = priorToolSig != Self.stateToolSignature(transcriptState.snapshotItems)
     if settled || refreshState || toolsChanged {
       let todos = try? await activeCore.call(Modules.Todo.Read.self, .init(conversationId: conversationId))
@@ -431,16 +441,18 @@ extension Session {
         : nil
       let latestReadiness = settled ? (try? await activeCore.call(Modules.Models.Readiness.self)) : nil
       guard isCurrent(activeCore, token) else { return }
-      if let todos, conversation.todos != todos.todos { conversation.todos = todos.todos }
+      if let todos {
+        updateConversation { if $0.todos != todos.todos { $0.todos = todos.todos } }
+      }
       if let turnChanges {
         let mapped = Dictionary(uniqueKeysWithValues: turnChanges.turns.map { ($0.requestId, $0) })
-        if conversation.turnChanges != mapped { conversation.turnChanges = mapped }
+        updateConversation { if $0.turnChanges != mapped { $0.turnChanges = mapped } }
       }
       if settled || refreshState {
         refreshGitStatus()
       }
       if let plan {
-        if conversation.plan != plan { conversation.plan = plan }
+        updateConversation { if $0.plan != plan { $0.plan = plan } }
         var reconciled = interactions[conversationId] ?? ConversationInteractionState()
         reconciled.reconcile(
           items: transcriptState.items,
@@ -453,7 +465,7 @@ extension Session {
       }
       if var composer {
         if let pending = pendingThinking[conversationId] { composer.thinking = pending.level }
-        if conversation.composer != composer { conversation.composer = composer }
+        updateConversation { if $0.composer != composer { $0.composer = composer } }
       }
       if let latestReadiness, readiness != latestReadiness { readiness = latestReadiness }
       if settled {

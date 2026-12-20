@@ -149,6 +149,7 @@ private final class FlippedHostingDocumentView<Hosted: View>: FlippedHostingDocu
   var host: NSView { controller.view }
   var isHorizontal: Bool
   private var syncing = false
+  private var axHydrated = false
 
   init(rootView: Hosted, isHorizontal: Bool) {
     self.controller = NSHostingController(rootView: rootView)
@@ -165,6 +166,28 @@ private final class FlippedHostingDocumentView<Hosted: View>: FlippedHostingDocu
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window == nil { axHydrated = false }
+  }
+
+  override func accessibilityChildren() -> [Any]? {
+    let initial = super.accessibilityChildren()
+    if !axHydrated, window != nil, (controller.view.accessibilityChildren()?.isEmpty ?? true),
+       let anyRoot = controller.rootView as? AnyView
+    {
+      axHydrated = true
+      if let refreshed = AnyView(anyRoot.id("ax-hydrated")) as? Hosted {
+        controller.rootView = refreshed
+      }
+      controller.view.invalidateIntrinsicContentSize()
+      controller.view.needsLayout = true
+      controller.view.layoutSubtreeIfNeeded()
+      return super.accessibilityChildren()
+    }
+    return initial
+  }
 
   func measureSize(in proposal: CGSize) -> CGSize {
     controller.sizeThatFits(in: proposal)
@@ -246,6 +269,12 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
     context.coordinator.documentView = doc
     context.coordinator.attachProxy(proxy, isHorizontal: isHorizontal)
     context.coordinator.observeViewportResize(scroll: scroll)
+    scroll.onWindowAttached = { [weak coordinator = context.coordinator] in
+      coordinator?.requestSync()
+    }
+    scroll.onLayout = { [weak coordinator = context.coordinator] in
+      coordinator?.requestSync()
+    }
     return scroll
   }
 
@@ -260,9 +289,7 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
     if let doc = c.documentView {
       doc.isHorizontal = isHorizontal
       doc.controller.rootView = wrappedContent(coordinator: c)
-      if !ScrollActivity.isScrolling {
-        doc.syncSize(viewportSize: scroll.contentSize)
-      }
+      c.requestSync()
     }
   }
 
@@ -299,11 +326,32 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
     weak var documentView: FlippedHostingDocumentView<Hosted>?
     var anchors: [String: CGRect] = [:]
     private var frameObserver: NSObjectProtocol?
+    private var scrollActivityToken: UUID?
+    private var needsSyncAfterScroll = false
 
     func teardown() {
       if let frameObserver {
         NotificationCenter.default.removeObserver(frameObserver)
         self.frameObserver = nil
+      }
+      if let token = scrollActivityToken {
+        ScrollActivity.removeObserver(token)
+        scrollActivityToken = nil
+      }
+    }
+
+    func requestSync() {
+      guard let scroll = scrollView, let doc = documentView else { return }
+      if ScrollActivity.isScrolling {
+        needsSyncAfterScroll = true
+        return
+      }
+      needsSyncAfterScroll = false
+      let priorFrame = doc.frame
+      doc.syncSize(viewportSize: scroll.contentSize)
+      if doc.frame != priorFrame, let window = scroll.window {
+        NSAccessibility.post(element: scroll, notification: .layoutChanged)
+        NSAccessibility.post(element: window, notification: .layoutChanged)
       }
     }
 
@@ -312,11 +360,14 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
         forName: NSView.frameDidChangeNotification,
         object: scroll.contentView,
         queue: nil
-      ) { [weak self, weak scroll] _ in
+      ) { [weak self] _ in
         MainActor.assumeIsolated {
-          guard let self, let scroll, let doc = self.documentView else { return }
-          doc.syncSize(viewportSize: scroll.contentSize)
+          self?.requestSync()
         }
+      }
+      scrollActivityToken = ScrollActivity.addObserver { [weak self] active in
+        guard let self, !active, self.needsSyncAfterScroll else { return }
+        self.requestSync()
       }
     }
 

@@ -11,6 +11,13 @@ import { openCore, gateway, streamed, settled, until } from '../../testing/core.
 import { promptConstants } from '../context/prompts.js';
 import { localDay } from '../../runtime/local-day.js';
 import type { Op } from '../../runtime/mind.js';
+const userText = (content: unknown): string =>
+  typeof content === 'string'
+    ? content
+    : Array.isArray(content)
+      ? content.map(part => (part && typeof part === 'object' && 'text' in part ? String(part.text) : '')).join('\n')
+      : '';
+
 const version = (id: number, live: number, text: string): Op[] => [
   {
     module: 'self',
@@ -46,9 +53,11 @@ for (const zone of ['Asia/Shanghai', 'America/New_York', 'Europe/Berlin']) {
     const root = await mkdtemp(join(tmpdir(), 'wivyn-self-'));
     let now = new Date(2026, 10, 14, 23, 59).getTime(),
       ctx!: ModuleContext;
-    const calls: string[] = [];
+    const calls: { user: string; system: string; serialized: string }[] = [];
     const model = await gateway((body, response) => {
-      calls.push(JSON.stringify(body.messages));
+      const lastUser = [...body.messages].reverse().find(message => message.role === 'user');
+      const system = String(body.messages.find(message => message.role === 'system')?.content ?? '');
+      calls.push({ user: userText(lastUser?.content), system, serialized: JSON.stringify(body.messages) });
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       response.end(streamed('Synthetic answer.'));
     });
@@ -64,22 +73,24 @@ for (const zone of ['Asia/Shanghai', 'America/New_York', 'Europe/Berlin']) {
     let core = await open();
     try {
       const id = await core.root();
-      const say = async () => {
+      const say = async (marker: string) => {
         await core.conversations.submit({
           schemaVersion: 1,
           conversationId: id,
           requestId: randomUUID(),
-          message: 'Synthetic work.',
+          message: marker,
         });
         await settled(core, id);
+        const captured = calls.slice().reverse().find(call => call.system.includes('我是 Wivyn') && call.user.includes(marker))?.serialized;
+        assert.ok(captured, `expected captured prompt for ${marker}; got users=${JSON.stringify(calls.map(c => c.user.slice(0, 80)))}`);
+        return captured;
       };
       assert.deepEqual(ctx.use('self').ground(now), {
         base: promptConstants.base,
         narrative: '',
         relationship: '',
       });
-      await say();
-      const before = calls.at(-1)!;
+      const before = await say('Synthetic work 1.');
       const next = new Date(2026, 10, 15).getTime();
       const committed = await ctx
         .use('pulse')
@@ -90,16 +101,16 @@ for (const zone of ['Asia/Shanghai', 'America/New_York', 'Europe/Berlin']) {
           ops: version(1, next, 'NARRATIVE_VERSION_ONE'),
         });
       assert.deepEqual(committed.rejected, []);
-      await say();
-      assert.doesNotMatch(calls.at(-1)!, /NARRATIVE_VERSION/);
+      const sameDay = await say('Synthetic work 2.');
+      assert.doesNotMatch(sameDay, /NARRATIVE_VERSION/);
       assert.match(before, /2026-11-14/);
       await core.close();
       core = await open();
       assert.equal(ctx.use('self').ground(now).narrative, '');
       now = next;
-      await say();
-      assert.match(calls.at(-1)!, /NARRATIVE_VERSION_ONE/);
-      assert.match(calls.at(-1)!, /2026-11-15/);
+      const rolled = await say('Synthetic work 3.');
+      assert.match(rolled, /NARRATIVE_VERSION_ONE/);
+      assert.match(rolled, /2026-11-15/);
       await ctx
         .use('pulse')
         .commit({
@@ -108,8 +119,8 @@ for (const zone of ['Asia/Shanghai', 'America/New_York', 'Europe/Berlin']) {
           summary: 'Next future version',
           ops: version(2, localDay(next).nextStart, 'NARRATIVE_VERSION_TWO'),
         });
-      await say();
-      assert.doesNotMatch(calls.at(-1)!, /NARRATIVE_VERSION_TWO/);
+      const beforeSecondRoll = await say('Synthetic work 4.');
+      assert.doesNotMatch(beforeSecondRoll, /NARRATIVE_VERSION_TWO/);
       const rejected = await ctx
         .use('pulse')
         .commit({
@@ -133,8 +144,10 @@ for (const zone of ['Asia/Shanghai', 'America/New_York', 'Europe/Berlin']) {
       await until(async () =>
         (await ctx.use('conversations').turns(child.id)).every(turn => turn.status !== 'pending'),
       );
-      assert.doesNotMatch(calls.at(-1)!, /NARRATIVE_VERSION/);
-      assert.ok(calls.at(-1)!.includes('我是 Wivyn'));
+      const childCall = calls.slice().reverse().find(call => call.system.includes('我是 Wivyn') && call.user.includes('Child work.'))?.serialized;
+      assert.ok(childCall, 'expected captured prompt for child');
+      assert.doesNotMatch(childCall, /NARRATIVE_VERSION/);
+      assert.ok(childCall.includes('我是 Wivyn'));
       const db = new DatabaseSync(join(root, 'data/modules/self/self.sqlite'));
       assert.deepEqual(
         { ...db.prepare('SELECT trust,ease,resonance,summary FROM relationship WHERE id=0').get() },
@@ -160,9 +173,13 @@ for (const zone of ['Asia/Shanghai', 'America/New_York', 'Europe/Berlin']) {
     const root = await mkdtemp(join(tmpdir(), 'wivyn-self-midnight-'));
     let now = new Date(2026, 10, 14, 23, 59, 59, 999).getTime(),
       ctx!: ModuleContext;
-    const systems: string[] = [];
+    const systems: { user: string; system: string }[] = [];
     const model = await gateway((body, response) => {
-      systems.push(String(body.messages.find(message => message.role === 'system')?.content));
+      const lastUser = [...body.messages].reverse().find(message => message.role === 'user');
+      systems.push({
+        user: userText(lastUser?.content),
+        system: String(body.messages.find(message => message.role === 'system')?.content ?? ''),
+      });
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       response.end(streamed('Synthetic answer.'));
     });
@@ -196,25 +213,28 @@ for (const zone of ['Asia/Shanghai', 'America/New_York', 'Europe/Berlin']) {
         now = next;
         return result;
       };
-      const say = async () => {
+      const say = async (marker: string) => {
         await core.conversations.submit({
           schemaVersion: 1,
           conversationId: id,
           requestId: randomUUID(),
-          message: 'Synthetic midnight work.',
+          message: marker,
         });
         await settled(core, id);
+        const captured = systems.slice().reverse().find(entry => entry.system.includes('我是 Wivyn') && entry.user.includes(marker))?.system;
+        assert.ok(captured, `expected captured system prompt for ${marker}; got users=${JSON.stringify(systems.map(s => s.user.slice(0, 80)))}`);
+        return captured;
       };
-      await say();
+      const firstSystem = await say('Synthetic midnight work 1.');
       self.ground = ground;
-      assert.ok(systems[0]!.includes('Date: 2026-11-14'));
-      assert.equal(systems[0]!.includes('Date: 2026-11-15'), false);
-      assert.equal(systems[0]!.includes('SYNTHETIC_MIDNIGHT_GROUND'), false);
-      await say();
-      assert.ok(systems[1]!.includes('Date: 2026-11-15'));
-      assert.ok(systems[1]!.includes('SYNTHETIC_MIDNIGHT_GROUND'));
-      await say();
-      assert.equal(systems[2], systems[1]);
+      assert.ok(firstSystem.includes('Date: 2026-11-14'));
+      assert.equal(firstSystem.includes('Date: 2026-11-15'), false);
+      assert.equal(firstSystem.includes('SYNTHETIC_MIDNIGHT_GROUND'), false);
+      const secondSystem = await say('Synthetic midnight work 2.');
+      assert.ok(secondSystem.includes('Date: 2026-11-15'));
+      assert.ok(secondSystem.includes('SYNTHETIC_MIDNIGHT_GROUND'));
+      const thirdSystem = await say('Synthetic midnight work 3.');
+      assert.equal(thirdSystem, secondSystem);
     } finally {
       await core.close();
       await model.close();
@@ -227,9 +247,13 @@ test('new conversations receive sleep ground and held dispositions immediately w
   const root = await mkdtemp(join(tmpdir(), 'wivyn-self-dispositions-'));
   let now = new Date(2026, 10, 14, 12, 0).getTime(),
     ctx!: ModuleContext;
-  const systems: string[] = [];
+  const systems: { user: string; system: string }[] = [];
   const model = await gateway((body, response) => {
-    systems.push(String(body.messages.find(message => message.role === 'system')?.content));
+    const lastUser = [...body.messages].reverse().find(message => message.role === 'user');
+    systems.push({
+      user: userText(lastUser?.content),
+      system: String(body.messages.find(message => message.role === 'system')?.content ?? ''),
+    });
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     response.end(streamed('Synthetic answer.'));
   });
@@ -317,32 +341,33 @@ test('new conversations receive sleep ground and held dispositions immediately w
       ],
     });
     assert.deepEqual(committed.rejected, []);
-    const say = async (conversationId: string) => {
+    const say = async (conversationId: string, marker: string) => {
       await core.conversations.submit({
         schemaVersion: 1,
         conversationId,
         requestId: randomUUID(),
-        message: 'Hello.',
+        message: marker,
       });
       await settled(core, conversationId);
+      const captured = systems.slice().reverse().find(entry => entry.system.includes('我是 Wivyn') && entry.user.includes(marker))?.system;
+      assert.ok(captured, `expected captured system prompt for ${marker}; got users=${JSON.stringify(systems.map(s => s.user.slice(0, 80)))}`);
+      return captured;
     };
     // Existing conversation created before sleep keeps its cached system prompt intact.
-    await say(existing);
-    assert.equal(systems.at(-1)!.includes(longNarrative), false);
-    assert.equal(systems.at(-1)!.includes('Prefer direct technical explanations without fluff.'), false);
+    const existingSoul = await say(existing, 'Hello existing 1.');
+    assert.equal(existingSoul.includes(longNarrative), false);
+    assert.equal(existingSoul.includes('Prefer direct technical explanations without fluff.'), false);
     // New conversation created after sleep picks up narrative, relationship, and held dispositions immediately.
     now += 1000;
     const fresh = (await core.conversations.create({ conversationId: randomUUID() })).conversationId;
-    await say(fresh);
-    const freshSoul = systems.at(-1)!;
+    const freshSoul = await say(fresh, 'Hello fresh.');
     assert.ok(freshSoul.includes('- (taste) Prefer direct technical explanations without fluff.'));
     assert.equal(freshSoul.includes('Candidate disposition should stay hidden.'), false);
     assert.ok(freshSoul.includes(longNarrative));
     assert.ok(freshSoul.includes(longRelationship));
     // After local midnight rollover, existing conversation also picks them up.
     now = next;
-    await say(existing);
-    const rolledSoul = systems.at(-1)!;
+    const rolledSoul = await say(existing, 'Hello existing 2.');
     assert.ok(rolledSoul.includes('- (taste) Prefer direct technical explanations without fluff.'));
     assert.ok(rolledSoul.includes(longNarrative));
     assert.ok(rolledSoul.includes(longRelationship));

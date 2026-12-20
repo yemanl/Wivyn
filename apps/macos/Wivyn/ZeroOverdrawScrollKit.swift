@@ -38,6 +38,8 @@ final class ZeroOverdrawScrollView: NSScrollView {
 
   var onGeometryChange: ((ScrollGeometry) -> Void)?
   var onScrollingChange: ((Bool) -> Void)?
+  var onWindowAttached: (() -> Void)?
+  var onLayout: (() -> Void)?
   var forwardVerticalWheelToOuter: Bool = false
   var usesVSyncResampling: Bool = true
   var telemetryTag: String = "native-scroll"
@@ -300,11 +302,18 @@ final class ZeroOverdrawScrollView: NSScrollView {
     return true
   }
 
+  override func layout() {
+    super.layout()
+    onLayout?()
+    emitGeometryIfChanged()
+  }
+
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     if window == nil {
       releaseRateHold()
     } else {
+      onWindowAttached?()
       emitGeometryIfChanged()
     }
   }

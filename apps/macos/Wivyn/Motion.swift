@@ -150,9 +150,12 @@ extension AnyTransition {
       runSyncOnMain { markActive() }
     }
     center.addObserver(forName: NSView.boundsDidChangeNotification, object: nil, queue: nil) { note in
-      guard note.object is NSClipView else { return }
+      guard let clip = note.object as? NSClipView else { return }
       runSyncOnMain {
-        guard programmaticDepth == 0 else { return }
+        guard programmaticDepth == 0,
+              clip.window != nil,
+              !(clip.documentView is NSTextView)
+        else { return }
         markActive()
       }
     }

@@ -203,6 +203,7 @@ final class ScrollFrozenHostingView<Content: View>: NSHostingView<Content> {
   private var lastLaidOutSize: CGSize = .zero
   private var lastLaidOutScale: CGFloat = 0
   private var contentDirty = true
+  private var axHydrated = false
 
   private var effectiveScale: CGFloat {
     window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
@@ -245,7 +246,23 @@ final class ScrollFrozenHostingView<Content: View>: NSHostingView<Content> {
 
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
+    if window == nil { axHydrated = false }
     syncBackingScaleIfNeeded()
+  }
+
+  override func accessibilityChildren() -> [Any]? {
+    let initial = super.accessibilityChildren()
+    if !axHydrated, window != nil, (initial?.isEmpty ?? true), let anyRoot = rootView as? AnyView {
+      axHydrated = true
+      if let refreshed = AnyView(anyRoot.id("ax-hydrated")) as? Content {
+        rootView = refreshed
+      }
+      invalidateIntrinsicContentSize()
+      needsLayout = true
+      layoutSubtreeIfNeeded()
+      return super.accessibilityChildren()
+    }
+    return initial
   }
 
   override func viewDidChangeBackingProperties() {

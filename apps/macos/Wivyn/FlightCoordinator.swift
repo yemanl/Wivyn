@@ -85,7 +85,9 @@ extension EnvironmentValues {
 
   /// Converts an AppKit screen-space rect (bottom-left origin) into `"conversation"` coordinate space (top-left origin).
   func conversationRect(fromScreenRect screenRect: CGRect) -> CGRect? {
-    guard let window = NSApp?.keyWindow ?? NSApp?.mainWindow,
+    guard let window = NSApp?.keyWindow
+            ?? NSApp?.mainWindow
+            ?? NSApp?.windows.first(where: { $0.isVisible && $0.canBecomeMain && $0.contentView != nil }),
           let contentHeight = window.contentView?.bounds.height, contentHeight > 0 else {
       return nil
     }
