@@ -122,7 +122,6 @@ export function wakingPresence(db: () => DatabaseSync, ctx: ModuleContext, log: 
           slot: 'mind',
           system: promptConstants.waking!,
           input: serialize(),
-          maxTokens: 2000,
           timeoutMs: MIND_TIMEOUT_MS,
           signal,
         });

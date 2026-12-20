@@ -49,16 +49,10 @@ export function mindExploration(
   const observations = explorationObservation(db, ctx, log);
   let activeJob: string | undefined, activeId: string | undefined;
   let active: Conversation | undefined,
-    stopReason: 'owner' | 'budget' | 'stop' | undefined,
+    stopReason: 'owner' | 'stop' | undefined,
     abort: Promise<void> | undefined,
     unsubscribe = () => {},
     stopped = false;
-  const settings = () => {
-    const row = db.prepare('SELECT * FROM exploration_settings WHERE id=1').get();
-    return { perRun: Number(row?.per_run_tokens ?? 80000), daily: Number(row?.daily_tokens ?? 300000) };
-  };
-  const spent = () =>
-    Number(db.prepare('SELECT tokens FROM budget WHERE day=?').get(localDay(ctx.now()).date)?.tokens ?? 0);
   const sleeping = () =>
     Boolean(db.prepare("SELECT 1 FROM sleeps WHERE state IN ('sleeping','rolling_back')").get());
   const canRun = (manual = false) => (manual ? !ownerBusy() : idle()) && !sleeping();
@@ -150,12 +144,6 @@ export function mindExploration(
       if (!curiosity || !['open', 'exploring'].includes(String(curiosity.status))) return;
       if (!canRun(manual)) return { paused: true };
       let run = db.prepare('SELECT * FROM exploration_runs WHERE job_id=?').get(job.id);
-      const limits = settings();
-      if (run && Number(run.tokens) >= Number(run.token_limit)) return;
-      if (spent() >= limits.daily) {
-        db.prepare('UPDATE jobs SET not_before=? WHERE id=?').run(localDay(ctx.now()).nextStart, job.id);
-        return { paused: true };
-      }
       if (ctx.use('models').readiness() !== 'ready') throw new Error('exploration_model_unavailable');
       job.signal.throwIfAborted();
       const cwd = resolve(ctx.directory, '../../sandbox', curiosityId);
@@ -179,17 +167,16 @@ export function mindExploration(
         .exploration({ conversationId, cwd, title: String(curiosity.question) });
       if (!run) {
         const cursor = await usage(conversationId);
-        db.prepare('INSERT INTO exploration_runs VALUES (?,?,NULL,0,?,?,?)').run(
+        db.prepare('INSERT INTO exploration_runs VALUES (?,?,NULL,0,?,0,?)').run(
           job.id,
           conversationId,
           cursor,
-          limits.perRun,
           ctx.now(),
         );
         run = db.prepare('SELECT * FROM exploration_runs WHERE job_id=?').get(job.id)!;
       }
-      if (charge(job.id, await usage(conversationId)) >= Number(run.token_limit)) return;
-      if (!canRun(manual) || spent() >= limits.daily) return { paused: true };
+      charge(job.id, await usage(conversationId));
+      if (!canRun(manual)) return { paused: true };
       await state(curiosityId, 'exploring', conversationId);
       stopReason = undefined;
       abort = undefined;
@@ -197,19 +184,6 @@ export function mindExploration(
       activeJob = job.id;
       activeId = conversationId;
       ctx.emit('changed', {});
-      let monitoring = Promise.resolve(),
-        timer: ReturnType<typeof setInterval> | undefined;
-      const monitor = () => {
-        monitoring = monitoring
-          .then(async () => {
-            if (active !== handle) return;
-            if (charge(job.id, await usage(conversationId)) >= Number(run!.token_limit)) stop('budget');
-          })
-          .catch(() => {
-            stop('stop');
-          });
-        return monitoring;
-      };
       const onAbort = () => stop('stop');
       job.signal.addEventListener('abort', onAbort, { once: true });
       let answered = false;
@@ -222,11 +196,7 @@ export function mindExploration(
           : undefined;
         const requestId = prior?.status === 'pending' ? String(run.request_id) : randomUUID();
         db.prepare('UPDATE exploration_runs SET request_id=? WHERE job_id=?').run(requestId, job.id);
-        const message = `${promptConstants.exploration}\n${modelInput({ question: curiosity.question, sandbox: cwd, remainingTokens: Math.max(0, Number(run.token_limit) - Number(run.tokens)) }, ctx.now())}`;
-        timer = setInterval(() => {
-          void monitor();
-        }, 25);
-        timer.unref();
+        const message = `${promptConstants.exploration}\n${modelInput({ question: curiosity.question, sandbox: cwd }, ctx.now())}`;
         job.signal.throwIfAborted();
         if (!canRun(manual)) stop('owner');
         if (stopReason) return { paused: true };
@@ -237,15 +207,11 @@ export function mindExploration(
           .use('conversations')
           .appendExploration({ conversationId, requestId, message });
         const outcome = await submission.wait(context);
-        await monitor();
         await abort;
         if (stopReason === 'owner' || stopReason === 'stop') return { paused: true };
-        if (stopReason === 'budget') return;
         if (outcome.status !== 'done') throw new Error('exploration_run_failed');
         answered = true;
       } finally {
-        if (timer) clearInterval(timer);
-        await monitoring;
         await abort;
         charge(job.id, await usage(conversationId));
         active = undefined;
@@ -270,11 +236,6 @@ export function mindExploration(
     // Recovered durable tasks must rejoin the idle scheduler before making another provider request.
     if (!active || activeId !== root || !activeJob || stopReason)
       throw new Error('exploration_not_scheduled');
-    const row = db.prepare('SELECT token_limit FROM exploration_runs WHERE job_id=?').get(activeJob)!;
-    if (charge(activeJob, await usage(root)) >= Number(row.token_limit)) {
-      stop('budget');
-      throw new Error('exploration_run_budget');
-    }
     return undefined;
   };
   const afterResponse: GenerationHooks['afterResponse'] = async (message, api) => {
@@ -293,8 +254,7 @@ export function mindExploration(
       activeId,
       billableTokens(message.usage),
     );
-    const row = db.prepare('SELECT * FROM exploration_runs WHERE job_id=?').get(activeJob)!;
-    if (charge(activeJob, await usage(activeId)) >= Number(row.token_limit)) stop('budget');
+    charge(activeJob, await usage(activeId));
   };
   function resume(conversationId: string): { jobId: string; status: 'started' | 'already_exploring' } {
     const curiosity = db
@@ -321,7 +281,6 @@ export function mindExploration(
       ctx.emit('changed', {});
       return { jobId: String(existing.id), status: 'started' };
     }
-    if (spent() >= settings().daily) throw new ModuleError('exploration_daily_budget');
     if (ctx.use('models').readiness() !== 'ready') throw new ModuleError('exploration_model_unavailable');
     const at = ctx.now(),
       jobId = `explore:manual:${randomUUID()}`;

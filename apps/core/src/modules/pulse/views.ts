@@ -124,12 +124,6 @@ export function pulseViews(
     op: operationView(rejection.op),
     reason: rejection.reason.slice(0, 2000),
   });
-  const budget = () => {
-    const row = db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();
-    return row
-      ? { perRunTokens: Number(row.per_run_tokens), dailyTokens: Number(row.daily_tokens) }
-      : { perRunTokens: 80000, dailyTokens: 300000 };
-  };
   return {
     presence: async () => {
       const value = presence().read();
@@ -290,32 +284,6 @@ export function pulseViews(
         next:
           after.length > 100 ? mindCursor(['explorations'], [page[99]!.at, page[99]!.conversationId]) : null,
       };
-    },
-    settings: async ({ budget: requested }: z.input<typeof pulse.methods.settings.input>) => {
-      if (requested) {
-        const before = db().prepare('SELECT * FROM exploration_settings WHERE id=1').get();
-        const result = await log().commit({
-          origin: 'owner',
-          kind: 'exploration_budget',
-          summary: 'Updated exploration budget',
-          ops: [
-            {
-              module: 'pulse',
-              op: 'exploration_settings',
-              id: '[1]',
-              before: (before ?? null) as MindValue,
-              after: {
-                id: 1,
-                per_run_tokens: requested.perRunTokens,
-                daily_tokens: requested.dailyTokens,
-                updated_at: ctx.now(),
-              },
-            },
-          ],
-        });
-        if (result.rejected.length) throw new ModuleError('mind_change_rejected');
-      }
-      return { budget: budget() };
     },
     reminders: async ({ includeClosed }: z.input<typeof pulse.methods.reminders.input>) => {
       return { reminders: reminders ? reminders().list(includeClosed ?? false) : [] };

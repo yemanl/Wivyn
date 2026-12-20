@@ -55,10 +55,6 @@ export const RejectedOpViewSchema = z.strictObject({ op: OpViewSchema, reason: z
 export const VisibilityEventSchema = z.strictObject({
   id: MindIdSchema, kind: z.enum(['tamper', 'escape','mind_backoff','mind_recovered','compaction_degraded','forget_unreachable']), detail: z.string().max(4_000), at: z.iso.datetime(),
 });
-export const ExplorationBudgetSchema = z.strictObject({
-  perRunTokens: z.number().int().positive().max(10_000_000),
-  dailyTokens: z.number().int().positive().max(100_000_000),
-});
 export type NodeSummary = z.infer<typeof NodeSummarySchema>;
 export type NodeView = z.infer<typeof NodeViewSchema>;
 export type ConcernView = z.infer<typeof ConcernViewSchema>;

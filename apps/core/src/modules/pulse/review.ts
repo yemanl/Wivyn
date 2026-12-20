@@ -280,7 +280,6 @@ export function sleepReview(ctx: ModuleContext, db: () => DatabaseSync): SleepPh
         slot: 'mind',
         system: promptConstants.review!,
         input: serialized,
-        maxTokens: 6000,
         timeoutMs: MIND_TIMEOUT_MS,
         signal,
       });

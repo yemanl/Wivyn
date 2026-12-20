@@ -36,7 +36,8 @@ export type CompletionRequest = {
   system: string;
   /** The one user message. Untrusted text goes inside JSON in it, and the system prompt says so. */
   input: string;
-  maxTokens: number;
+  /** Optional output token ceiling. Omit to use the model's own `maxTokens`. */
+  maxTokens?: number;
   /** Wall-clock limit for the entire request, from dispatch through the end of the stream. */
   timeoutMs: number;
   signal: AbortSignal;
@@ -48,8 +49,8 @@ export type ModelsApi = {
   readiness(): AgentReadiness;
   /**
    * One request to the slot's model, or the default one, for a Module that needs a model of its own: the reply's text,
-   * or undefined while no model is ready. `maxTokens` is capped at the model's. A request that fails or does not finish
-   * throws. It is not retried.
+   * or undefined while no model is ready. Uses `model.maxTokens` when `maxTokens` is omitted, or caps it at the
+   * model's limit when given. A request that fails or does not finish throws. It is not retried.
    */
   complete(request: CompletionRequest): Promise<string | undefined>;
   completionLimits(slot?: ModelSlot): { contextWindow: number; maxTokens: number } | null;
@@ -265,7 +266,7 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
                 { systemPrompt: system, messages: [{ role: 'user', content: input, timestamp: 0 }] },
                 {
                   signal: combined,
-                  maxTokens: Math.min(maxTokens, model.maxTokens),
+                  maxTokens: maxTokens === undefined ? model.maxTokens : Math.min(maxTokens, model.maxTokens),
                   temperature,
                   timeoutMs,
                   maxRetries: 0,

@@ -44,7 +44,7 @@ export default defineModule(ctx => {
       slot: 'title',
       system: prompt,
       input: JSON.stringify({ untrustedUserMessage: [...message].slice(0, TITLE_LIMITS.inputChars).join('') }),
-      maxTokens: 200, timeoutMs: TITLE_LIMITS.milliseconds, signal: controller.signal,
+      timeoutMs: TITLE_LIMITS.milliseconds, signal: controller.signal,
     })
       .then(reply => reply === undefined ? undefined : cleanTitle(reply))
       .then(title => title === undefined || controller.signal.aborted ? undefined : ctx.use('conversations').nameIfUntitled(conversationId, title))

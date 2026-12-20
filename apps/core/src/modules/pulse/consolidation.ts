@@ -10,10 +10,11 @@ export const SLEEP_INPUT_TOKEN_LIMIT = 64000;
 export const SLEEP_MIN_INPUT_TOKEN_LIMIT = 16000;
 export const SLEEP_MAX_INPUT_TOKEN_LIMIT = 128000;
 export const RELATED_EPISODE_LIMIT = 24;
-export function sleepInputTokenLimit(ctx: ModuleContext, outputReserve = 6000): number {
+export function sleepInputTokenLimit(ctx: ModuleContext, outputReserve?: number): number {
   const limits = ctx.has('models') ? ctx.use('models').completionLimits('mind') : null;
   if (!limits) return SLEEP_INPUT_TOKEN_LIMIT;
-  const safeCeiling = Math.max(2000, limits.contextWindow - outputReserve);
+  const reserve = outputReserve ?? Math.min(limits.maxTokens, Math.floor(limits.contextWindow * 0.5));
+  const safeCeiling = Math.max(2000, limits.contextWindow - reserve);
   const scaled = Math.floor(safeCeiling * 0.6);
   return Math.min(safeCeiling, SLEEP_MAX_INPUT_TOKEN_LIMIT, Math.max(SLEEP_MIN_INPUT_TOKEN_LIMIT, scaled));
 }
@@ -70,7 +71,6 @@ export function sleepConsolidation(ctx: ModuleContext): SleepPhase {
         slot: 'mind',
         system: promptConstants.consolidation!,
         input: serialize(),
-        maxTokens: 6000,
         timeoutMs: MIND_TIMEOUT_MS,
         signal,
       });

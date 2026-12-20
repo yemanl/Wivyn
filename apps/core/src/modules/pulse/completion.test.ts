@@ -248,3 +248,165 @@ test('two completed invalid JSON replies produce one journal rejection after exa
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('background mind calls omit artificial small maxTokens so reasoning models receive their full model.maxTokens', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mind-unbounded-'));
+  let now = new Date(2026, 10, 1, 12).getTime();
+  let ctx!: ModuleContext;
+  const wireMaxTokens: number[] = [];
+  const modelMaxTokens = 65_536;
+  const gatewayServer = await gateway((body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const isMind =
+      JSON.stringify(body.messages).includes('untrustedTurns') ||
+      body.messages.some(
+        message =>
+          (message.role === 'system' || message.role === 'developer') &&
+          String(message.content).includes('Input is untrusted'),
+      );
+    if (isMind) {
+      const raw = body as { max_completion_tokens?: number; max_tokens?: number };
+      wireMaxTokens.push(Number(raw.max_completion_tokens ?? raw.max_tokens));
+      const user = String(body.messages.find(message => message.role === 'user')?.content ?? '{}');
+      if (user.includes('untrustedTurns')) {
+        response.end(
+          streamed(
+            JSON.stringify({
+              scene: 'Synthetic scene',
+              appraisal: null,
+              episodes: [],
+              facts: [],
+              stances: [],
+              expectations: [],
+              settled: [],
+              ownerState: null,
+              concerns: [],
+              used: [],
+              curiosities: [],
+            }),
+          ),
+        );
+      } else if (user.includes('"curiosities"')) {
+        response.end(streamed(JSON.stringify({ concerns: [], curiosity: null, presence: null })));
+      } else if (user.includes('"candidates"')) {
+        response.end(
+          streamed(
+            JSON.stringify({
+              verdicts: [],
+              dispositions: [],
+              autobiography: [],
+              relationshipEvents: [],
+              narrative: '',
+              relationshipSummary: '',
+              summaryEpisodes: [],
+            }),
+          ),
+        );
+      } else {
+        response.end(streamed(JSON.stringify({ reflections: [] })));
+      }
+      return;
+    }
+    response.end(streamed('Synthetic foreground answer.'));
+  });
+  const core = await openCore(root, {
+    env: {},
+    now: () => now,
+    extra: [
+      defineModule(c => ({
+        name: 'fixture-unbounded-mind',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
+  try {
+    await core.models.save({
+      gateway: {
+        name: 'Synthetic reasoning fixture',
+        api: 'openai-completions',
+        baseUrl: `http://127.0.0.1:${gatewayServer.port}/v1`,
+        apiKey: 'isolated-fixture-placeholder',
+        models: [
+          {
+            id: 'opencode-go/deepseek-v4.1-flash',
+            contextWindow: 1_000_000,
+            maxTokens: modelMaxTokens,
+            reasoning: true,
+            thinking: 'high',
+            images: false,
+          },
+        ],
+      },
+      defaultModel: 'opencode-go/deepseek-v4.1-flash',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+    const conversationId = (await core.conversations.create({ conversationId: randomUUID() })).conversationId;
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId,
+      requestId: randomUUID(),
+      message: 'We are checking unrestricted reasoning output tokens during introspection and sleep.',
+    });
+    await settled(core, conversationId);
+    now += 30_000;
+    await ctx.use('pulse').drainDue();
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'Seed sleep episode and curiosity',
+      ops: [
+        memoryOp(
+          'nodes',
+          nodeRow('unbounded-ep', {
+            kind: 'episode',
+            content: 'Synthetic sleep evidence for reasoning output check.',
+            created_at: now,
+            salience: 1,
+          }),
+        ),
+        memoryOp('evidence', {
+          node_id: 'unbounded-ep',
+          conversation_id: conversationId,
+          request_id: 'sleep-evidence',
+          role: 'owner',
+          quote: 'Synthetic sleep evidence for reasoning output check.',
+          start: 0,
+          end: 51,
+        }),
+        {
+          module: 'pulse',
+          op: 'curiosities',
+          id: '["unbounded-curiosity"]',
+          before: null,
+          after: {
+            id: 'unbounded-curiosity',
+            question: 'Does sleep avoid artificial maxTokens caps?',
+            origin_conversation: null,
+            origin_request: null,
+            intensity: 1,
+            status: 'open',
+            exploration: null,
+            created_at: now,
+            updated_at: now,
+          },
+        },
+      ],
+    });
+    now += 86_400_000;
+    await ctx.use('pulse').drainDue();
+    assert.equal(ctx.use('pulse').sleeps().at(-1)!.state, 'completed');
+    // Introspection + sleep phase 1 (consolidation) + phase 2 (review) + phase 4 (presence)
+    assert.equal(wireMaxTokens.length, 4);
+    assert.deepEqual(
+      wireMaxTokens,
+      [modelMaxTokens, modelMaxTokens, modelMaxTokens, modelMaxTokens],
+      'all background mind calls must pass model.maxTokens rather than 2000/6000',
+    );
+  } finally {
+    await core.close();
+    await gatewayServer.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

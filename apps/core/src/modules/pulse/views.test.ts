@@ -124,14 +124,7 @@ test('self and pulse contracts page safe views, acknowledge presence separately 
     );
     assert.deepEqual(await core.pulse.presence({}), { text: null, composedAt: null });
     assert.equal((await core.pulse.status({})).state, 'awake');
-    assert.deepEqual((await core.pulse.settings({})).budget, { perRunTokens: 80000, dailyTokens: 300000 });
     assert.equal(count(), before, 'read contracts must not write mind state');
-    await core.pulse.settings({ budget: { perRunTokens: 40000, dailyTokens: 100000 } });
-    assert.equal(count(), before + 1);
-    await assert.rejects(
-      core.pulse.settings({ budget: { perRunTokens: 0, dailyTokens: 100000 } }),
-      /invalid_input/,
-    );
     const original = await pulse.commit({
       origin: 'owner',
       kind: 'owner_revise',
@@ -217,7 +210,6 @@ test('self and pulse contracts page safe views, acknowledge presence separately 
     await core.close();
     core = await openCore(root, options);
     assert.equal((await core.pulse.presence({})).text, null);
-    assert.deepEqual((await core.pulse.settings({})).budget, { perRunTokens: 40000, dailyTokens: 100000 });
   } finally {
     db.close();
     await core.close();

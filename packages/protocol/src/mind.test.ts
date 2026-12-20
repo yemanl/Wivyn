@@ -29,7 +29,6 @@ test('mind methods enforce bounded strict inputs', () => {
     assert.equal(memory.methods.revise.input.safeParse(input).success, false);
   }
   assert.equal(emotion.methods.thread.input.safeParse({ days: 367 }).success, false);
-  assert.equal(pulse.methods.settings.input.safeParse({ budget: { perRunTokens: 0, dailyTokens: 30_000 } }).success, false);
 });
 
 test('changeset kinds round-trip and an unknown kind is refused at the output boundary', () => {

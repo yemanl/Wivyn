@@ -1987,30 +1987,6 @@ public struct EvidenceView: Codable, Hashable, Sendable {
   }
 }
 
-public struct ExplorationBudget: Codable, Hashable, Sendable {
-  public var perRunTokens: Int
-  public var dailyTokens: Int
-
-  public init(perRunTokens: Int, dailyTokens: Int) {
-    self.perRunTokens = perRunTokens
-    self.dailyTokens = dailyTokens
-  }
-
-  enum CodingKeys: String, CodingKey { case perRunTokens; case dailyTokens }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    perRunTokens = try container.decode(Int.self, forKey: .perRunTokens)
-    dailyTokens = try container.decode(Int.self, forKey: .dailyTokens)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(perRunTokens, forKey: .perRunTokens)
-    try container.encode(dailyTokens, forKey: .dailyTokens)
-  }
-}
-
 public struct FeatureAnchor: Codable, Hashable, Sendable {
   public var x: Double
   public var y: Double
@@ -8699,51 +8675,6 @@ public enum Modules {
             case incomplete = "incomplete"
             case done = "done"
           }
-        }
-      }
-    }
-
-    public enum Settings: Method {
-      public static let module = "pulse"
-      public static let method = "settings"
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var budget: WivynKit.ExplorationBudget?
-
-        public init(budget: WivynKit.ExplorationBudget? = nil) {
-          self.budget = budget
-        }
-
-        enum CodingKeys: String, CodingKey { case budget }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          budget = try container.decodeIfPresent(WivynKit.ExplorationBudget.self, forKey: .budget)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encodeIfPresent(budget, forKey: .budget)
-        }
-      }
-
-      public struct Output: Codable, Hashable, Sendable {
-        public var budget: WivynKit.ExplorationBudget
-
-        public init(budget: WivynKit.ExplorationBudget) {
-          self.budget = budget
-        }
-
-        enum CodingKeys: String, CodingKey { case budget }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          budget = try container.decode(WivynKit.ExplorationBudget.self, forKey: .budget)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(budget, forKey: .budget)
         }
       }
     }

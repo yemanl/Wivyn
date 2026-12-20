@@ -59,7 +59,7 @@ async function fixture(){
     const complete=ctx.use('models').complete.bind(ctx.use('models'));
     ctx.use('models').complete=async(request:CompletionRequest)=>{
       while(true){
-        const current=totals(),reserved=Buffer.byteLength(request.system+request.input)+request.maxTokens+4096;
+        const current=totals(),reserved=Buffer.byteLength(request.system+request.input)+(request.maxTokens??model.maxTokens)+4096;
         if(fatal||current.inputTokens+current.outputTokens+unknownReserved+reserved>tokenLimit){fatal??='token_budget';await save();throw Error('STOP_ALL_REAL_CALLS');}
         wire={};const start=performance.now();let reply:string|undefined,failure:unknown;
         try{reply=await complete({...request,timeoutMs:ceilingMs});}catch(error){failure=error;}

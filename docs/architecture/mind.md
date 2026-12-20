@@ -51,7 +51,7 @@ Keep vectors rebuildable and update row digests incrementally to avoid scanning 
 Check [progress recovery](../../apps/core/src/modules/pulse/embeddings-progress.test.ts) and
 [digest consistency](../../apps/core/src/modules/pulse/digests.test.ts).
 
-Idle exploration has a separate working directory and token budget. Its conversation is readable in the
+Idle exploration has a separate working directory and yields when the owner returns. Its conversation is readable in the
 app. The directory does not confine the process to that path. A waking line is acknowledged when shown.
 
 ## Reversal and forgetting

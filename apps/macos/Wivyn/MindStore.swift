@@ -565,7 +565,6 @@ final class MindStore {
     case "unknown_changeset": "这一步已经不在了。"
     case "sleep_busy": "还有对话在进行，等说完再睡。"
     case "exploration_busy": "现在正忙着，等手头的事结束再继续探索。"
-    case "exploration_daily_budget": "今天的探索预算用完了，明天再继续，或调高每天上限。"
     case "exploration_not_resumable": "这次探索已经结束了。"
     case "exploration_model_unavailable": "还没有可用的模型，先在设置里配好模型。"
     default: "没能做成，过一会儿再试。"

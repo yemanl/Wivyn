@@ -77,16 +77,20 @@ async function fixture() {
         return;
       }
       if (mode === 'loop') {
-        response.end(
-          withUsage(
-            toolCalls({
-              id: `write-${requests}`,
-              name: 'write',
-              arguments: { path: 'note.txt', content: 'A synthetic sandbox observation.' },
-            }),
-            15,
-          ),
-        );
+        if (requests < 3) {
+          response.end(
+            withUsage(
+              toolCalls({
+                id: `write-${requests}`,
+                name: 'write',
+                arguments: { path: 'note.txt', content: `Step ${requests}` },
+              }),
+              25,
+            ),
+          );
+          return;
+        }
+        response.end(withUsage(streamed('Finished multi-step exploration without token cap.'), 25));
         return;
       }
       if (mode === 'cached') {
@@ -375,43 +379,24 @@ test('owner admission preempts exploration, preserves its session and idle clock
   }
 });
 
-test('single-run limits stop tool loops and daily scheduling caps apply across retries and local midnight', async () => {
+test('explorations run to completion without per-run or daily token caps even when legacy budget tables are populated', async () => {
   const f = await fixture();
   try {
-    await f.core.pulse.settings({ budget: { perRunTokens: 30, dailyTokens: 30 } });
+    // Seed legacy exploration_settings and budget rows from older user databases: they must neither break startup nor block runs.
+    f.db.prepare('INSERT INTO exploration_settings VALUES (1,10,10,1000)').run();
+    f.db.prepare('INSERT INTO budget VALUES (?,999999)').run(localDay(f.now).date);
     await f.selected('loop', 1);
     await f.selected('next', 2);
     f.advance(1200000);
     f.setMode('loop');
     await f.ctx.use('pulse').drainDue();
-    const calls = f.requests;
-    assert.equal(calls, 2);
-    assert.ok(
-      Number(f.db.prepare('SELECT tokens FROM budget WHERE day=?').get(localDay(f.now).date)!.tokens) >= 30,
-    );
-    const first = String(
-      f.db
-        .prepare(
-          'SELECT q.id FROM curiosities q JOIN exploration_runs r ON r.conversation_id=q.exploration ORDER BY r.rowid LIMIT 1',
-        )
-        .get()!.id,
-    );
+    assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='loop'").get()!.status, 'answered');
+    assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='next'").get()!.status, 'answered');
     assert.equal(
-      await readFile(join(f.root, 'data/sandbox', first, 'note.txt'), 'utf8'),
-      'A synthetic sandbox observation.',
+      await readFile(join(f.root, 'data/sandbox', 'loop', 'note.txt'), 'utf8'),
+      'Step 2',
     );
-    await f.ctx.use('pulse').drainDue();
-    assert.equal(f.requests, calls);
-    // An artificially due retry must still pass the same budget check.
-    f.db.prepare("UPDATE jobs SET not_before=0 WHERE kind='explore' AND state='pending'").run();
-    await f.ctx.use('pulse').drainDue();
-    assert.equal(f.requests, calls);
-    f.setMode('answer');
-    f.advance(localDay(f.now).nextStart - f.now + 1200000);
-    await f.ctx.use('pulse').drainDue();
-    assert.ok(f.requests > calls);
-    assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='next'").get()!.status, 'open');
-    assert.equal(f.db.prepare('SELECT count(*) AS n FROM budget').get()!.n, 2);
+    assert.ok(f.requests >= 4);
   } finally {
     await f.close();
   }
@@ -479,7 +464,7 @@ test('introspection accepts at most one curiosity and unresolved curiosity contr
   }
 });
 
-test('an unavailable model backs off exploration and the retry still obeys the local-day budget', async () => {
+test('an unavailable model backs off exploration and retries cleanly once the model becomes ready', async () => {
   const f = await fixture();
   try {
     await f.selected('retry', 1);
@@ -493,12 +478,9 @@ test('an unavailable model backs off exploration and the retry still obeys the l
     assert.equal(job.state, 'pending');
     assert.equal(job.not_before, f.now + 30000);
     models.readiness = readiness;
-    await f.core.pulse.settings({ budget: { perRunTokens: 80000, dailyTokens: 40 } });
-    f.db.prepare('INSERT INTO budget VALUES (?,40)').run(localDay(f.now).date);
+    // Legacy budget rows do not block retry once the model is ready again.
+    f.db.prepare('INSERT INTO budget VALUES (?,400000)').run(localDay(f.now).date);
     f.advance(30000);
-    await f.ctx.use('pulse').drainDue();
-    assert.equal(f.requests, 0);
-    f.advance(localDay(f.now).nextStart - f.now + 1200000);
     await f.ctx.use('pulse').drainDue();
     assert.equal(f.requests, 1);
     assert.equal(f.db.prepare("SELECT status FROM curiosities WHERE id='retry'").get()!.status, 'answered');
@@ -694,10 +676,9 @@ test('her explorations are listed for the mind page newest first, paged, and nev
   }
 });
 
-test('exploration budget excludes cached prompt reads so multi-step tool loops do not burn out on cacheRead', async () => {
+test('exploration records non-cached usage across multi-step tool loops without capping execution', async () => {
   const f = await fixture();
   try {
-    await f.core.pulse.settings({ budget: { perRunTokens: 100, dailyTokens: 500 } });
     await f.selected('cached', 1);
     f.setMode('cached');
     f.advance(1200000);
@@ -715,12 +696,27 @@ test('exploration budget excludes cached prompt reads so multi-step tool loops d
 
 test('reverting curiosity_open does not leave pulse.status stuck exploring, and pulse.explore resumes an incomplete exploration on demand', async () => {
   const f = await fixture();
+  let began!: () => void;
+  const entered = new Promise<void>(resolve => {
+    began = resolve;
+  });
   try {
-    await f.core.pulse.settings({ budget: { perRunTokens: 20, dailyTokens: 500 } });
     await f.selected('resume', 1);
-    f.setMode('loop');
+    f.setMode('hold');
+    f.onEntered(began);
     f.advance(1200000);
-    await f.ctx.use('pulse').drainDue();
+    const drain = f.ctx.use('pulse').drainDue();
+    await entered;
+    const ownerConv = randomUUID();
+    await f.core.conversations.create({ conversationId: ownerConv });
+    await f.core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: ownerConv,
+      requestId: randomUUID(),
+      message: 'Interrupt exploration so it stays incomplete.',
+    });
+    await drain;
+    await settled(f.core, ownerConv);
     const row = f.db.prepare("SELECT status,exploration FROM curiosities WHERE id='resume'").get()!;
     assert.equal(row.status, 'open');
     const conversationId = String(row.exploration);
@@ -737,8 +733,7 @@ test('reverting curiosity_open does not leave pulse.status stuck exploring, and 
     assert.equal(before.live, false);
     assert.equal(before.status, 'incomplete');
 
-    // Resume on demand without advancing the idle clock, with a higher per-run budget.
-    await f.core.pulse.settings({ budget: { perRunTokens: 100, dailyTokens: 500 } });
+    // Resume on demand without advancing the idle clock.
     f.setMode('answer');
     const triggered = await f.core.pulse.explore({ conversationId });
     assert.equal(triggered.status, 'started');

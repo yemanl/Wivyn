@@ -40,20 +40,71 @@ for (const api of ['openai-completions','openai-responses','anthropic-messages',
 }
 
 
-test('reasoning auxiliary completions preserve the existing caller output caps on the wire', async () => {
-  const root=await mkdtemp(join(tmpdir(),'wivyn-completion-output-'));
-  let ctx!:ModuleContext;
-  const caps:number[]=[];
-  const server=await gateway((body,response)=>{
-    caps.push(Number((body as any).max_completion_tokens??(body as any).max_tokens));
-    response.writeHead(200,{'Content-Type':'text/event-stream'});response.end(streamed('Synthetic output.'));
+test('reasoning auxiliary completions use model.maxTokens when maxTokens is omitted and honor explicit caps', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-completion-output-'));
+  let ctx!: ModuleContext;
+  const caps: number[] = [];
+  const server = await gateway((body, response) => {
+    const raw = body as { max_completion_tokens?: number; max_tokens?: number };
+    caps.push(Number(raw.max_completion_tokens ?? raw.max_tokens));
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('Synthetic output.'));
   });
-  const core=await openCore(root,{env:{},extra:[defineModule(c=>({name:'fixture-output-caps',start(){ctx=c;}}))]});
-  try{
-    await core.models.save({gateway:{name:'Synthetic output fixture',api:'openai-completions',baseUrl:`http://127.0.0.1:${server.port}/v1`,apiKey:'isolated-fixture-placeholder',models:[{id:'codex/gpt-6-luna',contextWindow:300000,maxTokens:16384,reasoning:true,images:false}]},defaultModel:'codex/gpt-6-luna',compaction:{enabled:true,thresholdPercent:85}});
-    for(const maxTokens of [6000,2000,4096])await ctx.use('models').complete({system:'Return synthetic data.',input:'Synthetic fixture.',maxTokens,timeoutMs:1000,signal:new AbortController().signal});
-    assert.deepEqual(caps,[6000,2000,4096]);
-  }finally{await core.close();await server.close();await rm(root,{recursive:true,force:true});}
+  const core = await openCore(root, {
+    env: {},
+    extra: [
+      defineModule(c => ({
+        name: 'fixture-output-caps',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
+  try {
+    await core.models.save({
+      gateway: {
+        name: 'Synthetic output fixture',
+        api: 'openai-completions',
+        baseUrl: `http://127.0.0.1:${server.port}/v1`,
+        apiKey: 'isolated-fixture-placeholder',
+        models: [
+          {
+            id: 'codex/gpt-6-luna',
+            contextWindow: 300_000,
+            maxTokens: 65_536,
+            reasoning: true,
+            thinking: 'high',
+            images: false,
+          },
+        ],
+      },
+      defaultModel: 'codex/gpt-6-luna',
+      compaction: { enabled: true, thresholdPercent: 85 },
+    });
+    // Omitting maxTokens lets reasoning models use their full configured maxTokens ceiling.
+    await ctx.use('models').complete({
+      system: 'Return synthetic data.',
+      input: 'Synthetic fixture.',
+      timeoutMs: 1000,
+      signal: new AbortController().signal,
+    });
+    // Explicit caps still clamp at min(requested, model.maxTokens).
+    for (const maxTokens of [6000, 2000, 128_000]) {
+      await ctx.use('models').complete({
+        system: 'Return synthetic data.',
+        input: 'Synthetic fixture.',
+        maxTokens,
+        timeoutMs: 1000,
+        signal: new AbortController().signal,
+      });
+    }
+    assert.deepEqual(caps, [65_536, 6000, 2000, 65_536]);
+  } finally {
+    await core.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 for (const mode of ['whitespace', 'timeout', 'abort', 'normal'] as const) {

@@ -153,7 +153,7 @@ test('mind inputs project row times without changing persisted units; a next-day
     verify(
       JSON.parse(
         modelInput(
-          { question: 'Synthetic exploration', sandbox: '/tmp/synthetic', remainingTokens: 100 },
+          { question: 'Synthetic exploration', sandbox: '/tmp/synthetic' },
           now,
         ),
       ),

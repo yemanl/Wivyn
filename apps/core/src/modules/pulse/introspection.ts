@@ -112,7 +112,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
         },
         now,
       ),
-      maxTokens: 6000,
       timeoutMs: MIND_TIMEOUT_MS,
       signal: job.signal,
     });

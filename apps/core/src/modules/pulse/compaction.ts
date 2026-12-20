@@ -112,13 +112,12 @@ export function mindCompaction(
             const models = ctx.use('models');
             const limits = models.completionLimits();
             if (!limits) return undefined;
-            const maxTokens = Math.min(
-              4096,
+            const outputReserve = Math.min(
               limits.maxTokens,
-              Math.max(256, Math.floor(limits.contextWindow / 8)),
+              Math.max(256, Math.floor(limits.contextWindow / 4)),
             );
             const budget =
-              limits.contextWindow - maxTokens - Buffer.byteLength(promptConstants.compaction!) - 1024;
+              limits.contextWindow - outputReserve - Buffer.byteLength(promptConstants.compaction!) - 1024;
             if (budget < 256) throw new Error('summary_window_too_small');
             const instructions = stripInner(compaction.instructions ?? '');
             const input = (text: string) =>
@@ -146,7 +145,6 @@ export function mindCompaction(
                   const reply = await models.complete({
                     system: promptConstants.compaction!,
                     input: input(text),
-                    maxTokens,
                     timeoutMs: Math.max(1, deadline - ctx.now()),
                     signal: controller.signal,
                   });

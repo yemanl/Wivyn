@@ -47,24 +47,28 @@ async function openFixture(now: number) {
   };
 }
 
-test('sleepInputTokenLimit scales with mind model contextWindow and falls back to 64k when unconfigured', async () => {
+test('sleepInputTokenLimit scales with mind model contextWindow and output reserve and falls back to 64k when unconfigured', async () => {
   const f = await openFixture(2_000_000);
   try {
     assert.equal(sleepInputTokenLimit(f.ctx), SLEEP_INPUT_TOKEN_LIMIT);
     const models = f.ctx.use('models');
 
     models.completionLimits = () => ({ contextWindow: 200_000, maxTokens: 16_384 });
-    assert.equal(sleepInputTokenLimit(f.ctx), Math.floor((200_000 - 6000) * 0.6));
+    assert.equal(sleepInputTokenLimit(f.ctx), Math.floor((200_000 - 16_384) * 0.6));
 
-    models.completionLimits = () => ({ contextWindow: 1_000_000, maxTokens: 32_768 });
+    models.completionLimits = () => ({ contextWindow: 1_000_000, maxTokens: 256_000 });
     assert.equal(sleepInputTokenLimit(f.ctx), SLEEP_MAX_INPUT_TOKEN_LIMIT);
 
     models.completionLimits = () => ({ contextWindow: 32_768, maxTokens: 4_096 });
     const smallLimit = sleepInputTokenLimit(f.ctx);
-    assert.ok(smallLimit >= SLEEP_MIN_INPUT_TOKEN_LIMIT && smallLimit <= 32_768 - 6000);
+    assert.ok(smallLimit >= SLEEP_MIN_INPUT_TOKEN_LIMIT && smallLimit <= 32_768 - 4_096);
 
     models.completionLimits = () => ({ contextWindow: 12_000, maxTokens: 2_048 });
-    assert.equal(sleepInputTokenLimit(f.ctx), 6000);
+    assert.equal(sleepInputTokenLimit(f.ctx), 12_000 - 2_048);
+
+    // Even if a model advertises maxTokens >= contextWindow / 2, reserve caps at 50% of contextWindow.
+    models.completionLimits = () => ({ contextWindow: 128_000, maxTokens: 128_000 });
+    assert.equal(sleepInputTokenLimit(f.ctx), Math.floor(64_000 * 0.6));
   } finally {
     await f.close();
   }
@@ -201,9 +205,9 @@ test('under tight budget, review trims excess candidates and slims quotes progre
       ops,
     });
 
-    // Simulate a compact 13k-window model (~7k input ceiling) so excess candidates,
+    // Simulate a compact 11.1k-window model (~7k input ceiling after 4096 output reserve) so excess candidates,
     // excess per-episode quotes, and oversized quote truncation all engage without wiping quotes.
-    f.ctx.use('models').completionLimits = () => ({ contextWindow: 13_000, maxTokens: 4_096 });
+    f.ctx.use('models').completionLimits = () => ({ contextWindow: 11_096, maxTokens: 4_096 });
     const expectedLimit = sleepInputTokenLimit(f.ctx);
 
     let seenInput: any;

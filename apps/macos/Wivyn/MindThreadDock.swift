@@ -113,13 +113,6 @@ struct ThreadRightDock: View {
               MindCountLabel(text: "\(mind.explorations.count)")
             }
             Spacer(minLength: 6)
-            MindIconAction(
-              symbol: "slider.horizontal.3",
-              helpText: "在 设置 · 通用 中调整探索预算",
-              accessibilityId: "mind.exploration.budget"
-            ) {
-              session.openSettings(.general)
-            }
           }
 
           if mind.explorations.count > 4 {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { defineContract } from '../wire/contract.js';
 import { ConversationIdSchema, ConversationTitleSchema } from './conversations/schemas.js';
-import { ChangesetIdSchema, ChangesetSummarySchema, ExplorationBudgetSchema, MindCursorSchema, MindIdSchema, OpViewSchema, RejectedOpViewSchema, VisibilityEventSchema } from './mind.js';
+import { ChangesetIdSchema, ChangesetSummarySchema, MindCursorSchema, MindIdSchema, OpViewSchema, RejectedOpViewSchema, VisibilityEventSchema } from './mind.js';
 
 const PresenceSchema = z.strictObject({ text: z.string().max(2_000).nullable(),composedAt:z.iso.datetime().nullable() });
 /** One of her own explorations: a conversation she opened herself, kept out of the owner's list. `live` while it runs. */
@@ -56,7 +56,6 @@ export const pulse = defineContract({
       input: z.strictObject({ cursor: MindCursorSchema.optional() }),
       output: z.strictObject({ explorations: z.array(ExplorationSchema).max(100), next: MindCursorSchema.nullable() }),
     },
-    settings: { input: z.strictObject({ budget: ExplorationBudgetSchema.optional() }), output: z.strictObject({ budget: ExplorationBudgetSchema }) },
     reminders: {
       input: z.strictObject({ includeClosed: z.boolean().optional() }),
       output: z.strictObject({ reminders: z.array(ReminderSchema).max(200) }),
