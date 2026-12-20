@@ -7,7 +7,7 @@ The shared Wivyn scheme builds the SwiftUI/AppKit target and its local WivynKit 
 
 | Task | Entry |
 | --- | --- |
-| Window and navigation | [WivynApp](Wivyn/WivynApp.swift), [ContentView](Wivyn/ContentView.swift), [Sidebar](Wivyn/Sidebar.swift) |
+| Window and navigation | [WivynApp](Wivyn/WivynApp.swift), [ContentView](Wivyn/ContentView.swift), [Sidebar](Wivyn/Sidebar.swift), [WivynHeroEntry](Wivyn/WivynHeroEntry.swift), [EyeTracker](Wivyn/EyeTracker.swift), [SidebarOwnerDock](Wivyn/SidebarOwnerDock.swift) |
 | Start Core and route events | [CoreCommand](Wivyn/CoreCommand.swift), [Session](Wivyn/Session.swift), [Core client](WivynKit/Sources/WivynKit/Core.swift) |
 | Send and reconcile a message | [Messaging](Wivyn/Session+Messaging.swift), [Live projection](WivynKit/Sources/WivynKit/ConversationLive.swift) |
 | Render text and tool activity | [ConversationView](Wivyn/ConversationView.swift), [Prose](Wivyn/Prose.swift), [TraceView](Wivyn/TraceView.swift) |

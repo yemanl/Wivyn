@@ -29,6 +29,36 @@ public enum SidebarGrouping {
     return pinned + rest
   }
 
+  public static func isPersonalConversation(_ conversation: ConversationMetadata) -> Bool {
+    !conversation.archived && conversation.project == nil
+  }
+
+  /// Non-project conversations aggregated under Wivyn's singular personal crown, newest first.
+  public static func personalConversations(
+    from conversations: [ConversationMetadata]
+  ) -> [ConversationMetadata] {
+    conversations
+      .filter(isPersonalConversation)
+      .sorted {
+        if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
+        if $0.createdAt != $1.createdAt { return $0.createdAt > $1.createdAt }
+        return $0.conversationId < $1.conversationId
+      }
+  }
+
+  /// Resolves the canonical personal conversation for Wivyn's top entry, preserving backward compatibility
+  /// with historical non-project threads by keeping the last active personal conversation when valid.
+  public static func primaryPersonalConversation(
+    from conversations: [ConversationMetadata],
+    preferredId: ConversationId?
+  ) -> ConversationMetadata? {
+    let personal = personalConversations(from: conversations)
+    if let preferredId, let matched = personal.first(where: { $0.conversationId == preferredId }) {
+      return matched
+    }
+    return personal.first
+  }
+
   public static func looseConversations(
     from conversations: [ConversationMetadata],
     projects: [SidebarProject],

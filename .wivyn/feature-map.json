@@ -197,15 +197,20 @@
           ],
           "kind": "region",
           "category": "navigation",
-          "summary": "主窗口侧栏，集成搜索、后台任务条、项目分组、最近对话列表与底部心智/设置入口。",
+          "summary": "主窗口侧栏：顶部为无框居中画廊门楣（露珠星轨 + 单一 Wivyn 个人主会话聚合入口），中部为并发项目工作区线程，底部为可展开 Owner Dock（日程、心智与设置）。",
           "notes": "刻意放弃系统 NavigationSplitView 玻璃分栏，直接绘制在 Palette.canvas 上与顶栏无缝融为一体；收起时贴左边缘悬停可浮出预览。",
           "files": [
             "apps/macos/Wivyn/Sidebar.swift",
+            "apps/macos/Wivyn/WivynHeroEntry.swift",
+            "apps/macos/Wivyn/EyeTracker.swift",
+            "apps/macos/Wivyn/SidebarOwnerDock.swift",
             "apps/macos/Wivyn/Session+Sidebar.swift"
           ],
           "symbols": [
             "Sidebar",
-            "SidebarAction"
+            "WivynHeroEntry",
+            "WivynPetView",
+            "SidebarOwnerDock"
           ],
           "bounds": {
             "x": 0,

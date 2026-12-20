@@ -227,6 +227,7 @@ public enum AppChannel: String, Sendable, CaseIterable, Equatable {
   ) -> [String: String] {
     guard bundleIdentifier == "app.wivyn.Wivyn.uitest" else { return environment }
     var env = environment
+    env["WIVYN_CHANNEL"] = AppChannel.uitest.rawValue
     env["WIVYN_ISOLATED_TEST"] = "1"
     env["WIVYN_CLEAR_PROVIDER_ENV"] = "1"
     let mapping: [String: String] = [

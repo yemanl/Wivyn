@@ -2,183 +2,93 @@ import AppKit
 import SwiftUI
 import WivynKit
 
-/// One row per conversation. From the top: search and a new conversation, what Wivyn is working on or has ready,
-/// then each project's conversations and the loose ones under 最近, pinned ones first within their group. Search also finds archived history.
+/// Production sidebar: a singular, continuous Wivyn personal agent crown at the top (aggregating non-project
+/// conversations), concurrent Project workspace threads beneath it, inline ⌘K search on demand, and the quiet
+/// Owner Dock at the bottom.
 struct Sidebar: View {
   @Environment(Session.self) private var session
   @State private var expandedShowAllProjects: Set<String> = []
 
-  private var hasNow: Bool { !session.workingConversations.isEmpty || !session.finishedConversations.isEmpty }
-
-  private enum ListEntry: Identifiable {
-    case projectHeader(project: SidebarProject, count: Int, expanded: Bool)
-    case projectConversation(ConversationMetadata)
-    case projectEmpty(cwd: String)
-    case projectToggleMore(cwd: String, hiddenCount: Int, showAll: Bool)
-    case emptyProjectsPrompt
-    case groupLabel(id: String, title: String)
-    case looseConversation(ConversationMetadata)
-    case emptyLoosePrompt
-
-    var id: String {
-      switch self {
-      case .projectHeader(let project, _, _): "project.header.\(project.cwd)"
-      case .projectConversation(let c): "conv.\(c.conversationId)"
-      case .projectEmpty(let cwd): "project.empty.\(cwd)"
-      case .projectToggleMore(let cwd, _, _): "project.more.\(cwd)"
-      case .emptyProjectsPrompt: "project.empty.prompt"
-      case .groupLabel(let id, _): "label.\(id)"
-      case .looseConversation(let c): "conv.\(c.conversationId)"
-      case .emptyLoosePrompt: "loose.empty.prompt"
-      }
-    }
-  }
-
-  private var groupEntries: [ListEntry] {
-    var out: [ListEntry] = []
-    if session.projects.isEmpty {
-      out.append(.groupLabel(id: "projects", title: "项目"))
-      out.append(.emptyProjectsPrompt)
-    } else {
-      for project in session.projects {
-        let convs = session.conversations(in: project)
-        let expanded = session.expandedProjects.contains(project.cwd)
-        out.append(.projectHeader(project: project, count: convs.count, expanded: expanded))
-        if expanded {
-          if convs.isEmpty {
-            out.append(.projectEmpty(cwd: project.cwd))
-          } else {
-            let showAll = expandedShowAllProjects.contains(project.cwd)
-            let visible = showAll ? convs : Array(convs.prefix(5))
-            for conv in visible {
-              out.append(.projectConversation(conv))
-            }
-            if convs.count > 5 {
-              out.append(.projectToggleMore(cwd: project.cwd, hiddenCount: convs.count - 5, showAll: showAll))
-            }
-          }
-        }
-      }
-    }
-    out.append(.groupLabel(id: "recent", title: "最近"))
-    let loose = session.looseConversations
-    if loose.isEmpty {
-      out.append(.emptyLoosePrompt)
-    } else {
-      for conv in loose {
-        out.append(.looseConversation(conv))
-      }
-    }
-    return out
-  }
-
   var body: some View {
     VStack(spacing: 0) {
-      VStack(spacing: 6) {
-        HStack(spacing: 4) {
-          if session.searching { SearchField() } else { SearchRest() }
-          IconButton(symbol: "square.and.pencil", help: "新对话（⌘N）") { session.newConversation() }
-            .accessibilityIdentifier("sidebar.newConversation")
-        }
-        if hasNow { NowLine().transition(.mist(blur: 5, y: -6)) }
+      WivynHeroEntry()
+
+      if session.searching {
+        SearchField()
+          .padding(.horizontal, Metrics.sidebarInset)
+          .padding(.bottom, 8)
+          .transition(.mist(blur: 4, y: -4))
       }
-      .padding(.horizontal, Metrics.sidebarInset)
-      .padding(.top, 6)
 
       NativeScrollView(showsIndicators: false, tag: "sidebar") {
-        VStack(spacing: 1) {
-          if session.searching && !session.query.isEmpty { results } else { groups }
+        VStack(alignment: .leading, spacing: 0) {
+          if session.searching && !session.query.isEmpty {
+            results
+          } else {
+            projectsList
+          }
         }
         // The slip is drawn once, behind the rows, and stretches from one to the next.
         .modifier(SlipTrack())
         .padding(.horizontal, Metrics.sidebarInset)
-        .padding(.bottom, 8)
+        .padding(.bottom, 18)
         .animation(Motion.reveal, value: session.conversations.map(\.conversationId))
         .animation(Motion.reveal, value: session.pins)
         .animation(Motion.reveal, value: session.expandedProjects)
         .animation(Motion.reveal, value: expandedShowAllProjects)
       }
 
-      VStack(spacing: 1) {
-        SidebarAction(title: "日程", symbol: "calendar", shortcut: "⇧⌘T", selected: session.place == .schedule) { session.openSchedule() }
-          .accessibilityIdentifier("sidebar.schedule")
-        SidebarAction(title: "心智", symbol: "camera.macro", shortcut: "⇧⌘M", selected: session.place == .mind, note: mindNote, wakeBeacon: session.hasUnseenWakeBeacon && mindNote == nil) { session.openMind() }
-          .help(session.hasUnseenWakeBeacon ? "刚睡醒，留了句话给你" : "")
-          .accessibilityIdentifier("sidebar.mind")
-        SidebarAction(title: "设置", symbol: "gearshape", shortcut: "⌘,") { session.openSettings() }
-          .accessibilityIdentifier("sidebar.settings")
-      }
-      .modifier(SlipTrack())
-      .padding(.horizontal, Metrics.sidebarInset)
-      .padding(.bottom, 10)
+      SidebarOwnerDock()
+        .padding(.horizontal, Metrics.sidebarInset)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
     }
     .focusEffectDisabled()
-    .animation(Motion.reveal, value: hasNow)
-    .alert("项目操作未完成", isPresented: Binding(get: { session.sidebarError != nil }, set: { if !$0 { session.sidebarError = nil } })) {
+    .animation(Motion.reveal ?? Motion.leave, value: session.searching)
+    .alert(
+      "项目操作未完成",
+      isPresented: Binding(get: { session.sidebarError != nil }, set: { if !$0 { session.sidebarError = nil } })
+    ) {
       Button("好", role: .cancel) { session.sidebarError = nil }
     } message: { Text(session.sidebarError ?? "") }
   }
 
-  /// Asleep or out exploring, she says so beside her mind's row.
-  private var mindNote: String? {
-    guard session.mind.loaded else { return nil }
-    return switch session.mind.state {
-    case .awake: nil
-    case .sleeping: "睡着了"
-    case .exploring: "探索中"
-    }
-  }
+  private var projectsList: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ProjectsHeading()
 
-  private var groups: some View {
-    ForEach(groupEntries) { entry in
-      switch entry {
-      case .projectHeader(let project, let count, let expanded):
-        ProjectHeaderRow(
-          project: project,
-          count: count,
-          expanded: expanded,
-          onToggle: {
-            if expanded {
-              session.expandedProjects.remove(project.cwd)
-              expandedShowAllProjects.remove(project.cwd)
-            } else {
-              session.expandedProjects.insert(project.cwd)
-            }
-          }
-        )
-      case .projectConversation(let conv), .looseConversation(let conv):
-        ConversationRow(conversation: conv)
-      case .projectEmpty:
-        Text("还没有对话")
-          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.leading, Metrics.sidebarInset)
-          .frame(height: Metrics.sidebarRow)
-      case .projectToggleMore(let cwd, let hiddenCount, let showAll):
-        Button(showAll ? "收起" : "还有 \(hiddenCount) 段") {
-          if showAll { expandedShowAllProjects.remove(cwd) }
-          else { expandedShowAllProjects.insert(cwd) }
-        }
-        .buttonStyle(.plain)
-        .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, Metrics.sidebarInset)
-        .frame(height: Metrics.sidebarRow)
-      case .emptyProjectsPrompt:
+      if session.projects.isEmpty {
         Button("添加文件夹，把相关对话放在一起") { pickProject(session) }
           .buttonStyle(.plain)
-          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
+          .font(Typeface.ui(Metrics.meta))
+          .foregroundStyle(Palette.ink3)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, Metrics.sidebarInset)
+          .padding(.horizontal, 6)
           .frame(height: Metrics.sidebarRow)
-      case .groupLabel(_, let title):
-        GroupLabel(title: title)
-      case .emptyLoosePrompt:
-        Text("从一段新对话开始")
-          .font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink3)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.horizontal, Metrics.sidebarInset)
-          .frame(height: Metrics.sidebarRow)
+      } else {
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(session.projects, id: \.cwd) { project in
+            SidebarProjectSection(
+              project: project,
+              showAll: expandedShowAllProjects.contains(project.cwd),
+              onToggleExpand: {
+                if session.expandedProjects.contains(project.cwd) {
+                  session.expandedProjects.remove(project.cwd)
+                  expandedShowAllProjects.remove(project.cwd)
+                } else {
+                  session.expandedProjects.insert(project.cwd)
+                }
+              },
+              onToggleShowAll: {
+                if expandedShowAllProjects.contains(project.cwd) {
+                  expandedShowAllProjects.remove(project.cwd)
+                } else {
+                  expandedShowAllProjects.insert(project.cwd)
+                }
+              }
+            )
+          }
+        }
       }
     }
   }
@@ -186,13 +96,125 @@ struct Sidebar: View {
   @ViewBuilder private var results: some View {
     let found = session.conversations.filter { $0.matches(session.query) }.sorted { $0.updatedAt > $1.updatedAt }
     GroupLabel(title: found.isEmpty ? "没有找到对话" : "\(found.count) 个结果")
-    rows(found)
+    VStack(alignment: .leading, spacing: 1) {
+      ForEach(found, id: \.conversationId) { conversation in
+        let note = conversation.project.map { URL(filePath: $0.cwd).lastPathComponent } ?? "Wivyn"
+        ConversationRow(conversation: conversation, note: note)
+      }
+    }
   }
+}
 
-  /// Search results are away from their projects, so each says which one it belongs to.
-  private func rows(_ conversations: [ConversationMetadata]) -> some View {
-    ForEach(conversations, id: \.conversationId) { conversation in
-      ConversationRow(conversation: conversation, note: conversation.project.map { URL(filePath: $0.cwd).lastPathComponent })
+// MARK: - Projects Section
+
+private struct ProjectsHeading: View {
+  @Environment(Session.self) private var session
+  @State private var hovered = false
+
+  var body: some View {
+    HStack(spacing: 6) {
+      Text("项目")
+        .font(Typeface.label(Metrics.label))
+        .tracking(1.2)
+        .foregroundStyle(Palette.ink3)
+
+      Spacer(minLength: 0)
+
+      if hovered {
+        HStack(spacing: 2) {
+          Button { session.searching = true } label: {
+            Image(systemName: "magnifyingglass")
+              .font(Typeface.icon(Metrics.meta, weight: .medium))
+              .foregroundStyle(Palette.ink3)
+              .frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .help("搜索对话（⌘K）")
+          .accessibilityLabel("搜索对话")
+
+          Button { pickProject(session) } label: {
+            Image(systemName: "folder.badge.plus")
+              .font(Typeface.icon(Metrics.meta, weight: .medium))
+              .foregroundStyle(Palette.ink3)
+              .frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .help("添加项目文件夹")
+          .accessibilityLabel("添加项目文件夹")
+        }
+        .transition(.opacity)
+      }
+    }
+    .padding(.horizontal, 6)
+    .padding(.top, 2)
+    .padding(.bottom, 8)
+    .contentShape(.rect)
+    .onHover { hovered = $0 }
+    .animation(Motion.hoverIn, value: hovered)
+  }
+}
+
+private struct SidebarProjectSection: View {
+  let project: SidebarProject
+  let showAll: Bool
+  let onToggleExpand: () -> Void
+  let onToggleShowAll: () -> Void
+  @Environment(Session.self) private var session
+
+  private var conversations: [ConversationMetadata] { session.conversations(in: project) }
+  private var expanded: Bool { session.expandedProjects.contains(project.cwd) }
+  private var hasWorking: Bool { conversations.contains { session.isConversationWorking($0.conversationId) } }
+  private var hasFinished: Bool { conversations.contains { session.finished.contains($0.conversationId) } }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      ProjectHeaderRow(
+        project: project,
+        count: conversations.count,
+        expanded: expanded,
+        hasWorking: hasWorking,
+        hasFinished: hasFinished,
+        onToggle: onToggleExpand
+      )
+
+      if expanded {
+        VStack(alignment: .leading, spacing: 1) {
+          if conversations.isEmpty {
+            Text("还没有对话")
+              .font(Typeface.ui(Metrics.meta))
+              .foregroundStyle(Palette.ink4)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.leading, 8)
+              .frame(height: Metrics.sidebarRow)
+          } else {
+            let visible = showAll ? conversations : Array(conversations.prefix(5))
+            ForEach(visible, id: \.conversationId) { conversation in
+              ConversationRow(conversation: conversation)
+            }
+            if conversations.count > 5 {
+              Button(showAll ? "收起" : "还有 \(conversations.count - 5) 段", action: onToggleShowAll)
+                .buttonStyle(.plain)
+                .font(Typeface.ui(Metrics.meta))
+                .foregroundStyle(Palette.ink4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 8)
+                .frame(height: Metrics.sidebarRow)
+            }
+          }
+        }
+        .padding(.leading, 18)
+        .overlay(alignment: .leading) {
+          Rectangle()
+            .fill(Palette.line)
+            .frame(width: 0.5)
+            .padding(.leading, 14.5)
+            .padding(.vertical, 5)
+            .allowsHitTesting(false)
+        }
+        .transition(.mist(blur: 4, y: -3))
+      }
     }
   }
 }
@@ -205,44 +227,8 @@ struct Sidebar: View {
   if panel.runModal() == .OK, let url = panel.url { session.updateProject(.add(.init(cwd: url.path))) }
 }
 
-/// What Wivyn is working on, or what ended while the owner was elsewhere and waits to be looked at. A click goes
-/// there; with several, each click goes to the next.
-private struct NowLine: View {
-  @Environment(Session.self) private var session
-
-  var body: some View {
-    let working = session.workingConversations
-    let pool = working.isEmpty ? session.finishedConversations : working
-    if let shown = pool.first(where: { $0.conversationId != session.selection }) ?? pool.first {
-      let note = working.isEmpty ? (pool.count > 1 ? "\(pool.count) 件等你看" : "等你看") : pool.count > 1 ? "共 \(pool.count) 件" : nil
-      Button {
-        session.selection = shown.conversationId
-      } label: {
-        HStack(spacing: 8) {
-          SidebarWorkIndicator(open: working.isEmpty)
-          Text(shown.title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink2).lineLimit(1)
-            .id(shown.conversationId)
-            .transition(.asymmetric(insertion: .mist(blur: 4, y: 6), removal: .mist(blur: 4, y: -6)))
-          Spacer(minLength: 4)
-          if let note { Text(note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).fixedSize() }
-        }
-        .padding(.horizontal, Metrics.sidebarInset)
-        .frame(height: Metrics.sidebarRow)
-        .modifier(Haze())
-        .background(Palette.well)
-        .clipShape(.rect(cornerRadius: 7))
-        .contentShape(.rect)
-      }
-      .buttonStyle(.plain)
-      .animation(Motion.spring(0.3) ?? Motion.leave, value: shown.conversationId)
-      .help(working.isEmpty ? "已经停下，等你看" : "正在进行")
-      .accessibilityLabel((working.isEmpty ? "等你看：" : "正在进行：") + shown.title + (pool.count > 1 ? "，共 \(pool.count) 件" : ""))
-    }
-  }
-}
-
-/// A run in a row. Working, a bud that opens and closes, `· o O o` (docs/design/README.md#motion); every bud counts from the same
-/// moment, so they move together. Ended and not yet looked at, it stays open and still. Under reduced motion it never moves.
+/// A run in a row. Working, a bud that opens and closes, `· o O o` (docs/design/README.md#motion); every bud counts
+/// from the same moment, so they move together. Ended and not yet looked at, it stays open and still.
 struct Bud: View {
   var open = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -251,11 +237,10 @@ struct Bud: View {
   var body: some View {
     TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 0.45)) { context in
       Text(open ? "O" : reduceMotion ? "o" : Self.frames[Int((context.date.timeIntervalSinceReferenceDate / 0.45).rounded()) % 4])
-        .font(.system(size: Metrics.ui, weight: .semibold))
+        .font(Typeface.ui(Metrics.ui, weight: .semibold))
         .foregroundStyle(open ? Palette.petal : Palette.wisteria)
     }
     .frame(width: 12)
-    // Opening is felt once, as the run ends.
     .phaseAnimator(reduceMotion ? [1.0] : [1.0, 1.5, 1.0], trigger: open) { view, scale in
       view.scaleEffect(scale)
     } animation: { _ in (Motion.spring(0.3, bounce: 0.45) ?? Motion.leave) }
@@ -268,7 +253,8 @@ extension ConversationMetadata {
   func matches(_ query: String) -> Bool {
     let query = query.trimmingCharacters(in: .whitespaces)
     guard !query.isEmpty else { return true }
-    return title.localizedCaseInsensitiveContains(query) || (project?.cwd.split(separator: "/").last.map { $0.localizedCaseInsensitiveContains(query) } ?? false)
+    return title.localizedCaseInsensitiveContains(query)
+      || (project?.cwd.split(separator: "/").last.map { $0.localizedCaseInsensitiveContains(query) } ?? false)
   }
 }
 
@@ -294,24 +280,25 @@ private struct SearchField: View {
     @Bindable var session = session
     HStack(spacing: 9) {
       Image(systemName: "magnifyingglass")
-        .font(.system(size: Metrics.ui))
+        .font(Typeface.icon(Metrics.ui))
         .foregroundStyle(Palette.wisteria)
         .frame(width: 18)
       TextField("搜索对话", text: $session.query)
         .textFieldStyle(.plain)
-        .font(.system(size: Metrics.ui))
+        .font(Typeface.ui(Metrics.ui))
         .foregroundStyle(Palette.ink)
         .focused($focused)
         .onExitCommand(perform: close)
         .onSubmit {
-          // Return opens the best match, as a launcher does.
           if let first = session.conversations.filter({ $0.matches(session.query) }).max(by: { $0.updatedAt < $1.updatedAt }) {
             session.selection = first.conversationId
             close()
           }
         }
       Button(action: close) {
-        Image(systemName: "xmark.circle.fill").font(Typeface.ui(11)).foregroundStyle(Palette.ink4)
+        Image(systemName: "xmark.circle.fill")
+          .font(Typeface.ui(11))
+          .foregroundStyle(Palette.ink4)
       }
       .buttonStyle(.plain)
       .help("结束搜索（Esc）")
@@ -328,62 +315,11 @@ private struct SearchField: View {
   }
 }
 
-/// Search at rest: it looks like the field it becomes.
-private struct SearchRest: View {
-  @Environment(Session.self) private var session
-  @State private var nudges = 0
-
-  var body: some View {
-    Button { session.searching = true } label: {
-      HStack(spacing: 9) {
-        Image(systemName: "magnifyingglass").font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.wisteria)
-          .symbolEffect(.bounce.up.byLayer, value: nudges)
-          .frame(width: 18)
-        Text("搜索").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink3)
-        Spacer(minLength: 0)
-        Keycap(text: "⌘K")
-      }
-      .padding(.horizontal, Metrics.sidebarInset)
-      .frame(height: Metrics.sidebarRow)
-      .modifier(Haze(onHoverChange: { if $0 { nudges += 1 } }))
-      .background(Palette.well, in: .rect(cornerRadius: 7))
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-  }
-}
-
-private struct IconButton: View {
-  let symbol: String
-  let help: String
-  let action: () -> Void
-  @State private var hovered = false
-  @State private var nudges = 0
-
-  var body: some View {
-    Button(action: action) {
-      Image(systemName: symbol)
-        .font(.system(size: Metrics.ui, weight: .medium))
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(hovered ? Palette.wisteriaHover : Palette.wisteria)
-        .symbolEffect(.bounce.up.byLayer, value: nudges)
-        .frame(width: Metrics.sidebarRow, height: Metrics.sidebarRow)
-        .modifier(Haze(onHoverChange: { hovered = $0; if $0 { nudges += 1 } }))
-        .contentShape(.rect)
-    }
-    .buttonStyle(Squish(small: true))
-    .help(help)
-    .accessibilityLabel(help)
-  }
-}
-
 struct SidebarAction: View {
   let title: String
   let symbol: String
   let shortcut: String?
-  /// The page this row opens is the one showing: it carries the slip a selected conversation does.
   var selected = false
-  /// A word at the end of the row; the shortcut takes its place under the pointer.
   var note: String?
   var wakeBeacon = false
   let action: () -> Void
@@ -394,21 +330,31 @@ struct SidebarAction: View {
     Button(action: action) {
       HStack(spacing: 9) {
         Image(systemName: symbol)
-          .font(.system(size: Metrics.ui, weight: .medium)).symbolRenderingMode(.hierarchical)
-          .foregroundStyle(wakeBeacon ? Color(light: (0.66, 0.11, 74), dark: (0.90, 0.09, 78)) : Palette.wisteria)
-          .symbolEffect(.bounce.up.byLayer, value: nudges).frame(width: 18)
-        Text(title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
+          .font(Typeface.icon(Metrics.ui, weight: .medium))
+          .symbolRenderingMode(.hierarchical)
+          .foregroundStyle(wakeBeacon ? CircadianOptics.pearlBeacon : Palette.wisteria)
+          .symbolEffect(.bounce.up.byLayer, value: nudges)
+          .frame(width: 18)
+        Text(title)
+          .font(Typeface.ui(Metrics.ui))
+          .foregroundStyle(Palette.ink)
         Spacer(minLength: 0)
         if let shortcut, hovered {
           Keycap(text: shortcut)
         } else if wakeBeacon {
           SidebarWakeBeacon().transition(.mist(blur: 4, scale: 0.6))
         } else if let note {
-          Text(note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).transition(.mist(blur: 3))
+          Text(note)
+            .font(Typeface.ui(Metrics.meta))
+            .foregroundStyle(Palette.ink4)
+            .transition(.mist(blur: 3))
         }
       }
-      .padding(.horizontal, Metrics.sidebarInset).frame(height: Metrics.sidebarRow)
-      .modifier(Haze(active: !selected, instant: true, onHoverChange: { hovered = $0; if $0 { nudges += 1 } })).slipMark(selected ? title : nil).contentShape(.rect)
+      .padding(.horizontal, Metrics.sidebarInset)
+      .frame(height: Metrics.sidebarRow)
+      .modifier(Haze(active: !selected, instant: true, onHoverChange: { hovered = $0; if $0 { nudges += 1 } }))
+      .slipMark(selected ? title : nil)
+      .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .accessibilityAddTraits(selected ? .isSelected : [])
@@ -431,10 +377,8 @@ struct Keycap: View {
   }
 }
 
-/// A project's mark: its initial in the serif, on a tile of the project's own colour.
 private struct ConversationRow: View {
   let conversation: ConversationMetadata
-  /// The project it belongs to, where the row is shown away from it.
   var note: String?
   @Environment(Session.self) private var session
   @FocusState private var rowFocused: Bool
@@ -450,11 +394,11 @@ private struct ConversationRow: View {
 
   var body: some View {
     let timeText = RelativeTime.short(conversation.updatedAt)
-    HStack(spacing: 8) {
+    HStack(spacing: 6) {
       if session.renaming == id {
         TextField("", text: $draft)
           .textFieldStyle(.plain)
-          .font(.system(size: Metrics.ui))
+          .font(Typeface.ui(Metrics.ui))
           .foregroundStyle(Palette.ink)
           .focused($editing)
           .onSubmit { session.rename(id, draft) }
@@ -463,20 +407,23 @@ private struct ConversationRow: View {
           .onAppear { draft = conversation.title; editing = true }
       } else {
         Text(conversation.title)
-          .font(.system(size: Metrics.ui, weight: selected ? .medium : .regular))
+          .font(Typeface.ui(Metrics.ui, weight: selected ? .medium : .regular))
           .foregroundStyle(selected ? Palette.ink : conversation.archived ? Palette.ink3 : Palette.ink2)
           .lineLimit(1)
         Spacer(minLength: 4)
         trailing(timeText: timeText)
       }
     }
-    .padding(.leading, Metrics.sidebarInset)
-    .padding(.trailing, 6)
+    .padding(.leading, 8)
+    .padding(.trailing, 4)
     .frame(height: Metrics.sidebarRow)
     .modifier(Haze(active: !selected, instant: true, onHoverChange: { hovered = $0 }))
     .slipMark(selected ? id : nil)
     .contentShape(.rect)
-    .onTapGesture { session.selection = id }
+    .onTapGesture {
+      session.place = .conversation
+      session.selection = id
+    }
     .focusable(session.renaming != id)
     .focused($rowFocused)
     .onKeyPress(.return) { session.selection = id; return .handled }
@@ -492,8 +439,11 @@ private struct ConversationRow: View {
   }
 
   @ViewBuilder private func trailing(timeText: String) -> some View {
-    HStack(spacing: 6) {
-      if working || finished { SidebarWorkIndicator(open: !working).scrollSafeHelp(working ? "正在进行" : "已经停下，等你看") }
+    HStack(spacing: 5) {
+      if working || finished {
+        SidebarWorkIndicator(open: !working)
+          .scrollSafeHelp(working ? "正在进行" : "已经停下，等你看")
+      }
       if hovered || rowFocused || menuFocused {
         Menu { ConversationMenu(conversation: conversation) } label: {
           Image(systemName: "ellipsis")
@@ -509,7 +459,10 @@ private struct ConversationRow: View {
         .focused($menuFocused)
         .scrollSafeHelp("更多")
       } else if let note {
-        Text(note).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).lineLimit(1)
+        Text(note)
+          .font(Typeface.ui(Metrics.meta))
+          .foregroundStyle(Palette.ink4)
+          .lineLimit(1)
       } else if session.pins.contains(id) {
         Image(systemName: "pin.fill")
           .font(Typeface.ui(9.5))
@@ -522,9 +475,8 @@ private struct ConversationRow: View {
           .foregroundStyle(Palette.ink4)
       }
     }
-    // Reserve the same trailing space so hovering never shifts the title.
-    .padding(.trailing, hovered ? 0 : 4)
-    .frame(minWidth: 20, alignment: .trailing)
+    .padding(.trailing, hovered ? 0 : 2)
+    .frame(minWidth: 18, alignment: .trailing)
   }
 }
 
@@ -537,11 +489,15 @@ private struct ConversationMenu: View {
     let id = conversation.conversationId
     let pinned = session.pins.contains(id)
     if !conversation.archived {
-      Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") { session.setPinned(id, !pinned) }
+      Button(pinned ? "取消置顶" : "置顶", systemImage: pinned ? "pin.slash" : "pin") {
+        session.setPinned(id, !pinned)
+      }
     }
     Button("重命名", systemImage: "pencil") { session.renaming = id }
     if let cwd = conversation.project?.cwd {
-      Button("在访达中显示项目", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: cwd)]) }
+      Button("在访达中显示项目", systemImage: "folder") {
+        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: cwd)])
+      }
     }
     Divider()
     Button(conversation.archived ? "取消归档" : "归档", systemImage: conversation.archived ? "tray.and.arrow.up" : "archivebox") {
@@ -549,4 +505,3 @@ private struct ConversationMenu: View {
     }
   }
 }
-

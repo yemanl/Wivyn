@@ -36,6 +36,70 @@ extension Session {
     submissions[id, default: .init()].setDraftText(pending)
   }
 
+  func rememberPersonalSelection(_ id: ConversationId) {
+    guard id != exploring,
+          let meta = conversations.first(where: { $0.conversationId == id }),
+          SidebarGrouping.isPersonalConversation(meta)
+    else { return }
+    lastPersonalConversationId = id
+  }
+
+  /// Non-project conversations aggregated under Wivyn's singular personal entry, newest first.
+  var personalConversations: [ConversationMetadata] {
+    SidebarGrouping.personalConversations(from: conversations)
+  }
+
+  /// Canonical personal conversation opened when clicking the top Wivyn hero.
+  var primaryPersonalConversation: ConversationMetadata? {
+    SidebarGrouping.primaryPersonalConversation(from: conversations, preferredId: lastPersonalConversationId)
+  }
+
+  var primaryPersonalConversationId: ConversationId? {
+    primaryPersonalConversation?.conversationId
+  }
+
+  /// True when the owner is currently viewing Wivyn's personal main conversation (or an unsent personal draft).
+  var isViewingPersonalConversation: Bool {
+    guard place == .conversation else { return false }
+    guard let id = selection else { return draftProject == nil }
+    guard exploring != id else { return false }
+    guard let meta = conversations.first(where: { $0.conversationId == id }) else { return false }
+    return meta.project == nil
+  }
+
+  /// True when any personal conversation has an active run or unsent personal submission in flight.
+  var isPersonalWorking: Bool {
+    if selection == nil, draftProject == nil, fallbackSubmission.isSubmitting { return true }
+    return personalConversations.contains { isConversationWorking($0.conversationId) }
+  }
+
+  /// True when any personal conversation finished in the background while the owner was elsewhere.
+  var isPersonalFinished: Bool {
+    personalConversations.contains { finished.contains($0.conversationId) }
+  }
+
+  /// Switches back to Wivyn's singular personal main conversation, preferring an unread finished or working
+  /// personal thread when one exists, or starting a fresh personal draft if none exist yet.
+  func openWivynConversation() {
+    searching = false
+    query = ""
+    place = .conversation
+    let personal = personalConversations
+    if let unread = personal.first(where: { finished.contains($0.conversationId) && $0.conversationId != selection }) {
+      selection = unread.conversationId
+      return
+    }
+    if let active = personal.first(where: { isConversationWorking($0.conversationId) }) {
+      selection = active.conversationId
+      return
+    }
+    if let primary = primaryPersonalConversationId {
+      selection = primary
+    } else {
+      newConversation(cwd: nil)
+    }
+  }
+
   /// Each conversation has one row in the sidebar, in its own group: a listed project's under the project, the rest
   /// loose. A pinned one stays where it lives and rises to the top of that group, in the owner's order.
   var looseConversations: [ConversationMetadata] {
@@ -165,9 +229,12 @@ extension Session {
     }
     // An archived conversation leaves the pins, as it leaves the list.
     if archived, pins.contains(id) { setPinned(id, false) }
+    if archived, lastPersonalConversationId == id { lastPersonalConversationId = nil }
     update(.archive(.init(conversationId: id, archived: archived)))
     if archived, selection == id, !searching {
-      if let next = conversations.filter({ !$0.archived && $0.conversationId != id }).max(by: { $0.updatedAt < $1.updatedAt })?.conversationId {
+      if let next = primaryPersonalConversationId
+        ?? conversations.filter({ !$0.archived && $0.conversationId != id }).max(by: { $0.updatedAt < $1.updatedAt })?.conversationId
+      {
         selection = next
       } else {
         newConversation()

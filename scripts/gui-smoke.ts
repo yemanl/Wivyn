@@ -223,7 +223,7 @@ try {
     await waitForWindow(
       pid,
       windowId,
-      s => (s.tree_markdown ?? '').includes('最近') && (s.tree_markdown ?? '').includes('改动集中') ? true : null,
+      s => findTokenById(s, 'sidebar.wivyn') && (s.tree_markdown ?? '').includes('改动集中') ? true : null,
       'design window scroll views hydrated',
       8_000,
     );
@@ -237,7 +237,7 @@ try {
     await waitForWindow(
       pid,
       windowId,
-      s => (s.tree_markdown ?? '').includes('最近') && (s.tree_markdown ?? '').includes('改动集中') ? true : null,
+      s => findTokenById(s, 'sidebar.wivyn') && (s.tree_markdown ?? '').includes('改动集中') ? true : null,
       'reopened design window scroll views hydrated',
       8_000,
     );
@@ -320,9 +320,10 @@ try {
   );
   assert.ok((retriedState.tree_markdown ?? '').includes('模型那边出错了，这一轮没有做完。'), 'Failed turn note stays preserved alongside retry');
 
-  // 6. Second conversation & sidebar switching.
+  // 6. Second conversation & Wivyn hero aggregation.
+  await waitForWindow(pid, windowId, s => findTokenById(s, 'sidebar.wivyn'), 'Wivyn personal hero entry', 5_000);
   const rowsBeforeNew = (retriedState.tree_markdown ?? '').match(/\bid=sidebar\.conversation\./g)?.length ?? 0;
-  await clickId(pid, windowId, 'sidebar.newConversation', 5_000);
+  await cua('hotkey', { target: { kind: 'window', pid, window_id: windowId }, keys: ['cmd', 'n'], session });
   const { state: newDraftState } = await waitForWindow(
     pid,
     windowId,
@@ -414,6 +415,7 @@ try {
   // forgotten after the one confirmation.
   await sendComposerMessage(pid, windowId, 'TURN-M 我喝咖啡从来不加糖');
   await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('记下了。'), 'Turn M reply after memory_remember', 10_000);
+  await clickId(pid, windowId, 'sidebar.ownerDock', 5_000);
   await clickId(pid, windowId, 'sidebar.mind', 5_000);
   await clickId(pid, windowId, 'mind.facet.memory', 5_000);
   await waitForWindow(
@@ -433,6 +435,7 @@ try {
     const md = s.tree_markdown ?? '', marker = md.indexOf('从记忆回到的这一轮');
     return marker >= 0 && /id=transcript\.owner/.exec(md.slice(marker)) && md.slice(marker).split('id=transcript.owner')[0]!.includes('TURN-M') ? true : null;
   }, 'landed on the turn the evidence was said in', 8_000);
+  await clickId(pid, windowId, 'sidebar.ownerDock', 5_000);
   await clickId(pid, windowId, 'sidebar.mind', 5_000);
   await clickId(pid, windowId, 'mind.memory.forget', 8_000);
   await clickId(pid, windowId, 'mind.memory.confirmForget', 5_000);

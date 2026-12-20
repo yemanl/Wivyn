@@ -22,6 +22,24 @@ import Testing
   #expect(inProject.map(\.conversationId) == ["c2"])
 }
 
+@Test func sidebarGroupingAggregatesPersonalConversationsAndRespectsPreferredId() {
+  let oldest = ConversationMetadata(conversationId: "p1", title: "Root", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z", archived: false, project: nil)
+  let projectThread = ConversationMetadata(conversationId: "w1", title: "Project", createdAt: "2026-11-05T00:00:00Z", updatedAt: "2026-11-05T00:00:00Z", archived: false, project: .init(cwd: "/repo/a", branch: "main"))
+  let newest = ConversationMetadata(conversationId: "p2", title: "Latest Personal", createdAt: "2026-11-03T00:00:00Z", updatedAt: "2026-11-04T00:00:00Z", archived: false, project: nil)
+  let archivedPersonal = ConversationMetadata(conversationId: "p3", title: "Archived", createdAt: "2026-11-06T00:00:00Z", updatedAt: "2026-11-06T00:00:00Z", archived: true, project: nil)
+  let all = [oldest, projectThread, newest, archivedPersonal]
+
+  let personal = SidebarGrouping.personalConversations(from: all)
+  #expect(personal.map(\.conversationId) == ["p2", "p1"])
+
+  #expect(SidebarGrouping.primaryPersonalConversation(from: all, preferredId: nil)?.conversationId == "p2")
+  #expect(SidebarGrouping.primaryPersonalConversation(from: all, preferredId: "p1")?.conversationId == "p1")
+  // Archived or project-bound preferred IDs fall back to the newest active personal thread.
+  #expect(SidebarGrouping.primaryPersonalConversation(from: all, preferredId: "p3")?.conversationId == "p2")
+  #expect(SidebarGrouping.primaryPersonalConversation(from: all, preferredId: "w1")?.conversationId == "p2")
+  #expect(SidebarGrouping.primaryPersonalConversation(from: [projectThread, archivedPersonal], preferredId: nil) == nil)
+}
+
 @Test func lspWorkspaceMatcherFiltersByAncestorOrDescendantRoot() {
   let instA = LspActiveInstance(root: "/work/app", openedDocs: 1, lastUsedAt: 10)
   let instB = LspActiveInstance(root: "/work/other", openedDocs: 2, lastUsedAt: 10)

@@ -289,7 +289,7 @@ private struct QuickSwitchCard: View {
           Image(systemName: "bubble.left")
             .font(Typeface.ui(10, weight: .medium))
             .foregroundStyle(Palette.ink3)
-          Text("对话")
+          Text("Wivyn")
             .font(Typeface.ui(Metrics.meta, weight: .medium))
             .foregroundStyle(selected ? Palette.ink2 : Palette.ink3)
             .lineLimit(1)

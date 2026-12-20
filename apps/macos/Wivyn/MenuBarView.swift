@@ -254,7 +254,7 @@ struct MenuBarView: View {
   private func presenceCard(_ line: String) -> some View {
     Button {
       openMainWindow()
-      session.newConversation()
+      session.openWivynConversation()
     } label: {
       HStack(alignment: .top, spacing: 8) {
         Circle()

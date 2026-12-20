@@ -99,6 +99,7 @@ struct NativeScrollView<Content: View>: View {
   let content: Content
 
   @Environment(\.self) private var environment
+  @Environment(\.colorScheme) private var colorScheme
 
   init(
     _ axes: Axis.Set = .vertical,
@@ -123,6 +124,7 @@ struct NativeScrollView<Content: View>: View {
       shrinkToFit: shrinkToFit,
       proxy: proxy,
       tag: tag,
+      colorScheme: colorScheme,
       environment: environment,
       content: content
     )
@@ -170,6 +172,11 @@ private final class FlippedHostingDocumentView<Hosted: View>: FlippedHostingDocu
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     if window == nil { axHydrated = false }
+  }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    controller.view.needsDisplay = true
   }
 
   override func accessibilityChildren() -> [Any]? {
@@ -229,6 +236,7 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
   let shrinkToFit: Bool
   let proxy: NativeScrollProxy?
   let tag: String
+  let colorScheme: ColorScheme
   let environment: EnvironmentValues
   let content: Content
 
@@ -289,6 +297,7 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
     if let doc = c.documentView {
       doc.isHorizontal = isHorizontal
       doc.controller.rootView = wrappedContent(coordinator: c)
+      doc.controller.view.needsDisplay = true
       c.requestSync()
     }
   }

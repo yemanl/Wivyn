@@ -93,3 +93,13 @@ import WivynKit
   #expect(stableEnv["WIVYN_CHANNEL"] == "stable")
   #expect(stableEnv["WIVYN_LEGACY_DATA_DIRECTORY"] == "/Users/tester/Developer/Wivyn/data")
 }
+
+@Test func uitestBundleOverridesInheritedStableChannel() {
+  let merged = AppChannel.mergingUITestArguments(
+    ["Wivyn", "-wivynHome", "/tmp/h", "-wivynDataDirectory", "/tmp/d"],
+    into: ["WIVYN_CHANNEL": "stable"],
+    bundleIdentifier: "app.wivyn.Wivyn.uitest"
+  )
+  #expect(merged["WIVYN_CHANNEL"] == "uitest")
+  #expect(merged["WIVYN_ISOLATED_TEST"] == "1")
+}

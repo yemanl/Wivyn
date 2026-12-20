@@ -112,7 +112,7 @@ struct MindPage: View {
           Spacer(minLength: 8)
           Button("去聊聊") {
             justAwakenedLine = nil
-            session.newConversation()
+            session.openWivynConversation()
           }
           .buttonStyle(.plain)
           .font(.system(size: Metrics.meta, weight: .medium))

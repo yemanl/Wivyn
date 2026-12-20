@@ -64,6 +64,7 @@ final class Session {
   var readiness: AgentReadiness?
   var conversations: [ConversationMetadata] = []
   var projects: [SidebarProject] = []
+  var lastPersonalConversationId: ConversationId?
   var sidebarError: String?
   static var isolatedTest: Bool {
     ProcessInfo.processInfo.environment["WIVYN_ISOLATED_TEST"] == "1"
@@ -161,6 +162,7 @@ final class Session {
       }
       if let selection {
         if finished.contains(selection) { finished.remove(selection) }
+        rememberPersonalSelection(selection)
         recordSwitchVisit(.conversation(selection))
       }
       syncDerivedShellState()
@@ -302,6 +304,7 @@ final class Session {
     pins = DesignFixtures.pins
     working = DesignFixtures.working
     finished = DesignFixtures.finished
+    if expandedProjects.isEmpty, let first = projects.first?.cwd { expandedProjects.insert(first) }
     let samplePresence = UserDefaults.standard.string(forKey: "presence") == "none" ? nil : DesignFixtures.mind.presence
     hear(text: samplePresence, composedAt: samplePresence == nil ? nil : "design-presence-1")
     mind.load()
