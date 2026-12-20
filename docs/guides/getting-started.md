@@ -1,7 +1,8 @@
 # First launch on a Mac
 
-Use the project's macOS and Xcode 27 development setup. Install Node 22.22.3 and pnpm 10.6.0
-as pinned in [package.json](../../package.json). Run commands from the checkout root.
+Use the project's macOS and Xcode 27 development setup. Install Node 22+ (22.22.3 for packaged
+builds) and pnpm 10.6.0 as declared in [package.json](../../package.json). Run commands from the
+checkout root.
 
 ## See the window without a model
 

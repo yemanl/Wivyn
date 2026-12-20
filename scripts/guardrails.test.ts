@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MAX_NEW_FILE_LINES, runGuardrails } from './guardrails.js';
+import { MAX_FILE_LINES, runGuardrails } from './guardrails.js';
 
 async function withTempRepo(
   files: Record<string, string>,
@@ -48,8 +48,8 @@ test('guardrails catch hard TS architecture & boundary violations with actionabl
   );
 });
 
-test('guardrails allow type-only cross-module imports and enforce Swift design-token & file-size ratchets', async () => {
-  const oversized = Array.from({ length: MAX_NEW_FILE_LINES + 5 }, (_, i) => `export const v${i} = ${i};`).join('\n');
+test('guardrails allow type-only cross-module imports and enforce Swift design-token & global file-size limits', async () => {
+  const oversized = Array.from({ length: MAX_FILE_LINES + 5 }, (_, i) => `export const v${i} = ${i};`).join('\n');
   await withTempRepo(
     {
       'apps/core/src/modules/alpha/types.ts': "import type { BetaApi } from '../beta/index.js';\nexport type A = BetaApi;\n",

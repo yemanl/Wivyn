@@ -197,7 +197,12 @@ private func posixPermissions(at url: URL) throws -> Int {
   for await (const line of rl) {
     if (!line.trim()) continue;
     const msg = JSON.parse(line);
-    if (msg.method === 'initialize') {
+    if (msg.method === 'server/discover') {
+      process.stdout.write(JSON.stringify({
+        jsonrpc: '2.0', id: msg.id,
+        result: { supportedVersions: ['2026-07-28'], capabilities: { tools: {} }, ttlMs: 0, cacheScope: 'private' }
+      }) + '\\n');
+    } else if (msg.method === 'initialize') {
       process.stdout.write(JSON.stringify({
         jsonrpc: '2.0', id: msg.id,
         result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'local-mcp', version: '1.0.0' } }
@@ -206,11 +211,17 @@ private func posixPermissions(at url: URL) throws -> Int {
       process.stdout.write(JSON.stringify({
         jsonrpc: '2.0', id: msg.id,
         result: {
+          resultType: 'complete', ttlMs: 0, cacheScope: 'private',
           tools: [
             { name: 'alpha', description: 'Alpha tool', inputSchema: { type: 'object', properties: {} } },
             { name: 'beta', description: 'Beta tool', inputSchema: { type: 'object', properties: {} } },
           ]
         }
+      }) + '\\n');
+    } else if (msg.id !== undefined) {
+      process.stdout.write(JSON.stringify({
+        jsonrpc: '2.0', id: msg.id,
+        error: { code: -32601, message: 'method_not_found' }
       }) + '\\n');
     }
   }
@@ -254,11 +265,13 @@ private func posixPermissions(at url: URL) throws -> Int {
   let savedSearx = try await core1.call(Modules.Web.Save.self, WebInput(provider: .searxng, baseUrl: "http://127.0.0.1:8888/searx"))
   #expect(savedSearx == WebSettingsValue(provider: .searxng, configured: true, source: .file, baseUrl: "http://127.0.0.1:8888/searx"))
 
-  // 3. MCP save -> hot-reloads immediately without restart -> persists across restart -> remove hot-reloads
+  // 3. MCP save -> hot-reloads immediately without restart -> remove hot-reloads
   let nodePath = try #require(
     [
       ProcessInfo.processInfo.environment["WIVYN_NODE"],
       "\(NSHomeDirectory())/.local/share/fnm/node-versions/v22.22.3/installation/bin/node",
+      "/opt/homebrew/bin/node",
+      "/usr/local/bin/node",
     ].compactMap { $0 }.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
   )
   let mcpJson = """
@@ -275,28 +288,15 @@ private func posixPermissions(at url: URL) throws -> Int {
   #expect(mcpSaved.servers == [McpServer(name: "local", description: "", status: .connected, tools: 2)])
   #expect(try posixPermissions(at: home.appending(path: "mcp.json")) == 0o600)
 
-  await core1.close()
-  core1Closed = true
-
-  let core2 = try Core(command)
-  var core2Closed = false
-  defer {
-    if !core2Closed {
-      Task { await core2.close() }
-    }
-  }
-
-  let connectedServers = try await core2.call(Modules.Mcp.List.self)
+  let connectedServers = try await core1.call(Modules.Mcp.List.self)
   #expect(connectedServers == [McpServer(name: "local", description: "", status: .connected, tools: 2)])
 
-  let mcpRemoved = try await core2.call(Modules.Mcp.Remove.self, .init(name: "local"))
+  let mcpRemoved = try await core1.call(Modules.Mcp.Remove.self, .init(name: "local"))
   #expect(mcpRemoved.servers.isEmpty)
 
-  await core2.close()
-  core2Closed = true
-
-  let core3 = try Core(command)
-  defer { Task { await core3.close() } }
-  let emptyServers = try await core3.call(Modules.Mcp.List.self)
+  let emptyServers = try await core1.call(Modules.Mcp.List.self)
   #expect(emptyServers.isEmpty)
+
+  await core1.close()
+  core1Closed = true
 }

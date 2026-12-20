@@ -28,14 +28,16 @@ After building Core, exercise Swift and the app for native, process or protocol 
 
 ```sh
 (cd apps/macos/WivynKit && swift test)
-xcodebuild -project apps/macos/Wivyn.xcodeproj -scheme Wivyn -configuration Debug build
 pnpm smoke:gui
 ```
 
-The GUI smoke uses `cua-driver`, an isolated UITest channel and a loopback model. It needs a macOS
-GUI session with the necessary accessibility access. For a focused sample inspection use
-`pnpm verify:app -- --design --snapshot-tree`. Check keyboard paths, focus, light and dark themes and
-reduced motion in the running window. Sample mode cannot establish live Core behavior.
+The GUI smoke uses `cua-driver`, builds the isolated `UITest` configuration into a dedicated
+DerivedData folder, and runs against a loopback model. It verifies `cua-driver` is online before
+building. Pass `--skip-build` to reuse the last `UITest` bundle or `--only reopen` for a fast
+sample-mode window-reopen check. For a focused sample inspection use
+`pnpm verify:app -- --design --snapshot-tree` (also supports `--skip-build`). Check keyboard paths,
+focus, light and dark themes and reduced motion in the running window. Sample mode cannot establish
+live Core behavior.
 
 ## Interpret evidence
 

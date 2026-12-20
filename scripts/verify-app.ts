@@ -8,20 +8,17 @@
  *   pnpm verify:app -- --design --snapshot-tree
  *   pnpm verify:app -- --design --click sidebar.mind --screenshot /tmp/mind.png
  */
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import { cua, driver } from './cua.js';
-
-const execFileAsync = promisify(execFile);
+import { ensureCuaDriverReady, resolveUITestAppPath } from './uitest-app.js';
 
 type CliOptions = {
   design: boolean;
+  skipBuild: boolean;
   clicks: string[];
   snapshotTree: boolean;
   screenshotPath: string | null;
@@ -31,6 +28,7 @@ type CliOptions = {
 function parseArgs(argv: readonly string[]): CliOptions {
   const options: CliOptions = {
     design: false,
+    skipBuild: false,
     clicks: [],
     snapshotTree: false,
     screenshotPath: null,
@@ -40,6 +38,8 @@ function parseArgs(argv: readonly string[]): CliOptions {
     const arg = argv[i]!;
     if (arg === '--design') {
       options.design = true;
+    } else if (arg === '--skip-build') {
+      options.skipBuild = true;
     } else if (arg === '--snapshot-tree') {
       options.snapshotTree = true;
     } else if (arg === '--click' && argv[i + 1]) {
@@ -53,50 +53,8 @@ function parseArgs(argv: readonly string[]): CliOptions {
   return options;
 }
 
-async function resolveUITestAppPath(): Promise<string> {
-  if (process.env.WIVYN_GUI_SMOKE_APP && existsSync(process.env.WIVYN_GUI_SMOKE_APP)) {
-    return process.env.WIVYN_GUI_SMOKE_APP;
-  }
-  await execFileAsync(
-    'xcodebuild',
-    [
-      '-project',
-      'apps/macos/Wivyn.xcodeproj',
-      '-scheme',
-      'Wivyn',
-      '-configuration',
-      'UITest',
-      'build',
-      '-quiet',
-    ],
-    { maxBuffer: 16 * 1024 * 1024 },
-  );
-  const { stdout } = await execFileAsync(
-    'xcodebuild',
-    [
-      '-project',
-      'apps/macos/Wivyn.xcodeproj',
-      '-scheme',
-      'Wivyn',
-      '-configuration',
-      'UITest',
-      '-showBuildSettings',
-    ],
-    { maxBuffer: 16 * 1024 * 1024 },
-  );
-  let dir = '';
-  let name = '';
-  for (const line of stdout.split('\n')) {
-    const mDir = /^\s*TARGET_BUILD_DIR = (.+)$/.exec(line);
-    if (mDir) dir = mDir[1]!.trim();
-    const mName = /^\s*FULL_PRODUCT_NAME = (.+)$/.exec(line);
-    if (mName) name = mName[1]!.trim();
-  }
-  if (!dir || !name) throw new Error('Failed to locate built UITest Wivyn.app');
-  return join(dir, name);
-}
-
 const options = parseArgs(process.argv.slice(2));
+await ensureCuaDriverReady();
 const session = `wivyn-verify-${randomUUID().slice(0, 8)}`;
 const { readWindow, clickId, quitAppCleanly } = driver(session);
 const tempRoot = await mkdtemp(join(tmpdir(), 'wivyn-verify-app-'));
@@ -112,7 +70,7 @@ await Promise.all([
 let pid = 0;
 let windowId = 0;
 try {
-  const appPath = await resolveUITestAppPath();
+  const appPath = await resolveUITestAppPath({ skipBuild: options.skipBuild });
   const launched = await cua<{ pid: number }>('launch_app', {
     name: appPath,
     creates_new_application_instance: true,

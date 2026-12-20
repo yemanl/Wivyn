@@ -20,7 +20,7 @@ export type WindowState = {
   on_current_space?: boolean;
 };
 
-function resolveCuaBinary(): string {
+export function resolveCuaBinary(): string {
   const candidates = [
     process.env.CUA_DRIVER_PATH,
     join(homedir(), '.local/bin/cua-driver'),

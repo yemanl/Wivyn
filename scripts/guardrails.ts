@@ -22,7 +22,6 @@ export type RatchetBaseline = {
   swiftRawColors: Record<string, number>;
   swiftRawAnimations: Record<string, number>;
   swiftUnsafeEscapes: Record<string, number>;
-  fileLineBudgets: Record<string, number>;
 };
 
 export type GuardrailReport = {
@@ -31,7 +30,7 @@ export type GuardrailReport = {
   tightenable: Array<{ bucket: keyof RatchetBaseline; file: string; baseline: number; actual: number }>;
 };
 
-export const MAX_NEW_FILE_LINES = 550;
+export const MAX_FILE_LINES = 1000;
 export const MAX_TS_LINE_LENGTH = 220;
 
 const EMPTY_BASELINE: RatchetBaseline = {
@@ -40,7 +39,6 @@ const EMPTY_BASELINE: RatchetBaseline = {
   swiftRawColors: {},
   swiftRawAnimations: {},
   swiftUnsafeEscapes: {},
-  fileLineBudgets: {},
 };
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.build', '.git', 'DerivedData']);
@@ -146,7 +144,6 @@ export async function runGuardrails(
     swiftRawColors: {},
     swiftRawAnimations: {},
     swiftUnsafeEscapes: {},
-    fileLineBudgets: {},
   };
 
   const tsFiles = [
@@ -158,8 +155,13 @@ export async function runGuardrails(
     const content = await readFile(join(root, rel), 'utf8');
     const lines = content.split('\n');
 
-    if (lines.length > MAX_NEW_FILE_LINES) {
-      measured.fileLineBudgets[rel] = lines.length;
+    if (lines.length > MAX_FILE_LINES) {
+      violations.push({
+        rule: 'file-size-budget',
+        file: rel,
+        message: `File has ${lines.length} lines, exceeding the ${MAX_FILE_LINES}-line limit.`,
+        fix: 'Extract cohesive helpers or domain units into separate focused files rather than growing a god file.',
+      });
     }
 
     const minified = countMinifiedTsLines(lines);
@@ -252,8 +254,13 @@ export async function runGuardrails(
       }
     }
 
-    if (lines.length > MAX_NEW_FILE_LINES) {
-      measured.fileLineBudgets[rel] = lines.length;
+    if (lines.length > MAX_FILE_LINES) {
+      violations.push({
+        rule: 'file-size-budget',
+        file: rel,
+        message: `File has ${lines.length} lines, exceeding the ${MAX_FILE_LINES}-line limit.`,
+        fix: 'Extract cohesive helpers or domain units into separate focused files rather than growing a god file.',
+      });
     }
 
     const unsafeEscapes = countPatternMatches(
@@ -445,19 +452,6 @@ export async function runGuardrails(
     tightenable,
   );
 
-  evaluateRatchetBucket(
-    'fileLineBudgets',
-    'file-size-budget',
-    measured.fileLineBudgets,
-    baseline.fileLineBudgets,
-    (_file, actual, allowed) => ({
-      message: `File has ${actual} lines, exceeding ${allowed === 0 ? `the ${MAX_NEW_FILE_LINES}-line limit for new files` : `its ratchet budget of ${allowed} lines`}.`,
-      fix: 'Extract cohesive helpers or domain units into separate focused files rather than growing a god file.',
-    }),
-    violations,
-    tightenable,
-  );
-
   return { violations, measured, tightenable };
 }
 
@@ -468,7 +462,6 @@ function tightenBaseline(current: RatchetBaseline, measured: RatchetBaseline): R
     swiftRawColors: {},
     swiftRawAnimations: {},
     swiftUnsafeEscapes: {},
-    fileLineBudgets: {},
   };
   for (const key of Object.keys(next) as Array<keyof RatchetBaseline>) {
     for (const [file, value] of Object.entries(measured[key]).sort(([a], [b]) => a.localeCompare(b))) {

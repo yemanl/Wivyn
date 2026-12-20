@@ -19,38 +19,21 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { alive, cua, driver, findTokenById } from './cua.js';
+import { ensureCuaDriverReady, resolveUITestAppPath } from './uitest-app.js';
 import { openCore } from '../apps/core/src/testing/core.js';
 import { defineModule, type ModuleContext } from '../apps/core/src/runtime/module.js';
 
 const execFileAsync = promisify(execFile);
 
-async function resolveUITestAppPath(): Promise<string> {
-  if (process.env.WIVYN_GUI_SMOKE_APP && existsSync(process.env.WIVYN_GUI_SMOKE_APP)) {
-    return process.env.WIVYN_GUI_SMOKE_APP;
+function parseCliArgs(argv: readonly string[]): { skipBuild: boolean; only: string | null } {
+  let skipBuild = false;
+  let only: string | null = null;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg === '--skip-build') skipBuild = true;
+    else if (arg === '--only' && argv[i + 1]) only = argv[++i]!;
   }
-  await execFileAsync('xcodebuild', [
-    '-project', 'apps/macos/Wivyn.xcodeproj',
-    '-scheme', 'Wivyn',
-    '-configuration', 'UITest',
-    'build',
-    '-quiet',
-  ], { maxBuffer: 16 * 1024 * 1024 });
-  const { stdout } = await execFileAsync('xcodebuild', [
-    '-project', 'apps/macos/Wivyn.xcodeproj',
-    '-scheme', 'Wivyn',
-    '-configuration', 'UITest',
-    '-showBuildSettings',
-  ], { maxBuffer: 16 * 1024 * 1024 });
-  let dir = '';
-  let name = '';
-  for (const line of stdout.split('\n')) {
-    const mDir = /^\s*TARGET_BUILD_DIR = (.+)$/.exec(line);
-    if (mDir) dir = mDir[1]!.trim();
-    const mName = /^\s*FULL_PRODUCT_NAME = (.+)$/.exec(line);
-    if (mName) name = mName[1]!.trim();
-  }
-  assert.ok(dir && name, 'Failed to locate built UITest Wivyn.app');
-  return join(dir, name);
+  return { skipBuild, only };
 }
 
 
@@ -174,6 +157,8 @@ async function seedNight(root: string, cwd: string) {
   } finally { await core.close(); }
 }
 
+const cli = parseCliArgs(process.argv.slice(2));
+await ensureCuaDriverReady();
 const session = `wivyn-smoke-${randomUUID().slice(0, 8)}`;
 const { waitForWindow, clickId, typeId, sendComposerMessage, quitAppCleanly } = driver(session);
 const tempRoot = await mkdtemp(join(tmpdir(), 'wivyn-cua-smoke-'));
@@ -188,15 +173,15 @@ await mkdir(cwdDir, { recursive: true });
 const rewindTarget = join(await realpath(cwdDir), 'note.txt');
 await writeFile(rewindTarget, 'smoke-v0\n');
 const gateway = await startFixtureGateway(rewindTarget);
-const appPath = await resolveUITestAppPath();
+const appPath = await resolveUITestAppPath({ skipBuild: cli.skipBuild });
 let currentPid = 0;
 
-async function launchIsolatedApp(): Promise<{ pid: number; windowId: number }> {
+async function launchIsolatedApp(design = false): Promise<{ pid: number; windowId: number }> {
   const launched = await cua<{ pid: number; windows?: { window_id: number }[] }>('launch_app', {
     name: appPath,
     creates_new_application_instance: true,
     additional_arguments: [
-      '-design', 'NO',
+      '-design', design ? 'YES' : 'NO',
       '-ApplePersistenceIgnoreState', 'YES',
       '-wivynHome', homeDir,
       '-wivynDataDirectory', dataDir,
@@ -233,6 +218,34 @@ async function waitForNewWindow(appPid: number): Promise<number> {
 }
 
 try {
+  if (cli.only === 'reopen') {
+    let { pid, windowId } = await launchIsolatedApp(true);
+    await waitForWindow(
+      pid,
+      windowId,
+      s => (s.tree_markdown ?? '').includes('最近') && (s.tree_markdown ?? '').includes('改动集中') ? true : null,
+      'design window scroll views hydrated',
+      8_000,
+    );
+    await cua('hotkey', { target: { kind: 'window', pid, window_id: windowId }, keys: ['cmd', 'w'], session });
+    const closedDeadline = Date.now() + 5_000;
+    while (Date.now() < closedDeadline && (await cua<{ windows?: unknown[] }>('list_windows', { pid, session })).windows?.length) {
+      await sleep(150);
+    }
+    await cua('launch_app', { name: appPath, session });
+    windowId = await waitForNewWindow(pid);
+    await waitForWindow(
+      pid,
+      windowId,
+      s => (s.tree_markdown ?? '').includes('最近') && (s.tree_markdown ?? '').includes('改动集中') ? true : null,
+      'reopened design window scroll views hydrated',
+      8_000,
+    );
+    await quitAppCleanly(pid, windowId);
+    currentPid = 0;
+    console.log('cua-driver fast reopen smoke passed.');
+  } else {
+    if (cli.only) throw new Error(`Unknown --only target "${cli.only}". Supported: reopen`);
   let { pid, windowId } = await launchIsolatedApp();
 
   // 1. First-run single-gateway model configuration.
@@ -443,6 +456,7 @@ try {
   await quitAppCleanly(pid, windowId);
   currentPid = 0;
   console.log('cua-driver native GUI smoke passed: model setup, channel-isolated skill draft, streaming, stop, failure+retry, multi-conversation, turn changes + rewind, background process capsule, window close + reopen on one core, relaunch recovery, remembering + forgetting on the mind page with evidence landing on its turn, its three facets, and a read-only exploration verified in background.');
+  }
 } finally {
   if (currentPid && alive(currentPid)) {
     try { process.kill(currentPid, 'SIGTERM'); } catch {}
