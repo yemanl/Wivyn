@@ -111,9 +111,7 @@ private struct LinkPreviewCard: View {
           HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
               HStack(spacing: 5) {
-                Image(systemName: siteSymbol(for: metadata))
-                  .font(Typeface.ui(9.5, weight: .medium))
-                  .foregroundStyle(Palette.wisteriaInk)
+                WivynIcon(WivynIconMapper.lineName(for: siteSymbol(for: metadata)), size: 12, color: Palette.wisteriaInk, background: Palette.surface, active: hovered)
                 Text(metadata.siteName ?? metadata.host)
                   .font(.system(size: Metrics.meta, weight: .medium))
                   .foregroundStyle(Palette.ink3)

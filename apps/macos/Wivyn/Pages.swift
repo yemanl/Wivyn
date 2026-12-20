@@ -106,7 +106,7 @@ private struct ModelSetupPrompt: View {
       session.openSettings(.models)
     } label: {
       HStack(spacing: 7) {
-        Image(systemName: "sparkles").font(Typeface.ui(10, weight: .medium)).foregroundStyle(Palette.wisteria)
+        WivynIcon(.sparkles, size: 12.5, color: Palette.wisteria, emphasized: true, background: Palette.paper, active: hovered)
         Text(misconfigured ? "模型配置不完整，点这里检查设置" : "还没有配置模型，先添加一个服务商就能开始聊")
           .foregroundStyle(Palette.ink2)
         Text("配置模型").fontWeight(.medium).foregroundStyle(hovered ? Palette.wisteriaHover : Palette.wisteriaInk)
@@ -219,7 +219,7 @@ private struct Resume: View {
       session.selection = conversation.conversationId
     } label: {
       HStack(spacing: 7) {
-        Image(systemName: "arrow.uturn.backward").font(Typeface.ui(9.5, weight: .medium)).foregroundStyle(hovered ? Palette.wisteria : Palette.ink4)
+        WivynIcon(.undo2, size: 12, color: hovered ? Palette.wisteria : Palette.ink4, background: Palette.paper, active: hovered)
         Text("接着聊").foregroundStyle(Palette.ink3)
         Text(conversation.title).foregroundStyle(Palette.ink2).lineLimit(1)
         Text(RelativeTime.short(conversation.updatedAt)).font(.system(size: Metrics.meta)).monospacedDigit().foregroundStyle(Palette.ink4)

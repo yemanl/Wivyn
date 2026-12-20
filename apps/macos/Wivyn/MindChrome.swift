@@ -75,7 +75,7 @@ struct MindStateLine: View {
       if !mind.alarms.isEmpty {
         Button { session.mind.facet = .prune } label: {
           HStack(spacing: 4) {
-            Image(systemName: "exclamationmark.shield").font(Typeface.ui(10, weight: .medium))
+            WivynIcon(.shieldAlert, size: 12.5, color: Palette.roseInk, emphasized: true, background: Palette.roseSoft)
             Text("有异样")
           }
           .font(.system(size: Metrics.meta, weight: .medium))
@@ -120,7 +120,7 @@ struct MindStateLine: View {
           session.mind.sleepNow()
         } label: {
           HStack(spacing: 4.5) {
-            Image(systemName: "moon").font(Typeface.ui(9.5, weight: .medium))
+            WivynIcon(.moon, size: 12, color: Palette.wisteriaInk, emphasized: sleepHovered, background: Palette.wisteriaSoft, active: sleepHovered)
             Text("睡一觉")
           }
           .font(.system(size: Metrics.meta, weight: .medium))
@@ -150,7 +150,7 @@ struct MindStateLine: View {
   @ViewBuilder private func mark(_ state: MindState) -> some View {
     switch state {
     case .awake: Circle().fill(Palette.petal).frame(width: 5, height: 5)
-    case .sleeping: Image(systemName: "moon").font(Typeface.ui(9.5, weight: .medium)).foregroundStyle(Palette.fog).modifier(Breathing())
+    case .sleeping: WivynIcon(.moon, size: 12, color: Palette.fog, background: Palette.paper).modifier(Breathing())
     case .exploring: Bud()
     }
   }
@@ -305,9 +305,7 @@ struct MindSearchField: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: "magnifyingglass")
-        .font(Typeface.ui(10, weight: .medium))
-        .foregroundStyle(focused ? Palette.wisteriaInk : Palette.ink4)
+      WivynIcon(.search, size: 12.5, color: focused ? Palette.wisteriaInk : Palette.ink4, background: focused ? Palette.surface : Palette.well, active: focused)
       TextField("", text: $text)
         .optionalAccessibilityIdentifier(accessibilityId)
         .textFieldStyle(.plain)
@@ -329,9 +327,7 @@ struct MindSearchField: View {
           text = ""
           focused = true
         } label: {
-          Image(systemName: "xmark.circle.fill")
-            .font(Typeface.ui(10.5))
-            .foregroundStyle(Palette.ink4)
+          WivynIcon(.circleX, size: 12.5, color: Palette.ink4, background: Palette.surface)
         }
         .buttonStyle(.plain)
         .help("清空搜索")
@@ -379,12 +375,18 @@ struct MindIconAction: View {
   var body: some View {
     Button(action: action) {
       ZStack(alignment: .topTrailing) {
-        Image(systemName: symbol)
-          .font(Typeface.ui(11, weight: active ? .semibold : .medium))
-          .foregroundStyle(active ? tone : hovered ? Palette.ink : Palette.ink3)
-          .frame(width: 26, height: 26)
-          .background(active ? Palette.wisteriaSoft.opacity(0.78) : hovered ? Palette.hover.opacity(0.75) : .clear, in: .rect(cornerRadius: 6))
-          .contentShape(.rect)
+        WivynIcon(
+          WivynIconMapper.lineName(for: symbol),
+          size: 13.5,
+          color: active ? tone : hovered ? Palette.ink : Palette.ink3,
+          emphasized: active,
+          background: active ? Palette.wisteriaSoft : Palette.paper,
+          active: hovered,
+          trigger: active
+        )
+        .frame(width: 26, height: 26)
+        .background(active ? Palette.wisteriaSoft.opacity(0.78) : hovered ? Palette.hover.opacity(0.75) : .clear, in: .rect(cornerRadius: 6))
+        .contentShape(.rect)
         if dot {
           Circle()
             .fill(Palette.wisteria)
@@ -418,7 +420,13 @@ struct MindQuietTextButton: View {
     Button(action: action) {
       HStack(spacing: 4) {
         if let symbol {
-          Image(systemName: symbol).font(Typeface.ui(9.5, weight: .medium))
+          WivynIcon(
+            WivynIconMapper.lineName(for: symbol),
+            size: 11.5,
+            color: disabled ? Palette.ink4.opacity(0.55) : hovered ? hoverTone : tone,
+            background: Palette.paper,
+            active: hovered && !disabled
+          )
         }
         Text(title).font(.system(size: Metrics.meta, weight: .medium))
       }

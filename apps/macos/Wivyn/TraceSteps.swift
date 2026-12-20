@@ -1,3 +1,4 @@
+import KubaiIcons
 import SwiftUI
 import WivynKit
 
@@ -10,15 +11,17 @@ struct StepTile: View {
     Group {
       switch step.state {
       case .running:
-        Image(systemName: symbol).foregroundStyle(Palette.wisteriaInk)
-          .overlay { TraceToolSheen().mask(Image(systemName: symbol)) }
-      case .waiting: Image(systemName: "ellipsis").foregroundStyle(Palette.fog)
-      case .failed: Image(systemName: "exclamationmark").foregroundStyle(Palette.rose)
-      case .interrupted: Image(systemName: "minus").foregroundStyle(Palette.ink4)
-      case .done: Image(systemName: symbol).foregroundStyle(Palette.wisteriaInk)
+        WivynIcon(icon, size: 11.5, color: Palette.wisteriaInk, emphasized: true, background: Palette.wisteriaSoft, active: true)
+      case .waiting:
+        WivynIcon(.moreHorizontal, size: 11.5, color: Palette.fog, background: Palette.surface)
+      case .failed:
+        WivynIcon(.exclamationMark, size: 11.5, color: Palette.rose, strokeWidth: 2.0, background: Palette.surface)
+      case .interrupted:
+        WivynIcon(.minus, size: 11.5, color: Palette.ink4, background: Palette.surface)
+      case .done:
+        WivynIcon(icon, size: 11.5, color: Palette.wisteriaInk, background: Palette.surface)
       }
     }
-    .font(Typeface.ui(9.5, weight: .medium))
     .frame(width: Metrics.traceMark, height: Metrics.traceMark)
     .background(step.state == .running ? Palette.wisteriaSoft : Palette.surface,
       in: .rect(cornerRadius: Metrics.traceTileRadius))
@@ -26,29 +29,29 @@ struct StepTile: View {
       .strokeBorder(step.state == .running ? Palette.petal.opacity(0.65) : Palette.line2, lineWidth: 0.5))
   }
 
-  private var symbol: String {
-    if step.isImageGeneration { return "photo.artframe" }
+  private var icon: KubaiLineName {
+    if step.isImageGeneration { return .image }
     return switch step.kind {
-    case .read: "doc.text"
-    case .write: "square.and.pencil"
-    case .edit: "plusminus"
-    case .command, .process: "terminal"
-    case .grep, .find: "magnifyingglass"
+    case .read: .fileText
+    case .write: .squarePen
+    case .edit: .diff
+    case .command, .process: .terminal
+    case .grep, .find: .search
     case .lsp:
       switch step.tool.arguments["action"]?.string {
-      case "definition": "arrow.turn.down.right"
-      case "references": "link"
-      case "symbols": "list.bullet.indent"
-      case "diagnostics": "checkmark.shield"
-      default: "curlybraces"
+      case "definition": .cornerDownRight
+      case "references": .link
+      case "symbols": .listTree
+      case "diagnostics": .shieldCheck
+      default: .braces
       }
-    case .webSearch, .webFetch: "globe"
-    case .memory: "books.vertical"
-    case .todo: "checklist"
-    case .ask: "questionmark.bubble"
-    case .plan: "list.bullet.rectangle"
-    case .task: "arrow.triangle.branch"
-    case .mcp, .other: "puzzlepiece.extension"
+    case .webSearch, .webFetch: .globe
+    case .memory: .bookStack
+    case .todo: .listChecks
+    case .ask: .messageCircleQuestion
+    case .plan: .listTodo
+    case .task: .gitBranch
+    case .mcp, .other: .puzzle
     }
   }
 }
@@ -116,7 +119,7 @@ struct StepRow: View {
             ForEach(Array(step.meta.enumerated()), id: \.offset) { _, meta in
               Text(meta.text).font(.system(size: Metrics.meta, design: .monospaced)).foregroundStyle(color(meta.tone)).fixedSize()
             }
-            Image(systemName: "chevron.right").font(Typeface.ui(7.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+            WivynIcon(.chevronRight, size: 10.5, color: Palette.ink4, background: Palette.paper)
               .rotationEffect(.degrees(open ? 90 : 0))
               .opacity(hasBody ? 1 : 0)
           }
@@ -182,8 +185,7 @@ struct ReasoningRow: View {
 
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Image(systemName: "sparkle").font(Typeface.ui(9.5))
-        .foregroundStyle(active ? Palette.wisteriaInk : Palette.petal)
+      WivynIcon(.sparkle, size: 11.5, color: active ? Palette.wisteriaInk : Palette.petal, emphasized: active, background: Palette.well, active: active)
         .frame(width: Metrics.traceMark, height: Metrics.traceMark)
         .background(Palette.well)
         .anchorPreference(key: TraceActivityAnchors.self, value: .bounds) { active ? ["active": $0] : [:] }
@@ -388,12 +390,11 @@ struct Checklist: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           Group {
             switch todo.status {
-            case .completed: Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.moss)
-            case .inProgress: Image(systemName: "circle.dotted.circle").foregroundStyle(Palette.wisteria)
-            case .pending: Image(systemName: "circle").foregroundStyle(Palette.line2)
+            case .completed: WivynIcon(.circleCheck, size: 13, color: Palette.moss, emphasized: true, background: Palette.well)
+            case .inProgress: WivynIcon(.circleDotDashed, size: 13, color: Palette.wisteria, background: Palette.well, active: true)
+            case .pending: WivynIcon(.circle, size: 13, color: Palette.line2, background: Palette.well)
             }
           }
-          .font(Typeface.ui(11))
           .frame(width: 14)
           Text(todo.content)
             .font(.system(size: Metrics.label, weight: todo.status == .inProgress ? .medium : .regular))

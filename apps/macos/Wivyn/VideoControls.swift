@@ -147,11 +147,15 @@ struct VideoDockIconButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: symbol)
-        .font(Typeface.ui(12, weight: .semibold))
-        .foregroundStyle(Palette.pureWhite.opacity(hovered ? 1.0 : 0.88))
-        .contentTransition(.symbolEffect(.replace))
-        .frame(width: 28, height: 26)
+      WivynIcon(
+        WivynIconMapper.lineName(for: symbol),
+        size: 14,
+        color: Palette.pureWhite.opacity(hovered ? 1.0 : 0.88),
+        background: Palette.scrim,
+        active: hovered,
+        trigger: symbol
+      )
+      .frame(width: 28, height: 26)
         .background(
           hovered ? Palette.pureWhite.opacity(0.14) : Color.clear,
           in: .rect(cornerRadius: 6)
@@ -203,10 +207,14 @@ struct KineticPulseBadge: View {
         .overlay(Circle().fill(Palette.scrim.opacity(0.42)))
         .frame(width: 48, height: 48)
         .overlay(
-          Image(systemName: symbol)
-            .font(Typeface.ui(18, weight: .semibold))
-            .foregroundStyle(Palette.pureWhite)
-            .offset(x: symbol == "play.fill" ? 1.5 : 0)
+          WivynIcon(
+            WivynIconMapper.lineName(for: symbol),
+            size: 20,
+            color: Palette.pureWhite,
+            strokeWidth: 1.8,
+            background: Palette.scrim
+          )
+          .offset(x: symbol == "play.fill" ? 1.5 : 0)
         )
         .scaleEffect(phase ? 1.16 : 0.88)
         .opacity(phase ? 0 : 0.96)

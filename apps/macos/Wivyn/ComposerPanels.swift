@@ -207,20 +207,22 @@ struct PanelRow<Content: View>: View {
   var current: Bool?
   let action: () -> Void
   @ViewBuilder let content: Content
+  @State private var hovered = false
 
   var body: some View {
     Button(action: action) {
       HStack(spacing: 8) {
         content
         if let current {
-          Image(systemName: "checkmark").font(Typeface.ui(9.5, weight: .bold)).foregroundStyle(Palette.wisteria)
+          WivynIcon(.check, size: 12, color: Palette.wisteria, strokeWidth: 2.0, background: Palette.surface, trigger: current)
             .frame(width: 12).opacity(current ? 1 : 0)
         }
       }
+      .wivynIconActive(hovered)
       .padding(.horizontal, 8)
       .frame(height: 30)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .modifier(Haze(instant: true))
+      .modifier(Haze(instant: true, onHoverChange: { hovered = $0 }))
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
@@ -417,10 +419,10 @@ struct ModelPanel: View {
 
       VStack(spacing: 0) {
         PanelRow(action: manage) {
-          Image(systemName: "slider.horizontal.3").font(Typeface.ui(11.5)).foregroundStyle(Palette.ink3).frame(width: 15)
+          WivynIcon(.sliders, size: 13.5, color: Palette.ink3, background: Palette.surface).frame(width: 15)
           Text("管理模型…").font(.system(size: Metrics.label, weight: .medium)).foregroundStyle(Palette.ink2)
           Spacer(minLength: 8)
-          Image(systemName: "chevron.right").font(Typeface.ui(8.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+          WivynIcon(.chevronRight, size: 11, color: Palette.ink4, background: Palette.surface)
             .frame(width: 12)
         }
       }
@@ -442,7 +444,7 @@ private struct ModelRowButton<Content: View>: View {
     Button(action: action) {
       HStack(spacing: 8) {
         content
-        Image(systemName: "checkmark").font(Typeface.ui(9.5, weight: .bold)).foregroundStyle(Palette.wisteria)
+        WivynIcon(.check, size: 12, color: Palette.wisteria, strokeWidth: 2.0, background: Palette.surface, trigger: current)
           .frame(width: 12).opacity(current ? 1 : 0)
       }
       .padding(.horizontal, 8)
@@ -666,7 +668,7 @@ struct ProjectPanel: View {
         PanelLabel(text: "项目")
         ForEach(recent, id: \.cwd) { project in
           PanelRow(current: project.cwd == current?.cwd, action: { choose(project.cwd) }) {
-            Image(systemName: "folder").font(Typeface.ui(12)).foregroundStyle(Palette.ink3).frame(width: 16)
+            WivynIcon(.folder, size: 13.5, color: Palette.ink3, background: Palette.surface).frame(width: 16)
             Text(URL(filePath: project.cwd).lastPathComponent).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink).lineLimit(1)
             Text(abbreviated(project.cwd)).font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4).lineLimit(1).truncationMode(.head)
             Spacer(minLength: 8)
@@ -675,12 +677,12 @@ struct ProjectPanel: View {
         Hairline().padding(.vertical, 5).padding(.horizontal, 8)
       }
       PanelRow(action: pick) {
-        Image(systemName: "folder.badge.plus").font(Typeface.ui(12)).foregroundStyle(Palette.ink3).frame(width: 16)
+        WivynIcon(.folderPlus, size: 13.5, color: Palette.ink3, background: Palette.surface).frame(width: 16)
         Text("选择文件夹…").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
       }
       if current != nil {
         PanelRow(action: { choose(nil) }) {
-          Image(systemName: "bubble").font(Typeface.ui(12)).foregroundStyle(Palette.ink3).frame(width: 16)
+          WivynIcon(.messageCircle, size: 13.5, color: Palette.ink3, background: Palette.surface).frame(width: 16)
           Text("不用项目，只是聊聊").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
         }
       }
@@ -726,12 +728,19 @@ struct SuggestionPanel: View {
       PanelLabel(text: title)
       ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, suggestion in
         HStack(spacing: 8) {
-          Image(systemName: suggestion.symbol).font(Typeface.ui(11.5)).foregroundStyle(index == picked ? Palette.wisteriaInk : Palette.ink3).frame(width: 16)
+          WivynIcon(
+            WivynIconMapper.lineName(for: suggestion.symbol),
+            size: 13.5,
+            color: index == picked ? Palette.wisteriaInk : Palette.ink3,
+            emphasized: index == picked,
+            background: Palette.surface,
+            active: index == picked
+          ).frame(width: 16)
           Text(suggestion.title).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink).lineLimit(1).layoutPriority(1)
           Text(suggestion.detail).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink4).lineLimit(1).truncationMode(.head)
           Spacer(minLength: 8)
           if index == picked {
-            Image(systemName: "return").font(Typeface.ui(9.5, weight: .medium)).foregroundStyle(Palette.ink3)
+            WivynIcon(.cornerDownLeft, size: 11.5, color: Palette.ink3, background: Palette.surface)
           }
         }
         .padding(.horizontal, 8)

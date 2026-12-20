@@ -14,9 +14,13 @@ struct WivynMindDrillInView: View {
       HStack(spacing: 10) {
         Button(action: onReturnToChat) {
           HStack(spacing: 6) {
-            Image(systemName: "chevron.left")
-              .font(Typeface.icon(11, weight: .semibold))
-              .foregroundStyle(backHovered ? Palette.wisteriaInk : Palette.ink3)
+            WivynIcon(
+              .chevronLeft,
+              size: 13,
+              color: backHovered ? Palette.wisteriaInk : Palette.ink3,
+              background: backHovered ? (colorScheme == .dark ? Palette.hover : Palette.well) : Palette.paper,
+              active: backHovered
+            )
             Text("返回对话")
               .font(Typeface.ui(Metrics.ui, weight: .medium))
               .foregroundStyle(backHovered ? Palette.wisteriaInk : Palette.ink2)

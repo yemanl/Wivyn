@@ -358,21 +358,28 @@ private struct DayJournalPane: View {
             }
           }
         } label: {
+          Color.clear.frame(width: 24, height: 24)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .overlay {
           ZStack(alignment: .topTrailing) {
-            Image(systemName: "line.3.horizontal.decrease")
-              .font(Typeface.ui(10.5, weight: toneFilter != nil ? .semibold : .medium))
-              .foregroundStyle(toneFilter != nil ? Palette.wisteriaInk : Palette.ink3)
-              .frame(width: 24, height: 24)
-              .background(toneFilter != nil ? Palette.wisteriaSoft.opacity(0.75) : .clear, in: .rect(cornerRadius: 6))
+            WivynIcon(
+              .filter,
+              size: 13,
+              color: toneFilter != nil ? Palette.wisteriaInk : Palette.ink3,
+              emphasized: toneFilter != nil,
+              background: toneFilter != nil ? Palette.wisteriaSoft : Palette.paper
+            )
+            .frame(width: 24, height: 24)
+            .background(toneFilter != nil ? Palette.wisteriaSoft.opacity(0.75) : .clear, in: .rect(cornerRadius: 6))
             if toneFilter != nil {
               Circle().fill(Palette.wisteria).frame(width: 4, height: 4).offset(x: -3, y: 3)
             }
           }
+          .allowsHitTesting(false)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .tint(toneFilter != nil ? Palette.wisteriaInk : Palette.ink3)
-        .fixedSize()
         .help("按心境筛选")
         .accessibilityIdentifier("mind.thread.toneFilter")
 
@@ -424,7 +431,7 @@ private struct DayJournalPane: View {
         } label: {
           HStack(spacing: 4) {
             Text(toneFilter.word)
-            Image(systemName: "xmark").font(Typeface.ui(8, weight: .semibold))
+            WivynIcon(.x, size: 10, color: Palette.wisteriaInk, strokeWidth: 2.0, background: Palette.wisteriaSoft)
           }
           .font(.system(size: Metrics.meta, weight: .medium))
           .foregroundStyle(Palette.wisteriaInk)

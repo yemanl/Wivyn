@@ -7,9 +7,12 @@ Keep the agent's learned personality independent of the visual language.
 ## Tokens
 
 [Theme.swift](../../apps/macos/Wivyn/Theme.swift) owns typography, palette and dimensions.
-Use semantic roles in both themes. Build shared components from native controls and
-[Controls.swift](../../apps/macos/Wivyn/Controls.swift). Follow [the feature map](../../.wivyn/feature-map.json)
-for surface names. Check keyboard navigation, selection, input methods and focus when changing controls.
+Use semantic roles in both themes. Build shared components from native controls,
+[Controls.swift](../../apps/macos/Wivyn/Controls.swift), and animated vector icons in
+[WivynIcon.swift](../../apps/macos/Wivyn/WivynIcon.swift) (backed by `KubaiIcons` line and duotone
+styles, while system menu bar items and native context menus stay on AppKit symbols). Follow
+[the feature map](../../.wivyn/feature-map.json) for surface names. Check keyboard navigation,
+selection, input methods and focus when changing controls.
 
 ## Window and reading
 

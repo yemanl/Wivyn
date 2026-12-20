@@ -147,8 +147,7 @@ private struct QueueRow: View {
 
   private var attachmentBadge: some View {
     HStack(spacing: 2.5) {
-      Image(systemName: imageCount > 0 && fileCount == 0 ? "photo" : "paperclip")
-        .font(Typeface.ui(9.5))
+      WivynIcon(imageCount > 0 && fileCount == 0 ? .image : .paperclip, size: 11.5, color: Palette.ink4, background: Palette.well)
       Text("\(attachmentCount)")
         .font(.system(size: Metrics.meta).monospacedDigit())
     }
@@ -168,10 +167,14 @@ private struct QueueActionButton: View {
 
   var body: some View {
     Button(action: action) {
-      Image(systemName: symbol)
-        .font(Typeface.ui(10.5, weight: .medium))
-        .foregroundStyle(hovered ? tint : Palette.ink3)
-        .frame(width: 20, height: 20)
+      WivynIcon(
+        WivynIconMapper.lineName(for: symbol),
+        size: 12.5,
+        color: hovered ? tint : Palette.ink3,
+        background: hovered ? Palette.select : Palette.surface,
+        active: hovered
+      )
+      .frame(width: 20, height: 20)
         .background {
           RoundedRectangle(cornerRadius: 5)
             .fill(hovered ? Palette.select.opacity(0.6) : .clear)

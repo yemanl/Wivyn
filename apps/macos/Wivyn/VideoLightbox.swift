@@ -166,7 +166,7 @@ private struct VideoLightboxContent: View {
           Button {
             NSWorkspace.shared.open(url)
           } label: {
-            Label("在系统播放器打开", systemImage: "play.rectangle")
+            WivynIconLabel(title: "在系统播放器打开", icon: .playCircle, size: 13)
               .font(.system(size: Metrics.label))
           }
           .buttonStyle(QuietButton())
@@ -175,7 +175,7 @@ private struct VideoLightboxContent: View {
         Button {
           ImageCache.revealOrOpen(url)
         } label: {
-          Label(url.isFileURL ? "在访达中显示" : "在浏览器中打开", systemImage: url.isFileURL ? "folder" : "safari")
+          WivynIconLabel(title: url.isFileURL ? "在访达中显示" : "在浏览器中打开", icon: url.isFileURL ? .folder : .globe, size: 13)
             .font(.system(size: Metrics.label))
         }
         .buttonStyle(QuietButton())

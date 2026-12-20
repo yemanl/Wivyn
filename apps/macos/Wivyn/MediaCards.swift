@@ -40,9 +40,7 @@ struct ImageGenerationCard: View {
 
         VStack(alignment: .leading, spacing: 0) {
           HStack(spacing: 7) {
-            Image(systemName: "photo.artframe")
-              .font(Typeface.ui(11.5, weight: .medium))
-              .foregroundStyle(Palette.wisteriaInk)
+            WivynIcon(.image, size: 13.5, color: Palette.wisteriaInk, emphasized: true, background: Palette.well)
             Text(step.isImageGenerationPoll ? "正在等待成图…" : "正在绘制图片…")
               .font(.system(size: Metrics.label, weight: .medium))
               .foregroundStyle(Palette.ink2)
@@ -198,9 +196,7 @@ private struct OwnerThumbnailTile: View {
       } else {
         ZStack {
           Palette.surface
-          Image(systemName: "photo")
-            .font(Typeface.ui(14))
-            .foregroundStyle(Palette.ink4)
+          WivynIcon(.image, size: 16, color: Palette.ink4, background: Palette.surface)
         }
         .frame(width: layout.size.width, height: layout.size.height)
       }

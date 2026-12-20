@@ -79,9 +79,7 @@ struct SendFlightOverlay<BubbleContent: View>: View {
           ),
           lineWidth: 0.85
         )
-      Image(systemName: "arrow.up")
-        .font(Typeface.ui(10.5, weight: .bold))
-        .foregroundStyle(Palette.pureWhite.opacity(0.98))
+      WivynIcon(.arrowUp, size: 12.5, color: Palette.pureWhite.opacity(0.98), strokeWidth: 2.0, background: Palette.wisteria)
         .shadow(color: Palette.wisteriaInk.opacity(0.38), radius: 1.5, y: 0.8)
     }
     .frame(width: 24, height: 24)

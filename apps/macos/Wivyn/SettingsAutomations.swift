@@ -240,7 +240,7 @@ struct AutomationsSettings: View {
             notice = "已复制预演分支名：\(branch)"
           } label: {
             HStack(spacing: 3) {
-              Image(systemName: "arrow.triangle.branch").font(Typeface.ui(Metrics.meta))
+              WivynIcon(.gitBranch, size: 12, color: Palette.wisteriaInk, background: Palette.wisteriaSoft)
               Text(branch).font(Typeface.mono(Metrics.meta)).lineLimit(1)
             }
             .foregroundStyle(Palette.wisteriaInk)
@@ -271,7 +271,7 @@ struct AutomationsSettings: View {
   }
 
   private func trashButton(_ help: String, label: String, action: @escaping () async -> Void) -> some View {
-    Button { Task { await action() } } label: { Image(systemName: "trash").font(Typeface.ui(Metrics.label)) }
+    Button { Task { await action() } } label: { WivynIcon(.trash, size: 13.5, background: Palette.surface) }
       .buttonStyle(QuietButton()).help(help).accessibilityLabel(label)
   }
 

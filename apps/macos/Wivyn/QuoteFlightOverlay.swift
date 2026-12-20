@@ -49,9 +49,7 @@ struct QuoteFlightOverlay: View {
             endRadius: 11
           )
         )
-      Image(systemName: "quote.opening")
-        .font(Typeface.ui(9.5, weight: .bold))
-        .foregroundStyle(Palette.pureWhite.opacity(0.96))
+      WivynIcon(.textQuote, size: 11.5, color: Palette.pureWhite.opacity(0.96), strokeWidth: 2.0, background: Palette.wisteria)
         .shadow(color: Palette.scrim.opacity(0.14), radius: 1, y: 0.5)
     }
     .frame(width: 24, height: 24)
@@ -73,9 +71,7 @@ struct QuoteFlightOverlay: View {
         .lineLimit(1)
         .truncationMode(.tail)
       Spacer(minLength: 8)
-      Image(systemName: "xmark")
-        .font(Typeface.ui(9.5, weight: .semibold))
-        .foregroundStyle(Palette.ink3)
+      WivynIcon(.x, size: 11.5, color: Palette.ink3, background: Palette.well)
         .frame(width: 18, height: 18)
     }
     .padding(.horizontal, 9)

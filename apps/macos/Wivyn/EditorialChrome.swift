@@ -159,9 +159,7 @@ struct TranscriptBookmarkRow<Content: View>: View {
         Button {
           toggleBookmark()
         } label: {
-          Image(systemName: "xmark")
-            .font(Typeface.ui(8.5, weight: .medium))
-            .foregroundStyle(Palette.ink4)
+          WivynIcon(.x, size: 10.5, color: Palette.ink4, background: Palette.paper)
         }
         .buttonStyle(.plain)
         .opacity(rowHovered || tabHovered ? 0.85 : 0.35)
@@ -243,9 +241,7 @@ struct BookmarkIndexPill: View {
       withAnimation(Motion.spring(0.24) ?? Motion.leave) { open.toggle() }
     } label: {
       HStack(spacing: 5) {
-        Image(systemName: "bookmark.fill")
-          .font(Typeface.ui(9.5))
-          .foregroundStyle(Palette.wisteria)
+        WivynIcon(.bookmark, size: 12, color: Palette.wisteria, emphasized: true, background: Palette.surface, active: hovered)
         Text("\(bookmarks.count)")
           .font(Typeface.mono(10.5, weight: .medium))
           .foregroundStyle(Palette.wisteriaInk)
@@ -298,9 +294,7 @@ struct BookmarkIndexPill: View {
             Button {
               onRemove(item)
             } label: {
-              Image(systemName: "xmark")
-                .font(Typeface.ui(9))
-                .foregroundStyle(Palette.ink4)
+              WivynIcon(.x, size: 11, color: Palette.ink4, background: Palette.paper)
                 .frame(width: 18, height: 18)
             }
             .buttonStyle(.plain)

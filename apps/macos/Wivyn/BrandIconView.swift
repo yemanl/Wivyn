@@ -92,9 +92,7 @@ struct BrandIconView: View {
           .font(Typeface.ui(max(10, size * 0.44), weight: .semibold, design: .rounded))
           .foregroundStyle(Palette.wisteriaInk)
       } else {
-        Image(systemName: fallbackSymbol)
-          .font(Typeface.icon(max(10, size * 0.44), weight: .medium))
-          .foregroundStyle(Palette.ink3)
+        WivynIcon(WivynIconMapper.lineName(for: fallbackSymbol), size: max(12, size * 0.56), color: Palette.ink3, background: Palette.surface)
       }
     }
   }

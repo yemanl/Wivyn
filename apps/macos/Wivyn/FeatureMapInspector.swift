@@ -127,19 +127,22 @@ private struct OutlineTreeRow: View {
             store.toggleExpand(term.id)
           }
         } label: {
-          Image(systemName: "chevron.right")
-            .font(Typeface.icon(8.5, weight: .semibold))
-            .foregroundStyle(isSelected ? Palette.wisteriaInk : Palette.ink4)
+          WivynIcon(.chevronRight, size: 11, color: isSelected ? Palette.wisteriaInk : Palette.ink4, background: isSelected ? Palette.wisteriaSoft : Palette.surface, trigger: isExpanded)
             .rotationEffect(.degrees(isExpanded ? 90 : 0))
             .frame(width: 16, height: 16)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
       } else {
-        Image(systemName: FeatureNodePresentation.symbol(for: term.kind))
-          .font(Typeface.icon(9.5, weight: .medium))
-          .foregroundStyle(isSelected ? Palette.wisteria : Palette.ink4)
-          .frame(width: 16, height: 16)
+        WivynIcon(
+          WivynIconMapper.lineName(for: FeatureNodePresentation.symbol(for: term.kind)),
+          size: 12,
+          color: isSelected ? Palette.wisteria : Palette.ink4,
+          emphasized: isSelected,
+          background: isSelected ? Palette.wisteriaSoft : Palette.surface,
+          active: isHovered
+        )
+        .frame(width: 16, height: 16)
       }
 
       Button {
@@ -180,8 +183,7 @@ private struct OutlineTreeRow: View {
           HStack(spacing: 2) {
             Text("\(entry.childCount)")
               .font(Typeface.mono(9.5, weight: .medium))
-            Image(systemName: "arrow.down.right")
-              .font(Typeface.icon(8, weight: .semibold))
+            WivynIcon(.arrowDownRight, size: 10.5, color: isSelected || isHovered ? Palette.wisteriaInk : Palette.ink4, background: isSelected || isHovered ? Palette.wisteriaSoft : Palette.well, active: isHovered)
           }
           .foregroundStyle(isSelected || isHovered ? Palette.wisteriaInk : Palette.ink4)
           .padding(.horizontal, 5)

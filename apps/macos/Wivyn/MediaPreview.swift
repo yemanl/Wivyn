@@ -168,9 +168,7 @@ private struct LightboxContent: View {
           Spinner(size: 16)
         } else {
           VStack(spacing: 8) {
-            Image(systemName: "photo.badge.exclamationmark")
-              .font(Typeface.ui(24))
-              .foregroundStyle(Palette.ink3)
+            WivynDuotoneIcon(.imageOff, size: 28, color: Palette.ink3, light: Palette.well)
             Text("无法加载图片")
               .font(.system(size: Metrics.ui))
               .foregroundStyle(Palette.ink3)
@@ -197,7 +195,7 @@ private struct LightboxContent: View {
               copied = false
             }
           } label: {
-            Label(copied ? "已复制" : "复制图片", systemImage: copied ? "checkmark" : "doc.on.doc")
+            WivynIconLabel(title: copied ? "已复制" : "复制图片", icon: copied ? .check : .copy, size: 13, color: copied ? Palette.moss : Palette.ink2)
               .font(.system(size: Metrics.label))
           }
           .buttonStyle(QuietButton())
@@ -205,7 +203,7 @@ private struct LightboxContent: View {
         Button {
           ImageCache.revealOrOpen(url)
         } label: {
-          Label(url.isFileURL ? "在访达中显示" : "在浏览器中打开", systemImage: url.isFileURL ? "folder" : "safari")
+          WivynIconLabel(title: url.isFileURL ? "在访达中显示" : "在浏览器中打开", icon: url.isFileURL ? .folder : .globe, size: 13)
             .font(.system(size: Metrics.label))
         }
         .buttonStyle(QuietButton())
@@ -345,9 +343,7 @@ struct ImageBlock: View {
 
   private func barButton(symbol: String, help: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Image(systemName: symbol)
-        .font(Typeface.ui(11, weight: .medium))
-        .foregroundStyle(Palette.ink2)
+      WivynIcon(WivynIconMapper.lineName(for: symbol), size: 13, color: Palette.ink2, background: Palette.surface)
         .frame(width: 24, height: 22)
         .contentShape(.rect)
     }
@@ -380,9 +376,7 @@ struct ImageBlock: View {
 
   private var failedCard: some View {
     HStack(spacing: 8) {
-      Image(systemName: "photo.badge.exclamationmark")
-        .font(Typeface.ui(13))
-        .foregroundStyle(Palette.ink3)
+      WivynIcon(.imageOff, size: 15, color: Palette.ink3, background: Palette.well)
       VStack(alignment: .leading, spacing: 2) {
         Text(alt.isEmpty ? "图片无法加载" : alt)
           .font(.system(size: Metrics.label, weight: .medium))

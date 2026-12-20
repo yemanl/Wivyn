@@ -80,9 +80,7 @@ struct ThreadRightDock: View {
 
           if let notice = mind.releasedNotice {
             HStack(spacing: 6) {
-              Image(systemName: "checkmark")
-                .font(Typeface.ui(9.5, weight: .semibold))
-                .foregroundStyle(Palette.moss)
+              WivynIcon(.check, size: 11.5, color: Palette.moss, strokeWidth: 2.0, background: Palette.paper)
               Text(notice)
                 .font(.system(size: Metrics.meta))
                 .foregroundStyle(Palette.ink3)
@@ -233,9 +231,7 @@ private struct ExplorationRow: View {
             if exploration.live {
               Bud()
             } else {
-              Image(systemName: ChangesetOrigin.explore.symbol)
-                .font(Typeface.ui(10.5, weight: .medium))
-                .foregroundStyle(Palette.ink4)
+              WivynIcon(WivynIconMapper.lineName(for: ChangesetOrigin.explore.symbol), size: 12.5, color: Palette.ink4, background: Palette.paper)
             }
           }
           .frame(width: 14)
@@ -429,9 +425,7 @@ struct DayJournalRow: View {
                 .foregroundStyle(Palette.ink4)
             }
             if hovered || expanded {
-              Image(systemName: "chevron.right")
-                .font(Typeface.ui(7.5, weight: .semibold))
-                .foregroundStyle(hovered ? Palette.wisteriaInk : Palette.ink4.opacity(0.65))
+              WivynIcon(.chevronRight, size: 10, color: hovered ? Palette.wisteriaInk : Palette.ink4.opacity(0.65), background: Palette.paper, active: hovered)
                 .rotationEffect(.degrees(expanded ? 90 : 0))
             }
           }

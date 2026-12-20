@@ -174,9 +174,7 @@ struct TraceView: View, Equatable {
       }
       .font(.system(size: Metrics.meta, design: .monospaced))
       .animation(Motion.spring(0.3) ?? Motion.leave, value: tools.count)
-      Image(systemName: "chevron.right")
-        .font(Typeface.ui(8.5, weight: .semibold))
-        .foregroundStyle(Palette.ink4)
+      WivynIcon(.chevronRight, size: 11, color: Palette.ink4, background: Palette.paper, trigger: isExpanded)
         .rotationEffect(.degrees(isExpanded ? 90 : 0))
         .opacity(hasSteps ? 1 : 0)
     }

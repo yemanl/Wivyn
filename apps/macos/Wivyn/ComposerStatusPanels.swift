@@ -132,7 +132,7 @@ struct LspPanel: View {
 
       Hairline().padding(.vertical, 4)
       PanelRow(action: manage) {
-        Image(systemName: "curlybraces").font(Typeface.ui(11)).foregroundStyle(Palette.ink3).frame(width: 14)
+        WivynIcon(.braces, size: 13, color: Palette.ink3, background: Palette.surface).frame(width: 14)
         Text("管理 LSP…").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2)
         Spacer(minLength: 0)
       }

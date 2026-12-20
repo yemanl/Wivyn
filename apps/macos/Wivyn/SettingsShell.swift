@@ -1,4 +1,5 @@
 import AppKit
+import KubaiIcons
 import SwiftUI
 import WivynKit
 
@@ -24,19 +25,19 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     }
   }
 
-  var symbol: String {
+  var icon: KubaiLineName {
     switch self {
-    case .general: "gearshape"
-    case .appearance: "circle.lefthalf.filled"
-    case .models: "sparkles"
-    case .automations: "clock.badge.checkmark"
-    case .hooks: "bolt.horizontal"
-    case .channels: "paperplane"
-    case .skills: "wand.and.stars"
-    case .mcp: "point.3.connected.trianglepath.dotted"
-    case .lsp: "curlybraces"
-    case .web: "globe"
-    case .motion: "waveform.path"
+    case .general: .settings
+    case .appearance: .sunMoon
+    case .models: .cpu
+    case .automations: .clockCheck
+    case .hooks: .zap
+    case .channels: .send
+    case .skills: .wandSparkles
+    case .mcp: .waypoints
+    case .lsp: .braces
+    case .web: .globe
+    case .motion: .audioWaveform
     }
   }
 }
@@ -45,18 +46,20 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 /// unless a form is open over the page, which Escape closes first.
 struct SettingsNav: View {
   @Environment(Session.self) private var session
+  @State private var backHovered = false
   var body: some View {
     VStack(spacing: 1) {
       Button { session.back() } label: {
         HStack(spacing: 9) {
-          Image(systemName: "chevron.left").font(Typeface.ui(10.5, weight: .semibold)).foregroundStyle(Palette.wisteria).frame(width: 18)
+          WivynIcon(.chevronLeft, size: 13, color: Palette.wisteria, background: Palette.well, active: backHovered)
+            .frame(width: 18)
           Text("返回").font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
           Spacer(minLength: 0)
           Keycap(text: "esc")
         }
         .padding(.horizontal, Metrics.sidebarInset)
         .frame(height: Metrics.sidebarRow)
-        .modifier(Haze())
+        .modifier(Haze(onHoverChange: { backHovered = $0 }))
         .background(Palette.well, in: .rect(cornerRadius: 7))
         .contentShape(.rect)
       }
@@ -84,7 +87,7 @@ struct SettingsNav: View {
   }
 
   private func navRow(_ section: SettingsSection) -> some View {
-    SidebarAction(title: section.title, symbol: section.symbol, shortcut: nil, selected: session.section == section) {
+    SidebarAction(title: section.title, icon: section.icon, shortcut: nil, selected: session.section == section) {
       session.section = section
     }
     .accessibilityIdentifier("settings.section.\(section.rawValue)")
@@ -255,14 +258,28 @@ struct Tag: View {
 
 /// A line that tells the owner something about the whole page: where a value comes from, what has to happen next.
 struct Banner<Action: View>: View {
-  let symbol: String
+  let icon: KubaiLineName
   let text: String
   var tone = Palette.fog
   @ViewBuilder var action: Action
 
+  init(symbol: String, text: String, tone: Color = Palette.fog, @ViewBuilder action: () -> Action) {
+    self.icon = WivynIconMapper.lineName(for: symbol)
+    self.text = text
+    self.tone = tone
+    self.action = action()
+  }
+
+  init(icon: KubaiLineName, text: String, tone: Color = Palette.fog, @ViewBuilder action: () -> Action) {
+    self.icon = icon
+    self.text = text
+    self.tone = tone
+    self.action = action()
+  }
+
   var body: some View {
     HStack(spacing: 9) {
-      Image(systemName: symbol).font(Typeface.ui(11.5, weight: .medium)).foregroundStyle(tone)
+      WivynIcon(icon, size: 13.5, color: tone, background: Palette.well)
       Text(text).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
       Spacer(minLength: 8)
       action
@@ -276,6 +293,7 @@ struct Banner<Action: View>: View {
 
 extension Banner where Action == EmptyView {
   init(symbol: String, text: String, tone: Color = Palette.fog) { self.init(symbol: symbol, text: text, tone: tone) { EmptyView() } }
+  init(icon: KubaiLineName, text: String, tone: Color = Palette.fog) { self.init(icon: icon, text: text, tone: tone) { EmptyView() } }
 }
 
 /// The page when there is nothing on it yet: what belongs here, and the way to get the first one.
@@ -314,7 +332,9 @@ struct AppearanceSettings: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(option == appearance ? Palette.wisteria : Palette.line2, lineWidth: option == appearance ? 1.5 : 0.5))
               HStack(spacing: 6) {
                 Text(option.name).font(.system(size: Metrics.ui, weight: option == appearance ? .medium : .regular)).foregroundStyle(Palette.ink)
-                if option == appearance { Image(systemName: "checkmark").font(Typeface.ui(9.5, weight: .bold)).foregroundStyle(Palette.wisteria) }
+                if option == appearance {
+                  WivynIcon(.check, size: 12, color: Palette.wisteria, strokeWidth: 2.0, background: Palette.paper, trigger: appearance)
+                }
               }
               .padding(.horizontal, 2)
             }

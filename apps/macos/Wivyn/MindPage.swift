@@ -121,9 +121,7 @@ struct MindPage: View {
           Button {
             withAnimation(Motion.leave) { justAwakenedLine = nil }
           } label: {
-            Image(systemName: "xmark")
-              .font(Typeface.ui(9, weight: .medium))
-              .foregroundStyle(Palette.ink4)
+            WivynIcon(.x, size: 11.5, color: Palette.ink4, background: Palette.wisteriaSoft)
           }
           .buttonStyle(.plain)
         }
@@ -192,7 +190,7 @@ struct MindPage: View {
               transitionCurtain(to: 1, animated: true)
             } label: {
               HStack(spacing: 6) {
-                Image(systemName: "moon").font(Typeface.ui(10))
+                WivynIcon(.moon, size: 12.5, color: Palette.wisteriaInk, background: Palette.surface)
                 Text("拉回梦境纱帘")
               }
               .font(Typeface.ui(Metrics.meta, weight: .medium))

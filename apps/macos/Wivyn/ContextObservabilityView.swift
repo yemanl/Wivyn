@@ -426,9 +426,7 @@ struct ContextPanelWithObservability: View {
                 .font(Typeface.ui(10.5).monospacedDigit())
                 .foregroundStyle(Palette.ink4)
             }
-            Image(systemName: "chevron.down")
-              .font(Typeface.ui(8.5, weight: .semibold))
-              .foregroundStyle(Palette.ink4)
+            WivynIcon(.chevronDown, size: 11, color: Palette.ink4, background: Palette.surface, trigger: showToolOutputs)
               .rotationEffect(.degrees(showToolOutputs ? 180 : 0))
           }
           .padding(.horizontal, 6)
@@ -488,9 +486,7 @@ struct ContextPanelWithObservability: View {
         VStack(alignment: .leading, spacing: 4) {
           ForEach(Array(standaloneWarnings.enumerated()), id: \.offset) { _, diagnostic in
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-              Image(systemName: "exclamationmark.triangle.fill")
-                .font(Typeface.ui(9.5))
-                .foregroundStyle(Palette.rose)
+              WivynIcon(.triangleAlert, size: 12, color: Palette.rose, emphasized: true, background: Palette.surface)
               Text(ContextObservabilityCopy.localizedWarning(
                 diagnostic,
                 inspection: activeInspection,

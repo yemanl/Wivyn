@@ -139,8 +139,7 @@ struct ChannelsSettings: View {
             withAnimation(Motion.leave) { showAdvancedUrl.toggle() }
           } label: {
             HStack(spacing: 4) {
-              Image(systemName: showAdvancedUrl ? "chevron.down" : "chevron.right")
-                .font(Typeface.icon(Metrics.meta))
+              WivynIcon(showAdvancedUrl ? .chevronDown : .chevronRight, size: 12, color: Palette.ink3, background: Palette.surface, trigger: showAdvancedUrl)
               Text("自定义 Bot API 地址")
                 .font(.system(size: Metrics.meta))
             }
@@ -224,9 +223,7 @@ struct ChannelsSettings: View {
       } else {
         ForEach(chats, id: \.self) { chatId in
           HStack(spacing: 10) {
-            Image(systemName: "checkmark.seal.fill")
-              .font(Typeface.icon(Metrics.ui))
-              .foregroundStyle(Palette.wisteria)
+            WivynIcon(.shieldCheck, size: 14, color: Palette.wisteria, emphasized: true, background: Palette.surface)
             Text("Chat \(chatId)")
               .font(Typeface.mono(Metrics.ui))
               .foregroundStyle(Palette.ink)

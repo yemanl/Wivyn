@@ -318,9 +318,7 @@ struct WivynRightSidebar: View {
 
       Button(action: onOpenSchedulePage) {
         HStack(spacing: 5) {
-          Image(systemName: "calendar")
-            .font(Typeface.icon(10, weight: .regular))
-            .foregroundStyle(Palette.ink4)
+          WivynIcon(.calendarDays, size: 12, color: Palette.ink4, background: Palette.paper)
           Text(schedule.eventKitSyncEnabled && schedule.eventKit.authorizationState == .authorized ? "已同步 Apple 日历" : "查看完整日程")
             .font(Typeface.ui(10.5))
             .foregroundStyle(Palette.ink4)

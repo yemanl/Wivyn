@@ -44,9 +44,7 @@ private struct EventDetailPane: View {
     NativeScrollView(showsIndicators: false, tag: "mind-prune-detail") {
       VStack(alignment: .leading, spacing: 14) {
         HStack(spacing: 6) {
-          Image(systemName: event.kind.symbol)
-            .font(Typeface.ui(10.5, weight: .medium))
-            .foregroundStyle(alarming ? Palette.rose : Palette.fog)
+          WivynIcon(WivynIconMapper.lineName(for: event.kind.symbol), size: 12.5, color: alarming ? Palette.rose : Palette.fog, emphasized: alarming, background: Palette.paper)
           Text(MindWords.day(event.at) + MindWords.time(event.at))
             .font(.system(size: Metrics.meta))
             .foregroundStyle(Palette.ink4)
@@ -321,9 +319,7 @@ private struct RejectedPile: View {
             .id(open)
             .transition(.asymmetric(insertion: .mist(blur: 3, y: 3), removal: .mist(blur: 3, y: -3)))
           Spacer(minLength: 0)
-          Image(systemName: "chevron.right")
-            .font(Typeface.ui(8, weight: .semibold))
-            .foregroundStyle(Palette.ink4)
+          WivynIcon(.chevronRight, size: 10.5, color: Palette.ink4, background: Palette.paper, trigger: open)
             .rotationEffect(.degrees(open ? 90 : 0))
         }
         .padding(.vertical, 4)
@@ -380,9 +376,8 @@ private struct SkippedNotice: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       if skipped.isEmpty {
-        Label("这一步已全部退回。", systemImage: "checkmark")
+        WivynIconLabel(title: "这一步已全部退回。", icon: .check, size: 12.5, color: Palette.moss)
           .font(.system(size: Metrics.meta, weight: .medium))
-          .foregroundStyle(Palette.moss)
       } else {
         Text("已退回，但以下几项因后续依赖留着没动：")
           .font(.system(size: Metrics.meta, weight: .medium))

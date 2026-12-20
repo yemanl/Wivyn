@@ -283,9 +283,7 @@ struct DiagramBlock: View {
 
       if let failure, failure.code != "empty" {
         HStack(spacing: 6) {
-          Image(systemName: "info.circle")
-            .font(Typeface.ui(Metrics.meta - 0.5))
-            .foregroundStyle(Palette.ink3)
+          WivynIcon(.info, size: 12, color: Palette.ink3, background: Palette.well)
           Text(failureSummary(failure))
             .font(.system(size: Metrics.meta - 0.5))
             .foregroundStyle(Palette.ink3)
@@ -330,8 +328,13 @@ struct DiagramBlock: View {
   ) -> some View {
     Button(action: action) {
       HStack(spacing: 3.5) {
-        Image(systemName: icon)
-          .font(Typeface.ui(Metrics.meta - 1.5, weight: .medium))
+        WivynIcon(
+          WivynIconMapper.lineName(for: icon),
+          size: 11.5,
+          color: emphasized ? Palette.wisteriaInk : Palette.ink2,
+          emphasized: emphasized,
+          background: emphasized ? Palette.wisteriaSoft : Palette.surface
+        )
         Text(title)
           .font(.system(size: Metrics.meta - 0.5, weight: emphasized ? .medium : .regular))
       }

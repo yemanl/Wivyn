@@ -164,9 +164,7 @@ struct VideoBlock: View {
 
   private var failedCard: some View {
     HStack(spacing: 10) {
-      Image(systemName: "film.stack")
-        .font(Typeface.ui(14, weight: .medium))
-        .foregroundStyle(Palette.ink3)
+      WivynIcon(.film, size: 15, color: Palette.ink3, background: Palette.surface)
         .frame(width: 28, height: 28)
         .background(Palette.surface, in: .rect(cornerRadius: 7))
       VStack(alignment: .leading, spacing: 2) {

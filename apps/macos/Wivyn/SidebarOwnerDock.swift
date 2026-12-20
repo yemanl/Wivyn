@@ -1,4 +1,5 @@
 import AppKit
+import KubaiIcons
 import SwiftUI
 import WivynKit
 
@@ -45,7 +46,7 @@ struct SidebarOwnerDock: View {
         VStack(spacing: 2) {
           DockMenuRow(
             title: "日程",
-            symbol: "calendar",
+            icon: .calendarDays,
             shortcut: "⇧⌘T",
             selected: session.place == .schedule
           ) {
@@ -55,7 +56,7 @@ struct SidebarOwnerDock: View {
 
           DockMenuRow(
             title: "心智",
-            symbol: "camera.macro",
+            icon: .orbit,
             shortcut: "⇧⌘M",
             selected: session.place == .mind,
             note: mindNote,
@@ -73,7 +74,7 @@ struct SidebarOwnerDock: View {
 
           DockMenuRow(
             title: "通用",
-            symbol: "slider.horizontal.3",
+            icon: .sliders,
             shortcut: "⌘,",
             selected: session.place == .settings && session.section == .general
           ) {
@@ -83,7 +84,7 @@ struct SidebarOwnerDock: View {
 
           DockMenuRow(
             title: "外观",
-            symbol: "circle.lefthalf.filled",
+            icon: .sunMoon,
             shortcut: nil,
             selected: session.place == .settings && session.section == .appearance
           ) {
@@ -92,7 +93,7 @@ struct SidebarOwnerDock: View {
 
           DockMenuRow(
             title: "模型",
-            symbol: "cpu",
+            icon: .cpu,
             shortcut: nil,
             selected: session.place == .settings && session.section == .models
           ) {
@@ -101,7 +102,7 @@ struct SidebarOwnerDock: View {
 
           DockMenuRow(
             title: "工具与通道",
-            symbol: "wrench.and.screwdriver",
+            icon: .wrench,
             shortcut: nil,
             selected: session.place == .settings && session.section == .mcp
           ) {
@@ -166,17 +167,23 @@ struct SidebarOwnerDock: View {
             .help(workingCount > 0 ? "\(workingCount) 个任务运行中" : "当前无运行中任务")
 
             ZStack(alignment: .topTrailing) {
-              Image(systemName: expanded ? "chevron.down" : "gearshape")
-                .font(Typeface.icon(10.5, weight: .medium))
-                .foregroundStyle(expanded ? Palette.wisteriaInk : Palette.ink3)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(expanded ? Palette.wisteriaSoft : Palette.well))
-                .overlay(
-                  Circle().strokeBorder(
-                    expanded ? Palette.petal.opacity(0.45) : Palette.line,
-                    lineWidth: 0.5
-                  )
+              WivynIcon(
+                expanded ? .chevronDown : .settings,
+                size: expanded ? 12 : 12.5,
+                color: expanded ? Palette.wisteriaInk : (hovered ? Palette.ink2 : Palette.ink3),
+                emphasized: expanded,
+                background: expanded ? Palette.wisteriaSoft : Palette.well,
+                active: hovered,
+                trigger: expanded
+              )
+              .frame(width: 22, height: 22)
+              .background(Circle().fill(expanded ? Palette.wisteriaSoft : Palette.well))
+              .overlay(
+                Circle().strokeBorder(
+                  expanded ? Palette.petal.opacity(0.45) : Palette.line,
+                  lineWidth: 0.5
                 )
+              )
               if session.hasUnseenWakeBeacon && !expanded {
                 Circle()
                   .fill(CircadianOptics.pearlBeacon)
@@ -219,7 +226,7 @@ struct SidebarOwnerDock: View {
 
 private struct DockMenuRow: View {
   let title: String
-  let symbol: String
+  let icon: KubaiLineName
   let shortcut: String?
   var selected = false
   var note: String? = nil
@@ -230,15 +237,17 @@ private struct DockMenuRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 8) {
-        Image(systemName: symbol)
-          .font(Typeface.icon(Metrics.ui, weight: .medium))
-          .symbolRenderingMode(.hierarchical)
-          .foregroundStyle(
-            wakeBeacon
-              ? CircadianOptics.pearlBeacon
-              : (selected ? Palette.wisteriaInk : Palette.wisteria)
-          )
-          .frame(width: 18)
+        WivynIcon(
+          icon,
+          size: 14,
+          color: wakeBeacon
+            ? CircadianOptics.pearlBeacon
+            : (selected ? Palette.wisteriaInk : (hovered ? Palette.wisteria : Palette.ink2)),
+          emphasized: selected || hovered,
+          background: selected ? Palette.select : Palette.surface,
+          active: hovered
+        )
+        .frame(width: 18)
 
         Text(title)
           .font(Typeface.ui(Metrics.ui, weight: selected ? .medium : .regular))

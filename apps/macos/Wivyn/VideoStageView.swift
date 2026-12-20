@@ -186,11 +186,16 @@ struct VideoStageView: View {
           .frame(width: 54, height: 54)
           .shadow(color: Palette.scrim.opacity(0.36), radius: 14, y: 5)
 
-        Image(systemName: controller.hasEnded ? "arrow.counterclockwise" : "play.fill")
-          .font(Typeface.ui(20, weight: .semibold))
-          .foregroundStyle(Palette.pureWhite)
-          .offset(x: controller.hasEnded ? 0 : 1.5)
-          .contentTransition(.symbolEffect(.replace))
+        WivynIcon(
+          controller.hasEnded ? .rotateCcw : .play,
+          size: 22,
+          color: Palette.pureWhite,
+          strokeWidth: 1.8,
+          background: Palette.scrim,
+          active: hovered,
+          trigger: controller.hasEnded
+        )
+        .offset(x: controller.hasEnded ? 0 : 1.5)
       }
     }
     .buttonStyle(VideoCenterPlayStyle(hovered: hovered))
@@ -201,10 +206,7 @@ struct VideoStageView: View {
 
   private var topInfoPill: some View {
     HStack(spacing: 6) {
-      Image(systemName: "film")
-        .font(Typeface.ui(10, weight: .semibold))
-        .foregroundStyle(Palette.glow)
-        .accessibilityHidden(true)
+      WivynIcon(.film, size: 12, color: Palette.glow, background: Palette.scrim)
       if !title.isEmpty {
         Text(title)
           .font(Typeface.ui(11, weight: .medium))

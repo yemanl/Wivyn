@@ -59,7 +59,7 @@ private struct SkillRow: View {
           Text(skill.description).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineLimit(1)
         }
         Spacer(minLength: 8)
-        Image(systemName: "chevron.right").font(.system(size: Metrics.sidebarChevron, weight: .semibold)).foregroundStyle(Palette.ink4).opacity(hovered ? 1 : 0.5)
+        WivynIcon(.chevronRight, size: 11, color: Palette.ink4, background: Palette.surface, active: hovered).opacity(hovered ? 1 : 0.5)
       }
       .padding(.horizontal, 14).padding(.vertical, 10)
       .modifier(Haze(radius: 0, instant: true, onHoverChange: { hovered = $0 }))
@@ -81,7 +81,7 @@ private struct SkillPage: View {
       VStack(alignment: .leading, spacing: 0) {
         Button { session.settings.open(nil) } label: {
           HStack(spacing: 5) {
-            Image(systemName: "chevron.left").font(Typeface.ui(9, weight: .semibold))
+            WivynIcon(.chevronLeft, size: 12, background: Palette.paper)
             Text("Skills")
           }
         }
@@ -225,7 +225,8 @@ private struct PasteForm: View {
         }
       HStack(spacing: 8) {
         if let names {
-          Label("会加上 " + names.joined(separator: "、"), systemImage: "checkmark").font(.system(size: Metrics.meta)).foregroundStyle(Palette.moss).lineLimit(1)
+          WivynIconLabel(title: "会加上 " + names.joined(separator: "、"), icon: .check, size: 12, color: Palette.moss)
+            .font(.system(size: Metrics.meta)).lineLimit(1)
         } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
           Text("读不出来。得是 JSON，每个 server 要有 command 或 url。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk)
         }
@@ -297,9 +298,8 @@ struct WebSettingsPage: View {
       }
       HStack(spacing: 10) {
         if let feedback = store.webFeedback {
-          Label(feedback, systemImage: "checkmark")
+          WivynIconLabel(title: feedback, icon: .check, size: 12.5, color: Palette.moss)
             .font(.system(size: Metrics.meta))
-            .foregroundStyle(Palette.moss)
             .transition(.mist(blur: 4, scale: 0.9))
         }
         Spacer()

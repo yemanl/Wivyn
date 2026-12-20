@@ -70,11 +70,16 @@ private struct OwnerAttachmentCard: View {
       openFile()
     } label: {
       HStack(spacing: 9) {
-        Image(systemName: isFolder ? "folder" : fileSymbol(for: displayName))
-          .font(Typeface.ui(12, weight: .medium))
-          .foregroundStyle(Palette.wisteriaInk)
-          .frame(width: 28, height: 28)
-          .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 7))
+        WivynIcon(
+          isFolder ? .folder : WivynIconMapper.lineName(for: fileSymbol(for: displayName)),
+          size: 14,
+          color: Palette.wisteriaInk,
+          emphasized: true,
+          background: Palette.wisteriaSoft,
+          active: hovered
+        )
+        .frame(width: 28, height: 28)
+        .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 7))
 
         VStack(alignment: .leading, spacing: 1.5) {
           Text(displayName)
@@ -134,9 +139,7 @@ private struct OwnerFallbackImagePill: View {
 
   var body: some View {
     HStack(spacing: 5) {
-      Image(systemName: "photo")
-        .font(Typeface.ui(11, weight: .medium))
-        .foregroundStyle(Palette.wisteriaInk)
+      WivynIcon(.image, size: 13, color: Palette.wisteriaInk, emphasized: true, background: Palette.surface)
       Text("\(count) 张图片")
         .font(.system(size: Metrics.label, weight: .medium))
         .foregroundStyle(Palette.ink2)
@@ -170,9 +173,7 @@ struct OwnerMessage: View {
       Spacer(minLength: 72)
       if canRewind {
         Button(action: onRewind) {
-          Image(systemName: "arrow.uturn.backward")
-            .font(Typeface.ui(10.5, weight: .medium))
-            .foregroundStyle(Palette.ink3)
+          WivynIcon(.undo2, size: 13, color: Palette.ink3, background: Palette.surface, active: hovered)
             .frame(width: 24, height: 24)
             .background(Palette.surface.opacity(hovered ? 1 : 0), in: .rect(cornerRadius: 6))
             .contentShape(.rect)
@@ -243,7 +244,7 @@ struct OwnerMessage: View {
 struct ExplorationNote: View {
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: ChangesetOrigin.explore.symbol).font(Typeface.ui(10.5)).foregroundStyle(Palette.wisteriaInk)
+      WivynIcon(WivynIconMapper.lineName(for: ChangesetOrigin.explore.symbol), size: 12.5, color: Palette.wisteriaInk, background: Palette.paper)
       Text("这是她自己出门去弄明白的事，在这里只能看。")
         .font(.system(size: Metrics.label))
         .foregroundStyle(Palette.ink3)

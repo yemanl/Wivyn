@@ -95,7 +95,7 @@ struct SchedulePage: View {
           Button { store.planDay(apply: true) } label: {
             HStack(spacing: 5) {
               if store.planning { Spinner(size: 10) }
-              else { Image(systemName: "sparkles").font(Typeface.icon(Metrics.meta, weight: .medium)) }
+              else { WivynIcon(.sparkles, size: 13, background: Palette.wisteria) }
               Text("自动排程")
             }
           }
@@ -382,7 +382,13 @@ struct SchedulePage: View {
         Spacer(minLength: 8)
         Button { store.showCompleted.toggle() } label: {
           HStack(spacing: 4) {
-            Image(systemName: store.showCompleted ? "checkmark.circle.fill" : "circle").font(Typeface.icon(Metrics.meta))
+            WivynIcon(
+              store.showCompleted ? .circleCheck : .circle,
+              size: 13,
+              emphasized: store.showCompleted,
+              background: Palette.paper,
+              trigger: store.showCompleted
+            )
             Text("显示已完成")
           }
         }

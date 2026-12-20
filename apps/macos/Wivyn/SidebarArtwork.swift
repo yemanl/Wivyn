@@ -29,9 +29,7 @@ struct ProjectHeaderRow: View {
             .foregroundStyle(Palette.ink)
             .lineLimit(1)
 
-          Image(systemName: "chevron.right")
-            .font(Typeface.icon(Metrics.sidebarChevron, weight: .semibold))
-            .foregroundStyle(Palette.ink4)
+          WivynIcon(.chevronRight, size: 11, color: Palette.ink4, background: Palette.canvas, active: hovered)
             .rotationEffect(.degrees(expanded ? 90 : 0))
             .opacity(!expanded || hovered || focus != nil ? 1 : 0)
 
@@ -64,9 +62,7 @@ struct ProjectHeaderRow: View {
       if hovered || focus != nil {
         HStack(spacing: 2) {
           Menu { menu } label: {
-            Image(systemName: "ellipsis")
-              .font(Typeface.icon(Metrics.meta, weight: .medium))
-              .foregroundStyle(Palette.ink3)
+            Color.clear
               .frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
               .contentShape(.rect)
           }
@@ -74,6 +70,10 @@ struct ProjectHeaderRow: View {
           .buttonStyle(.plain)
           .menuIndicator(.hidden)
           .fixedSize()
+          .overlay {
+            WivynIcon(.moreHorizontal, size: 13, color: Palette.ink3, background: Palette.canvas, active: hovered)
+              .allowsHitTesting(false)
+          }
           .focused($focus, equals: .menu)
           .accessibilityLabel("\(name) 的更多操作")
 
@@ -81,9 +81,7 @@ struct ProjectHeaderRow: View {
             session.expandedProjects.insert(project.cwd)
             session.newConversation(cwd: project.cwd)
           } label: {
-            Image(systemName: "plus")
-              .font(Typeface.icon(Metrics.meta, weight: .medium))
-              .foregroundStyle(Palette.ink3)
+            WivynIcon(.plus, size: 13, color: Palette.ink3, background: Palette.canvas)
               .frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
               .contentShape(.rect)
           }

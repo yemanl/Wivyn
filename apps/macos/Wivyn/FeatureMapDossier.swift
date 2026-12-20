@@ -30,10 +30,10 @@ struct TermSpecimenDossier: View {
               store.drillInto(term.id)
             } label: {
               HStack(spacing: 6) {
-                Image(systemName: "square.stack.3d.down.right").font(Typeface.icon(11, weight: .medium))
+                WivynIcon(.layers, size: 13, color: Palette.wisteriaInk, emphasized: true, background: Palette.wisteriaSoft)
                 Text("拆解 \(childCount) 个子部件").font(Typeface.name(Metrics.label, weight: .medium))
                 Spacer()
-                Image(systemName: "arrow.right").font(Typeface.icon(10, weight: .semibold))
+                WivynIcon(.arrowRight, size: 12, color: Palette.wisteriaInk, background: Palette.wisteriaSoft)
               }
               .foregroundStyle(Palette.wisteriaInk)
               .padding(.horizontal, 10)
@@ -126,7 +126,7 @@ struct TermSpecimenDossier: View {
         store.referenceInConversation(term)
       } label: {
         HStack(spacing: 6) {
-          Image(systemName: "text.insert").font(Typeface.icon(Metrics.label, weight: .medium))
+          WivynIcon(.cornerDownRight, size: 13, color: Palette.thumb, background: Palette.wisteria)
           Text("引用到对话").font(Typeface.name(Metrics.ui, weight: .semibold))
         }
         .foregroundStyle(Palette.thumb)
@@ -152,7 +152,7 @@ struct TermSpecimenDossier: View {
               Text(anc.term).font(Typeface.ui(10.5, weight: .medium)).foregroundStyle(Palette.ink4)
             }
             .buttonStyle(.plain)
-            Image(systemName: "chevron.right").font(Typeface.icon(8, weight: .semibold)).foregroundStyle(Palette.ink4)
+            WivynIcon(.chevronRight, size: 10, color: Palette.ink4, background: Palette.surface)
           }
         }
       }
@@ -186,12 +186,16 @@ struct TermSpecimenDossier: View {
             copiedTerm = false
           }
         } label: {
-          Image(systemName: copiedTerm ? "checkmark" : "doc.on.doc")
-            .font(Typeface.icon(11.5, weight: .medium))
-            .contentTransition(.symbolEffect(.replace))
-            .foregroundStyle(copiedTerm ? Palette.moss : Palette.ink3)
-            .frame(width: 26, height: 26)
-            .background(Palette.well, in: .rect(cornerRadius: 6))
+          WivynIcon(
+            copiedTerm ? .check : .copy,
+            size: 13.5,
+            color: copiedTerm ? Palette.moss : Palette.ink3,
+            emphasized: copiedTerm,
+            background: Palette.well,
+            trigger: copiedTerm
+          )
+          .frame(width: 26, height: 26)
+          .background(Palette.well, in: .rect(cornerRadius: 6))
         }
         .buttonStyle(Squish(small: true))
         .animation(Motion.hoverOut, value: copiedTerm)
@@ -321,9 +325,7 @@ struct TermSpecimenDossier: View {
         let isMissing = store.missingFileSet.contains(file)
         Button { store.revealFile(file) } label: {
           HStack(spacing: 5) {
-            Image(systemName: isMissing ? "exclamationmark.triangle" : "doc.text")
-              .font(Typeface.icon(10))
-              .foregroundStyle(isMissing ? Palette.rose : Palette.ink4)
+            WivynIcon(isMissing ? .triangleAlert : .fileText, size: 12, color: isMissing ? Palette.rose : Palette.ink4, background: isMissing ? Palette.roseSoft : Palette.well)
             Text(file)
               .font(Typeface.mono(10.5))
               .foregroundStyle(isMissing ? Palette.roseInk : Palette.wisteriaInk)
@@ -421,10 +423,13 @@ private struct CopyableChipStrip: View {
             }
           } label: {
             HStack(spacing: 4) {
-              Image(systemName: isCopied ? "checkmark" : icon)
-                .font(Typeface.icon(9.5, weight: .medium))
-                .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(isCopied ? Palette.moss : Palette.ink4)
+              WivynIcon(
+                isCopied ? .check : WivynIconMapper.lineName(for: icon),
+                size: 11.5,
+                color: isCopied ? Palette.moss : Palette.ink4,
+                background: Palette.well,
+                trigger: isCopied
+              )
               Text(item)
                 .font(Typeface.mono(10.5))
                 .foregroundStyle(isCopied ? Palette.moss : Palette.ink2)

@@ -1,4 +1,5 @@
 import AppKit
+import KubaiIcons
 import SwiftUI
 import WivynKit
 
@@ -123,9 +124,7 @@ private struct ProjectsHeading: View {
       if hovered {
         HStack(spacing: 2) {
           Button { session.searching = true } label: {
-            Image(systemName: "magnifyingglass")
-              .font(Typeface.icon(Metrics.meta, weight: .medium))
-              .foregroundStyle(Palette.ink3)
+            WivynIcon(.search, size: 12.5, color: Palette.ink3, background: Palette.canvas)
               .frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
               .contentShape(.rect)
           }
@@ -134,9 +133,7 @@ private struct ProjectsHeading: View {
           .accessibilityLabel("搜索对话")
 
           Button { pickProject(session) } label: {
-            Image(systemName: "folder.badge.plus")
-              .font(Typeface.icon(Metrics.meta, weight: .medium))
-              .foregroundStyle(Palette.ink3)
+            WivynIcon(.folderPlus, size: 13, color: Palette.ink3, background: Palette.canvas)
               .frame(width: Metrics.sidebarAccessory, height: Metrics.sidebarAccessory)
               .contentShape(.rect)
           }
@@ -279,9 +276,7 @@ private struct SearchField: View {
   var body: some View {
     @Bindable var session = session
     HStack(spacing: 9) {
-      Image(systemName: "magnifyingglass")
-        .font(Typeface.icon(Metrics.ui))
-        .foregroundStyle(Palette.wisteria)
+      WivynIcon(.search, size: 13.5, color: Palette.wisteria, emphasized: true, background: Palette.select)
         .frame(width: 18)
       TextField("搜索对话", text: $session.query)
         .textFieldStyle(.plain)
@@ -296,9 +291,7 @@ private struct SearchField: View {
           }
         }
       Button(action: close) {
-        Image(systemName: "xmark.circle.fill")
-          .font(Typeface.ui(11))
-          .foregroundStyle(Palette.ink4)
+        WivynIcon(.circleX, size: 12.5, color: Palette.ink4, background: Palette.select)
       }
       .buttonStyle(.plain)
       .help("结束搜索（Esc）")
@@ -317,26 +310,30 @@ private struct SearchField: View {
 
 struct SidebarAction: View {
   let title: String
-  let symbol: String
+  let icon: KubaiLineName
   let shortcut: String?
   var selected = false
   var note: String?
   var wakeBeacon = false
   let action: () -> Void
   @State private var hovered = false
-  @State private var nudges = 0
 
   var body: some View {
     Button(action: action) {
       HStack(spacing: 9) {
-        Image(systemName: symbol)
-          .font(Typeface.icon(Metrics.ui, weight: .medium))
-          .symbolRenderingMode(.hierarchical)
-          .foregroundStyle(wakeBeacon ? CircadianOptics.pearlBeacon : Palette.wisteria)
-          .symbolEffect(.bounce.up.byLayer, value: nudges)
-          .frame(width: 18)
+        WivynIcon(
+          icon,
+          size: 14,
+          color: wakeBeacon
+            ? CircadianOptics.pearlBeacon
+            : (selected ? Palette.wisteriaInk : (hovered ? Palette.wisteria : Palette.ink2)),
+          emphasized: selected || hovered,
+          background: selected ? Palette.surface : Palette.canvas,
+          active: hovered
+        )
+        .frame(width: 18)
         Text(title)
-          .font(Typeface.ui(Metrics.ui))
+          .font(Typeface.ui(Metrics.ui, weight: selected ? .medium : .regular))
           .foregroundStyle(Palette.ink)
         Spacer(minLength: 0)
         if let shortcut, hovered {
@@ -352,7 +349,7 @@ struct SidebarAction: View {
       }
       .padding(.horizontal, Metrics.sidebarInset)
       .frame(height: Metrics.sidebarRow)
-      .modifier(Haze(active: !selected, instant: true, onHoverChange: { hovered = $0; if $0 { nudges += 1 } }))
+      .modifier(Haze(active: !selected, instant: true, onHoverChange: { hovered = $0 }))
       .slipMark(selected ? title : nil)
       .contentShape(.rect)
     }
@@ -446,9 +443,7 @@ private struct ConversationRow: View {
       }
       if hovered || rowFocused || menuFocused {
         Menu { ConversationMenu(conversation: conversation) } label: {
-          Image(systemName: "ellipsis")
-            .font(Typeface.ui(11, weight: .medium))
-            .foregroundStyle(Palette.ink3)
+          Color.clear
             .frame(width: 20, height: 20)
             .contentShape(.rect)
         }
@@ -456,6 +451,10 @@ private struct ConversationRow: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .overlay {
+          WivynIcon(.moreHorizontal, size: 13, color: Palette.ink3, background: Palette.canvas, active: hovered)
+            .allowsHitTesting(false)
+        }
         .focused($menuFocused)
         .scrollSafeHelp("更多")
       } else if let note {
@@ -464,10 +463,7 @@ private struct ConversationRow: View {
           .foregroundStyle(Palette.ink4)
           .lineLimit(1)
       } else if session.pins.contains(id) {
-        Image(systemName: "pin.fill")
-          .font(Typeface.ui(9.5))
-          .foregroundStyle(Palette.petal)
-          .rotationEffect(.degrees(35))
+        WivynIcon(.pin, size: 11, color: Palette.petal, emphasized: true, background: Palette.canvas)
           .accessibilityLabel("已置顶")
       } else if !working && !finished {
         Text(timeText)

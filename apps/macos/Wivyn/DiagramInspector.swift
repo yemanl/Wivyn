@@ -253,9 +253,7 @@ private struct DiagramInspectorContent: View {
 
   private func toolbarButton(icon: String, help: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
-      Image(systemName: icon)
-        .font(Typeface.ui(Metrics.meta, weight: .medium))
-        .foregroundStyle(Palette.ink2)
+      WivynIcon(WivynIconMapper.lineName(for: icon), size: 13.5, color: Palette.ink2, background: Palette.surface)
         .frame(width: 24, height: 24)
         .contentShape(.rect)
     }
@@ -266,8 +264,7 @@ private struct DiagramInspectorContent: View {
   private func toolbarLabelButton(title: String, icon: String, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       HStack(spacing: 4) {
-        Image(systemName: icon)
-          .font(Typeface.ui(Metrics.meta - 0.5, weight: .medium))
+        WivynIcon(WivynIconMapper.lineName(for: icon), size: 12.5, color: Palette.ink2, background: Palette.surface)
         Text(title)
           .font(.system(size: Metrics.meta, weight: .medium))
       }

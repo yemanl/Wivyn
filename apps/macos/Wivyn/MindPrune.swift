@@ -115,9 +115,7 @@ private struct PruneList: View {
           }
         } label: {
           HStack(spacing: 6) {
-            Image(systemName: "exclamationmark.shield.fill")
-              .font(Typeface.ui(10))
-              .foregroundStyle(Palette.rose)
+            WivynIcon(.shieldAlert, size: 12.5, color: Palette.rose, emphasized: true, background: Palette.roseSoft)
             Text(alarmWords(mind.alarms))
               .font(.system(size: Metrics.meta, weight: .medium))
               .foregroundStyle(Palette.roseInk)
@@ -218,11 +216,15 @@ private struct PruneListRow: View {
       session.mind.selectPrune(entry)
     } label: {
       HStack(alignment: .top, spacing: 7) {
-        Image(systemName: entry.symbol)
-          .font(Typeface.ui(10, weight: .medium))
-          .foregroundStyle(iconTone)
-          .frame(width: 14, height: 16)
-          .padding(.top, 1)
+        WivynIcon(
+          WivynIconMapper.lineName(for: entry.symbol),
+          size: 12.5,
+          color: iconTone,
+          emphasized: selected || isAlarmingEvent,
+          background: selected ? Palette.surface : Palette.paper
+        )
+        .frame(width: 14, height: 16)
+        .padding(.top, 1)
 
         VStack(alignment: .leading, spacing: 2) {
           HStack(alignment: .firstTextBaseline, spacing: 5) {

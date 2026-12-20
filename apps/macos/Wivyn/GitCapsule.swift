@@ -12,8 +12,7 @@ struct GitCapsuleButtonLabel: View {
 
   var body: some View {
     HStack(spacing: 4) {
-      Image(systemName: "arrow.triangle.branch")
-        .font(Typeface.ui(10.5))
+      WivynIcon(.gitBranch, size: 13, background: Palette.paper)
       ViewThatFits(in: .horizontal) {
         Text(branchLabel)
           .fixedSize()
@@ -46,9 +45,7 @@ struct GitStatusPanel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 6) {
-        Image(systemName: "arrow.triangle.branch")
-          .font(Typeface.ui(11, weight: .medium))
-          .foregroundStyle(Palette.wisteriaInk)
+        WivynIcon(.gitBranch, size: 13.5, color: Palette.wisteriaInk, emphasized: true, background: Palette.surface)
         Text(status.branch ?? "HEAD")
           .font(.system(size: Metrics.ui, weight: .medium, design: .monospaced))
           .foregroundStyle(Palette.ink)
@@ -73,9 +70,7 @@ struct GitStatusPanel: View {
             if refreshing {
               Spinner(size: 10)
             } else {
-              Image(systemName: "arrow.clockwise")
-                .font(Typeface.ui(10.5, weight: .medium))
-                .foregroundStyle(Palette.ink3)
+              WivynIcon(.rotateCw, size: 13, color: Palette.ink3, background: Palette.surface)
             }
           }
           .frame(width: 22, height: 22)
@@ -182,10 +177,15 @@ private struct GitPanelActionRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 7) {
-        Image(systemName: symbol)
-          .font(Typeface.ui(11))
-          .foregroundStyle(hovered ? Palette.wisteriaInk : Palette.ink3)
-          .frame(width: 14)
+        WivynIcon(
+          WivynIconMapper.lineName(for: symbol),
+          size: 13.5,
+          color: hovered ? Palette.wisteriaInk : Palette.ink3,
+          emphasized: hovered,
+          background: hovered ? Palette.hover : Palette.surface,
+          active: hovered
+        )
+        .frame(width: 14)
         Text(title)
           .font(.system(size: Metrics.label))
           .foregroundStyle(hovered ? Palette.ink : Palette.ink2)

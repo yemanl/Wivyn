@@ -111,21 +111,28 @@ private struct NodeList: View {
               }
             }
           } label: {
+            Color.clear.frame(width: 26, height: 26)
+          }
+          .menuStyle(.borderlessButton)
+          .menuIndicator(.hidden)
+          .fixedSize()
+          .overlay {
             ZStack(alignment: .topTrailing) {
-              Image(systemName: "line.3.horizontal.decrease")
-                .font(Typeface.ui(10.5, weight: hasSecondaryFilter ? .semibold : .medium))
-                .foregroundStyle(hasSecondaryFilter ? Palette.wisteriaInk : Palette.ink3)
-                .frame(width: 26, height: 26)
-                .background(hasSecondaryFilter ? Palette.wisteriaSoft.opacity(0.75) : .clear, in: .rect(cornerRadius: 6))
+              WivynIcon(
+                .filter,
+                size: 13,
+                color: hasSecondaryFilter ? Palette.wisteriaInk : Palette.ink3,
+                emphasized: hasSecondaryFilter,
+                background: hasSecondaryFilter ? Palette.wisteriaSoft : Palette.paper
+              )
+              .frame(width: 26, height: 26)
+              .background(hasSecondaryFilter ? Palette.wisteriaSoft.opacity(0.75) : .clear, in: .rect(cornerRadius: 6))
               if hasSecondaryFilter {
                 Circle().fill(Palette.wisteria).frame(width: 4.5, height: 4.5).offset(x: -3, y: 3)
               }
             }
+            .allowsHitTesting(false)
           }
-          .menuStyle(.borderlessButton)
-          .menuIndicator(.hidden)
-          .tint(hasSecondaryFilter ? Palette.wisteriaInk : Palette.ink3)
-          .fixedSize()
           .help("按范围或状态筛选")
           .accessibilityIdentifier("mind.memory.filterMenu")
 
@@ -235,7 +242,7 @@ private struct NodeList: View {
     Button(action: onClear) {
       HStack(spacing: 4) {
         Text(title)
-        Image(systemName: "xmark").font(Typeface.ui(7.5, weight: .semibold))
+        WivynIcon(.x, size: 9.5, color: Palette.wisteriaInk, strokeWidth: 2.0, background: Palette.wisteriaSoft)
       }
       .font(.system(size: Metrics.meta, weight: .medium))
       .foregroundStyle(Palette.wisteriaInk)
@@ -276,19 +283,21 @@ private struct NodeRow: View {
             RoundedRectangle(cornerRadius: 4)
               .strokeBorder(checked ? Palette.wisteria : Palette.line2, lineWidth: checked ? 1 : 0.75)
             if checked {
-              Image(systemName: "checkmark")
-                .font(Typeface.ui(8, weight: .bold))
-                .foregroundStyle(Palette.paper)
+              WivynIcon(.check, size: 10, color: Palette.paper, strokeWidth: 2.2, background: Palette.wisteria, trigger: checked)
             }
           }
           .frame(width: 14, height: 14)
           .padding(.top, 2)
         } else {
-          Image(systemName: node.kind.symbol)
-            .font(Typeface.ui(10, weight: .medium))
-            .foregroundStyle(selected ? Palette.wisteriaInk : faded ? Palette.ink4.opacity(0.6) : Palette.ink4)
-            .frame(width: 14, height: 16)
-            .padding(.top, 1)
+          WivynIcon(
+            WivynIconMapper.lineName(for: node.kind.symbol),
+            size: 12.5,
+            color: selected ? Palette.wisteriaInk : faded ? Palette.ink4.opacity(0.6) : Palette.ink4,
+            emphasized: selected,
+            background: selected ? Palette.surface : Palette.paper
+          )
+          .frame(width: 14, height: 16)
+          .padding(.top, 1)
         }
 
         VStack(alignment: .leading, spacing: 2) {
@@ -299,9 +308,7 @@ private struct NodeRow: View {
               .lineLimit(1)
             Spacer(minLength: 4)
             if node.rewound {
-              Image(systemName: "arrow.uturn.backward")
-                .font(Typeface.ui(8, weight: .semibold))
-                .foregroundStyle(Palette.fog)
+              WivynIcon(.undo2, size: 10, color: Palette.fog, background: Palette.paper)
                 .help("被回退过")
             }
             if node.status == .superseded {

@@ -89,7 +89,12 @@ struct ContentView: View {
         session.sidebarDocked.toggle()
         peeking = false
       } label: {
-        Image(systemName: "sidebar.left").font(Typeface.ui(13))
+        WivynIcon(
+          docked ? .panelLeftClose : .panelLeftOpen,
+          size: 15,
+          background: Palette.canvas,
+          trigger: docked
+        )
       }
       .buttonStyle(KeyButton())
       .keyboardShortcut("s", modifiers: [.command, .control])
@@ -107,9 +112,14 @@ struct ContentView: View {
               session.wivynRightSidebarOpen.toggle()
             }
           } label: {
-            Image(systemName: "sidebar.right")
-              .font(Typeface.ui(13))
-              .foregroundStyle(session.wivynRightSidebarOpen ? Palette.wisteriaInk : Palette.ink2)
+            WivynIcon(
+              session.wivynRightSidebarOpen ? .panelRightClose : .panelRightOpen,
+              size: 15,
+              color: session.wivynRightSidebarOpen ? Palette.wisteriaInk : nil,
+              emphasized: session.wivynRightSidebarOpen,
+              background: Palette.canvas,
+              trigger: session.wivynRightSidebarOpen
+            )
           }
           .buttonStyle(KeyButton())
           .help(session.wivynRightSidebarOpen ? "收起右侧心智与日程栏" : "展开右侧心智与日程栏")
@@ -125,9 +135,14 @@ struct ContentView: View {
           session.toggleFeatureMap()
         } label: {
           ZStack(alignment: .topTrailing) {
-            Image(systemName: isOpen ? "map.fill" : "map")
-              .font(Typeface.ui(12.5))
-              .foregroundStyle(isOpen ? Palette.wisteriaInk : Palette.ink2)
+            WivynIcon(
+              .map,
+              size: 14.5,
+              color: isOpen ? Palette.wisteriaInk : nil,
+              emphasized: isOpen,
+              background: Palette.canvas,
+              trigger: isOpen
+            )
             if hasMap && !isOpen {
               Circle()
                 .fill(Palette.wisteria)

@@ -286,9 +286,7 @@ private struct QuickSwitchCard: View {
             .foregroundStyle(selected ? Palette.ink2 : Palette.ink3)
             .lineLimit(1)
         } else {
-          Image(systemName: "bubble.left")
-            .font(Typeface.ui(10, weight: .medium))
-            .foregroundStyle(Palette.ink3)
+          WivynIcon(.messageCircle, size: 12, color: Palette.ink3, background: Palette.surface, active: selected)
           Text("Wivyn")
             .font(Typeface.ui(Metrics.meta, weight: .medium))
             .foregroundStyle(selected ? Palette.ink2 : Palette.ink3)
@@ -346,9 +344,7 @@ private struct QuickSwitchCard: View {
         ZStack {
           RoundedRectangle(cornerRadius: 4.5)
             .fill(Palette.wisteriaSoft)
-          Image(systemName: "map.fill")
-            .font(Typeface.ui(9.5, weight: .semibold))
-            .foregroundStyle(Palette.wisteriaInk)
+          WivynIcon(.map, size: 11.5, color: Palette.wisteriaInk, emphasized: true, background: Palette.wisteriaSoft, active: selected)
         }
         .frame(width: 17, height: 17)
 

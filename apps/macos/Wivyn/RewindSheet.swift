@@ -59,9 +59,7 @@ struct RewindSheet: View {
               VStack(alignment: .leading, spacing: 8) {
                 if preview.files.isEmpty {
                   HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle")
-                      .font(Typeface.ui(11.5))
-                      .foregroundStyle(Palette.ink4)
+                    WivynIcon(.circleCheck, size: 13.5, color: Palette.ink4, background: Palette.well)
                     Text("这 \(preview.undoneTurns) 轮未改动文件，直接分叉对话")
                       .font(Typeface.ui(12))
                       .foregroundStyle(Palette.ink3)
@@ -86,9 +84,7 @@ struct RewindSheet: View {
 
                   if preview.hasRunningProcesses || preview.hasUnknownEffects {
                     HStack(spacing: 5) {
-                      Image(systemName: "exclamationmark.circle")
-                        .font(Typeface.ui(10.5))
-                        .foregroundStyle(Palette.roseInk)
+                      WivynIcon(.circleAlert, size: 12.5, color: Palette.roseInk, background: Palette.well)
                       Text(
                         preview.hasRunningProcesses
                           ? "后台进程运行中，回退后可能被再次写入"
@@ -109,9 +105,7 @@ struct RewindSheet: View {
 
               // Mode 2: Conversation Only
               HStack(spacing: 6) {
-                Image(systemName: "doc.text")
-                  .font(Typeface.ui(11.5))
-                  .foregroundStyle(Palette.ink4)
+                WivynIcon(.fileText, size: 13.5, color: Palette.ink4, background: Palette.well)
                 Text("保留磁盘文件现状，仅分叉出新对话")
                   .font(Typeface.ui(12))
                   .foregroundStyle(Palette.ink3)

@@ -226,9 +226,7 @@ struct Field: View {
           text = ""
           focused = true
         } label: {
-          Image(systemName: "xmark.circle.fill")
-            .font(Typeface.ui(11))
-            .foregroundStyle(Palette.ink4)
+          WivynIcon(.circleX, size: 12.5, color: Palette.ink4, background: Palette.paper)
         }
         .buttonStyle(.plain)
         .help("清空")
@@ -236,7 +234,7 @@ struct Field: View {
         .transition(.mist(blur: 3, scale: 0.7))
       }
       if valid {
-        Image(systemName: "checkmark").font(Typeface.ui(10.5, weight: .semibold)).foregroundStyle(Palette.moss)
+        WivynIcon(.check, size: 12.5, color: Palette.moss, strokeWidth: 2.0, background: Palette.paper, trigger: valid)
           .transition(.mist(blur: 4, scale: 0.5))
       }
     }
@@ -400,8 +398,15 @@ struct SendSeal: View {
           .frame(width: running ? dot : side, height: running ? dot : side)
           .shadow(color: Palette.shadow.opacity(ready && !running ? (hovered ? 0.30 : 0.18) : 0), radius: hovered ? 5 : 1.5, y: hovered ? 2.5 : 1)
         if !running {
-          Image(systemName: "arrow.up").font(Typeface.ui(12, weight: .bold)).foregroundStyle(ready ? Palette.paper : Palette.ink4)
-            .transition(.asymmetric(insertion: .mist(blur: 4, scale: 0.6, y: 7), removal: .mist(blur: 4, scale: 0.7, y: -9)))
+          WivynIcon(
+            .arrowUp,
+            size: 14,
+            color: ready ? Palette.paper : Palette.ink4,
+            strokeWidth: 2.0,
+            background: ready ? Palette.wisteria : Palette.well,
+            active: hovered && ready
+          )
+          .transition(.asymmetric(insertion: .mist(blur: 4, scale: 0.6, y: 7), removal: .mist(blur: 4, scale: 0.7, y: -9)))
         }
         if sends > 0 && !Motion.reduce { SealRipple().id(sends) }
       }

@@ -155,8 +155,7 @@ struct CalloutMarginBadge: View {
 
   private var childCountChip: some View {
     HStack(spacing: 1.5) {
-      Image(systemName: "square.stack.3d.down.right")
-        .font(Typeface.icon(8.5, weight: .medium))
+      WivynIcon(.layers, size: 10.5, color: Palette.wisteriaInk.opacity(0.85), background: Palette.wisteriaSoft)
       Text("\(placement.childCount)")
         .font(Typeface.mono(9, weight: .medium))
     }
@@ -179,9 +178,7 @@ struct DrillBreadcrumbBar: View {
       Button {
         _ = store.drillUp()
       } label: {
-        Image(systemName: "arrow.up.left")
-          .font(Typeface.icon(10, weight: .semibold))
-          .foregroundStyle(Palette.wisteriaInk)
+        WivynIcon(.arrowUpLeft, size: 12, color: Palette.wisteriaInk, background: Palette.wisteriaSoft)
           .frame(width: 20, height: 20)
           .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 5))
       }
@@ -199,9 +196,7 @@ struct DrillBreadcrumbBar: View {
       .buttonStyle(.plain)
 
       ForEach(Array(store.breadcrumbTerms.enumerated()), id: \.element.id) { idx, crumb in
-        Image(systemName: "chevron.right")
-          .font(Typeface.icon(8.5, weight: .semibold))
-          .foregroundStyle(Palette.ink4)
+        WivynIcon(.chevronRight, size: 10.5, color: Palette.ink4, background: Palette.surface)
         let isLast = idx == store.breadcrumbTerms.count - 1
         Button {
           if !isLast { store.drillInto(crumb.id) }
@@ -279,7 +274,8 @@ struct CanvasControlHUD: View {
         Button {
           withAnimation(Motion.spring(0.22) ?? Motion.leave) { store.adjustZoom(by: -0.25) }
         } label: {
-          Image(systemName: "minus").font(Typeface.icon(10, weight: .semibold)).frame(width: 22, height: 22)
+          WivynIcon(.minus, size: 12, color: store.zoom > 0.65 ? Palette.ink2 : Palette.ink4, background: Palette.surface)
+            .frame(width: 22, height: 22)
         }
         .buttonStyle(.plain)
         .foregroundStyle(store.zoom > 0.65 ? Palette.ink2 : Palette.ink4)
@@ -303,7 +299,8 @@ struct CanvasControlHUD: View {
         Button {
           withAnimation(Motion.spring(0.22) ?? Motion.leave) { store.adjustZoom(by: 0.25) }
         } label: {
-          Image(systemName: "plus").font(Typeface.icon(10, weight: .semibold)).frame(width: 22, height: 22)
+          WivynIcon(.plus, size: 12, color: store.zoom < 2.95 ? Palette.ink2 : Palette.ink4, background: Palette.surface)
+            .frame(width: 22, height: 22)
         }
         .buttonStyle(.plain)
         .foregroundStyle(store.zoom < 2.95 ? Palette.ink2 : Palette.ink4)
@@ -325,11 +322,16 @@ struct CanvasControlHUD: View {
     return Button {
       store.plateAppearance = active ? .auto : mode
     } label: {
-      Image(systemName: symbol)
-        .font(Typeface.icon(10.5, weight: .medium))
-        .foregroundStyle(active ? Palette.wisteriaInk : Palette.ink3)
-        .frame(width: 22, height: 22)
-        .background(active ? Palette.wisteriaSoft : Color.clear, in: .rect(cornerRadius: 5))
+      WivynIcon(
+        WivynIconMapper.lineName(for: symbol),
+        size: 13,
+        color: active ? Palette.wisteriaInk : Palette.ink3,
+        emphasized: active,
+        background: active ? Palette.wisteriaSoft : Palette.surface,
+        trigger: active
+      )
+      .frame(width: 22, height: 22)
+      .background(active ? Palette.wisteriaSoft : Color.clear, in: .rect(cornerRadius: 5))
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier(id)

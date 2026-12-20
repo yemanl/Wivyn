@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000010 /* WivynKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000020 /* WivynKit */; };
+		A10000000000000000000012 /* KubaiIcons in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000022 /* KubaiIcons */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -28,6 +29,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000010 /* WivynKit in Frameworks */,
+				A10000000000000000000012 /* KubaiIcons in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -71,6 +73,7 @@
 			name = Wivyn;
 			packageProductDependencies = (
 				A10000000000000000000020 /* WivynKit */,
+				A10000000000000000000022 /* KubaiIcons */,
 			);
 			productName = Wivyn;
 			productReference = A10000000000000000000030 /* Wivyn.app */;
@@ -97,6 +100,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A100000000000000000000E0 /* XCLocalSwiftPackageReference "WivynKit" */,
+				A100000000000000000000E2 /* XCRemoteSwiftPackageReference "kubai-icons-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000070 /* Products */;
@@ -340,10 +344,26 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		A100000000000000000000E2 /* XCRemoteSwiftPackageReference "kubai-icons-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/kubai087/kubai-icons-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 0.28.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		A10000000000000000000020 /* WivynKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WivynKit;
+		};
+		A10000000000000000000022 /* KubaiIcons */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000000000000000000E2 /* XCRemoteSwiftPackageReference "kubai-icons-swift" */;
+			productName = KubaiIcons;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

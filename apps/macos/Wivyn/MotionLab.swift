@@ -120,7 +120,7 @@ private struct ButtonSpecimens: View {
       switch kind {
       case .primary: Text("保存")
       case .quiet: Text("取消")
-      case .key: Image(systemName: "paperclip")
+      case .key: WivynIcon(.paperclip, size: 14.5, background: Palette.paper)
       case .danger: Text("遗忘")
       }
     }
@@ -237,7 +237,7 @@ private struct PanelSpecimen: View {
       Button { open.toggle() } label: {
         HStack(spacing: 5) {
           Text(picked)
-          Image(systemName: "chevron.up.chevron.down").font(Typeface.ui(8, weight: .semibold))
+          WivynIcon(.chevronsUpDown, size: 11, background: Palette.paper)
         }
       }
       .buttonStyle(Pressable(kind: .quiet, forced: open ? .hover : nil))
@@ -252,7 +252,7 @@ private struct PanelSpecimen: View {
                 HStack {
                   Text(model).font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)
                   Spacer(minLength: 8)
-                  if model == picked { Image(systemName: "checkmark").font(Typeface.ui(9.5, weight: .semibold)).foregroundStyle(Palette.wisteria) }
+                  if model == picked { WivynIcon(.check, size: 12, color: Palette.wisteria, strokeWidth: 2.0, background: Palette.surface) }
                 }
                 .padding(.horizontal, 8)
                 .frame(height: 26)
@@ -334,21 +334,26 @@ private struct FeedbackSpecimens: View {
             copied = false
           }
         } label: {
-          Image(systemName: copied ? "checkmark" : "doc.on.doc").font(Typeface.ui(12, weight: .medium))
-            .contentTransition(.symbolEffect(.replace))
-            .foregroundStyle(copied ? Palette.moss : Palette.ink3)
-            .frame(width: 28, height: 28)
-            .contentShape(.rect)
+          WivynIcon(
+            copied ? .check : .copy,
+            size: 14,
+            color: copied ? Palette.moss : Palette.ink3,
+            emphasized: copied,
+            background: Palette.paper,
+            trigger: copied
+          )
+          .frame(width: 28, height: 28)
+          .contentShape(.rect)
         }
         .buttonStyle(Squish(small: true))
         .animation(Motion.hoverOut, value: copied)
 
         HStack(spacing: 8) {
-          Button { count -= 1_300 } label: { Image(systemName: "minus") }.buttonStyle(KeyButton())
+          Button { count -= 1_300 } label: { WivynIcon(.minus, size: 14, background: Palette.paper) }.buttonStyle(KeyButton())
           Text(count.formatted()).font(.system(size: Metrics.ui).monospacedDigit()).foregroundStyle(Palette.ink)
             .contentTransition(.numericText(value: Double(count)))
             .frame(width: 60)
-          Button { count += 1_300 } label: { Image(systemName: "plus") }.buttonStyle(KeyButton())
+          Button { count += 1_300 } label: { WivynIcon(.plus, size: 14, background: Palette.paper) }.buttonStyle(KeyButton())
         }
         .animation(Motion.spring(0.3) ?? Motion.leave, value: count)
       }

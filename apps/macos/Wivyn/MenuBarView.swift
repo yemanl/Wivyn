@@ -233,11 +233,16 @@ struct MenuBarView: View {
         next.enabled.toggle()
         session.updateQuietHours(next)
       } label: {
-        Image(systemName: session.quietHours.enabled ? "moon.fill" : "moon")
-          .font(Typeface.ui(12))
-          .foregroundStyle(isQuietNow ? Palette.wisteria : Palette.ink3)
-          .frame(width: 26, height: 26)
-          .background(isQuietNow ? Palette.wisteriaSoft : Palette.well, in: .rect(cornerRadius: 7))
+        WivynIcon(
+          .moon,
+          size: 14,
+          color: isQuietNow ? Palette.wisteria : Palette.ink3,
+          emphasized: session.quietHours.enabled,
+          background: isQuietNow ? Palette.wisteriaSoft : Palette.well,
+          trigger: session.quietHours.enabled
+        )
+        .frame(width: 26, height: 26)
+        .background(isQuietNow ? Palette.wisteriaSoft : Palette.well, in: .rect(cornerRadius: 7))
       }
       .buttonStyle(.plain)
       .help(session.quietHours.enabled ? "已开启免打扰时段（点此关闭）" : "已关闭免打扰时段（点此开启）")
@@ -378,9 +383,7 @@ struct MenuBarView: View {
       Button {
         session.cancelReminder(reminder.id)
       } label: {
-        Image(systemName: "xmark")
-          .font(Typeface.ui(10, weight: .medium))
-          .foregroundStyle(Palette.ink4)
+        WivynIcon(.x, size: 12, color: Palette.ink4, background: Palette.well)
           .frame(width: 20, height: 20)
       }
       .buttonStyle(.plain)

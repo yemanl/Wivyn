@@ -1,6 +1,15 @@
 {
-  "originHash" : "d1e65683dd17aaaade3cc022d205058f68cae44f14bac83ae68663452dafc0d3",
+  "originHash" : "ca78e42b35c0233f391925fe91d0813e4892e6358e957f5afa66ffc217822fa9",
   "pins" : [
+    {
+      "identity" : "kubai-icons-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/kubai087/kubai-icons-swift",
+      "state" : {
+        "revision" : "55a30f666e84e97502a4f25888098f33887a2025",
+        "version" : "0.28.2"
+      }
+    },
     {
       "identity" : "swiftmath",
       "kind" : "remoteSourceControl",

@@ -94,7 +94,7 @@ private struct FeatureMapHeader: View {
         session.back()
       } label: {
         HStack(spacing: 5) {
-          Image(systemName: "chevron.left").font(Typeface.icon(Metrics.meta, weight: .semibold))
+          WivynIcon(.chevronLeft, size: 12.5, color: Palette.ink2, background: Palette.well)
           Text("对话").font(Typeface.name(Metrics.ui))
         }
         .foregroundStyle(Palette.ink2)
@@ -146,9 +146,7 @@ private struct FeatureMapHeader: View {
         DiagnosticsStatusPill(showPopover: $showDiagnostics)
 
         HStack(spacing: 6) {
-          Image(systemName: "magnifyingglass")
-            .font(Typeface.icon(Metrics.meta))
-            .foregroundStyle(Palette.ink4)
+          WivynIcon(.search, size: 12.5, color: Palette.ink4, background: Palette.well)
           TextField("搜索术语、符号或文件", text: $store.query)
             .textFieldStyle(.plain)
             .font(Typeface.ui(Metrics.ui))
@@ -159,9 +157,7 @@ private struct FeatureMapHeader: View {
             Button {
               store.query = ""
             } label: {
-              Image(systemName: "xmark.circle.fill")
-                .font(Typeface.icon(Metrics.meta))
-                .foregroundStyle(Palette.ink4)
+              WivynIcon(.circleX, size: 12.5, color: Palette.ink4, background: Palette.well)
             }
             .buttonStyle(.plain)
             .help("清空搜索")
@@ -177,7 +173,7 @@ private struct FeatureMapHeader: View {
         Button {
           store.load(force: true)
         } label: {
-          Image(systemName: "arrow.clockwise").font(Typeface.icon(Metrics.ui))
+          WivynIcon(.rotateCw, size: 14, background: Palette.paper)
         }
         .buttonStyle(KeyButton())
         .help("重新读取 .wivyn/feature-map.json（⌘R）")
@@ -185,7 +181,7 @@ private struct FeatureMapHeader: View {
         Button {
           store.revealMapFile()
         } label: {
-          Image(systemName: "folder").font(Typeface.icon(Metrics.ui))
+          WivynIcon(.folder, size: 14, background: Palette.paper)
         }
         .buttonStyle(KeyButton())
         .help("在访达中显示 .wivyn/feature-map.json")
@@ -265,7 +261,7 @@ private struct DiagnosticsPopoverContent: View {
         store.launchFeatureMapSkill(repairError: "存在 \(store.totalIssueCount) 处源码/蓝图/层级漂移")
       } label: {
         HStack(spacing: 5) {
-          Image(systemName: "wand.and.stars").font(Typeface.icon(11))
+          WivynIcon(.wandSparkles, size: 13, color: Palette.thumb, background: Palette.wisteria)
           Text("通过 /feature-map 自动修复").font(Typeface.name(Metrics.label, weight: .semibold))
         }
         .foregroundStyle(Palette.thumb)
@@ -340,9 +336,7 @@ private struct FeatureMapLoadingState: View {
 private struct FeatureMapNoProjectEmpty: View {
   var body: some View {
     VStack(spacing: 10) {
-      Image(systemName: "map")
-        .font(Typeface.icon(24, weight: .light))
-        .foregroundStyle(Palette.ink4)
+      WivynDuotoneIcon(.map, size: 28, color: Palette.ink3, light: Palette.well)
       Text("先选择一个项目")
         .font(Typeface.display(14))
         .foregroundStyle(Palette.ink)
@@ -363,9 +357,7 @@ private struct FeatureMapMissingState: View {
 
   var body: some View {
     VStack(spacing: 14) {
-      Image(systemName: "map")
-        .font(Typeface.icon(26, weight: .light))
-        .foregroundStyle(Palette.wisteria)
+      WivynDuotoneIcon(.map, size: 26, color: Palette.wisteria, light: Palette.wisteriaSoft)
         .frame(width: 48, height: 48)
         .background(Palette.wisteriaSoft, in: .rect(cornerRadius: Metrics.radius))
 
@@ -385,7 +377,7 @@ private struct FeatureMapMissingState: View {
         session.featureMap.launchFeatureMapSkill()
       } label: {
         HStack(spacing: 6) {
-          Image(systemName: "sparkles").font(Typeface.icon(Metrics.label, weight: .medium))
+          WivynIcon(.sparkles, size: 13.5, color: Palette.thumb, background: Palette.wisteria)
           Text("用 /feature-map 生成").font(Typeface.name(Metrics.ui, weight: .semibold))
         }
         .foregroundStyle(Palette.thumb)
@@ -410,9 +402,7 @@ private struct FeatureMapErrorState: View {
 
   var body: some View {
     VStack(spacing: 14) {
-      Image(systemName: "exclamationmark.triangle")
-        .font(Typeface.icon(24, weight: .light))
-        .foregroundStyle(Palette.rose)
+      WivynDuotoneIcon(.triangleAlert, size: 26, color: Palette.rose, light: Palette.roseSoft)
         .frame(width: 46, height: 46)
         .background(Palette.roseSoft, in: .rect(cornerRadius: Metrics.radius))
 

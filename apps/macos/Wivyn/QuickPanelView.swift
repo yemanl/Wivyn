@@ -171,9 +171,7 @@ struct QuickPanelView: View {
 
   private func contextPill(_ context: FrontmostContext) -> some View {
     HStack(spacing: 6) {
-      Image(systemName: "macwindow.on.rectangle")
-        .font(Typeface.ui(10.5))
-        .foregroundStyle(Palette.wisteriaInk)
+      WivynIcon(.appWindowMac, size: 13, color: Palette.wisteriaInk, background: Palette.well)
 
       HStack(spacing: 4) {
         Text(context.appName)
@@ -197,9 +195,8 @@ struct QuickPanelView: View {
         Button {
           onInsertSelectedText()
         } label: {
-          Label("带入选中", systemImage: "text.quote")
+          WivynIconLabel(title: "带入选中", icon: .textQuote, size: 12.5, color: Palette.wisteriaInk)
             .font(Typeface.ui(11, weight: .medium))
-            .foregroundStyle(Palette.wisteriaInk)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
             .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 6))
@@ -215,8 +212,7 @@ struct QuickPanelView: View {
             if model.capturingWindow {
               Spinner(size: 10)
             } else {
-              Image(systemName: "macwindow.badge.plus")
-                .font(Typeface.ui(10.5))
+              WivynIcon(.appWindowMac, size: 12.5, color: Palette.ink2, background: Palette.surface)
             }
             Text("截窗口")
               .font(Typeface.ui(11, weight: .medium))
@@ -233,9 +229,7 @@ struct QuickPanelView: View {
       Button {
         model.frontmostContext = nil
       } label: {
-        Image(systemName: "xmark")
-          .font(Typeface.ui(9.5, weight: .semibold))
-          .foregroundStyle(Palette.ink4)
+        WivynIcon(.x, size: 11, color: Palette.ink4, background: Palette.well)
           .frame(width: 18, height: 18)
       }
       .buttonStyle(.plain)
@@ -254,9 +248,13 @@ struct QuickPanelView: View {
         if reply.isWorking {
           Spinner(size: 11)
         } else {
-          Image(systemName: reply.hasError && reply.text.isEmpty ? "exclamationmark.circle" : "sparkle")
-            .font(Typeface.ui(10.5, weight: .medium))
-            .foregroundStyle(reply.hasError && reply.text.isEmpty ? Palette.rose : Palette.wisteria)
+          WivynIcon(
+            reply.hasError && reply.text.isEmpty ? .circleAlert : .sparkle,
+            size: 13,
+            color: reply.hasError && reply.text.isEmpty ? Palette.rose : Palette.wisteria,
+            emphasized: true,
+            background: Palette.surface
+          )
         }
         Text(reply.statusLabel)
           .font(Typeface.ui(11, weight: .medium))
@@ -297,12 +295,16 @@ struct QuickPanelView: View {
         Button {
           onCopyReply(reply.text)
         } label: {
-          Label(model.copiedReply ? "已复制" : "复制", systemImage: model.copiedReply ? "checkmark" : "doc.on.doc")
-            .font(Typeface.ui(11))
-            .foregroundStyle(reply.text.isEmpty ? Palette.ink4 : Palette.ink3)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 4)
-            .background(Palette.well.opacity(0.75), in: .rect(cornerRadius: 6))
+          WivynIconLabel(
+            title: model.copiedReply ? "已复制" : "复制",
+            icon: model.copiedReply ? .check : .copy,
+            size: 12.5,
+            color: model.copiedReply ? Palette.moss : (reply.text.isEmpty ? Palette.ink4 : Palette.ink3)
+          )
+          .font(Typeface.ui(11))
+          .padding(.horizontal, 7)
+          .padding(.vertical, 4)
+          .background(Palette.well.opacity(0.75), in: .rect(cornerRadius: 6))
         }
         .buttonStyle(.plain)
         .disabled(reply.text.isEmpty)
@@ -310,9 +312,8 @@ struct QuickPanelView: View {
         Button {
           onOpenMain(conversationId)
         } label: {
-          Label("在主窗口打开", systemImage: "macwindow")
+          WivynIconLabel(title: "在主窗口打开", icon: .appWindowMac, size: 12.5, color: Palette.ink3)
             .font(Typeface.ui(11))
-            .foregroundStyle(Palette.ink3)
             .padding(.horizontal, 7)
             .padding(.vertical, 4)
             .background(Palette.well.opacity(0.75), in: .rect(cornerRadius: 6))
@@ -339,9 +340,7 @@ struct QuickPanelView: View {
   private var header: some View {
     HStack(spacing: 8) {
       HStack(spacing: 5) {
-        Image(systemName: "sparkle")
-          .font(Typeface.ui(11.5, weight: .medium))
-          .foregroundStyle(Palette.wisteria)
+        WivynIcon(.sparkle, size: 13.5, color: Palette.wisteria, emphasized: true, background: Palette.surface)
         Text(session.runtimePaths.channel.productName)
           .font(Typeface.name(13, weight: .semibold))
           .foregroundStyle(Palette.ink)
@@ -355,8 +354,7 @@ struct QuickPanelView: View {
         onOpenMain(model.replyConversationId)
       } label: {
         HStack(spacing: 4) {
-          Image(systemName: "macwindow")
-            .font(Typeface.ui(10.5))
+          WivynIcon(.appWindowMac, size: 12.5, color: Palette.ink3, background: Palette.well)
           Text("主窗口")
             .font(Typeface.ui(11))
         }
@@ -416,9 +414,7 @@ struct QuickPanelView: View {
                 .frame(width: 28, height: 28)
                 .clipShape(.rect(cornerRadius: 5))
             } else {
-              Image(systemName: item.symbol)
-                .font(Typeface.ui(12))
-                .foregroundStyle(Palette.ink3)
+              WivynIcon(WivynIconMapper.lineName(for: item.symbol), size: 13.5, color: Palette.ink3, background: Palette.well)
                 .frame(width: 24, height: 24)
             }
             ViewThatFits(in: .horizontal) {
@@ -433,9 +429,7 @@ struct QuickPanelView: View {
             Button {
               model.removeAttachment(item.id)
             } label: {
-              Image(systemName: "xmark")
-                .font(Typeface.ui(9.5, weight: .semibold))
-                .foregroundStyle(Palette.ink4)
+              WivynIcon(.x, size: 11, color: Palette.ink4, background: Palette.well)
             }
             .buttonStyle(.plain)
           }
@@ -453,9 +447,8 @@ struct QuickPanelView: View {
       Button {
         onImportClipboard()
       } label: {
-        Label("带入剪贴板", systemImage: "doc.on.clipboard")
+        WivynIconLabel(title: "带入剪贴板", icon: .clipboardPaste, size: 13, color: Palette.ink2)
           .font(Typeface.ui(11.5))
-          .foregroundStyle(Palette.ink2)
           .padding(.horizontal, 9)
           .padding(.vertical, 5)
           .background(Palette.well, in: .rect(cornerRadius: 7))
@@ -465,9 +458,8 @@ struct QuickPanelView: View {
       Button {
         onCaptureScreen()
       } label: {
-        Label("截图", systemImage: "camera.viewfinder")
+        WivynIconLabel(title: "截图", icon: .camera, size: 13, color: Palette.ink2)
           .font(Typeface.ui(11.5))
-          .foregroundStyle(Palette.ink2)
           .padding(.horizontal, 9)
           .padding(.vertical, 5)
           .background(Palette.well, in: .rect(cornerRadius: 7))
@@ -488,8 +480,7 @@ struct QuickPanelView: View {
             ProgressView()
               .controlSize(.mini)
           } else {
-            Image(systemName: "arrow.up")
-              .font(Typeface.ui(11, weight: .semibold))
+            WivynIcon(.arrowUp, size: 13, color: model.hasContent && !model.sending ? Palette.thumb : Palette.ink4, strokeWidth: 2.0, background: model.hasContent && !model.sending ? Palette.wisteria : Palette.well)
           }
           Text("发送")
             .font(Typeface.ui(11.5, weight: .medium))

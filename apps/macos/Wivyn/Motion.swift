@@ -396,6 +396,8 @@ private struct PressableLabel: View {
     configuration.label
       .font(.system(size: kind == .key ? 13 : Metrics.label, weight: .medium))
       .foregroundStyle(ink(hovered))
+      .wivynIconActive(hovered)
+      .wivynIconColor(ink(hovered))
       .padding(.horizontal, kind == .key ? 0 : filled ? 12 : 9)
       .frame(width: kind == .key ? Metrics.key : nil, height: kind == .key ? Metrics.key : filled ? 26 : 24)
       .background(fill(hovered: hovered, pressed: pressed), in: .rect(cornerRadius: radius))

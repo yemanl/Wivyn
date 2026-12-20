@@ -127,11 +127,15 @@ private struct QuoteDraftRow: View {
       .frame(maxWidth: .infinity, alignment: .leading)
 
       Button(action: triggerDismiss) {
-        Image(systemName: "xmark")
-          .font(Typeface.ui(9.5, weight: .semibold))
-          .foregroundStyle(hoveringDismiss ? Palette.ink : Palette.ink3)
-          .rotationEffect(.degrees(hoveringDismiss ? 90 : 0))
-          .frame(width: 18, height: 18)
+        WivynIcon(
+          .x,
+          size: 11.5,
+          color: hoveringDismiss ? Palette.ink : Palette.ink3,
+          background: hoveringDismiss ? Palette.hover : Palette.well,
+          active: hoveringDismiss
+        )
+        .rotationEffect(.degrees(hoveringDismiss ? 90 : 0))
+        .frame(width: 18, height: 18)
           .background(
             RoundedRectangle(cornerRadius: 5, style: .continuous)
               .fill(hoveringDismiss ? Palette.hover : .clear)
@@ -193,9 +197,7 @@ struct SelectionActionPill: View {
         onQuote(origin)
       } label: {
         HStack(spacing: 5) {
-          Image(systemName: "quote.opening")
-            .font(Typeface.ui(10.5, weight: .semibold))
-            .foregroundStyle(Palette.wisteriaInk)
+          WivynIcon(.textQuote, size: 12.5, color: Palette.wisteriaInk, background: Palette.surface, active: hoveringQuote)
           Text("引用")
             .font(Typeface.ui(12, weight: .medium))
             .foregroundStyle(Palette.ink)
@@ -228,10 +230,14 @@ struct SelectionActionPill: View {
         }
       } label: {
         HStack(spacing: 5) {
-          Image(systemName: copied ? "checkmark" : "doc.on.doc")
-            .font(Typeface.ui(10.5, weight: .medium))
-            .contentTransition(.symbolEffect(.replace))
-            .foregroundStyle(copied ? Palette.moss : Palette.ink3)
+          WivynIcon(
+            copied ? .check : .copy,
+            size: 12.5,
+            color: copied ? Palette.moss : Palette.ink3,
+            background: Palette.surface,
+            active: hoveringCopy,
+            trigger: copied
+          )
           Text(copied ? "已复制" : "复制")
             .font(Typeface.ui(12, weight: .medium))
             .foregroundStyle(copied ? Palette.moss : Palette.ink)

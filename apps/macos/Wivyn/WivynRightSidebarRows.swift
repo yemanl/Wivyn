@@ -14,6 +14,7 @@ struct SidebarScheduleRow: View {
   @Environment(\.colorScheme) private var colorScheme
   let row: SidebarScheduleRowModel
   let isNext: Bool
+  @State private var hovered = false
 
   private var isDark: Bool { colorScheme == .dark }
 
@@ -22,10 +23,16 @@ struct SidebarScheduleRow: View {
       Button {
         withAnimation(Motion.reveal ?? Motion.leave) { row.toggle() }
       } label: {
-        Image(systemName: row.done ? "checkmark.circle.fill" : "circle")
-          .font(Typeface.icon(12.5, weight: .regular))
-          .foregroundStyle(row.done ? Palette.moss : (isNext ? Palette.wisteria : Palette.ink4))
-          .padding(.top, 1.5)
+        WivynIcon(
+          row.done ? .circleCheck : .circle,
+          size: 14,
+          color: row.done ? Palette.moss : (isNext ? Palette.wisteria : (hovered ? Palette.ink2 : Palette.ink4)),
+          variant: row.done ? .solidTint : .outline,
+          background: isNext ? (isDark ? Palette.surface : Palette.well) : Palette.paper,
+          active: hovered,
+          trigger: row.done
+        )
+        .padding(.top, 1)
       }
       .buttonStyle(.plain)
       .accessibilityLabel(row.done ? "标为未完成" : "标为已完成")
@@ -69,6 +76,7 @@ struct SidebarScheduleRow: View {
       RoundedRectangle(cornerRadius: 9, style: .continuous)
         .strokeBorder(isNext ? (isDark ? Palette.line : Palette.lineSoft) : .clear, lineWidth: 0.5)
     )
+    .onHover { hovered = $0 }
   }
 }
 
@@ -106,9 +114,13 @@ struct MiniMoodStrand: View {
           .frame(height: 12)
         }
 
-        Image(systemName: "chevron.right")
-          .font(Typeface.icon(8.5, weight: .semibold))
-          .foregroundStyle(hovered ? Palette.wisteriaInk : Palette.ink4)
+        WivynIcon(
+          .chevronRight,
+          size: 11,
+          color: hovered ? Palette.wisteriaInk : Palette.ink4,
+          background: isDark ? Palette.surface : Palette.well,
+          active: hovered
+        )
       }
       .padding(.horizontal, 8)
       .padding(.vertical, 6)
@@ -173,8 +185,13 @@ struct SidebarSectionHeader: View {
             Text(trailing)
               .font(Typeface.ui(10.5))
           }
-          Image(systemName: "chevron.right")
-            .font(Typeface.icon(8.5, weight: .semibold))
+          WivynIcon(
+            .chevronRight,
+            size: 10.5,
+            color: hovered ? Palette.wisteriaInk : Palette.ink4,
+            background: Palette.paper,
+            active: hovered
+          )
         }
         .foregroundStyle(hovered ? Palette.wisteriaInk : Palette.ink4)
         .contentShape(.rect)
@@ -243,10 +260,14 @@ struct SidebarMemoryRow: View {
         Spacer(minLength: 4)
 
         if hovered {
-          Image(systemName: "chevron.right")
-            .font(Typeface.icon(8.5, weight: .semibold))
-            .foregroundStyle(Palette.wisteriaInk)
-            .transition(.opacity)
+          WivynIcon(
+            .chevronRight,
+            size: 10.5,
+            color: Palette.wisteriaInk,
+            background: colorScheme == .dark ? Palette.hover : Palette.well,
+            active: hovered
+          )
+          .transition(.opacity)
         }
       }
       .padding(.horizontal, 6)
@@ -275,8 +296,14 @@ struct SidebarMindFooter: View {
     HStack(spacing: 8) {
       Button(action: onOpenPrune) {
         HStack(spacing: 4) {
-          Image(systemName: "scissors")
-            .font(Typeface.icon(9.5, weight: .medium))
+          WivynIcon(
+            .scissors,
+            size: 12,
+            color: hoveredPrune ? Palette.wisteriaInk : Palette.ink4,
+            emphasized: hoveredPrune,
+            background: Palette.paper,
+            active: hoveredPrune
+          )
           Text(changesCount > 0 ? "修枝 · \(changesCount) 条变更" : "修枝")
             .font(Typeface.ui(10.5))
           if hasAlarms {
@@ -298,8 +325,13 @@ struct SidebarMindFooter: View {
         HStack(spacing: 3) {
           Text("完整心智")
             .font(Typeface.ui(10.5, weight: .medium))
-          Image(systemName: "arrow.up.right")
-            .font(Typeface.icon(8.5, weight: .semibold))
+          WivynIcon(
+            .arrowUpRight,
+            size: 11.5,
+            color: hoveredAll ? Palette.wisteriaInk : Palette.ink3,
+            background: Palette.paper,
+            active: hoveredAll
+          )
         }
         .foregroundStyle(hoveredAll ? Palette.wisteriaInk : Palette.ink3)
         .contentShape(.rect)

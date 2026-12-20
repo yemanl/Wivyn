@@ -174,9 +174,7 @@ private struct ModelRow: View {
               Button {
                 store.removeModel(model.id)
               } label: {
-                Image(systemName: "xmark")
-                  .font(Typeface.ui(10, weight: .semibold))
-                  .foregroundStyle(Palette.ink3)
+                WivynIcon(.x, size: 11.5, color: Palette.ink3, background: Palette.well)
                   .frame(width: 22, height: 22)
                   .background(Palette.well, in: .circle)
               }
@@ -196,7 +194,7 @@ private struct ModelRow: View {
             .help("会先思考再回答")
           }
           if model.images {
-            Image(systemName: "photo").font(Typeface.ui(10.5)).foregroundStyle(Palette.ink4).help("能看图")
+            WivynIcon(.image, size: 12.5, color: Palette.ink4, background: Palette.surface).help("能看图")
           }
           Text(compact(model.contextWindow))
             .font(.system(size: Metrics.meta).monospacedDigit())
@@ -204,9 +202,7 @@ private struct ModelRow: View {
             .frame(minWidth: 34, alignment: .trailing)
         }
         if model.reasoning {
-          Image(systemName: "chevron.right")
-            .font(.system(size: Metrics.sidebarChevron, weight: .semibold))
-            .foregroundStyle(Palette.ink4)
+          WivynIcon(.chevronRight, size: 11, color: Palette.ink4, background: Palette.surface, active: hovered)
             .rotationEffect(.degrees(opened ? 90 : 0))
         }
       }
@@ -293,7 +289,7 @@ private struct SlotGroup: View {
           Text(chosen(value))
             .font(.system(size: Metrics.label, weight: .medium))
             .foregroundStyle(Palette.ink)
-          Image(systemName: "chevron.up.chevron.down").font(Typeface.ui(9, weight: .semibold)).foregroundStyle(Palette.ink3)
+          Color.clear.frame(width: 11.5, height: 11.5)
         }
         .padding(.horizontal, 10)
         .frame(height: 26)
@@ -302,6 +298,11 @@ private struct SlotGroup: View {
         .contentShape(.rect)
       }
       .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+      .overlay(alignment: .trailing) {
+        WivynIcon(.chevronsUpDown, size: 11.5, color: Palette.ink3, background: Palette.well)
+          .padding(.trailing, 10)
+          .allowsHitTesting(false)
+      }
       .accessibilityIdentifier(identifier)
     }
   }
@@ -415,9 +416,14 @@ private struct GatewayForm: View {
                       }
                     } label: {
                       HStack(spacing: 8) {
-                        Image(systemName: included ? "checkmark.square.fill" : "square")
-                          .font(Typeface.ui(13))
-                          .foregroundStyle(included ? Palette.wisteriaInk : Palette.ink4)
+                        WivynIcon(
+                          included ? .checkbox : .square,
+                          size: 14,
+                          color: included ? Palette.wisteriaInk : Palette.ink4,
+                          emphasized: included,
+                          background: Palette.paper,
+                          trigger: included
+                        )
                         Text(model.label ?? model.id)
                           .font(.system(size: Metrics.label))
                           .foregroundStyle(included ? Palette.ink : Palette.ink3)
@@ -458,7 +464,7 @@ private struct GatewayForm: View {
           .accessibilityIdentifier("gateway.test")
 
           if store.trial == .passed {
-            Image(systemName: "checkmark.circle.fill").font(Typeface.ui(13)).foregroundStyle(Palette.moss)
+            WivynIcon(.circleCheck, size: 14.5, color: Palette.moss, emphasized: true, background: Palette.surface, trigger: store.trial == .passed)
             Text("能通").font(.system(size: Metrics.label)).foregroundStyle(Palette.moss)
           } else if let words = store.trial.words {
             Text(words).font(.system(size: Metrics.label)).foregroundStyle(Palette.roseInk).lineLimit(1)

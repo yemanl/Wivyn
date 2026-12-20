@@ -56,12 +56,12 @@ private struct Settled: View {
   var result: String?
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 6) {
-      Image(systemName: symbol).font(Typeface.ui(10.5)).foregroundStyle(Palette.ink4)
+    HStack(alignment: .center, spacing: 6) {
+      WivynIcon(WivynIconMapper.lineName(for: symbol), size: 12.5, color: Palette.ink4, background: Palette.paper)
       Text(lead).foregroundStyle(Palette.ink3)
       Text(text).foregroundStyle(Palette.ink2).lineLimit(1)
       if let result {
-        Image(systemName: "arrow.right").font(Typeface.ui(8.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+        WivynIcon(.arrowRight, size: 10.5, color: Palette.ink4, background: Palette.paper)
         Text(result).fontWeight(.medium).foregroundStyle(Palette.ink).lineLimit(1)
       }
     }
@@ -176,7 +176,7 @@ struct PlanCard: View {
       Settled(symbol: "list.bullet.rectangle", lead: "计划", text: "\(plan.steps.count) 步", result: started ? "已开始" : nil)
     } else {
       VStack(alignment: .leading, spacing: 10) {
-        Mark(text: "计划") { Image(systemName: "list.bullet.rectangle").font(Typeface.ui(10.5)).foregroundStyle(Palette.petal) }
+        Mark(text: "计划") { WivynIcon(.listTodo, size: 12.5, color: Palette.petal, emphasized: true, background: Palette.paper) }
         Prose(text: plan.text, live: false).padding(.horizontal, -Prose.bleed)
         Rows {
           ForEach(Array(plan.steps.enumerated()), id: \.offset) { index, text in
@@ -219,9 +219,7 @@ struct PlanCard: View {
 
     var body: some View {
       HStack(spacing: 6) {
-        Image(systemName: "exclamationmark.circle.fill")
-          .font(Typeface.ui(10.5))
-          .foregroundStyle(Palette.rose)
+        WivynIcon(.circleAlert, size: 12.5, color: Palette.rose, emphasized: true, background: Palette.paper)
         Text(text)
           .font(.system(size: Metrics.meta))
           .foregroundStyle(Palette.roseInk)
@@ -239,7 +237,7 @@ struct PlanCard: View {
 
     var body: some View {
       HStack(spacing: 7) {
-        Image(systemName: "exclamationmark.circle.fill").font(Typeface.ui(11)).foregroundStyle(Palette.rose)
+        WivynIcon(.circleAlert, size: 13.5, color: Palette.rose, emphasized: true, background: Palette.paper)
         Text("模型那边出错了，这一轮没有做完。")
           .font(.system(size: Metrics.label))
           .foregroundStyle(Palette.ink2)
@@ -266,7 +264,7 @@ struct PlanCard: View {
 
     var body: some View {
       HStack(spacing: 6) {
-        Image(systemName: "stop.circle").font(Typeface.ui(10.5))
+        WivynIcon(.circleStop, size: 12.5, color: Palette.ink4, background: Palette.paper)
         Text(readOnly ? "这次探索先停在这里了" : "你停下了这一轮")
           .accessibilityIdentifier("transcript.stoppedNote")
       }
@@ -292,7 +290,7 @@ struct PlanCard: View {
             Text(current?.content ?? "都做完了").font(.system(size: Metrics.label)).foregroundStyle(Palette.ink2).lineLimit(1).contentTransition(.opacity)
             Spacer(minLength: 8)
             Text("\(done)/\(todos.count)").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink4)
-            Image(systemName: "chevron.up").font(Typeface.ui(8.5, weight: .semibold)).foregroundStyle(Palette.ink4)
+            WivynIcon(.chevronUp, size: 11, color: Palette.ink4, background: Palette.well, active: hovered)
               .rotationEffect(.degrees(open ? 180 : 0)).opacity(open || hovered ? 1 : 0.55)
           }
           .padding(.horizontal, 14)
@@ -343,9 +341,7 @@ struct PlanCard: View {
           HStack(spacing: 10) {
           Button { open.toggle() } label: {
             HStack(spacing: 7) {
-              Image(systemName: "doc.badge.gearshape")
-                .font(Typeface.ui(10.5))
-                .foregroundStyle(Palette.ink4)
+              WivynIcon(.fileSliders, size: 12.5, color: Palette.ink4, background: Palette.paper)
               Text("改了 \(summary.files.count) 个文件")
                 .font(.system(size: Metrics.meta))
                 .foregroundStyle(Palette.ink3)
@@ -359,9 +355,7 @@ struct PlanCard: View {
                   .font(.system(size: Metrics.meta, design: .monospaced))
                   .foregroundStyle(Palette.roseInk)
               }
-              Image(systemName: "chevron.right")
-                .font(Typeface.ui(7.5, weight: .semibold))
-                .foregroundStyle(Palette.ink4)
+              WivynIcon(.chevronRight, size: 10.5, color: Palette.ink4, background: Palette.paper)
                 .rotationEffect(.degrees(open ? 90 : 0))
             }
             .frame(height: 22)
@@ -373,8 +367,7 @@ struct PlanCard: View {
           // The place the owner looks when they want these changes gone; it waits while a turn is running.
           Button(action: onRewind) {
             HStack(spacing: 4) {
-              Image(systemName: "arrow.uturn.backward")
-                .font(Typeface.ui(9.5, weight: .medium))
+              WivynIcon(.undo2, size: 11.5, color: Palette.ink3, background: Palette.paper)
               Text("回退")
                 .font(.system(size: Metrics.meta))
             }

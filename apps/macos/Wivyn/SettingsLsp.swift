@@ -114,7 +114,7 @@ private struct LspServerRow: View {
         VStack(alignment: .leading, spacing: 5) {
           ForEach(server.instances, id: \.root) { inst in
             HStack(spacing: 8) {
-              Image(systemName: "folder").font(Typeface.ui(10)).foregroundStyle(Palette.ink4)
+              WivynIcon(.folder, size: 12, color: Palette.ink4, background: Palette.surface)
               Text(URL(filePath: inst.root).lastPathComponent)
                 .font(.system(size: Metrics.meta, weight: .medium))
                 .foregroundStyle(Palette.ink2)

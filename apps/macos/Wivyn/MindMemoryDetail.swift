@@ -28,7 +28,7 @@ struct NodePane: View {
                 } label: {
                   HStack(spacing: 3) {
                     if index == 0 {
-                      Image(systemName: "arrow.left").font(Typeface.ui(8.5, weight: .semibold))
+                      WivynIcon(.arrowLeft, size: 10.5, color: Palette.wisteriaInk, background: Palette.paper)
                     }
                     Text(crumb.title).lineLimit(1)
                   }
@@ -253,9 +253,7 @@ private struct LinkRow: View {
     Button { session.mind.select(link.other.id, following: true) } label: {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         HStack(spacing: 4) {
-          Image(systemName: link.outgoing ? "arrow.up.right" : "arrow.down.left")
-            .font(Typeface.ui(8, weight: .semibold))
-            .foregroundStyle(Palette.wisteria.opacity(0.7))
+          WivynIcon(link.outgoing ? .arrowUpRight : .arrowDownLeft, size: 10.5, color: Palette.wisteria.opacity(0.75), background: Palette.paper)
           Text(link.edge.kind.word(outgoing: link.outgoing))
             .font(.system(size: Metrics.meta))
             .foregroundStyle(Palette.ink4)
@@ -449,9 +447,7 @@ private struct BatchForgetForm: View {
       VStack(alignment: .leading, spacing: 5) {
         ForEach(preview, id: \.id) { item in
           HStack(spacing: 7) {
-            Image(systemName: item.kind.symbol)
-              .font(Typeface.ui(9.5, weight: .medium))
-              .foregroundStyle(Palette.ink4)
+            WivynIcon(WivynIconMapper.lineName(for: item.kind.symbol), size: 12, color: Palette.ink4, background: Palette.surface)
               .frame(width: 14)
             Text(item.title)
               .font(.system(size: Metrics.meta))

@@ -87,8 +87,15 @@ struct TimelineEntryRow: View {
       HStack(spacing: 4) {
         if case .block(let block) = entry {
           Button { onToggleLock(block) } label: {
-            Image(systemName: block.locked ? "lock.fill" : "lock.open").font(Typeface.icon(Metrics.meta))
-              .foregroundStyle(block.locked ? Palette.wisteriaInk : Palette.ink4).frame(width: 24, height: 24).contentShape(.rect)
+            WivynIcon(
+              block.locked ? .lock : .lockOpen,
+              size: 13,
+              color: block.locked ? Palette.wisteriaInk : Palette.ink4,
+              emphasized: block.locked,
+              background: Palette.surface,
+              trigger: block.locked
+            )
+            .frame(width: 24, height: 24).contentShape(.rect)
           }
           .buttonStyle(Squish(small: true))
           .opacity(block.locked || hovered ? 1 : 0).allowsHitTesting(block.locked || hovered)
@@ -104,7 +111,7 @@ struct TimelineEntryRow: View {
           .help("顺延 30 分钟并级联调整后续未锁定时间块")
         } else if case .event(let item) = entry {
           Button { onDeleteEvent(item) } label: {
-            Image(systemName: "trash").font(Typeface.icon(Metrics.meta)).foregroundStyle(Palette.ink4)
+            WivynIcon(.trash, size: 13, color: Palette.ink4, background: Palette.surface)
               .frame(width: 24, height: 24).contentShape(.rect)
           }
           .buttonStyle(Squish(small: true))
@@ -112,8 +119,15 @@ struct TimelineEntryRow: View {
           .help("删除日程")
         }
         Button(action: onToggleDone) {
-          Image(systemName: isDone ? "checkmark.circle.fill" : "circle").font(Typeface.icon(Metrics.body))
-            .foregroundStyle(isDone ? Palette.moss : Palette.ink4).frame(width: 24, height: 24).contentShape(.rect)
+          WivynIcon(
+            isDone ? .circleCheck : .circle,
+            size: 14.5,
+            color: isDone ? Palette.moss : Palette.ink4,
+            variant: isDone ? .solidTint : .outline,
+            background: Palette.surface,
+            trigger: isDone
+          )
+          .frame(width: 24, height: 24).contentShape(.rect)
         }
         .buttonStyle(Squish(small: true)).help(isDone ? "标为未完成" : "标为已完成")
       }
@@ -148,8 +162,14 @@ struct DeadlineItemRow: View {
     VStack(alignment: .leading, spacing: 6) {
       HStack(spacing: 10) {
         Button(action: onToggleDone) {
-          Image(systemName: isDone ? "checkmark.circle.fill" : "circle").font(Typeface.icon(Metrics.body))
-            .foregroundStyle(isDone ? Palette.moss : Palette.ink4)
+          WivynIcon(
+            isDone ? .circleCheck : .circle,
+            size: 14.5,
+            color: isDone ? Palette.moss : Palette.ink4,
+            variant: isDone ? .solidTint : .outline,
+            background: Palette.surface,
+            trigger: isDone
+          )
         }
         .buttonStyle(Squish(small: true))
         Text(item.title).font(.system(size: Metrics.ui, weight: .medium))
@@ -157,7 +177,7 @@ struct DeadlineItemRow: View {
         Spacer(minLength: 8)
         Tag(text: urgency.text, tone: urgency.tone, ground: urgency.ground)
         Button(action: onDelete) {
-          Image(systemName: "trash").font(Typeface.icon(Metrics.meta)).foregroundStyle(Palette.ink4)
+          WivynIcon(.trash, size: 13, color: Palette.ink4, background: Palette.surface)
             .frame(width: 22, height: 22).contentShape(.rect)
         }
         .buttonStyle(Squish(small: true))
@@ -194,8 +214,14 @@ struct PendingTaskRow: View {
   var body: some View {
     HStack(spacing: 10) {
       Button(action: onToggleDone) {
-        Image(systemName: isDone ? "checkmark.circle.fill" : "circle").font(Typeface.icon(Metrics.body))
-          .foregroundStyle(isDone ? Palette.moss : Palette.ink4)
+        WivynIcon(
+          isDone ? .circleCheck : .circle,
+          size: 14.5,
+          color: isDone ? Palette.moss : Palette.ink4,
+          variant: isDone ? .solidTint : .outline,
+          background: Palette.surface,
+          trigger: isDone
+        )
       }
       .buttonStyle(Squish(small: true))
       VStack(alignment: .leading, spacing: 2) {
@@ -212,7 +238,7 @@ struct PendingTaskRow: View {
       }
       Text("\(item.durationMinutes)m").font(Typeface.mono(Metrics.meta)).foregroundStyle(Palette.ink4)
       Button(action: onDelete) {
-        Image(systemName: "trash").font(Typeface.icon(Metrics.meta)).foregroundStyle(Palette.ink4)
+        WivynIcon(.trash, size: 13, color: Palette.ink4, background: Palette.surface)
           .frame(width: 22, height: 22).contentShape(.rect)
       }
       .buttonStyle(Squish(small: true))
