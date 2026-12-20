@@ -56,6 +56,7 @@ struct ProjectHeaderRow: View {
       }
       .buttonStyle(.plain)
       .focused($focus, equals: .disclosure)
+      .accessibilityIdentifier("sidebar.project.\(name)")
       .accessibilityLabel(name)
       .accessibilityValue(expanded ? "已展开" : "已收起")
       .scrollSafeHelp(project.cwd)

@@ -6,26 +6,47 @@ extension Session {
 
   func openSettings(_ section: SettingsSection? = nil) {
     if let section { self.section = section }
+    wivynMindDrillIn = false
     place = .settings
     settings.load()
   }
 
   func openMind(_ facet: MindStore.Facet? = nil) {
     if let facet { mind.facet = facet }
+    wivynMindDrillIn = false
     place = .mind
     mind.load()
   }
 
   func openSchedule() {
+    wivynMindDrillIn = false
     place = .schedule
     schedule.load()
   }
 
   func openFeatureMap(cwd: String? = nil) {
     let targetCwd = cwd ?? activeProjectCwd
+    wivynMindDrillIn = false
     place = .featureMap
     recordSwitchVisit(.featureMap)
     featureMap.load(cwd: targetCwd, force: false)
+  }
+
+  /// Opens Mind in-context inside Wivyn's personal main conversation (keeping the left sidebar anchored on Wivyn),
+  /// or falls back to the full Mind page when outside the personal conversation.
+  func drillIntoMind(_ facet: MindStore.Facet, nodeId: MindId? = nil) {
+    mind.facet = facet
+    if !mind.loaded { mind.load() }
+    if let nodeId { mind.select(nodeId) }
+    if isViewingPersonalConversation {
+      wivynMindDrillIn = true
+    } else {
+      place = .mind
+    }
+  }
+
+  func exitMindDrillIn() {
+    wivynMindDrillIn = false
   }
 
   func recordSwitchVisit(_ target: QuickSwitchTarget) {
@@ -174,14 +195,25 @@ extension Session {
 
   /// Back to the conversation a memory was taken from, at the turn its words were said in.
   func openEvidence(_ evidence: EvidenceView) {
+    wivynMindDrillIn = false
     focus = (evidence.conversationId, evidence.requestId)
     selection = evidence.conversationId
   }
 
   /// One of her explorations, opened as the conversation it is.
   func openExploration(_ conversationId: ConversationId) {
+    wivynMindDrillIn = false
     exploring = conversationId
     selection = conversationId
+  }
+
+  static func failureDetail(for error: Error, core: Core?) -> String {
+    let code = (error as? CoreError)?.code ?? error.localizedDescription
+    let log = core?.recentLog ?? ""
+    if (code == "runtime_unavailable" || code == "core_exited"), !log.isEmpty {
+      return "\(code)\n\(log)"
+    }
+    return code
   }
 
   func back() {

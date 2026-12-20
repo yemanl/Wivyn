@@ -65,6 +65,7 @@ final class ScheduleStore {
 
   var selectedDate: String
   private(set) var overview: ScheduleOverview?
+  private(set) var isDesignSample = false
   private(set) var loading = false
   private(set) var planning = false
   var error: String?
@@ -218,7 +219,18 @@ final class ScheduleStore {
 
   // MARK: Queries & mutations
 
+  func loadDesignSample(_ sample: ScheduleOverview) {
+    isDesignSample = true
+    selectedDate = sample.date
+    overview = sample
+    completedBlockIds = Set(sample.blocks.filter { $0.status == .done }.map(\.id))
+  }
+
   func load() {
+    if isDesignSample {
+      if overview == nil { loadDesignSample(DesignFixtures.scheduleOverview(for: selectedDate)) }
+      return
+    }
     guard let core else { return }
     loadTask?.cancel()
     loadTask = Task { [weak self] in await self?.fetchOverview(core: core) }
@@ -270,10 +282,20 @@ final class ScheduleStore {
   }
 
   func toggleDone(item: ScheduleItem) {
-    guard let core else { return }
     let nextStatus: ScheduleItemStatus = item.status == .done
       ? (item.kind == .event && item.startAt != nil ? .scheduled : .pending)
       : .done
+    if isDesignSample, core == nil, var current = overview {
+      if let idx = current.items.firstIndex(where: { $0.id == item.id }) {
+        current.items[idx].status = nextStatus
+      }
+      if let idx = current.deadlines.firstIndex(where: { $0.id == item.id }) {
+        current.deadlines[idx].status = nextStatus
+      }
+      overview = current
+      return
+    }
+    guard let core else { return }
     runMutation(core: core) {
       _ = try await core.call(
         Modules.Schedule.UpsertItem.self,

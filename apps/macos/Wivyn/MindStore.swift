@@ -188,8 +188,13 @@ final class MindStore {
   }
 
   var core: Core? { session.core }
-  /// Whether the core's word that something changed is worth reading again for: only while the page is in view.
-  var watching: Bool { loaded && !session.design && session.place == .mind }
+  /// Whether the core's word that something changed is worth reading again for: while the mind page
+  /// or the personal conversation's right companion sidebar / in-context drill-in is in view.
+  var watching: Bool {
+    loaded && !session.design
+      && (session.place == .mind
+          || (session.isViewingPersonalConversation && (session.wivynRightSidebarOpen || session.wivynMindDrillIn)))
+  }
 
   func load() {
     guard session.design else {

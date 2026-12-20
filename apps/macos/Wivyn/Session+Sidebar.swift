@@ -83,6 +83,7 @@ extension Session {
   func openWivynConversation() {
     searching = false
     query = ""
+    wivynMindDrillIn = false
     place = .conversation
     let personal = personalConversations
     if let unread = personal.first(where: { finished.contains($0.conversationId) && $0.conversationId != selection }) {

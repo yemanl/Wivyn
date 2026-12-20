@@ -340,7 +340,7 @@ function buildSteps(opts) {
         name: '00-doctor',
         screenId: 'conversation-window',
         clickId: null,
-        expectIds: ['sidebar.mind', 'sidebar.settings'],
+        expectIds: ['sidebar.wivyn', 'sidebar.ownerDock'],
       },
     ];
   }
@@ -358,17 +358,19 @@ function buildSteps(opts) {
   }
   if (opts.journey === 'mind') {
     return [
-      { name: '01-conversation-before', screenId: 'conversation-window', clickId: null, expectIds: ['sidebar.mind'] },
-      { name: '02-mind-default', screenId: 'mind-page', clickId: 'sidebar.mind', expectIds: ['mind.facet.thread', 'mind.facet.memory', 'mind.facet.prune'] },
-      { name: '03-mind-memory', screenId: 'mind-page', clickId: 'mind.facet.memory', expectIds: ['mind.facet.memory'] },
-      { name: '04-mind-prune', screenId: 'mind-page', clickId: 'mind.facet.prune', expectIds: ['mind.facet.prune'] },
+      { name: '01-conversation-before', screenId: 'conversation-window', clickId: null, expectIds: ['sidebar.wivyn', 'sidebar.ownerDock'] },
+      { name: '02-owner-dock-open', screenId: 'conversation-window', clickId: 'sidebar.ownerDock', expectIds: ['sidebar.mind', 'sidebar.settings'] },
+      { name: '03-mind-default', screenId: 'mind-page', clickId: 'sidebar.mind', expectIds: ['mind.facet.thread', 'mind.facet.memory', 'mind.facet.prune'] },
+      { name: '04-mind-memory', screenId: 'mind-page', clickId: 'mind.facet.memory', expectIds: ['mind.facet.memory'] },
+      { name: '05-mind-prune', screenId: 'mind-page', clickId: 'mind.facet.prune', expectIds: ['mind.facet.prune'] },
     ];
   }
   if (opts.journey === 'settings') {
     return [
-      { name: '01-conversation-before', screenId: 'conversation-window', clickId: null, expectIds: ['sidebar.settings'] },
-      { name: '02-settings-default', screenId: 'settings-page', clickId: 'sidebar.settings', expectIds: ['settings.back'] },
-      { name: '03-settings-back', screenId: 'conversation-window', clickId: 'settings.back', expectIds: ['sidebar.settings'] },
+      { name: '01-conversation-before', screenId: 'conversation-window', clickId: null, expectIds: ['sidebar.wivyn', 'sidebar.ownerDock'] },
+      { name: '02-owner-dock-open', screenId: 'conversation-window', clickId: 'sidebar.ownerDock', expectIds: ['sidebar.settings'] },
+      { name: '03-settings-default', screenId: 'settings-page', clickId: 'sidebar.settings', expectIds: ['settings.back'] },
+      { name: '04-settings-back', screenId: 'conversation-window', clickId: 'settings.back', expectIds: ['sidebar.ownerDock'] },
     ];
   }
   if (opts.journey === 'video') {
@@ -429,12 +431,14 @@ function buildSteps(opts) {
       },
     ];
   }
-  // Default: 'core' — covers all 3 screens in .wivyn/feature-map.json
+  // Default: 'core' — covers all 3 screens in .wivyn/feature-map.json via Owner Dock
   return [
-    { name: '01-conversation', screenId: 'conversation-window', clickId: null, expectIds: ['sidebar.mind', 'sidebar.settings'] },
-    { name: '02-mind', screenId: 'mind-page', clickId: 'sidebar.mind', expectIds: ['mind.facet.thread'] },
-    { name: '03-settings', screenId: 'settings-page', clickId: 'sidebar.settings', expectIds: ['settings.back'] },
-    { name: '04-return-conversation', screenId: 'conversation-window', clickId: 'settings.back', expectIds: ['sidebar.mind'] },
+    { name: '01-conversation', screenId: 'conversation-window', clickId: null, expectIds: ['sidebar.wivyn', 'sidebar.ownerDock'] },
+    { name: '02-owner-dock-mind', screenId: 'conversation-window', clickId: 'sidebar.ownerDock', expectIds: ['sidebar.mind', 'sidebar.settings'] },
+    { name: '03-mind', screenId: 'mind-page', clickId: 'sidebar.mind', expectIds: ['mind.facet.thread'] },
+    { name: '04-owner-dock-settings', screenId: 'mind-page', clickId: 'sidebar.ownerDock', expectIds: ['sidebar.settings'] },
+    { name: '05-settings', screenId: 'settings-page', clickId: 'sidebar.settings', expectIds: ['settings.back'] },
+    { name: '06-return-conversation', screenId: 'conversation-window', clickId: 'settings.back', expectIds: ['sidebar.ownerDock'] },
   ];
 }
 
@@ -532,8 +536,12 @@ async function main() {
         return;
       } catch (err) {
         const msg = String(err?.message ?? err);
+        await sleep(220);
+        const postState = await readWindow({ targetWin }).catch(() => null);
+        if (postState && !findTokenById(postState, id, false)) {
+          return;
+        }
         if (attempt < 2 && (msg.includes('-25200') || msg.includes('stale') || msg.includes('element_disabled'))) {
-          await sleep(220);
           continue;
         }
         throw err;
@@ -587,7 +595,7 @@ async function main() {
     };
 
     // Wait for initial UI root to settle
-    await waitForId('sidebar.settings', false, 10_000);
+    await waitForId('sidebar.ownerDock', false, 10_000);
     await sleep(opts.waitMs);
 
     if (opts.record && !opts.doctor) {

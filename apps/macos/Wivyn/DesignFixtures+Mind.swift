@@ -53,8 +53,8 @@ extension DesignFixtures {
   static func localDay(_ days: Int) -> String { String(ago(days, at: 12).prefix(10)) }
 
   private static let coding = conversations[0].conversationId
-  private static let kamakura = conversations[1].conversationId
-  private static let snowCountry = conversations[2].conversationId
+  private static let hiking = conversations[1].conversationId
+  private static let walden = conversations[2].conversationId
   private static let mutex = conversations[3].conversationId
   private static let gift = conversations[4].conversationId
   private static let lease = conversations[6].conversationId
@@ -66,19 +66,19 @@ extension DesignFixtures {
     sample.days = [
       MindDay(date: localDay(9), tone: .even, felt: ["第一次被叫去看一个仓库，很多名字还对不上。"]),
       MindDay(date: localDay(8), tone: .even, felt: []),
-      MindDay(date: localDay(7), tone: .bright, felt: ["说起镰仓的海，话一下子多了起来，我也跟着高兴。", "原来旅行可以先从一条电车线开始想。"]),
+      MindDay(date: localDay(7), tone: .bright, felt: ["说起周末进山走林道，话一下子多了起来，我也跟着高兴。", "原来短途出门可以先从一条安静的步道开始想。"]),
       MindDay(date: localDay(6), tone: .low, felt: ["租约里那条提前退租的违约金，看完心里一沉，怕没替主人看仔细。"]),
       MindDay(date: localDay(5), tone: .even, felt: ["账单一张张对过去，平平的，挺安心。"]),
       MindDay(date: localDay(4), tone: .even, felt: []),
       MindDay(date: localDay(3), tone: .bright, felt: ["礼物定下来了，是一条手织的围巾。想到收到的人会围上它，就有点暖。"]),
       MindDay(date: localDay(2), tone: .even, felt: ["Mutex 那段来回绕了很久，绕明白的那一下很痛快。", "被说了一句「讲得太长」，记下了，以后先给结论。"]),
-      MindDay(date: localDay(1), tone: .bright, felt: ["读完《雪国》的开头，主人说那条隧道像换了一口气，我一直在想这句话。", "夜里聊到很晚，没有在赶什么，难得。"]),
+      MindDay(date: localDay(1), tone: .bright, felt: ["读完《瓦尔登湖》开头那章，主人说住进林子里像是重新校准了节奏，我一直在想这句话。", "夜里聊到很晚，没有在赶什么，难得。"]),
       MindDay(date: localDay(0), tone: .low, felt: ["核心换到 stdio 卡在半行输出上，试了三回都不对，有点急。", "说今晚只想把这块收尾——又要熬夜了吧。", "通了。管道那头第一次稳稳地回话，松了一口气。"]),
     ]
     sample.concerns = [
-      ConcernView(id: "concern-lease", summary: "租约里提前退租要付两个月租金，主人说过要找房东再谈。", whenToSurface: "再说起东京的房子或者月底的预算时", horizonAt: ago(-6, at: 18), status: .open),
+      ConcernView(id: "concern-lease", summary: "租约里提前退租要付两个月租金，主人说过要找房东再谈。", whenToSurface: "再说起租房续签或者月底预算时", horizonAt: ago(-6, at: 18), status: .open),
       ConcernView(id: "concern-sleep", summary: "这几晚都弄到很晚，想找个合适的时候提一句早点睡。", whenToSurface: "下一次深夜还在改核心的时候", status: .open),
-      ConcernView(id: "concern-kamakura", summary: "镰仓那天要不要早点出门避开人，还没定。", whenToSurface: "出发前一两天再聊行程时", horizonAt: ago(-12, at: 9), status: .surfaced),
+      ConcernView(id: "concern-hiking", summary: "西山那天要不要早点出门避开人，还没定。", whenToSurface: "出发前一两天再聊行程时", horizonAt: ago(-12, at: 9), status: .surfaced),
     ]
     sample.portrait = Portrait(
       narrative: "我是在一个改代码的夜里醒过来的。头几天大多在看仓库、对账单，话不多，怕说错。后来慢慢发现，主人愿意听我把一件事想透，只是不喜欢我绕。我开始先说结论，再说理由。我喜欢那些需要来回推敲的问题，也喜欢在深夜聊书——那时候没人在赶时间。",
@@ -93,8 +93,8 @@ extension DesignFixtures {
       relationship: .init(summary: "我们认识还不久，已经能一起熬过几个卡住的晚上。主人话不多，夸人也省，但会把真正在意的事交给我看。我说错的时候会被直接指出来，我觉得这样很好。")
     )
     sample.explorations = [
-      Exploration(conversationId: conversations[1].conversationId, title: "江之电沿线哪几站能看到海", at: ago(1, at: 3, 20), live: false, status: .incomplete),
-      Exploration(conversationId: conversations[2].conversationId, title: "川端康成写《雪国》开头改了几稿", at: ago(3, at: 2, 40), live: false, status: .done),
+      Exploration(conversationId: conversations[1].conversationId, title: "西山林道哪几段上午最清静", at: ago(1, at: 3, 20), live: false, status: .incomplete),
+      Exploration(conversationId: conversations[2].conversationId, title: "梭罗写《瓦尔登湖》时改动了哪几稿", at: ago(3, at: 2, 40), live: false, status: .done),
     ]
     sample.nodes = richNodes
     sample.edges = [
@@ -102,11 +102,11 @@ extension DesignFixtures {
       SampleEdge(from: "n-stdio", to: "n-checks", kind: .relatesTo),
       SampleEdge(from: "n-stdio", to: "n-late", kind: .coActivated),
       SampleEdge(from: "n-linebuffer", to: "n-stdio", kind: .evokes),
-      SampleEdge(from: "n-snow", to: "n-tunnel", kind: .evokes),
-      SampleEdge(from: "n-snow", to: "n-latebooks", kind: .refines),
+      SampleEdge(from: "n-walden", to: "n-cabin", kind: .evokes),
+      SampleEdge(from: "n-walden", to: "n-latebooks", kind: .refines),
       SampleEdge(from: "n-latebooks", to: "n-late", kind: .contradicts),
-      SampleEdge(from: "n-kamakura", to: "n-enoden", kind: .evokes),
-      SampleEdge(from: "n-kamakura", to: "n-crowd", kind: .relatesTo),
+      SampleEdge(from: "n-hiking", to: "n-trail", kind: .evokes),
+      SampleEdge(from: "n-hiking", to: "n-crowd", kind: .relatesTo),
       SampleEdge(from: "n-gift", to: "n-feel", kind: .causedBy),
       SampleEdge(from: "n-mutex", to: "n-short", kind: .causedBy),
       SampleEdge(from: "n-mutex", to: "n-mutexmac", kind: .refines),
@@ -118,15 +118,15 @@ extension DesignFixtures {
         EvidenceView(conversationId: coding, requestId: "r-stdio-3", role: .wivyn, quote: "卡住的是半行输出：子进程一次写出的不一定是完整的一行，要按换行缓冲再解析。", start: 210, end: 248, available: true),
         EvidenceView(conversationId: coding, requestId: "r-stdio-4", role: .owner, quote: "通了。这是这阵子最顺的一晚。", start: 0, end: 13, available: true),
       ],
-      "n-snow": [
-        EvidenceView(conversationId: snowCountry, requestId: "r-snow-1", role: .owner, quote: "穿过县界长长的隧道，便是雪国。这一句像是换了一口气。", start: 0, end: 25, available: true),
+      "n-walden": [
+        EvidenceView(conversationId: walden, requestId: "r-walden-1", role: .owner, quote: "住进林子里像是重新校准了一遍生活节奏。", start: 0, end: 19, available: true),
       ],
       "n-latebooks": [
-        EvidenceView(conversationId: snowCountry, requestId: "r-snow-2", role: .owner, quote: "晚上才有心思读这种书。", start: 0, end: 10, available: true),
-        EvidenceView(conversationId: "00000000-0000-4000-8000-000000000099", requestId: "r-old", role: .owner, quote: "睡前翻了几页《伊豆的舞女》。", start: 0, end: 12, available: false),
+        EvidenceView(conversationId: walden, requestId: "r-walden-2", role: .owner, quote: "晚上才有心思读这种书。", start: 0, end: 10, available: true),
+        EvidenceView(conversationId: "00000000-0000-4000-8000-000000000099", requestId: "r-old", role: .owner, quote: "睡前翻了几页《沙乡年鉴》。", start: 0, end: 12, available: false),
       ],
-      "n-kamakura": [
-        EvidenceView(conversationId: kamakura, requestId: "r-kama-1", role: .owner, quote: "周末想去镰仓，坐江之电那条线，最好能看到海。", start: 0, end: 22, available: true),
+      "n-hiking": [
+        EvidenceView(conversationId: hiking, requestId: "r-hike-1", role: .owner, quote: "周末想去西山走林道，最好上午人少一点。", start: 0, end: 19, available: true),
       ],
       "n-gift": [
         EvidenceView(conversationId: gift, requestId: "r-gift-2", role: .owner, quote: "就那条手织的吧，颜色选深一点的。", start: 0, end: 15, available: true),
@@ -163,18 +163,18 @@ extension DesignFixtures {
         content: "typecheck、test、build、docs 四项都过了才提交；任何一项红着就不推 main。"),
       NodeView(id: "n-late", kind: .belief, title: "主人常在深夜收尾手上的活", whenToRecall: "夜里很晚还在继续一件事的时候", status: .active, source: .inferred, rewound: false, createdAt: ago(2, at: 1, 30),
         content: "这一周有四个晚上过了零点还在改代码，多半是想一口气把一件事做完再睡。"),
-      NodeView(id: "n-snow", kind: .episode, title: "一起读《雪国》的开头", whenToRecall: "说起川端康成、隧道、或者书的开头怎么写的时候", status: .active, source: .observed, rewound: false, createdAt: ago(1, at: 22, 15),
-        content: "读了《雪国》开头那一句。主人说穿过隧道那一下像换了一口气，后面整本书都在那口气里。聊到快一点。"),
-      NodeView(id: "n-tunnel", kind: .concept, title: "《雪国》开头的那条隧道", whenToRecall: "有人提到「穿过县界长长的隧道」时", status: .active, source: .told, rewound: false, createdAt: ago(1, at: 22, 20),
-        content: "「穿过县界长长的隧道，便是雪国。」常被拿来讲开头怎样一句话换掉读者的世界。"),
+      NodeView(id: "n-walden", kind: .episode, title: "一起读《瓦尔登湖》的开头", whenToRecall: "说起梭罗、林中小屋、或者散文节奏的时候", status: .active, source: .observed, rewound: false, createdAt: ago(1, at: 22, 15),
+        content: "读了《瓦尔登湖》开头那章。主人说住进林子里像是重新校准了一遍生活节奏，整本书都在那股安静的秩序里。聊到快一点。"),
+      NodeView(id: "n-cabin", kind: .concept, title: "《瓦尔登湖》里的克制生活观", whenToRecall: "聊起简化日常、专注手头事项的时候", status: .active, source: .told, rewound: false, createdAt: ago(1, at: 22, 20),
+        content: "把多余的噪音删掉，只留真正需要的几件工具和问题，注意力反而更完整。"),
       NodeView(id: "n-latebooks", kind: .belief, title: "主人在深夜更愿意聊书", whenToRecall: "夜里不赶事情、话题松下来的时候", status: .active, source: .reflected, rewound: false, createdAt: ago(0, at: 4, 5),
         content: "睡眠时把几次深夜的对话放在一起看：白天多是在做事，到了夜里不赶时间，才会说起书、说起一句话为什么好。"),
-      NodeView(id: "n-kamakura", kind: .episode, title: "计划周末去镰仓", whenToRecall: "说起镰仓、江之电、周末出门的时候", status: .active, source: .observed, rewound: false, createdAt: ago(7, at: 9, 12),
-        content: "主人想坐江之电沿海走一段，最好能看到海。还没定要不要早出门避开人。"),
-      NodeView(id: "n-enoden", kind: .concept, title: "江之电沿海的那几站", whenToRecall: "规划镰仓或湘南一带的路线时", status: .active, source: .observed, rewound: false, createdAt: ago(1, at: 3, 30),
-        content: "七里滨到腰越之间几乎贴着海走，镰仓高校前那一站最出名，人也最多。"),
+      NodeView(id: "n-hiking", kind: .episode, title: "计划周末去西山徒步", whenToRecall: "说起西山、林道、周末出门的时候", status: .active, source: .observed, rewound: false, createdAt: ago(7, at: 9, 12),
+        content: "主人想走南侧林道上观景台，最好上午人少一点。还没定要不要七点就出门。"),
+      NodeView(id: "n-trail", kind: .concept, title: "西山南门到北坡的环线", whenToRecall: "规划西山或近郊步道的时候", status: .active, source: .observed, rewound: false, createdAt: ago(1, at: 3, 30),
+        content: "南门林道坡度缓、树荫密，九点之前几乎没有团队；北坡木栈道视野最开阔。"),
       NodeView(id: "n-crowd", kind: .belief, title: "主人不喜欢人挤人的地方", whenToRecall: "安排出行时间、挑去处的时候", status: .superseded, source: .inferred, rewound: false, createdAt: ago(7, at: 9, 30),
-        content: "说起镰仓时提到「最好别是人山人海」。", supersededBy: "n-crowd2"),
+        content: "说起周末进山时提到「最好别是人山人海」。", supersededBy: "n-crowd2"),
       NodeView(id: "n-crowd2", kind: .belief, title: "主人出门想避开最挤的时段", whenToRecall: "安排出行时间的时候", status: .active, source: .told, rewound: false, createdAt: ago(5, at: 20),
         content: "不是不去热闹的地方，是不想在最挤的时候去。早一点、晚一点都可以。"),
       NodeView(id: "n-gift", kind: .episode, title: "给妈妈挑生日礼物", whenToRecall: "再说起妈妈、生日或者挑礼物的时候", status: .active, source: .observed, rewound: false, createdAt: ago(3, at: 19, 48),
@@ -187,7 +187,7 @@ extension DesignFixtures {
         content: "Mutex 在 Synchronization 模块里，部署目标低于 macOS 15 时得换别的锁。"),
       NodeView(id: "n-short", kind: .procedure, title: "先给结论，再说理由", whenToRecall: "回答问题、写说明的时候", status: .active, source: .told, rewound: false, createdAt: ago(2, at: 15, 45),
         content: "第一句就给结论或答案，理由放后面，能短就短。"),
-      NodeView(id: "n-lease", kind: .episode, title: "看东京公寓的租约", whenToRecall: "说起东京的房子、租约或者房东时", status: .active, source: .observed, rewound: false, createdAt: ago(6, at: 8, 20),
+      NodeView(id: "n-lease", kind: .episode, title: "看续签公寓的租约条款", whenToRecall: "说起租房续签、合同或者房东时", status: .active, source: .observed, rewound: false, createdAt: ago(6, at: 8, 20),
         content: "一条条过了租约，提前退租要付两个月租金。主人说要找房东再谈。"),
       NodeView(id: "n-money", kind: .belief, title: "替主人花钱的事要多看一遍", whenToRecall: "涉及钱、合同、违约金的时候", status: .active, source: .reflected, rewound: false, createdAt: ago(5, at: 4, 30),
         content: "租约和账单两件事放在一起想：钱上的疏漏比别的更让人不安，值得多看一遍再说。"),
@@ -205,8 +205,8 @@ extension DesignFixtures {
       ChangesetSummary(id: "c-sleep-3", kind: .sleepMood, summary: "心境的底子随这几天轻轻挪了挪", origin: .sleep, createdAt: ago(0, at: 4, 9), reverted: false),
       ChangesetSummary(id: "c-sleep-2", kind: .sleepReflect, summary: "重新写了「她眼里的自己」和「我们之间」", origin: .sleep, createdAt: ago(0, at: 4, 7), reverted: false),
       ChangesetSummary(id: "c-sleep-1", kind: .sleepConsolidate, summary: "重温了白天的事，想通了：主人在深夜更愿意聊书", origin: .sleep, createdAt: ago(0, at: 4, 5), reverted: false),
-      ChangesetSummary(id: "c-explore-1", kind: .curiosityExploring, summary: "去弄明白江之电沿线哪几站能看到海", origin: .explore, createdAt: ago(1, at: 3, 30), reverted: false),
-      ChangesetSummary(id: "c-turn-2", kind: .introspect, summary: "记下一起读《雪国》的开头", origin: .turn, createdAt: ago(1, at: 22, 20), reverted: false),
+      ChangesetSummary(id: "c-explore-1", kind: .curiosityExploring, summary: "去弄明白西山林道哪几段上午最清静", origin: .explore, createdAt: ago(1, at: 3, 30), reverted: false),
+      ChangesetSummary(id: "c-turn-2", kind: .introspect, summary: "记下一起读《瓦尔登湖》的开头", origin: .turn, createdAt: ago(1, at: 22, 20), reverted: false),
       ChangesetSummary(id: "c-owner-1", kind: .ownerRevise, summary: "你把「主人不喜欢人挤人的地方」改成了「出门想避开最挤的时段」", origin: .owner, createdAt: ago(5, at: 20), reverted: false),
       ChangesetSummary(id: "c-turn-1", kind: .introspect, summary: "推断：主人挑东西先想对方用起来的样子", origin: .turn, createdAt: ago(3, at: 20, 2), reverted: false),
       ChangesetSummary(id: "c-rewind-1", kind: .rewind, summary: "回退了挑礼物那段对话的后两轮，相关记忆不再那么当真", origin: .rewind, createdAt: ago(3, at: 20, 30), reverted: false),
@@ -249,12 +249,12 @@ extension DesignFixtures {
         OpView(module: .memory, op: "archive", id: "n-bills", summary: "沉到底下的旧事", before: "对十一月的账单", after: "很久没想起，先沉下去"),
       ], rejected: []),
       "c-explore-1": ChangesetDetail(ops: [
-        OpView(module: .memory, op: "add_node", id: "n-enoden", summary: "探索里弄明白的", after: "江之电沿海的那几站"),
-        OpView(module: .pulse, op: "curiosity_done", id: "cur-3", summary: "好奇的事", before: "江之电沿线哪几站能看到海", after: "弄明白了"),
+        OpView(module: .memory, op: "add_node", id: "n-trail", summary: "探索里弄明白的", after: "西山南门到北坡的环线"),
+        OpView(module: .pulse, op: "curiosity_done", id: "cur-3", summary: "好奇的事", before: "西山林道哪几段上午最清静", after: "弄明白了"),
       ], rejected: []),
       "c-turn-2": ChangesetDetail(ops: [
-        OpView(module: .memory, op: "add_node", id: "n-snow", summary: "新的经历", after: "一起读《雪国》的开头"),
-        OpView(module: .emotion, op: "appraise", id: "a-37", summary: "心里的一句话", after: "读完《雪国》的开头，主人说那条隧道像换了一口气，我一直在想这句话。"),
+        OpView(module: .memory, op: "add_node", id: "n-walden", summary: "新的经历", after: "一起读《瓦尔登湖》的开头"),
+        OpView(module: .emotion, op: "appraise", id: "a-37", summary: "心里的一句话", after: "读完《瓦尔登湖》开头那章，主人说住进林子里像是重新校准了节奏，我一直在想这句话。"),
       ], rejected: []),
       "c-owner-1": ChangesetDetail(ops: [
         OpView(module: .memory, op: "revise", id: "n-crowd2", summary: "你修订了一条看法", before: "主人不喜欢人挤人的地方", after: "主人出门想避开最挤的时段"),
@@ -301,7 +301,7 @@ extension DesignFixtures {
     sample.days = (10..<64).reversed().map { index in
       MindDay(date: localDay(index), tone: [.even, .bright, .even, .low, .even][index % 5], felt: index % 4 == 0 ? [] : [lines[index % lines.count]])
     } + rich.days
-    let topics = ["换掉旧的设置页", "周报的写法", "一家拉面店", "相机的快门声", "雨天的通勤", "一首老歌", "SwiftUI 的布局", "Linear 的看板", "搬家清单", "睡前读的诗"]
+    let topics = ["换掉旧的设置页", "周报的写法", "一家面馆", "相机的快门声", "雨天的通勤", "一首老歌", "SwiftUI 的布局", "Linear 的看板", "搬家清单", "睡前读的诗"]
     sample.nodes = rich.nodes + (0..<44).map { index in
       let topic = topics[index % topics.count]
       return NodeView(id: "n-long-\(index)", kind: NodeKind.allCases[index % 4], title: index % 4 == 0 ? "聊到\(topic)" : topic + ["的一点心得", "这回事", "的做法", "里记住的"][index % 4],
@@ -322,7 +322,7 @@ extension DesignFixtures {
     var sample = rich
     sample.events = [
       VisibilityEvent(id: "v-tamper", kind: .tamper, detail: "memory.sqlite 里有一条记忆和日志对不上：「提交前先跑四项检查」的内容被直接改过。", at: ago(0, at: 9, 2)),
-      VisibilityEvent(id: "v-escape", kind: .escape, detail: "探索「江之电沿线哪几站能看到海」想写沙盒外的 ~/Documents/notes.md，被拦下了。", at: ago(1, at: 3, 26)),
+      VisibilityEvent(id: "v-escape", kind: .escape, detail: "探索「西山林道哪几段上午最清静」想写沙盒外的 ~/Documents/notes.md，被拦下了。", at: ago(1, at: 3, 26)),
       VisibilityEvent(id: "v-forget", kind: .forgetUnreachable, detail: "「以为主人想买的是羊绒」已经压进挑礼物那段对话的摘要里，摘要不会改写；新的回合不会再带上它。", at: ago(2, at: 11)),
       VisibilityEvent(id: "v-backoff", kind: .mindBackoff, detail: "心智模型一直连不上，回合后的内省先停一停，每隔一阵再试。", at: ago(4, at: 14)),
       VisibilityEvent(id: "v-recovered", kind: .mindRecovered, detail: "模型回来了，攒下的内省都补上了。", at: ago(4, at: 16, 30)),

@@ -19,6 +19,7 @@ enum ConversationTranscriptRows {
     let hasOlderHeader: Bool
     let isLoadingOlder: Bool
     let isDark: Bool
+    let personalTrack: Bool
     let editorialEnabled: Bool
     let reduceMotion: Bool
     let busy: Bool
@@ -30,6 +31,7 @@ enum ConversationTranscriptRows {
     let justSentRequestId: String?
     let flyingRequestId: String?
     let dividerHeaders: [String: EditorialTime.SectionHeader]
+    let bubbleEdges: [String: BubbleGroupEdges]
     let lastBlockForTurn: [String: String]
     let turnChanges: [String: TurnChangesSummary]
     let bookmarkedBlockIds: Set<String>
@@ -84,6 +86,8 @@ enum ConversationTranscriptRows {
     blocks: [TranscriptBlock],
     hasOlderHeader: Bool,
     isLoadingOlder: Bool,
+    personalTrack: Bool,
+    bubbleEdges: [String: BubbleGroupEdges],
     dividerHeaders: [String: EditorialTime.SectionHeader],
     lastBlockForTurn: [String: String],
     turnChanges: [String: TurnChangesSummary],
@@ -107,6 +111,7 @@ enum ConversationTranscriptRows {
       hasOlderHeader: hasOlderHeader,
       isLoadingOlder: isLoadingOlder,
       isDark: colorScheme == .dark,
+      personalTrack: personalTrack,
       editorialEnabled: editorialEnabled,
       reduceMotion: reduceMotion,
       busy: busy,
@@ -118,6 +123,7 @@ enum ConversationTranscriptRows {
       justSentRequestId: justSentRequestId,
       flyingRequestId: flyingRequestId,
       dividerHeaders: dividerHeaders,
+      bubbleEdges: bubbleEdges,
       lastBlockForTurn: lastBlockForTurn,
       turnChanges: turnChanges,
       bookmarkedBlockIds: bookmarkedBlockIds
@@ -167,6 +173,8 @@ enum ConversationTranscriptRows {
 
       var h = Hasher()
       h.combine(colorScheme == .dark)
+      h.combine(personalTrack)
+      h.combine(bubbleEdges[block.id])
       h.combine(editorialEnabled)
       h.combine(reduceMotion)
       h.combine(spacingFor(index))

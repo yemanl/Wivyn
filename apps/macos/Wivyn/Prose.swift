@@ -8,6 +8,7 @@ import WivynKit
 struct Prose: NSViewRepresentable, Equatable {
   let text: String
   let live: Bool
+  var fitMaxWidth: CGFloat? = nil
 
   /// Room on both sides of the text for what is drawn past it (an inline code ground at the start of a line).
   /// The view is that much wider than the column on each side, so the words still line up with it.
@@ -25,6 +26,7 @@ struct Prose: NSViewRepresentable, Equatable {
   func makeNSView(context: Context) -> ProseIsolationContainerView { ProseIsolationContainerView() }
 
   func updateNSView(_ container: ProseIsolationContainerView, context: Context) {
+    container.proseView.fitMaxWidth = fitMaxWidth
     container.proseView.show(text, live: live)
     container.syncFrameIfNeeded()
   }
@@ -33,6 +35,14 @@ struct Prose: NSViewRepresentable, Equatable {
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: ProseIsolationContainerView, context: Context) -> CGSize? {
     let view = nsView.proseView
+    if let fitMaxWidth {
+      let limit: CGFloat
+      switch proposal.width {
+      case .some(let w) where w > 0 && w.isFinite: limit = min(w, fitMaxWidth)
+      default: limit = fitMaxWidth
+      }
+      return view.fittedSize(for: limit)
+    }
     switch proposal.width {
     case .some(let w) where w <= 0:
       return CGSize(width: 0, height: view.height(for: view.preferredWidth))
@@ -60,8 +70,10 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
   private var last: CFTimeInterval = 0
   private var lastRenderAt: CFTimeInterval = 0
   private var lastFadeAt: CFTimeInterval = 0
+  var fitMaxWidth: CGFloat?
   private var heightCache: [Int: CGFloat] = [:]
   private var lastReportedHeight: CGFloat = -1
+  private var lastReportedWidth: CGFloat = -1
   private var pendingIntrinsicInvalidation = false
   private var scrollObserverId: UUID?
   private var lastCursorPoint: CGPoint?
@@ -161,6 +173,17 @@ final class ProseView: NSTextView, NSTextLayoutManagerDelegate {
     if ScrollActivity.isScrolling {
       pendingIntrinsicInvalidation = true
       ensureScrollObserver()
+      return
+    }
+    if let fitMaxWidth {
+      let limit = bounds.width > 0 ? min(bounds.width, fitMaxWidth) : fitMaxWidth
+      let measured = fittedSize(for: limit)
+      if force || abs(measured.height - lastReportedHeight) > 0.5 || abs(measured.width - lastReportedWidth) > 0.5 {
+        lastReportedHeight = measured.height
+        lastReportedWidth = measured.width
+        invalidateIntrinsicContentSize()
+        superview?.invalidateIntrinsicContentSize()
+      }
       return
     }
     let measured = height(for: preferredWidth)

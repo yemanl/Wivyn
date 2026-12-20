@@ -107,7 +107,7 @@
           ],
           "kind": "component",
           "category": "chrome",
-          "summary": "以 New York Italic + 楷体混排的当前对话标题，两侧封有紫藤晕染端盖，支持原位重命名。",
+          "summary": "以 New York Italic + 楷体混排的当前对话标题，两侧封有紫藤晕染端盖；个人主会话显示简洁的「Wivyn」，项目线程显示工程会话名并支持原位重命名。",
           "files": [
             "apps/macos/Wivyn/ConversationTitle.swift",
             "apps/macos/Wivyn/AgentWorkIndicator.swift"
@@ -144,6 +144,42 @@
             }
           ],
           "blueprint": "pill"
+        },
+        {
+          "id": "right-sidebar-toggle",
+          "parentId": "title-strip",
+          "term": "RightSidebarToggle",
+          "label": "右侧心智日程栏开关",
+          "aliases": [
+            "右侧栏开关",
+            "companion sidebar toggle"
+          ],
+          "kind": "control",
+          "category": "chrome",
+          "summary": "在 Wivyn 个人主会话的右上角切换右侧心智/日程栏展开或收起，并持久化折叠状态；切入项目线程时自动让位于图鉴开关。",
+          "files": [
+            "apps/macos/Wivyn/ContentView.swift",
+            "apps/macos/Wivyn/WivynRightSidebar.swift"
+          ],
+          "symbols": [
+            "ContentView.titleStrip",
+            "WivynRightSidebar"
+          ],
+          "accessibilityIds": [
+            "titleStrip.rightSidebar"
+          ],
+          "bounds": {
+            "x": 0.97,
+            "y": 0.005,
+            "width": 0.024,
+            "height": 0.034
+          },
+          "anchor": {
+            "x": 0.982,
+            "y": 0.022
+          },
+          "calloutSide": "right",
+          "blueprint": "icon-button"
         },
         {
           "id": "feature-map-trigger",
@@ -434,14 +470,21 @@
           ],
           "kind": "region",
           "category": "content",
-          "summary": "嵌在画布上的圆角纸面卡片，以居中阅读栏承载主人气泡、工具轨迹、TextKit 2 正文与改动回退条。",
-          "notes": "短对话自然顶对齐（不贴底留空）；长对话平滑锚定底部，上下边缘由 ScrollEdgeShadow 渐隐。",
+          "summary": "嵌在画布上的圆角纸面卡片，走双轨区分：Wivyn 个人主会话呈现克制轻对话气泡流与可折叠右侧心智/日程栏；项目线程保持全宽工程阅读流与工具轨迹。",
+          "notes": "短对话自然顶对齐（不贴底留空）；长对话平滑锚定底部，上下边缘由 ScrollEdgeShadow 渐隐，底部最后一条气泡与输入坞之间保留充足呼吸间距。",
           "files": [
             "apps/macos/Wivyn/ConversationView.swift",
+            "apps/macos/Wivyn/PersonalConversationBubbles.swift",
+            "apps/macos/Wivyn/WivynRightSidebar.swift",
+            "apps/macos/Wivyn/WivynRightSidebarRows.swift",
+            "apps/macos/Wivyn/WivynMindDrillInView.swift",
             "apps/macos/Wivyn/ScrollEdgeShadow.swift"
           ],
           "symbols": [
             "ConversationView",
+            "PersonalWivynBubble",
+            "WivynRightSidebar",
+            "WivynMindDrillInView",
             "ScrollEdgeShadow"
           ],
           "bounds": {

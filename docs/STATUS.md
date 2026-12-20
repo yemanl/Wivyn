@@ -6,7 +6,7 @@ for measured results.
 
 | Area | Available | Boundary |
 | --- | --- | --- |
-| Desktop | Singular Wivyn personal main conversation crown (with 露珠星轨 eye-tracking companion), concurrent project workspace threads, pins, on-demand search, owner dock, quick panel and notifications | Sample mode uses local fixtures |
+| Desktop | Singular Wivyn personal main conversation (light bubble stream, collapsible live Mind/Schedule right sidebar, in-context Mind drill-in, and 露珠星轨 eye-tracking crown), concurrent project workspace engineering threads, pins, on-demand search, owner dock, quick panel and notifications | Sample mode uses local fixtures |
 | Conversation | Streaming replies, attachments, queue, steer, stop and restart recovery | [Recovery](architecture/storage.md) can repeat an interrupted provider request |
 | Coding | File tools, shell, LSP, plans, questions, background processes and subagents | [Parallel workspaces and staged edits](architecture/conversations.md#child-work) require a project. Agent actions run with the owner's privileges |
 | History | Fork, change evidence and file rewind with conflict handling | [Rewind](architecture/conversations.md#fork-and-rewind) cannot undo arbitrary shell or remote effects |

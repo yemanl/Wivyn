@@ -169,6 +169,7 @@ final class Session {
       guard selection != oldValue else { return }
       if selection != exploring { exploring = nil }
       if selection != focus?.conversationId { focus = nil }
+      if !isViewingPersonalConversation { wivynMindDrillIn = false }
       rewindSheet = nil
       processTails = [:]
       refreshGitStatus()
@@ -227,6 +228,10 @@ final class Session {
   var sidebarDocked = !Session.remembers || UserDefaults.standard.object(forKey: "sidebar.docked") as? Bool ?? true {
     didSet { if Self.remembers { UserDefaults.standard.set(sidebarDocked, forKey: "sidebar.docked") } }
   }
+  var wivynRightSidebarOpen = !Session.remembers || UserDefaults.standard.object(forKey: "wivyn.rightSidebarOpen") as? Bool ?? true {
+    didSet { if Self.remembers { UserDefaults.standard.set(wivynRightSidebarOpen, forKey: "wivyn.rightSidebarOpen") } }
+  }
+  var wivynMindDrillIn = false
   /// Opens a new main window after the owner closed the last one; set by the window, which has SwiftUI's action.
   @ObservationIgnored var openMainWindow: (() -> Void)?
   @ObservationIgnored let hotKey = GlobalHotKey()
@@ -308,6 +313,7 @@ final class Session {
     let samplePresence = UserDefaults.standard.string(forKey: "presence") == "none" ? nil : DesignFixtures.mind.presence
     hear(text: samplePresence, composedAt: samplePresence == nil ? nil : "design-presence-1")
     mind.load()
+    schedule.loadDesignSample(DesignFixtures.scheduleOverview())
     // The background sample ends after a while, so the bud can be watched opening.
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(10))
@@ -437,15 +443,6 @@ final class Session {
     conversation.items = transcriptState.items
     conversation.isLoadingOlder = false
     phase = .failed(.init(lost: true, detail: detail))
-  }
-
-  static func failureDetail(for error: Error, core: Core?) -> String {
-    let code = (error as? CoreError)?.code ?? error.localizedDescription
-    let log = core?.recentLog ?? ""
-    if (code == "runtime_unavailable" || code == "core_exited"), !log.isEmpty {
-      return "\(code)\n\(log)"
-    }
-    return code
   }
 
   func handleCoreEvent(_ event: Core.RawEvent, from core: Core, connectionGeneration: Int) async {

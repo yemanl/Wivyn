@@ -354,7 +354,7 @@ private struct ReviseForm: View {
         Labeled(label: "标题") {
           Field(prompt: "一句话说它是什么", text: $title, accessibilityId: "mind.memory.reviseTitle")
         }
-        Labeled(label: "书腰", note: "她在什么时候该想起它") { Field(prompt: "比如：再说起镰仓的时候", text: $whenToRecall) }
+        Labeled(label: "书腰", note: "她在什么时候该想起它") { Field(prompt: "比如：再说起周末徒步的时候", text: $whenToRecall) }
         Labeled(label: "内容") {
           TextEditor(text: $content)
             .font(.system(size: Metrics.ui)).foregroundStyle(Palette.ink)

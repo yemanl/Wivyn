@@ -164,6 +164,13 @@ final class NativeTableCoordinator<RowContent: View>: NSObject, NSTableViewDataS
       NSAnimationContext.runAnimationGroup { ctx in
         ctx.duration = 0
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
+        let visible = table.rows(in: table.visibleRect)
+        if visible.length > 0 {
+          table.reloadData(
+            forRowIndexes: IndexSet(integersIn: visible.location..<(visible.location + visible.length)),
+            columnIndexes: IndexSet(integer: 0)
+          )
+        }
       }
       if keepBottomPinnedOnGrowth && wasPinned {
         scrollToBottom(animated: false)

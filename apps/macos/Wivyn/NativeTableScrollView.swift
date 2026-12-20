@@ -154,6 +154,9 @@ private struct _NativeTableRepresentable<RowContent: View>: NSViewRepresentable 
     scroll.telemetryTag = telemetryTag
     scroll.opaqueBackdropColor = opaqueBackdropColor
     scroll.hasVerticalScroller = showsIndicators
+    if scroll.contentInsets.top != topPadding || scroll.contentInsets.bottom != bottomPadding {
+      scroll.contentInsets = NSEdgeInsets(top: topPadding, left: 0, bottom: bottomPadding, right: 0)
+    }
     scroll.onGeometryChange = onGeometryChange
     scroll.onScrollingChange = onScrollingChange
 

@@ -4,12 +4,15 @@ import WivynKit
 
 /// The owner's text bubble surface, shared between the transcript row and the in-flight send overlay.
 struct OwnerTextBubble: View {
+  @Environment(\.colorScheme) private var colorScheme
   let text: String
   var drawSurface: Bool = true
+  var personalBubble: BubbleGroupEdges? = nil
 
   var body: some View {
+    let isDark = colorScheme == .dark
     Text(text)
-      .font(.system(size: Metrics.body))
+      .font(Typeface.ui(Metrics.body))
       // PingFang SC 13pt natural line height is ~18pt; +5pt gives ~23pt airy spacing matching Prose.
       .lineSpacing(Metrics.bodyLeading)
       .tracking(Metrics.bodyTracking)
@@ -20,11 +23,27 @@ struct OwnerTextBubble: View {
       .padding(.vertical, 9.5)
       .background {
         if drawSurface {
-          RoundedRectangle(cornerRadius: Metrics.radius)
-            .fill(Palette.wisteriaSoft)
-            .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55), lineWidth: 0.5))
+          if let edges = personalBubble {
+            let shape = PersonalBubbleShape(sender: .owner, edges: edges)
+            shape
+              .fill(isDark ? Palette.select : Palette.wisteriaSoft)
+              .overlay(
+                shape.strokeBorder(
+                  Palette.petal.opacity(isDark ? 0.34 : 0.24),
+                  lineWidth: 0.5
+                )
+              )
+          } else {
+            RoundedRectangle(cornerRadius: Metrics.radius)
+              .fill(Palette.wisteriaSoft)
+              .overlay(RoundedRectangle(cornerRadius: Metrics.radius).strokeBorder(Palette.line.opacity(0.55), lineWidth: 0.5))
+          }
         }
       }
+      .frame(
+        maxWidth: personalBubble != nil ? PersonalConversationLayout.ownerMaxBubbleWidth : nil,
+        alignment: .trailing
+      )
   }
 }
 
@@ -132,6 +151,7 @@ private struct OwnerFallbackImagePill: View {
 /// The owner's turn on the right: standalone images, standalone file cards, and the tinted text bubble stacked cleanly.
 struct OwnerMessage: View {
   let message: TranscriptItem.Message
+  var personalBubble: BubbleGroupEdges? = nil
   var canRewind = false
   var trackFlight = false
   var hiddenForFlight = false
@@ -187,7 +207,7 @@ struct OwnerMessage: View {
         }
 
         if !message.text.isEmpty {
-          OwnerTextBubble(text: message.text)
+          OwnerTextBubble(text: message.text, personalBubble: personalBubble)
             .opacity(hiddenForFlight ? 0 : 1)
             .background {
               if trackFlight {

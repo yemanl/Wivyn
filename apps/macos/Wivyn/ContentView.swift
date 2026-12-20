@@ -71,6 +71,7 @@ struct ContentView: View {
     .animation(Motion.reveal, value: docked)
     .animation(Motion.reveal ?? Motion.leave, value: peeking)
     .animation(Motion.leave, value: session.place)
+    .animation(Motion.leave, value: session.wivynMindDrillIn)
   }
 
   /// The mist belongs to the canvas, so it continues under the page's inset and rounded corners.
@@ -99,7 +100,25 @@ struct ContentView: View {
 
       Spacer(minLength: 0)
 
-      if case .running = session.phase, session.place != .settings, let cwd = session.activeProjectCwd {
+      if case .running = session.phase, session.isViewingPersonalConversation {
+        if !session.wivynMindDrillIn {
+          Button {
+            withAnimation(Motion.reveal ?? Motion.leave) {
+              session.wivynRightSidebarOpen.toggle()
+            }
+          } label: {
+            Image(systemName: "sidebar.right")
+              .font(Typeface.ui(13))
+              .foregroundStyle(session.wivynRightSidebarOpen ? Palette.wisteriaInk : Palette.ink2)
+          }
+          .buttonStyle(KeyButton())
+          .help(session.wivynRightSidebarOpen ? "收起右侧心智与日程栏" : "展开右侧心智与日程栏")
+          .accessibilityLabel(session.wivynRightSidebarOpen ? "收起右侧栏" : "展开右侧栏")
+          .accessibilityIdentifier("titleStrip.rightSidebar")
+          .padding(.trailing, Metrics.gutter)
+          .transition(.opacity)
+        }
+      } else if case .running = session.phase, session.place != .settings, let cwd = session.activeProjectCwd {
         let isOpen = session.place == .featureMap
         let hasMap = session.featureMap.hasMap(for: cwd)
         Button {
@@ -142,13 +161,13 @@ struct ContentView: View {
     .allowsWindowActivationEvents(true)
   }
 
-  /// A conversation's title carries what it is doing; settings have only their name.
+  /// A conversation's title carries what it is doing; settings and mind drill-in have plain titles.
   @ViewBuilder private var titleLabel: some View {
-    if session.place == .conversation {
+    if session.place == .conversation && !session.wivynMindDrillIn {
       if !title.isEmpty { ConversationTitle(title: title, activity: session.titleActivity).transition(.opacity) }
     } else {
       Text(title)
-        .font(.system(size: Metrics.ui, weight: .medium))
+        .font(Typeface.ui(Metrics.ui, weight: .medium))
         .foregroundStyle(Palette.ink2)
         .lineLimit(1)
         .transition(.opacity)
@@ -266,12 +285,8 @@ struct ContentView: View {
     // Her explorations are not in the owner's list; their names come from the mind page.
     case .conversation:
       if session.isViewingPersonalConversation {
-        if let selected = session.selected,
-           !selected.title.isEmpty,
-           selected.title != "Conversation",
-           selected.title != "新对话"
-        {
-          return selected.title
+        if session.wivynMindDrillIn {
+          return "心智 · " + session.mind.facet.title
         }
         return session.conversationIsEmpty ? "" : "Wivyn"
       }
@@ -291,9 +306,34 @@ struct ContentView: View {
       case (.starting, _): StartingPage()
       case (.failed(let failure), _): FailedPage(failure: failure)
       case (.running, .conversation):
-        // ScrollViewReader inside ConversationView carries `.id(session.selection)` so scroll positions stay isolated
-        // while allowing the composer to glide smoothly from StartPage into the conversation on first send.
-        ConversationView()
+        if session.isViewingPersonalConversation && session.wivynMindDrillIn {
+          WivynMindDrillInView {
+            session.exitMindDrillIn()
+          }
+          .transition(.opacity)
+        } else {
+          HStack(spacing: 0) {
+            // ScrollViewReader / NativeTableScrollView inside ConversationView keeps scroll positions isolated
+            // per conversation and track while allowing the composer to glide smoothly from StartPage on first send.
+            ConversationView(personalTrack: session.isViewingPersonalConversation)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if session.isViewingPersonalConversation && session.wivynRightSidebarOpen {
+              WivynRightSidebar(
+                onDrillIntoMind: { facet, nodeId in
+                  session.drillIntoMind(facet, nodeId: nodeId)
+                },
+                onOpenSchedulePage: {
+                  session.openSchedule()
+                }
+              )
+              .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+          }
+          .animation(Motion.reveal ?? Motion.leave, value: session.wivynRightSidebarOpen)
+          .animation(Motion.reveal ?? Motion.leave, value: session.isViewingPersonalConversation)
+          .transition(.opacity)
+        }
       case (.running, .mind): MindPage()
       case (.running, .schedule): SchedulePage(store: session.schedule)
       case (.running, .featureMap): FeatureMapPage()
@@ -307,7 +347,10 @@ struct ContentView: View {
     case (_, .settings): nil
     case (.starting, _): .growing
     case (.failed, _): .withered
-    case (.running, .conversation): session.conversationIsEmpty ? .alive : nil
+    case (.running, .conversation):
+      (session.isViewingPersonalConversation && session.wivynMindDrillIn)
+        ? nil
+        : (session.conversationIsEmpty ? .alive : nil)
     case (.running, .mind): nil
     case (.running, .schedule): nil
     case (.running, .featureMap): nil

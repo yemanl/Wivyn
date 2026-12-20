@@ -5,12 +5,12 @@ import WivynKit
 enum DesignFixtures {
   static let conversations: [ConversationMetadata] = [
     ("把核心换成 stdio", "2026-11-09T12:40:00Z", "/Users/yem/Developer/Wivyn"),
-    ("周末去镰仓的路线", "2026-11-09T09:12:00Z", nil),
-    ("读完《雪国》之后", "2026-11-08T22:05:00Z", nil),
+    ("周末去西山徒步的路线", "2026-11-09T09:12:00Z", nil),
+    ("读完《瓦尔登湖》之后", "2026-11-08T22:05:00Z", nil),
     ("Swift 并发里的 Mutex", "2026-11-08T15:30:00Z", "/Users/yem/Developer/Wivyn"),
     ("给妈妈挑生日礼物", "2026-11-07T19:48:00Z", nil),
     ("整理 11 月的账单", "2026-11-06T10:02:00Z", nil),
-    (UserDefaults.standard.string(forKey: "videoFixture") != nil ? "内嵌视频播放组件演示" : "东京公寓的租约条款", "2026-11-03T08:20:00Z", nil),
+    (UserDefaults.standard.string(forKey: "videoFixture") != nil ? "内嵌视频播放组件演示" : "续签公寓的租约条款", "2026-11-03T08:20:00Z", nil),
     ("WWDC 笔记：SwiftUI 新布局", "2026-10-21T14:10:00Z", nil),
     ("旧版 Electron 外壳的退役清单", "2026-10-12T11:00:00Z", "/Users/yem/Developer/Wivyn"),
     ("优化侧边栏的项目布局", "2026-11-09T12:00:00Z", "/Users/yem/Developer/Wivyn"),
@@ -41,7 +41,13 @@ enum DesignFixtures {
   static func sample(_ index: Int) -> (first: Conversation, script: AsyncStream<Conversation>?) {
     switch index {
     case 0: (coding(stage: 0, reply: nil), codingScript())
-    case 1: (Conversation(items: asking, turns: [Turn(requestId: "r1", message: "", status: .pending)]), nil)
+    case 1: (Conversation(
+        items: asking,
+        turns: [
+          Turn(requestId: "r0", message: "", createdAt: Date().addingTimeInterval(-12 * 3600).formatted(.iso8601), status: .answered),
+          Turn(requestId: "r1", message: "", createdAt: Date().formatted(.iso8601), status: .pending),
+        ]
+      ), nil)
     case 2: (Conversation(items: diagrams, turns: [Turn(requestId: "r1", message: "", status: .answered)]), nil)
     case 3: (Conversation(items: reading), AsyncStream { continuation in
         let task = Task {
@@ -332,31 +338,34 @@ enum DesignFixtures {
     }
   }
 
-  // MARK: 1, looking things up, then a question that waits for the owner
+  // MARK: 1, personal daily conversation with multi-bubble rhythm, tool lookup, and ask_owner
 
   private static let asking: [TranscriptItem] = {
     let s = Script()
-    s.owner("周末想去镰仓走一天，帮我排个路线，别太赶。")
-    s.tool("memory_recall", ["query": .string("镰仓 旅行 偏好")], output: "2026-05 去过江之岛，嫌人多；喜欢早出门。")
-    s.tool("web_search", ["query": .string("镰仓 一日游 路线 11 月 红叶")], output: """
-      {"provider":"brave","query":"镰仓 一日游","results":[
-      {"title":"镰仓红叶 2026：最佳观赏期与路线","url":"https://www.kamakura-info.jp/autumn/2026","snippet":"今年的见顷预计在 11 月下旬到 12 月上旬。北镰仓的圆觉寺、明月院最早，长谷寺晚间有点灯。"},
-      {"title":"从北镰仓走到长谷：一条不赶的步行路线","url":"https://tabi.example.com/kamakura/walk","snippet":"北镰仓站下车，圆觉寺、建长寺，翻过山到鹤冈八幡宫，下午坐江之电去长谷。全程约 9 公里。"},
-      {"title":"江之电一日券怎么买","url":"https://www.enoden.co.jp/tourism/ticket/noriorikun/","snippet":"800 日元，当天不限次数乘坐，沿线部分寺院和店铺有优惠。"}]}
-      """, type: .json)
-    s.tool("web_fetch", ["url": .string("https://tabi.example.com/kamakura/walk")], output: """
-      {"url":"https://tabi.example.com/kamakura/walk","title":"从北镰仓走到长谷：一条不赶的步行路线","content":"北镰仓站下车就是圆觉寺，开门是早上八点半，赶在旅行团之前进去最安静。出来沿铁路走十分钟到建长寺，从后山的天园步道翻过去，一个小时到鹤冈八幡宫。午饭在小町通解决，下午坐江之电到长谷，看大佛和长谷寺，傍晚在由比滨看海。"}
-      """, type: .json)
-    s.tool("web_fetch", ["url": .string("https://www.kamakura-info.jp/autumn/2026")], .error, output: "HTTP 503 Service Unavailable (https://www.kamakura-info.jp/autumn/2026)")
-    s.wivyn("路线大致有了：北镰仓进，长谷出，中间翻一小段山。只差一件事要你定。")
+    s.owner("周六想去西山走一趟，先帮我看看天气和人少的入口。", "r0")
+    s.wivyn("刚帮你看了一眼周末的天气，周六上午是多云转晴，山里风不大。", "r0")
+    s.wivyn("走南侧林道往观景台那段最安静，下山刚好能在出口附近喝杯手冲。", "r0")
+    s.owner("行，帮我排个不赶的半天路线，顺便查下南门的开放时间。", "r1")
+    s.tool("memory_recall", ["query": .string("周末 徒步 偏好")], output: "2026-05 去过植物园，嫌周末人多；喜欢早出门。", "r1")
+    s.tool("web_search", ["query": .string("西山森林公园 步道 11 月 红叶")], output: """
+      {"provider":"brave","query":"西山森林公园 步道","results":[
+      {"title":"西山森林公园秋景 2026：红叶观赏期与步道推荐","url":"https://parks.example.com/xishan/autumn","snippet":"11 月中旬林道红叶正盛，南门入口人流最少，北坡栈道视野开阔。"},
+      {"title":"从南门林道走到北坡栈道：一条不赶的半天环线","url":"https://trail.example.com/xishan/loop","snippet":"南门进，沿林荫步道上观景台，经北坡木栈道下山，全程约 6.5 公里，坡度平缓。"},
+      {"title":"西山公园开放时间与停车提示","url":"https://parks.example.com/xishan/hours","snippet":"旺季 07:30 开门，周末 09:30 后入口车位紧张。"}]}
+      """, type: .json, "r1")
+    s.tool("web_fetch", ["url": .string("https://trail.example.com/xishan/loop")], output: """
+      {"url":"https://trail.example.com/xishan/loop","title":"从南门林道走到北坡栈道：一条不赶的半天环线","content":"南门早上七点半开门，九点之前进山基本遇不到团队。沿南侧林道缓步上行约五十分钟到观景台，歇一会儿再走北坡木栈道下山，午饭前就能回到山脚咖啡馆。"}
+      """, type: .json, "r1")
+    s.tool("web_fetch", ["url": .string("https://parks.example.com/xishan/autumn")], .error, output: "HTTP 503 Service Unavailable (https://parks.example.com/xishan/autumn)", "r1")
+    s.wivyn("路线大致有了：南门林道进，北坡栈道出，中间翻一小段缓坡。只差一件事要你定。", "r1")
     s.tool("ask_owner", [
       "question": .string("周六几点出门？"),
-      "detail": .string("圆觉寺**八点半**开门，旅行团一般十点以后到。早去的话上午基本是空的，`北鎌倉` 站出来走两分钟就到。"),
+      "detail": .string("南门**七点半**开门，周末团队一般九点半以后到。早去的话林道基本是空的，`西山南门` 站出来走三分钟就到。"),
       "options": .array([
-        .object(["label": .string("七点出门"), "description": .string("八点半到北镰仓，上午清静，下午四点前能回")]),
-        .object(["label": .string("九点出门"), "description": .string("睡够再走，寺里人多一些，傍晚在由比滨看日落")]),
+        .object(["label": .string("七点出门"), "description": .string("八点前到南门，上午清静，午饭前能下山")]),
+        .object(["label": .string("九点出门"), "description": .string("睡够再走，林道人多一些，下午顺路在山脚喝杯咖啡")]),
       ]),
-    ], .running, id: "ask-1")
+    ], .running, id: "ask-1", "r1")
     return s.items
   }()
 

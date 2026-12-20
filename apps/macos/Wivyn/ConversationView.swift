@@ -2,7 +2,10 @@ import SwiftUI
 import WivynKit
 
 /// The reading column and the composer under it.
+/// Renders as a light, breathable personal bubble stream when `personalTrack` is true,
+/// and as the full-width engineering reading column for project workspace threads.
 struct ConversationView: View {
+  var personalTrack: Bool = false
   @Environment(Session.self) private var session
   private var conversation: Conversation { session.conversation }
   /// The turn the evidence led to, kept for its marker; `glowing` is the brief light on it.
@@ -104,15 +107,22 @@ struct ConversationView: View {
         }
       } else {
         let hasOlderHeader = conversation.hasMoreHistory || conversation.isLoadingOlder
-        let firstFocusedId = focused.flatMap { Self.firstBlock(of: $0, in: blocks)?.id }
+        let firstFocusedId = focused.flatMap { ConversationViewHelpers.firstBlock(of: $0, in: blocks)?.id }
         let bookmarkedIds = Set(activeBookmarks.map(\.blockId))
         let blockById: [String: (index: Int, block: TranscriptBlock)] = Dictionary(
           uniqueKeysWithValues: blocks.enumerated().map { ($0.element.id, ($0.offset, $0.element)) }
         )
+        let columnWidth: CGFloat = personalTrack ? PersonalConversationLayout.columnWidth : Metrics.column
+        let hPad: CGFloat = personalTrack ? PersonalConversationLayout.horizontalPadding : 32
+        let bubbleEdges: [String: BubbleGroupEdges] = personalTrack
+          ? PersonalConversationLayout.bubbleEdges(for: blocks, dividerHeaders: dividerHeaders)
+          : [:]
         let tableRows = ConversationTranscriptRows.buildDescriptors(
           blocks: blocks,
           hasOlderHeader: hasOlderHeader,
           isLoadingOlder: conversation.isLoadingOlder,
+          personalTrack: personalTrack,
+          bubbleEdges: bubbleEdges,
           dividerHeaders: dividerHeaders,
           lastBlockForTurn: lastBlockForTurn,
           turnChanges: conversation.turnChanges,
@@ -131,20 +141,23 @@ struct ConversationView: View {
           planActionable: { session.isPlanActionable(callId: $0) },
           spacingFor: { idx in
             let prev = idx > 0 ? blocks[idx - 1] : nil
-            return dividerHeaders[blocks[idx].id] != nil ? 6 : Self.blockSpacing(before: blocks[idx], after: prev)
+            if dividerHeaders[blocks[idx].id] != nil { return 6 }
+            return personalTrack
+              ? PersonalConversationLayout.blockSpacing(before: blocks[idx], after: prev)
+              : ConversationViewHelpers.engineeringBlockSpacing(before: blocks[idx], after: prev)
           }
         )
 
         NativeTableScrollView(
           rows: tableRows,
-          scopeKey: session.selection ?? "__draft__",
+          scopeKey: "\(session.selection ?? "__draft__"):\(personalTrack ? "personal" : "project")",
           showsIndicators: true,
           anchorBottomInitially: true,
           keepBottomPinnedOnGrowth: true,
-          topPadding: 32,
-          bottomPadding: 28,
+          topPadding: personalTrack ? 22 : 32,
+          bottomPadding: personalTrack ? 36 : 28,
           proxy: scrollProxy,
-          telemetryTag: "conversation",
+          telemetryTag: personalTrack ? "personal-conversation" : "conversation",
           opaqueBackdropColor: Palette.paper,
           onGeometryChange: { geo in
             scrollEdgeModel.update(
@@ -175,18 +188,23 @@ struct ConversationView: View {
               }
             }
             .padding(.bottom, 16)
-            .frame(maxWidth: Metrics.column)
-            .padding(.horizontal, 32)
+            .frame(maxWidth: columnWidth)
+            .padding(.horizontal, hPad)
             .frame(maxWidth: .infinity)
           } else if let entry = blockById[rowId] {
             let block = entry.block
             let previous = entry.index > 0 ? blocks[entry.index - 1] : nil
             let dividerHeader = dividerHeaders[block.id]
+            let rowSpacing = dividerHeader != nil
+              ? 6
+              : (personalTrack
+                  ? PersonalConversationLayout.blockSpacing(before: block, after: previous)
+                  : ConversationViewHelpers.engineeringBlockSpacing(before: block, after: previous))
             VStack(alignment: .leading, spacing: 8) {
               if let dividerHeader {
                 EditorialTimeDivider(header: dividerHeader)
               }
-              blockView(block)
+              blockView(block, bubbleEdges: bubbleEdges[block.id])
               if let reqId = block.turnRequestId,
                  lastBlockForTurn[reqId] == block.id,
                  let summary = conversation.turnChanges[reqId],
@@ -199,7 +217,7 @@ struct ConversationView: View {
                 )
               }
             }
-            .padding(.top, dividerHeader != nil ? 6 : Self.blockSpacing(before: block, after: previous))
+            .padding(.top, rowSpacing)
             .background {
               if glowing, let focused, block.turnRequestId == focused {
                 RoundedRectangle(cornerRadius: Metrics.radius + 4).fill(Palette.wisteriaSoft.opacity(0.6)).padding(-10)
@@ -212,8 +230,8 @@ struct ConversationView: View {
                 Text(" ").font(Typeface.ui(1)).foregroundStyle(.clear).accessibilityLabel("从记忆回到的这一轮")
               }
             }
-            .frame(maxWidth: Metrics.column, alignment: .leading)
-            .padding(.horizontal, 32)
+            .frame(maxWidth: columnWidth, alignment: .leading)
+            .padding(.horizontal, hPad)
             .frame(maxWidth: .infinity)
           }
         }
@@ -263,14 +281,20 @@ struct ConversationView: View {
           await land(on: requestId)
         }
         if readOnly {
-          ExplorationNote().frame(maxWidth: Metrics.column).padding(.horizontal, 32).padding(.bottom, 16)
+          ExplorationNote().frame(maxWidth: columnWidth).padding(.horizontal, hPad).padding(.bottom, 16)
         } else {
-          Composer(conversation: conversation, todos: docked, placeholder: composerPlaceholder)
+          let inFlight = flightCoordinator.activeFlightOverlayId != nil || session.justSentRequestId != nil
+          let dockedTodos = ConversationViewHelpers.dockedTodos(conversation: conversation, inFlight: inFlight)
+          let placeholder = ConversationViewHelpers.composerPlaceholder(waitingAsk: session.waitingAsk)
+          Composer(conversation: conversation, todos: dockedTodos, placeholder: placeholder)
             .matchedGeometryEffect(id: "composer", in: composerSpace)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("conversation")) } action: { frame in
               if frame.width > 0, frame.height > 0 { flightCoordinator.composerFrame = frame }
             }
-            .frame(maxWidth: Metrics.column + Composer.bleed * 2).padding(.horizontal, 32 - Composer.bleed).padding(.bottom, 16)
+            .frame(maxWidth: columnWidth + Composer.bleed * 2)
+            .padding(.horizontal, hPad - Composer.bleed)
+            .padding(.top, personalTrack ? 12 : 0)
+            .padding(.bottom, 16)
         }
       }
     }
@@ -285,7 +309,7 @@ struct ConversationView: View {
     .environment(\.flightCoordinator, flightCoordinator)
     .overlay(alignment: .topLeading) {
       SendFlightOverlay(coordinator: flightCoordinator) { message in
-        OwnerTextBubble(text: message.text, drawSurface: false)
+        OwnerTextBubble(text: message.text, drawSurface: false, personalBubble: personalTrack ? .solo : nil)
       }
     }
     .overlay(alignment: .topLeading) {
@@ -325,6 +349,14 @@ struct ConversationView: View {
         flightCoordinator.cancel()
       }
     }
+    .onChange(of: session.wivynRightSidebarOpen) { _, _ in
+      guard personalTrack, scrollEdgeModel.metrics.bottomOpacity < 0.08 else { return }
+      Task { @MainActor in
+        await Task.yield()
+        try? await Task.sleep(for: .milliseconds(120))
+        scrollProxy.scrollToBottom(animated: false)
+      }
+    }
     .onDisappear {
       selectionPill = nil
       flightCoordinator.cancel()
@@ -354,21 +386,6 @@ struct ConversationView: View {
     .sheet(session.rewindSheet != nil, close: { session.closeRewind() }) { RewindSheet() }
   }
 
-  /// Turn-aware vertical rhythm: generous air before a new owner turn, tight grouping between trace and reply.
-  private static func blockSpacing(before current: TranscriptBlock, after previous: TranscriptBlock?) -> CGFloat {
-    guard let previous else { return 0 }
-    if case .owner = current { return 32 }
-    switch (previous, current) {
-    case (.owner, _): return 20
-    case (.trace, .wivyn), (.wivyn, .trace), (.trace, .trace): return 14
-    default: return 16
-    }
-  }
-
-  private static func firstBlock(of requestId: String, in blocks: [TranscriptBlock]) -> TranscriptBlock? {
-    blocks.first { $0.turnRequestId == requestId }
-  }
-
   /// The transcript as the session holds it now, which older pages loaded since this view was made have joined.
   private var loadedBlocks: [TranscriptBlock] {
     TranscriptBlock.group(session.conversation.items, turns: session.conversation.turns, confirmedAnswers: session.confirmedAnswers(for: session.selection))
@@ -377,10 +394,10 @@ struct ConversationView: View {
   /// Loads older pages until the turn is there, scrolls it to the middle and lights it briefly, the way things come
   /// into focus in the app. A turn that never turns up leaves the conversation where it opened.
   private func land(on requestId: String) async {
-    var target = Self.firstBlock(of: requestId, in: loadedBlocks)
+    var target = ConversationViewHelpers.firstBlock(of: requestId, in: loadedBlocks)
     while target == nil, session.conversation.hasMoreHistory {
       guard await session.loadOlderHistory() else { break }
-      target = Self.firstBlock(of: requestId, in: loadedBlocks)
+      target = ConversationViewHelpers.firstBlock(of: requestId, in: loadedBlocks)
     }
     guard let target, !Task.isCancelled else { return }
     focused = requestId
@@ -394,7 +411,7 @@ struct ConversationView: View {
   }
 
   @ViewBuilder
-  private func blockView(_ block: TranscriptBlock) -> some View {
+  private func blockView(_ block: TranscriptBlock, bubbleEdges: BubbleGroupEdges?) -> some View {
     switch block {
     case .owner(let message):
       let canFlyText = !reduceMotion && !message.text.isEmpty
@@ -402,6 +419,7 @@ struct ConversationView: View {
       let isFlying = flightCoordinator.isFlying(message.requestId)
       OwnerMessage(
         message: message,
+        personalBubble: personalTrack ? (bubbleEdges ?? .solo) : nil,
         canRewind: !busy && !readOnly && message.requestId != nil,
         trackFlight: canFlyText && (isJustSent || isFlying),
         hiddenForFlight: canFlyText && (isJustSent || isFlying),
@@ -439,10 +457,14 @@ struct ConversationView: View {
         live: message.live,
         highlighted: bookmarkedFocusBlockId == block.id
       ) {
-        VStack(alignment: .leading, spacing: 10) {
-          Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
-          if !message.live {
-            LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480).equatable()
+        if personalTrack {
+          PersonalWivynBubble(message: message, edges: bubbleEdges ?? .solo)
+        } else {
+          VStack(alignment: .leading, spacing: 10) {
+            Prose(text: message.text, live: message.live).equatable().padding(.horizontal, -Prose.bleed)
+            if !message.live {
+              LinkPreviewStrip(text: message.text, alignment: .leading, maxWidth: 480).equatable()
+            }
           }
         }
       }
@@ -503,60 +525,5 @@ struct ConversationView: View {
       message: message,
       targetFrame: targetFrame
     )
-  }
-}
-
-private extension ConversationView {
-  /// The task list while there is work left (or while a running turn finishes its final completed step). A plan that
-  /// waits for the owner already lists its steps. Never pops a stale completed bar up mid-SendFlight or at the start
-  /// of a brand-new turn before any new work begins, keeping the scroll anchor rock-solid during landing.
-  var docked: [Todo] {
-    let hasOpenPlan = conversation.plan?.on == true && conversation.plan?.ready != nil
-    guard !hasOpenPlan, !conversation.todos.isEmpty else { return [] }
-    let hasIncomplete = conversation.todos.contains { $0.status != .completed }
-    if hasIncomplete { return conversation.todos }
-    let inFlight = flightCoordinator.activeFlightOverlayId != nil || session.justSentRequestId != nil
-    guard !inFlight else { return [] }
-    let pendingTurn = conversation.turns.last(where: { $0.status == .pending })
-    guard let pendingTurn else { return [] }
-    // Only keep a 100%-completed todo bar visible if the current pending turn actually touched tools/work,
-    // not when a brand-new owner message just started a fresh turn after a previous completed checklist.
-    let currentTurnHasWork = conversation.items.contains { item in
-      guard item.requestId == pendingTurn.requestId else { return false }
-      switch item {
-      case .tool, .reasoning, .partial: return true
-      case .message(let m): return m.role == .wivyn
-      case .error: return false
-      }
-    }
-    return currentTurnHasWork ? conversation.todos : []
-  }
-
-  /// Placeholder reflecting whether Wivyn waits on `ask_owner` and whether free-text answers are allowed.
-  var composerPlaceholder: String {
-    guard let waiting = session.waitingAsk else { return "和 Wivyn 说点什么…" }
-    guard waiting.question.allowsText else { return "请从上面的选项里选一个回答…" }
-    return waiting.question.options.isEmpty ? "直接输入你的回答…" : "回答 Wivyn，或者选一个…"
-  }
-}
-
-extension TranscriptBlock {
-  var turnRequestId: String? {
-    switch self {
-    case .owner(let msg), .wivyn(let msg): msg.requestId
-    case .trace(_, let steps, _):
-      steps.lazy.compactMap { item -> String? in
-        switch item {
-        case .tool(let t): t.requestId
-        case .reasoning(let r): r.requestId
-        case .message(let m): m.requestId
-        case .error(let e): e.requestId
-        case .partial(let p): p.requestId
-        }
-      }.first
-    case .ask(let tool), .plan(let tool): tool.requestId
-    case .failed(_, let reqId): reqId
-    case .stopped: nil
-    }
   }
 }
