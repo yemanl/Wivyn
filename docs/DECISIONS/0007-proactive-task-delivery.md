@@ -1,5 +1,7 @@
 # ADR-0007: Proactive task delivery contracts and preflight
 
+> **Superseded** Proactive delivery retired under [ADR-0014](0014-v2-architecture.md).
+
 Status: **superseded**. ADR-0014 froze proactive delivery on 2026-10-23 and WIVYN-75 deleted its code on 2026-11-07. Proactive work, if it returns, needs a new ADR. The text below is kept as history.
 
 Original status: proposed for owner review in #63. Refs #62. Base: merged PR #61, `c4bb671`.

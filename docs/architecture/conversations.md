@@ -1,0 +1,59 @@
+# Conversations and turn ownership
+
+A conversation ID identifies a history. A request ID identifies a durable submission within that
+history. A wire ID lasts for a single call. Reuse the submission and its request ID when retrying a
+lost reply. Reusing that ID for different content can produce `request_id_conflict`.
+
+## Follow one turn
+
+```mermaid
+sequenceDiagram
+    participant UI as Native app
+    participant C as Core
+    participant P as Pi Durable
+    UI->>C: conversations.submit
+    C->>P: Admit with request ID
+    C-->>UI: Admission
+    UI->>C: activity.attach
+    loop While active
+        UI->>C: activity.poll
+        C-->>UI: Live projection or updates
+    end
+    opt Owner input requested
+        UI->>C: ask.answer
+    end
+    C-->>UI: conversations.changed
+    UI->>C: conversations.snapshot
+    C-->>UI: Durable history and queue
+```
+
+The drawing shows the normal path. Notifications can race replies. [Admission](../../apps/core/src/modules/conversations/submit.ts)
+and answer settlement are distinct. During a run, `followUp` queues work and `steer` requests a change
+of direction. [Dequeue](../../apps/core/src/modules/conversations/queue.test.ts) can remove a pending
+request while leaving the active turn alone. `conversations.cancel` stops work at conversation scope.
+Consult the outcome before presenting a request as stopped.
+
+[Live state](../../apps/macos/WivynKit/Sources/WivynKit/ConversationLive.swift) belongs to the selected
+conversation and connection generation. Reject old updates after a switch. Reattach on stream gaps
+and reconcile the persisted transcript. [Recovery](../../apps/core/src/modules/conversations/recovery.ts)
+reopens work even when the previous app never received a final event.
+
+## Fork and rewind
+
+- `conversations.fork` branches **after** the chosen settled turn. It preserves context and leaves files alone.
+- `rewind.preview` examines the chosen turn **and subsequent turns**. Compare current content to the
+  expected post-state, distinguish missing evidence from external edits and account for running processes.
+- `rewind.apply` uses the preview token and conflict choices to restore tracked files and branch **before**
+  that turn. A stale preview needs another inspection. File operations and the conversation store cannot
+  share one transaction.
+- Learned state survives by default. Explicit `eraseMind` requests [mind compensation](mind.md#reversal-and-forgetting).
+  Shell commands, background jobs and remote side effects can exceed the available evidence.
+
+See [file evidence](../../apps/core/src/modules/changes/index.ts) and [rewind coordination](../../apps/core/src/modules/rewind/index.ts).
+
+## Child work
+
+Exploration uses read-only tools. Project-bound general subagents use isolated LayerFS workspaces.
+A three-way merge compares the shared base, child result and current host content. Disjoint changes
+can merge. Conflicts return to the parent for resolution. See [workspace policy](../DECISIONS/0027-layerfs-parallel-workspaces.md)
+and [merge properties](../../apps/core/src/modules/task/merge.property.test.ts).

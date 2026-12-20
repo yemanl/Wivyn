@@ -1,6 +1,8 @@
 # ADR-0016: ask_owner, the one place Wivyn waits for the owner
 
-Status: accepted, 2026-10-23 (owner decision on [WIVYN-40](https://linear.app/yeman/issue/WIVYN-40)).
+> **Accepted** Durable owner questions.
+
+Status: accepted, 2026-10-23 (owner decision on WIVYN-40).
 
 ## Context
 

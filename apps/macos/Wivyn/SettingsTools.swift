@@ -121,8 +121,7 @@ private struct SkillPage: View {
 
 // MARK: MCP
 
-/// MCP servers from `mcp.json`: who connected, who did not and why. The core reads the file once as it starts, so a
-/// change waits for a restart, and the page says so.
+/// Core reconciles MCP servers on save, removal and plugin changes. Show the connection results here.
 struct McpSettings: View {
   @Environment(Session.self) private var session
   @State private var pasting = false

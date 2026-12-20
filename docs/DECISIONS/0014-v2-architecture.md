@@ -1,8 +1,8 @@
 # ADR-0014: v2 architecture — Pi Durable kernel, a real computer, everything else a plugin
 
-> **Amended** by [ADR-0019](0019-native-core.md) (accepted, 2026-11-13): "everything else a plugin" no longer holds, `evolve` (agent-written extensions) is removed, and the Electron renderer boundary goes with Electron. The kernel, the real computer and the absence of a permission layer stand.
+> **Amended** Pi Durable and agent authority stand. Fixed modules in [ADR-0019](0019-native-core.md).
 
-Status: accepted, 2026-10-23 (owner decision on [WIVYN-22](https://linear.app/yeman/issue/WIVYN-22)). Supersedes the agent-side restrictions of [ADR-0003](0003-local-first-safety.md) and the tool gates in SECURITY.
+Original record: accepted, 2026-10-23 (owner decision on WIVYN-22). Supersedes the agent-side restrictions of [ADR-0003](0003-local-first-safety.md) and the tool gates in SECURITY.
 
 ## Context
 
@@ -25,6 +25,6 @@ Hermes, OpenClaw, Pi and DeepSeek Harness converge on the same shape: one long-l
 ## Consequences
 
 - The agent can damage the host. Git, the durable transcript and the owner watching the activity stream are the recovery path; there is no undo.
-- `wivyn.workspace` (read-only tools) and `wivyn.actions` (owner-approved text Actions) are no longer installed; their code and the approval UI are removed in [WIVYN-33](https://linear.app/yeman/issue/WIVYN-33).
+- `wivyn.workspace` (read-only tools) and `wivyn.actions` (owner-approved text Actions) are no longer installed; their code and the approval UI are removed in WIVYN-33.
 - Old databases are not opened by default; an owner who wants them points `WIVYN_DATA_DIRECTORY` at the old directory.
 - Review when the agent is used by anyone other than the owner, or runs unattended on untrusted input.

@@ -1,8 +1,8 @@
 # ADR-0017: Trellis — everything is a Vine
 
-> **Superseded** by [ADR-0019](0019-native-core.md) (accepted, 2026-11-13): Wivyn is no longer a plugin platform. The one channel and the shape of a module stay; the dynamic plugin host, switches and user Vines go; name-typed `use(name)` and contribution points stay, resolved once over the fixed module table.
+> **Superseded** Fixed Core in [ADR-0019](0019-native-core.md).
 
-Status: accepted, 2026-11-07 (owner authorised the M4.5 plan on [WIVYN-76](https://linear.app/yeman/issue/WIVYN-76) and asked for it to be carried out without further review). Builds on [ADR-0014](0014-v2-architecture.md).
+Original record: accepted, 2026-11-07 (owner authorised the M4.5 plan on WIVYN-76 and asked for it to be carried out without further review). Builds on [ADR-0014](0014-v2-architecture.md).
 
 ## Context
 
@@ -42,7 +42,7 @@ Conversations, models and settings, the composer, pins, the transcript, activity
 
 Conversations carry no explicit extension or tool list. Every conversation uses the host's selection, which is every installed Vine; Trellis reconfigures conversations when that set changes.
 
-**Amendment, 2026-11-07 ([WIVYN-81](https://linear.app/yeman/issue/WIVYN-81)): one switch for every Vine.** The owner turns a Vine off or on in Settings → Vines, and Trellis keeps the choice in `~/.wivyn/vines.json`. A feature has no switch or environment variable of its own; `WIVYN_AUTO_TITLE` is gone, and auto titles are switched off as the title Vine.
+**Amendment, 2026-11-07 (WIVYN-81): one switch for every Vine.** The owner turns a Vine off or on in Settings → Vines, and Trellis keeps the choice in `~/.wivyn/vines.json`. A feature has no switch or environment variable of its own; `WIVYN_AUTO_TITLE` is gone, and auto titles are switched off as the title Vine.
 
 - **Installed means running.** A Vine that is off is stopped and uninstalled, so it adds nothing to a request. Trellis keeps the stopped instance to describe it, and runs the factory or file again to turn the Vine on. The registry keeps install order, so a Vine turned on again takes its old place in the prompt.
 - **Requires.** A Vine declares `requires: [names]` for the Vines it cannot work without. It is off while any of them is, starts after them and stops before them.

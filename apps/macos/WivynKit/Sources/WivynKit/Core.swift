@@ -5,7 +5,7 @@ import Synchronization
 // `Foundation.Process` is spelled out: the protocol has its own `Process` (a background process the agent started).
 
 /// The core as a child process: calls go in as JSON lines on its stdin, replies and events come back on its stdout,
-/// and its log passes through on stderr (docs/PROTOCOL.md). Closing stdin is how the app asks it to stop.
+/// and its log passes through on stderr (packages/protocol/README.md). Closing stdin is how the app asks it to stop.
 public final class Core: Sendable {
   /// What to run (Node with the core's entry, `apps/core/dist/main.js`) and the environment it should see.
   public struct Command: Sendable {

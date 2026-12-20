@@ -1,0 +1,60 @@
+# Configure the development channel
+
+Check the [channel roots](../architecture/storage.md) first. Paths below are relative to the active
+`WIVYN_HOME`. Debug normally uses `~/.wivyn-dev`. Keep credentials and personal data outside Git.
+
+## Connect a model gateway
+
+1. Open **⌘, → 模型 → 连接网关**. Choose the detected local Magpie instance or enter the URL,
+   protocol and credentials for one compatible gateway.
+2. Use **同步模型列表**, select models and choose a default. **测试连接** probes the draft.
+   **保存** writes `config.json` through Core. **同步模型** refreshes an existing catalog.
+3. Optionally choose separate model IDs for conversation titles and introspection. Omitted slots
+   follow the default. See [input fields and defaults](../reference/configuration.md).
+
+A key can be reused only at a matching normalized endpoint and protocol. Settings replies omit it.
+Use HTTPS for remote endpoints. Plain HTTP is limited to loopback. The following synthetic file
+illustrates the input shape. Replace the example ID and limits with those of a real model.
+
+### config.json
+
+```json
+{
+  "gateway": {
+    "baseUrl": "http://127.0.0.1:3425/v1",
+    "models": [{ "id": "example", "contextWindow": 32768, "maxTokens": 4096 }]
+  },
+  "defaultModel": "example",
+  "slots": { "mind": "example" }
+}
+```
+
+A saved file takes precedence. On load Core [migrates older multi-provider files](../../apps/core/src/modules/models/configuration.ts)
+to **one** gateway and rewrites the file. The enabled default provider is preferred.
+Other provider entries are not retained. Back up legacy configuration privately before upgrading.
+
+Without a file, set `WIVYN_MODEL_ENABLED=1`, `WIVYN_MODEL_BASE_URL`, `WIVYN_MODEL_ID` and, for
+a remote service, `WIVYN_MODEL_API_KEY`. Optional `WIVYN_MODEL_API` selects the protocol and
+`WIVYN_MODEL_IDS` accepts a JSON array. Dev and unchanneled CLI runs can load `.env`.
+Packaged channels and UITest ignore that file.
+
+## Connect tools
+
+- **Skills** live in `skills/<name>/SKILL.md`. A project's `.agents/skills` and `.wivyn/skills`
+  provide project-specific instructions. Use a leading `/<name>` in a message to request a Skill.
+- **MCP** settings accept a server-name map or an object containing `mcpServers`. Each entry specifies
+  a stdio command or HTTP URL. See the [parser](../../apps/core/src/modules/mcp/index.ts). Changes through settings
+  [reconcile live connections](../architecture/extensions.md). Commands run as the owner.
+- **Hooks** can come from `hooks.json`, a project's `.wivyn/hooks.json` or a bundle.
+  [Extension boundaries](../architecture/extensions.md) explain what each mechanism contributes.
+- **Web** settings select a search provider. For SearXNG supply the instance URL.
+  This example assumes a local instance. Other providers may require a key.
+
+### web.json
+
+```json
+{
+  "provider": "searxng",
+  "baseUrl": "http://127.0.0.1:8080"
+}
+```

@@ -1,5 +1,7 @@
 # ADR-0027: LayerFS 2.0 native workspaces for parallel subagents
 
+> **Accepted** Isolated parallel workspaces.
+
 - Status: Accepted
 - Date: 2026-11-21
 

@@ -1,5 +1,5 @@
 /**
- * The coding evaluation through the installed Wivyn Nightly (WIVYN-120, docs/EVALS.md), with the model the owner
+ * The coding evaluation through the installed Wivyn Nightly (WIVYN-120, evals/README.md), with the model the owner
  * configured there:
  *
  *   pnpm eval:gui [--task a,b] [--repeat 2] [--timeout 20] [--keep]

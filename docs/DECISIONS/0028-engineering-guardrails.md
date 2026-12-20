@@ -1,5 +1,7 @@
 # ADR-0028: Deterministic Engineering Guardrails and Runtime Verification
 
+> **Accepted** Engineering checks and native runtime verification.
+
 - **Status:** Accepted
 - **Date:** 2026-11-22
 - **Related:** [ADR-0010 (Lean verification)](0010-lean-verification.md), [ADR-0014 (v2 architecture)](0014-v2-architecture.md), [ADR-0019 (Native macOS app)](0019-native-core.md)
@@ -41,12 +43,12 @@ Introduce a fast, deterministic, zero-flake quality gate (`pnpm check`) that com
 4. **Canonical Runtime Verification Surfaces**:
    - Maintain `.wivyn/feature-map.json` as the living atlas of user-facing screens and shared UI terminology (superseding the earlier `docs/FEATURE-MAP.md`).
    - Provide `pnpm verify:app` (`scripts/verify-app.ts`) for fast, background, zero-focus-steal `cua-driver` tree snapshots and screenshots of `UITest` builds.
-   - Lock core algorithmic and state-machine invariants with deterministic, seed-reproducible property-based tests in both TypeScript (`apps/core/src/modules/task/merge.property.test.ts`, `apps/core/src/runtime/serial-queue.property.test.ts`) and Swift (`apps/macos/WivynKit/Tests/WivynKitTests/StateMachinePropertyTests.swift`), documented alongside [STATECHARTS](../STATECHARTS.md).
+   - Lock core algorithmic and state-machine invariants with deterministic, seed-reproducible property-based tests in both TypeScript (`apps/core/src/modules/task/merge.property.test.ts`, `apps/core/src/runtime/serial-queue.property.test.ts`) and Swift (`apps/macos/WivynKit/Tests/WivynKitTests/StateMachinePropertyTests.swift`), documented alongside [turn lifecycle](../architecture/conversations.md).
 
 ## Consequences
 
 - **Faster, self-correcting feedback**: `pnpm check` runs `typecheck` + Biome lint + architectural guardrails + doc link checks in a few seconds, catching boundary violations and stale UI IDs before tests even start.
-- **No more silent regressions**: Design-token bypasses, `Date.now()` leaks, cross-module value imports, and stale `.wivyn/feature-map.json` / `gui-smoke.ts` references fail CI immediately with actionable diagnostics.
+- **No more silent regressions**: Design-token bypasses, `Date.now()` leaks, cross-module value imports, and stale `.wivyn/feature-map.json` / `gui-smoke.ts` references fail the guardrail check with actionable diagnostics.
 - **Gradual debt paydown without churn**: File-size ratchets prevent new god-files while allowing deliberate decomposition at a sustainable pace.
 - **Cost**: Updating `.wivyn/feature-map.json` or `gui-smoke.ts` requires matching files and Swift identifiers to exist first; lowering a ratchet requires running `pnpm exec tsx scripts/guardrails.ts --tighten-baseline`.
 

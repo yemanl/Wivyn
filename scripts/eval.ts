@@ -1,5 +1,5 @@
 /**
- * The coding evaluation (WIVYN-57, docs/EVALS.md). Each task in `evals/coding` removes one finished issue's
+ * The coding evaluation (WIVYN-57, evals/README.md). Each task in `evals/coding` removes one finished issue's
  * implementation at a pinned commit and hides its tests. Wivyn gets the issue as one message in a fresh export of that
  * tree, through the real Runtime, the built-in Modules and a real model; then the hidden tests decide.
  *

@@ -1,5 +1,5 @@
 /**
- * The prompt cache baseline (WIVYN-121, docs/EVALS.md): one fixed conversation of twelve turns with tool calls, run in
+ * The prompt cache baseline (WIVYN-121, evals/README.md): one fixed conversation of twelve turns with tool calls, run in
  * the installed Wivyn Nightly with the model the owner configured there:
  *
  *   pnpm eval:cache [--timeout 5] [--keep]

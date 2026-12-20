@@ -1,8 +1,8 @@
 # ADR-0021: Durable turn file evidence
 
-> **Superseded** by the `changes` and `rewind` modules (WIVYN-110, WIVYN-113, WIVYN-114): per-turn baselines are taken by the file tools themselves, not from a Git working-tree snapshot, and rewind restores them ([PROTOCOL](../PROTOCOL.md#turn-changes-and-rewind-wivyn-110)). Its Git snapshot design and code are gone; the text below is history.
+> **Superseded** See [file evidence and rewind](../architecture/conversations.md#fork-and-rewind).
 
-Status: accepted for WIVYN-43. First numbered ADR-0016 by mistake alongside [ADR-0016: ask_owner](0016-ask-owner.md); renumbered 2026-11-14.
+Original record: accepted for WIVYN-43. First numbered ADR-0016 by mistake alongside [ADR-0016: ask_owner](0016-ask-owner.md); renumbered 2026-11-14.
 
 ## Context
 
@@ -18,4 +18,4 @@ Patching tool-result details alone is smaller but cannot cover arbitrary shell o
 
 ## Consequences
 
-Filesystem and SQLite commits are not atomic. Saved intent closes the lost-result window but cannot prove actor attribution or prevent concurrent external edits. The UI describes observed project changes and explicit scope. Eligible text, enumeration, snapshot and diff budgets can leave incomplete coverage. Renames use deletion and addition. Private, hidden, ignored and unsupported files are excluded. Saved baselines and history remain private unencrypted local data. See the [contract](../PROTOCOL.md#turn-changes-and-rewind-wivyn-110) for exact bounds and recovery behavior.
+Filesystem and SQLite commits are not atomic. Saved intent closes the lost-result window but cannot prove actor attribution or prevent concurrent external edits. The UI describes observed project changes and explicit scope. Eligible text, enumeration, snapshot and diff budgets can leave incomplete coverage. Renames use deletion and addition. Private, hidden, ignored and unsupported files are excluded. Saved baselines and history remain private unencrypted local data. See [current rewind semantics](../architecture/conversations.md#fork-and-rewind).

@@ -1,6 +1,8 @@
 # ADR-0020: Self-contained macOS bundles, isolated channels and no plugin bundles
 
-Status: accepted, 2026-11-13 (accepted with WIVYN-105). Resolves the Node bundling, code signing and personal release questions left open in [ADR-0019](0019-native-core.md), and amends storage paths in [ADR-0018](0018-hiraeth-memory.md) and [CONFIGURATION](../CONFIGURATION.md).
+> **Accepted** Packaging and channel isolation. [Section 5 conflicts with implementation](../architecture/extensions.md#decision-gap).
+
+Status: accepted, 2026-11-13 (accepted with WIVYN-105). Resolves the Node bundling, code signing and personal release questions left open in [ADR-0019](0019-native-core.md), and amends storage paths in [ADR-0018](0018-hiraeth-memory.md) and [CONFIGURATION](../guides/configuration.md).
 
 > **Amended**, 2026-11-14 (WIVYN-135, [ADR-0022](0022-mind.md)): §3 specifies the mind export exception, blank seeding and channel-local exploration sandbox. Implementation belongs to C3-5 and C3-3a.
 

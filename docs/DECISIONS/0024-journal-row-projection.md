@@ -1,5 +1,7 @@
 # ADR-0024: Project committed row images after column removal
 
+> **Accepted** Historical row projection, including nullable additions.
+
 Status: accepted, WIVYN-182; amended for nullable additions in WIVYN-196.
 
 ## Context

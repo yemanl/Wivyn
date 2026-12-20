@@ -1,5 +1,7 @@
 # ADR-0025: Atomic operation groups for curiosity replacement
 
+> **Accepted** Atomic curiosity replacement.
+
 Status: accepted for WIVYN-194; remember-mode policy corrected by WIVYN-199.
 
 ## Context

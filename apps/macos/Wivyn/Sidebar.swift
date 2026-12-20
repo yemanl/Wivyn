@@ -241,7 +241,7 @@ private struct NowLine: View {
   }
 }
 
-/// A run in a row. Working, a bud that opens and closes, `· o O o` (docs/BRAND.md); every bud counts from the same
+/// A run in a row. Working, a bud that opens and closes, `· o O o` (docs/design/README.md#motion); every bud counts from the same
 /// moment, so they move together. Ended and not yet looked at, it stays open and still. Under reduced motion it never moves.
 struct Bud: View {
   var open = false

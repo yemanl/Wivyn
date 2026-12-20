@@ -1,8 +1,8 @@
 # ADR-0011: Frontend v2, a full renderer rewrite on a fixed stack
 
-> **Superseded** by [ADR-0019](0019-native-core.md) (accepted, 2026-11-13): the React renderer is replaced by a native macOS app. Its visual direction carries over; its stack does not.
+> **Superseded** Native UI in [ADR-0019](0019-native-core.md).
 
-Status: owner decision, 2026-10-23. Tracked in Linear (WIVYN-1, WIVYN-3). Extends the [redesign baseline](../design/README.md); keeps Electron ([ADR-0006](0006-electron-desktop-e2e.md)) and lean verification ([ADR-0010](0010-lean-verification.md)).
+Original record: owner decision, 2026-10-23. Tracked in Linear (WIVYN-1, WIVYN-3). Extends the [redesign baseline](../design/README.md); keeps Electron ([ADR-0006](0006-electron-desktop-e2e.md)) and lean verification ([ADR-0010](0010-lean-verification.md)).
 
 ## Context
 

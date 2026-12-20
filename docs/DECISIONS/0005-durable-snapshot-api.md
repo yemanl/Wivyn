@@ -1,8 +1,8 @@
 # ADR-0005: Durable admission and snapshot polling
 
-> **Amended.** Durable admission and snapshots stand. HTTP polling gave way to the stdio protocol ([ADR-0019](0019-native-core.md)), the single OpenAI-compatible model to four provider protocols, and the stale-lock fail-closed rule to process-identity lock recovery (SECURITY).
+> **Amended** Admission and snapshots stand. See [stdio](0019-native-core.md), [gateway setup](../guides/configuration.md) and [lock recovery](../architecture/storage.md).
 
-Status: accepted with owner-reviewed and merged PR #4, 2026-10-14. Supersedes ADR-0004's message rejection stub; the loopback HTTP path remains a development adapter pending secure Electron IPC.
+Original record: accepted with owner-reviewed and merged PR #4, 2026-10-14. Supersedes ADR-0004's message rejection stub; the loopback HTTP path remains a development adapter pending secure Electron IPC.
 
 ## Context
 

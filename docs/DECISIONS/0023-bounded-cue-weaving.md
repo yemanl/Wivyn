@@ -1,5 +1,7 @@
 # ADR-0023: Bounded cue weaving and derived row digests
 
+> **Accepted** Bounded cue weaving and integrity checks.
+
 Status: accepted, WIVYN-183. Performance gates remain measured separately; this decision does not declare them achieved.
 
 ## Context

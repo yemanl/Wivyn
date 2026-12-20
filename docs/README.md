@@ -1,47 +1,24 @@
-# Wivyn documentation map
+# Wivyn documentation
 
-The documentation system is deliberately small, linked, and accountable. A [Linear](https://linear.app/yeman) issue is the executable task; the repository docs are durable product and engineering knowledge.
+## Run Wivyn
 
-Start with [ARCHITECTURE](ARCHITECTURE.md) for where things live and [STATUS](STATUS.md) for what works today.
+- [First launch](guides/getting-started.md) covers the sample window and a real conversation.
+- [Configure a gateway and tools](guides/configuration.md) or [look up fields and defaults](reference/configuration.md).
+- [Check current capabilities and limits](STATUS.md) or [prepare a release](guides/release.md).
 
-| Document | Answers | Update when |
-| --- | --- | --- |
-| [PRODUCT](PRODUCT.md) | What Wivyn is, for whom, and its principles | A product decision |
-| [BRAND](BRAND.md) | Identity, voice and visual behaviour | Visual or copy direction changes |
-| [design](design/README.md) | The visual baseline: the 藤雾 palette and the shell (partly outdated) | Visual direction changes |
-| [ARCHITECTURE](ARCHITECTURE.md) | Processes, the repository map, modules, and where to look | Structure changes |
-| [STATECHARTS](STATECHARTS.md) | Mermaid statecharts for conversation turns, mind pulse/sleep, and LayerFS workspaces | A core lifecycle transition changes |
-| [PROTOCOL](PROTOCOL.md) | Every method and event between the app and the core | A contract changes |
-| [CONFIGURATION](CONFIGURATION.md) | Channel storage, mind databases, model, Skills, Web and MCP | A home file changes |
-| [RELEASE-030](RELEASE-030.md) | Owner upgrade steps and 0.3.0 verification | Release preparation |
-| [STATUS](STATUS.md) | What works on `main` today | Every change to what Wivyn can do |
-| [WORKFLOW](WORKFLOW.md) | Linear issue → commits on `main` → acceptance | The process changes |
-| [EVALS](EVALS.md) | The coding evaluation and baselines | An evaluation changes |
-| [REFERENCES](REFERENCES.md) | External sources and version notes | An upstream review |
-| [DECISIONS](DECISIONS/README.md) | Why significant choices were made (ADRs) | A choice is made or reversed |
-| [archive](archive/) | Outdated pages kept for history; do not follow them | A page goes out of date |
+## Change Wivyn
 
-## Document lifecycle
+- [Development and documentation](guides/development.md) · [Verification](guides/verification.md) · [Evaluations](../evals/README.md)
+- [Product intent](PRODUCT.md) · [Native design](design/README.md)
+- [System map](ARCHITECTURE.md) · [Module and protocol reference](reference/protocol.md)
+- [Core](../apps/core/README.md) · [macOS](../apps/macos/README.md) · [Protocol](../packages/protocol/README.md)
 
-- **Proposed**: concept, not implemented. Link to a Linear issue when scheduled.
-- **Accepted decision**: record in an ADR, including the consequences.
-- **Implemented**: demonstrated on `main` with reproducible validation; update STATUS.
-- **Deprecated**: retain history, point to the superseding decision.
+## Understand a boundary
 
-Use Linear as the task backlog and progress tracker; commits on `main` are the implementation record. Do not maintain a second independent task board in docs or GitHub Issues. Live priorities live in Linear; [archive/ROADMAP.md](archive/ROADMAP.md) is historical only.
-
-## Change policy
-
-- Each change updates the relevant docs in the same commit; do not defer documentation cleanup.
-- Prefer linking to a canonical document, not duplicating paragraphs across documents.
-- Architectural reversals get a new ADR marked as superseding the previous decision.
-- Keep descriptions candid. No benchmark, feature, or test is "done" without evidence.
-- `pnpm run docs` (`scripts/docs.mjs`) verifies required files and local Markdown links.
-
-
-## Workflow roles
-
-- **Product owner:** chooses priorities, gives design feedback and accepts finished issues.
-- **Implementer:** turns requests into Linear issues, implements them on `main`, tests, documents, pushes and updates Linear.
-
-See [WORKFLOW](WORKFLOW.md) for the exact contract.
+| Question | Read |
+| --- | --- |
+| What happens between sending, stopping and rewinding? | [Conversations](architecture/conversations.md) |
+| How do learned state, sleep and compensation interact? | [Mind](architecture/mind.md) |
+| What survives a restart, and where does it live? | [Storage and recovery](architecture/storage.md) |
+| How can the agent gain tools? | [Extensions and the open decision](architecture/extensions.md) |
+| Why do these constraints exist? | [Decision index](DECISIONS/README.md) |

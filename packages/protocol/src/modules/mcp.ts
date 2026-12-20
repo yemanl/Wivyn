@@ -3,11 +3,11 @@ import { defineContract } from '../wire/contract.js';
 import { McpServerSchema } from './models.js';
 
 export const McpMutationSchema = z.strictObject({
-  /** Servers connected or attempted at startup that still remain in `mcp.json`. */
+  /** Connection results after reconciling configured and plugin-provided servers. */
   servers: z.array(McpServerSchema).max(256),
-  /** Server names written to `mcp.json` that await a Core restart to connect. */
+  /** Legacy restart indicator. Live reconciliation returns an empty list. */
   pending: z.array(z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/)).max(256),
-  /** Whether `mcp.json` differs from what the running Core connected at startup. */
+  /** Legacy restart indicator. Live reconciliation returns false. */
   stale: z.boolean(),
 });
 export type McpMutation = z.infer<typeof McpMutationSchema>;

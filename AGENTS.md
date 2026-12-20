@@ -1,42 +1,54 @@
-# Agent instructions for Wivyn
+# Working on Wivyn
 
-Read this file, then [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for where everything lives, and the README of every package you touch.
+Read [the system map](docs/ARCHITECTURE.md) and the README of each package you change.
+Use [the documentation index](docs/README.md) for deeper questions. Read only the relevant topics.
 
-## What wins when things conflict
+## Authority
 
-1. The owner's request for the current task.
-2. Accepted ADRs and [PRODUCT](docs/PRODUCT.md).
-3. The code and its tests. [STATUS](docs/STATUS.md) must agree with them.
+1. The owner's current request defines scope.
+2. [Product intent](docs/PRODUCT.md) and [accepted decisions](docs/DECISIONS/README.md) govern design.
+3. Code and tests establish current behavior. Keep [status](docs/STATUS.md) consistent with them.
 
-If a request conflicts with an invariant below, stop and say so instead of working around it.
+If a request conflicts with an invariant, stop and describe the conflict. Flag disagreement between a decision
+and the implementation. Implementation alone cannot retire a decision.
 
 ## Invariants
 
-- Wivyn is a **native macOS desktop app**, not a website ([ADR-0019](docs/DECISIONS/0019-native-core.md)). **Pi Durable is the only Agent runtime** and its only kernel ([ADR-0014](docs/DECISIONS/0014-v2-architecture.md)).
-- The core is a **fixed set of modules, not a plugin platform**: no plugin host, module switches or code extensions loaded at run time. Wivyn extends itself with Skills, scripts and MCP. Parts have **plain industry names, no aliases**; old wisteria names remain only in historical records ([ADR-0019](docs/DECISIONS/0019-native-core.md)).
-- The agent is not gated: writes, shell commands, network access and tool use run without approval. Do not add permission layers, approval flows or capability ceilings.
-- Skills and extensions remain files in the Wivyn home (`~/.wivyn`); identity and mind state (self, memory, emotion and pulse) have their source of truth in core-owned module SQLite databases ([ADR-0022](docs/DECISIONS/0022-mind.md)).
-- Only the core process (today `apps/core`) owns and writes the SQLite database. The app never depends on Pi Durable or the schema, and talks to the core only through the protocol package.
-- Provider secrets stay in the core; the app never reads them or the database.
-- Never commit secrets, transcripts, private memories, local SQLite data or prompts with private content.
-- Pin dependency versions. A new framework, database or process manager, and every third-party Swift package, needs the owner's approval.
+- Wivyn is a native macOS app. Pi Durable is the only agent runtime and kernel.
+- Core installs a fixed set of modules. No runtime module host, owner module switches or dynamically loaded
+  code extensions. Use plain industry names. Skills, scripts and MCP provide extension points.
+  Read the [open bundle decision](docs/architecture/extensions.md#decision-gap) before changing this boundary.
+- The agent acts without approval. Do not introduce permission layers, approval flows or capability ceilings.
+- Only Core owns and writes SQLite and holds provider secrets. The app knows neither Pi Durable nor the
+  database schema. App and Core communicate only through the protocol.
+- Identity starts with neutral code constants. Core owns learned self, memory, emotion and pulse in module
+  databases. Skills and extension files belong in the channel home. Respect project Skill lookup.
+- Never commit secrets, transcripts, private prompts, private memories or local databases.
+- Pin dependencies. Obtain owner approval for new frameworks, databases, process managers and each
+  third-party Swift package.
+- Build native components from system controls and shared color, size and motion tokens.
+  Only the owner's experience in the running app constitutes UI acceptance.
 
-## Working
+## Choose a starting point
 
-- Stay in scope. Note missing work as a follow-up rather than broadening the change.
-- Make the smallest end-to-end change that works, with a test where a test protects something real: data durability, a safety policy, an IPC boundary, or a core user journey. Do not write tests that only restate markup or copy.
-- UI: the native app takes every colour and size from its tokens and builds its own components from system controls ([ADR-0019](docs/DECISIONS/0019-native-core.md)). The owner's experience of the running app is the only acceptance.
-- Update `docs/STATUS.md` when user-visible behaviour changes, and add an ADR for a significant technical choice.
-- Report facts. Never claim tests, benchmarks or screenshots that were not run. A performance claim needs a before/after measurement.
-
-## Verification ([ADR-0010](docs/DECISIONS/0010-lean-verification.md))
-
-```bash
-pnpm typecheck && pnpm test && pnpm build && pnpm run docs   # every change
-```
-
-Use `pnpm run docs`, not `pnpm docs`. The native app's end-to-end check is `pnpm smoke:gui` (background GUI smoke through `cua-driver`, [ADR-0019](docs/DECISIONS/0019-native-core.md#5-verification)), with WivynKit `swift test` and `xcodebuild`; the core's fixture tests drive it through the protocol.
+| Change | Read next |
+| --- | --- |
+| UI or interaction | [Native app](apps/macos/README.md) · [Design](docs/design/README.md) |
+| Core behavior | [Core](apps/core/README.md) · [Conversations](docs/architecture/conversations.md) |
+| State or recovery | [Storage](docs/architecture/storage.md) · [Mind](docs/architecture/mind.md) |
+| IPC or settings | [Protocol](packages/protocol/README.md) · [Configuration](docs/guides/configuration.md) |
+| Measurements | [Evaluations](evals/README.md) |
+| Documentation and decisions | [Maintenance](docs/guides/development.md#maintain-the-docs) |
 
 ## Delivery
 
-Work directly on `main` ([ADR-0012](docs/DECISIONS/0012-direct-to-main.md)): commit verified changes that name their Linear issue, push, and keep the issue's status current. Report what was run and what was not in the issue. Releases and deployments are owner-only.
+- Make the smallest complete change. Leave unrelated work out. Test meaningful boundaries, durability,
+  safety policies and core journeys. Avoid assertions about markup or copy alone.
+- Update the affected explanation in place. Update status for user-visible changes. Record significant
+  choices in an ADR. Keep task history out of current docs.
+- Run `pnpm typecheck && pnpm test && pnpm build && pnpm run docs` for every change.
+  Follow [verification](docs/guides/verification.md) for native checks and additional coverage.
+- Work directly on `main`. Inspect the diff, commit verified changes with a descriptive message and push.
+  No issue ID or tracker update is required. Report what ran, what failed and what remains unverified
+  directly to the owner. Performance claims need before and after measurements.
+- Only the owner releases or deploys.

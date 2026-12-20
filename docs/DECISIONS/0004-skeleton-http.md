@@ -1,8 +1,8 @@
 # ADR-0004: Bounded HTTP for the connection skeleton
 
-> **Superseded.** Wivyn has no HTTP boundary: the core talks to the app over stdio ([ADR-0019](0019-native-core.md)).
+> **Superseded** Stdio in [ADR-0019](0019-native-core.md).
 
-Status: accepted for P0-001 with PR #2; message rejection stub superseded by accepted ADR-0005. Reviewed 2026-10-14.
+Original record: accepted for P0-001 with PR #2; message rejection stub superseded by accepted ADR-0005. Reviewed 2026-10-14.
 
 ## Context
 

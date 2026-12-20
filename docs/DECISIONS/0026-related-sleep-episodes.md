@@ -1,5 +1,7 @@
 # ADR-0026: Related episodes are citable sleep evidence
 
+> **Accepted** Related sleep evidence.
+
 Status: Accepted for WIVYN-204 (2026-11-17).
 
 Sleep must compare a new episode with earlier independent experiences even before graph edges exist. Previously phase 1 had only graph neighbors and phase 2 labelled lexical matches as counterexamples while excluding them from citable episode evidence.
@@ -10,4 +12,4 @@ Phase 1 retrieves at most four older matches per replay episode, deduplicates by
 
 Phase 1 allows reflection citations from surviving replay and related episode IDs. Phase 2 includes surviving related episodes in its citable episode set. Each verdict names `supportingEpisodes` and `opposingEpisodes`, with only supplied IDs and no overlap; subsequent proposals cite supporting IDs. A disposition stores opposition in `counter`, removes opposed IDs from support, and removes newly supporting IDs from old counter evidence. Unknown IDs remain rejected. Three independent non-rewound episodes on three local dates are still required to hold a disposition; existing independence and evidence validation are unchanged.
 
-There is no schema migration, public protocol change, extra runtime or dependency. The two new candidate-position arrays replace implicit counterexample classification; no compatibility path accepts the old verdict shape. Fake-model fixtures emit the new contract. The before/after 30-day moderate soak and per-night phase-input estimates are recorded in EVALS; they measure synthetic request cost, not live-model quality.
+There is no schema migration, public protocol change, extra runtime or dependency. The two new candidate-position arrays replace implicit counterexample classification; no compatibility path accepts the old verdict shape. Fake-model fixtures emit the new contract. The before/after 30-day moderate soak and per-night phase-input estimates are recorded in the [evaluation aggregate](../../evals/mind/bench/results/related-episodes-soak.json); they measure synthetic request cost, not live-model quality.

@@ -1,6 +1,8 @@
 # ADR-0013: Conversation turn cancellation
 
-Status: accepted, 2026-10-23 (owner decision on [WIVYN-17](https://linear.app/yeman/issue/WIVYN-17/composer-stop-cancel-a-conversation-turn)).
+> **Accepted** Turn cancellation.
+
+Status: accepted, 2026-10-23 (owner decision on WIVYN-17).
 
 ## Context
 

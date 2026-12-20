@@ -1,5 +1,7 @@
 # ADR-0019: The desktop becomes a native macOS app
 
+> **Accepted** Native macOS, stdio and fixed Core.
+
 Status: accepted, 2026-11-13 (proposed 2026-11-09; accepted with WIVYN-86 and WIVYN-104). Supersedes [ADR-0006](0006-electron-desktop-e2e.md), [ADR-0011](0011-frontend-v2.md), [ADR-0015](0015-naming.md) and [ADR-0017](0017-trellis.md), and amends [ADR-0010](0010-lean-verification.md) and [ADR-0014](0014-v2-architecture.md). Packaging, channel isolation and signing are specified in [ADR-0020](0020-packaging-and-channels.md).
 
 ## Context
@@ -79,7 +81,7 @@ Wivyn stays the product name; external packages (`pi-durable`, `chord`, `pele`) 
 | consolidation (Vesper) | notes before compaction, daily review into curated memory, Skill drafts | a pre-compaction hook, tasks, a skill-draft write in `skills` |
 | `diagram_check` | Mermaid validation tool (the `pele` seed) | registering a tool |
 
-They were removed in [WIVYN-87](https://linear.app/yeman/issue/WIVYN-87); the last commit that still contains them is `e247d5f`. Until `changes` and `rewind` return, Git is the only undo for the ungated agent, as ADR-0014 already accepted.
+They were removed in WIVYN-87; the last commit that still contains them is `e247d5f`. Until `changes` and `rewind` return, Git is the only undo for the ungated agent, as ADR-0014 already accepted.
 
 The core keeps `conversations`, `models`, `tools`, `context`, `memory`, `skills`, `mcp`, `web` (from the seed), `processes`, `plan`, `todo`, `ask` and `title`; `task`, `changes`, `rewind` and `notifications` were added back during the 0.1.0 work. `pins` and `activity` stay separate modules for now: folding them into `conversations` changes protocol method names, and the native spike redesigns that part of the protocol anyway (polling or pushed events for activity), so they are folded, or not, then.
 

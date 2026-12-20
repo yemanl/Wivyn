@@ -1,5 +1,7 @@
 # ADR-0001: Runtime and UI
 
+> **Amended** Runtime retained. UI replaced by [ADR-0019](0019-native-core.md).
+
 Status: **historical initial decision**. Its browser/Vite product direction and Tauri follow-up are **superseded by [ADR-0006](0006-electron-desktop-e2e.md)**. The Node.js/TypeScript + Pi Durable + SQLite Engine decision remains.
 
 ## Context

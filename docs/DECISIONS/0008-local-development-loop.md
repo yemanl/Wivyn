@@ -1,8 +1,8 @@
 # ADR-0008: Controlled local serial development
 
-> **Retired, 2026-11-09.** The local development loop (wivyn-loop) is no longer used and its policy page is deleted. Work follows [WORKFLOW](../WORKFLOW.md).
+> **Retired** Local loop removed.
 
-Status: Proposed until owner merges this governance PR; accepted by that manual merge.
+Original record: Proposed until owner merges this governance PR; accepted by that manual merge.
 
 ## Context
 
