@@ -36,7 +36,7 @@ function parseScalar(raw: string): string {
 }
 
 /**
- * Standard Agent Skills frontmatter parser shared by `skills` and `plugins`.
+ * Standard Agent Skills frontmatter parser.
  * Extracts `name`, `description` and optional `origin`, while safely allowing standard extension
  * fields (such as `version`, `allowed-tools`, `license`, `author`) and nested/list blocks.
  */

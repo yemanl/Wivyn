@@ -10,7 +10,6 @@ See [wire semantics and regeneration](../../packages/protocol/README.md).
 | --- | --- | --- | --- |
 | [context](../../apps/core/src/modules/context/index.ts) | — | — | — |
 | [memory](../../apps/core/src/modules/memory/index.ts) | [schema](../../packages/protocol/src/modules/memory.ts) | `nodes`, `node`, `revise`, `forget` | `changed` |
-| [plugins](../../apps/core/src/modules/plugins/index.ts) | [schema](../../packages/protocol/src/modules/plugins.ts) | `list`, `claudeCandidates`, `install`, `setEnabled`, `updateConfig`, `remove` | `changed` |
 | [tools](../../apps/core/src/modules/tools/index.ts) | [schema](../../packages/protocol/src/modules/tools.ts) | `files`, `lspStatus`, `lspToggle`, `lspStop`, `gitStatus` | `lspChanged` |
 | [hooks](../../apps/core/src/modules/hooks/index.ts) | [schema](../../packages/protocol/src/modules/hooks.ts) | `list`, `recentRuns`, `setEnabled`, `test`, `reload` | `changed`, `ran` |
 | [todo](../../apps/core/src/modules/todo/index.ts) | [schema](../../packages/protocol/src/modules/todo.ts) | `read` | `changed` |

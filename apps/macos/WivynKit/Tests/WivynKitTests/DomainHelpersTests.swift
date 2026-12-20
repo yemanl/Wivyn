@@ -55,13 +55,6 @@ import Testing
     Issue.record("Expected .projectsChanged")
   }
 
-  let pluginsLine = Data("{\"kind\":\"event\",\"module\":\"plugins\",\"event\":\"changed\",\"payload\":{}}".utf8)
-  if case .pluginsChanged = CoreEvent.decode(from: Core.RawEvent(module: "plugins", event: "changed", line: pluginsLine)) {
-    // ok
-  } else {
-    Issue.record("Expected .pluginsChanged")
-  }
-
   let mcpLine = Data("{\"kind\":\"event\",\"module\":\"mcp\",\"event\":\"changed\",\"payload\":{}}".utf8)
   if case .mcpChanged = CoreEvent.decode(from: Core.RawEvent(module: "mcp", event: "changed", line: mcpLine)) {
     // ok

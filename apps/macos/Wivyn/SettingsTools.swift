@@ -49,12 +49,11 @@ private struct SkillRow: View {
     Button(action: open) {
       HStack(spacing: 12) {
         if let icon = skill.icon, !icon.isEmpty {
-          BrandIconView(icon: icon, title: skill.plugin ?? skill.name, fallbackSymbol: "wand.and.stars", size: 24)
+          BrandIconView(icon: icon, title: skill.name, fallbackSymbol: "wand.and.stars", size: 24)
         }
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 7) {
             Text("/" + skill.name).font(.system(size: Metrics.ui, weight: .medium, design: .monospaced)).foregroundStyle(Palette.ink)
-            if let plugin = skill.plugin, !plugin.isEmpty { Tag(text: plugin, tone: Palette.wisteriaInk) }
             if let commands = skill.commands, !commands.isEmpty { Tag(text: "\(commands.count) 个子命令") }
           }
           Text(skill.description).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineLimit(1)
@@ -91,7 +90,6 @@ private struct SkillPage: View {
 
         HStack(alignment: .lastTextBaseline) {
           Text("/" + skill.name).font(Typeface.mono(19, weight: .medium)).foregroundStyle(Palette.ink)
-          if let plugin = skill.plugin, !plugin.isEmpty { Tag(text: "来自 \(plugin)", tone: Palette.wisteriaInk) }
           Tag(text: skill.scope == .project ? "这个项目的" : "哪儿都能用")
           Spacer(minLength: 8)
           Button("在访达中显示") { NSWorkspace.shared.activateFileViewerSelecting([file]) }.buttonStyle(QuietButton())
@@ -121,60 +119,31 @@ private struct SkillPage: View {
 
 // MARK: MCP
 
-/// Core reconciles MCP servers on save, removal and plugin changes. Show the connection results here.
+/// Core reconciles MCP servers on save and removal. Show the connection results here.
 struct McpSettings: View {
   @Environment(Session.self) private var session
   @State private var pasting = false
   private var store: SettingsStore { session.settings }
 
   var body: some View {
-    SettingsPage(title: "MCP", note: "接到 Wivyn 身上的外部工具。保存、移除或启停插件后会自动热生效，不需要重启核心。") {
+    SettingsPage(title: "MCP", note: "接到 Wivyn 身上的外部工具。保存或移除后立即生效。") {
       Button("粘贴配置") { pasting = true }.buttonStyle(PrimaryButton())
     } content: {
       if let notice = store.mcpNotice {
         Banner(symbol: "exclamationmark.triangle", text: notice, tone: Palette.rose).padding(.bottom, 18)
       }
-      if store.mcpStale {
-        Banner(symbol: "arrow.clockwise", text: "配置改了。核心启动时才读它，重启一下才生效，对话都还在。") {
-          Button("重启核心") { store.restartCore() }.buttonStyle(QuietButton())
-        }
-        .padding(.bottom, 18)
-      }
-      if store.servers.isEmpty, store.pending.isEmpty, store.loaded {
+      if store.servers.isEmpty, store.loaded {
         EmptyNote(title: "还没有接 MCP", note: "MCP 的说明里通常有一段 JSON 配置，\n整段贴进来就行。") {
           Button("粘贴配置") { pasting = true }.buttonStyle(PrimaryButton())
         }
-      } else if !store.servers.isEmpty || !store.pending.isEmpty {
+      } else if !store.servers.isEmpty {
         SettingsGroup {
           ForEach(store.servers, id: \.name) { server in ServerRow(server: server, tools: server.tools) }
-          ForEach(store.pending, id: \.self) { name in PendingServerRow(name: name) }
         }
       }
     }
     .sheet(pasting, close: { pasting = false }) { PasteForm { pasting = false } }
     .onAppear { if session.design, UserDefaults.standard.string(forKey: "sheet") == "mcp" { pasting = true } }
-  }
-}
-
-private struct PendingServerRow: View {
-  let name: String
-  @Environment(Session.self) private var session
-  @State private var hovered = false
-
-  var body: some View {
-    HStack(spacing: 10) {
-      Circle().strokeBorder(Palette.fog, lineWidth: 1.2).frame(width: 7, height: 7)
-      Text(name).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.ink2)
-      Spacer()
-      if hovered {
-        Button("移除") { session.settings.removeServer(name) }.buttonStyle(QuietButton())
-      } else {
-        Text("重启后连接").font(.system(size: Metrics.meta)).foregroundStyle(Palette.ink4)
-      }
-    }
-    .padding(.horizontal, 14).frame(height: 44)
-    .contentShape(.rect)
-    .scrollSafeHover { hovered = $0 }
   }
 }
 
@@ -199,14 +168,11 @@ private struct ServerRow: View {
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 7) {
             Text(server.name).font(.system(size: Metrics.ui, weight: .medium)).foregroundStyle(Palette.ink)
-            if let plugin = server.plugin, !plugin.isEmpty {
-              Tag(text: plugin, tone: Palette.wisteriaInk)
-            }
           }
           if !server.description.isEmpty { Text(server.description).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineLimit(1) }
         }
         Spacer(minLength: 8)
-        if hovered, server.plugin == nil {
+        if hovered {
           Button("移除") { session.settings.removeServer(server.name) }.buttonStyle(QuietButton())
         } else if server.status == .connected {
           if let tools { Text("\(tools) 个工具").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink3) }

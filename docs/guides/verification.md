@@ -2,16 +2,22 @@
 
 ## Every change
 
-Run from the root using the [pinned toolchain](getting-started.md).
+Run from the root after installing the [toolchain](getting-started.md) and
+[LayerFS](getting-started.md#enable-parallel-project-work).
 
 ```sh
 pnpm typecheck && pnpm test && pnpm build && pnpm run docs
 ```
 
 The default suite uses temporary stores and local fixtures. It exercises real Core and protocol paths
-without a provider account. For lint and architectural checks also run `pnpm lint` and
-`pnpm check:guardrails`. The shortcut `pnpm check` covers those two checks, typechecking and docs.
-Run `pnpm smoke` for the standalone Core journey.
+without a provider account.
+
+## Additional checks
+
+Run `pnpm lint`, `pnpm check:guardrails` and `pnpm smoke` to cover the remaining
+[manual CI](../../.github/workflows/ci.yml) steps. Report existing violations separately.
+Fix the source of a new violation. Never raise a [budget](../../scripts/guardrails-baseline.json)
+to pass a check. The shortcut `pnpm check` covers typechecking, lint, guardrails and docs only.
 
 If the protocol changed, regenerate Swift and documentation **before** running checks.
 See [changing a contract](../../packages/protocol/README.md#change-a-contract).

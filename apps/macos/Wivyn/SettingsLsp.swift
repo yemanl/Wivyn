@@ -3,7 +3,7 @@ import SwiftUI
 import WivynKit
 
 /// Language Server Protocol management: shows which servers are active, ready, missing, or disabled,
-/// lets the owner toggle or stop them live, and opens `~/.wivyn/lsp.json` for custom languages.
+/// lets the owner toggle or stop them live, and opens the current channel’s `lsp.json` for custom languages.
 struct LspSettings: View {
   @Environment(Session.self) private var session
 
@@ -98,9 +98,7 @@ private struct LspServerRow: View {
               .font(.system(size: Metrics.meta, design: .monospaced))
               .foregroundStyle(Palette.ink4)
               .lineLimit(1)
-            if let plugin = server.plugin, !plugin.isEmpty {
-              Tag(text: plugin, tone: Palette.wisteriaInk)
-            } else if server.custom {
+            if server.custom {
               Tag(text: "自定义")
             }
           }

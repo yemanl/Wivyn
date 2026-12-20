@@ -64,8 +64,6 @@ test('MCP save and remove write mcp.json privately and hot-reload connections wi
         }),
       },
     }) as McpMutation;
-    assert.equal(saved.stale, false);
-    assert.deepEqual(saved.pending, []);
     assert.deepEqual(saved.servers, [{ name: 'fixture', description: '', status: 'connected', tools: 2 }]);
     assert.equal((await stat(join(home, 'mcp.json'))).mode & 0o777, 0o600);
 
@@ -82,7 +80,7 @@ test('MCP save and remove write mcp.json privately and hot-reload connections wi
       method: 'remove',
       input: { name: 'fixture' },
     }) as McpMutation;
-    assert.deepEqual(removedLive, { servers: [], pending: [], stale: false });
+    assert.deepEqual(removedLive, { servers: [] });
     const afterRemove = await search.execute({ query: 'fixture' }, api, BACKGROUND_CONTEXT);
     assert.deepEqual(afterRemove.control?.addTools, []);
   } finally {

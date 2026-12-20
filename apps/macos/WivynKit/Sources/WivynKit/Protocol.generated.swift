@@ -888,54 +888,6 @@ public enum ChannelKind: String, Codable, Hashable, Sendable, CaseIterable {
   case telegram = "telegram"
 }
 
-public struct ClaudePluginCandidate: Codable, Hashable, Sendable {
-  public var id: String
-  public var name: String
-  public var displayName: String
-  public var version: String?
-  public var description: String
-  public var installPath: String
-  public var icon: String?
-  public var alreadyImported: Bool
-
-  public init(id: String, name: String, displayName: String, version: String? = nil, description: String, installPath: String, icon: String? = nil, alreadyImported: Bool) {
-    self.id = id
-    self.name = name
-    self.displayName = displayName
-    self.version = version
-    self.description = description
-    self.installPath = installPath
-    self.icon = icon
-    self.alreadyImported = alreadyImported
-  }
-
-  enum CodingKeys: String, CodingKey { case id; case name; case displayName; case version; case description; case installPath; case icon; case alreadyImported }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(String.self, forKey: .id)
-    name = try container.decode(String.self, forKey: .name)
-    displayName = try container.decode(String.self, forKey: .displayName)
-    version = try container.decodeIfPresent(String.self, forKey: .version)
-    description = try container.decode(String.self, forKey: .description)
-    installPath = try container.decode(String.self, forKey: .installPath)
-    icon = try container.decodeIfPresent(String.self, forKey: .icon)
-    alreadyImported = try container.decode(Bool.self, forKey: .alreadyImported)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(id, forKey: .id)
-    try container.encode(name, forKey: .name)
-    try container.encode(displayName, forKey: .displayName)
-    try container.encodeIfPresent(version, forKey: .version)
-    try container.encode(description, forKey: .description)
-    try container.encode(installPath, forKey: .installPath)
-    try container.encodeIfPresent(icon, forKey: .icon)
-    try container.encode(alreadyImported, forKey: .alreadyImported)
-  }
-}
-
 public struct CompactionPreference: Codable, Hashable, Sendable {
   public var enabled: Bool
   public var thresholdPercent: ThresholdPercent
@@ -2533,18 +2485,16 @@ public struct FileSkill: Codable, Hashable, Sendable {
   public var name: String
   public var description: String
   public var origin: String?
-  public var plugin: String?
   public var icon: String?
   public var path: String
   public var instructions: String?
   public var scope: Scope?
   public var commands: [String]?
 
-  public init(name: String, description: String, origin: String? = nil, plugin: String? = nil, icon: String? = nil, path: String, instructions: String? = nil, scope: Scope? = nil, commands: [String]? = nil) {
+  public init(name: String, description: String, origin: String? = nil, icon: String? = nil, path: String, instructions: String? = nil, scope: Scope? = nil, commands: [String]? = nil) {
     self.name = name
     self.description = description
     self.origin = origin
-    self.plugin = plugin
     self.icon = icon
     self.path = path
     self.instructions = instructions
@@ -2552,14 +2502,13 @@ public struct FileSkill: Codable, Hashable, Sendable {
     self.commands = commands
   }
 
-  enum CodingKeys: String, CodingKey { case name; case description; case origin; case plugin; case icon; case path; case instructions; case scope; case commands }
+  enum CodingKeys: String, CodingKey { case name; case description; case origin; case icon; case path; case instructions; case scope; case commands }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     name = try container.decode(String.self, forKey: .name)
     description = try container.decode(String.self, forKey: .description)
     origin = try container.decodeIfPresent(String.self, forKey: .origin)
-    plugin = try container.decodeIfPresent(String.self, forKey: .plugin)
     icon = try container.decodeIfPresent(String.self, forKey: .icon)
     path = try container.decode(String.self, forKey: .path)
     instructions = try container.decodeIfPresent(String.self, forKey: .instructions)
@@ -2572,7 +2521,6 @@ public struct FileSkill: Codable, Hashable, Sendable {
     try container.encode(name, forKey: .name)
     try container.encode(description, forKey: .description)
     try container.encodeIfPresent(origin, forKey: .origin)
-    try container.encodeIfPresent(plugin, forKey: .plugin)
     try container.encodeIfPresent(icon, forKey: .icon)
     try container.encode(path, forKey: .path)
     try container.encodeIfPresent(instructions, forKey: .instructions)
@@ -3000,7 +2948,6 @@ public enum HookRunStatus: String, Codable, Hashable, Sendable, CaseIterable {
 public enum HookSource: String, Codable, Hashable, Sendable, CaseIterable {
   case global = "global"
   case project = "project"
-  case plugin = "plugin"
 }
 
 public enum HookType: String, Codable, Hashable, Sendable, CaseIterable {
@@ -3068,11 +3015,10 @@ public struct LspServerStatus: Codable, Hashable, Sendable {
   public var binary: String?
   public var installHint: String?
   public var custom: Bool
-  public var plugin: String?
   public var icon: String?
   public var instances: [WivynKit.LspActiveInstance]
 
-  public init(id: String, displayName: String, extensions: [String], status: Status, binary: String? = nil, installHint: String? = nil, custom: Bool, plugin: String? = nil, icon: String? = nil, instances: [WivynKit.LspActiveInstance]) {
+  public init(id: String, displayName: String, extensions: [String], status: Status, binary: String? = nil, installHint: String? = nil, custom: Bool, icon: String? = nil, instances: [WivynKit.LspActiveInstance]) {
     self.id = id
     self.displayName = displayName
     self.extensions = extensions
@@ -3080,12 +3026,11 @@ public struct LspServerStatus: Codable, Hashable, Sendable {
     self.binary = binary
     self.installHint = installHint
     self.custom = custom
-    self.plugin = plugin
     self.icon = icon
     self.instances = instances
   }
 
-  enum CodingKeys: String, CodingKey { case id; case displayName; case extensions; case status; case binary; case installHint; case custom; case plugin; case icon; case instances }
+  enum CodingKeys: String, CodingKey { case id; case displayName; case extensions; case status; case binary; case installHint; case custom; case icon; case instances }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -3096,7 +3041,6 @@ public struct LspServerStatus: Codable, Hashable, Sendable {
     binary = try container.decodeIfPresent(String.self, forKey: .binary)
     installHint = try container.decodeIfPresent(String.self, forKey: .installHint)
     custom = try container.decode(Bool.self, forKey: .custom)
-    plugin = try container.decodeIfPresent(String.self, forKey: .plugin)
     icon = try container.decodeIfPresent(String.self, forKey: .icon)
     instances = try container.decode([WivynKit.LspActiveInstance].self, forKey: .instances)
   }
@@ -3110,7 +3054,6 @@ public struct LspServerStatus: Codable, Hashable, Sendable {
     try container.encode(binary, forKey: .binary)
     try container.encode(installHint, forKey: .installHint)
     try container.encode(custom, forKey: .custom)
-    try container.encodeIfPresent(plugin, forKey: .plugin)
     try container.encodeIfPresent(icon, forKey: .icon)
     try container.encode(instances, forKey: .instances)
   }
@@ -3125,29 +3068,21 @@ public struct LspServerStatus: Codable, Hashable, Sendable {
 
 public struct McpMutation: Codable, Hashable, Sendable {
   public var servers: [WivynKit.McpServer]
-  public var pending: [String]
-  public var stale: Bool
 
-  public init(servers: [WivynKit.McpServer], pending: [String], stale: Bool) {
+  public init(servers: [WivynKit.McpServer]) {
     self.servers = servers
-    self.pending = pending
-    self.stale = stale
   }
 
-  enum CodingKeys: String, CodingKey { case servers; case pending; case stale }
+  enum CodingKeys: String, CodingKey { case servers }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     servers = try container.decode([WivynKit.McpServer].self, forKey: .servers)
-    pending = try container.decode([String].self, forKey: .pending)
-    stale = try container.decode(Bool.self, forKey: .stale)
   }
 
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(servers, forKey: .servers)
-    try container.encode(pending, forKey: .pending)
-    try container.encode(stale, forKey: .stale)
   }
 }
 
@@ -3157,20 +3092,18 @@ public struct McpServer: Codable, Hashable, Sendable {
   public var status: Status
   public var tools: Int?
   public var error: String?
-  public var plugin: String?
   public var icon: String?
 
-  public init(name: String, description: String, status: Status, tools: Int? = nil, error: String? = nil, plugin: String? = nil, icon: String? = nil) {
+  public init(name: String, description: String, status: Status, tools: Int? = nil, error: String? = nil, icon: String? = nil) {
     self.name = name
     self.description = description
     self.status = status
     self.tools = tools
     self.error = error
-    self.plugin = plugin
     self.icon = icon
   }
 
-  enum CodingKeys: String, CodingKey { case name; case description; case status; case tools; case error; case plugin; case icon }
+  enum CodingKeys: String, CodingKey { case name; case description; case status; case tools; case error; case icon }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -3179,7 +3112,6 @@ public struct McpServer: Codable, Hashable, Sendable {
     status = try container.decode(Status.self, forKey: .status)
     tools = try container.decodeIfPresent(Int.self, forKey: .tools)
     error = try container.decodeIfPresent(String.self, forKey: .error)
-    plugin = try container.decodeIfPresent(String.self, forKey: .plugin)
     icon = try container.decodeIfPresent(String.self, forKey: .icon)
   }
 
@@ -3190,7 +3122,6 @@ public struct McpServer: Codable, Hashable, Sendable {
     try container.encode(status, forKey: .status)
     try container.encodeIfPresent(tools, forKey: .tools)
     try container.encodeIfPresent(error, forKey: .error)
-    try container.encodeIfPresent(plugin, forKey: .plugin)
     try container.encodeIfPresent(icon, forKey: .icon)
   }
 
@@ -3827,213 +3758,6 @@ public struct PlanState: Codable, Hashable, Sendable {
     try container.encode(conversationId, forKey: .conversationId)
     try container.encode(on, forKey: .on)
     try container.encode(ready, forKey: .ready)
-  }
-}
-
-public struct PluginComponents: Codable, Hashable, Sendable {
-  public var skills: [String]
-  public var commands: [String]
-  public var mcpServers: [String]
-  public var lspServers: [String]
-
-  public init(skills: [String], commands: [String], mcpServers: [String], lspServers: [String]) {
-    self.skills = skills
-    self.commands = commands
-    self.mcpServers = mcpServers
-    self.lspServers = lspServers
-  }
-
-  enum CodingKeys: String, CodingKey { case skills; case commands; case mcpServers; case lspServers }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    skills = try container.decode([String].self, forKey: .skills)
-    commands = try container.decode([String].self, forKey: .commands)
-    mcpServers = try container.decode([String].self, forKey: .mcpServers)
-    lspServers = try container.decode([String].self, forKey: .lspServers)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(skills, forKey: .skills)
-    try container.encode(commands, forKey: .commands)
-    try container.encode(mcpServers, forKey: .mcpServers)
-    try container.encode(lspServers, forKey: .lspServers)
-  }
-}
-
-public typealias PluginId = String
-
-public struct PluginInfo: Codable, Hashable, Sendable {
-  public var id: WivynKit.PluginId
-  public var name: String
-  public var displayName: String
-  public var version: String?
-  public var description: String
-  public var author: String?
-  public var homepage: String?
-  public var icon: String?
-  public var enabled: Bool
-  public var path: String
-  public var source: WivynKit.PluginSource
-  public var installedAt: String
-  public var components: WivynKit.PluginComponents
-  public var userConfig: [WivynKit.PluginUserConfigField]
-  public var warnings: [String]
-
-  public init(id: WivynKit.PluginId, name: String, displayName: String, version: String? = nil, description: String, author: String? = nil, homepage: String? = nil, icon: String? = nil, enabled: Bool, path: String, source: WivynKit.PluginSource, installedAt: String, components: WivynKit.PluginComponents, userConfig: [WivynKit.PluginUserConfigField], warnings: [String]) {
-    self.id = id
-    self.name = name
-    self.displayName = displayName
-    self.version = version
-    self.description = description
-    self.author = author
-    self.homepage = homepage
-    self.icon = icon
-    self.enabled = enabled
-    self.path = path
-    self.source = source
-    self.installedAt = installedAt
-    self.components = components
-    self.userConfig = userConfig
-    self.warnings = warnings
-  }
-
-  enum CodingKeys: String, CodingKey { case id; case name; case displayName; case version; case description; case author; case homepage; case icon; case enabled; case path; case source; case installedAt; case components; case userConfig; case warnings }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(WivynKit.PluginId.self, forKey: .id)
-    name = try container.decode(String.self, forKey: .name)
-    displayName = try container.decode(String.self, forKey: .displayName)
-    version = try container.decodeIfPresent(String.self, forKey: .version)
-    description = try container.decode(String.self, forKey: .description)
-    author = try container.decodeIfPresent(String.self, forKey: .author)
-    homepage = try container.decodeIfPresent(String.self, forKey: .homepage)
-    icon = try container.decodeIfPresent(String.self, forKey: .icon)
-    enabled = try container.decode(Bool.self, forKey: .enabled)
-    path = try container.decode(String.self, forKey: .path)
-    source = try container.decode(WivynKit.PluginSource.self, forKey: .source)
-    installedAt = try container.decode(String.self, forKey: .installedAt)
-    components = try container.decode(WivynKit.PluginComponents.self, forKey: .components)
-    userConfig = try container.decode([WivynKit.PluginUserConfigField].self, forKey: .userConfig)
-    warnings = try container.decode([String].self, forKey: .warnings)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(id, forKey: .id)
-    try container.encode(name, forKey: .name)
-    try container.encode(displayName, forKey: .displayName)
-    try container.encodeIfPresent(version, forKey: .version)
-    try container.encode(description, forKey: .description)
-    try container.encodeIfPresent(author, forKey: .author)
-    try container.encodeIfPresent(homepage, forKey: .homepage)
-    try container.encodeIfPresent(icon, forKey: .icon)
-    try container.encode(enabled, forKey: .enabled)
-    try container.encode(path, forKey: .path)
-    try container.encode(source, forKey: .source)
-    try container.encode(installedAt, forKey: .installedAt)
-    try container.encode(components, forKey: .components)
-    try container.encode(userConfig, forKey: .userConfig)
-    try container.encode(warnings, forKey: .warnings)
-  }
-}
-
-public struct PluginSource: Codable, Hashable, Sendable {
-  public var kind: WivynKit.PluginSourceKind
-  public var location: String
-  public var mode: Mode?
-
-  public init(kind: WivynKit.PluginSourceKind, location: String, mode: Mode? = nil) {
-    self.kind = kind
-    self.location = location
-    self.mode = mode
-  }
-
-  enum CodingKeys: String, CodingKey { case kind; case location; case mode }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    kind = try container.decode(WivynKit.PluginSourceKind.self, forKey: .kind)
-    location = try container.decode(String.self, forKey: .location)
-    mode = try container.decodeIfPresent(Mode.self, forKey: .mode)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(kind, forKey: .kind)
-    try container.encode(location, forKey: .location)
-    try container.encodeIfPresent(mode, forKey: .mode)
-  }
-
-  public enum Mode: String, Codable, Hashable, Sendable, CaseIterable {
-    case copy = "copy"
-    case symlink = "symlink"
-  }
-}
-
-public enum PluginSourceKind: String, Codable, Hashable, Sendable, CaseIterable {
-  case local = "local"
-  case git = "git"
-  case claude = "claude"
-}
-
-public struct PluginUserConfigField: Codable, Hashable, Sendable {
-  public var key: String
-  public var title: String
-  public var description: String?
-  public var type: TypeValue
-  public var sensitive: Bool
-  public var required: Bool
-  public var defaultValue: String?
-  public var isSet: Bool
-  public var value: String?
-
-  public init(key: String, title: String, description: String? = nil, type: TypeValue, sensitive: Bool, required: Bool, defaultValue: String? = nil, isSet: Bool, value: String? = nil) {
-    self.key = key
-    self.title = title
-    self.description = description
-    self.type = type
-    self.sensitive = sensitive
-    self.required = required
-    self.defaultValue = defaultValue
-    self.isSet = isSet
-    self.value = value
-  }
-
-  enum CodingKeys: String, CodingKey { case key; case title; case description; case type; case sensitive; case required; case defaultValue; case isSet; case value }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    key = try container.decode(String.self, forKey: .key)
-    title = try container.decode(String.self, forKey: .title)
-    description = try container.decodeIfPresent(String.self, forKey: .description)
-    type = try container.decode(TypeValue.self, forKey: .type)
-    sensitive = try container.decode(Bool.self, forKey: .sensitive)
-    required = try container.decode(Bool.self, forKey: .required)
-    defaultValue = try container.decodeIfPresent(String.self, forKey: .defaultValue)
-    isSet = try container.decode(Bool.self, forKey: .isSet)
-    value = try container.decodeIfPresent(String.self, forKey: .value)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(key, forKey: .key)
-    try container.encode(title, forKey: .title)
-    try container.encodeIfPresent(description, forKey: .description)
-    try container.encode(type, forKey: .type)
-    try container.encode(sensitive, forKey: .sensitive)
-    try container.encode(required, forKey: .required)
-    try container.encodeIfPresent(defaultValue, forKey: .defaultValue)
-    try container.encode(isSet, forKey: .isSet)
-    try container.encodeIfPresent(value, forKey: .value)
-  }
-
-  public enum TypeValue: String, Codable, Hashable, Sendable, CaseIterable {
-    case string = "string"
-    case number = "number"
-    case boolean = "boolean"
   }
 }
 
@@ -8320,176 +8044,6 @@ public enum Modules {
           try container.encode(conversationId, forKey: .conversationId)
         }
       }
-    }
-  }
-
-  public enum Plugins {
-    public enum List: Method {
-      public static let module = "plugins"
-      public static let method = "list"
-      public typealias Input = Empty
-      public typealias Output = [WivynKit.PluginInfo]
-    }
-
-    public enum ClaudeCandidates: Method {
-      public static let module = "plugins"
-      public static let method = "claudeCandidates"
-      public typealias Input = Empty
-      public typealias Output = [WivynKit.ClaudePluginCandidate]
-    }
-
-    public enum Install: Method {
-      public static let module = "plugins"
-      public static let method = "install"
-      public typealias Output = WivynKit.PluginInfo
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var source: String
-        public var kind: WivynKit.PluginSourceKind?
-        public var mode: Mode?
-        public var id: WivynKit.PluginId?
-
-        public init(source: String, kind: WivynKit.PluginSourceKind? = nil, mode: Mode? = nil, id: WivynKit.PluginId? = nil) {
-          self.source = source
-          self.kind = kind
-          self.mode = mode
-          self.id = id
-        }
-
-        enum CodingKeys: String, CodingKey { case source; case kind; case mode; case id }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          source = try container.decode(String.self, forKey: .source)
-          kind = try container.decodeIfPresent(WivynKit.PluginSourceKind.self, forKey: .kind)
-          mode = try container.decodeIfPresent(Mode.self, forKey: .mode)
-          id = try container.decodeIfPresent(WivynKit.PluginId.self, forKey: .id)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(source, forKey: .source)
-          try container.encodeIfPresent(kind, forKey: .kind)
-          try container.encodeIfPresent(mode, forKey: .mode)
-          try container.encodeIfPresent(id, forKey: .id)
-        }
-
-        public enum Mode: String, Codable, Hashable, Sendable, CaseIterable {
-          case copy = "copy"
-          case symlink = "symlink"
-        }
-      }
-    }
-
-    public enum SetEnabled: Method {
-      public static let module = "plugins"
-      public static let method = "setEnabled"
-      public typealias Output = WivynKit.PluginInfo
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var id: WivynKit.PluginId
-        public var enabled: Bool
-
-        public init(id: WivynKit.PluginId, enabled: Bool) {
-          self.id = id
-          self.enabled = enabled
-        }
-
-        enum CodingKeys: String, CodingKey { case id; case enabled }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          id = try container.decode(WivynKit.PluginId.self, forKey: .id)
-          enabled = try container.decode(Bool.self, forKey: .enabled)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(id, forKey: .id)
-          try container.encode(enabled, forKey: .enabled)
-        }
-      }
-    }
-
-    public enum UpdateConfig: Method {
-      public static let module = "plugins"
-      public static let method = "updateConfig"
-      public typealias Output = WivynKit.PluginInfo
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var id: WivynKit.PluginId
-        public var values: [String: String]
-
-        public init(id: WivynKit.PluginId, values: [String: String]) {
-          self.id = id
-          self.values = values
-        }
-
-        enum CodingKeys: String, CodingKey { case id; case values }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          id = try container.decode(WivynKit.PluginId.self, forKey: .id)
-          values = try container.decode([String: String].self, forKey: .values)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(id, forKey: .id)
-          try container.encode(values, forKey: .values)
-        }
-      }
-    }
-
-    public enum Remove: Method {
-      public static let module = "plugins"
-      public static let method = "remove"
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var id: WivynKit.PluginId
-
-        public init(id: WivynKit.PluginId) {
-          self.id = id
-        }
-
-        enum CodingKeys: String, CodingKey { case id }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          id = try container.decode(WivynKit.PluginId.self, forKey: .id)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(id, forKey: .id)
-        }
-      }
-
-      public struct Output: Codable, Hashable, Sendable {
-        public var removed: Bool
-
-        public init(removed: Bool) {
-          self.removed = removed
-        }
-
-        enum CodingKeys: String, CodingKey { case removed }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          removed = try container.decode(Bool.self, forKey: .removed)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(removed, forKey: .removed)
-        }
-      }
-    }
-
-    public enum ChangedEvent: Event {
-      public static let module = "plugins"
-      public static let event = "changed"
-      public typealias Payload = Empty
     }
   }
 

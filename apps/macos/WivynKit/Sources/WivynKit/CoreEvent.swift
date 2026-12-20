@@ -5,7 +5,6 @@ public enum CoreEvent: Sendable {
   case notificationPosted(Notice)
   case presenceUpdated(text: String?, composedAt: String?)
   case reminderFired(Reminder)
-  case pluginsChanged
   case mcpChanged
   case mindChanged(module: MindArea)
   case conversationChanged(ConversationId)
@@ -33,9 +32,6 @@ public enum CoreEvent: Sendable {
     }
     if let reminder = raw.decode(Modules.Pulse.ReminderEvent.self) {
       return .reminderFired(reminder)
-    }
-    if raw.module == "plugins", raw.event == "changed" {
-      return .pluginsChanged
     }
     if raw.module == "mcp", raw.event == "changed" {
       return .mcpChanged

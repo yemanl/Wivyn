@@ -157,9 +157,6 @@ async function runCommandHook(
       WIVYN_HOOK_EVENT: payload.event,
       CLAUDE_PROJECT_DIR: spawnCwd,
       WIVYN_PROJECT_DIR: spawnCwd,
-      ...(rule.pluginRoot
-        ? { CLAUDE_PLUGIN_ROOT: rule.pluginRoot, WIVYN_PLUGIN_ROOT: rule.pluginRoot }
-        : {}),
     };
 
     const child = spawn('/bin/sh', ['-c', command], {

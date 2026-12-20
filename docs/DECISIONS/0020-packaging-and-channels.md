@@ -21,6 +21,3 @@ Keep ordinary conversation data separate. A blank seed still copies configuratio
 Each channel needs its own setup. Channel isolation protects Wivyn-owned data from accidental
 mixing. Tools can still reach files accessible to the owner. See [storage](../architecture/storage.md)
 and [owner release operations](../guides/release.md).
-
-This decision covers app packaging. The earlier objection to declarative capability bundles
-remains an [open question](../architecture/extensions.md#decision-gap).

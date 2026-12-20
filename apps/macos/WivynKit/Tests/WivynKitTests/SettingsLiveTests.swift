@@ -272,8 +272,6 @@ private func posixPermissions(at url: URL) throws -> Int {
   }
   """
   let mcpSaved = try await core1.call(Modules.Mcp.Save.self, .init(json: mcpJson))
-  #expect(mcpSaved.pending.isEmpty)
-  #expect(mcpSaved.stale == false)
   #expect(mcpSaved.servers == [McpServer(name: "local", description: "", status: .connected, tools: 2)])
   #expect(try posixPermissions(at: home.appending(path: "mcp.json")) == 0o600)
 
@@ -292,8 +290,6 @@ private func posixPermissions(at url: URL) throws -> Int {
   #expect(connectedServers == [McpServer(name: "local", description: "", status: .connected, tools: 2)])
 
   let mcpRemoved = try await core2.call(Modules.Mcp.Remove.self, .init(name: "local"))
-  #expect(mcpRemoved.pending.isEmpty)
-  #expect(mcpRemoved.stale == false)
   #expect(mcpRemoved.servers.isEmpty)
 
   await core2.close()

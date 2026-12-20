@@ -3,7 +3,7 @@ import SwiftUI
 import WivynKit
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-  case general, appearance, models, automations, hooks, channels, plugins, skills, mcp, lsp, web
+  case general, appearance, models, automations, hooks, channels, skills, mcp, lsp, web
   /// The motion sample page; on sample data only.
   case motion
   var id: Self { self }
@@ -16,7 +16,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case .automations: "常驻托付"
     case .hooks: "生命周期钩子"
     case .channels: "离桌通道"
-    case .plugins: "Plugins"
     case .skills: "Skills"
     case .mcp: "MCP"
     case .lsp: "LSP"
@@ -33,7 +32,6 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case .automations: "clock.badge.checkmark"
     case .hooks: "bolt.horizontal"
     case .channels: "paperplane"
-    case .plugins: "puzzlepiece.extension"
     case .skills: "wand.and.stars"
     case .mcp: "point.3.connected.trianglepath.dotted"
     case .lsp: "curlybraces"
@@ -76,7 +74,7 @@ struct SettingsNav: View {
         navRow(section)
       }
       GroupLabel(title: "扩展与工具")
-      ForEach([SettingsSection.plugins, .skills, .mcp, .lsp, .web] + (session.design ? [.motion] : [])) { section in
+      ForEach([SettingsSection.skills, .mcp, .lsp, .web] + (session.design ? [.motion] : [])) { section in
         navRow(section)
       }
       Spacer(minLength: 0)
@@ -105,7 +103,6 @@ struct SettingsPages: View {
       case .automations: AutomationsSettings()
       case .hooks: HooksSettings()
       case .channels: ChannelsSettings()
-      case .plugins: PluginSettings()
       case .skills: SkillSettings()
       case .mcp: McpSettings()
       case .lsp: LspSettings()

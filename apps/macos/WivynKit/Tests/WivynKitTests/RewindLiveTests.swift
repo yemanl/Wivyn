@@ -29,6 +29,7 @@ private let rewindRepoRoot = URL(filePath: #filePath).deletingLastPathComponent(
   for key in Array(env.keys) where key.hasPrefix("WIVYN_") { env.removeValue(forKey: key) }
   env["WIVYN_HOME"] = root.appending(path: "home").path
   env["WIVYN_DATA_DIRECTORY"] = root.appending(path: "data").path
+  env["WIVYN_CHANNEL"] = "uitest"
   env["WIVYN_OFF"] = "title"
   env["WIVYN_MODEL_ENABLED"] = "1"
   env["WIVYN_MODEL_BASE_URL"] = "http://127.0.0.1:\(gateway.port)/v1"

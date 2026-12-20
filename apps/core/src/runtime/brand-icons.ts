@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { access, mkdir, stat } from 'node:fs/promises';
-import { extname, join, relative, resolve } from 'node:path';
+import { extname, join } from 'node:path';
 import { atomicWriteFile } from './atomic-file.js';
 
 export type McpProtocolIcon = {
@@ -11,22 +11,6 @@ export type McpProtocolIcon = {
 };
 
 const ICON_EXTENSIONS = new Set(['.png', '.svg', '.webp', '.jpg', '.jpeg', '.ico', '.icns']);
-const STANDARD_ICON_PATHS = [
-  'icon.png',
-  'icon.svg',
-  'icon.webp',
-  'icon.jpg',
-  'icon.jpeg',
-  'logo.png',
-  'logo.svg',
-  '.claude-plugin/icon.png',
-  '.claude-plugin/icon.svg',
-  'assets/icon.png',
-  'assets/icon.svg',
-  'assets/logo.png',
-  'assets/logo.svg',
-];
-
 const FETCH_TIMEOUT_MS = 4_000;
 const MAX_ICON_BYTES = 512 * 1024;
 const KNOWN_SECOND_LEVEL_TLDS = new Set([
@@ -48,11 +32,6 @@ async function fileExists(filePath: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function isInsideRoot(root: string, candidate: string): boolean {
-  const rel = relative(resolve(root), resolve(candidate));
-  return rel !== '' && !rel.startsWith('..') && !rel.includes('\0');
 }
 
 function extFromContentType(contentType: string, fallbackUrl: string): string | null {
@@ -84,7 +63,7 @@ function looksLikeImageBuffer(buf: Uint8Array, ext: string): boolean {
   return true;
 }
 
-/** Pick the best icon entry from an MCP/Plugin `icons` array (prefer raster PNG/WebP over SVG). */
+/** Pick the best icon entry from an MCP `icons` array (prefer raster PNG/WebP over SVG). */
 export function pickBestIcon(icons: readonly McpProtocolIcon[] | undefined): string | undefined {
   if (!icons?.length) return undefined;
   const scored = icons
@@ -188,35 +167,6 @@ export async function cacheRemoteIcon(
 }
 
 /**
- * Resolve a plugin's official icon synchronously from local files / data URIs,
- * or return an HTTPS URL if declared in manifest.
- */
-export async function resolveLocalPluginIcon(
-  pluginDir: string,
-  manifestIcon?: string,
-  manifestIcons?: readonly McpProtocolIcon[],
-): Promise<string | undefined> {
-  const declared = manifestIcon?.trim() || pickBestIcon(manifestIcons);
-  if (declared) {
-    if (declared.startsWith('data:image/')) return declared;
-    if (declared.startsWith('https://') || declared.startsWith('http://')) return declared;
-    const resolved = resolve(pluginDir, declared);
-    if (
-      isInsideRoot(pluginDir, resolved) &&
-      ICON_EXTENSIONS.has(extname(resolved).toLowerCase()) &&
-      (await fileExists(resolved))
-    ) {
-      return resolved;
-    }
-  }
-  for (const rel of STANDARD_ICON_PATHS) {
-    const candidate = resolve(pluginDir, rel);
-    if (await fileExists(candidate)) return candidate;
-  }
-  return undefined;
-}
-
-/**
  * Resolve and cache the official brand icon for a remote domain (e.g. `linear.app` -> cached PNG path).
  * Tries Apple Touch Icon, direct favicon, and high-res Google Favicon service as fallback.
  */
@@ -244,8 +194,7 @@ export async function resolveDomainIcon(home: string, rawUrl: string): Promise<s
 /**
  * Resolve the best official icon for an MCP server:
  * 1. Official MCP protocol `serverInfo.icons`
- * 2. Owning plugin's icon (if provided)
- * 3. Official domain icon for remote HTTP MCP servers (e.g. Linear, Figma, Notion)
+ * 2. Official domain icon for remote HTTP MCP servers (e.g. Linear, Figma, Notion)
  */
 export async function resolveMcpOfficialIcon(
   home: string,
@@ -253,7 +202,6 @@ export async function resolveMcpOfficialIcon(
     serverInfoIcons?: readonly McpProtocolIcon[] | undefined;
     websiteUrl?: string | undefined;
     serverUrl?: string | undefined;
-    pluginIcon?: string | undefined;
   },
 ): Promise<string | undefined> {
   const fromProtocol = pickBestIcon(options.serverInfoIcons);
@@ -263,13 +211,6 @@ export async function resolveMcpOfficialIcon(
       const cached = await cacheRemoteIcon(home, fromProtocol);
       return cached ?? fromProtocol;
     }
-  }
-  if (options.pluginIcon) {
-    if (options.pluginIcon.startsWith('https://') || options.pluginIcon.startsWith('http://')) {
-      const cached = await cacheRemoteIcon(home, options.pluginIcon);
-      return cached ?? options.pluginIcon;
-    }
-    return options.pluginIcon;
   }
   const urlForDomain = options.websiteUrl ?? options.serverUrl;
   if (urlForDomain) {

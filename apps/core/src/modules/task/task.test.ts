@@ -23,6 +23,42 @@ function alive(pid: number): boolean {
 
 const toolsOf = (body: Body) => (body.tools ?? []).map(t => t.function.name);
 
+test('rejects a dry run without a project before starting any child in the batch', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-no-project-'));
+  let childStarted = false;
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user'));
+    if (lastUser.includes('CHILD_PROBE')) childStarted = true;
+    if (lastUser.includes('PARENT_PROBE') && !body.messages.some(m => m.role === 'tool')) {
+      response.end(toolCalls({
+        id: 'invalid_batch', name: 'task', arguments: { tasks: [
+          { kind: 'general', description: 'Write', prompt: 'CHILD_PROBE_A' },
+          { kind: 'general', description: 'Stage', prompt: 'CHILD_PROBE_B', mode: 'dry_run' },
+        ] },
+      }));
+      return;
+    }
+    response.end(streamed('Done'));
+  });
+  const core = await openCore(root, { env: server.env() });
+  try {
+    const conversationId = await core.root();
+    await core.conversations.submit(SubmissionSchema.parse({
+      schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'PARENT_PROBE',
+    }));
+    const result = await settled(core, conversationId);
+    const task = result.items.find(item => item.type === 'tool' && item.name === 'task');
+    assert.ok(task?.type === 'tool' && task.status === 'error');
+    assert.match(task.output, /dry_run.*project/);
+    assert.equal(childStarted, false);
+  } finally {
+    await core.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('explore and general subagents enforce metadata-driven tool roles, plan constraints, single-level isolation and clean search indexing', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-task-roles-'));
   const project = join(root, 'project');

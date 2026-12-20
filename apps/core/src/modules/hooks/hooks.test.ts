@@ -11,8 +11,6 @@ import {
 } from '@wivyn/protocol';
 import { defineModule, defineTool, Type, type ModuleTool } from '../../runtime/module.js';
 import { openRuntime } from '../../runtime/runtime.js';
-import pluginsModule from '../plugins/index.js';
-import { parsePluginDirectory } from '../plugins/manifest.js';
 import hooksModule from './index.js';
 import { matchesHookMatcher, parseHooksJson } from './loader.js';
 import { HookRunBuffer } from './runner.js';
@@ -63,79 +61,6 @@ test('matchesHookMatcher handles Claude Code aliases, regexes, wildcards, and ma
   assert.equal(matchesHookMatcher('mcp__linear__.*', 'mcp__linear__create_issue'), true);
   assert.equal(matchesHookMatcher('[unclosed|Bash', 'bash'), true);
   assert.equal(matchesHookMatcher('Edit', null), false);
-});
-
-test('Claude Code hooks.json parsing expands plugin vars, maps Stop -> TurnEnd, and drops legacy warning', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-hooks-plugin-'));
-  try {
-    const pluginDir = join(root, 'demo-plugin');
-    await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true });
-    await mkdir(join(pluginDir, 'hooks'), { recursive: true });
-
-    await writeFile(
-      join(pluginDir, '.claude-plugin', 'plugin.json'),
-      JSON.stringify({
-        name: 'demo-hooks',
-        displayName: 'Demo Hooks',
-        hooks: {
-          PreCompact: [
-            {
-              matcher: 'auto',
-              hooks: [{ type: 'command', command: 'echo ${WIVYN_PLUGIN_ROOT}/compact.sh', timeout: 5 }],
-            },
-          ],
-        },
-      }),
-    );
-
-    await writeFile(
-      join(pluginDir, 'hooks', 'hooks.json'),
-      JSON.stringify({
-        hooks: {
-          PreToolUse: [
-            {
-              matcher: 'Edit|Write',
-              hooks: [
-                { type: 'command', command: '${CLAUDE_PLUGIN_ROOT}/check.sh', timeout: 10 },
-              ],
-            },
-          ],
-          Stop: [
-            {
-              hooks: [{ type: 'command', command: 'echo done', timeout: 200 }],
-            },
-          ],
-        },
-      }),
-    );
-
-    const parsed = await parsePluginDirectory(pluginDir, 'demo-hooks', {
-      pluginDataDir: join(root, 'data'),
-    });
-
-    assert.equal(
-      parsed.warnings.some(w => w.includes('暂不执行插件 Hooks')),
-      false,
-      'Legacy unsupported hooks warning should be removed',
-    );
-    assert.equal(parsed.hooks.length, 3);
-    const preTool = parsed.hooks.find(h => h.event === 'PreToolUse');
-    assert.ok(preTool);
-    assert.equal(preTool.matcher, 'Edit|Write');
-    assert.equal(preTool.command, `${pluginDir}/check.sh`);
-    assert.equal(preTool.timeoutMs, 10_000);
-
-    const turnEnd = parsed.hooks.find(h => h.event === 'TurnEnd');
-    assert.ok(turnEnd, 'Stop alias should map to TurnEnd');
-    assert.equal(turnEnd.timeoutMs, 120_000, 'Timeout should clamp to 120s max');
-
-    const preCompact = parsed.hooks.find(h => h.event === 'PreCompact');
-    assert.ok(preCompact);
-    assert.equal(preCompact.command, `echo ${pluginDir}/compact.sh`);
-    assert.equal(preCompact.timeoutMs, 5_000);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
 });
 
 test('parseHooksJson supports flat rules and Stop alias', () => {
@@ -222,12 +147,12 @@ test('PreToolUse allow/block, PostToolUse shell execution + wrap order before ch
   const runtime = await openRuntime({
     home,
     dataDirectory: join(root, 'data'),
-    modules: [pluginsModule, stubTools, hooksModule, changesSpy],
+    modules: [stubTools, hooksModule, changesSpy],
     onEvent: ev => events.push(ev),
   });
 
   try {
-    const extOrder = ['plugins', 'tools', 'hooks', 'changes'];
+    const extOrder = ['tools', 'hooks', 'changes'];
 
     // 1. Zero-config default never blocks anything
     const writeTool = getWrappedTool(runtime, 'write', extOrder);
@@ -382,14 +307,12 @@ console.log(JSON.stringify({ additionalContext: 'Formatted output' }));
   }
 });
 
-test('HTTP hooks, plugin hot-reload, TurnEnd onWorking (skipping pulse), PreCompact, and ring buffer cap', async () => {
+test('HTTP hooks, configuration reload, TurnEnd onWorking (skipping pulse), PreCompact, and ring buffer cap', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-hooks-http-'));
   const home = join(root, 'home');
   const projectDir = join(root, 'proj');
-  const pluginSrc = join(root, 'hook-plugin');
   await mkdir(projectDir, { recursive: true });
-  await mkdir(join(pluginSrc, '.claude-plugin'), { recursive: true });
-  await mkdir(join(pluginSrc, 'hooks'), { recursive: true });
+  await mkdir(home, { recursive: true });
 
   const receivedPayloads: Array<Record<string, unknown>> = [];
   const server = createServer((req, res) => {
@@ -413,11 +336,7 @@ test('HTTP hooks, plugin hot-reload, TurnEnd onWorking (skipping pulse), PreComp
   const hookUrl = `http://127.0.0.1:${address.port}/hook`;
 
   await writeFile(
-    join(pluginSrc, '.claude-plugin', 'plugin.json'),
-    JSON.stringify({ name: 'net-hooks', displayName: 'Net Hooks' }),
-  );
-  await writeFile(
-    join(pluginSrc, 'hooks', 'hooks.json'),
+    join(home, 'hooks.json'),
     JSON.stringify({
       hooks: {
         PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'http', url: hookUrl }] }],
@@ -465,25 +384,18 @@ test('HTTP hooks, plugin hot-reload, TurnEnd onWorking (skipping pulse), PreComp
     runtime = await openRuntime({
       home,
       dataDirectory: join(root, 'data'),
-      modules: [pluginsModule, stubTools, hooksModule, mockConversations],
+      modules: [stubTools, hooksModule, mockConversations],
     });
-    // Install plugin -> hooks auto-reloaded
-    await runtime.call({
-      module: 'plugins',
-      method: 'install',
-      input: { source: pluginSrc, mode: 'symlink' },
-    });
-
     const rules = (await runtime.call({
       module: 'hooks',
       method: 'list',
       input: { cwd: projectDir },
     })) as HookRule[];
     assert.equal(rules.length, 3);
-    assert.ok(rules.every(r => r.source === 'plugin' && r.sourceLabel === 'plugin:net-hooks'));
+    assert.ok(rules.every(r => r.source === 'global'));
 
     // HTTP PreToolUse block
-    const bashTool = getWrappedTool(runtime, 'bash', ['plugins', 'tools', 'hooks', 'conversations']);
+    const bashTool = getWrappedTool(runtime, 'bash', ['tools', 'hooks', 'conversations']);
     const res = await bashTool.execute({ command: 'echo 1' }, makeFakeCall(projectDir) as never, {} as never);
     assert.equal(res.isError, true);
     assert.match((res.output?.[0] as { text?: string } | undefined)?.text ?? '', /http policy denied/);
@@ -519,18 +431,13 @@ test('HTTP hooks, plugin hot-reload, TurnEnd onWorking (skipping pulse), PreComp
     assert.equal(decision, undefined, 'PreCompact hook must return undefined so pulse beforeCompact still runs');
     assert.ok(receivedPayloads.some(p => p.event === 'PreCompact'));
 
-    // Disable plugin -> plugin hooks disappear
-    await runtime.call({
-      module: 'plugins',
-      method: 'setEnabled',
-      input: { id: 'net-hooks', enabled: false },
-    });
-    const afterDisable = (await runtime.call({
+    await rm(join(home, 'hooks.json'));
+    const afterRemoval = (await runtime.call({
       module: 'hooks',
-      method: 'list',
+      method: 'reload',
       input: { cwd: projectDir },
     })) as HookRule[];
-    assert.equal(afterDisable.length, 0);
+    assert.equal(afterRemoval.length, 0);
 
     // Ring buffer caps at 100 entries
     const buffer = new HookRunBuffer();

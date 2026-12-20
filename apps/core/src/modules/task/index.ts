@@ -58,23 +58,26 @@ const SubagentDoc = defineDoc<SubagentState>({
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
-const INSTRUCTIONS: Record<TaskKind, string> = {
-  explore:
-    'You are a read-only exploration subagent Wivyn started to investigate one question. You can read and search, never modify files or control processes. ' +
-    'Work autonomously: nobody can answer questions here. Finish with one concise report containing your findings, exact file paths with line numbers, and anything still uncertain.',
-  general:
-    'You are an execution subagent Wivyn started for one self-contained task in an isolated LayerFS workspace. ' +
-    'Work autonomously using relative paths inside your current working directory: nobody can answer questions here. ' +
-    'Your non-conflicting file changes are automatically merged back to the host project when you finish. ' +
-    'Complete the task, verify the result, and finish with one concise report: what you did, the files you changed, and anything left undone.',
-};
+function childInstructions(item: TaskItemInput, isolated: boolean): string {
+  if (item.kind === 'explore') {
+    return 'Investigate the question autonomously. Read and search only. Never modify files or control processes. ' +
+      'Report findings, exact file paths with line numbers, and remaining uncertainty.';
+  }
+  const workspace = !isolated
+    ? 'No project is attached. You have no isolated workspace. File edits take effect directly.'
+    : 'Use relative paths inside your isolated LayerFS workspace. ' + (item.mode === 'dry_run'
+      ? 'Changes stay staged for explicit apply or discard by the parent.'
+      : 'Non-conflicting changes merge back to the host project when you finish.');
+  return 'Complete this self-contained task autonomously. ' + workspace +
+    ' Verify the result and report your changes, files and any unfinished work.';
+}
 
 const GUIDE = [
   "Use task to delegate a self-contained slice of work to a subagent so broad exploration or independent multi-step work stays out of this conversation's context.",
   '- explore: read-only codebase search and investigation ("where is X handled", "how does Y work"). Safe during planning.',
-  '- general: an independent multi-step task that may edit files or run commands in an isolated LayerFS workspace (unavailable while planning).',
-  'When launching 2 or more independent subagents in parallel, pass them together in a single `task` call via `tasks: [{ kind, description, prompt, mode? }, ...]` so they run concurrently on a shared persistent LayerFS snapshot with automatic line-level 3-way merging.',
-  'Use `mode: "dry_run"` for speculative experiments, risky refactors, or racing competing approaches in parallel without touching the host project; inspect their reports/diffs and then call `task({ action: "apply", branch })` for the winner or `task({ action: "discard", branch })` to drop an experiment.',
+  '- general: independent execution with working tools, unavailable while planning. Without a project, edits are direct.',
+  'Group parallel tasks in one call using tasks: [{ kind, description, prompt, mode? }]. With a project, general tasks share a base snapshot and each works in its own LayerFS workspace. Clean edits merge automatically by default.',
+  'For competing project solutions, use mode "dry_run" on general tasks. Review results, then pass action "apply" or "discard" with the staged branch ID. External effects are not staged.',
   'A subagent sees nothing of this conversation, so state all needed context and expected deliverables in prompt.',
   'Summarize what matters for the owner; do not spawn a subagent for a single file you can read directly.',
 ].join('\n');
@@ -83,7 +86,7 @@ const SUBAGENT_BLOCKED = 'This tool is not permitted for this subagent role.';
 
 const modeSchema = Type.Union([Type.Literal('apply'), Type.Literal('dry_run')], {
   description:
-    'apply (default): merge non-conflicting edits back to host. dry_run: keep edits staged on a LayerFS branch without touching host until explicitly applied or discarded.',
+    'Project-bound general tasks only. apply (default) merges clean edits. dry_run stages workspace edits for later apply or discard.',
 });
 
 const singleTaskItem = Type.Object({
@@ -172,9 +175,8 @@ export default defineModule(ctx => {
     ...defineTool({
       name: TASK_TOOL,
       description:
-        'Run one or more single-level subagents in isolated LayerFS workspaces, or apply/discard a staged `dry_run` branch. ' +
-        '`explore` is strictly read-only; `general` gets working tools in an isolated LayerFS workspace with automatic 3-way merge. ' +
-        'Pass `tasks: [...]` to run multiple subagents concurrently in one call, and `mode: "dry_run"` for speculative sandboxes or solution racing.',
+        'Run one subagent or a parallel batch. Explore is read-only. General tasks edit directly without a project. ' +
+        'With a project, general tasks use separate LayerFS workspaces and auto-merge clean edits unless dry_run stages them for explicit apply or discard.',
       parameters,
       replay: 'safe',
       executionMode: 'parallel',
@@ -283,6 +285,12 @@ export default defineModule(ctx => {
 
         const parentInfo = (await conversations().workspaces()).find(c => c.conversationId === parent);
         const projectCwd = parentInfo?.project?.cwd ?? null;
+        if (items.some(item => item.mode === 'dry_run' && (item.kind !== 'general' || !projectCwd))) {
+          return {
+            isError: true,
+            output: [{ type: 'text', text: 'dry_run requires a general task with an attached project. No tasks started.' }],
+          };
+        }
         const agentTools = (await api.agent(callCtx)).tools;
 
         const requestIds: string[] = isBatch
@@ -318,7 +326,7 @@ export default defineModule(ctx => {
               if (!existingNative) {
                 await configure(tx, native, {
                   tools: offeredTools,
-                  instructions: INSTRUCTIONS[item.kind],
+                  instructions: childInstructions(item, Boolean(leases[i])),
                   ...(childCwd ? { cwd: childCwd } : {}),
                 });
               } else if (childCwd) {

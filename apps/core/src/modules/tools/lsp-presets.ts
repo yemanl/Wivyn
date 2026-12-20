@@ -11,7 +11,6 @@ export type ServerSpec = {
   readonly args: readonly string[];
   readonly rootMarkers: readonly string[];
   readonly installHint?: string | undefined;
-  readonly plugin?: string | undefined;
   readonly icon?: string | undefined;
   readonly languageId: (ext: string) => string;
 };

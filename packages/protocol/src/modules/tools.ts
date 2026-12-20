@@ -19,7 +19,6 @@ export const LspServerStatusSchema = z.strictObject({
   binary: z.string().max(4096).nullable(),
   installHint: z.string().max(512).nullable(),
   custom: z.boolean(),
-  plugin: z.string().max(128).optional(),
   icon: z.string().max(65_536).optional(),
   instances: z.array(LspActiveInstanceSchema).max(64),
 });

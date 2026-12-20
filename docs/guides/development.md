@@ -31,7 +31,7 @@ Keep a record only while it explains a choice that still governs the project. Be
 check the owner's intent, implementation and tests. If they disagree, surface the unresolved question
 in its topic guide. Do not promote an experiment to policy.
 
-For an accepted choice use an ID above the highest previously assigned number. Never reuse gaps.
+For an accepted choice use an ID above the highest previously assigned number. Never reuse gaps. Check `git log --name-only -- docs/DECISIONS` for removed IDs.
 Start with `# ADR-NNNN: Title`, a blank line and `> **Accepted** One sentence about scope.`
 Explain the reason, trade-off and consequences. Correct inaccurate parts in place. Remove a decision
 when its remaining constraints are covered elsewhere or no longer apply. Update incoming links and
@@ -48,4 +48,4 @@ claims with the implementation. Keep headings stable when other pages link to th
 
 Run [verification](verification.md), inspect the diff for private material, commit a coherent change
 and push to main. Explain the result, evidence, known gaps and any remaining owner decisions directly
-in the conversation. [ADR-0029](../DECISIONS/0029-documentation-and-delivery.md) defines this workflow.
+in the conversation. No issue ID or tracker update is required. Only the owner releases or deploys.

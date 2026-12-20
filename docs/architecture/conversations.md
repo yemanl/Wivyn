@@ -62,6 +62,11 @@ See [file evidence](../../apps/core/src/modules/changes/index.ts) and [rewind co
 
 Exploration uses read-only tools. Project-bound general subagents use isolated LayerFS workspaces.
 A three-way merge compares the shared base, child result and current host content. Disjoint changes
-can merge. A dry run stages the branch for explicit apply or discard. Conflicts return to the
-parent for resolution. See [workspace policy](../DECISIONS/0027-layerfs-parallel-workspaces.md)
+can merge. Conflicts return to the parent. For competing solutions, batch general tasks with
+`mode: "dry_run"`, compare results and explicitly apply or discard each staged branch.
+This covers workspace edits only. Commands can still affect external files and services.
+
+Without a project, general tasks edit directly. A dry run requires a project and a general task.
+Core rejects the whole batch before starting children if any item violates this requirement.
+See [workspace policy](../DECISIONS/0027-layerfs-parallel-workspaces.md)
 and [merge properties](../../apps/core/src/modules/task/merge.property.test.ts).

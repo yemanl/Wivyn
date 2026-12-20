@@ -80,22 +80,12 @@ final class SettingsStore {
   private(set) var trial = Probe.idle
   private(set) var syncing = false
 
-  // MARK: Plugins, Skills, MCP, web
-
-  var plugins: [PluginInfo] = []
-  var selectedPlugin: PluginInfo?
-  var claudeCandidates: [ClaudePluginCandidate] = []
-  var pluginNotice: String?
-  var pluginBusy = false
+  // MARK: Skills, MCP, web
 
   var skills: [FileSkill] = []
   /// The Skill being read, with its instructions once they arrive.
   private(set) var skill: FileSkill?
   var servers: [McpServer] = []
-  /// Servers written to `mcp.json` that the running core has not connected yet.
-  var pending: [String] = []
-  /// `mcp.json` changed since the core read it.
-  var mcpStale = false
   var mcpNotice: String?
   var web = WebSettings()
   var savedWeb = WebSettings()
@@ -150,7 +140,6 @@ final class SettingsStore {
         source = settings.modelSource
       }
       detected = (try? await core.call(Modules.Models.Detect.self)) ?? nil
-      plugins = (try? await core.call(Modules.Plugins.List.self)) ?? []
       skills = (try? await core.call(Modules.Skills.List.self, .init(cwd: projectCwd))) ?? []
       servers = (try? await core.call(Modules.Mcp.List.self)) ?? []
       if let webStatus = try? await core.call(Modules.Web.Settings.self) {

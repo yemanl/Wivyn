@@ -15,6 +15,10 @@ for explicit apply or discard.
 
 ## Consequences
 
+Track the [upstream LayerFS branch](../../scripts/build-layerfs.ts) to pick up ongoing development.
+Two builds may resolve different revisions. Record the actual commit from the build log when
+comparing results or investigating regressions.
+
 Packaging must include the native helpers. Cleanup must account for staged results as well as
 completed and cancelled work. Workspace routing does not restrict the agent's general authority.
 See [task execution](../../apps/core/src/modules/task/index.ts) and [merge tests](../../apps/core/src/modules/task/merge.property.test.ts).

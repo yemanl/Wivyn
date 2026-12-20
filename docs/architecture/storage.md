@@ -11,6 +11,10 @@ data. Keep both roots separate between channels, including nested and symlinked 
 | Debug / Dev | `~/.wivyn-dev` | `<repo>/data` |
 | UITest | Explicit temporary directory | Explicit temporary directory |
 
+Launching Core without an explicit channel selects Dev. Its default data directory is `data/`
+under the working directory. Use explicit temporary roots for UITest. Tests and evaluations
+that instantiate the runtime directly can supply their own stores.
+
 ## What is authoritative
 
 - Pi Durable owns conversation checkpoints and history inside Core's `wivyn.sqlite`. Keep SQLite sidecars

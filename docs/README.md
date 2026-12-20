@@ -20,5 +20,5 @@
 | What happens between sending, stopping and rewinding? | [Conversations](architecture/conversations.md) |
 | How do learned state, sleep and compensation interact? | [Mind](architecture/mind.md) |
 | What survives a restart, and where does it live? | [Storage and recovery](architecture/storage.md) |
-| How can the agent gain tools? | [Extensions and the open decision](architecture/extensions.md) |
+| How can the agent gain tools? | [Skills, tools and configuration files](architecture/extensions.md) |
 | Why do these constraints exist? | [Decision index](DECISIONS/README.md) |

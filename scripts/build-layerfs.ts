@@ -1,5 +1,5 @@
 /**
- * Builds pinned LayerFS 2.0 (`layerfs` CLI + `layerfs-daemon`) from source and installs them into `~/.wivyn/bin/`.
+ * Builds the tip of the upstream LayerFS 2.0 branch (`layerfs` CLI + `layerfs-daemon`) from source and installs them into `~/.wivyn/bin/`.
  * Used by local development/tests and as the input binaries for `pnpm app:stable` / `pnpm app:nightly`.
  */
 import { execFile } from 'node:child_process';
@@ -12,7 +12,6 @@ const execFileAsync = promisify(execFile);
 
 const REPO_URL = 'https://github.com/Ephemeral-AI-Lab/layerfs.git';
 const BRANCH = 'layerfs_v2_0_0';
-const PINNED_COMMIT = 'ed91189';
 
 function parseOutputDir(argv: readonly string[]): string {
   const idx = argv.indexOf('--out');
@@ -25,12 +24,12 @@ const scratch = await mkdtemp(join(tmpdir(), 'wivyn-layerfs-build-'));
 const srcDir = join(scratch, 'layerfs');
 
 try {
-  console.log(`Cloning ${REPO_URL} (${BRANCH} @ ${PINNED_COMMIT})...`);
+  console.log(`Cloning ${REPO_URL} (${BRANCH})...`);
   await execFileAsync('git', ['clone', '--depth', '1', '--single-branch', '-b', BRANCH, REPO_URL, srcDir], {
     maxBuffer: 16 * 1024 * 1024,
   });
 
-  const { stdout: head } = await execFileAsync('git', ['-C', srcDir, 'rev-parse', '--short', 'HEAD']);
+  const { stdout: head } = await execFileAsync('git', ['-C', srcDir, 'rev-parse', 'HEAD']);
   console.log(`Building layerfs-cli and layerfs-daemon (${head.trim()})...`);
   await execFileAsync('cargo', ['build', '--release', '-p', 'layerfs-cli', '-p', 'layerfs-daemon'], {
     cwd: srcDir,

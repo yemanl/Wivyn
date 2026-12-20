@@ -390,7 +390,7 @@ test('startCore enforces uitest explicit paths and skips CWD .env in release/uit
   const root = await mkdtemp(join(tmpdir(), 'wivyn-serve-channel-'));
   const originalCwd = process.cwd();
   // Run inside Wivyn, the shell inherits the host channel's paths, which would satisfy uitest's explicit-path check.
-  const keys = ['WIVYN_CHANNEL', 'WIVYN_DOTENV_LEAK_PROBE', 'WIVYN_HOME', 'WIVYN_DATA_DIRECTORY'] as const;
+  const keys = ['WIVYN_CHANNEL', 'WIVYN_OFF', 'WIVYN_DOTENV_LEAK_PROBE', 'WIVYN_HOME', 'WIVYN_DATA_DIRECTORY'] as const;
   const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   for (const key of keys) delete process.env[key];
   try {
@@ -408,6 +408,9 @@ test('startCore enforces uitest explicit paths and skips CWD .env in release/uit
     await failedChannel.closed;
 
     const userHome = join(root, 'user');
+    process.env.WIVYN_OFF = 'probe';
+    let starts = 0;
+    const probe = defineModule(() => ({ name: 'probe', start() { starts++; } }));
     const nightly = defaultChannelPaths('nightly', { userHome });
     const input2 = new PassThrough();
     const output2 = new PassThrough();
@@ -418,13 +421,35 @@ test('startCore enforces uitest explicit paths and skips CWD .env in release/uit
       userHome,
       home: nightly.home,
       dataDirectory: nightly.dataDirectory,
-      modules: [],
+      modules: [probe],
       log: msg => logs.push(msg),
       exit: () => {},
     });
     assert.equal(process.env.WIVYN_DOTENV_LEAK_PROBE, undefined, 'nightly never loads CWD .env');
     input2.end();
     await liveChannel.closed;
+    assert.equal(starts, 1, 'Nightly ignores inherited module switches');
+    for (const channel of ['uitest', 'dev', 'stable'] as const) {
+      const input = new PassThrough();
+      const service = await startCore({
+        input, output: new PassThrough(), userHome, channel,
+        home: join(root, channel, 'home'), dataDirectory: join(root, channel, 'data'),
+        modules: [probe], log: msg => logs.push(msg), exit: () => {},
+      });
+      input.end();
+      await service.closed;
+      assert.equal(starts, { uitest: 1, dev: 2, stable: 3 }[channel], channel);
+    }
+    delete process.env.WIVYN_CHANNEL;
+    const input = new PassThrough();
+    const service = await startCore({
+      input, output: new PassThrough(), userHome, modules: [probe], log: msg => logs.push(msg), exit: () => {},
+    });
+    input.end();
+    await service.closed;
+    assert.equal(starts, 4);
+    assert.equal(JSON.parse(await readFile(join(root, 'data', '.channel.json'), 'utf8')).channel, 'dev');
+    await assert.rejects(stat(join(userHome, '.wivyn')), { code: 'ENOENT' });
   } finally {
     process.chdir(originalCwd);
     for (const key of keys) {

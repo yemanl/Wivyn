@@ -5,7 +5,6 @@ import { CompactionTask, type ConversationId } from '@earendil-works/pi-durable'
 import { ModuleError, serve } from '@wivyn/protocol';
 import { defineModule, hook, section, type ModuleTool } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
-import type { PluginHookEntry } from '../plugins/manifest.js';
 import {
   loadMergedHooks,
   matchesHookMatcher,
@@ -21,7 +20,6 @@ import {
   type HookPayload,
   type HookRule,
   type HookRunRecord,
-  type HooksApi,
   type ResolvedHookRule,
 } from './types.js';
 
@@ -30,7 +28,6 @@ export type {
   HookPayload,
   HookRule,
   HookRunRecord,
-  HooksApi,
   HookSource,
   HookType,
   ResolvedHookRule,
@@ -40,7 +37,7 @@ const MAX_RESULT_SUMMARY_CHARS = 1000;
 
 function buildHooksGuide(home: string): string {
   return [
-    `Lifecycle hooks (\`PreToolUse\`, \`PostToolUse\`, \`TurnEnd\`/\`Stop\`, \`PreCompact\`) merge & hot-reload from \`${home}/hooks.json\`, \`<project>/.wivyn/hooks.json\`, and plugin \`hooks/hooks.json\`: \`{"hooks":{"<Event>":[{"matcher":"bash|edit|*","hooks":[{"type":"command","command":"..."}]}]}}\` (or \`type:"http",url\`).`,
+    `Lifecycle hooks (\`PreToolUse\`, \`PostToolUse\`, \`TurnEnd\`/\`Stop\`, \`PreCompact\`) merge & hot-reload from \`${home}/hooks.json\` and \`<project>/.wivyn/hooks.json\`: \`{"hooks":{"<Event>":[{"matcher":"bash|edit|*","hooks":[{"type":"command","command":"..."}]}]}}\` (or \`type:"http",url\`).`,
     'Matchers accept regex & Claude aliases (`Bash`/`Edit`/`Write`/`Read`). Stdin JSON: `{event,toolName,args,resultSummary,cwd,conversationId}` (env: `WIVYN_HOOK_EVENT`, `WIVYN_PROJECT_DIR`). `PreToolUse` exit 2 or `{"decision":"block","reason"}` blocks; `PostToolUse` `{"additionalContext"}` appends a `[Hook]` note.',
   ].join('\n');
 }
@@ -99,7 +96,7 @@ function appendContextToResult(result: ToolResult, note: string, call: ToolCallA
 }
 
 /**
- * Deterministic Lifecycle Hooks: runs user- and plugin-defined `command` and `http` hooks on
+ * Deterministic Lifecycle Hooks: runs user-defined `command` and `http` hooks on
  * `PreToolUse`, `PostToolUse`, `TurnEnd`, and `PreCompact` events.
  *
  * Install order: register BEFORE `changes` (and therefore also before `pulse`) in `apps/core/src/modules/index.ts`.
@@ -113,24 +110,10 @@ export default defineModule(ctx => {
   const stateQueue = createSerialQueue();
   const knownCwds = new Set<string>();
   const rulesCache = new Map<string, { stamp: string; rules: readonly ResolvedHookRule[] }>();
-  const pluginHooksCache = new Map<string, readonly PluginHookEntry[]>();
   const wasWorking = new Map<string, boolean>();
   let reloadEpoch = 0;
   let stopped = false;
   let unsubscribeWorking: (() => void) | undefined;
-
-  async function getPluginHooks(cwd?: string): Promise<readonly PluginHookEntry[]> {
-    if (!ctx.has('plugins')) return [];
-    const cacheKey = `${reloadEpoch}:${cwd ?? ''}`;
-    const cached = pluginHooksCache.get(cacheKey);
-    if (cached) return cached;
-    const loaded = await ctx
-      .use('plugins')
-      .getEnabledHooks(cwd)
-      .catch(() => [] as readonly PluginHookEntry[]);
-    pluginHooksCache.set(cacheKey, loaded);
-    return loaded;
-  }
 
   async function loadRules(cwd?: string, force = false): Promise<readonly ResolvedHookRule[]> {
     const normalizedCwd = cwd?.trim() ? resolve(cwd.trim()) : undefined;
@@ -153,8 +136,7 @@ export default defineModule(ctx => {
       if (hit && hit.stamp === stamp) return hit.rules;
     }
 
-    const pluginHooks = await getPluginHooks(normalizedCwd);
-    const rules = await loadMergedHooks({ home, cwd: normalizedCwd, pluginHooks });
+    const rules = await loadMergedHooks({ home, cwd: normalizedCwd });
     rulesCache.set(cacheKey, { stamp, rules });
     return rules;
   }
@@ -267,7 +249,6 @@ export default defineModule(ctx => {
   async function reload(cwd?: string): Promise<HookRule[]> {
     reloadEpoch += 1;
     rulesCache.clear();
-    pluginHooksCache.clear();
     const rules = await loadRules(cwd, true);
     if (!stopped) ctx.emit('changed', {});
     return rules.map(toPublicHookRule);
@@ -305,20 +286,10 @@ export default defineModule(ctx => {
     return outcome.record;
   }
 
-  const api: HooksApi = {
-    async list(cwd?: string) {
-      const rules = await loadRules(cwd);
-      return rules.map(toPublicHookRule);
-    },
-    reload,
-    recentRuns: (limit?: number) => runBuffer.list(limit),
-  };
-
   return {
     name: 'hooks',
     description:
-      'Deterministic lifecycle hooks (PreToolUse, PostToolUse, TurnEnd, PreCompact) from global, project, and plugin hooks.json.',
-    api,
+      'Deterministic lifecycle hooks (PreToolUse, PostToolUse, TurnEnd, PreCompact) from global and project hooks.json.',
     sections: [section('hooks', () => buildHooksGuide(home))],
     wraps: [{ all: true, wrap: wrapTool }],
     hooks: [

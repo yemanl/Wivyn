@@ -8,8 +8,11 @@ during routine development.
 
 1. Identify the clean revision and root package version. Review changes to the protocol, stored
    configuration and migrations since the installed version.
-2. Run [verification](verification.md) including native checks. Report failures and missing evidence.
-3. Check [channel isolation](../architecture/storage.md) and [gateway migration](configuration.md).
+2. Prepare both arm64 [LayerFS helpers](getting-started.md#enable-parallel-project-work).
+   Retain the resolved upstream commit with the build evidence. The [packager](../../scripts/package-macos.ts)
+   verifies and copies both binaries.
+3. Run [verification](verification.md) including native checks. Report failures and missing evidence.
+4. Check [channel isolation](../architecture/storage.md) and [gateway migration](configuration.md).
    Keep a private backup before changing an existing installation.
 
 ## Owner operations

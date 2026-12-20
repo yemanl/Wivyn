@@ -24,7 +24,9 @@ See the [prompt and validation map](mind-validation.md) when editing proposals.
 ## What survives a crash
 
 1. Pulse gathers validated operations and rejection reasons. A participant can reject a proposal.
-   Some operations must succeed together, such as [a curiosity replacement](../DECISIONS/0025-atomic-operation-groups.md).
+   At capacity, [replacing a curiosity](../../apps/core/src/modules/pulse/curiosities.test.ts) groups
+   removal and admission. Reject both if either fails. Compensation skips the whole group if a later
+   edit or partial selection prevents restoring the pair.
 2. Appending the [changeset](../../apps/core/src/modules/pulse/log.ts) to pulse SQLite is the commit point.
    Each participant then applies its own rows transactionally and records the applied sequence.
 3. Startup replays missing sequences before conversation recovery. Replay uses the recorded outcome.
@@ -42,6 +44,12 @@ turn can interrupt between phases. A failed auxiliary request and a cancelled jo
 A lexical match can supply a related episode before graph edges exist. A match alone does not
 establish support or opposition. Review can cite only evidence-backed episodes actually supplied
 to the model. Check [related episode tests](../../apps/core/src/modules/pulse/related-episodes.test.ts).
+
+[Embedding work](../../apps/core/src/modules/pulse/embeddings.ts) runs in bounded batches. Checkpoint
+the model and cursor so a restart can resume and a model change cannot signal false completion.
+Keep vectors rebuildable and update row digests incrementally to avoid scanning all rows on each write.
+Check [progress recovery](../../apps/core/src/modules/pulse/embeddings-progress.test.ts) and
+[digest consistency](../../apps/core/src/modules/pulse/digests.test.ts).
 
 Idle exploration has a separate working directory and token budget. Its conversation is readable in the
 app. The directory does not confine the process to that path. A waking line is acknowledged when shown.

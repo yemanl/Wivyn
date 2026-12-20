@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { atomicWriteFile } from '../../runtime/atomic-file.js';
-import type { PluginHookEntry } from '../plugins/manifest.js';
 import {
   DEFAULT_HOOK_TIMEOUT_MS,
   HookRuleSchema,
@@ -61,14 +60,11 @@ export function clampHookTimeoutMs(raw: Record<string, unknown>): number {
 
 export function expandHookVars(
   text: string,
-  vars: { pluginRoot?: string | undefined; projectDir?: string | undefined },
+  vars: { projectDir?: string | undefined },
 ): string {
   return text.replace(
-    /\$\{(CLAUDE_PLUGIN_ROOT|WIVYN_PLUGIN_ROOT|CLAUDE_PROJECT_DIR|WIVYN_PROJECT_DIR)\}/g,
+    /\$\{(CLAUDE_PROJECT_DIR|WIVYN_PROJECT_DIR)\}/g,
     (match, key: string) => {
-      if ((key === 'CLAUDE_PLUGIN_ROOT' || key === 'WIVYN_PLUGIN_ROOT') && vars.pluginRoot) {
-        return vars.pluginRoot;
-      }
       if ((key === 'CLAUDE_PROJECT_DIR' || key === 'WIVYN_PROJECT_DIR') && vars.projectDir) {
         return vars.projectDir;
       }
@@ -136,7 +132,6 @@ type DraftHookRule = {
   readonly source: HookSource;
   readonly sourceLabel: string;
   readonly defaultEnabled: boolean;
-  readonly pluginRoot?: string | undefined;
 };
 
 function parseSingleHookItem(
@@ -146,7 +141,6 @@ function parseSingleHookItem(
   meta: {
     source: HookSource;
     sourceLabel: string;
-    pluginRoot?: string | undefined;
     projectDir?: string | undefined;
   },
 ): DraftHookRule | null {
@@ -179,7 +173,6 @@ function parseSingleHookItem(
       source: meta.source,
       sourceLabel: meta.sourceLabel,
       defaultEnabled,
-      ...(meta.pluginRoot ? { pluginRoot: meta.pluginRoot } : {}),
     };
   }
 
@@ -201,7 +194,6 @@ function parseSingleHookItem(
     source: meta.source,
     sourceLabel: meta.sourceLabel,
     defaultEnabled,
-    ...(meta.pluginRoot ? { pluginRoot: meta.pluginRoot } : {}),
   };
 }
 
@@ -215,7 +207,6 @@ export function parseHooksJson(
   meta: {
     source: HookSource;
     sourceLabel: string;
-    pluginRoot?: string | undefined;
     projectDir?: string | undefined;
   },
 ): DraftHookRule[] {
@@ -348,7 +339,6 @@ function finalizeDrafts(
       source: draft.source,
       sourceLabel: draft.sourceLabel,
       enabled,
-      ...(draft.pluginRoot ? { pluginRoot: draft.pluginRoot } : {}),
     };
   });
 }
@@ -356,9 +346,8 @@ function finalizeDrafts(
 export async function loadMergedHooks(options: {
   home: string;
   cwd?: string | undefined;
-  pluginHooks?: readonly PluginHookEntry[] | undefined;
 }): Promise<ResolvedHookRule[]> {
-  const { home, cwd, pluginHooks = [] } = options;
+  const { home, cwd } = options;
   const globalPath = resolve(home, 'hooks.json');
   const projectPath = cwd ? resolve(cwd, '.wivyn', 'hooks.json') : null;
   const readProject = Boolean(projectPath && projectPath !== globalPath);
@@ -390,27 +379,6 @@ export async function loadMergedHooks(options: {
         projectDir: cwd,
       }),
     );
-  }
-
-  for (const entry of pluginHooks) {
-    const vars = { pluginRoot: entry.pluginRoot, projectDir: cwd };
-    const matcher = entry.matcher ? expandHookVars(entry.matcher, vars).trim() || null : null;
-    const command = entry.type === 'command' && entry.command ? expandHookVars(entry.command, vars).trim() : null;
-    const url = entry.type === 'http' && entry.url ? expandHookVars(entry.url, vars).trim() : null;
-    if (entry.type === 'command' && !command) continue;
-    if (entry.type === 'http' && !url) continue;
-    drafts.push({
-      event: entry.event,
-      matcher,
-      type: entry.type,
-      command,
-      url,
-      timeoutMs: Math.min(MAX_HOOK_TIMEOUT_MS, Math.max(MIN_HOOK_TIMEOUT_MS, Math.round(entry.timeoutMs))),
-      source: 'plugin',
-      sourceLabel: `plugin:${entry.plugin}`,
-      defaultEnabled: true,
-      pluginRoot: entry.pluginRoot,
-    });
   }
 
   return finalizeDrafts(drafts, state.overrides);

@@ -23,8 +23,8 @@ extension SettingsStore {
     guard let names = Self.servers(in: text) else { return }
     mcpNotice = nil
     if design {
-      for name in names where !servers.contains(where: { $0.name == name }) && !pending.contains(name) { pending.append(name) }
-      mcpStale = true
+      servers.removeAll { names.contains($0.name) }
+      servers += names.map { McpServer(name: $0, description: "", status: .connected, tools: 6) }
       return
     }
     guard let core else { return }
@@ -32,8 +32,6 @@ extension SettingsStore {
       do {
         let updated = try await core.call(Modules.Mcp.Save.self, .init(json: text))
         servers = updated.servers
-        pending = updated.pending
-        mcpStale = updated.stale
       } catch {
         mcpNotice = "没能写入 mcp.json：\((error as? CoreError)?.code ?? error.localizedDescription)"
       }
@@ -44,8 +42,6 @@ extension SettingsStore {
     mcpNotice = nil
     if design {
       servers.removeAll { $0.name == name }
-      pending.removeAll { $0 == name }
-      mcpStale = true
       return
     }
     guard let core else { return }
@@ -53,23 +49,19 @@ extension SettingsStore {
       do {
         let updated = try await core.call(Modules.Mcp.Remove.self, .init(name: name))
         servers = updated.servers
-        pending = updated.pending
-        mcpStale = updated.stale
       } catch {
         mcpNotice = "没能移除：\((error as? CoreError)?.code ?? error.localizedDescription)"
       }
     }
   }
 
-  func restartCore() {
-    mcpStale = false
-    mcpNotice = nil
-    if design {
-      servers += pending.map { McpServer(name: $0, description: "", status: .connected, tools: 6) }
+  func refreshMcpServers() {
+    guard let core else { return }
+    Task {
+      if let list = try? await core.call(Modules.Mcp.List.self) {
+        servers = list
+      }
     }
-    pending = []
-    loaded = design
-    session.restart()
   }
 
   func applyWeb(_ status: WebSettingsValue) {

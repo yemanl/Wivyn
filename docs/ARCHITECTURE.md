@@ -38,8 +38,8 @@ SwiftUI and AppKit
   typed APIs in the runtime context. Keep module implementations out of the runtime.
 - The agent can act with the owner's privileges. A read-only planning or exploration mode limits tools
   for that task. There is no general permission broker.
-- [Extension files](architecture/extensions.md) can contribute capabilities. The long-term scope
-  of declarative bundles is [unresolved](architecture/extensions.md#decision-gap).
+- [Skills and tool configuration](architecture/extensions.md) extend the built-in modules.
+  Core has no plugin manager.
 
 ## Locate a change
 

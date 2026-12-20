@@ -17,15 +17,16 @@ and the implementation. Implementation alone cannot retire a decision.
 - Wivyn is a native macOS app. Pi Durable is the only agent runtime and kernel.
 - Core installs a fixed set of modules. No runtime module host, owner module switches or dynamically loaded
   code extensions. Use plain industry names. Skills, scripts and MCP provide extension points.
-  Read the [open bundle decision](docs/architecture/extensions.md#decision-gap) before changing this boundary.
+  Use the [individual configuration files](docs/architecture/extensions.md). Do not add a plugin manager.
 - The agent acts without approval. Do not introduce permission layers, approval flows or capability ceilings.
 - Only Core owns and writes SQLite and holds provider secrets. The app knows neither Pi Durable nor the
   database schema. App and Core communicate only through the protocol.
 - Identity starts with neutral code constants. Core owns learned self, memory, emotion and pulse in module
   databases. Skills and extension files belong in the channel home. Respect project Skill lookup.
 - Never commit secrets, transcripts, private prompts, private memories or local databases.
-- Pin dependencies. Obtain owner approval for new frameworks, databases, process managers and each
-  third-party Swift package.
+- Pin dependencies except [LayerFS](docs/DECISIONS/0027-layerfs-parallel-workspaces.md), which tracks
+  its upstream development branch. Obtain owner approval for new frameworks, databases, process managers
+  and each third-party Swift package.
 - Build native components from system controls and shared color, size and motion tokens.
   Only the owner's experience in the running app constitutes UI acceptance.
 
@@ -47,7 +48,7 @@ and the implementation. Implementation alone cannot retire a decision.
 - Update the affected explanation in place. Update status for user-visible changes. Record significant
   accepted decisions in an ADR. Remove obsolete guidance and resolve its incoming links in the same change.
 - Run `pnpm typecheck && pnpm test && pnpm build && pnpm run docs` for every change.
-  Follow [verification](docs/guides/verification.md) for native checks and additional coverage.
+  Follow [verification](docs/guides/verification.md) for additional checks and report outstanding violations.
 - Work directly on `main`. Inspect the diff, commit verified changes with a descriptive message and push.
   No issue ID or tracker update is required. Report what ran, what failed and what remains unverified
   directly to the owner. Performance claims need before and after measurements.

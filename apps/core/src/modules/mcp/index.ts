@@ -37,17 +37,6 @@ type ServerEntry = z.infer<typeof serverSchema>;
 
 const TIMEOUT_MS = { connect: 10_000, call: 300_000 };
 
-export type McpApi = {
-  /** Reconcile running MCP connections with `~/.wivyn/mcp.json` and enabled plugins without restarting Core. */
-  sync(): Promise<void>;
-};
-
-declare module '../../runtime/module.js' {
-  interface ModuleApis {
-    mcp: McpApi;
-  }
-}
-
 type McpToolOutput = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 type CallToolResult = {
   content?: ReadonlyArray<{ type: string; text?: string; data?: string; mimeType?: string }>;
@@ -59,8 +48,6 @@ type DesiredServer = {
   readonly name: string;
   readonly entry: ServerEntry;
   readonly serialized: string;
-  readonly plugin?: string | undefined;
-  readonly pluginIcon?: string | undefined;
 };
 
 type ServerInfoLike = {
@@ -173,7 +160,7 @@ async function connect(input: ServerEntry, onClose: () => void) {
 }
 
 /**
- * MCP: servers from `~/.wivyn/mcp.json` and enabled plugins, with hot-reload and official icon resolution.
+ * MCP: servers from the active home’s `mcp.json`, with hot-reload and official icon resolution.
  * Their tools are deferred: Wivyn finds them with `tool_search` and calls them with `tool_call` or by name once loaded.
  */
 export default defineModule(async ctx => {
@@ -289,7 +276,6 @@ export default defineModule(async ctx => {
       serverInfoIcons?: readonly McpProtocolIcon[] | undefined;
       websiteUrl?: string | undefined;
       serverUrl?: string | undefined;
-      pluginIcon?: string | undefined;
     },
   ) {
     if (stopped) return;
@@ -306,14 +292,12 @@ export default defineModule(async ctx => {
   }
 
   async function connectOne(target: DesiredServer) {
-    const { name, entry, serialized, plugin, pluginIcon } = target;
+    const { name, entry, serialized } = target;
     activeEntries.set(name, serialized);
     const status: McpServer = {
       name,
       description: '',
       status: 'connected',
-      ...(plugin ? { plugin } : {}),
-      ...(pluginIcon && !pluginIcon.startsWith('http') ? { icon: pluginIcon } : {}),
     };
     statuses.set(name, status);
     try {
@@ -339,7 +323,6 @@ export default defineModule(async ctx => {
         serverInfoIcons: connected.serverInfo?.icons,
         websiteUrl: connected.serverInfo?.websiteUrl,
         serverUrl: 'url' in entry ? entry.url : undefined,
-        pluginIcon,
       });
     } catch (error) {
       status.status = 'failed';
@@ -350,40 +333,21 @@ export default defineModule(async ctx => {
       status.error = detail ? `连接失败：${detail}` : '连接失败，请检查配置。';
       scheduleIconResolution(name, status, {
         serverUrl: 'url' in entry ? entry.url : undefined,
-        pluginIcon,
       });
     }
   }
 
-  async function collectDesired(includePlugins: boolean): Promise<Map<string, DesiredServer>> {
+  async function collectDesired(): Promise<Map<string, DesiredServer>> {
     const desired = new Map<string, DesiredServer>();
     const config = await readConfig(home);
     for (const [name, entry] of Object.entries(config.mcpServers)) {
       desired.set(name, { name, entry, serialized: JSON.stringify({ entry }) });
     }
-    if (includePlugins && ctx.has('plugins')) {
-      const pluginServers = await ctx
-        .use('plugins')
-        .getEnabledMcpServers()
-        .catch(() => []);
-      for (const ps of pluginServers) {
-        const candidateName = desired.has(ps.name) ? `${ps.plugin}__${ps.name}` : ps.name;
-        const safeName = candidateName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
-        if (desired.has(safeName)) continue;
-        desired.set(safeName, {
-          name: safeName,
-          entry: ps.config as ServerEntry,
-          serialized: JSON.stringify({ entry: ps.config, plugin: ps.plugin, icon: ps.icon }),
-          plugin: ps.plugin,
-          pluginIcon: ps.icon,
-        });
-      }
-    }
     return desired;
   }
 
-  async function reconcile(includePlugins: boolean): Promise<boolean> {
-    const desired = await collectDesired(includePlugins);
+  async function reconcile(): Promise<boolean> {
+    const desired = await collectDesired();
     let changed = false;
 
     // 1. Disconnect removed or modified servers
@@ -414,39 +378,26 @@ export default defineModule(async ctx => {
   function mutationState(): McpMutation {
     return McpMutationSchema.parse({
       servers: [...statuses.values()],
-      pending: [],
-      stale: false,
     });
   }
 
   // Initial startup connection for standalone mcp.json servers
-  await reconcile(false);
-
-  const api: McpApi = {
-    sync: () =>
-      serialize(async () => {
-        await reconcile(true);
-      }),
-  };
+  await reconcile();
 
   return {
     name: 'mcp',
-    description: `MCP servers from ${join(home, 'mcp.json')} and enabled plugins.`,
-    api,
+    description: `MCP servers from ${join(home, 'mcp.json')}.`,
     sections: [
       section(
-        'plugins',
+        'mcp',
         () =>
-          `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}, and from enabled plugins under ${home}/plugins/. Use tool_search with keywords to discover and load deferred tools (both MCP tools and built-in schedule/automation/telegram tools). Call built-in deferred tools directly by name once loaded; call MCP tools directly or via tool_call with their exact name and arguments. Tools act directly without grants or approval.`,
+          `MCP servers auto-connect from ${home}/mcp.json {"mcpServers":{"name":{"command":"...","args":[],"env":{}}}} or {"url":"https://...","headers":{}}. Use tool_search with keywords to discover and load deferred tools (both MCP tools and built-in schedule/automation/telegram tools). Call built-in deferred tools directly by name once loaded; call MCP tools directly or via tool_call with their exact name and arguments. Tools act directly without grants or approval.`,
         { tag: false },
       ),
     ],
     tools: buildTools(),
     async ready() {
       started = true;
-      await serialize(async () => {
-        await reconcile(true);
-      });
     },
     methods: serve(mcp, {
       list: async () => [...statuses.values()],
@@ -456,7 +407,7 @@ export default defineModule(async ctx => {
           const existing = (await readConfig(home)).mcpServers;
           const next = { ...existing, ...added };
           await writeConfig(home, next);
-          await reconcile(true);
+          await reconcile();
           return mutationState();
         }),
       remove: ({ name }) =>
@@ -464,7 +415,7 @@ export default defineModule(async ctx => {
           const existing = { ...(await readConfig(home)).mcpServers };
           delete existing[name];
           await writeConfig(home, existing);
-          await reconcile(true);
+          await reconcile();
           return mutationState();
         }),
     }),

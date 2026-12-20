@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { ModuleError, type Call } from '@wivyn/protocol';
 import { serveChannel, type Streams } from './channel.js';
-import { defaultChannelPaths, migrateLegacyCheckoutData, parseRuntimeChannel, type RuntimeChannel } from './channels.js';
+import { defaultChannelPaths, migrateLegacyCheckoutData, parseRuntimeChannel } from './channels.js';
 import { openRuntime, type Runtime, type RuntimeOptions } from './runtime.js';
 import { builtInModules } from '../modules/index.js';
 
@@ -17,8 +17,7 @@ type Options = Partial<Pick<RuntimeOptions, 'home' | 'dataDirectory' | 'channel'
 /**
  * The core as a child process of the app: open the runtime over the built-in modules and serve it over stdin and
  * stdout. The environment chooses the channel (`WIVYN_CHANNEL`), home (`WIVYN_HOME`) and data directory
- * (`WIVYN_DATA_DIRECTORY`). `WIVYN_OFF` (comma-separated module names) leaves modules out for tests and evaluations;
- * it is not an owner setting.
+ * (`WIVYN_DATA_DIRECTORY`). `WIVYN_OFF` (comma-separated module names) applies only to UITest.
  */
 export async function startCore(options: Options = {}) {
   const {
@@ -32,8 +31,8 @@ export async function startCore(options: Options = {}) {
   // The channel reads from the start; calls that arrive while the runtime opens wait for it.
   const startup = (async () => {
     try {
-      const runtimeChannel: RuntimeChannel | undefined = options.channel ?? parseRuntimeChannel(process.env.WIVYN_CHANNEL);
-      const allowDotEnv = runtimeChannel !== 'stable' && runtimeChannel !== 'nightly' && runtimeChannel !== 'uitest' && process.env.WIVYN_ISOLATED_TEST !== '1';
+      const runtimeChannel = options.channel ?? parseRuntimeChannel(process.env.WIVYN_CHANNEL) ?? 'dev';
+      const allowDotEnv = runtimeChannel === 'dev' && process.env.WIVYN_ISOLATED_TEST !== '1';
       if (allowDotEnv && existsSync('.env')) process.loadEnvFile('.env');
 
       const userHome = options.userHome ?? homedir();
@@ -44,13 +43,10 @@ export async function startCore(options: Options = {}) {
         if (!home?.trim() || !dataDirectory?.trim()) {
           throw new Error('uitest_requires_explicit_paths');
         }
-      } else if (runtimeChannel) {
+      } else {
         const defaults = defaultChannelPaths(runtimeChannel, { userHome });
         home ??= defaults.home;
         dataDirectory ??= defaults.dataDirectory;
-      } else {
-        home ??= join(userHome, '.wivyn');
-        dataDirectory ??= resolve('data');
       }
 
       const legacyDataDirectory = options.legacyDataDirectory ?? process.env.WIVYN_LEGACY_DATA_DIRECTORY;
@@ -62,11 +58,11 @@ export async function startCore(options: Options = {}) {
       }
 
       const modules = options.modules ?? builtInModules();
-      const off = process.env.WIVYN_OFF?.split(',').filter(Boolean) ?? [];
+      const off = runtimeChannel === 'uitest' ? process.env.WIVYN_OFF?.split(',').filter(Boolean) ?? [] : [];
       runtime = await openRuntime({
         home,
         dataDirectory: resolve(dataDirectory),
-        ...(runtimeChannel ? { channel: runtimeChannel } : {}),
+        channel: runtimeChannel,
         ...(options.userHome ? { userHome: options.userHome } : {}),
         modules,
         off,

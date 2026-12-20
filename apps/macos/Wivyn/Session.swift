@@ -457,8 +457,6 @@ final class Session {
       }
     case .reminderFired(let reminder):
       handleReminderFired(reminder)
-    case .pluginsChanged:
-      settings.refreshPluginsAndRelated()
     case .mcpChanged:
       settings.refreshMcpServers()
     case .mindChanged(let area):

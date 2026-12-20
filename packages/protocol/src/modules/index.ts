@@ -8,7 +8,6 @@ export * from './task.js';
 export * from './changes.js';
 export * from './rewind.js';
 export * from './mcp.js';
-export * from './plugins.js';
 export * from './web.js';
 export * from './skills.js';
 export * from './processes.js';

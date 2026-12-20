@@ -16,7 +16,9 @@ SQLite ownership inside Core.
 
 Install a fixed, ordered set of modules. Use plain names across source folders and contracts.
 Changing the module table requires a source change. No runtime code loader or owner module
-switches. File-based [extension mechanisms](../architecture/extensions.md) have a separate scope.
+switches. A plugin manager would introduce another installation and lifecycle model. Configure
+[Skills and services](../architecture/extensions.md) independently. Only the UITest entry point
+honors `WIVYN_OFF`. Evaluation harnesses can supply their own module selection directly.
 
 ## Consequences
 

@@ -8,10 +8,10 @@ for measured results.
 | --- | --- | --- |
 | Desktop | Project and personal conversations, pins, search, quick panel and notifications | Sample mode uses local fixtures |
 | Conversation | Streaming replies, attachments, queue, steer, stop and restart recovery | [Recovery](architecture/storage.md) can repeat an interrupted provider request |
-| Coding | File tools, shell, LSP, plans, questions, background processes and subagents | Agent actions run with the owner's privileges |
+| Coding | File tools, shell, LSP, plans, questions, background processes and subagents | [Parallel workspaces and staged edits](architecture/conversations.md#child-work) require a project. Agent actions run with the owner's privileges |
 | History | Fork, change evidence and file rewind with conflict handling | [Rewind](architecture/conversations.md#fork-and-rewind) cannot undo arbitrary shell or remote effects |
 | Models | One gateway, model sync, conversation selection, title and mind slots | [Legacy multi-provider files](guides/configuration.md) migrate to a single gateway |
-| Tools | Skills, Web, MCP, hooks and declarative bundles | [Bundle policy remains unresolved](architecture/extensions.md#decision-gap) |
+| Tools | Skills, Web, MCP, hooks and LSP | [Configure each directly](architecture/extensions.md). Installed plugin directories are ignored. |
 | Mind | Memory evidence and corrections, emotional context, learned self, sleep, exploration and rollback | Exploration transcripts are read-only. Forgetting does not promise secure erasure |
 | Daily work | Reminders, schedule, calendar integration, automations and standing orders | Calendar and external services depend on local setup |
 | Connections | Telegram pairing and messaging, context and usage inspection | Reported usage depends on upstream telemetry |

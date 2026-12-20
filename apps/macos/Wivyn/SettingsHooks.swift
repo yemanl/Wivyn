@@ -87,7 +87,7 @@ struct HooksSettings: View {
   private var emptyHooksView: some View {
     EmptyNote(
       title: "还没有配置生命周期钩子",
-      note: "Wivyn 会自动合并以下三处声明式配置，编辑后点击右上角「重新加载」即可生效：\n• 全局配置：~/.wivyn/hooks.json\n• 项目配置：<project>/.wivyn/hooks.json\n• 插件内置：已启用插件目录下的 hooks/hooks.json"
+      note: "Wivyn 会自动合并以下两处声明式配置，编辑后点击右上角「重新加载」即可生效：\n• 全局配置：当前渠道的 hooks.json\n• 项目配置：<project>/.wivyn/hooks.json"
     ) {
       HStack(spacing: 8) {
         Button("打开全局 hooks.json") { openGlobalHooksConfig() }
@@ -371,9 +371,8 @@ struct HooksSettings: View {
     let prefix = switch rule.source {
     case .global: "全局"
     case .project: "项目"
-    case .plugin: "插件"
     }
-    let clean = rule.sourceLabel.replacingOccurrences(of: "plugin:", with: "")
+    let clean = rule.source == .global ? session.runtimePaths.homeURL.appending(path: "hooks.json").path : rule.sourceLabel
     if clean.isEmpty || clean == "global" || clean == "project" { return prefix }
     return "\(prefix) · \(clean)"
   }

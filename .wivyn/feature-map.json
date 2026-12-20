@@ -2,12 +2,12 @@
   "version": 1,
   "project": "Wivyn",
   "summary": "Wivyn 原生 macOS 桌面端（藤雾 / 漆夜设计体系）的纯矢量 CAD 分层解剖图鉴与统一组件术语词典。",
-  "updatedAt": "2026-11-23T07:35:00Z",
+  "updatedAt": "2026-12-20T04:48:49Z",
   "screens": [
     {
       "id": "conversation-window",
       "name": "主窗口 · 对话",
-      "summary": "主工作区外壳：顶部标题条、可收起侧栏、600pt 对话正文纸面与底部输入坞。",
+      "summary": "主工作区外壳：顶部标题条、可收起侧栏、对话正文纸面与底部输入坞。",
       "viewport": {
         "width": 1377,
         "height": 824
@@ -26,7 +26,6 @@
           "kind": "region",
           "category": "chrome",
           "summary": "全宽顶部无标题栏区域，承载系统交通灯、侧栏开关、居中会话标题与右上角图鉴入口。",
-          "notes": "高度严格等于红绿灯中线的两倍（默认 28pt），保证红绿灯、侧栏键与标题共一条水平中线；下方纸面留 1pt 间距以隔离 NSScrollPocket 外溢。",
           "files": [
             "apps/macos/Wivyn/ContentView.swift",
             "apps/macos/Wivyn/WindowControlsOccupancy.swift"
@@ -46,20 +45,6 @@
             "y": 0.022
           },
           "calloutSide": "left",
-          "specs": [
-            {
-              "label": "高度",
-              "value": "2 × 红绿灯中线（默认 28 pt）"
-            },
-            {
-              "label": "底色",
-              "value": "Palette.canvas 透底"
-            },
-            {
-              "label": "对齐",
-              "value": "左侧按 WindowControlsOccupancy 动态避让"
-            }
-          ],
           "states": [
             {
               "name": "窗口激活",
@@ -102,17 +87,13 @@
             "y": 0.022
           },
           "calloutSide": "left",
+          "blueprint": "icon-button",
           "specs": [
             {
               "label": "快捷键",
               "value": "⌃⌘S"
-            },
-            {
-              "label": "尺寸",
-              "value": "28 × 28 pt（KeyButton）"
             }
-          ],
-          "blueprint": "icon-button"
+          ]
         },
         {
           "id": "conversation-title",
@@ -146,16 +127,6 @@
             "y": 0.022
           },
           "calloutSide": "right",
-          "specs": [
-            {
-              "label": "字体",
-              "value": "Typeface.italic (New York Italic + STKaitiSC)"
-            },
-            {
-              "label": "端盖色",
-              "value": "Palette.mist → Palette.glow"
-            }
-          ],
           "states": [
             {
               "name": "静默",
@@ -207,17 +178,13 @@
             "y": 0.022
           },
           "calloutSide": "right",
+          "blueprint": "icon-button",
           "specs": [
             {
               "label": "快捷键",
               "value": "⇧⌘F"
-            },
-            {
-              "label": "徽点",
-              "value": "4.5 pt Palette.wisteria（有图鉴时）"
             }
-          ],
-          "blueprint": "icon-button"
+          ]
         },
         {
           "id": "sidebar",
@@ -230,7 +197,7 @@
           ],
           "kind": "region",
           "category": "navigation",
-          "summary": "248pt 宽的非毛玻璃画布侧栏，集成搜索、后台任务条、项目分组、最近对话列表与底部心智/设置入口。",
+          "summary": "主窗口侧栏，集成搜索、后台任务条、项目分组、最近对话列表与底部心智/设置入口。",
           "notes": "刻意放弃系统 NavigationSplitView 玻璃分栏，直接绘制在 Palette.canvas 上与顶栏无缝融为一体；收起时贴左边缘悬停可浮出预览。",
           "files": [
             "apps/macos/Wivyn/Sidebar.swift",
@@ -251,20 +218,6 @@
             "y": 0.34
           },
           "calloutSide": "left",
-          "specs": [
-            {
-              "label": "宽度",
-              "value": "248 pt 固定"
-            },
-            {
-              "label": "行高",
-              "value": "28 pt（Metrics.sidebarRow）"
-            },
-            {
-              "label": "内边距",
-              "value": "10 pt（Metrics.sidebarInset）"
-            }
-          ],
           "states": [
             {
               "name": "停靠",
@@ -272,7 +225,7 @@
             },
             {
               "name": "浮出预览",
-              "trigger": "收起后悬停左缘 8pt 触发带",
+              "trigger": "收起后悬停左缘触发带",
               "visual": "以卡片浮层平滑滑出（Motion.reveal），移开即收回"
             }
           ],
@@ -307,13 +260,13 @@
             "y": 0.065
           },
           "calloutSide": "left",
+          "blueprint": "search",
           "specs": [
             {
               "label": "快捷键",
               "value": "⌘K 搜索 / ⌘N 新对话"
             }
-          ],
-          "blueprint": "search"
+          ]
         },
         {
           "id": "work-banner",
@@ -346,16 +299,6 @@
             "y": 0.105
           },
           "calloutSide": "right",
-          "specs": [
-            {
-              "label": "藤蔓宽",
-              "value": "24 pt（Metrics.sidebarWorkWidth）"
-            },
-            {
-              "label": "高光",
-              "value": "Palette.sidebarWorkLight + Silver"
-            }
-          ],
           "blueprint": "status-strip"
         },
         {
@@ -389,16 +332,6 @@
             "y": 0.172
           },
           "calloutSide": "left",
-          "specs": [
-            {
-              "label": "项目章",
-              "value": "Palette.seal(name) 哈希低饱和色印"
-            },
-            {
-              "label": "项目名",
-              "value": "Typeface.italic 斜体"
-            }
-          ],
           "blueprint": "nav-list"
         },
         {
@@ -477,13 +410,13 @@
             "y": 0.952
           },
           "calloutSide": "left",
+          "blueprint": "nav-list",
           "specs": [
             {
               "label": "快捷键",
               "value": "⇧⌘M 心智 / ⌘, 设置"
             }
-          ],
-          "blueprint": "nav-list"
+          ]
         },
         {
           "id": "transcript",
@@ -496,7 +429,7 @@
           ],
           "kind": "region",
           "category": "content",
-          "summary": "嵌在画布上的圆角纸面卡片（Palette.paper），以 600pt 居中阅读栏承载主人气泡、工具轨迹、TextKit 2 正文与改动回退条。",
+          "summary": "嵌在画布上的圆角纸面卡片，以居中阅读栏承载主人气泡、工具轨迹、TextKit 2 正文与改动回退条。",
           "notes": "短对话自然顶对齐（不贴底留空）；长对话平滑锚定底部，上下边缘由 ScrollEdgeShadow 渐隐。",
           "files": [
             "apps/macos/Wivyn/ConversationView.swift",
@@ -517,20 +450,6 @@
             "y": 0.34
           },
           "calloutSide": "right",
-          "specs": [
-            {
-              "label": "阅读栏宽",
-              "value": "600 pt（Metrics.column，约 44 汉字/行）"
-            },
-            {
-              "label": "正文字号",
-              "value": "13 pt / 行距 5 pt / 字距 0.08"
-            },
-            {
-              "label": "纸面圆角",
-              "value": "12 pt（Metrics.radius）"
-            }
-          ],
           "blueprint": "stream"
         },
         {
@@ -565,16 +484,6 @@
             "y": 0.106
           },
           "calloutSide": "right",
-          "specs": [
-            {
-              "label": "填充色",
-              "value": "Palette.wisteriaSoft"
-            },
-            {
-              "label": "发送动效",
-              "value": "SendFlightOverlay 精准坐标起飞落位"
-            }
-          ],
           "blueprint": "bubble"
         },
         {
@@ -609,16 +518,6 @@
             "y": 0.174
           },
           "calloutSide": "left",
-          "specs": [
-            {
-              "label": "折叠行高",
-              "value": "32 pt（Metrics.traceHeader）"
-            },
-            {
-              "label": "图标瓷片",
-              "value": "18 pt / 圆角 5.5 pt"
-            }
-          ],
           "states": [
             {
               "name": "折叠态",
@@ -666,16 +565,6 @@
             "y": 0.335
           },
           "calloutSide": "right",
-          "specs": [
-            {
-              "label": "行内代码",
-              "value": "Palette.codeFill + codeBorder + codeInk"
-            },
-            {
-              "label": "划词交互",
-              "value": "选中文本自动浮出引用 / 复制悬浮条"
-            }
-          ],
           "blueprint": "prose"
         },
         {
@@ -709,12 +598,6 @@
             "y": 0.492
           },
           "calloutSide": "left",
-          "specs": [
-            {
-              "label": "增删着色",
-              "value": "Palette.moss（增）/ Palette.rose（删）"
-            }
-          ],
           "blueprint": "diff-bar"
         },
         {
@@ -728,7 +611,7 @@
           ],
           "kind": "indicator",
           "category": "content",
-          "summary": "当 Wivyn 正在执行当前步骤时，以 24pt 光学紫藤粒子徽章配合实时动作文案呈现工作进度。",
+          "summary": "当 Wivyn 正在执行当前步骤时，以 紫藤粒子徽章配合实时动作文案呈现工作进度。",
           "files": [
             "apps/macos/Wivyn/TraceActivity.swift",
             "apps/macos/Wivyn/AgentWorkIndicator.swift"
@@ -748,12 +631,6 @@
             "y": 0.605
           },
           "calloutSide": "right",
-          "specs": [
-            {
-              "label": "光学徽章",
-              "value": "24 pt 逻辑槽 / 36 pt 光学溢出绘制"
-            }
-          ],
           "blueprint": "status-strip"
         },
         {
@@ -789,16 +666,6 @@
             "y": 0.9
           },
           "calloutSide": "right",
-          "specs": [
-            {
-              "label": "宽度",
-              "value": "与 600pt 阅读栏对齐"
-            },
-            {
-              "label": "圆角",
-              "value": "12 pt 悬浮卡片 + 0.5pt 细边"
-            }
-          ],
           "states": [
             {
               "name": "空闲输入",
@@ -913,16 +780,6 @@
             "y": 0.898
           },
           "calloutSide": "left",
-          "specs": [
-            {
-              "label": "聚焦框",
-              "value": "FieldRing 紫藤描边 + 柔光晕"
-            },
-            {
-              "label": "快捷触发",
-              "value": "@ 文件引用 / / 技能指令"
-            }
-          ],
           "blueprint": "input"
         },
         {
@@ -1147,16 +1004,6 @@
             "y": 0.074
           },
           "calloutSide": "left",
-          "specs": [
-            {
-              "label": "动效",
-              "value": "SlipTrack 先头后尾弹性滑片"
-            },
-            {
-              "label": "切面",
-              "value": "脉络 / 记忆 / 修枝"
-            }
-          ],
           "blueprint": "segmented"
         },
         {
@@ -1296,16 +1143,6 @@
             "y": 0.395
           },
           "calloutSide": "left",
-          "specs": [
-            {
-              "label": "排版",
-              "value": "居中 600pt 阅读栏，楷体引文质感"
-            },
-            {
-              "label": "节点态",
-              "value": "实心紫藤（明朗）/ 灰点（平静）/ 空心圈（低落）"
-            }
-          ],
           "blueprint": "timeline"
         },
         {
@@ -1469,7 +1306,7 @@
     {
       "id": "settings-page",
       "name": "设置 · 模型与工具",
-      "summary": "统一单窗内二级设置页：左侧 9 项分栏导航，右侧涵盖单网关模型目录、用途分配与上下文压缩。",
+      "summary": "统一单窗内二级设置页：左侧分类导航，右侧涵盖单网关模型目录、用途分配与上下文压缩。",
       "viewport": {
         "width": 1377,
         "height": 824
@@ -1485,7 +1322,7 @@
           ],
           "kind": "region",
           "category": "navigation",
-          "summary": "替代主侧栏的二级设置目录，顶部提供 Esc 返回按键，下方纵向列出通用、外观、模型、Plugins、Skills、MCP、LSP、联网与动效样板。",
+          "summary": "设置分类导航，可切换页面或按 Esc 返回主窗口。",
           "files": [
             "apps/macos/Wivyn/SettingsShell.swift"
           ],
@@ -1504,16 +1341,6 @@
             "y": 0.24
           },
           "calloutSide": "left",
-          "specs": [
-            {
-              "label": "宽度",
-              "value": "248 pt（与主侧栏一致）"
-            },
-            {
-              "label": "选中态",
-              "value": "纯纸面圆角滑块 + 轻阴影"
-            }
-          ],
           "blueprint": "sidebar"
         },
         {
@@ -1641,16 +1468,6 @@
             "y": 0.3
           },
           "calloutSide": "right",
-          "specs": [
-            {
-              "label": "网关形态",
-              "value": "单网关精简模型（OpenAI 兼容）"
-            },
-            {
-              "label": "能力徽标",
-              "value": "推理强度 / 多模态视觉 / 上下文长度"
-            }
-          ],
           "blueprint": "region"
         },
         {
@@ -1757,7 +1574,7 @@
           ],
           "kind": "region",
           "category": "control",
-          "summary": "配置长对话临近上下文上限时是否自动收成摘要，以及触发压缩的占用比例阈值（75% / 85% / 90%）。",
+          "summary": "配置长对话临近上下文上限时是否自动收成摘要，以及触发压缩的占用比例阈值。",
           "files": [
             "apps/macos/Wivyn/SettingsModels.swift",
             "apps/macos/Wivyn/Controls.swift"
@@ -1809,16 +1626,6 @@
             "y": 0.686
           },
           "calloutSide": "right",
-          "specs": [
-            {
-              "label": "尺寸",
-              "value": "34 × 20 pt / 圆角 6.5 pt"
-            },
-            {
-              "label": "滑块动效",
-              "value": "左右边错峰弹簧（0.2s / 0.38s）"
-            }
-          ],
           "blueprint": "switch"
         },
         {

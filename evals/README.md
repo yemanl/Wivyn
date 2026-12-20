@@ -16,7 +16,9 @@ For comparisons hold these fixed except for the variable under study.
 | Prompt cache | `pnpm eval:cache --isolated` | Live model with temporary Core and request telemetry |
 
 Live experiments incur provider usage. Use a dedicated [model environment](../docs/guides/configuration.md)
-and synthetic data. `pnpm eval:gui` and the default `pnpm eval:cache` use the installed Nightly app.
+and synthetic data. Runners using the [evaluation loader](../apps/core/src/testing/eval.ts)
+require an explicit `WIVYN_MODEL_API_KEY` even for loopback endpoints.
+`pnpm eval:gui` and the default `pnpm eval:cache` use the installed Nightly app.
 Keep them separate from fixture checks. Check [coding runner options](../scripts/eval.ts) before
 restricting tasks or disabling modules for a paired experiment.
 

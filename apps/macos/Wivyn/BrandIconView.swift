@@ -21,7 +21,7 @@ private final class BrandIconCache {
   }
 }
 
-/// Renders an official plugin or MCP brand icon (local raster file, local SVG, data URI, or HTTPS URL)
+/// Renders an official MCP brand icon (local raster file, local SVG, data URI, or HTTPS URL)
 /// inside a crisp Linear-style rounded container, falling back to a refined monogram/symbol badge.
 struct BrandIconView: View {
   let icon: String?
@@ -142,7 +142,7 @@ private final class NonInteractiveSvgWebView: WKWebView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
-/// Lightweight non-interactive SVG renderer via WKWebView so official SVG plugin logos render crisply.
+/// Lightweight non-interactive SVG renderer via WKWebView so official SVG logos render crisply.
 private struct SvgIconView: NSViewRepresentable {
   let svgMarkup: String
 

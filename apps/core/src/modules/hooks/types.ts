@@ -13,7 +13,7 @@ export type HookEvent = z.infer<typeof HookEventSchema>;
 export const HookTypeSchema = z.enum(['command', 'http']);
 export type HookType = z.infer<typeof HookTypeSchema>;
 
-export const HookSourceSchema = z.enum(['global', 'project', 'plugin']);
+export const HookSourceSchema = z.enum(['global', 'project']);
 export type HookSource = z.infer<typeof HookSourceSchema>;
 
 export const HookRunStatusSchema = z.enum(['ok', 'blocked', 'error', 'timeout']);
@@ -92,7 +92,6 @@ export const hooksContract = defineContract({
 });
 
 export type ResolvedHookRule = HookRule & {
-  readonly pluginRoot?: string | undefined;
 };
 
 export type HookPayload = {
@@ -114,15 +113,3 @@ export type HookExecutionOutcome = {
 export type HooksStateFile = {
   overrides: Record<string, boolean>;
 };
-
-export type HooksApi = {
-  list(cwd?: string): Promise<readonly HookRule[]>;
-  reload(cwd?: string): Promise<readonly HookRule[]>;
-  recentRuns(limit?: number): readonly HookRunRecord[];
-};
-
-declare module '../../runtime/module.js' {
-  interface ModuleApis {
-    hooks: HooksApi;
-  }
-}

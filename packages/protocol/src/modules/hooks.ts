@@ -7,13 +7,13 @@ export type HookEvent = z.infer<typeof HookEventSchema>;
 export const HookTypeSchema = z.enum(['command', 'http']);
 export type HookType = z.infer<typeof HookTypeSchema>;
 
-export const HookSourceSchema = z.enum(['global', 'project', 'plugin']);
+export const HookSourceSchema = z.enum(['global', 'project']);
 export type HookSource = z.infer<typeof HookSourceSchema>;
 
 export const HookRunStatusSchema = z.enum(['ok', 'blocked', 'error', 'timeout']);
 export type HookRunStatus = z.infer<typeof HookRunStatusSchema>;
 
-/** One resolved lifecycle hook rule merged from global, project, or plugin hooks.json. */
+/** One resolved lifecycle hook rule merged from global or project hooks.json. */
 export const HookRuleSchema = z.strictObject({
   id: z.string().min(1).max(64),
   event: HookEventSchema,

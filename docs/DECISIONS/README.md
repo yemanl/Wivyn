@@ -5,12 +5,8 @@
 Only current decisions appear here. Git retains removed records. IDs stay stable across deletions.
 See [how to maintain decisions](../guides/development.md#record-a-decision).
 
-- [0029 · Maintain current knowledge and deliver directly](0029-documentation-and-delivery.md) — Work on main without a task tracker. Keep historical records in Git.
-- [0028 · Check engineering boundaries locally](0028-engineering-guardrails.md) — Enforce structural rules mechanically and verify behavior at its real boundary.
 - [0027 · Isolate parallel coding tasks with LayerFS](0027-layerfs-parallel-workspaces.md) — Give project-bound general subagents separate writable workspaces.
-- [0025 · Replace queued curiosities atomically](0025-atomic-operation-groups.md) — Keep displacement and admission together through validation and compensation.
 - [0024 · Preserve committed rows across schema changes](0024-journal-row-projection.md) — Validate new proposals strictly and project historical images during replay.
-- [0023 · Bound background work on memory cues](0023-bounded-cue-weaving.md) — Checkpoint similarity work and maintain derived integrity data incrementally.
 - [0022 · Coordinate four mind stores through one journal](0022-mind.md) — Pulse commits once and participants replay independently.
 - [0020 · Package Core with the app and isolate runtime channels](0020-packaging-and-channels.md) — Keep Stable independent of the checkout and separate from test data.
 - [0019 · Native macOS app over a fixed Core](0019-native-core.md) — Keep UI in Swift, execution in Core and the process boundary typed.
