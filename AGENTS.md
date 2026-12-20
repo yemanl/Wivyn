@@ -45,7 +45,7 @@ and the implementation. Implementation alone cannot retire a decision.
 - Make the smallest complete change. Leave unrelated work out. Test meaningful boundaries, durability,
   safety policies and core journeys. Avoid assertions about markup or copy alone.
 - Update the affected explanation in place. Update status for user-visible changes. Record significant
-  choices in an ADR. Keep task history out of current docs.
+  accepted decisions in an ADR. Remove obsolete guidance and resolve its incoming links in the same change.
 - Run `pnpm typecheck && pnpm test && pnpm build && pnpm run docs` for every change.
   Follow [verification](docs/guides/verification.md) for native checks and additional coverage.
 - Work directly on `main`. Inspect the diff, commit verified changes with a descriptive message and push.

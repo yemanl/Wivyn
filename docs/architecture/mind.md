@@ -39,7 +39,9 @@ while replay and normal work continue. Keep private evidence out of logs and com
 [Queue](../../apps/core/src/modules/pulse/queue.ts) and [sleep](../../apps/core/src/modules/pulse/sleep.ts)
 coordinate consolidation, review, emotional adjustment and preparation of a waking line. A foreground
 turn can interrupt between phases. A failed auxiliary request and a cancelled job need distinct handling.
-Use [related evidence](../DECISIONS/0026-related-sleep-episodes.md) when assessing review decisions.
+A lexical match can supply a related episode before graph edges exist. A match alone does not
+establish support or opposition. Review can cite only evidence-backed episodes actually supplied
+to the model. Check [related episode tests](../../apps/core/src/modules/pulse/related-episodes.test.ts).
 
 Idle exploration has a separate working directory and token budget. Its conversation is readable in the
 app. The directory does not confine the process to that path. A waking line is acknowledged when shown.

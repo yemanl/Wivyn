@@ -38,6 +38,13 @@ conversation and connection generation. Reject old updates after a switch. Reatt
 and reconcile the persisted transcript. [Recovery](../../apps/core/src/modules/conversations/recovery.ts)
 reopens work even when the previous app never received a final event.
 
+## Waiting for an answer
+
+[Ask](../../apps/core/src/modules/ask/index.ts) commits the answer by conversation and call ID
+before waking the tool. Repeating the same answer is safe. Changing it returns
+`answer_conflict`. A first answer requires a currently waiting call, including after restart.
+Stopping the turn cancels the wait. Questions resolve intent and do not gate tool use.
+
 ## Fork and rewind
 
 - `conversations.fork` branches **after** the chosen settled turn. It preserves context and leaves files alone.
@@ -55,5 +62,6 @@ See [file evidence](../../apps/core/src/modules/changes/index.ts) and [rewind co
 
 Exploration uses read-only tools. Project-bound general subagents use isolated LayerFS workspaces.
 A three-way merge compares the shared base, child result and current host content. Disjoint changes
-can merge. Conflicts return to the parent for resolution. See [workspace policy](../DECISIONS/0027-layerfs-parallel-workspaces.md)
+can merge. A dry run stages the branch for explicit apply or discard. Conflicts return to the
+parent for resolution. See [workspace policy](../DECISIONS/0027-layerfs-parallel-workspaces.md)
 and [merge properties](../../apps/core/src/modules/task/merge.property.test.ts).

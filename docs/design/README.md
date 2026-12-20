@@ -19,7 +19,7 @@ for surface names. Check keyboard navigation, selection, input methods and focus
 - Preserve a quiet column for conversation. Keep the title smaller than the body. Use the lacquer
   shuttle and ink at its tips for conversation state. Settings and mind pages use plain titles.
 - Keep the ASCII wisteria on empty surfaces, clear of transcripts. The flower and the phrase
-  *Grows with you* carry the identity. Leave the retired mascot out of the app.
+  *Grows with you* carry the identity. Keep the flowers as the sole brand motif.
 - Check mixed Chinese and Latin text, code, tables, wrapping and text selection. A streaming update
   should respect the owner's reading position.
 
@@ -38,8 +38,3 @@ The app's own snapshot path can miss it.
 Use [sample mode](../guides/getting-started.md) for repeatable states and real mode for interaction,
 latency and recovery. Verify light and dark appearance, keyboard access and reduced motion.
 Only the owner accepts the experience in the running app.
-
-## Historical artwork
-
-The [early visual study](wisteria-elements.html) and [runtime sketch](runtime-sketch.tldraw)
-preserve the original design explorations. For current layout and native components use the rules above.

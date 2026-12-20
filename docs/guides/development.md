@@ -27,12 +27,15 @@ Delete obsolete pages after resolving inbound links. Git preserves old versions.
 
 ### Record a decision
 
-Use the next free four-digit ID and a short filename. The heading is `# ADR-NNNN: Title`.
-Follow with one summary line, for example `> **Proposed** Explain the scope.`
-Use Proposed, Accepted, Amended, Superseded or Retired. Explain context, choice and consequences.
-Preserve the original rationale. For amendments and replacements, link the old summary to the
-decision or explanation that now applies. Record the affected scope in the successor.
-Run `pnpm docs:generate` to refresh the index. Approval belongs to the owner.
+Keep a record only while it explains a choice that still governs the project. Before relying on one,
+check the owner's intent, implementation and tests. If they disagree, surface the unresolved question
+in its topic guide. Do not promote an experiment to policy.
+
+For an accepted choice use an ID above the highest previously assigned number. Never reuse gaps.
+Start with `# ADR-NNNN: Title`, a blank line and `> **Accepted** One sentence about scope.`
+Explain the reason, trade-off and consequences. Correct inaccurate parts in place. Remove a decision
+when its remaining constraints are covered elsewhere or no longer apply. Update incoming links and
+run `pnpm docs:generate`. Git preserves the old decision and why it changed.
 
 ### Check the result
 

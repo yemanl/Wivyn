@@ -27,4 +27,3 @@ projection. Only Core can compare that projection with live state and the commit
 Exercise [decision coverage](../../apps/core/src/modules/pulse/decisions.test.ts),
 [related episodes](../../apps/core/src/modules/pulse/related-episodes.test.ts) and
 [presence](../../apps/core/src/modules/pulse/presence.test.ts) with synthetic cases.
-The historical validator-by-validator audit is available at `b57f2060:docs/MIND-PROMPT-VALIDATION.md`.

@@ -117,41 +117,37 @@ export function configurationReference() {
 }
 
 export function decisionIndex(files: Map<string, string>) {
-  const active: string[] = [];
-  const historical: string[] = [];
-  const ids = new Set<string>();
-  for (const [path, content] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
-    if (!path.startsWith('docs/DECISIONS/') || path.endsWith('/README.md')) continue;
-    const file = path.slice('docs/DECISIONS/'.length);
+  const records = new Map<string, string>();
+  const directory = 'docs/DECISIONS/';
+  for (const [path, content] of files) {
+    if (!path.startsWith(directory) || path === directory + 'README.md') continue;
+    const file = path.slice(directory.length);
     const id = /^(\d{4})-[a-z0-9-]+\.md$/.exec(file)?.[1];
-    const heading =
-      /^# ADR-(\d{4}): (.+)\n\n> \*\*(Accepted|Amended|Proposed|Superseded|Retired)\*\* (.+)$/m.exec(content);
-    if (!id || !heading || id !== heading[1])
-      throw new Error('Invalid ADR number, heading or status in ' + path);
-    if (ids.has(id)) throw new Error('Duplicate ADR number ' + id);
-    ids.add(id);
-    const [, , title, status, scope] = heading;
-    if ((status === 'Amended' || status === 'Superseded') && !scope?.includes('](')) {
-      throw new Error('Link the replacement in ' + path);
+    const heading = /^# ADR-(\d{4}): (.+)\n\n> \*\*Accepted\*\* (.+)/.exec(content);
+    if (!id || !heading || id !== heading[1]) {
+      throw new Error(
+        'Only current accepted decisions belong in ' +
+          directory +
+          '. Check the number and heading or remove the obsolete record: ' +
+          path,
+      );
     }
-    const group = status === 'Accepted' || status === 'Amended' ? active : historical;
-    group.push('- **' + status + '** [' + id + ' · ' + title + '](' + file + ') — ' + scope);
+    if (records.has(id)) throw new Error('Duplicate ADR number ' + id);
+    records.set(id, '- [' + id + ' · ' + heading[2] + '](' + file + ') — ' + heading[3]);
   }
+  if (!records.size) throw new Error('Missing architecture decisions');
   return [
     '# Architecture decisions',
     '',
     banner,
     '',
-    'Read the scope beside each title before applying an older decision. Its body records the original context.',
-    '[How to record a decision](../guides/development.md#record-a-decision)',
+    'Only current decisions appear here. Git retains removed records. IDs stay stable across deletions.',
+    'See [how to maintain decisions](../guides/development.md#record-a-decision).',
     '',
-    '## In effect',
-    '',
-    ...active.reverse(),
-    '',
-    '## Other records',
-    '',
-    ...historical,
+    ...[...records.keys()]
+      .sort()
+      .reverse()
+      .map(id => records.get(id)),
     '',
   ].join('\n');
 }

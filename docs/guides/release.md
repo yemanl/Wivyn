@@ -10,8 +10,7 @@ during routine development.
    configuration and migrations since the installed version.
 2. Run [verification](verification.md) including native checks. Report failures and missing evidence.
 3. Check [channel isolation](../architecture/storage.md) and [gateway migration](configuration.md).
-   Keep a private backup before changing an existing installation. Old one-time cleanup instructions
-   only apply to their original version pair.
+   Keep a private backup before changing an existing installation.
 
 ## Owner operations
 

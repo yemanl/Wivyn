@@ -24,12 +24,16 @@ test('examples reject obsolete multi-provider input and missing web endpoints', 
   assert.ok(failures.some(e => e.includes('web.json') && e.includes('baseUrl')));
 });
 
-test('decisions cannot silently share a number or retire a rule without a successor link', () => {
+test('the decision index preserves gaps and rejects duplicate or obsolete records', () => {
   const first = '# ADR-0001: Selection\n\n> **Accepted** Original choice.\n';
   const docs = new Map([['docs/DECISIONS/0001-first.md', first]]);
+  docs.set('docs/DECISIONS/0003-third.md', first.replace('0001', '0003'));
+  assert.ok(decisionIndex(docs).includes('0003-third.md'));
   docs.set('docs/DECISIONS/0001-second.md', first);
   assert.throws(() => decisionIndex(docs), /Duplicate ADR/);
   docs.delete('docs/DECISIONS/0001-second.md');
-  docs.set('docs/DECISIONS/0001-first.md', first.replace('Accepted', 'Superseded'));
-  assert.throws(() => decisionIndex(docs), /replacement/);
+  for (const status of ['Superseded', 'Retired', 'Proposed']) {
+    docs.set('docs/DECISIONS/0001-first.md', first.replace('Accepted', status));
+    assert.throws(() => decisionIndex(docs), /current accepted decisions/);
+  }
 });

@@ -26,19 +26,8 @@ Report correctness separately from quality, cost and latency. Include denominato
 failed or incomplete cases, the measured revision and the actual command. Keep only reproducible
 aggregates or a short report that changes a decision. Never commit raw personal interactions or keys.
 
-## Read historical evidence
+## Interpret results
 
-The following measurements apply to their recorded revisions and model combinations only.
-
-- C1 covers memory and abstention. Compare [initial](mind/bench/results/c1-baseline.json) and
-  [follow-up](mind/bench/results/c1-followup-formal.json) cohorts with their own settings.
-- C2 includes attribution, stance and calibration. The [Chinese](mind/bench/results/c2-chinese-summary.md)
-  and [Terra](mind/bench/results/c2-terra-summary.md) summaries preserve separate gates.
-  See the [initial run](mind/bench/results/batch14.md), [prompt changes](mind/bench/results/batch15.md)
-  and [rerun limits](mind/bench/results/batch16.md) for failures and method changes.
-- The [C3 baseline](mind/bench/results/c3-final.json) combines a reused deterministic cohort and
-  live placeholder models. [Native inspection](mind/bench/results/c3-gui.json) was incomplete.
-  Real populated mind views, rollback and owner acceptance cannot be inferred from that baseline.
-
-For the original long-form measurement logs see `git show b57f2060:docs/EVALS.md` and
-`git show b57f2060:evals/mind/bench/README.md`.
+A run applies only to the recorded revision, fixture and model combination. Preserve incomplete
+cases in the denominator. A missing trial cannot count as a pass. For retained measurements use
+the [machine-readable results](mind/bench/results/). Keep one source for each result.

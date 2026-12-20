@@ -1,23 +1,20 @@
-# ADR-0027: LayerFS 2.0 native workspaces for parallel subagents
+# ADR-0027: Isolate parallel coding tasks with LayerFS
 
-> **Accepted** Isolated parallel workspaces.
-
-- Status: Accepted
-- Date: 2026-11-21
-
-## Context
-
-`task` (`kind: "general"`) allows Wivyn to run multiple execution subagents in parallel within one turn. Running concurrent mutating subagents directly against the host project directory risks interleaved writes, dirty build state and clobbered edits. Git worktrees isolate tracked files, but omit `.gitignore`d dependencies and build caches (`node_modules`, `.build`), forcing repeated installs/rebuilds per subagent.
+> **Accepted** Give project-bound general subagents separate writable workspaces.
 
 ## Decision
 
-1. **Single isolation engine (`layerfs_v2_0_0`, native macOS loopback NFS)**: Every `general` subagent in a project-bound conversation runs in its own LayerFS 2.0 `native` workspace (no fallback to unisolated host execution or git worktrees). `explore` subagents remain read-only directly against the host project directory.
-2. **Turn-scoped shared snapshot**: Concurrent `general` subagents within the same parent turn share one APFS clone-staged LayerFS project snapshot and sandbox (stripping Unix sockets/FIFOs such as `.git/fsmonitor--daemon.ipc` before `project init`), each mounting its own CoW branch workspace under a short `/tmp/wivyn-lfs/<tag>/` home so loopback NFS paths stay below macOS `MNAMELEN`.
-3. **Auto-merge clean edits + surface conflicts**: On subagent completion, non-ignored workspace changes (excluding `.git/`, `.build/`, `.DS_Store`) are committed to the branch. Non-conflicting edits are applied atomically to the host project through `changes.applySubagentChanges` (preserving baselines, POSIX modes, `viaSubagent` attribution and `rewind` support). Concurrent edits to the same path are never silently overwritten; conflict files and previews are returned to the parent agent and recorded in `TaskDetails.conflictFiles`.
-4. **Bundled binaries**: `layerfs` and `layerfs-daemon` are built from pinned `layerfs_v2_0_0` (`pnpm layerfs:build`), bundled inside `Wivyn.app/Contents/Resources/bin/` beside `node`, signed inside-out, and audited by `auditBundleClosure`.
+Concurrent writers in the host checkout could overwrite each other's changes. Git worktrees
+omit ignored dependencies and build state. Share a turn-scoped project snapshot and give
+each general subagent a copy-on-write LayerFS workspace. Do not silently fall back to writing
+the host if isolation fails. Read-only exploration can use the host project directly.
+
+Compare the task result with both its base and the current host. Merge clean changes through
+the file evidence mechanism and return conflicts to the parent. A dry run leaves a staged branch
+for explicit apply or discard.
 
 ## Consequences
 
-- Parallel subagents reuse full `node_modules` and `.build` caches with sub-second workspace mount times and zero Docker dependency on macOS.
-- All existing Wivyn tools (`read`, `write`, `edit`, `grep`, `find`, `lsp`, `bash`) operate transparently inside the mounted workspace via Pi Durable's per-conversation `cwd`.
-- Every workspace and sandbox is torn down on subagent completion, abort or core shutdown.
+Packaging must include the native helpers. Cleanup must account for staged results as well as
+completed and cancelled work. Workspace routing does not restrict the agent's general authority.
+See [task execution](../../apps/core/src/modules/task/index.ts) and [merge tests](../../apps/core/src/modules/task/merge.property.test.ts).
