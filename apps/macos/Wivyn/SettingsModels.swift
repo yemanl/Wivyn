@@ -66,7 +66,7 @@ struct ModelSettingsPage: View {
         }
       }
     }
-    .sheet(store.draft != nil, close: { store.draft = nil }) { GatewayForm() }
+    .windowSheet(store.draft != nil, close: { store.draft = nil }) { GatewayForm() }
     .onAppear {
       guard session.design, UserDefaults.standard.string(forKey: "sheet") == "provider", store.draft == nil else { return }
       store.configureGateway()
@@ -141,46 +141,80 @@ private struct ModelRow: View {
   @Binding var open: String?
   @Environment(Session.self) private var session
   @State private var hovered = false
+  @State private var confirmingRemove = false
+  @State private var confirmResetTask: Task<Void, Never>?
   private var store: SettingsStore { session.settings }
   private var opened: Bool { open == model.id && model.reasoning }
 
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 9) {
-        ModelMark(
-          model: ComposerModel(id: model.id, label: model.label ?? model.id, provider: "wivyn-gateway", providerName: model.group ?? gateway.name),
-          size: 15
-        )
-        Text(model.label ?? model.id)
-          .font(.system(size: Metrics.ui, weight: isDefault ? .medium : .regular))
-          .foregroundStyle(Palette.ink)
-          .lineLimit(1)
-        if model.label != nil {
-          Text(model.id)
-            .font(.system(size: Metrics.meta, design: .monospaced))
-            .foregroundStyle(Palette.ink4)
-            .lineLimit(1)
+        Button {
+          guard model.reasoning else { return }
+          open = opened ? nil : model.id
+        } label: {
+          HStack(spacing: 9) {
+            ModelMark(
+              model: ComposerModel(id: model.id, label: model.label ?? model.id, provider: "wivyn-gateway", providerName: model.group ?? gateway.name),
+              size: 15
+            )
+            Text(model.label ?? model.id)
+              .font(.system(size: Metrics.ui, weight: isDefault ? .medium : .regular))
+              .foregroundStyle(Palette.ink)
+              .lineLimit(1)
+            if model.label != nil {
+              Text(model.id)
+                .font(.system(size: Metrics.meta, design: .monospaced))
+                .foregroundStyle(Palette.ink4)
+                .lineLimit(1)
+            }
+            if isDefault {
+              Tag(text: "默认", tone: Palette.wisteriaInk, ground: Palette.wisteriaSoft)
+            }
+            Spacer(minLength: 8)
+          }
+          .frame(maxHeight: .infinity)
+          .contentShape(.rect)
         }
-        if isDefault {
-          Tag(text: "默认", tone: Palette.wisteriaInk, ground: Palette.wisteriaSoft)
-        }
-        Spacer(minLength: 8)
-        if hovered && !opened {
+        .buttonStyle(.plain)
+        .disabled(!model.reasoning)
+        .accessibilityLabel(model.reasoning ? "\(model.label ?? model.id)，展开默认思考强度" : (model.label ?? model.id))
+        .accessibilityIdentifier("models.row.\(model.id)")
+
+        if (hovered || confirmingRemove) && !opened {
           HStack(spacing: 6) {
-            if !isDefault {
+            if !isDefault && !confirmingRemove {
               Button("设为默认") { store.setDefault(model: model.id) }.buttonStyle(QuietButton())
             }
             if canRemove {
-              Button {
-                store.removeModel(model.id)
-              } label: {
-                WivynIcon(.x, size: 11.5, color: Palette.ink3, background: Palette.well)
-                  .frame(width: 22, height: 22)
-                  .background(Palette.well, in: .circle)
+              if confirmingRemove {
+                Button("确认移除") {
+                  confirmResetTask?.cancel()
+                  confirmResetTask = nil
+                  confirmingRemove = false
+                  store.removeModel(model.id)
+                }
+                .buttonStyle(DangerButton())
+                .accessibilityIdentifier("models.remove.confirm.\(model.id)")
+              } else {
+                Button {
+                  confirmingRemove = true
+                  confirmResetTask?.cancel()
+                  confirmResetTask = Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(3.5))
+                    guard !Task.isCancelled else { return }
+                    confirmingRemove = false
+                  }
+                } label: {
+                  WivynIcon(.x, size: 11.5, color: Palette.ink3, background: Palette.well)
+                    .frame(width: 22, height: 22)
+                    .background(Palette.well, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .help("从 Wivyn 中移除此模型")
+                .accessibilityLabel("移除 \(model.label ?? model.id)")
+                .accessibilityIdentifier("models.remove.\(model.id)")
               }
-              .buttonStyle(.plain)
-              .help("从 Wivyn 中移除此模型")
-              .accessibilityIdentifier("models.remove.\(model.id)")
             }
           }
         } else {
@@ -202,19 +236,22 @@ private struct ModelRow: View {
             .frame(minWidth: 34, alignment: .trailing)
         }
         if model.reasoning {
-          WivynIcon(.chevronRight, size: 11, color: Palette.ink4, background: Palette.surface, active: hovered)
-            .rotationEffect(.degrees(opened ? 90 : 0))
+          Button {
+            open = opened ? nil : model.id
+          } label: {
+            WivynIcon(.chevronRight, size: 11, color: Palette.ink4, background: Palette.surface, active: hovered)
+              .rotationEffect(.degrees(opened ? 90 : 0))
+              .frame(width: 18, height: 24)
+              .contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityHidden(true)
         }
       }
       .padding(.horizontal, 14)
       .frame(height: 40)
       .contentShape(.rect)
       .scrollSafeHover { hovered = $0 }
-      .onTapGesture {
-        guard model.reasoning else { return }
-        open = opened ? nil : model.id
-      }
-      .accessibilityAddTraits(model.reasoning ? .isButton : [])
       .contextMenu {
         if !isDefault {
           Button("设为默认") { store.setDefault(model: model.id) }
@@ -222,6 +259,10 @@ private struct ModelRow: View {
         if canRemove {
           Button("从 Wivyn 中移除", role: .destructive) { store.removeModel(model.id) }
         }
+      }
+      .onDisappear {
+        confirmResetTask?.cancel()
+        confirmResetTask = nil
       }
 
       if opened {
@@ -259,9 +300,29 @@ private struct SlotGroup: View {
 
   private var choices: [GatewayModel] { models.gateway.models }
 
+  private var duplicateLabels: Set<String> {
+    var counts: [String: Int] = [:]
+    for model in choices {
+      let name = model.label ?? model.id
+      counts[name, default: 0] += 1
+    }
+    return Set(counts.filter { $0.value > 1 }.keys)
+  }
+
+  private func displayTitle(for model: GatewayModel) -> String {
+    guard let label = model.label else { return model.id }
+    guard duplicateLabels.contains(label) else { return label }
+    if let slash = model.id.firstIndex(of: "/") {
+      let channel = String(model.id[..<slash])
+      let sameChannel = choices.filter { ($0.label ?? $0.id) == label && $0.id.hasPrefix("\(channel)/") }.count > 1
+      return sameChannel ? "\(label) · \(model.id)" : "\(label) · \(channel)"
+    }
+    return "\(label) · \(model.id)"
+  }
+
   private func chosen(_ slot: String?) -> String {
     guard let slot else { return "跟随默认模型" }
-    return choices.first { $0.id == slot }.map { $0.label ?? $0.id } ?? "跟随默认模型"
+    return choices.first { $0.id == slot }.map { displayTitle(for: $0) } ?? "跟随默认模型"
   }
 
   var body: some View {
@@ -277,18 +338,23 @@ private struct SlotGroup: View {
                        save: @escaping (String?) -> Void) -> some View {
     SettingsRow(title: title, note: note) {
       Menu {
-        Button("跟随默认模型") { save(nil) }
+        Toggle(
+          "跟随默认模型",
+          isOn: Binding(get: { value == nil }, set: { _ in save(nil) })
+        )
         Divider()
         ForEach(choices, id: \.id) { model in
-          Button(model.label ?? model.id) {
-            save(model.id)
-          }
+          Toggle(
+            displayTitle(for: model),
+            isOn: Binding(get: { value == model.id }, set: { _ in save(model.id) })
+          )
         }
       } label: {
         HStack(spacing: 5) {
           Text(chosen(value))
             .font(.system(size: Metrics.label, weight: .medium))
             .foregroundStyle(Palette.ink)
+            .lineLimit(1)
           Color.clear.frame(width: 11.5, height: 11.5)
         }
         .padding(.horizontal, 10)
@@ -349,12 +415,21 @@ private struct GatewayForm: View {
           Labeled(label: "协议") {
             Choice(options: ProviderApi.allCases, selection: draft.api) { Text($0.title) }
           }
+          let trimmedUrl = draft.wrappedValue.baseUrl.trimmingCharacters(in: .whitespaces)
+          let urlInvalid = !trimmedUrl.isEmpty && !draft.wrappedValue.hasValidUrl
           HStack(alignment: .top, spacing: 12) {
             Labeled(label: "名称") {
               Field(prompt: "Magpie", text: draft.name, accessibilityId: "gateway.name")
             }.frame(width: 150)
             Labeled(label: "地址", note: draft.wrappedValue.api.urlNote) {
-              Field(prompt: "http://127.0.0.1:3425/v1", text: draft.baseUrl, mono: true, accessibilityId: "gateway.baseUrl")
+              VStack(alignment: .leading, spacing: 4) {
+                Field(prompt: "http://127.0.0.1:3425/v1", text: draft.baseUrl, mono: true, invalid: urlInvalid, accessibilityId: "gateway.baseUrl")
+                if urlInvalid {
+                  Text("请输入有效的 http:// 或 https:// 地址")
+                    .font(.system(size: Metrics.meta))
+                    .foregroundStyle(Palette.roseInk)
+                }
+              }
             }
           }
           Labeled(label: "Key（可选）", note: keyNote(draft.wrappedValue)) {
@@ -365,7 +440,7 @@ private struct GatewayForm: View {
               text: draft.apiKey,
               secret: true,
               mono: true,
-              valid: draft.wrappedValue.hasKey && !draft.wrappedValue.needsKey && draft.wrappedValue.apiKey.isEmpty,
+              valid: !draft.wrappedValue.isLoopback && draft.wrappedValue.hasKey && !draft.wrappedValue.needsKey && draft.wrappedValue.apiKey.isEmpty,
               accessibilityId: "gateway.apiKey"
             )
           }
@@ -381,16 +456,18 @@ private struct GatewayForm: View {
                 }
               }
               .buttonStyle(QuietButton())
-              .disabled(store.discovery == .running || draft.wrappedValue.needsKey || URL(string: draft.wrappedValue.baseUrl)?.host() == nil)
+              .disabled(store.discovery == .running || draft.wrappedValue.needsKey || !draft.wrappedValue.hasValidUrl)
               .accessibilityIdentifier("gateway.sync")
 
               if !draft.wrappedValue.models.isEmpty {
                 Text("已选 \(draft.wrappedValue.selectedModels.count) / \(draft.wrappedValue.models.count) 个模型")
                   .font(.system(size: Metrics.label))
                   .foregroundStyle(Palette.ink3)
-                if !draft.wrappedValue.excludedModels.isEmpty {
+                if draft.wrappedValue.hasUnselectedVisibleModels {
                   Button("全选") {
-                    draft.wrappedValue.excludedModels.removeAll()
+                    for model in draft.wrappedValue.models {
+                      draft.wrappedValue.excludedModels.remove(model.id)
+                    }
                   }
                   .buttonStyle(.plain)
                   .font(.system(size: Metrics.label))
@@ -399,12 +476,12 @@ private struct GatewayForm: View {
               }
             }
 
-            if let words = store.discovery.words {
+            if let words = store.discovery.words, store.trial.words != words {
               Text(words).font(.system(size: Metrics.label)).foregroundStyle(Palette.roseInk)
             }
 
             if !draft.wrappedValue.models.isEmpty {
-              NativeScrollView(shrinkToFit: true, tag: "settings-models-list") {
+              NativeScrollView(showsIndicators: true, shrinkToFit: true, maxHeight: 168, tag: "settings-models-list") {
                 VStack(spacing: 0) {
                   ForEach(draft.wrappedValue.models, id: \.id) { model in
                     let included = !draft.wrappedValue.excludedModels.contains(model.id)
@@ -444,7 +521,6 @@ private struct GatewayForm: View {
                   }
                 }
               }
-              .frame(maxHeight: 168)
               .background(Palette.paper, in: .rect(cornerRadius: 8))
               .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
             }

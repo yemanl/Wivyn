@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -21,7 +21,14 @@ import { type McpProtocolIcon, resolveMcpOfficialIcon } from '../../runtime/bran
 import { defineModule, defineTool, type ModuleTool, section, Type } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
 
-const serverNameSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
+const serverNameSchema = z.string().regex(/^[\p{L}\p{N}_-]{1,64}$/u);
+
+function toolSlugForServer(name: string): string {
+  if (/^[a-zA-Z0-9_-]+$/.test(name)) return name;
+  const ascii = name.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'srv';
+  const digest = createHash('sha256').update(name).digest('hex').slice(0, 8);
+  return `${ascii}_${digest}`;
+}
 const serverSchema = z.union([
   z.strictObject({
     command: z.string().min(1),
@@ -313,7 +320,8 @@ export default defineModule(async ctx => {
           }
         }
       });
-      for (const tool of connected.tools) catalog.set(`mcp_${name}_${tool.name}`, { server: name, tool });
+      const slug = toolSlugForServer(name);
+      for (const tool of connected.tools) catalog.set(`mcp_${slug}_${tool.name}`, { server: name, tool });
       clients.set(name, connected.client);
       status.tools = connected.tools.length;
       if (connected.serverInfo?.description) {
@@ -415,6 +423,20 @@ export default defineModule(async ctx => {
           const existing = { ...(await readConfig(home)).mcpServers };
           delete existing[name];
           await writeConfig(home, existing);
+          await reconcile();
+          return mutationState();
+        }),
+      reconnect: ({ name }) =>
+        serialize(async () => {
+          if (name) {
+            await disconnectOne(name);
+          } else {
+            for (const [serverName, status] of [...statuses.entries()]) {
+              if (status.status !== 'connected') {
+                await disconnectOne(serverName);
+              }
+            }
+          }
           await reconcile();
           return mutationState();
         }),

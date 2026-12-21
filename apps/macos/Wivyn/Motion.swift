@@ -120,6 +120,18 @@ extension AnyTransition {
     scheduleDeferredEnd(delay: 0.03)
   }
 
+  /// Called when a pointer click interrupts active VSync momentum so scroll activity ends immediately.
+  static func markVSyncInterrupted() {
+    vsyncEngineActive = false
+    markEnded()
+  }
+
+  /// Ends any trailing scroll settle window immediately on pointer click.
+  static func interruptForClick() {
+    guard active, !vsyncEngineActive else { return }
+    markEnded()
+  }
+
   @discardableResult
   static func addObserver(_ handler: @escaping @MainActor (Bool) -> Void) -> UUID {
     ensureInstalled()
@@ -255,7 +267,7 @@ extension AnyTransition {
 /// What is open is a slip of paper lifted off the mist, not a tinted bar.
 struct SelectionSlip: View {
   var body: some View {
-    RoundedRectangle(cornerRadius: 7).fill(Palette.surface)
+    RoundedRectangle(cornerRadius: 7).fill(Palette.slip)
       .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.line2, lineWidth: 0.5))
       .shadow(color: Palette.shadow.opacity(0.10), radius: 3, y: 1)
   }
@@ -387,25 +399,26 @@ private struct PressableLabel: View {
   @Environment(\.isEnabled) private var enabled
 
   var body: some View {
-    let hovered = forced == nil ? over && enabled : forced == .hover
-    let pressed = configuration.isPressed || forced == .pressed
+    let isEnabled = forced == nil ? enabled : forced != .disabled
+    let hovered = forced == nil ? over && isEnabled : forced == .hover
+    let pressed = (configuration.isPressed && isEnabled) || forced == .pressed
     let focused = forced == .focus
     let filled = kind == .primary || kind == .danger
     let radius: CGFloat = kind == .key ? 8 : filled ? 7 : 6
-    let lifted = filled && enabled
+    let lifted = filled && isEnabled
     configuration.label
       .font(.system(size: kind == .key ? 13 : Metrics.label, weight: .medium))
-      .foregroundStyle(ink(hovered))
+      .foregroundStyle(ink(hovered, enabled: isEnabled))
       .wivynIconActive(hovered)
-      .wivynIconColor(ink(hovered))
+      .wivynIconColor(ink(hovered, enabled: isEnabled))
       .padding(.horizontal, kind == .key ? 0 : filled ? 12 : 9)
       .frame(width: kind == .key ? Metrics.key : nil, height: kind == .key ? Metrics.key : filled ? 26 : 24)
-      .background(fill(hovered: hovered, pressed: pressed), in: .rect(cornerRadius: radius))
+      .background(fill(hovered: hovered, pressed: pressed, enabled: isEnabled), in: .rect(cornerRadius: radius))
       .modifier(Haze(
         radius: radius,
         pressed: pressed,
         forced: forced == .hover,
-        active: !filled && enabled,
+        active: !filled && isEnabled,
         onHoverChange: forced == nil ? { over = $0 } : nil
       ))
       .shadow(color: Palette.shadow.opacity(lifted ? (pressed ? 0 : hovered ? 0.30 : 0.18) : 0), radius: pressed ? 0 : hovered ? 5 : 1.5, y: pressed ? 0 : hovered ? 2.5 : 1)
@@ -414,20 +427,25 @@ private struct PressableLabel: View {
       .scaleEffect(pressed ? Motion.scale(small: kind == .key) : 1)
       .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
       .animation(pressed ? Motion.pressIn : Motion.release, value: pressed)
+      .animation(Motion.hoverOut, value: isEnabled)
   }
 
-  private func fill(hovered: Bool, pressed: Bool) -> Color {
+  private func fill(hovered: Bool, pressed: Bool, enabled: Bool) -> Color {
     switch kind {
-    case .primary: pressed ? Palette.wisteriaPressed : hovered ? Palette.wisteriaHover : Palette.wisteria
-    case .danger: pressed || hovered ? Palette.roseInk : Palette.rose
-    case .quiet, .key: .clear
+    case .primary:
+      if !enabled { return Palette.wisteria.opacity(0.36) }
+      return pressed ? Palette.wisteriaPressed : hovered ? Palette.wisteriaHover : Palette.wisteria
+    case .danger:
+      if !enabled { return Palette.rose.opacity(0.36) }
+      return pressed || hovered ? Palette.roseInk : Palette.rose
+    case .quiet, .key: return .clear
     }
   }
 
   /// In the haze the words take its colour too.
-  private func ink(_ hovered: Bool) -> Color {
+  private func ink(_ hovered: Bool, enabled: Bool) -> Color {
     switch kind {
-    case .primary, .danger: Palette.paper
+    case .primary, .danger: enabled ? Palette.paper : Palette.paper.opacity(0.76)
     case .quiet: !enabled ? Palette.ink4 : hovered ? Palette.wisteriaInk : Palette.ink2
     case .key: !enabled ? Palette.ink4 : hovered ? Palette.wisteriaInk : Palette.ink3
     }

@@ -28,21 +28,22 @@ struct HooksSettings: View {
       title: "生命周期钩子",
       note: "在工具调用前后、回合结束或压缩上下文前触发本地命令或 HTTP 回调，用于校验、审计或联动外部工作流。"
     ) {
-      Button {
-        Task { await reloadHooks() }
-      } label: {
-        if reloading {
-          HStack(spacing: 5) {
-            Spinner(size: 10)
-            Text("重新加载中…")
+      HStack(spacing: 8) {
+        Button("打开全局 hooks.json") { openGlobalHooksConfig() }
+          .buttonStyle(QuietButton())
+          .accessibilityIdentifier("hooks.openGlobalConfig")
+        Button {
+          Task { await reloadHooks() }
+        } label: {
+          ZStack {
+            Text("重新加载").opacity(reloading ? 0 : 1)
+            if reloading { Spinner(size: 10) }
           }
-        } else {
-          Text("重新加载")
         }
+        .buttonStyle(QuietButton())
+        .disabled(reloading)
+        .accessibilityIdentifier("hooks.reload")
       }
-      .buttonStyle(QuietButton())
-      .disabled(reloading)
-      .accessibilityIdentifier("hooks.reload")
     } content: {
       if let notice {
         Banner(symbol: "exclamationmark.triangle", text: notice, tone: Palette.rose)
@@ -141,7 +142,10 @@ struct HooksSettings: View {
           Button {
             Task { await testHook(rule) }
           } label: {
-            if isTesting { Spinner(size: 10) } else { Text("试跑") }
+            ZStack {
+              Text("试跑").opacity(isTesting ? 0 : 1)
+              if isTesting { Spinner(size: 10) }
+            }
           }
           .buttonStyle(QuietButton())
           .disabled(isTesting)
@@ -274,6 +278,9 @@ struct HooksSettings: View {
       notice = nil
     } catch {
       guard !Task.isCancelled else { return }
+      if (error as? CoreError)?.code == "invalid_hooks_json" {
+        rules = []
+      }
       notice = "读取钩子失败：\(describeError(error))"
     }
   }
@@ -291,6 +298,9 @@ struct HooksSettings: View {
       notice = nil
     } catch {
       guard !Task.isCancelled else { return }
+      if (error as? CoreError)?.code == "invalid_hooks_json" {
+        rules = []
+      }
       notice = "重新加载失败：\(describeError(error))"
     }
   }
@@ -396,7 +406,6 @@ struct HooksSettings: View {
   }
 
   private func describeError(_ error: Error) -> String {
-    if let coreError = error as? CoreError { return coreError.code }
-    return error.localizedDescription
+    error.localizedDescription
   }
 }

@@ -19,6 +19,8 @@ enum Palette {
   static let canvas = Color(light: (0.938, 0.013, 302), dark: (0.140, 0.022, 298))
   static let paper = Color(light: (0.974, 0.007, 302), dark: (0.172, 0.024, 298))
   static let surface = Color(light: (0.986, 0.005, 302), dark: (0.205, 0.026, 298))
+  /// Elevated selection capsule (`SelectionSlip` in `Choice` and sidebar): distinct from `well` (0.190) in dark mode.
+  static let slip = Color(light: (0.986, 0.005, 302), dark: (0.258, 0.030, 298))
 
   // Interactive fills.
   static let well = Color(light: (0.954, 0.011, 302), dark: (0.190, 0.025, 298))

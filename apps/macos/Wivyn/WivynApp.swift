@@ -110,10 +110,16 @@ enum Appearance: String, CaseIterable, Identifiable {
   /// Set on the application rather than through SwiftUI's preferred colour scheme, which does not return a window to
   /// the system appearance once set.
   @MainActor func apply() {
-    NSApplication.shared.appearance = switch self {
+    let target: NSAppearance? = switch self {
     case .system: nil
     case .light: NSAppearance(named: .aqua)
     case .dark: NSAppearance(named: .darkAqua)
+    }
+    NSApplication.shared.appearance = target
+    // Propagate synchronously to open windows so AppKit and nested NSHostingControllers flip
+    // in the same frame as SwiftUI's selection highlight with no multi-frame white flash.
+    for window in NSApplication.shared.windows {
+      window.appearance = target
     }
   }
 }

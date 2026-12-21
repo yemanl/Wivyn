@@ -25,6 +25,9 @@ struct ChannelsSettings: View {
 
   private var trimmedToken: String { tokenInput.trimmingCharacters(in: .whitespacesAndNewlines) }
   private var trimmedUrl: String { apiBaseUrlInput.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var savedApiBaseUrl: String { status?.apiBaseUrl ?? "" }
+  private var urlChanged: Bool { trimmedUrl != savedApiBaseUrl }
+  private var canSaveCredentials: Bool { !saving && (!trimmedToken.isEmpty || urlChanged) }
   private var canEnable: Bool { !saving && (status?.tokenConfigured == true || !trimmedToken.isEmpty) }
 
   var body: some View {
@@ -91,6 +94,8 @@ struct ChannelsSettings: View {
           Text(connectionSubtitle)
             .font(.system(size: Metrics.meta))
             .foregroundStyle(status?.lastError != nil ? Palette.roseInk : Palette.ink3)
+            .lineLimit(1)
+            .truncationMode(.tail)
         }
         Spacer(minLength: 12)
         Switch(
@@ -131,7 +136,7 @@ struct ChannelsSettings: View {
 
           Button(saving ? "保存中…" : "保存") { Task { await saveTokenAndUrl() } }
             .buttonStyle(PrimaryButton())
-            .disabled(saving || (trimmedToken.isEmpty && trimmedUrl.isEmpty))
+            .disabled(!canSaveCredentials)
         }
 
         HStack(spacing: 8) {
@@ -162,12 +167,31 @@ struct ChannelsSettings: View {
         }
 
         if showAdvancedUrl {
-          TextField("默认 https://api.telegram.org（支持自建反代）", text: $apiBaseUrlInput)
+          HStack(spacing: 8) {
+            TextField(
+              "",
+              text: $apiBaseUrlInput,
+              prompt: Text(verbatim: "默认 https://api.telegram.org（支持自建反代）").foregroundStyle(Palette.ink4)
+            )
             .textFieldStyle(.plain)
             .font(Typeface.mono(Metrics.meta))
             .foregroundStyle(Palette.ink2)
             .focused($urlFocused)
+            .onSubmit { if canSaveCredentials { Task { await saveTokenAndUrl() } } }
             .modifier(FieldRing(lit: urlFocused, height: 30))
+            .accessibilityIdentifier("channels.telegram.apiBaseUrl")
+
+            if !savedApiBaseUrl.isEmpty || !trimmedUrl.isEmpty {
+              Button("恢复默认") {
+                apiBaseUrlInput = ""
+                if !savedApiBaseUrl.isEmpty {
+                  Task { await clearApiBaseUrl() }
+                }
+              }
+              .buttonStyle(QuietButton())
+              .disabled(saving)
+            }
+          }
         }
       }
       .padding(14)
@@ -323,7 +347,9 @@ struct ChannelsSettings: View {
   private var connectionSubtitle: String {
     guard let status else { return "等待核心连接" }
     if let err = status.lastError, !err.isEmpty { return "最近错误：\(err)" }
-    if let polled = status.lastPollAt { return "最近心跳：\(formatRelativeTime(polled))" }
+    if status.connected, let polled = status.lastPollAt { return "最近心跳：\(formatRelativeTime(polled))" }
+    if status.connected { return "已连接，等待消息与心跳" }
+    if status.enabled { return "正在校验 Bot 连通性…" }
     return status.tokenConfigured ? "打开右侧开关即可启动离桌收发" : "先在 @BotFather 创建 Bot 并粘贴 Token"
   }
 
@@ -338,17 +364,29 @@ struct ChannelsSettings: View {
   private func formatRelativeTime(_ iso: String) -> String {
     guard let date = MindWords.date(iso) else { return iso }
     let elapsed = max(0, Date().timeIntervalSince(date))
-    if elapsed < 45 { return "刚刚" }
+    if elapsed < 60 { return "刚刚" }
     if elapsed < 3_600 { return "\(Int(elapsed / 60)) 分钟前" }
     return date.formatted(.dateTime.hour().minute())
   }
 
   // MARK: Core Calls
 
+  private func applyLoadedStatus(_ next: TelegramStatus) {
+    let firstLoad = !loaded
+    status = next
+    if !urlFocused {
+      apiBaseUrlInput = next.apiBaseUrl ?? ""
+    }
+    if firstLoad, let base = next.apiBaseUrl, !base.isEmpty {
+      showAdvancedUrl = true
+    }
+  }
+
   private func loadStatus() async {
     guard let core = session.core else { return }
     do {
-      status = try await core.call(Modules.Channels.Status.self)
+      let next = try await core.call(Modules.Channels.Status.self)
+      applyLoadedStatus(next)
       loaded = true
     } catch {
       self.error = "读取通道状态失败：\(error.localizedDescription)"
@@ -369,15 +407,33 @@ struct ChannelsSettings: View {
     guard let core = session.core else { return }
     saving = true; defer { saving = false }
     error = nil
+    let shouldSendUrl = urlChanged
     do {
-      status = try await core.call(
+      let next = try await core.call(
         Modules.Channels.Configure.self,
-        .init(botToken: trimmedToken.isEmpty ? nil : trimmedToken, apiBaseUrl: trimmedUrl.isEmpty ? nil : trimmedUrl)
+        .init(
+          botToken: trimmedToken.isEmpty ? nil : trimmedToken,
+          apiBaseUrl: shouldSendUrl ? trimmedUrl : nil
+        )
       )
+      applyLoadedStatus(next)
       tokenInput = ""
-      notice = "配置已保存。"
+      notice = shouldSendUrl && trimmedUrl.isEmpty ? "已恢复默认 Bot API 地址。" : "配置已保存。"
     } catch {
       self.error = "保存失败：\(error.localizedDescription)"
+    }
+  }
+
+  private func clearApiBaseUrl() async {
+    guard let core = session.core else { return }
+    saving = true; defer { saving = false }
+    error = nil
+    do {
+      let next = try await core.call(Modules.Channels.Configure.self, .init(apiBaseUrl: ""))
+      applyLoadedStatus(next)
+      notice = "已恢复默认 Bot API 地址。"
+    } catch {
+      self.error = "清除自定义地址失败：\(error.localizedDescription)"
     }
   }
 
@@ -403,7 +459,10 @@ struct ChannelsSettings: View {
     do {
       let res = try await core.call(
         Modules.Channels.TestConnection.self,
-        .init(botToken: trimmedToken.isEmpty ? nil : trimmedToken, apiBaseUrl: trimmedUrl.isEmpty ? nil : trimmedUrl)
+        .init(
+          botToken: trimmedToken.isEmpty ? nil : trimmedToken,
+          apiBaseUrl: urlChanged ? trimmedUrl : nil
+        )
       )
       if res.ok {
         notice = res.botUsername.map { "连接成功：@\($0)" } ?? "连接成功。"

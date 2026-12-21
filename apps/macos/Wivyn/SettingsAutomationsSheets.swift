@@ -56,7 +56,7 @@ struct StandingOrderSheet: View {
       HStack(spacing: 8) {
         if let errorText { Text(errorText).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk).lineLimit(1) }
         Spacer(minLength: 8)
-        Button("取消", action: close).buttonStyle(QuietButton())
+        Button("取消", action: close).buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
         Button(saving ? "保存中…" : "保存") {
           Task {
             saving = true; let err = await save(draft); saving = false
@@ -123,11 +123,12 @@ struct AutomationSheet: View {
           Text(item == .scriptOnly ? "零Token脚本" : item == .agent ? "后台代理" : "LayerFS预演")
         }
       }
-      HStack(alignment: .bottom, spacing: 10) {
+      HStack(alignment: .top, spacing: 10) {
         Labeled(label: "调度方式") {
           Choice(options: [AutomationScheduleKind.interval, .cron, .once], selection: $draft.scheduleKind) { kind in
             Text(kind == .interval ? "按间隔" : kind == .cron ? "Cron" : "单次")
           }
+          .frame(height: 28)
         }
         if draft.scheduleKind == .interval {
           Labeled(label: "间隔（分钟）") { Field(prompt: "60", text: $draft.intervalMinutes, mono: true).frame(width: 96) }
@@ -136,7 +137,13 @@ struct AutomationSheet: View {
         } else {
           Labeled(label: "执行时间") {
             DatePicker("执行时间", selection: $draft.runAtDate, displayedComponents: [.date, .hourAndMinute])
-              .labelsHidden().datePickerStyle(.compact)
+              .labelsHidden()
+              .datePickerStyle(.compact)
+              .font(.system(size: Metrics.ui).monospacedDigit())
+              .padding(.horizontal, 8)
+              .frame(height: 28)
+              .background(Palette.paper, in: .rect(cornerRadius: 7))
+              .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.line2, lineWidth: 0.5))
           }
         }
       }
@@ -165,7 +172,7 @@ struct AutomationSheet: View {
       HStack(spacing: 8) {
         if let errorText { Text(errorText).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk).lineLimit(2) }
         Spacer(minLength: 8)
-        Button("取消", action: close).buttonStyle(QuietButton())
+        Button("取消", action: close).buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
         Button(saving ? "保存中…" : (draft.id == nil ? "创建" : "保存")) {
           Task {
             saving = true; let err = await save(draft); saving = false

@@ -77,7 +77,7 @@ private struct SkillPage: View {
   private var file: URL { URL(filePath: (skill.path as NSString).expandingTildeInPath) }
 
   var body: some View {
-    NativeScrollView(showsIndicators: false, tag: "settings-tools") {
+    NativeScrollView(showsIndicators: true, tag: "settings-tools") {
       VStack(alignment: .leading, spacing: 0) {
         Button { session.settings.open(nil) } label: {
           HStack(spacing: 5) {
@@ -86,7 +86,7 @@ private struct SkillPage: View {
           }
         }
         .buttonStyle(QuietButton()).padding(.leading, -9).padding(.bottom, 14)
-        .keyboardShortcut(.cancelAction)
+        .keyboardShortcut(!session.windowSheet.isPresented ? .cancelAction : nil)
 
         HStack(alignment: .lastTextBaseline) {
           Text("/" + skill.name).font(Typeface.mono(19, weight: .medium)).foregroundStyle(Palette.ink)
@@ -123,11 +123,36 @@ private struct SkillPage: View {
 struct McpSettings: View {
   @Environment(Session.self) private var session
   @State private var pasting = false
+  @State private var reconnectingAll = false
   private var store: SettingsStore { session.settings }
+  private var hasDisconnected: Bool { store.servers.contains { $0.status != .connected } }
 
   var body: some View {
     SettingsPage(title: "MCP", note: "接到 Wivyn 身上的外部工具。保存或移除后立即生效。") {
-      Button("粘贴配置") { pasting = true }.buttonStyle(PrimaryButton())
+      HStack(spacing: 8) {
+        if !store.servers.isEmpty {
+          Button {
+            Task {
+              reconnectingAll = true
+              defer { reconnectingAll = false }
+              if hasDisconnected {
+                await store.reconnectMcpServer(nil)
+              } else {
+                store.refreshMcpServers()
+              }
+            }
+          } label: {
+            ZStack {
+              Text(hasDisconnected ? "重连异常" : "刷新").opacity(reconnectingAll ? 0 : 1)
+              if reconnectingAll { Spinner(size: 10) }
+            }
+          }
+          .buttonStyle(QuietButton())
+          .disabled(reconnectingAll)
+          .accessibilityIdentifier("mcp.reconnectAll")
+        }
+        Button("粘贴配置") { pasting = true }.buttonStyle(PrimaryButton())
+      }
     } content: {
       if let notice = store.mcpNotice {
         Banner(symbol: "exclamationmark.triangle", text: notice, tone: Palette.rose).padding(.bottom, 18)
@@ -142,7 +167,7 @@ struct McpSettings: View {
         }
       }
     }
-    .sheet(pasting, close: { pasting = false }) { PasteForm { pasting = false } }
+    .windowSheet(pasting, close: { pasting = false }) { PasteForm { pasting = false } }
     .onAppear { if session.design, UserDefaults.standard.string(forKey: "sheet") == "mcp" { pasting = true } }
   }
 }
@@ -151,7 +176,7 @@ private struct ServerRow: View {
   let server: McpServer
   let tools: Int?
   @Environment(Session.self) private var session
-  @State private var hovered = false
+  @State private var reconnecting = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -172,27 +197,64 @@ private struct ServerRow: View {
           if !server.description.isEmpty { Text(server.description).font(.system(size: Metrics.label)).foregroundStyle(Palette.ink3).lineLimit(1) }
         }
         Spacer(minLength: 8)
-        if hovered {
-          Button("移除") { session.settings.removeServer(server.name) }.buttonStyle(QuietButton())
-        } else if server.status == .connected {
-          if let tools { Text("\(tools) 个工具").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink3) }
-        } else {
-          Text("没连上").font(.system(size: Metrics.meta, weight: .medium)).foregroundStyle(Palette.roseInk)
+        HStack(spacing: 6) {
+          if server.status == .connected {
+            if let tools {
+              Text("\(tools) 个工具").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink3)
+            }
+          } else {
+            Text("没连上").font(.system(size: Metrics.meta, weight: .medium)).foregroundStyle(Palette.roseInk)
+            Button {
+              Task {
+                reconnecting = true
+                defer { reconnecting = false }
+                await session.settings.reconnectMcpServer(server.name)
+              }
+            } label: {
+              ZStack {
+                Text("重连").opacity(reconnecting ? 0 : 1)
+                if reconnecting { Spinner(size: 10) }
+              }
+            }
+            .buttonStyle(QuietButton())
+            .disabled(reconnecting)
+            .accessibilityIdentifier("mcp.reconnect.\(server.name)")
+          }
+          ConfirmDestructiveButton(
+            confirmTitle: "确认移除",
+            helpText: "移除 \(server.name)",
+            accessibilityLabelText: "移除 \(server.name)",
+            accessibilityId: "mcp.remove.\(server.name)"
+          ) {
+            session.settings.removeServer(server.name)
+          } label: {
+            Text("移除")
+          }
         }
       }
       // Why it failed is the whole point of the row, so it is on the row and not behind a hover.
+      // Indent 40pt = 28pt BrandIconView + 12pt HStack spacing, aligning flush with server name.
       if let error = server.error {
         Text(error).font(.system(size: Metrics.meta, design: .monospaced)).foregroundStyle(Palette.roseInk).lineSpacing(2).textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, 9).padding(.vertical, 7)
           .background(Palette.roseSoft, in: .rect(cornerRadius: 7))
-          .padding(.leading, 17)
+          .padding(.leading, 40)
       }
     }
     .padding(.horizontal, 14).padding(.vertical, 11)
     .frame(minHeight: 44)
     .contentShape(.rect)
-    .scrollSafeHover { hovered = $0 }
+    .contextMenu {
+      Button("重新连接") {
+        Task {
+          reconnecting = true
+          defer { reconnecting = false }
+          await session.settings.reconnectMcpServer(server.name)
+        }
+      }
+      Button("移除", role: .destructive) { session.settings.removeServer(server.name) }
+    }
   }
 }
 
@@ -203,7 +265,13 @@ private struct PasteForm: View {
   @State private var text = ""
   @FocusState private var focused: Bool
 
-  private var names: [String]? { SettingsStore.servers(in: text) }
+  private var parseResult: SettingsStore.McpParseResult { SettingsStore.parseMcpServers(in: text) }
+  private var names: [String]? {
+    if case .valid(let names) = parseResult { return names }
+    return nil
+  }
+  private var existingNames: Set<String> { Set(session.settings.servers.map(\.name)) }
+  private var overwrittenNames: [String] { (names ?? []).filter { existingNames.contains($0) } }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -220,20 +288,38 @@ private struct PasteForm: View {
         .overlay(alignment: .topLeading) {
           if text.isEmpty {
             Text("{\n  \"mcpServers\": {\n    \"github\": { \"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-github\"] }\n  }\n}")
-              .font(.system(size: Metrics.label, design: .monospaced)).foregroundStyle(Palette.ink4).padding(.horizontal, 13).padding(.vertical, 8).allowsHitTesting(false)
+              .font(.system(size: Metrics.label, design: .monospaced)).foregroundStyle(Palette.ink4)
+              .padding(.leading, focused ? 17 : 13).padding(.trailing, 13).padding(.vertical, 8)
+              .allowsHitTesting(false)
+              .animation(Motion.hoverOut, value: focused)
           }
         }
       HStack(spacing: 8) {
-        if let names {
-          WivynIconLabel(title: "会加上 " + names.joined(separator: "、"), icon: .check, size: 12, color: Palette.moss)
+        switch parseResult {
+        case .empty:
+          EmptyView()
+        case .valid(let parsedNames):
+          if !overwrittenNames.isEmpty {
+            WivynIconLabel(
+              title: "将覆盖已有配置：" + overwrittenNames.joined(separator: "、"),
+              icon: .triangleAlert,
+              size: 12,
+              color: Palette.roseInk
+            )
             .font(.system(size: Metrics.meta)).lineLimit(1)
-        } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-          Text("读不出来。得是 JSON，每个 server 要有 command 或 url。").font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk)
+          } else {
+            WivynIconLabel(title: "会加上 " + parsedNames.joined(separator: "、"), icon: .check, size: 12, color: Palette.moss)
+              .font(.system(size: Metrics.meta)).lineLimit(1)
+          }
+        case .invalid(let reason):
+          Text(reason).font(.system(size: Metrics.meta)).foregroundStyle(Palette.roseInk).lineLimit(2)
         }
         Spacer(minLength: 8)
-        Button("取消", action: close).buttonStyle(QuietButton())
-        Button("加上") { session.settings.addServers(text); close() }.buttonStyle(PrimaryButton()).keyboardShortcut(.defaultAction)
-          .disabled(names == nil).opacity(names == nil ? 0.45 : 1)
+        Button("取消", action: close).buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
+        Button(overwrittenNames.isEmpty ? "加上" : "覆盖并保存") { session.settings.addServers(text); close() }
+          .buttonStyle(PrimaryButton())
+          .keyboardShortcut(.defaultAction)
+          .disabled(names == nil)
       }
       .padding(.top, 14)
     }
@@ -272,11 +358,14 @@ struct WebSettingsPage: View {
           Choice(options: WebSettings.Provider.allCases, selection: $store.web.provider) { Text($0.title) }
         }
         if store.web.provider == .searxng {
-          SettingsRow(title: "实例地址", note: "你自己的或信得过的 SearXNG。") {
+          let trimmedBaseUrl = store.web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+          let urlInvalid = !trimmedBaseUrl.isEmpty && !store.isSearxngUrlValid
+          SettingsRow(title: "实例地址", note: urlInvalid ? "请输入有效的 https:// 地址（本机支持 http://localhost）。" : "你自己的或信得过的 SearXNG。") {
             Field(
               prompt: "https://…",
               text: $store.web.baseUrl,
               mono: true,
+              invalid: urlInvalid,
               valid: store.isCurrentWebConfigured,
               accessibilityId: "web.baseUrl"
             )
@@ -304,14 +393,20 @@ struct WebSettingsPage: View {
         }
         Spacer()
         if store.canClearWeb {
-          Button("清除配置") { store.clearWeb() }
-            .buttonStyle(QuietButton())
-            .accessibilityIdentifier("web.clear")
+          ConfirmDestructiveButton(
+            confirmTitle: "确认清除",
+            helpText: "清除已保存的联网搜索配置",
+            accessibilityLabelText: "清除配置",
+            accessibilityId: "web.clear"
+          ) {
+            store.clearWeb()
+          } label: {
+            Text("清除配置")
+          }
         }
         Button("保存") { store.saveWeb() }
           .buttonStyle(PrimaryButton())
           .disabled(!store.canSaveWeb)
-          .opacity(!store.canSaveWeb ? 0.45 : 1)
           .accessibilityIdentifier("web.save")
       }
       .animation(Motion.hoverOut, value: store.webFeedback)

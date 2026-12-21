@@ -2990,23 +2990,25 @@ public struct LspServerStatus: Codable, Hashable, Sendable {
   public var status: Status
   public var binary: String?
   public var installHint: String?
+  public var installCommand: String?
   public var custom: Bool
   public var icon: String?
   public var instances: [WivynKit.LspActiveInstance]
 
-  public init(id: String, displayName: String, extensions: [String], status: Status, binary: String? = nil, installHint: String? = nil, custom: Bool, icon: String? = nil, instances: [WivynKit.LspActiveInstance]) {
+  public init(id: String, displayName: String, extensions: [String], status: Status, binary: String? = nil, installHint: String? = nil, installCommand: String? = nil, custom: Bool, icon: String? = nil, instances: [WivynKit.LspActiveInstance]) {
     self.id = id
     self.displayName = displayName
     self.extensions = extensions
     self.status = status
     self.binary = binary
     self.installHint = installHint
+    self.installCommand = installCommand
     self.custom = custom
     self.icon = icon
     self.instances = instances
   }
 
-  enum CodingKeys: String, CodingKey { case id; case displayName; case extensions; case status; case binary; case installHint; case custom; case icon; case instances }
+  enum CodingKeys: String, CodingKey { case id; case displayName; case extensions; case status; case binary; case installHint; case installCommand; case custom; case icon; case instances }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -3016,6 +3018,7 @@ public struct LspServerStatus: Codable, Hashable, Sendable {
     status = try container.decode(Status.self, forKey: .status)
     binary = try container.decodeIfPresent(String.self, forKey: .binary)
     installHint = try container.decodeIfPresent(String.self, forKey: .installHint)
+    installCommand = try container.decodeIfPresent(String.self, forKey: .installCommand)
     custom = try container.decode(Bool.self, forKey: .custom)
     icon = try container.decodeIfPresent(String.self, forKey: .icon)
     instances = try container.decode([WivynKit.LspActiveInstance].self, forKey: .instances)
@@ -3029,6 +3032,7 @@ public struct LspServerStatus: Codable, Hashable, Sendable {
     try container.encode(status, forKey: .status)
     try container.encode(binary, forKey: .binary)
     try container.encode(installHint, forKey: .installHint)
+    try container.encodeIfPresent(installCommand, forKey: .installCommand)
     try container.encode(custom, forKey: .custom)
     try container.encodeIfPresent(icon, forKey: .icon)
     try container.encode(instances, forKey: .instances)
@@ -5067,6 +5071,7 @@ public struct TelegramStatus: Codable, Hashable, Sendable {
   public var connected: Bool
   public var tokenConfigured: Bool
   public var botUsername: String?
+  public var apiBaseUrl: String?
   public var allowedChatIds: [String]
   public var activeConversationId: String?
   public var forwardReminders: Bool
@@ -5076,11 +5081,12 @@ public struct TelegramStatus: Codable, Hashable, Sendable {
   public var pendingPairingCode: String?
   public var pairingExpiresAt: String?
 
-  public init(enabled: Bool, connected: Bool, tokenConfigured: Bool, botUsername: String? = nil, allowedChatIds: [String], activeConversationId: String? = nil, forwardReminders: Bool, forwardAutomations: Bool, lastPollAt: String? = nil, lastError: String? = nil, pendingPairingCode: String? = nil, pairingExpiresAt: String? = nil) {
+  public init(enabled: Bool, connected: Bool, tokenConfigured: Bool, botUsername: String? = nil, apiBaseUrl: String? = nil, allowedChatIds: [String], activeConversationId: String? = nil, forwardReminders: Bool, forwardAutomations: Bool, lastPollAt: String? = nil, lastError: String? = nil, pendingPairingCode: String? = nil, pairingExpiresAt: String? = nil) {
     self.enabled = enabled
     self.connected = connected
     self.tokenConfigured = tokenConfigured
     self.botUsername = botUsername
+    self.apiBaseUrl = apiBaseUrl
     self.allowedChatIds = allowedChatIds
     self.activeConversationId = activeConversationId
     self.forwardReminders = forwardReminders
@@ -5091,7 +5097,7 @@ public struct TelegramStatus: Codable, Hashable, Sendable {
     self.pairingExpiresAt = pairingExpiresAt
   }
 
-  enum CodingKeys: String, CodingKey { case enabled; case connected; case tokenConfigured; case botUsername; case allowedChatIds; case activeConversationId; case forwardReminders; case forwardAutomations; case lastPollAt; case lastError; case pendingPairingCode; case pairingExpiresAt }
+  enum CodingKeys: String, CodingKey { case enabled; case connected; case tokenConfigured; case botUsername; case apiBaseUrl; case allowedChatIds; case activeConversationId; case forwardReminders; case forwardAutomations; case lastPollAt; case lastError; case pendingPairingCode; case pairingExpiresAt }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -5099,6 +5105,7 @@ public struct TelegramStatus: Codable, Hashable, Sendable {
     connected = try container.decode(Bool.self, forKey: .connected)
     tokenConfigured = try container.decode(Bool.self, forKey: .tokenConfigured)
     botUsername = try container.decodeIfPresent(String.self, forKey: .botUsername)
+    apiBaseUrl = try container.decodeIfPresent(String.self, forKey: .apiBaseUrl)
     allowedChatIds = try container.decode([String].self, forKey: .allowedChatIds)
     activeConversationId = try container.decodeIfPresent(String.self, forKey: .activeConversationId)
     forwardReminders = try container.decode(Bool.self, forKey: .forwardReminders)
@@ -5115,6 +5122,7 @@ public struct TelegramStatus: Codable, Hashable, Sendable {
     try container.encode(connected, forKey: .connected)
     try container.encode(tokenConfigured, forKey: .tokenConfigured)
     try container.encode(botUsername, forKey: .botUsername)
+    try container.encode(apiBaseUrl, forKey: .apiBaseUrl)
     try container.encode(allowedChatIds, forKey: .allowedChatIds)
     try container.encode(activeConversationId, forKey: .activeConversationId)
     try container.encode(forwardReminders, forKey: .forwardReminders)
@@ -7507,6 +7515,32 @@ public enum Modules {
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(name, forKey: .name)
+        }
+      }
+    }
+
+    public enum Reconnect: Method {
+      public static let module = "mcp"
+      public static let method = "reconnect"
+      public typealias Output = WivynKit.McpMutation
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var name: String?
+
+        public init(name: String? = nil) {
+          self.name = name
+        }
+
+        enum CodingKeys: String, CodingKey { case name }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          name = try container.decodeIfPresent(String.self, forKey: .name)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encodeIfPresent(name, forKey: .name)
         }
       }
     }

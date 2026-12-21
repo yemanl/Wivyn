@@ -121,10 +121,11 @@ private struct HoverSensorRepresentable: NSViewRepresentable {
 final class HoverSensorView: NSView {
   private(set) var hoverScope: Int = 0
   private var isActive = true
-  private var isHovered = false
+  private(set) var isHovered = false
   private var helpText: String?
   private var onChange: (Bool) -> Void
   private weak var registeredWindow: NSWindow?
+  private var lastScreenFrame: NSRect = .zero
 
   override var isFlipped: Bool { true }
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -178,6 +179,22 @@ final class HoverSensorView: NSView {
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     syncRegistration()
+  }
+
+  override func layout() {
+    super.layout()
+    guard let window, !ScrollActivity.isScrolling else { return }
+    let inWin = convert(bounds, to: nil)
+    if abs(inWin.origin.x - lastScreenFrame.origin.x) > 0.5
+      || abs(inWin.origin.y - lastScreenFrame.origin.y) > 0.5
+      || abs(inWin.size.width - lastScreenFrame.size.width) > 0.5
+      || abs(inWin.size.height - lastScreenFrame.size.height) > 0.5
+    {
+      lastScreenFrame = inWin
+      if isHovered || PointerHoverCoordinator.shared.hasActiveHover(in: window) {
+        PointerHoverCoordinator.shared.scheduleReevaluate()
+      }
+    }
   }
 
   private func syncRegistration() {
@@ -302,11 +319,12 @@ final class HazeHostView: NSView {
   private var isForced = false
   private var isInstant = false
   private var visualHovered = false
-  private var pointerInside = false
+  private(set) var pointerInside = false
   private var lastPoint: CGPoint?
   private var onHoverChange: ((Bool) -> Void)?
   private var currentOn = false
   private weak var registeredWindow: NSWindow?
+  private var lastScreenFrame: NSRect = .zero
 
   override var isFlipped: Bool { true }
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -353,6 +371,18 @@ final class HazeHostView: NSView {
     veilLayer.frame = bounds
     updatePoolGeometry()
     CATransaction.commit()
+    guard let window, !ScrollActivity.isScrolling else { return }
+    let inWin = convert(bounds, to: nil)
+    if abs(inWin.origin.x - lastScreenFrame.origin.x) > 0.5
+      || abs(inWin.origin.y - lastScreenFrame.origin.y) > 0.5
+      || abs(inWin.size.width - lastScreenFrame.size.width) > 0.5
+      || abs(inWin.size.height - lastScreenFrame.size.height) > 0.5
+    {
+      lastScreenFrame = inWin
+      if visualHovered || pointerInside || PointerHoverCoordinator.shared.hasActiveHover(in: window) {
+        PointerHoverCoordinator.shared.scheduleReevaluate()
+      }
+    }
   }
 
   func configure(

@@ -138,17 +138,26 @@ private struct LspServerRow: View {
         .padding(.leading, 17)
       }
 
-      if server.status == .missing, let hint = server.installHint {
+      if server.status == .missing, let command = copyableInstallCommand {
+        let extraNote = alternativeInstallNote(command: command)
         HStack(spacing: 8) {
-          Text(hint)
-            .font(.system(size: Metrics.meta, design: .monospaced))
-            .foregroundStyle(Palette.ink3)
-            .lineLimit(2)
-            .textSelection(.enabled)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(command)
+              .font(.system(size: Metrics.meta, design: .monospaced))
+              .foregroundStyle(Palette.ink3)
+              .lineLimit(2)
+              .textSelection(.enabled)
+            if let extraNote {
+              Text(extraNote)
+                .font(.system(size: Metrics.meta))
+                .foregroundStyle(Palette.ink4)
+                .lineLimit(1)
+            }
+          }
           Spacer(minLength: 6)
           Button(copied ? "已复制" : "复制命令") {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(hint, forType: .string)
+            NSPasteboard.general.setString(command, forType: .string)
             copied = true
             Task {
               try? await Task.sleep(for: .seconds(1.8))
@@ -164,6 +173,32 @@ private struct LspServerRow: View {
     }
     .padding(.horizontal, 14).padding(.vertical, 11)
     .frame(minHeight: 44)
+  }
+
+  private var copyableInstallCommand: String? {
+    if let cmd = server.installCommand?.trimmingCharacters(in: .whitespacesAndNewlines), !cmd.isEmpty {
+      return cmd
+    }
+    guard let hint = server.installHint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty else {
+      return nil
+    }
+    if let range = hint.range(of: #"\s*(?:\(or\b[^)]*\)|（或[^）]*）)\s*$"#, options: [.regularExpression, .caseInsensitive]) {
+      let cleaned = String(hint[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+      if !cleaned.isEmpty { return cleaned }
+    }
+    return hint
+  }
+
+  private func alternativeInstallNote(command: String) -> String? {
+    guard let hint = server.installHint?.trimmingCharacters(in: .whitespacesAndNewlines),
+          hint != command,
+          hint.hasPrefix(command) else { return nil }
+    let suffix = String(hint.dropFirst(command.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !suffix.isEmpty else { return nil }
+    if suffix.hasPrefix("(or "), suffix.hasSuffix(")") {
+      return "也可用：" + String(suffix.dropFirst(4).dropLast())
+    }
+    return suffix
   }
 
   @ViewBuilder

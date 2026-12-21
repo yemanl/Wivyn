@@ -18,6 +18,7 @@ export const LspServerStatusSchema = z.strictObject({
   status: z.enum(['active', 'ready', 'missing', 'disabled']),
   binary: z.string().max(4096).nullable(),
   installHint: z.string().max(512).nullable(),
+  installCommand: z.string().max(512).nullable().optional(),
   custom: z.boolean(),
   icon: z.string().max(65_536).optional(),
   instances: z.array(LspActiveInstanceSchema).max(64),

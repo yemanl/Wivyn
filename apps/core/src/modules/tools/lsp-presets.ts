@@ -11,6 +11,7 @@ export type ServerSpec = {
   readonly args: readonly string[];
   readonly rootMarkers: readonly string[];
   readonly installHint?: string | undefined;
+  readonly installCommand?: string | undefined;
   readonly icon?: string | undefined;
   readonly languageId: (ext: string) => string;
 };
@@ -24,7 +25,16 @@ export type CustomServerConfig = {
   rootMarkers?: string[];
   languageId?: string;
   installHint?: string;
+  installCommand?: string;
 };
+
+/** Strips trailing parenthetical alternatives such as `(or brew install ...)` so copied commands run cleanly. */
+export function extractInstallCommand(hint?: string | null): string | null {
+  const trimmed = hint?.trim();
+  if (!trimmed) return null;
+  const cleaned = trimmed.replace(/\s*(?:\(or\b[^)]*\)|（或[^）]*）)\s*$/i, '').trim();
+  return cleaned || trimmed;
+}
 
 export type LspConfigFile = {
   servers?: Record<string, CustomServerConfig>;
@@ -44,6 +54,7 @@ export const DEFAULT_SERVER_SPECS: readonly ServerSpec[] = [
     ],
     args: ['--stdio'],
     rootMarkers: ['tsconfig.json', 'jsconfig.json', 'package.json'],
+    installCommand: 'npm install -g typescript-language-server typescript',
     installHint: 'npm install -g typescript-language-server typescript',
     languageId(ext) {
       if (ext === '.tsx') return 'typescriptreact';
@@ -59,6 +70,7 @@ export const DEFAULT_SERVER_SPECS: readonly ServerSpec[] = [
     binaries: ['sourcekit-lsp', '/usr/bin/sourcekit-lsp'],
     args: [],
     rootMarkers: ['Package.swift', 'buildServer.json'],
+    installCommand: 'xcode-select --install',
     installHint: 'xcode-select --install',
     languageId: () => 'swift',
   },
@@ -74,6 +86,7 @@ export const DEFAULT_SERVER_SPECS: readonly ServerSpec[] = [
     ],
     args: [],
     rootMarkers: ['Cargo.toml'],
+    installCommand: 'rustup component add rust-analyzer',
     installHint: 'rustup component add rust-analyzer (or brew install rust-analyzer)',
     languageId: () => 'rust',
   },
@@ -84,6 +97,7 @@ export const DEFAULT_SERVER_SPECS: readonly ServerSpec[] = [
     binaries: ['gopls', '/opt/homebrew/bin/gopls', '/usr/local/bin/gopls', join(HOME, 'go/bin/gopls')],
     args: [],
     rootMarkers: ['go.mod', 'go.work'],
+    installCommand: 'go install golang.org/x/tools/gopls@latest',
     installHint: 'go install golang.org/x/tools/gopls@latest (or brew install gopls)',
     languageId: () => 'go',
   },
@@ -100,6 +114,7 @@ export const DEFAULT_SERVER_SPECS: readonly ServerSpec[] = [
     ],
     args: ['--stdio'],
     rootMarkers: ['pyproject.toml', 'pyrightconfig.json', 'setup.py', 'requirements.txt'],
+    installCommand: 'brew install pyright',
     installHint: 'brew install pyright (or pipx install basedpyright)',
     languageId: () => 'python',
   },
@@ -115,6 +130,7 @@ export const DEFAULT_SERVER_SPECS: readonly ServerSpec[] = [
     ],
     args: [],
     rootMarkers: ['compile_commands.json', 'CMakeLists.txt', 'Makefile', '.clangd'],
+    installCommand: 'xcode-select --install',
     installHint: 'xcode-select --install (or brew install llvm)',
     languageId(ext) {
       if (ext === '.c') return 'c';

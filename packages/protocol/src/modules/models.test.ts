@@ -49,6 +49,7 @@ test('the composer model choice is strict and bounded, and its value carries no 
 test('mcp and web contracts enforce strict bounds and never return web API keys', () => {
   assert.ok(mcp.methods.save.input.safeParse({ json: '{"fixture":{"command":"node"}}' }).success);
   assert.equal(mcp.methods.remove.input.safeParse({ name: '../bad' }).success, false);
+  assert.ok(mcp.methods.remove.input.safeParse({ name: '测试服务' }).success);
   assert.ok(web.methods.save.input.safeParse({ provider: 'brave', apiKey: 'synthetic-key' }).success);
   assert.equal(web.methods.save.input.safeParse({ provider: 'searxng' }).success, false, 'searxng requires baseUrl');
   assert.equal(web.methods.save.input.safeParse({ provider: 'searxng', baseUrl: 'http://remote.example/search' }).success, false);

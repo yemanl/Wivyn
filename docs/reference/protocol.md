@@ -18,7 +18,7 @@ See [wire semantics and regeneration](../../packages/protocol/README.md).
 | [task](../../apps/core/src/modules/task/index.ts) | — | — | — |
 | [changes](../../apps/core/src/modules/changes/index.ts) | [schema](../../packages/protocol/src/modules/changes.ts) | `list` | `changed` |
 | [rewind](../../apps/core/src/modules/rewind/index.ts) | [schema](../../packages/protocol/src/modules/rewind.ts) | `preview`, `apply` | — |
-| [mcp](../../apps/core/src/modules/mcp/index.ts) | [schema](../../packages/protocol/src/modules/mcp.ts) | `list`, `save`, `remove` | `changed` |
+| [mcp](../../apps/core/src/modules/mcp/index.ts) | [schema](../../packages/protocol/src/modules/mcp.ts) | `list`, `save`, `remove`, `reconnect` | `changed` |
 | [web](../../apps/core/src/modules/web/index.ts) | [schema](../../packages/protocol/src/modules/web.ts) | `settings`, `save`, `clear` | — |
 | [skills](../../apps/core/src/modules/skills/index.ts) | [schema](../../packages/protocol/src/modules/skills.ts) | `list`, `read` | — |
 | [feature-map](../../apps/core/src/modules/feature-map/index.ts) | [schema](../../packages/protocol/src/modules/feature-map.ts) | `load`, `list` | — |

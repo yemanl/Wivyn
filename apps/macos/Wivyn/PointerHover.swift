@@ -47,6 +47,7 @@ extension EnvironmentValues {
   private var hoveredHazes: Set<ObjectIdentifier> = []
   private var hoveredSensors: Set<ObjectIdentifier> = []
   private var installed = false
+  private var reevaluateScheduled = false
   private var eventMonitor: Any?
   private var scrollObserverId: UUID?
   private var windowObservers: [NSObjectProtocol] = []
@@ -131,12 +132,17 @@ extension EnvironmentValues {
     installed = true
     ScrollActivity.ensureInstalled()
 
-    eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .mouseExited]) { [weak self] event in
+    eventMonitor = NSEvent.addLocalMonitorForEvents(
+      matching: [.mouseMoved, .leftMouseDragged, .mouseExited, .leftMouseUp, .rightMouseUp]
+    ) { [weak self] event in
       guard let self else { return event }
       if ScrollActivity.isScrolling {
         return event
       }
-      if event.type == .mouseExited {
+      if event.type == .leftMouseUp || event.type == .rightMouseUp {
+        // Clicks can expand/collapse rows or change layout under a stationary cursor.
+        self.scheduleReevaluate()
+      } else if event.type == .mouseExited {
         self.reevaluateAtCurrentMouseLocation()
       } else {
         self.handlePointerEvent(event)
@@ -176,6 +182,23 @@ extension EnvironmentValues {
     } else {
       reevaluateAtCurrentMouseLocation()
     }
+  }
+
+  func scheduleReevaluate() {
+    guard !ScrollActivity.isScrolling, !reevaluateScheduled else { return }
+    reevaluateScheduled = true
+    Task { @MainActor [weak self] in
+      await Task.yield()
+      guard let self else { return }
+      self.reevaluateScheduled = false
+      self.reevaluateAtCurrentMouseLocation()
+    }
+  }
+
+  func hasActiveHover(in window: NSWindow) -> Bool {
+    guard !hoveredSensors.isEmpty || !hoveredHazes.isEmpty || activeHazeVisual != nil else { return false }
+    let wid = ObjectIdentifier(window)
+    return sensors[wid] != nil || hazes[wid] != nil
   }
 
   func reevaluateAtCurrentMouseLocation() {
@@ -243,7 +266,8 @@ extension EnvironmentValues {
         guard let view = entry.view else { pruned = true; continue }
         guard view.tracksHover, isEligible(view, scope: view.hoverScope) else { continue }
         let local = view.convert(locationInWindow, from: nil)
-        let vis = view.visibleRect
+        // macOS 14+ leaves clipsToBounds=false by default, so visibleRect is not clipped to bounds.
+        let vis = view.visibleRect.intersection(view.bounds)
         guard !vis.isEmpty, vis.contains(local) else { continue }
         nextHoveredHazes.insert(entry.id)
         if view.hazeActive {
@@ -277,7 +301,7 @@ extension EnvironmentValues {
         guard let view = entry.view else { continue }
         let nowIn = nextHoveredHazes.contains(entry.id)
         let wasIn = hoveredHazes.contains(entry.id)
-        if nowIn != wasIn {
+        if nowIn != wasIn || view.pointerInside != nowIn {
           view.setPointerInside(nowIn)
         }
       }
@@ -293,7 +317,7 @@ extension EnvironmentValues {
         guard let view = entry.view else { pruned = true; continue }
         guard isEligible(view, scope: view.hoverScope) else { continue }
         let local = view.convert(locationInWindow, from: nil)
-        let vis = view.visibleRect
+        let vis = view.visibleRect.intersection(view.bounds)
         guard !vis.isEmpty, vis.contains(local) else { continue }
         nextHoveredSensors.insert(entry.id)
       }
@@ -301,7 +325,7 @@ extension EnvironmentValues {
         guard let view = entry.view else { continue }
         let nowIn = nextHoveredSensors.contains(entry.id)
         let wasIn = hoveredSensors.contains(entry.id)
-        if nowIn != wasIn {
+        if nowIn != wasIn || view.isHovered != nowIn {
           view.setHovered(nowIn)
         }
       }

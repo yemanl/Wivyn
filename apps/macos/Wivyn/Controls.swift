@@ -353,6 +353,63 @@ struct Sheet<Content: View>: View {
   }
 }
 
+/// Hosts a single window-wide modal `Sheet` above both sidebar and detail panes so open forms
+/// dim and block the entire window (preventing sidebar click-through and `.cancelAction` races).
+@MainActor @Observable
+final class WindowSheetHost {
+  private(set) var activeId: UUID?
+  @ObservationIgnored private(set) var closeAction: (() -> Void)?
+  @ObservationIgnored private(set) var contentBuilder: (() -> AnyView)?
+
+  var isPresented: Bool { activeId != nil }
+
+  func present(id: UUID, close: @escaping () -> Void, content: @escaping () -> AnyView) {
+    closeAction = close
+    contentBuilder = content
+    if activeId != id {
+      activeId = id
+    }
+  }
+
+  func update(id: UUID, close: @escaping () -> Void, content: @escaping () -> AnyView) {
+    guard activeId == id else { return }
+    closeAction = close
+    contentBuilder = content
+  }
+
+  func dismiss(id: UUID) {
+    guard activeId == id else { return }
+    activeId = nil
+    closeAction = nil
+  }
+
+  func closeCurrent() {
+    closeAction?()
+  }
+}
+
+private struct WindowSheetPresenter<Form: View>: ViewModifier {
+  let isPresented: Bool
+  let close: () -> Void
+  @ViewBuilder let form: () -> Form
+  @Environment(Session.self) private var session
+  @State private var id = UUID()
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: isPresented, initial: true) { _, up in
+        if up {
+          session.windowSheet.present(id: id, close: close) { AnyView(form()) }
+        } else {
+          session.windowSheet.dismiss(id: id)
+        }
+      }
+      .onDisappear {
+        session.windowSheet.dismiss(id: id)
+      }
+  }
+}
+
 extension View {
   @ViewBuilder
   func optionalAccessibilityIdentifier(_ id: String?) -> some View {
@@ -365,9 +422,14 @@ extension View {
     self
   }
 
-  /// A crisp GPU-composited `Sheet` over this page while `up`.
+  /// A crisp GPU-composited `Sheet` over this view while `up` (used for local specimens).
   func sheet<Form: View>(_ up: Bool, close: @escaping () -> Void, @ViewBuilder form: @escaping () -> Form) -> some View {
     overlay { Sheet(isPresented: up, close: close, content: form) }
+  }
+
+  /// Presents a GPU-composited modal `Sheet` at the root window level, covering both sidebar and detail panes.
+  func windowSheet<Form: View>(_ up: Bool, close: @escaping () -> Void, @ViewBuilder form: @escaping () -> Form) -> some View {
+    modifier(WindowSheetPresenter(isPresented: up, close: close, form: form))
   }
 }
 

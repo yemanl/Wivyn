@@ -64,7 +64,11 @@ struct SettingsNav: View {
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      .keyboardShortcut(session.settings.draft == nil ? .cancelAction : nil)
+      .keyboardShortcut(
+        !session.windowSheet.isPresented && !(session.section == .skills && session.settings.skill != nil)
+          ? .cancelAction
+          : nil
+      )
       .padding(.top, 6)
       .accessibilityIdentifier("settings.back")
 
@@ -129,7 +133,7 @@ struct SettingsPage<Accessory: View, Content: View>: View {
   @ViewBuilder var content: Content
 
   var body: some View {
-    NativeScrollView(showsIndicators: false, tag: "settings-page") {
+    NativeScrollView(showsIndicators: true, tag: "settings-page") {
       VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .lastTextBaseline) {
           VStack(alignment: .leading, spacing: 7) {
@@ -171,6 +175,7 @@ struct SettingsGroup<Trailing: View, Content: View>: View {
           Spacer(minLength: 8)
           trailing
         }
+        .frame(minHeight: 17)
         .padding(.horizontal, 2)
       }
       Card { content }
@@ -296,6 +301,59 @@ extension Banner where Action == EmptyView {
   init(icon: KubaiLineName, text: String, tone: Color = Palette.fog) { self.init(icon: icon, text: text, tone: tone) { EmptyView() } }
 }
 
+/// Lightweight two-step confirmation button for destructive settings actions (no jarring modal alert).
+struct ConfirmDestructiveButton<Label: View>: View {
+  let confirmTitle: String
+  var helpText: String? = nil
+  var accessibilityLabelText: String? = nil
+  var accessibilityId: String? = nil
+  var disabled = false
+  let action: () -> Void
+  @ViewBuilder let label: () -> Label
+
+  @State private var confirming = false
+  @State private var resetTask: Task<Void, Never>?
+
+  var body: some View {
+    Group {
+      if confirming {
+        Button(confirmTitle) {
+          resetTask?.cancel()
+          resetTask = nil
+          confirming = false
+          action()
+        }
+        .buttonStyle(DangerButton())
+        .accessibilityLabel(confirmTitle)
+        .optionalAccessibilityIdentifier(accessibilityId.map { "\($0).confirm" })
+      } else {
+        Button {
+          confirming = true
+          resetTask?.cancel()
+          resetTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3.5))
+            guard !Task.isCancelled else { return }
+            confirming = false
+          }
+        } label: {
+          label()
+        }
+        .buttonStyle(QuietButton())
+        .disabled(disabled)
+        .help(helpText ?? "")
+        .accessibilityLabel(accessibilityLabelText ?? confirmTitle)
+        .optionalAccessibilityIdentifier(accessibilityId)
+      }
+    }
+    .animation(Motion.hoverOut, value: confirming)
+    .onDisappear {
+      resetTask?.cancel()
+      resetTask = nil
+      confirming = false
+    }
+  }
+}
+
 /// The page when there is nothing on it yet: what belongs here, and the way to get the first one.
 struct EmptyNote<Action: View>: View {
   let title: String
@@ -326,7 +384,10 @@ struct AppearanceSettings: View {
     SettingsPage(title: "外观", note: "藤雾和漆夜是同一片紫藤的白天和夜里。") {
       HStack(spacing: 12) {
         ForEach(Appearance.allCases) { option in
-          Button { appearance = option } label: {
+          Button {
+            option.apply()
+            appearance = option
+          } label: {
             VStack(alignment: .leading, spacing: 9) {
               ThemePlate(appearance: option)
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(option == appearance ? Palette.wisteria : Palette.line2, lineWidth: option == appearance ? 1.5 : 0.5))
@@ -465,19 +526,19 @@ private struct ThemePlate: View {
       let unit = proxy.size.width / 60
       HStack(spacing: 0) {
         VStack(alignment: .leading, spacing: unit * 1.6) {
-          bar(8, Palette.line2)
-          bar(11, Palette.line2)
+          bar(8, Palette.line2, unit: unit)
+          bar(11, Palette.line2, unit: unit)
           RoundedRectangle(cornerRadius: unit).fill(Palette.surface).frame(width: unit * 14, height: unit * 3.4)
-            .overlay(alignment: .leading) { bar(8, Palette.ink3).padding(.leading, unit) }
-          bar(9, Palette.line2)
+            .overlay(alignment: .leading) { bar(8, Palette.ink3, unit: unit).padding(.leading, unit) }
+          bar(9, Palette.line2, unit: unit)
           Spacer(minLength: 0)
         }
         .padding(.leading, unit * 2.4).padding(.top, unit * 6)
         .frame(width: unit * 19, alignment: .leading)
         VStack(alignment: .leading, spacing: unit * 1.8) {
-          bar(18, Palette.ink)
-          bar(26, Palette.ink3)
-          bar(22, Palette.ink3)
+          bar(18, Palette.ink, unit: unit)
+          bar(26, Palette.ink3, unit: unit)
+          bar(22, Palette.ink3, unit: unit)
           Spacer(minLength: 0)
           RoundedRectangle(cornerRadius: unit * 1.6).fill(Palette.well).frame(height: unit * 7)
             .overlay(RoundedRectangle(cornerRadius: unit * 1.6).strokeBorder(Palette.line, lineWidth: 0.5))
@@ -493,8 +554,8 @@ private struct ThemePlate: View {
     }
   }
 
-  private func bar(_ units: CGFloat, _ color: Color) -> some View {
-    GeometryReader { _ in Capsule().fill(color) }.frame(width: units * 2.6, height: 2.6)
+  private func bar(_ units: CGFloat, _ color: Color, unit: CGFloat) -> some View {
+    Capsule().fill(color).frame(width: units * unit * 0.72, height: max(1.5, unit * 0.75))
   }
 }
 

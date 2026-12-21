@@ -32,7 +32,10 @@ struct AutomationsSettings: View {
     ) {
       HStack(spacing: 8) {
         Button { Task { await reloadAll() } } label: {
-          if loading { Spinner(size: 10) } else { Text("刷新") }
+          ZStack {
+            Text("刷新").opacity(loading ? 0 : 1)
+            if loading { Spinner(size: 10) }
+          }
         }
         .buttonStyle(QuietButton())
         .disabled(loading)
@@ -60,12 +63,12 @@ struct AutomationsSettings: View {
         recentRunsSection
       }
     }
-    .sheet(editingOrder != nil, close: { editingOrder = nil }) {
+    .windowSheet(editingOrder != nil, close: { editingOrder = nil }) {
       if let draft = editingOrder {
         StandingOrderSheet(initial: draft, close: { editingOrder = nil }) { await upsertStandingOrder($0) }
       }
     }
-    .sheet(editingAutomation != nil, close: { editingAutomation = nil }) {
+    .windowSheet(editingAutomation != nil, close: { editingAutomation = nil }) {
       if let draft = editingAutomation {
         AutomationSheet(initial: draft, scriptsDir: scriptsDirURL, close: { editingAutomation = nil }) {
           await saveAutomation($0)
@@ -194,7 +197,10 @@ struct AutomationsSettings: View {
       Spacer(minLength: 8)
       HStack(spacing: 6) {
         Button { Task { await runNow(item.id) } } label: {
-          if isRunning { Spinner(size: 10) } else { Text("立即运行") }
+          ZStack {
+            Text("立即运行").opacity(isRunning ? 0 : 1)
+            if isRunning { Spinner(size: 10) }
+          }
         }
         .buttonStyle(QuietButton())
         .disabled(isRunning)
@@ -226,7 +232,7 @@ struct AutomationsSettings: View {
   private func runRow(_ run: AutomationRun) -> some View {
     let pill = runStatusBadge(run.status)
     let name = automationNames[run.automationId] ?? run.automationId
-    let detailText = run.error ?? run.summary ?? run.reason
+    let detailText = run.error ?? run.summary ?? localizedTriggerReason(run.reason)
 
     return VStack(alignment: .leading, spacing: 5) {
       HStack(spacing: 6) {
@@ -271,8 +277,15 @@ struct AutomationsSettings: View {
   }
 
   private func trashButton(_ help: String, label: String, action: @escaping () async -> Void) -> some View {
-    Button { Task { await action() } } label: { WivynIcon(.trash, size: 13.5, background: Palette.surface) }
-      .buttonStyle(QuietButton()).help(help).accessibilityLabel(label)
+    ConfirmDestructiveButton(
+      confirmTitle: "确认删除",
+      helpText: help,
+      accessibilityLabelText: label
+    ) {
+      Task { await action() }
+    } label: {
+      WivynIcon(.trash, size: 13.5, background: Palette.surface)
+    }
   }
 
   // MARK: Core Calls
@@ -435,10 +448,19 @@ struct AutomationsSettings: View {
     return "\(Int(s / 60))m\(Int(s.truncatingRemainder(dividingBy: 60)))s"
   }
 
-  private func describeError(_ error: Error) -> String {
-    switch (error as? CoreError)?.code {
-    case "script_path_traversal_rejected": "脚本必须放在 scripts/ 目录内（请使用相对路径）"
-    default: (error as? CoreError)?.code ?? error.localizedDescription
+  private func localizedTriggerReason(_ raw: String?) -> String? {
+    guard let raw, !raw.isEmpty else { return nil }
+    return switch raw.lowercased() {
+    case "manual": "手动触发"
+    case "scheduled", "schedule", "cron", "interval", "once": "定时触发"
+    case "quiet_hours": "免打扰时段已跳过"
+    case "not_idle", "busy": "等待设备空闲"
+    case "disabled": "已停用"
+    default: raw
     }
+  }
+
+  private func describeError(_ error: Error) -> String {
+    error.localizedDescription
   }
 }

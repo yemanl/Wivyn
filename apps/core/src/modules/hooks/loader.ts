@@ -267,11 +267,38 @@ export function parseHooksJson(
   return drafts;
 }
 
-async function readJsonUnknown(path: string): Promise<unknown | null> {
+export type HookLoadError = {
+  readonly source: HookSource;
+  readonly path: string;
+  readonly message: string;
+};
+
+export type MergedHooksResult = {
+  readonly rules: ResolvedHookRule[];
+  readonly errors: HookLoadError[];
+};
+
+async function readJsonFile(
+  path: string,
+): Promise<{ data: unknown | null; error: string | null }> {
+  let rawText: string;
   try {
-    return JSON.parse(await readFile(path, 'utf8'));
-  } catch {
-    return null;
+    rawText = await readFile(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return { data: null, error: null };
+    }
+    return { data: null, error: error instanceof Error ? error.message : String(error) };
+  }
+  if (!rawText.trim()) return { data: null, error: null };
+  try {
+    const parsed: unknown = JSON.parse(rawText);
+    if (parsed === null || typeof parsed !== 'object') {
+      return { data: null, error: 'Root value must be a JSON object or array' };
+    }
+    return { data: parsed, error: null };
+  } catch (error) {
+    return { data: null, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -343,26 +370,36 @@ function finalizeDrafts(
   });
 }
 
-export async function loadMergedHooks(options: {
+export async function loadMergedHooksWithDiagnostics(options: {
   home: string;
   cwd?: string | undefined;
-}): Promise<ResolvedHookRule[]> {
+}): Promise<MergedHooksResult> {
   const { home, cwd } = options;
   const globalPath = resolve(home, 'hooks.json');
   const projectPath = cwd ? resolve(cwd, '.wivyn', 'hooks.json') : null;
   const readProject = Boolean(projectPath && projectPath !== globalPath);
 
-  const [globalRaw, projectRaw, state] = await Promise.all([
-    readJsonUnknown(globalPath),
-    readProject && projectPath ? readJsonUnknown(projectPath) : Promise.resolve(null),
+  const [globalRead, projectRead, state] = await Promise.all([
+    readJsonFile(globalPath),
+    readProject && projectPath
+      ? readJsonFile(projectPath)
+      : Promise.resolve({ data: null, error: null }),
     readHooksState(home),
   ]);
 
+  const errors: HookLoadError[] = [];
+  if (globalRead.error) {
+    errors.push({ source: 'global', path: globalPath, message: globalRead.error });
+  }
+  if (readProject && projectPath && projectRead.error) {
+    errors.push({ source: 'project', path: projectPath, message: projectRead.error });
+  }
+
   const drafts: DraftHookRule[] = [];
 
-  if (globalRaw !== null) {
+  if (globalRead.data !== null) {
     drafts.push(
-      ...parseHooksJson(globalRaw, {
+      ...parseHooksJson(globalRead.data, {
         source: 'global',
         sourceLabel: '~/.wivyn/hooks.json',
         projectDir: cwd,
@@ -370,10 +407,10 @@ export async function loadMergedHooks(options: {
     );
   }
 
-  if (readProject && projectRaw !== null && cwd) {
+  if (readProject && projectRead.data !== null && cwd) {
     const projectName = basename(resolve(cwd)) || 'project';
     drafts.push(
-      ...parseHooksJson(projectRaw, {
+      ...parseHooksJson(projectRead.data, {
         source: 'project',
         sourceLabel: `${projectName}/.wivyn/hooks.json`,
         projectDir: cwd,
@@ -381,7 +418,15 @@ export async function loadMergedHooks(options: {
     );
   }
 
-  return finalizeDrafts(drafts, state.overrides);
+  return { rules: finalizeDrafts(drafts, state.overrides), errors };
+}
+
+export async function loadMergedHooks(options: {
+  home: string;
+  cwd?: string | undefined;
+}): Promise<ResolvedHookRule[]> {
+  const { rules } = await loadMergedHooksWithDiagnostics(options);
+  return rules;
 }
 
 export function toPublicHookRule(rule: ResolvedHookRule): HookRule {

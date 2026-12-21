@@ -9,6 +9,7 @@ export const TelegramStatusSchema = z.strictObject({
   connected: z.boolean(),
   tokenConfigured: z.boolean(),
   botUsername: z.string().max(200).nullable(),
+  apiBaseUrl: z.string().max(2_048).nullable(),
   allowedChatIds: z.array(z.string().min(1).max(64)).max(50),
   activeConversationId: z.string().min(1).max(200).nullable(),
   forwardReminders: z.boolean(),
@@ -50,7 +51,7 @@ export const channels = defineContract({
         allowedChatIds: z.array(z.string().min(1).max(64)).max(50).optional(),
         forwardReminders: z.boolean().optional(),
         forwardAutomations: z.boolean().optional(),
-        apiBaseUrl: z.string().min(1).max(2_048).nullable().optional(),
+        apiBaseUrl: z.string().max(2_048).nullable().optional(),
         activeConversationId: z.string().min(1).max(200).nullable().optional(),
       }),
       output: TelegramStatusSchema,
@@ -73,7 +74,7 @@ export const channels = defineContract({
     testConnection: {
       input: z.strictObject({
         botToken: z.string().min(1).max(512).optional(),
-        apiBaseUrl: z.string().min(1).max(2_048).nullable().optional(),
+        apiBaseUrl: z.string().max(2_048).nullable().optional(),
       }),
       output: z.strictObject({
         ok: z.boolean(),

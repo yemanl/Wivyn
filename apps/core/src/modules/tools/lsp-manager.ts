@@ -7,6 +7,7 @@ import { LspClient, type LspDiagnostic } from './lsp-client.js';
 import {
   type CustomServerConfig,
   DEFAULT_SERVER_SPECS,
+  extractInstallCommand,
   findProjectRoot,
   HOME,
   isExecutable,
@@ -103,10 +104,38 @@ function mergeConfigSpecs(base: readonly ServerSpec[], raw: LspConfigFile): Serv
         typeof entry.installHint === 'string' && entry.installHint.trim()
           ? entry.installHint.trim()
           : existing?.installHint,
+      installCommand:
+        typeof entry.installCommand === 'string' && entry.installCommand.trim()
+          ? entry.installCommand.trim()
+          : typeof entry.installHint === 'string' && entry.installHint.trim()
+            ? (extractInstallCommand(entry.installHint) ?? undefined)
+            : existing?.installCommand,
       languageId: langIdStr ? () => langIdStr : (existing?.languageId ?? (() => id)),
     });
   }
   return [...byId.values()];
+}
+
+/**
+ * Built-in presets toggled via `{ disabled: true }` are not custom servers; only non-preset servers
+ * or built-in servers whose actual configuration (command, args, extensions, etc.) is overridden count as custom.
+ */
+function isCustomOverride(
+  baseSpec: ServerSpec | undefined,
+  entry: CustomServerConfig | undefined,
+): boolean {
+  if (!entry) return false;
+  if (!baseSpec) return true;
+  return Boolean(
+    entry.displayName?.trim() ||
+      (Array.isArray(entry.extensions) && entry.extensions.length > 0) ||
+      entry.command?.trim() ||
+      Array.isArray(entry.args) ||
+      Array.isArray(entry.rootMarkers) ||
+      entry.languageId?.trim() ||
+      entry.installHint?.trim() ||
+      entry.installCommand?.trim(),
+  );
 }
 
 /**
@@ -398,13 +427,15 @@ export class LspManager {
       if (!spec) {
         // Custom-only disabled entry without full fields
         if (customEntry && Array.isArray(customEntry.extensions) && customEntry.extensions.length > 0) {
+          const hint = customEntry.installHint?.trim() || null;
           servers.push({
             id,
             displayName: customEntry.displayName?.trim() || id,
             extensions: customEntry.extensions,
             status: 'disabled',
             binary: null,
-            installHint: customEntry.installHint?.trim() || null,
+            installHint: hint,
+            installCommand: customEntry.installCommand?.trim() || extractInstallCommand(hint),
             custom: true,
             instances: [],
           });
@@ -412,6 +443,8 @@ export class LspManager {
         continue;
       }
 
+      const custom = isCustomOverride(baseSpec, customEntry);
+      const installCommand = spec.installCommand ?? extractInstallCommand(spec.installHint);
       const instances = (runningById.get(id) ?? []).sort((a, b) => b.lastUsedAt - a.lastUsedAt);
       if (isDisabled) {
         servers.push({
@@ -421,7 +454,8 @@ export class LspManager {
           status: 'disabled',
           binary: null,
           installHint: spec.installHint ?? null,
-          custom: Boolean(customEntry),
+          installCommand,
+          custom,
           ...(spec.icon ? { icon: spec.icon } : {}),
           instances: [],
         });
@@ -438,7 +472,8 @@ export class LspManager {
         status,
         binary,
         installHint: spec.installHint ?? null,
-        custom: Boolean(customEntry),
+        installCommand,
+        custom,
         ...(spec.icon ? { icon: spec.icon } : {}),
         instances,
       });

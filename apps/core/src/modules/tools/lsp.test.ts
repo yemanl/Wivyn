@@ -298,11 +298,14 @@ test('missing LSP binary surfaces install hint once per project, re-probes after
     assert.equal(afterStop.servers.find(s => s.id === 'rust')?.status, 'ready');
     assert.equal(afterStop.servers.find(s => s.id === 'rust')?.instances.length, 0);
 
-    // setEnabled(false) persists disabled state to lsp.json and hides it from activeSpecs
+    // setEnabled(false) persists disabled state to lsp.json without marking built-in servers as custom
     const afterDisable = await manager.setEnabled('rust', false);
-    assert.equal(afterDisable.servers.find(s => s.id === 'rust')?.status, 'disabled');
+    const disabledBuiltIn = afterDisable.servers.find(s => s.id === 'rust');
+    assert.equal(disabledBuiltIn?.status, 'disabled');
+    assert.equal(disabledBuiltIn?.custom, false);
     const afterReenable = await manager.setEnabled('rust', true);
     assert.equal(afterReenable.servers.find(s => s.id === 'rust')?.status, 'ready');
+    assert.equal(afterReenable.servers.find(s => s.id === 'rust')?.custom, false);
 
     // Custom ~/.wivyn/lsp.json can add a new language server and disable an existing one
     await writeFile(join(home, 'lsp.json'), JSON.stringify({
@@ -318,6 +321,10 @@ test('missing LSP binary surfaces install hint once per project, re-probes after
       },
     }), 'utf8');
 
+    const overviewWithCustom = await manager.status();
+    assert.equal(overviewWithCustom.servers.find(s => s.id === 'rust')?.custom, false);
+    assert.equal(overviewWithCustom.servers.find(s => s.id === 'zig')?.custom, true);
+
     const disabledRust = await lspTool.execute({ action: 'symbols', path: 'main.rs' }, api, {} as never);
     assert.match(firstText(disabledRust), /No language server is configured/);
 
@@ -326,5 +333,19 @@ test('missing LSP binary surfaces install hint once per project, re-probes after
   } finally {
     await manager.closeAll();
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('all built-in LSP presets expose pure shell-runnable installCommand without parenthetical prose', async () => {
+  const manager = new LspManager();
+  try {
+    const overview = await manager.status();
+    for (const server of overview.servers) {
+      assert.ok(server.installCommand && server.installCommand.length > 0, `Missing installCommand for ${server.id}`);
+      assert.doesNotMatch(server.installCommand, /\(or\b/i, `installCommand for ${server.id} must not contain prose alternatives`);
+      assert.doesNotMatch(server.installCommand, /[()]/, `installCommand for ${server.id} must be directly pasteable into shell`);
+    }
+  } finally {
+    await manager.closeAll();
   }
 });

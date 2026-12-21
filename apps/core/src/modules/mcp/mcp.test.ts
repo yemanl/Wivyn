@@ -83,6 +83,33 @@ test('MCP save and remove write mcp.json privately and hot-reload connections wi
     assert.deepEqual(removedLive, { servers: [] });
     const afterRemove = await search.execute({ query: 'fixture' }, api, BACKGROUND_CONTEXT);
     assert.deepEqual(afterRemove.control?.addTools, []);
+
+    // Non-ASCII server names (e.g. Chinese) are accepted, expose ASCII-safe tool slugs, and support reconnect + remove.
+    const savedUnicode = await host.call({
+      module: 'mcp',
+      method: 'save',
+      input: {
+        json: JSON.stringify({
+          mcpServers: {
+            测试服务: { command: process.execPath, args: [serverPath, control, calls, pid] },
+          },
+        }),
+      },
+    }) as McpMutation;
+    assert.equal(savedUnicode.servers[0]?.name, '测试服务');
+    assert.equal(savedUnicode.servers[0]?.status, 'connected');
+    const reconnected = await host.call({
+      module: 'mcp',
+      method: 'reconnect',
+      input: { name: '测试服务' },
+    }) as McpMutation;
+    assert.equal(reconnected.servers[0]?.status, 'connected');
+    const removedUnicode = await host.call({
+      module: 'mcp',
+      method: 'remove',
+      input: { name: '测试服务' },
+    }) as McpMutation;
+    assert.deepEqual(removedUnicode, { servers: [] });
   } finally {
     await host.close();
     await rm(root, { recursive: true, force: true });

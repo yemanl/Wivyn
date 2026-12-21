@@ -4,19 +4,48 @@ import WivynKit
 extension SettingsStore {
   // MARK: MCP and web
 
+  enum McpParseResult: Equatable {
+    case empty
+    case valid([String])
+    case invalid(String)
+  }
+
+  /// Parses pasted MCP configuration (`mcpServers` wrapper or raw server map) with clear diagnostics,
+  /// supporting Unicode/Chinese server names up to 64 characters.
+  static func parseMcpServers(in text: String) -> McpParseResult {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return .empty }
+    guard let value = JSONValue(parsing: trimmed) else {
+      return .invalid("JSON 语法有误，请检查括号、引号或多余逗号。")
+    }
+    guard case .object(let object) = value["mcpServers"] ?? value, !object.isEmpty else {
+      return .invalid("至少需要包含一个 MCP 服务配置对象。")
+    }
+    for (name, server) in object {
+      let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+      if cleanName.isEmpty || cleanName.count > 64 || !cleanName.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-" }) {
+        return .invalid("服务名「\(name)」仅支持中英文、数字、下划线或短横线（1–64 字符）。")
+      }
+      let hasCommand = server["command"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+      let hasUrl: Bool = {
+        guard let rawUrl = server["url"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let url = URL(string: rawUrl),
+              let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme),
+              let host = url.host(), !host.isEmpty else { return false }
+        return true
+      }()
+      if !hasCommand && !hasUrl {
+        return .invalid("服务「\(name)」缺少有效的 command 或 http(s) url。")
+      }
+    }
+    return .valid(object.keys.sorted())
+  }
+
   /// The servers named in a pasted configuration: the `mcpServers` object every MCP README gives, or its inside.
   static func servers(in text: String) -> [String]? {
-    guard let value = JSONValue(parsing: text), case .object(let object) = value["mcpServers"] ?? value, !object.isEmpty else { return nil }
-    let valid = object.allSatisfy { name, server in
-      guard !name.isEmpty, name.count <= 64,
-        name.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII || $0 == "_" || $0 == "-" })
-      else { return false }
-      if let command = server["command"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines), !command.isEmpty { return true }
-      if let rawUrl = server["url"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
-        let url = URL(string: rawUrl), ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil { return true }
-      return false
-    }
-    return valid ? object.keys.sorted() : nil
+    if case .valid(let names) = parseMcpServers(in: text) { return names }
+    return nil
   }
 
   func addServers(_ text: String) {
@@ -61,6 +90,24 @@ extension SettingsStore {
       if let list = try? await core.call(Modules.Mcp.List.self) {
         servers = list
       }
+    }
+  }
+
+  func reconnectMcpServer(_ name: String? = nil) async {
+    mcpNotice = nil
+    if design {
+      if let name, let idx = servers.firstIndex(where: { $0.name == name }) {
+        servers[idx].status = .connected
+        servers[idx].error = nil
+      }
+      return
+    }
+    guard let core else { return }
+    do {
+      let updated = try await core.call(Modules.Mcp.Reconnect.self, .init(name: name))
+      servers = updated.servers
+    } catch {
+      mcpNotice = "重连失败：\(error.localizedDescription)"
     }
   }
 

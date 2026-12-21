@@ -48,6 +48,7 @@ final class ZeroOverdrawScrollView: NSScrollView {
   }
 
   private static weak var activeWheelTarget: ZeroOverdrawScrollView?
+  private static weak var activeVSyncTarget: ZeroOverdrawScrollView?
   private static var wheelFastPathInstalled = false
   private var vsyncEngine: VSyncScrollEngine?
   private var rateHoldLink: CADisplayLink?
@@ -91,6 +92,13 @@ final class ZeroOverdrawScrollView: NSScrollView {
     NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .mouseMoved, .leftMouseDown, .rightMouseDown]) { event in
       if event.type != .scrollWheel {
         activeWheelTarget = nil
+        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+          if let activeScroll = activeVSyncTarget, activeScroll.window === event.window {
+            activeScroll.interruptScrollForClick()
+          } else {
+            ScrollActivity.interruptForClick()
+          }
+        }
         return event
       }
       if event.phase == .began || event.phase == .mayBegin {
@@ -119,10 +127,11 @@ final class ZeroOverdrawScrollView: NSScrollView {
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
-    // For scrollWheel events, short-circuit hit-testing straight to this scroll view in O(1)
-    // so AppKit never traverses nested NSHostingController / NSTextView responder trees at 160Hz.
+    // Only short-circuit hit-testing for scrollWheel events so AppKit never traverses nested
+    // NSHostingController / NSTextView responder trees at 160Hz while scrolling, without ever
+    // swallowing mouseDown/mouseUp clicks during momentum glide or settle windows.
     let isWheel = NSApp?.currentEvent?.type == .scrollWheel
-    if !forwardVerticalWheelToOuter && (liveScrolling || isWheel) {
+    if !forwardVerticalWheelToOuter && isWheel {
       let local = superview?.convert(point, to: self) ?? point
       return bounds.contains(local) ? self : nil
     }
@@ -172,14 +181,30 @@ final class ZeroOverdrawScrollView: NSScrollView {
     vsyncEngine?.syncExternalOriginY(y)
   }
 
+  func interruptScrollForClick() {
+    vsyncEngine?.stopImmediately()
+    if liveScrolling {
+      liveScrolling = false
+      onScrollingChange?(false)
+    }
+    if Self.activeVSyncTarget === self {
+      Self.activeVSyncTarget = nil
+    }
+    ScrollActivity.interruptForClick()
+  }
+
   func notifyVSyncScrollStateChanged(_ scrolling: Bool) {
     if scrolling {
+      Self.activeVSyncTarget = self
       liveScrolling = true
       onScrollingChange?(true)
       if Self.telemetryEnabled {
         telFrames.removeAll(keepingCapacity: true)
       }
     } else {
+      if Self.activeVSyncTarget === self {
+        Self.activeVSyncTarget = nil
+      }
       liveScrolling = false
       onScrollingChange?(false)
       if Self.telemetryEnabled && telFrames.count >= 6 {

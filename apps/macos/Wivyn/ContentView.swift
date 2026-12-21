@@ -48,6 +48,14 @@ struct ContentView: View {
           if peeking { peek }
         }
 
+        // Window-wide modal sheet scrim covers both sidebar and detail panes so open forms
+        // never allow sidebar click-through or competing Escape shortcuts.
+        Sheet(isPresented: session.windowSheet.isPresented, close: { session.windowSheet.closeCurrent() }) {
+          if let builder = session.windowSheet.contentBuilder {
+            builder().id(session.windowSheet.activeId)
+          }
+        }
+
         QuickSwitcherOverlay(controller: quickSwitcher)
       }
     }
@@ -102,6 +110,26 @@ struct ContentView: View {
       .onHover { if $0 && !docked { peeking = true } }
       .padding(.leading, toggleInset)
       .opacity(windowControlsEnd == nil ? 0 : 1)
+
+      if !docked && session.place == .settings {
+        let canCancelSettings = !session.windowSheet.isPresented
+          && !quickSwitcher.isPresented
+          && !(session.section == .skills && session.settings.skill != nil)
+        Button {
+          session.back()
+        } label: {
+          HStack(spacing: 4) {
+            WivynIcon(.chevronLeft, size: 12, color: Palette.wisteria, background: Palette.canvas)
+            Text("返回对话")
+          }
+        }
+        .buttonStyle(QuietButton())
+        .keyboardShortcut(canCancelSettings ? .cancelAction : nil)
+        .help("返回对话（Esc）")
+        .accessibilityIdentifier("settings.collapsedBack")
+        .padding(.leading, 6)
+        .transition(.opacity)
+      }
 
       Spacer(minLength: 0)
 
@@ -159,8 +187,9 @@ struct ContentView: View {
       }
     }
     .overlay {
-      // Centred on the whole strip, keeping clear of the toggle by the same amount on both sides.
-      let clearance = toggleInset + Metrics.key + Metrics.gutter
+      // Centred on the whole strip, keeping clear of the toggle (and collapsed settings back button) on both sides.
+      let extraLeft: CGFloat = (!docked && session.place == .settings) ? 84 : 0
+      let clearance = toggleInset + Metrics.key + Metrics.gutter + extraLeft
       titleLabel.frame(maxWidth: .infinity).padding(.horizontal, clearance).allowsHitTesting(false)
     }
     .frame(height: strip)

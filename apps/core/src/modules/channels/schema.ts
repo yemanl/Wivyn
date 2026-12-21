@@ -17,6 +17,7 @@ export const TelegramStatusSchema = z.strictObject({
   connected: z.boolean(),
   tokenConfigured: z.boolean(),
   botUsername: z.string().max(200).nullable(),
+  apiBaseUrl: z.string().max(2_048).nullable(),
   allowedChatIds: z.array(z.string().min(1).max(64)).max(50),
   activeConversationId: z.string().min(1).max(200).nullable(),
   forwardReminders: z.boolean(),
@@ -57,7 +58,7 @@ export const channelsContract = defineContract({
         allowedChatIds: z.array(z.string().min(1).max(64)).max(50).optional(),
         forwardReminders: z.boolean().optional(),
         forwardAutomations: z.boolean().optional(),
-        apiBaseUrl: z.string().min(1).max(2_048).nullable().optional(),
+        apiBaseUrl: z.string().max(2_048).nullable().optional(),
         activeConversationId: z.string().min(1).max(200).nullable().optional(),
       }),
       output: TelegramStatusSchema,
@@ -80,7 +81,7 @@ export const channelsContract = defineContract({
     testConnection: {
       input: z.strictObject({
         botToken: z.string().min(1).max(512).optional(),
-        apiBaseUrl: z.string().min(1).max(2_048).nullable().optional(),
+        apiBaseUrl: z.string().max(2_048).nullable().optional(),
       }),
       output: z.strictObject({
         ok: z.boolean(),
@@ -316,7 +317,8 @@ export function applyConfigurePatch(
 ): boolean {
   let pollChanged = false;
   if (input.apiBaseUrl !== undefined) {
-    const nextBase = input.apiBaseUrl === null ? null : normalizeApiBaseUrl(input.apiBaseUrl);
+    const trimmed = input.apiBaseUrl === null ? '' : input.apiBaseUrl.trim();
+    const nextBase = trimmed === '' ? null : normalizeApiBaseUrl(trimmed);
     if (config.apiBaseUrl !== nextBase) {
       config.apiBaseUrl = nextBase;
       pollChanged = true;

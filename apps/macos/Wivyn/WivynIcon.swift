@@ -114,15 +114,16 @@ struct WivynIcon: View {
   }
 
   private var resolvedVariant: KubaiLineVariant {
-    variant ?? (emphasized ? .lineDuo : .outline)
+    if let variant { return variant }
+    // Keep small chrome icons (<= 15pt, e.g. sunMoon, shieldCheck) on crisp .outline
+    // so secondary strokes never wash out in light or dark mode.
+    return (emphasized && size >= 16) ? .lineDuo : .outline
   }
 
   private var resolvedStroke: Double {
     if let strokeWidth { return strokeWidth }
-    if size >= 20 { return 1.5 }
-    if size >= 15 { return 1.6 }
-    if size >= 12 { return 1.75 }
-    return 1.9
+    let base: Double = if size >= 20 { 1.5 } else if size >= 15 { 1.6 } else if size >= 12 { 1.75 } else { 1.9 }
+    return (emphasized && size < 16) ? base + 0.15 : base
   }
 
   private var effectiveActive: Bool? {

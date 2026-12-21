@@ -18,7 +18,18 @@ struct GatewayDraft: Equatable {
   var selectedModels: [GatewayModel] {
     models.filter { !excludedModels.contains($0.id) }
   }
+  var hasUnselectedVisibleModels: Bool {
+    models.contains { excludedModels.contains($0.id) }
+  }
   var isNew: Bool { savedBaseUrl == nil }
+  var hasValidUrl: Bool {
+    let trimmed = baseUrl.trimmingCharacters(in: .whitespaces)
+    guard let url = URL(string: trimmed),
+          let scheme = url.scheme?.lowercased(),
+          (scheme == "http" || scheme == "https"),
+          let host = url.host(), !host.isEmpty else { return false }
+    return true
+  }
   var isLoopback: Bool {
     guard let url = URL(string: baseUrl.trimmingCharacters(in: .whitespaces)),
           url.scheme?.lowercased() == "http",
@@ -30,7 +41,7 @@ struct GatewayDraft: Equatable {
     !isLoopback && apiKey.isEmpty && (!hasKey || savedBaseUrl != baseUrl.trimmingCharacters(in: .whitespaces) || savedApi != api)
   }
   var ready: Bool {
-    !name.trimmingCharacters(in: .whitespaces).isEmpty && URL(string: baseUrl.trimmingCharacters(in: .whitespaces))?.host() != nil && !needsKey && !selectedModels.isEmpty
+    !name.trimmingCharacters(in: .whitespaces).isEmpty && hasValidUrl && !needsKey && !selectedModels.isEmpty
   }
 }
 
@@ -109,12 +120,15 @@ final class SettingsStore {
   }
   /// Whether a saved `web.json` exists on disk and can be cleared.
   var canClearWeb: Bool { webSource == .file }
+  var isSearxngUrlValid: Bool {
+    let trimmed = web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased(), !host.isEmpty else { return false }
+    return scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host))
+  }
   var canSaveWeb: Bool {
     guard !webSaved else { return false }
     if web.provider == .searxng {
-      let trimmed = web.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(), let host = url.host()?.lowercased() else { return false }
-      return scheme == "https" || (scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host))
+      return isSearxngUrlValid
     }
     return !web.apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || hasSavedWebKey
   }
@@ -417,6 +431,7 @@ final class SettingsStore {
 
   func test() {
     guard let model = draft?.selectedModels.first, let input = probe(model.id), let asked = draft else { return }
+    if case .failed = discovery { discovery = .idle }
     trial = .running
     Task {
       var failure: String?

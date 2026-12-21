@@ -199,6 +199,7 @@ test('secret hygiene, 0o600 persistence, testConnection, and disconnect never ex
     const configured = await client.configure({ enabled: true, botToken: token, apiBaseUrl: mock.baseUrl });
     assert.equal(configured.enabled, true);
     assert.equal(configured.tokenConfigured, true);
+    assert.equal(configured.apiBaseUrl, mock.baseUrl);
 
     const configPath = join(home, 'channels.json');
     assert.equal((await stat(configPath)).mode & 0o777, 0o600);
@@ -208,6 +209,12 @@ test('secret hygiene, 0o600 persistence, testConnection, and disconnect never ex
     const live = await client.status({});
     assert.equal(live.connected, true);
     assert.equal(live.botUsername, 'wivyn_sec_bot');
+    assert.equal(live.apiBaseUrl, mock.baseUrl);
+
+    // Clearing apiBaseUrl via empty string or null resets to default (null)
+    const clearedUrl = await client.configure({ apiBaseUrl: '' });
+    assert.equal(clearedUrl.apiBaseUrl, null);
+    await client.configure({ apiBaseUrl: mock.baseUrl });
 
     const okTest = await client.testConnection({});
     assert.equal(okTest.ok, true);
@@ -216,6 +223,22 @@ test('secret hygiene, 0o600 persistence, testConnection, and disconnect never ex
     const disconnected = await client.disconnect({});
     assert.equal(disconnected.enabled, false);
     assert.equal(disconnected.connected, false);
+    assert.equal(disconnected.lastPollAt, null);
+
+    // Re-enabling verifies connectivity via getMe() immediately instead of waiting for long poll timeout
+    const getMeBeforeReconnect = mock.stats.getMeCalls;
+    await client.configure({ enabled: true });
+    await waitUntil(() => mock.stats.getMeCalls > getMeBeforeReconnect);
+    let reconnected = await client.status({});
+    const deadline = Date.now() + 2_000;
+    while (!reconnected.connected && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 15));
+      reconnected = await client.status({});
+    }
+    assert.equal(reconnected.connected, true);
+    assert.ok(reconnected.lastPollAt !== null);
+
+    await client.disconnect({});
 
     await host.close();
     host = await openRuntime({

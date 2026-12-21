@@ -49,6 +49,32 @@ final class VSyncScrollEngine: NSObject {
     stopLink(notifyEnd: false)
   }
 
+  /// Immediately halts momentum glide when the user clicks a control so the click lands on the first try.
+  func stopImmediately() {
+    guard active else { return }
+    if let scroll = scrollView {
+      let bounds = verticalBounds(for: scroll)
+      let currentY = scroll.contentView.bounds.origin.y
+      let clamped = min(max(bounds.minY, currentY), bounds.maxY)
+      if abs(clamped - currentY) >= 0.01 {
+        ScrollActivity.performProgrammaticScroll {
+          scroll.contentView.scroll(to: CGPoint(x: scroll.contentView.bounds.origin.x, y: clamped))
+          scroll.reflectScrolledClipView(scroll.contentView)
+        }
+      }
+      displayY = clamped
+      targetY = clamped
+    }
+    displayLink?.invalidate()
+    displayLink = nil
+    active = false
+    inFingerGesture = false
+    inMomentum = false
+    velocityY = 0
+    scrollView?.notifyVSyncScrollStateChanged(false)
+    ScrollActivity.markVSyncInterrupted()
+  }
+
   /// Sync internal state when scroll position jumps programmatically (e.g. `scrollToBottom`, resize, scrollbar drag).
   func syncExternalOriginY(_ y: CGFloat) {
     if !active {

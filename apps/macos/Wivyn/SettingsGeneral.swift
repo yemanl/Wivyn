@@ -129,20 +129,44 @@ private struct ShortcutRecorder: View {
   }
 }
 
-/// Compact hour picker (00:00–23:00) for quiet hours start/end selection.
+/// Compact hour picker (00:00–23:00) styled consistently with Wivyn's `Palette.well` menu capsules.
 private struct HourPicker: View {
   @Binding var minute: Int
 
+  private var selectedHour: Int { (minute / 60) % 24 }
+
   var body: some View {
-    Picker("", selection: Binding(
-      get: { (minute / 60) % 24 },
-      set: { minute = $0 * 60 }
-    )) {
+    Menu {
       ForEach(0..<24, id: \.self) { hour in
-        Text(String(format: "%02d:00", hour)).tag(hour)
+        Toggle(
+          String(format: "%02d:00", hour),
+          isOn: Binding(
+            get: { selectedHour == hour },
+            set: { _ in minute = hour * 60 }
+          )
+        )
       }
+    } label: {
+      HStack(spacing: 5) {
+        Text(String(format: "%02d:00", selectedHour))
+          .font(.system(size: Metrics.label, weight: .medium).monospacedDigit())
+          .foregroundStyle(Palette.ink)
+        Color.clear.frame(width: 11.5, height: 11.5)
+      }
+      .padding(.horizontal, 10)
+      .frame(height: 26)
+      .background(Palette.well, in: .rect(cornerRadius: 7))
+      .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Palette.lineSoft, lineWidth: 0.5))
+      .contentShape(.rect)
     }
-    .labelsHidden()
-    .frame(width: 82)
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .overlay(alignment: .trailing) {
+      WivynIcon(.chevronsUpDown, size: 11.5, color: Palette.ink3, background: Palette.well)
+        .padding(.trailing, 10)
+        .allowsHitTesting(false)
+    }
   }
 }

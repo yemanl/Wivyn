@@ -217,6 +217,7 @@ extension Session {
   }
 
   func back() {
+    settings.open(nil)
     place = .conversation
     if let selection {
       finished.remove(selection)

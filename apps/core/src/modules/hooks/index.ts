@@ -6,7 +6,8 @@ import { ModuleError, serve } from '@wivyn/protocol';
 import { defineModule, hook, section, type ModuleTool } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
 import {
-  loadMergedHooks,
+  type HookLoadError,
+  loadMergedHooksWithDiagnostics,
   matchesHookMatcher,
   readHooksState,
   toPublicHookRule,
@@ -109,13 +110,19 @@ export default defineModule(ctx => {
   const runBuffer = new HookRunBuffer();
   const stateQueue = createSerialQueue();
   const knownCwds = new Set<string>();
-  const rulesCache = new Map<string, { stamp: string; rules: readonly ResolvedHookRule[] }>();
+  const rulesCache = new Map<
+    string,
+    { stamp: string; rules: readonly ResolvedHookRule[]; errors: readonly HookLoadError[] }
+  >();
   const wasWorking = new Map<string, boolean>();
   let reloadEpoch = 0;
   let stopped = false;
   let unsubscribeWorking: (() => void) | undefined;
 
-  async function loadRules(cwd?: string, force = false): Promise<readonly ResolvedHookRule[]> {
+  async function loadRulesResult(
+    cwd?: string,
+    force = false,
+  ): Promise<{ rules: readonly ResolvedHookRule[]; errors: readonly HookLoadError[] }> {
     const normalizedCwd = cwd?.trim() ? resolve(cwd.trim()) : undefined;
     if (normalizedCwd) knownCwds.add(normalizedCwd);
 
@@ -133,12 +140,16 @@ export default defineModule(ctx => {
 
     if (!force) {
       const hit = rulesCache.get(cacheKey);
-      if (hit && hit.stamp === stamp) return hit.rules;
+      if (hit && hit.stamp === stamp) return { rules: hit.rules, errors: hit.errors };
     }
 
-    const rules = await loadMergedHooks({ home, cwd: normalizedCwd });
-    rulesCache.set(cacheKey, { stamp, rules });
-    return rules;
+    const result = await loadMergedHooksWithDiagnostics({ home, cwd: normalizedCwd });
+    rulesCache.set(cacheKey, { stamp, rules: result.rules, errors: result.errors });
+    return result;
+  }
+
+  async function loadRules(cwd?: string, force = false): Promise<readonly ResolvedHookRule[]> {
+    return (await loadRulesResult(cwd, force)).rules;
   }
 
   async function matchingEnabledRules(
@@ -249,8 +260,9 @@ export default defineModule(ctx => {
   async function reload(cwd?: string): Promise<HookRule[]> {
     reloadEpoch += 1;
     rulesCache.clear();
-    const rules = await loadRules(cwd, true);
+    const { rules, errors } = await loadRulesResult(cwd, true);
     if (!stopped) ctx.emit('changed', {});
+    if (errors.length > 0) throw new ModuleError('invalid_hooks_json');
     return rules.map(toPublicHookRule);
   }
 
@@ -321,7 +333,11 @@ export default defineModule(ctx => {
       }),
     ],
     methods: serve(hooksContract, {
-      list: async ({ cwd }) => (await loadRules(cwd)).map(toPublicHookRule),
+      list: async ({ cwd }) => {
+        const { rules, errors } = await loadRulesResult(cwd);
+        if (errors.length > 0) throw new ModuleError('invalid_hooks_json');
+        return rules.map(toPublicHookRule);
+      },
       recentRuns: async ({ limit }) => runBuffer.list(limit),
       setEnabled: ({ id, enabled, cwd }) => setEnabled(id, enabled, cwd),
       test: ({ id, cwd, toolName }) => testHook(id, cwd, toolName),

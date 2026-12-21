@@ -439,6 +439,24 @@ test('HTTP hooks, configuration reload, TurnEnd onWorking (skipping pulse), PreC
     })) as HookRule[];
     assert.equal(afterRemoval.length, 0);
 
+    // Invalid JSON in hooks.json surfaces invalid_hooks_json on list/reload instead of silently returning empty
+    await writeFile(join(home, 'hooks.json'), '{ broken json', 'utf8');
+    await assert.rejects(
+      runtime.call({ module: 'hooks', method: 'reload', input: { cwd: projectDir } }),
+      /invalid_hooks_json/,
+    );
+    await assert.rejects(
+      runtime.call({ module: 'hooks', method: 'list', input: { cwd: projectDir } }),
+      /invalid_hooks_json/,
+    );
+    await rm(join(home, 'hooks.json'));
+    const recovered = (await runtime.call({
+      module: 'hooks',
+      method: 'reload',
+      input: { cwd: projectDir },
+    })) as HookRule[];
+    assert.equal(recovered.length, 0);
+
     // Ring buffer caps at 100 entries
     const buffer = new HookRunBuffer();
     for (let i = 0; i < 120; i++) {

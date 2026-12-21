@@ -113,6 +113,7 @@ final class Session {
   /// Words for the next composer to open with, put there by a page that sends the owner off to ask for something.
   var draft: String?
   @ObservationIgnored private(set) lazy var settings = SettingsStore(session: self)
+  @ObservationIgnored private(set) lazy var windowSheet = WindowSheetHost()
   @ObservationIgnored private(set) lazy var mind = MindStore(session: self)
   @ObservationIgnored private(set) lazy var schedule = ScheduleStore()
   @ObservationIgnored private(set) lazy var featureMap = FeatureMapStore(session: self)

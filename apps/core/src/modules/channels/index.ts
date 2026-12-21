@@ -100,6 +100,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
         connected,
         tokenConfigured: Boolean(config.botToken),
         botUsername: config.botUsername,
+        apiBaseUrl: config.apiBaseUrl,
         allowedChatIds: [...config.allowedChatIds],
         activeConversationId: config.activeConversationId,
         forwardReminders: config.forwardReminders,
@@ -240,7 +241,9 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
 
       const loop = (async () => {
         let backoffMs = initialBackoffMs;
-        let verified = Boolean(config.botUsername);
+        // Always perform a fast getMe() check on start/reconnect so status flips to `connected`
+        // immediately rather than stalling in "connecting..." for the full 25s getUpdates long poll.
+        let verified = false;
         while (!stopped && generation === pollGeneration && !controller.signal.aborted) {
           try {
             if (!verified) {
@@ -253,6 +256,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
               }
               verified = true;
               connected = true;
+              lastPollAt = new Date(ctx.now()).toISOString();
               lastError = null;
               emitChanged();
             }
@@ -373,7 +377,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
           const base =
             apiBaseUrl === undefined
               ? config.apiBaseUrl
-              : apiBaseUrl === null
+              : apiBaseUrl === null || apiBaseUrl.trim() === ''
                 ? null
                 : normalizeApiBaseUrl(apiBaseUrl);
           try {
@@ -399,6 +403,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
             await stopPolling();
             config.enabled = false;
             connected = false;
+            lastPollAt = null;
             lastError = null;
             pendingPairingCode = null;
             pairingExpiresAtMs = null;

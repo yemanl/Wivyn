@@ -64,3 +64,18 @@ private func startCore() throws -> (Core, URL) {
   #expect(FileManager.default.fileExists(atPath: folder.path))
   #expect(await core.close() == 0)
 }
+
+@Test func coreErrorLocalizedDescriptionSurfacesHumanReadableMessage() {
+  let badUrl: Error = CoreError("invalid_api_base_url")
+  #expect(badUrl.localizedDescription.contains("http://"))
+  #expect(!badUrl.localizedDescription.contains("CoreError"))
+
+  let badCron: Error = CoreError("invalid_cron_expr")
+  #expect(badCron.localizedDescription.contains("Cron"))
+
+  let badHooks: Error = CoreError("invalid_hooks_json")
+  #expect(badHooks.localizedDescription.contains("hooks.json"))
+
+  let unknown: Error = CoreError("custom_unknown_code")
+  #expect(unknown.localizedDescription == "custom_unknown_code")
+}

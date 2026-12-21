@@ -94,6 +94,7 @@ struct NativeScrollView<Content: View>: View {
   let axes: Axis.Set
   let showsIndicators: Bool
   let shrinkToFit: Bool
+  let maxHeight: CGFloat?
   let proxy: NativeScrollProxy?
   let tag: String
   let content: Content
@@ -105,6 +106,7 @@ struct NativeScrollView<Content: View>: View {
     _ axes: Axis.Set = .vertical,
     showsIndicators: Bool = true,
     shrinkToFit: Bool = false,
+    maxHeight: CGFloat? = nil,
     proxy: NativeScrollProxy? = nil,
     tag: String = "native-scroll",
     @ViewBuilder content: () -> Content
@@ -112,6 +114,7 @@ struct NativeScrollView<Content: View>: View {
     self.axes = axes
     self.showsIndicators = showsIndicators
     self.shrinkToFit = shrinkToFit
+    self.maxHeight = maxHeight
     self.proxy = proxy
     self.tag = tag
     self.content = content()
@@ -122,6 +125,7 @@ struct NativeScrollView<Content: View>: View {
       axes: axes,
       showsIndicators: showsIndicators,
       shrinkToFit: shrinkToFit,
+      maxHeight: maxHeight,
       proxy: proxy,
       tag: tag,
       colorScheme: colorScheme,
@@ -213,7 +217,13 @@ private final class FlippedHostingDocumentView<Hosted: View>: FlippedHostingDocu
       if abs(frame.width - targetW) > 0.5 || abs(frame.height - finalH) > 0.5 {
         frame = CGRect(x: 0, y: 0, width: targetW, height: finalH)
       }
-      controller.view.frame = CGRect(x: 0, y: 0, width: contentW, height: finalH)
+      let desiredHost = CGRect(x: 0, y: 0, width: contentW, height: finalH)
+      if abs(controller.view.frame.width - desiredHost.width) > 0.5
+        || abs(controller.view.frame.height - desiredHost.height) > 0.5
+        || controller.view.frame.origin != .zero
+      {
+        controller.view.frame = desiredHost
+      }
     } else {
       let targetW = max(1, viewportSize.width)
       let fit = controller.sizeThatFits(in: CGSize(width: targetW, height: CGFloat.greatestFiniteMagnitude))
@@ -223,7 +233,13 @@ private final class FlippedHostingDocumentView<Hosted: View>: FlippedHostingDocu
         frame = CGRect(x: 0, y: 0, width: targetW, height: targetH)
       }
       // Pin SwiftUI content to y = 0 at the top of the flipped document view.
-      controller.view.frame = CGRect(x: 0, y: 0, width: targetW, height: contentH)
+      let desiredHost = CGRect(x: 0, y: 0, width: targetW, height: contentH)
+      if abs(controller.view.frame.width - desiredHost.width) > 0.5
+        || abs(controller.view.frame.height - desiredHost.height) > 0.5
+        || controller.view.frame.origin != .zero
+      {
+        controller.view.frame = desiredHost
+      }
     }
   }
 }
@@ -234,6 +250,7 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
   let axes: Axis.Set
   let showsIndicators: Bool
   let shrinkToFit: Bool
+  let maxHeight: CGFloat?
   let proxy: NativeScrollProxy?
   let tag: String
   let colorScheme: ColorScheme
@@ -246,17 +263,31 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
 
   private func wrappedContent(coordinator: Coordinator) -> AnyView {
     let horizontal = isHorizontal
+    let liveAppearance = coordinator.scrollView?.window?.effectiveAppearance
+      ?? NSApp?.effectiveAppearance
+    let liveScheme: ColorScheme = if let liveAppearance {
+      liveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+    } else {
+      colorScheme
+    }
     return AnyView(
       content
+        // Match SwiftUI ScrollView's unspecified scroll-axis proposal so flexible children
+        // (GeometryReader + aspectRatio, expanding rows, wrapping subtitles) never steal
+        // height budget from sibling rows or cause vertical-centering drift.
+        .fixedSize(horizontal: horizontal, vertical: !horizontal)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { oldSize, newSize in
           guard !ScrollActivity.isScrolling else { return }
           let changed = horizontal
-            ? abs(newSize.width - oldSize.width) > 1
-            : abs(newSize.height - oldSize.height) > 1
-          guard changed, let scroll = coordinator.scrollView, let doc = coordinator.documentView else { return }
-          doc.syncSize(viewportSize: scroll.contentSize)
+            ? abs(newSize.width - oldSize.width) > 0.5
+            : abs(newSize.height - oldSize.height) > 0.5
+          guard changed else { return }
+          coordinator.requestSync()
         }
-        .transformEnvironment(\.self) { $0 = environment }
+        .transformEnvironment(\.self) { env in
+          env = environment
+          env.colorScheme = liveScheme
+        }
         .environment(\.registerNativeScrollAnchor) { id, rect in
           coordinator.anchors[id] = rect
         }
@@ -293,9 +324,11 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
     scroll.forwardVerticalWheelToOuter = isHorizontal
 
     let c = context.coordinator
+    c.shrinkToFit = shrinkToFit
     c.attachProxy(proxy, isHorizontal: isHorizontal)
     if let doc = c.documentView {
       doc.isHorizontal = isHorizontal
+      doc.controller.view.appearance = scroll.window?.appearance ?? NSApp?.appearance
       doc.controller.rootView = wrappedContent(coordinator: c)
       doc.controller.view.needsDisplay = true
       c.requestSync()
@@ -320,7 +353,8 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
       let targetW = proposal.width ?? max(200, nsView.contentSize.width)
       let fit = doc.measureSize(in: CGSize(width: targetW, height: CGFloat.greatestFiniteMagnitude))
       let fitH = max(1, ceil(fit.height))
-      let h = proposal.height.map { min($0, fitH) } ?? fitH
+      let capped = maxHeight.map { min(fitH, $0) } ?? fitH
+      let h = proposal.height.map { min($0, capped) } ?? capped
       return CGSize(width: targetW, height: h)
     }
     if let w = proposal.width, let h = proposal.height {
@@ -333,6 +367,7 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
   final class Coordinator {
     weak var scrollView: ZeroOverdrawScrollView?
     weak var documentView: FlippedHostingDocumentView<Hosted>?
+    var shrinkToFit = false
     var anchors: [String: CGRect] = [:]
     private var frameObserver: NSObjectProtocol?
     private var scrollActivityToken: UUID?
@@ -358,9 +393,14 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
       needsSyncAfterScroll = false
       let priorFrame = doc.frame
       doc.syncSize(viewportSize: scroll.contentSize)
-      if doc.frame != priorFrame, let window = scroll.window {
-        NSAccessibility.post(element: scroll, notification: .layoutChanged)
-        NSAccessibility.post(element: window, notification: .layoutChanged)
+      if doc.frame != priorFrame {
+        if shrinkToFit {
+          scroll.invalidateIntrinsicContentSize()
+        }
+        if let window = scroll.window {
+          NSAccessibility.post(element: scroll, notification: .layoutChanged)
+          NSAccessibility.post(element: window, notification: .layoutChanged)
+        }
       }
     }
 
