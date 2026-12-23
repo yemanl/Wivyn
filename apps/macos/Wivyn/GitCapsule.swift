@@ -5,6 +5,8 @@ import WivynKit
 /// Inherits `RailButton`'s font and tint so hover/active states match neighbouring rail items.
 struct GitCapsuleButtonLabel: View {
   let status: GitStatus
+  /// In a narrow rail the branch name folds away, leaving the branch mark and dirty count.
+  var compact = false
 
   private var branchLabel: String {
     status.branch ?? (status.detached ? "HEAD" : "Git")
@@ -13,13 +15,15 @@ struct GitCapsuleButtonLabel: View {
   var body: some View {
     HStack(spacing: 4) {
       WivynIcon(.gitBranch, size: 13, background: Palette.paper)
-      ViewThatFits(in: .horizontal) {
-        Text(branchLabel)
-          .fixedSize()
-        Text(branchLabel)
-          .lineLimit(1)
-          .truncationMode(.middle)
-          .frame(maxWidth: 112, alignment: .leading)
+      if !compact {
+        ViewThatFits(in: .horizontal) {
+          Text(branchLabel)
+            .fixedSize()
+          Text(branchLabel)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(maxWidth: 112, alignment: .leading)
+        }
       }
       if status.dirtyCount > 0 {
         Text("\(status.dirtyCount)")

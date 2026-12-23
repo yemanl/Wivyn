@@ -61,6 +61,7 @@ struct ConversationTitle: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
     .accessibilityValue(activity.spoken)
+    .accessibilityAddTraits(.isStaticText)
   }
 
   private func plate(_ levels: Levels) -> some View {

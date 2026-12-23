@@ -7,11 +7,14 @@ import WivynKit
 /// sideways when even the minimum widths exceed it.
 struct TableBlock: View {
   let table: MarkdownTable
+  /// The width the prose column actually gives this block (personal bubbles are narrower than the reading column).
+  var availableWidth: CGFloat = Metrics.column
   private let metrics: TableMetrics
 
-  init(table: MarkdownTable) {
+  init(table: MarkdownTable, availableWidth: CGFloat = Metrics.column) {
     self.table = table
-    self.metrics = TableMetrics(table: table)
+    self.availableWidth = availableWidth
+    self.metrics = TableMetrics(table: table, availableWidth: availableWidth)
   }
 
   var body: some View {
@@ -99,7 +102,7 @@ struct TableMetrics {
     widths.reduce(0, +) + spacing * CGFloat(max(0, columns - 1))
   }
 
-  init(table: MarkdownTable) {
+  init(table: MarkdownTable, availableWidth: CGFloat = Metrics.column) {
     let headerFont = NSFont.systemFont(ofSize: Metrics.ui, weight: .medium)
     let bodyFont = NSFont.monospacedDigitSystemFont(ofSize: Metrics.body - 1.5, weight: .regular)
     let columns = max(table.alignments.count, table.header.count, table.rows.map(\.count).max() ?? 0)
@@ -129,7 +132,8 @@ struct TableMetrics {
       natural.append(max(24, min(slack, 360)))
     }
 
-    let usable = max(120, Metrics.column - spacing * CGFloat(columns - 1))
+    let width = availableWidth.isFinite && availableWidth > 0 ? availableWidth : Metrics.column
+    let usable = max(120, width - spacing * CGFloat(columns - 1))
     let sum = natural.reduce(0, +)
     var result = natural
     if sum <= usable {

@@ -47,7 +47,9 @@ struct ComposerInput: NSViewRepresentable {
   func makeNSView(context: Context) -> NSScrollView {
     let scroll = InputView.scrollableTextView()
     scroll.drawsBackground = false
-    scroll.hasVerticalScroller = true
+    // The input caps at ten lines and scrolls internally; a transient overlay scroller would otherwise flash over an
+    // empty or freshly sent composer while the sheet changes height.
+    scroll.hasVerticalScroller = false
     scroll.autohidesScrollers = true
     scroll.scrollerStyle = .overlay
     scroll.verticalScrollElasticity = .none
@@ -140,13 +142,37 @@ struct ComposerInput: NSViewRepresentable {
     func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
       switch selector {
       // Shift+Return is a new line. While an input method composes, Return never arrives here: it belongs to the candidates.
-      case #selector(NSResponder.insertNewline(_:)): NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? false : parent.onKey(.enter)
-      case #selector(NSResponder.moveUp(_:)): parent.onKey(.up)
-      case #selector(NSResponder.moveDown(_:)): parent.onKey(.down)
-      case #selector(NSResponder.insertTab(_:)): parent.onKey(.tab)
-      case #selector(NSResponder.cancelOperation(_:)): parent.onKey(.escape)
-      default: false
+      case #selector(NSResponder.insertNewline(_:)):
+        return NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? false : parent.onKey(.enter)
+      case #selector(NSResponder.moveUp(_:)): return parent.onKey(.up)
+      case #selector(NSResponder.moveDown(_:)): return parent.onKey(.down)
+      case #selector(NSResponder.insertTab(_:)):
+        if parent.onKey(.tab) { return true }
+        leaveForNextControl(view, backward: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+        return true
+      case #selector(NSResponder.insertBacktab(_:)):
+        if parent.onKey(.tab) { return true }
+        leaveForNextControl(view, backward: true)
+        return true
+      case #selector(NSResponder.cancelOperation(_:)): return parent.onKey(.escape)
+      default: return false
       }
+    }
+
+    /// Moves the keyboard out of the writing area on Tab when no suggestion takes it, so Tab never types a tab
+    /// character. It walks the window's key loop and falls back to releasing focus if nothing else accepts it.
+    private func leaveForNextControl(_ view: NSTextView, backward: Bool) {
+      guard let window = view.window else { return }
+      if backward { window.selectPreviousKeyView(nil) } else { window.selectNextKeyView(nil) }
+      guard window.firstResponder === view else { return }
+      var candidate = backward ? view.previousKeyView : view.nextKeyView
+      var steps = 0
+      while let next = candidate, steps < 64 {
+        if next !== view, window.makeFirstResponder(next) { return }
+        candidate = backward ? next.previousKeyView : next.nextKeyView
+        steps += 1
+      }
+      window.makeFirstResponder(nil)
     }
 
     /// Colours the mentions and the command, and says what the caret's word asks for.

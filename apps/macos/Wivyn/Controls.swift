@@ -464,14 +464,16 @@ struct SendSeal: View {
       }
       .frame(width: side, height: side)
       .contentShape(.rect)
+      // Keep the state transitions on the seal's own artwork. Animating on the button root would also animate the
+      // button's frame as the sheet changes between its single-line and stacked layouts, leaving it trailing behind.
+      .animation(Motion.spring(0.36, bounce: Motion.bounce) ?? Motion.leave, value: running)
+      .animation(Motion.hoverOut, value: ready)
+      .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     }
     .buttonStyle(Squish(small: true))
     .disabled(!live)
     .onHover { hovered = $0 }
     .onChange(of: running) { if running { sends += 1 } }
-    .animation(Motion.spring(0.36, bounce: Motion.bounce) ?? Motion.leave, value: running)
-    .animation(Motion.hoverOut, value: ready)
-    .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
     .help(running ? "停下这一轮" : "发送（↩）")
     .accessibilityLabel(running ? "停止" : "发送")
     .accessibilityIdentifier("composer.seal")

@@ -5,6 +5,12 @@ import WivynKit
 /// a live directory into real `session.mind` (wake/sleep state, mood bead strand, open concerns,
 /// clickable memories, prune ledger, full Mind drill-in) alongside real `session.schedule` entries.
 struct WivynRightSidebar: View {
+  /// Fixed rail width, and the conversation width below which the rail floats over the page instead of docking
+  /// beside it and squeezing the reading column.
+  static let width: CGFloat = 268
+  static let minInlineConversationWidth: CGFloat = 560
+  static var inlineThreshold: CGFloat { width + minInlineConversationWidth }
+
   @Environment(Session.self) private var session
   @Environment(\.colorScheme) private var colorScheme
   let onDrillIntoMind: (_ facet: MindStore.Facet, _ nodeId: MindId?) -> Void
@@ -144,7 +150,7 @@ struct WivynRightSidebar: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 12)
       }
-      .frame(width: 268)
+      .frame(width: Self.width)
     }
     .frame(maxHeight: .infinity)
     .accessibilityElement(children: .contain)

@@ -37,6 +37,8 @@ import WivynKit
 
   var onLayoutChange: (@MainActor () -> Void)?
   var layoutRevision = 0
+  /// The width the block is actually laid out in, set by its attachment before measuring so tables fit the real column.
+  var containerWidth: CGFloat = Metrics.column
   var showingDiagramSource = false {
     didSet {
       if showingDiagramSource != oldValue {
@@ -176,6 +178,7 @@ final class BlockAttachment: NSTextAttachment {
   }
 
   @MainActor private func height(for width: CGFloat) -> CGFloat {
+    if abs(model.containerWidth - width) > 0.25 { model.containerWidth = width }
     let key = Int((width * 2).rounded())
     if measuredContent == model.content, let cached = heightsByWidth[key] {
       return cached
@@ -299,7 +302,7 @@ struct BlockView: View {
       } else {
         CodeBlock(language: language, text: text, paintedNS: model.paintedNS)
       }
-    case .table(let table): TableBlock(table: table)
+    case .table(let table): TableBlock(table: table, availableWidth: model.containerWidth)
     case .image(let alt, let url): ImageBlock(alt: alt, url: url, onLayoutChange: model.onLayoutChange)
     case .video(let title, let url): VideoBlock(title: title, url: url, measuring: measuring, onLayoutChange: model.onLayoutChange)
     case .math(let latex): MathBlock(latex: latex)

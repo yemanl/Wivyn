@@ -3,6 +3,17 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WivynKit
 
+/// How much of the rail's secondary copy fits in the composer's current width.
+private enum RailDensity {
+  case full, compact, tight
+
+  init(width: CGFloat) {
+    if width >= 560 { self = .full }
+    else if width >= 390 { self = .compact }
+    else { self = .tight }
+  }
+}
+
 /// Where the owner writes, built like an instrument: a tray holds a raised writing sheet, and the tray's lip under
 /// the sheet is the rail of settings. The sheet has only what belongs to this message: what goes with it, the words,
 /// and the key that sends. The rail has what the message is said into: the project, how full the context is, the model
@@ -104,6 +115,50 @@ struct Composer: View {
       SuggestionPanel(title: trigger?.kind == .command ? "Skill" : "文件 · \(project.map { URL(filePath: $0.cwd).lastPathComponent } ?? "")",
         suggestions: suggestions, picked: picked, hover: { picked = $0 }, accept: accept)
     }
+    // Rail panels stand above the whole composer, like suggestions, so nothing opens over the writing sheet.
+    .floating(panel == .project, close: close) {
+      ProjectPanel(current: project, recent: recent) { session.setProject($0); panel = nil }
+    }
+    .floating(panel == .git, close: close) {
+      if let git = session.gitStatus, git.isRepo {
+        GitStatusPanel(
+          status: git,
+          refreshing: session.gitRefreshing,
+          onRefresh: { session.refreshGitStatus() },
+          onQuickPrompt: { prompt in
+            panel = nil
+            session.setDraftText(prompt, for: session.selection)
+            session.requestComposerFocus()
+          }
+        )
+      }
+    }
+    .floating(panel == .context, close: close) {
+      if let context = conversation.composer?.context, context.tokens > 0 {
+        ContextPanelWithObservability(
+          context: context,
+          conversationId: session.selection,
+          core: session.core,
+          sampleInspection: session.design ? DesignFixtures.contextInspection(for: session.selection) : nil
+        )
+      }
+    }
+    .floating(panel == .processes, close: close) {
+      ProcessesPanel(processes: conversation.processes)
+    }
+    .floating(panel == .lsp, close: close) {
+      LspPanel(servers: session.activeLspServers(for: project?.cwd), manage: { panel = nil; session.openSettings(.lsp) })
+    }
+    .floating(panel == .model, edge: .trailing, close: close) {
+      if let composer = conversation.composer {
+        ModelPanel(models: composer.models, current: model, manage: { panel = nil; session.openSettings(.models) }) { session.choose($0); panel = nil }
+      }
+    }
+    .floating(panel == .thinking, edge: .trailing, close: close) {
+      if let model, model.reasoning != false {
+        ThinkingPanel(level: thinkingBinding, stops: Thinking.stops(for: model.thinkingLevels))
+      }
+    }
     .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
       for provider in providers {
         _ = provider.loadObject(ofClass: URL.self) { url, _ in
@@ -182,7 +237,7 @@ struct Composer: View {
           }
         }
         .overlay(alignment: .topLeading) {
-          if text.isEmpty && !composing {
+          if trimmedText.isEmpty && !composing {
             Text(running && waitingAsk == nil ? "运行中也可继续输入：回车排队，点插话立即纠偏…" : placeholder)
               .font(.system(size: Metrics.body)).tracking(Metrics.bodyTracking).foregroundStyle(Palette.ink4)
               .frame(height: Prose.lineHeight).allowsHitTesting(false)
@@ -319,23 +374,36 @@ struct Composer: View {
   // MARK: The rail
 
   private var rail: some View {
+    GeometryReader { geometry in
+      let density = RailDensity(width: geometry.size.width)
+      railContent(density: density)
+        .frame(width: geometry.size.width, alignment: .leading)
+    }
+    .frame(height: 32)
+  }
+
+  /// Fits what the message is said into. When the width gets tight, secondary words fold away before anything is
+  /// squeezed into a single ellipsised character; widening the window brings them back.
+  private func railContent(density: RailDensity) -> some View {
     HStack(spacing: 0) {
       RailButton(active: panel == .project, help: project?.cwd ?? "选一个项目文件夹，Wivyn 就在里面干活", action: { toggle(.project) }) {
         WivynIcon(.folder, size: 13.5, emphasized: panel == .project, background: Palette.paper, trigger: panel == .project)
-        if let project {
-          Text(URL(filePath: project.cwd).lastPathComponent)
-          if session.gitStatus?.isRepo != true, let branch = project.branch {
-            Text(branch).foregroundStyle(Palette.ink4)
+        if density != .tight {
+          if let project {
+            Text(URL(filePath: project.cwd).lastPathComponent)
+              .lineLimit(1)
+              .truncationMode(.middle)
+              .frame(maxWidth: density == .compact ? 110 : nil, alignment: .leading)
+            if density == .full, session.gitStatus?.isRepo != true, let branch = project.branch {
+              Text(branch).foregroundStyle(Palette.ink4).lineLimit(1)
+            }
+          } else {
+            Text("项目").foregroundStyle(Palette.ink4)
           }
-        } else {
-          Text("项目").foregroundStyle(Palette.ink4)
         }
       }
       .disabled(session.working.contains(session.selection ?? ""))
       .accessibilityLabel(project.map { "项目 \(URL(filePath: $0.cwd).lastPathComponent)" } ?? "选择项目")
-      .floating(panel == .project, close: close) {
-        ProjectPanel(current: project, recent: recent) { session.setProject($0); panel = nil }
-      }
 
       if let git = session.gitStatus, git.isRepo {
         RailRule()
@@ -347,22 +415,10 @@ struct Composer: View {
             if panel == .git { session.refreshGitStatus() }
           }
         ) {
-          GitCapsuleButtonLabel(status: git)
+          GitCapsuleButtonLabel(status: git, compact: density != .full)
         }
         .accessibilityLabel("Git 分支 \(git.branch ?? "HEAD")")
         .accessibilityIdentifier("composer.git")
-        .floating(panel == .git, close: close) {
-          GitStatusPanel(
-            status: git,
-            refreshing: session.gitRefreshing,
-            onRefresh: { session.refreshGitStatus() },
-            onQuickPrompt: { prompt in
-              panel = nil
-              session.setDraftText(prompt, for: session.selection)
-              session.requestComposerFocus()
-            }
-          )
-        }
         .transition(.mist(blur: 3, scale: 0.9))
       }
 
@@ -374,7 +430,7 @@ struct Composer: View {
         action: { session.setPlanMode(!planOn) }
       ) {
         WivynIcon(.listTodo, size: 13.5, emphasized: planOn, background: Palette.paper, trigger: planOn)
-        Text("计划")
+        if density != .tight { Text("计划") }
       }
       .disabled(running || submitting || session.isUpdatingPlan(session.selection))
       .accessibilityLabel(planOn ? "计划模式，已开启" : "计划模式，已关闭")
@@ -384,20 +440,14 @@ struct Composer: View {
         RailRule()
         RailButton(active: panel == .context, help: "上下文用了 \(compact(context.tokens))，共 \(compact(context.limit))", action: { toggle(.context) }) {
           ContextGauge(context: context)
-          Text(context.fraction.formatted(.percent.precision(.fractionLength(0))))
-            .monospacedDigit()
-            .contentTransition(.numericText(value: context.fraction))
-            .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
+          if density == .full {
+            Text(context.fraction.formatted(.percent.precision(.fractionLength(0))))
+              .monospacedDigit()
+              .contentTransition(.numericText(value: context.fraction))
+              .animation(Motion.reveal ?? Motion.leave, value: context.tokens)
+          }
         }
         .accessibilityLabel("上下文")
-        .floating(panel == .context, close: close) {
-          ContextPanelWithObservability(
-            context: context,
-            conversationId: session.selection,
-            core: session.core,
-            sampleInspection: session.design ? DesignFixtures.contextInspection(for: session.selection) : nil
-          )
-        }
       }
 
       // Only while something runs: no process, no capsule.
@@ -406,14 +456,15 @@ struct Composer: View {
         RailRule()
         RailButton(active: panel == .processes, help: "后台进程：看输出、终止", action: { toggle(.processes) }) {
           Circle().fill(Palette.moss).frame(width: 5, height: 5)
-          Text("\(liveProcesses) 个进程")
-            .monospacedDigit()
-            .contentTransition(.numericText(value: Double(liveProcesses)))
-            .animation(Motion.reveal ?? Motion.leave, value: liveProcesses)
+          if density != .tight {
+            Text("\(liveProcesses) 个进程")
+              .monospacedDigit()
+              .contentTransition(.numericText(value: Double(liveProcesses)))
+              .animation(Motion.reveal ?? Motion.leave, value: liveProcesses)
+          }
         }
         .accessibilityLabel("\(liveProcesses) 个后台进程")
         .accessibilityIdentifier("composer.processes")
-        .floating(panel == .processes, close: close) { ProcessesPanel(processes: conversation.processes) }
         .transition(.mist(blur: 3, scale: 0.9))
       }
 
@@ -425,13 +476,10 @@ struct Composer: View {
         RailButton(active: panel == .lsp, help: "已激活的语言服务：查看工作区或停止", action: { toggle(.lsp) }) {
           Circle().fill(Palette.moss).frame(width: 5, height: 5)
           WivynIcon(.braces, size: 13, emphasized: panel == .lsp, background: Palette.paper)
-          Text(label)
+          if density == .full { Text(label) }
         }
         .accessibilityLabel("已激活的 LSP：\(label)")
         .accessibilityIdentifier("composer.lsp")
-        .floating(panel == .lsp, close: close) {
-          LspPanel(servers: activeLsp, manage: { panel = nil; session.openSettings(.lsp) })
-        }
         .transition(.mist(blur: 3, scale: 0.9))
       }
 
@@ -443,47 +491,46 @@ struct Composer: View {
             let parts = ModelNameParts(model.label)
             let capped = ModelPanel.inlineTextWidth(for: model) > 220
             ModelMark(model: model, size: 13)
-            HStack(alignment: .firstTextBaseline, spacing: 1) {
-              if let ns = parts.namespace {
-                Text(ns + "/")
-                  .foregroundStyle(Palette.ink4)
+            if density != .tight {
+              HStack(alignment: .firstTextBaseline, spacing: 1) {
+                if let ns = parts.namespace {
+                  Text(ns + "/")
+                    .foregroundStyle(Palette.ink4)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                }
+                Text(parts.name)
+                  .foregroundStyle(Palette.ink2)
                   .lineLimit(1)
                   .truncationMode(.middle)
+                  .layoutPriority(1)
               }
-              Text(parts.name)
-                .foregroundStyle(Palette.ink2)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .layoutPriority(1)
+              .frame(width: capped ? 220 : nil, alignment: .leading)
             }
-            .frame(width: capped ? 220 : nil, alignment: .leading)
             WivynIcon(.chevronDown, size: 10.5, color: Palette.ink4, background: Palette.paper)
-          } else {
+          } else if density != .tight {
             Text("还没有模型").foregroundStyle(Palette.roseInk)
           }
         }
         .accessibilityLabel(model.map { "模型 \($0.label)" } ?? "还没有模型")
-        .floating(panel == .model, edge: .trailing, close: close) {
-          ModelPanel(models: composer.models, current: model, manage: { panel = nil; session.openSettings(.models) }) { session.choose($0); panel = nil }
-        }
         if let model, model.reasoning != false {
           let stops = Thinking.stops(for: model.thinkingLevels)
           let widestLabel = stops.map(\.short).max(by: { $0.count < $1.count }) ?? "High"
           RailRule()
           RailButton(active: panel == .thinking, help: "回答前想多久（\(thinking.title) · \(thinking.note)）", action: { toggle(.thinking) }) {
             ThinkingMeter(level: thinking, stops: stops)
-            ZStack(alignment: .leading) {
-              Text(widestLabel).hidden()
-              Text(thinking.short).foregroundStyle(Palette.ink2)
+            if density == .full {
+              ZStack(alignment: .leading) {
+                Text(widestLabel).hidden()
+                Text(thinking.short).foregroundStyle(Palette.ink2)
+              }
             }
           }
           .accessibilityLabel("Thinking \(thinking.title)")
-          .floating(panel == .thinking, edge: .trailing, close: close) { ThinkingPanel(level: thinkingBinding, stops: stops) }
         }
       }
     }
     .padding(.horizontal, 4)
-    .frame(height: 32)
   }
 
   /// Projects of other conversations, the nearest first.

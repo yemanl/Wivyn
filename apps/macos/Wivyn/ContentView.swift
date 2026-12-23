@@ -28,6 +28,9 @@ struct ContentView: View {
   @State private var quickSwitcher = QuickSwitcherController()
   @State private var circadianStart = Date()
   @State private var atmosphere = AtmospherePreferences.shared
+  @State private var titleEditing = false
+  @State private var titleDraft = ""
+  @FocusState private var titleFieldFocused: Bool
 
   private var animateWork: Bool {
     (docked || peeking || quickSwitcher.isPresented) && session.place != .settings && !session.workingConversations.isEmpty && appearsActive && !reduceMotion
@@ -92,6 +95,7 @@ struct ContentView: View {
     }
     .onChange(of: animateWork, initial: true) { _, running in workClock.setRunning(running) }
     .onChange(of: docked) { _, _ in peeking = false }
+    .onChange(of: session.selection) { titleEditing = false }
     .onDisappear {
       workClock.setRunning(false)
       quickSwitcher.detach()
@@ -211,7 +215,7 @@ struct ContentView: View {
       // Centred on the whole strip, keeping clear of the toggle (and collapsed settings back button) on both sides.
       let extraLeft: CGFloat = (!docked && session.place == .settings) ? 84 : 0
       let clearance = toggleInset + Metrics.key + Metrics.gutter + extraLeft
-      titleLabel.frame(maxWidth: .infinity).padding(.horizontal, clearance).allowsHitTesting(false)
+      titleLabel.padding(.horizontal, clearance)
     }
     .frame(height: strip)
     .background(Palette.canvas)
@@ -226,17 +230,84 @@ struct ContentView: View {
     .allowsWindowActivationEvents(true)
   }
 
-  /// A conversation's title carries what it is doing; settings and mind drill-in have plain titles.
+  private var renameableTitleId: ConversationId? {
+    guard session.place == .conversation, !session.wivynMindDrillIn, !session.isViewingPersonalConversation else { return nil }
+    guard let id = session.selection, session.selected != nil else { return nil }
+    return id
+  }
+
+  /// A conversation's title carries what it is doing; settings and mind drill-in have plain titles. A project
+  /// conversation's lacquer title is a quiet rename control: click or double-click to edit it in place.
   @ViewBuilder private var titleLabel: some View {
     if session.place == .conversation && !session.wivynMindDrillIn {
-      if !title.isEmpty { ConversationTitle(title: title, activity: session.titleActivity).transition(.opacity) }
+      if !title.isEmpty {
+        if renameableTitleId != nil {
+          if titleEditing {
+            titleEditor
+          } else {
+            Button(action: beginTitleRename) {
+              ConversationTitle(title: title, activity: session.titleActivity)
+            }
+            .buttonStyle(.plain)
+            .help("点击重命名")
+            .accessibilityLabel(title)
+            .accessibilityIdentifier("titleStrip.title")
+            .transition(.opacity)
+          }
+        } else {
+          ConversationTitle(title: title, activity: session.titleActivity)
+            .transition(.opacity)
+            .allowsHitTesting(false)
+        }
+      }
     } else {
       Text(title)
         .font(Typeface.ui(Metrics.ui, weight: .medium))
         .foregroundStyle(Palette.ink2)
         .lineLimit(1)
         .transition(.opacity)
+        .allowsHitTesting(false)
     }
+  }
+
+  private var titleEditor: some View {
+    TextField("", text: $titleDraft)
+      .textFieldStyle(.plain)
+      .font(Typeface.title)
+      .tracking(0.5)
+      .foregroundStyle(Palette.ink)
+      .multilineTextAlignment(.center)
+      .lineLimit(1)
+      .frame(width: 280, height: 24)
+      .background(Palette.surface, in: .rect(cornerRadius: 8))
+      .focused($titleFieldFocused)
+      .focusEffectDisabled()
+      .onSubmit { commitTitleRename() }
+      .onExitCommand { cancelTitleRename() }
+      .onChange(of: titleFieldFocused) { _, focused in
+        if !focused && titleEditing { commitTitleRename() }
+      }
+      .onAppear { titleFieldFocused = true }
+      .accessibilityLabel("重命名对话")
+      .accessibilityIdentifier("titleStrip.titleField")
+  }
+
+  private func beginTitleRename() {
+    guard renameableTitleId != nil else { return }
+    titleDraft = title
+    titleEditing = true
+  }
+
+  private func commitTitleRename() {
+    guard titleEditing else { return }
+    titleEditing = false
+    titleFieldFocused = false
+    if let id = renameableTitleId { session.rename(id, titleDraft) }
+  }
+
+  private func cancelTitleRename() {
+    titleEditing = false
+    titleFieldFocused = false
   }
 
   private var page: some View {
@@ -377,26 +448,52 @@ struct ContentView: View {
           }
           .transition(.opacity)
         } else {
-          HStack(spacing: 0) {
-            // ScrollViewReader / NativeTableScrollView inside ConversationView keeps scroll positions isolated
-            // per conversation and track while allowing the composer to glide smoothly from StartPage on first send.
-            ConversationView(personalTrack: session.isViewingPersonalConversation)
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          GeometryReader { geometry in
+            let showRightSidebar = session.isViewingPersonalConversation && session.wivynRightSidebarOpen
+            let inlineRightSidebar = geometry.size.width >= WivynRightSidebar.inlineThreshold
+            ZStack(alignment: .trailing) {
+              // ScrollViewReader / NativeTableScrollView inside ConversationView keeps scroll positions isolated
+              // per conversation and track while allowing the composer to glide smoothly from StartPage on first send.
+              HStack(spacing: 0) {
+                ConversationView(personalTrack: session.isViewingPersonalConversation)
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if session.isViewingPersonalConversation && session.wivynRightSidebarOpen {
-              WivynRightSidebar(
-                onDrillIntoMind: { facet, nodeId in
-                  session.drillIntoMind(facet, nodeId: nodeId)
-                },
-                onOpenSchedulePage: {
-                  session.openSchedule()
+                if showRightSidebar && inlineRightSidebar {
+                  WivynRightSidebar(
+                    onDrillIntoMind: { facet, nodeId in
+                      session.drillIntoMind(facet, nodeId: nodeId)
+                    },
+                    onOpenSchedulePage: {
+                      session.openSchedule()
+                    }
+                  )
+                  .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
-              )
-              .transition(.move(edge: .trailing).combined(with: .opacity))
+              }
+
+              // Too narrow to dock: the rail floats over the page's trailing edge rather than squeezing the
+              // conversation, and the title-strip toggle stays reachable to collapse it again.
+              if showRightSidebar && !inlineRightSidebar {
+                WivynRightSidebar(
+                  onDrillIntoMind: { facet, nodeId in
+                    session.drillIntoMind(facet, nodeId: nodeId)
+                  },
+                  onOpenSchedulePage: {
+                    session.openSchedule()
+                  }
+                )
+                .background(Palette.paper)
+                .frame(maxHeight: .infinity)
+                .shadow(color: Palette.shadow.opacity(0.10), radius: 18, x: -4, y: 6)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+                .zIndex(2)
+              }
             }
+            .animation(Motion.reveal ?? Motion.leave, value: session.wivynRightSidebarOpen)
+            .animation(Motion.reveal ?? Motion.leave, value: inlineRightSidebar)
+            .animation(Motion.reveal ?? Motion.leave, value: session.isViewingPersonalConversation)
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
           }
-          .animation(Motion.reveal ?? Motion.leave, value: session.wivynRightSidebarOpen)
-          .animation(Motion.reveal ?? Motion.leave, value: session.isViewingPersonalConversation)
           .transition(.opacity)
         }
       case (.running, .mind): MindPage()
