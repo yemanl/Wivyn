@@ -3,13 +3,15 @@ import KubaiIcons
 import SwiftUI
 import WivynKit
 
-/// Bottom-left owner dock footer pill: rests quietly at the foot of the sidebar with constant height
-/// and opens a bottom-anchored floating overlay menu above itself (`SidebarOwnerDockOverlay`) so
-/// expanding never collides with footer text or compresses the project list at minimum window height.
+/// Bottom-left unified owner dock: rests quietly as an opaque pill at the foot of the sidebar and grows
+/// upward in place as one cohesive card (`cornerRadius: 21 → 14`) over the list bottom (never compressing
+/// the project list at 720×480, never bleeding underlying list text through a translucent backdrop, and
+/// clipping the upper menu compartment strictly above the opaque footer so text never collides).
 struct SidebarOwnerDock: View {
   @Environment(Session.self) private var session
   @Environment(\.sidebarInteractive) private var sidebarInteractive
   @State private var hovered = false
+  @State private var menuHeight: CGFloat = 196
   @FocusState private var focused: Bool
 
   private var expanded: Bool { session.ownerDockExpanded }
@@ -31,111 +33,6 @@ struct SidebarOwnerDock: View {
     session.workingConversations.count
   }
 
-  private let cornerRadius: CGFloat = 21
-
-  var body: some View {
-    Button {
-      withAnimation(Motion.reveal ?? Motion.leave) {
-        session.ownerDockExpanded.toggle()
-      }
-    } label: {
-      HStack(spacing: 9) {
-        ZStack {
-          Circle()
-            .fill(Palette.wisteriaSoft)
-          Initial(letter: ownerInitial, font: Typeface.italicFont(13))
-            .fill(Palette.wisteriaInk)
-        }
-        .frame(width: 28, height: 28)
-        .overlay(Circle().strokeBorder(Palette.petal.opacity(0.42), lineWidth: 0.5))
-
-        VStack(alignment: .leading, spacing: 1) {
-          Text(ownerName)
-            .font(Typeface.ui(Metrics.ui, weight: .medium))
-            .foregroundStyle(Palette.ink)
-            .lineLimit(1)
-
-          Text(versionText)
-            .font(Typeface.ui(10, design: .rounded))
-            .foregroundStyle(Palette.ink4)
-            .lineLimit(1)
-        }
-
-        Spacer(minLength: 4)
-
-        HStack(spacing: 5) {
-          HStack(spacing: 4) {
-            Circle()
-              .fill(workingCount > 0 ? Palette.wisteria : Palette.ink4.opacity(0.55))
-              .frame(width: 5.5, height: 5.5)
-            Text("\(workingCount)")
-              .font(Typeface.ui(10.5, weight: .medium, design: .rounded))
-              .foregroundStyle(workingCount > 0 ? Palette.ink2 : Palette.ink3)
-          }
-          .padding(.horizontal, 8)
-          .frame(height: 22)
-          .background(Capsule().fill(Palette.well))
-          .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 0.5))
-          .scrollSafeHelp(workingCount > 0 ? "\(workingCount) 个任务运行中" : "当前无运行中任务")
-
-          ZStack(alignment: .topTrailing) {
-            WivynIcon(
-              expanded ? .chevronDown : .settings,
-              size: expanded ? 12 : 12.5,
-              color: expanded ? Palette.wisteriaInk : (hovered ? Palette.ink2 : Palette.ink3),
-              emphasized: expanded,
-              background: expanded ? Palette.wisteriaSoft : Palette.well,
-              active: hovered,
-              trigger: expanded
-            )
-            .frame(width: 22, height: 22)
-            .background(Circle().fill(expanded ? Palette.wisteriaSoft : Palette.well))
-            .overlay(
-              Circle().strokeBorder(
-                expanded ? Palette.petal.opacity(0.45) : Palette.line,
-                lineWidth: 0.5
-              )
-            )
-            if session.hasUnseenWakeBeacon && !expanded {
-              Circle()
-                .fill(CircadianOptics.pearlBeacon)
-                .frame(width: 5.5, height: 5.5)
-                .offset(x: 1, y: -1)
-            }
-          }
-        }
-      }
-      .padding(.leading, 7)
-      .padding(.trailing, 8)
-      .padding(.vertical, 7)
-      .contentShape(.rect)
-    }
-    .buttonStyle(.plain)
-    .focusable(sidebarInteractive)
-    .focused($focused)
-    .focusEffectDisabled()
-    .background(
-      RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        .fill(expanded ? Palette.surface : Palette.paper.opacity(hovered ? 0.86 : 0.64))
-    )
-    .modifier(Haze(radius: cornerRadius, active: !expanded && sidebarInteractive, instant: true, onHoverChange: { hovered = $0 }))
-    .overlay(
-      RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        .strokeBorder(expanded ? Palette.line2 : Palette.line, lineWidth: 0.5)
-    )
-    .sidebarFocusRing(focused, radius: cornerRadius)
-    .shadow(color: Palette.shadow.opacity(expanded ? 0.08 : 0.03), radius: expanded ? 8 : 4, y: expanded ? 2 : 1)
-    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    .accessibilityIdentifier("sidebar.ownerDock")
-    .accessibilityLabel(expanded ? "收起导航与设置菜单" : "展开导航与设置菜单")
-  }
-}
-
-/// Bottom-anchored floating overlay menu above `SidebarOwnerDock`, isolated in its own hover modal scope
-/// so it never collides with footer copy, never crushes the project list, and dismisses cleanly on outside click or Esc.
-struct SidebarOwnerDockOverlay: View {
-  @Environment(Session.self) private var session
-
   private var mindNote: String? {
     guard session.mind.loaded else { return nil }
     return switch session.mind.state {
@@ -145,116 +42,213 @@ struct SidebarOwnerDockOverlay: View {
     }
   }
 
+  private var cornerRadius: CGFloat {
+    expanded ? 14 : 21
+  }
+
+  private var cardFill: Color {
+    expanded ? Palette.surface : Palette.paper
+  }
+
   var body: some View {
-    ZStack(alignment: .bottom) {
-      Color.clear
-        .contentShape(.rect)
-        .onTapGesture { dismiss() }
-        .padding(.bottom, 56)
+    VStack(spacing: 0) {
+      // Upper menu compartment clipped strictly above the opaque footer (`alignment: .bottom`) so rows
+      // glide symmetrically up out of the divider on expand and tuck cleanly back down on collapse.
+      VStack(spacing: 0) {
+        VStack(spacing: 2) {
+          DockMenuRow(
+            title: "日程",
+            icon: .calendarDays,
+            shortcut: "⇧⌘T",
+            selected: session.place == .schedule,
+            interactive: expanded && sidebarInteractive
+          ) {
+            collapseAndRun { session.openSchedule() }
+          }
+          .accessibilityIdentifier("sidebar.schedule")
 
-      VStack(spacing: 2) {
-        DockMenuRow(
-          title: "日程",
-          icon: .calendarDays,
-          shortcut: "⇧⌘T",
-          selected: session.place == .schedule
-        ) {
-          collapseAndRun { session.openSchedule() }
-        }
-        .accessibilityIdentifier("sidebar.schedule")
+          DockMenuRow(
+            title: "心智",
+            icon: .orbit,
+            shortcut: "⇧⌘M",
+            selected: session.place == .mind,
+            note: mindNote,
+            wakeBeacon: session.hasUnseenWakeBeacon && mindNote == nil,
+            interactive: expanded && sidebarInteractive
+          ) {
+            collapseAndRun { session.openMind() }
+          }
+          .accessibilityIdentifier("sidebar.mind")
 
-        DockMenuRow(
-          title: "心智",
-          icon: .orbit,
-          shortcut: "⇧⌘M",
-          selected: session.place == .mind,
-          note: mindNote,
-          wakeBeacon: session.hasUnseenWakeBeacon && mindNote == nil
-        ) {
-          collapseAndRun { session.openMind() }
+          Rectangle()
+            .fill(Palette.lineSoft)
+            .frame(height: 0.5)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+
+          DockMenuRow(
+            title: "通用",
+            icon: .settings,
+            shortcut: "⌘,",
+            selected: session.place == .settings && session.section == .general,
+            interactive: expanded && sidebarInteractive
+          ) {
+            collapseAndRun { session.openSettings(.general) }
+          }
+          .accessibilityIdentifier("sidebar.settings")
+
+          DockMenuRow(
+            title: "外观",
+            icon: .sunMoon,
+            shortcut: nil,
+            selected: session.place == .settings && session.section == .appearance,
+            interactive: expanded && sidebarInteractive
+          ) {
+            collapseAndRun { session.openSettings(.appearance) }
+          }
+
+          DockMenuRow(
+            title: "模型",
+            icon: .cpu,
+            shortcut: nil,
+            selected: session.place == .settings && session.section == .models,
+            interactive: expanded && sidebarInteractive
+          ) {
+            collapseAndRun { session.openSettings(.models) }
+          }
+
+          DockMenuRow(
+            title: "MCP 工具",
+            icon: .waypoints,
+            shortcut: nil,
+            selected: session.place == .settings && session.section == .mcp,
+            interactive: expanded && sidebarInteractive
+          ) {
+            collapseAndRun { session.openSettings(.mcp) }
+          }
         }
-        .accessibilityIdentifier("sidebar.mind")
+        .padding(6)
 
         Rectangle()
           .fill(Palette.lineSoft)
           .frame(height: 0.5)
-          .padding(.horizontal, 6)
-          .padding(.vertical, 3)
-
-        DockMenuRow(
-          title: "通用",
-          icon: .settings,
-          shortcut: "⌘,",
-          selected: session.place == .settings && session.section == .general
-        ) {
-          collapseAndRun { session.openSettings(.general) }
-        }
-        .accessibilityIdentifier("sidebar.settings")
-
-        DockMenuRow(
-          title: "外观",
-          icon: .sunMoon,
-          shortcut: nil,
-          selected: session.place == .settings && session.section == .appearance
-        ) {
-          collapseAndRun { session.openSettings(.appearance) }
-        }
-
-        DockMenuRow(
-          title: "模型",
-          icon: .cpu,
-          shortcut: nil,
-          selected: session.place == .settings && session.section == .models
-        ) {
-          collapseAndRun { session.openSettings(.models) }
-        }
-
-        DockMenuRow(
-          title: "MCP 工具",
-          icon: .waypoints,
-          shortcut: nil,
-          selected: session.place == .settings && session.section == .mcp
-        ) {
-          collapseAndRun { session.openSettings(.mcp) }
-        }
+          .padding(.horizontal, 10)
       }
-      .padding(6)
-      .background(
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-          .fill(Palette.surface)
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: 14, style: .continuous)
-          .strokeBorder(Palette.line2, lineWidth: 0.5)
-      )
-      .shadow(color: Palette.shadow.opacity(0.14), radius: 16, y: 4)
-      .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-      .padding(.horizontal, Metrics.sidebarInset)
-      .padding(.bottom, 60)
-      .accessibilityElement(children: .contain)
-      .accessibilityIdentifier("sidebar.ownerDockMenu")
-      .transition(.mist(blur: 3, scale: 0.98, y: 6))
-    }
-    .background {
-      if !session.windowSheet.isPresented {
-        Button("") { dismiss() }
-          .keyboardShortcut(.cancelAction)
-          .opacity(0)
-          .frame(width: 0, height: 0)
-          .accessibilityHidden(true)
+      .fixedSize(horizontal: false, vertical: true)
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _, h in
+        if h > 1 { menuHeight = h }
       }
-    }
-    .hoverModalScope(true)
-  }
+      .opacity(expanded ? 1 : 0)
+      .modifier(
+        DisclosureClipHeight(
+          fraction: expanded ? 1 : 0,
+          span: menuHeight,
+          settledOpen: false,
+          alignment: .bottom
+        )
+      )
+      .allowsHitTesting(expanded)
+      .accessibilityHidden(!expanded)
 
-  private func dismiss() {
-    withAnimation(Motion.leave) {
-      session.ownerDockExpanded = false
+      Button {
+        withAnimation(Motion.disclosure ?? Motion.leave) {
+          session.ownerDockExpanded.toggle()
+        }
+      } label: {
+        HStack(spacing: 9) {
+          ZStack {
+            Circle()
+              .fill(Palette.wisteriaSoft)
+            Initial(letter: ownerInitial, font: Typeface.italicFont(13))
+              .fill(Palette.wisteriaInk)
+          }
+          .frame(width: 28, height: 28)
+          .overlay(Circle().strokeBorder(Palette.petal.opacity(0.42), lineWidth: 0.5))
+
+          VStack(alignment: .leading, spacing: 1) {
+            Text(ownerName)
+              .font(Typeface.ui(Metrics.ui, weight: .medium))
+              .foregroundStyle(Palette.ink)
+              .lineLimit(1)
+
+            Text(versionText)
+              .font(Typeface.ui(10, design: .rounded))
+              .foregroundStyle(Palette.ink4)
+              .lineLimit(1)
+          }
+
+          Spacer(minLength: 4)
+
+          HStack(spacing: 5) {
+            HStack(spacing: 4) {
+              Circle()
+                .fill(workingCount > 0 ? Palette.wisteria : Palette.ink4.opacity(0.55))
+                .frame(width: 5.5, height: 5.5)
+              Text("\(workingCount)")
+                .font(Typeface.ui(10.5, weight: .medium, design: .rounded))
+                .foregroundStyle(workingCount > 0 ? Palette.ink2 : Palette.ink3)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(Capsule().fill(Palette.well))
+            .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 0.5))
+            .scrollSafeHelp(workingCount > 0 ? "\(workingCount) 个任务运行中" : "当前无运行中任务")
+
+            ZStack(alignment: .topTrailing) {
+              WivynIcon(
+                expanded ? .chevronDown : .settings,
+                size: expanded ? 12 : 12.5,
+                color: expanded ? Palette.wisteriaInk : (hovered ? Palette.ink2 : Palette.ink3),
+                emphasized: expanded,
+                background: expanded ? Palette.wisteriaSoft : Palette.well,
+                active: hovered,
+                trigger: expanded
+              )
+              .frame(width: 22, height: 22)
+              .background(Circle().fill(expanded ? Palette.wisteriaSoft : Palette.well))
+              .overlay(
+                Circle().strokeBorder(
+                  expanded ? Palette.petal.opacity(0.45) : Palette.line,
+                  lineWidth: 0.5
+                )
+              )
+              if session.hasUnseenWakeBeacon && !expanded {
+                Circle()
+                  .fill(CircadianOptics.pearlBeacon)
+                  .frame(width: 5.5, height: 5.5)
+                  .offset(x: 1, y: -1)
+              }
+            }
+          }
+        }
+        .padding(.leading, 7)
+        .padding(.trailing, 8)
+        .padding(.vertical, 7)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .modifier(Haze(radius: cornerRadius, active: !expanded && sidebarInteractive, instant: true, onHoverChange: { hovered = $0 }))
+      .background(cardFill)
+      .focusable(sidebarInteractive)
+      .focused($focused)
+      .focusEffectDisabled()
+      .zIndex(1)
+      .accessibilityIdentifier("sidebar.ownerDock")
+      .accessibilityLabel(expanded ? "收起导航与设置菜单" : "展开导航与设置菜单")
     }
+    .background(cardFill)
+    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    .overlay(
+      RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        .strokeBorder(expanded ? Palette.line2 : Palette.line, lineWidth: 0.5)
+    )
+    .sidebarFocusRing(focused, radius: cornerRadius)
+    .shadow(color: Palette.shadow.opacity(expanded ? 0.13 : 0.04), radius: expanded ? 14 : 4, y: expanded ? 4 : 1)
+    .animation(Motion.disclosure ?? Motion.leave, value: expanded)
   }
 
   private func collapseAndRun(_ action: () -> Void) {
-    withAnimation(Motion.leave) {
+    withAnimation(Motion.disclosure ?? Motion.leave) {
       session.ownerDockExpanded = false
     }
     action()
@@ -268,6 +262,7 @@ private struct DockMenuRow: View {
   var selected = false
   var note: String? = nil
   var wakeBeacon = false
+  var interactive = true
   let action: () -> Void
   @State private var hovered = false
   @FocusState private var focused: Bool
@@ -312,11 +307,12 @@ private struct DockMenuRow: View {
         RoundedRectangle(cornerRadius: 8, style: .continuous)
           .fill(selected ? Palette.select : .clear)
       )
-      .modifier(Haze(radius: 8, active: !selected, instant: true, onHoverChange: { hovered = $0 }))
+      .modifier(Haze(radius: 8, active: !selected && interactive, instant: true, onHoverChange: { hovered = $0 }))
       .sidebarFocusRing(focused, radius: 8)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .focusable(interactive)
     .focused($focused)
     .focusEffectDisabled()
     .animation(Motion.hoverIn, value: hovered)

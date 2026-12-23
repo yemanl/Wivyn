@@ -33,6 +33,14 @@ import SwiftUI
   /// A pressed thing let go: the one place a little bounce belongs.
   static var release: Animation? { spring(0.3, bounce: bounce) }
   static var reveal: Animation? { spring(0.28) }
+  /// Time-symmetric disclosure curve (`f(1 - t) == 1 - f(t)`) so expand and collapse feel identical in both directions.
+  static var disclosure: Animation? { disclosure(for: 0) }
+  static func disclosure(for span: CGFloat) -> Animation? {
+    reduce ? nil : easeInOut(disclosureDuration(for: span))
+  }
+  static func disclosureDuration(for span: CGFloat) -> Double {
+    min(0.36, max(0.24, 0.20 + Double(max(0, span)) * 0.00018))
+  }
   /// A window control settles after the system's full-screen transition, with enough time to read the move.
   static var windowControl: Animation? { reduce ? nil : .easeInOut(duration: 0.36).speed(1 / slow) }
   /// The two edges of a stretching slip: the one ahead, and the one that follows.

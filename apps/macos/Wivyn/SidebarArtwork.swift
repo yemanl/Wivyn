@@ -72,7 +72,7 @@ struct ProjectHeaderRow: View {
           )
           .fixedSize()
           .rotationEffect(.degrees(expanded ? 90 : 0))
-          .animation(Motion.reveal ?? Motion.leave, value: expanded)
+          .animation(Motion.disclosure ?? Motion.leave, value: expanded)
 
           Spacer(minLength: 0)
 
@@ -118,9 +118,7 @@ struct ProjectHeaderRow: View {
           .accessibilityLabel("\(displayName) 的更多操作")
 
           Button {
-            withAnimation(Motion.reveal ?? Motion.leave) {
-              session.expandedProjects.insert(project.cwd)
-            }
+            session.expandedProjects.insert(project.cwd)
             session.newConversation(cwd: project.cwd)
           } label: {
             WivynIcon(.plus, size: 13, color: Palette.ink3, background: Palette.canvas)
@@ -158,15 +156,6 @@ struct ProjectHeaderRow: View {
     .padding(.leading, 6)
     .padding(.trailing, 4)
     .frame(height: Metrics.sidebarRow)
-    .overlay(alignment: .leading) {
-      if collapsedSelected {
-        RoundedRectangle(cornerRadius: 1, style: .continuous)
-          .fill(Palette.wisteria)
-          .frame(width: 2, height: 12)
-          .padding(.leading, 1)
-          .allowsHitTesting(false)
-      }
-    }
     .modifier(Haze(radius: 7, active: !collapsedSelected && sidebarInteractive, instant: true, onHoverChange: { hovered = $0 }))
     .slipMark(collapsedSelected ? "project:\(project.cwd)" : nil)
     .sidebarFocusRing(focus == .disclosure, radius: 7)
@@ -247,26 +236,43 @@ struct Initial: Shape {
   func path(in rect: CGRect) -> Path { outline.applying(CGAffineTransform(translationX: rect.midX, y: rect.midY)) }
 }
 
-/// Smoothly reveals and collapses a vertical list inside `NativeScrollView` without detaching rows
-/// mid-collapse (eliminating 150ms empty chasms and stretched tree hairlines) and without triggering
+/// Smoothly and symmetrically reveals/collapses a vertical list inside `NativeScrollView` without detaching
+/// rows mid-collapse (eliminating empty chasms and stretched tree hairlines) and without triggering
 /// `NSHostingView` coordinate-system tearing across `Shape`/`Text`/`WivynIcon`/`Haze` layers.
+///
+/// Uses time-symmetric `Motion.disclosure` (`easeInOut`) over the section's true measured height and applies
+/// opacity strictly within the near-closed `0...160pt` height band so forward (expand) and reverse (collapse)
+/// transitions are exact visual mirrors at any window height and any scroll position.
 struct SidebarDisclosure<Content: View>: View {
   let isExpanded: Bool
   let estimatedHeight: CGFloat
+  var onCollapseComplete: (() -> Void)? = nil
   @ViewBuilder let content: () -> Content
 
   @State private var measuredHeight: CGFloat
   @State private var fraction: CGFloat
   @State private var mounted: Bool
+  @State private var animating = false
+  @State private var awaitingMountCommit = false
   @State private var transitionTask: Task<Void, Never>?
 
-  init(isExpanded: Bool, estimatedHeight: CGFloat, @ViewBuilder content: @escaping () -> Content) {
+  init(
+    isExpanded: Bool,
+    estimatedHeight: CGFloat,
+    onCollapseComplete: (() -> Void)? = nil,
+    @ViewBuilder content: @escaping () -> Content
+  ) {
     self.isExpanded = isExpanded
     self.estimatedHeight = estimatedHeight
+    self.onCollapseComplete = onCollapseComplete
     self.content = content
     self._measuredHeight = State(initialValue: estimatedHeight)
     self._fraction = State(initialValue: isExpanded ? 1 : 0)
     self._mounted = State(initialValue: isExpanded)
+  }
+
+  private var effectiveSpan: CGFloat {
+    measuredHeight > 0.5 ? measuredHeight : estimatedHeight
   }
 
   var body: some View {
@@ -278,9 +284,19 @@ struct SidebarDisclosure<Content: View>: View {
             if newHeight > 0.5 {
               measuredHeight = newHeight
             }
+            if awaitingMountCommit, isExpanded {
+              awaitingMountCommit = false
+              startExpandAfterMountCommit()
+            }
           }
-          .opacity(Double(min(1, max(0, fraction))))
-          .modifier(DisclosureClipHeight(fraction: fraction, fullHeight: max(measuredHeight, estimatedHeight)))
+          .modifier(
+            DisclosureClipHeight(
+              fraction: fraction,
+              span: effectiveSpan,
+              settledOpen: isExpanded && !animating,
+              fadeBand: animating ? 160 : nil
+            )
+          )
           .allowsHitTesting(isExpanded)
           .accessibilityHidden(!isExpanded)
       }
@@ -288,39 +304,49 @@ struct SidebarDisclosure<Content: View>: View {
     .onChange(of: isExpanded) { _, expanded in
       transitionTask?.cancel()
       transitionTask = nil
+      awaitingMountCommit = false
+      let span = effectiveSpan
+      let anim = Motion.disclosure(for: span) ?? Motion.leave
+      let settleMs = max(60, Int(((Motion.disclosureDuration(for: span) + 0.03) * Motion.slow * 1000).rounded()))
       if expanded {
         if Motion.reduce {
           mounted = true
+          animating = false
           fraction = 1
         } else if !mounted {
-          measuredHeight = max(measuredHeight, estimatedHeight)
+          measuredHeight = estimatedHeight
           fraction = 0
+          animating = true
+          awaitingMountCommit = true
           mounted = true
-          transitionTask = Task { @MainActor in
-            await Task.yield()
-            guard !Task.isCancelled, isExpanded else { return }
-            withAnimation(Motion.reveal ?? Motion.leave) {
-              fraction = 1
-            }
-          }
         } else {
-          withAnimation(Motion.reveal ?? Motion.leave) {
+          animating = true
+          withAnimation(anim) {
             fraction = 1
+          }
+          transitionTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(settleMs))
+            guard !Task.isCancelled, isExpanded else { return }
+            animating = false
           }
         }
       } else {
         if Motion.reduce {
+          animating = false
           fraction = 0
           mounted = false
+          onCollapseComplete?()
         } else {
-          withAnimation(Motion.reveal ?? Motion.leave) {
+          animating = true
+          withAnimation(anim) {
             fraction = 0
           }
           transitionTask = Task { @MainActor in
-            let waitMs = Int((340 * Motion.slow).rounded())
-            try? await Task.sleep(for: .milliseconds(max(60, waitMs)))
+            try? await Task.sleep(for: .milliseconds(settleMs))
             guard !Task.isCancelled, !isExpanded else { return }
+            animating = false
             mounted = false
+            onCollapseComplete?()
           }
         }
       }
@@ -328,13 +354,36 @@ struct SidebarDisclosure<Content: View>: View {
     .onDisappear {
       transitionTask?.cancel()
       transitionTask = nil
+      awaitingMountCommit = false
+    }
+  }
+
+  /// Wait one display beat *after* newly mounted rows finish layout & measurement at height 0 so heavy
+  /// sections (e.g. 30+ rows in "还有 N 段") never lose their opening frames to NSView creation.
+  private func startExpandAfterMountCommit() {
+    transitionTask?.cancel()
+    transitionTask = Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(16))
+      guard !Task.isCancelled, isExpanded else { return }
+      let liveSpan = effectiveSpan
+      let liveAnim = Motion.disclosure(for: liveSpan) ?? Motion.leave
+      let liveSettleMs = max(60, Int(((Motion.disclosureDuration(for: liveSpan) + 0.03) * Motion.slow * 1000).rounded()))
+      withAnimation(liveAnim) {
+        fraction = 1
+      }
+      try? await Task.sleep(for: .milliseconds(liveSettleMs))
+      guard !Task.isCancelled, isExpanded else { return }
+      animating = false
     }
   }
 }
 
-private struct DisclosureClipHeight: ViewModifier, @MainActor Animatable {
+struct DisclosureClipHeight: ViewModifier, @MainActor Animatable {
   var fraction: CGFloat
-  var fullHeight: CGFloat
+  var span: CGFloat
+  var settledOpen: Bool = false
+  var alignment: Alignment = .top
+  var fadeBand: CGFloat? = nil
 
   var animatableData: CGFloat {
     get { fraction }
@@ -343,9 +392,18 @@ private struct DisclosureClipHeight: ViewModifier, @MainActor Animatable {
 
   func body(content: Content) -> some View {
     let clamped = min(1, max(0, fraction))
-    let height: CGFloat? = (clamped >= 0.999 || fullHeight <= 0.5) ? nil : max(0, fullHeight * clamped)
+    let currentHeight = max(0, span * clamped)
+    // Once settled open, release any height cap so inner disclosures (e.g. "还有 N 段") resize freely.
+    let height: CGFloat? = (settledOpen && clamped >= 0.999) || span <= 0.5 ? nil : currentHeight
+    let opacity: Double = {
+      guard let fadeBand, !settledOpen || clamped < 0.999 else { return 1 }
+      let band = min(span, fadeBand)
+      guard band > 0.5 else { return Double(clamped) }
+      return Double(min(1, currentHeight / band))
+    }()
     content
-      .frame(height: height, alignment: .top)
+      .opacity(opacity)
+      .frame(height: height, alignment: alignment)
       .clipped()
   }
 }

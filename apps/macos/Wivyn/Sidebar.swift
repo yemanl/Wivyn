@@ -25,19 +25,45 @@ struct Sidebar: View {
           SidebarScrollContent()
         }
 
-        SidebarOwnerDock()
-          .padding(.horizontal, Metrics.sidebarInset)
-          .padding(.top, 6)
-          .padding(.bottom, 10)
+        // Reserve constant height for the collapsed Owner Dock pill so expanding the unified dock card
+        // grows smoothly upward over the list bottom without ever compressing the project list (SB-05).
+        Color.clear
+          .frame(height: 58)
+          .allowsHitTesting(false)
       }
 
-      if session.ownerDockExpanded {
-        SidebarOwnerDockOverlay()
-          .zIndex(2)
+      ZStack(alignment: .bottom) {
+        if session.ownerDockExpanded {
+          Color.clear
+            .contentShape(.rect)
+            .onTapGesture {
+              withAnimation(Motion.disclosure ?? Motion.leave) {
+                session.ownerDockExpanded = false
+              }
+            }
+            .background {
+              if !session.windowSheet.isPresented {
+                Button("") {
+                  withAnimation(Motion.disclosure ?? Motion.leave) {
+                    session.ownerDockExpanded = false
+                  }
+                }
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+              }
+            }
+        }
+
+        SidebarOwnerDock()
+          .padding(.horizontal, Metrics.sidebarInset)
+          .padding(.bottom, 10)
       }
+      .hoverModalScope(session.ownerDockExpanded)
+      .zIndex(2)
     }
     .animation(Motion.reveal ?? Motion.leave, value: session.searching)
-    .animation(Motion.reveal ?? Motion.leave, value: session.ownerDockExpanded)
     .alert(
       "项目操作未完成",
       isPresented: Binding(get: { session.sidebarError != nil }, set: { if !$0 { session.sidebarError = nil } })
@@ -105,10 +131,12 @@ private struct SidebarScrollContent: View {
               onToggleExpand: {
                 if session.expandedProjects.contains(project.cwd) {
                   session.expandedProjects.remove(project.cwd)
-                  session.expandedShowAllProjects.remove(project.cwd)
                 } else {
                   session.expandedProjects.insert(project.cwd)
                 }
+              },
+              onCollapseComplete: {
+                session.expandedShowAllProjects.remove(project.cwd)
               },
               onToggleShowAll: {
                 if session.expandedShowAllProjects.contains(project.cwd) {
@@ -214,6 +242,7 @@ private struct SidebarProjectSection: View {
   let accessibilityKey: String
   let showAll: Bool
   let onToggleExpand: () -> Void
+  let onCollapseComplete: () -> Void
   let onToggleShowAll: () -> Void
   @Environment(Session.self) private var session
   @Environment(\.sidebarInteractive) private var sidebarInteractive
@@ -254,7 +283,11 @@ private struct SidebarProjectSection: View {
         onToggle: onToggleExpand
       )
 
-      SidebarDisclosure(isExpanded: expanded, estimatedHeight: estimatedBodyHeight) {
+      SidebarDisclosure(
+        isExpanded: expanded,
+        estimatedHeight: estimatedBodyHeight,
+        onCollapseComplete: onCollapseComplete
+      ) {
         VStack(alignment: .leading, spacing: 1) {
           if conversations.isEmpty {
             Text("还没有对话")
@@ -280,21 +313,14 @@ private struct SidebarProjectSection: View {
               }
 
               Button(action: onToggleShowAll) {
-                HStack(spacing: 5) {
-                  if hasHiddenSelected {
-                    Circle()
-                      .fill(Palette.wisteria)
-                      .frame(width: 4.5, height: 4.5)
-                  }
-                  Text(showAll ? "收起" : "还有 \(extraRows.count) 段")
-                    .font(Typeface.ui(Metrics.meta, weight: hasHiddenSelected ? .medium : .regular))
-                    .foregroundStyle(hasHiddenSelected ? Palette.wisteriaInk : Palette.ink4)
-                    .contentTransition(.identity)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 8)
-                .frame(height: Metrics.sidebarRow)
-                .contentShape(.rect)
+                Text(showAll ? "收起" : "还有 \(extraRows.count) 段")
+                  .font(Typeface.ui(Metrics.meta, weight: hasHiddenSelected ? .medium : .regular))
+                  .foregroundStyle(hasHiddenSelected ? Palette.wisteriaInk : Palette.ink4)
+                  .contentTransition(.identity)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  .padding(.leading, 8)
+                  .frame(height: Metrics.sidebarRow)
+                  .contentShape(.rect)
               }
               .buttonStyle(.plain)
               .focusable(sidebarInteractive && expanded)
@@ -353,12 +379,7 @@ private struct OtherConversationsSection: View {
 
     VStack(alignment: .leading, spacing: 2) {
       Button {
-        if session.expandedOtherConversations {
-          session.expandedOtherConversations = false
-          session.expandedShowAllOther = false
-        } else {
-          session.expandedOtherConversations = true
-        }
+        session.expandedOtherConversations.toggle()
       } label: {
         HStack(spacing: 6) {
           WivynIcon(
@@ -383,7 +404,7 @@ private struct OtherConversationsSection: View {
             active: hovered
           )
           .rotationEffect(.degrees(expanded ? 90 : 0))
-          .animation(Motion.reveal ?? Motion.leave, value: expanded)
+          .animation(Motion.disclosure ?? Motion.leave, value: expanded)
 
           Spacer(minLength: 0)
 
@@ -403,15 +424,6 @@ private struct OtherConversationsSection: View {
         .padding(.leading, 6)
         .padding(.trailing, 4)
         .frame(height: Metrics.sidebarRow)
-        .overlay(alignment: .leading) {
-          if collapsedSelected {
-            RoundedRectangle(cornerRadius: 1, style: .continuous)
-              .fill(Palette.wisteria)
-              .frame(width: 2, height: 12)
-              .padding(.leading, 1)
-              .allowsHitTesting(false)
-          }
-        }
         .modifier(Haze(radius: 7, active: !collapsedSelected && sidebarInteractive, instant: true, onHoverChange: { hovered = $0 }))
         .slipMark(collapsedSelected ? "otherConversations" : nil)
         .sidebarFocusRing(headerFocused, radius: 7)
@@ -425,7 +437,11 @@ private struct OtherConversationsSection: View {
       .accessibilityLabel("其他对话")
       .accessibilityValue((expanded ? "已展开" : "已收起") + "，共 \(conversations.count) 段")
 
-      SidebarDisclosure(isExpanded: expanded, estimatedHeight: estimatedBodyHeight) {
+      SidebarDisclosure(
+        isExpanded: expanded,
+        estimatedHeight: estimatedBodyHeight,
+        onCollapseComplete: { session.expandedShowAllOther = false }
+      ) {
         VStack(alignment: .leading, spacing: 1) {
           ForEach(leadingRows, id: \.conversationId) { conversation in
             let folder = conversation.project.map { URL(filePath: $0.cwd).lastPathComponent }
@@ -447,21 +463,14 @@ private struct OtherConversationsSection: View {
             Button {
               session.expandedShowAllOther.toggle()
             } label: {
-              HStack(spacing: 5) {
-                if hasHiddenSelected {
-                  Circle()
-                    .fill(Palette.wisteria)
-                    .frame(width: 4.5, height: 4.5)
-                }
-                Text(showAll ? "收起" : "还有 \(extraRows.count) 段")
-                  .font(Typeface.ui(Metrics.meta, weight: hasHiddenSelected ? .medium : .regular))
-                  .foregroundStyle(hasHiddenSelected ? Palette.wisteriaInk : Palette.ink4)
-                  .contentTransition(.identity)
-              }
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.leading, 8)
-              .frame(height: Metrics.sidebarRow)
-              .contentShape(.rect)
+              Text(showAll ? "收起" : "还有 \(extraRows.count) 段")
+                .font(Typeface.ui(Metrics.meta, weight: hasHiddenSelected ? .medium : .regular))
+                .foregroundStyle(hasHiddenSelected ? Palette.wisteriaInk : Palette.ink4)
+                .contentTransition(.identity)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 8)
+                .frame(height: Metrics.sidebarRow)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .focusable(sidebarInteractive && expanded)
