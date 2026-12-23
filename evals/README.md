@@ -13,6 +13,7 @@ For comparisons hold these fixed except for the variable under study.
 | Activation cost | [Mind benchmark](mind/bench/README.md) | Synthetic graph and SQLite |
 | Coding quality | `pnpm eval --preflight --repeat 2` | Live model, [coding tasks](coding/) and isolated workspaces |
 | Agent Harness baseline | `pnpm eval:harness` | Deterministic loopback gateway, real Core, temporary storage |
+| Agent Harness live baseline | `pnpm eval:harness:live` | Live default model, real Core and tools, temporary storage |
 | Mind smoke or C1 quality | `pnpm eval:mind` or `pnpm eval:mind:live:c1` | Live model requests |
 | Prompt cache | `pnpm eval:cache --isolated` | Live model with temporary Core and request telemetry |
 
@@ -35,13 +36,15 @@ A run applies only to the recorded revision, fixture and model combination. Pres
 cases in the denominator. A missing trial cannot count as a pass. For retained measurements use
 the [machine-readable results](mind/bench/results/). Keep one source for each result.
 
-## Harness baseline
+## Harness baselines
+
+### Deterministic control-flow baseline (offline)
 
 `pnpm eval:harness` runs synthetic scenarios through the real Core, temporary storage and a
-deterministic loopback gateway. It checks task scope, settlement and recovery behavior without
-calling a provider. It is an offline baseline for control flow and evidence attribution; it does
-not measure how often a real model stops early, decides poorly or costs tokens. Real model
-behavior remains the job of `pnpm eval` and separate synthetic live runs.
+deterministic loopback gateway. "Offline" means no network or provider calls: a scripted
+loopback model returns fixed responses, so token usage is unavailable and the run cannot
+measure how often a real model stops early, overreaches or costs tokens. It checks task scope,
+settlement, attribution and recovery control flow with reproducible fault injection.
 
 ```sh
 pnpm eval:harness
@@ -85,6 +88,58 @@ record: input and output tokens remain `null` rather than zero and every request
 requests; `reviewTasks` counts test review tasks created by `onYield`.
 
 The checked-in [Phase 1 baseline](harness/phase1-baseline.md) and
-[JSON summary](harness/phase1-baseline.json) record the initial synthetic run. They list every
-scenario, observed classification, request/tool/review counts and failure reasons. They are a
-baseline to compare later phases against, not a claim about live model reliability.
+[JSON summary](harness/phase1-baseline.json) record the initial synthetic control-flow run.
+They list every scenario, observed classification, request/tool/review counts and failure
+reasons. They are a baseline to compare later phases against, not a claim about live model
+reliability.
+
+### Live model baseline
+
+`pnpm eval:harness:live` runs the live scenario set through the real Core, real tools, temporary
+storage and the default model configured in `~/.wivyn/config.json`. For each trial the runner
+writes a temporary `0600` copy of the configuration whose gateway URL points at a local
+metering proxy; the API key stays on the machine and never appears in the report. Each trial
+uses a fresh temporary project and home with synthetic prompts only. Live requests incur
+provider usage.
+
+The live set covers ten synthetic tasks: translation without tools, investigation without
+changes, a verified fix, a truthful no-match search, an expected failing probe, reading and
+comparing three options, a lost reminder receipt without duplicates, a hotel comparison without
+booking, a slow background test awaited to exit, and a long-running service that returns at
+READY. It measures real-model completion, premature stop, overrun, false completion and
+duplicate side effects. Recovery, review, branch isolation and attribution remain deterministic
+control-flow cases because they need fault injection or a review mechanism not present in
+production; they are not live-model measurements here.
+
+```sh
+pnpm eval:harness:live
+pnpm eval:harness:live -- --repeat 3 --timeout 300 --json --out .evals/live-baseline.json
+pnpm eval:harness:live -- --only fix-verified,reminder-receipt-lost --checks
+pnpm eval:harness:live -- --markdown --out .evals/live-baseline.md
+```
+
+Options:
+
+- `--config PATH` reads the model configuration from PATH instead of `~/.wivyn/config.json`.
+- `--repeat N` runs every selected scenario N times as separate trials (default 1).
+- `--timeout SEC` is the per-attempt timeout in seconds (default 180).
+- `--only ID[,ID...]` filters by scenario ID; unknown IDs fail the command.
+- `--json` prints the machine-readable report; `--markdown` prints tables. Without either, a
+  plain table is printed.
+- `--checks` includes raw answers and tool evidence for debugging. Omit it for committed
+  reports because checks contain model text and temporary paths.
+- `--out PATH` writes the selected output format to a file.
+
+The report records model id, API, thinking level, gateway name, configuration source,
+revision, Pi Durable version, provider blocked status, per-trial requests, tool calls,
+input/output tokens, elapsed time and reasons. Missing usage stays visible: a trial with any
+unreported request shows `null` for that total and increments `unreportedRequests`; provider
+quota, auth or rate-limit responses are recorded in `providerBlockedStatus`. The command exits
+zero after a completed run even when scenarios expose product gaps; inspect the summary and
+classifications. Invalid arguments and missing configuration fail the command.
+
+The checked-in [live Phase 1 baseline](harness/phase1-live-baseline.md) and
+[JSON summary](harness/phase1-live-baseline.json) record one 30-trial run (10 scenarios × 3)
+with `opencode-go/deepseek-v4.1-flash` at thinking high through the local Magpie gateway:
+30/30 trials passed with 85 metered requests (836,578 input / 10,053 output tokens) and no
+missing usage. That is a baseline for later phases, not a general reliability claim.
