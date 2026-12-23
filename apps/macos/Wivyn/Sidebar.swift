@@ -202,7 +202,6 @@ private struct ProjectsHeading: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .focusable(false)
         .focusEffectDisabled()
         .scrollSafeHelp("搜索对话（⌘K）")
         .accessibilityLabel("搜索对话")
@@ -214,7 +213,6 @@ private struct ProjectsHeading: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .focusable(false)
         .focusEffectDisabled()
         .scrollSafeHelp("添加项目文件夹")
         .accessibilityLabel("添加项目文件夹")
@@ -317,7 +315,6 @@ private struct SidebarProjectSection: View {
                   .contentShape(.rect)
               }
               .buttonStyle(.plain)
-              .focusable(false)
               .focusEffectDisabled()
               .animation(nil, value: showAll)
             }
@@ -419,7 +416,6 @@ private struct OtherConversationsSection: View {
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      .focusable(false)
       .focusEffectDisabled()
       .accessibilityIdentifier("sidebar.otherConversations")
       .accessibilityLabel("其他对话")
@@ -461,7 +457,6 @@ private struct OtherConversationsSection: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .focusable(false)
             .focusEffectDisabled()
             .animation(nil, value: showAll)
           }
@@ -738,7 +733,6 @@ private struct ConversationRow: View {
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .focusable(false)
         .focusEffectDisabled()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(conversation.title)
@@ -764,7 +758,6 @@ private struct ConversationRow: View {
           .buttonStyle(.plain)
           .menuIndicator(.hidden)
           .fixedSize()
-          .focusable(false)
           .overlay {
             WivynIcon(.moreHorizontal, size: 13, color: Palette.ink3, background: Palette.canvas, active: hovered)
               .allowsHitTesting(false)

@@ -50,7 +50,6 @@ struct PruneFacet: View {
 
 private struct PruneList: View {
   @Environment(Session.self) private var session
-  @FocusState private var listFocused: Bool
   @State private var scrollProxy = NativeScrollProxy()
 
   private static let origins: [ChangesetOrigin?] = [nil, .turn, .sleep, .tool, .owner, .explore]
@@ -90,8 +89,7 @@ private struct PruneList: View {
           prompt: "搜变更…",
           text: $mind.pruneQuery,
           focusNonce: mind.facet == .prune ? mind.searchFocusNonce : 0,
-          accessibilityId: "mind.prune.search",
-          onSubmit: { listFocused = true }
+          accessibilityId: "mind.prune.search"
         )
         MindCountLabel(text: mind.moreChangesets != nil ? "\(entries.count)+" : "\(entries.count)")
       }
@@ -184,11 +182,7 @@ private struct PruneList: View {
         guard let id else { return }
         scrollProxy.scrollTo(id, anchor: .center, animated: true)
       }
-      .focusable()
-      .focused($listFocused)
       .focusEffectDisabled()
-      .onKeyPress(.upArrow) { mind.stepPrune(-1); return .handled }
-      .onKeyPress(.downArrow) { mind.stepPrune(1); return .handled }
     }
     .padding(.top, 18)
   }

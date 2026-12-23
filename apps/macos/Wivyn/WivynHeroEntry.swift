@@ -114,10 +114,6 @@ struct WivynHeroEntry: View {
       .padding(.top, 2)
       .padding(.bottom, 2)
       .onTapGesture { session.openWivynConversation() }
-      .focusable(sidebarInteractive)
-      .focusEffectDisabled()
-      .onKeyPress(.return) { session.openWivynConversation(); return .handled }
-      .onKeyPress(.space) { session.openWivynConversation(); return .handled }
 
       // Quiet 0.5pt architectural hairline parting the crown from Projects, with a static centered mark while active.
       ZStack {

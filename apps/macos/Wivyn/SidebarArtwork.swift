@@ -70,7 +70,6 @@ struct ProjectHeaderRow: View {
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      .focusable(false)
       .focusEffectDisabled()
       .accessibilityIdentifier("sidebar.project.\(accessibilityKey)")
       .accessibilityLabel(displayName)
@@ -92,7 +91,6 @@ struct ProjectHeaderRow: View {
           .buttonStyle(.plain)
           .menuIndicator(.hidden)
           .fixedSize()
-          .focusable(false)
           .overlay {
             WivynIcon(.moreHorizontal, size: 13, color: Palette.ink3, background: Palette.canvas, active: hovered)
               .allowsHitTesting(false)
@@ -109,7 +107,6 @@ struct ProjectHeaderRow: View {
               .contentShape(.rect)
           }
           .buttonStyle(.plain)
-          .focusable(false)
           .focusEffectDisabled()
           .scrollSafeHelp("在 \(displayName) 中新建对话")
           .accessibilityLabel("在 \(displayName) 中新建对话")
@@ -131,7 +128,6 @@ struct ProjectHeaderRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .focusable(false)
         .accessibilityHidden(true)
       }
     }

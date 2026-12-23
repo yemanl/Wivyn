@@ -24,7 +24,6 @@ struct Switch: View {
   @State private var left: CGFloat = 0
   @State private var right: CGFloat = 0
   @State private var tall: CGFloat = 0
-  @FocusState private var focused: Bool
 
   private var size: CGSize { look == .slip ? CGSize(width: 34, height: 20) : CGSize(width: 32, height: 18) }
   private var corner: CGFloat { look == .slip ? 6.5 : 9 }
@@ -45,7 +44,6 @@ struct Switch: View {
       thumb.frame(width: max(0, right - left), height: tall).offset(x: left)
     }
     .frame(width: size.width, height: size.height)
-    .overlay { RoundedRectangle(cornerRadius: corner + 3).strokeBorder(Palette.wisteria.opacity(focused ? 0.55 : 0), lineWidth: 2).padding(-3.5) }
     .contentShape(.rect(cornerRadius: corner))
     .onHover { hovered = $0 }
     .gesture(
@@ -56,13 +54,6 @@ struct Switch: View {
           isOn.toggle()
         }
     )
-    .focusable()
-    .focused($focused)
-    .focusEffectDisabled()
-    .onKeyPress(.space) {
-      isOn.toggle()
-      return .handled
-    }
     .onAppear { (left, right, tall) = rest }
     .onChange(of: held) { if held { withAnimation(Motion.pressIn) { (left, right, tall) = rest } } }
     .onChange(of: isOn) {
@@ -74,7 +65,6 @@ struct Switch: View {
     }
     .animation(Motion.spring(0.3) ?? Motion.leave, value: isOn)
     .animation(hovered ? Motion.hoverIn : Motion.hoverOut, value: hovered)
-    .animation(Motion.hoverOut, value: focused)
     .accessibilityRepresentation { Toggle("", isOn: $isOn) }
   }
 

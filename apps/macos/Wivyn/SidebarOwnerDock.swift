@@ -228,7 +228,6 @@ struct SidebarOwnerDock: View {
       .buttonStyle(.plain)
       .modifier(Haze(radius: cornerRadius, active: !expanded && sidebarInteractive, instant: true, onHoverChange: { hovered = $0 }))
       .background(cardFill)
-      .focusable(false)
       .focusEffectDisabled()
       .zIndex(1)
       .accessibilityIdentifier("sidebar.ownerDock")
@@ -307,7 +306,6 @@ private struct DockMenuRow: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .focusable(false)
     .focusEffectDisabled()
     .animation(Motion.hoverIn, value: hovered)
     .accessibilityLabel(title)

@@ -51,7 +51,6 @@ struct MemoryFacet: View {
 
 private struct NodeList: View {
   @Environment(Session.self) private var session
-  @FocusState private var listFocused: Bool
   @State private var scrollProxy = NativeScrollProxy()
 
   var body: some View {
@@ -67,8 +66,7 @@ private struct NodeList: View {
             prompt: "搜记忆…",
             text: $mind.query,
             focusNonce: mind.facet == .memory ? mind.searchFocusNonce : 0,
-            accessibilityId: "mind.memory.search",
-            onSubmit: { listFocused = true }
+            accessibilityId: "mind.memory.search"
           )
 
           Menu {
@@ -220,11 +218,7 @@ private struct NodeList: View {
           guard let id else { return }
           scrollProxy.scrollTo(id, anchor: .center, animated: true)
         }
-        .focusable()
-        .focused($listFocused)
         .focusEffectDisabled()
-        .onKeyPress(.upArrow) { mind.step(-1); return .handled }
-        .onKeyPress(.downArrow) { mind.step(1); return .handled }
       }
       .padding(.top, 18)
 
