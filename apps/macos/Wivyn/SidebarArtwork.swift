@@ -17,12 +17,10 @@ struct ProjectHeaderRow: View {
   @Environment(Session.self) private var session
   @Environment(\.sidebarInteractive) private var sidebarInteractive
   @State private var hovered = false
-  private enum Control { case disclosure, menu, create }
-  @FocusState private var focus: Control?
 
   private var folderName: String { URL(filePath: project.cwd).lastPathComponent }
   private var collapsedSelected: Bool { !expanded && hasSelected }
-  private var controlsVisible: Bool { hovered || focus != nil }
+  private var controlsVisible: Bool { hovered }
 
   var body: some View {
     HStack(spacing: 4) {
@@ -72,8 +70,7 @@ struct ProjectHeaderRow: View {
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      .focusable(sidebarInteractive)
-      .focused($focus, equals: .disclosure)
+      .focusable(false)
       .focusEffectDisabled()
       .accessibilityIdentifier("sidebar.project.\(accessibilityKey)")
       .accessibilityLabel(displayName)
@@ -95,11 +92,11 @@ struct ProjectHeaderRow: View {
           .buttonStyle(.plain)
           .menuIndicator(.hidden)
           .fixedSize()
+          .focusable(false)
           .overlay {
             WivynIcon(.moreHorizontal, size: 13, color: Palette.ink3, background: Palette.canvas, active: hovered)
               .allowsHitTesting(false)
           }
-          .focused($focus, equals: .menu)
           .focusEffectDisabled()
           .accessibilityLabel("\(displayName) 的更多操作")
 
@@ -112,7 +109,7 @@ struct ProjectHeaderRow: View {
               .contentShape(.rect)
           }
           .buttonStyle(.plain)
-          .focused($focus, equals: .create)
+          .focusable(false)
           .focusEffectDisabled()
           .scrollSafeHelp("在 \(displayName) 中新建对话")
           .accessibilityLabel("在 \(displayName) 中新建对话")

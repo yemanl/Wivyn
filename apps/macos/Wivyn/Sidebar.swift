@@ -64,6 +64,7 @@ struct Sidebar: View {
       .zIndex(2)
     }
     .animation(Motion.reveal ?? Motion.leave, value: session.searching)
+    .focusEffectDisabled()
     .alert(
       "项目操作未完成",
       isPresented: Binding(get: { session.sidebarError != nil }, set: { if !$0 { session.sidebarError = nil } })
@@ -96,6 +97,7 @@ private struct SidebarScrollContent: View {
     }
     // The slip is drawn once, behind the rows, and stretches from one to the next.
     .modifier(SlipTrack())
+    .focusEffectDisabled()
     .padding(.horizontal, Metrics.sidebarInset)
     .padding(.bottom, 18)
   }
@@ -181,10 +183,8 @@ private struct ProjectsHeading: View {
   @Environment(Session.self) private var session
   @Environment(\.sidebarInteractive) private var sidebarInteractive
   @State private var hovered = false
-  private enum Control { case search, add }
-  @FocusState private var focus: Control?
 
-  private var actionsVisible: Bool { hovered || focus != nil }
+  private var actionsVisible: Bool { hovered }
 
   var body: some View {
     HStack(spacing: 6) {
@@ -202,8 +202,7 @@ private struct ProjectsHeading: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .focusable(sidebarInteractive)
-        .focused($focus, equals: .search)
+        .focusable(false)
         .focusEffectDisabled()
         .scrollSafeHelp("搜索对话（⌘K）")
         .accessibilityLabel("搜索对话")
@@ -215,8 +214,7 @@ private struct ProjectsHeading: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .focusable(sidebarInteractive)
-        .focused($focus, equals: .add)
+        .focusable(false)
         .focusEffectDisabled()
         .scrollSafeHelp("添加项目文件夹")
         .accessibilityLabel("添加项目文件夹")
@@ -243,7 +241,6 @@ private struct SidebarProjectSection: View {
   let onCollapseComplete: () -> Void
   let onToggleShowAll: () -> Void
   @Environment(Session.self) private var session
-  @Environment(\.sidebarInteractive) private var sidebarInteractive
 
   private var conversations: [ConversationMetadata] { session.conversations(in: project) }
   private var expanded: Bool { session.expandedProjects.contains(project.cwd) }
@@ -320,7 +317,7 @@ private struct SidebarProjectSection: View {
                   .contentShape(.rect)
               }
               .buttonStyle(.plain)
-              .focusable(sidebarInteractive && expanded)
+              .focusable(false)
               .focusEffectDisabled()
               .animation(nil, value: showAll)
             }
@@ -347,7 +344,6 @@ private struct OtherConversationsSection: View {
   @Environment(Session.self) private var session
   @Environment(\.sidebarInteractive) private var sidebarInteractive
   @State private var hovered = false
-  @FocusState private var headerFocused: Bool
 
   private var expanded: Bool { session.expandedOtherConversations }
   private var showAll: Bool { session.expandedShowAllOther }
@@ -393,7 +389,7 @@ private struct OtherConversationsSection: View {
           WivynIcon(
             .chevronRight,
             size: 11,
-            color: (hovered || headerFocused) ? Palette.ink2 : Palette.ink4.opacity(expanded ? 0.62 : 0.9),
+            color: hovered ? Palette.ink2 : Palette.ink4.opacity(expanded ? 0.62 : 0.9),
             background: Palette.canvas,
             active: hovered
           )
@@ -423,8 +419,7 @@ private struct OtherConversationsSection: View {
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
-      .focusable(sidebarInteractive)
-      .focused($headerFocused)
+      .focusable(false)
       .focusEffectDisabled()
       .accessibilityIdentifier("sidebar.otherConversations")
       .accessibilityLabel("其他对话")
@@ -466,7 +461,7 @@ private struct OtherConversationsSection: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .focusable(sidebarInteractive && expanded)
+            .focusable(false)
             .focusEffectDisabled()
             .animation(nil, value: showAll)
           }
@@ -696,8 +691,6 @@ private struct ConversationRow: View {
   var keyboardHighlighted: Bool = false
   @Environment(Session.self) private var session
   @Environment(\.sidebarInteractive) private var sidebarInteractive
-  @FocusState private var rowFocused: Bool
-  @FocusState private var menuFocused: Bool
   @State private var hovered = false
   @State private var draft = ""
   @FocusState private var editing: Bool
@@ -706,7 +699,7 @@ private struct ConversationRow: View {
   private var selected: Bool { session.selection == id && session.place == .conversation }
   private var working: Bool { session.isConversationWorking(id) }
   private var finished: Bool { session.finished.contains(id) }
-  private var showMenu: Bool { hovered || rowFocused || menuFocused }
+  private var showMenu: Bool { hovered }
 
   var body: some View {
     let timeText = RelativeTime.short(conversation.updatedAt)
@@ -717,6 +710,7 @@ private struct ConversationRow: View {
           .font(Typeface.ui(Metrics.ui))
           .foregroundStyle(Palette.ink)
           .focused($editing)
+          .focusEffectDisabled()
           .onSubmit { session.rename(id, draft) }
           .onExitCommand { session.renaming = nil }
           .onChange(of: editing) { if !editing && session.renaming == id { session.rename(id, draft) } }
@@ -744,8 +738,7 @@ private struct ConversationRow: View {
           .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .focusable(sidebarInteractive)
-        .focused($rowFocused)
+        .focusable(false)
         .focusEffectDisabled()
         .accessibilityElement(children: .combine)
         .accessibilityLabel(conversation.title)
@@ -771,11 +764,11 @@ private struct ConversationRow: View {
           .buttonStyle(.plain)
           .menuIndicator(.hidden)
           .fixedSize()
+          .focusable(false)
           .overlay {
             WivynIcon(.moreHorizontal, size: 13, color: Palette.ink3, background: Palette.canvas, active: hovered)
               .allowsHitTesting(false)
           }
-          .focused($menuFocused)
           .focusEffectDisabled()
           .accessibilityLabel("\(conversation.title) 的更多操作")
           .scrollSafeHelp("更多")
