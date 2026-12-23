@@ -35,9 +35,19 @@ A live matching process or unverifiable legacy PID requires inspection. Do not b
 
 ## When a reply was interrupted
 
-On restart, committed answers are reused. Pending work can resume from a durable checkpoint once
-a model is available. An interrupted upstream call can be sent again. Admission idempotency does
-not guarantee exactly-once provider billing or external side effects. Restart tests establish
-process recovery only. They do not simulate power loss.
+On restart, committed answers and tool results are reused. Pending work can resume from a durable
+checkpoint once a model is available. Pi Durable counts an interrupted in-flight model request as
+a failed attempt. It backs off before retrying and can end the run if retries are exhausted.
+An interrupted tool can replay only if it declares replay safe. Admission idempotency does not
+guarantee exactly-once provider billing or external side effects. The [crash test](../../apps/core/src/testing/generation-recovery.test.ts)
+checks process recovery with a queued follow-up. It does not simulate power loss.
+
+## Upgrading Pi Durable
+
+Before first opening an older store with a new build, quit the app and back up the complete
+channel data directory, including the module stores and SQLite sidecars. The upgrade from
+Pi Durable 1.4 to 1.11 migrates SQLite indexes and task checkpoints. To roll back, quit the
+app and restore the matching pre-upgrade data with the old build. Do not open migrated data
+with an older Core.
 
 For channel migration and one-way Nightly seeding see [release operations](../guides/release.md).

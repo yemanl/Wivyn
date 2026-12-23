@@ -159,7 +159,7 @@ test('a persisted summary survives a restart before placement and bypasses a sec
   } as unknown as HookApi;
   try {
     const first = await mindCompaction(db, ctx).beforeCompact(compaction, api, context);
-    assert.deepEqual(first, { summary: 'PERSISTED_CHECKPOINT' });
+    assert.deepEqual(first, { kind: 'summary', summary: 'PERSISTED_CHECKPOINT' });
     assert.ok(memo.has('pulse.summary'));
     await core.close();
     db.close();

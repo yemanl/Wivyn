@@ -602,7 +602,10 @@ export default defineModule(ctx => {
       });
       graph = await harness().watchTaskGraph(context);
       await track(graph.value.tasks);
-      graph.start(value => track(value.tasks));
+      graph.start(async call => {
+        if (call.kind === 'value') return track(call.value.tasks);
+        if (!stopped) console.error('conversation task graph watch failed');
+      });
     },
     ready() {
       recovery = recoverPendingAdmissions(lifecycleDeps);

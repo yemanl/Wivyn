@@ -42,6 +42,7 @@ async function fixture() {
     titleCalls = 0,
     closedAt = 0;
   let entered: () => void = () => {};
+  let loopSteps = 0;
   const prompts: string[] = [];
   const server = await gateway((body, response) => {
     const text = JSON.stringify(body.messages);
@@ -77,13 +78,13 @@ async function fixture() {
         return;
       }
       if (mode === 'loop') {
-        if (requests < 3) {
+        if (text.includes('Synthetic question loop') && ++loopSteps < 3) {
           response.end(
             withUsage(
               toolCalls({
                 id: `write-${requests}`,
                 name: 'write',
-                arguments: { path: 'note.txt', content: `Step ${requests}` },
+                arguments: { path: 'note.txt', content: `Step ${loopSteps}` },
               }),
               25,
             ),

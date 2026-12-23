@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { defineTool } from '@earendil-works/pi-durable';
-import { Type } from '@earendil-works/pi-ai';
+import { Type } from 'typebox';
 import { errorCode, method, type ModuleEvent } from '@wivyn/protocol';
 import { openRuntime } from './runtime.js';
 import { defineModule, type ModuleContext, type ModuleTool } from './module.js';

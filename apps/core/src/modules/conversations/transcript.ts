@@ -1,5 +1,5 @@
 import type { EntryRecord, EntryId, LiveState, SubmissionRecord } from '@earendil-works/pi-durable';
-import type { JsonValue } from '@earendil-works/chord';
+import type { JsonValue } from '@earendil-works/chord/json';
 import {
   TRANSCRIPT_LIMITS,
   type ToolContentType,
@@ -288,13 +288,13 @@ export function projectTranscript({
     tool: Extract<TranscriptItem, { type: 'tool' }>,
     output: string,
     details: JsonValue | null,
-    state: ToolItem['status'],
+    state: ToolItem['status'] | 'sleeping' | 'waiting',
     isLive: boolean,
   ) => {
     tool.output = clip(output);
     tool.truncated = output.length > TRANSCRIPT_LIMITS.text;
     tool.details = details === null ? null : clipJson(details);
-    tool.status = state;
+    tool.status = state === 'sleeping' || state === 'waiting' ? 'running' : state;
     tool.contentType = contentType(toolNamed(tool.name), details, output);
     tool.live = isLive;
   };

@@ -51,7 +51,7 @@ async function fixture(behaviour: Behaviour, usage?: number) {
           }
           if (behaviour === 'throw') throw new Error('hook failed');
           if (behaviour === 'hang') await new Promise<void>(done => { release = done; });
-          return behaviour === 'summary' ? { summary: OWN } : undefined;
+          return behaviour === 'summary' ? { kind: 'summary' as const, summary: OWN } : undefined;
         },
       })],
     };

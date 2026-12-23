@@ -94,7 +94,7 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
         hooks: [
           hook(CompactionTask, {
             async beforeCompact() {
-              return { summary: 'Synthetic context summary' };
+              return { kind: 'summary' as const, summary: 'Synthetic context summary' };
             },
           }),
         ],

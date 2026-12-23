@@ -192,6 +192,7 @@ export function wrapFileWriteWithDiagnostics(tool: ModuleTool, manager: LspManag
       const baseline = cwd && filePath ? await manager.snapshotBaseline(filePath, cwd).catch(() => null) : null;
 
       const result = await tool.execute(args, api, context);
+      if (result.kind === 'sleep' || result.kind === 'wait') return result;
       if (result.isError || !cwd || !filePath) return result;
 
       const diagNote = await manager.diagnosticsAfterWrite(filePath, cwd, baseline);

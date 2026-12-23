@@ -59,7 +59,7 @@ export function mindExploration(
   function stop(reason: typeof stopReason) {
     if (!active || stopReason) return;
     stopReason = reason;
-    abort = active.abort(context);
+    abort = active.abort(context).then(() => undefined);
     void abort.catch(() => {});
   }
   async function usage(conversationId: string) {

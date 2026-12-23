@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Context } from '@earendil-works/chord';
+import type { Context } from '@earendil-works/chord/context';
 import { ACTIVITY_LIMITS, parseActivityEvent, type ActivityEvent } from '@wivyn/protocol';
 import { projectActivity, type ProjectionSource } from './projection.js';
 
@@ -58,12 +58,13 @@ export async function attachActivity(source: ProjectionSource, context: Context)
   try {
     const projection = await projectActivity(source, watch.value, context);
     send({ ...base(), kind: 'snapshot', seq: 1, projection });
-    watch.start(async (view, ops, frameContext) => {
+    watch.start(async (call, frameContext) => {
       if (stopped) return;
+      if (call.kind === 'failed' || call.retired) { fail('unavailable'); return; }
       // Upstream replacement means observations were lost; no replay is available.
-      if (ops.some(op => op[0] === 'r')) { fail('upstream_replaced'); return; }
+      if (call.ops.some(op => op[0] === 'r')) { fail('upstream_replaced'); return; }
       try {
-        const projection = await projectActivity(source, view, frameContext);
+        const projection = await projectActivity(source, call.value, frameContext);
         if (!stopped) send({ ...base(), kind: 'update', projection });
       } catch { fail('unavailable'); }
     });

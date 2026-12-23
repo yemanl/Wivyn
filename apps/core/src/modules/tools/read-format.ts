@@ -22,6 +22,7 @@ export function wrapReadTool(tool: ModuleTool): ModuleTool {
     description: `${tool.description} Text lines are prefixed with 1-based line numbers (e.g. "12| code").`,
     async execute(args, api, context) {
       const result = await tool.execute(args, api, context);
+      if (result.kind === 'sleep' || result.kind === 'wait') return result;
       if (result.isError || !Array.isArray(result.output) || result.output.length === 0) return result;
       if (result.output.some(part => part.type !== 'text')) return result;
       const rawOffset = args && typeof args === 'object' ? (args as { offset?: unknown }).offset : undefined;

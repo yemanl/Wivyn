@@ -22,6 +22,17 @@ to pass a check. The shortcut `pnpm check` covers typechecking, lint, guardrails
 If the protocol changed, regenerate Swift and documentation **before** running checks.
 See [changing a contract](../../packages/protocol/README.md#change-a-contract).
 
+## Pi Durable upgrades
+
+Check the [upstream releases](https://github.com/earendil-works/pi/releases) and pin
+`pi-durable`, `pi-ai` and `chord` to the same stable release in Core. Use the public APIs.
+Before upgrading, use the old Core and a loopback model to create temporary stores with a
+settled answer, an interrupted generation, a queued follow-up and an unanswered `ask_owner`.
+Keep a copy for each attempt. Open the copies with the new Core, answer the question and
+check that pending work resumes, queued inputs run in order and committed answers do not
+replay. Reopen once more and retry the same request IDs to check deduplication.
+See [storage and rollback](../architecture/storage.md#upgrading-pi-durable).
+
 ## Native boundary
 
 After building Core, exercise Swift and the app for native, process or protocol changes.

@@ -163,9 +163,11 @@ export async function openRuntime({
     const tools = [...modules.values()].flatMap(item => item.tools ?? []);
     const wraps: Wrap<ModuleTool>[] = (module.wraps ?? []).flatMap(wrap =>
       'all' in wrap
-        ? tools.map(tool => ({ tool: tool.name, wrap: wrap.wrap }))
+        ? tools.map(tool => ({ kind: 'tool' as const, tool: tool.name, wrap: wrap.wrap }))
         : 'effect' in wrap
-          ? tools.filter(tool => effectOf(tool) === wrap.effect).map(tool => ({ tool: tool.name, wrap: wrap.wrap }))
+          ? tools
+              .filter(tool => effectOf(tool) === wrap.effect)
+              .map(tool => ({ kind: 'tool' as const, tool: tool.name, wrap: wrap.wrap }))
           : [wrap],
     );
     return {

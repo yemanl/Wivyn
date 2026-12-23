@@ -77,7 +77,7 @@ export function mindCompaction(
           'pulse.summary',
           BACKGROUND_CONTEXT,
         );
-        if (memo) return { summary: stripInner(memo.summary) };
+        if (memo) return { kind: 'summary' as const, summary: stripInner(memo.summary) };
         const cached = db.prepare('SELECT * FROM summaries WHERE cache_key=?').get(key);
         if (cached) {
           try {
@@ -88,7 +88,7 @@ export function mindCompaction(
             );
           } catch {}
           if (cached.degraded) event('cached_degraded');
-          return { summary: stripInner(String(cached.summary)) };
+          return { kind: 'summary' as const, summary: stripInner(String(cached.summary)) };
         }
         const controller = new AbortController();
         let timer: ReturnType<typeof setInterval> | undefined;
@@ -206,7 +206,7 @@ export function mindCompaction(
           await api.memo('pulse.summary', decision, BACKGROUND_CONTEXT);
         } catch {}
         if (degraded) event(reason);
-        return { summary: decision.summary };
+        return { kind: 'summary' as const, summary: decision.summary };
       } catch {
         // A hook exception delegates to the unsanitized built-in summarizer, so even memo/storage failures must return.
         event('hook_failed');
@@ -214,7 +214,7 @@ export function mindCompaction(
           if (key)
             db.prepare('INSERT OR IGNORE INTO summaries VALUES (?,?,1,?)').run(key, fallback, ctx.now());
         } catch {}
-        return { summary: fallback };
+        return { kind: 'summary' as const, summary: fallback };
       }
     },
   };

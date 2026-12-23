@@ -10,7 +10,7 @@ import type { RuntimeChannel } from './channels.js';
 export { defineDoc, defineDocFamily, defineTool, hook, section, type ConversationId } from '@earendil-works/pi-durable';
 /** The context of a commit or read a Module makes on its own, outside a tool call: in a method, a timer or `start`. */
 export { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
-export { Type } from '@earendil-works/pi-ai';
+export { Type } from 'typebox';
 export { z } from 'zod';
 export { method, ModuleError } from '@wivyn/protocol';
 export { promptFile } from './prompt-file.js';

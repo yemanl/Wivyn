@@ -6,7 +6,7 @@ import {
   convertTools,
   getDisabledGoogleThinkingConfig,
   isThinkingPart,
-  mapStopReasonString,
+  mapStopReason,
   resolveGoogleFunctionCallingMode,
   resolveGoogleThinkingLevel,
   retainThoughtSignature,
@@ -51,7 +51,7 @@ type GoogleChunk = {
   responseId?: string;
   candidates?: {
     content?: { parts?: GoogleChunkPart[] };
-    finishReason?: string;
+    finishReason?: Parameters<typeof mapStopReason>[0];
   }[];
   usageMetadata?: {
     promptTokenCount?: number;
@@ -105,15 +105,15 @@ function getGoogleBudget(
 ): number {
   if (customBudgets?.[level] !== undefined) return customBudgets[level]!;
   if (model.id.includes('2.5-pro')) {
-    const budgets: Record<ResolvedGoogleThinkingLevel, number> = { minimal: 128, low: 2048, medium: 8192, high: 32768 };
+    const budgets: Record<ResolvedGoogleThinkingLevel, number> = { minimal: 128, low: 2048, medium: 8192, high: 32768, xhigh: 32768 };
     return budgets[level];
   }
   if (model.id.includes('2.5-flash-lite')) {
-    const budgets: Record<ResolvedGoogleThinkingLevel, number> = { minimal: 512, low: 2048, medium: 8192, high: 24576 };
+    const budgets: Record<ResolvedGoogleThinkingLevel, number> = { minimal: 512, low: 2048, medium: 8192, high: 24576, xhigh: 24576 };
     return budgets[level];
   }
   if (model.id.includes('2.5-flash')) {
-    const budgets: Record<ResolvedGoogleThinkingLevel, number> = { minimal: 128, low: 2048, medium: 8192, high: 24576 };
+    const budgets: Record<ResolvedGoogleThinkingLevel, number> = { minimal: 128, low: 2048, medium: 8192, high: 24576, xhigh: 24576 };
     return budgets[level];
   }
   return -1;
@@ -127,7 +127,7 @@ function buildGoogleRequestBody(
   const contents = convertMessages(model, context);
   const initialSystem = getInitialSystemMessage(context.messages);
   const currentTools = getCurrentTools(context.messages);
-  const supportsStrict = supportsGoogleStrictToolSampling(model.id);
+  const supportsStrict = supportsGoogleStrictToolSampling(model);
   const functionCallingMode = currentTools.length > 0
     ? resolveGoogleFunctionCallingMode(currentTools, options.toolChoice, supportsStrict)
     : undefined;
@@ -366,7 +366,7 @@ export function googleGenerativeAiRedirectSafeApi(now: () => number = systemNow)
 
           if (candidate?.finishReason) {
             output.rawStopReason = candidate.finishReason;
-            output.stopReason = mapStopReasonString(candidate.finishReason);
+            output.stopReason = mapStopReason(candidate.finishReason);
             if (blocks.some(b => b.type === 'toolCall') && output.stopReason === 'stop') {
               output.stopReason = 'toolUse';
             }

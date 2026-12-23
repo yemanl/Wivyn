@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { AssistantEntry, ToolResultEntry, type Conversation, type ConversationView, type LiveState } from '@earendil-works/pi-durable';
-import type { Context } from '@earendil-works/chord';
+import type { Context } from '@earendil-works/chord/context';
 import { ACTIVITY_LIMITS, ActivityProjectionSchema, ActivityToolNameSchema, type ActivityProjection, type ActivityTool } from '@wivyn/protocol';
 
 const opaque = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32);
@@ -77,8 +77,9 @@ export async function projectActivity(source: ProjectionSource, view: Conversati
     const result = entryId === undefined ? undefined : view.entries.find(entry => entry.id === entryId);
     const failed = result?.model?.some(message => message.role === 'toolResult' && message.isError);
     const summary = 'summary' in slot ? slot.summary : undefined;
+    const status = slot.status === 'sleeping' || slot.status === 'waiting' ? 'running' : slot.status;
     tools.delete(id);
-    tools.set(id, { id, name: name(slot.name), status: slot.status !== 'done' ? slot.status
+    tools.set(id, { id, name: name(slot.name), status: status !== 'done' ? status
       : failed || summary?.isError ? 'failed' : result || summary ? 'completed' : 'unavailable' });
   }
   const partial = live.run && live.generation?.message?.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n');

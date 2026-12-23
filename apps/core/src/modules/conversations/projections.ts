@@ -125,14 +125,14 @@ export async function buildConversationSnapshot(params: {
 }): Promise<Snapshot> {
   const { conversationId, conversation, stored, admitted, page, readiness, now, tool, attachments } = params;
   const entries = await entriesOf(conversation);
-  const state = await conversation.viewState(context);
+  const state = await conversation.watch(context, { min: 1, max: 1 });
   let live: LiveState;
   let inboxItems: InboxItem[];
   try {
     live = structuredClone((state.value.docs['pi.live'] ?? {}) as LiveState);
     inboxItems = structuredClone((state.value.docs['pi.inbox'] as InboxState | undefined)?.items ?? []);
   } finally {
-    state.dispose();
+    await state.stop();
   }
 
   const queued = await resolveQueuedInputs(conversation, stored, inboxItems);

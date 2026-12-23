@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { CompactionTask, type ConversationId } from '@earendil-works/pi-durable';
+import { CompactionTask, type ConversationId, type ToolExecutionResult } from '@earendil-works/pi-durable';
 import { ModuleError, serve } from '@wivyn/protocol';
 import { defineModule, hook, section, type ModuleTool } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
@@ -49,7 +49,7 @@ async function mtimeKey(path: string | null): Promise<string> {
   return info?.isFile() ? `${info.mtimeMs}:${info.size}` : 'absent';
 }
 
-type ToolResult = Awaited<ReturnType<ModuleTool['execute']>>;
+type ToolResult = ToolExecutionResult;
 type ToolCallApi = Parameters<ModuleTool['execute']>[1];
 
 function readStreamedOutput(call: ToolCallApi): string {
@@ -234,6 +234,7 @@ export default defineModule(ctx => {
         }
 
         const result = await tool.execute(args, call, callCtx);
+        if (result.kind === 'sleep' || result.kind === 'wait') return result;
 
         const postRules = await matchingEnabledRules('PostToolUse', tool.name, cwd);
         if (postRules.length === 0) return result;
