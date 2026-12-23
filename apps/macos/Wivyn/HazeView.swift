@@ -183,6 +183,20 @@ final class HoverSensorView: NSView {
 
   override func layout() {
     super.layout()
+    reevaluateIfFrameMoved()
+  }
+
+  override func setFrameOrigin(_ newOrigin: NSPoint) {
+    super.setFrameOrigin(newOrigin)
+    reevaluateIfFrameMoved()
+  }
+
+  override func setFrameSize(_ newSize: NSSize) {
+    super.setFrameSize(newSize)
+    reevaluateIfFrameMoved()
+  }
+
+  private func reevaluateIfFrameMoved() {
     guard let window, !ScrollActivity.isScrolling else { return }
     let inWin = convert(bounds, to: nil)
     if abs(inWin.origin.x - lastScreenFrame.origin.x) > 0.5
@@ -371,6 +385,20 @@ final class HazeHostView: NSView {
     veilLayer.frame = bounds
     updatePoolGeometry()
     CATransaction.commit()
+    reevaluateIfFrameMoved()
+  }
+
+  override func setFrameOrigin(_ newOrigin: NSPoint) {
+    super.setFrameOrigin(newOrigin)
+    reevaluateIfFrameMoved()
+  }
+
+  override func setFrameSize(_ newSize: NSSize) {
+    super.setFrameSize(newSize)
+    reevaluateIfFrameMoved()
+  }
+
+  private func reevaluateIfFrameMoved() {
     guard let window, !ScrollActivity.isScrolling else { return }
     let inWin = convert(bounds, to: nil)
     if abs(inWin.origin.x - lastScreenFrame.origin.x) > 0.5

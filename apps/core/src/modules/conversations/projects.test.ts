@@ -39,9 +39,17 @@ test('sidebar projects survive reopen, canonicalize folders and preserve history
       /invalid_project/,
     );
     await assert.rejects(core.conversations.project({ action: 'add', cwd: 'relative' }), /invalid_input/);
+    const pinned = (await core.conversations.list({})).projects;
+    assert.equal(pinned[0]?.cwd, b, 'pinned projects sort first');
+    const projectEvents = core.events.filter(event => event.event === 'projectsChanged').length;
     await core.conversations.select({ conversationId: id });
     const before = (await core.conversations.list({})).projects;
-    assert.equal(before[0]?.cwd, b, 'pin wins over recent use');
+    assert.deepEqual(before, pinned, 'selecting a conversation does not reorder projects');
+    assert.equal(
+      core.events.filter(event => event.event === 'projectsChanged').length,
+      projectEvents,
+      'selecting a conversation does not announce project changes',
+    );
     await core.conversations.update({
       action: 'rename',
       conversationId: id,
@@ -91,6 +99,46 @@ test('sidebar projects survive reopen, canonicalize folders and preserve history
       await readFile(path, 'utf8'),
       'broken json',
       'invalid project state is never silently overwritten',
+    );
+  } finally {
+    await core.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('selecting conversations across unpinned projects keeps their sidebar order stable', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-project-order-'));
+  await mkdir(join(root, 'alpha'), { recursive: true });
+  await mkdir(join(root, 'beta'), { recursive: true });
+  const a = await realpath(join(root, 'alpha'));
+  const b = await realpath(join(root, 'beta'));
+  const core = await openCore(root);
+  try {
+    await core.conversations.project({ action: 'add', cwd: a });
+    await core.conversations.project({ action: 'add', cwd: b });
+    const alpha = await core.conversations.create({ conversationId: randomUUID(), cwd: a });
+    const beta = await core.conversations.create({ conversationId: randomUUID(), cwd: b });
+    assert.equal(alpha.project?.cwd, a);
+    assert.equal(beta.project?.cwd, b);
+    const initial = (await core.conversations.list({})).projects;
+    assert.deepEqual(initial.map(item => item.cwd).sort(), [a, b].sort());
+    assert.ok(initial.every(item => !item.pinned));
+    const projectEvents = core.events.filter(event => event.event === 'projectsChanged').length;
+    for (const conversationId of [
+      alpha.conversationId,
+      beta.conversationId,
+      alpha.conversationId,
+      beta.conversationId,
+    ]) {
+      await core.conversations.select({ conversationId });
+      const list = await core.conversations.list({});
+      assert.deepEqual(list.projects, initial, 'selecting a conversation never reorders projects');
+      assert.equal(list.selectedConversationId, conversationId);
+    }
+    assert.equal(
+      core.events.filter(event => event.event === 'projectsChanged').length,
+      projectEvents,
+      'selecting conversations never emits projectsChanged',
     );
   } finally {
     await core.close();

@@ -76,13 +76,5 @@ export function projectList(path: string, now: () => number) {
       await write(entries);
       return visible(entries);
     },
-    async touch(cwd: string, conversations: ConversationMetadata[]) {
-      const entries = await read(conversations);
-      const entry = entries.find(item => item.cwd === cwd);
-      if (entry && !entry.hidden) {
-        entry.lastUsedAt = new Date(now()).toISOString();
-        await write(entries);
-      }
-    },
   };
 }

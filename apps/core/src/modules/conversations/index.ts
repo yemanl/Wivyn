@@ -488,12 +488,10 @@ export default defineModule(ctx => {
         }),
       select: ({ conversationId }) =>
         serialize(async () => {
-          const { entry } = await find(conversationId);
-          if (entry.project) await projects.touch(entry.project.cwd, (await owned()).map(publicEntry));
+          await find(conversationId);
           await harness().commit(async tx => {
             (await tx.doc(Selection)).conversationId = conversationId;
           }, context);
-          if (entry.project) ctx.emit('projectsChanged', {});
           return null;
         }),
       create: ({ conversationId, cwd: requestedCwd }) =>

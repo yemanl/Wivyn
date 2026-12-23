@@ -88,8 +88,13 @@ extension EnvironmentValues {
 
   func unregister(_ view: HazeHostView, from window: NSWindow?) {
     let id = ObjectIdentifier(view)
-    if activeHazeVisual === view { activeHazeVisual = nil }
-    hoveredHazes.remove(id)
+    if activeHazeVisual === view {
+      view.setVisualHover(false, at: nil)
+      activeHazeVisual = nil
+    }
+    if hoveredHazes.remove(id) != nil {
+      view.setPointerInside(false)
+    }
     if let window {
       let wid = ObjectIdentifier(window)
       hazes[wid]?.removeAll { $0.view == nil || $0.id == id }
@@ -114,7 +119,9 @@ extension EnvironmentValues {
 
   func unregister(_ view: HoverSensorView, from window: NSWindow?) {
     let id = ObjectIdentifier(view)
-    hoveredSensors.remove(id)
+    if hoveredSensors.remove(id) != nil {
+      view.setHovered(false)
+    }
     if let window {
       let wid = ObjectIdentifier(window)
       sensors[wid]?.removeAll { $0.view == nil || $0.id == id }
