@@ -205,7 +205,6 @@ private struct ProjectsHeading: View {
         .focusable(sidebarInteractive)
         .focused($focus, equals: .search)
         .focusEffectDisabled()
-        .sidebarFocusRing(focus == .search, radius: 5)
         .scrollSafeHelp("搜索对话（⌘K）")
         .accessibilityLabel("搜索对话")
         .accessibilityIdentifier("sidebar.searchButton")
@@ -219,7 +218,6 @@ private struct ProjectsHeading: View {
         .focusable(sidebarInteractive)
         .focused($focus, equals: .add)
         .focusEffectDisabled()
-        .sidebarFocusRing(focus == .add, radius: 5)
         .scrollSafeHelp("添加项目文件夹")
         .accessibilityLabel("添加项目文件夹")
         .accessibilityIdentifier("sidebar.addProject")
@@ -246,7 +244,6 @@ private struct SidebarProjectSection: View {
   let onToggleShowAll: () -> Void
   @Environment(Session.self) private var session
   @Environment(\.sidebarInteractive) private var sidebarInteractive
-  @FocusState private var toggleMoreFocused: Bool
 
   private var conversations: [ConversationMetadata] { session.conversations(in: project) }
   private var expanded: Bool { session.expandedProjects.contains(project.cwd) }
@@ -324,9 +321,7 @@ private struct SidebarProjectSection: View {
               }
               .buttonStyle(.plain)
               .focusable(sidebarInteractive && expanded)
-              .focused($toggleMoreFocused)
               .focusEffectDisabled()
-              .sidebarFocusRing(toggleMoreFocused, radius: 6)
               .animation(nil, value: showAll)
             }
           }
@@ -353,7 +348,6 @@ private struct OtherConversationsSection: View {
   @Environment(\.sidebarInteractive) private var sidebarInteractive
   @State private var hovered = false
   @FocusState private var headerFocused: Bool
-  @FocusState private var toggleMoreFocused: Bool
 
   private var expanded: Bool { session.expandedOtherConversations }
   private var showAll: Bool { session.expandedShowAllOther }
@@ -426,7 +420,6 @@ private struct OtherConversationsSection: View {
         .frame(height: Metrics.sidebarRow)
         .modifier(Haze(radius: 7, active: !collapsedSelected && sidebarInteractive, instant: true, onHoverChange: { hovered = $0 }))
         .slipMark(collapsedSelected ? "otherConversations" : nil)
-        .sidebarFocusRing(headerFocused, radius: 7)
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
@@ -474,9 +467,7 @@ private struct OtherConversationsSection: View {
             }
             .buttonStyle(.plain)
             .focusable(sidebarInteractive && expanded)
-            .focused($toggleMoreFocused)
             .focusEffectDisabled()
-            .sidebarFocusRing(toggleMoreFocused, radius: 6)
             .animation(nil, value: showAll)
           }
         }
@@ -602,7 +593,6 @@ private struct SearchField: View {
     .padding(.horizontal, Metrics.sidebarInset)
     .frame(height: Metrics.sidebarRow)
     .background(Palette.select, in: .rect(cornerRadius: 7))
-    .sidebarFocusRing(focused, radius: 7)
     .onAppear { focused = true }
     .onChange(of: session.searchFocusNonce) { _, _ in focused = true }
     .onChange(of: session.query) { _, _ in session.searchHighlightIndex = 0 }
@@ -641,7 +631,6 @@ struct SidebarAction: View {
   var wakeBeacon = false
   let action: () -> Void
   @State private var hovered = false
-  @FocusState private var focused: Bool
 
   var body: some View {
     Button(action: action) {
@@ -676,11 +665,9 @@ struct SidebarAction: View {
       .frame(height: Metrics.sidebarRow)
       .modifier(Haze(active: !selected, instant: true, onHoverChange: { hovered = $0 }))
       .slipMark(selected ? title : nil)
-      .sidebarFocusRing(focused, radius: 7)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .focused($focused)
     .focusEffectDisabled()
     .accessibilityAddTraits(selected ? .isSelected : [])
     .animation(Motion.spring(0.32) ?? Motion.leave, value: wakeBeacon)
@@ -788,7 +775,6 @@ private struct ConversationRow: View {
             WivynIcon(.moreHorizontal, size: 13, color: Palette.ink3, background: Palette.canvas, active: hovered)
               .allowsHitTesting(false)
           }
-          .sidebarFocusRing(menuFocused, radius: 5)
           .focused($menuFocused)
           .focusEffectDisabled()
           .accessibilityLabel("\(conversation.title) 的更多操作")
@@ -807,7 +793,6 @@ private struct ConversationRow: View {
     }
     .modifier(Haze(active: allowSlip && !selected && sidebarInteractive, instant: true, onHoverChange: { hovered = $0 }))
     .slipMark(allowSlip && selected ? id : nil)
-    .sidebarFocusRing(rowFocused || keyboardHighlighted, radius: 7)
     .contentShape(.rect)
     .scrollSafeHelp(conversation.title + " · " + timeText + (conversation.archived ? " · 已归档" : ""))
     .contextMenu { ConversationMenu(conversation: conversation) }

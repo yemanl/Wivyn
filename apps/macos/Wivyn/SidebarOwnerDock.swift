@@ -12,7 +12,6 @@ struct SidebarOwnerDock: View {
   @Environment(\.sidebarInteractive) private var sidebarInteractive
   @State private var hovered = false
   @State private var menuHeight: CGFloat = 196
-  @FocusState private var focused: Bool
 
   private var expanded: Bool { session.ownerDockExpanded }
 
@@ -230,7 +229,6 @@ struct SidebarOwnerDock: View {
       .modifier(Haze(radius: cornerRadius, active: !expanded && sidebarInteractive, instant: true, onHoverChange: { hovered = $0 }))
       .background(cardFill)
       .focusable(sidebarInteractive)
-      .focused($focused)
       .focusEffectDisabled()
       .zIndex(1)
       .accessibilityIdentifier("sidebar.ownerDock")
@@ -242,7 +240,6 @@ struct SidebarOwnerDock: View {
       RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         .strokeBorder(expanded ? Palette.line2 : Palette.line, lineWidth: 0.5)
     )
-    .sidebarFocusRing(focused, radius: cornerRadius)
     .shadow(color: Palette.shadow.opacity(expanded ? 0.13 : 0.04), radius: expanded ? 14 : 4, y: expanded ? 4 : 1)
     .animation(Motion.disclosure ?? Motion.leave, value: expanded)
   }
@@ -265,7 +262,6 @@ private struct DockMenuRow: View {
   var interactive = true
   let action: () -> Void
   @State private var hovered = false
-  @FocusState private var focused: Bool
 
   var body: some View {
     Button(action: action) {
@@ -308,12 +304,10 @@ private struct DockMenuRow: View {
           .fill(selected ? Palette.select : .clear)
       )
       .modifier(Haze(radius: 8, active: !selected && interactive, instant: true, onHoverChange: { hovered = $0 }))
-      .sidebarFocusRing(focused, radius: 8)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
     .focusable(interactive)
-    .focused($focused)
     .focusEffectDisabled()
     .animation(Motion.hoverIn, value: hovered)
     .accessibilityLabel(title)

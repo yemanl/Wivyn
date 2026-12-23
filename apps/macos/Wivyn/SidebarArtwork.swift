@@ -2,19 +2,6 @@ import AppKit
 import SwiftUI
 import WivynKit
 
-extension View {
-  /// Restrained architectural wisteria focus border for keyboard-navigable sidebar controls.
-  func sidebarFocusRing(_ active: Bool, radius: CGFloat = 7) -> some View {
-    overlay {
-      if active {
-        RoundedRectangle(cornerRadius: radius, style: .continuous)
-          .strokeBorder(Palette.wisteria.opacity(0.68), lineWidth: 1.5)
-          .allowsHitTesting(false)
-      }
-    }
-  }
-}
-
 /// A project section header in the sidebar: seal monogram, italic project name, disclosure chevron,
 /// pinned/selected cues, collapsed work/count status, and non-overlapping hover actions.
 struct ProjectHeaderRow: View {
@@ -112,7 +99,6 @@ struct ProjectHeaderRow: View {
             WivynIcon(.moreHorizontal, size: 13, color: Palette.ink3, background: Palette.canvas, active: hovered)
               .allowsHitTesting(false)
           }
-          .sidebarFocusRing(focus == .menu, radius: 5)
           .focused($focus, equals: .menu)
           .focusEffectDisabled()
           .accessibilityLabel("\(displayName) 的更多操作")
@@ -126,7 +112,6 @@ struct ProjectHeaderRow: View {
               .contentShape(.rect)
           }
           .buttonStyle(.plain)
-          .sidebarFocusRing(focus == .create, radius: 5)
           .focused($focus, equals: .create)
           .focusEffectDisabled()
           .scrollSafeHelp("在 \(displayName) 中新建对话")
@@ -158,7 +143,6 @@ struct ProjectHeaderRow: View {
     .frame(height: Metrics.sidebarRow)
     .modifier(Haze(radius: 7, active: !collapsedSelected && sidebarInteractive, instant: true, onHoverChange: { hovered = $0 }))
     .slipMark(collapsedSelected ? "project:\(project.cwd)" : nil)
-    .sidebarFocusRing(focus == .disclosure, radius: 7)
     .animation(Motion.hoverIn, value: hovered)
     .contentShape(.rect)
     .contextMenu { menu }

@@ -10,7 +10,6 @@ struct WivynHeroEntry: View {
   @Environment(Session.self) private var session
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.sidebarInteractive) private var sidebarInteractive
-  @FocusState private var focused: Bool
   @State private var hovered = false
   @State private var typedReply = ""
   @State private var showingReply = false
@@ -110,20 +109,12 @@ struct WivynHeroEntry: View {
       .padding(.top, 12)
       .padding(.bottom, 14)
       .modifier(Haze(radius: 10, active: !selected && sidebarInteractive, instant: false, onHoverChange: { hovered = $0 }))
-      .overlay {
-        if focused {
-          RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(Palette.wisteria.opacity(0.65), lineWidth: 1.5)
-            .allowsHitTesting(false)
-        }
-      }
       .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
       .padding(.horizontal, Metrics.sidebarInset)
       .padding(.top, 2)
       .padding(.bottom, 2)
       .onTapGesture { session.openWivynConversation() }
       .focusable(sidebarInteractive)
-      .focused($focused)
       .focusEffectDisabled()
       .onKeyPress(.return) { session.openWivynConversation(); return .handled }
       .onKeyPress(.space) { session.openWivynConversation(); return .handled }
