@@ -71,6 +71,77 @@ public enum SidebarGrouping {
     )
   }
 
+  /// Unarchived conversations whose project folder was removed from the sidebar (`project != nil` and not in `projects`).
+  public static func detachedProjectConversations(
+    from conversations: [ConversationMetadata],
+    projects: [SidebarProject],
+    pins: [ConversationId]
+  ) -> [ConversationMetadata] {
+    let listed = Set(projects.map(\.cwd))
+    return pinnedFirst(
+      conversations.filter { conv in
+        guard !conv.archived, let cwd = conv.project?.cwd else { return false }
+        return !listed.contains(cwd)
+      },
+      pins: pins
+    )
+  }
+
+  /// Filters and sorts sidebar search results; whitespace-only queries return empty so blank input never dumps all threads.
+  public static func searchResults(
+    from conversations: [ConversationMetadata],
+    query: String
+  ) -> [ConversationMetadata] {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return [] }
+    return conversations
+      .filter { conversation in
+        conversation.title.localizedCaseInsensitiveContains(trimmed)
+          || (conversation.project?.cwd.split(separator: "/").last.map { $0.localizedCaseInsensitiveContains(trimmed) } ?? false)
+      }
+      .sorted {
+        if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
+        return $0.conversationId < $1.conversationId
+      }
+  }
+
+  /// Produces unique display names for project paths: uses the folder name when unique, and climbs parent
+  /// components (e.g. `work/app` vs `personal/app`) only for colliding folder names.
+  public static func projectDisplayNames(for cwds: [String]) -> [String: String] {
+    let uniqueCwds = Array(Set(cwds))
+    let componentsByCwd: [String: [String]] = Dictionary(uniqueKeysWithValues: uniqueCwds.map { cwd in
+      let parts = URL(filePath: cwd).pathComponents.filter { $0 != "/" }
+      return (cwd, parts.isEmpty ? [cwd] : parts)
+    })
+    var depths = Dictionary(uniqueKeysWithValues: uniqueCwds.map { ($0, 1) })
+    while true {
+      var groups: [String: [String]] = [:]
+      for cwd in uniqueCwds {
+        let parts = componentsByCwd[cwd] ?? [cwd]
+        let depth = min(depths[cwd] ?? 1, parts.count)
+        let label = parts.suffix(depth).joined(separator: "/")
+        groups[label, default: []].append(cwd)
+      }
+      var advanced = false
+      for (_, members) in groups where members.count > 1 {
+        for cwd in members {
+          let maxDepth = (componentsByCwd[cwd] ?? [cwd]).count
+          if (depths[cwd] ?? 1) < maxDepth {
+            depths[cwd] = (depths[cwd] ?? 1) + 1
+            advanced = true
+          }
+        }
+      }
+      if !advanced {
+        return Dictionary(uniqueKeysWithValues: uniqueCwds.map { cwd in
+          let parts = componentsByCwd[cwd] ?? [cwd]
+          let depth = min(depths[cwd] ?? 1, parts.count)
+          return (cwd, parts.suffix(depth).joined(separator: "/"))
+        })
+      }
+    }
+  }
+
   public static func conversations(
     in project: SidebarProject,
     from conversations: [ConversationMetadata],

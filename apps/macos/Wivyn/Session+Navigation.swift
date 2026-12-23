@@ -4,8 +4,25 @@ import WivynKit
 extension Session {
   // MARK: Places & Navigation
 
+  func openSearch() {
+    if place == .settings {
+      settings.open(nil)
+      place = .conversation
+    }
+    if !sidebarDocked {
+      sidebarDocked = true
+    }
+    ownerDockExpanded = false
+    searching = true
+    searchHighlightIndex = 0
+    searchFocusNonce &+= 1
+  }
+
   func openSettings(_ section: SettingsSection? = nil) {
     if let section { self.section = section }
+    searching = false
+    query = ""
+    ownerDockExpanded = false
     wivynMindDrillIn = false
     place = .settings
     settings.load()
@@ -13,12 +30,18 @@ extension Session {
 
   func openMind(_ facet: MindStore.Facet? = nil) {
     if let facet { mind.facet = facet }
+    searching = false
+    query = ""
+    ownerDockExpanded = false
     wivynMindDrillIn = false
     place = .mind
     mind.load()
   }
 
   func openSchedule() {
+    searching = false
+    query = ""
+    ownerDockExpanded = false
     wivynMindDrillIn = false
     place = .schedule
     schedule.load()
@@ -26,6 +49,9 @@ extension Session {
 
   func openFeatureMap(cwd: String? = nil) {
     let targetCwd = cwd ?? activeProjectCwd
+    searching = false
+    query = ""
+    ownerDockExpanded = false
     wivynMindDrillIn = false
     place = .featureMap
     recordSwitchVisit(.featureMap)

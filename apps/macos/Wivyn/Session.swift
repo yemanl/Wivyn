@@ -189,9 +189,15 @@ final class Session {
       }
     }
   }
-  /// The sidebar's search and the row being renamed, here so the menu bar's commands reach them.
+  /// The sidebar's search, expansion state, owner dock overlay, and the row being renamed.
   var searching = false
   var query = ""
+  var searchFocusNonce = 0
+  var searchHighlightIndex = 0
+  var expandedShowAllProjects: Set<String> = []
+  var expandedOtherConversations = false
+  var expandedShowAllOther = false
+  var ownerDockExpanded = UserDefaults.standard.bool(forKey: "dockExpanded")
   var renaming: ConversationId?
   var rewindSheet: RewindSheetState?
   var core: Core?

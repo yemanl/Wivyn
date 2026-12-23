@@ -33,9 +33,11 @@ import WivynKit
 /// Telegram `scroll_content_shadow`-inspired top/bottom soft edge fades rendered on pure `CAGradientLayer`s.
 struct ScrollEdgeShadowOverlay: NSViewRepresentable {
   let model: ScrollEdgeModel
+  var baseColor: Color = Palette.paper
+  var showTopHairline: Bool = true
 
   func makeNSView(context: Context) -> ScrollEdgeFadeNSView {
-    let view = ScrollEdgeFadeNSView(frame: .zero)
+    let view = ScrollEdgeFadeNSView(frame: .zero, baseColor: baseColor, showTopHairline: showTopHairline)
     model.view = view
     return view
   }
@@ -44,6 +46,7 @@ struct ScrollEdgeShadowOverlay: NSViewRepresentable {
     if model.view !== nsView {
       model.view = nsView
     }
+    nsView.configure(baseColor: baseColor, showTopHairline: showTopHairline)
     nsView.apply(metrics: model.metrics)
   }
 
@@ -58,12 +61,16 @@ struct ScrollEdgeShadowOverlay: NSViewRepresentable {
   private let topHairline = CALayer()
   private let bottomGradient = CAGradientLayer()
   private var lastMetrics = ScrollEdgeMetrics.zero
+  private var baseColor: Color
+  private var showTopHairline: Bool
 
   override var wantsUpdateLayer: Bool { true }
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
   override func updateLayer() {}
 
-  override init(frame frameRect: NSRect) {
+  init(frame frameRect: NSRect, baseColor: Color = Palette.paper, showTopHairline: Bool = true) {
+    self.baseColor = baseColor
+    self.showTopHairline = showTopHairline
     super.init(frame: frameRect)
     wantsLayer = true
     layerContentsRedrawPolicy = .never
@@ -87,6 +94,12 @@ struct ScrollEdgeShadowOverlay: NSViewRepresentable {
 
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
+
+  func configure(baseColor: Color, showTopHairline: Bool) {
+    self.baseColor = baseColor
+    self.showTopHairline = showTopHairline
+    refreshColors()
+  }
 
   override func viewDidChangeEffectiveAppearance() {
     super.viewDidChangeEffectiveAppearance()
@@ -112,20 +125,21 @@ struct ScrollEdgeShadowOverlay: NSViewRepresentable {
     let top = metrics.topOpacity > 0.005 ? Float(metrics.topOpacity) : 0
     let bottom = metrics.bottomOpacity > 0.005 ? Float(metrics.bottomOpacity) : 0
     topGradient.opacity = top
-    topHairline.opacity = top
+    topHairline.opacity = showTopHairline ? top : 0
     bottomGradient.opacity = bottom
     CATransaction.commit()
   }
 
   private func refreshColors() {
     effectiveAppearance.performAsCurrentDrawingAppearance {
-      let paper = NSColor(Palette.paper)
+      let base = NSColor(baseColor)
       let line = NSColor(Palette.line)
       CATransaction.begin()
       CATransaction.setDisableActions(true)
-      topGradient.colors = [paper.withAlphaComponent(0).cgColor, paper.withAlphaComponent(0.92).cgColor]
+      topGradient.colors = [base.withAlphaComponent(0).cgColor, base.withAlphaComponent(0.92).cgColor]
       topHairline.backgroundColor = line.withAlphaComponent(0.55).cgColor
-      bottomGradient.colors = [paper.withAlphaComponent(0.94).cgColor, paper.withAlphaComponent(0).cgColor]
+      topHairline.opacity = showTopHairline ? (lastMetrics.topOpacity > 0.005 ? Float(lastMetrics.topOpacity) : 0) : 0
+      bottomGradient.colors = [base.withAlphaComponent(0.94).cgColor, base.withAlphaComponent(0).cgColor]
       CATransaction.commit()
     }
   }

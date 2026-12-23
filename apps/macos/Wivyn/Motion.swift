@@ -326,7 +326,8 @@ struct SlipTrack: ViewModifier {
 
   private func move(to target: Target) {
     guard let id = target.id, let frame = target.frame else {
-      withAnimation(Motion.leave) { shown = nil }
+      // Exit immediately so collapsing a group or filtering rows never leaves a lingering slip behind shifted siblings.
+      shown = nil
       return
     }
     let (start, end) = axis == .vertical ? (frame.minY, frame.maxY) : (frame.minX, frame.maxX)
@@ -344,9 +345,9 @@ struct SlipTrack: ViewModifier {
         withAnimation(forward ? Motion.behind : Motion.ahead) { lead = start }
         withAnimation(forward ? Motion.ahead : Motion.behind) { trail = end }
       }
-    } else if start != lead || end != trail {
-      // The row itself moved (a group above it opened): the slip goes with it.
-      withAnimation(Motion.reveal) { (lead, trail) = (start, end) }
+    } else if abs(start - lead) > 0.25 || abs(end - trail) > 0.25 {
+      // Track the row's animated frame directly so the slip stays locked to it as sibling groups expand or collapse.
+      (lead, trail) = (start, end)
     }
   }
 }

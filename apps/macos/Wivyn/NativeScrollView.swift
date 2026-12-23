@@ -1,6 +1,7 @@
 import AppKit
 import QuartzCore
 import SwiftUI
+import WivynKit
 
 // MARK: - Anchor Registration for NativeScrollView
 
@@ -96,11 +97,13 @@ struct NativeScrollView<Content: View>: View {
   let shrinkToFit: Bool
   let maxHeight: CGFloat?
   let proxy: NativeScrollProxy?
+  let edgeFadeColor: Color?
   let tag: String
   let content: Content
 
   @Environment(\.self) private var environment
   @Environment(\.colorScheme) private var colorScheme
+  @State private var edgeModel = ScrollEdgeModel()
 
   init(
     _ axes: Axis.Set = .vertical,
@@ -108,6 +111,7 @@ struct NativeScrollView<Content: View>: View {
     shrinkToFit: Bool = false,
     maxHeight: CGFloat? = nil,
     proxy: NativeScrollProxy? = nil,
+    edgeFadeColor: Color? = nil,
     tag: String = "native-scroll",
     @ViewBuilder content: () -> Content
   ) {
@@ -116,6 +120,7 @@ struct NativeScrollView<Content: View>: View {
     self.shrinkToFit = shrinkToFit
     self.maxHeight = maxHeight
     self.proxy = proxy
+    self.edgeFadeColor = edgeFadeColor
     self.tag = tag
     self.content = content()
   }
@@ -127,11 +132,48 @@ struct NativeScrollView<Content: View>: View {
       shrinkToFit: shrinkToFit,
       maxHeight: maxHeight,
       proxy: proxy,
+      edgeModel: edgeFadeColor != nil ? edgeModel : nil,
       tag: tag,
       colorScheme: colorScheme,
       environment: environment,
       content: content
     )
+    .overlay {
+      if let edgeFadeColor {
+        ScrollEdgeShadowOverlay(model: edgeModel, baseColor: edgeFadeColor, showTopHairline: false)
+          .allowsHitTesting(false)
+      }
+    }
+  }
+}
+
+/// Pins scroll content strictly to the top-leading corner of the hosting view while preserving SwiftUI's
+/// unspecified scroll-axis proposal. Prevents `NSHostingView` from vertically centering animating content
+/// (which shifts stationary views by `±ΔH/2` and tears layers apart when content height animates).
+private struct TopLeadingPinnedLayout: Layout {
+  let horizontal: Bool
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let child = subviews.first else { return .zero }
+    if horizontal {
+      let fit = child.sizeThatFits(ProposedViewSize(width: nil, height: proposal.height))
+      let w = proposal.width.map { $0.isFinite && $0 < 1_000_000 ? max($0, fit.width) : fit.width } ?? fit.width
+      let h = proposal.height.map { $0.isFinite && $0 < 1_000_000 ? max($0, fit.height) : fit.height } ?? fit.height
+      return CGSize(width: w, height: h)
+    } else {
+      let fit = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+      let w = proposal.width.map { $0.isFinite && $0 < 1_000_000 ? $0 : fit.width } ?? fit.width
+      let h = proposal.height.map { $0.isFinite && $0 < 1_000_000 ? max($0, fit.height) : fit.height } ?? fit.height
+      return CGSize(width: w, height: h)
+    }
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard let child = subviews.first else { return }
+    let childProposal = horizontal
+      ? ProposedViewSize(width: nil, height: bounds.height)
+      : ProposedViewSize(width: bounds.width, height: nil)
+    child.place(at: bounds.origin, anchor: .topLeading, proposal: childProposal)
   }
 }
 
@@ -204,20 +246,25 @@ private final class FlippedHostingDocumentView<Hosted: View>: FlippedHostingDocu
     controller.sizeThatFits(in: proposal)
   }
 
-  func syncSize(viewportSize: CGSize) {
+  func syncSize(viewportSize: CGSize, measuredContentSize: CGSize? = nil) {
     guard !syncing, !ScrollActivity.isScrolling, viewportSize.width > 0 || viewportSize.height > 0 else { return }
     syncing = true
     defer { syncing = false }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    defer { CATransaction.commit() }
     if isHorizontal {
       let targetH = max(1, viewportSize.height)
-      let fit = controller.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: targetH))
+      let fit = measuredContentSize
+        ?? controller.sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: targetH))
       let contentW = max(1, ceil(fit.width))
       let targetW = max(viewportSize.width, contentW)
       let finalH = max(targetH, ceil(fit.height))
       if abs(frame.width - targetW) > 0.5 || abs(frame.height - finalH) > 0.5 {
         frame = CGRect(x: 0, y: 0, width: targetW, height: finalH)
       }
-      let desiredHost = CGRect(x: 0, y: 0, width: contentW, height: finalH)
+      // Keep hosting view at least viewport-wide so in-viewport horizontal changes never resize the host layer.
+      let desiredHost = CGRect(x: 0, y: 0, width: targetW, height: finalH)
       if abs(controller.view.frame.width - desiredHost.width) > 0.5
         || abs(controller.view.frame.height - desiredHost.height) > 0.5
         || controller.view.frame.origin != .zero
@@ -226,14 +273,17 @@ private final class FlippedHostingDocumentView<Hosted: View>: FlippedHostingDocu
       }
     } else {
       let targetW = max(1, viewportSize.width)
-      let fit = controller.sizeThatFits(in: CGSize(width: targetW, height: CGFloat.greatestFiniteMagnitude))
+      let fit = measuredContentSize
+        ?? controller.sizeThatFits(in: CGSize(width: targetW, height: CGFloat.greatestFiniteMagnitude))
       let contentH = max(1, ceil(fit.height))
       let targetH = max(viewportSize.height, contentH)
       if abs(frame.width - targetW) > 0.5 || abs(frame.height - targetH) > 0.5 {
         frame = CGRect(x: 0, y: 0, width: targetW, height: targetH)
       }
-      // Pin SwiftUI content to y = 0 at the top of the flipped document view.
-      let desiredHost = CGRect(x: 0, y: 0, width: targetW, height: contentH)
+      // Match the document view's height (`targetH = max(viewportH, contentH)`) while `TopLeadingPinnedLayout`
+      // pins SwiftUI content to y = 0. Whenever content fits within the viewport, `controller.view.frame.height`
+      // remains invariant across expand/collapse animations, eliminating AppKit/SwiftUI coordinate-flip tearing.
+      let desiredHost = CGRect(x: 0, y: 0, width: targetW, height: targetH)
       if abs(controller.view.frame.width - desiredHost.width) > 0.5
         || abs(controller.view.frame.height - desiredHost.height) > 0.5
         || controller.view.frame.origin != .zero
@@ -252,6 +302,7 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
   let shrinkToFit: Bool
   let maxHeight: CGFloat?
   let proxy: NativeScrollProxy?
+  let edgeModel: ScrollEdgeModel?
   let tag: String
   let colorScheme: ColorScheme
   let environment: EnvironmentValues
@@ -271,26 +322,28 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
       colorScheme
     }
     return AnyView(
-      content
-        // Match SwiftUI ScrollView's unspecified scroll-axis proposal so flexible children
-        // (GeometryReader + aspectRatio, expanding rows, wrapping subtitles) never steal
-        // height budget from sibling rows or cause vertical-centering drift.
-        .fixedSize(horizontal: horizontal, vertical: !horizontal)
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { oldSize, newSize in
-          guard !ScrollActivity.isScrolling else { return }
-          let changed = horizontal
-            ? abs(newSize.width - oldSize.width) > 0.5
-            : abs(newSize.height - oldSize.height) > 0.5
-          guard changed else { return }
-          coordinator.requestSync()
-        }
-        .transformEnvironment(\.self) { env in
-          env = environment
-          env.colorScheme = liveScheme
-        }
-        .environment(\.registerNativeScrollAnchor) { id, rect in
-          coordinator.anchors[id] = rect
-        }
+      TopLeadingPinnedLayout(horizontal: horizontal) {
+        content
+          // Match SwiftUI ScrollView's unspecified scroll-axis proposal so flexible children
+          // (GeometryReader + aspectRatio, expanding rows, wrapping subtitles) never steal
+          // height budget from sibling rows or cause vertical-centering drift.
+          .fixedSize(horizontal: horizontal, vertical: !horizontal)
+          .onGeometryChange(for: CGSize.self) { $0.size } action: { oldSize, newSize in
+            guard !ScrollActivity.isScrolling else { return }
+            let changed = horizontal
+              ? abs(newSize.width - oldSize.width) > 0.5
+              : abs(newSize.height - oldSize.height) > 0.5
+            guard changed else { return }
+            coordinator.requestSync(measuredContentSize: newSize)
+          }
+      }
+      .transformEnvironment(\.self) { env in
+        env = environment
+        env.colorScheme = liveScheme
+      }
+      .environment(\.registerNativeScrollAnchor) { id, rect in
+        coordinator.anchors[id] = rect
+      }
     )
   }
 
@@ -306,8 +359,12 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
 
     context.coordinator.scrollView = scroll
     context.coordinator.documentView = doc
+    context.coordinator.edgeModel = edgeModel
     context.coordinator.attachProxy(proxy, isHorizontal: isHorizontal)
     context.coordinator.observeViewportResize(scroll: scroll)
+    scroll.onGeometryChange = { [weak coordinator = context.coordinator] geo in
+      coordinator?.updateEdgeFade(geo)
+    }
     scroll.onWindowAttached = { [weak coordinator = context.coordinator] in
       coordinator?.requestSync()
     }
@@ -325,6 +382,7 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
 
     let c = context.coordinator
     c.shrinkToFit = shrinkToFit
+    c.edgeModel = edgeModel
     c.attachProxy(proxy, isHorizontal: isHorizontal)
     if let doc = c.documentView {
       doc.isHorizontal = isHorizontal
@@ -367,11 +425,21 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
   final class Coordinator {
     weak var scrollView: ZeroOverdrawScrollView?
     weak var documentView: FlippedHostingDocumentView<Hosted>?
+    var edgeModel: ScrollEdgeModel?
     var shrinkToFit = false
     var anchors: [String: CGRect] = [:]
     private var frameObserver: NSObjectProtocol?
     private var scrollActivityToken: UUID?
     private var needsSyncAfterScroll = false
+
+    func updateEdgeFade(_ geo: ZeroOverdrawScrollView.ScrollGeometry) {
+      edgeModel?.update(
+        ScrollEdgeMetrics.evaluate(
+          distanceFromTop: geo.distanceFromTop,
+          distanceFromBottom: geo.distanceFromBottom
+        )
+      )
+    }
 
     func teardown() {
       if let frameObserver {
@@ -384,7 +452,7 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
       }
     }
 
-    func requestSync() {
+    func requestSync(measuredContentSize: CGSize? = nil) {
       guard let scroll = scrollView, let doc = documentView else { return }
       if ScrollActivity.isScrolling {
         needsSyncAfterScroll = true
@@ -392,8 +460,24 @@ private struct _NativeScrollRepresentable<Content: View>: NSViewRepresentable {
       }
       needsSyncAfterScroll = false
       let priorFrame = doc.frame
-      doc.syncSize(viewportSize: scroll.contentSize)
+      doc.syncSize(viewportSize: scroll.contentSize, measuredContentSize: measuredContentSize)
       if doc.frame != priorFrame {
+        // Clamp scroll offset when document shrinks while deep-scrolled so VSyncScrollEngine stays in sync.
+        if !doc.isHorizontal {
+          let maxScrollY = max(0, doc.frame.height - scroll.contentView.bounds.height)
+          let currentY = scroll.contentView.bounds.origin.y
+          if currentY > maxScrollY + 0.5 {
+            let clamped = CGPoint(x: scroll.contentView.bounds.origin.x, y: maxScrollY)
+            scroll.syncExternalScrollOriginY(maxScrollY)
+            ScrollActivity.performProgrammaticScroll {
+              scroll.contentView.scroll(to: clamped)
+              scroll.reflectScrolledClipView(scroll.contentView)
+            }
+          } else {
+            scroll.reflectScrolledClipView(scroll.contentView)
+          }
+        }
+        scroll.emitGeometryIfChanged()
         if shrinkToFit {
           scroll.invalidateIntrinsicContentSize()
         }

@@ -39,27 +39,38 @@ final class SidebarWorkClock {
 /// and zero per-frame offscreen Metal blur textures), preserving the exact vine morph and luminous sheen halo.
 struct SidebarWorkIndicator: View {
   var open = false
+  var compact = false
+  var baselineOffset: CGFloat = Metrics.sidebarWorkBaseline
   @Environment(SidebarWorkClock.self) private var clock
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.appearsActive) private var appearsActive
+
+  private var width: CGFloat {
+    compact && open ? 14 : Metrics.sidebarWorkWidth
+  }
+
+  private var height: CGFloat {
+    compact ? 18 : Metrics.sidebarRow
+  }
 
   var body: some View {
     ZStack {
       if open {
         Text("O")
-          .font(.system(size: Metrics.ui, weight: .semibold))
+          .font(Typeface.ui(Metrics.ui, weight: .semibold))
           .foregroundStyle(Palette.petal)
           .transition(.opacity)
       } else {
         SidebarWorkLayerView(
           clock: clock,
           running: clock.isRunning && appearsActive && !reduceMotion,
-          reduced: reduceMotion
+          reduced: reduceMotion,
+          baselineOffset: baselineOffset
         )
         .transition(.opacity)
       }
     }
-    .frame(width: Metrics.sidebarWorkWidth, height: Metrics.sidebarRow)
+    .frame(width: width, height: height)
     .fixedSize()
     .animation(Motion.leave, value: open)
     .accessibilityElement(children: .ignore)
@@ -71,11 +82,12 @@ private struct SidebarWorkLayerView: NSViewRepresentable {
   let clock: SidebarWorkClock
   let running: Bool
   let reduced: Bool
+  let baselineOffset: CGFloat
 
   func makeNSView(context: Context) -> HostView { HostView() }
 
   func updateNSView(_ view: HostView, context: Context) {
-    view.configure(clock: clock, running: running, reduced: reduced)
+    view.configure(clock: clock, running: running, reduced: reduced, baselineOffset: baselineOffset)
   }
 
   static func dismantleNSView(_ view: HostView, coordinator: ()) {
@@ -87,6 +99,7 @@ private struct SidebarWorkLayerView: NSViewRepresentable {
     private var clock: SidebarWorkClock?
     private var isRunning = false
     private var isReduced = false
+    private var baselineOffset: CGFloat = Metrics.sidebarWorkBaseline
     private var engineToken: AnimationEngine.Token?
     private var lastDrawWall: CFTimeInterval = 0
     private var currentFrame: SidebarWorkGeometry.Frame?
@@ -118,11 +131,12 @@ private struct SidebarWorkLayerView: NSViewRepresentable {
       syncSubscription()
     }
 
-    func configure(clock: SidebarWorkClock, running: Bool, reduced: Bool) {
-      let changed = self.clock !== clock || self.isReduced != reduced
+    func configure(clock: SidebarWorkClock, running: Bool, reduced: Bool, baselineOffset: CGFloat) {
+      let changed = self.clock !== clock || self.isReduced != reduced || abs(self.baselineOffset - baselineOffset) > 0.01
       self.clock = clock
       self.isRunning = running
       self.isReduced = reduced
+      self.baselineOffset = baselineOffset
       syncSubscription()
       if changed || currentFrame == nil {
         currentFrame = clock.frame(at: .now, reduced: reduced)
@@ -182,7 +196,7 @@ private struct SidebarWorkLayerView: NSViewRepresentable {
     override func draw(_ dirtyRect: NSRect) {
       guard let ctx = NSGraphicsContext.current?.cgContext, let frame = currentFrame else { return }
       ctx.saveGState()
-      ctx.translateBy(x: bounds.midX, y: bounds.midY + Metrics.sidebarWorkBaseline)
+      ctx.translateBy(x: bounds.midX, y: bounds.midY + baselineOffset)
 
       ctx.setFillColor(inkColor)
       ctx.addPath(frame.path)

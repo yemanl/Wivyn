@@ -1,6 +1,18 @@
 import SwiftUI
 import WivynKit
 
+private struct SidebarInteractiveKey: EnvironmentKey {
+  static let defaultValue: Bool = true
+}
+
+extension EnvironmentValues {
+  /// False while the docked sidebar is collapsed to zero width so mounted controls pause idle animations and skip focus.
+  var sidebarInteractive: Bool {
+    get { self[SidebarInteractiveKey.self] }
+    set { self[SidebarInteractiveKey.self] = newValue }
+  }
+}
+
 /// The shell, after Linear: one canvas holds the title strip and the sidebar, and the page is a paper card inset in it.
 /// The sidebar is drawn here rather than by NavigationSplitView, whose glass column breaks the canvas into panes.
 /// Hidden, it leaves no rail; hovering the toggle or the left edge brings it out floating, and clicking docks it.
@@ -36,7 +48,15 @@ struct ContentView: View {
         VStack(spacing: 0) {
           titleStrip
           HStack(spacing: 0) {
-            if docked { sidebar.frame(width: sidebarWidth).transition(.move(edge: .leading)) }
+            // Keep the docked sidebar mounted inside a clipping width container so collapse/expand glides
+            // smoothly without tearing down WivynPetCanvas / NativeScrollView or losing scroll position.
+            sidebar
+              .environment(\.sidebarInteractive, docked)
+              .frame(width: sidebarWidth)
+              .frame(width: docked ? sidebarWidth : 0, alignment: .trailing)
+              .clipped()
+              .allowsHitTesting(docked)
+              .accessibilityHidden(!docked)
             page
           }
         }
@@ -105,8 +125,9 @@ struct ContentView: View {
         )
       }
       .buttonStyle(KeyButton())
-      .keyboardShortcut("s", modifiers: [.command, .control])
       .help(docked ? "收起侧栏（⌘B）" : "停靠侧栏（⌘B）")
+      .accessibilityLabel(docked ? "收起侧栏" : "展开侧栏")
+      .accessibilityIdentifier("titleStrip.sidebarToggle")
       .onHover { if $0 && !docked { peeking = true } }
       .padding(.leading, toggleInset)
       .opacity(windowControlsEnd == nil ? 0 : 1)

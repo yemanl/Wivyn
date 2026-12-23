@@ -10,6 +10,7 @@ extension Session {
   func newConversation(cwd: String? = nil) {
     searching = false
     query = ""
+    ownerDockExpanded = false
     let initialDraft = draft
     draft = nil
     place = .conversation
@@ -83,6 +84,7 @@ extension Session {
   func openWivynConversation() {
     searching = false
     query = ""
+    ownerDockExpanded = false
     wivynMindDrillIn = false
     place = .conversation
     let personal = personalConversations
@@ -105,6 +107,16 @@ extension Session {
   /// loose. A pinned one stays where it lives and rises to the top of that group, in the owner's order.
   var looseConversations: [ConversationMetadata] {
     SidebarGrouping.looseConversations(from: conversations, projects: projects, pins: pins)
+  }
+
+  /// Unarchived conversations whose project folder was removed from the sidebar; shown under "其他对话".
+  var detachedProjectConversations: [ConversationMetadata] {
+    SidebarGrouping.detachedProjectConversations(from: conversations, projects: projects, pins: pins)
+  }
+
+  /// Unique display names for listed projects (folder name when unique; parent-qualified on duplicates).
+  var projectDisplayNames: [String: String] {
+    SidebarGrouping.projectDisplayNames(for: projects.map(\.cwd))
   }
 
   func conversations(in project: SidebarProject) -> [ConversationMetadata] {
@@ -163,7 +175,13 @@ extension Session {
           projects.append(SidebarProject(cwd: value.cwd, pinned: false, lastUsedAt: Date().formatted(.iso8601)))
         }
         expandedProjects.insert(value.cwd)
-      case .remove(let value): projects.removeAll { $0.cwd == value.cwd }
+      case .remove(let value):
+        projects.removeAll { $0.cwd == value.cwd }
+        expandedProjects.remove(value.cwd)
+        expandedShowAllProjects.remove(value.cwd)
+        if conversations.contains(where: { !$0.archived && $0.project?.cwd == value.cwd }) {
+          expandedOtherConversations = true
+        }
       case .pin(let value):
         if let index = projects.firstIndex(where: { $0.cwd == value.cwd }) { projects[index].pinned = value.pinned }
       }
@@ -178,8 +196,19 @@ extension Session {
         let updated = try await activeCore.call(Modules.Conversations.Project.self, change)
         guard self.isCurrentConnection(activeCore, connectionGen) else { return }
         self.projects = updated
-        if case .add = change, let added = self.projects.first(where: { $0.cwd == URL(filePath: change.cwd).resolvingSymlinksInPath().path }) {
-          self.expandedProjects.insert(added.cwd)
+        switch change {
+        case .add:
+          if let added = self.projects.first(where: { $0.cwd == URL(filePath: change.cwd).resolvingSymlinksInPath().path }) {
+            self.expandedProjects.insert(added.cwd)
+          }
+        case .remove(let value):
+          self.expandedProjects.remove(value.cwd)
+          self.expandedShowAllProjects.remove(value.cwd)
+          if self.conversations.contains(where: { !$0.archived && $0.project?.cwd == value.cwd }) {
+            self.expandedOtherConversations = true
+          }
+        case .pin:
+          break
         }
       } catch {
         guard self.isCurrentConnection(activeCore, connectionGen) else { return }

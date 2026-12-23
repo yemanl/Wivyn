@@ -9,6 +9,7 @@ import WivynKit
 struct WivynHeroEntry: View {
   @Environment(Session.self) private var session
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.sidebarInteractive) private var sidebarInteractive
   @FocusState private var focused: Bool
   @State private var hovered = false
   @State private var typedReply = ""
@@ -20,6 +21,11 @@ struct WivynHeroEntry: View {
 
   private static let defaultWhisper = "日常的事直接在这儿丢给我"
   private static let pokeLines = ["在呢。", "听着呢。", "嗯？怎么了。", "随时在。", "说吧，我在看。"]
+  private static let sleepPokeLines = [
+    "在整理记忆，有事可以直接说。",
+    "休眠整理中，随时可发消息。",
+    "低功耗整理中，消息会正常收到。",
+  ]
 
   private var selected: Bool { session.isViewingPersonalConversation }
   private var working: Bool { session.isPersonalWorking }
@@ -61,25 +67,26 @@ struct WivynHeroEntry: View {
           size: 56,
           working: working,
           sleeping: isSleeping,
+          active: sidebarInteractive,
           previewGaze: previewGaze,
           previewExpression: previewExpression,
           onPoke: pokePet
         )
         .opacity(selected || hovered ? 1.0 : 0.88)
 
-        HStack(spacing: 5) {
-          Text("Wivyn")
-            .font(Typeface.italic(17.5))
-            .tracking(0.35)
-            .foregroundStyle(titleInk)
-            .lineLimit(1)
-
-          if working || finished {
-            SidebarWorkIndicator(open: !working)
-              .frame(height: 15)
+        Text("Wivyn")
+          .font(Typeface.italic(17.5))
+          .tracking(0.35)
+          .foregroundStyle(titleInk)
+          .lineLimit(1)
+          .overlay(alignment: .trailing) {
+            if working || finished {
+              SidebarWorkIndicator(open: !working, compact: true, baselineOffset: 0.5)
+                .offset(x: working ? 26 : 16)
+                .transition(.opacity)
+            }
           }
-        }
-        .padding(.top, 10)
+          .padding(.top, 10)
 
         HStack(spacing: 2) {
           Text(subtitle)
@@ -100,18 +107,24 @@ struct WivynHeroEntry: View {
         .padding(.horizontal, 14)
       }
       .frame(maxWidth: .infinity)
-      .padding(.top, 14)
-      .padding(.bottom, 16)
-      .background {
-        if !selected && hovered {
-          Rectangle().fill(Palette.hover.opacity(0.45))
+      .padding(.top, 12)
+      .padding(.bottom, 14)
+      .modifier(Haze(radius: 10, active: !selected && sidebarInteractive, instant: false, onHoverChange: { hovered = $0 }))
+      .overlay {
+        if focused {
+          RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .strokeBorder(Palette.wisteria.opacity(0.65), lineWidth: 1.5)
+            .allowsHitTesting(false)
         }
       }
-      .contentShape(Rectangle())
-      .onHover { hovered = $0 }
+      .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .padding(.horizontal, Metrics.sidebarInset)
+      .padding(.top, 2)
+      .padding(.bottom, 2)
       .onTapGesture { session.openWivynConversation() }
-      .focusable()
+      .focusable(sidebarInteractive)
       .focused($focused)
+      .focusEffectDisabled()
       .onKeyPress(.return) { session.openWivynConversation(); return .handled }
       .onKeyPress(.space) { session.openWivynConversation(); return .handled }
 
@@ -140,6 +153,7 @@ struct WivynHeroEntry: View {
     .accessibilityValue(subtitle)
     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     .accessibilityAction { session.openWivynConversation() }
+    .accessibilityAction(named: Text("戳一下 Wivyn")) { pokePet() }
   }
 
   @ViewBuilder
@@ -180,10 +194,11 @@ struct WivynHeroEntry: View {
     session.openWivynConversation()
     pokeTurn &+= 1
     let mine = pokeTurn
-    let pool = Self.pokeLines.indices.filter { $0 != lastLineIndex }
+    let lines = isSleeping ? Self.sleepPokeLines : Self.pokeLines
+    let pool = lines.indices.filter { $0 != lastLineIndex }
     let chosen = pool.randomElement() ?? 0
     lastLineIndex = chosen
-    let line = Self.pokeLines[chosen]
+    let line = lines[chosen]
     typedReply = ""
     showingReply = true
     Task { @MainActor in

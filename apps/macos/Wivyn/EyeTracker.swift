@@ -33,6 +33,7 @@ struct WivynPetView: View {
   var size: CGFloat = 56
   var working: Bool = false
   var sleeping: Bool = false
+  var active: Bool = true
   var previewGaze: CGPoint? = nil
   var previewExpression: WivynPetExpression? = nil
   var onPoke: (() -> Void)? = nil
@@ -48,7 +49,7 @@ struct WivynPetView: View {
       bounce: bounce,
       working: working,
       sleeping: sleeping,
-      active: appearsActive,
+      active: appearsActive && active,
       reduced: reduceMotion,
       previewGaze: previewGaze,
       previewExpression: previewExpression,
