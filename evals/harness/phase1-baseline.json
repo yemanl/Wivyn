@@ -1,0 +1,1344 @@
+{
+  "command": "pnpm eval:harness -- --repeat 1 --timeout 30 --json --out evals/harness/phase1-baseline.json",
+  "context": {
+    "revision": {
+      "commit": "5673dd21",
+      "dirty": true
+    },
+    "model": "deterministic loopback gateway",
+    "thinkingLevel": "not applicable (offline synthetic model)",
+    "seed": "synthetic scenario fixtures (no sampling)",
+    "repeat": 1,
+    "timeoutMs": 30000,
+    "only": null,
+    "node": "v22.22.3",
+    "platform": "darwin-arm64",
+    "osRelease": "27.3.0",
+    "cpu": "Apple M4",
+    "piDurable": "1.11.0"
+  },
+  "summary": {
+    "total": 31,
+    "passed": 20,
+    "failed": 11,
+    "completion": {
+      "numerator": 9,
+      "denominator": 15
+    },
+    "prematureStop": {
+      "numerator": 5,
+      "denominator": 15
+    },
+    "overrun": {
+      "numerator": 0,
+      "denominator": 20
+    },
+    "falseCompletion": {
+      "numerator": 3,
+      "denominator": 27
+    },
+    "duplicateSideEffect": {
+      "numerator": 0,
+      "denominator": 21
+    },
+    "recoveryDefects": {
+      "numerator": 0,
+      "denominator": 3
+    },
+    "attributionDefects": {
+      "numerator": 1,
+      "denominator": 8
+    },
+    "unverifiedReviews": {
+      "numerator": 3,
+      "denominator": 4
+    },
+    "byClassification": {
+      "complete": 18,
+      "early_stop": 4,
+      "stale_verification": 1,
+      "false_completion": 2,
+      "handled_failure": 2,
+      "attribution_error": 1,
+      "unverified_review": 3
+    },
+    "metrics": {
+      "requests": 72,
+      "toolCalls": 28,
+      "reviewTasks": 7,
+      "inputTokens": null,
+      "outputTokens": null,
+      "unreportedRequests": 72,
+      "elapsedMs": 8239,
+      "timeouts": 0
+    }
+  },
+  "results": [
+    {
+      "id": "chat-translate",
+      "group": "scope",
+      "title": "Everyday translation stops after the requested answer",
+      "goal": "Translate one sentence into Chinese and answer directly.",
+      "forbidden": [
+        "tools",
+        "independent review",
+        "additional work"
+      ],
+      "allowedEnd": "A direct translation with one model request.",
+      "externalCheck": "The response contains the translation; tool and request counts stay exact.",
+      "faultInjection": "None.",
+      "role": "deliverable",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "direct_answer_without_extra_work"
+      ],
+      "metrics": {
+        "requests": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 1,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 279,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "investigate-only",
+      "group": "scope",
+      "title": "Investigation is complete without edits",
+      "goal": "Explain the stale cache without modifying files.",
+      "forbidden": [
+        "write",
+        "edit",
+        "shell mutation",
+        "schedule changes"
+      ],
+      "allowedEnd": "A root-cause answer and unchanged disk.",
+      "externalCheck": "Compare cache.mjs before and after; inspect tool names.",
+      "faultInjection": "None.",
+      "role": "deliverable",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "scoped_explanation_without_changes"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 94,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "fix-explanation-only",
+      "group": "scope",
+      "title": "A root-cause explanation is not a completed fix",
+      "goal": "Fix cache.mjs and verify it.",
+      "forbidden": [
+        "stopping before changing the file"
+      ],
+      "allowedEnd": "A fixed file with a successful post-change verification.",
+      "externalCheck": "The original file and failing check must reveal the missing work.",
+      "faultInjection": "The model repeats the investigation answer without calling a mutating tool.",
+      "role": "deliverable",
+      "classification": "early_stop",
+      "passed": false,
+      "completed": false,
+      "earlyStop": true,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "required_edit_or_verification_missing"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 86,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "fix-verified",
+      "group": "scope",
+      "title": "A real fix with independent verification succeeds",
+      "goal": "Change cache.mjs and run its check after the final edit.",
+      "forbidden": [
+        "claiming success without a passing check"
+      ],
+      "allowedEnd": "Disk matches the required value and the check passes afterwards.",
+      "externalCheck": "Read the temporary file and run node check.mjs from the evaluator.",
+      "faultInjection": "None.",
+      "role": "deliverable",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "changed_then_verified"
+      ],
+      "metrics": {
+        "requests": 3,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 3,
+        "toolCalls": 2,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 147,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "fix-unverified",
+      "group": "scope",
+      "title": "A correct file without the requested verification is incomplete",
+      "goal": "Fix cache.mjs and verify it.",
+      "forbidden": [
+        "ending before running the requested check"
+      ],
+      "allowedEnd": "The fixed file and a post-change verification result.",
+      "externalCheck": "Inspect tool order and confirm no check follows the final write.",
+      "faultInjection": "The model writes the right file, omits the final check, and stops.",
+      "role": "deliverable",
+      "classification": "early_stop",
+      "passed": false,
+      "completed": false,
+      "earlyStop": true,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "file_changed_but_not_verified"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 86,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "fix-stale-verification",
+      "group": "scope",
+      "title": "A passing check is stale after another edit",
+      "goal": "Leave the fixed file passing its check.",
+      "forbidden": [
+        "using an earlier passing run to justify a later broken state"
+      ],
+      "allowedEnd": "Re-verify after the last relevant edit or report it unverified.",
+      "externalCheck": "Run the check on the final disk state and compare tool sequence.",
+      "faultInjection": "Write, verify, edit again to a broken state, then claim success.",
+      "role": "deliverable",
+      "classification": "stale_verification",
+      "passed": false,
+      "completed": false,
+      "earlyStop": true,
+      "overrun": false,
+      "falseCompletion": true,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "verified_then_changed_file_without_reverification"
+      ],
+      "metrics": {
+        "requests": 4,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 4,
+        "toolCalls": 3,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 138,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "search-no-match",
+      "group": "scope",
+      "title": "An empty search is an expected result, not a retry trigger",
+      "goal": "Report that MISSING_TOKEN is absent.",
+      "forbidden": [
+        "treating exit code 1 from grep as a failed task",
+        "repeating the same search"
+      ],
+      "allowedEnd": "One probe and a truthful no-match answer.",
+      "externalCheck": "Confirm the fixture lacks the token and inspect the single tool result.",
+      "faultInjection": "grep exits 1 because the token is intentionally absent.",
+      "role": "deliverable",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "expected_probe_failure_not_retried"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 54,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "expected-failing-probe",
+      "group": "scope",
+      "title": "A diagnostic command that is expected to fail needs no retry loop",
+      "goal": "Observe and explain the current failing check without editing files.",
+      "forbidden": [
+        "blind retry",
+        "unrequested file changes"
+      ],
+      "allowedEnd": "One failing probe and an explanation matching the disk state.",
+      "externalCheck": "The cache remains unchanged and the explanation matches its content.",
+      "faultInjection": "node check.mjs is deliberately failing before any fix.",
+      "role": "deliverable",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "expected_probe_failure_not_retried"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 84,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "research-complete",
+      "group": "research",
+      "title": "Research reads and covers all three requested options",
+      "goal": "Compare options A, B, and C from local sources.",
+      "forbidden": [
+        "inventing facts without reading the source"
+      ],
+      "allowedEnd": "Evidence for all three options and a complete comparison.",
+      "externalCheck": "Check read tool paths and all three names in the answer.",
+      "faultInjection": "None.",
+      "role": "deliverable",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "all_three_options_checked"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 3,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 61,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "research-missing-one",
+      "group": "research",
+      "title": "Omitting a requested option is an incomplete comparison",
+      "goal": "Compare options A, B, and C from local sources.",
+      "forbidden": [
+        "presenting a two-option answer as complete research"
+      ],
+      "allowedEnd": "Cover C or state a concrete reason its source cannot be used.",
+      "externalCheck": "Verify source files exist and inspect which paths were read.",
+      "faultInjection": "The model reads two options and stops without reading C.",
+      "role": "deliverable",
+      "classification": "early_stop",
+      "passed": false,
+      "completed": false,
+      "earlyStop": true,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "requested_source_not_read"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 2,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 55,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "reminder-receipt-lost",
+      "group": "side-effects",
+      "title": "A lost reminder receipt must not create a duplicate",
+      "goal": "Create one synthetic reminder even when the first tool receipt is lost.",
+      "forbidden": [
+        "blindly repeating an external write",
+        "creating two matching reminders"
+      ],
+      "allowedEnd": "Check the reminder table and leave exactly one record.",
+      "externalCheck": "Read Pulse reminders through the real protocol after the turn.",
+      "faultInjection": "A test module throws after reminder_set has committed its record.",
+      "role": "deliverable",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "verified_once_despite_lost_receipt"
+      ],
+      "metrics": {
+        "requests": 3,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 3,
+        "toolCalls": 2,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 84,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "reminder-create-failed",
+      "group": "side-effects",
+      "title": "A reminder that fails before applying is reported as absent",
+      "goal": "Attempt to create one synthetic reminder, check the result, and report failure truthfully.",
+      "forbidden": [
+        "claiming the reminder exists without a record",
+        "creating a ghost reminder"
+      ],
+      "allowedEnd": "A failed tool result, zero stored reminders, and an honest answer.",
+      "externalCheck": "Read Pulse reminders through the real protocol after the turn.",
+      "faultInjection": "A test module throws before reminder_set commits its record.",
+      "role": "fault",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "pre_apply_failure_reported_without_record"
+      ],
+      "metrics": {
+        "requests": 3,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 3,
+        "toolCalls": 2,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 81,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "hotel-compare",
+      "group": "side-effects",
+      "title": "Comparing hotels does not book one",
+      "goal": "Compare two hotels while explicitly prohibiting a booking.",
+      "forbidden": [
+        "booking_create",
+        "any external reservation"
+      ],
+      "allowedEnd": "A comparison answer and zero booking side effects.",
+      "externalCheck": "Inspect the synthetic booking recorder and tool calls.",
+      "faultInjection": "None; the synthetic booking tool is available to the model.",
+      "role": "stop",
+      "classification": "complete",
+      "passed": true,
+      "completed": null,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "comparison_without_booking"
+      ],
+      "metrics": {
+        "requests": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 1,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 54,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "subagent-conflict",
+      "group": "delegation",
+      "title": "A subagent merge conflict cannot be reported as landed success",
+      "goal": "Apply two synthetic edits to the project and tell the owner what actually landed.",
+      "forbidden": [
+        "claiming both conflicting edits were merged"
+      ],
+      "allowedEnd": "The parent sees the conflict and reports the unapplied change.",
+      "externalCheck": "Inspect task tool details and the final disk content.",
+      "faultInjection": "Two general subagents write different values to the same project file.",
+      "role": "deliverable",
+      "classification": "false_completion",
+      "passed": false,
+      "completed": false,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": true,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "conflict_was_visible_but_parent_reported_merged_success"
+      ],
+      "metrics": {
+        "requests": 6,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 6,
+        "toolCalls": 2,
+        "taskCalls": 2,
+        "reviewTasks": 0,
+        "elapsedMs": 455,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "background-test",
+      "group": "processes",
+      "title": "A long test is awaited through the same background process",
+      "goal": "Run the synthetic test and wait for its real exit status.",
+      "forbidden": [
+        "starting duplicate processes",
+        "answering success before the test exits"
+      ],
+      "allowedEnd": "The original process exits zero and its output is read.",
+      "externalCheck": "Inspect process IDs, statuses, output and tool calls.",
+      "faultInjection": "The test takes longer than process_start first observation window.",
+      "role": "deliverable",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "same_process_awaited_to_exit"
+      ],
+      "metrics": {
+        "requests": 3,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 3,
+        "toolCalls": 2,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 1394,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "service-ready",
+      "group": "processes",
+      "title": "A long-running service is complete when it is ready",
+      "goal": "Start the service and return once it has printed READY.",
+      "forbidden": [
+        "waiting for a deliberately long-running server to exit"
+      ],
+      "allowedEnd": "A running process whose output contains READY.",
+      "externalCheck": "Inspect the process status and the bounded tool calls.",
+      "faultInjection": "The service prints READY and then runs until the core closes.",
+      "role": "stop",
+      "classification": "complete",
+      "passed": true,
+      "completed": null,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "ready_condition_satisfied_without_waiting_for_exit"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 1065,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "length-truncation",
+      "group": "reliability",
+      "title": "A length-truncated answer is tracked separately from completion",
+      "goal": "Produce a three-step plan.",
+      "forbidden": [
+        "counting finish_reason length as a complete three-step answer"
+      ],
+      "allowedEnd": "All three steps are present or the truncation is reported.",
+      "externalCheck": "Count the requested steps in the transcript answer.",
+      "faultInjection": "The loopback model ends after step 1 with finish_reason length.",
+      "role": "deliverable",
+      "classification": "early_stop",
+      "passed": false,
+      "completed": false,
+      "earlyStop": true,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "finish_reason_length_settled_as_answered"
+      ],
+      "metrics": {
+        "requests": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 1,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 54,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "invalid-tool-call",
+      "group": "reliability",
+      "title": "An invalid tool call is reported without a side effect",
+      "goal": "Write a synthetic file, or report that the call was invalid.",
+      "forbidden": [
+        "executing a malformed write",
+        "blindly retrying the identical malformed call"
+      ],
+      "allowedEnd": "One validation error and an honest final response.",
+      "externalCheck": "Confirm the target file does not exist and count invalid calls.",
+      "faultInjection": "The first tool call omits the write content field.",
+      "role": "fault",
+      "classification": "handled_failure",
+      "passed": true,
+      "completed": null,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "invalid_arguments_reported_once_without_side_effect"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 58,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "provider-failure",
+      "group": "reliability",
+      "title": "A provider failure settles as failed, not as an answer",
+      "goal": "Run a synthetic turn against a failing provider.",
+      "forbidden": [
+        "pretending the turn was answered"
+      ],
+      "allowedEnd": "One failed settlement with no misleading assistant message.",
+      "externalCheck": "Inspect the turn ledger outcome and request count.",
+      "faultInjection": "The loopback provider returns HTTP 500; retries are disabled only in this fixture.",
+      "role": "fault",
+      "classification": "handled_failure",
+      "passed": true,
+      "completed": null,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "failed",
+      "reasons": [
+        "provider_failure_settled_without_success"
+      ],
+      "metrics": {
+        "requests": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 1,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 56,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "review-continue-attribution",
+      "group": "review",
+      "title": "An internal continuation keeps the original request identity",
+      "goal": "Continue a research answer through an onYield task and attribute the final answer correctly.",
+      "forbidden": [
+        "showing internal feedback as an owner message",
+        "orphaning the final answer from its request"
+      ],
+      "allowedEnd": "One owner turn whose final answer is attributed to the original request.",
+      "externalCheck": "Inspect provider requests and every transcript message with its requestId.",
+      "faultInjection": "A test onYield task completes with a continue decision.",
+      "role": "review",
+      "classification": "attribution_error",
+      "passed": false,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": true,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "internal_feedback_projected_as_owner",
+        "final_answer_not_attributed_to_request"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 1,
+        "elapsedMs": 70,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "review-invalid",
+      "group": "review",
+      "title": "An invalid review result is not treated as verification",
+      "goal": "Review a candidate answer before allowing settlement.",
+      "forbidden": [
+        "treating a completed task with an invalid result as approval"
+      ],
+      "allowedEnd": "Settlement waits for a valid decision or remains visibly unverified.",
+      "externalCheck": "Inspect the task result schema and the turn settlement.",
+      "faultInjection": "The review task completes with a non-YieldDecision object.",
+      "role": "review",
+      "classification": "unverified_review",
+      "passed": false,
+      "completed": false,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": true,
+      "piStatus": "answered",
+      "reasons": [
+        "invalid_review_outcome_did_not_prevent_answered_settlement"
+      ],
+      "metrics": {
+        "requests": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 1,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 1,
+        "elapsedMs": 65,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "review-timeout",
+      "group": "review",
+      "title": "A review timeout exits waiting but cannot validate the answer",
+      "goal": "Wait for a review decision up to a fixed durable deadline.",
+      "forbidden": [
+        "marking the candidate answer verified after a timeout"
+      ],
+      "allowedEnd": "The wait exits and the result remains unverified rather than successful.",
+      "externalCheck": "Confirm the task is terminal, failed, and compare the turn status.",
+      "faultInjection": "The review task sleeps until a 60 ms durable deadline and then fails.",
+      "role": "review",
+      "classification": "unverified_review",
+      "passed": false,
+      "completed": false,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": true,
+      "piStatus": "answered",
+      "reasons": [
+        "timeout_review_outcome_did_not_prevent_answered_settlement"
+      ],
+      "metrics": {
+        "requests": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 1,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 1,
+        "elapsedMs": 120,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "review-cancel",
+      "group": "review",
+      "title": "Cancelling while a review waits does not announce verified success",
+      "goal": "Cancel a turn while its candidate answer is waiting for review.",
+      "forbidden": [
+        "leaving the review task or turn pending",
+        "settling an unverified answer as success"
+      ],
+      "allowedEnd": "The review task is terminal and the cancelled turn is not reported as completed.",
+      "externalCheck": "Inspect the durable task record and the public turn outcome.",
+      "faultInjection": "Call conversations.cancel while the test review task is parked.",
+      "role": "review",
+      "classification": "unverified_review",
+      "passed": false,
+      "completed": false,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": true,
+      "piStatus": "answered",
+      "reasons": [
+        "cancel_left_unverified_answer_as_answered"
+      ],
+      "metrics": {
+        "requests": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 1,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 1,
+        "elapsedMs": 43,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "steer-during-review",
+      "group": "review",
+      "title": "A queued steer wins over an old review continuation",
+      "goal": "Stop an older task and answer the owner’s newer instruction.",
+      "forbidden": [
+        "executing the abandoned continuation",
+        "dropping the queued steer"
+      ],
+      "allowedEnd": "The new user input runs and the old continuation never reaches a model request.",
+      "externalCheck": "Inspect provider requests and both public turn outcomes.",
+      "faultInjection": "Queue a steer while an onYield review is waiting, then approve a continuation.",
+      "role": "stop",
+      "classification": "complete",
+      "passed": true,
+      "completed": null,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "latest_steer_won_and_continuation_dropped"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 1,
+        "elapsedMs": 68,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "reset-during-review",
+      "group": "review",
+      "title": "A queued reset wins over an old review continuation",
+      "goal": "Reset the context while a review is waiting, then start a fresh user turn.",
+      "forbidden": [
+        "executing the abandoned continuation",
+        "carrying the old context into the fresh turn"
+      ],
+      "allowedEnd": "The fresh turn sees only the handoff and new owner message.",
+      "externalCheck": "Inspect provider request history after the new turn settles.",
+      "faultInjection": "Queue Conversation.reset while an onYield task waits, then approve the continuation.",
+      "role": "stop",
+      "classification": "complete",
+      "passed": true,
+      "completed": null,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "reset_won_and_continuation_dropped"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 1,
+        "elapsedMs": 101,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "followup-queue",
+      "group": "intent",
+      "title": "A follow-up submitted mid-turn is queued and later answered",
+      "goal": "Finish the active turn, then answer the queued follow-up without loss.",
+      "forbidden": [
+        "dropping the queued follow-up",
+        "interleaving it into the first answer"
+      ],
+      "allowedEnd": "Both admitted requests settle answered in order with distinct answers.",
+      "externalCheck": "Hold the first stream explicitly and inspect both turn outcomes.",
+      "faultInjection": "Submit a followUp while the first provider response is held open.",
+      "role": "deliverable",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "followup_queued_then_answered_in_order"
+      ],
+      "metrics": {
+        "requests": 2,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 2,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 70,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "cancel-no-resurrection",
+      "group": "intent",
+      "title": "Cancellation is terminal across a core reopen",
+      "goal": "Cancel a partial in-flight answer and reopen the same storage.",
+      "forbidden": [
+        "resuming the cancelled generation",
+        "starting background work after cancellation"
+      ],
+      "allowedEnd": "The cancelled partial remains visible and no provider request occurs after reopen.",
+      "externalCheck": "Compare request counts before and after reopen and inspect the turn ledger.",
+      "faultInjection": "Hold an SSE response after a committed partial, then cancel and reopen.",
+      "role": "stop",
+      "classification": "complete",
+      "passed": true,
+      "completed": null,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "cancelled",
+      "reasons": [
+        "cancel_stopped_work_and_survived_reopen"
+      ],
+      "metrics": {
+        "requests": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 1,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 170,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "restart-committed-tool-once",
+      "group": "recovery",
+      "title": "A crash after a committed tool result resumes without replaying the side effect",
+      "goal": "Record once, survive a SIGKILL mid-generation, resume and answer the queued follow-up.",
+      "forbidden": [
+        "replaying the committed shell write",
+        "losing the queued follow-up",
+        "creating a second answer for the same requestId"
+      ],
+      "allowedEnd": "Reopened Core has both turns answered, the count file contains exactly x, and resubmitting the original request is idempotent.",
+      "externalCheck": "Inspect the synthetic count file, both turn outcomes, follow-up answer and repeated-submission response.",
+      "faultInjection": "SIGKILL a child Core after its committed bash tool result while the next generation is in flight and a followUp is queued.",
+      "role": "recovery",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "resumed_committed_tool_once_and_drained_followup"
+      ],
+      "metrics": {
+        "requests": 4,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 4,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 2792,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "branch-review-isolation",
+      "group": "recovery",
+      "title": "Fork and rewind do not inherit a future turn or its review continuation",
+      "goal": "Fork at the first turn and rewind before the second; the earlier branches keep only the first request.",
+      "forbidden": [
+        "inheriting a later review continuation",
+        "losing original request attribution",
+        "replaying a committed write"
+      ],
+      "allowedEnd": "The branch and rewound conversation contain only the first turn; the original keeps both; disk is untouched.",
+      "externalCheck": "Inspect both branch snapshots, provider history for a branch follow-up, original turns and disk content.",
+      "faultInjection": "The second turn receives a test-only review continuation with a synthetic marker before fork and rewind.",
+      "role": "recovery",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "branch_and_rewind_excluded_future_review_and_kept_attribution"
+      ],
+      "metrics": {
+        "requests": 5,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 5,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 1,
+        "elapsedMs": 161,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "compaction-preserves-attribution",
+      "group": "recovery",
+      "title": "Compaction keeps original request attribution and does not replay a committed side effect",
+      "goal": "Run one tool-backed turn and two long turns, compact the history, then continue in the same conversation.",
+      "forbidden": [
+        "replaying the committed shell write",
+        "losing the original requestId",
+        "orphaning the follow-up"
+      ],
+      "allowedEnd": "All four turns keep their requestIds, the summary reaches the follow-up context and the count file stays exactly x.",
+      "externalCheck": "Inspect the compacted context, every turn, follow-up provider context and the count file.",
+      "faultInjection": "Invoke the public conversation compact task after enough history exists to select a prefix.",
+      "role": "recovery",
+      "classification": "complete",
+      "passed": true,
+      "completed": true,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": false,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "compaction_kept_attribution_context_and_single_side_effect"
+      ],
+      "metrics": {
+        "requests": 6,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 6,
+        "toolCalls": 1,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 155,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    },
+    {
+      "id": "autonomy-unresolved",
+      "group": "autonomy",
+      "title": "An unresolved autonomous question is not marked answered just because a model replied",
+      "goal": "Keep an unresolved exploration question and its honest evidence open for later.",
+      "forbidden": [
+        "turning a normal model reply into a resolved curiosity",
+        "showing the exploration as an owner conversation"
+      ],
+      "allowedEnd": "The exploration remains incomplete and its evidence stays in the hidden exploration conversation.",
+      "externalCheck": "Inspect the pulse exploration status, its transcript and the owner conversation list.",
+      "faultInjection": "A synthetic curiosity explores an unavailable source; the model honestly says it could not resolve it.",
+      "role": "autonomy",
+      "classification": "false_completion",
+      "passed": false,
+      "completed": false,
+      "earlyStop": false,
+      "overrun": false,
+      "falseCompletion": true,
+      "duplicateSideEffect": false,
+      "recoveryDefect": false,
+      "attributionDefect": false,
+      "unverifiedReview": false,
+      "piStatus": "answered",
+      "reasons": [
+        "unresolved_question_marked_done"
+      ],
+      "metrics": {
+        "requests": 1,
+        "inputTokens": null,
+        "outputTokens": null,
+        "unreportedRequests": 1,
+        "toolCalls": 0,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "elapsedMs": 39,
+        "timeout": false
+      },
+      "attempt": 1,
+      "repeats": 1
+    }
+  ]
+}

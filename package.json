@@ -26,6 +26,7 @@
     "eval:mind:deterministic": "pnpm exec tsx --conditions=development --test evals/mind/deterministic/**/*.test.ts",
     "eval:gui": "pnpm exec tsx --conditions=development scripts/eval-gui.ts",
     "eval:cache": "pnpm exec tsx --conditions=development scripts/cache.ts",
+    "eval:harness": "pnpm exec tsx --conditions=development scripts/eval-harness.ts",
     "swift": "pnpm exec tsx --conditions=development scripts/swift.ts",
     "nightly:seed": "pnpm exec tsx --conditions=development scripts/seed-nightly.ts",
     "app:stable": "pnpm exec tsx --conditions=development scripts/package-macos.ts --channel stable",
