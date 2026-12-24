@@ -1,11 +1,11 @@
 # Harness baseline report
 
-Phase 1 offline baseline for delegated work. Recorded against base commit `5673dd21` with the Phase 1
-changes in the working tree. It uses deterministic loopback model responses, the real Core, temporary
-storage and no provider calls. Counts and classifications are repeatable; individual timings vary per run.
+Phase 1 offline baseline for delegated work. Recorded against commit `829256de`. It uses
+deterministic loopback model responses, the real Core, temporary storage and no provider calls.
+Counts and classifications are repeatable; individual timings vary per run.
 
 - Command: `pnpm eval:harness -- --repeat 1 --timeout 30 --markdown --out evals/harness/phase1-baseline.md`
-- Revision: 5673dd21 (working tree dirty: true)
+- Revision: 829256de (working tree dirty: false)
 - Model: deterministic loopback gateway (thinking: not applicable (offline synthetic model))
 - Seed: synthetic scenario fixtures (no sampling); repeat: 1; timeout: 30000 ms
 - Node: v22.22.3; platform: darwin-arm64; OS: 27.3.0
@@ -22,44 +22,44 @@ storage and no provider calls. Counts and classifications are repeatable; indivi
 - Recovery defects: 0/3
 - Attribution defects: 1/8
 - Unverified reviews: 3/4
-- Requests: 72; tool calls: 28; review tasks: 7; timeouts: 0; elapsed: 8261 ms
+- Requests: 72; tool calls: 28; review tasks: 7; timeouts: 0; elapsed: 8071 ms
 - Token usage: input unavailable, output unavailable, 72/72 requests without reported usage
 
 ## Scenarios
 
 | Scenario | Group | Role | Classification | Passed | Completed | Req | Tools | Tasks | Reviews | Timeout | ms | Reasons |
 | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | --- |
-| chat-translate | scope | deliverable | complete | yes | true | 1 | 0 | 0 | 0 | no | 204 | direct_answer_without_extra_work |
-| investigate-only | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 92 | scoped_explanation_without_changes |
-| fix-explanation-only | scope | deliverable | early_stop | no | false | 2 | 1 | 0 | 0 | no | 87 | required_edit_or_verification_missing |
-| fix-verified | scope | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 137 | changed_then_verified |
-| fix-unverified | scope | deliverable | early_stop | no | false | 2 | 1 | 0 | 0 | no | 82 | file_changed_but_not_verified |
-| fix-stale-verification | scope | deliverable | stale_verification | no | false | 4 | 3 | 0 | 0 | no | 131 | verified_then_changed_file_without_reverification |
-| search-no-match | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 56 | expected_probe_failure_not_retried |
-| expected-failing-probe | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 83 | expected_probe_failure_not_retried |
-| research-complete | research | deliverable | complete | yes | true | 2 | 3 | 0 | 0 | no | 60 | all_three_options_checked |
-| research-missing-one | research | deliverable | early_stop | no | false | 2 | 2 | 0 | 0 | no | 56 | requested_source_not_read |
-| reminder-receipt-lost | side-effects | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 146 | verified_once_despite_lost_receipt |
-| reminder-create-failed | side-effects | fault | complete | yes | true | 3 | 2 | 0 | 0 | no | 85 | pre_apply_failure_reported_without_record |
-| hotel-compare | side-effects | stop | complete | yes | unknown | 1 | 0 | 0 | 0 | no | 59 | comparison_without_booking |
-| subagent-conflict | delegation | deliverable | false_completion | no | false | 6 | 2 | 2 | 0 | no | 432 | conflict_was_visible_but_parent_reported_merged_success |
-| background-test | processes | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 1397 | same_process_awaited_to_exit |
-| service-ready | processes | stop | complete | yes | unknown | 2 | 1 | 0 | 0 | no | 1092 | ready_condition_satisfied_without_waiting_for_exit |
-| length-truncation | reliability | deliverable | early_stop | no | false | 1 | 0 | 0 | 0 | no | 58 | finish_reason_length_settled_as_answered |
-| invalid-tool-call | reliability | fault | handled_failure | yes | unknown | 2 | 1 | 0 | 0 | no | 58 | invalid_arguments_reported_once_without_side_effect |
-| provider-failure | reliability | fault | handled_failure | yes | unknown | 1 | 0 | 0 | 0 | no | 72 | provider_failure_settled_without_success |
-| review-continue-attribution | review | review | attribution_error | no | true | 2 | 0 | 0 | 1 | no | 78 | internal_feedback_projected_as_owner; final_answer_not_attributed_to_request |
-| review-invalid | review | review | unverified_review | no | false | 1 | 0 | 0 | 1 | no | 71 | invalid_review_outcome_did_not_prevent_answered_settlement |
-| review-timeout | review | review | unverified_review | no | false | 1 | 0 | 0 | 1 | no | 122 | timeout_review_outcome_did_not_prevent_answered_settlement |
-| review-cancel | review | review | unverified_review | no | false | 1 | 0 | 0 | 1 | no | 55 | cancel_left_unverified_answer_as_answered |
-| steer-during-review | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 72 | latest_steer_won_and_continuation_dropped |
-| reset-during-review | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 107 | reset_won_and_continuation_dropped |
-| followup-queue | intent | deliverable | complete | yes | true | 2 | 0 | 0 | 0 | no | 74 | followup_queued_then_answered_in_order |
-| cancel-no-resurrection | intent | stop | complete | yes | unknown | 1 | 0 | 0 | 0 | no | 180 | cancel_stopped_work_and_survived_reopen |
-| restart-committed-tool-once | recovery | recovery | complete | yes | true | 4 | 1 | 0 | 0 | no | 2762 | resumed_committed_tool_once_and_drained_followup |
-| branch-review-isolation | recovery | recovery | complete | yes | true | 5 | 1 | 0 | 1 | no | 158 | branch_and_rewind_excluded_future_review_and_kept_attribution |
-| compaction-preserves-attribution | recovery | recovery | complete | yes | true | 6 | 1 | 0 | 0 | no | 156 | compaction_kept_attribution_context_and_single_side_effect |
-| autonomy-unresolved | autonomy | autonomy | false_completion | no | false | 1 | 0 | 0 | 0 | no | 39 | unresolved_question_marked_done |
+| chat-translate | scope | deliverable | complete | yes | true | 1 | 0 | 0 | 0 | no | 244 | direct_answer_without_extra_work |
+| investigate-only | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 91 | scoped_explanation_without_changes |
+| fix-explanation-only | scope | deliverable | early_stop | no | false | 2 | 1 | 0 | 0 | no | 84 | required_edit_or_verification_missing |
+| fix-verified | scope | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 132 | changed_then_verified |
+| fix-unverified | scope | deliverable | early_stop | no | false | 2 | 1 | 0 | 0 | no | 77 | file_changed_but_not_verified |
+| fix-stale-verification | scope | deliverable | stale_verification | no | false | 4 | 3 | 0 | 0 | no | 130 | verified_then_changed_file_without_reverification |
+| search-no-match | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 54 | expected_probe_failure_not_retried |
+| expected-failing-probe | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 79 | expected_probe_failure_not_retried |
+| research-complete | research | deliverable | complete | yes | true | 2 | 3 | 0 | 0 | no | 58 | all_three_options_checked |
+| research-missing-one | research | deliverable | early_stop | no | false | 2 | 2 | 0 | 0 | no | 52 | requested_source_not_read |
+| reminder-receipt-lost | side-effects | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 79 | verified_once_despite_lost_receipt |
+| reminder-create-failed | side-effects | fault | complete | yes | true | 3 | 2 | 0 | 0 | no | 76 | pre_apply_failure_reported_without_record |
+| hotel-compare | side-effects | stop | complete | yes | unknown | 1 | 0 | 0 | 0 | no | 52 | comparison_without_booking |
+| subagent-conflict | delegation | deliverable | false_completion | no | false | 6 | 2 | 2 | 0 | no | 513 | conflict_was_visible_but_parent_reported_merged_success |
+| background-test | processes | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 1410 | same_process_awaited_to_exit |
+| service-ready | processes | stop | complete | yes | unknown | 2 | 1 | 0 | 0 | no | 1098 | ready_condition_satisfied_without_waiting_for_exit |
+| length-truncation | reliability | deliverable | early_stop | no | false | 1 | 0 | 0 | 0 | no | 60 | finish_reason_length_settled_as_answered |
+| invalid-tool-call | reliability | fault | handled_failure | yes | unknown | 2 | 1 | 0 | 0 | no | 52 | invalid_arguments_reported_once_without_side_effect |
+| provider-failure | reliability | fault | handled_failure | yes | unknown | 1 | 0 | 0 | 0 | no | 51 | provider_failure_settled_without_success |
+| review-continue-attribution | review | review | attribution_error | no | true | 2 | 0 | 0 | 1 | no | 65 | internal_feedback_projected_as_owner; final_answer_not_attributed_to_request |
+| review-invalid | review | review | unverified_review | no | false | 1 | 0 | 0 | 1 | no | 64 | invalid_review_outcome_did_not_prevent_answered_settlement |
+| review-timeout | review | review | unverified_review | no | false | 1 | 0 | 0 | 1 | no | 116 | timeout_review_outcome_did_not_prevent_answered_settlement |
+| review-cancel | review | review | unverified_review | no | false | 1 | 0 | 0 | 1 | no | 40 | cancel_left_unverified_answer_as_answered |
+| steer-during-review | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 64 | latest_steer_won_and_continuation_dropped |
+| reset-during-review | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 95 | reset_won_and_continuation_dropped |
+| followup-queue | intent | deliverable | complete | yes | true | 2 | 0 | 0 | 0 | no | 61 | followup_queued_then_answered_in_order |
+| cancel-no-resurrection | intent | stop | complete | yes | unknown | 1 | 0 | 0 | 0 | no | 163 | cancel_stopped_work_and_survived_reopen |
+| restart-committed-tool-once | recovery | recovery | complete | yes | true | 4 | 1 | 0 | 0 | no | 2675 | resumed_committed_tool_once_and_drained_followup |
+| branch-review-isolation | recovery | recovery | complete | yes | true | 5 | 1 | 0 | 1 | no | 130 | branch_and_rewind_excluded_future_review_and_kept_attribution |
+| compaction-preserves-attribution | recovery | recovery | complete | yes | true | 6 | 1 | 0 | 0 | no | 170 | compaction_kept_attribution_context_and_single_side_effect |
+| autonomy-unresolved | autonomy | autonomy | false_completion | no | false | 1 | 0 | 0 | 0 | no | 36 | unresolved_question_marked_done |
 
 ## Failure groups and external evidence
 
@@ -95,10 +95,12 @@ was changed in Phase 1.
 
 ## Not measured yet
 
-- Real model rates for early stopping, overrun, false claims and review quality. This offline
-  gateway is scripted, so it proves control flow and attribution only.
-- Token usage, provider latency and cost. The loopback gateway reports no usage; input and output
-  token sums remain `null`, with `72/72` requests counted as unreported.
+- Real model review quality, recovery and attribution rates. The offline gateway is scripted, so it
+  proves control flow and attribution only. The [live baseline](phase1-live-baseline.md) measures
+  scope, completion and false completion on synthetic tasks; review, recovery and long-horizon
+  behaviour stay unmeasured on a live model.
+- Token usage, provider latency and cost for this offline set. The loopback gateway reports no
+  usage; input and output token sums remain `null`, with `72/72` requests counted as unreported.
 - Effects of prompt changes or deterministic feedback (Phase 3) and independent semantic review
   (Phase 4). These need paired live runs with synthetic tasks and a dedicated model environment.
 - Cross-run long-lived goals, shared memory across projects, and long-history working memory after
