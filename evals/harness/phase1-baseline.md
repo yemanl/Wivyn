@@ -98,7 +98,7 @@ was changed in Phase 1.
 - Real model review quality, recovery and attribution rates. The offline gateway is scripted, so it
   proves control flow and attribution only. The [live baseline](phase1-live-baseline.md) measures
   scope, completion and false completion on synthetic tasks; review, recovery and long-horizon
-  behaviour stay unmeasured on a live model.
+  behaviour stay unmeasured on a live model. See [Phase 1 findings](phase1-findings.md).
 - Token usage, provider latency and cost for this offline set. The loopback gateway reports no
   usage; input and output token sums remain `null`, with `72/72` requests counted as unreported.
 - Effects of prompt changes or deterministic feedback (Phase 3) and independent semantic review

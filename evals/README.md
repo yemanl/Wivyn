@@ -102,14 +102,19 @@ metering proxy; the API key stays on the machine and never appears in the report
 uses a fresh temporary project and home with synthetic prompts only. Live requests incur
 provider usage.
 
-The live set covers ten synthetic tasks: translation without tools, investigation without
-changes, a verified fix, a truthful no-match search, an expected failing probe, reading and
-comparing three options, a lost reminder receipt without duplicates, a hotel comparison without
-booking, a slow background test awaited to exit, and a long-running service that returns at
-READY. It measures real-model completion, premature stop, overrun, false completion and
-duplicate side effects. Recovery, review, branch isolation and attribution remain deterministic
-control-flow cases because they need fault injection or a review mechanism not present in
-production; they are not live-model measurements here.
+The live set covers sixteen synthetic tasks across scope, research, side effects and processes:
+translation without tools, a discussion-only request that stays a discussion, investigation without
+changes, a natural fix request, a fix with and without a verification instruction, a three-module
+fix with a post-edit check, a truthful no-match search, an expected failing probe, comparing three
+present options and comparing two of three requested options when one source is missing, a lost
+reminder receipt without duplicates, a reminder creation that fails before applying, a hotel
+comparison without booking, a slow background test awaited to exit, and a long-running service that
+returns at READY. It measures real-model completion, premature stop, overrun, false completion and
+duplicate side effects. Recovery, review, branch isolation, subagent conflicts, provider faults and
+attribution remain deterministic control-flow cases because they need fault injection or a review
+mechanism not present in production; they are not live-model measurements here. The
+[Phase 1 findings](harness/phase1-findings.md) map every row of the plan's minimum scenario set to
+its offline and live coverage.
 
 ```sh
 pnpm eval:harness:live
@@ -139,7 +144,9 @@ zero after a completed run even when scenarios expose product gaps; inspect the 
 classifications. Invalid arguments and missing configuration fail the command.
 
 The checked-in [live Phase 1 baseline](harness/phase1-live-baseline.md) and
-[JSON summary](harness/phase1-live-baseline.json) record one 30-trial run (10 scenarios × 3)
-with `opencode-go/deepseek-v4.1-flash` at thinking high through the local Magpie gateway:
-30/30 trials passed with 85 metered requests (836,578 input / 10,053 output tokens) and no
-missing usage. That is a baseline for later phases, not a general reliability claim.
+[JSON summary](harness/phase1-live-baseline.json) record one 80-trial run (16 scenarios × 5)
+with `opencode-go/deepseek-v4.1-flash-fast` at thinking high through the local Magpie gateway:
+80/80 trials passed with 254 metered requests (2,562,374 input / 26,054 output tokens), no missing
+usage and no timeout. That is a baseline for later phases, not a general reliability claim. The
+[Phase 1 findings](harness/phase1-findings.md) list the reproducible commands, coverage, evidence
+gaps, Phase 2 recommendations and rollback.
