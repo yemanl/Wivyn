@@ -2,6 +2,24 @@ import AppKit
 import SwiftUI
 import WivynKit
 
+/// Caps a child's proposed width at `maxWidth` while shrink-wrapping to its natural width when narrower.
+/// SwiftUI's `.frame(maxWidth:)` expands to fill the proposal inside an `HStack` with `Spacer`, which would push
+/// sibling controls (like the owner rewind button) away from short bubbles.
+private struct MaxWidthLayout: Layout {
+  let maxWidth: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let child = subviews.first else { return .zero }
+    let cappedWidth = proposal.width.map { min($0, maxWidth) } ?? maxWidth
+    return child.sizeThatFits(ProposedViewSize(width: cappedWidth, height: proposal.height))
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard let child = subviews.first else { return }
+    child.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+  }
+}
+
 /// The owner's text bubble surface, shared between the transcript row and the in-flight send overlay.
 struct OwnerTextBubble: View {
   @Environment(\.colorScheme) private var colorScheme
@@ -10,8 +28,18 @@ struct OwnerTextBubble: View {
   var personalBubble: BubbleGroupEdges? = nil
 
   var body: some View {
+    if personalBubble != nil {
+      MaxWidthLayout(maxWidth: PersonalConversationLayout.ownerMaxBubbleWidth) {
+        bubbleContent
+      }
+    } else {
+      bubbleContent
+    }
+  }
+
+  private var bubbleContent: some View {
     let isDark = colorScheme == .dark
-    Text(text)
+    return Text(text)
       .font(Typeface.ui(Metrics.body))
       // PingFang SC 13pt natural line height is ~18pt; +5pt gives ~23pt airy spacing matching Prose.
       .lineSpacing(Metrics.bodyLeading)
@@ -40,10 +68,6 @@ struct OwnerTextBubble: View {
           }
         }
       }
-      .frame(
-        maxWidth: personalBubble != nil ? PersonalConversationLayout.ownerMaxBubbleWidth : nil,
-        alignment: .trailing
-      )
   }
 }
 
@@ -81,18 +105,19 @@ private struct OwnerAttachmentCard: View {
         .frame(width: 28, height: 28)
         .background(Palette.wisteriaSoft, in: .rect(cornerRadius: 7))
 
-        VStack(alignment: .leading, spacing: 1.5) {
-          Text(displayName)
-            .font(.system(size: Metrics.label, weight: .medium))
-            .foregroundStyle(Palette.ink)
-            .lineLimit(1)
-            .truncationMode(.middle)
-          Text(kindLabel)
-            .font(.system(size: Metrics.meta))
-            .foregroundStyle(Palette.ink3)
-            .lineLimit(1)
+        MaxWidthLayout(maxWidth: 260) {
+          VStack(alignment: .leading, spacing: 1.5) {
+            Text(displayName)
+              .font(.system(size: Metrics.label, weight: .medium))
+              .foregroundStyle(Palette.ink)
+              .lineLimit(1)
+              .truncationMode(.middle)
+            Text(kindLabel)
+              .font(.system(size: Metrics.meta))
+              .foregroundStyle(Palette.ink3)
+              .lineLimit(1)
+          }
         }
-        .frame(maxWidth: 260, alignment: .leading)
       }
       .padding(.leading, 8)
       .padding(.trailing, 12)

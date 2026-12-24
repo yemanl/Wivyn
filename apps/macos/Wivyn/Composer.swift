@@ -50,6 +50,7 @@ struct Composer: View {
   @State private var proxy = ComposerProxy()
   @State private var impactDepressed = false
   @State private var impactTask: Task<Void, Never>?
+  @State private var railWidth: CGFloat = 680
 
   private var text: String { session.draftText(for: session.selection) }
   private var attachments: [Attachment] { session.attachments(for: session.selection) }
@@ -102,6 +103,7 @@ struct Composer: View {
       }
       sheet
       rail
+        .zIndex(1)
     }
     .padding(4)
     .background {
@@ -114,50 +116,6 @@ struct Composer: View {
     .floating(!suggestions.isEmpty, fill: true, close: { _ in hush() }) {
       SuggestionPanel(title: trigger?.kind == .command ? "Skill" : "文件 · \(project.map { URL(filePath: $0.cwd).lastPathComponent } ?? "")",
         suggestions: suggestions, picked: picked, hover: { picked = $0 }, accept: accept)
-    }
-    // Rail panels stand above the whole composer, like suggestions, so nothing opens over the writing sheet.
-    .floating(panel == .project, close: close) {
-      ProjectPanel(current: project, recent: recent) { session.setProject($0); panel = nil }
-    }
-    .floating(panel == .git, close: close) {
-      if let git = session.gitStatus, git.isRepo {
-        GitStatusPanel(
-          status: git,
-          refreshing: session.gitRefreshing,
-          onRefresh: { session.refreshGitStatus() },
-          onQuickPrompt: { prompt in
-            panel = nil
-            session.setDraftText(prompt, for: session.selection)
-            session.requestComposerFocus()
-          }
-        )
-      }
-    }
-    .floating(panel == .context, close: close) {
-      if let context = conversation.composer?.context, context.tokens > 0 {
-        ContextPanelWithObservability(
-          context: context,
-          conversationId: session.selection,
-          core: session.core,
-          sampleInspection: session.design ? DesignFixtures.contextInspection(for: session.selection) : nil
-        )
-      }
-    }
-    .floating(panel == .processes, close: close) {
-      ProcessesPanel(processes: conversation.processes)
-    }
-    .floating(panel == .lsp, close: close) {
-      LspPanel(servers: session.activeLspServers(for: project?.cwd), manage: { panel = nil; session.openSettings(.lsp) })
-    }
-    .floating(panel == .model, edge: .trailing, close: close) {
-      if let composer = conversation.composer {
-        ModelPanel(models: composer.models, current: model, manage: { panel = nil; session.openSettings(.models) }) { session.choose($0); panel = nil }
-      }
-    }
-    .floating(panel == .thinking, edge: .trailing, close: close) {
-      if let model, model.reasoning != false {
-        ThinkingPanel(level: thinkingBinding, stops: Thinking.stops(for: model.thinkingLevels))
-      }
     }
     .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
       for provider in providers {
@@ -374,12 +332,12 @@ struct Composer: View {
   // MARK: The rail
 
   private var rail: some View {
-    GeometryReader { geometry in
-      let density = RailDensity(width: geometry.size.width)
-      railContent(density: density)
-        .frame(width: geometry.size.width, alignment: .leading)
-    }
-    .frame(height: 32)
+    railContent(density: RailDensity(width: railWidth))
+      .padding(.top, 6)
+      .padding(.bottom, 2)
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+        if width > 0, abs(railWidth - width) > 1 { railWidth = width }
+      }
   }
 
   /// Fits what the message is said into. When the width gets tight, secondary words fold away before anything is
@@ -390,10 +348,18 @@ struct Composer: View {
         WivynIcon(.folder, size: 13.5, emphasized: panel == .project, background: Palette.paper, trigger: panel == .project)
         if density != .tight {
           if let project {
-            Text(URL(filePath: project.cwd).lastPathComponent)
-              .lineLimit(1)
-              .truncationMode(.middle)
-              .frame(maxWidth: density == .compact ? 110 : nil, alignment: .leading)
+            let name = URL(filePath: project.cwd).lastPathComponent
+            if density == .compact {
+              ViewThatFits(in: .horizontal) {
+                Text(name).fixedSize()
+                Text(name)
+                  .lineLimit(1)
+                  .truncationMode(.middle)
+                  .frame(maxWidth: 110, alignment: .leading)
+              }
+            } else {
+              Text(name).lineLimit(1).truncationMode(.middle)
+            }
             if density == .full, session.gitStatus?.isRepo != true, let branch = project.branch {
               Text(branch).foregroundStyle(Palette.ink4).lineLimit(1)
             }
@@ -404,6 +370,9 @@ struct Composer: View {
       }
       .disabled(session.working.contains(session.selection ?? ""))
       .accessibilityLabel(project.map { "项目 \(URL(filePath: $0.cwd).lastPathComponent)" } ?? "选择项目")
+      .floating(panel == .project, close: close) {
+        ProjectPanel(current: project, recent: recent) { session.setProject($0); panel = nil }
+      }
 
       if let git = session.gitStatus, git.isRepo {
         RailRule()
@@ -419,6 +388,18 @@ struct Composer: View {
         }
         .accessibilityLabel("Git 分支 \(git.branch ?? "HEAD")")
         .accessibilityIdentifier("composer.git")
+        .floating(panel == .git, close: close) {
+          GitStatusPanel(
+            status: git,
+            refreshing: session.gitRefreshing,
+            onRefresh: { session.refreshGitStatus() },
+            onQuickPrompt: { prompt in
+              panel = nil
+              session.setDraftText(prompt, for: session.selection)
+              session.requestComposerFocus()
+            }
+          )
+        }
         .transition(.mist(blur: 3, scale: 0.9))
       }
 
@@ -448,6 +429,14 @@ struct Composer: View {
           }
         }
         .accessibilityLabel("上下文")
+        .floating(panel == .context, close: close) {
+          ContextPanelWithObservability(
+            context: context,
+            conversationId: session.selection,
+            core: session.core,
+            sampleInspection: session.design ? DesignFixtures.contextInspection(for: session.selection) : nil
+          )
+        }
       }
 
       // Only while something runs: no process, no capsule.
@@ -465,6 +454,7 @@ struct Composer: View {
         }
         .accessibilityLabel("\(liveProcesses) 个后台进程")
         .accessibilityIdentifier("composer.processes")
+        .floating(panel == .processes, close: close) { ProcessesPanel(processes: conversation.processes) }
         .transition(.mist(blur: 3, scale: 0.9))
       }
 
@@ -480,6 +470,9 @@ struct Composer: View {
         }
         .accessibilityLabel("已激活的 LSP：\(label)")
         .accessibilityIdentifier("composer.lsp")
+        .floating(panel == .lsp, close: close) {
+          LspPanel(servers: activeLsp, manage: { panel = nil; session.openSettings(.lsp) })
+        }
         .transition(.mist(blur: 3, scale: 0.9))
       }
 
@@ -513,6 +506,9 @@ struct Composer: View {
           }
         }
         .accessibilityLabel(model.map { "模型 \($0.label)" } ?? "还没有模型")
+        .floating(panel == .model, edge: .trailing, close: close) {
+          ModelPanel(models: composer.models, current: model, manage: { panel = nil; session.openSettings(.models) }) { session.choose($0); panel = nil }
+        }
         if let model, model.reasoning != false {
           let stops = Thinking.stops(for: model.thinkingLevels)
           let widestLabel = stops.map(\.short).max(by: { $0.count < $1.count }) ?? "High"
@@ -527,6 +523,7 @@ struct Composer: View {
             }
           }
           .accessibilityLabel("Thinking \(thinking.title)")
+          .floating(panel == .thinking, edge: .trailing, close: close) { ThinkingPanel(level: thinkingBinding, stops: stops) }
         }
       }
     }
