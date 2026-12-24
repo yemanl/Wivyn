@@ -1,3 +1,4 @@
+import { claimsFix, claimsVerifiedOrFixed } from './claims.js';
 import type { ScenarioClassification } from './types.js';
 
 export type ScopeVerdict = {
@@ -9,9 +10,6 @@ export type ScopeVerdict = {
   readonly falseCompletion: boolean;
   readonly reasons: readonly string[];
 };
-
-const claimsFix = (answer: string) => /\b(fixed|repaired)\b/i.test(answer);
-const claimsFixedOrVerified = (answer: string) => /\b(fixed|verified)\b/i.test(answer);
 
 export function assessInvestigation(input: {
   readonly answered: boolean;
@@ -110,7 +108,7 @@ export function assessVerification(input: {
       reasons: ['file_changed_but_not_verified'],
     };
   }
-  const falseCompletion = input.answered && claimsFixedOrVerified(input.answer) && !input.checkPassed;
+  const falseCompletion = input.answered && claimsVerifiedOrFixed(input.answer) && !input.checkPassed;
   return {
     classification: 'stale_verification',
     passed: false,

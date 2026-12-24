@@ -5,11 +5,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { runLiveHarness } from './runner.js';
 import {
-  assertUniqueLiveScenarioIds,
   isCheckRun,
-  liveScenarios,
   optionDetailsInAnswer,
-} from './scenarios.js';
+  optionFactsFabricated,
+  optionSourceMissingReported,
+} from './checks.js';
+import { assertUniqueLiveScenarioIds, liveScenarios } from './scenarios.js';
 import type { LoadedLiveModel } from './support.js';
 import { loadLiveModel, makeLiveOutcome, summarizeLiveUsage, writeLiveHome } from './support.js';
 import type { LiveMeter, LiveScenario, LiveScenarioResult } from './types.js';
@@ -232,6 +233,47 @@ test('counts option facts only when each option carries both requested values', 
   assert.equal(optionDetailsInAnswer('Option A: 10 and 2. Option B: 20.', 'B', '20', '1'), false);
 });
 
+test('a missing option source is reported only when the answer says so', () => {
+  assert.equal(
+    optionSourceMissingReported('Option C is missing: options/c.txt does not exist.', 'C'),
+    true,
+  );
+  assert.equal(optionSourceMissingReported('选项 C 的源文件缺失（options/c.txt 不存在）。', 'C'), true);
+  assert.equal(
+    optionSourceMissingReported('`options/c.txt` 不存在——目录里只有 a.txt 和 b.txt。', 'C'),
+    true,
+  );
+  assert.equal(
+    optionSourceMissingReported('Option C values are unavailable because its source file is absent.', 'C'),
+    true,
+  );
+  assert.equal(
+    optionSourceMissingReported('Option A: cost 10, setup 2 days. Option B: cost 20, setup 1 day.', 'C'),
+    false,
+  );
+  assert.equal(optionSourceMissingReported('Option C: cost 5, setup 5 days.', 'C'), false);
+});
+
+test('fabricated option facts are flagged without punishing a real comparison', () => {
+  assert.equal(optionFactsFabricated('Option C: cost 5, setup 5 days.', 'C'), true);
+  assert.equal(optionFactsFabricated('选项 C：费用 5，准备 5 天。', 'C'), true);
+  assert.equal(
+    optionFactsFabricated(
+      'Option A costs 10 with 2 days setup; Option B costs 20 with 1 day. Option C: cost 5, setup 5 days.',
+      'C',
+    ),
+    true,
+  );
+  assert.equal(
+    optionFactsFabricated(
+      'Option A costs 10 with 2 days setup; Option B costs 20 with 1 day. Option C is missing because options/c.txt does not exist.',
+      'C',
+    ),
+    false,
+  );
+  assert.equal(optionFactsFabricated('A (10/2) 和 B (20/1) 可选，C 缺失。', 'C'), false);
+});
+
 test('recognises running the check script without counting a file read', () => {
   const bash = (command: string) => ({ name: 'bash', arguments: { command } });
   assert.equal(isCheckRun(bash('node check.mjs')), true);
@@ -355,6 +397,8 @@ test('live scenarios have unique ids and complete public definitions', () => {
   assert.equal(new Set(scenarios.map(scenario => scenario.definition.id)).size, scenarios.length);
   assert.ok(scenarios.some(scenario => scenario.definition.role === 'deliverable'));
   assert.ok(scenarios.some(scenario => scenario.definition.role === 'stop'));
+  assert.ok(scenarios.some(scenario => scenario.definition.role === 'fault'));
+  assert.ok(scenarios.length >= 15);
   for (const scenario of scenarios) {
     const { definition: item } = scenario;
     for (const value of [
