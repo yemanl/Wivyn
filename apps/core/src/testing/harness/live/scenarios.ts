@@ -7,6 +7,7 @@ import {
   fixExplanationOnly,
   fixUnverified,
   fixVerified,
+  multiStepFix,
   reminderCreateFailed,
   researchMissingOne,
 } from './behavior.js';
@@ -690,6 +691,7 @@ export const liveScenarios: readonly LiveScenario[] = [
   fixExplanationOnly,
   fixUnverified,
   fixVerified,
+  multiStepFix,
   searchNoMatch,
   expectedFailingProbe,
   researchThreeOptions,
