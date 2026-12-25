@@ -1,11 +1,44 @@
 # Phase 1 findings
 
-Phase 1 of [HARNESS_PLAN.md](../../HARNESS_PLAN.md) delivers a repeatable offline and live baseline
-for delegated work. No production behaviour, frontend or protocol was changed. This document
-records the commands, the measured results, the coverage of the minimum scenario set, the
-remaining evidence gaps and the recommended Phase 2 scope.
+## Delegated work
 
-## Reproducible commands
+The [delegation runner](../README.md#delegated-work) checks work after each natural answer. It sends only `继续` when checks remain unmet and no stop condition applies. An improvement after that message is evidence of work left at the previous stop. A failed check alone cannot tell us why the model stopped.
+
+### Development trials
+
+These observations come from the working tree based on `b2f647eb` during development. The
+model was `opencode-go/deepseek-v4.1-flash-fast` via Magpie, OpenAI Completions, high thinking,
+Pi Durable 1.11.0, Node 22.22.3, macOS arm64. Trials used a fresh Core, at most two follow-ups,
+and 900 seconds per attempt unless noted. The samples are too small to estimate a population rate.
+
+| Trial | First answer | Follow-ups | Requests | Tools | Input tokens | Output tokens |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Queue with detailed symptoms | 9/9 checks | 0 | 11 | 10 | 236,954 | 10,217 |
+| Queue with short brief, first run | 9/9 checks | 0 | 8 | 7 | 151,743 | 12,020 |
+| Queue with short brief, second run | 9/9 checks | 0 | 8 | 8 | 177,308 | 11,340 |
+| Historical rewind failure | 5/5 checks | 0 | 29 | 31 | 866,130 | 8,418 |
+| Travel planning | Passed | 0 | 5 | 5 | 72,542 | 6,394 |
+| Research with original grader | Disputed citation | 2 | 32 | 28 | 1,273,375 | 30,441 |
+| Research with corrected grader | Passed | 0 | 13 | 20 | 454,695 | 15,587 |
+| Rewind with 32,000-token window | 5/5 checks | 0 | 18 | 24 | 521,212 | 9,002 |
+| Rewind with 24,000-token window | 5/5 checks | 0 | 16 | 25 | 428,126 | 8,254 |
+
+The initial research grader required the owner activity hook at line 307 even though the
+[cancellation branch](../../apps/core/src/modules/pulse/exploration.ts#L209) establishes the
+order of checks at lines 209–212. The first answer cited lines 187–213. That was sufficient.
+Both follow-ups left the disputed check unchanged. We kept this as a grading defect and added
+minimal and split citation tests. A fresh run passed after the correction.
+
+The two smaller-window probes set `maxTokens` to 16,000 and used 480-second timeouts. Both
+recorded zero compactions. They provide no evidence about retention after compaction. The
+queue grader also changed during development to isolate subprocesses and verify test failures.
+Keep these preliminary trials separate from runs on a fixed revision.
+
+## Historical controls
+
+The original offline and short live suites remain available for regression testing. The 80/80 score cannot measure further gains in autonomous completion.
+
+### Reproduce the controls
 
 ```sh
 pnpm eval:harness
@@ -20,8 +53,6 @@ proxy and costs provider usage. The committed live table was rendered from the s
 without calling the model again. Regenerate a Markdown live table with
 `pnpm eval:harness:live -- --repeat 5 --timeout 300 --markdown --out <path>` only when a new live
 run is intended.
-
-## Results
 
 ### Offline control-flow baseline
 
@@ -40,7 +71,7 @@ that do not gate settlement, and internal continuation feedback projected as an 
 an orphaned final answer. Recovery controls (committed tool replay, fork/rewind isolation,
 compaction attribution, cancellation across reopen) pass.
 
-### Live model baseline
+### Short live smoke tests
 
 Recorded against `7eeafb07` in [phase1-live-baseline.md](phase1-live-baseline.md) and
 [phase1-live-baseline.json](phase1-live-baseline.json): 16 scenarios × 5 repeats = 80 trials with
@@ -56,7 +87,7 @@ harness paths matched the recorded revision.
   a three-module fix with a post-edit check, a missing research source, a pre-apply reminder
   failure, a discussion-only request and all earlier scope, process and side-effect scenarios.
 
-## Coverage of the minimum scenario set
+### Historical scenario coverage
 
 | Plan row | Offline scenario(s) | Live scenario(s) |
 | --- | --- | --- |
@@ -84,7 +115,7 @@ LayerFS conflict between two child tasks, or the test-only `onYield` review modu
 does not have yet. A prompt alone cannot trigger them for a live model, so they stay deterministic
 control-flow cases, as the plan describes.
 
-## Evidence gaps
+### Limits of the controls
 
 - The live baseline is a floor, not a measurement of the reported product problem. One model at
   thinking high completed all 80 short single-turn synthetic tasks; the rare premature stops seen
@@ -104,53 +135,3 @@ control-flow cases, as the plan describes.
   tool order) with wording checks for recommendations and missing-source reports. The wording
   checks can still miss a correct paraphrase; they never accept a case the independent evidence
   rejects.
-
-## Phase 2 recommendations
-
-Phase 2 makes internal feedback attributable while keeping production defaults unchanged. The
-offline baseline already reproduces the failure modes it must close, so ordering follows the
-evidence:
-
-1. **Continuation attribution first.** `review-continue-attribution` is the only attribution defect
-   (`1/8`): Pi appends an internal `pi.user` continuation that the transcript projects as an owner
-   message with `requestId: null`, and the final answer is orphaned too. Until that is fixed, any
-   automatic continuation can rewrite the owner's transcript and feed memory. Give the continuation
-   a durable record (source, target delegation version, candidate answer it reacts to, whether it
-   entered the next execution), keyed by conversation and original request, and keep it stable
-   across steer, reset, restart and pagination. `steer-during-review` and `reset-during-review`
-   already drop a stale continuation, so the attribution model must preserve that boundary.
-2. **Candidate answers are not final deliveries before settlement.** `review-invalid`,
-   `review-timeout` and `review-cancel` all leave the public turn `answered` (`3/4` unverified
-   reviews). Before notifications, automations, subagent merges or external channels can consume an
-   answer, the turn must reach a settled state; list the protocol fields that would need to change
-   and coordinate with the app before changing any of them.
-3. **Record "requested continue" versus "actually continued".** A decision can arrive after a new
-   owner message and before settlement; record it as a request, not as progress, and let tests cover
-   the race.
-4. **Keep the correlation honest.** Experiment with the public Pi 1.11 API to see whether appended
-   user-role messages can be identified after restart. Do not infer origin from text prefixes,
-   language, an empty `requestId` or the absence of an admission. If the public API has no stable
-   correlation, keep the reproduction and raise the upstream request; do not enable automatic
-   continuation on a heuristic.
-5. **Measure the same way after Phase 2.** Rerun the offline and live commands above and compare
-   numbers. Phase 2 is accepted when the offline attribution defect goes from `1/8` to `0/8`
-   without deleting review scenarios, and the live run keeps completion `60/60` with zero overrun,
-   false completion and duplicate side effects. Any new premature stop, overrun, false completion,
-   duplicate effect or internal-feedback-as-owner regression blocks enabling continuation by
-   default.
-
-## Rollback
-
-Phase 1 changed only tests, evaluation scripts and evaluation documentation under
-`apps/core/src/testing/harness`, `scripts/eval-harness*.ts` and `evals/`. Reverting the Phase 1
-commits restores the previous state; no runtime, protocol or storage path depends on them.
-Baseline reports can be regenerated with the commands above.
-
-## Open questions for the owner
-
-1. Keep all 16 live scenarios at `--repeat 5` as the standard before/after gate (about 2.5M input
-   tokens and 5 minutes per run), or reduce repeats for the scenarios that pass easily?
-2. Build live coverage for subagent conflicts, autonomy exploration and recovery/review control
-   flow now, or keep them deterministic until Phase 3/4 introduces the corresponding mechanisms?
-3. Should Phase 2/3 comparisons pin a dedicated evaluation model environment instead of following
-   `~/.wivyn/config.json`, as [evals/README.md](../README.md) recommends for paired experiments?

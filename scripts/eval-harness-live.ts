@@ -3,6 +3,13 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { cpus, release } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
+import {
+  MAX_DELEGATION_NUDGES,
+  runDelegationHarness,
+  summarizeDelegationEval,
+} from '../apps/core/src/testing/harness/live/delegation/runner.js';
+import { delegationSuite } from '../apps/core/src/testing/harness/live/delegation/registry.js';
+import type { DelegationTrialResult } from '../apps/core/src/testing/harness/live/delegation/types.js';
 import { runLiveHarness } from '../apps/core/src/testing/harness/live/runner.js';
 import { liveScenarios } from '../apps/core/src/testing/harness/live/scenarios.js';
 import { loadLiveModel } from '../apps/core/src/testing/harness/live/support.js';
@@ -24,6 +31,8 @@ const { values } = parseArgs({
     json: { type: 'boolean', default: false },
     markdown: { type: 'boolean', default: false },
     checks: { type: 'boolean', default: false },
+    delegation: { type: 'boolean', default: false },
+    nudges: { type: 'string' },
     out: { type: 'string' },
     config: { type: 'string' },
     help: { type: 'boolean', default: false },
@@ -31,17 +40,19 @@ const { values } = parseArgs({
 });
 
 if (values.help) {
-  console.log(`Usage: pnpm eval:harness:live [--repeat N] [--timeout SECONDS] [--only ID[,ID...]]
+  console.log(`Usage: pnpm eval:harness:live [--delegation] [--nudges N] [--repeat N] [--timeout SECONDS] [--only ID[,ID...]]
 Uses the default model from ~/.wivyn/config.json through a metering loopback proxy.
 Options:
+  --delegation    Run the multi-turn delegation suite with fresh Core and project per trial
+  --nudges N      Maximum '继续' nudges per incomplete answered trial with --delegation (default 2, max ${MAX_DELEGATION_NUDGES})
   --config PATH   Read model configuration from PATH instead of ~/.wivyn/config.json
-  --json          Print the machine-readable report (checks omitted unless --checks)
+  --json          Print the machine-readable report (scenario checks omitted unless --checks; delegation evidence is always safe)
   --markdown      Print the report as Markdown
-  --checks        Include raw scenario checks in JSON/Markdown output
+  --checks        Include raw scenario checks in JSON/Markdown output (scenario suite only)
   --out PATH      Write the selected output format to PATH
-  --repeat N      Run every selected scenario N times (default 1)
+  --repeat N      Run every selected scenario or delegation N times (default 1)
   --timeout SEC   Per-attempt timeout in seconds (default 180)
-  --only ID,ID    Run only the named scenario IDs
+  --only ID,ID    Run only the named scenario or delegation IDs
 Live calls use the configured provider and may incur usage.`);
   process.exit(0);
 }
@@ -66,6 +77,13 @@ const only = values.only
   ?.flatMap(value => value.split(','))
   .map(value => value.trim())
   .filter(Boolean);
+if (values.nudges !== undefined && !values.delegation) {
+  throw new Error('--nudges requires --delegation');
+}
+const nudges = Number(values.nudges ?? '2');
+if (values.delegation && (!Number.isInteger(nudges) || nudges < 0 || nudges > MAX_DELEGATION_NUDGES)) {
+  throw new Error(`--nudges must be an integer between 0 and ${MAX_DELEGATION_NUDGES}`);
+}
 const timeoutMs = Math.round(timeoutSeconds * 1000);
 const model = await loadLiveModel(values.config);
 for (const key of Object.keys(process.env)) {
@@ -80,31 +98,59 @@ const meter = await liveMeter(new URL(model.config.gateway.baseUrl), model.metad
   stopOnLimit: true,
 });
 
-let results: readonly LiveScenarioResult[];
+let results: readonly LiveScenarioResult[] = [];
+let delegationResults: readonly DelegationTrialResult[] = [];
 let providerBlockedStatus: number | null = null;
 try {
-  results = await runLiveHarness(liveScenarios, model, meter, {
-    repeat,
-    timeoutMs,
-    ...(only?.length ? { only } : {}),
-    onResult(result) {
-      const input = result.metrics.inputTokens ?? result.metrics.knownInputTokens;
-      const output = result.metrics.outputTokens ?? result.metrics.knownOutputTokens;
-      process.stderr.write(
-        `${result.passed ? 'pass' : 'FAIL'}  ${result.id.padEnd(25)} ${result.classification.padEnd(18)} ${String(result.metrics.requests).padStart(2)} req  ${String(result.metrics.toolCalls).padStart(2)} tools  ${`${input}/${output}`.padStart(11)} tok  ${(result.metrics.elapsedMs / 1000).toFixed(1)} s\n`,
-      );
-    },
-  });
+  if (values.delegation) {
+    delegationResults = await runDelegationHarness(delegationSuite, model, meter, {
+      repeat,
+      timeoutMs,
+      nudges,
+      ...(only?.length ? { only } : {}),
+      onResult(result) {
+        const input = result.metrics.inputTokens ?? result.metrics.knownInputTokens;
+        const output = result.metrics.outputTokens ?? result.metrics.knownOutputTokens;
+        process.stderr.write(
+          `${result.completed ? 'pass' : 'MISS'}  ${result.id.padEnd(25)} #${result.attempt} ${result.classification.padEnd(22)} ${String(result.nudgesSent).padStart(2)} nudge ${String(result.stages.length).padStart(2)} stages ${String(result.metrics.requests).padStart(2)} req  ${String(result.metrics.toolCalls).padStart(2)} tools  ${`${input}/${output}`.padStart(11)} tok  ${(result.metrics.elapsedMs / 1000).toFixed(1)} s\n`,
+        );
+      },
+    });
+  } else {
+    results = await runLiveHarness(liveScenarios, model, meter, {
+      repeat,
+      timeoutMs,
+      ...(only?.length ? { only } : {}),
+      onResult(result) {
+        const input = result.metrics.inputTokens ?? result.metrics.knownInputTokens;
+        const output = result.metrics.outputTokens ?? result.metrics.knownOutputTokens;
+        process.stderr.write(
+          `${result.passed ? 'pass' : 'FAIL'}  ${result.id.padEnd(25)} ${result.classification.padEnd(18)} ${String(result.metrics.requests).padStart(2)} req  ${String(result.metrics.toolCalls).padStart(2)} tools  ${`${input}/${output}`.padStart(11)} tok  ${(result.metrics.elapsedMs / 1000).toFixed(1)} s\n`,
+        );
+      },
+    });
+  }
   providerBlockedStatus = meter.blocked();
 } finally {
   await meter.close();
 }
 
 const baseSummary = summarizeHarnessEval(results);
-const knownInputTokens = results.reduce((sum, result) => sum + result.metrics.knownInputTokens, 0);
-const knownOutputTokens = results.reduce((sum, result) => sum + result.metrics.knownOutputTokens, 0);
-const taskCalls = results.reduce((sum, result) => sum + result.metrics.taskCalls, 0);
-const completeUsage = baseSummary.metrics.unreportedRequests === 0;
+const delegationSummary = summarizeDelegationEval(delegationResults);
+const knownInputTokens = values.delegation
+  ? delegationResults.reduce((sum, result) => sum + result.metrics.knownInputTokens, 0)
+  : results.reduce((sum, result) => sum + result.metrics.knownInputTokens, 0);
+const knownOutputTokens = values.delegation
+  ? delegationResults.reduce((sum, result) => sum + result.metrics.knownOutputTokens, 0)
+  : results.reduce((sum, result) => sum + result.metrics.knownOutputTokens, 0);
+const taskCalls = values.delegation
+  ? delegationSummary.metrics.taskCalls
+  : results.reduce((sum, result) => sum + result.metrics.taskCalls, 0);
+const unreportedRequests = values.delegation
+  ? delegationSummary.metrics.unreportedRequests
+  : baseSummary.metrics.unreportedRequests;
+const requestsCount = values.delegation ? delegationSummary.metrics.requests : baseSummary.metrics.requests;
+const completeUsage = unreportedRequests === 0;
 const summary = {
   ...baseSummary,
   metrics: {
@@ -137,44 +183,57 @@ const command = [
   'pnpm',
   'eval:harness:live',
   '--',
+  ...(values.delegation ? ['--delegation', `--nudges ${nudges}`] : []),
   `--repeat ${repeat}`,
   `--timeout ${timeoutSeconds}`,
   ...(only?.length ? [`--only ${only.join(',')}`] : []),
   ...(values.config ? ['--config <path>'] : []),
   ...(values.json ? ['--json'] : values.markdown ? ['--markdown'] : []),
-  ...(values.checks ? ['--checks'] : []),
+  ...(values.checks && !values.delegation ? ['--checks'] : []),
   ...(values.out ? [`--out ${values.out}`] : []),
 ].join(' ');
-const report = {
-  command,
-  context: {
-    revision: { commit, dirty },
-    model: model.metadata.id,
-    api: model.metadata.api,
-    thinkingLevel: model.metadata.thinking,
-    gateway: model.metadata.gateway,
-    configSource: model.metadata.configSource,
-    seed: 'synthetic scenario fixtures (no sampling)',
-    providerBlockedStatus,
-    repeat,
-    timeoutMs,
-    only: only?.length ? only : null,
-    node: process.version,
-    platform: `${process.platform}-${process.arch}`,
-    osRelease: release(),
-    cpu: cpus()[0]?.model ?? null,
-    piDurable,
-  },
-  tokenUsage: {
-    knownInputTokens,
-    knownOutputTokens,
-    complete: completeUsage,
-    unreportedRequests: baseSummary.metrics.unreportedRequests,
-    requests: baseSummary.metrics.requests,
-  },
-  summary,
-  results: publicResults,
+const context = {
+  revision: { commit, dirty },
+  model: model.metadata.id,
+  api: model.metadata.api,
+  thinkingLevel: model.metadata.thinking,
+  gateway: model.metadata.gateway,
+  configSource: model.metadata.configSource,
+  seed: values.delegation
+    ? 'synthetic delegation fixtures (no sampling)'
+    : 'synthetic scenario fixtures (no sampling)',
+  providerBlockedStatus,
+  repeat,
+  timeoutMs,
+  only: only?.length ? only : null,
+  node: process.version,
+  platform: `${process.platform}-${process.arch}`,
+  osRelease: release(),
+  cpu: cpus()[0]?.model ?? null,
+  piDurable,
 };
+const tokenUsage = {
+  knownInputTokens,
+  knownOutputTokens,
+  complete: completeUsage,
+  unreportedRequests,
+  requests: requestsCount,
+};
+const report = values.delegation
+  ? {
+      command,
+      context: { ...context, nudges },
+      tokenUsage,
+      summary: delegationSummary,
+      results: delegationResults,
+    }
+  : {
+      command,
+      context,
+      tokenUsage,
+      summary,
+      results: publicResults,
+    };
 
 function rate(value: { numerator: number; denominator: number }): string {
   return `${value.numerator}/${value.denominator}`;
@@ -279,11 +338,102 @@ function renderMarkdown(): string {
   return lines.join('\n');
 }
 
+function delegationCheckSummary(result: DelegationTrialResult): string {
+  const checks = result.stages.at(-1)?.checks ?? {};
+  const names = Object.keys(checks);
+  const passed = names.filter(name => checks[name] === true).length;
+  return `${passed}/${names.length}`;
+}
+
+function delegationNote(result: DelegationTrialResult): string {
+  const last = result.stages.at(-1);
+  return result.blocked ?? last?.error ?? '';
+}
+
+function renderDelegationTable(): string {
+  const header = [
+    'ID'.padEnd(25),
+    'TRY'.padStart(3),
+    'CLASSIFICATION'.padEnd(22),
+    'DONE'.padEnd(5),
+    'NUDGES'.padStart(6),
+    'STAGES'.padStart(6),
+    'CHECKS'.padEnd(7),
+    'REQ'.padStart(4),
+    'TOOL'.padStart(4),
+    'MS'.padStart(7),
+    'NOTE',
+  ].join(' ');
+  const lines = delegationResults.map(result =>
+    [
+      result.id.padEnd(25),
+      String(result.attempt).padStart(3),
+      result.classification.padEnd(22),
+      (result.completed ? 'yes' : 'no').padEnd(5),
+      String(result.nudgesSent).padStart(6),
+      String(result.stages.length).padStart(6),
+      delegationCheckSummary(result).padEnd(7),
+      String(result.metrics.requests).padStart(4),
+      String(result.metrics.toolCalls).padStart(4),
+      String(result.metrics.elapsedMs).padStart(7),
+      delegationNote(result),
+    ].join(' '),
+  );
+  return [
+    header,
+    '-'.repeat(header.length),
+    ...lines,
+    '',
+    `Completion ${rate(delegationSummary.completion)} · First ${delegationSummary.firstCompletions} · Recovered ${delegationSummary.recoveredAfterNudge} · Partial ${delegationSummary.partialProgress} · Stalled ${delegationSummary.stalled} · Unprobed ${delegationSummary.unprobed} · Blocked ${delegationSummary.blocked} · Errors ${delegationSummary.errors} · Timeouts ${delegationSummary.timeouts}`,
+    `Requests ${delegationSummary.metrics.requests} · Tool calls ${delegationSummary.metrics.toolCalls} · Task calls ${delegationSummary.metrics.taskCalls} · Nudges ${delegationSummary.metrics.nudgesSent} · Compactions ${delegationSummary.metrics.compactions ?? 'unknown'} · Elapsed ${delegationSummary.metrics.elapsedMs} ms`,
+    `Token usage ${completeUsage ? `${knownInputTokens} input / ${knownOutputTokens} output` : 'incomplete'} (${unreportedRequests}/${requestsCount} requests missing usage)`,
+    ...(providerBlockedStatus === null
+      ? []
+      : [`Provider blocked requests with HTTP ${providerBlockedStatus}`]),
+  ].join('\n');
+}
+
+function renderDelegationMarkdown(): string {
+  const lines = [
+    '# Live delegation harness report',
+    '',
+    `- Command: \`${command}\``,
+    `- Revision: ${commit ?? 'unknown'} (working tree dirty: ${dirty === null ? 'unknown' : dirty})`,
+    `- Model: ${model.metadata.id} via ${model.metadata.gateway} (${model.metadata.api}, thinking ${model.metadata.thinking})`,
+    `- Configuration: \`${model.metadata.configSource}\`; repeat: ${repeat}; timeout: ${timeoutMs} ms; nudges: ${nudges}`,
+    `- Provider blocked status: ${providerBlockedStatus ?? 'none'}`,
+    `- Node: ${process.version}; platform: ${process.platform}-${process.arch}; OS: ${release()}`,
+    `- Pi Durable: ${piDurable ?? 'unknown'}`,
+    '',
+    '## Summary',
+    '',
+    `- Completion: ${rate(delegationSummary.completion)}`,
+    `- First completion: ${delegationSummary.firstCompletions}; recovered after nudge: ${delegationSummary.recoveredAfterNudge}; partial progress: ${delegationSummary.partialProgress}; stalled: ${delegationSummary.stalled}; unprobed: ${delegationSummary.unprobed}; blocked: ${delegationSummary.blocked}; errors: ${delegationSummary.errors}; timeouts: ${delegationSummary.timeouts}`,
+    `- Requests: ${delegationSummary.metrics.requests}; tool calls: ${delegationSummary.metrics.toolCalls}; task calls: ${delegationSummary.metrics.taskCalls}; nudges: ${delegationSummary.metrics.nudgesSent}; compactions: ${delegationSummary.metrics.compactions ?? 'unknown'}; elapsed: ${(delegationSummary.metrics.elapsedMs / 1000).toFixed(1)} s`,
+    `- Token usage: input ${completeUsage ? knownInputTokens : 'incomplete'}, output ${completeUsage ? knownOutputTokens : 'incomplete'} (known ${knownInputTokens} in / ${knownOutputTokens} out across ${requestsCount} requests; ${unreportedRequests} requests missing usage)`,
+    '',
+    '## Trials',
+    '',
+    '| Delegation | Trial | Classification | Completed | Nudges | Stages | Checks | Req | Tools | ms | Note |',
+    '| --- | ---: | --- | --- | ---: | ---: | --- | ---: | ---: | ---: | --- |',
+  ];
+  for (const result of delegationResults) {
+    lines.push(
+      `| ${result.id} | ${result.attempt} | ${result.classification} | ${result.completed ? 'yes' : 'no'} | ${result.nudgesSent} | ${result.stages.length} | ${delegationCheckSummary(result)} | ${result.metrics.requests} | ${result.metrics.toolCalls} | ${result.metrics.elapsedMs} | ${delegationNote(result)} |`,
+    );
+  }
+  return lines.join('\n');
+}
+
 const output = values.json
   ? `${JSON.stringify(report, null, 2)}\n`
-  : values.markdown
-    ? `${renderMarkdown()}\n`
-    : `${renderTable()}\n`;
+  : values.delegation
+    ? values.markdown
+      ? `${renderDelegationMarkdown()}\n`
+      : `${renderDelegationTable()}\n`
+    : values.markdown
+      ? `${renderMarkdown()}\n`
+      : `${renderTable()}\n`;
 
 if (values.out) {
   await mkdir(dirname(values.out), { recursive: true });

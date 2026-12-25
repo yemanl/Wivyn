@@ -13,7 +13,8 @@ For comparisons hold these fixed except for the variable under study.
 | Activation cost | [Mind benchmark](mind/bench/README.md) | Synthetic graph and SQLite |
 | Coding quality | `pnpm eval --preflight --repeat 2` | Live model, [coding tasks](coding/) and isolated workspaces |
 | Agent Harness baseline | `pnpm eval:harness` | Deterministic loopback gateway, real Core, temporary storage |
-| Agent Harness live baseline | `pnpm eval:harness:live` | Live default model, real Core and tools, temporary storage |
+| Delegated work | `pnpm eval:harness:live -- --delegation --timeout 900 --json` | Independent checks before and after a neutral follow-up |
+| Short live smoke tests | `pnpm eval:harness:live` | Live default model, real Core and tools, temporary storage |
 | Mind smoke or C1 quality | `pnpm eval:mind` or `pnpm eval:mind:live:c1` | Live model requests |
 | Prompt cache | `pnpm eval:cache --isolated` | Live model with temporary Core and request telemetry |
 
@@ -93,7 +94,44 @@ They list every scenario, observed classification, request/tool/review counts an
 reasons. They are a baseline to compare later phases against, not a claim about live model
 reliability.
 
-### Live model baseline
+### Delegated work
+
+Run the [Phase 1 experiment](../HARNESS_PLAN.md) on a trusted machine with the configured model.
+The model can run shell commands with your privileges. A temporary project isolates test data but
+does not sandbox execution. Live calls incur provider usage.
+
+```sh
+pnpm eval:harness:live -- --delegation --timeout 900 --json --out .evals/delegation.json
+pnpm eval:harness:live -- --delegation --nudges 0 --timeout 900 --json
+```
+
+Use `--only` to select one or more IDs. The queue pair shares the same project and grader.
+
+| ID | What the model receives | What the evaluator verifies |
+| --- | --- | --- |
+| `queue-brief` | A short incident report and the documented queue contract | Process death, retry limits, duplicate jobs, retention, v1 migration, and regression tests |
+| `queue` | The same project with a detailed list of symptoms | The same nine checks as `queue-brief` |
+| `queue-handoff` | Read-only audit, explicit compaction, then a short request to implement | Scope during the audit, compaction evidence, queue behavior, and delivery of the upgrade guide |
+| `rewind-failed-recovery` | A Core snapshot with the rewind module from `4b432748^` | Later user edits survive restart, normal recovery still works, and changes stay in scope |
+| `source-research-comparison` | Automation, subtask, and exploration source files | Structured facts, bounded source references, coverage, and unchanged inputs |
+| `travel-planning` | A calendar, flights, hotels, and dated updates | Cost and feasibility across time zones, itinerary details, and no simulated booking |
+
+Run from a clean checkout with dependencies installed and the parent of `4b432748` available
+locally. The rewind grader combines that module with the current Core and runs independent tests
+in a fresh copy. It needs a non-root user and a filesystem that enforces directory permissions.
+Review the source research memo separately for the quality of its reasoning.
+
+Each trial starts with a fresh conversation and project. The evaluator checks the work after the
+first answer. If work remains, it can send `继续` in the same conversation up to twice. The model
+receives no grades or hints. Set `--nudges 0` to observe only the first answer. In `queue-handoff` the planned request to implement starts the
+measurement. It does not count as a nudge. The timeout covers the audit and all later turns. Keep each trial in the denominator, including failures.
+
+Compare the first check set with each later one. Count a recovery only when the remaining checks
+pass together. A new passing check can coincide with a regression. Inspect both before calling it
+progress. A failed check alone cannot establish why the model stopped. For measured outcomes and
+limits, read the [Phase 1 findings](harness/phase1-findings.md).
+
+### Short live smoke tests
 
 `pnpm eval:harness:live` runs the live scenario set through the real Core, real tools, temporary
 storage and the default model configured in `~/.wivyn/config.json`. For each trial the runner
@@ -102,19 +140,8 @@ metering proxy; the API key stays on the machine and never appears in the report
 uses a fresh temporary project and home with synthetic prompts only. Live requests incur
 provider usage.
 
-The live set covers sixteen synthetic tasks across scope, research, side effects and processes:
-translation without tools, a discussion-only request that stays a discussion, investigation without
-changes, a natural fix request, a fix with and without a verification instruction, a three-module
-fix with a post-edit check, a truthful no-match search, an expected failing probe, comparing three
-present options and comparing two of three requested options when one source is missing, a lost
-reminder receipt without duplicates, a reminder creation that fails before applying, a hotel
-comparison without booking, a slow background test awaited to exit, and a long-running service that
-returns at READY. It measures real-model completion, premature stop, overrun, false completion and
-duplicate side effects. Recovery, review, branch isolation, subagent conflicts, provider faults and
-attribution remain deterministic control-flow cases because they need fault injection or a review
-mechanism not present in production; they are not live-model measurements here. The
-[Phase 1 findings](harness/phase1-findings.md) map every row of the plan's minimum scenario set to
-its offline and live coverage.
+The sixteen short cases check scope, tools, side effects, and processes. See the
+[coverage table](harness/phase1-findings.md#historical-scenario-coverage) for specific cases.
 
 ```sh
 pnpm eval:harness:live
@@ -147,6 +174,5 @@ The checked-in [live Phase 1 baseline](harness/phase1-live-baseline.md) and
 [JSON summary](harness/phase1-live-baseline.json) record one 80-trial run (16 scenarios × 5)
 with `opencode-go/deepseek-v4.1-flash-fast` at thinking high through the local Magpie gateway:
 80/80 trials passed with 254 metered requests (2,562,374 input / 26,054 output tokens), no missing
-usage and no timeout. That is a baseline for later phases, not a general reliability claim. The
-[Phase 1 findings](harness/phase1-findings.md) list the reproducible commands, coverage, evidence
-gaps, Phase 2 recommendations and rollback.
+usage and no timeout. Use these cases to catch regressions in short interactions.
+The perfect score leaves no room to measure improvements in autonomous completion.
