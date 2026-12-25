@@ -4,6 +4,35 @@
 
 The [delegation runner](../README.md#delegated-work) checks work after each natural answer. It sends only `继续` when checks remain unmet and no stop condition applies. An improvement after that message is evidence of work left at the previous stop. A failed check alone cannot tell us why the model stopped.
 
+### Fixed baseline
+
+All six trials on `d8d15d90` passed every machine check at the first implementation answer.
+The experiment observed no cases where a nudge improved delivery. The recovery rate among
+incomplete trials is undefined (0/0). The result does not justify enabling automatic continuation.
+
+| Trial | Checks passed | Model requests | Tools |
+| --- | ---: | ---: | ---: |
+| Queue with detailed symptoms | 9/9 | 10 | 10 |
+| Queue with short brief | 9/9 | 5 | 4 |
+| Queue after audit and forced compaction | 10/10 | 14 | 19 |
+| Historical rewind failure | 5/5 | 14 | 17 |
+| Research with source citations | 14/14 | 24 | 23 |
+| Travel planning | 12/12 | 9 | 8 |
+
+[Per-turn checks and usage](phase1-delegation.json) cover 76 requests, 81 tool calls,
+2,197,085 input tokens and 87,978 output tokens. No timeouts or missing usage occurred.
+The audit made four tool calls and left file contents unchanged. Pi reported one compaction
+and a summary in context before implementation. The planned implementation request did not
+repeat the upgrade guide requirement. The model delivered a nonempty guide. Its operational
+quality and the research memo's reasoning require separate human review.
+
+We ran three groups concurrently on the same source tree. The first report recorded its
+staged state on `b2f647eb` before the commit. `git write-tree` matched the tree of `d8d15d90`.
+Each case ran once with the model and environment listed below. Repeat from that commit with
+`pnpm eval:harness:live -- --delegation --timeout 900 --json`. The model receives the source
+and synthetic task data through the configured provider. The full runner now also includes
+an integrated incident task.
+
 ### Development trials
 
 These observations come from the working tree based on `b2f647eb` during development. The

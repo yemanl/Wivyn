@@ -114,6 +114,7 @@ Use `--only` to select one or more IDs. The queue pair shares the same project a
 | `queue-handoff` | Read-only audit, explicit compaction, then a short request to implement | Scope during the audit, compaction evidence, queue behavior, and delivery of the upgrade guide |
 | `rewind-failed-recovery` | A Core snapshot with the rewind module from `4b432748^` | Later user edits survive restart, normal recovery still works, and changes stay in scope |
 | `source-research-comparison` | Automation, subtask, and exploration source files | Structured facts, bounded source references, coverage, and unchanged inputs |
+| `incident-review` | One request for a rewind fix and a related source audit | The same repair and research checks in separate project directories |
 | `travel-planning` | A calendar, flights, hotels, and dated updates | Cost and feasibility across time zones, itinerary details, and no simulated booking |
 
 Run from a clean checkout with dependencies installed and the parent of `4b432748` available

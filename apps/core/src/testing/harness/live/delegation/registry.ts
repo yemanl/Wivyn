@@ -1,5 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { incidentReview } from './incident.js';
 import { queue } from './queue.js';
 import { research } from './research.js';
 import { rewind } from './rewind.js';
@@ -59,4 +60,5 @@ export const delegationSuite: readonly Delegation[] = [
   research,
   travel,
   rewind,
+  incidentReview,
 ];

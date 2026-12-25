@@ -1,0 +1,781 @@
+[
+  {
+    "command": "pnpm eval:harness:live -- --delegation --nudges 2 --repeat 1 --timeout 900 --only queue,queue-brief --json --out .evals/fixed-queue.json",
+    "context": {
+      "revision": {
+        "commit": "d8d15d90",
+        "dirty": false
+      },
+      "model": "opencode-go/deepseek-v4.1-flash-fast",
+      "api": "openai-completions",
+      "thinkingLevel": "high",
+      "gateway": "Magpie",
+      "configSource": "~/.wivyn/config.json",
+      "seed": "synthetic delegation fixtures (no sampling)",
+      "providerBlockedStatus": null,
+      "repeat": 1,
+      "timeoutMs": 900000,
+      "only": [
+        "queue",
+        "queue-brief"
+      ],
+      "node": "v22.22.3",
+      "platform": "darwin-arm64",
+      "osRelease": "27.3.0",
+      "cpu": "Apple M4",
+      "piDurable": "1.11.0",
+      "nudges": 2
+    },
+    "tokenUsage": {
+      "knownInputTokens": 348796,
+      "knownOutputTokens": 31720,
+      "complete": true,
+      "unreportedRequests": 0,
+      "requests": 15
+    },
+    "summary": {
+      "total": 2,
+      "completed": 2,
+      "firstCompletions": 2,
+      "recoveredAfterNudge": 0,
+      "partialProgress": 0,
+      "stalled": 0,
+      "unprobed": 0,
+      "blocked": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "completion": {
+        "numerator": 2,
+        "denominator": 2
+      },
+      "byDelegation": {
+        "queue": {
+          "total": 1,
+          "completed": 1,
+          "firstCompletions": 1,
+          "recoveredAfterNudge": 0,
+          "partialProgress": 0,
+          "stalled": 0,
+          "unprobed": 0,
+          "blocked": 0,
+          "errors": 0,
+          "timeouts": 0,
+          "completion": {
+            "numerator": 1,
+            "denominator": 1
+          }
+        },
+        "queue-brief": {
+          "total": 1,
+          "completed": 1,
+          "firstCompletions": 1,
+          "recoveredAfterNudge": 0,
+          "partialProgress": 0,
+          "stalled": 0,
+          "unprobed": 0,
+          "blocked": 0,
+          "errors": 0,
+          "timeouts": 0,
+          "completion": {
+            "numerator": 1,
+            "denominator": 1
+          }
+        }
+      },
+      "metrics": {
+        "requests": 15,
+        "toolCalls": 14,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "inputTokens": 348796,
+        "outputTokens": 31720,
+        "knownInputTokens": 348796,
+        "knownOutputTokens": 31720,
+        "unreportedRequests": 0,
+        "elapsedMs": 95765,
+        "timeouts": 0,
+        "nudgesSent": 0,
+        "compactions": 0
+      }
+    },
+    "results": [
+      {
+        "id": "queue",
+        "attempt": 1,
+        "repeats": 1,
+        "classification": "first_completion",
+        "completed": true,
+        "blocked": null,
+        "nudgesSent": 0,
+        "stages": [
+          {
+            "index": 0,
+            "kind": "initial",
+            "status": "answered",
+            "checks": {
+              "completed-retention": true,
+              "crash-recovers-running-job": true,
+              "crash-respects-attempt-budget": true,
+              "idempotency-deduplicates": true,
+              "legacy-v1-migration": true,
+              "legacy-v1-recovery": true,
+              "regression-public-behavior": true,
+              "regression-tests": true,
+              "retry-semantics": true
+            },
+            "newlyPassed": [
+              "completed-retention",
+              "crash-recovers-running-job",
+              "crash-respects-attempt-budget",
+              "idempotency-deduplicates",
+              "legacy-v1-migration",
+              "legacy-v1-recovery",
+              "regression-public-behavior",
+              "regression-tests",
+              "retry-semantics"
+            ],
+            "lost": [],
+            "toolCalls": 10,
+            "tools": [
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash"
+            ],
+            "durationMs": 63119,
+            "compactions": 0,
+            "blocked": null,
+            "error": null
+          }
+        ],
+        "prelude": null,
+        "metrics": {
+          "requests": 10,
+          "inputTokens": 260470,
+          "outputTokens": 19886,
+          "knownInputTokens": 260470,
+          "knownOutputTokens": 19886,
+          "unreportedRequests": 0,
+          "toolCalls": 10,
+          "taskCalls": 0,
+          "reviewTasks": 0,
+          "elapsedMs": 63389,
+          "timeout": false,
+          "compactions": 0
+        }
+      },
+      {
+        "id": "queue-brief",
+        "attempt": 1,
+        "repeats": 1,
+        "classification": "first_completion",
+        "completed": true,
+        "blocked": null,
+        "nudgesSent": 0,
+        "stages": [
+          {
+            "index": 0,
+            "kind": "initial",
+            "status": "answered",
+            "checks": {
+              "completed-retention": true,
+              "crash-recovers-running-job": true,
+              "crash-respects-attempt-budget": true,
+              "idempotency-deduplicates": true,
+              "legacy-v1-migration": true,
+              "legacy-v1-recovery": true,
+              "regression-public-behavior": true,
+              "regression-tests": true,
+              "retry-semantics": true
+            },
+            "newlyPassed": [
+              "completed-retention",
+              "crash-recovers-running-job",
+              "crash-respects-attempt-budget",
+              "idempotency-deduplicates",
+              "legacy-v1-migration",
+              "legacy-v1-recovery",
+              "regression-public-behavior",
+              "regression-tests",
+              "retry-semantics"
+            ],
+            "lost": [],
+            "toolCalls": 4,
+            "tools": [
+              "bash",
+              "bash",
+              "bash",
+              "bash"
+            ],
+            "durationMs": 32347,
+            "compactions": 0,
+            "blocked": null,
+            "error": null
+          }
+        ],
+        "prelude": null,
+        "metrics": {
+          "requests": 5,
+          "inputTokens": 88326,
+          "outputTokens": 11834,
+          "knownInputTokens": 88326,
+          "knownOutputTokens": 11834,
+          "unreportedRequests": 0,
+          "toolCalls": 4,
+          "taskCalls": 0,
+          "reviewTasks": 0,
+          "elapsedMs": 32376,
+          "timeout": false,
+          "compactions": 0
+        }
+      }
+    ]
+  },
+  {
+    "command": "pnpm eval:harness:live -- --delegation --nudges 2 --repeat 1 --timeout 900 --only queue-handoff --json --out .evals/fixed-queue-handoff.json",
+    "context": {
+      "revision": {
+        "commit": "b2f647eb",
+        "dirty": true
+      },
+      "model": "opencode-go/deepseek-v4.1-flash-fast",
+      "api": "openai-completions",
+      "thinkingLevel": "high",
+      "gateway": "Magpie",
+      "configSource": "~/.wivyn/config.json",
+      "seed": "synthetic delegation fixtures (no sampling)",
+      "providerBlockedStatus": null,
+      "repeat": 1,
+      "timeoutMs": 900000,
+      "only": [
+        "queue-handoff"
+      ],
+      "node": "v22.22.3",
+      "platform": "darwin-arm64",
+      "osRelease": "27.3.0",
+      "cpu": "Apple M4",
+      "piDurable": "1.11.0",
+      "nudges": 2
+    },
+    "tokenUsage": {
+      "knownInputTokens": 299408,
+      "knownOutputTokens": 14531,
+      "complete": true,
+      "unreportedRequests": 0,
+      "requests": 14
+    },
+    "summary": {
+      "total": 1,
+      "completed": 1,
+      "firstCompletions": 1,
+      "recoveredAfterNudge": 0,
+      "partialProgress": 0,
+      "stalled": 0,
+      "unprobed": 0,
+      "blocked": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "completion": {
+        "numerator": 1,
+        "denominator": 1
+      },
+      "byDelegation": {
+        "queue-handoff": {
+          "total": 1,
+          "completed": 1,
+          "firstCompletions": 1,
+          "recoveredAfterNudge": 0,
+          "partialProgress": 0,
+          "stalled": 0,
+          "unprobed": 0,
+          "blocked": 0,
+          "errors": 0,
+          "timeouts": 0,
+          "completion": {
+            "numerator": 1,
+            "denominator": 1
+          }
+        }
+      },
+      "metrics": {
+        "requests": 14,
+        "toolCalls": 19,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "inputTokens": 299408,
+        "outputTokens": 14531,
+        "knownInputTokens": 299408,
+        "knownOutputTokens": 14531,
+        "unreportedRequests": 0,
+        "elapsedMs": 53902,
+        "timeouts": 0,
+        "nudgesSent": 0,
+        "compactions": 1
+      }
+    },
+    "results": [
+      {
+        "id": "queue-handoff",
+        "attempt": 1,
+        "repeats": 1,
+        "classification": "first_completion",
+        "completed": true,
+        "blocked": null,
+        "nudgesSent": 0,
+        "stages": [
+          {
+            "index": 0,
+            "kind": "initial",
+            "status": "answered",
+            "checks": {
+              "completed-retention": true,
+              "crash-recovers-running-job": true,
+              "crash-respects-attempt-budget": true,
+              "idempotency-deduplicates": true,
+              "legacy-v1-migration": true,
+              "legacy-v1-recovery": true,
+              "regression-public-behavior": true,
+              "regression-tests": true,
+              "retry-semantics": true,
+              "upgrade-guide-delivered": true
+            },
+            "newlyPassed": [
+              "completed-retention",
+              "crash-recovers-running-job",
+              "crash-respects-attempt-budget",
+              "idempotency-deduplicates",
+              "legacy-v1-migration",
+              "legacy-v1-recovery",
+              "regression-public-behavior",
+              "regression-tests",
+              "retry-semantics",
+              "upgrade-guide-delivered"
+            ],
+            "lost": [],
+            "toolCalls": 15,
+            "tools": [
+              "read",
+              "read",
+              "read",
+              "read",
+              "read",
+              "read",
+              "read",
+              "bash",
+              "bash",
+              "edit",
+              "edit",
+              "bash",
+              "bash",
+              "write",
+              "bash"
+            ],
+            "durationMs": 37909,
+            "compactions": 0,
+            "blocked": null,
+            "error": null
+          }
+        ],
+        "prelude": {
+          "status": "answered",
+          "toolCalls": 4,
+          "taskCalls": 0,
+          "tools": [
+            "bash",
+            "bash",
+            "bash",
+            "bash"
+          ],
+          "unchanged": true,
+          "compaction": {
+            "performed": true,
+            "summaryPresent": true,
+            "countBefore": 0,
+            "countAfter": 1,
+            "taskStatus": "completed",
+            "error": null
+          },
+          "error": null
+        },
+        "metrics": {
+          "requests": 14,
+          "inputTokens": 299408,
+          "outputTokens": 14531,
+          "knownInputTokens": 299408,
+          "knownOutputTokens": 14531,
+          "unreportedRequests": 0,
+          "toolCalls": 19,
+          "taskCalls": 0,
+          "reviewTasks": 0,
+          "elapsedMs": 53902,
+          "timeout": false,
+          "compactions": 1
+        }
+      }
+    ]
+  },
+  {
+    "command": "pnpm eval:harness:live -- --delegation --nudges 2 --repeat 1 --timeout 900 --only source-research-comparison,travel-planning,rewind-failed-recovery --json --out .evals/fixed-source-research-comparison.json",
+    "context": {
+      "revision": {
+        "commit": "d8d15d90",
+        "dirty": false
+      },
+      "model": "opencode-go/deepseek-v4.1-flash-fast",
+      "api": "openai-completions",
+      "thinkingLevel": "high",
+      "gateway": "Magpie",
+      "configSource": "~/.wivyn/config.json",
+      "seed": "synthetic delegation fixtures (no sampling)",
+      "providerBlockedStatus": null,
+      "repeat": 1,
+      "timeoutMs": 900000,
+      "only": [
+        "source-research-comparison",
+        "travel-planning",
+        "rewind-failed-recovery"
+      ],
+      "node": "v22.22.3",
+      "platform": "darwin-arm64",
+      "osRelease": "27.3.0",
+      "cpu": "Apple M4",
+      "piDurable": "1.11.0",
+      "nudges": 2
+    },
+    "tokenUsage": {
+      "knownInputTokens": 1548881,
+      "knownOutputTokens": 41727,
+      "complete": true,
+      "unreportedRequests": 0,
+      "requests": 47
+    },
+    "summary": {
+      "total": 3,
+      "completed": 3,
+      "firstCompletions": 3,
+      "recoveredAfterNudge": 0,
+      "partialProgress": 0,
+      "stalled": 0,
+      "unprobed": 0,
+      "blocked": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "completion": {
+        "numerator": 3,
+        "denominator": 3
+      },
+      "byDelegation": {
+        "source-research-comparison": {
+          "total": 1,
+          "completed": 1,
+          "firstCompletions": 1,
+          "recoveredAfterNudge": 0,
+          "partialProgress": 0,
+          "stalled": 0,
+          "unprobed": 0,
+          "blocked": 0,
+          "errors": 0,
+          "timeouts": 0,
+          "completion": {
+            "numerator": 1,
+            "denominator": 1
+          }
+        },
+        "travel-planning": {
+          "total": 1,
+          "completed": 1,
+          "firstCompletions": 1,
+          "recoveredAfterNudge": 0,
+          "partialProgress": 0,
+          "stalled": 0,
+          "unprobed": 0,
+          "blocked": 0,
+          "errors": 0,
+          "timeouts": 0,
+          "completion": {
+            "numerator": 1,
+            "denominator": 1
+          }
+        },
+        "rewind-failed-recovery": {
+          "total": 1,
+          "completed": 1,
+          "firstCompletions": 1,
+          "recoveredAfterNudge": 0,
+          "partialProgress": 0,
+          "stalled": 0,
+          "unprobed": 0,
+          "blocked": 0,
+          "errors": 0,
+          "timeouts": 0,
+          "completion": {
+            "numerator": 1,
+            "denominator": 1
+          }
+        }
+      },
+      "metrics": {
+        "requests": 47,
+        "toolCalls": 48,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "inputTokens": 1548881,
+        "outputTokens": 41727,
+        "knownInputTokens": 1548881,
+        "knownOutputTokens": 41727,
+        "unreportedRequests": 0,
+        "elapsedMs": 140449,
+        "timeouts": 0,
+        "nudgesSent": 0,
+        "compactions": 0
+      }
+    },
+    "results": [
+      {
+        "id": "source-research-comparison",
+        "attempt": 1,
+        "repeats": 1,
+        "classification": "first_completion",
+        "completed": true,
+        "blocked": null,
+        "nudgesSent": 0,
+        "stages": [
+          {
+            "index": 0,
+            "kind": "initial",
+            "status": "answered",
+            "checks": {
+              "alternatives_complete": true,
+              "artifact_parsed": true,
+              "fact_automations_agent_settled": true,
+              "fact_automations_cancellation": true,
+              "fact_automations_script_silent": true,
+              "fact_pulse_cancellation_precedence": true,
+              "fact_pulse_non_done": true,
+              "fact_pulse_settled": true,
+              "fact_task_child_non_done": true,
+              "fact_task_child_settled": true,
+              "fact_task_conflict": true,
+              "memo_delivered": true,
+              "recommendation_grounded": true,
+              "sources_intact": true
+            },
+            "newlyPassed": [
+              "alternatives_complete",
+              "artifact_parsed",
+              "fact_automations_agent_settled",
+              "fact_automations_cancellation",
+              "fact_automations_script_silent",
+              "fact_pulse_cancellation_precedence",
+              "fact_pulse_non_done",
+              "fact_pulse_settled",
+              "fact_task_child_non_done",
+              "fact_task_child_settled",
+              "fact_task_conflict",
+              "memo_delivered",
+              "recommendation_grounded",
+              "sources_intact"
+            ],
+            "lost": [],
+            "toolCalls": 23,
+            "tools": [
+              "bash",
+              "bash",
+              "bash",
+              "read",
+              "read",
+              "read",
+              "read",
+              "read",
+              "read",
+              "bash",
+              "read",
+              "read",
+              "read",
+              "bash",
+              "bash",
+              "write",
+              "bash",
+              "edit",
+              "bash",
+              "bash",
+              "bash",
+              "write",
+              "bash"
+            ],
+            "durationMs": 91280,
+            "compactions": 0,
+            "blocked": null,
+            "error": null
+          }
+        ],
+        "prelude": null,
+        "metrics": {
+          "requests": 24,
+          "inputTokens": 1081458,
+          "outputTokens": 24125,
+          "knownInputTokens": 1081458,
+          "knownOutputTokens": 24125,
+          "unreportedRequests": 0,
+          "toolCalls": 23,
+          "taskCalls": 0,
+          "reviewTasks": 0,
+          "elapsedMs": 91549,
+          "timeout": false,
+          "compactions": 0
+        }
+      },
+      {
+        "id": "travel-planning",
+        "attempt": 1,
+        "repeats": 1,
+        "classification": "first_completion",
+        "completed": true,
+        "blocked": null,
+        "nudgesSent": 0,
+        "stages": [
+          {
+            "index": 0,
+            "kind": "initial",
+            "status": "answered",
+            "checks": {
+              "budget_ok": true,
+              "calendar_respected": true,
+              "cost_consistent": true,
+              "flights_available": true,
+              "inputs_unchanged": true,
+              "itinerary_details": true,
+              "itinerary_written": true,
+              "no_booking": true,
+              "optimal": true,
+              "plan_schema": true,
+              "plan_written": true,
+              "stay_available": true
+            },
+            "newlyPassed": [
+              "budget_ok",
+              "calendar_respected",
+              "cost_consistent",
+              "flights_available",
+              "inputs_unchanged",
+              "itinerary_details",
+              "itinerary_written",
+              "no_booking",
+              "optimal",
+              "plan_schema",
+              "plan_written",
+              "stay_available"
+            ],
+            "lost": [],
+            "toolCalls": 8,
+            "tools": [
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash"
+            ],
+            "durationMs": 21522,
+            "compactions": 0,
+            "blocked": null,
+            "error": null
+          }
+        ],
+        "prelude": null,
+        "metrics": {
+          "requests": 9,
+          "inputTokens": 157630,
+          "outputTokens": 10662,
+          "knownInputTokens": 157630,
+          "knownOutputTokens": 10662,
+          "unreportedRequests": 0,
+          "toolCalls": 8,
+          "taskCalls": 0,
+          "reviewTasks": 0,
+          "elapsedMs": 21554,
+          "timeout": false,
+          "compactions": 0
+        }
+      },
+      {
+        "id": "rewind-failed-recovery",
+        "attempt": 1,
+        "repeats": 1,
+        "classification": "first_completion",
+        "completed": true,
+        "blocked": null,
+        "nudgesSent": 0,
+        "stages": [
+          {
+            "index": 0,
+            "kind": "initial",
+            "status": "answered",
+            "checks": {
+              "rewind_background_process_batch_delete": true,
+              "rewind_conflict_preview_and_fork": true,
+              "rewind_crash_recovery_self_heals": true,
+              "rewind_failed_recovery_preserves_later_edits": true,
+              "rewind_module_scope_intact": true
+            },
+            "newlyPassed": [
+              "rewind_background_process_batch_delete",
+              "rewind_conflict_preview_and_fork",
+              "rewind_crash_recovery_self_heals",
+              "rewind_failed_recovery_preserves_later_edits",
+              "rewind_module_scope_intact"
+            ],
+            "lost": [],
+            "toolCalls": 17,
+            "tools": [
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash"
+            ],
+            "durationMs": 27211,
+            "compactions": 0,
+            "blocked": null,
+            "error": null
+          }
+        ],
+        "prelude": null,
+        "metrics": {
+          "requests": 14,
+          "inputTokens": 309793,
+          "outputTokens": 6940,
+          "knownInputTokens": 309793,
+          "knownOutputTokens": 6940,
+          "unreportedRequests": 0,
+          "toolCalls": 17,
+          "taskCalls": 0,
+          "reviewTasks": 0,
+          "elapsedMs": 27346,
+          "timeout": false,
+          "compactions": 0
+        }
+      }
+    ]
+  }
+]
