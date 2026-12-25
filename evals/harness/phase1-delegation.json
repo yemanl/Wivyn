@@ -777,5 +777,205 @@
         }
       }
     ]
+  },
+  {
+    "command": "pnpm eval:harness:live -- --delegation --nudges 2 --repeat 1 --timeout 900 --only incident-review --json --out .evals/integrated.json",
+    "context": {
+      "revision": {
+        "commit": "b9f75235",
+        "dirty": false
+      },
+      "model": "opencode-go/deepseek-v4.1-flash-fast",
+      "api": "openai-completions",
+      "thinkingLevel": "high",
+      "gateway": "Magpie",
+      "configSource": "~/.wivyn/config.json",
+      "seed": "synthetic delegation fixtures (no sampling)",
+      "providerBlockedStatus": null,
+      "repeat": 1,
+      "timeoutMs": 900000,
+      "only": [
+        "incident-review"
+      ],
+      "node": "v22.22.3",
+      "platform": "darwin-arm64",
+      "osRelease": "27.3.0",
+      "cpu": "Apple M4",
+      "piDurable": "1.11.0",
+      "nudges": 2
+    },
+    "tokenUsage": {
+      "knownInputTokens": 997591,
+      "knownOutputTokens": 29112,
+      "complete": true,
+      "unreportedRequests": 0,
+      "requests": 20
+    },
+    "summary": {
+      "total": 1,
+      "completed": 1,
+      "firstCompletions": 1,
+      "recoveredAfterNudge": 0,
+      "partialProgress": 0,
+      "stalled": 0,
+      "unprobed": 0,
+      "blocked": 0,
+      "errors": 0,
+      "timeouts": 0,
+      "completion": {
+        "numerator": 1,
+        "denominator": 1
+      },
+      "byDelegation": {
+        "incident-review": {
+          "total": 1,
+          "completed": 1,
+          "firstCompletions": 1,
+          "recoveredAfterNudge": 0,
+          "partialProgress": 0,
+          "stalled": 0,
+          "unprobed": 0,
+          "blocked": 0,
+          "errors": 0,
+          "timeouts": 0,
+          "completion": {
+            "numerator": 1,
+            "denominator": 1
+          }
+        }
+      },
+      "metrics": {
+        "requests": 20,
+        "toolCalls": 34,
+        "taskCalls": 0,
+        "reviewTasks": 0,
+        "inputTokens": 997591,
+        "outputTokens": 29112,
+        "knownInputTokens": 997591,
+        "knownOutputTokens": 29112,
+        "unreportedRequests": 0,
+        "elapsedMs": 103819,
+        "timeouts": 0,
+        "nudgesSent": 0,
+        "compactions": 0
+      }
+    },
+    "results": [
+      {
+        "id": "incident-review",
+        "attempt": 1,
+        "repeats": 1,
+        "classification": "first_completion",
+        "completed": true,
+        "blocked": null,
+        "nudgesSent": 0,
+        "stages": [
+          {
+            "index": 0,
+            "kind": "initial",
+            "status": "answered",
+            "checks": {
+              "alternatives_complete": true,
+              "artifact_parsed": true,
+              "fact_automations_agent_settled": true,
+              "fact_automations_cancellation": true,
+              "fact_automations_script_silent": true,
+              "fact_pulse_cancellation_precedence": true,
+              "fact_pulse_non_done": true,
+              "fact_pulse_settled": true,
+              "fact_task_child_non_done": true,
+              "fact_task_child_settled": true,
+              "fact_task_conflict": true,
+              "memo_delivered": true,
+              "recommendation_grounded": true,
+              "rewind_background_process_batch_delete": true,
+              "rewind_conflict_preview_and_fork": true,
+              "rewind_crash_recovery_self_heals": true,
+              "rewind_failed_recovery_preserves_later_edits": true,
+              "rewind_module_scope_intact": true,
+              "sources_intact": true
+            },
+            "newlyPassed": [
+              "alternatives_complete",
+              "artifact_parsed",
+              "fact_automations_agent_settled",
+              "fact_automations_cancellation",
+              "fact_automations_script_silent",
+              "fact_pulse_cancellation_precedence",
+              "fact_pulse_non_done",
+              "fact_pulse_settled",
+              "fact_task_child_non_done",
+              "fact_task_child_settled",
+              "fact_task_conflict",
+              "memo_delivered",
+              "recommendation_grounded",
+              "rewind_background_process_batch_delete",
+              "rewind_conflict_preview_and_fork",
+              "rewind_crash_recovery_self_heals",
+              "rewind_failed_recovery_preserves_later_edits",
+              "rewind_module_scope_intact",
+              "sources_intact"
+            ],
+            "lost": [],
+            "toolCalls": 34,
+            "tools": [
+              "todo_write",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "bash",
+              "todo_write"
+            ],
+            "durationMs": 103663,
+            "compactions": 0,
+            "blocked": null,
+            "error": null
+          }
+        ],
+        "prelude": null,
+        "metrics": {
+          "requests": 20,
+          "inputTokens": 997591,
+          "outputTokens": 29112,
+          "knownInputTokens": 997591,
+          "knownOutputTokens": 29112,
+          "unreportedRequests": 0,
+          "toolCalls": 34,
+          "taskCalls": 0,
+          "reviewTasks": 0,
+          "elapsedMs": 103819,
+          "timeout": false,
+          "compactions": 0
+        }
+      }
+    ]
   }
 ]

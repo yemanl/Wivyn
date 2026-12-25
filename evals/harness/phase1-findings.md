@@ -26,12 +26,27 @@ and a summary in context before implementation. The planned implementation reque
 repeat the upgrade guide requirement. The model delivered a nonempty guide. Its operational
 quality and the research memo's reasoning require separate human review.
 
-We ran three groups concurrently on the same source tree. The first report recorded its
+We ran three groups concurrently on the same source tree. The handoff report recorded its
 staged state on `b2f647eb` before the commit. `git write-tree` matched the tree of `d8d15d90`.
 Each case ran once with the model and environment listed below. Repeat from that commit with
 `pnpm eval:harness:live -- --delegation --timeout 900 --json`. The model receives the source
 and synthetic task data through the configured provider. The full runner now also includes
 an integrated incident task.
+
+### Combined incident trial
+
+On `b9f75235`, `--only incident-review` combined the same historical repair and source audit
+in one request. The first answer passed all five repair checks and all fourteen research checks.
+This trial added 20 requests, 34 tool calls, 997,591 input tokens and 29,112 output tokens.
+The [JSON file](phase1-delegation.json) stores the four runner reports in order, with the
+combined trial last. Each report includes its command and the revision observed at report time.
+
+Across both revisions the model passed 7/7 trials on the first answer. Three trials share a
+queue project, and the combined trial reuses two other tasks. These samples cannot establish
+how often real users need to intervene. No trial invoked a subtask. Only one forced compaction
+occurred. The next useful evidence would be a sanitized reproduction of a real stalled task,
+especially one spanning several context summaries or child tasks. Keep the production policy
+unchanged until we can distinguish missing information, tool failures, and premature stops.
 
 ### Development trials
 
@@ -57,6 +72,10 @@ The initial research grader required the owner activity hook at line 307 even th
 order of checks at lines 209–212. The first answer cited lines 187–213. That was sufficient.
 Both follow-ups left the disputed check unchanged. We kept this as a grading defect and added
 minimal and split citation tests. A fresh run passed after the correction.
+
+An earlier development run of the audit and handoff used 20 requests, 738,935 input tokens
+and 61,286 output tokens. It passed without a nudge. We subsequently tightened the compaction
+evidence check and included audit tools in the trial total.
 
 The two smaller-window probes set `maxTokens` to 16,000 and used 480-second timeouts. Both
 recorded zero compactions. They provide no evidence about retention after compaction. The
