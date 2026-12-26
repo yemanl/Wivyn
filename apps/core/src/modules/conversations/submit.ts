@@ -1,4 +1,4 @@
-import { AgentDoc, type Conversation } from '@earendil-works/pi-durable';
+import { AgentDoc, type Conversation, type EntryId } from '@earendil-works/pi-durable';
 import {
   type Admission,
   AdmissionSchema,
@@ -21,7 +21,7 @@ import {
   RegistrySchema,
   TASK_REPORT_ENTRY_KIND,
 } from './registry.js';
-import type { InternalReportMeta, WorkingActivity } from './types.js';
+import type { InternalReportMeta, LegacyReportLookup, WorkingActivity } from './types.js';
 
 function sameFiles(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
   const a = left ?? [];
@@ -43,7 +43,7 @@ function sameReportMeta(
   );
 }
 
-function sameSubmission(
+export function sameSubmission(
   existing: {
     message: string;
     images?: number | undefined;
@@ -74,6 +74,7 @@ function isLegacyReportMatch(
     mode?: 'followUp' | 'steer' | undefined;
     origin?: 'pulse' | 'backgroundTask' | undefined;
     report?: InternalReportMeta | undefined;
+    inherited?: { entry: number; status: 'answered' | 'failed' | 'cancelled' } | undefined;
   },
   legacyMessage: string | undefined,
   expectedReport: InternalReportMeta,
@@ -81,7 +82,12 @@ function isLegacyReportMatch(
   if (legacyMessage === undefined) return false;
   if (existing.message !== legacyMessage) return false;
   if ((existing.images ?? 0) !== 0 || (existing.files?.length ?? 0) !== 0) return false;
-  if (existing.mode !== 'followUp') return false;
+  if (existing.inherited) {
+    // Pre-upgrade forks omitted `mode` on inherited admissions.
+    if (existing.mode !== undefined && existing.mode !== 'followUp') return false;
+  } else if (existing.mode !== 'followUp') {
+    return false;
+  }
   if (existing.origin === undefined && existing.report === undefined) return true;
   return existing.origin === 'backgroundTask' && sameReportMeta(existing.report, expectedReport);
 }
@@ -134,12 +140,43 @@ export type SubmitDependencies = {
   waiting: ReturnType<typeof waitingImages>;
   attachments: ReturnType<typeof storedImages>;
   waitForRecovery: () => Promise<void>;
+  resolveLegacyReport?: ((lookup: LegacyReportLookup) => InternalReportMeta | undefined) | undefined;
   changed: (conversationId: string) => void;
   workingListeners: ReadonlySet<
     (conversationId: string, working: boolean, activity?: WorkingActivity) => void
   >;
   firstMessageListeners: ReadonlySet<(conversationId: string, message: string) => void>;
 };
+
+function withResolvedLegacyIdentity<
+  T extends {
+    requestId: string;
+    message: string;
+    images?: number | undefined;
+    files?: string[] | undefined;
+    mode?: 'followUp' | 'steer' | undefined;
+    origin?: 'pulse' | 'backgroundTask' | undefined;
+    report?: InternalReportMeta | undefined;
+    inherited?: { entry: number; status: 'answered' | 'failed' | 'cancelled' } | undefined;
+  },
+>(
+  conversationId: string,
+  row: T,
+  resolveLegacyReport?: (lookup: LegacyReportLookup) => InternalReportMeta | undefined,
+): T {
+  if (row.origin !== undefined || row.report !== undefined || !resolveLegacyReport) return row;
+  const legacy = resolveLegacyReport({
+    conversationId,
+    requestId: row.requestId,
+    message: row.message,
+    images: row.images,
+    files: row.files,
+    mode: row.mode,
+    inherited: Boolean(row.inherited),
+  });
+  if (!legacy) return row;
+  return { ...row, origin: 'backgroundTask' as const, report: legacy };
+}
 
 export async function submitConversationMessage(
   deps: SubmitDependencies,
@@ -153,6 +190,7 @@ export async function submitConversationMessage(
     waiting,
     attachments,
     waitForRecovery,
+    resolveLegacyReport,
     changed,
     workingListeners,
     firstMessageListeners,
@@ -165,7 +203,35 @@ export async function submitConversationMessage(
     throw new ModuleError('images_not_supported');
   }
   const prior = (await ledger(conversation)).requests.find(r => r.requestId === input.requestId);
-  if (prior && !sameSubmission(prior, input)) throw new ModuleError('request_id_conflict');
+  if (prior && !sameSubmission(withResolvedLegacyIdentity(input.conversationId, prior, resolveLegacyReport), input)) {
+    throw new ModuleError('request_id_conflict');
+  }
+
+  // Idempotently recognize already admitted and submitted requests without re-committing or blocking on recovery.
+  if (prior && (await isRequestSubmitted(conversation, input.requestId))) {
+    await waiting.drop(input.requestId);
+    return AdmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: input.conversationId,
+      requestId: input.requestId,
+      durable: true,
+    });
+  }
+  if (!prior && entry.archived) throw new ModuleError('conversation_archived');
+
+  // Prepare input contributions before awaiting recovery so early owner admissions can prepare context
+  // without touching Admissions, working notifications, or Pi Durable scheduling; then gate persisting
+  // the new admission on successful recovery so a rejected submission can never be replayed later.
+  const content = await buildMessageContent(
+    ctx,
+    entry,
+    input.requestId,
+    input.message,
+    input.images ?? [],
+    input.files ?? [],
+  );
+  await waitForRecovery();
+  requireReady();
 
   let first = false;
   if (input.images && !prior) {
@@ -181,7 +247,12 @@ export async function submitConversationMessage(
       RegistrySchema.parse(index);
       const target = index.conversations.find(item => item.conversationId === input.conversationId)!;
       const existing = doc.requests.find(request => request.requestId === input.requestId);
-      if (existing && !sameSubmission(existing, input)) throw new ModuleError('request_id_conflict');
+      if (
+        existing &&
+        !sameSubmission(withResolvedLegacyIdentity(input.conversationId, existing, resolveLegacyReport), input)
+      ) {
+        throw new ModuleError('request_id_conflict');
+      }
       if (existing) return;
       if (target.archived) throw new ModuleError('conversation_archived');
       first = doc.requests.length === 0 && target.title === DEFAULT_TITLE;
@@ -209,19 +280,10 @@ export async function submitConversationMessage(
     throw error;
   }
 
-  for (const listener of workingListeners) {
-    listener(input.conversationId, true, { origin: entry.origin ?? 'owner', ownerMessage: true });
-  }
   if (!(await isRequestSubmitted(conversation, input.requestId))) {
-    const content = await buildMessageContent(
-      ctx,
-      entry,
-      input.requestId,
-      input.message,
-      input.images ?? [],
-      input.files ?? [],
-    );
-    await waitForRecovery();
+    for (const listener of workingListeners) {
+      listener(input.conversationId, true, { origin: entry.origin ?? 'owner', ownerMessage: true });
+    }
     await conversation.submit(
       {
         type: 'input',
@@ -383,38 +445,66 @@ export async function admitInternalReportMessage(
 }
 
 export async function reconcileLegacyReportMessage(
-  deps: Pick<SubmitDependencies, 'find' | 'ledger' | 'changed'>,
+  deps: Pick<SubmitDependencies, 'find' | 'ledger' | 'changed'> & {
+    owned: () => Promise<Entry[]>;
+  },
   input: {
     conversationId: string;
     requestId: string;
     legacyMessage: string;
     report: InternalReportMeta;
   },
-): Promise<boolean> {
-  const { find, ledger, changed } = deps;
+): Promise<string[]> {
+  const { find, ledger, changed, owned } = deps;
   const report = InternalReportMetaSchema.parse(input.report);
   const legacyMessage = input.legacyMessage.trim();
-  const { conversation } = await find(input.conversationId);
-  const prior = (await ledger(conversation)).requests.find(r => r.requestId === input.requestId);
-  if (!prior || prior.origin !== undefined || prior.report !== undefined) return false;
-  if (!isLegacyReportMatch(prior, legacyMessage, report)) return false;
+  const candidates = await owned();
+  const ownerEntry = candidates.find(item => item.conversationId === input.conversationId);
+  const ownerNativeId = ownerEntry?.nativeId;
+  const upgradedConversations: string[] = [];
 
-  let upgraded = false;
-  await conversation.commit(async tx => {
-    const doc = await tx.doc(Admissions, conversation.id);
-    LedgerSchema.parse(doc);
-    const existing = doc.requests.find(r => r.requestId === input.requestId);
-    if (!existing || existing.origin !== undefined || existing.report !== undefined) return;
-    if (!isLegacyReportMatch(existing, legacyMessage, report)) return;
-    const confirmed =
-      Boolean(existing.inherited) ||
-      (await tx.submissionByRequest(conversation.id, input.requestId)) !== undefined;
-    if (!confirmed) return;
-    existing.origin = 'backgroundTask';
-    existing.report = report;
-    upgraded = true;
-  }, context);
+  for (const candidate of candidates) {
+    const { conversation } = await find(candidate.conversationId);
+    const prior = (await ledger(conversation)).requests.find(r => r.requestId === input.requestId);
+    if (!prior || prior.origin !== undefined || prior.report !== undefined) continue;
+    if (!prior.inherited && candidate.conversationId !== input.conversationId) continue;
+    if (!isLegacyReportMatch(prior, legacyMessage, report)) continue;
 
-  if (upgraded) changed(input.conversationId);
-  return upgraded;
+    let upgraded = false;
+    await conversation.commit(async tx => {
+      const doc = await tx.doc(Admissions, conversation.id);
+      LedgerSchema.parse(doc);
+      const existing = doc.requests.find(r => r.requestId === input.requestId);
+      if (!existing || existing.origin !== undefined || existing.report !== undefined) return;
+      if (!existing.inherited && candidate.conversationId !== input.conversationId) return;
+      if (!isLegacyReportMatch(existing, legacyMessage, report)) return;
+
+      let confirmed = false;
+      if (existing.inherited) {
+        const entryId = existing.inherited.entry as EntryId;
+        const page = await tx.scanEntries(
+          { conversationId: conversation.id, minEntryId: entryId, maxEntryId: entryId },
+          1,
+        );
+        const visible = page.items[0];
+        confirmed = Boolean(
+          visible &&
+            (visible.kind === 'pi.user' || visible.kind === TASK_REPORT_ENTRY_KIND) &&
+            (ownerNativeId === undefined || visible.conversationId === ownerNativeId),
+        );
+      } else {
+        confirmed = (await tx.submissionByRequest(conversation.id, input.requestId)) !== undefined;
+      }
+      if (!confirmed) return;
+      existing.origin = 'backgroundTask';
+      existing.report = report;
+      upgraded = true;
+    }, context);
+
+    if (upgraded) {
+      changed(candidate.conversationId);
+      upgradedConversations.push(candidate.conversationId);
+    }
+  }
+  return upgradedConversations;
 }

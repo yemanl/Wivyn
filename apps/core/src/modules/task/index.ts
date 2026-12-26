@@ -700,7 +700,8 @@ export default defineModule(ctx => {
       ledger = undefined;
     },
     contributes: {
-      'conversations.recovery': () => background.prepareRecovery(),
+      'conversations.preResume': () => background.prepareRecovery(),
+      'conversations.legacyReport': lookup => background.resolveLegacyReport(lookup),
     },
     tools: [taskTool],
     sections: [

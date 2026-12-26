@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import type { ConversationMessage } from '../conversations/index.js';
 import { openSearchIndex, snippetOf, type SessionSource } from './search.js';
@@ -12,6 +13,7 @@ const TWO = '22222222-2222-4222-8222-222222222222';
 /** Conversations as the conversations Module's api gives them, with messages that can grow. */
 function sessions(): SessionSource & {
   add(id: string, role: ConversationMessage['role'], text: string): void;
+  replace(id: string, list: ConversationMessage[]): void;
   project: Map<string, string>;
 } {
   const messages = new Map<string, ConversationMessage[]>();
@@ -26,6 +28,9 @@ function sessions(): SessionSource & {
         text,
         at: new Date(Date.UTC(2026, 10, 7, 9, list.length)).toISOString(),
       });
+      messages.set(id, list);
+    },
+    replace(id, list) {
       messages.set(id, list);
     },
     async list() {
@@ -93,6 +98,46 @@ test('session search reads only new messages, filters by project, and leaves out
     );
   } finally {
     index.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('search index rebuilds pre-upgrade schema version 0 databases and supports per-conversation invalidation', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-search-version-'));
+  const dbPath = join(root, 'index.sqlite');
+  try {
+    // Seed a pre-upgrade index (PRAGMA user_version = 0) containing a stale owner-role legacy report row.
+    const legacyDb = new DatabaseSync(dbPath);
+    legacyDb.exec(`
+      CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, project TEXT, last INTEGER);
+      CREATE VIRTUAL TABLE messages USING fts5(text, conversation UNINDEXED, role UNINDEXED, at UNINDEXED, tokenize = 'trigram');
+      INSERT INTO conversations (id, title, project, last) VALUES ('${ONE}', 'Talk 1', NULL, 2);
+      INSERT INTO messages (text, conversation, role, at) VALUES ('STALE_LEGACY_REPORT_TOKEN', '${ONE}', 'owner', '2026-01-01T00:00:00.000Z');
+    `);
+    legacyDb.close();
+
+    const source = sessions();
+    source.add(ONE, 'owner', 'FRESH_OWNER_MESSAGE_TOKEN');
+    source.add(ONE, 'wivyn', 'FRESH_WIVYN_REPLY_TOKEN');
+
+    const index = await openSearchIndex(dbPath);
+    try {
+      await index.refresh(source);
+      assert.equal(index.searchSessions('STALE_LEGACY_REPORT_TOKEN', 10).length, 0);
+      assert.equal(index.searchSessions('FRESH_OWNER_MESSAGE_TOKEN', 10).length, 1);
+
+      // Even at the current schema version, invalidating one conversation forces a full re-index of it.
+      source.replace(ONE, [
+        { entry: 1, role: 'wivyn', text: 'ONLY_WIVYN_AFTER_MIGRATION', at: '2026-01-01T00:00:02.000Z' },
+      ]);
+      index.invalidate(ONE);
+      await index.refresh(source);
+      assert.equal(index.searchSessions('FRESH_OWNER_MESSAGE_TOKEN', 10).length, 0);
+      assert.equal(index.searchSessions('ONLY_WIVYN_AFTER_MIGRATION', 10).length, 1);
+    } finally {
+      index.close();
+    }
+  } finally {
     await rm(root, { recursive: true, force: true });
   }
 });

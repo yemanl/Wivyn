@@ -34,6 +34,16 @@ export type InternalReportMeta = {
   readonly description: string;
 };
 
+export type LegacyReportLookup = {
+  readonly conversationId: string;
+  readonly requestId: string;
+  readonly message: string;
+  readonly images?: number | undefined;
+  readonly files?: readonly string[] | undefined;
+  readonly mode?: 'followUp' | 'steer' | undefined;
+  readonly inherited?: boolean | undefined;
+};
+
 export type SettledRun = {
   at: number;
   requestId: string;
@@ -98,19 +108,30 @@ export type ConversationsApi = {
     legacyMessage?: string | undefined;
   }): Promise<Admission>;
   /**
-   * Internal-only: upgrade an existing legacy background task report admission in place (adding `origin` and
-   * `report` metadata) without submitting or enabling scheduling. Returns true if an entry was upgraded.
+   * Internal-only: upgrade existing legacy background task report admissions in place (both the original
+   * owner conversation and any pre-upgrade forks holding inherited admissions) without submitting or enabling
+   * scheduling. Returns the public IDs of any upgraded conversations.
    */
   reconcileLegacyReport(input: {
     conversationId: string;
     requestId: string;
     legacyMessage: string;
     report: InternalReportMeta;
-  }): Promise<boolean>;
+  }): Promise<string[]>;
   /** Find a registered background child conversation by its `backgroundTaskId`. */
   findBackgroundChild(
     backgroundTaskId: string,
   ): Promise<{ nativeId: Conversation['id']; conversationId: string } | undefined>;
+  /**
+   * Resolves `true` once all pre-resume barriers (e.g. stopped background child cleanup) have succeeded,
+   * or `false` if Core is stopping before they succeed. Never enables Pi Durable scheduling.
+   */
+  waitForPreResume(): Promise<boolean>;
+  /**
+   * Runs or awaits pre-resume barriers without enabling scheduling. Returns `true` when all pre-resume
+   * cleanup has succeeded, or `false` if stopped or a pre-resume hook failed.
+   */
+  ensurePreResume(): Promise<boolean>;
   /** Resolves once the initial start-up admission recovery attempt has settled (or immediately if stopped). */
   recovered(): Promise<void>;
   /**
@@ -214,8 +235,19 @@ export type ConversationsApi = {
 
 declare module '../../runtime/module.js' {
   interface ContributionPoints {
-    /** Run before pending turns are resumed on start-up, e.g. to finish an interrupted rewind journal. */
+    /**
+     * Non-resuming cleanup barriers that MUST complete while Pi Durable scheduling is paused before any
+     * scheduling-enabled operation (forgetting edits, exploration aborts, submissions, cancels, resume) runs.
+     */
+    'conversations.preResume': () => Promise<void>;
+    /** Run before pending turns are resumed on start-up, after all pre-resume barriers have succeeded. */
     'conversations.recovery': () => Promise<void>;
+    /**
+     * Synchronous on-demand resolver identifying unmigrated legacy background task report admissions from
+     * verified task-ledger linkage, so queue controls and projections never misclassify them during delayed
+     * or failed migration.
+     */
+    'conversations.legacyReport': (lookup: LegacyReportLookup) => InternalReportMeta | undefined;
   }
   interface ModuleApis {
     conversations: ConversationsApi;

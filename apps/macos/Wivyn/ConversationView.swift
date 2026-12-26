@@ -449,6 +449,20 @@ struct ConversationView: View {
           _ = session.consumeJustSent(reqId)
         }
       }
+    case .report(let message):
+      OwnerMessage(
+        message: message,
+        onFork: {
+          if let reqId = message.requestId {
+            session.forkConversation(from: reqId)
+          }
+        },
+        onQuote: {
+          if !message.text.isEmpty {
+            quoteWithFlight(message.text)
+          }
+        }
+      )
     case .wivyn(let message):
       TranscriptBookmarkRow(
         conversationId: session.selection,

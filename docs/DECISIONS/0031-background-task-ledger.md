@@ -123,10 +123,19 @@ report metadata), and then calls Pi Durable's `conversation.admit(tx, draft)` wi
 same commit** that writes the `Admissions` entry with `origin: 'backgroundTask'` and persisted
 `report` metadata (`{ taskId, status, kind, description }`, preceding any table write in `tx`).
 For seamless upgrades from earlier versions that admitted reports without `origin`/`report` and with
-the legacy single-line `Kind:` header, `prepareRecovery()` and `admitInternalReport` recognize
-confirmed admissions whose deterministic `report_request_id`, `mode: 'followUp'`, and exact legacy
-rendering match the task ledger row, upgrading `Admissions` metadata in place without resubmitting
-so projections, queue guards, and `reported_at` reconciliation succeed cleanly. Because admission
+the legacy single-line `Kind:` header, `task` provides both:
+1. A synchronous on-demand `'conversations.legacyReport'` lookup backed by `tasks.sqlite`'s unique
+   `report_request_id` index so `dequeue`, snapshots, `messagesOf`, evidence/runs, forks, and
+   submission conflict checks immediately classify unmigrated legacy reports (including inherited
+   entries in pre-upgrade forks where historical forks omitted `mode`) even while startup cleanup is
+   still pending or migration encounters a transient error.
+2. Persistent reconciliation in `prepareRecovery()` and `reconcileAll()` (with independent bounded
+   retry on transient migration errors) plus `admitInternalReport`, upgrading `Admissions` metadata
+   in place across both the original owner conversation and existing pre-upgrade forks (verifying
+   inherited entry provenance) without resubmitting. To keep persistent FTS search consistent across
+   upgrades, `openSearchIndex` versions its derived `index.sqlite` schema (`PRAGMA user_version`) to
+   rebuild pre-upgrade indexes once, and legacy migration additionally invalidates affected
+   conversations in the search index. Because admission
 and submission commit atomically, a crash can never leave an unsubmitted report entry for generic
 recovery to resubmit without `onAbort: 'keep'` or the custom entry metadata. Set `reported_at` in
 `tasks.sqlite` only after the commit succeeds (or is confirmed already present). If the parent is
@@ -150,16 +159,23 @@ across both model context and Core/UI consumers:
   [`TurnSchema`](../../packages/protocol/src/modules/conversations/transcript.ts), and
   [`QueuedInputSchema`](../../packages/protocol/src/modules/conversations/schemas.ts) carry an
   optional additive `source: { kind: 'backgroundTask', taskId, status }` field (`TranscriptItem`
-  keeps `role: 'owner' | 'wivyn'` for wire compatibility with strict decoders). Both history and
+  keeps `role: 'owner' | 'wivyn'` for wire compatibility with strict decoders), and `TurnSchema`
+  also exposes an optional additive `placed: boolean` field so clients identify unplaced tail turns
+  explicitly rather than slicing by admission order (preventing duplicate placed steers or omitted
+  queued reports). Both history and
   live turn projection in [`transcript.ts`](../../apps/core/src/modules/conversations/transcript.ts)
   populate `source` on turns and message items (including paginated snapshots, unplaced tail turns,
   and upgraded legacy reports) and attribute subsequent assistant/tool output to the report's
   `requestId`; clients must inspect `source` rather than text heuristics and exclude reports from
-  owner queue management and owner failed-turn retry. Core's `conversations.dequeue` refuses
-  background task reports with `ModuleError('cannot_dequeue_report')` without removing them from
-  `pi.inbox`. [`ActivityProjectionSchema`](../../packages/protocol/src/modules/activity.ts) adds an
-  optional `activeRequestId` derived from Pi Durable's `live.run.inputs` so provisional streaming
-  text attaches to the actively executing request rather than a newer queued report or owner turn.
+  owner queue management, owner transcript grouping (`TranscriptBlock.report`), plan-start
+  detection, and owner failed-turn retry. Core's `conversations.dequeue` refuses
+  background task reports (including unmigrated legacy reports via on-demand ledger lookup) with
+  `ModuleError('cannot_dequeue_report')` without removing them from `pi.inbox`.
+  [`ActivityProjectionSchema`](../../packages/protocol/src/modules/activity.ts) adds an
+  optional `activeRequestId` derived from Pi Durable's `live.run.inputs` independently of the
+  bounded 16-request history window so provisional streaming text attaches to the actively executing
+  request even with 17+ queued admissions (and native clients suppress ambiguous provisional
+  attribution if `activeRequestId` is absent with multiple pending turns).
 - **Non-owner consumers and placed-entry ordering**: `messagesOf` (used by search) skips
   `wivyn.task-report` entries and legacy-upgraded report entries while keeping Wivyn's assistant
   replies indexed. `buildEvidenceTurns`, `buildSettledRuns`, `fork`, and `rewind` derive history
@@ -176,14 +192,21 @@ resubmits a `failed` or `stopped` background child; the `task` module alone reco
 children.
 
 To prevent a crashed `stopped` child (`cleanup_pending = 1`) from resuming before restart cleanup,
-`task` opens `tasks.sqlite` in `start()` and contributes a pre-resume hook to
-`'conversations.recovery'`, which runs before `conversations` calls `harness().resume()`. While
-scheduling is paused, the hook inspects the harness and calls `harness().abortSubmission()` on
-queued child submissions and `harness().abortTask()` on live child tasks (none of which enable
-scheduling), plus `processes.killForChild()`, clearing `cleanup_pending` only once all steps succeed
-(or the child is confirmed absent). Any pre-resume cleanup failure propagates out of the hook so
-`recoverPendingAdmissions` does **not** call `harness().resume()`, leaving scheduling paused while
-`conversations` retries recovery on a bounded backoff timer (and `task` refuses to start live
+`task` opens `tasks.sqlite` in `start()` and contributes a non-resuming pre-resume barrier to
+`'conversations.preResume'`, which runs before any scheduling-enabled operation or `'conversations.recovery'`
+hook may proceed. While scheduling is paused, both `task` pre-resume cleanup and Pulse exploration
+startup cleanup share `abortConversationWhilePaused()` (using `inspect`, `abortSubmission`, and
+`abortTask`, none of which enable scheduling), plus `processes.killForChild()`, clearing
+`cleanup_pending` only once all steps succeed (or the child is confirmed absent). Every scheduling-enabled
+entry point — Pulse startup (`exploration.start()`, `forgetting.recover()`, `queue.start()`), interactive
+forgetting (`pulse.forget`), `conversations.cancel`, `conversations.appendExploration`,
+`conversations.admitInternalReport`, and ordinary `conversations.submit` — is gated behind this shared
+recovery barrier. In particular, ordinary `conversations.submit` awaits successful recovery **before**
+persisting a new admission to `Admissions` or emitting working notifications (while still recognizing
+already-admitted-and-submitted requests idempotently), so a submission rejected with
+`runtime_unavailable` during failed cleanup is never left in `Admissions` to be replayed later. Any
+pre-resume cleanup failure propagates out of `'conversations.preResume'` so scheduling remains paused
+while `conversations` retries recovery on a bounded backoff timer (and `task` refuses to start live
 watchers or submit work while any `cleanup_pending = 1` row remains).
 
 In [`runtime/runtime.ts`](../../apps/core/src/runtime/runtime.ts), modules run `ready()` sequentially

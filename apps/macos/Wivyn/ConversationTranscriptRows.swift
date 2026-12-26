@@ -43,6 +43,9 @@ enum ConversationTranscriptRows {
     case .owner(let m):
       h.combine(0)
       h.combine(m)
+    case .report(let m):
+      h.combine(7)
+      h.combine(m)
     case .wivyn(let m):
       h.combine(1)
       h.combine(m)
@@ -199,6 +202,8 @@ enum ConversationTranscriptRows {
         h.combine(!busy && !readOnly)
         h.combine(m.requestId != nil && m.requestId == justSentRequestId)
         h.combine(m.requestId != nil && m.requestId == flyingRequestId)
+      case .report:
+        reuseId = "report"
       case .wivyn:
         reuseId = "wivyn"
       case .trace:

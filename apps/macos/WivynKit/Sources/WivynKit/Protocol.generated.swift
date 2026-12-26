@@ -5625,19 +5625,21 @@ public struct Turn: Codable, Hashable, Sendable {
   public var files: [WivynKit.AttachmentPath]?
   public var createdAt: String?
   public var status: Status
+  public var placed: Bool?
   public var source: WivynKit.MessageSource?
 
-  public init(requestId: String, message: String, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil, createdAt: String? = nil, status: Status, source: WivynKit.MessageSource? = nil) {
+  public init(requestId: String, message: String, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil, createdAt: String? = nil, status: Status, placed: Bool? = nil, source: WivynKit.MessageSource? = nil) {
     self.requestId = requestId
     self.message = message
     self.images = images
     self.files = files
     self.createdAt = createdAt
     self.status = status
+    self.placed = placed
     self.source = source
   }
 
-  enum CodingKeys: String, CodingKey { case requestId; case message; case images; case files; case createdAt; case status; case source }
+  enum CodingKeys: String, CodingKey { case requestId; case message; case images; case files; case createdAt; case status; case placed; case source }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -5647,6 +5649,7 @@ public struct Turn: Codable, Hashable, Sendable {
     files = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .files)
     createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
     status = try container.decode(Status.self, forKey: .status)
+    placed = try container.decodeIfPresent(Bool.self, forKey: .placed)
     source = try container.decodeIfPresent(WivynKit.MessageSource.self, forKey: .source)
   }
 
@@ -5658,6 +5661,7 @@ public struct Turn: Codable, Hashable, Sendable {
     try container.encodeIfPresent(files, forKey: .files)
     try container.encodeIfPresent(createdAt, forKey: .createdAt)
     try container.encode(status, forKey: .status)
+    try container.encodeIfPresent(placed, forKey: .placed)
     try container.encodeIfPresent(source, forKey: .source)
   }
 

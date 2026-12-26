@@ -504,6 +504,7 @@ public struct SearchHits: Equatable, Sendable {
 /// stable `"t<seq>"` identity so `AgentWorkClock` never resets mid-run.
 public enum TranscriptBlock: Identifiable, Equatable, Sendable {
   case owner(TranscriptItem.Message)
+  case report(TranscriptItem.Message)
   case wivyn(TranscriptItem.Message)
   case trace(id: String, steps: [TranscriptItem], turnThinking: Bool)
   case ask(TranscriptItem.Tool)
@@ -513,7 +514,7 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
 
   public var id: String {
     switch self {
-    case .owner(let message), .wivyn(let message): "m\(message.seq)"
+    case .owner(let message), .report(let message), .wivyn(let message): "m\(message.seq)"
     case .trace(let id, _, _): id
     case .ask(let tool), .plan(let tool): "c\(tool.callId)"
     case .failed(let seq, _): "f\(seq)"
@@ -539,7 +540,13 @@ public enum TranscriptBlock: Identifiable, Equatable, Sendable {
     }
     for (index, item) in items.enumerated() {
       switch item {
-      case .message(let m): flushTrace(); blocks.append(m.role == .owner ? .owner(m) : .wivyn(m))
+      case .message(let m):
+        flushTrace()
+        if m.role == .owner {
+          blocks.append(m.source != nil ? .report(m) : .owner(m))
+        } else {
+          blocks.append(.wivyn(m))
+        }
       case .tool(let t) where StepKind(tool: t.name) == .ask: flushTrace(); blocks.append(.ask(t))
       case .tool(let t) where StepKind(tool: t.name) == .plan: flushTrace(); blocks.append(.plan(t))
       case .reasoning, .tool:

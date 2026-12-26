@@ -675,3 +675,118 @@ private func waitUntil(
   #expect(state.items.count == 2)
   #expect(state.items.map(\.requestId) == ["req-0", "req-1"])
 }
+
+@Test func placedSteerAndQueuedReportDoNotDuplicateOrOmitAcrossIntermediateSettledAndPaginatedSnapshots() {
+  var state = ConversationLiveState()
+  let workingProgress = Snapshot.Progress(observedAt: "2026-11-12T00:00:01Z", agent: .ready, state: .working)
+  let idleProgress = Snapshot.Progress(observedAt: "2026-11-12T00:00:02Z", agent: .ready, state: .idle)
+  let reportSource = MessageSource(taskId: "bg-task-1", status: .finished)
+
+  // Admissions: A, report B (unplaced/queued), steer C (placed/running). Placement order is A, C.
+  state.apply(snapshot: Snapshot(
+    conversationId: "conv-1",
+    turns: [
+      Turn(requestId: "req-a", message: "Start", status: .answered, placed: true),
+      Turn(requestId: "req-b", message: "Report B", status: .pending, placed: false, source: reportSource),
+      Turn(requestId: "req-c", message: "Steer C", status: .pending, placed: true),
+    ],
+    queued: [],
+    items: [
+      .message(.init(seq: 0, requestId: "req-a", live: false, role: .owner, text: "Start")),
+      .message(.init(seq: 1, requestId: "req-a", live: false, role: .wivyn, text: "Working")),
+      .message(.init(seq: 2, requestId: "req-c", live: false, role: .owner, text: "Steer C")),
+    ],
+    page: .init(before: nil),
+    progress: workingProgress
+  ))
+  // Queued report B must be included without duplicating placed steer C.
+  #expect(state.items.map(\.requestId) == ["req-a", "req-a", "req-c", "req-b"])
+
+  // Once report B settles after steer C, placement is A, C, B. Steer C must NOT be duplicated.
+  state.apply(snapshot: Snapshot(
+    conversationId: "conv-1",
+    turns: [
+      Turn(requestId: "req-a", message: "Start", status: .answered, placed: true),
+      Turn(requestId: "req-b", message: "Report B", status: .answered, placed: true, source: reportSource),
+      Turn(requestId: "req-c", message: "Steer C", status: .answered, placed: true),
+    ],
+    queued: [],
+    items: [
+      .message(.init(seq: 0, requestId: "req-a", live: false, role: .owner, text: "Start")),
+      .message(.init(seq: 1, requestId: "req-a", live: false, role: .wivyn, text: "Working")),
+      .message(.init(seq: 2, requestId: "req-c", live: false, role: .owner, text: "Steer C")),
+      .message(.init(seq: 3, requestId: "req-c", live: false, role: .wivyn, text: "Steer reply")),
+      .message(.init(seq: 4, requestId: "req-b", live: false, role: .owner, text: "Report B", source: reportSource)),
+      .message(.init(seq: 5, requestId: "req-b", live: false, role: .wivyn, text: "Report reply")),
+    ],
+    page: .init(before: nil),
+    progress: idleProgress
+  ))
+  #expect(state.items.map(\.requestId) == ["req-a", "req-a", "req-c", "req-c", "req-b", "req-b"])
+
+  // Paginated snapshot: older cancelled unplaced turn stays hidden while active queued report is shown.
+  var paginated = ConversationLiveState()
+  paginated.apply(snapshot: Snapshot(
+    conversationId: "conv-1",
+    turns: [
+      Turn(requestId: "req-old-cancelled", message: "Old cancelled", status: .cancelled, placed: false),
+      Turn(requestId: "req-a", message: "Start", status: .answered, placed: true),
+      Turn(requestId: "req-b", message: "Report B", status: .pending, placed: false, source: reportSource),
+      Turn(requestId: "req-c", message: "Steer C", status: .pending, placed: true),
+    ],
+    queued: [],
+    items: [
+      .message(.init(seq: 20, requestId: "req-a", live: false, role: .owner, text: "Start")),
+      .message(.init(seq: 21, requestId: "req-c", live: false, role: .owner, text: "Steer C")),
+    ],
+    page: .init(before: 20),
+    progress: workingProgress
+  ))
+  #expect(paginated.items.map(\.requestId) == ["req-a", "req-c", "req-b"])
+}
+
+@Test func ambiguousProvisionalTextIsSuppressedWhenActiveRequestIdIsMissingWithMultiplePendingTurns() {
+  var state = ConversationLiveState()
+  let workingProgress = Snapshot.Progress(observedAt: "2026-11-12T00:00:01Z", agent: .ready, state: .working)
+
+  state.apply(snapshot: Snapshot(
+    conversationId: "conv-1",
+    turns: [
+      Turn(requestId: "req-1", message: "Long running", status: .pending, placed: true),
+      Turn(requestId: "req-2", message: "Queued follow-up", status: .pending, placed: false),
+    ],
+    queued: [],
+    items: [
+      .message(.init(seq: 0, requestId: "req-1", live: false, role: .owner, text: "Long running")),
+    ],
+    page: .init(before: nil),
+    progress: workingProgress
+  ))
+  state.apply(activity: ActivityProjection(
+    status: .running,
+    provisional: .init(text: "Partial reply for req-1", truncated: false),
+    tools: [],
+    requests: [.pending(.init(requestId: "req-2"))],
+    windowed: true
+  ))
+  // Without activeRequestId and with >1 pending turns, provisional text must not attach to req-2.
+  #expect(state.items.contains(where: { item in
+    if case .message(let m) = item { return m.live && m.role == .wivyn }
+    return false
+  }) == false)
+
+  // Once activeRequestId is provided, provisional text attaches cleanly to req-1.
+  state.apply(activity: ActivityProjection(
+    status: .running,
+    provisional: .init(text: "Partial reply for req-1", truncated: false),
+    activeRequestId: "req-1",
+    tools: [],
+    requests: [.pending(.init(requestId: "req-2"))],
+    windowed: true
+  ))
+  let liveReply = state.items.first(where: { item in
+    if case .message(let m) = item { return m.live && m.role == .wivyn }
+    return false
+  })
+  #expect(liveReply?.requestId == "req-1")
+}

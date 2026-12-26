@@ -57,7 +57,7 @@ import {
   submitConversationMessage,
 } from './submit.js';
 import { assistantTruncation, messagesOf, type Request, turnStatus } from './transcript.js';
-import type { ConversationsApi, WorkingActivity } from './types.js';
+import type { ConversationsApi, InternalReportMeta, LegacyReportLookup, WorkingActivity } from './types.js';
 
 export type { InputContribution, InputPart } from './input.js';
 export type { ConversationMessage } from './transcript.js';
@@ -86,6 +86,12 @@ export default defineModule(ctx => {
   const runCreation = createSerialQueue();
   let stopped = false;
   let recovery: Promise<unknown> | undefined;
+  let inFlightPreResume: Promise<boolean> | undefined;
+  let preResumeSucceeded = false;
+  let resolvePreResume!: (ok: boolean) => void;
+  const preResumePromise = new Promise<boolean>(resolve => {
+    resolvePreResume = resolve;
+  });
   let inFlightRecovery: Promise<boolean> | undefined;
   let recoverySucceeded = false;
   let recoveryRetryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -163,14 +169,36 @@ export default defineModule(ctx => {
     return LedgerSchema.parse(stored);
   }
 
+  function resolveLegacyReport(lookup: LegacyReportLookup): InternalReportMeta | undefined {
+    for (const resolve of ctx.contributions('conversations.legacyReport')) {
+      const matched = resolve(lookup);
+      if (matched) return matched;
+    }
+    return undefined;
+  }
+
   async function requests(conversation: Conversation): Promise<Request[]> {
     const stored = await ledger(conversation);
     return conversation.commit(
       async tx =>
         Promise.all(
-          stored.requests.map(async ({ requestId, message, images, files, inherited, report }) => {
-            const source: MessageSource | undefined = report
-              ? { kind: 'backgroundTask', taskId: report.taskId, status: report.status }
+          stored.requests.map(async row => {
+            const { requestId, message, images, files, inherited, report } = row;
+            const effectiveReport =
+              report ??
+              (row.origin === undefined
+                ? resolveLegacyReport({
+                    conversationId: stored.conversationId,
+                    requestId,
+                    message,
+                    images,
+                    files,
+                    mode: row.mode,
+                    inherited: Boolean(inherited),
+                  })
+                : undefined);
+            const source: MessageSource | undefined = effectiveReport
+              ? { kind: 'backgroundTask', taskId: effectiveReport.taskId, status: effectiveReport.status }
               : undefined;
             if (inherited) {
               return {
@@ -378,6 +406,7 @@ export default defineModule(ctx => {
     isWorking: (id: string) => working.has(id),
     configureOne: (conversation: Conversation) => configureConversation(ctx, conversation),
     publicEntry,
+    resolveLegacyReport,
     changed,
   };
 
@@ -394,10 +423,42 @@ export default defineModule(ctx => {
     recoveryRetryDelayMs = Math.min(recoveryRetryDelayMs * 2, 5_000);
     recoveryRetryTimer = setTimeout(() => {
       recoveryRetryTimer = undefined;
-      if (stopped || recoverySucceeded || models().readiness() !== 'ready') return;
+      if (stopped || recoverySucceeded) return;
+      if (preResumeSucceeded && models().readiness() !== 'ready') return;
       void ensureRecovered();
     }, delay);
     recoveryRetryTimer.unref?.();
+  }
+
+  function ensurePreResume(): Promise<boolean> {
+    if (preResumeSucceeded) return Promise.resolve(true);
+    if (stopped) return Promise.resolve(false);
+    if (inFlightPreResume) return inFlightPreResume;
+    const run = (async () => {
+      try {
+        for (const prepare of ctx.contributions('conversations.preResume')) {
+          if (stopped) return false;
+          await prepare();
+        }
+        if (stopped) return false;
+        preResumeSucceeded = true;
+        resolvePreResume(true);
+        return true;
+      } catch (error) {
+        if (!stopped) {
+          console.error(
+            'conversation pre-resume barrier failed',
+            error instanceof Error ? error.name : 'Error',
+          );
+          scheduleRecoveryRetry();
+        }
+        return false;
+      } finally {
+        inFlightPreResume = undefined;
+      }
+    })();
+    inFlightPreResume = run;
+    return run;
   }
 
   function ensureRecovered(): Promise<boolean> {
@@ -406,6 +467,8 @@ export default defineModule(ctx => {
     if (inFlightRecovery) return inFlightRecovery;
     const run = (async () => {
       try {
+        const preResumeOk = await ensurePreResume();
+        if (!preResumeOk || stopped) return false;
         const resumed = await recoverPendingAdmissions(lifecycleDeps);
         if (resumed) {
           recoverySucceeded = true;
@@ -417,7 +480,7 @@ export default defineModule(ctx => {
       } catch (error) {
         if (!stopped) {
           console.error('conversation recovery failed', error instanceof Error ? error.name : 'Error');
-          if (models().readiness() === 'ready') scheduleRecoveryRetry();
+          if (!preResumeSucceeded || models().readiness() === 'ready') scheduleRecoveryRetry();
         }
         return false;
       } finally {
@@ -428,6 +491,15 @@ export default defineModule(ctx => {
     return run;
   }
 
+  async function waitForRecovery(): Promise<void> {
+    await recoveredPromise;
+    if (stopped) throw new ModuleError('runtime_unavailable');
+    if (!recoverySucceeded) {
+      const ok = await ensureRecovered();
+      if (!ok) throw new ModuleError('runtime_unavailable');
+    }
+  }
+
   const submitDeps = {
     ctx,
     requireReady,
@@ -435,14 +507,8 @@ export default defineModule(ctx => {
     ledger,
     waiting,
     attachments,
-    waitForRecovery: async () => {
-      await recoveredPromise;
-      if (stopped) throw new ModuleError('runtime_unavailable');
-      if (!recoverySucceeded) {
-        const ok = await ensureRecovered();
-        if (!ok) throw new ModuleError('runtime_unavailable');
-      }
-    },
+    waitForRecovery,
+    resolveLegacyReport,
     changed,
     workingListeners,
     firstMessageListeners: firstMessage,
@@ -503,6 +569,7 @@ export default defineModule(ctx => {
           );
         }, 'creations'),
       async appendExploration({ conversationId, requestId, message }) {
+        await waitForRecovery();
         const { entry, conversation } = await find(conversationId);
         if (entry.origin !== 'pulse') throw new Error('not_exploration');
         await conversation.commit(async tx => {
@@ -520,7 +587,15 @@ export default defineModule(ctx => {
       create: input => serialize(() => createConversation(input, { rejectNonOwner: true }), 'creations'),
       submit: input => serialize(() => submitConversationMessage(submitDeps, SubmissionSchema.parse(input))),
       admitInternalReport: input => serialize(() => admitInternalReportMessage(submitDeps, input)),
-      reconcileLegacyReport: input => reconcileLegacyReportMessage(submitDeps, input),
+      reconcileLegacyReport: async input => {
+        const upgraded = await reconcileLegacyReportMessage({ ...submitDeps, owned }, input);
+        if (upgraded.length > 0 && ctx.has('memory')) {
+          for (const conversationId of upgraded) {
+            await ctx.use('memory').invalidateSearchIndex(conversationId);
+          }
+        }
+        return upgraded;
+      },
       async findBackgroundChild(backgroundTaskId) {
         const entry = (await registry()).conversations.find(
           item => item.backgroundTaskId === backgroundTaskId,
@@ -531,6 +606,8 @@ export default defineModule(ctx => {
           conversationId: entry.conversationId,
         };
       },
+      waitForPreResume: () => preResumePromise,
+      ensurePreResume,
       recovered: () => recoveredPromise,
       ensureRecovered,
       onRecovered: listener => {
@@ -599,12 +676,13 @@ export default defineModule(ctx => {
         (await ledger((await find(conversationId, true)).conversation)).requests.map(r => r.requestId),
       turns: async conversationId =>
         (await requests((await find(conversationId, true)).conversation)).map(
-          ({ requestId, message, images, files, status, source }) => ({
+          ({ requestId, message, images, files, status, entry, source }) => ({
             requestId,
             message,
             ...(images ? { images } : {}),
             ...(files?.length ? { files } : {}),
             status,
+            placed: entry !== undefined,
             ...(source ? { source } : {}),
           }),
         ),
@@ -737,6 +815,7 @@ export default defineModule(ctx => {
           now: ctx.now(),
           tool: ctx.tool,
           attachments,
+          resolveLegacyReport,
         });
       },
       submit: input => serialize(() => submitConversationMessage(submitDeps, input)),
@@ -749,6 +828,7 @@ export default defineModule(ctx => {
           return request.status;
         };
         if ((await status()) === 'pending') {
+          await waitForRecovery();
           const childIds = (await registry()).conversations
             .filter(item => item.parent === conversationId && !item.backgroundTaskId)
             .map(item => item.conversationId);
@@ -771,7 +851,20 @@ export default defineModule(ctx => {
           const admittedRow = (await ledger(conversation)).requests.find(
             item => item.requestId === requestId,
           );
-          if (admittedRow?.origin === 'backgroundTask') {
+          const isLegacyReport =
+            admittedRow !== undefined &&
+            admittedRow.origin === undefined &&
+            admittedRow.report === undefined &&
+            resolveLegacyReport({
+              conversationId,
+              requestId: admittedRow.requestId,
+              message: admittedRow.message,
+              images: admittedRow.images,
+              files: admittedRow.files,
+              mode: admittedRow.mode,
+              inherited: Boolean(admittedRow.inherited),
+            }) !== undefined;
+          if (admittedRow?.origin === 'backgroundTask' || isLegacyReport) {
             throw new ModuleError('cannot_dequeue_report');
           }
           const record = await conversation.commit(
@@ -823,6 +916,8 @@ export default defineModule(ctx => {
     async stop() {
       stopped = true;
       clearRecoveryRetryTimer();
+      resolvePreResume(false);
+      await inFlightPreResume;
       await recovery;
       await inFlightRecovery;
       resolveRecovered();

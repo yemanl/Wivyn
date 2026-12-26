@@ -20,6 +20,7 @@ import {
   Selection,
 } from './registry.js';
 import type { Request } from './transcript.js';
+import type { InternalReportMeta, LegacyReportLookup } from './types.js';
 
 export type ForkOptions = {
   forkConversationId?: string | undefined;
@@ -36,6 +37,7 @@ export type ForkDependencies = {
   isWorking: (conversationId: string) => boolean;
   configureOne: (conversation: Conversation) => Promise<void>;
   publicEntry: (entry: Entry) => ConversationMetadata;
+  resolveLegacyReport?: ((lookup: LegacyReportLookup) => InternalReportMeta | undefined) | undefined;
   changed: (conversationId: string) => void;
 };
 
@@ -130,10 +132,28 @@ async function resolveForkCutEntry(
   return (await conversation.entries({}, 1, undefined, context)).items[0]?.id;
 }
 
-function collectInheritedRequests(kept: readonly PlacedRequest[], storedLedger: Ledger) {
+function collectInheritedRequests(
+  kept: readonly PlacedRequest[],
+  storedLedger: Ledger,
+  resolveLegacyReport?: (lookup: LegacyReportLookup) => InternalReportMeta | undefined,
+) {
   // Requests that never reached the history (stopped while queued) have nothing to carry over.
   return kept.map(item => {
     const raw = storedLedger.requests.find(r => r.requestId === item.requestId);
+    const resolvedReport =
+      raw?.report ??
+      (raw && raw.origin === undefined
+        ? resolveLegacyReport?.({
+            conversationId: storedLedger.conversationId,
+            requestId: raw.requestId,
+            message: raw.message,
+            images: raw.images,
+            files: raw.files,
+            mode: raw.mode,
+            inherited: Boolean(raw.inherited),
+          })
+        : undefined);
+    const resolvedOrigin = raw?.origin ?? (resolvedReport ? 'backgroundTask' : undefined);
     const snapshot: AdmittedSnapshot | undefined = raw?.snapshot
       ? {
           ...(raw.snapshot.projectCwd !== undefined ? { projectCwd: raw.snapshot.projectCwd } : {}),
@@ -146,8 +166,8 @@ function collectInheritedRequests(kept: readonly PlacedRequest[], storedLedger: 
       message: item.message,
       ...(item.images ? { images: item.images } : {}),
       ...(item.files?.length ? { files: item.files } : {}),
-      ...(raw?.origin ? { origin: raw.origin } : {}),
-      ...(raw?.report ? { report: raw.report } : {}),
+      ...(resolvedOrigin ? { origin: resolvedOrigin } : {}),
+      ...(resolvedReport ? { report: resolvedReport } : {}),
       ...(snapshot ? { snapshot } : {}),
       inherited: { entry: item.entry, status: item.status as Inherited['status'] },
     };
@@ -226,7 +246,7 @@ export async function forkConversation(
   const inclusive = options.inclusive ?? false;
   const partition = partitionForkRequests(all, index, inclusive);
   const at = await resolveForkCutEntry(conversation, cut.entry, partition, inclusive);
-  const kept = collectInheritedRequests(partition.kept, storedLedger);
+  const kept = collectInheritedRequests(partition.kept, storedLedger, deps.resolveLegacyReport);
 
   const historicalCwd =
     cutRaw?.snapshot && 'projectCwd' in cutRaw.snapshot

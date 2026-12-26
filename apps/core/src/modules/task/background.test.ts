@@ -13,11 +13,14 @@ import {
   SubmissionSchema,
   type TranscriptItem,
 } from '@wivyn/protocol';
-import type { EntryId } from '@earendil-works/pi-durable';
+import type { EntryId, Harness } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT, defineModule, defineTool, Type } from '../../runtime/module.js';
 import { chunk, gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 import { Admissions, TASK_REPORT_ENTRY_KIND } from '../conversations/registry.js';
-import type { ConversationsApi, InternalReportMeta } from '../conversations/types.js';
+import { sameSubmission } from '../conversations/submit.js';
+import type { ConversationsApi, InternalReportMeta, WorkingActivity } from '../conversations/types.js';
+import type { MemoryApi } from '../memory/types.js';
+import type { PulseApi } from '../pulse/types.js';
 import type { TaskApi } from './index.js';
 import { renderBackgroundTaskReport, renderLegacyBackgroundTaskReport } from './background.js';
 import { openTasksLedger, reportRequestIdFor, type BackgroundTaskRecord } from './ledger.js';
@@ -2560,4 +2563,713 @@ test('Finding 8: background batch rejects top-level and per-item mode dry_run be
   );
   assert.equal(toolItem2?.status, 'error');
   assert.equal(observer.task().listTasks(parentId).length, 0, 'no ledger rows for rejected per-item dry_run');
+});
+
+test('Review2 Finding 1 & 2: shared pre-resume barrier blocks pulse exploration abort, pending forgetting edits, cancel, and ordinary submit replay until cleanup succeeds', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-r2-barrier-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let holdChild = true;
+  let holdParent = false;
+  let childHits = 0;
+  let rejectedHits = 0;
+  let pulseHits = 0;
+  let taskId = '';
+
+  const server = await gateway(async (body: Body, response) => {
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('CHILD_BARRIER_STOP')) {
+      childHits++;
+      if (holdChild) return;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('STOPPED CHILD MUST NEVER RUN'));
+      return;
+    }
+
+    if (lastUser.includes('SHOULD_NEVER_REPLAY_AFTER_REJECT')) {
+      rejectedHits++;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('REJECTED SUBMISSION MUST NEVER EXECUTE'));
+      return;
+    }
+
+    if (lastUser.includes('PULSE_EXPLORE_PROMPT')) {
+      pulseHits++;
+      return;
+    }
+
+    if (lastUser.includes('PENDING_PARENT_TURN')) {
+      if (holdParent) return;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('Parent turn settled'));
+      return;
+    }
+
+    if (lastUser.includes('DISPATCH_BARRIER_STOP')) {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (!toolMsgs.length) {
+        response.end(
+          toolCalls({
+            id: 'bg_barrier_1',
+            name: 'task',
+            arguments: {
+              kind: 'explore',
+              description: 'Crash before cleanup with competing paths',
+              prompt: 'CHILD_BARRIER_STOP',
+              background: true,
+            },
+          }),
+        );
+        return;
+      }
+      taskId = extractTaskIds(String(toolMsgs[0]!.content))[0] ?? '';
+      response.end(streamed(`Dispatched ${taskId}`));
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('Parent healthy'));
+  });
+  t.after(() => server.close());
+
+  // Phase 1: create live background child, a persisted Pulse exploration conversation, a pending parent turn,
+  // and a pending context_edits row in pulse.sqlite.
+  let conv1!: ConversationsApi;
+  let pulse1!: PulseApi;
+  const probe1 = defineModule(ctx => ({
+    name: 'test-r2-barrier-probe-1',
+    start() {
+      conv1 = ctx.use('conversations');
+      pulse1 = ctx.use('pulse');
+    },
+  }));
+  let core = await openCore(root, { env: server.env(), extra: [probe1] });
+  await pulse1.whenReady();
+  const parentId = await core.root();
+  const initialReqId = randomUUID();
+  await core.conversations.submit(submitInput(parentId, 'DISPATCH_BARRIER_STOP', initialReqId));
+  await settled(core, parentId);
+  assert.ok(taskId);
+  await until(() => childHits === 1, 'child never reached gateway');
+
+  const initialEntryId = await conv1.requestEntry(parentId, initialReqId);
+  assert.ok(initialEntryId !== undefined);
+
+  // Create a persisted Pulse exploration conversation with a pending submission so exploration.start() must abort it.
+  const pulseConvId = randomUUID();
+  await conv1.exploration({ conversationId: pulseConvId, cwd: root, title: 'Persisted exploration' });
+  await conv1.appendExploration({
+    conversationId: pulseConvId,
+    requestId: randomUUID(),
+    message: 'PULSE_EXPLORE_PROMPT',
+  });
+  await until(() => pulseHits === 1, 'pulse exploration never started');
+
+  // Leave an active pending parent turn on restart so concurrent cancel() targets a live pending request.
+  holdParent = true;
+  const pendingParentReqId = randomUUID();
+  await core.conversations.submit(submitInput(parentId, 'PENDING_PARENT_TURN', pendingParentReqId));
+  await new Promise(resolve => setTimeout(resolve, 80));
+
+  await core.close();
+
+  // Mark background child as stopped + cleanup_pending = 1.
+  const taskDb = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+  const ts = Date.now();
+  taskDb
+    .prepare(
+      `UPDATE background_tasks
+       SET status = 'stopped', ended_at = ?, reported_at = ?, cleanup_pending = 1
+       WHERE id = ?`,
+    )
+    .run(ts, ts, taskId);
+  taskDb.close();
+
+  // Insert a pending context_edits row in pulse.sqlite so forgetting.recover() wants to write to parentId on startup.
+  const pulseDb = new DatabaseSync(join(root, 'data', 'modules', 'pulse', 'pulse.sqlite'));
+  pulseDb
+    .prepare(
+      `INSERT INTO context_edits (id, conversation_id, request_id, entry_id, messages, state, created_at)
+       VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
+    )
+    .run(
+      'edit-barrier-1',
+      parentId,
+      initialReqId,
+      initialEntryId,
+      JSON.stringify([{ role: 'user', content: [{ type: 'text', text: 'DISPATCH_BARRIER_STOP' }], timestamp: ts }]),
+      ts,
+    );
+  pulseDb.close();
+
+  // Phase 2: reopen Core 2 with transient abortTask failure. Competing paths must NOT enable scheduling.
+  holdChild = false;
+  holdParent = false;
+  let failAbort = true;
+  let abortAttempts = 0;
+  let recoveredWait!: Promise<void>;
+  let inspectScheduling!: () => Promise<string>;
+  let taskApi2!: TaskApi;
+  let pulseApi2!: PulseApi;
+  let convApi2!: ConversationsApi;
+  const workingEvents: Array<{ id: string; working: boolean; activity?: WorkingActivity | undefined }> = [];
+
+  const faultProbe = defineModule(ctx => ({
+    name: 'test-r2-barrier-fault',
+    start() {
+      convApi2 = ctx.use('conversations');
+      recoveredWait = convApi2.recovered();
+      taskApi2 = ctx.use('task');
+      pulseApi2 = ctx.use('pulse');
+      convApi2.onWorking((id, working, activity) => {
+        workingEvents.push({ id, working, activity });
+      });
+      const harness = ctx.harness();
+      inspectScheduling = async () => (await harness.inspect(BACKGROUND_CONTEXT)).scheduling;
+      const origAbortTask = harness.abortTask.bind(harness);
+      harness.abortTask = (async (...args: Parameters<typeof harness.abortTask>) => {
+        abortAttempts++;
+        if (failAbort) throw new Error('transient_abort_task_error');
+        return origAbortTask(...args);
+      }) as typeof harness.abortTask;
+    },
+  }));
+
+  core = await openCore(root, { env: server.env(), extra: [faultProbe] });
+  try {
+    await recoveredWait;
+    await until(() => abortAttempts >= 1, 'pre-resume abortTask was never attempted');
+    await new Promise(resolve => setTimeout(resolve, 120));
+
+    // Concurrent parent cancel must reject with runtime_unavailable and NOT resume scheduling.
+    await assert.rejects(
+      () => core.conversations.cancel({ conversationId: parentId, requestId: pendingParentReqId }),
+      error => errorCode(error) === 'runtime_unavailable',
+    );
+
+    // Concurrent pulse.forget must also reject with runtime_unavailable and NOT resume scheduling.
+    await assert.rejects(
+      () => pulseApi2.forget({ nodeId: 'non-existent-node' }),
+      error => errorCode(error) === 'runtime_unavailable',
+    );
+
+    // Ordinary submit must reject with runtime_unavailable WITHOUT persisting admission or emitting working events.
+    const rejectedReqId = randomUUID();
+    const workingCountBefore = workingEvents.length;
+    await assert.rejects(
+      () => core.conversations.submit(submitInput(parentId, 'SHOULD_NEVER_REPLAY_AFTER_REJECT', rejectedReqId)),
+      error => errorCode(error) === 'runtime_unavailable',
+    );
+    assert.equal(workingEvents.length, workingCountBefore, 'rejected submit must not emit working notifications');
+
+    // Already admitted and submitted request must STILL be recognized idempotently without runtime_unavailable.
+    const idempotentAck = await core.conversations.submit(
+      submitInput(parentId, 'DISPATCH_BARRIER_STOP', initialReqId),
+    );
+    assert.equal(idempotentAck.requestId, initialReqId);
+    assert.equal(idempotentAck.durable, true);
+
+    // Rejected submission must NOT be in Admissions.
+    const snapWhileBlocked = await core.conversations.snapshot({ conversationId: parentId });
+    assert.equal(
+      snapWhileBlocked.turns.some(turn => turn.requestId === rejectedReqId),
+      false,
+      'rejected submission must not be persisted in Admissions',
+    );
+
+    // Scheduling MUST still be paused, stopped child must not have resumed, and context_edits must still be pending.
+    assert.equal(await inspectScheduling(), 'paused');
+    assert.equal(childHits, 1, 'stopped child must not resume while cleanup fails');
+    assert.equal(pulseHits, 1, 'persisted pulse exploration must not resume');
+    assert.equal(taskApi2.getTask(parentId, taskId)?.cleanupPending, true);
+
+    // Release the transient fault: cleanup succeeds, pulse startup finishes forgetting edits, and scheduling resumes.
+    failAbort = false;
+    await until(
+      () => taskApi2.getTask(parentId, taskId)?.cleanupPending === false,
+      'retried pre-resume cleanup never cleared cleanup_pending',
+    );
+    await pulseApi2.whenReady();
+    await settled(core, parentId);
+
+    // Verify pending context_edits was applied cleanly after pre-resume cleanup succeeded.
+    const verifyPulseDb = new DatabaseSync(join(root, 'data', 'modules', 'pulse', 'pulse.sqlite'));
+    const pendingEdits = Number(
+      verifyPulseDb.prepare("SELECT count(*) AS n FROM context_edits WHERE state='pending'").get()!.n,
+    );
+    verifyPulseDb.close();
+    assert.equal(pendingEdits, 0, 'pending context_edits must apply once pre-resume cleanup succeeds');
+
+    // Verify neither the stopped child nor the rejected ordinary submission ever executed.
+    assert.equal(childHits, 1, 'stopped child must never execute after cleanup succeeds');
+    assert.equal(rejectedHits, 0, 'rejected ordinary submission must never replay after recovery succeeds');
+    const snapAfter = await core.conversations.snapshot({ conversationId: parentId });
+    assert.equal(snapAfter.turns.some(turn => turn.requestId === rejectedReqId), false);
+
+    // Fresh ordinary submission succeeds normally now that recovery completed.
+    await core.conversations.submit(submitInput(parentId, 'Post-recovery check'));
+    await settled(core, parentId);
+  } finally {
+    await core.close();
+  }
+});
+
+test('Review2 Finding 3: queued legacy report blocks dequeue during delayed and failed migration, and failed migration retries independently', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-r2-legacy-race-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let holdParent = true;
+  const heldParentResponses: ServerResponse[] = [];
+  let holdChild = true;
+  let childHits = 0;
+  let stoppedTaskId = '';
+
+  const server = await gateway(async (body: Body, response) => {
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('CHILD_DELAY_CLEANUP')) {
+      childHits++;
+      if (holdChild) return;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('STOPPED CHILD MUST NOT RUN'));
+      return;
+    }
+
+    if (lastUser.includes('DISPATCH_DELAY_CLEANUP')) {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (!toolMsgs.length) {
+        response.end(
+          toolCalls({
+            id: 'bg_delay_1',
+            name: 'task',
+            arguments: {
+              kind: 'explore',
+              description: 'Delay cleanup',
+              prompt: 'CHILD_DELAY_CLEANUP',
+              background: true,
+            },
+          }),
+        );
+        return;
+      }
+      stoppedTaskId = extractTaskIds(String(toolMsgs[0]!.content))[0] ?? '';
+      response.end(streamed(`Dispatched ${stoppedTaskId}`));
+      return;
+    }
+
+    if (lastUser.includes('HOLD_PARENT_FOR_QUEUE')) {
+      if (holdParent) {
+        heldParentResponses.push(response);
+        return;
+      }
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('Parent released'));
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('Ack'));
+  });
+  t.after(() => server.close());
+
+  const legacyTaskId = randomUUID();
+  const legacyReqId = reportRequestIdFor(legacyTaskId);
+  let parentId = '';
+  let legacyMessage = '';
+
+  // Phase 1: create stopped child + a running parent turn + a queued legacy report (no origin/report, pi.user).
+  {
+    let conv1!: ConversationsApi;
+    const probe1 = defineModule(ctx => ({
+      name: 'test-r2-legacy-race-1',
+      start() {
+        conv1 = ctx.use('conversations');
+      },
+    }));
+    const core1 = await openCore(root, { env: server.env(), extra: [probe1] });
+    parentId = await core1.root();
+
+    await core1.conversations.submit(submitInput(parentId, 'DISPATCH_DELAY_CLEANUP'));
+    await settled(core1, parentId);
+    await until(() => childHits === 1, 'stopped child never hit gateway');
+
+    // Keep parent busy with a held turn so the legacy report remains queued in pi.inbox.
+    await core1.conversations.submit(submitInput(parentId, 'HOLD_PARENT_FOR_QUEUE'));
+    await new Promise(resolve => setTimeout(resolve, 80));
+
+    // Seed an already-reported legacy finished row in tasks.sqlite and a matching legacy queued submission.
+    const ledger = await openTasksLedger(join(root, 'data', 'modules', 'task'), () => Date.now());
+    ledger.insertQueued({
+      id: legacyTaskId,
+      ownerConversationId: parentId,
+      childRequestId: randomUUID(),
+      kind: 'explore',
+      description: 'Legacy queued report',
+      prompt: 'Inspect queued report',
+      reportRequestId: legacyReqId,
+    });
+    ledger.finish(legacyTaskId, 'LEGACY_QUEUED_RESULT_BODY');
+    ledger.markReported(legacyTaskId);
+    const legacyRow = ledger.get(legacyTaskId)!;
+    ledger.close();
+
+    legacyMessage = renderLegacyBackgroundTaskReport(legacyRow);
+    const parentHandle = await conv1.resolve(parentId);
+    await parentHandle.submit(
+      {
+        type: 'input',
+        content: legacyMessage,
+        requestId: legacyReqId,
+        whenBusy: 'followUp',
+        onAbort: 'keep',
+      },
+      BACKGROUND_CONTEXT,
+    );
+    await parentHandle.commit(async tx => {
+      const doc = await tx.doc(Admissions, parentHandle.id);
+      doc.requests.push({
+        requestId: legacyReqId,
+        admittedAt: Date.now(),
+        message: legacyMessage,
+        mode: 'followUp',
+      });
+    }, BACKGROUND_CONTEXT);
+
+    await core1.close();
+  }
+
+  // Mark the background child stopped + cleanup_pending = 1.
+  const taskDb = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+  const ts = Date.now();
+  taskDb
+    .prepare(
+      `UPDATE background_tasks
+       SET status = 'stopped', ended_at = ?, reported_at = ?, cleanup_pending = 1
+       WHERE id = ?`,
+    )
+    .run(ts, ts, stoppedTaskId);
+  taskDb.close();
+
+  // Phase 2: reopen with BOTH delayed cleanup (abortTask fails) AND a transient failure in reconcileLegacyReport.
+  holdChild = false;
+  let failAbort = true;
+  let failMigration = true;
+  let migrationAttempts = 0;
+  let conv2!: ConversationsApi;
+  let harness2!: Harness;
+  let recoveredWait!: Promise<void>;
+
+  const probe2 = defineModule(ctx => ({
+    name: 'test-r2-legacy-race-2',
+    start() {
+      conv2 = ctx.use('conversations');
+      recoveredWait = conv2.recovered();
+      harness2 = ctx.harness();
+      const origAbortTask = harness2.abortTask.bind(harness2);
+      harness2.abortTask = (async (...args: Parameters<typeof harness2.abortTask>) => {
+        if (failAbort) throw new Error('transient_abort_task_error');
+        return origAbortTask(...args);
+      }) as typeof harness2.abortTask;
+
+      const origReconcile = conv2.reconcileLegacyReport.bind(conv2);
+      conv2.reconcileLegacyReport = (async (...args: Parameters<typeof conv2.reconcileLegacyReport>) => {
+        migrationAttempts++;
+        if (failMigration) throw new Error('transient_migration_error');
+        return origReconcile(...args);
+      }) as typeof conv2.reconcileLegacyReport;
+    },
+  }));
+
+  const core2 = await openCore(root, { env: server.env(), extra: [probe2] });
+  try {
+    await recoveredWait;
+    await new Promise(resolve => setTimeout(resolve, 80));
+
+    // A. While cleanup is failing (migration hasn't even run yet): snapshot and dequeue MUST already recognize report.
+    const snapDelayed = await core2.conversations.snapshot({ conversationId: parentId });
+    const queuedDelayed = snapDelayed.queued.find(q => q.requestId === legacyReqId);
+    assert.deepEqual(queuedDelayed?.source, {
+      kind: 'backgroundTask',
+      taskId: legacyTaskId,
+      status: 'finished',
+    });
+    await assert.rejects(
+      () => core2.conversations.dequeue({ conversationId: parentId, requestId: legacyReqId }),
+      error => errorCode(error) === 'cannot_dequeue_report',
+    );
+
+    // B. Allow cleanup to succeed, while migration still fails transiently.
+    failAbort = false;
+    await until(() => migrationAttempts >= 1, 'legacy migration was never attempted');
+
+    // Admissions still has unmigrated row, yet dequeue MUST STILL refuse via on-demand ledger linkage.
+    await assert.rejects(
+      () => core2.conversations.dequeue({ conversationId: parentId, requestId: legacyReqId }),
+      error => errorCode(error) === 'cannot_dequeue_report',
+    );
+
+    // C. Release migration fault: independent retry must upgrade Admissions in place even though reported_at is set.
+    failMigration = false;
+    const parentHandle2 = await conv2.resolve(parentId);
+    await until(async () => {
+      const stored = await harness2.snapshot(Admissions, parentHandle2.id, BACKGROUND_CONTEXT);
+      const row = stored?.requests.find(r => r.requestId === legacyReqId);
+      return row?.origin === 'backgroundTask' && row?.report?.taskId === legacyTaskId;
+    }, 'failed legacy migration never retried and upgraded Admissions');
+
+    holdParent = false;
+    for (const res of heldParentResponses.splice(0)) {
+      if (!res.writableEnded) {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+        res.end(streamed('Parent released'));
+      }
+    }
+    await settled(core2, parentId);
+  } finally {
+    await core2.close();
+  }
+});
+
+test('Review2 Finding 4 & 5: upgrade reconciles pre-upgrade forks (missing mode) and rebuilds populated persistent search index', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-r2-fork-search-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const server = await gateway((body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    if (lastUser.includes('OWNER_VISIBLE_ANCHOR_99')) {
+      response.end(streamed('WIVYN_REPLY_TO_OWNER_99'));
+      return;
+    }
+    response.end(streamed('WIVYN_REPLY_TO_LEGACY_REPORT_99'));
+  });
+  t.after(() => server.close());
+
+  const legacyTaskId = randomUUID();
+  const legacyReqId = reportRequestIdFor(legacyTaskId);
+  let mainId = '';
+  let forkId = '';
+
+  // Phase 1: simulate pre-upgrade main conversation with owner message + legacy report, pre-upgrade fork
+  // (missing mode/origin/report on inherited admission), and a populated pre-upgrade FTS index (user_version = 0).
+  {
+    let conv1!: ConversationsApi;
+    const probe1 = defineModule(ctx => ({
+      name: 'test-r2-fork-search-1',
+      start() {
+        conv1 = ctx.use('conversations');
+      },
+    }));
+    const core1 = await openCore(root, { env: server.env(), extra: [probe1] });
+    mainId = await core1.root();
+
+    await core1.conversations.submit(submitInput(mainId, 'OWNER_VISIBLE_ANCHOR_99'));
+    await settled(core1, mainId);
+
+    const ledger = await openTasksLedger(join(root, 'data', 'modules', 'task'), () => Date.now());
+    ledger.insertQueued({
+      id: legacyTaskId,
+      ownerConversationId: mainId,
+      childRequestId: randomUUID(),
+      kind: 'explore',
+      description: 'Pre-upgrade forked report',
+      prompt: 'Analyze fork',
+      reportRequestId: legacyReqId,
+    });
+    ledger.finish(legacyTaskId, 'LEGACY_FORK_SEARCH_SECRET_TOKEN_77');
+    ledger.markReported(legacyTaskId);
+    const legacyRow = ledger.get(legacyTaskId)!;
+    ledger.close();
+
+    const legacyText = renderLegacyBackgroundTaskReport(legacyRow);
+    const mainHandle = await conv1.resolve(mainId);
+    await mainHandle.submit(
+      {
+        type: 'input',
+        content: legacyText,
+        requestId: legacyReqId,
+        whenBusy: 'followUp',
+        onAbort: 'keep',
+      },
+      BACKGROUND_CONTEXT,
+    );
+    await mainHandle.commit(async tx => {
+      const doc = await tx.doc(Admissions, mainHandle.id);
+      doc.requests.push({
+        requestId: legacyReqId,
+        admittedAt: Date.now(),
+        message: legacyText,
+        mode: 'followUp',
+      });
+    }, BACKGROUND_CONTEXT);
+    await settled(core1, mainId);
+
+    // Fork after the legacy report (pre-upgrade fork shape: inherited admission has no mode, no origin, no report).
+    const forked = await core1.conversations.fork({
+      conversationId: mainId,
+      requestId: legacyReqId,
+      title: 'Pre-upgrade Fork',
+    });
+    forkId = forked.conversationId;
+    const forkHandle = await conv1.resolve(forkId);
+    await forkHandle.commit(async tx => {
+      const doc = await tx.doc(Admissions, forkHandle.id);
+      const inheritedRow = doc.requests.find(r => r.requestId === legacyReqId);
+      assert.ok(inheritedRow?.inherited);
+      delete inheritedRow.origin;
+      delete inheritedRow.report;
+      delete inheritedRow.mode;
+    }, BACKGROUND_CONTEXT);
+
+    await core1.close();
+
+    // Populate a pre-upgrade persistent search index (user_version = 0) with the legacy report indexed as owner.
+    const indexDb = new DatabaseSync(join(root, 'data', 'modules', 'memory', 'index.sqlite'));
+    indexDb.exec('PRAGMA user_version = 0; DELETE FROM messages; DELETE FROM conversations;');
+    indexDb
+      .prepare('INSERT INTO conversations (id, title, project, last) VALUES (?, ?, NULL, ?)')
+      .run(mainId, 'Main', 999);
+    indexDb
+      .prepare('INSERT INTO conversations (id, title, project, last) VALUES (?, ?, NULL, ?)')
+      .run(forkId, 'Pre-upgrade Fork', 999);
+    indexDb
+      .prepare('INSERT INTO messages (text, conversation, role, at) VALUES (?, ?, ?, ?)')
+      .run(legacyText, mainId, 'owner', new Date().toISOString());
+    indexDb
+      .prepare('INSERT INTO messages (text, conversation, role, at) VALUES (?, ?, ?, ?)')
+      .run(legacyText, forkId, 'owner', new Date().toISOString());
+    indexDb.close();
+  }
+
+  // Phase 2: reopen with upgraded Core.
+  let conv2!: ConversationsApi;
+  let memory2!: MemoryApi;
+  let harness2!: Harness;
+  const probe2 = defineModule(ctx => ({
+    name: 'test-r2-fork-search-2',
+    start() {
+      conv2 = ctx.use('conversations');
+      memory2 = ctx.use('memory');
+      harness2 = ctx.harness();
+    },
+  }));
+  const core2 = await openCore(root, { env: server.env(), extra: [probe2] });
+  try {
+    // Wait until both main and pre-upgrade fork Admissions have been upgraded.
+    const mainHandle2 = await conv2.resolve(mainId);
+    const forkHandle2 = await conv2.resolve(forkId);
+    await until(async () => {
+      const mainDoc = await harness2.snapshot(Admissions, mainHandle2.id, BACKGROUND_CONTEXT);
+      const forkDoc = await harness2.snapshot(Admissions, forkHandle2.id, BACKGROUND_CONTEXT);
+      const mainRow = mainDoc?.requests.find(r => r.requestId === legacyReqId);
+      const forkRow = forkDoc?.requests.find(r => r.requestId === legacyReqId);
+      return (
+        mainRow?.origin === 'backgroundTask' &&
+        mainRow.report?.taskId === legacyTaskId &&
+        forkRow?.origin === 'backgroundTask' &&
+        forkRow.report?.taskId === legacyTaskId
+      );
+    }, 'legacy report was not reconciled in both main and pre-upgrade fork');
+
+    // Fork snapshot, messages(), and evidenceTurns() must treat the inherited report as backgroundTask.
+    const forkSnap = await core2.conversations.snapshot({ conversationId: forkId });
+    const forkTurn = forkSnap.turns.find(t => t.requestId === legacyReqId);
+    assert.deepEqual(forkTurn?.source, { kind: 'backgroundTask', taskId: legacyTaskId, status: 'finished' });
+    assert.equal(forkTurn?.placed, true);
+
+    const forkMessages = await conv2.messages(forkId);
+    assert.equal(
+      forkMessages.messages.some(m => m.text.includes('LEGACY_FORK_SEARCH_SECRET_TOKEN_77')),
+      false,
+      'inherited legacy report must be excluded from fork messages()',
+    );
+    const forkEvidence = await conv2.evidenceTurns(forkId);
+    assert.equal(forkEvidence.find(e => e.requestId === legacyReqId)?.owner, '');
+
+    // Further forks of the upgraded fork must propagate backgroundTask attribution.
+    const fork2 = await core2.conversations.fork({
+      conversationId: forkId,
+      requestId: legacyReqId,
+      title: 'Second Generation Fork',
+    });
+    const fork2Snap = await core2.conversations.snapshot({ conversationId: fork2.conversationId });
+    assert.deepEqual(fork2Snap.turns.find(t => t.requestId === legacyReqId)?.source, {
+      kind: 'backgroundTask',
+      taskId: legacyTaskId,
+      status: 'finished',
+    });
+
+    // Persistent search index must have rebuilt and dropped the stale owner-role legacy report rows.
+    const staleSearch = await memory2.search('LEGACY_FORK_SEARCH_SECRET_TOKEN_77');
+    assert.equal(staleSearch.sessions.length, 0, 'legacy report must not remain searchable as owner message');
+    const ownerSearch = await memory2.search('OWNER_VISIBLE_ANCHOR_99');
+    assert.ok(ownerSearch.sessions.length >= 1, 'real owner message must remain searchable after rebuild');
+    const replySearch = await memory2.search('WIVYN_REPLY_TO_LEGACY_REPORT_99');
+    assert.ok(replySearch.sessions.length >= 1, 'Wivyn reply to report must remain searchable after rebuild');
+  } finally {
+    await core2.close();
+  }
+});
+
+test('Review2 Finding 9: sameSubmission isolates origin comparison when all other fields including report metadata match', () => {
+  const input = SubmissionSchema.parse({
+    schemaVersion: 1,
+    conversationId: randomUUID(),
+    requestId: randomUUID(),
+    message: 'Identical body',
+    mode: 'followUp',
+  });
+  const sharedReport: InternalReportMeta = {
+    taskId: 'task-origin-iso',
+    status: 'finished',
+    kind: 'explore',
+    description: 'Origin isolation check',
+  };
+
+  // Every field including report metadata matches, ONLY origin differs (backgroundTask vs undefined).
+  assert.equal(
+    sameSubmission(
+      { message: input.message, mode: 'followUp', origin: 'backgroundTask', report: sharedReport },
+      input,
+      'backgroundTask',
+      sharedReport,
+    ),
+    true,
+  );
+  assert.equal(
+    sameSubmission(
+      { message: input.message, mode: 'followUp', origin: 'backgroundTask', report: sharedReport },
+      input,
+      undefined,
+      sharedReport,
+    ),
+    false,
+    'origin mismatch must reject even when report metadata is identical',
+  );
+
+  // Every field including absent report metadata matches, ONLY origin differs (pulse vs owner undefined).
+  assert.equal(
+    sameSubmission(
+      { message: input.message, mode: 'followUp', origin: 'pulse' },
+      input,
+      'pulse',
+      undefined,
+    ),
+    true,
+  );
+  assert.equal(
+    sameSubmission(
+      { message: input.message, mode: 'followUp', origin: 'pulse' },
+      input,
+      undefined,
+      undefined,
+    ),
+    false,
+    'pulse vs owner origin mismatch must reject with no report metadata',
+  );
 });

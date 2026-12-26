@@ -41,6 +41,16 @@ export default defineModule(ctx => {
     );
     return task;
   }
+  function invalidateSearchIndex(conversationId?: string): Promise<void> {
+    const task = queue.then(() => {
+      index?.invalidate(conversationId);
+    });
+    queue = task.then(
+      () => {},
+      () => {},
+    );
+    return task;
+  }
   async function recallNodes(query: Parameters<MemoryApi['recall']>[0], signal?: AbortSignal) {
     const local = await activation.recall(query, signal);
     if (!ctx.has('models')) return local;
@@ -196,6 +206,7 @@ export default defineModule(ctx => {
       clearCueEdges: limit => embeddings.clearCueEdges(limit),
       weaveBatches: input => embeddings.weaveBatches(input),
       search,
+      invalidateSearchIndex,
       forgetting: (target, now) => forgetting(mind)(target, now),
       propose: (input, context) => encoding.propose(input, context),
       blocked: turns => encoding.blocked(turns),

@@ -72,8 +72,11 @@ test('queued inputs, turns, and activity projections accept additive source and 
   );
 
   assert.equal(TurnSchema.parse({ requestId, message: 'hi', status: 'failed' }).source, undefined);
+  assert.equal(TurnSchema.parse({ requestId, message: 'hi', status: 'failed' }).placed, undefined);
+  assert.equal(TurnSchema.parse({ requestId, message: 'hi', status: 'pending', placed: false }).placed, false);
+  assert.equal(TurnSchema.parse({ requestId, message: 'hi', status: 'answered', placed: true }).placed, true);
   assert.deepEqual(
-    TurnSchema.parse({ requestId, message: 'report', status: 'failed', source }).source,
+    TurnSchema.parse({ requestId, message: 'report', status: 'failed', placed: true, source }).source,
     source,
   );
 

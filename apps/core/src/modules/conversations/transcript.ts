@@ -259,6 +259,7 @@ export function projectTranscript({
       ...(r.images ? { images: r.images } : {}),
       ...(r.files?.length ? { files: r.files } : {}),
       status: r.status,
+      placed: r.entry !== undefined,
       ...(r.source ? { source: r.source } : {}),
     };
   }

@@ -59,6 +59,8 @@ function matching(table: string, terms: readonly string[]) {
 }
 
 const PRAGMAS = 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-16000;';
+/** Bump whenever message filtering semantics change so pre-upgrade derived FTS indexes rebuild once. */
+const INDEX_SCHEMA_VERSION = 1;
 
 /** Rebuildable index of original owner and assistant messages, without tool output or injected thoughts. */
 export async function openSearchIndex(path: string) {
@@ -73,6 +75,12 @@ export async function openSearchIndex(path: string) {
     db = new DatabaseSync(path);
     db.exec(PRAGMAS);
     db.exec(SCHEMA);
+  }
+  const currentVersion = Number(
+    (db.prepare('PRAGMA user_version').get() as { user_version?: number } | undefined)?.user_version ?? 0,
+  );
+  if (currentVersion !== INDEX_SCHEMA_VERSION) {
+    db.exec(`BEGIN; DELETE FROM messages; DELETE FROM conversations; PRAGMA user_version = ${INDEX_SCHEMA_VERSION}; COMMIT;`);
   }
 
   const selectKnownStmt = db.prepare('SELECT id, title, project, last FROM conversations');
@@ -199,6 +207,23 @@ export async function openSearchIndex(path: string) {
 
   return {
     refresh: refreshSessions,
+    invalidate(conversationId?: string): void {
+      transaction(() => {
+        if (conversationId === undefined) {
+          db.exec('DELETE FROM messages; DELETE FROM conversations;');
+        } else {
+          deleteMsgsStmt.run(conversationId);
+          deleteConvStmt.run(conversationId);
+        }
+      });
+      if (conversationId === undefined) {
+        knownMap = null;
+      } else {
+        knownMap?.delete(conversationId);
+      }
+      indexVersion++;
+      queryResultCache.clear();
+    },
     searchSessions(
       query: string,
       limit: number,

@@ -196,3 +196,26 @@ private func tool(
   #expect(applyBranch.verb == "Apply branch")
   #expect(applyBranch.target == "t-a1b2c3d4")
 }
+
+@Test func transcriptBlockGroupingSeparatesBackgroundReportsFromOwnerMessages() {
+  let reportSource = MessageSource(taskId: "bg-1", status: .finished)
+  let ownerMsg = TranscriptItem.Message(seq: 0, requestId: "req-owner", live: false, role: .owner, text: "Hello")
+  let reportMsg = TranscriptItem.Message(
+    seq: 1,
+    requestId: "req-report",
+    live: false,
+    role: .owner,
+    text: "Background task finished",
+    source: reportSource
+  )
+  let replyMsg = TranscriptItem.Message(seq: 2, requestId: "req-report", live: false, role: .wivyn, text: "Noted")
+
+  let blocks = TranscriptBlock.group(
+    [.message(ownerMsg), .message(reportMsg), .message(replyMsg)],
+    turns: [
+      Turn(requestId: "req-owner", message: "Hello", status: .answered, placed: true),
+      Turn(requestId: "req-report", message: "Background task finished", status: .answered, placed: true, source: reportSource),
+    ]
+  )
+  #expect(blocks == [.owner(ownerMsg), .report(reportMsg), .wivyn(replyMsg)])
+}

@@ -47,8 +47,10 @@ export async function projectActivity(source: ProjectionSource, view: Conversati
   const allRequests = await source.recentRequestIds();
   const ids = allRequests.slice(-ACTIVITY_LIMITS.requests);
   const bySubmissionId = new Map<SubmissionId, string>();
+  const runInputs = live.run?.inputs;
+  let activeRequestId: string | undefined;
   const requests = await source.conversation.commit(async tx => {
-    return Promise.all(ids.map(async requestId => {
+    const projected = await Promise.all(ids.map(async requestId => {
       const record = await tx.submissionByRequest(source.conversation.id, requestId);
       if (record?.type === 'input') bySubmissionId.set(record.id, requestId);
       if (record?.type !== 'input' || record.status === 'queued' || record.status === 'placed') return { requestId, status: 'pending' as const };
@@ -69,6 +71,48 @@ export async function projectActivity(source: ProjectionSource, view: Conversati
       return record.reason === 'aborted' ? { requestId, status: 'cancelled' as const }
         : { requestId, status: 'failed' as const, code: 'execution_failed' as const };
     }));
+
+    // Resolve the active submission independently of the bounded 16-request history window.
+    if (runInputs?.length) {
+      const knownRequestIds = new Set(allRequests);
+      for (let i = runInputs.length - 1; i >= 0; i--) {
+        const subId = runInputs[i]!;
+        const matched = bySubmissionId.get(subId);
+        if (matched) {
+          activeRequestId = matched;
+          break;
+        }
+        if (typeof tx.submission === 'function') {
+          const record = await tx.submission(subId);
+          if (
+            record?.type === 'input' &&
+            record.conversationId === source.conversation.id &&
+            record.requestId &&
+            knownRequestIds.has(record.requestId)
+          ) {
+            activeRequestId = record.requestId;
+            break;
+          }
+        }
+      }
+      if (!activeRequestId && allRequests.length > ids.length) {
+        const older = allRequests.slice(0, allRequests.length - ids.length);
+        for (let i = older.length - 1; i >= 0; i--) {
+          const requestId = older[i]!;
+          const record = await tx.submissionByRequest(source.conversation.id, requestId);
+          if (record?.type === 'input') bySubmissionId.set(record.id, requestId);
+        }
+        for (let i = runInputs.length - 1; i >= 0; i--) {
+          const matched = bySubmissionId.get(runInputs[i]!);
+          if (matched) {
+            activeRequestId = matched;
+            break;
+          }
+        }
+      }
+    }
+
+    return projected;
   }, context);
   const completed: ActivityTool[] = [];
   let toolCount = 0;
@@ -94,17 +138,6 @@ export async function projectActivity(source: ProjectionSource, view: Conversati
     tools.delete(id);
     tools.set(id, { id, name: name(slot.name), status: status !== 'done' ? status
       : failed || summary?.isError ? 'failed' : result || summary ? 'completed' : 'unavailable' });
-  }
-  let activeRequestId: string | undefined;
-  const runInputs = live.run?.inputs;
-  if (runInputs?.length) {
-    for (let i = runInputs.length - 1; i >= 0; i--) {
-      const matched = bySubmissionId.get(runInputs[i]!);
-      if (matched) {
-        activeRequestId = matched;
-        break;
-      }
-    }
   }
   const partial = live.run && live.generation?.message?.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n');
   const pending = requests.some(request => request.status === 'pending');

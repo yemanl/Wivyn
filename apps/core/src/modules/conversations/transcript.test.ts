@@ -353,10 +353,59 @@ test('upgraded legacy pi.user report preserves Turn/item source and stays exclud
     tool: () => undefined,
   });
   assert.deepEqual(projected.turns[0]!.source, { kind: 'backgroundTask', taskId, status: 'finished' });
+  assert.equal(projected.turns[0]!.placed, true);
   assert.equal(projected.items[0]!.type, 'message');
   assert.deepEqual(projected.items[0]!.source, { kind: 'backgroundTask', taskId, status: 'finished' });
   assert.deepEqual(
     messagesOf(entries, requests).map(m => ({ role: m.role, text: m.text })),
     [{ role: 'wivyn', text: 'Noted the legacy report.' }],
+  );
+});
+
+test('projectTranscript sets explicit placed boolean on placed and unplaced turns even when steers overtake queued reports', () => {
+  const reqA = randomUUID();
+  const reqReport = randomUUID();
+  const reqSteer = randomUUID();
+  const entries: EntryRecord[] = [
+    {
+      id: 1 as EntryId,
+      conversationId: 1 as EntryRecord['conversationId'],
+      kind: 'pi.user',
+      data: null,
+      model: [{ role: 'user', content: [{ type: 'text', text: 'Start' }], timestamp: 1_000 }],
+    },
+    {
+      id: 2 as EntryId,
+      conversationId: 1 as EntryRecord['conversationId'],
+      kind: 'pi.user',
+      data: null,
+      model: [{ role: 'user', content: [{ type: 'text', text: 'Steer now' }], timestamp: 2_000 }],
+    },
+  ];
+  const requests = [
+    { requestId: reqA, message: 'Start', status: 'answered' as const, entry: 1 as EntryId },
+    {
+      requestId: reqReport,
+      message: 'Queued report',
+      status: 'pending' as const,
+      entry: undefined,
+      source: { kind: 'backgroundTask' as const, taskId: 'bg-order', status: 'finished' as const },
+    },
+    { requestId: reqSteer, message: 'Steer now', status: 'pending' as const, entry: 2 as EntryId },
+  ];
+
+  const projected = projectTranscript({
+    entries,
+    live: {} as LiveState,
+    requests,
+    tool: () => undefined,
+  });
+  assert.deepEqual(
+    projected.turns.map(t => ({ requestId: t.requestId, placed: t.placed })),
+    [
+      { requestId: reqA, placed: true },
+      { requestId: reqReport, placed: false },
+      { requestId: reqSteer, placed: true },
+    ],
   );
 });

@@ -13,6 +13,7 @@ import {
   type GenerationHooks,
 } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
+import { abortConversationWhilePaused } from '../../runtime/paused-abort.js';
 import { localDay } from '../../runtime/local-day.js';
 import { transaction } from '../../runtime/mind-store.js';
 import type { MindValue } from '../../runtime/mind.js';
@@ -316,7 +317,11 @@ export function mindExploration(
       for (const row of await ctx.use('conversations').workspaces())
         if (row.origin === 'pulse') {
           const handle = await ctx.use('conversations').resolve(row.conversationId);
-          await handle.abort(context);
+          if ((await ctx.harness().inspect(context)).scheduling === 'paused') {
+            await abortConversationWhilePaused(ctx.harness(), handle.id);
+          } else {
+            await handle.abort(context);
+          }
           for (const run of db
             .prepare('SELECT job_id FROM exploration_runs WHERE conversation_id=?')
             .all(row.conversationId))

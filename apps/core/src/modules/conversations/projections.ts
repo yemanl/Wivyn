@@ -28,7 +28,7 @@ import {
   transcriptPage,
   type TruncationKind,
 } from './transcript.js';
-import type { RequestResult, RequestToolResult, SettledRun } from './types.js';
+import type { InternalReportMeta, LegacyReportLookup, RequestResult, RequestToolResult, SettledRun } from './types.js';
 
 /** Reads a conversation's entries after `after`, oldest first. */
 export async function entriesOf(conversation: Conversation, after?: number): Promise<EntryRecord[]> {
@@ -86,6 +86,7 @@ async function resolveQueuedInputs(
   conversation: Conversation,
   stored: Ledger,
   inboxItems: readonly InboxItem[],
+  resolveLegacyReport?: (lookup: LegacyReportLookup) => InternalReportMeta | undefined,
 ): Promise<QueuedInput[]> {
   const queuedInbox = inboxItems.filter(
     (item): item is Extract<InboxItem, { mode: 'steer' | 'followUp' }> =>
@@ -107,8 +108,21 @@ async function resolveQueuedInputs(
   for (const item of queuedInbox) {
     const req = bySubmissionId.get(item.id);
     if (!req) continue;
-    const source: MessageSource | undefined = req.report
-      ? { kind: 'backgroundTask', taskId: req.report.taskId, status: req.report.status }
+    const resolvedReport =
+      req.report ??
+      (req.origin === undefined
+        ? resolveLegacyReport?.({
+            conversationId: stored.conversationId,
+            requestId: req.requestId,
+            message: req.message,
+            images: req.images,
+            files: req.files,
+            mode: req.mode,
+            inherited: Boolean(req.inherited),
+          })
+        : undefined);
+    const source: MessageSource | undefined = resolvedReport
+      ? { kind: 'backgroundTask', taskId: resolvedReport.taskId, status: resolvedReport.status }
       : item.entry?.kind === TASK_REPORT_ENTRY_KIND
         ? taskReportSource(item.entry.data)
         : undefined;
@@ -162,8 +176,20 @@ export async function buildConversationSnapshot(params: {
   now: number;
   tool: ModuleContext['tool'];
   attachments: ReturnType<typeof storedImages>;
+  resolveLegacyReport?: ((lookup: LegacyReportLookup) => InternalReportMeta | undefined) | undefined;
 }): Promise<Snapshot> {
-  const { conversationId, conversation, stored, admitted, page, readiness, now, tool, attachments } = params;
+  const {
+    conversationId,
+    conversation,
+    stored,
+    admitted,
+    page,
+    readiness,
+    now,
+    tool,
+    attachments,
+    resolveLegacyReport,
+  } = params;
   const entries = await entriesOf(conversation);
   const state = await conversation.watch(context, { min: 1, max: 1 });
   let live: LiveState;
@@ -175,7 +201,7 @@ export async function buildConversationSnapshot(params: {
     await state.stop();
   }
 
-  const queued = await resolveQueuedInputs(conversation, stored, inboxItems);
+  const queued = await resolveQueuedInputs(conversation, stored, inboxItems, resolveLegacyReport);
   await materializeEntryImages(conversationId, entries, admitted, attachments);
 
   const { turns, items } = projectTranscript({

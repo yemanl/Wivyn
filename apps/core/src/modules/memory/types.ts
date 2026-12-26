@@ -115,6 +115,7 @@ export interface MemoryApi {
     query: string,
     options?: { project?: string; except?: string; limit?: number },
   ): Promise<{ sessions: SessionHit[] }>;
+  invalidateSearchIndex(conversationId?: string): Promise<void>;
   forgetting(target: ForgetTarget, now: number): { ops: readonly Op[]; nodeIds: readonly string[] };
   propose(
     input: unknown,
