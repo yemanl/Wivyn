@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
-import { defineModule } from '../../runtime/module.js';
+import { BACKGROUND_CONTEXT, defineModule } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 import type { TaskApi } from './index.js';
 import { renderBackgroundTaskReport } from './background.js';
@@ -748,6 +749,383 @@ test('admitInternalReport is idempotent without duplicate working events, archiv
     assert.equal(row.status, 'finished');
     assert.ok(row.reportedAt !== null);
     assert.match(row.error ?? '', /conversation_archived/);
+  } finally {
+    await core.close();
+  }
+});
+
+test('stopped task with live child at crash does not run after restart and ends stopped', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-stopped-restart-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let holdChild = true;
+  let childHitsBeforeRestart = 0;
+  let childHitsAfterRestart = 0;
+  let restarted = false;
+  let taskId = '';
+
+  const server = await gateway(async (body: Body, response) => {
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('CHILD_STOPPED_AT_CRASH')) {
+      if (restarted) {
+        childHitsAfterRestart++;
+      } else {
+        childHitsBeforeRestart++;
+      }
+      if (holdChild) return; // Hold open until Core 1 closes.
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('Child should never have run after restart'));
+      return;
+    }
+
+    if (lastUser.includes('DISPATCH_STOPPED_CRASH')) {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (!toolMsgs.length) {
+        response.end(
+          toolCalls({
+            id: 'bg_stop_crash_1',
+            name: 'task',
+            arguments: {
+              kind: 'explore',
+              description: 'Stop before restart',
+              prompt: 'CHILD_STOPPED_AT_CRASH',
+              background: true,
+            },
+          }),
+        );
+        return;
+      }
+      taskId = extractTaskIds(String(toolMsgs[0]!.content))[0] ?? '';
+      response.end(streamed(`Dispatched ${taskId}`));
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('Parent ack'));
+  });
+  t.after(() => server.close());
+
+  // Phase 1: dispatch child and close Core 1 while the child generation is still live.
+  let core = await openCore(root, { env: server.env() });
+  const parentId = await core.root();
+  await core.conversations.submit(submitInput(parentId, 'DISPATCH_STOPPED_CRASH'));
+  await settled(core, parentId);
+  assert.ok(taskId, 'expected taskId');
+  await until(() => childHitsBeforeRestart === 1, 'child request never reached gateway');
+  await core.close();
+
+  // Simulate crash right after durable ledger.stop() (cleanup_pending = 1) before child.abort() ran.
+  const directLedger = await openTasksLedger(join(root, 'data', 'modules', 'task'), Date.now);
+  assert.equal(directLedger.stop(taskId), true);
+  const stoppedRow = directLedger.get(taskId);
+  assert.equal(stoppedRow?.status, 'stopped');
+  assert.equal(stoppedRow?.cleanupPending, true);
+  directLedger.close();
+
+  // Phase 2: release hold and reopen Core 2 -> pre-resume hook aborts child before scheduling resumes.
+  holdChild = false;
+  restarted = true;
+  const observer2 = makeObserver();
+  core = await openCore(root, { env: server.env(), extra: [observer2.module] });
+  try {
+    await until(
+      () => observer2.task().getTask(parentId, taskId)?.cleanupPending === false,
+      'stopped task cleanup_pending was not cleared on restart',
+    );
+    // Run a parent turn to guarantee scheduling is active and has drained any pending work.
+    await core.conversations.submit(submitInput(parentId, 'PARENT_PING_AFTER_RESTART'));
+    const snap = await settled(core, parentId);
+
+    assert.equal(
+      childHitsAfterRestart,
+      0,
+      'stopped child must not execute any provider request after restart',
+    );
+    const persisted = observer2.task().getTask(parentId, taskId);
+    assert.equal(persisted?.status, 'stopped');
+    assert.equal(persisted?.cleanupPending, false);
+    assert.equal(
+      snap.turns.filter(turn => turn.message.includes('[Background task')).length,
+      0,
+      'stopped task must not admit a report',
+    );
+  } finally {
+    await core.close();
+  }
+});
+
+test('report admitted before crash with reported_at still NULL is not duplicated on restart', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-report-dedup-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let taskId = '';
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('CHILD_FAST_DEDUP')) {
+      response.end(streamed('Fast finding 99'));
+      return;
+    }
+
+    if (lastUser.includes('DISPATCH_DEDUP')) {
+      if (!toolMsgs.length) {
+        response.end(
+          toolCalls({
+            id: 'bg_dedup_1',
+            name: 'task',
+            arguments: {
+              kind: 'explore',
+              description: 'Fast dedup check',
+              prompt: 'CHILD_FAST_DEDUP',
+              background: true,
+            },
+          }),
+        );
+        return;
+      }
+      taskId = extractTaskIds(String(toolMsgs[0]!.content))[0] ?? '';
+      response.end(streamed(`Dispatched ${taskId}`));
+      return;
+    }
+
+    response.end(streamed('Parent handled report'));
+  });
+  t.after(() => server.close());
+
+  // Phase 1: run task to completion and wait for report delivery + settlement.
+  const observer1 = makeObserver();
+  let core = await openCore(root, { env: server.env(), extra: [observer1.module] });
+  const parentId = await core.root();
+  await core.conversations.submit(submitInput(parentId, 'DISPATCH_DEDUP'));
+  await settled(core, parentId);
+  assert.ok(taskId);
+  await until(async () => {
+    const snap = await core.conversations.snapshot({ conversationId: parentId });
+    return (
+      snap.turns.some(turn => turn.message.includes(taskId)) &&
+      snap.turns.every(turn => turn.status !== 'pending') &&
+      observer1.task().getTask(parentId, taskId)?.reportedAt !== null
+    );
+  }, 'initial report did not settle');
+  await core.close();
+
+  // Simulate crash after atomic report admission but before tasks.sqlite recorded reported_at.
+  const db = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+  db.prepare('UPDATE background_tasks SET reported_at = NULL WHERE id = ?').run(taskId);
+  db.close();
+
+  // Phase 2: reopen Core -> reconciliation re-runs report admission idempotently and marks reported_at.
+  const observer2 = makeObserver();
+  core = await openCore(root, { env: server.env(), extra: [observer2.module] });
+  try {
+    await until(
+      () => observer2.task().getTask(parentId, taskId)?.reportedAt !== null,
+      'reported_at was not restored after restart',
+    );
+    const snap2 = await core.conversations.snapshot({ conversationId: parentId });
+    assert.equal(
+      snap2.turns.filter(turn => turn.message.includes(taskId)).length,
+      1,
+      'admitted report must not be duplicated after restart',
+    );
+    assert.equal(
+      observer2.workingEvents().filter(e => e.conversationId === parentId && e.working).length,
+      0,
+      'idempotent restart report check must not emit duplicate working notifications',
+    );
+  } finally {
+    await core.close();
+  }
+});
+
+test('dispatch with whitespace-only description rejects before inserting a queued row, and pulse parents reject background dispatch', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-invalid-inputs-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const projectDir = join(root, 'project');
+  await mkdir(projectDir, { recursive: true });
+
+  let unexpectedChildRuns = 0;
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('NEVER_RUN_INVALID')) {
+      unexpectedChildRuns++;
+      response.end(streamed('Unexpected'));
+      return;
+    }
+
+    if (lastUser.includes('TEST_WHITESPACE_DESC')) {
+      if (!toolMsgs.length) {
+        response.end(
+          toolCalls({
+            id: 'bad_ws_desc',
+            name: 'task',
+            arguments: {
+              kind: 'explore',
+              description: '   \t  ',
+              prompt: 'NEVER_RUN_INVALID',
+              background: true,
+            },
+          }),
+        );
+        return;
+      }
+      response.end(streamed('Checked whitespace description'));
+      return;
+    }
+
+    if (lastUser.includes('TEST_PULSE_BG')) {
+      if (!toolMsgs.length) {
+        response.end(
+          toolCalls({
+            id: 'bad_pulse_bg',
+            name: 'task',
+            arguments: {
+              kind: 'explore',
+              description: 'Pulse bg probe',
+              prompt: 'NEVER_RUN_INVALID',
+              background: true,
+            },
+          }),
+        );
+        return;
+      }
+      response.end(streamed('Checked pulse background rejection'));
+      return;
+    }
+
+    response.end(streamed('Done'));
+  });
+  t.after(() => server.close());
+
+  let convApi!: {
+    exploration: (input: { conversationId: string; cwd: string; title: string }) => Promise<unknown>;
+    appendExploration: (input: { conversationId: string; requestId: string; message: string }) => Promise<unknown>;
+  };
+  const observer = makeObserver();
+  const pulseProbe = defineModule(ctx => ({
+    name: 'test-pulse-bg-probe',
+    start() {
+      convApi = ctx.use('conversations');
+    },
+  }));
+  const core = await openCore(root, { env: server.env(), extra: [observer.module, pulseProbe] });
+  t.after(() => core.close());
+
+  // 1. Whitespace-only description rejects before inserting any row.
+  const parentId = await core.root();
+  await core.conversations.submit(submitInput(parentId, 'TEST_WHITESPACE_DESC'));
+  const snap = await settled(core, parentId);
+  const wsTool = snap.items.find(item => item.type === 'tool' && item.callId === 'bad_ws_desc');
+  assert.ok(wsTool?.type === 'tool' && wsTool.status === 'error');
+  assert.match(wsTool.output, /description/i);
+  assert.equal(observer.task().listTasks(parentId).length, 0);
+
+  // 2. Pulse-origin parent rejects background dispatch before inserting any row.
+  const pulseConvId = randomUUID();
+  await convApi.exploration({ conversationId: pulseConvId, cwd: projectDir, title: 'Pulse probe' });
+  await convApi.appendExploration({
+    conversationId: pulseConvId,
+    requestId: randomUUID(),
+    message: 'TEST_PULSE_BG',
+  });
+  const pulseSnap = await settled(core, pulseConvId);
+  const pulseTool = pulseSnap.items.find(item => item.type === 'tool' && item.callId === 'bad_pulse_bg');
+  assert.ok(pulseTool?.type === 'tool' && pulseTool.status === 'error');
+  assert.match(pulseTool.output, /pulse/i);
+  assert.equal(observer.task().listTasks(pulseConvId).length, 0);
+  assert.equal(unexpectedChildRuns, 0);
+});
+
+test('recovery defers live background submissions while models are not ready without enabling scheduling', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-models-unready-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let holdChild = true;
+  let childHits = 0;
+  let taskId = '';
+
+  const server = await gateway(async (body: Body, response) => {
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('CHILD_MODELS_DEFER')) {
+      childHits++;
+      if (holdChild) return;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('Finished after models configured'));
+      return;
+    }
+
+    if (lastUser.includes('DISPATCH_MODELS_DEFER')) {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (!toolMsgs.length) {
+        response.end(
+          toolCalls({
+            id: 'bg_models_1',
+            name: 'task',
+            arguments: {
+              kind: 'explore',
+              description: 'Wait for models',
+              prompt: 'CHILD_MODELS_DEFER',
+              background: true,
+            },
+          }),
+        );
+        return;
+      }
+      taskId = extractTaskIds(String(toolMsgs[0]!.content))[0] ?? '';
+      response.end(streamed(`Dispatched ${taskId}`));
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('Ack'));
+  });
+  t.after(() => server.close());
+
+  // Phase 1: start a live background task and close Core 1 while child is still running.
+  let core = await openCore(root, { env: server.env() });
+  const parentId = await core.root();
+  await core.conversations.submit(submitInput(parentId, 'DISPATCH_MODELS_DEFER'));
+  await settled(core, parentId);
+  assert.ok(taskId);
+  await until(() => childHits === 1, 'child request never reached gateway');
+  await core.close();
+
+  // Phase 2: reopen Core 2 WITHOUT model env -> models are not_configured, scheduling must stay paused.
+  holdChild = false;
+  let recoveredWait!: Promise<void>;
+  let inspectScheduling!: () => Promise<string>;
+  const inspectorProbe = defineModule(ctx => ({
+    name: 'test-scheduling-probe',
+    start() {
+      recoveredWait = ctx.use('conversations').recovered();
+      inspectScheduling = async () => (await ctx.harness().inspect(BACKGROUND_CONTEXT)).scheduling;
+    },
+  }));
+  core = await openCore(root, { extra: [inspectorProbe] });
+  try {
+    assert.equal(await core.models.readiness({}), 'not_configured');
+    await recoveredWait;
+    // Allow background task reconciliation microtasks/timers to run.
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(
+      await inspectScheduling(),
+      'paused',
+      'scheduling must remain paused while models are not ready',
+    );
+    assert.equal(childHits, 1, 'live child must not be resumed while models are unavailable');
   } finally {
     await core.close();
   }

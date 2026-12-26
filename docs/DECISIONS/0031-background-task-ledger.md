@@ -45,9 +45,12 @@ dispatch before LayerFS lease acquisition and the synchronous `callCtx.abortSign
 In [`workspace.ts`](../../apps/core/src/modules/task/workspace.ts), `TurnWorkspaceManager` ties
 LayerFS leases and `childMounts` to a single parent turn and releases them in the tool call's
 `finally` block ([ADR-0027](0027-layerfs-parallel-workspaces.md)). For this slice, allow
-`background: true` only for `explore` tasks and for `general` tasks with no attached project. Reject
-background project-bound `general` tasks (including `dry_run`, or any batch containing one) before
-writing state until multi-turn LayerFS lease ownership exists.
+`background: true` only for owner conversations (rejecting `pulse`-origin parents), for `explore`
+tasks, and for `general` tasks with no attached project. Reject invalid normalized inputs (such as
+whitespace-only descriptions or prompts), pulse parents, and background project-bound `general`
+tasks (including `dry_run`, or any batch containing one) before writing state until multi-turn
+LayerFS lease ownership exists. On a per-item dispatch failure, conditionally fail and report that
+task while still returning sibling IDs and states.
 
 For each item in a `background: true` call:
 1. Validate role, planning, and project rules before writing state.
@@ -89,10 +92,12 @@ For each item in a `background: true` call:
   `reported_at = now` (stopped tasks do not report back because the caller requested the stop), and
   `cleanup_pending = 1`. Whether this call won the transition or observed a `stopped` row with
   `cleanup_pending = 1`, resolve the child (from the ledger or by scanning `Registry` for
-  `backgroundTaskId`), call `child.abort(BACKGROUND_CONTEXT)` and
-  `processes.killForChild(childConversationId)`, and clear `cleanup_pending = 0` afterward. Terminal
-  rows with `cleanup_pending = 0` return idempotently. Aborting an `ownerless` child never affects
-  the parent or sibling tasks.
+  `backgroundTaskId`), abort its Pi Durable work and call
+  `processes.killForChild(childConversationId)`, and clear `cleanup_pending = 0` **only** after
+  abort and process kill succeed (or the child is confirmed absent). Transient errors leave
+  `cleanup_pending = 1` so subsequent `stop` calls or restarts retry. Terminal rows with
+  `cleanup_pending = 0` return idempotently. Aborting an `ownerless` child never affects the parent
+  or sibling tasks.
 - **Steer** (design-only, deferred past this slice): `task({ action: 'steer', taskId, message })`
   would verify ownership and `status === 'running'`, record the steer in the child's `Admissions` doc,
   and submit with `whenBusy: 'steer', whenIdle: 'reject'`. `whenIdle: 'reject'` refuses admission
@@ -109,20 +114,30 @@ solely from persisted row fields (`id`, `kind`, `description`, `status`, bounded
 The delivery guarantee is **exactly-once durable admission** of the report into the parent through
 the `Admissions` ledger. Because `conversations.submit` does not expose Pi Durable's `onAbort`
 option (which defaults to `'withdraw'`, dropping queued `followUp` inputs on parent abort), add an
-internal `ConversationsApi` method (not exposed via protocol) for internal report admission: it
-checks whether `report_request_id` is already admitted and submitted (avoiding duplicate `working`
-notifications on retries), writes the `Admissions` entry idempotently by `requestId`, and calls
-`conversation.submit` with `whenBusy: 'followUp'` and `onAbort: 'keep'`. Set `reported_at` in
-`tasks.sqlite` only after admission and submission succeed (or are confirmed already present). If
-the parent is archived or missing (`conversation_archived`, `unknown_conversation`), set `reported_at`
-(recording a note in `error` if unset) so recovery does not loop. If models are not ready
-(`agent_not_configured`, `runtime_unavailable`), leave `reported_at` null and retry when models
-become ready.
+internal `ConversationsApi` method (not exposed via protocol) for internal report admission: after
+awaiting startup recovery, it checks whether `report_request_id` is already admitted and submitted
+(avoiding duplicate `working` notifications on retries), and then calls Pi Durable's
+`conversation.admit(tx, draft)` with `whenBusy: 'followUp'` and `onAbort: 'keep'` **inside the same
+commit** that writes the `Admissions` entry (preceding any table write in `tx`). Because admission
+and submission commit atomically, a crash can never leave an unsubmitted report entry for generic
+recovery to resubmit without `onAbort: 'keep'`. Set `reported_at` in `tasks.sqlite` only after the
+commit succeeds (or is confirmed already present). If the parent is archived or missing
+(`conversation_archived`, `unknown_conversation`), set `reported_at` (recording a note in `error` if
+unset) so recovery does not loop. If models are not ready (`agent_not_configured`,
+`runtime_unavailable`), leave `reported_at` null and retry when models become ready.
 
 In [`conversations/recovery.ts`](../../apps/core/src/modules/conversations/recovery.ts), skip
 `Registry` entries carrying `backgroundTaskId` during generic child admission recovery so it never
 resubmits a `failed` or `stopped` background child; the `task` module alone reconciles background
 children.
+
+To prevent a crashed `stopped` child (`cleanup_pending = 1`) from resuming before restart cleanup,
+`task` opens `tasks.sqlite` in `start()` and contributes a pre-resume hook to
+`'conversations.recovery'`, which runs before `conversations` calls `harness().resume()`. While
+scheduling is paused, the hook inspects the harness and calls `harness().abortSubmission()` on
+queued child submissions and `harness().abortTask()` on live child tasks (none of which enable
+scheduling), plus `processes.killForChild()`, clearing `cleanup_pending` only once all steps succeed
+(or the child is confirmed absent).
 
 In [`runtime/runtime.ts`](../../apps/core/src/runtime/runtime.ts), modules run `ready()` sequentially
 in [`modules/index.ts`](../../apps/core/src/modules/index.ts) install order (`task` runs before
@@ -130,18 +145,26 @@ in [`modules/index.ts`](../../apps/core/src/modules/index.ts) install order (`ta
 Add an internal `conversations.recovered(): Promise<void>` on `ConversationsApi` that resolves once
 admission recovery has started and settled (safe to call before `conversations.ready()`, and settling
 if stopped). `task.ready()` must **not** await `conversations.recovered()` (which would deadlock
-startup); instead it launches background reconciliation (`await conversations.recovered()`, then
-reconcile `tasks.sqlite`, serialized per `taskId`):
-- `stopped` with `cleanup_pending = 1`: resolve the child (ledger or `Registry` by `backgroundTaskId`),
-  re-run `child.abort(BACKGROUND_CONTEXT)` and `processes.killForChild`, and clear `cleanup_pending`.
+startup); instead both startup and `models.onChange` reconciliation await `conversations.recovered()`
+and reconcile `tasks.sqlite` with per-task locks and per-task error isolation:
+- `stopped` with `cleanup_pending = 1`: retry cleanup (using non-resuming `abortSubmission` /
+  `abortTask` while paused, or `child.abort` once running) and clear `cleanup_pending` only on
+  success or confirmed absence.
 - `queued` without `child_native_id`: scan `Registry` for `backgroundTaskId`; if found, save its IDs
-  and reconcile below; otherwise conditionally fail (`interrupted_before_start`) and report.
+  and reconcile below; only on confirmed absence (`undefined`) conditionally fail
+  (`interrupted_before_start`) and report.
 - `queued` or `running` with `child_native_id`: reacquire the `Submission` via
-  `conversations.submission(childConversationId, childRequestId)` (re-checking status and submitting
-  once if `queued` and unsubmitted). If settled, finalize via conditional transition from
-  `conversations.requestResult` and report. If `queued` or `placed`, mark `running` and re-attach
-  `submission.wait(BACKGROUND_CONTEXT)`. If missing, fail and report.
-- `finished` or `failed` with `reported_at IS NULL`: re-run idempotent report admission.
+  `conversations.submission(childConversationId, childRequestId)` (leaving transient lookup errors
+  unsettled rather than treating them as absence; submitting once if `queued`, unsubmitted, and
+  models are ready). If settled, finalize via conditional transition from
+  `conversations.requestResult` and report (if models are ready). If `queued` or `placed` and models
+  are ready, mark `running` and re-attach `submission.wait(BACKGROUND_CONTEXT)`; when models are not
+  ready, defer attaching watchers so `submission.wait()` does not enable scheduling. On confirmed
+  missing submission, fail and report.
+- `finished` or `failed` with `reported_at IS NULL`: when models are ready, re-run idempotent report
+  admission.
+- Module `stop()` aborts in-flight waits and bounds lock draining with a short timeout, keeping
+  `cleanup_pending = 1` for any unfinished cleanup.
 
 ### Boundary with Pi Durable 1.12.0
 

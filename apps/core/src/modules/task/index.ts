@@ -362,6 +362,33 @@ export default defineModule(ctx => {
           };
         }
 
+        items = items.map(item => ({
+          ...item,
+          description: item.description.trim(),
+        }));
+        if (items.some(item => item.description.length === 0 || item.description.length > TASK_LIMITS.description)) {
+          return {
+            isError: true,
+            output: [
+              {
+                type: 'text',
+                text: `Each task requires a non-empty \`description\` (1-${TASK_LIMITS.description} characters after trimming).`,
+              },
+            ],
+          };
+        }
+        if (items.some(item => item.prompt.trim().length === 0 || item.prompt.length > TASK_LIMITS.prompt)) {
+          return {
+            isError: true,
+            output: [
+              {
+                type: 'text',
+                text: `Each task requires a non-empty \`prompt\` (1-${TASK_LIMITS.prompt} characters).`,
+              },
+            ],
+          };
+        }
+
         if (parentPlanning && items.some(item => item.kind !== 'explore')) {
           return {
             isError: true,
@@ -377,6 +404,17 @@ export default defineModule(ctx => {
         const parentInfo = (await conversations().workspaces()).find(c => c.conversationId === parent);
         const projectCwd = parentInfo?.project?.cwd ?? null;
         if (rawArgs.background) {
+          if (!parentInfo || parentInfo.origin === 'pulse' || activeTurn?.origin === 'pulse') {
+            return {
+              isError: true,
+              output: [
+                {
+                  type: 'text',
+                  text: 'Background tasks are only supported in owner conversations, not pulse conversations. Omit `background: true` to run synchronously.',
+                },
+              ],
+            };
+          }
           if (items.some(item => item.mode === 'dry_run')) {
             return {
               isError: true,
@@ -415,7 +453,7 @@ export default defineModule(ctx => {
               taskId: identities[i]!.taskId,
               childRequestId: identities[i]!.childRequestId,
               kind: item.kind,
-              description: item.description.trim(),
+              description: item.description,
               prompt: item.prompt,
             })),
           });
@@ -431,7 +469,9 @@ export default defineModule(ctx => {
             ) as DetailsValue;
             await api.details(details, callCtx);
           }
+          const allFailed = dispatched.every(row => row.status === 'failed');
           return {
+            ...(allFailed ? { isError: true } : {}),
             output: [{ type: 'text', text: formatDispatchResult(dispatched) }],
             ...(details ? { details } : {}),
           };
@@ -658,6 +698,9 @@ export default defineModule(ctx => {
       await workspaces.cleanupAll();
       ledger?.close();
       ledger = undefined;
+    },
+    contributes: {
+      'conversations.recovery': () => background.prepareRecovery(),
     },
     tools: [taskTool],
     sections: [
