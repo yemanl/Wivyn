@@ -120,7 +120,9 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
     }
   }
 
-  for (const childEntry of (await registry()).conversations.filter(item => Boolean(item.parent))) {
+  for (const childEntry of (await registry()).conversations.filter(
+    item => Boolean(item.parent) && !item.backgroundTaskId,
+  )) {
     const root = await rootOf(childEntry.nativeId as Conversation['id']);
     if ((await roots()).find(entry => entry.conversationId === root)?.origin === 'pulse') continue;
     const childFound = await find(childEntry.conversationId, true).catch(() => undefined);

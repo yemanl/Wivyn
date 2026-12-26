@@ -50,7 +50,7 @@ import {
   RegistrySchema,
   Selection,
 } from './registry.js';
-import { submitConversationMessage } from './submit.js';
+import { admitInternalReportMessage, submitConversationMessage } from './submit.js';
 import { assistantTruncation, messagesOf, type Request, turnStatus } from './transcript.js';
 import type { ConversationsApi, WorkingActivity } from './types.js';
 
@@ -81,6 +81,10 @@ export default defineModule(ctx => {
   const runCreation = createSerialQueue();
   let stopped = false;
   let recovery: Promise<void> | undefined;
+  let resolveRecovered!: () => void;
+  const recoveredPromise = new Promise<void>(resolve => {
+    resolveRecovered = resolve;
+  });
   let working = new Set<string>();
   let graph: TaskGraphWatch | undefined;
 
@@ -99,8 +103,13 @@ export default defineModule(ctx => {
   const models = () => ctx.use('models');
   const changed = (conversationId: string) => ctx.emit('changed', { conversationId });
   const registry = async () => RegistrySchema.parse(await harness().snapshot(Registry, context));
-  const publicEntry = ({ nativeId: _nativeId, parent: _parent, origin: _origin, ...entry }: Entry) =>
-    ConversationMetadataSchema.parse(entry);
+  const publicEntry = ({
+    nativeId: _nativeId,
+    parent: _parent,
+    origin: _origin,
+    backgroundTaskId: _backgroundTaskId,
+    ...entry
+  }: Entry) => ConversationMetadataSchema.parse(entry);
   const roots = async () => (await registry()).conversations.filter(entry => !entry.parent);
   const owned = async () => (await roots()).filter(entry => entry.origin !== 'pulse');
 
@@ -117,7 +126,13 @@ export default defineModule(ctx => {
     return ownerWorkspaceIndices.flatMap(i => {
       const entry = index.conversations[i]!;
       if (entry.parent || entry.origin === 'pulse') return [];
-      const { nativeId: _nativeId, parent: _parent, origin: _origin, ...metadata } = entry;
+      const {
+        nativeId: _nativeId,
+        parent: _parent,
+        origin: _origin,
+        backgroundTaskId: _backgroundTaskId,
+        ...metadata
+      } = entry;
       return [ConversationMetadataSchema.parse(metadata)];
     });
   }
@@ -202,7 +217,14 @@ export default defineModule(ctx => {
     const next = new Set<string>();
     for (const task of active) {
       let entry = byNative.get(task.conversationId);
-      while (entry?.parent) entry = byId.get(entry.parent);
+      if (entry?.backgroundTaskId) continue;
+      while (entry?.parent) {
+        if (entry.backgroundTaskId) {
+          entry = undefined;
+          break;
+        }
+        entry = byId.get(entry.parent);
+      }
       if (entry?.conversationId) next.add(entry.conversationId);
     }
     const flipped = [...next].filter(id => !working.has(id)).concat([...working].filter(id => !next.has(id)));
@@ -425,6 +447,18 @@ export default defineModule(ctx => {
       list: async () => (await owned()).map(publicEntry),
       create: input => serialize(() => createConversation(input, { rejectNonOwner: true }), 'creations'),
       submit: input => serialize(() => submitConversationMessage(submitDeps, SubmissionSchema.parse(input))),
+      admitInternalReport: input => serialize(() => admitInternalReportMessage(submitDeps, input)),
+      async findBackgroundChild(backgroundTaskId) {
+        const entry = (await registry()).conversations.find(
+          item => item.backgroundTaskId === backgroundTaskId,
+        );
+        if (!entry) return undefined;
+        return {
+          nativeId: entry.nativeId as Conversation['id'],
+          conversationId: entry.conversationId,
+        };
+      },
+      recovered: () => recoveredPromise,
       async submission(conversationId, requestId) {
         const { conversation } = await find(conversationId, true);
         const record = await conversation.commit(
@@ -530,7 +564,7 @@ export default defineModule(ctx => {
       forkUnlocked: ({ conversationId, requestId, title, forkConversationId, select }) =>
         forkConversation(forkDeps, conversationId, requestId, title, { forkConversationId, select }),
       isWorking: conversationId => working.has(conversationId),
-      async child(tx, native, { parent, title, requestId, message }) {
+      async child(tx, native, { parent, title, requestId, message, backgroundTaskId }) {
         const index = await tx.doc(Registry);
         RegistrySchema.parse(index);
         const existing = index.conversations.find(entry => entry.nativeId === native);
@@ -546,6 +580,7 @@ export default defineModule(ctx => {
           title: ConversationTitleSchema.parse(title),
           nativeId: native,
           parent,
+          ...(backgroundTaskId ? { backgroundTaskId } : {}),
         });
         return conversationId;
       },
@@ -633,7 +668,9 @@ export default defineModule(ctx => {
           return request.status;
         };
         if ((await status()) === 'pending') {
-          const childIds = await childrenOf(conversationId);
+          const childIds = (await registry()).conversations
+            .filter(item => item.parent === conversationId && !item.backgroundTaskId)
+            .map(item => item.conversationId);
           await Promise.all([
             conversation.abort(context),
             ...childIds.map(async childId => {
@@ -689,14 +726,18 @@ export default defineModule(ctx => {
       });
     },
     ready() {
-      recovery = recoverPendingAdmissions(lifecycleDeps);
-      void recovery.catch(error =>
-        console.error('conversation recovery failed', error instanceof Error ? error.name : 'Error'),
-      );
+      recovery = recoverPendingAdmissions(lifecycleDeps)
+        .catch(error => {
+          console.error('conversation recovery failed', error instanceof Error ? error.name : 'Error');
+        })
+        .finally(() => {
+          resolveRecovered();
+        });
     },
     async stop() {
       stopped = true;
       await recovery;
+      resolveRecovered();
       await graph?.stop();
       await Promise.all([runMutation(() => Promise.resolve()), runCreation(() => Promise.resolve())]);
     },
