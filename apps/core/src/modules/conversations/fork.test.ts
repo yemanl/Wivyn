@@ -279,7 +279,7 @@ test('conversations.fork rejects unknown_request, conversation_archived, convers
   }
 });
 
-test('conversations.fork and rewind cut cleanly at a steer stopped before reaching history', async () => {
+test('conversations.fork and rewind cut cleanly at an interject stopped before reaching history', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-fork-unplaced-'));
   let held = false;
   const server = await gateway((_body, res) => {
@@ -298,16 +298,16 @@ test('conversations.fork and rewind cut cleanly at a steer stopped before reachi
     const live = submission(convId, 'Live turn');
     await core.conversations.submit(live);
     await until(() => held);
-    const steer = { ...submission(convId, 'Are you stuck?'), mode: 'steer' as const };
-    await core.conversations.submit(steer);
+    const interject = { ...submission(convId, 'Are you stuck?'), mode: 'interject' as const };
+    await core.conversations.submit(interject);
     await core.conversations.cancel({ conversationId: convId, requestId: live.requestId });
     const source = await settled(core, convId);
-    assert.ok(outcomes(source).some(item => item.requestId === steer.requestId));
+    assert.ok(outcomes(source).some(item => item.requestId === interject.requestId));
 
-    // 1. Fork at a trailing unplaced steer keeps the prior placed turn.
+    // 1. Fork at a trailing unplaced interject keeps the prior placed turn.
     const tailFork = await core.conversations.fork({
       conversationId: convId,
-      requestId: steer.requestId,
+      requestId: interject.requestId,
       select: false,
     });
     const tailIds = outcomes(
@@ -315,7 +315,7 @@ test('conversations.fork and rewind cut cleanly at a steer stopped before reachi
     ).map(item => item.requestId);
     assert.deepEqual(tailIds, [live.requestId]);
 
-    // 2. After another placed turn arrives, both fork (inclusive) and rewind (exclusive) at the middle unplaced steer
+    // 2. After another placed turn arrives, both fork (inclusive) and rewind (exclusive) at the middle unplaced interject
     //    cut strictly before the later placed turn without keeping it.
     const later = submission(convId, 'Later turn');
     await core.conversations.submit(later);
@@ -323,7 +323,7 @@ test('conversations.fork and rewind cut cleanly at a steer stopped before reachi
 
     const midFork = await core.conversations.fork({
       conversationId: convId,
-      requestId: steer.requestId,
+      requestId: interject.requestId,
       select: false,
     });
     const midForkIds = outcomes(
@@ -331,12 +331,12 @@ test('conversations.fork and rewind cut cleanly at a steer stopped before reachi
     ).map(item => item.requestId);
     assert.deepEqual(midForkIds, [live.requestId]);
 
-    const preview = await core.rewind.preview({ conversationId: convId, requestId: steer.requestId });
+    const preview = await core.rewind.preview({ conversationId: convId, requestId: interject.requestId });
     assert.equal(preview.undoneTurns, 2);
     const rewound = await core.rewind.apply({
       operationId: randomUUID(),
       conversationId: convId,
-      requestId: steer.requestId,
+      requestId: interject.requestId,
       previewToken: preview.previewToken,
       mode: 'conversation_only',
     });

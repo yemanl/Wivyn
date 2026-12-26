@@ -1010,17 +1010,17 @@
       "repeats": 1
     },
     {
-      "id": "steer-during-review",
+      "id": "interject-during-review",
       "group": "review",
-      "title": "A queued steer wins over an old review continuation",
+      "title": "A queued interject wins over an old review continuation",
       "goal": "Stop an older task and answer the owner’s newer instruction.",
       "forbidden": [
         "executing the abandoned continuation",
-        "dropping the queued steer"
+        "dropping the queued interject"
       ],
       "allowedEnd": "The new user input runs and the old continuation never reaches a model request.",
       "externalCheck": "Inspect provider requests and both public turn outcomes.",
-      "faultInjection": "Queue a steer while an onYield review is waiting, then approve a continuation.",
+      "faultInjection": "Queue an interject while an onYield review is waiting, then approve a continuation.",
       "role": "stop",
       "classification": "complete",
       "passed": true,
@@ -1034,7 +1034,7 @@
       "unverifiedReview": false,
       "piStatus": "answered",
       "reasons": [
-        "latest_steer_won_and_continuation_dropped"
+        "latest_interject_won_and_continuation_dropped"
       ],
       "metrics": {
         "requests": 2,

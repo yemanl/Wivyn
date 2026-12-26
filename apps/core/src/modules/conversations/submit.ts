@@ -4,6 +4,7 @@ import {
   AdmissionSchema,
   type MessageImage,
   ModuleError,
+  type QueueMode,
   type Submission,
   SubmissionSchema,
   ThinkingLevelSchema,
@@ -21,6 +22,11 @@ import {
 } from './registry.js';
 import type { WorkingActivity } from './types.js';
 
+// Pi Durable calls the 'interject' queue mode 'steer'.
+export function piWhenBusy(mode: QueueMode): 'followUp' | 'steer' {
+  return mode === 'interject' ? 'steer' : 'followUp';
+}
+
 function sameFiles(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
   const a = left ?? [];
   const b = right ?? [];
@@ -32,7 +38,7 @@ function sameSubmission(
     message: string;
     images?: number | undefined;
     files?: string[] | undefined;
-    mode?: 'followUp' | 'steer' | undefined;
+    mode?: QueueMode | undefined;
   },
   input: Submission,
 ): boolean {
@@ -134,11 +140,11 @@ export async function submitConversationMessage(
   try {
     await conversation.commit(async tx => {
       const doc = await tx.doc(Admissions, conversation.id);
-      LedgerSchema.parse(doc);
+      const parsedDoc = LedgerSchema.parse(doc);
       const index = await tx.doc(Registry);
       RegistrySchema.parse(index);
       const target = index.conversations.find(item => item.conversationId === input.conversationId)!;
-      const existing = doc.requests.find(request => request.requestId === input.requestId);
+      const existing = parsedDoc.requests.find(request => request.requestId === input.requestId);
       if (existing && !sameSubmission(existing, input)) throw new ModuleError('request_id_conflict');
       if (existing) return;
       if (target.archived) throw new ModuleError('conversation_archived');
@@ -185,7 +191,7 @@ export async function submitConversationMessage(
         type: 'input',
         content,
         requestId: input.requestId,
-        ...(input.mode ? { whenBusy: input.mode } : {}),
+        ...(input.mode ? { whenBusy: piWhenBusy(input.mode) } : {}),
       },
       context,
     );
@@ -236,11 +242,11 @@ export async function admitInternalReportMessage(
   let submittedNow = false;
   await conversation.commit(async tx => {
     const doc = await tx.doc(Admissions, conversation.id);
-    LedgerSchema.parse(doc);
+    const parsedDoc = LedgerSchema.parse(doc);
     const index = await tx.doc(Registry);
     RegistrySchema.parse(index);
     const target = index.conversations.find(item => item.conversationId === parsed.conversationId)!;
-    const existing = doc.requests.find(request => request.requestId === parsed.requestId);
+    const existing = parsedDoc.requests.find(request => request.requestId === parsed.requestId);
     if (existing && !sameSubmission(existing, parsed)) throw new ModuleError('request_id_conflict');
     const alreadySubmitted =
       (await tx.submissionByRequest(conversation.id, parsed.requestId)) !== undefined;

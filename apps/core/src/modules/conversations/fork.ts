@@ -51,7 +51,7 @@ async function resolveForkCutEntry(
     return (await conversation.entries({ maxEntryId: (cutEntry - 1) as EntryId }, 1, undefined, context))
       .items[0]?.id;
   }
-  // An unplaced request (stopped steer/follow-up) owns no history: if no earlier request reached history either,
+  // An unplaced request (stopped interject/follow-up) owns no history: if no earlier request reached history either,
   // cutting at it yields an empty conversation instead of grabbing unrelated trailing entries.
   if (cutEntry === undefined && !all.slice(0, cutIndex).some(item => item.entry !== undefined)) {
     return undefined;

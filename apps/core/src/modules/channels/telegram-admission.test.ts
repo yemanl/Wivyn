@@ -339,8 +339,8 @@ test('telegramMessageRequestId derives stable distinct UUIDs per chatId and mess
   assert.match(idA1, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
 
-test('requestResult does not leak a mid-run steer reply or tool results into the steered request', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-req-result-steer-'));
+test('requestResult does not leak a mid-run interject reply or tool results into the interjected request', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-req-result-interject-'));
   let releaseToolA: () => void = () => {};
   const toolAGate = new Promise<void>(resolve => {
     releaseToolA = resolve;
@@ -362,7 +362,7 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
     if (text.includes('REQUEST_A') && toolResultsSinceUser.length === 0) {
       response.end(
         toolCalls({
-          id: 'call_steer_a',
+          id: 'call_interject_a',
           name: TASK_TOOL,
           arguments: {
             kind: 'general',
@@ -374,10 +374,10 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
       );
       return;
     }
-    if (text.includes('STEER_B') && toolResultsSinceUser.length === 0) {
+    if (text.includes('INTERJECT_B') && toolResultsSinceUser.length === 0) {
       response.end(
         toolCalls({
-          id: 'call_steer_b',
+          id: 'call_interject_b',
           name: TASK_TOOL,
           arguments: {
             kind: 'general',
@@ -389,7 +389,7 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
       );
       return;
     }
-    response.end(streamed('Final answer for STEER_B'));
+    response.end(streamed('Final answer for INTERJECT_B'));
   });
 
   type ToolDetails = NonNullable<Awaited<ReturnType<ModuleTool['execute']>>['details']>;
@@ -398,7 +398,7 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
     env: model.env(),
     extra: [
       defineModule(c => ({
-        name: 'probe-steer-result',
+        name: 'probe-interject-result',
         start() {
           ctx = c;
         },
@@ -449,14 +449,14 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
     );
     await until(() => toolAStarted);
 
-    // Queue a steer while Request A's tool is executing; Pi Durable places it at postTools and shares answer.
+    // Queue an interject while Request A's tool is executing; Pi Durable places it at postTools and shares answer.
     await core.conversations.submit(
       SubmissionSchema.parse({
         schemaVersion: 1,
         conversationId: rootId,
         requestId: reqB,
-        message: 'STEER_B',
-        mode: 'steer',
+        message: 'INTERJECT_B',
+        mode: 'interject',
       }),
     );
     releaseToolA();
@@ -467,14 +467,14 @@ test('requestResult does not leak a mid-run steer reply or tool results into the
     const resB = await ctx.use('conversations').requestResult(rootId, reqB);
 
     assert.equal(resA.status, 'answered');
-    assert.ok(!resA.reply.includes('STEER_B'), 'request A must not leak steer B reply');
+    assert.ok(!resA.reply.includes('INTERJECT_B'), 'request A must not leak interject B reply');
     assert.deepEqual(
       resA.toolResults.map(t => (t.details as { stagedBranch?: string })?.stagedBranch),
       ['t-branch-A'],
     );
 
     assert.equal(resB.status, 'answered');
-    assert.equal(resB.reply, 'Final answer for STEER_B');
+    assert.equal(resB.reply, 'Final answer for INTERJECT_B');
     assert.deepEqual(
       resB.toolResults.map(t => (t.details as { stagedBranch?: string })?.stagedBranch),
       ['t-branch-B'],

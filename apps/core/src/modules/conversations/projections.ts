@@ -79,6 +79,7 @@ async function resolveQueuedInputs(
   stored: Ledger,
   inboxItems: readonly InboxItem[],
 ): Promise<QueuedInput[]> {
+  // Pi Durable calls the 'interject' queue mode 'steer'.
   const queuedInbox = inboxItems.filter(
     (item): item is Extract<InboxItem, { mode: 'steer' | 'followUp' }> =>
       item.mode === 'steer' || item.mode === 'followUp',
@@ -102,7 +103,7 @@ async function resolveQueuedInputs(
     queued.push({
       requestId: req.requestId,
       message: req.message,
-      mode: item.mode,
+      mode: item.mode === 'steer' ? 'interject' : 'followUp',
       ...(req.images ? { images: req.images } : {}),
       ...(req.files?.length ? { files: req.files } : {}),
     });

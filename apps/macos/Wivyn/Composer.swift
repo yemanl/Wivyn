@@ -96,7 +96,7 @@ struct Composer: View {
         ComposerQueueBar(
           items: conversation.queued,
           onEdit: { session.editQueued($0) },
-          onPromoteToSteer: { session.promoteQueuedToSteer($0) },
+          onPromoteToInterject: { session.promoteQueuedToInterject($0) },
           onRemove: { session.dequeue($0) }
         )
         .padding(.horizontal, -2)
@@ -204,7 +204,7 @@ struct Composer: View {
         HStack(spacing: 4) {
           if queueModeWhileRunning {
             Button {
-              _ = session.sendSteer(hasAttachments: !attachments.isEmpty)
+              _ = session.sendInterject(hasAttachments: !attachments.isEmpty)
             } label: {
               HStack(spacing: 3) {
                 WivynIcon(.cornerDownRight, size: 11.5, color: Palette.wisteriaInk, background: Palette.wisteriaSoft)
@@ -220,7 +220,7 @@ struct Composer: View {
             .buttonStyle(.plain)
             .help("在下一个工具间隙立即递入当前轮次")
             .accessibilityLabel("中途插话")
-            .accessibilityIdentifier("composer.steer")
+            .accessibilityIdentifier("composer.interject")
           }
           SendSeal(
             running: sealRunning,

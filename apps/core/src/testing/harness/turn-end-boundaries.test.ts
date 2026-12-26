@@ -312,14 +312,14 @@ test('boundary 2: onYield continue appends pi.user and records current projectio
   });
 });
 
-test('boundary 3: queued steer or reset during review abandons automatic continuation without acting before new instruction', async () => {
+test('boundary 3: queued interject or reset during review abandons automatic continuation without acting before new instruction', async () => {
   await withScenario(async () => {
-    // Subcase 3a: steer queued during review
+    // Subcase 3a: interject queued during review
     {
-      const root = await scenarioRoot('wivyn-boundary-steer-review-');
+      const root = await scenarioRoot('wivyn-boundary-interject-review-');
       const context = createContextCapture();
       const gate = createReviewGate(({ index }) =>
-        index === 0 ? { label: 'steer', mode: 'wait' } : undefined,
+        index === 0 ? { label: 'interject', mode: 'wait' } : undefined,
       );
       const continuation = 'OLD_CONTINUATION_TEXT';
       const server = await trackedGateway((body, response, index) => {
@@ -344,12 +344,12 @@ test('boundary 3: queued steer or reset during review abandons automatic continu
       await core.conversations.submit(original);
       const handle = await gate.waitFor();
 
-      const steer = submission(
+      const interject = submission(
         conversationId,
         'Stop comparing. Answer only whether Hotel B is fastest.',
-        'steer',
+        'interject',
       );
-      await core.conversations.submit(steer);
+      await core.conversations.submit(interject);
       await gate.decide(handle, { kind: 'continue', text: continuation });
 
       const snapshot = await settled(core, conversationId);
@@ -364,10 +364,10 @@ test('boundary 3: queued steer or reset during review abandons automatic continu
       );
       assert.ok(
         lastUserText(server.requests[1]!).includes('Answer only whether Hotel B is fastest'),
-        'queued steer must act immediately as the second model request',
+        'queued interject must act immediately as the second model request',
       );
       assert.equal(byRequest.get(original.requestId)?.status, 'answered');
-      assert.equal(byRequest.get(steer.requestId)?.status, 'answered');
+      assert.equal(byRequest.get(interject.requestId)?.status, 'answered');
 
       // Verify leftover continuation decision is recorded on the durable review task, not as pi.user.
       const reviewState = await inspectTask(context.context, handle.taskId);

@@ -98,7 +98,7 @@ For each item in a `background: true` call:
   `cleanup_pending = 1` so subsequent `stop` calls or restarts retry. Terminal rows with
   `cleanup_pending = 0` return idempotently. Aborting an `ownerless` child never affects the parent
   or sibling tasks.
-- **No steer**: steering a running background task is intentionally not provided. To redirect work,
+- **No mid-task redirection**: sending extra instructions into a running background task is intentionally not provided. To redirect work,
   the owner interjects in the parent conversation (sends a new message there); the parent decides what
   to do with the running tasks, for example `stop` one and dispatch another.
 

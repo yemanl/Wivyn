@@ -5,14 +5,14 @@ import SwiftUI
 import WivynKit
 
 extension Session {
-  // MARK: Mid-turn Queue & Steer
+  // MARK: Mid-turn Queue & Interject
 
-  @discardableResult func sendSteer(hasAttachments: Bool? = nil) -> Bool {
+  @discardableResult func sendInterject(hasAttachments: Bool? = nil) -> Bool {
     guard let conversationId = selection else { return false }
     let currentAttachments = attachments(for: conversationId)
     let includesAttachments = hasAttachments ?? !currentAttachments.isEmpty
     if conversation.turns.contains(where: { $0.status == .pending }) {
-      return enqueueWhileBusy(conversationId: conversationId, mode: .steer, hasAttachments: includesAttachments)
+      return enqueueWhileBusy(conversationId: conversationId, mode: .interject, hasAttachments: includesAttachments)
     }
     return send(hasAttachments: includesAttachments)
   }
@@ -167,14 +167,14 @@ extension Session {
     }
   }
 
-  func promoteQueuedToSteer(_ item: QueuedInput) {
-    guard item.mode != .steer, let conversationId = selection else { return }
+  func promoteQueuedToInterject(_ item: QueuedInput) {
+    guard item.mode != .interject, let conversationId = selection else { return }
     if design {
       if let idx = conversation.queued.firstIndex(where: { $0.requestId == item.requestId }) {
         conversation.queued[idx] = QueuedInput(
           requestId: item.requestId,
           message: item.message,
-          mode: .steer,
+          mode: .interject,
           images: item.images,
           files: item.files
         )
@@ -197,7 +197,7 @@ extension Session {
           message: item.message,
           images: nil,
           files: item.files.flatMap { $0.isEmpty ? nil : $0 },
-          mode: .steer
+          mode: .interject
         )
         _ = try? await activeCore.call(Modules.Conversations.Submit.self, submission)
       }

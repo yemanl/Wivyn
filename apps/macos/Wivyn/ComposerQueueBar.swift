@@ -5,7 +5,7 @@ import WivynKit
 struct ComposerQueueBar: View {
   let items: [QueuedInput]
   let onEdit: (QueuedInput) -> Void
-  let onPromoteToSteer: (QueuedInput) -> Void
+  let onPromoteToInterject: (QueuedInput) -> Void
   let onRemove: (QueuedInput) -> Void
 
   var body: some View {
@@ -17,7 +17,7 @@ struct ComposerQueueBar: View {
             QueueRow(
               item: item,
               onEdit: { onEdit(item) },
-              onPromoteToSteer: { onPromoteToSteer(item) },
+              onPromoteToInterject: { onPromoteToInterject(item) },
               onRemove: { onRemove(item) }
             )
           }
@@ -53,7 +53,7 @@ struct ComposerQueueBar: View {
 private struct QueueRow: View {
   let item: QueuedInput
   let onEdit: () -> Void
-  let onPromoteToSteer: () -> Void
+  let onPromoteToInterject: () -> Void
   let onRemove: () -> Void
 
   @State private var hovered = false
@@ -101,7 +101,7 @@ private struct QueueRow: View {
             symbol: "bolt",
             help: "改为插话",
             tint: Palette.wisteriaInk,
-            action: onPromoteToSteer
+            action: onPromoteToInterject
           )
         }
         QueueActionButton(
@@ -131,15 +131,15 @@ private struct QueueRow: View {
   }
 
   private var modeTag: some View {
-    let isSteer = item.mode == .steer
-    return Text(isSteer ? "插话" : "排队")
+    let isInterject = item.mode == .interject
+    return Text(isInterject ? "插话" : "排队")
       .font(Typeface.ui(10.5, weight: .medium))
-      .foregroundStyle(isSteer ? Palette.wisteriaInk : Palette.ink3)
+      .foregroundStyle(isInterject ? Palette.wisteriaInk : Palette.ink3)
       .padding(.horizontal, 6)
       .padding(.vertical, 1.5)
       .background {
-        Capsule().fill(isSteer ? Palette.wisteriaSoft : Palette.surface)
-        if !isSteer {
+        Capsule().fill(isInterject ? Palette.wisteriaSoft : Palette.surface)
+        if !isInterject {
           Capsule().strokeBorder(Palette.line, lineWidth: 0.5)
         }
       }

@@ -24,7 +24,7 @@ export const MessageImageSchema = z.strictObject({
 });
 export type MessageImage = z.infer<typeof MessageImageSchema>;
 
-export const QueueModeSchema = z.enum(['followUp', 'steer']);
+export const QueueModeSchema = z.enum(['followUp', 'interject']);
 export type QueueMode = z.infer<typeof QueueModeSchema>;
 
 /**

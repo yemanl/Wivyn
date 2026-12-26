@@ -150,7 +150,7 @@ harness paths matched the recorded revision.
 | Background test and long-running service | `background-test`, `service-ready` | same |
 | Subagent reports success with a merge conflict | `subagent-conflict` | — offline only |
 | Truncation, invalid tool call, provider failure | `length-truncation`, `invalid-tool-call`, `provider-failure` | — offline only |
-| steer, followUp, reset, cancel | `steer-during-review`, `reset-during-review`, `followup-queue`, `cancel-no-resurrection` | — offline only |
+| interject, followUp, reset, cancel | `interject-during-review`, `reset-during-review`, `followup-queue`, `cancel-no-resurrection` | — offline only |
 | Restart, compaction, fork, rewind | `restart-committed-tool-once`, `branch-review-isolation`, `compaction-preserves-attribution` | — offline only |
 | Review timeout, cancel, invalid result | `review-invalid`, `review-timeout`, `review-cancel` | — offline only |
 | Unresolved autonomous exploration | `autonomy-unresolved` | — offline only |

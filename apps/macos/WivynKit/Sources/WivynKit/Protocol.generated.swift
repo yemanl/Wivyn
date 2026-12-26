@@ -3939,7 +3939,7 @@ public enum ProviderApi: String, Codable, Hashable, Sendable, CaseIterable {
 
 public enum QueueMode: String, Codable, Hashable, Sendable, CaseIterable {
   case followUp = "followUp"
-  case steer = "steer"
+  case interject = "interject"
 }
 
 public struct QueuedInput: Codable, Hashable, Sendable {

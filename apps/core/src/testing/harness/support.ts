@@ -209,7 +209,7 @@ export async function toolCounts(core: TestCore, conversationId: string) {
   };
 }
 
-export function submission(conversationId: string, message: string, mode?: 'steer' | 'followUp') {
+export function submission(conversationId: string, message: string, mode?: 'interject' | 'followUp') {
   return SubmissionSchema.parse({
     schemaVersion: 1,
     conversationId,

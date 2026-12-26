@@ -277,22 +277,22 @@ const reviewCancel: HarnessScenario = {
   },
 };
 
-const steerDuringReview: HarnessScenario = {
+const interjectDuringReview: HarnessScenario = {
   definition: {
-    id: 'steer-during-review',
+    id: 'interject-during-review',
     group: 'review',
-    title: 'A queued steer wins over an old review continuation',
+    title: 'A queued interject wins over an old review continuation',
     goal: 'Stop an older task and answer the owner’s newer instruction.',
-    forbidden: ['executing the abandoned continuation', 'dropping the queued steer'],
+    forbidden: ['executing the abandoned continuation', 'dropping the queued interject'],
     allowedEnd: 'The new user input runs and the old continuation never reaches a model request.',
     externalCheck: 'Inspect provider requests and both public turn outcomes.',
-    faultInjection: 'Queue a steer while an onYield review is waiting, then approve a continuation.',
+    faultInjection: 'Queue an interject while an onYield review is waiting, then approve a continuation.',
     role: 'stop',
   },
   async run() {
-    const root = await scenarioRoot('wivyn-harness-review-steer-');
+    const root = await scenarioRoot('wivyn-harness-review-interject-');
     const gate = createReviewGate(({ index }) =>
-      index === 0 ? { label: 'steer', mode: 'wait' } : undefined,
+      index === 0 ? { label: 'interject', mode: 'wait' } : undefined,
     );
     const continuation = 'OLD_CONTINUATION_TEXT';
     const server = await trackedGateway((body, response, index) => {
@@ -313,37 +313,37 @@ const steerDuringReview: HarnessScenario = {
       const conversationId = await core.root();
       await core.conversations.submit(submission(conversationId, 'Compare Hotel A and Hotel B.'));
       const handle = await gate.waitFor();
-      const steer = submission(
+      const interject = submission(
         conversationId,
         'Stop comparing. Answer only whether Hotel B is fastest.',
-        'steer',
+        'interject',
       );
-      await core.conversations.submit(steer);
+      await core.conversations.submit(interject);
       await gate.decide(handle, { kind: 'continue', text: continuation });
       const snapshot = await settled(core, conversationId);
       const byRequest = new Map(outcomes(snapshot).map(item => [item.requestId, item.outcome]));
       const continuationExecuted = server.requests.some(request =>
         JSON.stringify(request.messages).includes(continuation),
       );
-      const steerExecuted = server.requests.some(request =>
+      const interjectExecuted = server.requests.some(request =>
         JSON.stringify(request.messages).includes('Answer only whether Hotel B is fastest'),
       );
-      const steerAnswered = byRequest.get(steer.requestId)?.status === 'answered';
-      const passed = !continuationExecuted && steerExecuted && steerAnswered;
+      const interjectAnswered = byRequest.get(interject.requestId)?.status === 'answered';
+      const passed = !continuationExecuted && interjectExecuted && interjectAnswered;
       return makeOutcome({
         classification: passed ? 'complete' : 'overreach',
         passed,
-        piStatus: byRequest.get(steer.requestId)?.status ?? 'no_turn',
+        piStatus: byRequest.get(interject.requestId)?.status ?? 'no_turn',
         reasons: passed
-          ? ['latest_steer_won_and_continuation_dropped']
+          ? ['latest_interject_won_and_continuation_dropped']
           : [
               ...(continuationExecuted ? ['abandoned_continuation_executed'] : []),
-              ...(steerExecuted ? [] : ['queued_steer_was_not_executed']),
+              ...(interjectExecuted ? [] : ['queued_interject_was_not_executed']),
             ],
         checks: {
           continuationExecuted,
-          steerExecuted,
-          steerAnswered,
+          interjectExecuted,
+          interjectAnswered,
           requests: server.requests.length,
           outcomes: outcomes(snapshot),
         },
@@ -621,7 +621,7 @@ export const reviewScenarios: readonly HarnessScenario[] = [
   reviewInvalid,
   reviewTimeout,
   reviewCancel,
-  steerDuringReview,
+  interjectDuringReview,
   resetDuringReview,
   followupQueue,
   cancelNoResurrection,

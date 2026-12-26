@@ -43,7 +43,7 @@ npm view @earendil-works/pi-durable version
 
 | 要查的问题 | 代码入口 | 接手时要核对的事实 |
 | --- | --- | --- |
-| 谁发起了请求 | [submit](apps/core/src/modules/conversations/submit.ts)、[registry](apps/core/src/modules/conversations/registry.ts)、[recovery](apps/core/src/modules/conversations/recovery.ts) | 同一会话的 requestId 负责幂等。注意继承的请求、steer 和 followUp |
+| 谁发起了请求 | [submit](apps/core/src/modules/conversations/submit.ts)、[registry](apps/core/src/modules/conversations/registry.ts)、[recovery](apps/core/src/modules/conversations/recovery.ts) | 同一会话的 requestId 负责幂等。注意继承的请求、interject 和 followUp |
 | 回答如何显示 | [transcript](apps/core/src/modules/conversations/transcript.ts)、[projections](apps/core/src/modules/conversations/projections.ts)、[activity](apps/core/src/modules/activity/projection.ts) | 检查历史、实时流和重连快照。watch 只有一段窗口，完整历史要分页读取 |
 | 哪些地方会把一次回答当成成功 | [探索](apps/core/src/modules/pulse/exploration.ts)、[自动化](apps/core/src/modules/automations/runner.ts)、[子任务](apps/core/src/modules/task/index.ts) | 分别检查好奇心是否有答案、自动化是否达标、子任务的结果和合并冲突 |
 | 复核挂在哪里 | [runtime](apps/core/src/runtime/runtime.ts)、[模块接口](apps/core/src/runtime/module.ts)、[Hooks](apps/core/src/modules/hooks/index.ts) | 固定模块可以注册 hooks 和 tasks。现有 TurnEnd 在 working 变为空闲后触发，适合事后观察 |
@@ -102,7 +102,7 @@ npm view @earendil-works/pi-durable version
 本阶段只打通反馈通道。先用测试模块触发继续执行，在证据充分前保持生产默认行为。
 
 1. 沿 [会话投影](apps/core/src/modules/conversations/transcript.ts) 追踪一条内部反馈。覆盖实时 activity、历史快照、搜索、标题、Telegram、通知、压缩、内省和记忆证据。对照真实提交、子任务提示、自主探索和继承请求。
-2. 给内部反馈建立可持久恢复的归属。至少能回答反馈来自谁、针对哪个委托版本、依据哪条候选回答、是否实际进入下一次执行。使用会话标识与原始请求标识关联。一次 Run 可能包含多次 steer，不能只取最近一条消息。
+2. 给内部反馈建立可持久恢复的归属。至少能回答反馈来自谁、针对哪个委托版本、依据哪条候选回答、是否实际进入下一次执行。使用会话标识与原始请求标识关联。一次 Run 可能包含多次 interject，不能只取最近一条消息。
 3. 先用小实验验证公开 API 能否在重启后可靠区分 Pi 追加的用户角色消息。优先使用可验证的提交、任务和条目关系。禁止靠文本前缀、语言、空 requestId 或“没有 admission 就隐藏”猜来源。用用户原样输入内部提示文本作反例。
 4. 记录“请求继续”和“实际继续”之间的差异。新输入可能在决策后、结算前到达。不要把未执行的决定当成进展。若公开 API 缺少稳定的关联依据，保留复现用例并向上游提出最小需求，暂缓开启自动续跑。
 5. 处理已经流出的候选文本。用户可以看到工作进展，但通知、自动化、子任务合并和外部渠道不能提前当作最终交付。如果现有协议无法表达，先列出需要变更的字段和兼容方案，与前端协调后再改。

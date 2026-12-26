@@ -28,7 +28,7 @@ sequenceDiagram
 ```
 
 The drawing shows the normal path. Notifications can race replies. [Admission](../../apps/core/src/modules/conversations/submit.ts)
-and answer settlement are distinct. During a run, `followUp` queues work and `steer` requests a change
+and answer settlement are distinct. During a run, `followUp` queues work and `interject` requests a change
 of direction. [Dequeue](../../apps/core/src/modules/conversations/queue.test.ts) can remove a pending
 request while leaving the active turn alone. `conversations.cancel` stops work at conversation scope.
 Consult the outcome before presenting a request as stopped.

@@ -4,6 +4,8 @@ import {
   AttachmentPathSchema,
   ConversationMetadataSchema,
   FILE_ATTACHMENT_LIMITS,
+  type QueueMode,
+  QueueModeSchema,
   SubmissionSchema,
   ThinkingLevelSchema,
   type ThinkingLevel,
@@ -34,6 +36,12 @@ export const AdmittedSnapshotSchema = z.strictObject({
   thinkingLevel: ThinkingLevelSchema.optional(),
 });
 
+// Legacy Admissions rows written before the rename may still store 'steer'.
+const LedgerModeSchema = z.preprocess(
+  value => (value === 'steer' ? 'interject' : value),
+  QueueModeSchema,
+);
+
 export const LedgerSchema = z.strictObject({
   conversationId: SubmissionSchema.shape.conversationId,
   requests: z.array(
@@ -43,7 +51,7 @@ export const LedgerSchema = z.strictObject({
       message: SubmissionSchema.shape.message,
       images: z.number().int().positive().optional(),
       files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
-      mode: z.enum(['followUp', 'steer']).optional(),
+      mode: LedgerModeSchema.optional(),
       inherited: z
         .strictObject({
           entry: z.number().int().nonnegative(),
@@ -64,7 +72,7 @@ export const Admissions = defineDoc<{
     message: string;
     images?: number;
     files?: string[];
-    mode?: 'followUp' | 'steer';
+    mode?: QueueMode;
     origin?: 'pulse';
     inherited?: Inherited;
     snapshot?: AdmittedSnapshot;

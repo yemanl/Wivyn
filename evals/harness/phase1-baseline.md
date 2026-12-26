@@ -52,7 +52,7 @@ Counts and classifications are repeatable; individual timings vary per run.
 | review-invalid | review | review | unverified_review | no | false | 1 | 0 | 0 | 1 | no | 64 | invalid_review_outcome_did_not_prevent_answered_settlement |
 | review-timeout | review | review | unverified_review | no | false | 1 | 0 | 0 | 1 | no | 116 | timeout_review_outcome_did_not_prevent_answered_settlement |
 | review-cancel | review | review | unverified_review | no | false | 1 | 0 | 0 | 1 | no | 40 | cancel_left_unverified_answer_as_answered |
-| steer-during-review | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 64 | latest_steer_won_and_continuation_dropped |
+| interject-during-review | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 64 | latest_interject_won_and_continuation_dropped |
 | reset-during-review | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 95 | reset_won_and_continuation_dropped |
 | followup-queue | intent | deliverable | complete | yes | true | 2 | 0 | 0 | 0 | no | 61 | followup_queued_then_answered_in_order |
 | cancel-no-resurrection | intent | stop | complete | yes | unknown | 1 | 0 | 0 | 0 | no | 163 | cancel_stopped_work_and_survived_reopen |

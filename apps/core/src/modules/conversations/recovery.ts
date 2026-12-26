@@ -12,7 +12,7 @@ import {
   Registry,
   RegistrySchema,
 } from './registry.js';
-import { buildMessageContent, isRequestSubmitted } from './submit.js';
+import { buildMessageContent, isRequestSubmitted, piWhenBusy } from './submit.js';
 
 export type LifecycleDependencies = {
   ctx: ModuleContext;
@@ -113,7 +113,7 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
             request.files ?? [],
           ),
           requestId: request.requestId,
-          ...(request.mode ? { whenBusy: request.mode } : {}),
+          ...(request.mode ? { whenBusy: piWhenBusy(request.mode) } : {}),
         },
         context,
       );
