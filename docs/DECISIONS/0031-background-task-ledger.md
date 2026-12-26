@@ -114,15 +114,43 @@ the `Admissions` ledger. Because `conversations.submit` does not expose Pi Durab
 option (which defaults to `'withdraw'`, dropping queued `followUp` inputs on parent abort), add an
 internal `ConversationsApi` method (not exposed via protocol) for internal report admission: after
 awaiting startup recovery, it checks whether `report_request_id` is already admitted and submitted
-(avoiding duplicate `working` notifications on retries), and then calls Pi Durable's
-`conversation.admit(tx, draft)` with `whenBusy: 'followUp'` and `onAbort: 'keep'` **inside the same
-commit** that writes the `Admissions` entry (preceding any table write in `tx`). Because admission
-and submission commit atomically, a crash can never leave an unsubmitted report entry for generic
-recovery to resubmit without `onAbort: 'keep'`. Set `reported_at` in `tasks.sqlite` only after the
-commit succeeds (or is confirmed already present). If the parent is archived or missing
-(`conversation_archived`, `unknown_conversation`), set `reported_at` (recording a note in `error` if
-unset) so recovery does not loop. If models are not ready (`agent_not_configured`,
-`runtime_unavailable`), leave `reported_at` null and retry when models become ready.
+(avoiding duplicate `working` notifications on retries, and throwing `ModuleError('request_id_conflict')`
+without overwriting the first report if a prior ledger row exists with different content or origin),
+and then calls Pi Durable's `conversation.admit(tx, draft)` with `whenBusy: 'followUp'`,
+`onAbort: 'keep'`, and a custom input entry
+`entry: { kind: 'wivyn.task-report', data: { taskId, status, kind, description } }` **inside the
+same commit** that writes the `Admissions` entry with `origin: 'backgroundTask'` (preceding any
+table write in `tx`). Because admission and submission commit atomically, a crash can never leave an
+unsubmitted report entry for generic recovery to resubmit without `onAbort: 'keep'` or the custom
+entry metadata. Set `reported_at` in `tasks.sqlite` only after the commit succeeds (or is confirmed
+already present). If the parent is archived or missing (`conversation_archived`,
+`unknown_conversation`), set `reported_at` (recording a note in `error` if unset) so recovery does
+not loop. If models are not ready (`agent_not_configured`, `runtime_unavailable`), leave
+`reported_at` null and retry when models become ready.
+
+### Report identity in model context and projections
+
+Pi Durable places custom input entries as `kind: 'wivyn.task-report'` (instead of `pi.user`) while
+still presenting the input content as a model user message. To distinguish reports from owner input
+across both model context and Core/UI consumers:
+
+- **Model context**: `renderBackgroundTaskReport` formats a deterministic header
+  `[Background task <status> · <id> · <description>]` followed by
+  `Source: background task report (not from the owner)` so the model (and compaction summaries)
+  never confuse a report for owner speech.
+- **Protocol and transcript projection**: [`TranscriptItemSchema`](../../packages/protocol/src/modules/conversations/transcript.ts)
+  keeps `role: 'owner' | 'wivyn'` for wire compatibility with clients that decode `role` strictly,
+  and adds an optional `source: { kind: 'backgroundTask', taskId, status }` field on `message`
+  items. Both history and live turn projection in
+  [`transcript.ts`](../../apps/core/src/modules/conversations/transcript.ts) render
+  `wivyn.task-report` entries with that typed `source` and attribute subsequent assistant/tool
+  output to the report's `requestId`; clients must inspect `source` rather than text heuristics to
+  tell reports apart from owner messages.
+- **Non-owner consumers**: `messagesOf` (used by search) only maps `pi.user` entries to
+  `role: 'owner'`, leaving raw report entries out of owner search indexing while keeping Wivyn's
+  assistant replies indexed. `buildEvidenceTurns` and `buildSettledRuns` check
+  `origin: 'backgroundTask'` (preserved across forks) and emit `owner: ''` so memory evidence and
+  pulse introspection never attribute background task reports as owner speech.
 
 In [`conversations/recovery.ts`](../../apps/core/src/modules/conversations/recovery.ts), skip
 `Registry` entries carrying `backgroundTaskId` during generic child admission recovery so it never
@@ -182,10 +210,10 @@ and process cleanup.
 - **Attribution limitation**: Background children may outlive the dispatching parent turn, while
   `activeTurnOf` resolves the parent's current pending request. This slice records `parent_request_id`
   at dispatch and leaves attribution of post-turn background effects (such as `changes` tracking) as
-  a known limitation. Likewise, transcript roles in [`transcript.ts`](../../apps/core/src/modules/conversations/transcript.ts)
-  and the [protocol transcript](../../packages/protocol/src/modules/conversations/transcript.ts) are
-  `'owner' | 'wivyn'`, so admitted reports render as `role: 'owner'` with an explicit
-  `[Background task <status> · <id> · <description>]` header until M3 adds internal-source attribution.
+  a known limitation. Background task reports themselves carry a typed `wivyn.task-report` entry and
+  optional protocol `source: { kind: 'backgroundTask', taskId, status }` on transcript message items
+  (keeping `role: 'owner'` for strict client compatibility while letting UI clients and non-owner
+  Core consumers distinguish reports from owner messages without text parsing).
 - **Synchronous vs background split**: Synchronous `task` keeps `ownership: { kind: 'task', taskId }`
   and full LayerFS support; background `task` uses `ownerless` children and excludes project-bound
   `general` tasks in this slice.

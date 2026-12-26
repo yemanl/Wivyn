@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { ConversationMetadataSchema, conversations } from '../../index.js';
+import { ConversationMetadataSchema, TranscriptItemSchema, conversations } from '../../index.js';
 import assert from 'node:assert/strict';
 
 test('legacy conversation metadata defaults to unbound and project updates remain strict', () => {
@@ -15,4 +15,41 @@ test('legacy conversation metadata defaults to unbound and project updates remai
     assert.equal(update.safeParse(input).success, true);
     assert.equal(update.safeParse({ ...input, unexpected: true }).success, false);
   }
+});
+
+test('transcript message items accept optional typed backgroundTask source and reject invalid source shapes', () => {
+  const requestId = randomUUID();
+  const base = { seq: 0, type: 'message' as const, role: 'owner' as const, requestId, live: false, text: 'Hello' };
+  const owner = TranscriptItemSchema.parse(base);
+  assert.equal(owner.type, 'message');
+  assert.equal(owner.source, undefined);
+
+  const report = TranscriptItemSchema.parse({
+    ...base,
+    source: { kind: 'backgroundTask', taskId: 'task-1', status: 'finished' },
+  });
+  assert.equal(report.type, 'message');
+  assert.deepEqual(report.source, { kind: 'backgroundTask', taskId: 'task-1', status: 'finished' });
+
+  assert.equal(
+    TranscriptItemSchema.safeParse({
+      ...base,
+      source: { kind: 'backgroundTask', taskId: 'task-1', status: 'stopped' },
+    }).success,
+    false,
+  );
+  assert.equal(
+    TranscriptItemSchema.safeParse({
+      ...base,
+      source: { kind: 'other', taskId: 'task-1', status: 'finished' },
+    }).success,
+    false,
+  );
+  assert.equal(
+    TranscriptItemSchema.safeParse({
+      ...base,
+      source: { kind: 'backgroundTask', taskId: 'task-1', status: 'finished', extra: true },
+    }).success,
+    false,
+  );
 });

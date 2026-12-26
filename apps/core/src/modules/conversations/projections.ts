@@ -339,7 +339,7 @@ export function buildEvidenceTurns(
     turns.push({
       requestId: request.requestId,
       entry: reqEntry,
-      owner: origin === 'pulse' ? '' : stripInner(request.message),
+      owner: origin === 'pulse' || origin === 'backgroundTask' ? '' : stripInner(request.message),
       wivyn: stripInner(wivynRaw),
     });
   }
@@ -422,7 +422,10 @@ export function buildSettledRuns(
       throughEntry,
       text,
       tokens: utf8ByteLength(text),
-      owner: admission.origin === 'pulse' ? '' : stripInner(request.message),
+      owner:
+        admission.origin === 'pulse' || admission.origin === 'backgroundTask'
+          ? ''
+          : stripInner(request.message),
       wivyn: stripInner(wivynRaw),
       attachments: Boolean(request.images || request.files?.length),
     });

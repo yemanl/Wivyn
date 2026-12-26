@@ -257,8 +257,10 @@ export default defineModule(ctx => {
         ? {
             rootRequestId,
             origin:
-              (await ledger(rootConv!)).requests.find(row => row.requestId === rootRequestId)?.origin ??
-              ('owner' as const),
+              (await ledger(rootConv!)).requests.find(row => row.requestId === rootRequestId)?.origin ===
+              'pulse'
+                ? ('pulse' as const)
+                : ('owner' as const),
           }
         : {}),
     };

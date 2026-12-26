@@ -6,8 +6,11 @@ import {
   ModuleError,
   type Submission,
   SubmissionSchema,
+  TASK_LIMITS,
+  TaskKindSchema,
   ThinkingLevelSchema,
 } from '@wivyn/protocol';
+import { z } from 'zod';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import { inputOf, type storedImages, type waitingImages } from './input.js';
 import {
@@ -18,8 +21,16 @@ import {
   LedgerSchema,
   Registry,
   RegistrySchema,
+  TASK_REPORT_ENTRY_KIND,
 } from './registry.js';
-import type { WorkingActivity } from './types.js';
+import type { InternalReportMeta, WorkingActivity } from './types.js';
+
+const InternalReportMetaSchema = z.strictObject({
+  taskId: z.string().min(1).max(128),
+  status: z.enum(['finished', 'failed']),
+  kind: TaskKindSchema,
+  description: z.string().trim().min(1).max(TASK_LIMITS.description),
+});
 
 function sameFiles(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
   const a = left ?? [];
@@ -33,14 +44,17 @@ function sameSubmission(
     images?: number | undefined;
     files?: string[] | undefined;
     mode?: 'followUp' | 'steer' | undefined;
+    origin?: 'pulse' | 'backgroundTask' | undefined;
   },
   input: Submission,
+  expectedOrigin?: 'pulse' | 'backgroundTask',
 ): boolean {
   return (
     existing.message === input.message &&
     (existing.images ?? 0) === (input.images?.length ?? 0) &&
     sameFiles(existing.files, input.files) &&
-    existing.mode === input.mode
+    existing.mode === input.mode &&
+    existing.origin === expectedOrigin
   );
 }
 
@@ -206,7 +220,7 @@ export async function submitConversationMessage(
 
 export async function admitInternalReportMessage(
   deps: SubmitDependencies,
-  input: { conversationId: string; requestId: string; message: string },
+  input: { conversationId: string; requestId: string; message: string; report: InternalReportMeta },
 ): Promise<Admission> {
   const { ctx, requireReady, find, ledger, waitForRecovery, changed, workingListeners } = deps;
   const parsed = SubmissionSchema.parse({
@@ -216,13 +230,14 @@ export async function admitInternalReportMessage(
     message: input.message,
     mode: 'followUp',
   });
+  const report = InternalReportMetaSchema.parse(input.report);
 
   requireReady();
   await waitForRecovery();
   requireReady();
   const { entry, conversation } = await find(parsed.conversationId);
   const prior = (await ledger(conversation)).requests.find(r => r.requestId === parsed.requestId);
-  if (prior && !sameSubmission(prior, parsed)) throw new ModuleError('request_id_conflict');
+  if (prior && !sameSubmission(prior, parsed, 'backgroundTask')) throw new ModuleError('request_id_conflict');
   if (prior && (await isRequestSubmitted(conversation, parsed.requestId))) {
     return AdmissionSchema.parse({
       schemaVersion: 1,
@@ -241,7 +256,9 @@ export async function admitInternalReportMessage(
     RegistrySchema.parse(index);
     const target = index.conversations.find(item => item.conversationId === parsed.conversationId)!;
     const existing = doc.requests.find(request => request.requestId === parsed.requestId);
-    if (existing && !sameSubmission(existing, parsed)) throw new ModuleError('request_id_conflict');
+    if (existing && !sameSubmission(existing, parsed, 'backgroundTask')) {
+      throw new ModuleError('request_id_conflict');
+    }
     const alreadySubmitted =
       (await tx.submissionByRequest(conversation.id, parsed.requestId)) !== undefined;
     if (existing && alreadySubmitted) return;
@@ -256,6 +273,15 @@ export async function admitInternalReportMessage(
         requestId: parsed.requestId,
         whenBusy: 'followUp',
         onAbort: 'keep',
+        entry: {
+          kind: TASK_REPORT_ENTRY_KIND,
+          data: {
+            taskId: report.taskId,
+            status: report.status,
+            kind: report.kind,
+            description: report.description,
+          },
+        },
       });
       submittedNow = true;
     }
@@ -267,6 +293,7 @@ export async function admitInternalReportMessage(
         admittedAt: ctx.now(),
         message: parsed.message,
         mode: 'followUp',
+        origin: 'backgroundTask',
         snapshot: {
           projectCwd: target.project?.cwd ?? null,
           ...(agentDoc?.model

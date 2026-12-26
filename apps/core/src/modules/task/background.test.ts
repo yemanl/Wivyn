@@ -5,9 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { SubmissionSchema } from '@wivyn/protocol';
+import { errorCode, SubmissionSchema, type TranscriptItem } from '@wivyn/protocol';
+import type { EntryId } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT, defineModule } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
+import { TASK_REPORT_ENTRY_KIND } from '../conversations/registry.js';
+import type { ConversationsApi, InternalReportMeta } from '../conversations/types.js';
 import type { TaskApi } from './index.js';
 import { renderBackgroundTaskReport } from './background.js';
 import { openTasksLedger, type BackgroundTaskRecord } from './ledger.js';
@@ -687,6 +690,7 @@ test('admitInternalReport is idempotent without duplicate working events, archiv
     conversationId: string;
     requestId: string;
     message: string;
+    report: InternalReportMeta;
   }) => Promise<unknown>;
   const workingTrueEvents: string[] = [];
   let taskApi!: TaskApi;
@@ -714,11 +718,17 @@ test('admitInternalReport is idempotent without duplicate working events, archiv
 
   // 2. Duplicate admitInternalReport calls must not emit duplicate working notifications or duplicate turns.
   const reportReqId = randomUUID();
-  const reportMsg = '[Background task finished · id-1 · Demo]\nKind: explore\n\nAll good.';
-  await admitInternalReport({ conversationId: parentId, requestId: reportReqId, message: reportMsg });
+  const reportMsg = '[Background task finished · id-1 · Demo]\nSource: background task report (not from the owner)\nKind: explore\n\nAll good.';
+  const reportMeta: InternalReportMeta = {
+    taskId: 'id-1',
+    status: 'finished',
+    kind: 'explore',
+    description: 'Demo',
+  };
+  await admitInternalReport({ conversationId: parentId, requestId: reportReqId, message: reportMsg, report: reportMeta });
   await settled(core, parentId);
   const workingCountBeforeRetry = workingTrueEvents.filter(id => id === parentId).length;
-  await admitInternalReport({ conversationId: parentId, requestId: reportReqId, message: reportMsg });
+  await admitInternalReport({ conversationId: parentId, requestId: reportReqId, message: reportMsg, report: reportMeta });
   assert.equal(
     workingTrueEvents.filter(id => id === parentId).length,
     workingCountBeforeRetry,
@@ -1129,4 +1139,453 @@ test('recovery defers live background submissions while models are not ready wit
   } finally {
     await core.close();
   }
+});
+
+test('background task report appears with typed source across reopen, marks model context, and stays out of owner consumers', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-report-identity-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let taskId = '';
+  let reportModelPrompt = '';
+
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('CHILD_IDENTITY_PROBE')) {
+      response.end(streamed('Found 7 matching routes.'));
+      return;
+    }
+
+    if (lastUser.includes('DISPATCH_IDENTITY_PROBE')) {
+      if (!toolMsgs.length) {
+        response.end(
+          toolCalls({
+            id: 'bg_identity_1',
+            name: 'task',
+            arguments: {
+              kind: 'explore',
+              description: 'Audit routing table',
+              prompt: 'CHILD_IDENTITY_PROBE',
+              background: true,
+            },
+          }),
+        );
+        return;
+      }
+      taskId = extractTaskIds(String(toolMsgs[0]!.content))[0] ?? '';
+      response.end(streamed(`Dispatched ${taskId}`));
+      return;
+    }
+
+    if (lastUser.includes('[Background task finished')) {
+      reportModelPrompt = lastUser;
+      response.end(streamed('Summary from background audit: 7 matching routes.'));
+      return;
+    }
+
+    response.end(streamed('Ack'));
+  });
+  t.after(() => server.close());
+
+  let convApi!: ConversationsApi;
+  let taskApi!: TaskApi;
+  const probe = defineModule(ctx => ({
+    name: 'test-identity-probe',
+    start() {
+      convApi = ctx.use('conversations');
+      taskApi = ctx.use('task');
+    },
+  }));
+
+  let core = await openCore(root, { env: server.env(), extra: [probe] });
+  const parentId = await core.root();
+  const dispatchReqId = randomUUID();
+  await core.conversations.submit(submitInput(parentId, 'DISPATCH_IDENTITY_PROBE', dispatchReqId));
+  await settled(core, parentId);
+  assert.ok(taskId);
+
+  await until(() => {
+    const r = taskApi.getTask(parentId, taskId);
+    return r?.status === 'finished' && r.reportedAt !== null;
+  }, 'background task did not finish and report');
+  const row = taskApi.getTask(parentId, taskId)!;
+  await until(async () => {
+    const snap = await core.conversations.snapshot({ conversationId: parentId });
+    return (
+      snap.turns.some(turn => turn.requestId === row.reportRequestId) &&
+      snap.turns.every(turn => turn.status !== 'pending')
+    );
+  }, 'report turn did not settle');
+
+  // 1. Model request received by provider marks the input as a background task report, not from the owner.
+  assert.ok(reportModelPrompt.includes(`[Background task finished · ${taskId} · Audit routing table]`));
+  assert.ok(reportModelPrompt.includes('Source: background task report (not from the owner)'));
+  assert.ok(reportModelPrompt.includes('Found 7 matching routes.'));
+
+  // 2. Parent snapshot items carry typed source on the report item and leave owner messages without source.
+  const snap = await core.conversations.snapshot({ conversationId: parentId });
+  const ownerItem = snap.items.find(
+    item => item.type === 'message' && item.requestId === dispatchReqId && item.role === 'owner',
+  );
+  assert.ok(ownerItem && ownerItem.type === 'message');
+  assert.equal(ownerItem.source, undefined, 'owner message must not have a backgroundTask source');
+
+  const reportItem = snap.items.find(
+    item => item.type === 'message' && item.requestId === row.reportRequestId && item.source?.kind === 'backgroundTask',
+  );
+  assert.ok(reportItem && reportItem.type === 'message', 'report item with typed source missing from snapshot');
+  assert.deepEqual(reportItem.source, {
+    kind: 'backgroundTask',
+    taskId,
+    status: 'finished',
+  });
+  assert.match(reportItem.text, /Found 7 matching routes\./);
+
+  const reportReply = snap.items.find(
+    item => item.type === 'message' && item.role === 'wivyn' && item.requestId === row.reportRequestId,
+  );
+  assert.ok(reportReply && reportReply.type === 'message');
+  assert.match(reportReply.text, /Summary from background audit/);
+
+  // 3. Underlying Pi Durable entry uses custom kind 'wivyn.task-report' and structured data.
+  const reportEntryId = await convApi.requestEntry(parentId, row.reportRequestId);
+  assert.ok(reportEntryId !== undefined);
+  const parentHandle = await convApi.resolve(parentId);
+  const { items: rawEntries } = await parentHandle.entries(
+    { minEntryId: reportEntryId as EntryId, maxEntryId: reportEntryId as EntryId },
+    5,
+    undefined,
+    BACKGROUND_CONTEXT,
+  );
+  assert.equal(rawEntries.length, 1);
+  assert.equal(rawEntries[0]!.kind, TASK_REPORT_ENTRY_KIND);
+  assert.deepEqual(rawEntries[0]!.data, {
+    taskId,
+    status: 'finished',
+    kind: 'explore',
+    description: 'Audit routing table',
+  });
+
+  // 4. Non-owner consumers do not misattribute the report as owner speech.
+  const { messages } = await convApi.messages(parentId);
+  assert.ok(
+    messages.some(m => m.role === 'owner' && m.text.includes('DISPATCH_IDENTITY_PROBE')),
+    'owner prompt remains in messages()',
+  );
+  assert.ok(
+    !messages.some(m => m.role === 'owner' && m.text.includes('Found 7 matching routes.')),
+    'background task report must not appear as role owner in messages() (search index)',
+  );
+  assert.ok(
+    messages.some(m => m.role === 'wivyn' && m.text.includes('Summary from background audit')),
+    'assistant response to report remains in messages()',
+  );
+
+  const evidence = await convApi.evidenceTurns(parentId);
+  const reportEvidence = evidence.find(turn => turn.requestId === row.reportRequestId);
+  assert.ok(reportEvidence);
+  assert.equal(reportEvidence.owner, '', 'evidenceTurns must not attribute report text as owner speech');
+  assert.match(reportEvidence.wivyn, /Summary from background audit/);
+
+  const runs = await convApi.settledRuns(parentId);
+  const reportRun = runs.find(run => run.requestId === row.reportRequestId);
+  assert.ok(reportRun);
+  assert.equal(reportRun.owner, '', 'settledRuns must not attribute report text as owner speech');
+  assert.match(reportRun.wivyn, /Summary from background audit/);
+
+  // 5. Reopen Core and verify typed source and attribution persist across restart.
+  await core.close();
+  core = await openCore(root, { env: server.env(), extra: [probe] });
+  try {
+    const reopenedSnap = await core.conversations.snapshot({ conversationId: parentId });
+    const reopenedReport = reopenedSnap.items.find(
+      item => item.type === 'message' && item.requestId === row.reportRequestId && item.source?.kind === 'backgroundTask',
+    );
+    assert.ok(reopenedReport && reopenedReport.type === 'message');
+    assert.deepEqual(reopenedReport.source, {
+      kind: 'backgroundTask',
+      taskId,
+      status: 'finished',
+    });
+    const reopenedReply = reopenedSnap.items.find(
+      item => item.type === 'message' && item.role === 'wivyn' && item.requestId === row.reportRequestId,
+    );
+    assert.ok(reopenedReply && reopenedReply.type === 'message');
+    assert.match(reopenedReply.text, /Summary from background audit/);
+  } finally {
+    await core.close();
+  }
+});
+
+test('recovered queued report survives parent cancellation (onAbort keep) and is placed once on next owner input', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-recovered-cancel-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const childGate = makeGate();
+  let holdParent1 = true;
+  let holdParent2 = true;
+  let restarted = false;
+  let parentBusyBeforeRestart = false;
+  let parentBusyAfterRestart = false;
+  let taskId = '';
+  let reportTurnHits = 0;
+  let nextOwnerHits = 0;
+  let reportOccurrencesInNextOwnerPrompt = 0;
+
+  const server = await gateway(async (body: Body, response) => {
+    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
+    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+
+    if (lastUser.includes('CHILD_SURVIVE_CANCEL')) {
+      await childGate.promise;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('Recovered queued report payload 42'));
+      return;
+    }
+
+    if (lastUser.includes('DISPATCH_RECOVERED_CANCEL')) {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      if (!toolMsgs.length) {
+        response.end(
+          toolCalls({
+            id: 'bg_rec_cancel_1',
+            name: 'task',
+            arguments: {
+              kind: 'explore',
+              description: 'Report queued across restart and cancel',
+              prompt: 'CHILD_SURVIVE_CANCEL',
+              background: true,
+            },
+          }),
+        );
+        return;
+      }
+      taskId = extractTaskIds(String(toolMsgs[0]!.content))[0] ?? '';
+      response.end(streamed(`Dispatched ${taskId}`));
+      return;
+    }
+
+    if (lastUser.includes('HOLD_PARENT_FOR_QUEUE')) {
+      if (!restarted) {
+        parentBusyBeforeRestart = true;
+        if (holdParent1) return; // Hold open until Core 1 closes.
+      } else {
+        parentBusyAfterRestart = true;
+        if (holdParent2) return; // Hold open until parent cancel aborts it.
+      }
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('Held parent finished'));
+      return;
+    }
+
+    if (lastUser.includes('NEXT_OWNER_AFTER_CANCEL')) {
+      nextOwnerHits++;
+      reportOccurrencesInNextOwnerPrompt = body.messages
+        .filter(m => m.role === 'user')
+        .map(m => JSON.stringify(m.content))
+        .filter(u => u.includes('Recovered queued report payload 42')).length;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('Handled next owner input after recovered report.'));
+      return;
+    }
+
+    if (lastUser.includes('Recovered queued report payload 42')) {
+      reportTurnHits++;
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      response.end(streamed('Handled recovered report.'));
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('Ack'));
+  });
+  t.after(() => server.close());
+
+  // Phase 1: dispatch background task, make parent busy, let child finish so report queues in pi.inbox.
+  const observer1 = makeObserver();
+  let core = await openCore(root, { env: server.env(), extra: [observer1.module] });
+  const parentId = await core.root();
+  await core.conversations.submit(submitInput(parentId, 'DISPATCH_RECOVERED_CANCEL'));
+  await settled(core, parentId);
+  assert.ok(taskId);
+
+  const busyReqId = randomUUID();
+  await core.conversations.submit(submitInput(parentId, 'HOLD_PARENT_FOR_QUEUE', busyReqId));
+  await until(() => parentBusyBeforeRestart, 'parent did not enter busy state before restart');
+
+  childGate.open();
+  await until(() => {
+    const r = observer1.task().getTask(parentId, taskId);
+    return r?.status === 'finished' && r.reportedAt !== null;
+  }, 'background task did not finish and queue report while parent busy');
+  const reportRow = observer1.task().getTask(parentId, taskId)!;
+
+  await until(async () => {
+    const snap = await core.conversations.snapshot({ conversationId: parentId });
+    return snap.queued.some(q => q.requestId === reportRow.reportRequestId);
+  }, 'report did not appear in parent queued inbox before restart');
+
+  // Close Core 1 while busyReqId is still active and the report is queued (unplaced) in pi.inbox.
+  await core.close();
+
+  // Phase 2: reopen Core 2 (recovery), verify report is still queued, cancel the busy parent turn.
+  restarted = true;
+  const observer2 = makeObserver();
+  core = await openCore(root, { env: server.env(), extra: [observer2.module] });
+  try {
+    await until(() => parentBusyAfterRestart, 'busy parent turn did not resume after restart');
+    const preCancelSnap = await core.conversations.snapshot({ conversationId: parentId });
+    assert.ok(
+      preCancelSnap.queued.some(q => q.requestId === reportRow.reportRequestId),
+      'recovered report must still be queued before parent cancel',
+    );
+
+    const cancelResult = await core.conversations.cancel({
+      conversationId: parentId,
+      requestId: busyReqId,
+    });
+    assert.equal(cancelResult.outcome.status, 'cancelled');
+    holdParent2 = false;
+
+    const postCancelSnap = await core.conversations.snapshot({ conversationId: parentId });
+    assert.ok(
+      postCancelSnap.queued.some(q => q.requestId === reportRow.reportRequestId),
+      'queued report must survive parent cancellation via onAbort: keep',
+    );
+    const reportTurnAfterCancel = postCancelSnap.turns.find(t => t.requestId === reportRow.reportRequestId);
+    assert.equal(reportTurnAfterCancel?.status, 'pending');
+    assert.equal(
+      postCancelSnap.items.filter(item => item.requestId === reportRow.reportRequestId).length,
+      0,
+      'kept report stays queued until next owner input places it',
+    );
+
+    // Send next owner input: Pi Durable places the kept report and answers it once.
+    const nextOwnerReqId = randomUUID();
+    await core.conversations.submit(submitInput(parentId, 'NEXT_OWNER_AFTER_CANCEL', nextOwnerReqId));
+    await until(async () => {
+      const snap = await core.conversations.snapshot({ conversationId: parentId });
+      return snap.turns.every(t => t.status !== 'pending');
+    }, 'parent did not settle after next owner input');
+
+    const finalSnap = await core.conversations.snapshot({ conversationId: parentId });
+    const reportTurns = finalSnap.turns.filter(t => t.requestId === reportRow.reportRequestId);
+    assert.equal(reportTurns.length, 1, 'report must not be duplicated in turns');
+    assert.equal(reportTurns[0]!.status, 'answered');
+
+    const reportItems = finalSnap.items.filter(
+      (item): item is Extract<TranscriptItem, { type: 'message' }> =>
+        item.type === 'message' && item.source?.kind === 'backgroundTask',
+    );
+    assert.equal(reportItems.length, 1, 'report must be placed exactly once in transcript items');
+    assert.equal(reportItems[0]!.requestId, reportRow.reportRequestId);
+    assert.deepEqual(reportItems[0]!.source, {
+      kind: 'backgroundTask',
+      taskId,
+      status: 'finished',
+    });
+    assert.match(reportItems[0]!.text, /Recovered queued report payload 42/);
+
+    const nextOwnerTurn = finalSnap.turns.find(t => t.requestId === nextOwnerReqId);
+    assert.equal(nextOwnerTurn?.status, 'answered');
+    assert.equal(reportTurnHits, 1, 'kept report must be answered in exactly one turn');
+    assert.equal(nextOwnerHits, 1, 'next owner input must be answered once');
+    assert.equal(
+      reportOccurrencesInNextOwnerPrompt,
+      1,
+      'conversation context for next owner input must contain the report exactly once',
+    );
+    const reportReply = finalSnap.items.find(
+      item => item.type === 'message' && item.role === 'wivyn' && item.requestId === reportRow.reportRequestId,
+    );
+    assert.ok(reportReply && reportReply.type === 'message');
+    assert.match(reportReply.text, /Handled recovered report\./);
+  } finally {
+    holdParent1 = false;
+    holdParent2 = false;
+    childGate.open();
+    await core.close();
+  }
+});
+
+test('admitInternalReport rejects same requestId with different content (request_id_conflict) without overwriting the first report', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-bg-report-conflict-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const server = await gateway((_body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(streamed('Report acknowledged'));
+  });
+  t.after(() => server.close());
+
+  let convApi!: ConversationsApi;
+  const probe = defineModule(ctx => ({
+    name: 'test-conflict-probe',
+    start() {
+      convApi = ctx.use('conversations');
+    },
+  }));
+
+  const core = await openCore(root, { env: server.env(), extra: [probe] });
+  t.after(() => core.close());
+
+  const parentId = await core.root();
+  const reportReqId = randomUUID();
+  const taskId = 'task-conflict-1';
+  const firstMessage = `[Background task finished · ${taskId} · First report]\nSource: background task report (not from the owner)\nKind: explore\n\nOriginal findings.`;
+  const secondMessage = `[Background task finished · ${taskId} · Conflicting report]\nSource: background task report (not from the owner)\nKind: explore\n\nMutated findings that must be rejected.`;
+  const reportMeta: InternalReportMeta = {
+    taskId,
+    status: 'finished',
+    kind: 'explore',
+    description: 'First report',
+  };
+
+  await convApi.admitInternalReport({
+    conversationId: parentId,
+    requestId: reportReqId,
+    message: firstMessage,
+    report: reportMeta,
+  });
+  await settled(core, parentId);
+
+  // Conflicting content for the same report_request_id must reject with request_id_conflict.
+  await assert.rejects(
+    () =>
+      convApi.admitInternalReport({
+        conversationId: parentId,
+        requestId: reportReqId,
+        message: secondMessage,
+        report: { ...reportMeta, description: 'Conflicting report' },
+      }),
+    error => errorCode(error) === 'request_id_conflict',
+  );
+
+  // Owner submit with the same requestId and identical message must also reject due to origin mismatch.
+  await assert.rejects(
+    () => core.conversations.submit(submitInput(parentId, firstMessage, reportReqId)),
+    error => errorCode(error) === 'request_id_conflict',
+  );
+
+  const snap = await core.conversations.snapshot({ conversationId: parentId });
+  const matchingTurns = snap.turns.filter(turn => turn.requestId === reportReqId);
+  assert.equal(matchingTurns.length, 1);
+  assert.equal(matchingTurns[0]!.message, firstMessage);
+  assert.equal(matchingTurns[0]!.status, 'answered');
+
+  const reportItems = snap.items.filter(
+    (item): item is Extract<TranscriptItem, { type: 'message' }> =>
+      item.type === 'message' && item.requestId === reportReqId && item.source?.kind === 'backgroundTask',
+  );
+  assert.equal(reportItems.length, 1);
+  assert.equal(reportItems[0]!.text, firstMessage);
+  assert.deepEqual(reportItems[0]!.source, {
+    kind: 'backgroundTask',
+    taskId,
+    status: 'finished',
+  });
 });

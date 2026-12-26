@@ -1,6 +1,8 @@
 import type { EntryRecord, EntryId, LiveState, SubmissionRecord } from '@earendil-works/pi-durable';
 import type { JsonValue } from '@earendil-works/chord/json';
 import {
+  type MessageSource,
+  MessageSourceSchema,
   TRANSCRIPT_LIMITS,
   type ToolContentType,
   type TranscriptItem,
@@ -9,6 +11,7 @@ import {
 } from '@wivyn/protocol';
 import type { ModuleTool } from '../../runtime/module.js';
 import { assistantTruncation, type TruncationKind } from '../../runtime/completion-errors.js';
+import { TASK_REPORT_ENTRY_KIND } from './registry.js';
 
 export { assistantTruncation, type TruncationKind };
 
@@ -173,6 +176,17 @@ const typedText = (content: string | readonly Block[]) => {
 };
 const imagesIn = (content: string | readonly Block[]) =>
   typeof content === 'string' ? 0 : content.filter(block => block.type === 'image').length;
+
+function taskReportSource(data: unknown): MessageSource | undefined {
+  if (!data || typeof data !== 'object') return undefined;
+  const record = data as Record<string, unknown>;
+  const parsed = MessageSourceSchema.safeParse({
+    kind: 'backgroundTask',
+    taskId: record.taskId,
+    status: record.status,
+  });
+  return parsed.success ? parsed.data : undefined;
+}
 
 /** One message the owner or Wivyn wrote: the entry it is in, so a reader can continue after it, and its time. */
 export type ConversationMessage = {
@@ -346,6 +360,22 @@ export function projectTranscript({
           ...(images ? { images } : {}),
           ...(imagePaths?.length ? { imagePaths } : {}),
           ...(files?.length ? { files } : {}),
+        });
+      } else if (kind === TASK_REPORT_ENTRY_KIND && message.role === 'user') {
+        closeTurn();
+        currentTurn = reqIdx !== undefined ? turns[reqIdx] : undefined;
+        current = currentTurn ? currentTurn.requestId : null;
+        const content = message.content as string | Block[];
+        const text = currentTurn ? currentTurn.message : typedText(content);
+        const source = taskReportSource(entry.data);
+        items.push({
+          seq: items.length,
+          type: 'message',
+          role: 'owner',
+          requestId: current,
+          live: false,
+          text: clip(text),
+          ...(source ? { source } : {}),
         });
       } else if (kind === 'pi.assistant' && message.role === 'assistant') {
         const truncatedByLength = message.stopReason === 'length';

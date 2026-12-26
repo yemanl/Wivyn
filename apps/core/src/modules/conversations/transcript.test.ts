@@ -7,7 +7,10 @@ import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test } from 'node:test';
 import { SubmissionSchema } from '@wivyn/protocol';
+import type { EntryId, EntryRecord, LiveState } from '@earendil-works/pi-durable';
 import { gatewayEnv, openCore } from '../../testing/core.js';
+import { TASK_REPORT_ENTRY_KIND } from './registry.js';
+import { messagesOf, projectTranscript } from './transcript.js';
 
 const chunk = (delta: object, finish: string | null = null) =>
   `data: ${JSON.stringify({ id: 'offline', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
@@ -196,4 +199,99 @@ test('a streaming answer reads back as one live item that its saved version repl
     await new Promise<void>(resolve => server.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('wivyn.task-report entries project with typed source, attribute live assistant output, and stay out of owner messagesOf', () => {
+  const ownerReq = randomUUID();
+  const reportReq = randomUUID();
+  const taskId = randomUUID();
+  const reportText = `[Background task finished · ${taskId} · Inspect logs]\nSource: background task report (not from the owner)\nKind: explore\n\nAll clean.`;
+
+  const entries: EntryRecord[] = [
+    {
+      id: 1 as EntryId,
+      conversationId: 1 as EntryRecord['conversationId'],
+      kind: 'pi.user',
+      model: [{ role: 'user', content: 'Check the logs', timestamp: 1_000 }],
+    },
+    {
+      id: 2 as EntryId,
+      conversationId: 1 as EntryRecord['conversationId'],
+      kind: 'pi.assistant',
+      model: [
+        {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'Started a background check.' }],
+          api: 'openai-completions',
+          provider: 'test',
+          model: 'test',
+          usage: {
+            input: 1,
+            output: 1,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 2,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+          },
+          stopReason: 'stop',
+          timestamp: 1_500,
+        },
+      ],
+    },
+    {
+      id: 3 as EntryId,
+      conversationId: 1 as EntryRecord['conversationId'],
+      kind: TASK_REPORT_ENTRY_KIND,
+      data: { taskId, status: 'finished', kind: 'explore', description: 'Inspect logs' },
+      model: [{ role: 'user', content: reportText, timestamp: 2_000 }],
+    },
+  ];
+
+  const requests = [
+    { requestId: ownerReq, message: 'Check the logs', status: 'answered' as const, entry: 1 as EntryId },
+    { requestId: reportReq, message: reportText, status: 'pending' as const, entry: 3 as EntryId },
+  ];
+
+  const live = {
+    generation: {
+      message: {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'The background check completed cleanly.' }],
+      },
+    },
+  } as unknown as LiveState;
+
+  const projected = projectTranscript({ entries, live, requests, tool: () => undefined });
+  assert.equal(projected.items.length, 4);
+
+  const ownerItem = projected.items[0]!;
+  assert.equal(ownerItem.type, 'message');
+  assert.equal(ownerItem.role, 'owner');
+  assert.equal(ownerItem.requestId, ownerReq);
+  assert.equal(ownerItem.source, undefined);
+
+  const reportItem = projected.items[2]!;
+  assert.equal(reportItem.type, 'message');
+  assert.equal(reportItem.role, 'owner');
+  assert.equal(reportItem.requestId, reportReq);
+  assert.equal(reportItem.live, false);
+  assert.equal(reportItem.text, reportText);
+  assert.deepEqual(reportItem.source, { kind: 'backgroundTask', taskId, status: 'finished' });
+
+  const liveReply = projected.items[3]!;
+  assert.equal(liveReply.type, 'message');
+  assert.equal(liveReply.role, 'wivyn');
+  assert.equal(liveReply.requestId, reportReq);
+  assert.equal(liveReply.live, true);
+  assert.equal(liveReply.text, 'The background check completed cleanly.');
+
+  // messagesOf (search index) must not emit wivyn.task-report as an owner message.
+  const msgs = messagesOf(entries, requests);
+  assert.deepEqual(
+    msgs.map(m => ({ role: m.role, text: m.text })),
+    [
+      { role: 'owner', text: 'Check the logs' },
+      { role: 'wivyn', text: 'Started a background check.' },
+    ],
+  );
 });

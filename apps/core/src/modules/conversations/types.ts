@@ -1,5 +1,5 @@
 import type { Conversation, Submission as DurableSubmission, Tx } from '@earendil-works/pi-durable';
-import type { Admission, ConversationMetadata, SubmissionSchema, Turn } from '@wivyn/protocol';
+import type { Admission, ConversationMetadata, SubmissionSchema, TaskKind, Turn } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { EvidenceTurn } from '../../runtime/mind.js';
 import type { ConversationMessage, TruncationKind } from './transcript.js';
@@ -25,6 +25,13 @@ export type RequestResult = {
 export type WorkingActivity = {
   origin: 'owner' | 'pulse';
   ownerMessage?: boolean;
+};
+
+export type InternalReportMeta = {
+  readonly taskId: string;
+  readonly status: 'finished' | 'failed';
+  readonly kind: TaskKind;
+  readonly description: string;
 };
 
 export type SettledRun = {
@@ -85,6 +92,7 @@ export type ConversationsApi = {
     conversationId: string;
     requestId: string;
     message: string;
+    report: InternalReportMeta;
   }): Promise<Admission>;
   /** Find a registered background child conversation by its `backgroundTaskId`. */
   findBackgroundChild(

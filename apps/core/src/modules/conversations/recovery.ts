@@ -99,7 +99,13 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
   for (const entry of await owned()) {
     const { conversation } = await find(entry.conversationId);
     for (const request of (await ledger(conversation)).requests) {
-      if (request.inherited || (await isRequestSubmitted(conversation, request.requestId))) continue;
+      if (
+        request.inherited ||
+        request.origin === 'backgroundTask' ||
+        (await isRequestSubmitted(conversation, request.requestId))
+      ) {
+        continue;
+      }
       const images = await waiting.read(request.requestId);
       await conversation.submit(
         {

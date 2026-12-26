@@ -49,7 +49,7 @@ export function boundSummary(text: string): string {
 /** Deterministic report rendered strictly from persisted row fields, capped at 4,000 characters. */
 export function renderBackgroundTaskReport(row: BackgroundTaskRecord): string {
   const header = `[Background task ${row.status} · ${row.id} · ${row.description}]`;
-  const meta = `Kind: ${row.kind}`;
+  const meta = `Source: background task report (not from the owner)\nKind: ${row.kind}`;
   const body =
     row.status === 'finished'
       ? row.resultSummary?.trim() || 'The subagent finished without an answer.'
@@ -271,6 +271,12 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
         conversationId: row.ownerConversationId,
         requestId: row.reportRequestId,
         message,
+        report: {
+          taskId: row.id,
+          status: row.status,
+          kind: row.kind,
+          description: row.description,
+        },
       });
       if (!stopped) getLedger()?.markReported(row.id);
     } catch (error) {
