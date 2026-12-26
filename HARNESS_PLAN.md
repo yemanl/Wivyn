@@ -50,9 +50,9 @@ npm view @earendil-works/pi-durable version
 | 什么会被她记住 | [内省](apps/core/src/modules/pulse/introspection.ts)、[压缩](apps/core/src/modules/pulse/compaction.ts)、[记忆输入](apps/core/src/modules/pulse/input.ts) | 分别追踪用户原文、执行记录和摘要。检查内部反馈会不会被引用成用户表达 |
 | 哪些路径会把回答发出去 | [Telegram](apps/core/src/modules/channels/telegram.ts)、[通知](apps/core/src/modules/notifications/index.ts) | 检查候选回答、真正的最终回答和取消结果是否能区分 |
 
-### Pi 1.11.0 的结束边界
+### Pi 1.12.0 的结束边界
 
-依据 [Generation 实现](https://github.com/earendil-works/pi/blob/v1.11.0/packages/durable/src/harness/generation.ts)、[公开类型](https://github.com/earendil-works/pi/blob/v1.11.0/packages/durable/src/harness/types.ts) 和 [复核示例](https://github.com/earendil-works/pi/blob/v1.11.0/packages/durable/test/examples/45-review-on-yield.ts)。升级后重新核对这些语义。
+依据 [Generation 实现](https://github.com/earendil-works/pi/blob/v1.11.0/packages/durable/src/harness/generation.ts)、[公开类型](https://github.com/earendil-works/pi/blob/v1.11.0/packages/durable/src/harness/types.ts) 和 [复核示例](https://github.com/earendil-works/pi/blob/v1.11.0/packages/durable/test/examples/45-review-on-yield.ts)（升级到 1.12.0 后已按本地依赖实现复核，下述语义未变，四项边界回归见 [turn-end-boundaries.test.ts](apps/core/src/testing/harness/turn-end-boundaries.test.ts)）。
 
 | 入口 | 合适的用途 | 容易踩的坑 |
 | --- | --- | --- |
@@ -163,7 +163,7 @@ npm view @earendil-works/pi-durable version
 | `needs_input` | 由主模型沿用 ask_owner 解决真实歧义。不要把它变成审批 |
 | `blocked` | 如实报告未完成项和阻塞，避免自动重试同一原因 |
 
-这些是拟议业务语义。Pi 1.11 的 `YieldDecision` 只表达是否附带 continue。等待、提问和阻塞需要由 Core 与现有机制协调。复核任务异常或返回无有效决定时，Pi 可能仍让候选回答成立。不能把“没有反对”记成“已验证”。
+这些是拟议业务语义。Pi 1.12 的 `YieldDecision` 只表达是否附带 continue。等待、提问和阻塞需要由 Core 与现有机制协调。复核任务异常或返回无有效决定时，Pi 可能仍让候选回答成立。不能把“没有反对”记成“已验证”。
 
 **验收**　覆盖复核超时、非法输出、模型不可用、旧决定迟到、用户插话、取消和恢复。分别检查执行结算、委托结果和实际对外投递。复核恢复不能二次触发真实操作。若缺少收益、误续跑增加或成本不可接受，退回 Phase 3。回退仍要支持读取已保存的任务版本。
 
