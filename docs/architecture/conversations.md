@@ -44,6 +44,12 @@ creation and durable admission path (`conversations.create` / `conversations.sub
 exploration conversations. Replies and structured tool results (such as a `code_dry_run` automation's
 staged LayerFS branch from `task` tool details) are read strictly for the admitted `requestId`.
 
+When a final model response ends at the output token limit (`stopReason: "length"`), Core derives the
+turn status as `failed` rather than `answered` across snapshots, live activity and `requestResult`
+([truncation](../../apps/core/src/runtime/completion-errors.ts)). Plain text truncation keeps the generated
+text visible as a `partial` item; an incomplete tool call is never executed and is projected as a failed
+tool item while earlier completed tool results in the same turn remain intact.
+
 ## Waiting for an answer
 
 [Ask](../../apps/core/src/modules/ask/index.ts) commits the answer by conversation and call ID
