@@ -399,6 +399,16 @@ export default defineModule(ctx => {
                 }
                 throw new Error(`The subagent stopped without an answer (${outcome.reason}).`);
               }
+              const childResult = await conversations().requestResult(
+                child.conversationId,
+                requestIds[index]!,
+              );
+              if (childResult.status !== 'answered') {
+                const detail = childResult.truncation
+                  ? `length_${childResult.truncation}`
+                  : childResult.status;
+                throw new Error(`The subagent stopped without an answer (${detail}).`);
+              }
 
               let notes: string[] = [];
               if (lease) {

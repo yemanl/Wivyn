@@ -386,5 +386,15 @@ export async function runConversationTurn(params: {
   }
 
   const result = await conv.requestResult(conversationId, requestId);
+  if (result.status !== 'answered') {
+    if (result.truncation) {
+      const note =
+        result.truncation === 'tool_call'
+          ? '[Response stopped at token limit before finishing a tool call.]'
+          : '[Response truncated at token limit.]';
+      return result.reply ? `${result.reply}\n\n${note}` : note;
+    }
+    return result.status === 'cancelled' ? 'That request was cancelled.' : REPLY_FAILED_TEXT;
+  }
   return result.reply || 'Done.';
 }

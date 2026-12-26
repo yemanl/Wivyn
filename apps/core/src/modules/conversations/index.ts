@@ -51,7 +51,7 @@ import {
   Selection,
 } from './registry.js';
 import { submitConversationMessage } from './submit.js';
-import { messagesOf, type Request, turnStatus } from './transcript.js';
+import { assistantTruncation, messagesOf, type Request, turnStatus } from './transcript.js';
 import type { ConversationsApi, WorkingActivity } from './types.js';
 
 export type { InputContribution, InputPart } from './input.js';
@@ -155,13 +155,19 @@ export default defineModule(ctx => {
               };
             }
             const record = await tx.submissionByRequest(conversation.id, requestId);
+            const answer =
+              record?.type === 'input' && record.status === 'done'
+                ? await tx.entry(record.answer)
+                : undefined;
+            const truncation = assistantTruncation(answer);
             return {
               requestId,
               message,
               images,
               files,
-              status: turnStatus(record),
+              status: turnStatus(record, answer),
               entry: record?.type === 'input' ? record.entry : undefined,
+              ...(truncation ? { truncation } : {}),
             };
           }),
         ),

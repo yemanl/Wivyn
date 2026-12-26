@@ -130,25 +130,27 @@ function respondTruncatedToolCall(
 
 test(
   'boundary 1: stopReason length must not settle as answered and distinguishes text truncation from incomplete tool calls',
-  { skip: 'fixed in truncation handling (part B)' },
   async () => {
     await withScenario(async () => {
       // Subcase 1a: plain text truncated with finish_reason 'length'
       const textRoot = await scenarioRoot('wivyn-boundary-length-text-');
+      const textContext = createContextCapture();
       const textObserver = createResponseObserver();
       const textServer = await trackedGateway((_body, response) => {
         respondLength(response, 'Step 1: inspect the entry point.');
       });
       const textCore = await scenarioCore(textRoot, {
         env: textServer.env(),
-        extra: [textObserver.module],
+        extra: [textContext.module, textObserver.module],
       });
       const textConv = await textCore.root();
-      await textCore.conversations.submit(
-        submission(textConv, 'Give me a plan with Step 1, Step 2, and Step 3.'),
-      );
+      const textReq = submission(textConv, 'Give me a plan with Step 1, Step 2, and Step 3.');
+      await textCore.conversations.submit(textReq);
       const textSnapshot = await settled(textCore, textConv);
       const textOutcome = outcomes(textSnapshot)[0]?.outcome;
+      const textResult = await textContext.context
+        .use('conversations')
+        .requestResult(textConv, textReq.requestId);
 
       assert.equal(textObserver.responses[0]?.stopReason, 'length');
       assert.equal(
@@ -161,11 +163,27 @@ test(
         'answered',
         'length-truncated text turn must not be reported as answered',
       );
+      assert.equal(textOutcome?.status, 'failed');
+      assert.equal(textResult.status, 'failed');
+      assert.equal(textResult.truncation, 'text');
+      assert.equal(textResult.reply, 'Step 1: inspect the entry point.');
+      assert.ok(
+        textSnapshot.items.some(
+          item => item.type === 'partial' && !item.live && item.text.includes('Step 1: inspect the entry point.'),
+        ),
+        'truncated text must remain visible in the transcript',
+      );
+      assert.equal(
+        textSnapshot.items.some(item => item.type === 'tool'),
+        false,
+        'plain text truncation should not produce tool items',
+      );
 
       // Subcase 1b: incomplete tool call truncated with finish_reason 'length'
       const toolRoot = await scenarioRoot('wivyn-boundary-length-tool-');
       const project = join(toolRoot, 'project');
       await mkdir(project, { recursive: true });
+      const toolContext = createContextCapture();
       const toolObserver = createResponseObserver();
       const toolServer = await trackedGateway((_body, response) => {
         respondTruncatedToolCall(response, {
@@ -176,13 +194,17 @@ test(
       });
       const toolCore = await scenarioCore(toolRoot, {
         env: toolServer.env(),
-        extra: [toolObserver.module],
+        extra: [toolContext.module, toolObserver.module],
       });
       const toolConv = await toolCore.root();
       await toolCore.conversations.update({ action: 'project', conversationId: toolConv, cwd: project });
-      await toolCore.conversations.submit(submission(toolConv, 'Write truncated.txt.'));
+      const toolReq = submission(toolConv, 'Write truncated.txt.');
+      await toolCore.conversations.submit(toolReq);
       const toolSnapshot = await settled(toolCore, toolConv);
       const toolOutcome = outcomes(toolSnapshot)[0]?.outcome;
+      const toolResult = await toolContext.context
+        .use('conversations')
+        .requestResult(toolConv, toolReq.requestId);
       const wroteFile = await access(join(project, 'truncated.txt')).then(
         () => true,
         () => false,
@@ -200,6 +222,15 @@ test(
         'answered',
         'incomplete tool call truncated by length must not be reported as answered',
       );
+      assert.equal(toolOutcome?.status, 'failed');
+      assert.equal(toolResult.status, 'failed');
+      assert.equal(toolResult.truncation, 'tool_call');
+      assert.equal(toolResult.toolResults.length, 0);
+      const truncatedToolItem = toolSnapshot.items.find(
+        item => item.type === 'tool' && item.callId === 'call_truncated_write',
+      );
+      assert.ok(truncatedToolItem && truncatedToolItem.type === 'tool');
+      assert.equal(truncatedToolItem.status, 'error', 'incomplete tool call must not stay pending');
     });
   },
 );

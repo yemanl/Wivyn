@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { AssistantEntry, ToolResultEntry, type Conversation, type ConversationView, type LiveState } from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord/context';
 import { ACTIVITY_LIMITS, ActivityProjectionSchema, ActivityToolNameSchema, type ActivityProjection, type ActivityTool } from '@wivyn/protocol';
+import { assistantTruncation } from '../../runtime/completion-errors.js';
 
 const opaque = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32);
 // Any Module may register a tool, so the stream shows every well-formed name and masks the rest.
@@ -48,6 +49,9 @@ export async function projectActivity(source: ProjectionSource, view: Conversati
         // Compaction/reset can remove an older answer from the active view, but not its durable entry.
         if (!answer && view.entries.some(entry => entry.id >= record.answer)) answer = await tx.entry(record.answer);
         if (!answer || !AssistantEntry.is(answer) || answer.conversationId !== source.conversation.id) return { requestId, status: 'pending' as const };
+        if (assistantTruncation(answer)) {
+          return { requestId, status: 'failed' as const, code: 'execution_failed' as const };
+        }
         const text = answer.model?.flatMap(message => message.role === 'assistant'
           ? message.content.flatMap(block => block.type === 'text' ? [block.text] : []) : []).join('\n') ?? '';
         return { requestId, status: 'committed' as const, answer: publicText(text, source.secrets) };
