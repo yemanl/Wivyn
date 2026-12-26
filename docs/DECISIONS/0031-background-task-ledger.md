@@ -1,0 +1,173 @@
+# ADR-0031: Run delegated subagents as durable background tasks
+
+> **Accepted** Track asynchronous subagents in a task-owned SQLite ledger and durably admit one completion report into their parent conversation.
+
+## Decision
+
+The current [`task`](../../apps/core/src/modules/task/index.ts) tool creates task-owned child
+conversations and awaits `submission.wait` inside the parent tool call. While the child runs, the
+parent conversation stays blocked. To let the owner keep working while delegated subagents run,
+add durable background task execution on top of Pi Durable 1.12.0 without adding any approval or
+permission gates ([ADR-0014](0014-v2-architecture.md)).
+
+### Storage and ledger schema
+
+Store background task metadata in a module-owned SQLite database at `<dataDirectory>/modules/task/tasks.sqlite`
+(under `ctx.directory` in [`runtime/module.ts`](../../apps/core/src/runtime/module.ts)), opened with
+WAL mode and `busy_timeout=5000` like [`automations.sqlite`](../../apps/core/src/modules/automations/store.ts).
+A Pi Durable `Doc` is a single JSON document committed on the Session line; it cannot serve indexed
+cross-conversation status or recovery queries or atomic row-level transitions without scanning
+conversations. SQLite keeps the ledger queryable and decouples task state from Pi Durable's schema.
+
+Table `background_tasks` records: `id` (UUID primary key), `owner_conversation_id`, `parent_request_id`
+(nullable active turn request ID captured at dispatch), `child_conversation_id`, `child_native_id`
+(nullable integer Pi Durable `ConversationId`), `child_request_id` (UUID of the child's opening
+submission), `kind` (`'explore' | 'general'`), `description`, `prompt`, `status`, `result_summary`,
+`error`, `report_request_id` (unique deterministic UUIDv5 derived from `id`), `reported_at`,
+`cleanup_pending` (`0 | 1`, default `0`), `created_at`, `started_at`, and `ended_at` (epoch ms from
+`ctx.now()`). Index `(owner_conversation_id, created_at DESC)`, `(status, reported_at)`, and
+`(cleanup_pending) WHERE cleanup_pending = 1`.
+
+Statuses follow `queued -> running -> finished | failed | stopped` (with `queued -> stopped` allowed).
+Terminal states (`finished`, `failed`, `stopped`) are immutable; transitions guard with
+`WHERE status IN ('queued', 'running')` and return whether the caller won. Only the winning
+transition proceeds to report; `stopped` tasks never report.
+
+### Async dispatch, routing, and LayerFS scope
+
+In [`task/index.ts`](../../apps/core/src/modules/task/index.ts), route `action: 'list' | 'get' | 'stop'`
+(and future `steer`) before the existing `action` + `branch` LayerFS handling (`apply` / `discard`).
+Add optional `background: true` to `task` for both single and batch (`tasks: [...]`) calls. When
+omitted or `false`, synchronous behavior stays unchanged. A background batch creates one ledger row
+per item (independent lifecycles and reports) and returns all task IDs. Split `background: true`
+dispatch before LayerFS lease acquisition and the synchronous `callCtx.abortSignal` listener.
+
+In [`workspace.ts`](../../apps/core/src/modules/task/workspace.ts), `TurnWorkspaceManager` ties
+LayerFS leases and `childMounts` to a single parent turn and releases them in the tool call's
+`finally` block ([ADR-0027](0027-layerfs-parallel-workspaces.md)). For this slice, allow
+`background: true` only for `explore` tasks and for `general` tasks with no attached project. Reject
+background project-bound `general` tasks (including `dry_run`, or any batch containing one) before
+writing state until multi-turn LayerFS lease ownership exists.
+
+For each item in a `background: true` call:
+1. Validate role, planning, and project rules before writing state.
+2. Memoize per-item `taskId` and `childRequestId` via `api.memo` so a replayed parent tool call
+   reuses the same task identity instead of spawning a duplicate worker.
+3. Serialize competing dispatch, recovery, and stop attempts per `taskId` in-process.
+4. Insert the `queued` row in `tasks.sqlite` (idempotent on `id`) with `parent_request_id` recorded
+   from `activeTurnOf`. Inspect the loaded row: if it is already `running` or terminal (`finished`,
+   `failed`, `stopped`), return its current state without creating or submitting a child.
+5. Discover or create the child conversation: scan [`Registry`](../../apps/core/src/modules/conversations/registry.ts)
+   for an entry carrying `backgroundTaskId === taskId` first so a replay or crash between child
+   creation and ledger persistence rediscovers the existing child rather than creating a duplicate.
+   Only if none exists, create the child outside the parent tool task's ownership tree via
+   `ctx.harness().createConversation({ ownership: { kind: 'ownerless' }, init }, BACKGROUND_CONTEXT)`.
+   In Pi Durable 1.12.0, `ownership: { kind: 'task', taskId }` holds the parent tool task in
+   `completing` until child tasks finish, blocking the parent turn. Because `ownerless` conversations
+   do not auto-copy `AgentDoc`, `init` explicitly copies the parent's `model`, `thinkingLevel`,
+   filtered `tools`, `instructions`, and `cwd`; writes `SubagentDoc` (`role`, `parentConversationId`,
+   `parentPlanning`) to preserve tool-wrapper enforcement; and registers the child in `Registry` and
+   `Admissions` via `conversations.child` with `parent` linkage and optional `backgroundTaskId: taskId`
+   persisted atomically in the same commit. Add optional `backgroundTaskId` to the `Registry` entry
+   schema; its presence keeps background children out of parent foreground `working` state (`track`),
+   parent [`conversations.cancel`](../../apps/core/src/modules/conversations/index.ts), and generic
+   child admission recovery.
+6. Persist `child_conversation_id` and `child_native_id` to `tasks.sqlite`. Re-check that the row is
+   still `queued | running` (blocking a race with `stop`) before calling `child.submit` with
+   `child_request_id` without awaiting `submission.wait`. Mark `running`, attach an in-process
+   completion watcher (which finalizes via conditional transition and reports only if it wins), and
+   return the task ID(s) immediately.
+
+### Status, stop, and steer
+
+- **Query**: Add `task({ action: 'list' })` and `task({ action: 'get', taskId })` scoped to
+  `owner_conversation_id`, allowed during planning (`allowInPlan`). Expose matching `listTasks`,
+  `getTask`, and `stopTask` on `TaskApi`.
+- **Stop** (crash-safe and race-safe): `task({ action: 'stop', taskId })` verifies ownership and
+  serializes per `taskId`. On `queued | running`, atomically transition to `stopped` via conditional
+  `UPDATE` (`WHERE id = ? AND status IN ('queued', 'running')`), setting `ended_at = now`,
+  `reported_at = now` (stopped tasks do not report back because the caller requested the stop), and
+  `cleanup_pending = 1`. Whether this call won the transition or observed a `stopped` row with
+  `cleanup_pending = 1`, resolve the child (from the ledger or by scanning `Registry` for
+  `backgroundTaskId`), call `child.abort(BACKGROUND_CONTEXT)` and
+  `processes.killForChild(childConversationId)`, and clear `cleanup_pending = 0` afterward. Terminal
+  rows with `cleanup_pending = 0` return idempotently. Aborting an `ownerless` child never affects
+  the parent or sibling tasks.
+- **Steer** (design-only, deferred past this slice): `task({ action: 'steer', taskId, message })`
+  would verify ownership and `status === 'running'`, record the steer in the child's `Admissions` doc,
+  and submit with `whenBusy: 'steer', whenIdle: 'reject'`. `whenIdle: 'reject'` refuses admission
+  once the child is idle, reducing races with completion, though a run that has answered and is still
+  waiting on after-run tasks remains busy and will queue the steer for a next run.
+
+### Report-back and restart recovery
+
+When a task wins a conditional transition to `finished` or `failed`, render a deterministic report
+solely from persisted row fields (`id`, `kind`, `description`, `status`, bounded `result_summary` or
+`error`, `child_conversation_id`), capping the entire rendered report at 4,000 characters (matching
+`SubmissionSchema` in [`schemas.ts`](../../packages/protocol/src/modules/conversations/schemas.ts)).
+
+The delivery guarantee is **exactly-once durable admission** of the report into the parent through
+the `Admissions` ledger. Because `conversations.submit` does not expose Pi Durable's `onAbort`
+option (which defaults to `'withdraw'`, dropping queued `followUp` inputs on parent abort), add an
+internal `ConversationsApi` method (not exposed via protocol) for internal report admission: it
+checks whether `report_request_id` is already admitted and submitted (avoiding duplicate `working`
+notifications on retries), writes the `Admissions` entry idempotently by `requestId`, and calls
+`conversation.submit` with `whenBusy: 'followUp'` and `onAbort: 'keep'`. Set `reported_at` in
+`tasks.sqlite` only after admission and submission succeed (or are confirmed already present). If
+the parent is archived or missing (`conversation_archived`, `unknown_conversation`), set `reported_at`
+(recording a note in `error` if unset) so recovery does not loop. If models are not ready
+(`agent_not_configured`, `runtime_unavailable`), leave `reported_at` null and retry when models
+become ready.
+
+In [`conversations/recovery.ts`](../../apps/core/src/modules/conversations/recovery.ts), skip
+`Registry` entries carrying `backgroundTaskId` during generic child admission recovery so it never
+resubmits a `failed` or `stopped` background child; the `task` module alone reconciles background
+children.
+
+In [`runtime/runtime.ts`](../../apps/core/src/runtime/runtime.ts), modules run `ready()` sequentially
+in [`modules/index.ts`](../../apps/core/src/modules/index.ts) install order (`task` runs before
+`conversations`), and `conversations.ready()` starts `recoverPendingAdmissions` without awaiting it.
+Add an internal `conversations.recovered(): Promise<void>` on `ConversationsApi` that resolves once
+admission recovery has started and settled (safe to call before `conversations.ready()`, and settling
+if stopped). `task.ready()` must **not** await `conversations.recovered()` (which would deadlock
+startup); instead it launches background reconciliation (`await conversations.recovered()`, then
+reconcile `tasks.sqlite`, serialized per `taskId`):
+- `stopped` with `cleanup_pending = 1`: resolve the child (ledger or `Registry` by `backgroundTaskId`),
+  re-run `child.abort(BACKGROUND_CONTEXT)` and `processes.killForChild`, and clear `cleanup_pending`.
+- `queued` without `child_native_id`: scan `Registry` for `backgroundTaskId`; if found, save its IDs
+  and reconcile below; otherwise conditionally fail (`interrupted_before_start`) and report.
+- `queued` or `running` with `child_native_id`: reacquire the `Submission` via
+  `conversations.submission(childConversationId, childRequestId)` (re-checking status and submitting
+  once if `queued` and unsubmitted). If settled, finalize via conditional transition from
+  `conversations.requestResult` and report. If `queued` or `placed`, mark `running` and re-attach
+  `submission.wait(BACKGROUND_CONTEXT)`. If missing, fail and report.
+- `finished` or `failed` with `reported_at IS NULL`: re-run idempotent report admission.
+
+### Boundary with Pi Durable 1.12.0
+
+Pi Durable owns durable conversations (`ownerless` for background, `task`-owned for synchronous),
+execution checkpoints, crash resume (`Harness.resume`, `Harness.submission`, `Submission.wait`),
+`requestId` deduplication (`submissionByRequest`), `whenBusy`/`whenIdle`/`onAbort` routing,
+`Conversation.abort`, and conversation-scoped `SubagentDoc`. Wivyn owns `tasks.sqlite`, the status
+machine, `Registry` `backgroundTaskId` tagging, internal parent report admission, tool filtering,
+and process cleanup.
+
+## Consequences
+
+- **Queued report after parent abort**: Using `onAbort: 'keep'` prevents an aborted or failed parent
+  turn from withdrawing a queued report, preserving it durably in `pi.inbox`; however, if the parent
+  is aborted while the report is idle-queued, Pi Durable waits for the parent's next owner input to
+  place the kept report rather than waking an idle parent on its own.
+- **Attribution limitation**: Background children may outlive the dispatching parent turn, while
+  `activeTurnOf` resolves the parent's current pending request. This slice records `parent_request_id`
+  at dispatch and leaves attribution of post-turn background effects (such as `changes` tracking) as
+  a known limitation. Likewise, transcript roles in [`transcript.ts`](../../apps/core/src/modules/conversations/transcript.ts)
+  and the [protocol transcript](../../packages/protocol/src/modules/conversations/transcript.ts) are
+  `'owner' | 'wivyn'`, so admitted reports render as `role: 'owner'` with an explicit
+  `[Background task <status> · <id> · <description>]` header until M3 adds internal-source attribution.
+- **Synchronous vs background split**: Synchronous `task` keeps `ownership: { kind: 'task', taskId }`
+  and full LayerFS support; background `task` uses `ownerless` children and excludes project-bound
+  `general` tasks in this slice.
+- **Out of scope**: Protocol/UI contracts, `steer` implementation, concurrency-limit tuning, durable
+  LayerFS leases for background `dry_run`, redesigning `changes` attribution, and resuming terminal
+  tasks.

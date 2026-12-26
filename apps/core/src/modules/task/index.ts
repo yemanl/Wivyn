@@ -18,6 +18,7 @@ import {
   formatWorkspaceNotes,
   remapSubagentToolArgs,
 } from './helpers.js';
+import { openTasksLedger, type TasksLedger } from './ledger.js';
 import {
   TurnWorkspaceManager,
   type WorkspaceFileEdit,
@@ -137,6 +138,7 @@ export default defineModule(ctx => {
   const conversations = () => ctx.use('conversations');
   const workspaces = new TurnWorkspaceManager(() => ctx.directory, ctx.now);
   const childMounts = new Map<Conversation['id'], { projectCwd: string; mountPath: string }>();
+  let ledger: TasksLedger | undefined;
 
   const applyHostEdits = async (
     parent: string,
@@ -490,8 +492,13 @@ export default defineModule(ctx => {
     api: {
       isIsolatedWorkspace: cwd => workspaces.isManagedMountPath(cwd),
     } satisfies TaskApi,
+    async start() {
+      ledger = await openTasksLedger(ctx.directory, ctx.now);
+    },
     async stop() {
       await workspaces.cleanupAll();
+      ledger?.close();
+      ledger = undefined;
     },
     tools: [taskTool],
     sections: [
