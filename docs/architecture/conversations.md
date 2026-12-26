@@ -38,6 +38,12 @@ conversation and connection generation. Reject old updates after a switch. Reatt
 and reconcile the persisted transcript. [Recovery](../../apps/core/src/modules/conversations/recovery.ts)
 reopens work even when the previous app never received a final event.
 
+Internal Core modules that submit owner work — [Telegram](../../apps/core/src/modules/channels/telegram.ts)
+and [automations](../../apps/core/src/modules/automations/runner.ts) — use the same owner conversation
+creation and durable admission path (`conversations.create` / `conversations.submit`), never `pulse`
+exploration conversations. Replies and structured tool results (such as a `code_dry_run` automation's
+staged LayerFS branch from `task` tool details) are read strictly for the admitted `requestId`.
+
 ## Waiting for an answer
 
 [Ask](../../apps/core/src/modules/ask/index.ts) commits the answer by conversation and call ID

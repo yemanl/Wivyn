@@ -8,6 +8,7 @@ import {
   type TaskGraphWatch,
 } from '@earendil-works/pi-durable';
 import {
+  ConversationIdSchema,
   ConversationListSchema,
   type ConversationMetadata,
   ConversationMetadataSchema,
@@ -16,6 +17,7 @@ import {
   conversations,
   DequeueOutcomeSchema,
   ModuleError,
+  SubmissionSchema,
   serve,
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
@@ -23,7 +25,14 @@ import { createSerialQueue } from '../../runtime/serial-queue.js';
 import { assertForkable, forkConversation } from './fork.js';
 import { storedImages, waitingImages } from './input.js';
 import { projectBranches, projectDirectory } from './project.js';
-import { buildConversationSnapshot, buildEvidenceTurns, buildSettledRuns, entriesOf } from './projections.js';
+import {
+  buildConversationSnapshot,
+  buildEvidenceTurns,
+  buildRequestResult,
+  buildSettledRuns,
+  entriesOf,
+  entriesRange,
+} from './projections.js';
 import { projectList } from './projects.js';
 import {
   bootstrapRegistry,
@@ -47,7 +56,14 @@ import type { ConversationsApi, WorkingActivity } from './types.js';
 
 export type { InputContribution, InputPart } from './input.js';
 export type { ConversationMessage } from './transcript.js';
-export type { ConversationsApi, SettledRun, WorkingActivity } from './types.js';
+export type {
+  ConversationsApi,
+  RequestResult,
+  RequestToolResult,
+  SettledRun,
+  SubmissionInput,
+  WorkingActivity,
+} from './types.js';
 
 /**
  * Conversations: the list, transcripts, turns and message submission. Every conversation is a Pi Durable conversation,
@@ -225,6 +241,54 @@ export default defineModule(ctx => {
     return entries.filter(item => item.parent === parentConversationId).map(item => item.conversationId);
   }
 
+  async function createConversation(
+    input: {
+      conversationId: string;
+      cwd?: string | undefined;
+      title?: string | undefined;
+    },
+    options?: { rejectNonOwner?: boolean },
+  ): Promise<ConversationMetadata> {
+    const conversationId = ConversationIdSchema.parse(input.conversationId);
+    const existing = (await registry()).conversations.find(
+      item => item.conversationId === conversationId,
+    );
+    if (existing) {
+      if (options?.rejectNonOwner && (existing.parent || existing.origin === 'pulse')) {
+        throw new ModuleError('conversation_identity_conflict');
+      }
+      return publicEntry(existing);
+    }
+    const cwd = input.cwd === undefined ? null : await projectDirectory(input.cwd);
+    const title =
+      input.title !== undefined && input.title.trim().length > 0
+        ? ConversationTitleSchema.parse(input.title.trim().slice(0, 100))
+        : DEFAULT_TITLE;
+    const entry = {
+      ...newEntry(conversationId, ctx.now()),
+      title,
+      project: cwd ? { cwd, branch: null } : null,
+    };
+    const model = models().modelFor(undefined);
+    const thinkingLevel = models().thinkingFor(model) as ModelThinkingLevel;
+    await harness().createConversation(
+      {
+        ownership: { kind: 'ownerless' },
+        ...(model ? { agent: { model, thinkingLevel } } : {}),
+        init: async (tx, nativeId) => {
+          (await tx.doc(Admissions, nativeId)).conversationId = conversationId;
+          if (cwd) await configure(tx, nativeId, { cwd });
+          const index = await tx.doc(Registry);
+          RegistrySchema.parse(index);
+          index.conversations.push({ ...entry, nativeId });
+        },
+      },
+      context,
+    );
+    changed(conversationId);
+    return ConversationMetadataSchema.parse(entry);
+  }
+
   async function update(input: ConversationUpdate) {
     const { conversation } = await find(input.conversationId);
     const cwd = input.action === 'project' && input.cwd !== null ? await projectDirectory(input.cwd) : null;
@@ -353,6 +417,47 @@ export default defineModule(ctx => {
       activeTurnOf,
       childrenOf,
       list: async () => (await owned()).map(publicEntry),
+      create: input => serialize(() => createConversation(input, { rejectNonOwner: true }), 'creations'),
+      submit: input => serialize(() => submitConversationMessage(submitDeps, SubmissionSchema.parse(input))),
+      async submission(conversationId, requestId) {
+        const { conversation } = await find(conversationId, true);
+        const record = await conversation.commit(
+          tx => tx.submissionByRequest(conversation.id, requestId),
+          context,
+        );
+        if (!record) return undefined;
+        return harness().submission(record.id, context);
+      },
+      async requestResult(conversationId, requestId) {
+        const { conversation } = await find(conversationId, true);
+        const [stored, admitted] = await Promise.all([ledger(conversation), requests(conversation)]);
+        const target = admitted.find(request => request.requestId === requestId);
+        if (!target) throw new ModuleError('unknown_request');
+        const admittedRow = stored.requests.find(row => row.requestId === requestId);
+        const record = admittedRow?.inherited
+          ? undefined
+          : await conversation.commit(
+              tx => tx.submissionByRequest(conversation.id, requestId),
+              context,
+            );
+        if (target.entry === undefined) {
+          return { requestId, status: target.status, reply: '', toolResults: [] };
+        }
+        const placed = admitted
+          .flatMap(request => (request.entry === undefined ? [] : [request.entry]))
+          .sort((a, b) => a - b);
+        const next = placed.find(entryId => entryId > target.entry!);
+        const nextBound = next !== undefined ? ((next - 1) as EntryId) : undefined;
+        const answerBound = record?.type === 'input' && record.status === 'done' ? record.answer : undefined;
+        let maxEntryId: EntryId | undefined;
+        if (answerBound !== undefined && nextBound !== undefined) {
+          maxEntryId = answerBound < nextBound ? answerBound : nextBound;
+        } else {
+          maxEntryId = answerBound ?? nextBound;
+        }
+        const entries = await entriesRange(conversation, target.entry, maxEntryId);
+        return buildRequestResult(entries, target);
+      },
       projectDirectories: async () => projects.directories((await owned()).map(publicEntry)),
       workspaces: async () =>
         (await roots()).map(entry => ({
@@ -495,35 +600,7 @@ export default defineModule(ctx => {
           return null;
         }),
       create: ({ conversationId, cwd: requestedCwd }) =>
-        serialize(async () => {
-          const existing = (await registry()).conversations.find(
-            item => item.conversationId === conversationId,
-          );
-          if (existing) return publicEntry(existing);
-          const cwd = requestedCwd === undefined ? null : await projectDirectory(requestedCwd);
-          const entry = {
-            ...newEntry(conversationId, ctx.now()),
-            project: cwd ? { cwd, branch: null } : null,
-          };
-          const model = models().modelFor(undefined);
-          const thinkingLevel = models().thinkingFor(model) as ModelThinkingLevel;
-          await harness().createConversation(
-            {
-              ownership: { kind: 'ownerless' },
-              ...(model ? { agent: { model, thinkingLevel } } : {}),
-              init: async (tx, nativeId) => {
-                (await tx.doc(Admissions, nativeId)).conversationId = conversationId;
-                if (cwd) await configure(tx, nativeId, { cwd });
-                const index = await tx.doc(Registry);
-                RegistrySchema.parse(index);
-                index.conversations.push({ ...entry, nativeId });
-              },
-            },
-            context,
-          );
-          changed(conversationId);
-          return ConversationMetadataSchema.parse(entry);
-        }, 'creations'),
+        serialize(() => createConversation({ conversationId, cwd: requestedCwd }), 'creations'),
       update: input => serialize(() => update(input)),
       snapshot: async ({ conversationId, page }) => {
         const { conversation } = await find(conversationId, true);

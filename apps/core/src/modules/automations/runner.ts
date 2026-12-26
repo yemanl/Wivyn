@@ -5,8 +5,9 @@ import { access, constants, realpath, stat } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
-import { ModuleError, type QuietHours } from '@wivyn/protocol';
+import { errorCode, ModuleError, type QuietHours, TASK_TOOL, TaskDetailsSchema } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
+import type { RequestToolResult } from '../conversations/types.js';
 import { isInQuietHours, isWithinActiveHours, planCatchUp, SEVEN_DAYS_MS } from './cron.js';
 import type { AutomationRun } from './schema.js';
 import { type AutomationRecord, type AutomationsStore, assertSafeRelativeScriptPath } from './store.js';
@@ -111,11 +112,43 @@ function summarizeOutput(text: string): string {
   return chosen.slice(0, MAX_SUMMARY_CHARS);
 }
 
-function extractStagedBranch(text: string): string | null {
-  const match =
-    /staged on branch [`'"]?([A-Za-z0-9._:/-]+)[`'"]?/i.exec(text) ??
-    /branch\s+[`'"]?([A-Za-z0-9._:/-]+)[`'"]?/i.exec(text);
-  return match?.[1] ? match[1].slice(0, 200) : null;
+/** Reads the active staged LayerFS branch from structured `task` tool results for a single run. */
+export function extractStagedBranchFromTools(
+  toolResults: readonly RequestToolResult[],
+): string | null {
+  const active: string[] = [];
+  const pushBranch = (branch: string | undefined) => {
+    const trimmed = branch?.trim();
+    if (!trimmed) return;
+    const idx = active.indexOf(trimmed);
+    if (idx >= 0) active.splice(idx, 1);
+    active.push(trimmed);
+  };
+  const dropBranch = (branch: string | undefined) => {
+    const trimmed = branch?.trim();
+    if (!trimmed) return;
+    const idx = active.indexOf(trimmed);
+    if (idx >= 0) active.splice(idx, 1);
+  };
+
+  for (const tool of toolResults) {
+    if (tool.name !== TASK_TOOL || tool.isError) continue;
+    const parsed = TaskDetailsSchema.safeParse(tool.details);
+    if (!parsed.success) continue;
+    const details = parsed.data;
+    if (details.action === 'apply' || details.action === 'discard') {
+      dropBranch(details.branch);
+      continue;
+    }
+    if (details.stagedBranch) pushBranch(details.stagedBranch);
+    if (details.tasks) {
+      for (const child of details.tasks) {
+        if (!child.error && child.stagedBranch) pushBranch(child.stagedBranch);
+      }
+    }
+  }
+  const branch = active.at(-1);
+  return branch ? branch.slice(0, 200) : null;
 }
 
 function formatExecError(error: unknown): string {
@@ -309,13 +342,28 @@ export function createAutomationRunner(
           runId,
           dryRun: automation.mode === 'code_dry_run',
         });
+        const stagedBranch =
+          automation.mode === 'code_dry_run'
+            ? (result.stagedBranch?.trim().slice(0, 200) || null)
+            : (result.stagedBranch ?? null);
+        if (automation.mode === 'code_dry_run' && !stagedBranch) {
+          return store().finishRun(runId, {
+            status: 'failed',
+            reason,
+            summary: result.summary ? result.summary.slice(0, MAX_SUMMARY_CHARS) : null,
+            stdout: result.stdout ? result.stdout.slice(0, MAX_STDOUT_CHARS) : null,
+            conversationId: result.conversationId ?? automation.conversationId ?? null,
+            stagedBranch: null,
+            error: 'dry_run_no_staged_branch',
+          });
+        }
         return store().finishRun(runId, {
           status: 'succeeded',
           reason,
           summary: result.summary ? result.summary.slice(0, MAX_SUMMARY_CHARS) : 'Completed',
           stdout: result.stdout ? result.stdout.slice(0, MAX_STDOUT_CHARS) : null,
           conversationId: result.conversationId ?? automation.conversationId ?? null,
-          stagedBranch: result.stagedBranch ?? null,
+          stagedBranch,
         });
       } catch (error) {
         return store().finishRun(runId, {
@@ -343,65 +391,88 @@ export function createAutomationRunner(
     }
 
     const conversations = ctx.use('conversations');
+    let targetConversationId: string | null = automation.conversationId ?? null;
     try {
       const requestId = randomUUID();
-      let targetConversationId: string;
-      let submission: Awaited<ReturnType<typeof conversations.appendExploration>>;
 
       if (automation.conversationId) {
-        const workspaces = await conversations.workspaces();
-        const existing = workspaces.find(w => w.conversationId === automation.conversationId);
-        if (existing?.origin === 'pulse') {
+        const owned = await conversations.list();
+        const existing = owned.find(item => item.conversationId === automation.conversationId);
+        if (existing) {
           targetConversationId = existing.conversationId;
-          submission = await conversations.appendExploration({
-            conversationId: targetConversationId,
-            requestId,
-            message: prompt,
-          });
-        } else if (existing) {
-          targetConversationId = existing.conversationId;
-          const conv = await conversations.resolve(targetConversationId);
-          submission = await conv.submit({ type: 'input', content: prompt, requestId }, BACKGROUND_CONTEXT);
         } else {
+          const existingWorkspace = (await conversations.workspaces()).find(
+            item => item.conversationId === automation.conversationId,
+          );
+          if (existingWorkspace) {
+            throw new ModuleError('invalid_automation_conversation');
+          }
           targetConversationId = automation.conversationId;
-          await conversations.exploration({
-            conversationId: targetConversationId,
-            cwd: automation.cwd ?? ctx.home,
-            title: automation.name.slice(0, 100),
-          });
-          submission = await conversations.appendExploration({
-            conversationId: targetConversationId,
-            requestId,
-            message: prompt,
-          });
+          try {
+            await conversations.create({
+              conversationId: targetConversationId,
+              ...(automation.cwd ? { cwd: automation.cwd } : {}),
+              title: automation.name.slice(0, 100),
+            });
+          } catch (error) {
+            if (errorCode(error) === 'conversation_identity_conflict') {
+              throw new ModuleError('invalid_automation_conversation');
+            }
+            throw error;
+          }
         }
       } else {
         targetConversationId = randomUUID();
-        await conversations.exploration({
+        await conversations.create({
           conversationId: targetConversationId,
-          cwd: automation.cwd ?? ctx.home,
+          ...(automation.cwd ? { cwd: automation.cwd } : {}),
           title: automation.name.slice(0, 100),
         });
-        submission = await conversations.appendExploration({
+      }
+
+      await conversations.submit({
+        schemaVersion: 1,
+        requestId,
+        conversationId: targetConversationId,
+        message: prompt,
+      });
+      const submission = await conversations.submission(targetConversationId, requestId);
+      if (!submission) {
+        return store().finishRun(runId, {
+          status: 'failed',
+          reason,
           conversationId: targetConversationId,
-          requestId,
-          message: prompt,
+          error: 'submission_missing',
         });
       }
 
       const outcome = await submission.wait(BACKGROUND_CONTEXT);
       if (outcome.status !== 'done') {
+        const detail = outcome.type === 'input' ? outcome.reason : outcome.status;
         return store().finishRun(runId, {
           status: 'failed',
           reason,
           conversationId: targetConversationId,
-          error: `agent_turn_${outcome.status}`,
+          error: `agent_turn_${detail}`,
         });
       }
 
-      const transcript = await conversations.messages(targetConversationId);
-      const lastReply = [...transcript.messages].reverse().find(m => m.role === 'wivyn')?.text ?? '';
-      const stagedBranch = automation.mode === 'code_dry_run' ? extractStagedBranch(lastReply) : null;
+      const result = await conversations.requestResult(targetConversationId, requestId);
+      const lastReply = result.reply;
+      const stagedBranch =
+        automation.mode === 'code_dry_run' ? extractStagedBranchFromTools(result.toolResults) : null;
+      if (automation.mode === 'code_dry_run' && !stagedBranch) {
+        const failedSummary = lastReply ? summarizeOutput(lastReply) : null;
+        return store().finishRun(runId, {
+          status: 'failed',
+          reason,
+          summary: failedSummary,
+          stdout: lastReply ? lastReply.slice(0, MAX_STDOUT_CHARS) : null,
+          conversationId: targetConversationId,
+          stagedBranch: null,
+          error: 'dry_run_no_staged_branch',
+        });
+      }
 
       return store().finishRun(runId, {
         status: 'succeeded',
@@ -415,6 +486,7 @@ export function createAutomationRunner(
       return store().finishRun(runId, {
         status: 'failed',
         reason,
+        conversationId: targetConversationId,
         error: formatExecError(error),
       });
     }

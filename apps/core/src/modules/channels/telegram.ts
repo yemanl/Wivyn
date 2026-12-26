@@ -1,7 +1,6 @@
-import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { systemNow } from '../../runtime/clock.js';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { errorCode } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
-import type { ConversationsApi } from '../conversations/types.js';
 import { DEFAULT_TELEGRAM_API_BASE_URL, TELEGRAM_MAX_CHUNK_CHARS } from './schema.js';
 
 export type TelegramUser = {
@@ -315,73 +314,17 @@ export async function raceTimeoutOrAbort<T>(
   });
 }
 
-type DirectConversationsApi = ConversationsApi & {
-  create?: (input: { conversationId: string; cwd?: string }) => Promise<{ conversationId: string }>;
-  submit?: (input: {
-    schemaVersion: 1;
-    requestId: string;
-    conversationId: string;
-    message: string;
-  }) => Promise<unknown>;
-};
+/** Derives a stable RFC 4122 UUID for a Telegram message so redeliveries remain idempotent by requestId. */
+export function telegramMessageRequestId(chatId: string, messageId: number): string {
+  const hash = createHash('sha256').update(`wivyn:telegram:${chatId}:${messageId}`).digest();
+  hash[6] = (hash[6]! & 0x0f) | 0x50;
+  hash[8] = (hash[8]! & 0x3f) | 0x80;
+  const hex = hash.subarray(0, 16).toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
 
 const REPLY_TIMEOUT_TEXT = 'Still working on that — check the Wivyn desktop app for the full response.';
 const REPLY_FAILED_TEXT = 'Sorry, I could not complete that request. Check Wivyn on desktop for details.';
-
-async function waitForDirectReply(
-  conv: DirectConversationsApi,
-  conversationId: string,
-  requestId: string,
-  beforeLast: number | undefined,
-  beforeCount: number,
-  replyTimeoutMs: number,
-  replyPollIntervalMs: number,
-  signal: AbortSignal,
-): Promise<string> {
-  const deadline = systemNow() + replyTimeoutMs;
-  let wakeController: AbortController | null = null;
-  const unsubscribe =
-    typeof conv.onWorking === 'function'
-      ? conv.onWorking(id => {
-          if (id === conversationId) wakeController?.abort();
-        })
-      : () => {};
-
-  const readReply = async (): Promise<string | null> => {
-    const transcript = await conv.messages(conversationId, beforeLast);
-    const replies = transcript.messages.filter(m => m.role === 'wivyn' && m.text.trim().length > 0);
-    const fresh = beforeLast !== undefined ? replies : replies.slice(beforeCount);
-    return fresh.length > 0 ? fresh.map(m => m.text).join('\n\n') : null;
-  };
-
-  try {
-    while (!signal.aborted && systemNow() < deadline) {
-      if (typeof conv.turns === 'function') {
-        const turn = (await conv.turns(conversationId)).find(t => t.requestId === requestId);
-        if (turn && turn.status !== 'pending') {
-          if (turn.status === 'answered') return (await readReply()) ?? 'Done.';
-          return turn.status === 'cancelled' ? 'That request was cancelled.' : REPLY_FAILED_TEXT;
-        }
-      } else {
-        const reply = await readReply();
-        const busy = typeof conv.isWorking === 'function' ? conv.isWorking(conversationId) : false;
-        if (reply && !busy) return reply;
-      }
-      const remaining = deadline - systemNow();
-      if (remaining <= 0) break;
-      wakeController = new AbortController();
-      await sleepAbortable(
-        Math.min(replyPollIntervalMs, remaining),
-        AbortSignal.any([signal, wakeController.signal]),
-      );
-      wakeController = null;
-    }
-  } finally {
-    unsubscribe();
-  }
-  if (signal.aborted) return '';
-  return (await readReply().catch(() => null)) ?? REPLY_TIMEOUT_TEXT;
-}
 
 export async function runConversationTurn(params: {
   ctx: ModuleContext;
@@ -389,85 +332,59 @@ export async function runConversationTurn(params: {
   activeConversationId: string | null;
   onConversationCreated: (id: string) => Promise<void>;
   replyTimeoutMs: number;
-  replyPollIntervalMs: number;
+  replyPollIntervalMs?: number;
   signal: AbortSignal;
+  requestId?: string | undefined;
 }): Promise<string> {
-  const {
-    ctx,
-    text,
-    activeConversationId,
-    onConversationCreated,
-    replyTimeoutMs,
-    replyPollIntervalMs,
-    signal,
-  } = params;
+  const { ctx, text, activeConversationId, onConversationCreated, replyTimeoutMs, signal } = params;
   if (!ctx.has('conversations')) return 'Wivyn conversations runtime is currently unavailable.';
   if (ctx.has('models') && ctx.use('models').readiness() !== 'ready') {
     return 'Wivyn model is not configured yet. Configure a model in Wivyn Settings first.';
   }
-  const conv = ctx.use('conversations') as DirectConversationsApi;
-  const requestId = randomUUID();
+  const conv = ctx.use('conversations');
+  const requestId = params.requestId ?? randomUUID();
 
-  if (typeof conv.create === 'function' && typeof conv.submit === 'function') {
-    let conversationId = activeConversationId;
-    if (!conversationId) {
-      conversationId = randomUUID();
-      await conv.create({ conversationId });
-      await onConversationCreated(conversationId);
-    } else if (typeof conv.list === 'function') {
-      if (!(await conv.list()).some(item => item.conversationId === conversationId)) {
+  let conversationId = activeConversationId;
+  if (!conversationId) {
+    conversationId = randomUUID();
+    await conv.create({ conversationId });
+    await onConversationCreated(conversationId);
+  } else {
+    const owned = await conv.list();
+    if (!owned.some(item => item.conversationId === conversationId)) {
+      const existingWorkspace = (await conv.workspaces()).find(
+        item => item.conversationId === conversationId,
+      );
+      if (existingWorkspace) {
+        conversationId = randomUUID();
         await conv.create({ conversationId });
+        await onConversationCreated(conversationId);
+      } else {
+        try {
+          await conv.create({ conversationId });
+        } catch (error) {
+          if (errorCode(error) !== 'conversation_identity_conflict') throw error;
+          conversationId = randomUUID();
+          await conv.create({ conversationId });
+          await onConversationCreated(conversationId);
+        }
       }
     }
-    const before = await conv.messages(conversationId);
-    const beforeCount = before.messages.filter(m => m.role === 'wivyn').length;
-    await conv.submit({ schemaVersion: 1, requestId, conversationId, message: text });
-    return waitForDirectReply(
-      conv,
-      conversationId,
-      requestId,
-      before.last,
-      beforeCount,
-      replyTimeoutMs,
-      replyPollIntervalMs,
-      signal,
-    );
   }
 
-  const existing = activeConversationId
-    ? (await conv.workspaces()).find(w => w.conversationId === activeConversationId)
-    : undefined;
-  let targetId: string;
-  let submission: Awaited<ReturnType<ConversationsApi['appendExploration']>>;
-  let beforeLast: number | undefined;
-
-  if (existing) {
-    targetId = existing.conversationId;
-    beforeLast = (await conv.messages(targetId)).last;
-    submission =
-      existing.origin === 'pulse'
-        ? await conv.appendExploration({ conversationId: targetId, requestId, message: text })
-        : await (await conv.resolve(targetId)).submit(
-            { type: 'input', content: text, requestId },
-            BACKGROUND_CONTEXT,
-          );
-  } else {
-    targetId = activeConversationId ?? randomUUID();
-    await conv.exploration({ conversationId: targetId, cwd: ctx.home, title: 'Telegram' });
-    if (activeConversationId !== targetId) await onConversationCreated(targetId);
-    beforeLast = (await conv.messages(targetId)).last;
-    submission = await conv.appendExploration({ conversationId: targetId, requestId, message: text });
-  }
+  await conv.submit({ schemaVersion: 1, requestId, conversationId, message: text });
+  const submission = await conv.submission(conversationId, requestId);
+  if (!submission) return REPLY_FAILED_TEXT;
 
   const settled = await raceTimeoutOrAbort(submission.wait(BACKGROUND_CONTEXT), replyTimeoutMs, signal);
   if (settled.kind === 'aborted') return '';
   if (settled.kind === 'timeout') return REPLY_TIMEOUT_TEXT;
-  if (settled.value.status !== 'done') return REPLY_FAILED_TEXT;
+  if (settled.value.status !== 'done') {
+    return settled.value.type === 'input' && settled.value.reason === 'aborted'
+      ? 'That request was cancelled.'
+      : REPLY_FAILED_TEXT;
+  }
 
-  const after = await conv.messages(targetId, beforeLast);
-  const reply = after.messages
-    .filter(m => m.role === 'wivyn' && m.text.trim().length > 0)
-    .map(m => m.text)
-    .join('\n\n');
-  return reply || 'Done.';
+  const result = await conv.requestResult(conversationId, requestId);
+  return result.reply || 'Done.';
 }

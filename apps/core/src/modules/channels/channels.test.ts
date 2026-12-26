@@ -371,7 +371,8 @@ test('inbound owner message emits incoming, sends typing, persists conversation,
   const submitted: Array<{ conversationId: string; message: string }> = [];
   type FakeConv = {
     messages: Array<{ entry: number; role: 'owner' | 'wivyn'; text: string; at: string }>;
-    turns: Array<{ requestId: string; message: string; status: 'pending' | 'answered' }>;
+    turns: Array<{ requestId: string; message: string; status: 'pending' | 'answered'; reply?: string }>;
+    waiters: Map<string, Promise<{ type: 'input'; status: 'done' }>>;
   };
   const transcripts = new Map<string, FakeConv>();
   const workingListeners = new Set<(id: string, working: boolean) => void>();
@@ -383,9 +384,12 @@ test('inbound owner message emits incoming, sends typing, persists conversation,
     name: 'conversations',
     api: {
       list: async () => [...transcripts.keys()].map(conversationId => ({ conversationId })),
+      workspaces: async () => [...transcripts.keys()].map(conversationId => ({ conversationId })),
       create: async ({ conversationId }: { conversationId: string }) => {
         createdIds.push(conversationId);
-        if (!transcripts.has(conversationId)) transcripts.set(conversationId, { messages: [], turns: [] });
+        if (!transcripts.has(conversationId)) {
+          transcripts.set(conversationId, { messages: [], turns: [], waiters: new Map() });
+        }
         return { conversationId };
       },
       submit: async (input: { requestId: string; conversationId: string; message: string }) => {
@@ -401,11 +405,19 @@ test('inbound owner message emits incoming, sends typing, persists conversation,
           state.messages.push({ entry: state.messages.length + 1, role, text, at });
         state.turns.push(turn);
         push('owner', input.message);
-        setTimeout(() => {
-          push('wivyn', submitted.length === 1 ? longReply : `Echo: ${input.message}`);
-          turn.status = 'answered';
-          for (const listener of workingListeners) listener(input.conversationId, false);
-        }, 25);
+        const reply = submitted.length === 1 ? longReply : `Echo: ${input.message}`;
+        state.waiters.set(
+          input.requestId,
+          new Promise(resolve => {
+            setTimeout(() => {
+              push('wivyn', reply);
+              turn.reply = reply;
+              turn.status = 'answered';
+              for (const listener of workingListeners) listener(input.conversationId, false);
+              resolve({ type: 'input', status: 'done' });
+            }, 25);
+          }),
+        );
         return {
           schemaVersion: 1,
           conversationId: input.conversationId,
@@ -413,8 +425,21 @@ test('inbound owner message emits incoming, sends typing, persists conversation,
           durable: true,
         };
       },
+      submission: async (conversationId: string, requestId: string) => {
+        const waiter = transcripts.get(conversationId)?.waiters.get(requestId);
+        return waiter ? { wait: () => waiter } : undefined;
+      },
+      requestResult: async (conversationId: string, requestId: string) => {
+        const turn = transcripts.get(conversationId)?.turns.find(t => t.requestId === requestId);
+        return {
+          requestId,
+          status: turn?.status ?? 'pending',
+          reply: turn?.reply ?? '',
+          toolResults: [],
+        };
+      },
       messages: async (conversationId: string, after?: number) => {
-        const state = transcripts.get(conversationId) ?? { messages: [], turns: [] };
+        const state = transcripts.get(conversationId) ?? { messages: [], turns: [], waiters: new Map() };
         return {
           messages: after === undefined ? state.messages : state.messages.filter(m => m.entry > after),
           last: state.messages.at(-1)?.entry ?? after,
