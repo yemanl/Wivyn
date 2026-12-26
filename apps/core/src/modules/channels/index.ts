@@ -34,6 +34,7 @@ import {
   runConversationTurn,
   sendChunkedText,
   sleepAbortable,
+  telegramMessageRequestId,
   type TelegramClient,
   type TelegramMessage,
 } from './telegram.js';
@@ -139,7 +140,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       return { sentCount, chatIds };
     }
 
-    const askConversation = (text: string, signal: AbortSignal) =>
+    const askConversation = (text: string, signal: AbortSignal, requestId: string) =>
       runConversationTurn({
         ctx,
         text,
@@ -152,6 +153,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
         replyTimeoutMs,
         replyPollIntervalMs,
         signal,
+        requestId,
       });
 
     async function handleIncomingMessage(
@@ -217,7 +219,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
         }),
       );
       await client.sendChatAction({ chatId, action: 'typing' }, signal).catch(() => {});
-      const reply = await askConversation(text, signal);
+      const reply = await askConversation(text, signal, telegramMessageRequestId(chatId, message.message_id));
       if (reply && !signal.aborted) await sendChunkedText(client, chatId, reply, signal);
     }
 

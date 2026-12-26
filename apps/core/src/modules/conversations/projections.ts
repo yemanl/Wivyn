@@ -20,7 +20,7 @@ import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime
 import type { storedImages } from './input.js';
 import type { Ledger } from './registry.js';
 import { projectTranscript, type Request, transcriptPage } from './transcript.js';
-import type { SettledRun } from './types.js';
+import type { RequestResult, RequestToolResult, SettledRun } from './types.js';
 
 /** Reads a conversation's entries after `after`, oldest first. */
 export async function entriesOf(conversation: Conversation, after?: number): Promise<EntryRecord[]> {
@@ -29,6 +29,32 @@ export async function entriesOf(conversation: Conversation, after?: number): Pro
   do {
     const read = await conversation.entries(
       { order: 'ascending', ...(after === undefined ? {} : { minEntryId: (after + 1) as EntryId }) },
+      500,
+      cursor,
+      context,
+    );
+    entries.push(...read.items);
+    cursor = read.next;
+  } while (cursor);
+  return entries;
+}
+
+/** Reads a conversation's entries within `[minEntryId, maxEntryId]` inclusive, oldest first. */
+export async function entriesRange(
+  conversation: Conversation,
+  minEntryId: EntryId,
+  maxEntryId?: EntryId,
+): Promise<EntryRecord[]> {
+  if (maxEntryId !== undefined && maxEntryId < minEntryId) return [];
+  const entries: EntryRecord[] = [];
+  let cursor: Parameters<typeof conversation.entries>[2];
+  do {
+    const read = await conversation.entries(
+      {
+        order: 'ascending',
+        minEntryId,
+        ...(maxEntryId !== undefined ? { maxEntryId } : {}),
+      },
       500,
       cursor,
       context,
@@ -213,6 +239,57 @@ function extractAssistantText(content: readonly { type?: string; text?: string }
     }
   }
   return out.trim();
+}
+
+function extractToolResultText(content: string | readonly { type?: string; text?: string }[]): string {
+  if (typeof content === 'string') return content;
+  const parts: string[] = [];
+  for (let i = 0; i < content.length; i++) {
+    const block = content[i]!;
+    parts.push(block.type === 'text' ? (block.text ?? '') : '[image]');
+  }
+  return parts.join('\n');
+}
+
+export function buildRequestResult(
+  entries: readonly EntryRecord[],
+  request: Pick<Request, 'requestId' | 'status'>,
+): RequestResult {
+  const replyParts: string[] = [];
+  const toolResults: RequestToolResult[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!;
+    const model = entry.model;
+    if (!model) continue;
+    if (entry.kind === 'pi.assistant') {
+      for (let m = 0; m < model.length; m++) {
+        const msg = model[m]!;
+        if (msg.role === 'assistant' && msg.stopReason !== 'aborted' && msg.stopReason !== 'error') {
+          const text = extractAssistantText(msg.content as readonly { type?: string; text?: string }[]);
+          if (text) replyParts.push(text);
+        }
+      }
+    } else if (entry.kind === 'pi.tool-result') {
+      for (let m = 0; m < model.length; m++) {
+        const msg = model[m]!;
+        if (msg.role === 'toolResult') {
+          toolResults.push({
+            callId: msg.toolCallId,
+            name: msg.toolName,
+            isError: Boolean(msg.isError),
+            output: extractToolResultText(msg.content as string | readonly { type?: string; text?: string }[]),
+            details: msg.details ?? null,
+          });
+        }
+      }
+    }
+  }
+  return {
+    requestId: request.requestId,
+    status: request.status,
+    reply: replyParts.join('\n\n'),
+    toolResults,
+  };
 }
 
 export function buildEvidenceTurns(

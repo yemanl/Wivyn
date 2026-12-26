@@ -1,7 +1,25 @@
-import type { Conversation, Tx } from '@earendil-works/pi-durable';
-import type { ConversationMetadata, Turn } from '@wivyn/protocol';
+import type { Conversation, Submission as DurableSubmission, Tx } from '@earendil-works/pi-durable';
+import type { Admission, ConversationMetadata, SubmissionSchema, Turn } from '@wivyn/protocol';
+import type { z } from 'zod';
 import type { EvidenceTurn } from '../../runtime/mind.js';
 import type { ConversationMessage } from './transcript.js';
+
+export type SubmissionInput = z.input<typeof SubmissionSchema>;
+
+export type RequestToolResult = {
+  readonly callId: string;
+  readonly name: string;
+  readonly isError: boolean;
+  readonly output: string;
+  readonly details: unknown;
+};
+
+export type RequestResult = {
+  readonly requestId: string;
+  readonly status: Turn['status'];
+  readonly reply: string;
+  readonly toolResults: readonly RequestToolResult[];
+};
 
 export type WorkingActivity = {
   origin: 'owner' | 'pulse';
@@ -50,6 +68,18 @@ export type ConversationsApi = {
   childrenOf(parentConversationId: string): Promise<string[]>;
   /** The public metadata of every conversation of the owner's, the archived ones included; children are not listed. */
   list(): Promise<ConversationMetadata[]>;
+  /** Create (or idempotently return) an owner conversation visible in `conversations.list()`. */
+  create(input: {
+    conversationId: string;
+    cwd?: string | undefined;
+    title?: string | undefined;
+  }): Promise<ConversationMetadata>;
+  /** Admit and submit an owner turn through the durable Admissions ledger (idempotent by `requestId`). */
+  submit(input: SubmissionInput): Promise<Admission>;
+  /** Reacquire the Pi Durable submission handle for an admitted request, if submitted. */
+  submission(conversationId: string, requestId: string): Promise<DurableSubmission | undefined>;
+  /** Read status, reply text, and structured tool results scoped strictly to `requestId`. */
+  requestResult(conversationId: string, requestId: string): Promise<RequestResult>;
   exploration(input: { conversationId: string; cwd: string; title: string }): Promise<Conversation>;
   appendExploration(input: {
     conversationId: string;
