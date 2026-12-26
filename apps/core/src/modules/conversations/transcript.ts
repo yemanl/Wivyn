@@ -8,6 +8,9 @@ import {
   type Turn,
 } from '@wivyn/protocol';
 import type { ModuleTool } from '../../runtime/module.js';
+import { assistantTruncation, type TruncationKind } from '../../runtime/completion-errors.js';
+
+export { assistantTruncation, type TruncationKind };
 
 type Item = TranscriptItem extends infer T ? (T extends TranscriptItem ? Omit<T, 'seq'> : never) : never;
 type ToolItem = Extract<Item, { type: 'tool' }>;
@@ -31,11 +34,17 @@ export type Request = {
   files?: string[] | undefined;
   status: Turn['status'];
   entry: EntryId | undefined;
+  truncation?: TruncationKind | undefined;
 };
 
-/** Settled turn state of an admitted request. An aborted settlement is a cancellation, not a provider failure. */
-export function turnStatus(record: SubmissionRecord | undefined): Turn['status'] {
-  if (record?.type === 'input' && record.status === 'done') return 'answered';
+/**
+ * Settled turn state of an admitted request. An aborted settlement is a cancellation, not a provider failure;
+ * a response that ended with `stopReason: 'length'` is a failed turn rather than an answered one.
+ */
+export function turnStatus(record: SubmissionRecord | undefined, answer?: EntryRecord): Turn['status'] {
+  if (record?.type === 'input' && record.status === 'done') {
+    return assistantTruncation(answer) ? 'failed' : 'answered';
+  }
   if (record?.type === 'input' && record.status === 'unanswered')
     return record.reason === 'aborted' ? 'cancelled' : 'failed';
   return 'pending';
@@ -248,7 +257,12 @@ export function projectTranscript({
     items.push({ seq: items.length, type: 'error', requestId: current, live: false, code: 'provider_failed' });
   };
 
-  const assistant = (content: readonly Block[], aborted: boolean, isLive: boolean) => {
+  const assistant = (
+    content: readonly Block[],
+    partial: boolean,
+    isLive: boolean,
+    truncatedByLength = false,
+  ) => {
     for (let i = 0; i < content.length; i++) {
       const block = content[i]!;
       const bType = block.type;
@@ -259,7 +273,7 @@ export function projectTranscript({
       } else if (bType === 'text') {
         if (block.text) {
           items.push(
-            aborted
+            partial
               ? { seq: items.length, type: 'partial', requestId: current, live: isLive, text: clip(block.text) }
               : { seq: items.length, type: 'message', role: 'wivyn', requestId: current, live: isLive, text: clip(block.text) },
           );
@@ -273,13 +287,13 @@ export function projectTranscript({
           callId: block.id,
           name: block.name,
           arguments: clipJson(block.arguments ?? {}),
-          status: 'pending',
-          output: '',
+          status: truncatedByLength ? 'error' : 'pending',
+          output: truncatedByLength ? 'Tool call truncated by output token limit and not executed.' : '',
           truncated: false,
-          details: null,
-          contentType: contentType(toolNamed(block.name), null, ''),
+          details: truncatedByLength ? { truncated: true, reason: 'length' } : null,
+          contentType: truncatedByLength ? 'text' : contentType(toolNamed(block.name), null, ''),
         };
-        tools.set(block.id, tool);
+        if (!truncatedByLength) tools.set(block.id, tool);
         items.push(tool);
       }
     }
@@ -334,7 +348,13 @@ export function projectTranscript({
           ...(files?.length ? { files } : {}),
         });
       } else if (kind === 'pi.assistant' && message.role === 'assistant') {
-        assistant(message.content as Block[], message.stopReason === 'aborted', false);
+        const truncatedByLength = message.stopReason === 'length';
+        assistant(
+          message.content as Block[],
+          message.stopReason === 'aborted' || truncatedByLength,
+          false,
+          truncatedByLength,
+        );
       } else if (kind === 'pi.tool-result' && message.role === 'toolResult') {
         let tool = tools.get(message.toolCallId);
         if (!tool) {
