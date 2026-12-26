@@ -6,7 +6,31 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { TASK_TOOL, TaskDetailsSchema } from '@wivyn/protocol';
 import { defineModule, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
-import { gateway, openCore, streamed, toolCalls, until } from '../../testing/core.js';
+import { chunk, gateway, openCore, streamed, toolCalls, until } from '../../testing/core.js';
+
+function lengthText(text: string) {
+  return chunk({ role: 'assistant', content: text }) + chunk({}, 'length') + 'data: [DONE]\n\n';
+}
+
+function lengthToolCall(call: { id: string; name: string; rawArguments: string }, prefixText?: string) {
+  const prefix = prefixText ? chunk({ role: 'assistant', content: prefixText }) : '';
+  return (
+    prefix +
+    chunk({
+      role: 'assistant',
+      tool_calls: [
+        {
+          index: 0,
+          id: call.id,
+          type: 'function',
+          function: { name: call.name, arguments: call.rawArguments },
+        },
+      ],
+    }) +
+    chunk({}, 'length') +
+    'data: [DONE]\n\n'
+  );
+}
 
 function lastUserText(messages: readonly { role: string; content: unknown }[]): string {
   const user = [...messages].reverse().find(m => m.role === 'user');
@@ -579,6 +603,222 @@ test('automation targeting a legacy pulse conversation fails cleanly without app
     assert.equal(run.error, 'invalid_automation_conversation');
     assert.equal(modelCalls, 0);
     assert.deepEqual(await ctx.use('conversations').requestIds(legacyPulseId), []);
+  } finally {
+    await core.close();
+    await model.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('code_dry_run preserves stagedBranch when a turn fails due to length truncation', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-auto-dryrun-trunc-'));
+  type Scenario =
+    | 'staged_then_text_truncated'
+    | 'staged_then_tool_call_truncated'
+    | 'staged_discarded_then_text_truncated'
+    | 'no_stage_text_truncated'
+    | 'non_dry_run_staged_then_text_truncated';
+  let scenario: Scenario = 'staged_then_text_truncated';
+
+  const model = await gateway((body, response) => {
+    let lastUserIndex = -1;
+    for (let i = body.messages.length - 1; i >= 0; i--) {
+      if (body.messages[i]!.role === 'user') {
+        lastUserIndex = i;
+        break;
+      }
+    }
+    const toolResults = body.messages.slice(lastUserIndex + 1).filter(m => m.role === 'tool');
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+
+    if (scenario === 'no_stage_text_truncated') {
+      response.end(lengthText('Partial report before any branch was staged...'));
+      return;
+    }
+
+    if (scenario === 'staged_then_text_truncated' || scenario === 'non_dry_run_staged_then_text_truncated') {
+      if (toolResults.length === 0) {
+        response.end(
+          toolCalls({
+            id: 'call_trunc_stage_text',
+            name: TASK_TOOL,
+            arguments: {
+              kind: 'general',
+              mode: 'dry_run',
+              description: 'Stage candidate before text truncation',
+              prompt: 'Prepare staged changes',
+            },
+          }),
+        );
+        return;
+      }
+      response.end(lengthText('Partial dry-run report cut off by token limit.'));
+      return;
+    }
+
+    if (scenario === 'staged_then_tool_call_truncated') {
+      if (toolResults.length === 0) {
+        response.end(
+          toolCalls({
+            id: 'call_trunc_stage_tool',
+            name: TASK_TOOL,
+            arguments: {
+              kind: 'general',
+              mode: 'dry_run',
+              description: 'Stage candidate before tool truncation',
+              prompt: 'Prepare staged changes',
+            },
+          }),
+        );
+        return;
+      }
+      response.end(
+        lengthToolCall(
+          {
+            id: 'call_cut_mid_args',
+            name: TASK_TOOL,
+            rawArguments: '{"kind":"general","prompt":"truncated',
+          },
+          'Checking one more detail before finishing...',
+        ),
+      );
+      return;
+    }
+
+    if (scenario === 'staged_discarded_then_text_truncated') {
+      if (toolResults.length === 0) {
+        response.end(
+          toolCalls({
+            id: 'call_trunc_stage_discard',
+            name: TASK_TOOL,
+            arguments: {
+              kind: 'general',
+              mode: 'dry_run',
+              description: 'Stage then discard before truncation',
+              prompt: 'Try candidate',
+            },
+          }),
+        );
+        return;
+      }
+      if (toolResults.length === 1) {
+        response.end(
+          toolCalls({
+            id: 'call_trunc_discard',
+            name: TASK_TOOL,
+            arguments: {
+              action: 'discard',
+              branch: 't-truncated-discarded-3',
+            },
+          }),
+        );
+        return;
+      }
+      response.end(lengthText('Discarded branch; starting explanation...'));
+    }
+  });
+
+  type ToolDetails = NonNullable<Awaited<ReturnType<ModuleTool['execute']>>['details']>;
+
+  const stubTaskDetails = defineModule(() => ({
+    name: 'stub-task-details-trunc',
+    wraps: [
+      {
+        kind: 'tool' as const,
+        tool: TASK_TOOL,
+        wrap: (tool: ModuleTool): ModuleTool => ({
+          ...tool,
+          async execute(rawArgs) {
+            const args = rawArgs as { action?: string; branch?: string };
+            if (args.action === 'discard' && args.branch) {
+              const details = TaskDetailsSchema.parse({
+                action: 'discard',
+                branch: args.branch,
+              }) as ToolDetails;
+              return { output: [{ type: 'text', text: `Discarded ${args.branch}` }], details };
+            }
+            const branch =
+              scenario === 'staged_then_tool_call_truncated'
+                ? 't-truncated-staged-2'
+                : scenario === 'staged_discarded_then_text_truncated'
+                  ? 't-truncated-discarded-3'
+                  : 't-truncated-staged-1';
+            const details = TaskDetailsSchema.parse({
+              conversationId: randomUUID(),
+              kind: 'general',
+              changedFiles: ['src/candidate.ts'],
+              stagedBranch: branch,
+            }) as ToolDetails;
+            return { output: [{ type: 'text', text: `Staged ${branch}.` }], details };
+          },
+        }),
+      },
+    ],
+  }));
+
+  const core = await openCore(root, { env: model.env(), extra: [stubTaskDetails] });
+  try {
+    const dryAuto = await core.automations.create({
+      name: 'Truncated Dry Run',
+      mode: 'code_dry_run',
+      scheduleKind: 'interval',
+      intervalMinutes: 60,
+      prompt: 'Propose a staged change',
+      respectQuietHours: false,
+    });
+
+    // 1. Staged branch then final text reply truncated -> failed, preserves stagedBranch and partial reply.
+    scenario = 'staged_then_text_truncated';
+    const textTruncRun = await core.automations.runNow({ id: dryAuto.id });
+    assert.equal(textTruncRun.status, 'failed');
+    assert.equal(textTruncRun.error, 'agent_turn_truncated_text');
+    assert.equal(textTruncRun.stagedBranch, 't-truncated-staged-1');
+    assert.equal(textTruncRun.summary, 'Partial dry-run report cut off by token limit.');
+    assert.equal(textTruncRun.stdout, 'Partial dry-run report cut off by token limit.');
+
+    // 2. Staged branch then incomplete tool call truncated -> failed, preserves stagedBranch.
+    scenario = 'staged_then_tool_call_truncated';
+    const toolTruncRun = await core.automations.runNow({ id: dryAuto.id });
+    assert.equal(toolTruncRun.status, 'failed');
+    assert.equal(toolTruncRun.error, 'agent_turn_truncated_tool_call');
+    assert.equal(toolTruncRun.stagedBranch, 't-truncated-staged-2');
+    assert.equal(toolTruncRun.stdout, 'Checking one more detail before finishing...');
+
+    // 3. Staged branch discarded earlier in the turn then truncated -> failed, stagedBranch null.
+    scenario = 'staged_discarded_then_text_truncated';
+    const discardedTruncRun = await core.automations.runNow({ id: dryAuto.id });
+    assert.equal(discardedTruncRun.status, 'failed');
+    assert.equal(discardedTruncRun.error, 'agent_turn_truncated_text');
+    assert.equal(discardedTruncRun.stagedBranch, null);
+
+    // 4. Control: truncated dry run with nothing staged -> failed, stagedBranch null.
+    scenario = 'no_stage_text_truncated';
+    const noStageTruncRun = await core.automations.runNow({ id: dryAuto.id });
+    assert.equal(noStageTruncRun.status, 'failed');
+    assert.equal(noStageTruncRun.error, 'agent_turn_truncated_text');
+    assert.equal(noStageTruncRun.stagedBranch, null);
+
+    // 5. Control: non-dry-run automation keeps stagedBranch null even if task returned stagedBranch.
+    const regularAuto = await core.automations.create({
+      name: 'Truncated Regular Agent',
+      mode: 'agent',
+      scheduleKind: 'interval',
+      intervalMinutes: 60,
+      prompt: 'Run regular agent turn',
+      respectQuietHours: false,
+    });
+    scenario = 'non_dry_run_staged_then_text_truncated';
+    const regularTruncRun = await core.automations.runNow({ id: regularAuto.id });
+    assert.equal(regularTruncRun.status, 'failed');
+    assert.equal(regularTruncRun.error, 'agent_turn_truncated_text');
+    assert.equal(regularTruncRun.stagedBranch, null);
+
+    // Verify persisted runs also retain stagedBranch on the failed dry-run records.
+    const persistedRuns = (await core.automations.runs({ automationId: dryAuto.id })).runs;
+    const persistedText = persistedRuns.find(r => r.id === textTruncRun.id);
+    const persistedTool = persistedRuns.find(r => r.id === toolTruncRun.id);
+    assert.equal(persistedText?.stagedBranch, 't-truncated-staged-1');
+    assert.equal(persistedTool?.stagedBranch, 't-truncated-staged-2');
   } finally {
     await core.close();
     await model.close();
