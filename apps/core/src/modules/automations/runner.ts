@@ -329,6 +329,7 @@ export function createAutomationRunner(
     conversationId: string,
     reply: string,
     error: string,
+    stagedBranch: string | null = null,
   ): AutomationRun {
     return store().finishRun(runId, {
       status: 'failed',
@@ -336,7 +337,7 @@ export function createAutomationRunner(
       summary: reply ? summarizeOutput(reply) : null,
       stdout: reply ? reply.slice(0, MAX_STDOUT_CHARS) : null,
       conversationId,
-      stagedBranch: null,
+      stagedBranch,
       error,
     });
   }
@@ -477,12 +478,12 @@ export function createAutomationRunner(
 
       const result = await conversations.requestResult(targetConversationId, requestId);
       const lastReply = result.reply;
-      if (result.status !== 'answered') {
-        const error = result.truncation ? `agent_turn_truncated_${result.truncation}` : `agent_turn_${result.status}`;
-        return finishFailedAgentTurn(runId, reason, targetConversationId, lastReply, error);
-      }
       const stagedBranch =
         automation.mode === 'code_dry_run' ? extractStagedBranchFromTools(result.toolResults) : null;
+      if (result.status !== 'answered') {
+        const error = result.truncation ? `agent_turn_truncated_${result.truncation}` : `agent_turn_${result.status}`;
+        return finishFailedAgentTurn(runId, reason, targetConversationId, lastReply, error, stagedBranch);
+      }
       if (automation.mode === 'code_dry_run' && !stagedBranch) {
         return finishFailedAgentTurn(runId, reason, targetConversationId, lastReply, 'dry_run_no_staged_branch');
       }
