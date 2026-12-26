@@ -193,6 +193,17 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return rows.map(toRecord);
   }
 
+  function listReportableTerminal(): BackgroundTaskRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM background_tasks
+         WHERE status IN ('finished', 'failed')
+         ORDER BY ended_at ASC, created_at ASC, rowid ASC`,
+      )
+      .all() as DbRow[];
+    return rows.map(toRecord);
+  }
+
   function listCleanupPending(): BackgroundTaskRecord[] {
     const rows = db
       .prepare(
@@ -336,6 +347,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     listByOwner,
     listUnsettled,
     listUnreported,
+    listReportableTerminal,
     listCleanupPending,
     setChild,
     markRunning,

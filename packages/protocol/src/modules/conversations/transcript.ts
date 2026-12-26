@@ -72,6 +72,7 @@ export const TurnSchema = z.strictObject({
   files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
   createdAt: z.iso.datetime().optional(),
   status: z.enum(['pending', 'answered', 'failed', 'cancelled']),
+  source: MessageSourceSchema.optional(),
 });
 export type Turn = z.infer<typeof TurnSchema>;
 

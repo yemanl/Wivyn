@@ -335,22 +335,26 @@ public struct TranscriptState: Equatable, Sendable {
     }
     guard !hasSettledOutput else { return merged }
 
-    if let lastIndex = merged.indices.last, case .message(let last) = merged[lastIndex], last.role == .wivyn, last.live {
+    if let liveIndex = merged.lastIndex(where: { item in
+      if case .message(let message) = item {
+        return message.role == .wivyn && message.live && message.requestId == requestId
+      }
+      return false
+    }), case .message(let last) = merged[liveIndex] {
       if provisional.text.count > last.text.count, provisional.text.hasPrefix(last.text) {
         var updated = last
         updated.text = provisional.text
-        merged[lastIndex] = .message(updated)
+        merged[liveIndex] = .message(updated)
       }
       return merged
     }
 
-    let hasLiveItemForTurn = merged.contains { item in
-      if case .message(let message) = item { return message.role == .wivyn && message.live && message.requestId == requestId }
-      return false
-    }
-    if !hasLiveItemForTurn {
-      let nextSeq = (merged.last?.seq ?? -1) + 1
-      merged.append(.message(.init(seq: nextSeq, requestId: requestId, live: true, role: .wivyn, text: provisional.text)))
+    let nextSeq = (merged.last?.seq ?? -1) + 1
+    let liveItem: TranscriptItem = .message(.init(seq: nextSeq, requestId: requestId, live: true, role: .wivyn, text: provisional.text))
+    if let anchorIndex = merged.lastIndex(where: { $0.requestId == requestId }) {
+      merged.insert(liveItem, at: anchorIndex + 1)
+    } else {
+      merged.append(liveItem)
     }
     return merged
   }
@@ -380,7 +384,8 @@ public struct TranscriptState: Equatable, Sendable {
         role: .owner,
         text: turn.message,
         images: turn.images,
-        files: turn.files
+        files: turn.files,
+        source: turn.source
       )))
       nextSeq += 1
       if turn.status == .failed {
@@ -392,6 +397,12 @@ public struct TranscriptState: Equatable, Sendable {
   }
 
   private func activePendingRequestId(for projection: ActivityProjection) -> String? {
+    if let active = projection.activeRequestId {
+      if let known = turns.first(where: { $0.requestId == active }), known.status != .pending {
+        return nil
+      }
+      return active
+    }
     if let pending = turns.last(where: { $0.status == .pending }) { return pending.requestId }
     for request in projection.requests.reversed() {
       if case .pending(let pending) = request {

@@ -278,6 +278,10 @@ test('wivyn.task-report entries project with typed source, attribute live assist
   assert.equal(reportItem.text, reportText);
   assert.deepEqual(reportItem.source, { kind: 'backgroundTask', taskId, status: 'finished' });
 
+  // Turn also carries the typed source (including when items are later paginated).
+  assert.equal(projected.turns[0]!.source, undefined);
+  assert.deepEqual(projected.turns[1]!.source, { kind: 'backgroundTask', taskId, status: 'finished' });
+
   const liveReply = projected.items[3]!;
   assert.equal(liveReply.type, 'message');
   assert.equal(liveReply.role, 'wivyn');
@@ -293,5 +297,66 @@ test('wivyn.task-report entries project with typed source, attribute live assist
       { role: 'owner', text: 'Check the logs' },
       { role: 'wivyn', text: 'Started a background check.' },
     ],
+  );
+});
+
+test('upgraded legacy pi.user report preserves Turn/item source and stays excluded from messagesOf', () => {
+  const reportReq = randomUUID();
+  const taskId = 'task-legacy-1';
+  const legacyText = `[Background task finished · ${taskId} · Old report]\nKind: explore\n\nLegacy summary.`;
+  const entries: EntryRecord[] = [
+    {
+      id: 1 as EntryId,
+      conversationId: 1 as EntryRecord['conversationId'],
+      kind: 'pi.user',
+      model: [{ role: 'user', content: legacyText, timestamp: 1_000 }],
+    },
+    {
+      id: 2 as EntryId,
+      conversationId: 1 as EntryRecord['conversationId'],
+      kind: 'pi.assistant',
+      model: [
+        {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'Noted the legacy report.' }],
+          api: 'openai-completions',
+          provider: 'test',
+          model: 'test',
+          usage: {
+            input: 1,
+            output: 1,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 2,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+          },
+          stopReason: 'stop',
+          timestamp: 1_500,
+        },
+      ],
+    },
+  ];
+  const requests = [
+    {
+      requestId: reportReq,
+      message: legacyText,
+      status: 'failed' as const,
+      entry: 1 as EntryId,
+      source: { kind: 'backgroundTask' as const, taskId, status: 'finished' as const },
+    },
+  ];
+
+  const projected = projectTranscript({
+    entries,
+    live: {} as LiveState,
+    requests,
+    tool: () => undefined,
+  });
+  assert.deepEqual(projected.turns[0]!.source, { kind: 'backgroundTask', taskId, status: 'finished' });
+  assert.equal(projected.items[0]!.type, 'message');
+  assert.deepEqual(projected.items[0]!.source, { kind: 'backgroundTask', taskId, status: 'finished' });
+  assert.deepEqual(
+    messagesOf(entries, requests).map(m => ({ role: m.role, text: m.text })),
+    [{ role: 'wivyn', text: 'Noted the legacy report.' }],
   );
 });

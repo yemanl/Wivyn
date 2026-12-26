@@ -116,7 +116,7 @@ extension Session {
   }
 
   func dequeue(_ item: QueuedInput) {
-    guard let conversationId = selection else { return }
+    guard item.source == nil, let conversationId = selection else { return }
     if design {
       conversation.queued.removeAll { $0.requestId == item.requestId }
       return
@@ -138,7 +138,7 @@ extension Session {
   }
 
   func editQueued(_ item: QueuedInput) {
-    guard let conversationId = selection else { return }
+    guard item.source == nil, let conversationId = selection else { return }
     let existing = draftText(for: conversationId).trimmingCharacters(in: .whitespacesAndNewlines)
     let merged = existing.isEmpty ? item.message : "\(item.message)\n\(existing)"
     if design {
@@ -168,7 +168,7 @@ extension Session {
   }
 
   func promoteQueuedToSteer(_ item: QueuedInput) {
-    guard item.mode != .steer, let conversationId = selection else { return }
+    guard item.source == nil, item.mode != .steer, let conversationId = selection else { return }
     if design {
       if let idx = conversation.queued.firstIndex(where: { $0.requestId == item.requestId }) {
         conversation.queued[idx] = QueuedInput(

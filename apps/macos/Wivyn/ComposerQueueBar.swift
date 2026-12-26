@@ -95,29 +95,31 @@ private struct QueueRow: View {
         attachmentBadge
       }
       Spacer(minLength: 6)
-      HStack(spacing: 2) {
-        if item.mode == .followUp {
+      if item.source == nil {
+        HStack(spacing: 2) {
+          if item.mode == .followUp {
+            QueueActionButton(
+              symbol: "bolt",
+              help: "改为插话",
+              tint: Palette.wisteriaInk,
+              action: onPromoteToSteer
+            )
+          }
           QueueActionButton(
-            symbol: "bolt",
-            help: "改为插话",
-            tint: Palette.wisteriaInk,
-            action: onPromoteToSteer
+            symbol: "pencil",
+            help: "编辑",
+            tint: Palette.ink2,
+            action: onEdit
+          )
+          QueueActionButton(
+            symbol: "xmark",
+            help: "移出队列",
+            tint: Palette.rose,
+            action: onRemove
           )
         }
-        QueueActionButton(
-          symbol: "pencil",
-          help: "编辑",
-          tint: Palette.ink2,
-          action: onEdit
-        )
-        QueueActionButton(
-          symbol: "xmark",
-          help: "移出队列",
-          tint: Palette.rose,
-          action: onRemove
-        )
+        .opacity(hovered ? 1 : 0.65)
       }
-      .opacity(hovered ? 1 : 0.65)
     }
     .padding(.horizontal, 8)
     .frame(height: 26)
@@ -131,8 +133,9 @@ private struct QueueRow: View {
   }
 
   private var modeTag: some View {
-    let isSteer = item.mode == .steer
-    return Text(isSteer ? "插话" : "排队")
+    let isReport = item.source != nil
+    let isSteer = !isReport && item.mode == .steer
+    return Text(isReport ? "任务汇报" : isSteer ? "插话" : "排队")
       .font(Typeface.ui(10.5, weight: .medium))
       .foregroundStyle(isSteer ? Palette.wisteriaInk : Palette.ink3)
       .padding(.horizontal, 6)

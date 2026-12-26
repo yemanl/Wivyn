@@ -496,7 +496,10 @@ struct ConversationView: View {
         busy: busy || readOnly
       )
     case .failed(_, let requestId):
-      FailureNote(canRetry: !busy && !readOnly) { session.retryFailedTurn(requestId) }
+      let isBackgroundReport = requestId.flatMap { id in
+        session.conversation.turns.first(where: { $0.requestId == id })?.source
+      } != nil
+      FailureNote(canRetry: !busy && !readOnly && !isBackgroundReport) { session.retryFailedTurn(requestId) }
     case .stopped: StoppedNote(readOnly: readOnly)
     }
   }

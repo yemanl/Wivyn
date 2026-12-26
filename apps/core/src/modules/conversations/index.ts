@@ -16,13 +16,14 @@ import {
   type ConversationUpdate,
   conversations,
   DequeueOutcomeSchema,
+  type MessageSource,
   ModuleError,
   SubmissionSchema,
   serve,
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
-import { assertForkable, forkConversation } from './fork.js';
+import { assertForkable, forkConversation, undoneRequestIdsForFork } from './fork.js';
 import { storedImages, waitingImages } from './input.js';
 import { projectBranches, projectDirectory } from './project.js';
 import {
@@ -50,7 +51,11 @@ import {
   RegistrySchema,
   Selection,
 } from './registry.js';
-import { admitInternalReportMessage, submitConversationMessage } from './submit.js';
+import {
+  admitInternalReportMessage,
+  reconcileLegacyReportMessage,
+  submitConversationMessage,
+} from './submit.js';
 import { assistantTruncation, messagesOf, type Request, turnStatus } from './transcript.js';
 import type { ConversationsApi, WorkingActivity } from './types.js';
 
@@ -80,7 +85,12 @@ export default defineModule(ctx => {
   const runMutation = createSerialQueue();
   const runCreation = createSerialQueue();
   let stopped = false;
-  let recovery: Promise<void> | undefined;
+  let recovery: Promise<unknown> | undefined;
+  let inFlightRecovery: Promise<boolean> | undefined;
+  let recoverySucceeded = false;
+  let recoveryRetryTimer: ReturnType<typeof setTimeout> | undefined;
+  let recoveryRetryDelayMs = 50;
+  const recoveryListeners = new Set<() => void>();
   let resolveRecovered!: () => void;
   const recoveredPromise = new Promise<void>(resolve => {
     resolveRecovered = resolve;
@@ -158,7 +168,10 @@ export default defineModule(ctx => {
     return conversation.commit(
       async tx =>
         Promise.all(
-          stored.requests.map(async ({ requestId, message, images, files, inherited }) => {
+          stored.requests.map(async ({ requestId, message, images, files, inherited, report }) => {
+            const source: MessageSource | undefined = report
+              ? { kind: 'backgroundTask', taskId: report.taskId, status: report.status }
+              : undefined;
             if (inherited) {
               return {
                 requestId,
@@ -167,6 +180,7 @@ export default defineModule(ctx => {
                 files,
                 status: inherited.status,
                 entry: inherited.entry as EntryId,
+                ...(source ? { source } : {}),
               };
             }
             const record = await tx.submissionByRequest(conversation.id, requestId);
@@ -183,6 +197,7 @@ export default defineModule(ctx => {
               status: turnStatus(record, answer),
               entry: record?.type === 'input' ? record.entry : undefined,
               ...(truncation ? { truncation } : {}),
+              ...(source ? { source } : {}),
             };
           }),
         ),
@@ -246,9 +261,12 @@ export default defineModule(ctx => {
     if (!rootEntry) return undefined;
 
     const rootConv = await harness().conversation(rootEntry.nativeId as Conversation['id'], context);
-    const rootRequestId = rootConv
-      ? (await requests(rootConv)).find(item => item.status === 'pending')?.requestId
-      : undefined;
+    const rootRequests = rootConv ? await requests(rootConv) : [];
+    const pendingPlaced = rootRequests
+      .filter(item => item.status === 'pending' && item.entry !== undefined)
+      .sort((a, b) => a.entry! - b.entry!);
+    const rootRequestId =
+      pendingPlaced.at(-1)?.requestId ?? rootRequests.find(item => item.status === 'pending')?.requestId;
 
     return {
       rootConversationId: rootEntry.conversationId,
@@ -363,6 +381,53 @@ export default defineModule(ctx => {
     changed,
   };
 
+  function clearRecoveryRetryTimer() {
+    if (recoveryRetryTimer !== undefined) {
+      clearTimeout(recoveryRetryTimer);
+      recoveryRetryTimer = undefined;
+    }
+  }
+
+  function scheduleRecoveryRetry() {
+    if (stopped || recoverySucceeded || recoveryRetryTimer !== undefined) return;
+    const delay = recoveryRetryDelayMs;
+    recoveryRetryDelayMs = Math.min(recoveryRetryDelayMs * 2, 5_000);
+    recoveryRetryTimer = setTimeout(() => {
+      recoveryRetryTimer = undefined;
+      if (stopped || recoverySucceeded || models().readiness() !== 'ready') return;
+      void ensureRecovered();
+    }, delay);
+    recoveryRetryTimer.unref?.();
+  }
+
+  function ensureRecovered(): Promise<boolean> {
+    if (recoverySucceeded) return Promise.resolve(true);
+    if (stopped) return Promise.resolve(false);
+    if (inFlightRecovery) return inFlightRecovery;
+    const run = (async () => {
+      try {
+        const resumed = await recoverPendingAdmissions(lifecycleDeps);
+        if (resumed) {
+          recoverySucceeded = true;
+          recoveryRetryDelayMs = 50;
+          clearRecoveryRetryTimer();
+          for (const listener of recoveryListeners) listener();
+        }
+        return resumed;
+      } catch (error) {
+        if (!stopped) {
+          console.error('conversation recovery failed', error instanceof Error ? error.name : 'Error');
+          if (models().readiness() === 'ready') scheduleRecoveryRetry();
+        }
+        return false;
+      } finally {
+        inFlightRecovery = undefined;
+      }
+    })();
+    inFlightRecovery = run;
+    return run;
+  }
+
   const submitDeps = {
     ctx,
     requireReady,
@@ -371,7 +436,12 @@ export default defineModule(ctx => {
     waiting,
     attachments,
     waitForRecovery: async () => {
-      await recovery;
+      await recoveredPromise;
+      if (stopped) throw new ModuleError('runtime_unavailable');
+      if (!recoverySucceeded) {
+        const ok = await ensureRecovered();
+        if (!ok) throw new ModuleError('runtime_unavailable');
+      }
     },
     changed,
     workingListeners,
@@ -450,6 +520,7 @@ export default defineModule(ctx => {
       create: input => serialize(() => createConversation(input, { rejectNonOwner: true }), 'creations'),
       submit: input => serialize(() => submitConversationMessage(submitDeps, SubmissionSchema.parse(input))),
       admitInternalReport: input => serialize(() => admitInternalReportMessage(submitDeps, input)),
+      reconcileLegacyReport: input => reconcileLegacyReportMessage(submitDeps, input),
       async findBackgroundChild(backgroundTaskId) {
         const entry = (await registry()).conversations.find(
           item => item.backgroundTaskId === backgroundTaskId,
@@ -461,6 +532,11 @@ export default defineModule(ctx => {
         };
       },
       recovered: () => recoveredPromise,
+      ensureRecovered,
+      onRecovered: listener => {
+        recoveryListeners.add(listener);
+        return () => recoveryListeners.delete(listener);
+      },
       async submission(conversationId, requestId) {
         const { conversation } = await find(conversationId, true);
         const record = await conversation.commit(
@@ -523,12 +599,13 @@ export default defineModule(ctx => {
         (await ledger((await find(conversationId, true)).conversation)).requests.map(r => r.requestId),
       turns: async conversationId =>
         (await requests((await find(conversationId, true)).conversation)).map(
-          ({ requestId, message, images, files, status }) => ({
+          ({ requestId, message, images, files, status, source }) => ({
             requestId,
             message,
             ...(images ? { images } : {}),
             ...(files?.length ? { files } : {}),
             status,
+            ...(source ? { source } : {}),
           }),
         ),
       async evidenceTurns(conversationId) {
@@ -560,6 +637,8 @@ export default defineModule(ctx => {
         return buildSettledRuns(entries, admitted, stored);
       },
       assertForkable: (conversationId, requestId) => assertForkable(forkDeps, conversationId, requestId),
+      undoneRequestIds: (conversationId, requestId) =>
+        undoneRequestIdsForFork(forkDeps, conversationId, requestId),
       fork: (conversationId, requestId, title) =>
         serialize(() => forkConversation(forkDeps, conversationId, requestId, title)),
       withMutationLock: operation => serialize(operation),
@@ -689,6 +768,12 @@ export default defineModule(ctx => {
       dequeue: ({ conversationId, requestId }) =>
         serialize(async () => {
           const { conversation } = await find(conversationId);
+          const admittedRow = (await ledger(conversation)).requests.find(
+            item => item.requestId === requestId,
+          );
+          if (admittedRow?.origin === 'backgroundTask') {
+            throw new ModuleError('cannot_dequeue_report');
+          }
           const record = await conversation.commit(
             tx => tx.submissionByRequest(conversation.id, requestId),
             context,
@@ -719,6 +804,9 @@ export default defineModule(ctx => {
       await configureAllConversations(lifecycleDeps);
       models().onChange(async previousThinking => {
         await configureAllConversations(lifecycleDeps, previousThinking);
+        if (!stopped && !recoverySucceeded && models().readiness() === 'ready') {
+          await ensureRecovered();
+        }
       });
       graph = await harness().watchTaskGraph(context);
       await track(graph.value.tasks);
@@ -728,17 +816,15 @@ export default defineModule(ctx => {
       });
     },
     ready() {
-      recovery = recoverPendingAdmissions(lifecycleDeps)
-        .catch(error => {
-          console.error('conversation recovery failed', error instanceof Error ? error.name : 'Error');
-        })
-        .finally(() => {
-          resolveRecovered();
-        });
+      recovery = ensureRecovered().finally(() => {
+        resolveRecovered();
+      });
     },
     async stop() {
       stopped = true;
+      clearRecoveryRetryTimer();
       await recovery;
+      await inFlightRecovery;
       resolveRecovered();
       await graph?.stop();
       await Promise.all([runMutation(() => Promise.resolve()), runCreation(() => Promise.resolve())]);

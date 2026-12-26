@@ -87,19 +87,39 @@ export type ConversationsApi = {
   /**
    * Internal-only: idempotently admit and submit a background task report into an owner conversation with
    * `whenBusy: 'followUp'` and `onAbort: 'keep'`, without emitting duplicate working notifications on retries.
+   * When `legacyMessage` is provided, a confirmed pre-upgrade admission matching that legacy text is reconciled
+   * in place without resubmitting.
    */
   admitInternalReport(input: {
     conversationId: string;
     requestId: string;
     message: string;
     report: InternalReportMeta;
+    legacyMessage?: string | undefined;
   }): Promise<Admission>;
+  /**
+   * Internal-only: upgrade an existing legacy background task report admission in place (adding `origin` and
+   * `report` metadata) without submitting or enabling scheduling. Returns true if an entry was upgraded.
+   */
+  reconcileLegacyReport(input: {
+    conversationId: string;
+    requestId: string;
+    legacyMessage: string;
+    report: InternalReportMeta;
+  }): Promise<boolean>;
   /** Find a registered background child conversation by its `backgroundTaskId`. */
   findBackgroundChild(
     backgroundTaskId: string,
   ): Promise<{ nativeId: Conversation['id']; conversationId: string } | undefined>;
-  /** Resolves once start-up admission recovery has started and settled (or immediately if stopped). */
+  /** Resolves once the initial start-up admission recovery attempt has settled (or immediately if stopped). */
   recovered(): Promise<void>;
+  /**
+   * Ensures admission recovery (including pre-resume hooks and `harness().resume()`) has completed. Safe to call
+   * repeatedly; serialized in-process. Returns false if stopped, models are not ready, or a pre-resume hook failed.
+   */
+  ensureRecovered(): Promise<boolean>;
+  /** Called when deferred or retried recovery completes and enables scheduling. Returns an unsubscribe function. */
+  onRecovered(listener: () => void): () => void;
   /** Reacquire the Pi Durable submission handle for an admitted request, if submitted. */
   submission(conversationId: string, requestId: string): Promise<DurableSubmission | undefined>;
   /** Read status, reply text, and structured tool results scoped strictly to `requestId`. */
@@ -138,6 +158,11 @@ export type ConversationsApi = {
    * or `conversation_busy` otherwise). Shared with `rewind` so journals are never written for unforkable targets.
    */
   assertForkable(conversationId: string, requestId: string): Promise<void>;
+  /**
+   * The request IDs that an exclusive fork (rewind) before `requestId` would undo, derived from placed entry order
+   * so out-of-order steers and queued follow-ups stay consistent with the forked history.
+   */
+  undoneRequestIds(conversationId: string, requestId: string): Promise<string[]>;
   /**
    * A new conversation of the owner's, titled `title`, with this one's history up to just before `requestId`'s
    * message: the turns before it, as they settled, its agent and project, and every conversation document as its

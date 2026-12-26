@@ -90,10 +90,10 @@ export async function configureAllConversations(
   }
 }
 
-export async function recoverPendingAdmissions(deps: LifecycleDependencies): Promise<void> {
+export async function recoverPendingAdmissions(deps: LifecycleDependencies): Promise<boolean> {
   const { ctx, registry, roots, owned, find, ledger, rootOf, waiting, isStopped } = deps;
   for (const prepare of ctx.contributions('conversations.recovery')) await prepare();
-  if (isStopped() || ctx.use('models').readiness() !== 'ready') return;
+  if (isStopped() || ctx.use('models').readiness() !== 'ready') return false;
 
   const kept = await waiting.ids();
   for (const entry of await owned()) {
@@ -146,4 +146,5 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
 
   await Promise.all(kept.map(waiting.drop));
   ctx.harness().resume();
+  return true;
 }

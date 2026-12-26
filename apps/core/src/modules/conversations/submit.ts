@@ -6,17 +6,15 @@ import {
   ModuleError,
   type Submission,
   SubmissionSchema,
-  TASK_LIMITS,
-  TaskKindSchema,
   ThinkingLevelSchema,
 } from '@wivyn/protocol';
-import { z } from 'zod';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import { inputOf, type storedImages, type waitingImages } from './input.js';
 import {
   Admissions,
   DEFAULT_TITLE,
   type Entry,
+  InternalReportMetaSchema,
   type Ledger,
   LedgerSchema,
   Registry,
@@ -25,17 +23,24 @@ import {
 } from './registry.js';
 import type { InternalReportMeta, WorkingActivity } from './types.js';
 
-const InternalReportMetaSchema = z.strictObject({
-  taskId: z.string().min(1).max(128),
-  status: z.enum(['finished', 'failed']),
-  kind: TaskKindSchema,
-  description: z.string().trim().min(1).max(TASK_LIMITS.description),
-});
-
 function sameFiles(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
   const a = left ?? [];
   const b = right ?? [];
   return a.length === b.length && a.every((file, index) => file === b[index]);
+}
+
+function sameReportMeta(
+  left: InternalReportMeta | undefined,
+  right: InternalReportMeta | undefined,
+): boolean {
+  if (left === undefined && right === undefined) return true;
+  if (!left || !right) return false;
+  return (
+    left.taskId === right.taskId &&
+    left.status === right.status &&
+    left.kind === right.kind &&
+    left.description === right.description
+  );
 }
 
 function sameSubmission(
@@ -45,17 +50,40 @@ function sameSubmission(
     files?: string[] | undefined;
     mode?: 'followUp' | 'steer' | undefined;
     origin?: 'pulse' | 'backgroundTask' | undefined;
+    report?: InternalReportMeta | undefined;
   },
   input: Submission,
   expectedOrigin?: 'pulse' | 'backgroundTask',
+  expectedReport?: InternalReportMeta,
 ): boolean {
   return (
     existing.message === input.message &&
     (existing.images ?? 0) === (input.images?.length ?? 0) &&
     sameFiles(existing.files, input.files) &&
     existing.mode === input.mode &&
-    existing.origin === expectedOrigin
+    existing.origin === expectedOrigin &&
+    sameReportMeta(existing.report, expectedReport)
   );
+}
+
+function isLegacyReportMatch(
+  existing: {
+    message: string;
+    images?: number | undefined;
+    files?: string[] | undefined;
+    mode?: 'followUp' | 'steer' | undefined;
+    origin?: 'pulse' | 'backgroundTask' | undefined;
+    report?: InternalReportMeta | undefined;
+  },
+  legacyMessage: string | undefined,
+  expectedReport: InternalReportMeta,
+): boolean {
+  if (legacyMessage === undefined) return false;
+  if (existing.message !== legacyMessage) return false;
+  if ((existing.images ?? 0) !== 0 || (existing.files?.length ?? 0) !== 0) return false;
+  if (existing.mode !== 'followUp') return false;
+  if (existing.origin === undefined && existing.report === undefined) return true;
+  return existing.origin === 'backgroundTask' && sameReportMeta(existing.report, expectedReport);
 }
 
 function titleSeed(input: Submission): string {
@@ -220,7 +248,13 @@ export async function submitConversationMessage(
 
 export async function admitInternalReportMessage(
   deps: SubmitDependencies,
-  input: { conversationId: string; requestId: string; message: string; report: InternalReportMeta },
+  input: {
+    conversationId: string;
+    requestId: string;
+    message: string;
+    report: InternalReportMeta;
+    legacyMessage?: string | undefined;
+  },
 ): Promise<Admission> {
   const { ctx, requireReady, find, ledger, waitForRecovery, changed, workingListeners } = deps;
   const parsed = SubmissionSchema.parse({
@@ -231,14 +265,24 @@ export async function admitInternalReportMessage(
     mode: 'followUp',
   });
   const report = InternalReportMetaSchema.parse(input.report);
+  const legacyMessage = input.legacyMessage?.trim();
 
   requireReady();
   await waitForRecovery();
   requireReady();
   const { entry, conversation } = await find(parsed.conversationId);
   const prior = (await ledger(conversation)).requests.find(r => r.requestId === parsed.requestId);
-  if (prior && !sameSubmission(prior, parsed, 'backgroundTask')) throw new ModuleError('request_id_conflict');
-  if (prior && (await isRequestSubmitted(conversation, parsed.requestId))) {
+  const priorSubmitted = prior ? await isRequestSubmitted(conversation, parsed.requestId) : false;
+  const priorMatchesCurrent = prior
+    ? sameSubmission(prior, parsed, 'backgroundTask', report)
+    : false;
+  const priorMatchesLegacy = Boolean(
+    prior && priorSubmitted && isLegacyReportMatch(prior, legacyMessage, report),
+  );
+  if (prior && !priorMatchesCurrent && !priorMatchesLegacy) {
+    throw new ModuleError('request_id_conflict');
+  }
+  if (prior && priorSubmitted && (priorMatchesCurrent || prior.origin === 'backgroundTask')) {
     return AdmissionSchema.parse({
       schemaVersion: 1,
       conversationId: parsed.conversationId,
@@ -246,9 +290,10 @@ export async function admitInternalReportMessage(
       durable: true,
     });
   }
-  if (entry.archived) throw new ModuleError('conversation_archived');
+  if (entry.archived && !priorMatchesLegacy) throw new ModuleError('conversation_archived');
 
   let submittedNow = false;
+  let upgradedLegacy = false;
   await conversation.commit(async tx => {
     const doc = await tx.doc(Admissions, conversation.id);
     LedgerSchema.parse(doc);
@@ -256,12 +301,25 @@ export async function admitInternalReportMessage(
     RegistrySchema.parse(index);
     const target = index.conversations.find(item => item.conversationId === parsed.conversationId)!;
     const existing = doc.requests.find(request => request.requestId === parsed.requestId);
-    if (existing && !sameSubmission(existing, parsed, 'backgroundTask')) {
-      throw new ModuleError('request_id_conflict');
-    }
     const alreadySubmitted =
       (await tx.submissionByRequest(conversation.id, parsed.requestId)) !== undefined;
-    if (existing && alreadySubmitted) return;
+    const matchesCurrent = existing
+      ? sameSubmission(existing, parsed, 'backgroundTask', report)
+      : false;
+    const matchesLegacy = Boolean(
+      existing && alreadySubmitted && isLegacyReportMatch(existing, legacyMessage, report),
+    );
+    if (existing && !matchesCurrent && !matchesLegacy) {
+      throw new ModuleError('request_id_conflict');
+    }
+    if (existing && alreadySubmitted) {
+      if (matchesLegacy && (existing.origin !== 'backgroundTask' || !sameReportMeta(existing.report, report))) {
+        existing.origin = 'backgroundTask';
+        existing.report = report;
+        upgradedLegacy = true;
+      }
+      return;
+    }
     if (target.archived) throw new ModuleError('conversation_archived');
     const agentDoc = !existing ? await tx.doc(AgentDoc, conversation.id) : undefined;
 
@@ -294,6 +352,7 @@ export async function admitInternalReportMessage(
         message: parsed.message,
         mode: 'followUp',
         origin: 'backgroundTask',
+        report,
         snapshot: {
           projectCwd: target.project?.cwd ?? null,
           ...(agentDoc?.model
@@ -311,6 +370,8 @@ export async function admitInternalReportMessage(
       listener(parsed.conversationId, true, { origin: entry.origin ?? 'owner' });
     }
     changed(parsed.conversationId);
+  } else if (upgradedLegacy) {
+    changed(parsed.conversationId);
   }
 
   return AdmissionSchema.parse({
@@ -319,4 +380,41 @@ export async function admitInternalReportMessage(
     requestId: parsed.requestId,
     durable: true,
   });
+}
+
+export async function reconcileLegacyReportMessage(
+  deps: Pick<SubmitDependencies, 'find' | 'ledger' | 'changed'>,
+  input: {
+    conversationId: string;
+    requestId: string;
+    legacyMessage: string;
+    report: InternalReportMeta;
+  },
+): Promise<boolean> {
+  const { find, ledger, changed } = deps;
+  const report = InternalReportMetaSchema.parse(input.report);
+  const legacyMessage = input.legacyMessage.trim();
+  const { conversation } = await find(input.conversationId);
+  const prior = (await ledger(conversation)).requests.find(r => r.requestId === input.requestId);
+  if (!prior || prior.origin !== undefined || prior.report !== undefined) return false;
+  if (!isLegacyReportMatch(prior, legacyMessage, report)) return false;
+
+  let upgraded = false;
+  await conversation.commit(async tx => {
+    const doc = await tx.doc(Admissions, conversation.id);
+    LedgerSchema.parse(doc);
+    const existing = doc.requests.find(r => r.requestId === input.requestId);
+    if (!existing || existing.origin !== undefined || existing.report !== undefined) return;
+    if (!isLegacyReportMatch(existing, legacyMessage, report)) return;
+    const confirmed =
+      Boolean(existing.inherited) ||
+      (await tx.submissionByRequest(conversation.id, input.requestId)) !== undefined;
+    if (!confirmed) return;
+    existing.origin = 'backgroundTask';
+    existing.report = report;
+    upgraded = true;
+  }, context);
+
+  if (upgraded) changed(input.conversationId);
+  return upgraded;
 }

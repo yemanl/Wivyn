@@ -9,6 +9,7 @@ import type {
 } from '@earendil-works/pi-durable';
 import {
   type AgentReadiness,
+  type MessageSource,
   type QueuedInput,
   type Snapshot,
   SnapshotSchema,
@@ -18,8 +19,15 @@ import type { EvidenceTurn } from '../../runtime/mind.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import type { storedImages } from './input.js';
-import type { Ledger } from './registry.js';
-import { assistantTruncation, projectTranscript, type Request, transcriptPage, type TruncationKind } from './transcript.js';
+import { type Ledger, TASK_REPORT_ENTRY_KIND } from './registry.js';
+import {
+  assistantTruncation,
+  projectTranscript,
+  type Request,
+  taskReportSource,
+  transcriptPage,
+  type TruncationKind,
+} from './transcript.js';
 import type { RequestResult, RequestToolResult, SettledRun } from './types.js';
 
 /** Reads a conversation's entries after `after`, oldest first. */
@@ -99,12 +107,18 @@ async function resolveQueuedInputs(
   for (const item of queuedInbox) {
     const req = bySubmissionId.get(item.id);
     if (!req) continue;
+    const source: MessageSource | undefined = req.report
+      ? { kind: 'backgroundTask', taskId: req.report.taskId, status: req.report.status }
+      : item.entry?.kind === TASK_REPORT_ENTRY_KIND
+        ? taskReportSource(item.entry.data)
+        : undefined;
     queued.push({
       requestId: req.requestId,
       message: req.message,
       mode: item.mode,
       ...(req.images ? { images: req.images } : {}),
       ...(req.files?.length ? { files: req.files } : {}),
+      ...(source ? { source } : {}),
     });
   }
   return queued;
@@ -213,15 +227,10 @@ function utf8ByteLength(str: string): number {
   return bytes;
 }
 
-function nextEntriesFor(admitted: readonly Request[]): number[] {
-  const nextEntries = new Array<number>(admitted.length);
-  let nextDefined = Infinity;
-  for (let i = admitted.length - 1; i >= 0; i--) {
-    nextEntries[i] = nextDefined;
-    const e = admitted[i]!.entry;
-    if (e !== undefined) nextDefined = e;
-  }
-  return nextEntries;
+function placedRequestsByEntry(admitted: readonly Request[]): Array<Request & { entry: EntryId }> {
+  return admitted
+    .filter((request): request is Request & { entry: EntryId } => request.entry !== undefined)
+    .sort((a, b) => a.entry - b.entry);
 }
 
 function extractTypedText(content: string | readonly { type?: string; text?: string }[]): string {
@@ -304,7 +313,7 @@ export function buildEvidenceTurns(
   admitted: readonly Request[],
   stored: Ledger,
 ): EvidenceTurn[] {
-  const nextEntries = nextEntriesFor(admitted);
+  const placed = placedRequestsByEntry(admitted);
   const storedById = new Map<string, Ledger['requests'][number]>();
   for (let i = 0; i < stored.requests.length; i++) {
     const r = stored.requests[i]!;
@@ -313,11 +322,10 @@ export function buildEvidenceTurns(
   const turns: EvidenceTurn[] = [];
   let entryCursor = 0;
 
-  for (let index = 0; index < admitted.length; index++) {
-    const request = admitted[index]!;
-    if (request.entry === undefined) continue;
+  for (let index = 0; index < placed.length; index++) {
+    const request = placed[index]!;
     const reqEntry = request.entry;
-    const nextEntry = nextEntries[index]!;
+    const nextEntry = index + 1 < placed.length ? placed[index + 1]!.entry : Infinity;
     const origin = storedById.get(request.requestId)?.origin;
 
     while (entryCursor < entries.length && entries[entryCursor]!.id < reqEntry) entryCursor++;
@@ -336,10 +344,12 @@ export function buildEvidenceTurns(
       entryCursor++;
     }
 
+    const isNonOwner =
+      origin === 'pulse' || origin === 'backgroundTask' || request.source?.kind === 'backgroundTask';
     turns.push({
       requestId: request.requestId,
       entry: reqEntry,
-      owner: origin === 'pulse' || origin === 'backgroundTask' ? '' : stripInner(request.message),
+      owner: isNonOwner ? '' : stripInner(request.message),
       wivyn: stripInner(wivynRaw),
     });
   }
@@ -351,31 +361,33 @@ export function buildSettledRuns(
   admitted: readonly Request[],
   stored: Ledger,
 ): SettledRun[] {
+  const placed = placedRequestsByEntry(admitted);
   const storedById = new Map<string, Ledger['requests'][number]>();
   for (let i = 0; i < stored.requests.length; i++) {
     const r = stored.requests[i]!;
     storedById.set(r.requestId, r);
   }
   const byEntry = new Map<number, string>();
-  for (let i = 0; i < admitted.length; i++) {
-    const r = admitted[i]!;
-    if (r.entry !== undefined) byEntry.set(r.entry, r.message);
+  for (let i = 0; i < placed.length; i++) {
+    const r = placed[i]!;
+    byEntry.set(r.entry, r.message);
   }
-  const nextEntries = nextEntriesFor(admitted);
   const runs: SettledRun[] = [];
   let entryCursor = 0;
 
-  for (let i = 0; i < admitted.length; i++) {
-    const request = admitted[i]!;
+  for (let i = 0; i < placed.length; i++) {
+    const request = placed[i]!;
     if (request.status === 'pending') break;
     const admission = storedById.get(request.requestId);
     // Pre-mind admissions cannot become evidence through startup reconciliation.
-    if (request.entry === undefined || admission?.inherited || admission?.admittedAt === undefined) {
+    if (admission?.inherited || admission?.admittedAt === undefined) {
       continue;
     }
 
     const reqEntry = request.entry;
-    const nextEntry = nextEntries[i]!;
+    const nextEntry = i + 1 < placed.length ? placed[i + 1]!.entry : Infinity;
+    const isBackgroundTask =
+      admission.origin === 'backgroundTask' || request.source?.kind === 'backgroundTask';
 
     while (entryCursor < entries.length && entries[entryCursor]!.id < reqEntry) entryCursor++;
     let throughEntry = reqEntry;
@@ -388,7 +400,7 @@ export function buildSettledRuns(
       throughEntry = entry.id;
       const model = entry.model;
       if (model) {
-        if (entry.kind === 'pi.user') {
+        if (entry.kind === 'pi.user' && !isBackgroundTask) {
           for (let m = 0; m < model.length; m++) {
             const msg = model[m]!;
             if (msg.role === 'user') {
@@ -422,10 +434,7 @@ export function buildSettledRuns(
       throughEntry,
       text,
       tokens: utf8ByteLength(text),
-      owner:
-        admission.origin === 'pulse' || admission.origin === 'backgroundTask'
-          ? ''
-          : stripInner(request.message),
+      owner: admission.origin === 'pulse' || isBackgroundTask ? '' : stripInner(request.message),
       wivyn: stripInner(wivynRaw),
       attachments: Boolean(request.images || request.files?.length),
     });

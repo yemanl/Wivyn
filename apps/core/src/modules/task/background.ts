@@ -59,6 +59,19 @@ export function renderBackgroundTaskReport(row: BackgroundTaskRecord): string {
   return `${full.slice(0, MAX_REPORT_CHARS - 3).trimEnd()}...`;
 }
 
+/** Legacy report format emitted before typed report identity (used to reconcile pre-upgrade admissions). */
+export function renderLegacyBackgroundTaskReport(row: BackgroundTaskRecord): string {
+  const header = `[Background task ${row.status} · ${row.id} · ${row.description}]`;
+  const meta = `Kind: ${row.kind}`;
+  const body =
+    row.status === 'finished'
+      ? row.resultSummary?.trim() || 'The subagent finished without an answer.'
+      : `Error: ${row.error?.trim() || 'The subagent stopped without an answer.'}`;
+  const full = `${header}\n${meta}\n\n${body}`.trim();
+  if (full.length <= MAX_REPORT_CHARS) return full;
+  return `${full.slice(0, MAX_REPORT_CHARS - 3).trimEnd()}...`;
+}
+
 function isoOrDash(ts: number | null): string {
   return ts === null ? '-' : new Date(ts).toISOString();
 }
@@ -151,6 +164,7 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
   const inFlightReconciles = new Set<Promise<void>>();
   let stopController = new AbortController();
   let stopped = false;
+  let unsubscribeRecovered: (() => void) | undefined;
 
   const modelsReady = () => !ctx.has('models') || ctx.use('models').readiness() === 'ready';
 
@@ -266,11 +280,13 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
     if (row.status !== 'finished' && row.status !== 'failed') return;
 
     const message = renderBackgroundTaskReport(row);
+    const legacyMessage = renderLegacyBackgroundTaskReport(row);
     try {
       await conversations().admitInternalReport({
         conversationId: row.ownerConversationId,
         requestId: row.reportRequestId,
         message,
+        legacyMessage,
         report: {
           taskId: row.id,
           status: row.status,
@@ -557,12 +573,14 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
   /**
    * Contributes to `'conversations.recovery'` so stopped tasks with `cleanup_pending = 1` have
    * their queued submissions withdrawn and live tasks abort-marked BEFORE `harness().resume()`
-   * enables scheduling. Never calls `resume()`.
+   * enables scheduling. Never calls `resume()`. Any pre-resume cleanup failure propagates so
+   * scheduling remains paused until cleanup succeeds on retry.
    */
   async function prepareRecovery(): Promise<void> {
     const ledger = getLedger();
     if (!ledger || stopped) return;
 
+    let firstCleanupError: unknown;
     for (const row of ledger.listCleanupPending()) {
       if (stopped) return;
       try {
@@ -572,9 +590,44 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
           await cleanupStoppedTaskUnlocked(current, { preResume: true });
         });
       } catch (error) {
+        firstCleanupError ??= error;
         if (!stopped) {
           console.error(
             'background task pre-resume cleanup failed',
+            row.id,
+            error instanceof Error ? error.name : 'Error',
+          );
+        }
+      }
+    }
+
+    if (firstCleanupError !== undefined) throw firstCleanupError;
+    if (!stopped && (getLedger()?.listCleanupPending().length ?? 0) > 0) {
+      throw new Error('background_task_cleanup_pending');
+    }
+
+    // Best-effort upgrade of pre-typed-identity legacy report admissions so projections and queue
+    // controls recognize them immediately without enabling scheduling.
+    for (const row of ledger.listReportableTerminal()) {
+      if (stopped) return;
+      if (row.status !== 'finished' && row.status !== 'failed') continue;
+      try {
+        await conversations().reconcileLegacyReport({
+          conversationId: row.ownerConversationId,
+          requestId: row.reportRequestId,
+          legacyMessage: renderLegacyBackgroundTaskReport(row),
+          report: {
+            taskId: row.id,
+            status: row.status,
+            kind: row.kind,
+            description: row.description,
+          },
+        });
+      } catch (error) {
+        if (error instanceof ModuleError && error.code === 'unknown_conversation') continue;
+        if (!stopped) {
+          console.error(
+            'background task legacy report reconciliation failed',
             row.id,
             error instanceof Error ? error.name : 'Error',
           );
@@ -605,6 +658,16 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
           );
         }
       }
+    }
+
+    // Never attach live watchers, submit work, or report while any stopped child still awaits cleanup.
+    if (stopped || (getLedger()?.listCleanupPending().length ?? 0) > 0) return;
+
+    // When models are ready, ensure conversations recovery (including pre-resume hooks and resume())
+    // has completed before starting live watchers or delivering reports.
+    if (modelsReady()) {
+      const recovered = await conversations().ensureRecovered();
+      if (!recovered || stopped) return;
     }
 
     // 2. Resume or finalize queued / running tasks.
@@ -742,6 +805,11 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
   }
 
   function ready(): void {
+    unsubscribeRecovered = conversations().onRecovered(() => {
+      if (stopped) return;
+      void launchReconcile('background task post-recovery reconciliation failed');
+    });
+
     if (ctx.has('models')) {
       ctx.use('models').onChange(async () => {
         if (stopped || ctx.use('models').readiness() !== 'ready') return;
@@ -754,6 +822,8 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
 
   async function stop(): Promise<void> {
     stopped = true;
+    unsubscribeRecovered?.();
+    unsubscribeRecovered = undefined;
     stopController.abort();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<void>(resolve => {

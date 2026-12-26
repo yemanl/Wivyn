@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { ConversationMetadataSchema, TranscriptItemSchema, conversations } from '../../index.js';
+import {
+  ActivityProjectionSchema,
+  ConversationMetadataSchema,
+  QueuedInputSchema,
+  TranscriptItemSchema,
+  TurnSchema,
+  conversations,
+} from '../../index.js';
 import assert from 'node:assert/strict';
 
 test('legacy conversation metadata defaults to unbound and project updates remain strict', () => {
@@ -50,6 +57,40 @@ test('transcript message items accept optional typed backgroundTask source and r
       ...base,
       source: { kind: 'backgroundTask', taskId: 'task-1', status: 'finished', extra: true },
     }).success,
+    false,
+  );
+});
+
+test('queued inputs, turns, and activity projections accept additive source and activeRequestId fields', () => {
+  const requestId = randomUUID();
+  const source = { kind: 'backgroundTask' as const, taskId: 'task-2', status: 'failed' as const };
+
+  assert.equal(QueuedInputSchema.parse({ requestId, message: 'hi', mode: 'followUp' }).source, undefined);
+  assert.deepEqual(
+    QueuedInputSchema.parse({ requestId, message: 'report', mode: 'followUp', source }).source,
+    source,
+  );
+
+  assert.equal(TurnSchema.parse({ requestId, message: 'hi', status: 'failed' }).source, undefined);
+  assert.deepEqual(
+    TurnSchema.parse({ requestId, message: 'report', status: 'failed', source }).source,
+    source,
+  );
+
+  const baseActivity = {
+    status: 'running' as const,
+    provisional: { text: 'working', truncated: false },
+    tools: [],
+    requests: [{ requestId, status: 'pending' as const }],
+    windowed: false,
+  };
+  assert.equal(ActivityProjectionSchema.parse(baseActivity).activeRequestId, undefined);
+  assert.equal(
+    ActivityProjectionSchema.parse({ ...baseActivity, activeRequestId: requestId }).activeRequestId,
+    requestId,
+  );
+  assert.equal(
+    ActivityProjectionSchema.safeParse({ ...baseActivity, activeRequestId: 'not-a-uuid' }).success,
     false,
   );
 });

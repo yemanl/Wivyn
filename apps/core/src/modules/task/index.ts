@@ -415,7 +415,7 @@ export default defineModule(ctx => {
               ],
             };
           }
-          if (items.some(item => item.mode === 'dry_run')) {
+          if (rawArgs.mode === 'dry_run' || items.some(item => item.mode === 'dry_run')) {
             return {
               isError: true,
               output: [
