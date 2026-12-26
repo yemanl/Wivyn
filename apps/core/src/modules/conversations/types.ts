@@ -2,7 +2,7 @@ import type { Conversation, Submission as DurableSubmission, Tx } from '@earendi
 import type { Admission, ConversationMetadata, SubmissionSchema, Turn } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { EvidenceTurn } from '../../runtime/mind.js';
-import type { ConversationMessage } from './transcript.js';
+import type { ConversationMessage, TruncationKind } from './transcript.js';
 
 export type SubmissionInput = z.input<typeof SubmissionSchema>;
 
@@ -19,6 +19,7 @@ export type RequestResult = {
   readonly status: Turn['status'];
   readonly reply: string;
   readonly toolResults: readonly RequestToolResult[];
+  readonly truncation?: TruncationKind;
 };
 
 export type WorkingActivity = {

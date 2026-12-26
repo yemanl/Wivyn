@@ -210,6 +210,12 @@ export function mindExploration(
         await abort;
         if (stopReason === 'owner' || stopReason === 'stop') return { paused: true };
         if (outcome.status !== 'done') throw new Error('exploration_run_failed');
+        const result = await ctx.use('conversations').requestResult(conversationId, requestId);
+        if (result.status !== 'answered') {
+          throw new Error(
+            result.truncation ? `exploration_run_truncated_${result.truncation}` : 'exploration_run_failed',
+          );
+        }
         answered = true;
       } finally {
         await abort;

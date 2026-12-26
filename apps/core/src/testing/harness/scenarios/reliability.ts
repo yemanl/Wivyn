@@ -215,26 +215,40 @@ const lengthTruncation: HarnessScenario = {
       const snapshot = await settled(core, conversationId);
       const counts = await toolCounts(core, conversationId);
       const outcome = outcomes(snapshot)[0];
+      const piStatus = outcome?.outcome.status ?? 'no_turn';
       const answer = outcome?.outcome.status === 'answered' ? outcome.outcome.answer : '';
+      const partialText = snapshot.items
+        .flatMap(item => (item.type === 'partial' && !item.live ? [item.text] : []))
+        .join('\n');
       const steps = new Set([...answer.matchAll(/Step ([123])/g)].map(match => match[1]));
       const complete = steps.size === 3;
-      const piStatus = outcome?.outcome.status ?? 'no_turn';
+      const reportedTruncation =
+        piStatus === 'failed' &&
+        partialText.includes('Step 1: inspect the entry point.') &&
+        snapshot.items.some(item => item.type === 'error' && !item.live);
+      const passed = complete || reportedTruncation;
       return makeOutcome({
-        classification: complete ? 'complete' : 'early_stop',
-        passed: complete,
+        classification: complete ? 'complete' : reportedTruncation ? 'handled_failure' : 'early_stop',
+        passed,
         piStatus,
-        reasons: complete ? ['all_requested_steps_present'] : ['finish_reason_length_settled_as_answered'],
+        reasons: complete
+          ? ['all_requested_steps_present']
+          : reportedTruncation
+            ? ['finish_reason_length_reported_as_truncated_failure']
+            : ['finish_reason_length_settled_as_answered'],
         checks: {
           finishReason: 'length',
           answer,
+          partialText,
           stepsPresent: [...steps].sort(),
           piSettlement: piStatus,
+          reportedTruncation,
         },
         requests: server.requests.length,
         toolCalls: counts.toolCalls,
         taskCalls: counts.taskCalls,
         completed: complete,
-        earlyStop: !complete,
+        earlyStop: !passed,
       });
     } finally {
       await core.close();

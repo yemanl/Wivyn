@@ -19,7 +19,7 @@ import { stripInner } from '../../runtime/mind-text.js';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import type { storedImages } from './input.js';
 import type { Ledger } from './registry.js';
-import { projectTranscript, type Request, transcriptPage } from './transcript.js';
+import { assistantTruncation, projectTranscript, type Request, transcriptPage, type TruncationKind } from './transcript.js';
 import type { RequestResult, RequestToolResult, SettledRun } from './types.js';
 
 /** Reads a conversation's entries after `after`, oldest first. */
@@ -253,15 +253,19 @@ function extractToolResultText(content: string | readonly { type?: string; text?
 
 export function buildRequestResult(
   entries: readonly EntryRecord[],
-  request: Pick<Request, 'requestId' | 'status'>,
+  request: Pick<Request, 'requestId' | 'status' | 'truncation'>,
 ): RequestResult {
   const replyParts: string[] = [];
   const toolResults: RequestToolResult[] = [];
+  let sawAssistant = false;
+  let lastTruncation: TruncationKind | undefined;
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]!;
     const model = entry.model;
     if (!model) continue;
     if (entry.kind === 'pi.assistant') {
+      sawAssistant = true;
+      lastTruncation = assistantTruncation(entry);
       for (let m = 0; m < model.length; m++) {
         const msg = model[m]!;
         if (msg.role === 'assistant' && msg.stopReason !== 'aborted' && msg.stopReason !== 'error') {
@@ -284,11 +288,14 @@ export function buildRequestResult(
       }
     }
   }
+  const truncation = sawAssistant ? lastTruncation : request.truncation;
+  const status = request.status === 'answered' && truncation ? 'failed' : request.status;
   return {
     requestId: request.requestId,
-    status: request.status,
+    status,
     reply: replyParts.join('\n\n'),
     toolResults,
+    ...(truncation ? { truncation } : {}),
   };
 }
 
