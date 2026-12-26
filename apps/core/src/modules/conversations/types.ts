@@ -77,6 +77,21 @@ export type ConversationsApi = {
   }): Promise<ConversationMetadata>;
   /** Admit and submit an owner turn through the durable Admissions ledger (idempotent by `requestId`). */
   submit(input: SubmissionInput): Promise<Admission>;
+  /**
+   * Internal-only: idempotently admit and submit a background task report into an owner conversation with
+   * `whenBusy: 'followUp'` and `onAbort: 'keep'`, without emitting duplicate working notifications on retries.
+   */
+  admitInternalReport(input: {
+    conversationId: string;
+    requestId: string;
+    message: string;
+  }): Promise<Admission>;
+  /** Find a registered background child conversation by its `backgroundTaskId`. */
+  findBackgroundChild(
+    backgroundTaskId: string,
+  ): Promise<{ nativeId: Conversation['id']; conversationId: string } | undefined>;
+  /** Resolves once start-up admission recovery has started and settled (or immediately if stopped). */
+  recovered(): Promise<void>;
   /** Reacquire the Pi Durable submission handle for an admitted request, if submitted. */
   submission(conversationId: string, requestId: string): Promise<DurableSubmission | undefined>;
   /** Read status, reply text, and structured tool results scoped strictly to `requestId`. */
@@ -146,7 +161,13 @@ export type ConversationsApi = {
   child(
     tx: Tx,
     native: Conversation['id'],
-    input: { parent: string; title: string; requestId: string; message: string },
+    input: {
+      parent: string;
+      title: string;
+      requestId: string;
+      message: string;
+      backgroundTaskId?: string | undefined;
+    },
   ): Promise<string>;
   /** Name an untitled conversation; no-op once the owner or a title has named it. */
   nameIfUntitled(conversationId: string, title: string): Promise<void>;

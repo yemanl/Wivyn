@@ -12,12 +12,20 @@ import {
   Type,
 } from '../../runtime/module.js';
 import {
+  createBackgroundTaskManager,
+  formatDispatchResult,
+  formatTaskDetail,
+  formatTaskList,
+  type SubagentState,
+} from './background.js';
+import {
   applyEditsDirectly,
   buildTaskDetailsPayload,
   type ChildOutcome,
   formatWorkspaceNotes,
   remapSubagentToolArgs,
 } from './helpers.js';
+import { type BackgroundTaskRecord, openTasksLedger, type TasksLedger } from './ledger.js';
 import {
   TurnWorkspaceManager,
   type WorkspaceFileEdit,
@@ -27,6 +35,12 @@ import {
 export type TaskApi = {
   /** Whether `cwd` points inside an active LayerFS subagent workspace managed by this core instance. */
   isIsolatedWorkspace(cwd: string | null | undefined): boolean;
+  /** List background tasks owned by `ownerConversationId`, newest first. */
+  listTasks(ownerConversationId: string, options?: { limit?: number }): BackgroundTaskRecord[];
+  /** Get one background task if owned by `ownerConversationId`. */
+  getTask(ownerConversationId: string, taskId: string): BackgroundTaskRecord | undefined;
+  /** Stop a background task if owned by `ownerConversationId` (idempotent on terminal tasks). */
+  stopTask(ownerConversationId: string, taskId: string): Promise<BackgroundTaskRecord | undefined>;
 };
 
 declare module '../../runtime/module.js' {
@@ -34,12 +48,6 @@ declare module '../../runtime/module.js' {
     task: TaskApi;
   }
 }
-
-type SubagentState = {
-  role: TaskKind | null;
-  parentConversationId: string | null;
-  parentPlanning: boolean;
-};
 
 type TaskItemInput = {
   kind: TaskKind;
@@ -58,7 +66,7 @@ const SubagentDoc = defineDoc<SubagentState>({
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
-function childInstructions(item: TaskItemInput, isolated: boolean): string {
+function childInstructions(item: Pick<TaskItemInput, 'kind' | 'mode'>, isolated: boolean): string {
   if (item.kind === 'explore') {
     return 'Investigate the question autonomously. Read and search only. Never modify files or control processes. ' +
       'Report findings, exact file paths with line numbers, and remaining uncertainty.';
@@ -78,6 +86,7 @@ const GUIDE = [
   '- general: independent execution with working tools, unavailable while planning. Without a project, edits are direct.',
   'Group parallel tasks in one call using tasks: [{ kind, description, prompt, mode? }]. With a project, general tasks share a base snapshot and each works in its own LayerFS workspace. Clean edits merge automatically by default.',
   'For competing project solutions, use mode "dry_run" on general tasks. Review results, then pass action "apply" or "discard" with the staged branch ID. External effects are not staged.',
+  'Pass background: true to run explore tasks (or project-less general tasks) asynchronously and receive a completion report later; manage them with action "list", "get", or "stop" (with taskId).',
   'A subagent sees nothing of this conversation, so state all needed context and expected deliverables in prompt.',
   'Summarize what matters for the owner; do not spawn a subagent for a single file you can read directly.',
 ].join('\n');
@@ -111,6 +120,12 @@ const parameters = Type.Object({
   description: Type.Optional(singleTaskItem.properties.description),
   prompt: Type.Optional(singleTaskItem.properties.prompt),
   mode: Type.Optional(modeSchema),
+  background: Type.Optional(
+    Type.Boolean({
+      description:
+        'Run asynchronously in the background and report back when finished. Allowed for explore tasks and project-less general tasks.',
+    }),
+  ),
   tasks: Type.Optional(
     Type.Array(singleTaskItem, {
       minItems: 1,
@@ -120,8 +135,25 @@ const parameters = Type.Object({
     }),
   ),
   action: Type.Optional(
-    Type.Union([Type.Literal('apply'), Type.Literal('discard')], {
-      description: 'Apply or discard a staged `dry_run` LayerFS branch by name.',
+    Type.Union(
+      [
+        Type.Literal('list'),
+        Type.Literal('get'),
+        Type.Literal('stop'),
+        Type.Literal('apply'),
+        Type.Literal('discard'),
+      ],
+      {
+        description:
+          'Manage background tasks (`list`, `get`, `stop`) or apply/discard a staged `dry_run` LayerFS branch (`apply`, `discard`).',
+      },
+    ),
+  ),
+  taskId: Type.Optional(
+    Type.String({
+      minLength: 1,
+      maxLength: 64,
+      description: 'Background task ID for `action: "get"` or `action: "stop"`.',
     }),
   ),
   branch: Type.Optional(
@@ -137,6 +169,7 @@ export default defineModule(ctx => {
   const conversations = () => ctx.use('conversations');
   const workspaces = new TurnWorkspaceManager(() => ctx.directory, ctx.now);
   const childMounts = new Map<Conversation['id'], { projectCwd: string; mountPath: string }>();
+  let ledger: TasksLedger | undefined;
 
   const applyHostEdits = async (
     parent: string,
@@ -171,6 +204,14 @@ export default defineModule(ctx => {
   const toolsFor = (kind: TaskKind, parentPlanning: boolean, offered: readonly ToolRegistration[]) =>
     offered.filter(item => isPermittedForSubagent(kind, parentPlanning, ctx.tool(item.name)));
 
+  const background = createBackgroundTaskManager({
+    ctx,
+    getLedger: () => ledger,
+    subagentDoc: SubagentDoc,
+    toolsFor,
+    childInstructions,
+  });
+
   const taskTool: ModuleTool = {
     ...defineTool({
       name: TASK_TOOL,
@@ -197,6 +238,56 @@ export default defineModule(ctx => {
         const parentPlanning = ctx.has('plan') ? await ctx.use('plan').isPlanning(api.conversationId) : false;
         const activeTurn = await conversations().activeTurnOf(api.conversationId);
         const rootRequestId = activeTurn?.rootRequestId ?? null;
+
+        if (rawArgs.action === 'list') {
+          return {
+            output: [{ type: 'text', text: formatTaskList(background.listTasks(parent)) }],
+          };
+        }
+
+        if (rawArgs.action === 'get') {
+          const taskId = rawArgs.taskId?.trim();
+          if (!taskId) {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: '`taskId` is required when `action` is `"get"`.' }],
+            };
+          }
+          const task = background.getTask(parent, taskId);
+          if (!task) {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: `Background task \`${taskId}\` not found.` }],
+            };
+          }
+          return {
+            output: [{ type: 'text', text: formatTaskDetail(task) }],
+          };
+        }
+
+        if (rawArgs.action === 'stop') {
+          const taskId = rawArgs.taskId?.trim();
+          if (!taskId) {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: '`taskId` is required when `action` is `"stop"`.' }],
+            };
+          }
+          const stoppedTask = await background.stopTask(parent, taskId);
+          if (!stoppedTask) {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: `Background task \`${taskId}\` not found.` }],
+            };
+          }
+          const text =
+            stoppedTask.status === 'stopped'
+              ? `Stopped background task \`${stoppedTask.id}\` (${stoppedTask.description}).`
+              : `Background task \`${stoppedTask.id}\` is already \`${stoppedTask.status}\`.`;
+          return {
+            output: [{ type: 'text', text }],
+          };
+        }
 
         if (rawArgs.action) {
           const branch = rawArgs.branch?.trim();
@@ -271,6 +362,33 @@ export default defineModule(ctx => {
           };
         }
 
+        items = items.map(item => ({
+          ...item,
+          description: item.description.trim(),
+        }));
+        if (items.some(item => item.description.length === 0 || item.description.length > TASK_LIMITS.description)) {
+          return {
+            isError: true,
+            output: [
+              {
+                type: 'text',
+                text: `Each task requires a non-empty \`description\` (1-${TASK_LIMITS.description} characters after trimming).`,
+              },
+            ],
+          };
+        }
+        if (items.some(item => item.prompt.trim().length === 0 || item.prompt.length > TASK_LIMITS.prompt)) {
+          return {
+            isError: true,
+            output: [
+              {
+                type: 'text',
+                text: `Each task requires a non-empty \`prompt\` (1-${TASK_LIMITS.prompt} characters).`,
+              },
+            ],
+          };
+        }
+
         if (parentPlanning && items.some(item => item.kind !== 'explore')) {
           return {
             isError: true,
@@ -285,6 +403,80 @@ export default defineModule(ctx => {
 
         const parentInfo = (await conversations().workspaces()).find(c => c.conversationId === parent);
         const projectCwd = parentInfo?.project?.cwd ?? null;
+        if (rawArgs.background) {
+          if (!parentInfo || parentInfo.origin === 'pulse' || activeTurn?.origin === 'pulse') {
+            return {
+              isError: true,
+              output: [
+                {
+                  type: 'text',
+                  text: 'Background tasks are only supported in owner conversations, not pulse conversations. Omit `background: true` to run synchronously.',
+                },
+              ],
+            };
+          }
+          if (items.some(item => item.mode === 'dry_run')) {
+            return {
+              isError: true,
+              output: [
+                {
+                  type: 'text',
+                  text: 'Background tasks do not support `mode: "dry_run"`. Omit `background: true` to run dry_run synchronously.',
+                },
+              ],
+            };
+          }
+          if (projectCwd && items.some(item => item.kind === 'general')) {
+            return {
+              isError: true,
+              output: [
+                {
+                  type: 'text',
+                  text: 'Background `general` tasks are not supported when a project is attached. Use `kind: "explore"` for background tasks in a project, or omit `background: true`.',
+                },
+              ],
+            };
+          }
+          const parentAgent = await api.agent(callCtx);
+          const identities = await api.memo(
+            'backgroundTasks',
+            items.map(() => ({ taskId: randomUUID(), childRequestId: randomUUID() })),
+            callCtx,
+          );
+          const dispatched = await background.dispatch({
+            ownerConversationId: parent,
+            parentRequestId: rootRequestId,
+            parentPlanning,
+            parentAgent,
+            projectCwd,
+            items: items.map((item, i) => ({
+              taskId: identities[i]!.taskId,
+              childRequestId: identities[i]!.childRequestId,
+              kind: item.kind,
+              description: item.description,
+              prompt: item.prompt,
+            })),
+          });
+          let details: DetailsValue | undefined;
+          if (dispatched.every(row => Boolean(row.childConversationId))) {
+            details = buildTaskDetailsPayload(
+              isBatch,
+              dispatched.map(row => ({
+                conversationId: row.childConversationId!,
+                kind: row.kind,
+                description: row.description,
+              })),
+            ) as DetailsValue;
+            await api.details(details, callCtx);
+          }
+          const allFailed = dispatched.every(row => row.status === 'failed');
+          return {
+            ...(allFailed ? { isError: true } : {}),
+            output: [{ type: 'text', text: formatDispatchResult(dispatched) }],
+            ...(details ? { details } : {}),
+          };
+        }
+
         if (items.some(item => item.mode === 'dry_run' && (item.kind !== 'general' || !projectCwd))) {
           return {
             isError: true,
@@ -475,6 +667,7 @@ export default defineModule(ctx => {
     }),
     effect: 'unknown',
     allowInPlan: args => {
+      if (args.action === 'list' || args.action === 'get' || args.action === 'stop') return true;
       if (args.action === 'discard') return true;
       if (args.action === 'apply') return false;
       if (Array.isArray(args.tasks) && args.tasks.length > 0) {
@@ -489,9 +682,25 @@ export default defineModule(ctx => {
     description: 'task: single-level explore and general subagents with LayerFS 2.0 parallel workspace isolation.',
     api: {
       isIsolatedWorkspace: cwd => workspaces.isManagedMountPath(cwd),
+      listTasks: (ownerConversationId, options) => background.listTasks(ownerConversationId, options),
+      getTask: (ownerConversationId, taskId) => background.getTask(ownerConversationId, taskId),
+      stopTask: (ownerConversationId, taskId) => background.stopTask(ownerConversationId, taskId),
     } satisfies TaskApi,
+    async start() {
+      ledger = await openTasksLedger(ctx.directory, ctx.now);
+      background.start();
+    },
+    ready() {
+      background.ready();
+    },
     async stop() {
+      await background.stop();
       await workspaces.cleanupAll();
+      ledger?.close();
+      ledger = undefined;
+    },
+    contributes: {
+      'conversations.recovery': () => background.prepareRecovery(),
     },
     tools: [taskTool],
     sections: [

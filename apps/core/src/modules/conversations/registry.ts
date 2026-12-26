@@ -92,6 +92,7 @@ export const RegistrySchema = z
           nativeId: z.number().int().nonnegative(),
           origin: z.enum(['owner', 'pulse']).optional(),
           parent: SubmissionSchema.shape.conversationId.optional(),
+          backgroundTaskId: z.string().min(1).optional(),
         }),
       )
       .min(1),
@@ -113,6 +114,7 @@ export const Registry = defineDoc<{
     project?: { cwd: string; branch: string | null } | null;
     origin?: 'owner' | 'pulse';
     parent?: string;
+    backgroundTaskId?: string;
   }[];
 }>({
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 100,

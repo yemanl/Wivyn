@@ -5,6 +5,7 @@ import {
   type MessageImage,
   ModuleError,
   type Submission,
+  SubmissionSchema,
   ThinkingLevelSchema,
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
@@ -199,6 +200,96 @@ export async function submitConversationMessage(
     schemaVersion: 1,
     conversationId: input.conversationId,
     requestId: input.requestId,
+    durable: true,
+  });
+}
+
+export async function admitInternalReportMessage(
+  deps: SubmitDependencies,
+  input: { conversationId: string; requestId: string; message: string },
+): Promise<Admission> {
+  const { ctx, requireReady, find, ledger, waitForRecovery, changed, workingListeners } = deps;
+  const parsed = SubmissionSchema.parse({
+    schemaVersion: 1,
+    conversationId: input.conversationId,
+    requestId: input.requestId,
+    message: input.message,
+    mode: 'followUp',
+  });
+
+  requireReady();
+  await waitForRecovery();
+  requireReady();
+  const { entry, conversation } = await find(parsed.conversationId);
+  const prior = (await ledger(conversation)).requests.find(r => r.requestId === parsed.requestId);
+  if (prior && !sameSubmission(prior, parsed)) throw new ModuleError('request_id_conflict');
+  if (prior && (await isRequestSubmitted(conversation, parsed.requestId))) {
+    return AdmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: parsed.conversationId,
+      requestId: parsed.requestId,
+      durable: true,
+    });
+  }
+  if (entry.archived) throw new ModuleError('conversation_archived');
+
+  let submittedNow = false;
+  await conversation.commit(async tx => {
+    const doc = await tx.doc(Admissions, conversation.id);
+    LedgerSchema.parse(doc);
+    const index = await tx.doc(Registry);
+    RegistrySchema.parse(index);
+    const target = index.conversations.find(item => item.conversationId === parsed.conversationId)!;
+    const existing = doc.requests.find(request => request.requestId === parsed.requestId);
+    if (existing && !sameSubmission(existing, parsed)) throw new ModuleError('request_id_conflict');
+    const alreadySubmitted =
+      (await tx.submissionByRequest(conversation.id, parsed.requestId)) !== undefined;
+    if (existing && alreadySubmitted) return;
+    if (target.archived) throw new ModuleError('conversation_archived');
+    const agentDoc = !existing ? await tx.doc(AgentDoc, conversation.id) : undefined;
+
+    if (!alreadySubmitted) {
+      // Must precede any table write in this commit; document reads/writes may occur before and after.
+      await conversation.admit(tx, {
+        type: 'input',
+        content: parsed.message,
+        requestId: parsed.requestId,
+        whenBusy: 'followUp',
+        onAbort: 'keep',
+      });
+      submittedNow = true;
+    }
+
+    if (!existing) {
+      const parsedThinking = ThinkingLevelSchema.safeParse(agentDoc?.thinkingLevel);
+      doc.requests.push({
+        requestId: parsed.requestId,
+        admittedAt: ctx.now(),
+        message: parsed.message,
+        mode: 'followUp',
+        snapshot: {
+          projectCwd: target.project?.cwd ?? null,
+          ...(agentDoc?.model
+            ? { model: { provider: agentDoc.model.provider, modelId: agentDoc.model.modelId } }
+            : {}),
+          ...(parsedThinking.success ? { thinkingLevel: parsedThinking.data } : {}),
+        },
+      });
+      target.updatedAt = new Date(ctx.now()).toISOString();
+    }
+  }, context);
+
+  if (submittedNow) {
+    for (const listener of workingListeners) {
+      listener(parsed.conversationId, true, { origin: entry.origin ?? 'owner' });
+    }
+    changed(parsed.conversationId);
+  }
+
+  return AdmissionSchema.parse({
+    schemaVersion: 1,
+    conversationId: parsed.conversationId,
+    requestId: parsed.requestId,
     durable: true,
   });
 }

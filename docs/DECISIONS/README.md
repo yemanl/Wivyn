@@ -5,6 +5,7 @@
 Only current decisions appear here. Git retains removed records. IDs stay stable across deletions.
 See [how to maintain decisions](../guides/development.md#record-a-decision).
 
+- [0031 · Run delegated subagents as durable background tasks](0031-background-task-ledger.md) — Track asynchronous subagents in a task-owned SQLite ledger and durably admit one completion report into their parent conversation.
 - [0027 · Isolate parallel coding tasks with LayerFS](0027-layerfs-parallel-workspaces.md) — Give project-bound general subagents separate writable workspaces.
 - [0024 · Preserve committed rows across schema changes](0024-journal-row-projection.md) — Validate new proposals strictly and project historical images during replay.
 - [0022 · Coordinate four mind stores through one journal](0022-mind.md) — Pulse commits once and participants replay independently.
