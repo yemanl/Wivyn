@@ -36,7 +36,7 @@ transition proceeds to report; `stopped` tasks never report.
 ### Async dispatch, routing, and LayerFS scope
 
 In [`task/index.ts`](../../apps/core/src/modules/task/index.ts), route `action: 'list' | 'get' | 'stop'`
-(and future `steer`) before the existing `action` + `branch` LayerFS handling (`apply` / `discard`).
+before the existing `action` + `branch` LayerFS handling (`apply` / `discard`).
 Add optional `background: true` to `task` for both single and batch (`tasks: [...]`) calls. When
 omitted or `false`, synchronous behavior stays unchanged. A background batch creates one ledger row
 per item (independent lifecycles and reports) and returns all task IDs. Split `background: true`
@@ -81,7 +81,7 @@ For each item in a `background: true` call:
    completion watcher (which finalizes via conditional transition and reports only if it wins), and
    return the task ID(s) immediately.
 
-### Status, stop, and steer
+### Status and stop
 
 - **Query**: Add `task({ action: 'list' })` and `task({ action: 'get', taskId })` scoped to
   `owner_conversation_id`, allowed during planning (`allowInPlan`). Expose matching `listTasks`,
@@ -98,11 +98,9 @@ For each item in a `background: true` call:
   `cleanup_pending = 1` so subsequent `stop` calls or restarts retry. Terminal rows with
   `cleanup_pending = 0` return idempotently. Aborting an `ownerless` child never affects the parent
   or sibling tasks.
-- **Steer** (design-only, deferred past this slice): `task({ action: 'steer', taskId, message })`
-  would verify ownership and `status === 'running'`, record the steer in the child's `Admissions` doc,
-  and submit with `whenBusy: 'steer', whenIdle: 'reject'`. `whenIdle: 'reject'` refuses admission
-  once the child is idle, reducing races with completion, though a run that has answered and is still
-  waiting on after-run tasks remains busy and will queue the steer for a next run.
+- **No steer**: steering a running background task is intentionally not provided. To redirect work,
+  the owner interjects in the parent conversation (sends a new message there); the parent decides what
+  to do with the running tasks, for example `stop` one and dispatch another.
 
 ### Report-back and restart recovery
 
@@ -191,6 +189,6 @@ and process cleanup.
 - **Synchronous vs background split**: Synchronous `task` keeps `ownership: { kind: 'task', taskId }`
   and full LayerFS support; background `task` uses `ownerless` children and excludes project-bound
   `general` tasks in this slice.
-- **Out of scope**: Protocol/UI contracts, `steer` implementation, concurrency-limit tuning, durable
+- **Out of scope**: Protocol/UI contracts, concurrency-limit tuning, durable
   LayerFS leases for background `dry_run`, redesigning `changes` attribution, and resuming terminal
   tasks.
