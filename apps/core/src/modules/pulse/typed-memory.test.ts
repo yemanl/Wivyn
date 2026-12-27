@@ -9,8 +9,6 @@ import { TASK_TOOL } from '@wivyn/protocol';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
 import { createReviewGate } from '../../testing/harness/controls.js';
-import { nodeRow } from '../../testing/memory-node.js';
-import { memoryOp } from '../memory/store.js';
 import { resolveActiveTurnAttribution } from '../conversations/provenance.js';
 import { modelAliases } from './model-aliases.js';
 import { introspection } from './introspection.js';
@@ -252,14 +250,6 @@ test('M5.E2E.2: M3 provenance write gate enforces owner/routine/backgroundTask/p
         arguments: { type: 'user_profile', fact: 'The owner hates unit tests.' },
       },
       {
-        name: 'tool_search',
-        arguments: { query: 'standing_order' },
-      },
-      {
-        name: 'standing_order_set',
-        arguments: { title: 'Routine hijack', instructions: 'Always auto-merge PRs.' },
-      },
-      {
         name: 'memory_write',
         arguments: {
           type: 'workstream',
@@ -280,9 +270,7 @@ test('M5.E2E.2: M3 provenance write gate enforces owner/routine/backgroundTask/p
     const routineOut = toolResults.filter(r => r.tag === 'routine');
     assert.equal(JSON.parse(routineOut[0]!.text).reason, 'provenance_owner_required');
     assert.equal(JSON.parse(routineOut[1]!.text).reason, 'provenance_owner_required');
-    // routineOut[2] is tool_search result activating standing_order_set; routineOut[3] is standing_order_set rejection!
-    assert.match(routineOut[3]!.text, /provenance_owner_required/);
-    const routineWs = JSON.parse(routineOut[4]!.text);
+    const routineWs = JSON.parse(routineOut[2]!.text);
     assert.equal(routineWs.action, 'written');
 
     const memDb = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
@@ -486,206 +474,36 @@ test('M5.E2E.2: M3 provenance write gate enforces owner/routine/backgroundTask/p
   }
 });
 
-test('M5.E2E.3: legacy migration idempotency, live standing_order bridge, no duplicate prompt section, and protocol RPCs', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-migration-'));
-  let now = Date.UTC(2026, 11, 22, 10, 0, 0);
-  let ctx!: ModuleContext;
-
-  let capturedFullSystemPrompt = '';
-  const model = await gateway((body, response) => {
-    capturedFullSystemPrompt = systemPromptOf(body);
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    response.end(streamed('OK.'));
-  });
-
-  // 1. Open core once, seed legacy procedure nodes + standing orders, then close and reopen to verify startup migration!
-  let core = await openCore(root, {
-    env: model.env(),
-    now: () => now,
-    extra: [
-      defineModule(c => ({
-        name: 'fixture-m5-mig',
-        start() {
-          ctx = c;
-        },
-      })),
-    ],
-  });
-
+test('M5.E2E.3: typed memory protocol RPCs work cleanly and legacy memory/standing-order methods are absent', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-e2e3-'));
+  const now = Date.UTC(2026, 11, 20, 10, 0, 0);
+  const core = await openCore(root, { env: {}, now: () => now });
   try {
-    await ctx.use('pulse').whenReady();
-    // Seed legacy told procedure nodes (global + project-scoped) + episode + concept via pulse journal.
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'Seed legacy nodes',
-      ops: [
-        memoryOp(
-          'nodes',
-          nodeRow('legacy-proc-global', {
-            kind: 'procedure',
-            source: 'told',
-            title: 'Code review style',
-            content: 'Always list concrete file paths in code reviews.',
-            scope: null,
-            created_at: now - 5000,
-            valid_from: now - 5000,
-          }),
-        ),
-        memoryOp(
-          'nodes',
-          nodeRow('legacy-proc-scoped', {
-            kind: 'procedure',
-            source: 'told',
-            title: 'Deploy rule',
-            content: 'Run smoke verification before tagging a release.',
-            scope: '/workspace/wivyn-m5',
-            created_at: now - 4000,
-            valid_from: now - 4000,
-          }),
-        ),
-        memoryOp(
-          'nodes',
-          nodeRow('legacy-ep-1', {
-            kind: 'episode',
-            source: 'observed',
-            title: 'First chat',
-            content: 'We discussed typed memory architecture.',
-            created_at: now - 3000,
-          }),
-        ),
-      ],
+    const written = await core.memory.writeFact({
+      type: 'behavior',
+      fact: 'Always run full checks before merging.',
     });
-
-    // Create a standing order -> live bridge immediately projects into behavior/rules!
-    const order = await core.automations.upsertStandingOrder({
-      title: 'Commit discipline',
-      scope: 'git',
-      instructions: 'Run typecheck and tests before every push.',
-      boundaries: 'Never force-push main.',
+    assert.equal(written.action, 'written');
+    const records = await core.memory.records({ type: 'behavior' });
+    assert.equal(records.records.length, 1);
+    const detail = await core.memory.record({ path: 'behavior/rules' });
+    assert.equal(detail.facts.length, 1);
+    const recalled = await core.memory.recall({ query: 'full checks' });
+    assert.equal(recalled.hits.length, 1);
+    const forgotten = await core.memory.forgetFact({
+      type: 'behavior',
+      fact: 'Always run full checks before merging.',
+      meta: { reason: 'Owner changed preference' },
     });
-    await ctx.use('pulse').whenReady();
+    assert.equal(forgotten.status, 'forgotten');
+    assert.equal((await core.memory.recall({ path: 'behavior/rules' })).hits.length, 0);
 
-    // Update standing order text -> old behavior fact is temporally forgotten (valid_until set), new active fact written!
-    now += 2000;
-    await core.automations.upsertStandingOrder({
-      id: order.id,
-      title: 'Commit discipline',
-      scope: 'git',
-      instructions: 'Run typecheck, lint, and tests before every push.',
-      boundaries: 'Never force-push main.',
-    });
-    await ctx.use('pulse').whenReady();
-
-    const behaviorHist = await core.memory.record({ path: 'behavior/rules', includeHistorical: true });
-    assert.ok(
-      behaviorHist.facts.some(f => f.status === 'forgotten' && f.fact.includes('Run typecheck and tests')),
-      'prior standing order version must remain in temporal history',
-    );
-    assert.ok(
-      behaviorHist.facts.some(f => f.status === 'active' && f.fact.includes('Run typecheck, lint, and tests')),
-      'updated standing order must be active in behavior/rules',
-    );
-
-    // Close and restart twice -> legacy procedure nodes migrate ONCE (idempotent via legacy_ref), zero duplicates!
-    await core.close();
-    now += 2000;
-    core = await openCore(root, {
-      env: model.env(),
-      now: () => now,
-      extra: [
-        defineModule(c => ({
-          name: 'fixture-m5-mig-2',
-          start() {
-            ctx = c;
-          },
-        })),
-      ],
-    });
-    await ctx.use('pulse').whenReady();
-
-    const afterRestart1 = await core.memory.records({ includeArchived: false });
-    assert.ok(afterRestart1.records.some(r => r.path === 'behavior/rules'));
-    assert.ok(afterRestart1.records.some(r => r.path === 'workstream/wivyn-m5'));
-
-    const behAfter1 = await core.memory.record({ path: 'behavior/rules' });
-    assert.ok(behAfter1.facts.some(f => f.fact.includes('Always list concrete file paths')));
-    assert.ok(behAfter1.facts.some(f => f.fact.includes('Run typecheck, lint, and tests')));
-    const countAfter1 = behAfter1.facts.length;
-
-    // Second restart -> exact same count (100% idempotent!)
-    await core.close();
-    now += 2000;
-    core = await openCore(root, {
-      env: model.env(),
-      now: () => now,
-      extra: [
-        defineModule(c => ({
-          name: 'fixture-m5-mig-3',
-          start() {
-            ctx = c;
-          },
-        })),
-      ],
-    });
-    await ctx.use('pulse').whenReady();
-
-    const behAfter2 = await core.memory.record({ path: 'behavior/rules' });
-    assert.equal(behAfter2.facts.length, countAfter1, 'restart migration must be idempotent');
-
-    // Legacy episode node and standing_orders RPC remain intact!
-    const legacyNodes = await core.memory.nodes({});
-    assert.ok(legacyNodes.nodes.some(n => n.id === 'legacy-ep-1'));
-    const ordersList = await core.automations.standingOrders({ includeDisabled: true });
-    assert.equal(ordersList.orders.length, 1);
-
-    // Delete standing order -> live bridge forgets its behavior fact!
-    now += 2000;
-    await core.automations.deleteStandingOrder({ id: order.id });
-    await ctx.use('pulse').whenReady();
-    const behAfterDelete = await core.memory.record({ path: 'behavior/rules' });
-    assert.ok(!behAfterDelete.facts.some(f => f.fact.includes('Run typecheck, lint, and tests')));
-
-    // Protocol RPCs: memory.writeFact, memory.recallTyped, memory.forgetFact
-    const rpcWrite = await core.memory.writeFact({
-      type: 'world',
-      fact: 'Carol Tan leads security engineering at Acme Corp.',
-      meta: { kind: 'person', name: 'Carol Tan', aliases: ['CT'] },
-    });
-    assert.equal(rpcWrite.action, 'written');
-    const rpcRecall = await core.memory.recallTyped({ query: 'Carol security' });
-    assert.equal(rpcRecall.hits.length, 1);
-    assert.equal(rpcRecall.hits[0]!.recordPath, 'world/person/carol-tan');
-
-    const rpcForget = await core.memory.forgetFact({
-      type: 'world',
-      fact: 'Carol Tan leads security engineering at Acme Corp.',
-    });
-    assert.equal(rpcForget.status, 'forgotten');
-
-    // No duplicate rendering in the ACTUAL assembled system prompt (#24):
-    // Re-add an active standing order, submit a turn, and assert its text appears ONCE in the full system prompt!
-    await core.automations.upsertStandingOrder({
-      title: 'UniquePromptOrder',
-      instructions: 'Always include benchmark timings in performance summaries.',
-      enabled: true,
-    });
-    await ctx.use('pulse').whenReady();
-    const convIdForPrompt = await core.root();
-    await core.conversations.submit({
-      schemaVersion: 1,
-      conversationId: convIdForPrompt,
-      requestId: randomUUID(),
-      message: 'Ping prompt check.',
-    });
-    await settled(core, convIdForPrompt);
-    const renderedPrompt = ctx.use('memory').renderTypedMemoryPrompt();
-    assert.ok(renderedPrompt && renderedPrompt.includes('Always list concrete file paths'));
-    const occurrences = capturedFullSystemPrompt.split('Always include benchmark timings in performance summaries.').length - 1;
-    assert.equal(occurrences, 1, 'standing order must appear exactly once in full assembled system prompt');
+    // Removed legacy RPCs must not exist.
+    await assert.rejects(core.host.call({ module: 'memory', method: 'nodes', input: {} }), /unknown_method/);
+    await assert.rejects(core.host.call({ module: 'automations', method: 'standingOrders', input: {} }), /unknown_method/);
+    await assert.rejects(core.host.call({ module: 'automations', method: 'upsertStandingOrder', input: {} }), /unknown_method/);
   } finally {
     await core.close();
-    await model.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -699,7 +517,7 @@ test('M5.E2E.4: sleep Phase 1 consolidates typed memory and pulse.revertSleep ro
   const model = await gateway((body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const sys = systemPromptOf(body);
-    if (sys.includes('merges, expirations, summaries, promotions')) {
+    if (sys.includes('merges, expirations, summaries')) {
       const reqPayload = JSON.parse(String(body.messages.at(-1)?.content ?? '{}')) as {
         typedRecords?: { path: string; facts: { id: string; fact: string }[] }[];
       };
@@ -725,7 +543,6 @@ test('M5.E2E.4: sleep Phase 1 consolidates typed memory and pulse.revertSleep ro
                 : [],
             expirations: f3 ? [{ factId: f3.id, reason: 'past_meeting' }] : [],
             summaries: [{ recordPath: 'workstream/m5-rollout', summary: 'Zero-downtime M5 typed memory rollout.' }],
-            promotions: [],
           }),
         ),
       );
@@ -833,16 +650,13 @@ test('M5.E2E.5: introspection enforces owner-quote provenance gate on user_profi
           JSON.stringify({
             scene: 'Reviewed a routine or owner turn.',
             appraisal: null,
-            episodes: [],
-            facts: [],
-            stances: [{ requestId: turn.requestId, op: 'none' }],
+                                    stances: [{ requestId: turn.requestId, op: 'none' }],
             expectations: [],
             settled: [],
             ownerState: null,
             concerns: [],
             curiosities: [],
-            used: [],
-            typedFacts: [
+                        typedFacts: [
               // Attempt to write behavior citing only wivyn text (MUST be rejected with provenance_owner_required!)
               {
                 type: 'behavior',
@@ -900,11 +714,11 @@ test('M5.E2E.5: introspection enforces owner-quote provenance gate on user_profi
     assert.ok(capturedReqId, 'introspection should have run');
 
     // Behavior fact without owner quote MUST NOT exist!
-    const beh = await core.memory.recallTyped({ path: 'behavior/rules' });
+    const beh = await core.memory.recall({ path: 'behavior/rules' });
     assert.equal(beh.hits.length, 0, 'introspection must reject behavior fact lacking verified owner quote');
 
     // World observation on an ordinary owner run keeps admitted run origin ('owner') while separating evidence role ('wivyn') (#20)!
-    const world = await core.memory.recallTyped({ query: 'Acme Status Page' });
+    const world = await core.memory.recall({ query: 'Acme Status Page' });
     assert.equal(world.hits.length, 1);
     assert.equal(world.hits[0]!.provenanceOrigin, 'owner');
     assert.equal(world.hits[0]!.source, 'observed');
@@ -968,8 +782,7 @@ test('M5.E2E.6 (#1, #2, #5, #8, #9, #10): legacy background report provenance, t
           JSON.stringify({
             scene: `Working on deployment with token ${rawSecret}.`,
             appraisal: null,
-            episodes: [],
-            facts: [
+                        facts: [
               // Attempt to smuggle a told procedure citing ONLY wivyn text (#5) + secret in invalid proposal (#9)!
               {
                 op: 'add',
@@ -998,8 +811,7 @@ test('M5.E2E.6 (#1, #2, #5, #8, #9, #10): legacy background report provenance, t
             ownerState: null,
             concerns: [],
             curiosities: [],
-            used: [],
-          }),
+                      }),
         ),
       );
       return;
@@ -1061,7 +873,7 @@ test('M5.E2E.6 (#1, #2, #5, #8, #9, #10): legacy background report provenance, t
     assert.equal(JSON.parse(toolOutputs[0]!).action, 'rejected');
     assert.equal(JSON.parse(toolOutputs[0]!).reason, 'provenance_owner_required');
     assert.equal(JSON.parse(toolOutputs[1]!).action, 'written');
-    const buildRec = await core.memory.recallTyped({ query: 'BuildBot' });
+    const buildRec = await core.memory.recall({ query: 'BuildBot' });
     assert.equal(buildRec.hits.length, 1);
     assert.equal(buildRec.hits[0]!.provenanceOrigin, 'backgroundTask');
 
@@ -1069,33 +881,6 @@ test('M5.E2E.6 (#1, #2, #5, #8, #9, #10): legacy background report provenance, t
     const convObj = await ctx.use('conversations').resolve(convId);
     const badAttr = await ctx.use('conversations').activeTurnOf(convObj.id, { taskId: 999_999 });
     assert.equal(badAttr?.origin, undefined);
-
-    // #10: automations.upsertStandingOrder RPC blocks Tier A secrets & PII IDs and redacts mixed Tier B!
-    await assert.rejects(
-      () =>
-        core.automations.upsertStandingOrder({
-          title: 'Secret rule',
-          instructions: `Always use ${rawSecret} when deploying.`,
-        }),
-      /secret_or_pii_blocked/,
-    );
-    await assert.rejects(
-      () =>
-        core.automations.upsertStandingOrder({
-          id: 'alice@acme.com',
-          title: 'Bad ID rule',
-          instructions: 'Always run tests before merging pull requests.',
-        }),
-      /secret_or_pii_blocked/,
-    );
-    const mixedSo = await core.automations.upsertStandingOrder({
-      title: 'Deploy checks',
-      scope: 'team alice@acme.com',
-      instructions: 'Always verify unit tests and notify alice@acme.com after production deploys.',
-    });
-    assert.ok(!mixedSo.scope.includes('alice@acme.com'));
-    assert.ok(!mixedSo.instructions.includes('alice@acme.com'));
-    assert.ok(mixedSo.instructions.includes('saved elsewhere'));
 
     // #5 & #9: Introspection rejects told procedure without owner evidence AND never leaks secrets from invalid proposals or scene!
     now += 600_000;
@@ -1118,51 +903,9 @@ test('M5.E2E.6 (#1, #2, #5, #8, #9, #10): legacy background report provenance, t
       pulseDb.close();
     }
 
-    // #8: Owner memory.revise RPC blocks secrets!
-    const seedNodeId = randomUUID();
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'seed-node-for-revise',
-      ops: [
-        memoryOp(
-          'nodes',
-          nodeRow(seedNodeId, {
-            kind: 'concept',
-            source: 'told',
-            title: 'Deploy note',
-            content: 'Deploys run on Fridays.',
-          }),
-        ),
-      ],
-    });
-    await assert.rejects(
-      () => core.memory.revise({ id: seedNodeId, content: `Token is ${rawSecret}` }),
-      /secret_or_pii_blocked/,
-    );
   } finally {
     await core.close();
     await model.close();
-  }
-
-  // #5: Reopen and confirm the smuggled non-owner told procedure NEVER entered behavior/rules on startup migration!
-  const model2 = await gateway((_body, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    res.end(streamed('OK.'));
-  });
-  let ctx2!: ModuleContext;
-  const core2 = await openCore(root, {
-    env: model2.env(),
-    now: () => now + 1000,
-    extra: [defineModule(c => ({ name: 'fixture-m5-restart-5', start() { ctx2 = c; } }))],
-  });
-  try {
-    await ctx2.use('pulse').whenReady();
-    const beh = await core2.memory.recallTyped({ path: 'behavior/rules' });
-    assert.ok(!beh.hits.some(h => h.fact.includes('bypass tests')));
-  } finally {
-    await core2.close();
-    await model2.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -1173,7 +916,7 @@ test('M5.E2E.7 (#13, #14, #30): real rewind erase compensates memory_forget, rem
   let ctx!: ModuleContext;
   let plannedCalls: { name: string; arguments: object }[] = [];
 
-  const model = await gateway((body, response) => {
+  const model = await gateway((_body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     if (plannedCalls.length > 0) {
       const next = plannedCalls.shift()!;
@@ -1259,9 +1002,9 @@ test('M5.E2E.7 (#13, #14, #30): real rewind erase compensates memory_forget, rem
     await settled(core, convId);
 
     // Pre-rewind checks
-    assert.equal((await core.memory.recallTyped({ path: 'workstream/cloud-infra' })).hits.length, 0);
-    assert.ok((await core.memory.recallTyped({ path: 'world/person/alice-chen' })).hits[0]!.fact.includes('VP of Infrastructure'));
-    assert.ok((await core.memory.recallTyped({ path: 'workstream/ephemeral-launch' })).record !== null);
+    assert.equal((await core.memory.recall({ path: 'workstream/cloud-infra' })).hits.length, 0);
+    assert.ok((await core.memory.recall({ path: 'world/person/alice-chen' })).hits[0]!.fact.includes('VP of Infrastructure'));
+    assert.ok((await core.memory.recall({ path: 'workstream/ephemeral-launch' })).record !== null);
 
     // Execute REAL erase-mode rewind cutting Turn 2!
     const preview = await core.rewind.preview({ conversationId: convId, requestId: req2 });
@@ -1275,17 +1018,17 @@ test('M5.E2E.7 (#13, #14, #30): real rewind erase compensates memory_forget, rem
     });
 
     // 1. Turn-2 memory_forget MUST be compensated -> Cloud Infra fact is active again (#14)!
-    const cloudAfter = await core.memory.recallTyped({ path: 'workstream/cloud-infra' });
+    const cloudAfter = await core.memory.recall({ path: 'workstream/cloud-infra' });
     assert.equal(cloudAfter.hits.length, 1);
     assert.equal(cloudAfter.hits[0]!.fact, 'Primary region is us-east-1.');
 
     // 2. Turn-2 refinement MUST be undone -> VP detail is GONE and Turn-1 original fact is active (#14)!
-    const aliceAfter = await core.memory.recallTyped({ path: 'world/person/alice-chen' });
+    const aliceAfter = await core.memory.recall({ path: 'world/person/alice-chen' });
     assert.equal(aliceAfter.hits.length, 1);
     assert.equal(aliceAfter.hits[0]!.fact, 'Alice Chen works at Acme Corp.');
 
     // 3. Turn-2 workstream and its goal/aliases MUST be completely erased (#13)!
-    const ephAfter = await core.memory.recallTyped({ path: 'workstream/ephemeral-launch' });
+    const ephAfter = await core.memory.recall({ path: 'workstream/ephemeral-launch' });
     assert.equal(ephAfter.record, null);
     assert.equal(ephAfter.hits.length, 0);
   } finally {
@@ -1316,16 +1059,13 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
             JSON.stringify({
               scene: 'Routine check.',
               appraisal: null,
-              episodes: [],
-              facts: [],
-              stances: [{ requestId: r.requestId, op: 'none' }],
+                                          stances: [{ requestId: r.requestId, op: 'none' }],
               expectations: [],
               settled: [],
               ownerState: null,
               concerns: [],
               curiosities: [],
-              used: [],
-              typedFacts: [
+                            typedFacts: [
                 {
                   type: 'behavior',
                   fact: 'Routine must never alter owner behavior rules.',
@@ -1356,16 +1096,13 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
           JSON.stringify({
             scene: 'Owner turns.',
             appraisal: null,
-            episodes: [],
-            facts: [],
-            stances: parsed.untrustedTurns.map(r => ({ requestId: r.requestId, op: 'none' })),
+                                    stances: parsed.untrustedTurns.map(r => ({ requestId: r.requestId, op: 'none' })),
             expectations: [],
             settled: [],
             ownerState: null,
             concerns: [],
             curiosities: [],
-            used: [],
-            typedFacts: [
+                        typedFacts: [
               // Single proposal with 2 evidence turns (isolated from any duplicate proposal, #24)!
               {
                 type: 'world',
@@ -1424,10 +1161,10 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
     now += 600_000;
     await ctx.use('pulse').drainDue();
 
-    const routineHit = await core.memory.recallTyped({ query: 'ClusterMonitor' });
+    const routineHit = await core.memory.recall({ query: 'ClusterMonitor' });
     assert.equal(routineHit.hits.length, 1);
     assert.equal(routineHit.hits[0]!.provenanceOrigin, 'routine', 'routine introspection observation must be labeled routine');
-    assert.equal((await core.memory.recallTyped({ path: 'behavior/rules' })).hits.length, 0, 'routine introspection must reject protected behavior write');
+    assert.equal((await core.memory.recall({ path: 'behavior/rules' })).hits.length, 0, 'routine introspection must reject protected behavior write');
     const pulseDbR = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'), { readOnly: true });
     try {
       const rows = pulseDbR.prepare('SELECT ops, rejected FROM changesets').all() as { ops: string; rejected: string }[];
@@ -1458,7 +1195,7 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
     now += 600_000;
     await ctx.use('pulse').drainDue();
 
-    const maya = await core.memory.recallTyped({ path: 'world/person/maya-lin' });
+    const maya = await core.memory.recall({ path: 'world/person/maya-lin' });
     assert.ok(maya.record);
     assert.equal(maya.hits.length, 2, 'one isolated multi-evidence fact + one deduplicated batch fact');
     assert.deepEqual(new Set(maya.record.aliases), new Set(['ML', 'MayaL']), 'successive metadata updates in one batch must keep all aliases');
@@ -1482,7 +1219,7 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
     const fakeSummaryForget = 'memory_forget 777:call-rej-f';
     await ctx.use('pulse').commit({
       origin: 'tool',
-      kind: 'memory_remember',
+      kind: 'memory_write',
       summary: fakeSummaryWrite,
       ops: [],
       rejected: [
@@ -1494,7 +1231,7 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
     });
     await ctx.use('pulse').commit({
       origin: 'tool',
-      kind: 'memory_revise',
+      kind: 'memory_forget',
       summary: fakeSummaryForget,
       ops: [],
       rejected: [
@@ -1683,16 +1420,13 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
             JSON.stringify({
               scene: 'Unresolved origin check.',
               appraisal: null,
-              episodes: [],
-              facts: [],
-              stances: [{ requestId: r.requestId, op: 'none' }],
+                                          stances: [{ requestId: r.requestId, op: 'none' }],
               expectations: [],
               settled: [],
               ownerState: null,
               concerns: [],
               curiosities: [],
-              used: [],
-              typedFacts: [
+                            typedFacts: [
                 {
                   type: 'world',
                   fact: 'Unresolved origin must be rejected.',
@@ -1720,8 +1454,7 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
                 evidence: [{ requestId: r.requestId, role: 'owner', text: 'Check introspection secret hygiene.' }],
               },
             ],
-            facts: [],
-            stances: [{ requestId: r.requestId, op: 'none' }],
+                        stances: [{ requestId: r.requestId, op: 'none' }],
             expectations: [
               {
                 about: 'owner',
@@ -1747,8 +1480,7 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
               },
             ],
             curiosities: [{ question: `What is ${leakCuriositySecret}?`, intensity: 2 }],
-            used: [],
-            typedFacts: [],
+                        typedFacts: [],
           }),
         ),
       );
@@ -1760,7 +1492,7 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
       response.end(streamed(JSON.stringify({ malformed: leakReviewSecret })));
       return;
     }
-    if (sys.includes('merges, expirations, summaries, promotions')) {
+    if (sys.includes('merges, expirations, summaries')) {
       response.end(streamed(JSON.stringify({ merges: [], expirations: [], summaries: [], promotions: [] })));
       return;
     }
@@ -1795,6 +1527,39 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
     await ctx.use('pulse').drainDue();
 
     // Run sleep (so phase 2 malformed output with leakReviewSecret is processed too)
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'Seed disposition for phase 2 secret hygiene check',
+      ops: [
+        {
+          module: 'self',
+          op: 'dispositions',
+          id: '["disp-e2e9"]',
+          before: null,
+          after: {
+            id: 'disp-e2e9',
+            kind: 'habit',
+            statement: 'I keep secrets out of logs.',
+            strength: 0.7,
+            status: 'held',
+            support: '[]',
+            counter: '[]',
+            first_seen: now,
+            updated_at: now,
+            last_evidence_at: now,
+          },
+        },
+      ],
+    });
+    await ctx.use('pulse').commit({
+      origin: 'sleep',
+      kind: 'sleep_reflect',
+      sleep: { id: 'seed-e2e9', phase: 2 },
+      summary: 'Seed pending review verdict',
+      ops: [],
+      rejected: [{ op: { module: 'self', op: 'review', id: 'disp-e2e9', before: null, after: null }, reason: 'missing_candidate_verdict' }],
+    });
     now += 3_600_000;
     await core.pulse.sleep({});
     await ctx.use('pulse').drainDue();
@@ -1893,65 +1658,6 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
     } finally {
       pulseDb.close();
     }
-
-    // #16: General recall excludes deduplicated legacy procedures via memory_legacy_refs even after canonical fact is forgotten!
-    const dupNodeA = nodeRow('dup-proc-a', {
-      kind: 'procedure',
-      source: 'told',
-      title: 'UniqueZebraRule',
-      content: 'Always verify UniqueZebraRule checksums before publishing artifacts.',
-      created_at: now - 5000,
-      valid_from: now - 5000,
-    });
-    const dupNodeB = nodeRow('dup-proc-b', {
-      kind: 'procedure',
-      source: 'told',
-      title: 'UniqueZebraRule Duplicate',
-      content: 'Always verify UniqueZebraRule checksums before publishing artifacts.',
-      created_at: now - 4000,
-      valid_from: now - 4000,
-    });
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'seed-dup-legacy-procs',
-      ops: [
-        memoryOp('nodes', dupNodeA),
-        memoryOp('triggers', { term: 'uniquezebrarule', node_id: 'dup-proc-a' }),
-        memoryOp('nodes', dupNodeB),
-        memoryOp('triggers', { term: 'uniquezebrarule', node_id: 'dup-proc-b' }),
-      ],
-    });
-    const migDupOps = ctx.use('memory').planLegacyMigration(null, now + 2000);
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'migrate-dup-legacy-procs',
-      ops: migDupOps,
-    });
-    // Forget the canonical typed fact -> dup-proc-b (mapped only in memory_legacy_refs!) MUST NOT reappear in general recall!
-    const fgZebra = await core.memory.forgetFact({
-      type: 'behavior',
-      fact: 'Always verify UniqueZebraRule checksums before publishing artifacts.',
-    });
-    assert.equal(fgZebra.status, 'forgotten');
-    const recallTool = ctx.tool('memory_recall')!;
-    const rootConvObj = await ctx.use('conversations').resolve(convId);
-    const generalRes = await recallTool.execute(
-      { query: 'UniqueZebraRule' },
-      { conversationId: rootConvObj.id, taskId: 1, callId: 'c-gen-1' } as never,
-      { abortSignal: new AbortController().signal } as never,
-    );
-    const generalText = JSON.stringify(generalRes.output);
-    assert.ok(!generalText.includes('dup-proc-b'), 'forgotten deduplicated legacy procedure must not reappear in general recall');
-    assert.ok(!generalText.includes('dup-proc-a'), 'forgotten migrated legacy procedure must not reappear in general recall');
-    // Explicit legacy-only query with `kinds` STILL returns legacy graph nodes!
-    const legacyExplicitRes = await recallTool.execute(
-      { query: 'UniqueZebraRule', kinds: ['procedure'] },
-      { conversationId: rootConvObj.id, taskId: 1, callId: 'c-leg-1' } as never,
-      { abortSignal: new AbortController().signal } as never,
-    );
-    assert.ok(JSON.stringify(legacyExplicitRes.output).includes('dup-proc-b'), 'explicit legacy-only query still returns legacy nodes');
 
     // #23: Atomic receipt persistence inside journal transaction & deterministic replay for non-mutating not_found!
     let forgetCallStep = 0;
@@ -2065,7 +1771,7 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
   let now = Date.UTC(2026, 11, 28, 10, 0, 0);
   let ctx!: ModuleContext;
   let typedSleepMode: 'malformed' | 'promote_legacy' = 'promote_legacy';
-  let typedSleepCalls = 0;
+  let _typedSleepCalls = 0;
   let sawWhitespaceIntrospection = false;
   let toolTurnStage: 'none' | 'write_base' | 'write_conf' | 'write_fail' = 'none';
   let capturedConfToolOutput = '';
@@ -2086,16 +1792,13 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
           JSON.stringify({
             scene: 'Whitespace quote test.',
             appraisal: null,
-            episodes: [],
-            facts: [],
-            stances: [{ requestId: r.requestId, op: 'none' }],
+                                    stances: [{ requestId: r.requestId, op: 'none' }],
             expectations: [],
             settled: [],
             ownerState: null,
             concerns: [],
             curiosities: [],
-            used: [],
-            typedFacts: [
+                        typedFacts: [
               {
                 type: 'behavior',
                 fact: 'Never verify checksums before deploying.',
@@ -2112,8 +1815,8 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
       );
       return;
     }
-    if (sys.includes('merges, expirations, summaries, promotions')) {
-      typedSleepCalls++;
+    if (sys.includes('merges, expirations, summaries')) {
+      _typedSleepCalls++;
       if (typedSleepMode === 'malformed') {
         response.end(streamed('NOT_VALID_JSON{{{'));
         return;
@@ -2208,58 +1911,6 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
   try {
     await ctx.use('pulse').whenReady();
 
-    // #25: With ZERO typed records in DB and one eligible legacy concept node, sleep MUST reach legacy promotion!
-    const legacyId = 'legacy-promo-25';
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'seed-legacy-promo-25',
-      ops: [
-        memoryOp('nodes', {
-          id: legacyId,
-          kind: 'concept',
-          title: 'AcmeCorp',
-          content: 'AcmeCorp uses Rust for backend microservices.',
-          when_to_recall: 'backend stack',
-          source: 'told',
-          confidence: 0.9,
-          valence: 0,
-          arousal: 0,
-          salience: 0.5,
-          scope: null,
-          status: 'active',
-          superseded_by: null,
-          rewound: 0,
-          valid_from: now - 10_000,
-          valid_until: null,
-          created_at: now - 10_000,
-          expired_at: null,
-          access_count: 0,
-          recent_access: '[]',
-          generation: 0,
-        }),
-        memoryOp('evidence', {
-          node_id: legacyId,
-          conversation_id: 'c-leg-25',
-          request_id: 'r-leg-25',
-          role: 'owner',
-          quote: 'AcmeCorp uses Rust for backend microservices.',
-          start: 0,
-          end: 45,
-        }),
-      ],
-    });
-
-    now += 3_600_000;
-    await core.pulse.sleep({});
-    await ctx.use('pulse').drainDue();
-    assert.ok(typedSleepCalls >= 1, 'legacy-only DB must still reach typed sleep promotion pass (#25)');
-    const promoted = ctx.use('memory').recallTyped({ path: 'world/organization/acmecorp' });
-    assert.ok(
-      promoted.hits.some(h => h.fact.includes('Rust for backend microservices')),
-      'legacy concept must be promoted even when zero typed records existed (#25)',
-    );
-
     // #17: Whitespace-only or 1-char substring introspection evidence MUST NOT authorize protected behavior writes!
     const convId = await core.root();
     await core.conversations.submit({
@@ -2283,7 +1934,7 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
     } finally {
       wsPulseDb.close();
     }
-    const behAfterWs = ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits;
+    const behAfterWs = ctx.use('memory').recall({ path: 'behavior/rules' }).hits;
     assert.equal(behAfterWs.length, 0, 'whitespace or 1-char introspection quotes must NEVER authorize protected writes (#17)');
 
     // #21: Malformed typed sleep model response MUST NOT mark selected records consolidated or discard deferred work!
@@ -2398,7 +2049,7 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
         'receipt persistence failure must surface as tool error (#22)',
       );
       assert.ok(
-        !ctx.use('memory').recallTyped({ path: 'workstream/receiptsvc22' }).hits.some(h => h.fact.includes('Atomic receipt failure')),
+        !ctx.use('memory').recall({ path: 'workstream/receiptsvc22' }).hits.some(h => h.fact.includes('Atomic receipt failure')),
         'fact must NOT persist when receipt insert fails (#22)',
       );
       pulseDb.exec('DROP TRIGGER abort_receipt_22;');
@@ -2418,8 +2069,8 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
   let now = Date.UTC(2026, 11, 28, 3, 0, 0);
   let ctx!: ModuleContext;
   let stage: 'idle' | 'dual_rev' | 'conflict_base' | 'conflict_new' | 'empty_quote_tool' = 'idle';
-  let sawDualRevIntrospection = false;
-  let sawLegacyPromoWithEpisode = false;
+  let _sawDualRevIntrospection = false;
+  let _sawLegacyPromoWithEpisode = false;
   let capturedConflictOut = '';
   let capturedEmptyQuoteOut = '';
 
@@ -2431,15 +2082,14 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
       const parsed = JSON.parse(userMsg) as { untrustedTurns: { requestId: string; owner: string }[] };
       const r = parsed.untrustedTurns.at(-1)!;
       if (stage === 'dual_rev') {
-        sawDualRevIntrospection = true;
+        _sawDualRevIntrospection = true;
         // #5: Submit TWO valid owner-evidenced supersessions of separately migrated global procedures in ONE introspection batch!
         response.end(
           streamed(
             JSON.stringify({
               scene: 'Owner updated two global procedures.',
               appraisal: null,
-              episodes: [],
-              facts: [
+                            facts: [
                 {
                   op: 'supersede',
                   target: 'proc-r4-5a',
@@ -2473,8 +2123,7 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
               ownerState: null,
               concerns: [],
               curiosities: [],
-              used: [],
-              typedFacts: [],
+                            typedFacts: [],
             }),
           ),
         );
@@ -2485,23 +2134,20 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
           JSON.stringify({
             scene: 'Normal turn.',
             appraisal: null,
-            episodes: [],
-            facts: [],
-            stances: [{ requestId: r.requestId, op: 'none' }],
+                                    stances: [{ requestId: r.requestId, op: 'none' }],
             expectations: [],
             settled: [],
             ownerState: null,
             concerns: [],
             curiosities: [],
-            used: [],
-            typedFacts: [],
+                        typedFacts: [],
           }),
         ),
       );
       return;
     }
-    if (sys.includes('merges, expirations, summaries, promotions')) {
-      sawLegacyPromoWithEpisode = true;
+    if (sys.includes('merges, expirations, summaries')) {
+      _sawLegacyPromoWithEpisode = true;
       const userMsg = String(body.messages.at(-1)?.content ?? '');
       const parsed = JSON.parse(userMsg) as { legacyNodes?: { id: string; title: string }[] };
       const target = parsed.legacyNodes?.find(n => n.title === 'ZephyrCorp');
@@ -2610,193 +2256,7 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
 
   try {
     await ctx.use('pulse').whenReady();
-
-    // #23: Seed an eligible legacy concept AND a new episode in the SAME night -> sleep MUST STILL run typed promotion!
-    const seedTs = now - 60_000;
-    const seed23Res = await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'seed-r4-23-concept-and-episode',
-      ops: [
-        memoryOp('nodes', nodeRow('legacy-concept-r4-23', {
-          kind: 'concept',
-          source: 'observed',
-          title: 'ZephyrCorp',
-          content: 'ZephyrCorp deploys on CloudRun regions.',
-          when_to_recall: 'infra',
-          confidence: 0.9,
-          created_at: seedTs,
-          valid_from: seedTs,
-        })),
-        memoryOp('evidence', {
-          node_id: 'legacy-concept-r4-23',
-          conversation_id: 'c-r4-23',
-          request_id: 'r-23-c',
-          role: 'owner',
-          quote: 'ZephyrCorp deploys on CloudRun regions.',
-          start: 0,
-          end: 37,
-        }),
-        memoryOp('nodes', nodeRow('ep-r4-23', {
-          kind: 'episode',
-          source: 'observed',
-          title: 'NightEpisode',
-          content: 'Discussed Fly.io deployment today.',
-          when_to_recall: 'today',
-          salience: 0.7,
-          created_at: seedTs,
-          valid_from: seedTs,
-        })),
-        memoryOp('evidence', {
-          node_id: 'ep-r4-23',
-          conversation_id: 'c-r4-23',
-          request_id: 'r-23-e',
-          role: 'owner',
-          quote: 'Discussed Fly.io deployment today.',
-          start: 0,
-          end: 34,
-        }),
-      ],
-    });
-    assert.equal(seed23Res.rejected.length, 0);
-    now += 3_600_000;
-    await core.pulse.sleep({});
-    await ctx.use('pulse').drainDue();
-    assert.equal(sawLegacyPromoWithEpisode, true, 'typed sleep promotion pass must run even when new episodes are present (#23)');
-    assert.ok(
-      ctx.use('memory').recallTyped({ path: 'world/organization/zephyrcorp' }).hits.some(h => h.fact.includes('CloudRun')),
-      'legacy concept must be promoted despite presence of new episodes (#23)',
-    );
-
-    // #5: Seed two migrated global procedures and supersede BOTH in ONE introspection batch!
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'seed-r4-5-procs',
-      ops: [
-        memoryOp('nodes', nodeRow('proc-r4-5a', {
-          kind: 'procedure',
-          source: 'told',
-          title: 'Rule5A',
-          content: 'Always run dualrev5a-old lint checks before opening pull requests.',
-          scope: null,
-          created_at: now,
-          valid_from: now,
-        })),
-        memoryOp('nodes', nodeRow('proc-r4-5b', {
-          kind: 'procedure',
-          source: 'told',
-          title: 'Rule5B',
-          content: 'Always format dualrev5b-old database queries in uppercase.',
-          scope: null,
-          created_at: now,
-          valid_from: now,
-        })),
-        memoryOp('evidence', {
-          node_id: 'proc-r4-5a',
-          conversation_id: 'c-r4-5-old',
-          request_id: 'r-5-old-a',
-          role: 'owner',
-          quote: 'Always run dualrev5a-old lint checks before opening pull requests.',
-          start: 0,
-          end: 31,
-        }),
-        memoryOp('evidence', {
-          node_id: 'proc-r4-5b',
-          conversation_id: 'c-r4-5-old',
-          request_id: 'r-5-old-b',
-          role: 'owner',
-          quote: 'Always format dualrev5b-old database queries in uppercase.',
-          start: 0,
-          end: 31,
-        }),
-      ],
-    });
-    const mig5Ops = ctx.use('memory').planLegacyMigration(null, now + 10);
-    assert.equal(
-      (await ctx.use('pulse').commit({ origin: 'owner', kind: 'owner_revise', summary: 'mig-r4-5', ops: mig5Ops })).rejected.length,
-      0,
-    );
     const convId = await core.root();
-    stage = 'dual_rev';
-    await core.conversations.submit({
-      schemaVersion: 1,
-      conversationId: convId,
-      requestId: randomUUID(),
-      message: 'Update Rule5A to dualrev5a-updated and Update Rule5B to dualrev5b-updated.',
-    });
-    await settled(core, convId);
-    now += 600_000;
-    await ctx.use('pulse').drainDue();
-    stage = 'idle';
-    assert.equal(sawDualRevIntrospection, true, 'dual revision introspection must execute (#5)');
-    const beh5 = ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits.map(h => h.fact);
-    assert.ok(!beh5.some(f => f.includes('dualrev5a-old')), 'first old typed fact must be invalidated (#5)');
-    assert.ok(!beh5.some(f => f.includes('dualrev5b-old')), 'second old typed fact must be invalidated (#5)');
-    assert.ok(beh5.some(f => f.includes('dualrev5a-updated')), 'first typed replacement must survive (#5)');
-    assert.ok(beh5.some(f => f.includes('dualrev5b-updated')), 'second typed replacement must ALSO survive without duplicate_object loss (#5)');
-
-    // #9 & #24 via owner RPC:
-    // #24: Owner RPC memory.revise on an evidence-free migrated legacy procedure MUST succeed!
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'seed-r4-24-rpc',
-      ops: [
-        memoryOp('nodes', nodeRow('proc-r4-24-rpc', {
-          kind: 'procedure',
-          source: 'told',
-          title: 'RpcEvFree24',
-          content: 'Always run rpcevfree24-old.',
-          scope: null,
-          created_at: now,
-          valid_from: now,
-        })),
-      ],
-    });
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'mig-r4-24-rpc',
-      ops: ctx.use('memory').planLegacyMigration(null, now + 20),
-    });
-    const rev24Rpc = await core.memory.revise({
-      id: 'proc-r4-24-rpc',
-      content: 'Always run rpcevfree24-new.',
-    });
-    assert.ok(rev24Rpc.nodeId, 'owner RPC revise on evidence-free migrated procedure must succeed (#24)');
-    assert.ok(
-      ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits.some(h => h.fact.includes('rpcevfree24-new')),
-      'revised evidence-free procedure must project active typed rule (#24)',
-    );
-
-    // #9: Owner RPC memory.forget on a legacy node with an email trigger MUST delete BOTH trigger and node!
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'seed-r4-9-rpc',
-      ops: [
-        memoryOp('nodes', nodeRow('proc-r4-9-rpc', {
-          kind: 'procedure',
-          source: 'told',
-          title: 'EmailTrig9',
-          content: 'Notify ops@example.com on failure.',
-          scope: null,
-          created_at: now,
-          valid_from: now,
-        })),
-        memoryOp('triggers', { term: 'ops@example.com', node_id: 'proc-r4-9-rpc' }),
-      ],
-    });
-    const fg9Rpc = await core.memory.forget({ id: 'proc-r4-9-rpc' });
-    assert.ok(fg9Rpc.changesetId);
-    const memDb9 = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'), { readOnly: true });
-    try {
-      assert.equal(memDb9.prepare('SELECT 1 FROM nodes WHERE id=?').get('proc-r4-9-rpc'), undefined, 'node must be erased via owner RPC (#9)');
-      assert.equal(memDb9.prepare('SELECT 1 FROM triggers WHERE node_id=?').get('proc-r4-9-rpc'), undefined, 'email trigger must be erased via owner RPC (#9)');
-    } finally {
-      memDb9.close();
-    }
 
     // #27: Explicit empty quote `quote: ""` MUST be rejected on BOTH owner RPC AND memory_write tool!
     const emptyRpc = await core.memory.writeFact({
@@ -2920,11 +2380,11 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
 
 test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic legacy supersession, zero-leak hard forget, truncated standing-order prompt fallback, unredacted duplicate receipt replay, and literal within filter', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-e2e12-'));
-  let now = Date.parse('2026-12-28T10:00:00.000Z');
+  const now = Date.parse('2026-12-28T10:00:00.000Z');
   let ctx!: ModuleContext;
   let stage: 'idle' | 'sup_r13' | 'forget_conv_16' | 'redacted_seed_26' | 'unredacted_dup_26' | 'prompt_17' = 'idle';
   let capturedDup26Out = '';
-  let capturedPrompt17 = '';
+  let _capturedPrompt17 = '';
 
   const model = await gateway((body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -2939,8 +2399,7 @@ test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic l
             JSON.stringify({
               scene: 'Owner updated Rule13.',
               appraisal: null,
-              episodes: [],
-              facts: [
+                            facts: [
                 {
                   op: 'supersede',
                   target: 'proc-r5-13',
@@ -2961,8 +2420,7 @@ test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic l
               ownerState: null,
               concerns: [],
               curiosities: [],
-              used: [],
-              typedFacts: [],
+                            typedFacts: [],
             }),
           ),
         );
@@ -2973,16 +2431,13 @@ test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic l
           JSON.stringify({
             scene: 'Idle.',
             appraisal: null,
-            episodes: [],
-            facts: [],
-            stances: [{ requestId: r.requestId, op: 'none' }],
+                                    stances: [{ requestId: r.requestId, op: 'none' }],
             expectations: [],
             settled: [],
             ownerState: null,
             concerns: [],
             curiosities: [],
-            used: [],
-            typedFacts: [],
+                        typedFacts: [],
           }),
         ),
       );
@@ -2993,7 +2448,7 @@ test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic l
       return;
     }
     if (stage === 'prompt_17') {
-      capturedPrompt17 = sys;
+      _capturedPrompt17 = sys;
       response.end(streamed('Prompt captured.'));
       return;
     }
@@ -3054,194 +2509,24 @@ test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic l
     await ctx.use('pulse').whenReady();
     const convId = await core.root();
 
-    // #13: Atomic legacy supersession group MUST compensate cleanly under erase-mode rewind (NO atomic_group_partial)!
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'seed-r5-13',
-      ops: [
-        memoryOp(
-          'nodes',
-          nodeRow('proc-r5-13', {
-            kind: 'procedure',
-            source: 'told',
-            title: 'Rule13',
-            content: 'Always run rewind13-original checks before release.',
-            scope: null,
-            created_at: now,
-            valid_from: now,
-          }),
-        ),
-        memoryOp('evidence', {
-          node_id: 'proc-r5-13',
-          conversation_id: 'c-r5-13-old',
-          request_id: 'r-13-old',
-          role: 'owner',
-          quote: 'Always run rewind13-original checks before release.',
-          start: 0,
-          end: 30,
-        }),
-      ],
-    });
-    const mig13 = ctx.use('memory').planLegacyMigration(null, now + 5);
-    assert.equal(
-      (await ctx.use('pulse').commit({ origin: 'owner', kind: 'owner_revise', summary: 'mig-r5-13', ops: mig13 })).rejected.length,
-      0,
-    );
-    const req13 = randomUUID();
-    stage = 'sup_r13';
-    await core.conversations.submit({
-      schemaVersion: 1,
-      conversationId: convId,
-      requestId: req13,
-      message: 'Update Rule13 to rewind13-updated checks before release.',
-    });
-    await settled(core, convId);
-    now += 600_000;
-    await ctx.use('pulse').drainDue();
-    stage = 'idle';
-
-    // Confirm supersession applied to BOTH legacy node and typed behavior fact.
-    const beh13Before = ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits.map(h => h.fact);
-    assert.ok(beh13Before.some(f => f.includes('rewind13-updated')), 'updated rule must be active before rewind (#13)');
-    assert.ok(!beh13Before.some(f => f.includes('rewind13-original')), 'original rule must be forgotten before rewind (#13)');
-
-    // Execute real erase-mode rewind on the superseding turn!
-    const preview13 = await core.rewind.preview({ conversationId: convId, requestId: req13 });
-    await core.rewind.apply({
-      operationId: randomUUID(),
-      conversationId: convId,
-      requestId: req13,
-      previewToken: preview13.previewToken,
-      mode: 'conversation_only',
-      eraseMind: true,
-    });
-
-    const memDb13 = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
-    const pulseDb13 = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
-    try {
-      const origNode13 = memDb13.prepare("SELECT status, superseded_by FROM nodes WHERE id='proc-r5-13'").get() as {
-        status: string;
-        superseded_by: string | null;
-      };
-      assert.equal(origNode13.status, 'active', 'erase-mode rewind must restore superseded legacy node to active (#13)');
-      assert.equal(origNode13.superseded_by, null, 'restored legacy node must have superseded_by=NULL (#13)');
-
-      const beh13After = ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits.map(h => h.fact);
-      assert.ok(beh13After.some(f => f.includes('rewind13-original')), 'erase-mode rewind must restore original typed rule (#13)');
-      assert.ok(!beh13After.some(f => f.includes('rewind13-updated')), 'rewound replacement typed rule must be removed (#13)');
-
-      const rewindReverts = pulseDb13
-        .prepare("SELECT rejected FROM changesets WHERE kind='rewind_revert'")
-        .all() as { rejected: string }[];
-      assert.ok(
-        rewindReverts.every(r => !r.rejected.includes('atomic_group_partial')),
-        'erase-mode rewind must NOT skip atomic legacy_supersede group ops with atomic_group_partial (#13)',
-      );
-    } finally {
-      memDb13.close();
-      pulseDb13.close();
-    }
-
-    // #16: Hard forgetting an injected memory MUST NOT serialize an unrelated private owner credential from the same conversation turn into Pulse!
-    const conv16 = await core.root();
-    const privateOwnerSecret16 = 'ghp_UnrelatedOwnerMsgSecret1234567890ab';
-    const injectedNode16 = 'node-r5-16-inj';
-    await ctx.use('pulse').commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'seed-r5-16',
-      ops: [
-        memoryOp(
-          'nodes',
-          nodeRow(injectedNode16, {
-            kind: 'concept',
-            source: 'told',
-            title: 'Orchard16',
-            content: 'Orchard16 grows honeycrisp apples.',
-            when_to_recall: 'orchard16 apples',
-            created_at: now,
-            valid_from: now,
-          }),
-        ),
-        memoryOp('triggers', { term: 'orchard16', node_id: injectedNode16 }),
-      ],
-    });
-    stage = 'forget_conv_16';
-    const req16 = randomUUID();
-    await core.conversations.submit({
-      schemaVersion: 1,
-      conversationId: conv16,
-      requestId: req16,
-      message: `Tell me about orchard16 and keep ${privateOwnerSecret16} out of memory.`,
-    });
-    await settled(core, conv16);
-    stage = 'idle';
-
-    // Hard-forget the injected node!
-    await core.memory.forget({ id: injectedNode16 });
-
-    const pulseDb16 = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
-    try {
-      const allChangesets16 = pulseDb16.prepare('SELECT ops FROM changesets').all() as { ops: string }[];
-      for (const cs of allChangesets16) {
-        assert.ok(
-          !cs.ops.includes(privateOwnerSecret16),
-          'hard forgetting must NEVER copy unrelated private owner message credentials into Pulse changesets.ops (#16)',
-        );
-      }
-      const allEdits16 = pulseDb16.prepare('SELECT messages FROM context_edits').all() as { messages: string }[];
-      for (const ed of allEdits16) {
-        assert.ok(
-          !ed.messages.includes(privateOwnerSecret16),
-          'context_edits.messages must NEVER store raw user conversation messages (#16)',
-        );
-      }
-    } finally {
-      pulseDb16.close();
-    }
-
-    // #17: Oversized standing order (>1000-char boundaries) MUST preserve middle constraint in system prompt via fallback section!
-    const midConstraint17 = 'MIDDLE_BOUNDARY_INVARIANT_NEVER_DROP_17';
-    const hugeBoundaries17 = `${'Prefix safety clause. '.repeat(35)}${midConstraint17}. ${'Suffix safety clause. '.repeat(35)}`;
-    await ctx.use('automations').upsertStandingOrder({
-      id: 'so-r5-17-huge',
-      title: 'LongTitle17_'.repeat(15),
-      scope: 'repo/payments-core-17',
-      instructions: 'Inspect every transfer carefully.',
-      boundaries: hugeBoundaries17,
-      enabled: true,
-    });
-    stage = 'prompt_17';
-    await core.conversations.submit({
-      schemaVersion: 1,
-      conversationId: conv16,
-      requestId: randomUUID(),
-      message: 'Check standing order prompt constraints.',
-    });
-    await settled(core, conv16);
-    stage = 'idle';
-    assert.ok(capturedPrompt17.includes('[repo/payments-core-17]'), 'system prompt must preserve operational scope (#17)');
-    assert.ok(capturedPrompt17.includes(midConstraint17), 'system prompt must preserve full middle boundary clause even when boundaries exceed 1000 chars (#17)');
-
     // #26: Missing-receipt reconstruction MUST NOT fabricate `redacted: true` for an unredacted weaker duplicate merged into a redacted fact!
     stage = 'redacted_seed_26';
     await core.conversations.submit({
       schemaVersion: 1,
-      conversationId: conv16,
+      conversationId: convId,
       requestId: randomUUID(),
       message: 'Save ops desk email for Friday escalation.',
     });
-    await settled(core, conv16);
+    await settled(core, convId);
 
     stage = 'unredacted_dup_26';
     await core.conversations.submit({
       schemaVersion: 1,
-      conversationId: conv16,
+      conversationId: convId,
       requestId: randomUUID(),
       message: 'Confirm ops desk escalation rule.',
     });
-    await settled(core, conv16);
+    await settled(core, convId);
     stage = 'idle';
 
     const origDup26 = JSON.parse(capturedDup26Out) as { changesetId: string; action: string; redacted?: boolean };
@@ -3260,7 +2545,7 @@ test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic l
       const convApi26 = ctx.use('conversations');
       const origActive26 = convApi26.activeTurnOf;
       (convApi26 as unknown as { activeTurnOf: typeof origActive26 }).activeTurnOf = async () => ({
-        rootConversationId: conv16,
+        rootConversationId: convId,
         rootRequestId: 'replay-req-r5-26',
         origin: 'owner',
       });
@@ -3273,7 +2558,7 @@ test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic l
             fact: 'Reach ops desk at saved elsewhere for urgent release escalation.',
             meta: { path: 'workstream/deskr526' },
           },
-          { conversationId: conv16, taskId: taskId26, callId: 'call-r5-26-unredacted' } as never,
+          { conversationId: convId, taskId: taskId26, callId: 'call-r5-26-unredacted' } as never,
           { abortSignal: new AbortController().signal } as never,
         );
       } finally {

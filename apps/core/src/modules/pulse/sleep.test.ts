@@ -9,12 +9,12 @@ import { spawn } from 'node:child_process';
 import { openCore, gateway, streamed, settled, until } from '../../testing/core.js';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { memoryOp } from '../memory/store.js';
-import { nodeRow } from '../../testing/memory-node.js';
+import { typedFactOps } from '../../testing/memory-node.js';
 import { SLEEP_COOLDOWN_MS, SLEEP_IDLE_MS } from './sleep.js';
 const pressure = (at: number) =>
   Array.from({ length: 3 }, (_, i) =>
-    memoryOp('nodes', nodeRow(`pressure-${i}`, { salience: 1, created_at: at })),
-  );
+    typedFactOps(`pressure-${i}`, { created_at: at }),
+  ).flat();
 
 test('sleep requires idle pressure or local crossing, drains introspection and yields only at a phase boundary', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-sleep-'));
@@ -130,7 +130,7 @@ test('night rollback restores all participant truth including objects changed by
             async plan() {
               return {
                 ops: [
-                  memoryOp('nodes', nodeRow(`sleep-${phase}`, { created_at: now })),
+                  ...typedFactOps(`sleep-${phase}`, { created_at: now }),
                   c
                     .use('self')
                     .expect(
@@ -322,7 +322,7 @@ test('sleep compensation skips and reports a later foreground edit', async () =>
             {
               phase: 1,
               async plan() {
-                return { ops: [memoryOp('nodes', nodeRow('sleep-node', { kind: 'concept' }))] };
+                return { ops: typedFactOps('sleep-node', { created_at: now }) };
               },
             },
           ],
@@ -336,17 +336,17 @@ test('sleep compensation skips and reports a later foreground edit', async () =>
     now += 1200000;
     await pulse.drainDue();
     const db = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
-    const row = db.prepare("SELECT * FROM nodes WHERE id='sleep-node'").get()!;
+    const row = db.prepare("SELECT * FROM memory_facts WHERE id='sleep-node'").get()!;
     db.close();
     await pulse.commit({
       origin: 'owner',
       kind: 'owner_revise',
       summary: 'Later edit',
-      ops: [memoryOp('nodes', { ...row, confidence: 0.4 } as never, row as never)],
+      ops: [memoryOp('memory_facts', { ...row, confidence: 0.4 } as never, row as never)],
     });
     const result = await pulse.revertSleep(String(pulse.sleeps()[0]!.id));
     assert.ok(result.skipped.some(item => item.reason === 'changed_after_changeset'));
-    assert.equal(ctx.use('memory').nodes(['sleep-node'])[0]!.confidence, 0.4);
+    assert.equal(ctx.use('memory').recall({ path: 'workstream/sleep-node' }).hits[0]!.confidence, 0.4);
   } finally {
     await core.close();
     await rm(root, { recursive: true, force: true });
@@ -378,19 +378,41 @@ test('sleep retries a model outage then commits malformed phase outputs and fini
         origin: 'owner',
         kind: 'owner_revise',
         summary: 'Synthetic evidence',
-        ops: Array.from({ length: 3 }, (_, i) => [
-          memoryOp('nodes', nodeRow(`retry-${i}`, { salience: 1, created_at: now })),
-          memoryOp('evidence', {
-            node_id: `retry-${i}`,
-            conversation_id: `synthetic-${i}`,
-            request_id: `synthetic-${i}`,
-            role: 'owner',
-            quote: 'Synthetic quote',
-            start: 0,
-            end: 15,
-          }),
-        ]).flat(),
+        ops: [
+          ...Array.from({ length: 3 }, (_, i) =>
+            typedFactOps(`retry-${i}`, {
+              created_at: now,
+              evidence: { conversationId: `synthetic-${i}`, requestId: `synthetic-${i}`, quote: 'Synthetic quote' },
+            }),
+          ).flat(),
+          {
+            module: 'self',
+            op: 'dispositions',
+            id: '["disp-retry"]',
+            before: null,
+            after: {
+              id: 'disp-retry',
+              kind: 'habit',
+              statement: 'I finish retries cleanly.',
+              strength: 0.7,
+              status: 'held',
+              support: '[]',
+              counter: '[]',
+              first_seen: now,
+              updated_at: now,
+              last_evidence_at: now,
+            },
+          },
+        ],
       });
+    await ctx.use('pulse').commit({
+      origin: 'sleep',
+      kind: 'sleep_reflect',
+      sleep: { id: 'seed-pending-disp-retry', phase: 2 },
+      summary: 'Seed pending candidate verdict',
+      ops: [],
+      rejected: [{ op: { module: 'self', op: 'review', id: 'disp-retry', before: null, after: null }, reason: 'missing_candidate_verdict' }],
+    });
     // Keep outage recovery and root-shape rejection independent of JSON format retries.
     ctx.use('models').complete = async () => {
       calls++;
@@ -409,8 +431,8 @@ test('sleep retries a model outage then commits malformed phase outputs and fini
     assert.equal(ctx.use('pulse').sleeps()[0]!.state, 'completed');
     assert.equal(calls, 3);
     const records = db
-      .prepare('SELECT sleep_phase,rejected FROM changesets WHERE sleep_id IS NOT NULL ORDER BY sleep_phase')
-      .all();
+      .prepare('SELECT sleep_phase,rejected FROM changesets WHERE sleep_id=? ORDER BY sleep_phase')
+      .all(String(ctx.use('pulse').sleeps()[0]!.id));
     assert.equal(records.length, 4);
     for (const row of records.slice(0, 2)) assert.equal(JSON.parse(String(row.rejected)).length, 1);
   } finally {
@@ -457,8 +479,8 @@ test('sleep allows multiple same-day cycles after cooldown when pressure is met'
       kind: 'owner_revise',
       summary: 'Batch 2',
       ops: Array.from({ length: 3 }, (_, i) =>
-        memoryOp('nodes', nodeRow(`pressure-b2-${i}`, { salience: 1, created_at: now })),
-      ),
+        typedFactOps(`pressure-b2-${i}`, { created_at: now }),
+      ).flat(),
     });
     now += SLEEP_IDLE_MS;
     await pulse.drainDue();
@@ -552,20 +574,17 @@ test('standing concerns and curiosities alone never trigger sleep and their pres
       origin: 'owner',
       kind: 'owner_revise',
       summary: 'Small note after sleep',
-      ops: [memoryOp('nodes', nodeRow('after-sleep-small', { salience: 0.5, created_at: now }))],
+      ops: typedFactOps('after-sleep-small', { created_at: now }),
     });
     now += SLEEP_IDLE_MS;
     await pulse.drainDue();
     assert.equal(pulse.sleeps().length, 1);
-    // Adding enough new unconsolidated salience (0.5 + 1.5 = 2.0, plus capped 1.0 standing = 3.0) triggers sleep.
+    // Adding one more unconsolidated fact (2 + 1.0 standing = 3.0) triggers sleep.
     await pulse.commit({
       origin: 'owner',
       kind: 'owner_revise',
-      summary: 'Enough new episodes',
-      ops: [
-        memoryOp('nodes', nodeRow('after-sleep-more-1', { salience: 1, created_at: now })),
-        memoryOp('nodes', nodeRow('after-sleep-more-2', { salience: 0.5, created_at: now })),
-      ],
+      summary: 'Enough new facts',
+      ops: typedFactOps('after-sleep-more-1', { created_at: now }),
     });
     now += SLEEP_IDLE_MS;
     await pulse.drainDue();

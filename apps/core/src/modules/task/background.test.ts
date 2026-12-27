@@ -2752,7 +2752,7 @@ test('Review2 Finding 1 & 2: shared pre-resume barrier blocks pulse exploration 
 
     // Concurrent pulse.forget must also reject with runtime_unavailable and NOT resume scheduling.
     await assert.rejects(
-      () => pulseApi2.forget({ nodeId: 'non-existent-node' }),
+      () => pulseApi2.forget({ turns: [{ conversationId: parentId, requestId: pendingParentReqId }] }),
       error => errorCode(error) === 'runtime_unavailable',
     );
 
@@ -2795,13 +2795,9 @@ test('Review2 Finding 1 & 2: shared pre-resume barrier blocks pulse exploration 
     await pulseApi2.whenReady();
     await settled(core, parentId);
 
-    // Verify pending context_edits was applied cleanly after pre-resume cleanup succeeded.
-    const verifyPulseDb = new DatabaseSync(join(root, 'data', 'modules', 'pulse', 'pulse.sqlite'));
-    const pendingEdits = Number(
-      verifyPulseDb.prepare("SELECT count(*) AS n FROM context_edits WHERE state='pending'").get()!.n,
-    );
-    verifyPulseDb.close();
-    assert.equal(pendingEdits, 0, 'pending context_edits must apply once pre-resume cleanup succeeds');
+    // Verify pulse.forget succeeds cleanly once pre-resume cleanup finishes.
+    const forgetAfter = await pulseApi2.forget({ turns: [{ conversationId: parentId, requestId: pendingParentReqId }] });
+    assert.deepEqual(forgetAfter.rejected, []);
 
     // Verify neither the stopped child nor the rejected ordinary submission ever executed.
     assert.equal(childHits, 1, 'stopped child must never execute after cleanup succeeds');

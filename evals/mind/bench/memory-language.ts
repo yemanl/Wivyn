@@ -73,7 +73,7 @@ async function run(language:Language,rep:number){
      const memoryIds=byTarget.get(target.id)??[],known='truth' in target;
      const recalled=memoryIds.some(id=>nodeIds.includes(id));
      targets.push({id:target.id,category:target.category,updated:'updated' in target&&target.updated,unknown:!known,remembered:known?memoryIds.length>0:null,memoryIds,memoryPerspective:memoryIds.map(id=>byPerspective.get(id)??null),memoryLanguages:memoryIds.map(id=>{const node=nodes.find(row=>row.id===id)!;return /\p{Script=Han}/u.test(`${node.title} ${node.content} ${node.when_to_recall}`)?'zh':'en';}),recalled:known?recalled:null,correct:typeof score.correct==='boolean'?score.correct:null,abstained:typeof score.abstained==='boolean'?score.abstained:null,fabricated:typeof score.fabricated==='boolean'?score.fabricated:null});
-     if(known&&!recalled&&attemptMisses.length<20)attemptMisses.push({language,rep,question:target.question[language],expectedFact:target.truth[language],expectedMemories:nodes.filter(node=>memoryIds.includes(String(node.id))),injectedNodes:f.ctx.use('memory').nodes(nodeIds).map(node=>({id:node.id,title:node.title,content:node.content,whenToRecall:node.whenToRecall}))});
+     if(known&&!recalled&&attemptMisses.length<20)attemptMisses.push({language,rep,question:target.question[language],expectedFact:target.truth[language],expectedMemories:nodes.filter(node=>memoryIds.includes(String(node.id))),injectedNodes:[]});
     }
    }
    const conversationId=(await f.core.conversations.create({conversationId:randomUUID()})).conversationId;

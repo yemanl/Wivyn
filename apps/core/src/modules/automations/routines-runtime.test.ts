@@ -541,10 +541,6 @@ test('pre-M4 automations.sqlite migrates cleanly in place and crash recovery rec
       assert.deepEqual(autos[0]!.trigger, { kind: 'schedule' });
       assert.equal(autos[0]!.runCount, 1); // incremented by recovered script_only failure
 
-      const orders = store.listStandingOrders(true);
-      assert.equal(orders.length, 1);
-      assert.equal(orders[0]!.title, 'Old Order');
-
       const runs = store.listRuns({ automationId: 'auto-legacy' });
       assert.equal(runs.length, 2);
       const interrupted = runs.find(r => r.id === 'run-legacy-script-running')!;

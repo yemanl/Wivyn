@@ -23,17 +23,20 @@ test('mind contracts round-trip views and refuse raw mood values at every output
 });
 
 test('mind methods enforce bounded strict inputs', () => {
-  assert.ok(memory.methods.nodes.input.safeParse({ kind: 'episode' }).success);
-  assert.ok(memory.methods.revise.input.safeParse({ id: 'node-1', whenToRecall: 'When revisiting the design.' }).success);
-  for (const input of [{ id: 'node-1' }, { id: 'node-1', content: '' }, { id: 'node-1', valence: 0.2 }]) {
-    assert.equal(memory.methods.revise.input.safeParse(input).success, false);
+  assert.ok(memory.methods.records.input.safeParse({ type: 'world' }).success);
+  assert.ok(memory.methods.recall.input.safeParse({ query: 'Alice', type: 'world' }).success);
+  assert.ok(memory.methods.writeFact.input.safeParse({ type: 'behavior', fact: 'Be concise.' }).success);
+  assert.ok(memory.methods.forgetFact.input.safeParse({ type: 'behavior', fact: 'Be concise.' }).success);
+  for (const input of [{ type: 'behavior', fact: '' }, { type: 'unknown', fact: 'x' }, { type: 'behavior', fact: 'x', extra: true }]) {
+    assert.equal(memory.methods.writeFact.input.safeParse(input).success, false);
   }
   assert.equal(emotion.methods.thread.input.safeParse({ days: 367 }).success, false);
 });
 
 test('changeset kinds round-trip and an unknown kind is refused at the output boundary', () => {
-  const page = { changesets: [{ id: 'c-1', kind: 'revert_night', summary: 'Reverted sleep s-1', origin: 'owner', createdAt: '2026-11-18T00:00:00.000Z', reverted: false }], next: null };
+  const page = { changesets: [{ id: 'c-1', kind: 'memory_write', summary: 'Wrote fact', origin: 'tool', createdAt: '2026-11-18T00:00:00.000Z', reverted: false }], next: null };
   assert.deepEqual(pulse.methods.changesets.output.parse(JSON.parse(JSON.stringify(page))), page);
+  assert.equal(pulse.methods.changesets.output.safeParse({ ...page, changesets: [{ ...page.changesets[0], kind: 'memory_remember' }] }).success, false);
   assert.equal(pulse.methods.changesets.output.safeParse({ ...page, changesets: [{ ...page.changesets[0], kind: 'renamed_in_core' }] }).success, false);
   assert.equal(pulse.methods.changesets.output.safeParse({ ...page, changesets: [{ ...page.changesets[0], kind: undefined }] }).success, false);
 });

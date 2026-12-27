@@ -31,8 +31,6 @@ import {
   EventFilterSchema,
   type RoutineEventInput,
   RoutineEventInputSchema,
-  type StandingOrder,
-  StandingOrderSchema,
 } from '@wivyn/protocol';
 import { z } from 'zod';
 
@@ -54,7 +52,6 @@ export {
   EventFilterRuleSchema,
   EventFilterSchema,
   RoutineEventInputSchema,
-  StandingOrderSchema,
   type Automation,
   type AutomationEventDecision,
   type AutomationEventDecisionKind,
@@ -70,7 +67,6 @@ export {
   type EventFilterOp,
   type EventFilterRule,
   type RoutineEventInput,
-  type StandingOrder,
 };
 
 export const ROUTINE_SILENT_TOOL = 'routine_report_silent' as const;
@@ -83,17 +79,6 @@ export const RoutineSilentDetailsSchema = z.strictObject({
 export type RoutineSilentDetails = z.infer<typeof RoutineSilentDetailsSchema>;
 
 export const AUTOMATIONS_SCHEMA = `
-CREATE TABLE IF NOT EXISTS standing_orders (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  scope TEXT NOT NULL DEFAULT '',
-  instructions TEXT NOT NULL,
-  boundaries TEXT NOT NULL DEFAULT '',
-  enabled INTEGER NOT NULL DEFAULT 1,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS automations (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -241,6 +226,5 @@ CREATE INDEX IF NOT EXISTS automation_deferred_events_payload
 
 export type CreateAutomationInput = z.input<typeof automationsContract.methods.create.input>;
 export type UpdateAutomationInput = z.input<typeof automationsContract.methods.update.input>;
-export type UpsertStandingOrderInput = z.input<typeof automationsContract.methods.upsertStandingOrder.input>;
 export type RunsQueryInput = z.input<typeof automationsContract.methods.runs.input>;
 export type EventDecisionsQueryInput = z.input<typeof automationsContract.methods.eventDecisions.input>;

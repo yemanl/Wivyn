@@ -7,8 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { openCore, gateway, streamed, settled } from '../../testing/core.js';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
-import { memoryOp } from '../memory/store.js';
-import { nodeRow } from '../../testing/memory-node.js';
+import { typedFactOps } from '../../testing/memory-node.js';
 const empty = {
   scene: 'Synthetic',
   appraisal: null,
@@ -124,19 +123,24 @@ for (const eraseMind of [false, true])
           .use('emotion')
           .concern({ id: 'withdrawn', status: 'open', summary: 'Withdrawn concern', turn: refs[1]! }, now),
       ];
-      for (const [i, nodeId] of ['a', 'b'].entries())
+      for (const [i, factId] of ['a', 'b'].entries()) {
         ops.push(
-          memoryOp('nodes', nodeRow(nodeId, { created_at: 1000 + i * 21600000, salience: 1 })),
-          memoryOp('evidence', {
-            node_id: nodeId,
-            conversation_id: id,
-            request_id: requests[i]!,
-            role: 'owner',
-            quote: `Synthetic request ${i}.`,
-            start: 0,
-            end: 20,
-          }),
+          ...typedFactOps(factId, {
+            type: 'workstream',
+            record_path: `workstream/${factId}`,
+            fact: `Synthetic request ${i} outcome.`,
+            created_at: 1000 + i * 21600000,
+            evidence: {
+              conversationId: id,
+              requestId: requests[i]!,
+              role: 'owner',
+              quote: `Synthetic request ${i}.`,
+              start: 0,
+              end: 20,
+            },
+          }).map(op => ({ ...op, turn: refs[i]! })),
         );
+      }
       assert.deepEqual(
         (
           await pulse.commit({
@@ -148,29 +152,6 @@ for (const eraseMind of [false, true])
           })
         ).rejected,
         [],
-      );
-      const reflection = memory.reflect(
-        {
-          op: 'add',
-          kind: 'belief',
-          title: 'Shared reflection',
-          content: 'Shared synthetic pattern',
-          whenToRecall: 'Synthetic requests',
-          confidence: 1,
-          episodes: ['a', 'b'],
-        },
-        ['a', 'b'],
-        now,
-      );
-      assert.deepEqual(reflection.rejected, []);
-      await pulse.commit({
-        origin: 'sleep',
-        kind: 'sleep_consolidate',
-        summary: 'Reflection of both sides',
-        ops: reflection.ops,
-      });
-      const reflectionId = String(
-        (reflection.ops.find(op => op.op === 'nodes' && op.before === null)!.after as { id: string }).id,
       );
       const mood = { ...emotion.prepare('SELECT * FROM mood').get() };
       const preview = await core.rewind.preview({ conversationId: id, requestId: requests[1]! }),
@@ -185,33 +166,37 @@ for (const eraseMind of [false, true])
       };
       const result = await core.rewind.apply(input);
       assert.deepEqual({ ...emotion.prepare('SELECT * FROM mood').get() }, mood);
-      assert.ok(memory.nodes(['a']).length);
+      assert.equal(memory.recall({ path: 'workstream/a' }).hits.length, 1);
       assert.ok(selfDb.prepare('SELECT * FROM expectations WHERE id=?').get(JSON.parse(first.id)[0]));
       if (eraseMind) {
-        assert.equal(memory.nodes(['b', reflectionId]).length, 0);
+        assert.equal(memory.recall({ path: 'workstream/b' }).hits.length, 0);
         assert.equal(
           selfDb.prepare('SELECT * FROM expectations WHERE id=?').get(JSON.parse(second.id)[0]),
           undefined,
         );
         assert.equal(selfDb.prepare('SELECT count(*) AS n FROM stance_events').get()!.n, 1);
-        const encoded = memory.propose(
+        const reWrite = memory.planTypedWrite(
+          { type: 'workstream', fact: 'Synthetic request 1 must not return.', meta: { name: 'b' } },
           {
-            op: 'add',
-            kind: 'concept',
-            source: 'told',
-            confidence: 1,
-            title: 'Must not return',
-            content: 'Synthetic request 1.',
-            whenToRecall: 'Synthetic',
-            evidence: [{ requestId: requests[1]!, role: 'owner', text: 'Synthetic request 1.' }],
+            provenance: 'owner',
+            now,
+            turn: { conversationId: id, requestId: requests[1]! },
+            evidenceList: [
+              {
+                turn: { conversationId: id, requestId: requests[1]! },
+                provenanceOrigin: 'owner',
+                role: 'owner',
+                quote: 'Synthetic request 1.',
+                start: 0,
+                end: 20,
+              },
+            ],
           },
-          { conversationId: id, turns, now, scope: null, valence: 0, arousal: 0, salience: 0 },
         );
-        assert.equal(encoded.rejected[0]!.reason, 'forgotten_evidence');
+        assert.equal(reWrite.action, 'rejected');
+        assert.equal(reWrite.reason, 'forgotten_evidence');
       } else {
-        assert.equal(memory.nodes(['b'])[0]!.rewound, true);
-        assert.equal(memory.nodes(['b'])[0]!.salience, 0.5);
-        assert.equal(memory.nodes([reflectionId])[0]!.confidence, 0.6 * 0.7);
+        assert.equal(memory.recall({ path: 'workstream/b' }).hits.length, 1);
         assert.equal(
           emotion.prepare("SELECT status FROM concerns WHERE id='withdrawn'").get()!.status,
           'dormant',
@@ -242,7 +227,7 @@ for (const eraseMind of [false, true])
       assert.equal(journal.prepare('SELECT count(*) AS n FROM changesets').get()!.n, count);
       now += 30000;
       await pulse.drainDue();
-      assert.equal(memory.nodes(['b']).length, eraseMind ? 0 : 1);
+      assert.equal(memory.recall({ path: 'workstream/b' }).hits.length, eraseMind ? 0 : 1);
       assert.equal(
         selfDb
           .prepare('SELECT count(*) AS n FROM expectations WHERE conversation_id=?')
@@ -284,8 +269,8 @@ test('SIGKILL after mind effects but before rewind journal acknowledgement does 
       const db = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite')),
         journal = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
       assert.equal(
-        db.prepare("SELECT confidence FROM nodes WHERE id='retracted-fact'").get()!.confidence,
-        0.7,
+        db.prepare("SELECT count(*) AS n FROM memory_facts WHERE id='retracted-fact'").get()!.n,
+        1,
       );
       assert.equal(
         journal.prepare("SELECT count(*) AS n FROM rewind_steps WHERE step='participants'").get()!.n,

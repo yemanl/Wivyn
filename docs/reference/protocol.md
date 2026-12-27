@@ -9,7 +9,7 @@ See [wire semantics and regeneration](../../packages/protocol/README.md).
 | Core | Contract | Methods | Events |
 | --- | --- | --- | --- |
 | [context](../../apps/core/src/modules/context/index.ts) | — | — | — |
-| [memory](../../apps/core/src/modules/memory/index.ts) | [schema](../../packages/protocol/src/modules/memory.ts) | `nodes`, `node`, `revise`, `forget`, `records`, `record`, `recallTyped`, `writeFact`, `forgetFact` | `changed` |
+| [memory](../../apps/core/src/modules/memory/index.ts) | [schema](../../packages/protocol/src/modules/memory.ts) | `records`, `record`, `recall`, `writeFact`, `forgetFact` | `changed` |
 | [tools](../../apps/core/src/modules/tools/index.ts) | [schema](../../packages/protocol/src/modules/tools.ts) | `files`, `lspStatus`, `lspToggle`, `lspStop`, `gitStatus` | `lspChanged` |
 | [hooks](../../apps/core/src/modules/hooks/index.ts) | [schema](../../packages/protocol/src/modules/hooks.ts) | `list`, `recentRuns`, `setEnabled`, `test`, `reload` | `changed`, `ran` |
 | [todo](../../apps/core/src/modules/todo/index.ts) | [schema](../../packages/protocol/src/modules/todo.ts) | `read` | `changed` |
@@ -33,6 +33,6 @@ See [wire semantics and regeneration](../../packages/protocol/README.md).
 | [self](../../apps/core/src/modules/self/index.ts) | [schema](../../packages/protocol/src/modules/self.ts) | `portrait` | `changed` |
 | [pulse](../../apps/core/src/modules/pulse/index.ts) | [schema](../../packages/protocol/src/modules/pulse.ts) | `presence`, `presenceShown`, `changesets`, `changeset`, `revert`, `sleep`, `explore`, `status`, `explorations`, `reminders`, `reminderCreate`, `reminderCancel`, `reminderDismiss`, `quietHours` | `changed`, `presence`, `reminder` |
 | [schedule](../../apps/core/src/modules/schedule/index.ts) | [schema](../../packages/protocol/src/modules/schedule.ts) | `overview`, `upsertItem`, `deleteItem`, `planDay`, `reschedule`, `prefs`, `syncFromEventKit`, `pendingEventKitWrites`, `ackEventKitWrites` | `changed` |
-| [automations](../../apps/core/src/modules/automations/index.ts) | [schema](../../packages/protocol/src/modules/automations.ts) | `list`, `create`, `update`, `delete`, `runNow`, `runs`, `ingestEvent`, `eventDecisions`, `standingOrders`, `upsertStandingOrder`, `deleteStandingOrder` | `changed`, `runCompleted` |
+| [automations](../../apps/core/src/modules/automations/index.ts) | [schema](../../packages/protocol/src/modules/automations.ts) | `list`, `create`, `update`, `delete`, `runNow`, `runs`, `ingestEvent`, `eventDecisions` | `changed`, `runCompleted` |
 | [channels](../../apps/core/src/modules/channels/index.ts) | [schema](../../packages/protocol/src/modules/channels.ts) | `status`, `configure`, `startPairing`, `sendMessage`, `testConnection`, `disconnect` | `changed`, `incoming` |
 | [conversations](../../apps/core/src/modules/conversations/index.ts) | [schema](../../packages/protocol/src/modules/conversations/index.ts) | `list`, `select`, `create`, `project`, `update`, `snapshot`, `submit`, `cancel`, `dequeue`, `fork` | `changed`, `projectsChanged` |

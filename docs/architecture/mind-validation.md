@@ -25,5 +25,5 @@ projection. Only Core can compare that projection with live state and the commit
 - For a partial rollback, inspect later edits, before-images and atomic groups before blaming generation.
 
 Exercise [decision coverage](../../apps/core/src/modules/pulse/decisions.test.ts),
-[related episodes](../../apps/core/src/modules/pulse/related-episodes.test.ts) and
+[typed memory](../../apps/core/src/modules/pulse/typed-memory.test.ts) and
 [presence](../../apps/core/src/modules/pulse/presence.test.ts) with synthetic cases.

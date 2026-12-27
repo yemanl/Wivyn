@@ -46,13 +46,10 @@ function visibilityDetail(raw: string) {
   }
 }
 const visibleFields: Record<string, readonly string[]> = {
-  nodes: ['title', 'content', 'when_to_recall', 'kind', 'status', 'source', 'scope'],
-  edges: ['src', 'dst', 'kind'],
-  triggers: ['term', 'node_id'],
-  evidence: ['quote', 'role', 'conversation_id', 'request_id'],
   memory_records: ['path', 'type', 'name', 'entity_kind', 'lifecycle_status', 'goal', 'summary'],
   memory_facts: ['record_path', 'type', 'fact', 'fact_date', 'status', 'provenance_origin', 'source', 'forget_reason'],
   memory_fact_evidence: ['fact_id', 'conversation_id', 'request_id', 'provenance_origin', 'role', 'quote'],
+  memory_record_evidence: ['record_path', 'field', 'value', 'conversation_id', 'request_id'],
   tombstones: ['scope'],
   mood: ['felt'],
   appraisals: ['felt'],

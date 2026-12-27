@@ -1,6 +1,5 @@
 import { EVENT_INGEST_RESULT_LIMIT, ModuleError, serve, WIRE_LIMITS } from '@wivyn/protocol';
 import { type ConversationId, defineModule, section } from '../../runtime/module.js';
-import { guardStandingOrderFields } from '../../runtime/mind-secrets.js';
 import { createAutomationRunner, type RunnerOptions } from './runner.js';
 import {
   type Automation,
@@ -11,9 +10,7 @@ import {
   automationsContract,
   type CreateAutomationInput,
   ROUTINE_SILENT_TOOL,
-  type StandingOrder,
   type UpdateAutomationInput,
-  type UpsertStandingOrderInput,
 } from './schema.js';
 import { type AutomationsStore, type DeferredQueueLimits, openAutomationsStore } from './store.js';
 import { automationTools } from './tools.js';
@@ -83,12 +80,6 @@ export type AutomationsApi = {
   setEventCursor(sourceId: string, cursor: string | null): void;
   webhookAddress(): { host: string; port: number } | null;
   onRunCompleted(listener: (run: AutomationRun) => void): () => void;
-  standingOrders(options?: { includeDisabled?: boolean; limit?: number | null }): StandingOrder[];
-  upsertStandingOrder(input: UpsertStandingOrderInput): StandingOrder;
-  deleteStandingOrder(id: string): boolean;
-  onStandingOrderChanged(
-    listener: (event: { kind: 'upsert'; order: StandingOrder } | { kind: 'delete'; id: string }) => void,
-  ): () => void;
   drainDue(): Promise<AutomationRun[]>;
   tickDue(): Promise<void>;
   deferredStorageStats(): { totalCount: number; totalBytes: number; payloadCount: number };
@@ -128,20 +119,6 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
     const startedSources: EventSource[] = [];
     const activeOwnerConversations = new Set<string>();
     const runCompletedListeners = new Set<(run: AutomationRun) => void>();
-    const standingOrderListeners = new Set<
-      (event: { kind: 'upsert'; order: StandingOrder } | { kind: 'delete'; id: string }) => void
-    >();
-    const emitStandingOrderChanged = (
-      event: { kind: 'upsert'; order: StandingOrder } | { kind: 'delete'; id: string },
-    ) => {
-      for (const listener of standingOrderListeners) {
-        try {
-          listener(event);
-        } catch {
-          // Listener failure must not break standing order persistence.
-        }
-      }
-    };
 
     const requireStore = (): AutomationsStore => {
       if (!store) throw new Error('automations_not_started');
@@ -183,13 +160,6 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
       return Boolean(active && !active.childConversationId && active.origin === 'routine');
     }
 
-    async function isOwnerTurn(native: ConversationId, taskId?: number): Promise<boolean> {
-      if (!ctx.has('conversations')) return false;
-      const conversations = ctx.use('conversations');
-      if (typeof conversations.activeTurnOf !== 'function') return false;
-      const active = await conversations.activeTurnOf(native, taskId !== undefined ? { taskId } : undefined);
-      return Boolean(active && !active.childConversationId && active.rootRequestId && active.origin === 'owner');
-    }
 
     async function resolveCallerConversationIds(native?: ConversationId): Promise<string[]> {
       if (!native || !ctx.has('conversations')) return [];
@@ -277,32 +247,6 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
           runCompletedListeners.delete(listener);
         };
       },
-      standingOrders: opts =>
-        requireStore().listStandingOrders(opts?.includeDisabled ?? true, opts?.limit === undefined ? 200 : opts.limit),
-      upsertStandingOrder: input => {
-        const guarded = guardStandingOrderFields(input);
-        if (guarded.blocked) {
-          throw new ModuleError('secret_or_pii_blocked');
-        }
-        const saved = requireStore().upsertStandingOrder(guarded.order);
-        emitChanged();
-        emitStandingOrderChanged({ kind: 'upsert', order: saved });
-        return saved;
-      },
-      deleteStandingOrder: id => {
-        const deleted = requireStore().deleteStandingOrder(id);
-        if (deleted) {
-          emitChanged();
-          emitStandingOrderChanged({ kind: 'delete', id });
-        }
-        return deleted;
-      },
-      onStandingOrderChanged(listener) {
-        standingOrderListeners.add(listener);
-        return () => {
-          standingOrderListeners.delete(listener);
-        };
-      },
       drainDue: () => requireRunner().drainDue(),
       tickDue: () => requireRunner().tickDue(),
       deferredStorageStats: () => ({
@@ -316,16 +260,15 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
       name: 'automations',
       rootOnly: true,
       description:
-        'Resident routine engine: scheduled and event-driven watchdogs, background agent routines, code dry-runs, bounded lifecycles, and standing orders.',
+        'Resident routine engine: scheduled and event-driven watchdogs, background agent routines, code dry-runs, and bounded lifecycles.',
       sections: [
         section('automations', () =>
           [
-            'Resident automations & standing orders are deferred: call `tool_search({ query: "automation" })` or `tool_search({ query: "standing_order" })` then call them directly.',
-            '- One-off ping -> `reminder_set`; ongoing prompt rule -> `standing_order_set`; facts/episodes -> `memory_remember`; scheduled (`cron`/`interval`/`once`) or event-triggered (`trigger: { kind: "event", source, eventTypes?, filter? }`) bounded routine (`expiresAt`/`maxRuns`/`until`) -> `automation_create` (`automation_list`/`automation_update`/`automation_run_now`/`automation_runs`/`automation_event_decisions`, gating: `respectQuietHours`/`idleOnly`/active hours).',
+            'Resident automations are deferred: call `tool_search({ query: "automation" })` then call them directly.',
+            '- One-off ping -> `reminder_set`; durable facts or behavioral rules -> `memory_write`; scheduled (`cron`/`interval`/`once`) or event-triggered (`trigger: { kind: "event", source, eventTypes?, filter? }`) bounded routine (`expiresAt`/`maxRuns`/`until`) -> `automation_create` (`automation_list`/`automation_update`/`automation_run_now`/`automation_runs`/`automation_event_decisions`, gating: `respectQuietHours`/`idleOnly`/active hours).',
             `- Modes: \`script_only\` (zero-token script under \`${ctx.home}/scripts/\`, secrets stripped; exit 0 + empty stdout = silent, stdout = alert, non-zero = fail), \`agent\`, \`code_dry_run\` (LayerFS staged branch). During a routine run, call \`${ROUTINE_SILENT_TOOL}\` when nothing new needs reporting.`,
           ].join('\n'),
         ),
-        section('standing_orders', () => (store ? store.renderStandingOrdersSection(ctx.has('memory') && ctx.has('pulse') ? { onlyTruncated: true } : undefined) : undefined)),
       ],
       tools: automationTools(() => ({
         list: includeDisabled => api.list({ includeDisabled: includeDisabled ?? true }),
@@ -349,9 +292,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
           });
         },
         eventDecisions: opts => api.eventDecisions(opts),
-        upsertStandingOrder: input => api.upsertStandingOrder(input),
         isRoutineTurn,
-        isOwnerTurn,
       })),
       api,
       methods: serve(automationsContract, {
@@ -447,11 +388,6 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
             ...(offset !== undefined ? { offset } : {}),
           }),
         }),
-        standingOrders: async ({ includeDisabled }) => ({
-          orders: api.standingOrders(includeDisabled === undefined ? undefined : { includeDisabled }),
-        }),
-        upsertStandingOrder: async input => api.upsertStandingOrder(input),
-        deleteStandingOrder: async ({ id }) => ({ deleted: api.deleteStandingOrder(id) }),
       }),
       async start() {
         stopped = false;

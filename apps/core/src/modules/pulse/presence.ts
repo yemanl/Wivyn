@@ -56,7 +56,7 @@ export function wakingPresence(db: () => DatabaseSync, ctx: ModuleContext, log: 
   };
   const phase: SleepPhase = {
     phase: 4,
-    async plan({ id, now, signal }) {
+    async plan({ now, signal }) {
       const concerns = ctx.has('emotion')
         ? ctx
             .use('emotion')
@@ -69,32 +69,7 @@ export function wakingPresence(db: () => DatabaseSync, ctx: ModuleContext, log: 
           "SELECT id,question,intensity FROM curiosities WHERE status='open' ORDER BY intensity DESC,created_at,id LIMIT 16",
         )
         .all();
-      const rows = db().prepare('SELECT ops FROM changesets WHERE sleep_id=? AND sleep_phase=1').all(id);
-      const insights = rows
-        .flatMap(row =>
-          (JSON.parse(String(row.ops)) as Op[])
-            .filter(
-              op =>
-                op.module === 'memory' &&
-                op.op === 'nodes' &&
-                op.before === null &&
-                op.after &&
-                (op.after as Record<string, MindValue>).source === 'reflected',
-            )
-            .map(op => {
-              const node = op.after as Record<string, MindValue>;
-              return { id: String(node.id), content: String(node.content) };
-            }),
-        )
-        .filter(
-          node =>
-            ctx.has('memory') &&
-            ctx
-              .use('memory')
-              .nodes([node.id])
-              .some(current => current.status === 'active' && current.source === 'reflected'),
-        )
-        .slice(0, 8);
+      const insights: { id: string; content: string }[] = [];
       const serialize = () => modelInput({ concerns, curiosities, insights }, now);
       while (estimateTokens(promptConstants.waking! + serialize()) + 1000 > PRESENCE_INPUT_TOKEN_LIMIT) {
         if (curiosities.length) curiosities.pop();
@@ -178,13 +153,7 @@ export function wakingPresence(db: () => DatabaseSync, ctx: ModuleContext, log: 
           if (proposal) {
             const ref = proposal.source;
             const worthy =
-              ref.kind === 'insight'
-                ? insights.some(row => row.id === ref.id) &&
-                  ctx.has('memory') &&
-                  ctx
-                    .use('memory')
-                    .nodes([ref.id])
-                    .some(node => node.status === 'active' && node.source === 'reflected')
+              ref.kind === 'insight' ? false
                 : ref.kind === 'curiosity'
                   ? selected === ref.id &&
                     !!db()

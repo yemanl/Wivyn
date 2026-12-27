@@ -16,7 +16,7 @@ test('changesets journaled before kinds keep a valid hash chain and gain a deriv
     const legacy = [
       { origin: 'sleep', summary: 'Sleep s-1 phase 4' },
       { origin: 'owner', summary: 'Reverted sleep s-1' },
-      { origin: 'tool', summary: 'memory_revise task:call' },
+      { origin: 'tool', summary: 'memory_forget task:call' },
       { origin: 'explore', summary: 'Curiosity answered' },
       { origin: 'owner', summary: 'Forgot memory behind evidence barriers' },
       { origin: 'turn', summary: 'Something no longer written' },
@@ -54,7 +54,7 @@ test('changesets journaled before kinds keep a valid hash chain and gain a deriv
         .prepare('SELECT legacy_kind FROM changesets ORDER BY seq')
         .all()
         .map(row => row.legacy_kind),
-      ['sleep_presence', 'revert_night', 'memory_revise', 'curiosity_answered', 'forget', 'introspect'],
+      ['sleep_presence', 'revert_night', 'memory_forget', 'curiosity_answered', 'forget', 'introspect'],
     );
     const log = mindLog(
       db,

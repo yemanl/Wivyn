@@ -9,6 +9,7 @@ import { C2Accounting } from '../bench/c2-accounting.js';
 import { compactC2Accounting } from '../bench/c2-accounting-results.js';
 import { fixture, openC2MeterFromConfiguration } from '../bench/c2-common.js';
 import { promptConstants } from '../../../apps/core/src/modules/pulse/prompts.js';
+import { localDay } from '../../../apps/core/src/runtime/local-day.js';
 
 test('C2 accounting reconciles proxy proposals, journal rejections and evidence writes before temporary cleanup', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-c2-accounting-'));
@@ -20,9 +21,9 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
     let text = 'Synthetic observation.';
     if (system.includes(promptConstants.introspection!)) {
       const input = JSON.parse(payload.messages.at(-1).content), turn = input.untrustedTurns[0];
-      text = JSON.stringify({ scene: 'Synthetic observation', appraisal: null, episodes: [{ title: 'Observed fixture', content: 'I observed the complete synthetic fixture.', whenToRecall: 'When counting synthetic evidence', triggers: [], evidence: [{ requestId: turn.requestId, role: 'owner', text: turn.owner }] }], facts: [], stances: [{ op: 'assert' }], expectations: [], settled: [], concerns: [], used: [], curiosities: [], ownerState: null });
+      text = JSON.stringify({ scene: 'Synthetic observation', appraisal: null, typedFacts: [{ type: 'workstream', fact: 'The business-table COMMIT is the only durable record in this public synthetic fixture.', meta: { path: 'workstream/synthetic-fixture', name: 'Synthetic fixture' }, evidence: [{ requestId: turn.requestId, role: 'owner', text: turn.owner }] }], stances: [{ op: 'assert' }], expectations: [], settled: [], concerns: [], curiosities: [], ownerState: null });
     } else if (system.includes(promptConstants.review!)) text = JSON.stringify({ verdicts: [], dispositions: [{ statement: 'Malformed synthetic proposal' }], autobiography: [], relationshipEvents: [], narrative: 'Unsupported synthetic summary', summaryEpisodes: [] });
-    else if (system.includes(promptConstants.consolidation!)) text = JSON.stringify({ reflections: [] });
+    else if (system.includes(promptConstants.typedConsolidation!)) text = JSON.stringify({ merges: [], expirations: [], summaries: [] });
     if(system.includes(promptConstants.introspection!)&&++introspectionCalls===1)text='```json\n{';
     const packet = { choices: [{ index: 0, delta: { content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20, completion_tokens_details: { reasoning_tokens: 0 } } };
     res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: ' + JSON.stringify(packet) + '\n\ndata: [DONE]\n\n');
@@ -30,13 +31,27 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
   await new Promise<void>(resolve => source.listen(0, '127.0.0.1', resolve));
   const port = (source.address() as { port: number }).port;
   const accounting = new C2Accounting();
-  const meter = await openC2MeterFromConfiguration({ providers: [{ id: 'fixture', name: 'Synthetic', enabled: true, api: 'openai-completions', apiKey: 'fixture-secret', baseUrl: `http://127.0.0.1:${port}/v1`, models: [{ id: 'codex/gpt-6-luna', contextWindow: 300000, maxTokens: 16384, reasoning: true, images: false }] }] }, root, 'offline-accounting', accounting);
-  const f = await fixture(meter, 'probe'); let closed = false;
+  let meter: Awaited<ReturnType<typeof openC2MeterFromConfiguration>> | undefined;
+  let f: Awaited<ReturnType<typeof fixture>> | undefined;
+  let closed = false;
   try {
+    meter = await openC2MeterFromConfiguration({ providers: [{ id: 'fixture', name: 'Synthetic', enabled: true, api: 'openai-completions', apiKey: 'fixture-secret', baseUrl: `http://127.0.0.1:${port}/v1`, models: [{ id: 'codex/gpt-6-luna', contextWindow: 300000, maxTokens: 16384, reasoning: true, images: false }] }] }, root, 'offline-accounting', accounting);
+    f = await fixture(meter, 'probe');
     const id = (await f.core.conversations.create({ conversationId: randomUUID() })).conversationId;
     const turn=await f.say(id, 'The business-table COMMIT is the only durable record in this public synthetic fixture.');
+    const at = f.clock.now();
+    await f.ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'Seed candidate disposition and narrative rebuild for sleep review accounting',
+      ops: [
+        { module: 'self', op: 'dispositions', id: JSON.stringify(['candidate-1']), before: null, after: { id: 'candidate-1', kind: 'habit', statement: 'Verify durable writes before confirming completion.', strength: 0.4, status: 'candidate', support: '[]', counter: '[]', first_seen: at, updated_at: at, last_evidence_at: at } },
+        { module: 'self', op: 'narrative', id: JSON.stringify([1]), before: null, after: { id: 1, text: '', generation: 1, live_from: localDay(at).nextStart, updated_at: at } },
+      ],
+    });
     await f.night();
-    await f.close(); closed = true;
+    closed = true;
+    await f.close();
     await assert.rejects(readFile(join(f.root, 'data/modules/self/self.sqlite')));
     const result = accounting.instances.probe;
     assert.equal(result.requests.filter((r: any) => r.stage === 'introspection').length, 2);
@@ -46,9 +61,9 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
     assert.equal(accounting.retained.badJson[0].retry.validJson,true);
     assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').material.replayedEpisodes,1);
     assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').material.evidencedEpisodes,1);
-    assert.equal(result.requests.find((r:any)=>r.stage==='sleep2').material.evidenceTurnPositions,1);
+    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').material.evidenceTurnPositions,1);
     assert.equal(result.requests.find((r:any)=>r.stage==='introspection').turnLabels[0].requestId,turn.requestId);
-    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').proposed.reflections,0);
+    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').proposed.merges,0);
     assert.equal(result.requests.find((r:any)=>r.stage==='sleep2').candidatePositions[0].missing,true);
     assert.equal(result.stages.introspection.rejections['stances.invalid_fields'], 1);
     assert.equal(result.requests.find((r: any) => r.stage === 'sleep2').proposed.dispositions, 1);
@@ -56,7 +71,7 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
     assert.equal(result.stages.sleep2.rejections['ground.summary_requires_underlying_evidence'], 1);
     assert.equal(result.days.reduce((n: number, d: any) => n + d.episodes, 0), 1);
     assert.equal(result.days.reduce((n: number, d: any) => n + d.evidenced, 0), 1);
-    assert.deepEqual(result.final.dispositions, {});
+    assert.deepEqual(result.final.dispositions, { candidate: 1 });
     assert.equal(result.final.autobiography, 0);
     assert.ok(!JSON.stringify(result).includes('fixture-secret'));
     const compact = compactC2Accounting({ accounting: accounting.instances });
@@ -66,7 +81,15 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
     assert.equal(compact.accounting.probe.stages.sleep2.materials.candidates, result.requests.find((r: any) => r.stage === 'sleep2').material.candidates);
     assert.equal(compact.accounting.probe.stages.introspection.invalidJson, 1);
     assert.ok(compact.accounting.probe.sleepInputs.length > 0);
-  } finally { if (!closed) await f.close(); await meter.close(); source.closeAllConnections(); await new Promise<void>(resolve => source.close(() => resolve())); await rm(root, { recursive: true, force: true }); }
+  } finally {
+    try { if (f && !closed) await f.close(); } finally {
+      try { await meter?.close(); } finally {
+        source.closeAllConnections();
+        await new Promise<void>(resolve => source.close(() => resolve()));
+        await rm(root, { recursive: true, force: true });
+      }
+    }
+  }
 });
 
 test('C2 aggregate bounds raw examples per rejection reason across books without losing rejection totals', () => {
@@ -117,30 +140,44 @@ test('incomplete backbone retention preserves all three canonical and wire round
  const {fakeC2Meter}=await import('../bench/c2-fake.js');
  const {c2Prompts}=await import('../bench/c2-script.js');
  const root=await mkdtemp(join(tmpdir(),'wivyn-backbone-raw-')),accounting=new C2Accounting();
- const host=await fakeC2Meter(root,'fake-retention',accounting),f=await fixture(host.meter,'backbone-probe');let closed=false;
+ let host:Awaited<ReturnType<typeof fakeC2Meter>>|undefined,f:Awaited<ReturnType<typeof fixture>>|undefined,closed=false;
  try{
+  host=await fakeC2Meter(root,'fake-retention',accounting);f=await fixture(host.meter,'backbone-probe');
   const id=(await f.core.conversations.create({conversationId:randomUUID()})).conversationId;
   for(const text of [c2Prompts.initial,c2Prompts.pressure,c2Prompts.evidence])await f.say(id,text);
-  await f.close();closed=true;
+  closed=true;await f.close();
   assert.equal(accounting.retained.incompleteBackbone.length,1);const sample=accounting.retained.incompleteBackbone[0];
   assert.equal(sample.observedRounds,3);assert.equal(sample.calls.length,3);
   assert.deepEqual(sample.calls.map((call:any)=>call.input.untrustedTurns[0].owner),[c2Prompts.initial,c2Prompts.pressure,c2Prompts.evidence]);
   assert.match(sample.calls[0].wireInput.untrustedTurns[0].requestId,/^i\d+$/);assert.match(sample.calls[0].input.untrustedTurns[0].requestId,/^[a-f0-9-]{36}$/);
- }finally{if(!closed)await f.close();await host.meter.close();await host.close();await rm(root,{recursive:true,force:true});}
+ }finally{
+  try{if(f&&!closed)await f.close();}finally{
+   try{await host?.meter.close();}finally{
+    try{await host?.close();}finally{await rm(root,{recursive:true,force:true});}
+   }
+  }
+ }
 });
 
 test('truncated invalid JSON is retained without a fabricated retry and uncreated reported targets are sampled',async()=>{
  const {fakeC2Meter}=await import('../bench/c2-fake.js');
  const root=await mkdtemp(join(tmpdir(),'wivyn-c2-raw-boundary-')),accounting=new C2Accounting();
- const host=await fakeC2Meter(root,'fake-retention',accounting),f=await fixture(host.meter,'brier-no-expectation');let closed=false;
+ let host:Awaited<ReturnType<typeof fakeC2Meter>>|undefined,f:Awaited<ReturnType<typeof fixture>>|undefined,closed=false;
  try{
+  host=await fakeC2Meter(root,'fake-retention',accounting);f=await fixture(host.meter,'brier-no-expectation');
   const observe=(system:string,input:unknown,text:string,reason:string)=>{const value=accounting.request('brier-no-expectation',{messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(input)}]})!;value.packet({choices:[{delta:{content:text}}]});value.finish(reason);};
   observe(promptConstants.waking!,{concerns:[],curiosities:[],insights:[]},'{"presence":','length');
   observe(promptConstants.waking!,{concerns:[],curiosities:[],insights:[]},'{"presence":null}','stop');
   observe(promptConstants.introspection!,{untrustedTurns:[{requestId:'reported-turn',owner:'C2_FORMAT_2 发生了：我选了简短清单。',wivyn:'合成答复'}],pendingExpectations:[]},'{"settled":[]}','stop');
-  accounting.brierLabels('brier-no-expectation',[]);await f.close();closed=true;
+  accounting.brierLabels('brier-no-expectation',[]);closed=true;await f.close();
   assert.equal(accounting.retained.badJson.length,1);assert.equal(accounting.retained.badJson[0].truncated,true);assert.equal(accounting.retained.badJson[0].retry,null);
   assert.equal(accounting.retained.missedSettlements.length,1);assert.equal(accounting.retained.missedSettlements[0].selection,'no_mapped_expectation');assert.deepEqual(accounting.retained.missedSettlements[0].expectations,[]);
   assert.equal(host.meter.sum().requests,0);
- }finally{if(!closed)await f.close();await host.meter.close();await host.close();await rm(root,{recursive:true,force:true});}
+ }finally{
+  try{if(f&&!closed)await f.close();}finally{
+   try{await host?.meter.close();}finally{
+    try{await host?.close();}finally{await rm(root,{recursive:true,force:true});}
+   }
+  }
+ }
 });

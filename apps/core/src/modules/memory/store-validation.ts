@@ -1,28 +1,29 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { MindParticipant, MindValue, Op } from '../../runtime/mind.js';
 
-export function attachMemoryValidation(
-  db: DatabaseSync,
-  participant: MindParticipant,
-): void {
+function collectTombstonedTurns(db: DatabaseSync): Set<string> {
+  const blocked = new Set<string>();
+  const rows = db.prepare("SELECT spans FROM tombstones WHERE scope='turns'").all();
+  for (const row of rows) {
+    try {
+      const spans = JSON.parse(String(row.spans)) as [string, string][];
+      for (const [conversationId, requestId] of spans) {
+        blocked.add(JSON.stringify([conversationId, requestId]));
+      }
+    } catch {
+      // Ignore malformed legacy spans.
+    }
+  }
+  return blocked;
+}
+
+export function attachMemoryValidation(db: DatabaseSync, participant: MindParticipant): void {
   const conflicts = participant.conflicts;
   const validate = participant.validate;
-  const loadTombstonedTurns = (): Set<string> => {
-    const out = new Set<string>();
-    for (const row of db.prepare("SELECT spans FROM tombstones WHERE scope<>'reflection'").all()) {
-      try {
-        const spans = JSON.parse(String(row.spans)) as [string, string][];
-        for (const [c, r] of spans) out.add(JSON.stringify([c, r]));
-      } catch {
-        // Ignore malformed span rows.
-      }
-    }
-    return out;
-  };
+
   participant.conflicts = record => {
-    const filtered = record.ops.filter(op => op.op !== 'cue_embeddings');
-    const baseConflicts = conflicts({ ...record, ops: filtered });
-    const tombstonedTurns = loadTombstonedTurns();
+    const baseConflicts = conflicts(record);
+    const tombstonedTurns = collectTombstonedTurns(db);
     const extra: { op: Op; reason: string }[] = [];
     const seen = new Set(baseConflicts.map(r => `${r.op.module}:${r.op.op}:${r.op.id}:${r.reason}`));
     const pushConflict = (op: Op, reason: string) => {
@@ -38,10 +39,7 @@ export function attachMemoryValidation(
       return tombstonedTurns.has(JSON.stringify([String(row.conversation_id ?? ''), String(row.request_id ?? '')]));
     };
 
-    // #8: Hard-erasure changesets (`forget`, `rewind`, or any changeset with a non-reflection tombstone
-    // touching typed memory) are IRREVERSIBLE across ALL their memory ops — never resurrect erased facts,
-    // erased metadata (`goal`, `name`, `aliases`, `summary`), erased legacy procedures, or undo supersession repairs!
-    const hasNonReflectionTombstone = filtered.some(
+    const hasTurnsTombstone = record.ops.some(
       op =>
         op.module === 'memory' &&
         op.op === 'tombstones' &&
@@ -49,46 +47,41 @@ export function attachMemoryValidation(
         op.before === null &&
         typeof op.after === 'object' &&
         !Array.isArray(op.after) &&
-        String((op.after as Record<string, MindValue>).scope ?? '') !== 'reflection',
+        String((op.after as Record<string, MindValue>).scope ?? '') === 'turns',
     );
-    const touchesTypedMemory = filtered.some(
+    const touchesTypedMemory = record.ops.some(
       op =>
         op.module === 'memory' &&
         (op.op === 'memory_facts' ||
           op.op === 'memory_fact_evidence' ||
           op.op === 'memory_records' ||
-          op.op === 'memory_record_evidence' ||
-          op.op === 'memory_legacy_refs'),
+          op.op === 'memory_record_evidence'),
     );
     const isIrreversibleErasure =
       record.kind === 'forget' ||
       record.origin === 'rewind' ||
-      (hasNonReflectionTombstone && touchesTypedMemory);
+      (hasTurnsTombstone && touchesTypedMemory);
 
     if (isIrreversibleErasure) {
-      for (const op of filtered) {
+      for (const op of record.ops) {
         if (op.module !== 'memory') continue;
         pushConflict(op, op.op === 'tombstones' ? 'tombstone_irreversible' : 'forgotten_evidence');
       }
       return extra.length ? [...baseConflicts, ...extra] : baseConflicts;
     }
 
-    // If no non-reflection tombstones exist at all, no evidence has been hard-erased -> skip erasure-resurrection barrier (#14).
     if (tombstonedTurns.size === 0) {
       return baseConflicts;
     }
 
-    // Track non-tombstoned evidence rows (BOTH fact evidence AND record metadata evidence #14)
-    // being restored in this revert candidate so rolling back ordinary writes/forgets that invalidated
-    // a summary succeeds cleanly when the summary's evidence is restored in the same compensation.
     const restoredFactEvidence = new Map<string, Record<string, MindValue>[]>();
     const restoredRecordEvidence = new Map<string, Record<string, MindValue>[]>();
     const tombstonedFactEvidenceIds = new Set<string>();
     const tombstonedRecordMeta = new Map<string, Set<string>>();
-    for (const op of filtered) {
+    for (const op of record.ops) {
       if (op.module !== 'memory') continue;
       if (
-        (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence' || op.op === 'evidence') &&
+        (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence') &&
         op.before !== null &&
         typeof op.before === 'object' &&
         !Array.isArray(op.before)
@@ -98,7 +91,7 @@ export function attachMemoryValidation(
           pushConflict(op, 'forgotten_evidence');
           if (op.op === 'memory_fact_evidence') {
             tombstonedFactEvidenceIds.add(String(row.fact_id ?? ''));
-          } else if (op.op === 'memory_record_evidence') {
+          } else {
             const rp = String(row.record_path ?? '');
             const set = tombstonedRecordMeta.get(rp) ?? new Set<string>();
             set.add(`${String(row.field ?? '')}:${String(row.value ?? '')}`);
@@ -109,7 +102,7 @@ export function attachMemoryValidation(
           const list = restoredFactEvidence.get(fid) ?? [];
           list.push(row);
           restoredFactEvidence.set(fid, list);
-        } else if (op.op === 'memory_record_evidence') {
+        } else {
           const rp = String(row.record_path ?? '');
           const list = restoredRecordEvidence.get(rp) ?? [];
           list.push(row);
@@ -118,11 +111,9 @@ export function attachMemoryValidation(
       }
     }
 
-    // Prevent reverting a fact deletion/update (or compensation changeset) if the fact would be resurrected
-    // without non-tombstoned non-inherited support, or with tombstoned evidence/legacy source (#8, #14).
     const resurrectedRecordPaths = new Set<string>();
     const blockedFactIds = new Set<string>();
-    for (const op of filtered) {
+    for (const op of record.ops) {
       if (op.module !== 'memory') continue;
       if (
         op.op === 'memory_facts' &&
@@ -140,41 +131,20 @@ export function attachMemoryValidation(
         const allValidEv = [
           ...dbEv.filter(ev => !isTombstonedRow(ev)),
           ...(restoredFactEvidence.get(fid) ?? []),
-        ].filter(ev => {
-          // Evidence-free migrated legacy_node marker is invalid if that legacy node is tombstoned or gone (#8).
-          if (String(ev.conversation_id) === 'legacy_node' && String(ev.request_id).startsWith('node:')) {
-            const nid = String(ev.request_id).slice('node:'.length);
-            if (tombstonedTurns.has(JSON.stringify(['legacy_node', String(ev.request_id)]))) return false;
-            const nodeAlive = Boolean(
-              db.prepare("SELECT 1 FROM nodes WHERE id=? AND status IN ('active','archived') AND rewound=0").get(nid),
-            );
-            if (!nodeAlive) return false;
-          }
-          return true;
-        });
+        ];
 
         const isProtected = fType === 'user_profile' || fType === 'behavior';
         let hasValidSupport = isProtected
-          ? allValidEv.some(
-              ev =>
-                (String(ev.provenance_origin) === 'owner' && String(ev.role) === 'owner') ||
-                (String(ev.conversation_id) === 'standing_order' &&
-                  (String(ev.provenance_origin) === 'owner' || String(ev.provenance_origin) === 'migration')) ||
-                (String(ev.provenance_origin) === 'migration' &&
-                  (String(ev.role) === 'owner' || String(ev.role) === 'system')),
-            )
+          ? allValidEv.some(ev => String(ev.provenance_origin) === 'owner' && String(ev.role) === 'owner')
           : allValidEv.length > 0;
 
-        // #8: Distinguish inherited evidence from refining-turn evidence!
-        // If this fact superseded a predecessor in this same changeset or in DB, and ALL remaining valid
-        // evidence turns belong to that predecessor (i.e. refining-turn evidence is tombstoned), block resurrection!
         if (hasValidSupport) {
           const predIds = new Set<string>(
-            (
-              db.prepare('SELECT id FROM memory_facts WHERE superseded_by=?').all(fid) as { id: string }[]
-            ).map(r => r.id),
+            (db.prepare('SELECT id FROM memory_facts WHERE superseded_by=?').all(fid) as { id: string }[]).map(
+              r => r.id,
+            ),
           );
-          for (const other of filtered) {
+          for (const other of record.ops) {
             if (
               other.module === 'memory' &&
               other.op === 'memory_facts' &&
@@ -210,35 +180,10 @@ export function attachMemoryValidation(
         } else {
           resurrectedRecordPaths.add(String(beforeRow.record_path ?? ''));
         }
-      } else if (
-        op.op === 'nodes' &&
-        op.before !== null &&
-        op.after === null &&
-        typeof op.before === 'object' &&
-        !Array.isArray(op.before)
-      ) {
-        const nodeId = String((op.before as Record<string, MindValue>).id ?? '');
-        const hadTombstonedEv =
-          tombstonedTurns.has(JSON.stringify(['legacy_node', `node:${nodeId}`])) ||
-          filtered.some(
-            evOp =>
-              evOp.module === 'memory' &&
-              evOp.op === 'evidence' &&
-              evOp.before !== null &&
-              typeof evOp.before === 'object' &&
-              !Array.isArray(evOp.before) &&
-              String((evOp.before as Record<string, MindValue>).node_id) === nodeId &&
-              isTombstonedRow(evOp.before as Record<string, MindValue>),
-          );
-        if (hadTombstonedEv) {
-          pushConflict(op, 'forgotten_evidence');
-        }
       }
     }
 
-    // #8: Validate restored memory_facts UPDATES (e.g. re-superseding an active fact back onto a blocked/deleted refinement)
-    // and restored memory_records UPDATES/DELETES (e.g. restoring an erased private goal/name/alias/summary).
-    for (const op of filtered) {
+    for (const op of record.ops) {
       if (op.module !== 'memory') continue;
       if (
         op.op === 'memory_facts' &&
@@ -250,12 +195,6 @@ export function attachMemoryValidation(
         const beforeRow = op.before as Record<string, MindValue>;
         const supBy = typeof beforeRow.superseded_by === 'string' ? beforeRow.superseded_by : null;
         if (supBy && blockedFactIds.has(supBy)) {
-          pushConflict(op, 'forgotten_evidence');
-        } else if (
-          typeof beforeRow.legacy_ref === 'string' &&
-          beforeRow.legacy_ref.startsWith('node:') &&
-          tombstonedTurns.has(JSON.stringify(['legacy_node', beforeRow.legacy_ref]))
-        ) {
           pushConflict(op, 'forgotten_evidence');
         }
       } else if (
@@ -299,8 +238,6 @@ export function attachMemoryValidation(
           for (const [field, bVal, aVal] of checks) {
             if (bVal !== aVal && typeof bVal === 'string' && bVal.length > 0) {
               const wasTombstoned = tombSet?.has(`${field}:${bVal}`) ?? false;
-              // System/default lifecycle transitions ('archived' from deterministic sleep archival, and default 'active')
-              // do not create user memory_record_evidence rows; only block them if explicitly tombstoned (#10).
               if (field === 'lifecycle' && (bVal === 'archived' || bVal === 'active') && !wasTombstoned) {
                 continue;
               }
@@ -347,18 +284,220 @@ export function attachMemoryValidation(
   };
   participant.validate = (ops, context) => {
     const provenanceRejected: { op: Op; reason: string }[] = [];
-    const ownerProvenance = new Set(['owner', 'migration']);
     const protectedTypes = new Set(['user_profile', 'behavior']);
-    const isErasureChangeset = ops.some(
-      op =>
-        op.module === 'memory' &&
-        op.op === 'tombstones' &&
-        op.after !== null &&
-        typeof op.after === 'object' &&
-        !Array.isArray(op.after) &&
-        String((op.after as Record<string, MindValue>).scope ?? '') !== 'reflection',
-    );
-    const tombstonedTurns = loadTombstonedTurns();
+    const isErasureChangeset = context.forgetting === true || context.origin === 'rewind';
+    const tombstonedTurns = collectTombstonedTurns(db);
+    if (tombstonedTurns.size > 0 && !isErasureChangeset) {
+      const hasTypedWrite = ops.some(
+        op =>
+          op.after !== null &&
+          (op.op === 'memory_records' ||
+            op.op === 'memory_facts' ||
+            op.op === 'memory_fact_evidence' ||
+            op.op === 'memory_record_evidence'),
+      );
+      if (hasTypedWrite) {
+        const turnBlocked =
+          context.turn &&
+          tombstonedTurns.has(JSON.stringify([context.turn.conversationId, context.turn.requestId]));
+        if (turnBlocked) {
+          for (const op of ops) {
+            if (op.after !== null) {
+              provenanceRejected.push({ op, reason: 'tombstoned_evidence' });
+            }
+          }
+        }
+        const batchFactEvidence = new Map<string, Record<string, MindValue>[]>();
+        const batchRecordEvidence = new Map<string, Record<string, MindValue>[]>();
+        for (const op of ops) {
+          if (
+            (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence') &&
+            op.after !== null &&
+            typeof op.after === 'object' &&
+            !Array.isArray(op.after)
+          ) {
+            const ev = op.after as Record<string, MindValue>;
+            const key = JSON.stringify([String(ev.conversation_id ?? ''), String(ev.request_id ?? '')]);
+            if (tombstonedTurns.has(key)) {
+              provenanceRejected.push({ op, reason: 'tombstoned_evidence' });
+            } else if (op.op === 'memory_fact_evidence') {
+              const fid = String(ev.fact_id ?? '');
+              const list = batchFactEvidence.get(fid) ?? [];
+              list.push(ev);
+              batchFactEvidence.set(fid, list);
+            } else if (op.op === 'memory_record_evidence') {
+              const rp = String(ev.record_path ?? '');
+              const list = batchRecordEvidence.get(rp) ?? [];
+              list.push(ev);
+              batchRecordEvidence.set(rp, list);
+            }
+          }
+        }
+        const batchBlockedFacts = new Set<string>();
+        const batchBlockedRecords = new Set<string>();
+        for (const r of provenanceRejected) {
+          if (r.op.op === 'memory_fact_evidence' && r.op.after && typeof r.op.after === 'object') {
+            batchBlockedFacts.add(String((r.op.after as Record<string, MindValue>).fact_id ?? ''));
+          } else if (r.op.op === 'memory_record_evidence' && r.op.after && typeof r.op.after === 'object') {
+            batchBlockedRecords.add(String((r.op.after as Record<string, MindValue>).record_path ?? ''));
+          }
+        }
+
+        const isTombstonedFactOp = (op: Op): boolean => {
+          if (op.op !== 'memory_facts' || op.after === null || typeof op.after !== 'object' || Array.isArray(op.after)) {
+            return false;
+          }
+          const row = op.after as Record<string, MindValue>;
+          const fid = String(row.id ?? '');
+          if (batchBlockedFacts.has(fid)) return true;
+
+          const survivingEv: Record<string, unknown>[] = [];
+          const checkEv = (ev: Record<string, unknown>): boolean => {
+            const conv = String(ev.conversation_id ?? '');
+            const req = String(ev.request_id ?? '');
+            if (tombstonedTurns.has(JSON.stringify([conv, req]))) return false;
+            return true;
+          };
+
+          for (const ev of batchFactEvidence.get(fid) ?? []) {
+            if (checkEv(ev)) survivingEv.push(ev);
+          }
+          const dbEvRows = db
+            .prepare('SELECT conversation_id, request_id, provenance_origin, role FROM memory_fact_evidence WHERE fact_id=?')
+            .all(fid) as Record<string, unknown>[];
+          for (const ev of dbEvRows) {
+            if (checkEv(ev)) survivingEv.push(ev);
+          }
+
+          const hasProtectedOwnerEv = (evs: readonly Record<string, unknown>[]) =>
+            evs.some(ev => String(ev.provenance_origin) === 'owner' && String(ev.role) === 'owner');
+
+          const isProtected = protectedTypes.has(String(row.type ?? ''));
+          const isReinstate =
+            op.before === null ||
+            (typeof op.before === 'object' &&
+              !Array.isArray(op.before) &&
+              String((op.before as Record<string, MindValue>).status ?? '') !== 'active' &&
+              String(row.status ?? '') === 'active');
+
+          if (isReinstate) {
+            if (isProtected && context.origin !== 'owner' && survivingEv.length === 0) {
+              return true;
+            }
+            if (isProtected && survivingEv.length > 0 && !hasProtectedOwnerEv(survivingEv)) {
+              return true;
+            }
+            if (survivingEv.length === 0 && context.origin !== 'owner' && context.origin !== 'tool') {
+              return true;
+            }
+            const beforeRow =
+              op.before && typeof op.before === 'object' && !Array.isArray(op.before)
+                ? (op.before as Record<string, MindValue>)
+                : null;
+            if (beforeRow && String(beforeRow.status) === 'superseded' && typeof beforeRow.superseded_by === 'string') {
+              const successorId = beforeRow.superseded_by;
+              const successorInDb = db.prepare('SELECT 1 FROM memory_facts WHERE id=?').get(successorId);
+              const successorInBatch = ops.some(
+                o => o.op === 'memory_facts' && o.id === JSON.stringify([successorId]) && o.after !== null,
+              );
+              if (!successorInDb && !successorInBatch) {
+                return true;
+              }
+            }
+          }
+          return false;
+        };
+
+        for (const op of ops) {
+          if (isTombstonedFactOp(op)) {
+            provenanceRejected.push({ op, reason: 'tombstoned_evidence' });
+            continue;
+          }
+          if (op.op === 'memory_records' && op.after !== null && typeof op.after === 'object' && !Array.isArray(op.after)) {
+            const rec = op.after as Record<string, MindValue>;
+            const rp = String(rec.path ?? '');
+            if (batchBlockedRecords.has(rp)) {
+              provenanceRejected.push({ op, reason: 'tombstoned_evidence' });
+              continue;
+            }
+            const beforeRec =
+              op.before && typeof op.before === 'object' && !Array.isArray(op.before)
+                ? (op.before as Record<string, MindValue>)
+                : null;
+            const fieldChangedToNonNull = (field: 'name' | 'goal' | 'summary', val: MindValue) =>
+              typeof val === 'string' && val.length > 0 && (!beforeRec || beforeRec[field] !== val);
+            const hasFieldSupport = (field: 'name' | 'goal' | 'summary', value: string): boolean => {
+              const inBatch = (batchRecordEvidence.get(rp) ?? []).some(
+                ev => String(ev.field) === field && String(ev.value) === value,
+              );
+              if (inBatch) return true;
+              const rows = db
+                .prepare('SELECT conversation_id, request_id FROM memory_record_evidence WHERE record_path=? AND field=? AND value=?')
+                .all(rp, field, value) as { conversation_id: string; request_id: string }[];
+              return rows.some(r => !tombstonedTurns.has(JSON.stringify([r.conversation_id, r.request_id])));
+            };
+            const isRevertLike =
+              context.origin === 'owner' &&
+              beforeRec !== null &&
+              (batchRecordEvidence.get(rp)?.length ?? 0) === 0;
+            if (isRevertLike) {
+              const metaMissing =
+                (fieldChangedToNonNull('goal', rec.goal ?? null) && !hasFieldSupport('goal', String(rec.goal))) ||
+                (fieldChangedToNonNull('summary', rec.summary ?? null) && !hasFieldSupport('summary', String(rec.summary)));
+              if (metaMissing) {
+                provenanceRejected.push({ op, reason: 'tombstoned_evidence' });
+                continue;
+              }
+            }
+            if (op.before === null && (String(rec.type) === 'world' || String(rec.type) === 'workstream')) {
+              const hasBatchFact = ops.some(
+                o =>
+                  o.op === 'memory_facts' &&
+                  o.after !== null &&
+                  typeof o.after === 'object' &&
+                  !Array.isArray(o.after) &&
+                  String((o.after as Record<string, MindValue>).record_path ?? '') === rp &&
+                  !provenanceRejected.some(r => r.op === o),
+              );
+              const hasBatchRecEv = (batchRecordEvidence.get(rp)?.length ?? 0) > 0;
+              const hasDbFact = Boolean(db.prepare('SELECT 1 FROM memory_facts WHERE record_path=? LIMIT 1').get(rp));
+              const hasDbRecEv = Boolean(
+                db.prepare('SELECT 1 FROM memory_record_evidence WHERE record_path=? LIMIT 1').get(rp),
+              );
+              if (!hasBatchFact && !hasBatchRecEv && !hasDbFact && !hasDbRecEv && context.origin !== 'owner') {
+                provenanceRejected.push({ op, reason: 'tombstoned_evidence' });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const supersededOwnerTargets = new Set<string>();
+    if (context.origin === 'sleep') {
+      for (const op of ops) {
+        if (
+          op.op === 'memory_facts' &&
+          op.before !== null &&
+          op.after !== null &&
+          typeof op.before === 'object' &&
+          !Array.isArray(op.before) &&
+          typeof op.after === 'object' &&
+          !Array.isArray(op.after)
+        ) {
+          const before = op.before as Record<string, MindValue>;
+          const after = op.after as Record<string, MindValue>;
+          if (
+            String(before.provenance_origin ?? '') === 'owner' &&
+            String(after.status ?? '') === 'superseded' &&
+            typeof after.superseded_by === 'string'
+          ) {
+            supersededOwnerTargets.add(after.superseded_by);
+          }
+        }
+      }
+    }
+
     for (const op of ops) {
       if (
         (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence') &&
@@ -366,33 +505,30 @@ export function attachMemoryValidation(
         typeof op.after === 'object' &&
         !Array.isArray(op.after)
       ) {
-        const row = op.after as Record<string, MindValue>;
-        if (
-          tombstonedTurns.has(
-            JSON.stringify([String(row.conversation_id ?? ''), String(row.request_id ?? '')]),
-          )
-        ) {
-          provenanceRejected.push({ op, reason: 'forgotten_evidence' });
+        const ev = op.after as Record<string, MindValue>;
+        if (context.origin === 'explore' && String(ev.provenance_origin ?? '') === 'owner') {
+          provenanceRejected.push({ op, reason: 'provenance_owner_required' });
         }
       }
-    }
-    const supersededOwnerTargets = new Set<string>();
-    for (const op of ops) {
-      if (op.op !== 'memory_facts' || op.before === null || op.after === null) continue;
-      const before = op.before as Record<string, MindValue>;
-      const after = op.after as Record<string, MindValue>;
-      if (
-        protectedTypes.has(String(before.type)) &&
-        ownerProvenance.has(String(before.provenance_origin)) &&
-        after.status === 'superseded' &&
-        typeof after.superseded_by === 'string'
-      ) {
-        supersededOwnerTargets.add(after.superseded_by);
-      }
-    }
-    for (const op of ops) {
-      if (op.op !== 'memory_facts' || op.after === null || typeof op.after !== 'object' || Array.isArray(op.after))
+      if (op.op !== 'memory_facts') continue;
+      if (op.after === null) {
+        if (
+          !isErasureChangeset &&
+          op.before !== null &&
+          typeof op.before === 'object' &&
+          !Array.isArray(op.before)
+        ) {
+          const before = op.before as Record<string, MindValue>;
+          if (
+            (protectedTypes.has(String(before.type ?? '')) || String(before.provenance_origin ?? '') === 'owner') &&
+            context.origin !== 'owner'
+          ) {
+            provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+          }
+        }
         continue;
+      }
+      if (typeof op.after !== 'object' || Array.isArray(op.after)) continue;
       const after = op.after as Record<string, MindValue>;
       const before =
         op.before !== null && typeof op.before === 'object' && !Array.isArray(op.before)
@@ -405,16 +541,14 @@ export function attachMemoryValidation(
           provenanceRejected.push({ op, reason: 'provenance_owner_required' });
           continue;
         }
-        if (!ownerProvenance.has(origin)) {
+        if (origin !== 'owner') {
           provenanceRejected.push({ op, reason: 'provenance_owner_required' });
           continue;
         }
-        if (before !== null && ownerProvenance.has(String(before.provenance_origin ?? '')) && origin !== String(before.provenance_origin)) {
+        if (before !== null && String(before.provenance_origin ?? '') === 'owner' && origin !== 'owner') {
           provenanceRejected.push({ op, reason: 'provenance_downgrade_forbidden' });
           continue;
         }
-        // #12: A turn-originated (introspection) changeset cannot forget or supersede an active protected
-        // fact unless the same changeset carries verified owner evidence!
         if (
           context.origin === 'turn' &&
           !isErasureChangeset &&
@@ -427,10 +561,9 @@ export function attachMemoryValidation(
               evOp.after !== null &&
               typeof evOp.after === 'object' &&
               !Array.isArray(evOp.after) &&
-              ((evOp.op === 'evidence' && (evOp.after as Record<string, MindValue>).role === 'owner') ||
-                (evOp.op === 'memory_fact_evidence' &&
-                  (evOp.after as Record<string, MindValue>).role === 'owner' &&
-                  (evOp.after as Record<string, MindValue>).provenance_origin === 'owner')),
+              evOp.op === 'memory_fact_evidence' &&
+              (evOp.after as Record<string, MindValue>).role === 'owner' &&
+              (evOp.after as Record<string, MindValue>).provenance_origin === 'owner',
           );
           if (!hasOwnerEvInBatch) {
             provenanceRejected.push({ op, reason: 'provenance_owner_required' });
@@ -438,46 +571,11 @@ export function attachMemoryValidation(
           }
         }
         if (context.origin === 'sleep' && before === null && !supersededOwnerTargets.has(String(after.id ?? ''))) {
-          // Allow sleep conservative promotion only when backed by an existing owner-evidenced legacy node.
-          const legacyRef = typeof after.legacy_ref === 'string' ? after.legacy_ref : null;
-          let ownerLegacy = false;
-          if (legacyRef?.startsWith('node:')) {
-            const nodeId = legacyRef.slice('node:'.length);
-            const legacyNode = db
-              .prepare("SELECT id FROM nodes WHERE id=? AND status='active' AND rewound=0")
-              .get(nodeId);
-            const evRows = legacyNode
-              ? (db.prepare('SELECT conversation_id, request_id, role FROM evidence WHERE node_id=?').all(nodeId) as {
-                  conversation_id: string;
-                  request_id: string;
-                  role: string;
-                }[])
-              : [];
-            const hasOwnerEv = evRows.some(e => e.role === 'owner');
-            const anyTombstoned =
-              hasOwnerEv &&
-              db
-                .prepare("SELECT spans FROM tombstones WHERE scope<>'reflection'")
-                .all()
-                .some(row => {
-                  const spans = JSON.parse(String(row.spans)) as [string, string][];
-                  return evRows.some(ev =>
-                    spans.some(([c, r]) => c === ev.conversation_id && r === ev.request_id),
-                  );
-                });
-            ownerLegacy = hasOwnerEv && !anyTombstoned;
-          }
-          if (!ownerLegacy) {
-            provenanceRejected.push({ op, reason: 'provenance_owner_required' });
-            continue;
-          }
+          provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+          continue;
         }
       } else {
-        if (
-          before !== null &&
-          ownerProvenance.has(String(before.provenance_origin ?? '')) &&
-          context.origin === 'explore'
-        ) {
+        if (before !== null && String(before.provenance_origin ?? '') === 'owner' && context.origin === 'explore') {
           provenanceRejected.push({ op, reason: 'provenance_owner_required' });
           continue;
         }

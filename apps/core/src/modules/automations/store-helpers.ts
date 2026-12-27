@@ -1,5 +1,4 @@
-import { isStandingOrderConstraintTruncated } from '../../runtime/mind-secrets-guards.js';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { EVENT_ID_MAX_CHARS, ModuleError } from '@wivyn/protocol';
@@ -29,8 +28,6 @@ import {
   AutomationTriggerSchema,
   type AutomationUntil,
   AutomationUntilSchema,
-  type StandingOrder,
-  type UpsertStandingOrderInput,
 } from './schema.js';
 
 const ROUTINE_REQUEST_NAMESPACE = Buffer.from('9d4e7f2a8b1c4e63a5f01c8e2d7b4a90', 'hex');
@@ -277,18 +274,6 @@ export function toRunningRun(row: DbRow): RunningRunRecord {
   };
 }
 
-export function toStandingOrder(row: DbRow): StandingOrder {
-  return {
-    id: String(row.id),
-    title: String(row.title),
-    scope: String(row.scope),
-    instructions: String(row.instructions),
-    boundaries: String(row.boundaries),
-    enabled: Number(row.enabled) !== 0,
-    createdAt: new Date(Number(row.created_at)).toISOString(),
-    updatedAt: new Date(Number(row.updated_at)).toISOString(),
-  };
-}
 
 /** Static containment check for script paths relative to `<home>/scripts/`. */
 export function assertSafeRelativeScriptPath(home: string, rawPath: string): string {
@@ -399,86 +384,4 @@ export function migrateAutomationsSchema(db: DatabaseSync): void {
 
   migrateDeferredEventsSchema(db);
   db.exec(AUTOMATIONS_M4_INDEXES);
-}
-
-
-const MAX_STANDING_ORDERS_PROMPT_CHARS = 4_000;
-
-export function createStandingOrdersOps(db: DatabaseSync, now: () => number) {
-  function listStandingOrders(includeDisabled = true, limit: number | null = 200): StandingOrder[] {
-    const where = includeDisabled ? '' : 'WHERE enabled = 1 ';
-    const limitClause = limit === null ? '' : ` LIMIT ${Math.max(1, Math.trunc(limit))}`;
-    const sql = `SELECT * FROM standing_orders ${where}ORDER BY updated_at DESC, id ASC${limitClause}`;
-    return (db.prepare(sql).all() as DbRow[]).map(toStandingOrder);
-  }
-
-  function upsertStandingOrder(input: UpsertStandingOrderInput): StandingOrder {
-    const ts = now();
-    const id = input.id?.trim() || randomUUID();
-    const existing = db.prepare('SELECT * FROM standing_orders WHERE id = ?').get(id) as DbRow | undefined;
-    if (existing) {
-      db.prepare(
-        `UPDATE standing_orders
-         SET title = ?, scope = ?, instructions = ?, boundaries = ?, enabled = ?, updated_at = ?
-         WHERE id = ?`,
-      ).run(
-        input.title.trim(),
-        input.scope !== undefined ? input.scope.trim() : String(existing.scope),
-        input.instructions.trim(),
-        input.boundaries !== undefined ? input.boundaries.trim() : String(existing.boundaries),
-        input.enabled !== undefined ? (input.enabled ? 1 : 0) : Number(existing.enabled),
-        ts,
-        id,
-      );
-    } else {
-      db.prepare(
-        `INSERT INTO standing_orders (id, title, scope, instructions, boundaries, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        input.title.trim(),
-        (input.scope ?? '').trim(),
-        input.instructions.trim(),
-        (input.boundaries ?? '').trim(),
-        (input.enabled ?? true) ? 1 : 0,
-        ts,
-        ts,
-      );
-    }
-    return toStandingOrder(db.prepare('SELECT * FROM standing_orders WHERE id = ?').get(id) as DbRow);
-  }
-
-  function deleteStandingOrder(id: string): boolean {
-    return Number(db.prepare('DELETE FROM standing_orders WHERE id = ?').run(id).changes) > 0;
-  }
-
-  function renderStandingOrdersSection(options?: { onlyTruncated?: boolean }): string | undefined {
-    const active = listStandingOrders(false);
-    const selected = options?.onlyTruncated
-      ? active.filter(order => isStandingOrderConstraintTruncated(order))
-      : active;
-    if (selected.length === 0) return undefined;
-    const lines = [
-      options?.onlyTruncated
-        ? 'Full operational constraints for long standing orders (preserved alongside typed memory):'
-        : 'Active standing orders from the owner (follow continuously within their scope):',
-    ];
-    let length = lines[0]!.length;
-    for (const order of selected) {
-      const scopePart = order.scope ? ` [${order.scope}]` : '';
-      const boundaryPart = order.boundaries ? ` (Boundaries: ${order.boundaries})` : '';
-      const line = `- ${order.title}${scopePart}: ${order.instructions}${boundaryPart}`;
-      if (lines.length > 1 && length + line.length + 1 > MAX_STANDING_ORDERS_PROMPT_CHARS) break;
-      lines.push(line);
-      length += line.length + 1;
-    }
-    return lines.join('\n');
-  }
-
-  return {
-    listStandingOrders,
-    upsertStandingOrder,
-    deleteStandingOrder,
-    renderStandingOrdersSection,
-  };
 }

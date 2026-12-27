@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { defineTool, Type, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
 import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
-import { guardMemoryTextFields, REDACTED_PII_MESSAGE, scanTypedWriteSecrets } from '../../runtime/mind-secrets.js';
+import { REDACTED_PII_MESSAGE, scanTypedWriteSecrets } from '../../runtime/mind-secrets.js';
 import type { VerifiedTurnProvenance } from '../memory/typed.js';
 import type { MindLog } from './log.js';
 import { promptConstants } from './prompts.js';
@@ -373,7 +373,7 @@ export function memoryTools(
         const ops = resolved.turn ? plan.ops.map(op => ({ ...op, turn: resolved.turn! })) : plan.ops;
         const result = await log().commit({
           origin: 'tool',
-          kind: 'memory_remember',
+          kind: 'memory_write',
           ...(resolved.turn ? { turn: resolved.turn } : {}),
           summary,
           ops,
@@ -475,7 +475,7 @@ export function memoryTools(
         const ops = resolved.turn ? plan.ops.map(op => ({ ...op, turn: resolved.turn! })) : plan.ops;
         const result = await log().commit({
           origin: 'tool',
-          kind: 'memory_revise',
+          kind: 'memory_forget',
           ...(resolved.turn ? { turn: resolved.turn } : {}),
           summary,
           ops,
@@ -489,149 +489,5 @@ export function memoryTools(
     mutatesState: true,
   };
 
-  const legacyTools: ModuleTool[] = (['remember', 'revise'] as const).map(kind => ({
-    ...defineTool({
-      name: `memory_${kind}`,
-      description: promptConstants[kind]!,
-      replay: 'safe',
-      parameters: Type.Object({
-        title: Type.String({ minLength: 1, maxLength: 4000 }),
-        content: Type.String({ minLength: 1, maxLength: 4000 }),
-        whenToRecall: Type.String({ minLength: 1, maxLength: 4000 }),
-        quote: Type.String({
-          minLength: 1,
-          maxLength: 4000,
-          description: 'An exact quote from the current owner request supporting this memory.',
-        }),
-        kind: Type.Optional(
-          Type.Union([Type.Literal('concept'), Type.Literal('belief'), Type.Literal('procedure')]),
-        ),
-        target: Type.Optional(
-          Type.String({
-            minLength: 1,
-            maxLength: 200,
-            description: 'The node ID to replace; required for memory_revise.',
-          }),
-        ),
-      }),
-      async execute(input, api, context) {
-        const db = database();
-        if (!ctx.has('memory')) throw new Error('memory_unavailable');
-        if (!ctx.has('conversations')) throw new Error('root_owner_turn_required');
-        const conversations = ctx.use('conversations');
-        const active = await conversations.activeTurnOf(api.conversationId, { taskId: api.taskId });
-        if (!active?.rootRequestId || active.childConversationId || active.origin !== 'owner') {
-          throw new Error('root_owner_turn_required');
-        }
-        const listed = await conversations.workspaces();
-        const scope = listed.find(c => c.conversationId === active.rootConversationId)?.project?.cwd ?? null;
-        const secretCheck = guardMemoryTextFields({
-          prose: {
-            title: input.title,
-            content: input.content,
-            whenToRecall: input.whenToRecall,
-          },
-          strict: [scope],
-          evidenceQuotes: [input.quote],
-        });
-        if (secretCheck.blocked) {
-          return {
-            output: [
-              {
-                type: 'text',
-                text: JSON.stringify({
-                  changesetId: null,
-                  action: 'blocked_secret',
-                  categories: secretCheck.categories,
-                  message: secretCheck.message,
-                  rejected: [],
-                  nodes: [],
-                }),
-              },
-            ],
-          };
-        }
-        const turn = { conversationId: active.rootConversationId, requestId: active.rootRequestId };
-        const turns = await conversations.evidenceTurns(turn.conversationId);
-        context.abortSignal?.throwIfAborted();
-        const summary = `memory_${kind} ${api.taskId}:${api.callId}`;
-        const prior = db
-          .prepare("SELECT id,ops,rejected FROM changesets WHERE origin='tool' AND summary=?")
-          .get(summary);
-        if (prior)
-          return {
-            output: [
-              {
-                type: 'text',
-                text: JSON.stringify({
-                  changesetId: prior.id,
-                  rejected: JSON.parse(String(prior.rejected)),
-                  nodes: JSON.parse(String(prior.ops))
-                    .filter((op: { op: string; before: unknown }) => op.op === 'nodes' && op.before === null)
-                    .map((op: { after: { id: string } }) => op.after.id),
-                }),
-              },
-            ],
-          };
-        const now = ctx.now();
-        const { quote, ...fields } = input;
-        // memory.propose verifies exactQuote against raw turn text, then persists Tier B redacted fields/quotes.
-        const prepared = ctx
-          .use('memory')
-          .propose(
-            {
-              op: kind === 'revise' ? 'supersede' : 'add',
-              ...fields,
-              kind: input.kind ?? 'concept',
-              source: 'told',
-              confidence: 3,
-              evidence: [{ requestId: turn.requestId, role: 'owner', text: quote }],
-            },
-            {
-              conversationId: turn.conversationId,
-              turns: turns.filter(t => t.requestId === turn.requestId),
-              now,
-              scope,
-              valence: 0,
-              arousal: 0,
-              salience: 0,
-            },
-          );
-        const rejected = [...prepared.rejected];
-        if (kind === 'revise' && !input.target)
-          rejected.push({
-            op: { module: 'memory', op: 'proposal', id: 'target', before: null, after: null },
-            reason: 'revision_target_required',
-          });
-        const result = await log().commit({
-          origin: 'tool',
-          kind: `memory_${kind}`,
-          turn,
-          summary,
-          ops: rejected.length ? [] : prepared.ops,
-          rejected,
-        });
-        return {
-          output: [
-            {
-              type: 'text',
-              text: JSON.stringify({
-                ...result,
-                ...(secretCheck.redacted ? { redacted: true, message: secretCheck.message } : {}),
-                nodes: result.rejected.length
-                  ? []
-                  : prepared.ops
-                      .filter(op => op.op === 'nodes' && op.before === null)
-                      .map(op => (op.after as { id: string }).id),
-              }),
-            },
-          ],
-        };
-      },
-    }),
-    effect: 'none',
-    mutatesState: true,
-  }));
-
-  return [memoryWriteTool, memoryForgetTool, ...legacyTools];
+  return [memoryWriteTool, memoryForgetTool];
 }

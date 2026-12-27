@@ -6,8 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openCore } from '../../testing/core.js';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
-import { nodeRow } from '../../testing/memory-node.js';
-import { memoryOp } from '../memory/store.js';
+import { typedFactOps } from '../../testing/memory-node.js';
 import type { MindLog } from './log.js';
 import { introspection } from './introspection.js';
 import { sleepConsolidation } from './consolidation.js';
@@ -51,19 +50,31 @@ test('mind inputs project row times without changing persisted units; a next-day
       kind: 'owner_revise',
       summary: 'Synthetic dated evidence',
       ops: [
-        memoryOp(
-          'nodes',
-          nodeRow('dated', { created_at: now - 1000, recent_access: JSON.stringify([now - 500]) }),
-        ),
-        memoryOp('evidence', {
-          node_id: 'dated',
-          conversation_id: 'source',
-          request_id: 'source-turn',
-          role: 'owner',
-          quote: 'Synthetic result',
-          start: 0,
-          end: 16,
+        ...typedFactOps('dated', {
+          type: 'workstream',
+          record_path: 'workstream/dated',
+          fact: 'Synthetic dated result.',
+          created_at: now - 1000,
+          evidence: { conversationId: 'source', requestId: 'source-turn', quote: 'Synthetic result' },
         }),
+        {
+          module: 'self',
+          op: 'dispositions',
+          id: '["disp-dated"]',
+          before: null,
+          after: {
+            id: 'disp-dated',
+            kind: 'habit',
+            statement: 'I check dated results.',
+            strength: 0.7,
+            status: 'held',
+            support: '[]',
+            counter: '[]',
+            first_seen: now - 1000,
+            updated_at: now - 1000,
+            last_evidence_at: now - 1000,
+          },
+        },
         ctx
           .use('emotion')
           .concern(
@@ -89,8 +100,6 @@ test('mind inputs project row times without changing persisted units; a next-day
         return JSON.stringify({
           scene: 'Synthetic forecast',
           appraisal: null,
-          episodes: [],
-          facts: [],
           stances: [],
           expectations: [
             { about: 'world', claim: 'The synthetic result will arrive.', confidence: 2, settleBy: deadline },
@@ -98,12 +107,11 @@ test('mind inputs project row times without changing persisted units; a next-day
           settled: [],
           ownerState: null,
           concerns: [],
-          used: [],
         });
       }
-      if (input.neighbors) {
+      if (input.typedRecords) {
         kinds.add('consolidation');
-        return '{"reflections":[]}';
+        return '{"merges":[],"expirations":[],"summaries":[]}';
       }
       if (input.candidates) {
         kinds.add('review');
@@ -161,7 +169,7 @@ test('mind inputs project row times without changing persisted units; a next-day
     );
     kinds.add('exploration');
     assert.equal(kinds.size, 5);
-    assert.equal(ctx.use('memory').nodes(['dated'])[0]!.createdAt, now - 1000);
+    assert.equal(ctx.use('memory').recall({ path: 'workstream/dated' }).hits.length, 1);
   } finally {
     self.close();
     db.close();
@@ -211,12 +219,9 @@ for (const offset of ['+08:00', '-05:00', 'Z'])
         JSON.stringify({
           scene: 'Synthetic dates',
           appraisal: null,
-          episodes: [],
-          facts: [],
           stances: [],
           settled: [],
           ownerState: null,
-          used: [],
           expectations: [
             { about: 'world', claim: 'Synthetic future', confidence: 2, settleBy: date },
             { about: 'world', claim: 'Invalid date', confidence: 2, settleBy: 'not-a-date' },

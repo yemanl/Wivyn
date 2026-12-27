@@ -10,14 +10,11 @@ import { openCore, gateway, streamed, settled } from '../../testing/core.js';
 const empty = {
   scene: 'Synthetic scene',
   appraisal: null,
-  episodes: [],
-  facts: [],
   stances: [],
   expectations: [],
   settled: [],
   ownerState: null,
   concerns: [],
-  used: [],
 };
 test('expectations settle on quoted evidence, score in code, bypass confirmation skip and raise missed salience', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-expectations-'));
@@ -94,15 +91,6 @@ test('expectations settle on quoted evidence, score in code, bypass confirmation
           evidence: [{ requestId, role: 'owner', text: 'I chose coffee.' }],
         },
       ],
-      episodes: [
-        {
-          title: 'Choice',
-          content: 'A synthetic missed expectation.',
-          whenToRecall: 'drinks',
-          triggers: [],
-          evidence: [{ requestId, role: 'owner', text: 'I chose coffee.' }],
-        },
-      ],
     };
     await core.conversations.submit({
       schemaVersion: 1,
@@ -118,7 +106,6 @@ test('expectations settle on quoted evidence, score in code, bypass confirmation
     assert.equal(row.brier, 0.81);
     assert.equal(row.settled_request, requestId);
     assert.equal(row.settled_conversation, id);
-    assert.equal(graph.prepare("SELECT salience FROM nodes WHERE title='Choice'").get()!.salience, 0.25);
     assert.equal(ctx.use('self').pendingExpectations(now).length, 0);
     assert.throws(
       () =>

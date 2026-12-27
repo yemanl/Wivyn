@@ -84,13 +84,13 @@ async function startFixtureGateway(rewindTarget: string) {
       return;
     }
     // Only her own turn offers the memory tool; the core's background calls about this turn must not remember again.
-    if (lastUserText.includes('TURN-M') && JSON.stringify(body).includes('"memory_remember"')) {
+    if (lastUserText.includes('TURN-M') && JSON.stringify(body).includes('"memory_write"')) {
       if (body.messages?.at(-1)?.role === 'tool') {
         res.write(chunk({ role: 'assistant', content: '记下了。' }));
         res.write(chunk({}, 'stop'));
       } else {
-        const args = JSON.stringify({ title: '主人喝咖啡不加糖', content: '主人喝咖啡从来不加糖。', whenToRecall: '说到咖啡或者点饮料的时候', quote: '我喝咖啡从来不加糖' });
-        res.write(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_remember', type: 'function', function: { name: 'memory_remember', arguments: args } }] }));
+        const args = JSON.stringify({ type: 'user_profile', fact: '主人喝咖啡从来不加糖。', meta: { quote: '我喝咖啡从来不加糖' } });
+        res.write(chunk({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_remember', type: 'function', function: { name: 'memory_write', arguments: args } }] }));
         res.write(chunk({}, 'tool_calls'));
       }
       res.end('data: [DONE]\n\n');
@@ -419,7 +419,7 @@ try {
   // 9. (In that new conversation.) What she remembers shows on the mind page with the owner's words, leads back to that conversation, and can be
   // forgotten after the one confirmation.
   await sendComposerMessage(pid, windowId, 'TURN-M 我喝咖啡从来不加糖');
-  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('记下了。'), 'Turn M reply after memory_remember', 10_000);
+  await waitForWindow(pid, windowId, s => (s.tree_markdown ?? '').includes('记下了。'), 'Turn M reply after memory_write', 10_000);
 
   // 9a. Dual-track personal conversation: light bubble stream, live right Mind/Schedule sidebar (reflecting the new memory),
   // collapse/expand toggle, in-context Mind drill-in + return, and smooth switch to/from a project engineering thread.

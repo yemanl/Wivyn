@@ -41,14 +41,8 @@ while replay and normal work continue. Keep private evidence out of logs and com
 [Queue](../../apps/core/src/modules/pulse/queue.ts) and [sleep](../../apps/core/src/modules/pulse/sleep.ts)
 coordinate consolidation, review, emotional adjustment and preparation of a waking line. A foreground
 turn can interrupt between phases. A failed auxiliary request and a cancelled job need distinct handling.
-A lexical match can supply a related episode before graph edges exist. A match alone does not
-establish support or opposition. Review can cite only evidence-backed episodes actually supplied
-to the model. Check [related episode tests](../../apps/core/src/modules/pulse/related-episodes.test.ts).
-
-[Embedding work](../../apps/core/src/modules/pulse/embeddings.ts) runs in bounded batches. Checkpoint
-the model and cursor so a restart can resume and a model change cannot signal false completion.
-Keep vectors rebuildable and update row digests incrementally to avoid scanning all rows on each write.
-Check [progress recovery](../../apps/core/src/modules/pulse/embeddings-progress.test.ts) and
+Typed memory consolidation and self review run during sleep phases with incremental row digests.
+Check [typed memory tests](../../apps/core/src/modules/pulse/typed-memory.test.ts) and
 [digest consistency](../../apps/core/src/modules/pulse/digests.test.ts).
 
 Idle exploration has a separate working directory and yields when the owner returns. Its conversation is readable in the

@@ -483,17 +483,17 @@ test('standing orders, prompt section, run history, tools metadata, and protocol
     const createTool = ctx.tool('automation_create');
     const updateTool = ctx.tool('automation_update');
     const runNowTool = ctx.tool('automation_run_now');
-    const orderTool = ctx.tool('standing_order_set');
-    assert.ok(listTool && createTool && updateTool && runNowTool && orderTool);
+    assert.ok(listTool && createTool && updateTool && runNowTool);
+    assert.equal(ctx.tool('standing_order_set'), undefined);
     assert.equal(isExploreSafe(listTool), true);
-    for (const tool of [createTool, updateTool, runNowTool, orderTool]) {
+    for (const tool of [createTool, updateTool, runNowTool]) {
       assert.equal(tool.effect, 'none');
       assert.equal(tool.mutatesState, true);
       assert.equal(tool.waitsOnOwner, undefined);
       assert.equal(isExploreSafe(tool), false);
     }
 
-    // Static automations guide section is always available while empty standing_orders returns undefined
+    // Static automations guide section is always available; standing_orders section is removed.
     const ext = host.extension('automations');
     const guideSection = ext?.sections?.find(s => s.key === 'automations');
     assert.ok(guideSection, 'automations module must expose static automations guide section');
@@ -504,35 +504,9 @@ test('standing orders, prompt section, run history, tools metadata, and protocol
         guideText.includes('code_dry_run') &&
         guideText.includes(`${home}/scripts/`),
     );
-    const standingSection = ext?.sections?.find(s => s.key === 'standing_orders');
-    assert.ok(standingSection);
-    assert.equal(await standingSection.render({} as never, BACKGROUND_CONTEXT), undefined);
+    assert.equal(ext?.sections?.find(s => s.key === 'standing_orders'), undefined);
 
     const client = clientOf();
-
-    // Upsert standing orders via protocol contract
-    const order = await client.upsertStandingOrder({
-      title: 'PR hygiene',
-      scope: 'git',
-      instructions: 'Keep commits focused and run tests before pushing.',
-      boundaries: 'Never force-push main.',
-    });
-    assert.equal(order.enabled, true);
-
-    const rendered = await standingSection.render({} as never, BACKGROUND_CONTEXT);
-    assert.ok(typeof rendered === 'string' && rendered.includes('PR hygiene'));
-    assert.ok(rendered.includes('Never force-push main.'));
-
-    // Disable standing order -> section returns undefined again
-    await client.upsertStandingOrder({
-      id: order.id,
-      title: order.title,
-      instructions: order.instructions,
-      enabled: false,
-    });
-    assert.equal(await standingSection.render({} as never, BACKGROUND_CONTEXT), undefined);
-    assert.equal((await client.standingOrders({ includeDisabled: false })).orders.length, 0);
-    assert.equal((await client.standingOrders({ includeDisabled: true })).orders.length, 1);
 
     // Create, run twice, update, inspect run history, and persist across restart
     const auto = await client.create({
@@ -570,7 +544,6 @@ test('standing orders, prompt section, run history, tools metadata, and protocol
     const clientAfterRestart = clientOf();
     assert.equal((await clientAfterRestart.list({})).automations[0]!.name, 'Ping check v2');
     assert.equal((await clientAfterRestart.runs({ automationId: auto.id })).runs.length, 2);
-    assert.deepEqual(await clientAfterRestart.deleteStandingOrder({ id: order.id }), { deleted: true });
     assert.deepEqual(await clientAfterRestart.delete({ id: auto.id }), { deleted: true });
     assert.equal((await clientAfterRestart.list({})).automations.length, 0);
   } finally {

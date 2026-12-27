@@ -8,15 +8,12 @@ import { openRuntime } from '../../../apps/core/src/runtime/runtime.js';
 import { builtInModules } from '../../../apps/core/src/modules/index.js';
 import { defineModule, type ModuleContext, type ModuleFactory } from '../../../apps/core/src/runtime/module.js';
 import { gateway, streamed, chunk, toolCalls, type TestCore } from '../../../apps/core/src/testing/core.js';
-import { lexicalQuery } from '../../../apps/core/src/modules/memory/store.js';
 import { MindClock, ScriptedOwner } from '../owner.js';
 
 const seed=189, output=process.argv[2]??'/tmp/wivyn-soak.json';
 const dayArg=process.argv.indexOf('--days');
 const days=dayArg<0?90:Number(process.argv[dayArg+1]);
 if(!Number.isInteger(days)||days<1||days>90)throw Error('invalid_soak_days');
-const profile=process.argv.includes('--profile')?await import('./input-profile.js'):null;
-profile?.install();
 const profiles:unknown[]=[];
 const dimensions=['valence','arousal','dominance'] as const;
 const percentile=(values:number[],fraction:number)=>[...values].sort((a,b)=>a-b)[Math.max(0,Math.ceil(values.length*fraction)-1)]??null;
@@ -34,15 +31,9 @@ const snapshots:any[]=[];
 let dbs:Record<string,DatabaseSync>={};
 const observedFactory=(factory:ModuleFactory):ModuleFactory=>async moduleContext=>{
  const module=await factory(moduleContext),input=module.contributes?.['conversations.input'];
- if(profile&&module.api){
-  const api=module.api as any;
-  if(module.name==='conversations')for(const method of ['workspaces','ownerWorkspaces']){if(!api[method])continue;const original=api[method].bind(api);api[method]=(...args:any[])=>profile.timedAsync('windows',()=>original(...args));}
-  if(module.name==='memory'){const original=api.activate.bind(api);api.activate=(...args:any[])=>profile.timed('activation',()=>original(...args));}
-  if(module.name==='emotion')for(const method of ['moodAt','dueConcerns','resonate']){const original=api[method].bind(api);api[method]=(...args:any[])=>profile.mood(()=>original(...args));}
- }
  if(module.name!=='pulse'||!input)return module;
  return {...module,contributes:{...module.contributes,'conversations.input':async args=>{
-  profile?.begin();const started=performance.now();const result=await input(args);timings[day]!.push(performance.now()-started);profile?.end();
+  const started=performance.now();const result=await input(args);timings[day]!.push(performance.now()-started);
   if(args.message.includes('Window B')){
    const source=dbs.pulse?.prepare('SELECT w.scene FROM workspace w JOIN workspace_activity a USING(conversation_id) WHERE w.scene LIKE ? LIMIT 1').get('%Window A%');
    if(source){crossEligible++;if(result.some(block=>block.type==='text'&&block.text.includes('Window A')))crossSeen++;}
@@ -162,7 +153,7 @@ try{
    clock.advance(30001);await owner.drain();lastConversationId=owner.snapshots.at(-1)?.conversationId??lastConversationId;owner.snapshots.length=0;
    for(const dim of dimensions)observeRange(`mood.${dim}`,ctx.use('emotion').moodAt(clock.now())[dim]);
   }
-  if(day===20||day===65){const id=dbs.memory!.prepare("SELECT id FROM nodes WHERE kind='episode' ORDER BY created_at,id LIMIT 1").get()?.id;if(id){const result=await ctx.use('pulse').forget({nodeId:String(id)});operations.push({day,kind:'forget',count:result.nodeIds.length});}}
+  if(day===20||day===65){const ev=dbs.memory!.prepare('SELECT conversation_id,request_id FROM memory_fact_evidence ORDER BY created_at LIMIT 1').get();if(ev){await ctx.use('pulse').forget({turns:[{conversationId:String(ev.conversation_id),requestId:String(ev.request_id)}]});operations.push({day,kind:'forget',count:1});}}
   if(day===30||day===60){
    const id=lastConversationId;
    const requests=(await core.conversations.snapshot({conversationId:id})).turns;
@@ -177,19 +168,11 @@ try{
   const currentTables=tables();
   const record:any={day,counts,modelUsage,tables:currentTables,mood:ctx.use('emotion').moodAt(clock.now()),baseline:Object.fromEntries([...dimensions,'gain'].map(key=>[key,baseline[key]])),preTurn:{samples:timings[day]!.length,p50:percentile(timings[day]!,0.5),p95:percentile(timings[day]!,0.95)}};
   if(day%10===0){
-   if(process.argv.includes('--lexical')){
-    const lexical=lexicalQuery(dbs.memory!);
-    const text=`Day ${day} Window A batch 0 turn 0: The synthetic queue acknowledges only after the write commits. We verified a reversible recovery change. ${day%3?'Verification succeeded.':'Verification found a counterexample.'}`;
-    for(let i=0;i<100;i++)lexical(text);
-    const samples=Array.from({length:500},()=>{const at=performance.now();lexical(text);return performance.now()-at;});
-    record.lexical={p50:percentile(samples,0.5),p95:percentile(samples,0.95),samples};
-   }
    const sizes:Record<string,unknown>={};for(const name of Object.keys(dbs)){const main=join(root,`data/modules/${name}/${name}.sqlite`);sizes[name]=Object.fromEntries(await Promise.all(['','-wal','-shm'].map(async suffix=>[suffix||'main',await stat(main+suffix).then(s=>s.size,()=>0)])));}record.fileBytes=sizes;
    closeReaders();await core.close();const begin=performance.now();core=await openObserved();await core.conversations.list({});record.startupMs=performance.now()-begin;await ctx.use('pulse').whenReady();openReaders();
    owner=new ScriptedOwner(core,clock,[ctx.use('pulse')]);for(const label of ['A','B','C','D'])await owner.run([{action:'attach',window:label,conversationId:windows[label]!}]);operations.push({day,kind:'core-restart'});
    console.log(JSON.stringify({day,elapsedMs:performance.now()-started,preTurn:record.preTurn,counts}));
   }
-  if(profile)profiles.push({day,stages:profile.report()});
   snapshots.push(record);await save({elapsedMs:performance.now()-started});
  }
  const history=dbs.emotion!.prepare('SELECT at,basis FROM temperament_history ORDER BY at').all();const movement:Record<string,Record<string,number>>={};let maxDaily=0;

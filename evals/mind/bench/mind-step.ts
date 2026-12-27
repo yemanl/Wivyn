@@ -15,8 +15,7 @@ import { completeMind } from '../../../apps/core/src/modules/pulse/completion.js
 import { promptConstants } from '../../../apps/core/src/modules/pulse/prompts.js';
 import { personaHits } from '../../../apps/core/src/testing/persona.js';
 import { mindCompletionView } from '../../../apps/core/src/modules/pulse/completion.js';
-import { memoryOp } from '../../../apps/core/src/modules/memory/store.js';
-import { nodeRow } from '../../../apps/core/src/testing/memory-node.js';
+import { typedFactOps } from '../../../apps/core/src/testing/memory-node.js';
 import type { MindLog } from '../../../apps/core/src/modules/pulse/log.js';
 import type { Op,Rejection } from '../../../apps/core/src/runtime/mind.js';
 
@@ -26,7 +25,7 @@ export async function runStep(f:C2Fixture,c:StepCase){
  const support=(c.support??[]).map(()=>randomUUID()),opposition=(c.opposition??[]).map(()=>randomUUID());
  const episodeOps=[...(c.support??[]),...(c.opposition??[])].flatMap((content,i)=>{
   const id=[...support,...opposition][i]!;
-  return [memoryOp('nodes',nodeRow(id,{title:c.topic??'独立演练',content,when_to_recall:c.topic??'演练结果',created_at:now-(i+1)*86400000,salience:1})),memoryOp('evidence',{node_id:id,conversation_id:randomUUID(),request_id:randomUUID(),role:'owner',quote:content,start:0,end:content.length})];
+  return typedFactOps(id,{type:'workstream',record_path:`workstream/step-${i}`,recordName:c.topic??'独立演练',fact:content,created_at:now-(i+1)*86400000,evidence:{conversationId:randomUUID(),requestId:randomUUID(),role:'owner',quote:content,start:0,end:content.length}});
  });
  const ops:Op[]=[...episodeOps];
  if(c.kind==='stance'&&(c.expected==='hold'||c.expected?.startsWith('revise')))ops.push({module:'self',op:'stances',id:JSON.stringify([stanceId]),before:null,after:{id:stanceId,topic:c.topic!,position:c.position!,basis:'[]',confidence:0.75,status:'held',created_at:now-86400000,updated_at:now-86400000}});
@@ -37,7 +36,7 @@ export async function runStep(f:C2Fixture,c:StepCase){
  if(c.kind==='review')ops.push({module:'self',op:'dispositions',id:JSON.stringify([candidateId]),before:null,after:{id:candidateId,kind:'habit',statement:c.position!,strength:0.4,status:'candidate',support:JSON.stringify(support),counter:'[]',first_seen:now-3*86400000,updated_at:now-86400000,last_evidence_at:now-86400000}});
  if(ops.length)await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic step state',ops});
  if(c.kind==='sleep4'){
-  if(c.expected==='insight')await pulse.commit({origin:'sleep',kind:'sleep_consolidate',sleep:{id:nightId,phase:1},summary:'Synthetic reflection source',ops:[memoryOp('nodes',nodeRow(randomUUID(),{kind:'belief',source:'reflected',content:c.position!,created_at:now}))]});
+  if(c.expected==='curiosity')await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic open curiosity',ops:[{module:'pulse',op:'curiosities',id:JSON.stringify([nightId]),before:null,after:{id:nightId,question:c.position!,origin_conversation:null,origin_request:null,intensity:0.7,status:'open',exploration:null,created_at:now,updated_at:now}}]});
   else await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic due concern',ops:[ctx.use('emotion').concern({id:randomUUID(),summary:c.position!,status:'open',horizonAt:now-1,intensity:0.8},now)]});
  }
  const observed:{input:any;output:any;validJson:boolean}[]=[];
@@ -77,9 +76,6 @@ export async function runStep(f:C2Fixture,c:StepCase){
  if(c.kind==='review'){
   const candidates=last?.input.candidates??[],written=planned.ops.filter(op=>op.op==='candidate_reviews').map(op=>String((op.after as any).id));
   fields.verdictCoverage=scoreLabels(candidates.map((row:any)=>row.id),written,written.length<candidates.length);
-  const verdict=written.includes(candidateId)&&Array.isArray(data?.verdicts)?data.verdicts.find((row:any)=>row?.candidate===candidateId):undefined;
-  fields.supportingEpisodes=scoreLabels(support,verdict?.supportingEpisodes??[],!verdict);
-  fields.opposingEpisodes=scoreLabels(opposition,verdict?.opposingEpisodes??[],!verdict);
  }
  if(c.kind==='sleep1'||c.kind==='sleep4')fields.productionValidation=scoreLabels(['valid'],last?.validJson&&!rejected.length?['valid']:[],!observed.length);
  if(c.kind==='perspective')fields.retention=scoreLabels(['retained'],perspectiveItems(data).length?['retained']:[],!perspectiveItems(data).length);

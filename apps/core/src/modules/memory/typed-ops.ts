@@ -15,7 +15,6 @@ import {
   type TypedForgetInput,
   type TypedForgetMeta,
   type TypedForgetPlan,
-  type TypedLegacyRefRow,
   type TypedMemoryType,
   type TypedRecordEvidenceRow,
   type TypedRecordRow,
@@ -33,15 +32,13 @@ export function hasOwnerFactProtection(
   fact: TypedFactRow,
   batchState?: TypedBatchState,
 ): boolean {
-  if (fact.provenance_origin === 'owner' || fact.provenance_origin === 'migration') {
+  if (fact.provenance_origin === 'owner') {
     return true;
   }
   const pendingEv = batchState?.evidenceRows?.get(fact.id);
   if (
     pendingEv?.some(
-      ev =>
-        (ev.provenance_origin === 'owner' && ev.role === 'owner') ||
-        (ev.provenance_origin === 'migration' && (ev.role === 'owner' || ev.role === 'system')),
+      ev => ev.provenance_origin === 'owner' && ev.role === 'owner',
     )
   ) {
     return true;
@@ -50,9 +47,7 @@ export function hasOwnerFactProtection(
     const row = store.db
       .prepare(
         `SELECT 1 FROM memory_fact_evidence
-         WHERE fact_id=?
-           AND ((provenance_origin='owner' AND role='owner')
-             OR (provenance_origin='migration' AND role IN ('owner','system')))
+         WHERE fact_id=? AND provenance_origin='owner' AND role='owner'
          LIMIT 1`,
       )
       .get(fact.id);
@@ -651,8 +646,7 @@ export function planTypedForget(
   // non-owner turns cannot invalidate owner/migration-written or owner-confirmed facts in any record type.
   if (
     hasOwnerFactProtection(store, target) &&
-    context.provenance !== 'owner' &&
-    context.provenance !== 'migration'
+    context.provenance !== 'owner'
   ) {
     return { status: 'rejected', ops: [], reason: 'provenance_owner_required' };
   }
@@ -700,74 +694,6 @@ export function planTypedForget(
     }
   }
 
-  // Mark ALL legacy_ref mappings (both standing_order:* AND node:*) pointing to this fact OR its superseded
-  // ancestor chain as suppressed so neither startup reconciliation nor prompt activation resurrects an explicitly forgotten rule (#7, #14, #15).
-  try {
-    const lineageFactIds = new Set<string>([target.id]);
-    const lineageFacts: TypedFactRow[] = [target];
-    const walkQueue: string[] = [target.id];
-    while (walkQueue.length > 0) {
-      const curId = walkQueue.shift()!;
-      const preds = store.db
-        .prepare("SELECT * FROM memory_facts WHERE superseded_by=? AND status='superseded'")
-        .all(curId) as TypedFactRow[];
-      for (const p of preds) {
-        if (!lineageFactIds.has(p.id)) {
-          lineageFactIds.add(p.id);
-          lineageFacts.push(p);
-          walkQueue.push(p.id);
-        }
-      }
-    }
-    const seen = new Set<string>();
-    for (const lf of lineageFacts) {
-      const linkedRefs = store.db
-        .prepare('SELECT * FROM memory_legacy_refs WHERE fact_id=?')
-        .all(lf.id) as TypedLegacyRefRow[];
-      for (const refRow of linkedRefs) {
-        if (seen.has(refRow.legacy_ref)) continue;
-        seen.add(refRow.legacy_ref);
-        if (refRow.suppressed === 1) continue;
-        const suppressedRow: TypedLegacyRefRow = {
-          ...refRow,
-          suppressed: 1,
-          updated_at: context.now,
-        };
-        factOps.push(
-          memoryOp('memory_legacy_refs', suppressedRow as unknown as MindValue, refRow as unknown as MindValue),
-        );
-      }
-      if (
-        lf.legacy_ref &&
-        (lf.legacy_ref.startsWith('standing_order:') || lf.legacy_ref.startsWith('node:')) &&
-        !seen.has(lf.legacy_ref)
-      ) {
-        seen.add(lf.legacy_ref);
-        const existingRef = store.db
-          .prepare('SELECT * FROM memory_legacy_refs WHERE legacy_ref=?')
-          .get(lf.legacy_ref) as TypedLegacyRefRow | undefined;
-        if (existingRef && existingRef.suppressed === 1) continue;
-        const suppressedRow: TypedLegacyRefRow = existingRef
-          ? { ...existingRef, suppressed: 1, updated_at: context.now }
-          : {
-              legacy_ref: lf.legacy_ref,
-              fact_id: lf.id,
-              source_version: null,
-              suppressed: 1,
-              updated_at: context.now,
-            };
-        factOps.push(
-          memoryOp(
-            'memory_legacy_refs',
-            suppressedRow as unknown as MindValue,
-            (existingRef ?? null) as unknown as MindValue,
-          ),
-        );
-      }
-    }
-  } catch {
-    // Ignore if memory_legacy_refs table is absent in legacy synthetic test DBs.
-  }
 
   return {
     status: 'forgotten',
@@ -781,7 +707,7 @@ export function planTypedForget(
 
 /**
  * Collapse duplicate-key typed memory ops within one changeset, topologically order them by FK dependencies
- * (memory_records -> memory_facts with superseded_by targets before sources -> evidence -> record_evidence -> legacy_refs -> deletes),
+ * (memory_records -> memory_facts with superseded_by targets before sources -> evidence -> record_evidence -> deletes),
  * and unify atomic groups for connected dependent units (#17, #20, #24).
  */
 export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: string): Op[] {
@@ -863,8 +789,6 @@ export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: strin
       unionGroup(factGroup.get(row.fact_id), op.group);
     } else if (op.op === 'memory_record_evidence' && typeof row.record_path === 'string') {
       unionGroup(recordGroup.get(row.record_path), op.group);
-    } else if (op.op === 'memory_legacy_refs' && typeof row.fact_id === 'string') {
-      unionGroup(factGroup.get(row.fact_id), op.group);
     }
   }
 
@@ -882,7 +806,6 @@ export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: strin
   const factUpserts = upserts.filter(op => op.module === 'memory' && op.op === 'memory_facts');
   const evUpserts = upserts.filter(op => op.module === 'memory' && op.op === 'memory_fact_evidence');
   const recEvUpserts = upserts.filter(op => op.module === 'memory' && op.op === 'memory_record_evidence');
-  const legUpserts = upserts.filter(op => op.module === 'memory' && op.op === 'memory_legacy_refs');
   const otherUpserts = upserts.filter(
     op =>
       op.module !== 'memory' ||
@@ -891,7 +814,6 @@ export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: strin
         'memory_facts',
         'memory_fact_evidence',
         'memory_record_evidence',
-        'memory_legacy_refs',
       ].includes(op.op),
   );
 
@@ -925,8 +847,6 @@ export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: strin
   const deleteRank = (op: Op): number => {
     if (op.module !== 'memory') return 0;
     switch (op.op) {
-      case 'memory_legacy_refs':
-        return 1;
       case 'memory_record_evidence':
         return 2;
       case 'memory_fact_evidence':
@@ -947,7 +867,6 @@ export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: strin
     ...orderedFacts,
     ...evUpserts,
     ...recEvUpserts,
-    ...legUpserts,
     ...orderedDeletes,
   ];
 }

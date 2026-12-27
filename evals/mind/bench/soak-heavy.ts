@@ -224,7 +224,7 @@ try{
    clock.advance(30001);await owner.drain();lastConversationId=windows[window]!;owner.snapshots.length=0;
    for(const dim of dimensions)observeRange(`mood.${dim}`,ctx.use('emotion').moodAt(clock.now())[dim]);
   }
-  if(day===20||day===65){const id=dbs.memory!.prepare("SELECT id FROM nodes WHERE kind='episode' ORDER BY created_at,id LIMIT 1").get()?.id;if(id){const result=await ctx.use('pulse').forget({nodeId:String(id)});operations.push({day,kind:'forget',count:result.nodeIds.length,counts:stateCounts(),tables:tables()});}}
+  if(day===20||day===65){const ev=dbs.memory!.prepare('SELECT conversation_id,request_id FROM memory_fact_evidence ORDER BY created_at LIMIT 1').get();if(ev){await ctx.use('pulse').forget({turns:[{conversationId:String(ev.conversation_id),requestId:String(ev.request_id)}]});operations.push({day,kind:'forget',count:1,counts:stateCounts(),tables:tables()});}}
   if(day===30||day===60){
    const id=lastConversationId;
    const requests=(await core.conversations.snapshot({conversationId:id})).turns;

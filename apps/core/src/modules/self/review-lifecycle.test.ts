@@ -6,12 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openCore } from '../../testing/core.js';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
-import { estimateTokens } from '../../runtime/mind-tokens.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
-import { memoryOp } from '../memory/store.js';
-import { nodeRow } from '../../testing/memory-node.js';
-import { promptConstants } from '../pulse/prompts.js';
-import { SLEEP_INPUT_TOKEN_LIMIT } from '../pulse/consolidation.js';
 import { openMindStore } from '../../runtime/mind-store.js';
 import { rowParticipant } from '../../runtime/mind-rows.js';
 import { LOG_SCHEMA, KIND_SCHEMA, mindLog } from '../pulse/log.js';
@@ -81,88 +76,40 @@ const disposition = (id: string, at: number, extra: Record<string, MindValue> = 
     ...extra,
   },
 });
-const episode = (id: string, at: number, content = 'Synthetic independent episode'): Op[] => [
-  memoryOp('nodes', nodeRow(id, { title: id, content, when_to_recall: id, created_at: at, salience: 1 })),
-  memoryOp('evidence', {
-    node_id: id,
-    conversation_id: `conversation-${id}`,
-    request_id: `request-${id}`,
-    role: 'owner',
-    quote: content,
-    start: 0,
-    end: content.length,
-  }),
-];
-
-test('three local nights merge normalized statements and union evidence into one held disposition', async () => {
-  const f = await fixture();
-  let night = 0;
-  try {
-    const statements = ['I check durable queues.', '  i CHECK durable queues! ', 'I check durable   queues'];
-    f.ctx.use('models').complete = async request => {
-      assert.ok(estimateTokens(request.system + request.input) + 1000 <= SLEEP_INPUT_TOKEN_LIMIT);
-      if (request.system === promptConstants.consolidation) return '{"reflections":[]}';
-      const data = JSON.parse(request.input),
-        id = `source-${night}`;
-      return JSON.stringify({
-        verdicts: data.candidates.map((c: { id: string }) => ({
-          candidate: c.id,
-          decision: 'keep',
-          supportingEpisodes: data.episodes.map((e: { id: string }) => e.id),
-          opposingEpisodes: [],
-        })),
-        dispositions: [{ candidate: id, kind: 'habit', statement: statements[night], episodes: [id] }],
-      });
-    };
-    for (night = 0; night < 3; night++) {
-      f.advance(1);
-      await f.commit(episode(`source-${night}`, f.now));
-      f.advance(86400000 + 1200000);
-      await f.ctx.use('pulse').drainDue();
-      const rows = f.db.prepare('SELECT * FROM dispositions').all();
-      assert.equal(rows.length, 1);
-      assert.deepEqual(
-        JSON.parse(String(rows[0]!.support)),
-        Array.from({ length: night + 1 }, (_, i) => `source-${i}`),
-      );
-      assert.equal(rows[0]!.status, night === 2 ? 'held' : 'candidate');
-      assert.equal(rows[0]!.last_evidence_at, f.now);
-    }
-  } finally {
-    await f.close();
-  }
-});
-
 test('two normalized proposals coalesce into one journal operation with the union of their evidence', async () => {
   const f = await fixture();
   try {
-    await f.commit([
-      ...episode('a', f.now),
-      ...episode('b', f.now - 86400000),
-      ...episode('c', f.now - 2 * 86400000),
-    ]);
-    const candidates = ['a', 'b'].map(id => ({ id, statement: id, support: [id], related: [] }));
-    const planned = f.ctx.use('self').reviewPlan(
+    const episodes = [
+      { id: 'a', createdAt: f.now, rewound: false, turns: [{ conversationId: 'c-a', requestId: 'r-a' }] },
+      { id: 'b', createdAt: f.now - 86400000, rewound: false, turns: [{ conversationId: 'c-b', requestId: 'r-b' }] },
+      { id: 'c', createdAt: f.now - 2 * 86400000, rewound: false, turns: [{ conversationId: 'c-c', requestId: 'r-c' }] },
+    ];
+    const plan = f.ctx.use('self').reviewPlan(
       {
-        verdicts: candidates.map(c => ({
-          candidate: c.id,
-          decision: 'keep',
-          supportingEpisodes: ['a', 'b', 'c'],
-          opposingEpisodes: [],
-        })),
+        verdicts: [
+          { candidate: 'a', decision: 'keep', supportingEpisodes: ['a', 'b'], opposingEpisodes: [] },
+          { candidate: 'c', decision: 'keep', supportingEpisodes: ['b', 'c'], opposingEpisodes: [] },
+        ],
         dispositions: [
-          { candidate: 'a', kind: 'habit', statement: 'I check the queue.', episodes: ['a'] },
-          { candidate: 'b', kind: 'habit', statement: ' i CHECK the queue! ', episodes: ['b', 'c'] },
+          { candidate: 'a', kind: 'habit', statement: 'I inspect diffs.', episodes: ['a', 'b'] },
+          { candidate: 'c', kind: 'habit', statement: '  i INSPECT   diffs! ', episodes: ['b', 'c'] },
         ],
       },
-      { now: f.now, candidates, episodes: f.ctx.use('memory').episodeBasis(['a', 'b', 'c']) },
+      {
+        now: f.now,
+        candidates: [
+          { id: 'a', statement: 'a', support: ['a'], related: [] },
+          { id: 'c', statement: 'c', support: ['c'], related: [] },
+        ],
+        episodes,
+      },
     );
-    assert.equal(planned.ops.filter(op => op.op === 'dispositions').length, 1);
-    await f.commit(planned.ops);
+    assert.deepEqual(plan.rejected, []);
+    await f.commit(plan.ops);
     const rows = f.db.prepare('SELECT * FROM dispositions').all();
     assert.equal(rows.length, 1);
+    assert.deepEqual(JSON.parse(String(rows[0]!.support)).sort(), ['a', 'b', 'c']);
     assert.equal(rows[0]!.status, 'held');
-    assert.deepEqual(JSON.parse(String(rows[0]!.support)), ['a', 'b', 'c']);
   } finally {
     await f.close();
   }
@@ -268,75 +215,6 @@ test('seventy candidates converge to64 by weakest then oldest evidence, held row
       70,
     );
     assert.equal(f.db.prepare("SELECT count(*) AS n FROM dispositions WHERE status='held'").get()!.n, 10);
-  } finally {
-    await f.close();
-  }
-});
-
-test('long existing/fresh candidates remain balanced under the token cap and all20 existing candidates rotate within five nights', async () => {
-  const f = await fixture(),
-    oldIds = new Set(Array.from({ length: 20 }, (_, i) => `disposition-${i}`)),
-    seen = new Set<string>();
-  let measuring = false,
-    reviewCalls = 0;
-  const body = (i: number) => String.fromCodePoint(0x4e00 + i).repeat(700);
-  try {
-    await f.commit(Array.from({ length: 20 }, (_, i) => episode(`old-${i}`, f.now, body(i))).flat());
-    await f.commit(
-      Array.from({ length: 20 }, (_, i) =>
-        disposition(`disposition-${i}`, f.now, { statement: body(i), support: JSON.stringify([`old-${i}`]) }),
-      ),
-    );
-    f.ctx.use('models').complete = async request => {
-      assert.ok(estimateTokens(request.system + request.input) + 1000 <= SLEEP_INPUT_TOKEN_LIMIT);
-      if (request.system === promptConstants.consolidation) return '{"reflections":[]}';
-      const data = JSON.parse(request.input);
-      if (!measuring)
-        return JSON.stringify({
-          verdicts: data.candidates.map((c: { id: string; support: string[] }) => ({
-            candidate: c.id,
-            decision: 'keep',
-            supportingEpisodes: c.support,
-            opposingEpisodes: [],
-          })),
-        });
-      reviewCalls++;
-      const existing = new Set(
-        data.candidates
-          .filter((row: { id: string; statement: string }) => row.statement.codePointAt(0)! - 0x4e00 < 20)
-          .map((row: { id: string }) => row.id),
-      );
-      const old = data.candidates.filter((c: { id: string }) => existing.has(c.id)),
-        fresh = data.candidates.filter((c: { id: string }) => !existing.has(c.id));
-      assert.ok(old.length > 0 && fresh.length > 0);
-      assert.ok(Math.abs(old.length - fresh.length) <= 1);
-      assert.ok(data.candidates.length < 24, 'the long fixture actually exhausts its input budget');
-      for (const c of old as { statement: string }[])
-        seen.add(`disposition-${c.statement.codePointAt(0)! - 0x4e00}`);
-      return JSON.stringify({
-        verdicts: data.candidates.map((c: { id: string }) => ({
-          candidate: c.id,
-          decision: 'keep',
-          supportingEpisodes: data.episodes.map((e: { id: string }) => e.id),
-          opposingEpisodes: [],
-        })),
-      });
-    };
-    f.advance(1200000);
-    await f.ctx.use('pulse').drainDue();
-    measuring = true;
-    for (let night = 0; night < 5; night++) {
-      f.advance(86400000);
-      await f.commit(
-        Array.from({ length: 12 }, (_, i) =>
-          episode(`fresh-${night}-${i}`, f.now, body(20 + night * 12 + i)),
-        ).flat(),
-      );
-      f.advance(1200000);
-      await f.ctx.use('pulse').drainDue();
-    }
-    assert.equal(reviewCalls, 5);
-    assert.deepEqual([...seen].sort(), [...oldIds].sort());
   } finally {
     await f.close();
   }

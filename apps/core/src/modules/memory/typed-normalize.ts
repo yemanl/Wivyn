@@ -1,4 +1,14 @@
-import { bigrams } from './lexical.js';
+const HAN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu;
+
+export function bigrams(text: string): string {
+  const out: string[] = [];
+  for (const [run] of text.matchAll(HAN)) {
+    const chars = [...run];
+    if (chars.length === 1) out.push(chars[0]!);
+    for (let i = 0; i < chars.length - 1; i++) out.push(chars[i]! + chars[i + 1]!);
+  }
+  return out.join(" ");
+}
 
 export const MAX_FACT_CHARS = 1_000;
 export const MAX_SLUG_CHARS = 80;

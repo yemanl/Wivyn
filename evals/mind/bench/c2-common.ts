@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { openCore } from '../../../apps/core/src/testing/core.js';
 import { defineModule, type ModuleContext } from '../../../apps/core/src/runtime/module.js';
-import { bigrams } from '../../../apps/core/src/modules/memory/lexical.js';
+import { bigrams } from '../../../apps/core/src/modules/memory/typed-normalize.js';
 import { localDay } from '../../../apps/core/src/runtime/local-day.js';
 import { MindClock, ScriptedOwner } from '../owner.js';
 import { forwardMeteredCompletion } from './luna-stream.js';

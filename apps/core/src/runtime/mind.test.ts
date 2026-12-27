@@ -15,7 +15,8 @@ test('mind reads are served and removed methods stay absent', async () => {
     await assert.rejects(core.host.call({module:'pins',method:'reorder',input:{expectedRevision:0,conversationIds:[]}}),/unknown_method/);
     assert.equal((await core.pulse.status({})).state,'awake');
     assert.equal((await core.self.portrait({})).narrative,'');
-    assert.deepEqual(await core.memory.nodes({}),{nodes:[],next:null});
+    assert.deepEqual(await core.memory.records({}),{records:[],next:null});
+    await assert.rejects(core.host.call({module:'memory',method:'nodes',input:{}}),/unknown_method/);
     assert.deepEqual(await core.emotion.concerns({}),{concerns:[],next:null});
     await assert.rejects(core.host.call({ module: 'emotion', method: 'status', input: {} }), /unknown_method/);
     await assert.rejects(core.host.call({module:'self',method:'status',input:{}}),/unknown_method/);

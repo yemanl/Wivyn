@@ -3,114 +3,77 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { defineModule } from '../../runtime/module.js';
-import { canonical } from '../../runtime/mind-store.js';
+import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { openCore } from '../../testing/core.js';
-import { memoryOp, openMemoryStore } from './store.js';
-import { nodeRow } from '../../testing/memory-node.js';
+import { typedFactOps, typedFactRow } from '../../testing/memory-node.js';
+import { memoryOp } from './store.js';
 
-test('graph participant persists immutable episodes, CJK indexes, triggers, supersession and compensating rollback', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-memory-graph-'));
-  let pulse!: import('../pulse/types.js').PulseApi;
-  let memory!: import('./types.js').MemoryApi;
-  const extra = [
-    defineModule(ctx => ({
-      name: 'fixture-mind',
-      start() {
-        pulse = ctx.use('pulse');
-        memory = ctx.use('memory');
-      },
-    })),
-  ];
-  let core = await openCore(root, { extra, now: () => 1000 });
+test('typed memory participant persists records, facts, CJK search, supersession and compensating rollback', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-memory-store-'));
+  let ctx!: ModuleContext;
+  const core = await openCore(root, {
+    env: {},
+    now: () => 1000,
+    extra: [
+      defineModule(c => ({
+        name: 'fixture-memory-store',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
   try {
-    const original = nodeRow('episode');
-    const trigger = { term: 'test scene', node_id: 'episode' };
-    const evidence = {
-      node_id: 'episode',
-      conversation_id: 'synthetic',
-      request_id: 'synthetic',
-      role: 'owner',
-      quote: 'coffee',
-      start: 0,
-      end: 6,
-    };
+    const pulse = ctx.use('pulse');
+    const memory = ctx.use('memory');
     const created = await pulse.commit({
       origin: 'owner',
       kind: 'owner_revise',
-      summary: 'Synthetic scene',
-      ops: [memoryOp('nodes', original), memoryOp('triggers', trigger), memoryOp('evidence', evidence)],
+      summary: 'Synthetic typed fact',
+      ops: typedFactOps('coffee-1', {
+        type: 'workstream',
+        record_path: 'workstream/coffee',
+        fact: 'We brew 咖啡 after testing.',
+        created_at: 1000,
+        evidence: { conversationId: 'synthetic', requestId: 'turn-1', quote: 'We brew 咖啡 after testing.' },
+      }),
     });
     assert.deepEqual(created.rejected, []);
-    assert.equal(memory.nodes(['episode'])[0]!.content, original.content);
-    const store = await openMemoryStore(join(root, 'data/modules/memory'), () => 1000);
-    assert.ok(store.lexical('咖啡').has('episode'));
-    assert.ok(store.triggers.match('new test scene today').has('episode'));
-    assert.throws(
-      () => store.db.prepare("UPDATE nodes SET content='modified' WHERE id='episode'").run(),
-      /episode_immutable/,
-    );
-    const rejected = await pulse.commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'Cannot rewrite episode',
-      ops: [memoryOp('nodes', { ...original, content: 'rewritten' }, original)],
+    assert.equal(memory.recall({ query: '咖啡' }).hits.length, 1);
+    assert.equal(memory.unconsolidated(1000), 1);
+
+    const original = typedFactRow('coffee-1', {
+      type: 'workstream',
+      record_path: 'workstream/coffee',
+      fact: 'We brew 咖啡 after testing.',
+      created_at: 1000,
     });
-    assert.match(rejected.rejected[0]!.reason, /episode_immutable/);
-    store.close();
-    const before = memory.nodes(['episode']);
-    const newer = nodeRow('new', { kind: 'concept', created_at: 2000 });
+    const newer = typedFactRow('coffee-2', {
+      type: 'workstream',
+      record_path: 'workstream/coffee',
+      fact: 'We brew espresso after testing.',
+      created_at: 2000,
+    });
     const superseded = await pulse.commit({
       origin: 'owner',
       kind: 'owner_revise',
-      summary: 'Supersede',
+      summary: 'Supersede fact',
       ops: [
-        memoryOp('nodes', newer),
+        memoryOp('memory_facts', newer),
         memoryOp(
-          'nodes',
-          { ...original, status: 'superseded', superseded_by: 'new', valid_until: 2000, expired_at: 2000 },
+          'memory_facts',
+          { ...original, status: 'superseded', valid_until: 2000, superseded_by: 'coffee-2', updated_at: 2000 },
           original,
         ),
       ],
     });
     assert.deepEqual(superseded.rejected, []);
-    assert.equal(memory.nodes(['episode'])[0]!.validUntil, 2000);
-    assert.equal(memory.nodes(['episode'])[0]!.supersededBy, 'new');
-    assert.deepEqual((await pulse.revert(superseded.changesetId)).skipped, []);
-    assert.equal(canonical(memory.nodes(['episode'])), canonical(before));
-    assert.equal(memory.nodes(['new']).length, 0);
-    // A later rollback has modified the object, so the original creation is now a conflict.
-    assert.ok((await pulse.revert(created.changesetId)).skipped.length > 0);
-    const independent = await pulse.commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'Independent',
-      ops: [memoryOp('nodes', nodeRow('temporary'))],
-    });
-    assert.deepEqual((await pulse.revert(independent.changesetId)).skipped, []);
-    assert.equal(memory.nodes(['temporary']).length, 0);
-    const linkedTrigger = { term: 'linked fixture', node_id: 'referenced' };
-    const linked = await pulse.commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'Referenced fixture',
-      ops: [memoryOp('nodes', nodeRow('referenced')), memoryOp('triggers', linkedTrigger)],
-    });
-    await pulse.commit({
-      origin: 'owner',
-      kind: 'owner_revise',
-      summary: 'Later dependent operation',
-      ops: [memoryOp('triggers', linkedTrigger, linkedTrigger)],
-    });
-    const linkedRollback = await pulse.revert(linked.changesetId);
-    assert.equal(linkedRollback.skipped.length, 2);
-    assert.ok(linkedRollback.skipped.some(r => r.reason === 'later_dependent_object'));
-    assert.equal(memory.nodes(['referenced']).length, 1);
+    assert.equal(memory.recall({ path: 'workstream/coffee' }).hits[0]!.id, 'coffee-2');
 
-    await core.close();
-    core = await openCore(root, { extra });
-    assert.equal(memory.nodes(['episode']).length, 1);
-    assert.equal(memory.unconsolidated(1000), 1);
+    const reverted = await pulse.revert(superseded.changesetId);
+    assert.deepEqual(reverted.skipped, []);
+    assert.equal(memory.recall({ path: 'workstream/coffee' }).hits.length, 1);
+    assert.equal(memory.recall({ path: 'workstream/coffee' }).hits[0]!.id, 'coffee-1');
   } finally {
     await core.close();
     await rm(root, { recursive: true, force: true });

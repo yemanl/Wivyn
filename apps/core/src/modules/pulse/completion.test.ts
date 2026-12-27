@@ -7,8 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { chunk, gateway, openCore, settled, streamed } from '../../testing/core.js';
-import { memoryOp } from '../memory/store.js';
-import { nodeRow } from '../../testing/memory-node.js';
+import { typedFactOps } from '../../testing/memory-node.js';
 
 test('length responses finish introspection and all model sleep phases with one durable rejection each', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-length-'));
@@ -68,24 +67,29 @@ test('length responses finish introspection and all model sleep phases with one 
         kind: 'owner_revise',
         summary: 'Synthetic sleep evidence',
         ops: [
-          memoryOp(
-            'nodes',
-            nodeRow('length-episode', {
-              kind: 'episode',
-              content: 'Synthetic queue evidence',
-              created_at: now,
-              salience: 1,
-            }),
-          ),
-          memoryOp('evidence', {
-            node_id: 'length-episode',
-            conversation_id: conversationId,
-            request_id: 'sleep-evidence',
-            role: 'owner',
-            quote: 'Synthetic queue evidence',
-            start: 0,
-            end: 24,
+          ...typedFactOps('length-fact', {
+            fact: 'Synthetic queue evidence.',
+            created_at: now,
+            evidence: { conversationId, requestId: 'sleep-evidence', quote: 'Synthetic queue evidence' },
           }),
+          {
+            module: 'self',
+            op: 'dispositions',
+            id: '["disp-length"]',
+            before: null,
+            after: {
+              id: 'disp-length',
+              kind: 'habit',
+              statement: 'I recover queues cleanly.',
+              strength: 0.7,
+              status: 'held',
+              support: '[]',
+              counter: '[]',
+              first_seen: now,
+              updated_at: now,
+              last_evidence_at: now,
+            },
+          },
           {
             module: 'pulse',
             op: 'curiosities',
@@ -105,14 +109,22 @@ test('length responses finish introspection and all model sleep phases with one 
           },
         ],
       });
+    await ctx.use('pulse').commit({
+      origin: 'sleep',
+      kind: 'sleep_reflect',
+      sleep: { id: 'seed-pending-disp-length', phase: 2 },
+      summary: 'Seed pending candidate verdict',
+      ops: [],
+      rejected: [{ op: { module: 'self', op: 'review', id: 'disp-length', before: null, after: null }, reason: 'missing_candidate_verdict' }],
+    });
     now += 86400000;
     await ctx.use('pulse').drainDue();
     assert.equal(ctx.use('pulse').sleeps().at(-1)!.state, 'completed');
     const phases = db
       .prepare(
-        'SELECT sleep_phase,rejected FROM changesets WHERE sleep_phase IN (1,2,4) ORDER BY sleep_phase',
+        'SELECT sleep_phase,rejected FROM changesets WHERE sleep_id=? AND sleep_phase IN (1,2,4) ORDER BY sleep_phase',
       )
-      .all();
+      .all(String(ctx.use('pulse').sleeps().at(-1)!.id));
     assert.equal(phases.length, 3);
     for (const phase of phases) {
       const reasons = JSON.parse(String(phase.rejected));
@@ -275,14 +287,11 @@ test('background mind calls omit artificial small maxTokens so reasoning models 
             JSON.stringify({
               scene: 'Synthetic scene',
               appraisal: null,
-              episodes: [],
-              facts: [],
               stances: [],
               expectations: [],
               settled: [],
               ownerState: null,
               concerns: [],
-              used: [],
               curiosities: [],
             }),
           ),
@@ -304,7 +313,7 @@ test('background mind calls omit artificial small maxTokens so reasoning models 
           ),
         );
       } else {
-        response.end(streamed(JSON.stringify({ reflections: [] })));
+        response.end(streamed(JSON.stringify({ merges: [], expirations: [], summaries: [] })));
       }
       return;
     }
@@ -358,24 +367,29 @@ test('background mind calls omit artificial small maxTokens so reasoning models 
       kind: 'owner_revise',
       summary: 'Seed sleep episode and curiosity',
       ops: [
-        memoryOp(
-          'nodes',
-          nodeRow('unbounded-ep', {
-            kind: 'episode',
-            content: 'Synthetic sleep evidence for reasoning output check.',
-            created_at: now,
-            salience: 1,
-          }),
-        ),
-        memoryOp('evidence', {
-          node_id: 'unbounded-ep',
-          conversation_id: conversationId,
-          request_id: 'sleep-evidence',
-          role: 'owner',
-          quote: 'Synthetic sleep evidence for reasoning output check.',
-          start: 0,
-          end: 51,
+        ...typedFactOps('unbounded-fact', {
+          fact: 'Synthetic sleep evidence for reasoning output check.',
+          created_at: now,
+          evidence: { conversationId, requestId: 'sleep-evidence', quote: 'Synthetic sleep evidence for reasoning output check.' },
         }),
+        {
+          module: 'self',
+          op: 'dispositions',
+          id: '["disp-unbounded"]',
+          before: null,
+          after: {
+            id: 'disp-unbounded',
+            kind: 'habit',
+            statement: 'I avoid artificial caps.',
+            strength: 0.7,
+            status: 'held',
+            support: '[]',
+            counter: '[]',
+            first_seen: now,
+            updated_at: now,
+            last_evidence_at: now,
+          },
+        },
         {
           module: 'pulse',
           op: 'curiosities',
@@ -394,6 +408,14 @@ test('background mind calls omit artificial small maxTokens so reasoning models 
           },
         },
       ],
+    });
+    await ctx.use('pulse').commit({
+      origin: 'sleep',
+      kind: 'sleep_reflect',
+      sleep: { id: 'seed-pending-disp-unbounded', phase: 2 },
+      summary: 'Seed pending candidate verdict',
+      ops: [],
+      rejected: [{ op: { module: 'self', op: 'review', id: 'disp-unbounded', before: null, after: null }, reason: 'missing_candidate_verdict' }],
     });
     now += 86_400_000;
     await ctx.use('pulse').drainDue();

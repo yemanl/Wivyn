@@ -33,7 +33,6 @@ export type TypedFactProvenance =
   | 'routine'
   | 'pulse'
   | 'internalFeedback'
-  | 'migration'
   | 'sleep';
 export type VerifiedTurnProvenance =
   | 'owner'
@@ -42,9 +41,8 @@ export type VerifiedTurnProvenance =
   | 'pulse'
   | 'internalFeedback'
   | 'delegation'
-  | 'migration'
   | 'sleep';
-export type TypedFactSource = 'told' | 'observed' | 'inferred' | 'reflected' | 'migrated';
+export type TypedFactSource = 'told' | 'observed' | 'inferred' | 'reflected';
 
 export type TypedVerifiedEvidence = {
   turn: TurnRef;
@@ -82,8 +80,6 @@ export type TypedWriteContext = {
   source?: TypedFactSource | undefined;
   confidence?: number | undefined;
   scope?: string | null | undefined;
-  legacyRef?: string | null | undefined;
-  legacySourceVersion?: string | null | undefined;
   validFrom?: number | undefined;
   allowLegacyRefUpdate?: boolean | undefined;
   skipTombstoneCheck?: boolean | undefined;
@@ -192,7 +188,6 @@ export type TypedFactRow = {
   source: TypedFactSource;
   confidence: number;
   scope: string | null;
-  legacy_ref: string | null;
   created_at: number;
   updated_at: number;
   forgotten_at: number | null;
@@ -220,13 +215,6 @@ export type TypedFactEvidenceRow = {
   created_at: number;
 };
 
-export type TypedLegacyRefRow = {
-  legacy_ref: string;
-  fact_id: string | null;
-  source_version: string | null;
-  suppressed: number;
-  updated_at: number;
-};
 
 export type TypedBatchState = {
   records: Map<string, TypedRecordRow>;
@@ -234,7 +222,6 @@ export type TypedBatchState = {
   evidenceKeys?: Set<string> | undefined;
   evidenceRows?: Map<string, TypedFactEvidenceRow[]> | undefined;
   recordEvidenceKeys?: Set<string> | undefined;
-  legacyRefs?: Map<string, TypedLegacyRefRow> | undefined;
 };
 
 export function createTypedBatchState(): TypedBatchState {
@@ -244,7 +231,6 @@ export function createTypedBatchState(): TypedBatchState {
     evidenceKeys: new Set(),
     evidenceRows: new Map(),
     recordEvidenceKeys: new Set(),
-    legacyRefs: new Map(),
   };
 }
 
@@ -267,7 +253,7 @@ export function checkTypedMutationProvenance(
       : 'internal_feedback_read_only';
   }
   if (type === 'user_profile' || type === 'behavior') {
-    if (provenance !== 'owner' && provenance !== 'migration') {
+    if (provenance !== 'owner') {
       return 'provenance_owner_required';
     }
   }
@@ -278,8 +264,6 @@ function defaultSourceForProvenance(provenance: TypedFactProvenance): TypedFactS
   switch (provenance) {
     case 'owner':
       return 'told';
-    case 'migration':
-      return 'migrated';
     case 'sleep':
       return 'reflected';
     default:
@@ -335,7 +319,7 @@ export function buildEvidenceRow(
     roleOverride ??
     (provenance === 'owner'
       ? 'owner'
-      : provenance === 'migration' || provenance === 'sleep'
+      : provenance === 'sleep'
         ? 'system'
         : 'wivyn');
   return {
@@ -351,21 +335,6 @@ export function buildEvidenceRow(
   };
 }
 
-function getLegacyRefRow(
-  store: MemoryStore,
-  legacyRef: string,
-  batchState?: TypedBatchState,
-): TypedLegacyRefRow | undefined {
-  const pending = batchState?.legacyRefs?.get(legacyRef);
-  if (pending) return pending;
-  try {
-    return store.db
-      .prepare('SELECT * FROM memory_legacy_refs WHERE legacy_ref=?')
-      .get(legacyRef) as TypedLegacyRefRow | undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 export function attachGroup(ops: readonly Op[], group: string): Op[] {
   return ops.map(op => ({ ...op, group }));
@@ -484,36 +453,6 @@ export function planTypedWrite(
     }
   }
 
-  // Idempotent legacy_ref check across BOTH memory_legacy_refs and memory_facts (#18).
-  if (context.legacyRef && !context.allowLegacyRefUpdate) {
-    const priorRef = getLegacyRefRow(store, context.legacyRef, batchState);
-    if (priorRef) {
-      const existingFact = priorRef.fact_id
-        ? (batchState?.facts.get(priorRef.fact_id) ??
-          (store.db.prepare('SELECT * FROM memory_facts WHERE id=?').get(priorRef.fact_id) as
-            | TypedFactRow
-            | undefined))
-        : undefined;
-      return {
-        action: 'dedup_exact',
-        ops: [],
-        recordPath: existingFact?.record_path ?? (type === 'behavior' ? 'behavior/rules' : 'user_profile/owner'),
-        factId: priorRef.fact_id ?? '',
-      };
-    }
-    const existingLegacy = store.db
-      .prepare('SELECT * FROM memory_facts WHERE legacy_ref=?')
-      .get(context.legacyRef) as TypedFactRow | undefined;
-    if (existingLegacy) {
-      return {
-        action: 'dedup_exact',
-        ops: [],
-        recordPath: existingLegacy.record_path,
-        factId: existingLegacy.id,
-      };
-    }
-  }
-
   const resolvedRes = resolveOrCreateRecord(store, type, effectiveMeta, context.now, batchState?.records);
   if (!resolvedRes.ok) {
     return { action: 'rejected', ops: [], reason: resolvedRes.reason };
@@ -530,7 +469,7 @@ export function planTypedWrite(
   const incomingNormalized = normalizeFact(effectiveFact);
   const incomingTokens = extractCanonicalTokens(effectiveFact);
   const incomingConfidence =
-    context.confidence ?? (provenance === 'owner' ? 1.0 : provenance === 'migration' ? 0.9 : 0.8);
+    context.confidence ?? (provenance === 'owner' ? 1.0 : 0.8);
   const incomingSource = context.source ?? defaultSourceForProvenance(provenance);
   const scope = effectiveMeta?.scope ?? context.scope ?? null;
 
@@ -683,22 +622,6 @@ export function planTypedWrite(
     }
   };
 
-  const attachLegacyRefOp = (canonicalFactId: string) => {
-    if (!context.legacyRef) return;
-    const prior = getLegacyRefRow(store, context.legacyRef, batchState) ?? null;
-    const next: TypedLegacyRefRow = {
-      legacy_ref: context.legacyRef,
-      fact_id: canonicalFactId,
-      source_version: context.legacySourceVersion ?? prior?.source_version ?? null,
-      suppressed: 0,
-      updated_at: context.now,
-    };
-    ops.push(
-      memoryOp('memory_legacy_refs', next as unknown as MindValue, (prior ?? null) as unknown as MindValue),
-    );
-    batchState?.legacyRefs?.set(context.legacyRef, next);
-  };
-
   let bestNear: { row: TypedFactRow; kind: 'near_merged' | 'near_refined'; score: number } | undefined;
   let bestConflict: { row: TypedFactRow; stemOverlap: number } | undefined;
 
@@ -717,7 +640,6 @@ export function planTypedWrite(
       batchState?.facts.set(updatedExisting.id, updatedExisting);
       const usedTurns = attachEvidenceOps(existing.id);
       attachRecordMetadataEvidence(usedTurns);
-      attachLegacyRefOp(existing.id);
       return {
         action: 'dedup_exact',
         ops: attachGroup(ops, groupId),
@@ -739,16 +661,7 @@ export function planTypedWrite(
 
   if (bestNear) {
     const existing = bestNear.row;
-    // Only owner writes, standing orders, owner-evidenced migrations, or evidence-free owner-told
-    // global behavior migrations have owner authority to supersede an owner-protected fact (#12).
-    const incomingHasOwnerAuthority =
-      provenance === 'owner' ||
-      (provenance === 'migration' &&
-        (Boolean(context.legacyRef?.startsWith('standing_order:')) ||
-          Boolean(context.evidenceList?.some(e => e.role === 'owner' || e.provenanceOrigin === 'owner')) ||
-          (type === 'behavior' &&
-            Boolean(context.evidenceList?.length) &&
-            context.evidenceList!.every(e => e.role === 'system'))));
+    const incomingHasOwnerAuthority = provenance === 'owner';
     const canSupersede =
       bestNear.kind === 'near_refined' &&
       !(hasOwnerFactProtection(store, existing, batchState) && !incomingHasOwnerAuthority);
@@ -771,7 +684,6 @@ export function planTypedWrite(
         source: incomingSource,
         confidence: Math.max(existing.confidence, incomingConfidence),
         scope: scope ?? existing.scope,
-        legacy_ref: context.legacyRef ?? null,
         created_at: context.now,
         updated_at: context.now,
         forgotten_at: null,
@@ -790,8 +702,7 @@ export function planTypedWrite(
       batchState?.facts.set(newFact.id, newFact);
       batchState?.facts.set(supersededExisting.id, supersededExisting);
 
-      // Carry forward existing evidence onto the richer fact per ADR-0034 §3.2 (#28).
-      // Erasure distinguishes inherited lineage (present on superseded predecessor) from the refining turn's new evidence.
+      // Carry forward existing evidence onto the richer fact per ADR-0034 §3.2.
       const existingEvRows = store.db
         .prepare('SELECT * FROM memory_fact_evidence WHERE fact_id=?')
         .all(existing.id) as Record<string, MindValue>[];
@@ -817,7 +728,6 @@ export function planTypedWrite(
       }
       const usedTurns = attachEvidenceOps(newId);
       attachRecordMetadataEvidence(usedTurns);
-      attachLegacyRefOp(newId);
       invalidateRecordSummaryIfPresent();
 
       return {
@@ -831,11 +741,9 @@ export function planTypedWrite(
     }
 
     // Case 2a: equivalent wording -> merge evidence onto existing fact.
-    // INVARIANT (#5, #6, #11): A strictly weaker incoming fact (missing substantive tokens present on `existing`)
-    // MUST NEVER attach its evidence directly onto `existing` (otherwise erasing `existing`'s author would retain
-    // erased details under the weaker turn/order). Route weaker duplicates to a matching superseded ancestor if one
-    // exists, OR materialize `incoming` as a `superseded` predecessor of `existing` so erasing/disabling `existing`
-    // cleanly restores the weaker statement without retaining erased details!
+    // A strictly weaker incoming fact (missing substantive tokens present on `existing`)
+    // routes its evidence to a matching superseded ancestor if one exists, or materializes
+    // as a superseded predecessor so erasing `existing` restores the weaker statement cleanly.
     let evidenceTargetId = existing.id;
     const existingToks = parseTokens(existing.tokens_json);
     const incomingTokSet = new Set(incomingTokens);
@@ -862,6 +770,7 @@ export function planTypedWrite(
           if (visitedAnc.has(p.id)) continue;
           visitedAnc.add(p.id);
           queue.push(p.id);
+          if (p.status !== 'superseded') continue;
           const pToks = parseTokens(p.tokens_json);
           const pCmp = compareFactsForDedup(
             { fact: p.fact, normalizedFact: p.normalized_fact, tokens: pToks },
@@ -899,7 +808,6 @@ export function planTypedWrite(
           source: incomingSource,
           confidence: incomingConfidence,
           scope: scope ?? existing.scope,
-          legacy_ref: context.legacyRef ?? null,
           created_at: context.now,
           updated_at: context.now,
           forgotten_at: null,
@@ -922,7 +830,6 @@ export function planTypedWrite(
     }
     const usedTurns = attachEvidenceOps(evidenceTargetId);
     attachRecordMetadataEvidence(usedTurns);
-    attachLegacyRefOp(evidenceTargetId);
     return {
       action: 'dedup_near_merged',
       ops: attachGroup(ops, groupId),
@@ -950,7 +857,6 @@ export function planTypedWrite(
     source: incomingSource,
     confidence: incomingConfidence,
     scope,
-    legacy_ref: context.legacyRef ?? null,
     created_at: context.now,
     updated_at: context.now,
     forgotten_at: null,
@@ -960,7 +866,6 @@ export function planTypedWrite(
   batchState?.facts.set(newFact.id, newFact);
   const usedTurns = attachEvidenceOps(factId);
   attachRecordMetadataEvidence(usedTurns);
-  attachLegacyRefOp(factId);
   invalidateRecordSummaryIfPresent();
 
   return {
@@ -980,6 +885,5 @@ export function planTypedWrite(
     ...(scan.verdict === 'redact' ? { redacted: true, message: scan.message } : {}),
   };
 }
-
 
 export { collapseAndOrderTypedOps, planTypedForget, resolveOrCreateRecord } from './typed-ops.js';

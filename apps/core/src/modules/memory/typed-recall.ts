@@ -1,6 +1,6 @@
 import type { SQLInputValue } from 'node:sqlite';
 import { estimateTokens } from '../../runtime/mind-tokens.js';
-import { bigrams } from './lexical.js';
+import { bigrams } from './typed-normalize.js';
 import type { MemoryStore } from './store.js';
 import type {
   TypedFactProvenance,

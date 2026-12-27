@@ -7,8 +7,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, until } from '../../testing/core.js';
-import { memoryOp } from '../memory/store.js';
-import { nodeRow } from '../../testing/memory-node.js';
+import { typedFactOps } from '../../testing/memory-node.js';
 
 test('sqlite3 truth edits are visible before sleep and at startup, deduplicated and never repaired', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-digest-tamper-'));
@@ -36,9 +35,8 @@ test('sqlite3 truth edits are visible before sleep and at startup, deduplicated 
         kind: 'owner_revise',
         summary: 'Synthetic truth',
         ops: [
-          memoryOp('nodes', nodeRow('a')),
-          memoryOp('nodes', nodeRow('b')),
-          memoryOp('edges', { src: 'a', dst: 'b', kind: 'relates_to', weight: 0.4, updated_at: now }),
+          ...typedFactOps('a', { type: 'workstream', record_path: 'workstream/a', fact: 'Synthetic truth A.', created_at: now }),
+          ...typedFactOps('b', { type: 'workstream', record_path: 'workstream/b', fact: 'Synthetic truth B.', created_at: now }),
           {
             module: 'pulse',
             op: 'curiosities',
@@ -59,7 +57,7 @@ test('sqlite3 truth edits are visible before sleep and at startup, deduplicated 
         ],
       });
     for (const [name, sql] of [
-      ['memory', 'UPDATE edges SET weight=0.7'],
+      ['memory', "UPDATE memory_facts SET confidence=0.7 WHERE id='a'"],
       ['emotion', 'UPDATE mood SET valence=0.1'],
       ['self', "UPDATE relationship SET summary='Outside edit'"],
       ['pulse', "UPDATE curiosities SET question='Outside question'"],
@@ -84,19 +82,13 @@ test('sqlite3 truth edits are visible before sleep and at startup, deduplicated 
     await ctx.use('pulse').drainDue();
     assert.equal(events().length, 4);
     const memory = new DatabaseSync(path('memory'));
-    assert.equal(memory.prepare('SELECT weight FROM edges').get()!.weight, 0.7);
+    assert.equal(memory.prepare("SELECT confidence FROM memory_facts WHERE id='a'").get()!.confidence, 0.7);
     memory.close();
     execFileSync('sqlite3', [path('emotion'), 'UPDATE mood SET valence=0.2']);
     now += 86400000;
     await ctx.use('pulse').drainDue();
     assert.equal(events().length, 5);
-    // A derived cue edit is intentionally outside the truth digest.
-    execFileSync('sqlite3', [
-      path('memory'),
-      "INSERT INTO cue_embeddings VALUES ('a','synthetic',1,X'00000000',X'00')",
-    ]);
-    now += 86400000;
-    await ctx.use('pulse').drainDue();
+    // Derived FTS shadow rows remain rebuildable outside truth digest checks.
     assert.equal(events().length, 5);
     db.close();
   } finally {
@@ -141,7 +133,7 @@ test('crash replay converges without digest false positives and runtime edits re
         await ctx.use('pulse').whenReady();
         const db = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
         assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE kind='tamper'").get()!.n, 0);
-        assert.equal(ctx.use('memory').nodes(['crash-tail']).length, 1);
+        assert.equal(ctx.use('memory').recall({ path: 'workstream/crash-tail' }).hits.length, 1);
         assert.deepEqual(
           new Set(ctx.contributions('pulse.participant').map(p => p.appliedThrough())),
           new Set([2]),
@@ -201,13 +193,12 @@ test('startup admits protocol reads while tool and owner writes wait in the puls
       { requestId: 'synthetic', entry: 1, owner: 'Remember this synthetic fact.', wivyn: '' },
     ];
     let completed = false;
-    const tool = ctx.tool('memory_remember')!;
+    const tool = ctx.tool('memory_write')!;
     const write = tool.execute!(
       {
-        title: 'Synthetic fact',
-        content: 'A synthetic fact.',
-        whenToRecall: 'Synthetic',
-        quote: 'Remember this synthetic fact.',
+        type: 'workstream',
+        fact: 'A synthetic fact.',
+        meta: { name: 'Synthetic', quote: 'Remember this synthetic fact.' },
       },
       { conversationId: 'synthetic', taskId: 'task', callId: 'call' } as never,
       {} as never,
@@ -223,7 +214,7 @@ test('startup admits protocol reads while tool and owner writes wait in the puls
         origin: 'owner',
         kind: 'owner_revise',
         summary: 'After tool',
-        ops: [memoryOp('nodes', nodeRow('after-tool'))],
+        ops: typedFactOps('after-tool'),
       });
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.equal(completed, false);
@@ -241,7 +232,7 @@ test('startup admits protocol reads while tool and owner writes wait in the puls
     );
     for (const participant of ctx.contributions('pulse.participant'))
       assert.equal(await participant.checkDigest?.(), null);
-    assert.equal(ctx.use('memory').nodes(['after-tool']).length, 1);
+    assert.equal(ctx.use('memory').recall({ path: 'workstream/after-tool' }).hits.length, 1);
     db.close();
   } finally {
     release();

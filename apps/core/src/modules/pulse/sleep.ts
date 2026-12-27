@@ -190,16 +190,12 @@ export function mindSleep(
                 Object.keys(prevTypedSleep.factCursors).length > 0)) ||
               (() => {
                 const cands = ctx.use('memory').selectTypedConsolidationCandidates(since, at, {
-                  priorityPaths: prevTypedSleep?.deferredPaths,
-                  recentlyProcessedPaths: prevTypedSleep?.recentlyProcessedPaths,
-                  recentlyProcessedLegacyIds: prevTypedSleep?.recentlyProcessedLegacyIds,
-                  legacyCursor: prevTypedSleep?.legacyCursor,
+                  deferredPaths: prevTypedSleep?.deferredPaths,
                   factCursors: prevTypedSleep?.factCursors,
                 });
-                return cands.records.length > 0 || cands.legacyNodes.length > 0;
+                return cands.records.length > 0;
               })())) ||
           (phase !== 1 && phase !== 2) ||
-          (ctx.has('memory') && ctx.use('memory').replay(since, at).episodes.length > 0) ||
           (ctx.has('self') && ctx.use('self').reviewState().needsRebuild);
         const planned = (await phaseHandler?.plan({
           id: job.id,

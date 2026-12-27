@@ -7,10 +7,7 @@ import {
   hasRoleSwapAroundPivot,
   normalizeFact,
 } from './typed-normalize.js';
-import type {
-  TypedConsolidationCandidateRecord,
-  TypedConsolidationLegacyNode,
-} from './typed-sleep.js';
+import type { TypedConsolidationCandidateRecord } from './typed-sleep.js';
 
 const DAY_MS = 86_400_000;
 
@@ -711,24 +708,20 @@ export function isFactDemonstrablyElapsed(
 export function trimTypedCandidatesToBudget(
   candidates: {
     records: readonly TypedConsolidationCandidateRecord[];
-    legacyNodes: readonly TypedConsolidationLegacyNode[];
     overflowRecordPaths?: readonly string[] | undefined;
     factHasMoreByPath?: Readonly<Record<string, boolean>> | undefined;
   },
   budgetTokens: number,
   formatInput: (batch: {
     typedRecords: readonly TypedConsolidationCandidateRecord[];
-    legacyNodes: readonly TypedConsolidationLegacyNode[];
   }) => string,
   previousFactCursors?: Readonly<Record<string, TypedSleepFactCursor>> | undefined,
 ): {
   records: TypedConsolidationCandidateRecord[];
-  legacyNodes: TypedConsolidationLegacyNode[];
   deferredPaths: string[];
   factCursors: Record<string, TypedSleepFactCursor>;
 } {
   const selectedRecords: TypedConsolidationCandidateRecord[] = [];
-  const selectedLegacy: TypedConsolidationLegacyNode[] = [];
   const deferredSet = new Set<string>();
   const factCursors: Record<string, TypedSleepFactCursor> = {};
   const hasMoreByPath = candidates.factHasMoreByPath ?? {};
@@ -741,11 +734,8 @@ export function trimTypedCandidatesToBudget(
       facts: r.facts.map(({ validFrom: _vf, ...rest }) => rest as TypedConsolidationCandidateRecord['facts'][number]),
     }));
 
-  const fits = (
-    recs: readonly TypedConsolidationCandidateRecord[],
-    legacy: readonly TypedConsolidationLegacyNode[],
-  ): boolean =>
-    estimateTokens(formatInput({ typedRecords: stripCursorFields(recs), legacyNodes: legacy })) <= budgetTokens;
+  const fits = (recs: readonly TypedConsolidationCandidateRecord[]): boolean =>
+    estimateTokens(formatInput({ typedRecords: stripCursorFields(recs) })) <= budgetTokens;
 
   for (const rec of candidates.records) {
     if (selectedRecords.length >= 8) {
@@ -753,7 +743,7 @@ export function trimTypedCandidatesToBudget(
       if (previousFactCursors?.[rec.path]) factCursors[rec.path] = previousFactCursors[rec.path]!;
       continue;
     }
-    if (fits([...selectedRecords, rec], selectedLegacy)) {
+    if (fits([...selectedRecords, rec])) {
       selectedRecords.push(rec);
       if (hasMoreByPath[rec.path] && rec.facts.length > 0) {
         const last = rec.facts.at(-1)!;
@@ -762,14 +752,13 @@ export function trimTypedCandidatesToBudget(
       }
       continue;
     }
-    // If the record is too dense on its own (or partially fits), trim its facts slice so it can still consolidate!
     let trimmed: TypedConsolidationCandidateRecord | null = null;
     let hi = rec.facts.length - 1;
     let lo = 1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
       const attempt: TypedConsolidationCandidateRecord = { ...rec, facts: rec.facts.slice(0, mid) };
-      if (fits([...selectedRecords, attempt], selectedLegacy)) {
+      if (fits([...selectedRecords, attempt])) {
         trimmed = attempt;
         lo = mid + 1;
       } else {
@@ -792,15 +781,8 @@ export function trimTypedCandidatesToBudget(
     if (previousFactCursors?.[extraPath]) factCursors[extraPath] = previousFactCursors[extraPath]!;
   }
 
-  for (const node of candidates.legacyNodes) {
-    if (fits(selectedRecords, [...selectedLegacy, node])) {
-      selectedLegacy.push(node);
-    }
-  }
-
   return {
     records: selectedRecords,
-    legacyNodes: selectedLegacy,
     deferredPaths: [...deferredSet],
     factCursors,
   };

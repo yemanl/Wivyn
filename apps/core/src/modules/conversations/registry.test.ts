@@ -100,8 +100,6 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
         'lsp',
         'memory_forget',
         'memory_recall',
-        'memory_remember',
-        'memory_revise',
         'memory_write',
         'process_kill',
         'process_output',

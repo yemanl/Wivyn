@@ -2,8 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { openCore } from './core.js';
 import { defineModule, type ModuleContext } from '../runtime/module.js';
-import { memoryOp } from '../modules/memory/store.js';
-import { nodeRow } from './memory-node.js';
+import { typedFactOps } from './memory-node.js';
 let ctx!: ModuleContext,
   now = 1000,
   sequence = 0;
@@ -32,7 +31,7 @@ async function write() {
       kind: 'owner_revise',
       summary: 'Synthetic export concurrency',
       ops: [
-        memoryOp('nodes', nodeRow(id, { created_at: now })),
+        ...typedFactOps(id, { created_at: now }),
         {
           module: 'pulse',
           op: 'workspace',

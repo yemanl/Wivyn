@@ -195,7 +195,7 @@ Validation and normalization rules ([`apps/core/src/modules/memory/typed-normali
    - Normalize curly quotes/dashes to ASCII equivalents, strip leading/trailing terminal punctuation (`.`, `。`, `!`, `！`, `;`, `；`), strip redundant internal punctuation except characters significant inside values/IDs (`.`, `-`, `_`, `/`, `#`, `%`, `$`, `€`, `¥`, `:`), and collapse whitespace.
 4. `extractCanonicalTokens(fact)`:
    - Extract Unicode alphanumeric/identifier tokens (`[\p{L}\p{N}]+(?:[._:/#-][\p{L}\p{N}]+)*`), lowercased, removing a small English stopword set (`the`, `a`, `an`, `is`, `are`, `was`, `were`, `be`, `of`, `to`, `in`, `on`, `for`, `with`, `at`, `by`, `as`, `that`, `this`) for similarity scoring (never removed from `normalized_fact`).
-   - Extract CJK bigrams via [`bigrams()`](../../apps/core/src/modules/memory/lexical.ts) plus standalone single CJK characters where a CJK run has length 1.
+   - Extract CJK bigrams via [`bigrams()`](../../apps/core/src/modules/memory/typed-normalize.ts) plus standalone single CJK characters where a CJK run has length 1.
    - Persist the sorted unique token list in `tokens_json` for fast write-time near-dedup and recall scoring.
 
 #### 3.2 Write-time deduplication within a record

@@ -1,7 +1,6 @@
 import { ModuleError } from '@wivyn/protocol';
 import type { ConversationId } from '../../runtime/module.js';
 import { defineTool, type ModuleTool, Type } from '../../runtime/module.js';
-import { guardStandingOrderFields } from '../../runtime/mind-secrets.js';
 import {
   type Automation,
   type AutomationEventDecision,
@@ -10,9 +9,7 @@ import {
   type AutomationRunStatus,
   type CreateAutomationInput,
   ROUTINE_SILENT_TOOL,
-  type StandingOrder,
   type UpdateAutomationInput,
-  type UpsertStandingOrderInput,
 } from './schema.js';
 
 export type AutomationToolActions = {
@@ -32,9 +29,7 @@ export type AutomationToolActions = {
     decision?: AutomationEventDecisionKind;
     limit?: number;
   }): AutomationEventDecision[];
-  upsertStandingOrder(input: UpsertStandingOrderInput): StandingOrder;
   isRoutineTurn(nativeConversationId: ConversationId): Promise<boolean>;
-  isOwnerTurn(nativeConversationId: ConversationId, taskId?: number): Promise<boolean>;
 };
 
 const modeSchema = Type.Union([
@@ -356,46 +351,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
     effect: 'none',
   };
 
-  const standingOrderSetTool: ModuleTool = {
-    ...defineTool({
-      name: 'standing_order_set',
-      description:
-        'Create or update an ongoing standing order from the owner (injected concisely into future prompts while enabled).',
-      replay: 'safe',
-      parameters: Type.Object({
-        id: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
-        title: Type.String({ minLength: 1, maxLength: 200 }),
-        scope: Type.Optional(Type.String({ maxLength: 200 })),
-        instructions: Type.String({ minLength: 1, maxLength: 4000 }),
-        boundaries: Type.Optional(Type.String({ maxLength: 2000 })),
-        enabled: Type.Optional(Type.Boolean()),
-      }),
-      async execute(input, api) {
-        if (!(await actions().isOwnerTurn(api.conversationId, api.taskId))) {
-          throw new Error('provenance_owner_required');
-        }
-        const guarded = guardStandingOrderFields(input);
-        if (guarded.blocked) {
-          return {
-            output: [
-              {
-                type: 'text',
-                text: JSON.stringify({
-                  action: 'blocked_secret',
-                  categories: guarded.categories,
-                  message: guarded.message,
-                }),
-              },
-            ],
-          };
-        }
-        const order = actions().upsertStandingOrder(guarded.order);
-        return { output: [{ type: 'text', text: JSON.stringify(order) }] };
-      },
-    }),
-    effect: 'none',
-    mutatesState: true,
-  };
 
   const deferredTools: ModuleTool[] = [
     createTool,
@@ -404,7 +359,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
     runNowTool,
     runsTool,
     eventDecisionsTool,
-    standingOrderSetTool,
   ].map(tool => ({
     ...tool,
     deferred: true as const,

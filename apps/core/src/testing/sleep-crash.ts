@@ -2,8 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { openCore } from './core.js';
 import { defineModule, type ModuleContext } from '../runtime/module.js';
-import { memoryOp } from '../modules/memory/store.js';
-import { nodeRow } from './memory-node.js';
+import { typedFactOps } from './memory-node.js';
 const root = process.argv[2]!,
   mode = process.argv[3]!;
 let now = 1000,
@@ -19,6 +18,12 @@ const core = await openCore(root, {
       },
       contributes: {
         'pulse.sleep': [
+          {
+            phase: 1,
+            async plan() {
+              return { ops: [] };
+            },
+          },
           {
             phase: 2,
             async plan() {
@@ -38,8 +43,8 @@ await ctx
     kind: 'owner_revise',
     summary: 'Synthetic pressure',
     ops: Array.from({ length: 3 }, (_, i) =>
-      memoryOp('nodes', nodeRow(`pressure-${i}`, { salience: 1, created_at: now })),
-    ),
+      typedFactOps(`pressure-${i}`, { created_at: now }),
+    ).flat(),
   });
 now += 1200000;
 await ctx.use('pulse').drainDue();

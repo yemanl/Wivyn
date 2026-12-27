@@ -1,7 +1,6 @@
 import { rowMerkle } from './mind-merkle.js';
-import { detectSecrets, sanitizeRowSecrets } from './mind-secrets.js';
+import { sanitizeRowSecrets } from './mind-secrets.js';
 
-export const REDACTED_TRIGGER_SENTINEL = '__redacted_triggers__';
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
 import { appliedThrough, applyOnce, canonical } from './mind-store.js';
 import type { MindModule, MindParticipant, MindValue, Op, Rejection } from './mind.js';
@@ -108,12 +107,6 @@ export async function rowParticipant(
   function read(op: Op): MindValue {
     table(op);
     const keys = key(op);
-    // Support secret-free purge of sensitive legacy triggers without journaling raw PII (#7).
-    if (op.op === 'triggers' && keys[0] === REDACTED_TRIGGER_SENTINEL) {
-      const rows = db.prepare('SELECT term FROM triggers WHERE node_id=?').all(keys[1]!) as { term: string }[];
-      const hasSensitive = rows.some(r => detectSecrets(String(r.term)).length > 0);
-      return hasSensitive ? ({ term: REDACTED_TRIGGER_SENTINEL, node_id: keys[1]! } as MindValue) : null;
-    }
     const entry = stmts.get(op.op)!;
     if (!entry.select) entry.select = db.prepare(entry.selectSql);
     const row = entry.select.get(...keys);
@@ -125,16 +118,6 @@ export async function rowParticipant(
     const entry = stmts.get(op.op)!;
     const keys = key(op);
     if (op.after === null) {
-      if (op.op === 'triggers' && keys[0] === REDACTED_TRIGGER_SENTINEL) {
-        const rows = db.prepare('SELECT term FROM triggers WHERE node_id=?').all(keys[1]!) as { term: string }[];
-        if (!entry.remove) entry.remove = db.prepare(entry.removeSql);
-        for (const r of rows) {
-          if (detectSecrets(String(r.term)).length > 0) {
-            entry.remove.run(r.term, keys[1]!);
-          }
-        }
-        return;
-      }
       if (!entry.remove) entry.remove = db.prepare(entry.removeSql);
       entry.remove.run(...keys);
       return;
@@ -222,7 +205,7 @@ export async function rowParticipant(
             const id = `${op.op}:${op.id}`;
             if (seen.has(id)) throw new Error('duplicate_object');
             seen.add(id);
-            const config = table(op);
+            table(op);
             if (op.after !== null && typeof op.after === 'object' && !Array.isArray(op.after)) {
               const afterKeys = Object.keys(op.after);
               const colSet = stmts.get(op.op)!.colSet;
@@ -234,7 +217,7 @@ export async function rowParticipant(
             const current = read(op);
             if (
               canonical(current) !== canonical(op.before) &&
-              canonical(sanitizeRowSecrets(current, config.keys)) !== canonical(op.before)
+              canonical(sanitizeRowSecrets(current)) !== canonical(op.before)
             )
               throw new Error('stale_before');
             write(op);

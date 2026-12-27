@@ -92,16 +92,6 @@ export const RoutineEventInputSchema = z.strictObject({
   wait: z.boolean().optional(),
 });
 
-export const StandingOrderSchema = z.strictObject({
-  id: AutomationIdSchema,
-  title: z.string().min(1).max(200),
-  scope: z.string().max(200),
-  instructions: z.string().min(1).max(4_000),
-  boundaries: z.string().max(2_000),
-  enabled: z.boolean(),
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-});
 
 export const AutomationSchema = z.strictObject({
   id: AutomationIdSchema,
@@ -167,7 +157,6 @@ export type AutomationTrigger = z.infer<typeof AutomationTriggerSchema>;
 export type AutomationUntil = z.infer<typeof AutomationUntilSchema>;
 export type AutomationEventDecision = z.infer<typeof AutomationEventDecisionSchema>;
 export type RoutineEventInput = z.infer<typeof RoutineEventInputSchema>;
-export type StandingOrder = z.infer<typeof StandingOrderSchema>;
 export type Automation = z.infer<typeof AutomationSchema>;
 export type AutomationRun = z.infer<typeof AutomationRunSchema>;
 
@@ -283,29 +272,6 @@ export const automations = defineContract({
       output: z.strictObject({
         decisions: z.array(AutomationEventDecisionSchema).max(200),
       }),
-    },
-    standingOrders: {
-      input: z.strictObject({
-        includeDisabled: z.boolean().optional(),
-      }),
-      output: z.strictObject({
-        orders: z.array(StandingOrderSchema).max(200),
-      }),
-    },
-    upsertStandingOrder: {
-      input: z.strictObject({
-        id: AutomationIdSchema.optional(),
-        title: z.string().min(1).max(200),
-        scope: z.string().max(200).optional(),
-        instructions: z.string().min(1).max(4_000),
-        boundaries: z.string().max(2_000).optional(),
-        enabled: z.boolean().optional(),
-      }),
-      output: StandingOrderSchema,
-    },
-    deleteStandingOrder: {
-      input: z.strictObject({ id: AutomationIdSchema }),
-      output: z.strictObject({ deleted: z.boolean() }),
     },
   },
   events: {

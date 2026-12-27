@@ -6,8 +6,7 @@ import { defineModule, type ModuleContext } from '../runtime/module.js';
 import { BUILT_IN_MODULE_NAMES, builtInModules } from '../modules/index.js';
 import { rewindModule } from '../modules/rewind/index.js';
 import { gateway, streamed, settled } from './core.js';
-import { memoryOp } from '../modules/memory/store.js';
-import { nodeRow } from './memory-node.js';
+import { typedFactOps } from './memory-node.js';
 
 const root = process.argv[2]!;
 let ctx!: ModuleContext;
@@ -60,18 +59,10 @@ await ctx.use('pulse').commit({
   kind: 'introspect',
   turn: { conversationId: id, requestId },
   summary: 'Synthetic mind source',
-  ops: [
-    memoryOp('nodes', nodeRow('retracted-fact', { kind: 'concept', source: 'told', confidence: 1 })),
-    memoryOp('evidence', {
-      node_id: 'retracted-fact',
-      conversation_id: id,
-      request_id: requestId,
-      role: 'owner',
-      quote: 'Synthetic retractable turn.',
-      start: 0,
-      end: 27,
-    }),
-  ],
+  ops: typedFactOps('retracted-fact', {
+    fact: 'Synthetic retractable turn.',
+    evidence: { conversationId: id, requestId, role: 'owner', quote: 'Synthetic retractable turn.', start: 0, end: 27 },
+  }),
 });
 const preview = await rewinder.preview({ conversationId: id, requestId });
 await rewinder.apply({

@@ -2,7 +2,7 @@ import { modelInput } from './model-input.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
-import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
+import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
 import { APPLIED_SCHEMA } from '../../runtime/mind-store.js';
 import type { MindJob, MindJobHandler } from './queue.js';
 import type { MindLog } from './log.js';
@@ -112,7 +112,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           stances: self?.heldStances([...injected]) ?? [],
           pendingExpectations: pending,
           mood,
-          injectedNodes: memory?.nodes([...injected]) ?? [],
           concerns: activeConcerns,
         },
         now,
@@ -201,10 +200,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
         ? emotion.appraise({ ...safeAppraisal, from: mood, turn }, now)
         : (emotion?.settle(mood, now) ?? []);
     ops.push(...appraised);
-    const delta = appraised.find(op => op.op === 'appraisals')?.after as Record<string, number> | undefined;
-    let salience = delta
-      ? Math.min(1, (Math.abs(delta.dv!) + Math.abs(delta.da!) + Math.abs(delta.dd!)) / 0.4)
-      : 0;
+
     if (!Array.isArray(data.settled)) reject('settled', data.settled, 'expected_array');
     const handledSettlements = new Set<string>();
     if (Array.isArray(data.settled))
@@ -244,7 +240,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           });
           ops.push(result.op);
           handledSettlements.add(parsed.data.id);
-          if (result.missed) salience = Math.min(1, salience + 0.25);
         } catch (error) {
           reject(`settled[${index}]`, item, error instanceof Error ? error.message : 'invalid_settlement');
         }
@@ -252,25 +247,11 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     for (const item of pending)
       if (!handledSettlements.has(item.id))
         reject(`settled:${item.id}`, { id: item.id }, 'missing_settlement_decision');
-    const encoding: MemoryEncodingContext = {
-      conversationId: job.conversationId,
-      turns: job.runs,
-      now,
-      scope: conversations.find(c => c.conversationId === job.conversationId)?.project?.cwd ?? null,
-      valence: mood.valence,
-      arousal: mood.arousal,
-      salience,
-    };
-    const targets = new Set<string>();
-    const used: string[] = [];
-    // Share ONE typedBatchState across legacy graph supersessions AND typedFacts in this introspection batch (#5).
+    const scope = conversations.find(c => c.conversationId === job.conversationId)?.project?.cwd ?? null;
     const typedBatchState = memory?.createTypedBatchState();
     for (const [key, limit] of [
-      ['episodes', 2],
-      ['facts', 4],
       ['expectations', 2],
       ['concerns', 2],
-      ['used', 72],
     ] as const) {
       const items = data[key];
       if (!Array.isArray(items)) {
@@ -288,97 +269,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           reject(path, item, 'invalid_fields');
           continue;
         }
-        if (key === 'episodes' || key === 'facts') {
-          if (!memory) {
-            reject(path, item, 'memory_unavailable');
-            continue;
-          }
-          const proposal =
-            key === 'episodes'
-              ? { ...(parsed.data as object), op: 'add', kind: 'episode', source: 'observed', confidence: 3 }
-              : exploring
-                ? { ...(parsed.data as object), source: 'observed' }
-                : parsed.data;
-          const target = (proposal as { target?: string }).target;
-          if (target && targets.has(target)) {
-            reject(path, item, 'duplicate_supersession');
-            continue;
-          }
-          const pObj = proposal as {
-            kind?: string;
-            source?: string;
-            title?: string;
-            content?: string;
-            whenToRecall?: string;
-            triggers?: readonly string[];
-            evidence?: readonly { requestId: string; role: 'owner' | 'wivyn'; text: string }[];
-          };
-          const validRunOrigins = new Set(['owner', 'pulse', 'backgroundTask', 'routine']);
-          const runOriginByReq = new Map(
-            job.runs.map(r => [
-              r.requestId,
-              typeof r.origin === 'string' && validRunOrigins.has(r.origin) ? r.origin : undefined,
-            ]),
-          );
-          if (
-            !exploring &&
-            (pObj.evidence ?? []).some(
-              ev => runOriginByReq.has(ev.requestId) && runOriginByReq.get(ev.requestId) === undefined,
-            )
-          ) {
-            rejected.push({
-              op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
-              reason: 'provenance_unresolved',
-            });
-            continue;
-          }
-          if (key === 'facts') {
-            const hasVerifiedOwnerEv =
-              !exploring &&
-              (pObj.evidence ?? []).some(
-                ev => ev.role === 'owner' && runOriginByReq.get(ev.requestId) === 'owner',
-              );
-            const targetNode =
-              typeof target === 'string' ? memory.nodes([target])[0] : undefined;
-            const targetsProtectedProcedure =
-              targetNode?.kind === 'procedure' && (targetNode.source === 'told' || targetNode.scope === null);
-            if (!hasVerifiedOwnerEv && ((pObj.source === 'told' && pObj.kind === 'procedure') || targetsProtectedProcedure)) {
-              rejected.push({
-                op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
-                reason: 'provenance_owner_required',
-              });
-              continue;
-            }
-          }
-          const secretScan = guardMemoryTextFields({
-            prose: {
-              title: pObj.title,
-              content: pObj.content,
-              whenToRecall: pObj.whenToRecall,
-            },
-            strict: [...(pObj.triggers ?? []), encoding.scope],
-            evidenceQuotes: (pObj.evidence ?? []).map(ev => ev.text),
-          });
-          if (secretScan.blocked) {
-            rejected.push({
-              op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
-              reason: 'secret_or_pii_blocked',
-            });
-            continue;
-          }
-          const prepared = memory.propose(proposal, encoding, typedBatchState);
-          if (prepared.rejected.length) {
-            for (const r of prepared.rejected) reject(path, item, r.reason);
-          } else {
-            ops.push(
-              ...prepared.ops.filter(
-                op =>
-                  op.op !== 'evidence_order' || !ops.some(prior => prior.op === op.op && prior.id === op.id),
-              ),
-            );
-            if (target) targets.add(target);
-          }
-        } else if (key === 'expectations') {
+        if (key === 'expectations') {
           try {
             if (!self) throw new Error('self_unavailable');
             const exp = introspectionSchemas.expectations.parse(parsed.data);
@@ -427,10 +318,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           } catch (error) {
             reject(path, item, error instanceof Error ? error.message : 'invalid_concern');
           }
-        } else if (key === 'used') {
-          const id = parsed.data as string;
-          if (!injected.has(id)) reject(path, item, 'node_not_injected');
-          else used.push(id);
         }
       }
     }
@@ -541,7 +428,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
               now,
               turn: primaryEvidence.turn,
               evidenceList: verifiedEvidence,
-              scope: encoding.scope,
+              scope,
             },
             typedBatchState,
           );
@@ -599,21 +486,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           if (!self) throw new Error('self_unavailable');
           if (proposal.stance && stanceTargets.has(proposal.stance))
             throw new Error('duplicate_stance_change');
-          const refs = proposal.evidence.map(quote => ({
-            conversationId: job.conversationId,
-            requestId: quote.requestId,
-          }));
-          const basis = new Set(memory?.evidenceNodes(refs) ?? []);
-          for (const op of ops)
-            if (op.module === 'memory' && op.op === 'evidence' && op.after) {
-              const row = op.after as Record<string, MindValue>;
-              if (
-                refs.some(
-                  ref => ref.conversationId === row.conversation_id && ref.requestId === row.request_id,
-                )
-              )
-                basis.add(String(row.node_id));
-            }
+          const basis: string[] = [];
           const stanceGuard = guardMemoryTextFields({
             prose: { topic: proposal.topic, position: proposal.position },
             evidenceQuotes: proposal.evidence.map(ev => ev.text),
@@ -636,7 +509,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             conversationId: job.conversationId,
             turns: job.runs,
             now,
-            basis: [...basis],
+            basis,
           });
           ops.push(...result.ops);
           if (proposal.stance) stanceTargets.add(proposal.stance);
@@ -732,19 +605,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           },
         });
       }
-    }
-    for (const op of memory?.used({ used, injected, now }) ?? []) {
-      const prior = ops.find(
-        candidate => candidate.module === op.module && candidate.op === op.op && candidate.id === op.id,
-      );
-      if (prior && op.op === 'nodes') {
-        const access = op.after as Record<string, MindValue>;
-        prior.after = {
-          ...(prior.after as Record<string, MindValue>),
-          access_count: access.access_count!,
-          recent_access: access.recent_access!,
-        };
-      } else ops.push(op);
     }
     job.signal.throwIfAborted();
     await log.commit(

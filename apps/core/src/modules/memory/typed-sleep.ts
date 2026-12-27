@@ -4,7 +4,6 @@ import { localDay } from '../../runtime/local-day.js';
 import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
 import { detectSecrets, scanTypedWriteSecrets } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
-import { selectLegacyConsolidationBatch } from './typed-sleep-legacy.js';
 import {
   isFactDemonstrablyElapsed,
   lexicalGroundingStats,
@@ -23,17 +22,11 @@ import {
 import {
   collapseAndOrderTypedOps,
   createTypedBatchState,
-  isTurnBlocked,
   mergeAliases,
-  planTypedWrite,
   type TypedFactRow,
-  type TypedLegacyRefRow,
   type TypedMemoryType,
   type TypedRecordEvidenceRow,
   type TypedRecordRow,
-  type TypedVerifiedEvidence,
-  WORLD_ENTITY_KINDS,
-  TYPED_MEMORY_TYPES,
 } from './typed.js';
 
 const DAY_MS = 86_400_000;
@@ -65,25 +58,6 @@ export const TypedSleepOutputSchema = z.strictObject({
       z.strictObject({
         recordPath: z.string().min(1).max(200),
         summary: z.string().min(1).max(300),
-      }),
-    )
-    .max(8)
-    .default([]),
-  promotions: z
-    .array(
-      z.strictObject({
-        legacyNodeId: z.string().min(1).max(200),
-        type: z.enum(TYPED_MEMORY_TYPES),
-        fact: z.string().min(1).max(1_000),
-        meta: z
-          .strictObject({
-            path: z.string().min(1).max(200).optional(),
-            kind: z.enum(WORLD_ENTITY_KINDS).optional(),
-            name: z.string().min(1).max(200).optional(),
-            aliases: z.array(z.string().min(1).max(200)).max(16).optional(),
-            goal: z.string().max(500).optional(),
-          })
-          .optional(),
       }),
     )
     .max(8)
@@ -168,25 +142,7 @@ export type TypedLegacyArrivalCursor = {
   maxCreatedAt: number;
 };
 
-export type TypedLegacyReviewCursor = {
-  confidence: number;
-  createdAt: number;
-  id: string;
-  sweepMaxCreatedAt?: number;
-  arrivalWatermark?: number;
-  arrivalCursor?: TypedLegacyArrivalCursor | null;
-};
 
-export type TypedConsolidationLegacyNode = {
-  id: string;
-  kind: string;
-  title: string;
-  content: string;
-  source: string;
-  confidence: number;
-  createdAt?: number | undefined;
-  hasOwnerEvidence: boolean;
-};
 
 /**
  * Select dirty/dense typed records (with fair priority for deferred & newer records so dense records
@@ -197,21 +153,18 @@ export function selectTypedConsolidationCandidates(
   since: number,
   _now: number,
   options?: {
+    deferredPaths?: readonly string[] | undefined;
     priorityPaths?: readonly string[] | undefined;
     recentlyProcessedPaths?: readonly string[] | undefined;
-    recentlyProcessedLegacyIds?: readonly string[] | undefined;
-    legacyCursor?: TypedLegacyReviewCursor | null | undefined;
     factCursors?: Readonly<Record<string, TypedSleepFactCursor>> | undefined;
   },
 ): {
   records: TypedConsolidationCandidateRecord[];
-  legacyNodes: TypedConsolidationLegacyNode[];
   overflowRecordPaths: string[];
   factHasMoreByPath: Record<string, boolean>;
-  nextLegacyCursor?: TypedLegacyReviewCursor | null;
 } {
   const factCursors = options?.factCursors ?? {};
-  const prioritySet = new Set([...(options?.priorityPaths ?? []), ...Object.keys(factCursors)]);
+  const prioritySet = new Set([...(options?.deferredPaths ?? []), ...(options?.priorityPaths ?? []), ...Object.keys(factCursors)]);
   const recentSet = new Set(options?.recentlyProcessedPaths ?? []);
 
   const rows = store.db
@@ -290,8 +243,7 @@ export function selectTypedConsolidationCandidates(
     });
   }
 
-  const { legacyNodes, nextLegacyCursor } = selectLegacyConsolidationBatch(store, since, _now, options);
-  return { records, legacyNodes, overflowRecordPaths, factHasMoreByPath, nextLegacyCursor };
+  return { records, overflowRecordPaths, factHasMoreByPath };
 }
 
 /** Validate and translate model-proposed typed sleep consolidations into Mind journal Ops. */
@@ -299,7 +251,6 @@ export function planTypedSleepConsolidation(
   store: MemoryStore,
   raw: unknown,
   allowedRecordPaths: ReadonlySet<string>,
-  allowedLegacyNodeIds: ReadonlySet<string>,
   now: number,
   priorOps: readonly Op[] = [],
 ): { ops: readonly Op[]; rejected: readonly Rejection[] } {
@@ -396,25 +347,7 @@ export function planTypedSleepConsolidation(
     }
 
     const isOwnerProtected = record.type === 'user_profile' || record.type === 'behavior';
-    const hasFactOwnerAuthority = (src: TypedFactRow): boolean => {
-      if (src.provenance_origin === 'owner') return true;
-      if (src.provenance_origin !== 'migration') return false;
-      const evRows = store.db
-        .prepare('SELECT conversation_id, request_id, provenance_origin, role FROM memory_fact_evidence WHERE fact_id=?')
-        .all(src.id) as { conversation_id: string; request_id: string; provenance_origin: string; role: string }[];
-      if (evRows.some(e => e.role === 'owner' || e.provenance_origin === 'owner' || e.conversation_id === 'standing_order')) {
-        return true;
-      }
-      // Evidence-free global told procedure migration (behavior) carries owner authority; Wivyn-only scoped migrations do NOT (#9).
-      if (
-        (src.type === 'behavior' || src.type === 'user_profile') &&
-        evRows.length > 0 &&
-        evRows.every(e => e.conversation_id === 'legacy_node' && e.role === 'system')
-      ) {
-        return true;
-      }
-      return false;
-    };
+    const hasFactOwnerAuthority = (src: TypedFactRow): boolean => src.provenance_origin === 'owner';
     const allOwnerAuthorized = sources.every(s => hasFactOwnerAuthority(s));
     if (isOwnerProtected && !allOwnerAuthorized) {
       reject(`merges[${index}]`, 'provenance_owner_required');
@@ -502,7 +435,6 @@ export function planTypedSleepConsolidation(
       source: 'reflected',
       confidence: maxConfidence,
       scope: sources.find(s => s.scope)?.scope ?? null,
-      legacy_ref: null,
       created_at: now,
       updated_at: now,
       forgotten_at: null,
@@ -524,21 +456,6 @@ export function planTypedSleepConsolidation(
       mergeOps.push(memoryOp('memory_facts', superseded as unknown as MindValue, src as unknown as MindValue));
       batchState.facts.set(src.id, superseded);
 
-      // Re-point any memory_legacy_refs (e.g. standing orders or migrated nodes) from src -> mergedId (#15, #18).
-      try {
-        const refRows = store.db
-          .prepare('SELECT * FROM memory_legacy_refs WHERE fact_id=?')
-          .all(src.id) as TypedLegacyRefRow[];
-        for (const refRow of refRows) {
-          const updatedRef: TypedLegacyRefRow = { ...refRow, fact_id: mergedId, updated_at: now };
-          mergeOps.push(
-            memoryOp('memory_legacy_refs', updatedRef as unknown as MindValue, refRow as unknown as MindValue),
-          );
-          batchState.legacyRefs?.set(refRow.legacy_ref, updatedRef);
-        }
-      } catch {
-        // Ignore if table absent.
-      }
     }
 
     carriedEvidenceByFactId.set(mergedId, carriedEvidence);
@@ -597,28 +514,6 @@ export function planTypedSleepConsolidation(
       group: expireGroup,
     });
     batchState.facts.set(row.id, after);
-    // Mark associated memory_legacy_refs suppressed so restart migration never resurrects sleep-expired standing orders (#14).
-    try {
-      const refRows = store.db
-        .prepare('SELECT * FROM memory_legacy_refs WHERE fact_id=? OR legacy_ref=?')
-        .all(row.id, row.legacy_ref ?? '') as TypedLegacyRefRow[];
-      const seenRefs = new Set<string>();
-      for (const refRow of refRows) {
-        if (seenRefs.has(refRow.legacy_ref)) continue;
-        seenRefs.add(refRow.legacy_ref);
-        const currentRef = batchState.legacyRefs?.get(refRow.legacy_ref) ?? refRow;
-        if (currentRef.suppressed !== 1) {
-          const updatedRef: TypedLegacyRefRow = { ...currentRef, suppressed: 1, updated_at: now };
-          ops.push({
-            ...memoryOp('memory_legacy_refs', updatedRef as unknown as MindValue, currentRef as unknown as MindValue),
-            group: expireGroup,
-          });
-          batchState.legacyRefs?.set(refRow.legacy_ref, updatedRef);
-        }
-      }
-    } catch {
-      // Ignore if table absent.
-    }
     modifiedRecordPaths.add(row.record_path);
     const expList = expiredFactsByPath.get(row.record_path) ?? [];
     expList.push(row);
@@ -835,120 +730,6 @@ export function planTypedSleepConsolidation(
     } catch {
       // Ignore if table absent.
     }
-  }
-
-  // 4. Conservative legacy node promotions (#6, #12, #18)
-  for (const [index, promo] of data.promotions.entries()) {
-    if (!allowedLegacyNodeIds.has(promo.legacyNodeId)) {
-      reject(`promotions[${index}]`, 'legacy_node_not_in_scope');
-      continue;
-    }
-    const legacyRef = `node:${promo.legacyNodeId}`;
-    if (
-      batchState.legacyRefs?.has(legacyRef) ||
-      store.db.prepare('SELECT 1 FROM memory_facts WHERE legacy_ref=?').get(legacyRef) ||
-      store.db.prepare('SELECT 1 FROM memory_legacy_refs WHERE legacy_ref=?').get(legacyRef)
-    ) {
-      continue;
-    }
-    const nodeRow = store.db.prepare('SELECT * FROM nodes WHERE id=?').get(promo.legacyNodeId) as
-      | Record<string, unknown>
-      | undefined;
-    if (!nodeRow || nodeRow.status !== 'active' || Number(nodeRow.rewound) === 1) {
-      reject(`promotions[${index}]`, 'invalid_legacy_node');
-      continue;
-    }
-
-    const evidenceRows = store.db
-      .prepare('SELECT * FROM evidence WHERE node_id=? ORDER BY start ASC')
-      .all(promo.legacyNodeId) as {
-      conversation_id: string;
-      request_id: string;
-      role: 'owner' | 'wivyn';
-      quote: string;
-      start: number;
-      end: number;
-    }[];
-
-    // Honor tombstones on original node evidence (#12)!
-    if (
-      evidenceRows.some(ev =>
-        isTurnBlocked(store, { conversationId: ev.conversation_id, requestId: ev.request_id }),
-      )
-    ) {
-      reject(`promotions[${index}]`, 'forgotten_evidence');
-      continue;
-    }
-
-    const ownerEvRows = evidenceRows.filter(e => e.role === 'owner');
-    const isOwnerProtected = promo.type === 'user_profile' || promo.type === 'behavior';
-    if (isOwnerProtected && ownerEvRows.length === 0) {
-      reject(`promotions[${index}]`, 'provenance_owner_required');
-      continue;
-    }
-
-    // Validate promoted fact conservatively (#3):
-    // For protected user_profile/behavior promotions, ground DIRECTLY against owner evidence quotes ONLY
-    // (never counting model-generated node title/content toward owner grounding).
-    const sourceCorpus = isOwnerProtected
-      ? ownerEvRows.map(e => e.quote)
-      : [String(nodeRow.title ?? ''), String(nodeRow.content ?? ''), ...evidenceRows.map(e => e.quote)];
-    const promoSemantic = validateSleepSemanticPreservation({
-      candidateText: promo.fact,
-      sourceTexts: sourceCorpus,
-      isOwnerProtected,
-      requireAllSourceValues: false,
-    });
-    if (!promoSemantic.ok) {
-      reject(`promotions[${index}]`, `promotion_${promoSemantic.reason}`);
-      continue;
-    }
-
-    // Carry forward real original evidence rows (or legacy_node marker when legacy node has no evidence rows) (#12).
-    const evidenceList: TypedVerifiedEvidence[] = evidenceRows.length
-      ? evidenceRows.map(ev => ({
-          turn: { conversationId: ev.conversation_id, requestId: ev.request_id },
-          provenanceOrigin: ev.role === 'owner' ? 'owner' : 'sleep',
-          role: ev.role,
-          quote: ev.quote,
-          start: ev.start,
-          end: ev.end,
-        }))
-      : [
-          {
-            turn: { conversationId: 'legacy_node', requestId: legacyRef },
-            provenanceOrigin: 'sleep',
-            role: 'system',
-            quote: '',
-            start: 0,
-            end: 0,
-          },
-        ];
-
-    const plan = planTypedWrite(
-      store,
-      { type: promo.type, fact: promo.fact, meta: promo.meta },
-      {
-        provenance: isOwnerProtected ? 'owner' : 'sleep',
-        source: 'reflected',
-        confidence: Number(nodeRow.confidence ?? 0.8),
-        now,
-        validFrom: Number(nodeRow.valid_from ?? nodeRow.created_at ?? now),
-        scope: nodeRow.scope ? String(nodeRow.scope) : null,
-        legacyRef,
-        evidenceList,
-      },
-      batchState,
-    );
-    if (plan.action === 'blocked_secret') {
-      reject(`promotions[${index}]`, 'secret_or_pii_blocked');
-      continue;
-    }
-    if (plan.action === 'rejected') {
-      reject(`promotions[${index}]`, plan.reason);
-      continue;
-    }
-    ops.push(...plan.ops);
   }
 
   return { ops: collapseAndOrderTypedOps(ops, 'sleep'), rejected };

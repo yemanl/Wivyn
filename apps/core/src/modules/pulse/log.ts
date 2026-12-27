@@ -22,8 +22,8 @@ UPDATE changesets SET legacy_kind = CASE
   WHEN summary LIKE 'Sleep % phase 3' THEN 'sleep_mood' WHEN summary LIKE 'Sleep % phase 4' THEN 'sleep_presence'
   WHEN summary LIKE 'Reverted sleep %' THEN 'revert_night'
   WHEN reverts IS NOT NULL THEN 'revert'
-  WHEN summary LIKE 'memory\\_remember %' ESCAPE '\\' THEN 'memory_remember'
-  WHEN summary LIKE 'memory\\_revise %' ESCAPE '\\' THEN 'memory_revise'
+  WHEN summary LIKE 'memory\\_write %' ESCAPE '\\' THEN 'memory_write'
+  WHEN summary LIKE 'memory\\_forget %' ESCAPE '\\' THEN 'memory_forget'
   WHEN summary = 'Curiosity open' THEN 'curiosity_open'
   WHEN summary = 'Curiosity exploring' THEN 'curiosity_exploring'
   WHEN summary = 'Curiosity answered' THEN 'curiosity_answered'
@@ -35,11 +35,9 @@ UPDATE changesets SET legacy_kind = CASE
   WHEN summary = 'Settled confirmation batch' THEN 'settle'
   WHEN summary = 'Rejected truncated introspection' THEN 'introspection_truncated'
   WHEN summary = 'Rejected malformed introspection' THEN 'introspection_malformed'
-  WHEN summary = 'Wove a bounded cue neighborhood' THEN 'weave_cues'
-  WHEN summary = 'Removed obsolete cue derivations' THEN 'prune_cues'
   WHEN summary = 'A sandbox Skill draft to show' THEN 'skill_draft'
   WHEN summary = 'Applied rewind participant policy' THEN 'rewind'
-  WHEN origin = 'turn' THEN 'introspect' WHEN origin = 'sleep' THEN 'sleep_consolidate' WHEN origin = 'tool' THEN 'memory_remember'
+  WHEN origin = 'turn' THEN 'introspect' WHEN origin = 'sleep' THEN 'sleep_consolidate' WHEN origin = 'tool' THEN 'memory_write'
   WHEN origin = 'rewind' THEN 'rewind' WHEN origin = 'explore' THEN 'curiosity_exploring' ELSE 'owner_revise'
 END;`;
 const payload = ({ hash: _, ...record }: ChangesetRecord) => record;
@@ -285,12 +283,12 @@ export function mindLog(
             op.module === 'memory' &&
             op.op === 'tombstones' &&
             op.after !== null &&
-            ['node', 'turns'].includes(String((op.after as Record<string, unknown>).scope)),
+            String((op.after as Record<string, unknown>).scope) === 'turns',
         ) &&
         ops.some(
           op =>
             op.module === 'memory' &&
-            (op.op === 'nodes' || op.op === 'memory_facts' || op.op === 'memory_records') &&
+            (op.op === 'memory_facts' || op.op === 'memory_records') &&
             op.after === null,
         ),
     });

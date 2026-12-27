@@ -805,7 +805,7 @@ export function scanTypedForgetReason(
 }
 
 /**
- * Scan raw text fields for legacy tools (`memory_remember`, `memory_revise`, `standing_order_set`).
+ * Scan raw text fields for secrets and PII.
  * Blocks Tier A secrets and pure-PII Tier B strings; redacts mixed Tier B strings when caller permits.
  */
 export function scanRawTextForSecrets(
@@ -839,7 +839,7 @@ export function scanRawTextForSecrets(
 }
 
 /**
- * Shared guard for legacy graph proposals, owner revisions, introspection scenes, and sleep reflections.
+ * Shared guard for introspection scenes, stances, concerns, and waking presence prose.
  * Blocks Tier A everywhere, blocks Tier B in strict fields (triggers/scope/identifiers), and redacts mixed
  * Tier B in prose fields (blocking when remaining substantive content is < 4 tokens).
  */
@@ -940,13 +940,8 @@ export function guardMemoryTextFields<T extends Record<string, string | undefine
 }
 
 export {
-  flattenStandingOrderClause,
-  guardStandingOrderFields,
   hasRowSecrets,
   redactAllSecretSpans,
-  isStandingOrderConstraintTruncated,
-  renderStandingOrderBounded,
-  renderStandingOrderUnbounded,
   safeRejectionDiagnostic,
   sanitizeRowSecrets,
 } from './mind-secrets-guards.js';
