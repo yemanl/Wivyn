@@ -13,6 +13,7 @@ export type RequestToolResult = {
   readonly isError: boolean;
   readonly output: string;
   readonly details: unknown;
+  readonly inAnswerRound?: boolean;
 };
 
 export type RequestResult = {
@@ -27,6 +28,8 @@ export type RequestResult = {
 export type WorkingActivity = {
   origin: 'owner' | 'pulse';
   ownerMessage?: boolean;
+  requestId?: string;
+  routine?: boolean;
 };
 
 export type InternalReportMeta = {
@@ -102,7 +105,7 @@ export type ConversationsApi = {
         rootConversationId: string;
         childConversationId?: string | undefined;
         rootRequestId?: string | undefined;
-        origin?: 'owner' | 'pulse';
+        origin?: 'owner' | 'pulse' | 'backgroundTask' | 'routine';
       }
     | undefined
   >;

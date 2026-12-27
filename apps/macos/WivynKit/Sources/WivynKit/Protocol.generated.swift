@@ -588,8 +588,15 @@ public struct Automation: Codable, Hashable, Sendable {
   public var nextRunAt: String?
   public var createdAt: String
   public var updatedAt: String
+  public var trigger: WivynKit.AutomationTrigger?
+  public var expiresAt: String?
+  public var maxRuns: Int?
+  public var until: WivynKit.AutomationUntil?
+  public var runCount: Int?
+  public var disabledAt: String?
+  public var disabledReason: String?
 
-  public init(id: WivynKit.AutomationId, name: String, description: String, mode: WivynKit.AutomationMode, scheduleKind: WivynKit.AutomationScheduleKind, cronExpr: String? = nil, intervalMinutes: Int? = nil, runAt: String? = nil, scriptPath: String? = nil, prompt: String? = nil, cwd: String? = nil, conversationId: WivynKit.ConversationId? = nil, enabled: Bool, respectQuietHours: Bool, idleOnly: Bool, activeHoursStartMinute: Int? = nil, activeHoursEndMinute: Int? = nil, lastRunAt: String? = nil, nextRunAt: String? = nil, createdAt: String, updatedAt: String) {
+  public init(id: WivynKit.AutomationId, name: String, description: String, mode: WivynKit.AutomationMode, scheduleKind: WivynKit.AutomationScheduleKind, cronExpr: String? = nil, intervalMinutes: Int? = nil, runAt: String? = nil, scriptPath: String? = nil, prompt: String? = nil, cwd: String? = nil, conversationId: WivynKit.ConversationId? = nil, enabled: Bool, respectQuietHours: Bool, idleOnly: Bool, activeHoursStartMinute: Int? = nil, activeHoursEndMinute: Int? = nil, lastRunAt: String? = nil, nextRunAt: String? = nil, createdAt: String, updatedAt: String, trigger: WivynKit.AutomationTrigger? = nil, expiresAt: String? = nil, maxRuns: Int? = nil, until: WivynKit.AutomationUntil? = nil, runCount: Int? = nil, disabledAt: String? = nil, disabledReason: String? = nil) {
     self.id = id
     self.name = name
     self.description = description
@@ -611,9 +618,16 @@ public struct Automation: Codable, Hashable, Sendable {
     self.nextRunAt = nextRunAt
     self.createdAt = createdAt
     self.updatedAt = updatedAt
+    self.trigger = trigger
+    self.expiresAt = expiresAt
+    self.maxRuns = maxRuns
+    self.until = until
+    self.runCount = runCount
+    self.disabledAt = disabledAt
+    self.disabledReason = disabledReason
   }
 
-  enum CodingKeys: String, CodingKey { case id; case name; case description; case mode; case scheduleKind; case cronExpr; case intervalMinutes; case runAt; case scriptPath; case prompt; case cwd; case conversationId; case enabled; case respectQuietHours; case idleOnly; case activeHoursStartMinute; case activeHoursEndMinute; case lastRunAt; case nextRunAt; case createdAt; case updatedAt }
+  enum CodingKeys: String, CodingKey { case id; case name; case description; case mode; case scheduleKind; case cronExpr; case intervalMinutes; case runAt; case scriptPath; case prompt; case cwd; case conversationId; case enabled; case respectQuietHours; case idleOnly; case activeHoursStartMinute; case activeHoursEndMinute; case lastRunAt; case nextRunAt; case createdAt; case updatedAt; case trigger; case expiresAt; case maxRuns; case until; case runCount; case disabledAt; case disabledReason }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -638,6 +652,13 @@ public struct Automation: Codable, Hashable, Sendable {
     nextRunAt = try container.decodeIfPresent(String.self, forKey: .nextRunAt)
     createdAt = try container.decode(String.self, forKey: .createdAt)
     updatedAt = try container.decode(String.self, forKey: .updatedAt)
+    trigger = try container.decodeIfPresent(WivynKit.AutomationTrigger.self, forKey: .trigger)
+    expiresAt = try container.decodeIfPresent(String.self, forKey: .expiresAt)
+    maxRuns = try container.decodeIfPresent(Int.self, forKey: .maxRuns)
+    until = try container.decodeIfPresent(WivynKit.AutomationUntil.self, forKey: .until)
+    runCount = try container.decodeIfPresent(Int.self, forKey: .runCount)
+    disabledAt = try container.decodeIfPresent(String.self, forKey: .disabledAt)
+    disabledReason = try container.decodeIfPresent(String.self, forKey: .disabledReason)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -663,7 +684,79 @@ public struct Automation: Codable, Hashable, Sendable {
     try container.encode(nextRunAt, forKey: .nextRunAt)
     try container.encode(createdAt, forKey: .createdAt)
     try container.encode(updatedAt, forKey: .updatedAt)
+    try container.encodeIfPresent(trigger, forKey: .trigger)
+    try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
+    try container.encodeIfPresent(maxRuns, forKey: .maxRuns)
+    try container.encodeIfPresent(until, forKey: .until)
+    try container.encodeIfPresent(runCount, forKey: .runCount)
+    try container.encodeIfPresent(disabledAt, forKey: .disabledAt)
+    try container.encodeIfPresent(disabledReason, forKey: .disabledReason)
   }
+}
+
+public struct AutomationEventDecision: Codable, Hashable, Sendable {
+  public var id: WivynKit.AutomationId
+  public var automationId: WivynKit.AutomationId
+  public var source: String
+  public var eventType: String
+  public var eventId: String
+  public var subject: String?
+  public var decision: WivynKit.AutomationEventDecisionKind
+  public var reason: String
+  public var runId: WivynKit.AutomationId?
+  public var payloadPreview: String?
+  public var decidedAt: String
+
+  public init(id: WivynKit.AutomationId, automationId: WivynKit.AutomationId, source: String, eventType: String, eventId: String, subject: String? = nil, decision: WivynKit.AutomationEventDecisionKind, reason: String, runId: WivynKit.AutomationId? = nil, payloadPreview: String? = nil, decidedAt: String) {
+    self.id = id
+    self.automationId = automationId
+    self.source = source
+    self.eventType = eventType
+    self.eventId = eventId
+    self.subject = subject
+    self.decision = decision
+    self.reason = reason
+    self.runId = runId
+    self.payloadPreview = payloadPreview
+    self.decidedAt = decidedAt
+  }
+
+  enum CodingKeys: String, CodingKey { case id; case automationId; case source; case eventType; case eventId; case subject; case decision; case reason; case runId; case payloadPreview; case decidedAt }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(WivynKit.AutomationId.self, forKey: .id)
+    automationId = try container.decode(WivynKit.AutomationId.self, forKey: .automationId)
+    source = try container.decode(String.self, forKey: .source)
+    eventType = try container.decode(String.self, forKey: .eventType)
+    eventId = try container.decode(String.self, forKey: .eventId)
+    subject = try container.decodeIfPresent(String.self, forKey: .subject)
+    decision = try container.decode(WivynKit.AutomationEventDecisionKind.self, forKey: .decision)
+    reason = try container.decode(String.self, forKey: .reason)
+    runId = try container.decodeIfPresent(WivynKit.AutomationId.self, forKey: .runId)
+    payloadPreview = try container.decodeIfPresent(String.self, forKey: .payloadPreview)
+    decidedAt = try container.decode(String.self, forKey: .decidedAt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    try container.encode(automationId, forKey: .automationId)
+    try container.encode(source, forKey: .source)
+    try container.encode(eventType, forKey: .eventType)
+    try container.encode(eventId, forKey: .eventId)
+    try container.encode(subject, forKey: .subject)
+    try container.encode(decision, forKey: .decision)
+    try container.encode(reason, forKey: .reason)
+    try container.encode(runId, forKey: .runId)
+    try container.encode(payloadPreview, forKey: .payloadPreview)
+    try container.encode(decidedAt, forKey: .decidedAt)
+  }
+}
+
+public enum AutomationEventDecisionKind: String, Codable, Hashable, Sendable, CaseIterable {
+  case allowed = "allowed"
+  case dropped = "dropped"
 }
 
 public typealias AutomationId = String
@@ -686,8 +779,14 @@ public struct AutomationRun: Codable, Hashable, Sendable {
   public var startedAt: String
   public var finishedAt: String?
   public var error: String?
+  public var triggerKind: WivynKit.AutomationRunTriggerKind?
+  public var eventSource: String?
+  public var eventType: String?
+  public var eventId: String?
+  public var requestId: String?
+  public var silentReason: String?
 
-  public init(id: WivynKit.AutomationId, automationId: WivynKit.AutomationId, status: WivynKit.AutomationRunStatus, reason: String? = nil, summary: String? = nil, stdout: String? = nil, conversationId: WivynKit.ConversationId? = nil, stagedBranch: String? = nil, startedAt: String, finishedAt: String? = nil, error: String? = nil) {
+  public init(id: WivynKit.AutomationId, automationId: WivynKit.AutomationId, status: WivynKit.AutomationRunStatus, reason: String? = nil, summary: String? = nil, stdout: String? = nil, conversationId: WivynKit.ConversationId? = nil, stagedBranch: String? = nil, startedAt: String, finishedAt: String? = nil, error: String? = nil, triggerKind: WivynKit.AutomationRunTriggerKind? = nil, eventSource: String? = nil, eventType: String? = nil, eventId: String? = nil, requestId: String? = nil, silentReason: String? = nil) {
     self.id = id
     self.automationId = automationId
     self.status = status
@@ -699,9 +798,15 @@ public struct AutomationRun: Codable, Hashable, Sendable {
     self.startedAt = startedAt
     self.finishedAt = finishedAt
     self.error = error
+    self.triggerKind = triggerKind
+    self.eventSource = eventSource
+    self.eventType = eventType
+    self.eventId = eventId
+    self.requestId = requestId
+    self.silentReason = silentReason
   }
 
-  enum CodingKeys: String, CodingKey { case id; case automationId; case status; case reason; case summary; case stdout; case conversationId; case stagedBranch; case startedAt; case finishedAt; case error }
+  enum CodingKeys: String, CodingKey { case id; case automationId; case status; case reason; case summary; case stdout; case conversationId; case stagedBranch; case startedAt; case finishedAt; case error; case triggerKind; case eventSource; case eventType; case eventId; case requestId; case silentReason }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -716,6 +821,12 @@ public struct AutomationRun: Codable, Hashable, Sendable {
     startedAt = try container.decode(String.self, forKey: .startedAt)
     finishedAt = try container.decodeIfPresent(String.self, forKey: .finishedAt)
     error = try container.decodeIfPresent(String.self, forKey: .error)
+    triggerKind = try container.decodeIfPresent(WivynKit.AutomationRunTriggerKind.self, forKey: .triggerKind)
+    eventSource = try container.decodeIfPresent(String.self, forKey: .eventSource)
+    eventType = try container.decodeIfPresent(String.self, forKey: .eventType)
+    eventId = try container.decodeIfPresent(String.self, forKey: .eventId)
+    requestId = try container.decodeIfPresent(String.self, forKey: .requestId)
+    silentReason = try container.decodeIfPresent(String.self, forKey: .silentReason)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -731,6 +842,12 @@ public struct AutomationRun: Codable, Hashable, Sendable {
     try container.encode(startedAt, forKey: .startedAt)
     try container.encode(finishedAt, forKey: .finishedAt)
     try container.encode(error, forKey: .error)
+    try container.encodeIfPresent(triggerKind, forKey: .triggerKind)
+    try container.encodeIfPresent(eventSource, forKey: .eventSource)
+    try container.encodeIfPresent(eventType, forKey: .eventType)
+    try container.encodeIfPresent(eventId, forKey: .eventId)
+    try container.encodeIfPresent(requestId, forKey: .requestId)
+    try container.encodeIfPresent(silentReason, forKey: .silentReason)
   }
 }
 
@@ -742,10 +859,152 @@ public enum AutomationRunStatus: String, Codable, Hashable, Sendable, CaseIterab
   case skipped = "skipped"
 }
 
+public enum AutomationRunTriggerKind: String, Codable, Hashable, Sendable, CaseIterable {
+  case schedule = "schedule"
+  case event = "event"
+  case manual = "manual"
+}
+
 public enum AutomationScheduleKind: String, Codable, Hashable, Sendable, CaseIterable {
   case cron = "cron"
   case interval = "interval"
   case once = "once"
+}
+
+public enum AutomationTrigger: Codable, Hashable, Sendable {
+  case schedule(Schedule)
+  case event(Event)
+
+  private enum TagKey: String, CodingKey { case kind = "kind" }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: TagKey.self)
+    switch try container.decode(String.self, forKey: .kind) {
+    case "schedule": self = .schedule(try Schedule(from: decoder))
+    case "event": self = .event(try Event(from: decoder))
+    case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unknown kind \(other)")
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    switch self {
+    case .schedule(let value): try value.encode(to: encoder)
+    case .event(let value): try value.encode(to: encoder)
+    }
+  }
+
+  public struct Schedule: Codable, Hashable, Sendable {
+
+    public init() {
+    }
+
+    enum CodingKeys: String, CodingKey { case kind }
+
+    public init(from decoder: any Decoder) throws {
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("schedule", forKey: .kind)
+    }
+  }
+
+  public struct Event: Codable, Hashable, Sendable {
+    public var source: String
+    public var eventTypes: [String]?
+    public var filter: WivynKit.EventFilter?
+
+    public init(source: String, eventTypes: [String]? = nil, filter: WivynKit.EventFilter? = nil) {
+      self.source = source
+      self.eventTypes = eventTypes
+      self.filter = filter
+    }
+
+    enum CodingKeys: String, CodingKey { case kind; case source; case eventTypes; case filter }
+
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      source = try container.decode(String.self, forKey: .source)
+      eventTypes = try container.decodeIfPresent([String].self, forKey: .eventTypes)
+      filter = try container.decodeIfPresent(WivynKit.EventFilter.self, forKey: .filter)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("event", forKey: .kind)
+      try container.encode(source, forKey: .source)
+      try container.encodeIfPresent(eventTypes, forKey: .eventTypes)
+      try container.encodeIfPresent(filter, forKey: .filter)
+    }
+  }
+}
+
+public enum AutomationUntil: Codable, Hashable, Sendable {
+  case event(Event)
+  case firstSuccess(FirstSuccess)
+
+  private enum TagKey: String, CodingKey { case kind = "kind" }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: TagKey.self)
+    switch try container.decode(String.self, forKey: .kind) {
+    case "event": self = .event(try Event(from: decoder))
+    case "first_success": self = .firstSuccess(try FirstSuccess(from: decoder))
+    case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unknown kind \(other)")
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    switch self {
+    case .event(let value): try value.encode(to: encoder)
+    case .firstSuccess(let value): try value.encode(to: encoder)
+    }
+  }
+
+  public struct Event: Codable, Hashable, Sendable {
+    public var source: String
+    public var eventTypes: [String]?
+    public var filter: WivynKit.EventFilter?
+
+    public init(source: String, eventTypes: [String]? = nil, filter: WivynKit.EventFilter? = nil) {
+      self.source = source
+      self.eventTypes = eventTypes
+      self.filter = filter
+    }
+
+    enum CodingKeys: String, CodingKey { case kind; case source; case eventTypes; case filter }
+
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      source = try container.decode(String.self, forKey: .source)
+      eventTypes = try container.decodeIfPresent([String].self, forKey: .eventTypes)
+      filter = try container.decodeIfPresent(WivynKit.EventFilter.self, forKey: .filter)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("event", forKey: .kind)
+      try container.encode(source, forKey: .source)
+      try container.encodeIfPresent(eventTypes, forKey: .eventTypes)
+      try container.encodeIfPresent(filter, forKey: .filter)
+    }
+  }
+
+  public struct FirstSuccess: Codable, Hashable, Sendable {
+
+    public init() {
+    }
+
+    enum CodingKeys: String, CodingKey { case kind }
+
+    public init(from decoder: any Decoder) throws {
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("first_success", forKey: .kind)
+    }
+  }
 }
 
 public enum CacheBreakReason: String, Codable, Hashable, Sendable, CaseIterable {
@@ -1803,6 +2062,84 @@ public struct EmbeddingModel: Codable, Hashable, Sendable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(modelId, forKey: .modelId)
     try container.encode(dimensions, forKey: .dimensions)
+  }
+}
+
+public struct EventFilter: Codable, Hashable, Sendable {
+  public var mode: WivynKit.EventFilterMode?
+  public var rules: [WivynKit.EventFilterRule]
+
+  public init(mode: WivynKit.EventFilterMode? = nil, rules: [WivynKit.EventFilterRule]) {
+    self.mode = mode
+    self.rules = rules
+  }
+
+  enum CodingKeys: String, CodingKey { case mode; case rules }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    mode = try container.decodeIfPresent(WivynKit.EventFilterMode.self, forKey: .mode)
+    rules = try container.decode([WivynKit.EventFilterRule].self, forKey: .rules)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encodeIfPresent(mode, forKey: .mode)
+    try container.encode(rules, forKey: .rules)
+  }
+}
+
+public enum EventFilterMode: String, Codable, Hashable, Sendable, CaseIterable {
+  case all = "all"
+  case any = "any"
+}
+
+public enum EventFilterOp: String, Codable, Hashable, Sendable, CaseIterable {
+  case eq = "eq"
+  case neq = "neq"
+  case `in` = "in"
+  case notIn = "not_in"
+  case contains = "contains"
+  case notContains = "not_contains"
+  case startsWith = "starts_with"
+  case endsWith = "ends_with"
+  case exists = "exists"
+  case notExists = "not_exists"
+  case gt = "gt"
+  case gte = "gte"
+  case lt = "lt"
+  case lte = "lte"
+}
+
+public struct EventFilterRule: Codable, Hashable, Sendable {
+  public var field: String
+  public var op: WivynKit.EventFilterOp
+  public var value: JSONValue?
+  public var caseInsensitive: Bool?
+
+  public init(field: String, op: WivynKit.EventFilterOp, value: JSONValue? = nil, caseInsensitive: Bool? = nil) {
+    self.field = field
+    self.op = op
+    self.value = value
+    self.caseInsensitive = caseInsensitive
+  }
+
+  enum CodingKeys: String, CodingKey { case field; case op; case value; case caseInsensitive }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    field = try container.decode(String.self, forKey: .field)
+    op = try container.decode(WivynKit.EventFilterOp.self, forKey: .op)
+    value = try container.decodeIfPresent(JSONValue.self, forKey: .value)
+    caseInsensitive = try container.decodeIfPresent(Bool.self, forKey: .caseInsensitive)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(field, forKey: .field)
+    try container.encode(op, forKey: .op)
+    try container.encodeIfPresent(value, forKey: .value)
+    try container.encodeIfPresent(caseInsensitive, forKey: .caseInsensitive)
   }
 }
 
@@ -4448,6 +4785,54 @@ public struct RewindPreviewInput: Codable, Hashable, Sendable {
   }
 }
 
+public struct RoutineEventInput: Codable, Hashable, Sendable {
+  public var source: String
+  public var type: String
+  public var eventId: String
+  public var subject: String?
+  public var occurredAt: String?
+  public var payload: [String: JSONValue]?
+  public var metadata: [String: String]?
+  public var wait: Bool?
+
+  public init(source: String, type: String, eventId: String, subject: String? = nil, occurredAt: String? = nil, payload: [String: JSONValue]? = nil, metadata: [String: String]? = nil, wait: Bool? = nil) {
+    self.source = source
+    self.type = type
+    self.eventId = eventId
+    self.subject = subject
+    self.occurredAt = occurredAt
+    self.payload = payload
+    self.metadata = metadata
+    self.wait = wait
+  }
+
+  enum CodingKeys: String, CodingKey { case source; case type; case eventId; case subject; case occurredAt; case payload; case metadata; case wait }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    source = try container.decode(String.self, forKey: .source)
+    type = try container.decode(String.self, forKey: .type)
+    eventId = try container.decode(String.self, forKey: .eventId)
+    subject = try container.decodeIfPresent(String.self, forKey: .subject)
+    occurredAt = try container.decodeIfPresent(String.self, forKey: .occurredAt)
+    payload = try container.decodeIfPresent([String: JSONValue].self, forKey: .payload)
+    metadata = try container.decodeIfPresent([String: String].self, forKey: .metadata)
+    wait = try container.decodeIfPresent(Bool.self, forKey: .wait)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(source, forKey: .source)
+    try container.encode(type, forKey: .type)
+    try container.encode(eventId, forKey: .eventId)
+    try container.encodeIfPresent(subject, forKey: .subject)
+    try container.encodeIfPresent(occurredAt, forKey: .occurredAt)
+    try container.encodeIfPresent(payload, forKey: .payload)
+    try container.encodeIfPresent(metadata, forKey: .metadata)
+    try container.encodeIfPresent(wait, forKey: .wait)
+  }
+}
+
 public struct ScheduleConflict: Codable, Hashable, Sendable {
   public var entityKind: WivynKit.ScheduleEntityKind
   public var id: WivynKit.ScheduleId
@@ -6353,7 +6738,7 @@ public enum Modules {
         public var name: String
         public var description: String?
         public var mode: WivynKit.AutomationMode
-        public var scheduleKind: WivynKit.AutomationScheduleKind
+        public var scheduleKind: WivynKit.AutomationScheduleKind?
         public var cronExpr: String?
         public var intervalMinutes: Int?
         public var runAt: String?
@@ -6366,8 +6751,12 @@ public enum Modules {
         public var idleOnly: Bool?
         public var activeHoursStartMinute: Int?
         public var activeHoursEndMinute: Int?
+        public var trigger: WivynKit.AutomationTrigger?
+        public var expiresAt: String?
+        public var maxRuns: Int?
+        public var until: WivynKit.AutomationUntil?
 
-        public init(name: String, description: String? = nil, mode: WivynKit.AutomationMode, scheduleKind: WivynKit.AutomationScheduleKind, cronExpr: String? = nil, intervalMinutes: Int? = nil, runAt: String? = nil, scriptPath: String? = nil, prompt: String? = nil, cwd: String? = nil, conversationId: WivynKit.ConversationId? = nil, enabled: Bool? = nil, respectQuietHours: Bool? = nil, idleOnly: Bool? = nil, activeHoursStartMinute: Int? = nil, activeHoursEndMinute: Int? = nil) {
+        public init(name: String, description: String? = nil, mode: WivynKit.AutomationMode, scheduleKind: WivynKit.AutomationScheduleKind? = nil, cronExpr: String? = nil, intervalMinutes: Int? = nil, runAt: String? = nil, scriptPath: String? = nil, prompt: String? = nil, cwd: String? = nil, conversationId: WivynKit.ConversationId? = nil, enabled: Bool? = nil, respectQuietHours: Bool? = nil, idleOnly: Bool? = nil, activeHoursStartMinute: Int? = nil, activeHoursEndMinute: Int? = nil, trigger: WivynKit.AutomationTrigger? = nil, expiresAt: String? = nil, maxRuns: Int? = nil, until: WivynKit.AutomationUntil? = nil) {
           self.name = name
           self.description = description
           self.mode = mode
@@ -6384,16 +6773,20 @@ public enum Modules {
           self.idleOnly = idleOnly
           self.activeHoursStartMinute = activeHoursStartMinute
           self.activeHoursEndMinute = activeHoursEndMinute
+          self.trigger = trigger
+          self.expiresAt = expiresAt
+          self.maxRuns = maxRuns
+          self.until = until
         }
 
-        enum CodingKeys: String, CodingKey { case name; case description; case mode; case scheduleKind; case cronExpr; case intervalMinutes; case runAt; case scriptPath; case prompt; case cwd; case conversationId; case enabled; case respectQuietHours; case idleOnly; case activeHoursStartMinute; case activeHoursEndMinute }
+        enum CodingKeys: String, CodingKey { case name; case description; case mode; case scheduleKind; case cronExpr; case intervalMinutes; case runAt; case scriptPath; case prompt; case cwd; case conversationId; case enabled; case respectQuietHours; case idleOnly; case activeHoursStartMinute; case activeHoursEndMinute; case trigger; case expiresAt; case maxRuns; case until }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           name = try container.decode(String.self, forKey: .name)
           description = try container.decodeIfPresent(String.self, forKey: .description)
           mode = try container.decode(WivynKit.AutomationMode.self, forKey: .mode)
-          scheduleKind = try container.decode(WivynKit.AutomationScheduleKind.self, forKey: .scheduleKind)
+          scheduleKind = try container.decodeIfPresent(WivynKit.AutomationScheduleKind.self, forKey: .scheduleKind)
           cronExpr = try container.decodeIfPresent(String.self, forKey: .cronExpr)
           intervalMinutes = try container.decodeIfPresent(Int.self, forKey: .intervalMinutes)
           runAt = try container.decodeIfPresent(String.self, forKey: .runAt)
@@ -6406,6 +6799,10 @@ public enum Modules {
           idleOnly = try container.decodeIfPresent(Bool.self, forKey: .idleOnly)
           activeHoursStartMinute = try container.decodeIfPresent(Int.self, forKey: .activeHoursStartMinute)
           activeHoursEndMinute = try container.decodeIfPresent(Int.self, forKey: .activeHoursEndMinute)
+          trigger = try container.decodeIfPresent(WivynKit.AutomationTrigger.self, forKey: .trigger)
+          expiresAt = try container.decodeIfPresent(String.self, forKey: .expiresAt)
+          maxRuns = try container.decodeIfPresent(Int.self, forKey: .maxRuns)
+          until = try container.decodeIfPresent(WivynKit.AutomationUntil.self, forKey: .until)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -6413,7 +6810,7 @@ public enum Modules {
           try container.encode(name, forKey: .name)
           try container.encodeIfPresent(description, forKey: .description)
           try container.encode(mode, forKey: .mode)
-          try container.encode(scheduleKind, forKey: .scheduleKind)
+          try container.encodeIfPresent(scheduleKind, forKey: .scheduleKind)
           try container.encodeIfPresent(cronExpr, forKey: .cronExpr)
           try container.encodeIfPresent(intervalMinutes, forKey: .intervalMinutes)
           try container.encodeIfPresent(runAt, forKey: .runAt)
@@ -6426,6 +6823,10 @@ public enum Modules {
           try container.encodeIfPresent(idleOnly, forKey: .idleOnly)
           try container.encodeIfPresent(activeHoursStartMinute, forKey: .activeHoursStartMinute)
           try container.encodeIfPresent(activeHoursEndMinute, forKey: .activeHoursEndMinute)
+          try container.encodeIfPresent(trigger, forKey: .trigger)
+          try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
+          try container.encodeIfPresent(maxRuns, forKey: .maxRuns)
+          try container.encodeIfPresent(until, forKey: .until)
         }
       }
     }
@@ -6453,8 +6854,15 @@ public enum Modules {
         public var idleOnly: Bool?
         public var activeHoursStartMinute: Int?
         public var activeHoursEndMinute: Int?
+        public var trigger: WivynKit.AutomationTrigger?
+        public var expiresAt: String?
+        public var maxRuns: Int?
+        public var until: WivynKit.AutomationUntil?
+        public var clearExpiresAt: Bool?
+        public var clearMaxRuns: Bool?
+        public var clearUntil: Bool?
 
-        public init(id: WivynKit.AutomationId, name: String? = nil, description: String? = nil, mode: WivynKit.AutomationMode? = nil, scheduleKind: WivynKit.AutomationScheduleKind? = nil, cronExpr: String? = nil, intervalMinutes: Int? = nil, runAt: String? = nil, scriptPath: String? = nil, prompt: String? = nil, cwd: String? = nil, conversationId: WivynKit.ConversationId? = nil, enabled: Bool? = nil, respectQuietHours: Bool? = nil, idleOnly: Bool? = nil, activeHoursStartMinute: Int? = nil, activeHoursEndMinute: Int? = nil) {
+        public init(id: WivynKit.AutomationId, name: String? = nil, description: String? = nil, mode: WivynKit.AutomationMode? = nil, scheduleKind: WivynKit.AutomationScheduleKind? = nil, cronExpr: String? = nil, intervalMinutes: Int? = nil, runAt: String? = nil, scriptPath: String? = nil, prompt: String? = nil, cwd: String? = nil, conversationId: WivynKit.ConversationId? = nil, enabled: Bool? = nil, respectQuietHours: Bool? = nil, idleOnly: Bool? = nil, activeHoursStartMinute: Int? = nil, activeHoursEndMinute: Int? = nil, trigger: WivynKit.AutomationTrigger? = nil, expiresAt: String? = nil, maxRuns: Int? = nil, until: WivynKit.AutomationUntil? = nil, clearExpiresAt: Bool? = nil, clearMaxRuns: Bool? = nil, clearUntil: Bool? = nil) {
           self.id = id
           self.name = name
           self.description = description
@@ -6472,9 +6880,16 @@ public enum Modules {
           self.idleOnly = idleOnly
           self.activeHoursStartMinute = activeHoursStartMinute
           self.activeHoursEndMinute = activeHoursEndMinute
+          self.trigger = trigger
+          self.expiresAt = expiresAt
+          self.maxRuns = maxRuns
+          self.until = until
+          self.clearExpiresAt = clearExpiresAt
+          self.clearMaxRuns = clearMaxRuns
+          self.clearUntil = clearUntil
         }
 
-        enum CodingKeys: String, CodingKey { case id; case name; case description; case mode; case scheduleKind; case cronExpr; case intervalMinutes; case runAt; case scriptPath; case prompt; case cwd; case conversationId; case enabled; case respectQuietHours; case idleOnly; case activeHoursStartMinute; case activeHoursEndMinute }
+        enum CodingKeys: String, CodingKey { case id; case name; case description; case mode; case scheduleKind; case cronExpr; case intervalMinutes; case runAt; case scriptPath; case prompt; case cwd; case conversationId; case enabled; case respectQuietHours; case idleOnly; case activeHoursStartMinute; case activeHoursEndMinute; case trigger; case expiresAt; case maxRuns; case until; case clearExpiresAt; case clearMaxRuns; case clearUntil }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -6495,6 +6910,13 @@ public enum Modules {
           idleOnly = try container.decodeIfPresent(Bool.self, forKey: .idleOnly)
           activeHoursStartMinute = try container.decodeIfPresent(Int.self, forKey: .activeHoursStartMinute)
           activeHoursEndMinute = try container.decodeIfPresent(Int.self, forKey: .activeHoursEndMinute)
+          trigger = try container.decodeIfPresent(WivynKit.AutomationTrigger.self, forKey: .trigger)
+          expiresAt = try container.decodeIfPresent(String.self, forKey: .expiresAt)
+          maxRuns = try container.decodeIfPresent(Int.self, forKey: .maxRuns)
+          until = try container.decodeIfPresent(WivynKit.AutomationUntil.self, forKey: .until)
+          clearExpiresAt = try container.decodeIfPresent(Bool.self, forKey: .clearExpiresAt)
+          clearMaxRuns = try container.decodeIfPresent(Bool.self, forKey: .clearMaxRuns)
+          clearUntil = try container.decodeIfPresent(Bool.self, forKey: .clearUntil)
         }
 
         public func encode(to encoder: any Encoder) throws {
@@ -6516,6 +6938,13 @@ public enum Modules {
           try container.encodeIfPresent(idleOnly, forKey: .idleOnly)
           try container.encodeIfPresent(activeHoursStartMinute, forKey: .activeHoursStartMinute)
           try container.encodeIfPresent(activeHoursEndMinute, forKey: .activeHoursEndMinute)
+          try container.encodeIfPresent(trigger, forKey: .trigger)
+          try container.encodeIfPresent(expiresAt, forKey: .expiresAt)
+          try container.encodeIfPresent(maxRuns, forKey: .maxRuns)
+          try container.encodeIfPresent(until, forKey: .until)
+          try container.encodeIfPresent(clearExpiresAt, forKey: .clearExpiresAt)
+          try container.encodeIfPresent(clearMaxRuns, forKey: .clearMaxRuns)
+          try container.encodeIfPresent(clearUntil, forKey: .clearUntil)
         }
       }
     }
@@ -6597,45 +7026,184 @@ public enum Modules {
 
       public struct Input: Codable, Hashable, Sendable {
         public var automationId: WivynKit.AutomationId?
+        public var eventSource: String?
+        public var eventId: String?
         public var limit: Int?
+        public var offset: Int?
+        public var status: WivynKit.AutomationRunStatus?
 
-        public init(automationId: WivynKit.AutomationId? = nil, limit: Int? = nil) {
+        public init(automationId: WivynKit.AutomationId? = nil, eventSource: String? = nil, eventId: String? = nil, limit: Int? = nil, offset: Int? = nil, status: WivynKit.AutomationRunStatus? = nil) {
           self.automationId = automationId
+          self.eventSource = eventSource
+          self.eventId = eventId
           self.limit = limit
+          self.offset = offset
+          self.status = status
         }
 
-        enum CodingKeys: String, CodingKey { case automationId; case limit }
+        enum CodingKeys: String, CodingKey { case automationId; case eventSource; case eventId; case limit; case offset; case status }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           automationId = try container.decodeIfPresent(WivynKit.AutomationId.self, forKey: .automationId)
+          eventSource = try container.decodeIfPresent(String.self, forKey: .eventSource)
+          eventId = try container.decodeIfPresent(String.self, forKey: .eventId)
           limit = try container.decodeIfPresent(Int.self, forKey: .limit)
+          offset = try container.decodeIfPresent(Int.self, forKey: .offset)
+          status = try container.decodeIfPresent(WivynKit.AutomationRunStatus.self, forKey: .status)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encodeIfPresent(automationId, forKey: .automationId)
+          try container.encodeIfPresent(eventSource, forKey: .eventSource)
+          try container.encodeIfPresent(eventId, forKey: .eventId)
           try container.encodeIfPresent(limit, forKey: .limit)
+          try container.encodeIfPresent(offset, forKey: .offset)
+          try container.encodeIfPresent(status, forKey: .status)
         }
       }
 
       public struct Output: Codable, Hashable, Sendable {
         public var runs: [WivynKit.AutomationRun]
+        public var total: Int?
+        public var truncated: Bool?
 
-        public init(runs: [WivynKit.AutomationRun]) {
+        public init(runs: [WivynKit.AutomationRun], total: Int? = nil, truncated: Bool? = nil) {
           self.runs = runs
+          self.total = total
+          self.truncated = truncated
         }
 
-        enum CodingKeys: String, CodingKey { case runs }
+        enum CodingKeys: String, CodingKey { case runs; case total; case truncated }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
           runs = try container.decode([WivynKit.AutomationRun].self, forKey: .runs)
+          total = try container.decodeIfPresent(Int.self, forKey: .total)
+          truncated = try container.decodeIfPresent(Bool.self, forKey: .truncated)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(runs, forKey: .runs)
+          try container.encodeIfPresent(total, forKey: .total)
+          try container.encodeIfPresent(truncated, forKey: .truncated)
+        }
+      }
+    }
+
+    public enum IngestEvent: Method {
+      public static let module = "automations"
+      public static let method = "ingestEvent"
+      public typealias Input = WivynKit.RoutineEventInput
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var decisions: [WivynKit.AutomationEventDecision]
+        public var runs: [WivynKit.AutomationRun]
+        public var totalDecisions: Int?
+        public var totalRuns: Int?
+        public var deferredCount: Int?
+        public var cancelledCount: Int?
+        public var truncated: Bool?
+
+        public init(decisions: [WivynKit.AutomationEventDecision], runs: [WivynKit.AutomationRun], totalDecisions: Int? = nil, totalRuns: Int? = nil, deferredCount: Int? = nil, cancelledCount: Int? = nil, truncated: Bool? = nil) {
+          self.decisions = decisions
+          self.runs = runs
+          self.totalDecisions = totalDecisions
+          self.totalRuns = totalRuns
+          self.deferredCount = deferredCount
+          self.cancelledCount = cancelledCount
+          self.truncated = truncated
+        }
+
+        enum CodingKeys: String, CodingKey { case decisions; case runs; case totalDecisions; case totalRuns; case deferredCount; case cancelledCount; case truncated }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          decisions = try container.decode([WivynKit.AutomationEventDecision].self, forKey: .decisions)
+          runs = try container.decode([WivynKit.AutomationRun].self, forKey: .runs)
+          totalDecisions = try container.decodeIfPresent(Int.self, forKey: .totalDecisions)
+          totalRuns = try container.decodeIfPresent(Int.self, forKey: .totalRuns)
+          deferredCount = try container.decodeIfPresent(Int.self, forKey: .deferredCount)
+          cancelledCount = try container.decodeIfPresent(Int.self, forKey: .cancelledCount)
+          truncated = try container.decodeIfPresent(Bool.self, forKey: .truncated)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(decisions, forKey: .decisions)
+          try container.encode(runs, forKey: .runs)
+          try container.encodeIfPresent(totalDecisions, forKey: .totalDecisions)
+          try container.encodeIfPresent(totalRuns, forKey: .totalRuns)
+          try container.encodeIfPresent(deferredCount, forKey: .deferredCount)
+          try container.encodeIfPresent(cancelledCount, forKey: .cancelledCount)
+          try container.encodeIfPresent(truncated, forKey: .truncated)
+        }
+      }
+    }
+
+    public enum EventDecisions: Method {
+      public static let module = "automations"
+      public static let method = "eventDecisions"
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var automationId: WivynKit.AutomationId?
+        public var source: String?
+        public var eventId: String?
+        public var decision: WivynKit.AutomationEventDecisionKind?
+        public var limit: Int?
+        public var offset: Int?
+
+        public init(automationId: WivynKit.AutomationId? = nil, source: String? = nil, eventId: String? = nil, decision: WivynKit.AutomationEventDecisionKind? = nil, limit: Int? = nil, offset: Int? = nil) {
+          self.automationId = automationId
+          self.source = source
+          self.eventId = eventId
+          self.decision = decision
+          self.limit = limit
+          self.offset = offset
+        }
+
+        enum CodingKeys: String, CodingKey { case automationId; case source; case eventId; case decision; case limit; case offset }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          automationId = try container.decodeIfPresent(WivynKit.AutomationId.self, forKey: .automationId)
+          source = try container.decodeIfPresent(String.self, forKey: .source)
+          eventId = try container.decodeIfPresent(String.self, forKey: .eventId)
+          decision = try container.decodeIfPresent(WivynKit.AutomationEventDecisionKind.self, forKey: .decision)
+          limit = try container.decodeIfPresent(Int.self, forKey: .limit)
+          offset = try container.decodeIfPresent(Int.self, forKey: .offset)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encodeIfPresent(automationId, forKey: .automationId)
+          try container.encodeIfPresent(source, forKey: .source)
+          try container.encodeIfPresent(eventId, forKey: .eventId)
+          try container.encodeIfPresent(decision, forKey: .decision)
+          try container.encodeIfPresent(limit, forKey: .limit)
+          try container.encodeIfPresent(offset, forKey: .offset)
+        }
+      }
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var decisions: [WivynKit.AutomationEventDecision]
+
+        public init(decisions: [WivynKit.AutomationEventDecision]) {
+          self.decisions = decisions
+        }
+
+        enum CodingKeys: String, CodingKey { case decisions }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          decisions = try container.decode([WivynKit.AutomationEventDecision].self, forKey: .decisions)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(decisions, forKey: .decisions)
         }
       }
     }

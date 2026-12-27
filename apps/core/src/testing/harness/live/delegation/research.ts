@@ -56,7 +56,7 @@ const FACT_SPECS = {
         'const outcome = await submission.wait(BACKGROUND_CONTEXT);',
         "if (outcome.status !== 'done')",
       ),
-      g(AUTOMATIONS_RUNNER, 'return store().finishRun(runId, {', "status: 'succeeded'"),
+      g(AUTOMATIONS_RUNNER, 'return finalizeAndNotify(runId, {', "status: 'succeeded'"),
     ],
   },
   'automations.script_silent': {
@@ -152,7 +152,7 @@ const PATH_ANCHORS: Readonly<Record<PrimaryPath, { file: SnapshotFile; snippets:
     snippets: [
       'const outcome = await submission.wait(BACKGROUND_CONTEXT);',
       "if (outcome.status !== 'done')",
-      'return store().finishRun(runId, {',
+      'return finalizeAndNotify(runId, {',
       'agent_turn_',
       "status: 'silent'",
     ],

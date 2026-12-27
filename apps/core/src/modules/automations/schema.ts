@@ -1,5 +1,86 @@
-import { ConversationIdSchema, defineContract } from '@wivyn/protocol';
+import {
+  type Automation,
+  type AutomationEventDecision,
+  type AutomationEventDecisionKind,
+  AutomationEventDecisionKindSchema,
+  AutomationEventDecisionSchema,
+  AutomationIdSchema,
+  type AutomationMode,
+  AutomationModeSchema,
+  type AutomationRun,
+  type AutomationRunStatus,
+  AutomationRunStatusSchema,
+  type AutomationRunTriggerKind,
+  AutomationRunTriggerKindSchema,
+  AutomationRunSchema,
+  type AutomationScheduleKind,
+  AutomationScheduleKindSchema,
+  AutomationSchema,
+  type AutomationTrigger,
+  AutomationTriggerSchema,
+  type AutomationUntil,
+  AutomationUntilSchema,
+  automations as automationsContract,
+  type EventFilter,
+  type EventFilterMode,
+  EventFilterModeSchema,
+  type EventFilterOp,
+  EventFilterOpSchema,
+  type EventFilterRule,
+  EventFilterRuleSchema,
+  EventFilterSchema,
+  type RoutineEventInput,
+  RoutineEventInputSchema,
+  type StandingOrder,
+  StandingOrderSchema,
+} from '@wivyn/protocol';
 import { z } from 'zod';
+
+export {
+  automationsContract,
+  AutomationEventDecisionKindSchema,
+  AutomationEventDecisionSchema,
+  AutomationIdSchema,
+  AutomationModeSchema,
+  AutomationRunSchema,
+  AutomationRunStatusSchema,
+  AutomationRunTriggerKindSchema,
+  AutomationScheduleKindSchema,
+  AutomationSchema,
+  AutomationTriggerSchema,
+  AutomationUntilSchema,
+  EventFilterModeSchema,
+  EventFilterOpSchema,
+  EventFilterRuleSchema,
+  EventFilterSchema,
+  RoutineEventInputSchema,
+  StandingOrderSchema,
+  type Automation,
+  type AutomationEventDecision,
+  type AutomationEventDecisionKind,
+  type AutomationMode,
+  type AutomationRun,
+  type AutomationRunStatus,
+  type AutomationRunTriggerKind,
+  type AutomationScheduleKind,
+  type AutomationTrigger,
+  type AutomationUntil,
+  type EventFilter,
+  type EventFilterMode,
+  type EventFilterOp,
+  type EventFilterRule,
+  type RoutineEventInput,
+  type StandingOrder,
+};
+
+export const ROUTINE_SILENT_TOOL = 'routine_report_silent' as const;
+
+export const RoutineSilentDetailsSchema = z.strictObject({
+  silent: z.literal(true),
+  reason: z.string().max(500).nullable(),
+});
+
+export type RoutineSilentDetails = z.infer<typeof RoutineSilentDetailsSchema>;
 
 export const AUTOMATIONS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS standing_orders (
@@ -34,7 +115,17 @@ CREATE TABLE IF NOT EXISTS automations (
   last_run_at INTEGER,
   next_run_at INTEGER,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  trigger_kind TEXT NOT NULL DEFAULT 'schedule' CHECK(trigger_kind IN ('schedule', 'event')),
+  trigger_json TEXT,
+  expires_at INTEGER,
+  max_runs INTEGER,
+  until_json TEXT,
+  run_count INTEGER NOT NULL DEFAULT 0,
+  disabled_at INTEGER,
+  disabled_reason TEXT,
+  config_rev INTEGER NOT NULL DEFAULT 0,
+  lifecycle_gen INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE INDEX IF NOT EXISTS automations_due ON automations(enabled, next_run_at);
@@ -50,176 +141,106 @@ CREATE TABLE IF NOT EXISTS automation_runs (
   staged_branch TEXT,
   started_at INTEGER NOT NULL,
   finished_at INTEGER,
-  error TEXT
+  error TEXT,
+  trigger_kind TEXT,
+  event_source TEXT,
+  event_type TEXT,
+  event_id TEXT,
+  request_id TEXT,
+  silent_reason TEXT,
+  mode TEXT
 );
 
 CREATE INDEX IF NOT EXISTS automation_runs_by_automation
   ON automation_runs(automation_id, started_at DESC);
 CREATE INDEX IF NOT EXISTS automation_runs_started
   ON automation_runs(started_at DESC);
+
+CREATE TABLE IF NOT EXISTS automation_event_decisions (
+  id TEXT PRIMARY KEY,
+  automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  subject TEXT,
+  decision TEXT NOT NULL CHECK(decision IN ('allowed', 'dropped')),
+  reason TEXT NOT NULL,
+  run_id TEXT REFERENCES automation_runs(id) ON DELETE SET NULL,
+  payload_preview TEXT,
+  decided_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS automation_event_decisions_by_automation
+  ON automation_event_decisions(automation_id, decided_at DESC);
+CREATE INDEX IF NOT EXISTS automation_event_decisions_decided
+  ON automation_event_decisions(decided_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS automation_event_decisions_dedup
+  ON automation_event_decisions(automation_id, source, event_id)
+  WHERE decision = 'allowed';
+
+CREATE TABLE IF NOT EXISTS event_source_cursors (
+  source_id TEXT PRIMARY KEY,
+  cursor TEXT,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS automation_deferred_payloads (
+  id TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  subject TEXT,
+  occurred_at INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  metadata_json TEXT,
+  payload_preview TEXT,
+  byte_size INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS automation_deferred_events (
+  id TEXT PRIMARY KEY,
+  automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  subject TEXT,
+  occurred_at INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  metadata_json TEXT,
+  payload_preview TEXT,
+  enqueued_at INTEGER NOT NULL,
+  lifecycle_gen INTEGER NOT NULL DEFAULT 1,
+  payload_id TEXT REFERENCES automation_deferred_payloads(id) ON DELETE CASCADE,
+  byte_size INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS automation_deferred_events_dedup
+  ON automation_deferred_events(automation_id, source, event_id);
+CREATE INDEX IF NOT EXISTS automation_deferred_events_queue
+  ON automation_deferred_events(automation_id, enqueued_at ASC);
 `;
 
-export const AutomationIdSchema = z.string().min(1).max(200);
-export const AutomationModeSchema = z.enum(['script_only', 'agent', 'code_dry_run']);
-export const AutomationScheduleKindSchema = z.enum(['cron', 'interval', 'once']);
-export const AutomationRunStatusSchema = z.enum(['running', 'succeeded', 'silent', 'failed', 'skipped']);
+export const AUTOMATIONS_M4_INDEXES = `
+CREATE INDEX IF NOT EXISTS automations_enabled_trigger
+  ON automations(enabled, trigger_kind);
+CREATE INDEX IF NOT EXISTS automations_enabled_expires
+  ON automations(enabled, expires_at)
+  WHERE expires_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS automation_runs_status
+  ON automation_runs(status);
+CREATE INDEX IF NOT EXISTS automation_runs_event
+  ON automation_runs(event_id, started_at DESC)
+  WHERE event_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS automation_event_decisions_event
+  ON automation_event_decisions(event_id, decided_at DESC);
+CREATE INDEX IF NOT EXISTS automation_deferred_events_payload
+  ON automation_deferred_events(payload_id)
+  WHERE payload_id IS NOT NULL;
+`;
 
-export const StandingOrderSchema = z.strictObject({
-  id: AutomationIdSchema,
-  title: z.string().min(1).max(200),
-  scope: z.string().max(200),
-  instructions: z.string().min(1).max(4_000),
-  boundaries: z.string().max(2_000),
-  enabled: z.boolean(),
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-});
-
-export const AutomationSchema = z.strictObject({
-  id: AutomationIdSchema,
-  name: z.string().min(1).max(200),
-  description: z.string().max(1_000),
-  mode: AutomationModeSchema,
-  scheduleKind: AutomationScheduleKindSchema,
-  cronExpr: z.string().max(120).nullable(),
-  intervalMinutes: z.number().int().min(1).max(525_600).nullable(),
-  runAt: z.iso.datetime().nullable(),
-  scriptPath: z.string().max(500).nullable(),
-  prompt: z.string().max(8_000).nullable(),
-  cwd: z.string().max(1_000).nullable(),
-  conversationId: ConversationIdSchema.nullable(),
-  enabled: z.boolean(),
-  respectQuietHours: z.boolean(),
-  idleOnly: z.boolean(),
-  activeHoursStartMinute: z.number().int().min(0).max(1439).nullable(),
-  activeHoursEndMinute: z.number().int().min(0).max(1439).nullable(),
-  lastRunAt: z.iso.datetime().nullable(),
-  nextRunAt: z.iso.datetime().nullable(),
-  createdAt: z.iso.datetime(),
-  updatedAt: z.iso.datetime(),
-});
-
-export const AutomationRunSchema = z.strictObject({
-  id: AutomationIdSchema,
-  automationId: AutomationIdSchema,
-  status: AutomationRunStatusSchema,
-  reason: z.string().max(500).nullable(),
-  summary: z.string().max(2_000).nullable(),
-  stdout: z.string().max(64_000).nullable(),
-  conversationId: ConversationIdSchema.nullable(),
-  stagedBranch: z.string().max(200).nullable(),
-  startedAt: z.iso.datetime(),
-  finishedAt: z.iso.datetime().nullable(),
-  error: z.string().max(2_000).nullable(),
-});
-
-export const automationsContract = defineContract({
-  name: 'automations',
-  methods: {
-    list: {
-      input: z.strictObject({
-        includeDisabled: z.boolean().optional(),
-      }),
-      output: z.strictObject({
-        automations: z.array(AutomationSchema).max(200),
-      }),
-    },
-    create: {
-      input: z.strictObject({
-        name: z.string().min(1).max(200),
-        description: z.string().max(1_000).optional(),
-        mode: AutomationModeSchema,
-        scheduleKind: AutomationScheduleKindSchema,
-        cronExpr: z.string().max(120).nullable().optional(),
-        intervalMinutes: z.number().int().min(1).max(525_600).nullable().optional(),
-        runAt: z.iso.datetime().nullable().optional(),
-        scriptPath: z.string().max(500).nullable().optional(),
-        prompt: z.string().max(8_000).nullable().optional(),
-        cwd: z.string().max(1_000).nullable().optional(),
-        conversationId: ConversationIdSchema.nullable().optional(),
-        enabled: z.boolean().optional(),
-        respectQuietHours: z.boolean().optional(),
-        idleOnly: z.boolean().optional(),
-        activeHoursStartMinute: z.number().int().min(0).max(1439).nullable().optional(),
-        activeHoursEndMinute: z.number().int().min(0).max(1439).nullable().optional(),
-      }),
-      output: AutomationSchema,
-    },
-    update: {
-      input: z.strictObject({
-        id: AutomationIdSchema,
-        name: z.string().min(1).max(200).optional(),
-        description: z.string().max(1_000).optional(),
-        mode: AutomationModeSchema.optional(),
-        scheduleKind: AutomationScheduleKindSchema.optional(),
-        cronExpr: z.string().max(120).nullable().optional(),
-        intervalMinutes: z.number().int().min(1).max(525_600).nullable().optional(),
-        runAt: z.iso.datetime().nullable().optional(),
-        scriptPath: z.string().max(500).nullable().optional(),
-        prompt: z.string().max(8_000).nullable().optional(),
-        cwd: z.string().max(1_000).nullable().optional(),
-        conversationId: ConversationIdSchema.nullable().optional(),
-        enabled: z.boolean().optional(),
-        respectQuietHours: z.boolean().optional(),
-        idleOnly: z.boolean().optional(),
-        activeHoursStartMinute: z.number().int().min(0).max(1439).nullable().optional(),
-        activeHoursEndMinute: z.number().int().min(0).max(1439).nullable().optional(),
-      }),
-      output: AutomationSchema,
-    },
-    delete: {
-      input: z.strictObject({ id: AutomationIdSchema }),
-      output: z.strictObject({ deleted: z.boolean() }),
-    },
-    runNow: {
-      input: z.strictObject({ id: AutomationIdSchema }),
-      output: AutomationRunSchema,
-    },
-    runs: {
-      input: z.strictObject({
-        automationId: AutomationIdSchema.optional(),
-        limit: z.number().int().min(1).max(200).optional(),
-      }),
-      output: z.strictObject({
-        runs: z.array(AutomationRunSchema).max(200),
-      }),
-    },
-    standingOrders: {
-      input: z.strictObject({
-        includeDisabled: z.boolean().optional(),
-      }),
-      output: z.strictObject({
-        orders: z.array(StandingOrderSchema).max(200),
-      }),
-    },
-    upsertStandingOrder: {
-      input: z.strictObject({
-        id: AutomationIdSchema.optional(),
-        title: z.string().min(1).max(200),
-        scope: z.string().max(200).optional(),
-        instructions: z.string().min(1).max(4_000),
-        boundaries: z.string().max(2_000).optional(),
-        enabled: z.boolean().optional(),
-      }),
-      output: StandingOrderSchema,
-    },
-    deleteStandingOrder: {
-      input: z.strictObject({ id: AutomationIdSchema }),
-      output: z.strictObject({ deleted: z.boolean() }),
-    },
-  },
-  events: {
-    changed: z.strictObject({}),
-    runCompleted: AutomationRunSchema,
-  },
-});
-
-export type AutomationMode = z.infer<typeof AutomationModeSchema>;
-export type AutomationScheduleKind = z.infer<typeof AutomationScheduleKindSchema>;
-export type AutomationRunStatus = z.infer<typeof AutomationRunStatusSchema>;
-export type StandingOrder = z.infer<typeof StandingOrderSchema>;
-export type Automation = z.infer<typeof AutomationSchema>;
-export type AutomationRun = z.infer<typeof AutomationRunSchema>;
 export type CreateAutomationInput = z.input<typeof automationsContract.methods.create.input>;
 export type UpdateAutomationInput = z.input<typeof automationsContract.methods.update.input>;
 export type UpsertStandingOrderInput = z.input<typeof automationsContract.methods.upsertStandingOrder.input>;
+export type RunsQueryInput = z.input<typeof automationsContract.methods.runs.input>;
+export type EventDecisionsQueryInput = z.input<typeof automationsContract.methods.eventDecisions.input>;

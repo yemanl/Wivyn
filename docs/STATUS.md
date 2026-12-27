@@ -13,7 +13,7 @@ for measured results.
 | Models | One gateway, model sync, conversation selection, title and mind slots | [Legacy multi-provider files](guides/configuration.md) migrate to a single gateway |
 | Tools | Skills, Web, MCP, hooks and LSP | [Configure each directly](architecture/extensions.md). Installed plugin directories are ignored. |
 | Mind | Memory evidence and corrections, emotional context, learned self, sleep, exploration and rollback | Exploration transcripts are read-only. Forgetting does not promise secure erasure |
-| Daily work | Reminders, schedule, calendar integration, automations and standing orders | Calendar and external services depend on local setup |
+| Daily work | Reminders, schedule, calendar integration, event-driven silent-capable bounded routines (automations) and standing orders | Calendar and external services depend on local setup |
 | Connections | Telegram pairing and messaging, context and usage inspection | Reported usage depends on upstream telemetry |
 
 ## Evidence limits

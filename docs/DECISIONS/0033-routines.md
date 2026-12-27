@@ -339,12 +339,20 @@ turn-termination contract—the exact same primitives used by
      ```
      `control: { terminate: true }` stops the generation loop immediately so the model cannot both
      declare silence and emit a contradictory alert reply, saving tokens and eliminating ambiguity.
-2. **Prompt instruction**: `buildAgentPrompt` prepends a short `ROUTINE_SILENT_INSTRUCTION` block
+2. **Prompt instruction**: `buildAgentPrompt` appends a short `ROUTINE_SILENT_INSTRUCTION` block
+   (matching `CODE_DRY_RUN_INSTRUCTION` so the routine's own prompt stays first on line 1)
    explaining that if nothing new is worth reporting to the owner, the agent should call
    `routine_report_silent({ reason })` instead of writing a prose reply.
 3. **Runner settlement rules (`runner.ts`)**:
    - Inspects `result.toolResults` for a non-error `routine_report_silent` entry whose `details`
      parses against `RoutineSilentDetailsSchema` (`{ silent: true, reason: string | null }`).
+     Because Pi Durable sets `record.answer` on the `pi.assistant` entry that emitted a
+     `control: { terminate: true }` tool call while the corresponding `pi.tool-result` entry is
+     appended immediately after it, `readConversationRequestResult`
+     ([`projections.ts`](../../apps/core/src/modules/conversations/projections.ts)) includes any
+     trailing `pi.tool-result` entries matching tool calls from `answerBound` (strictly before
+     `nextBound`) so `result.toolResults` reliably carries `routine_report_silent`'s structured
+     details.
    - For `agent` mode: if present (or if an injected test `agentHandler` returns `{ silent: true }`),
      finalize `automation_runs` with `status: 'silent'`, `summary: null`, `stdout: null`,
      `silentReason: reason ?? 'no_changes'`.
@@ -441,6 +449,28 @@ Routines support three composable, orthogonal stop boundaries:
   `disabled_reason = 'manual'`. Explicit owner re-enable via `update({ id, enabled: true })`
   validates `expiresAt`, clears `disabled_at` and `disabled_reason`, and resets `run_count = 0`
   when re-enabling after `max_runs_reached`.
+- **Manual execution & single-flight lifecycle contract**:
+  - `runNow(id)` permits manually disabled routines (`disabled_reason = 'manual'`) until an
+    automatic stop boundary is reached; once `expiresAt`, `maxRuns`, or `until` (`first_success` or
+    `event`) triggers—including from a manual run on a manually disabled routine—Core persists the
+    automatic `disabled_reason` before rejecting further manual runs (`automation_expired`,
+    `automation_max_runs_reached`, `automation_stopped_by_until`) and requires explicit
+    re-enablement via `update({ id, enabled: true })`.
+  - Single-flight concurrency is enforced by durable `automation_runs` rows (`status = 'running'`),
+    not by holding an in-process lock across run execution. Consequently, `runNow(id)` rejects
+    immediately with `ModuleError('automation_busy')` whenever a run for that routine is already
+    `running` (preventing deadlocks when a routine's agent invokes `automation_run_now` on itself
+    or forms a mutual invocation cycle, and when a recovered run is awaiting reconciliation).
+  - Matching incoming events that arrive while a routine has an in-flight `running` row (live or
+    recovered/unwatched) and remaining `maxRuns` budget are durably persisted in
+    `automation_deferred_events` instead of being discarded, and are automatically drained and
+    audited (`allowed` + run or `dropped` with exact stop reason) as soon as the in-flight run
+    settles.
+  - Event IDs are strictly bounded to `<= 300` characters across all sources without silent
+    truncation (webhook returns `400 event_id_too_long`; IPC/store rejects oversized IDs).
+  - `automations.ingestEvent` and `automations.runs` enforce both record limits and a serialized
+    UTF-8 reply byte ceiling below `WIRE_LIMITS.replyBytes`, reporting accurate totals/`truncated`
+    and allowing omitted results to be retrieved via `eventId` and `offset` pagination.
 
 ### 8. Reuse with M2 and M3
 
