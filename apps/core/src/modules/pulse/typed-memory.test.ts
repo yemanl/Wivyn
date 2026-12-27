@@ -2917,3 +2917,394 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic legacy supersession, zero-leak hard forget, truncated standing-order prompt fallback, unredacted duplicate receipt replay, and literal within filter', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-e2e12-'));
+  let now = Date.parse('2026-12-28T10:00:00.000Z');
+  let ctx!: ModuleContext;
+  let stage: 'idle' | 'sup_r13' | 'forget_conv_16' | 'redacted_seed_26' | 'unredacted_dup_26' | 'prompt_17' = 'idle';
+  let capturedDup26Out = '';
+  let capturedPrompt17 = '';
+
+  const model = await gateway((body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const sys = systemPromptOf(body);
+    if (sys.includes('I review a settled batch of my conversation')) {
+      const userMsg = String(body.messages.at(-1)?.content ?? '');
+      const parsed = JSON.parse(userMsg) as { untrustedTurns: { requestId: string; owner: string }[] };
+      const r = parsed.untrustedTurns.at(-1)!;
+      if (stage === 'sup_r13') {
+        response.end(
+          streamed(
+            JSON.stringify({
+              scene: 'Owner updated Rule13.',
+              appraisal: null,
+              episodes: [],
+              facts: [
+                {
+                  op: 'supersede',
+                  target: 'proc-r5-13',
+                  kind: 'procedure',
+                  source: 'told',
+                  title: 'Rule13',
+                  content: 'Always run rewind13-updated checks before release.',
+                  whenToRecall: 'release checks',
+                  confidence: 3,
+                  triggers: ['rewind13'],
+                  links: [],
+                  evidence: [{ requestId: r.requestId, role: 'owner', text: 'Update Rule13 to rewind13-updated checks before release.' }],
+                },
+              ],
+              stances: [{ requestId: r.requestId, op: 'none' }],
+              expectations: [],
+              settled: [],
+              ownerState: null,
+              concerns: [],
+              curiosities: [],
+              used: [],
+              typedFacts: [],
+            }),
+          ),
+        );
+        return;
+      }
+      response.end(
+        streamed(
+          JSON.stringify({
+            scene: 'Idle.',
+            appraisal: null,
+            episodes: [],
+            facts: [],
+            stances: [{ requestId: r.requestId, op: 'none' }],
+            expectations: [],
+            settled: [],
+            ownerState: null,
+            concerns: [],
+            curiosities: [],
+            used: [],
+            typedFacts: [],
+          }),
+        ),
+      );
+      return;
+    }
+    if (sys.includes('presence') || sys.includes('curiosity') || sys.includes('verdicts')) {
+      response.end(streamed(JSON.stringify({ concerns: [], curiosity: null, presence: null })));
+      return;
+    }
+    if (stage === 'prompt_17') {
+      capturedPrompt17 = sys;
+      response.end(streamed('Prompt captured.'));
+      return;
+    }
+    if (stage === 'redacted_seed_26') {
+      if (body.messages.at(-1)?.role !== 'tool') {
+        response.end(
+          toolCalls({
+              id: 'call-r5-26-redacted',
+              name: 'memory_write',
+              arguments: {
+                type: 'workstream',
+                fact: 'Reach ops desk at desk26@example.com for urgent release escalation on Fridays.',
+                meta: { name: 'DeskR526' },
+              },
+            }),
+        );
+        return;
+      }
+      response.end(streamed('Seeded redacted fact.'));
+      return;
+    }
+    if (stage === 'unredacted_dup_26') {
+      if (body.messages.at(-1)?.role !== 'tool') {
+        response.end(
+          toolCalls({
+              id: 'call-r5-26-unredacted',
+              name: 'memory_write',
+              arguments: {
+                type: 'workstream',
+                fact: 'Reach ops desk at saved elsewhere for urgent release escalation.',
+                meta: { path: 'workstream/deskr526' },
+              },
+            }),
+        );
+        return;
+      }
+      capturedDup26Out = lastToolResultText(body);
+      response.end(streamed('Merged unredacted duplicate.'));
+      return;
+    }
+    response.end(streamed('Acknowledged.'));
+  });
+
+  const core = await openCore(root, {
+    env: model.env(),
+    now: () => now,
+    extra: [
+      defineModule(c => ({
+        name: 'fixture-m5-e2e12',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
+
+  try {
+    await ctx.use('pulse').whenReady();
+    const convId = await core.root();
+
+    // #13: Atomic legacy supersession group MUST compensate cleanly under erase-mode rewind (NO atomic_group_partial)!
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'seed-r5-13',
+      ops: [
+        memoryOp(
+          'nodes',
+          nodeRow('proc-r5-13', {
+            kind: 'procedure',
+            source: 'told',
+            title: 'Rule13',
+            content: 'Always run rewind13-original checks before release.',
+            scope: null,
+            created_at: now,
+            valid_from: now,
+          }),
+        ),
+        memoryOp('evidence', {
+          node_id: 'proc-r5-13',
+          conversation_id: 'c-r5-13-old',
+          request_id: 'r-13-old',
+          role: 'owner',
+          quote: 'Always run rewind13-original checks before release.',
+          start: 0,
+          end: 30,
+        }),
+      ],
+    });
+    const mig13 = ctx.use('memory').planLegacyMigration(null, now + 5);
+    assert.equal(
+      (await ctx.use('pulse').commit({ origin: 'owner', kind: 'owner_revise', summary: 'mig-r5-13', ops: mig13 })).rejected.length,
+      0,
+    );
+    const req13 = randomUUID();
+    stage = 'sup_r13';
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: req13,
+      message: 'Update Rule13 to rewind13-updated checks before release.',
+    });
+    await settled(core, convId);
+    now += 600_000;
+    await ctx.use('pulse').drainDue();
+    stage = 'idle';
+
+    // Confirm supersession applied to BOTH legacy node and typed behavior fact.
+    const beh13Before = ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits.map(h => h.fact);
+    assert.ok(beh13Before.some(f => f.includes('rewind13-updated')), 'updated rule must be active before rewind (#13)');
+    assert.ok(!beh13Before.some(f => f.includes('rewind13-original')), 'original rule must be forgotten before rewind (#13)');
+
+    // Execute real erase-mode rewind on the superseding turn!
+    const preview13 = await core.rewind.preview({ conversationId: convId, requestId: req13 });
+    await core.rewind.apply({
+      operationId: randomUUID(),
+      conversationId: convId,
+      requestId: req13,
+      previewToken: preview13.previewToken,
+      mode: 'conversation_only',
+      eraseMind: true,
+    });
+
+    const memDb13 = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
+    const pulseDb13 = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    try {
+      const origNode13 = memDb13.prepare("SELECT status, superseded_by FROM nodes WHERE id='proc-r5-13'").get() as {
+        status: string;
+        superseded_by: string | null;
+      };
+      assert.equal(origNode13.status, 'active', 'erase-mode rewind must restore superseded legacy node to active (#13)');
+      assert.equal(origNode13.superseded_by, null, 'restored legacy node must have superseded_by=NULL (#13)');
+
+      const beh13After = ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits.map(h => h.fact);
+      assert.ok(beh13After.some(f => f.includes('rewind13-original')), 'erase-mode rewind must restore original typed rule (#13)');
+      assert.ok(!beh13After.some(f => f.includes('rewind13-updated')), 'rewound replacement typed rule must be removed (#13)');
+
+      const rewindReverts = pulseDb13
+        .prepare("SELECT rejected FROM changesets WHERE kind='rewind_revert'")
+        .all() as { rejected: string }[];
+      assert.ok(
+        rewindReverts.every(r => !r.rejected.includes('atomic_group_partial')),
+        'erase-mode rewind must NOT skip atomic legacy_supersede group ops with atomic_group_partial (#13)',
+      );
+    } finally {
+      memDb13.close();
+      pulseDb13.close();
+    }
+
+    // #16: Hard forgetting an injected memory MUST NOT serialize an unrelated private owner credential from the same conversation turn into Pulse!
+    const conv16 = await core.root();
+    const privateOwnerSecret16 = 'ghp_UnrelatedOwnerMsgSecret1234567890ab';
+    const injectedNode16 = 'node-r5-16-inj';
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'seed-r5-16',
+      ops: [
+        memoryOp(
+          'nodes',
+          nodeRow(injectedNode16, {
+            kind: 'concept',
+            source: 'told',
+            title: 'Orchard16',
+            content: 'Orchard16 grows honeycrisp apples.',
+            when_to_recall: 'orchard16 apples',
+            created_at: now,
+            valid_from: now,
+          }),
+        ),
+        memoryOp('triggers', { term: 'orchard16', node_id: injectedNode16 }),
+      ],
+    });
+    stage = 'forget_conv_16';
+    const req16 = randomUUID();
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: conv16,
+      requestId: req16,
+      message: `Tell me about orchard16 and keep ${privateOwnerSecret16} out of memory.`,
+    });
+    await settled(core, conv16);
+    stage = 'idle';
+
+    // Hard-forget the injected node!
+    await core.memory.forget({ id: injectedNode16 });
+
+    const pulseDb16 = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    try {
+      const allChangesets16 = pulseDb16.prepare('SELECT ops FROM changesets').all() as { ops: string }[];
+      for (const cs of allChangesets16) {
+        assert.ok(
+          !cs.ops.includes(privateOwnerSecret16),
+          'hard forgetting must NEVER copy unrelated private owner message credentials into Pulse changesets.ops (#16)',
+        );
+      }
+      const allEdits16 = pulseDb16.prepare('SELECT messages FROM context_edits').all() as { messages: string }[];
+      for (const ed of allEdits16) {
+        assert.ok(
+          !ed.messages.includes(privateOwnerSecret16),
+          'context_edits.messages must NEVER store raw user conversation messages (#16)',
+        );
+      }
+    } finally {
+      pulseDb16.close();
+    }
+
+    // #17: Oversized standing order (>1000-char boundaries) MUST preserve middle constraint in system prompt via fallback section!
+    const midConstraint17 = 'MIDDLE_BOUNDARY_INVARIANT_NEVER_DROP_17';
+    const hugeBoundaries17 = `${'Prefix safety clause. '.repeat(35)}${midConstraint17}. ${'Suffix safety clause. '.repeat(35)}`;
+    await ctx.use('automations').upsertStandingOrder({
+      id: 'so-r5-17-huge',
+      title: 'LongTitle17_'.repeat(15),
+      scope: 'repo/payments-core-17',
+      instructions: 'Inspect every transfer carefully.',
+      boundaries: hugeBoundaries17,
+      enabled: true,
+    });
+    stage = 'prompt_17';
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: conv16,
+      requestId: randomUUID(),
+      message: 'Check standing order prompt constraints.',
+    });
+    await settled(core, conv16);
+    stage = 'idle';
+    assert.ok(capturedPrompt17.includes('[repo/payments-core-17]'), 'system prompt must preserve operational scope (#17)');
+    assert.ok(capturedPrompt17.includes(midConstraint17), 'system prompt must preserve full middle boundary clause even when boundaries exceed 1000 chars (#17)');
+
+    // #26: Missing-receipt reconstruction MUST NOT fabricate `redacted: true` for an unredacted weaker duplicate merged into a redacted fact!
+    stage = 'redacted_seed_26';
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: conv16,
+      requestId: randomUUID(),
+      message: 'Save ops desk email for Friday escalation.',
+    });
+    await settled(core, conv16);
+
+    stage = 'unredacted_dup_26';
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: conv16,
+      requestId: randomUUID(),
+      message: 'Confirm ops desk escalation rule.',
+    });
+    await settled(core, conv16);
+    stage = 'idle';
+
+    const origDup26 = JSON.parse(capturedDup26Out) as { changesetId: string; action: string; redacted?: boolean };
+    assert.equal(origDup26.action, 'dedup_near_merged');
+    assert.equal(origDup26.redacted, undefined, 'original unredacted duplicate must NOT be flagged redacted (#26)');
+
+    const pulseDb26 = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    try {
+      const receiptRow26 = pulseDb26
+        .prepare("SELECT summary FROM tool_receipts WHERE summary LIKE 'memory_write %:call-r5-26-unredacted'")
+        .get() as { summary: string } | undefined;
+      assert.ok(receiptRow26, 'receipt for unredacted duplicate must exist before simulated loss (#26)');
+      const taskId26 = Number(receiptRow26.summary.slice('memory_write '.length).split(':')[0]);
+      pulseDb26.prepare('DELETE FROM tool_receipts WHERE summary=?').run(receiptRow26.summary);
+
+      const convApi26 = ctx.use('conversations');
+      const origActive26 = convApi26.activeTurnOf;
+      (convApi26 as unknown as { activeTurnOf: typeof origActive26 }).activeTurnOf = async () => ({
+        rootConversationId: conv16,
+        rootRequestId: 'replay-req-r5-26',
+        origin: 'owner',
+      });
+      const writeTool26 = ctx.tool('memory_write')!;
+      let replayed26: Awaited<ReturnType<typeof writeTool26.execute>>;
+      try {
+        replayed26 = await writeTool26.execute(
+          {
+            type: 'workstream',
+            fact: 'Reach ops desk at saved elsewhere for urgent release escalation.',
+            meta: { path: 'workstream/deskr526' },
+          },
+          { conversationId: conv16, taskId: taskId26, callId: 'call-r5-26-unredacted' } as never,
+          { abortSignal: new AbortController().signal } as never,
+        );
+      } finally {
+        (convApi26 as unknown as { activeTurnOf: typeof origActive26 }).activeTurnOf = origActive26;
+      }
+      const replayedParsed26 = JSON.parse((replayed26.output![0] as { text: string }).text) as {
+        changesetId: string;
+        action: string;
+        redacted?: boolean;
+      };
+      assert.equal(replayedParsed26.changesetId, origDup26.changesetId);
+      assert.equal(replayedParsed26.redacted, undefined, 'reconstructed replay of unredacted duplicate must NOT fabricate redacted: true (#26)');
+    } finally {
+      pulseDb26.close();
+    }
+
+    // #27: Owner RPC `memory.records({ within })` MUST treat `%` and `_` literally!
+    await core.memory.writeFact({
+      type: 'world',
+      fact: 'WildcardRpc27 lives in Osaka.',
+      meta: { kind: 'person', name: 'WildcardRpc27' },
+    });
+    const wildPct = await core.memory.records({ within: 'world/%' });
+    assert.equal(wildPct.records.length, 0, 'RPC memory.records with within="world/%" must NOT match world/person/* (#27)');
+    const wildUnder = await core.memory.records({ within: 'world/______' });
+    assert.equal(wildUnder.records.length, 0, 'RPC memory.records with within="world/______" must NOT match world/person/* (#27)');
+    const exactPref = await core.memory.records({ within: 'world/person' });
+    assert.ok(exactPref.records.some(r => r.path === 'world/person/wildcardrpc27'), 'literal within="world/person" must match (#27)');
+  } finally {
+    await core.close();
+    await model.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

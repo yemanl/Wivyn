@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import type { ForgetTarget } from './types.js';
 import type { MindValue, Op, TurnRef } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
-import { sanitizeRowSecrets } from './secrets.js';
+import { REDACTED_TRIGGER_SENTINEL } from '../../runtime/mind-rows.js';
+import { detectSecrets, sanitizeRowSecrets } from './secrets.js';
 import { memoryOp, memoryTables, type MemoryStore } from './store.js';
-import { slugifyRecordName } from './typed-normalize.js';
+import { appendSlugSuffix, slugifyRecordName } from './typed-normalize.js';
 
 function parseStringArray(raw: unknown): string[] {
   try {
@@ -39,14 +40,17 @@ function hasSurvivingOwnerSupport(
     if (origin === 'migration' && role === 'owner') {
       return true;
     }
-    // Surviving evidence-free migrated global told procedure whose legacy node is still active.
+    // Surviving evidence-free migrated global told procedure OR owner-revised legacy node (active or archived #12, #24).
     if (conv === 'legacy_node' && req.startsWith('node:')) {
       const nodeId = req.slice('node:'.length);
       if (!deletedNodeIds.has(nodeId)) {
         const node = store.db
-          .prepare("SELECT id, kind, source, scope FROM nodes WHERE id=? AND status='active' AND rewound=0")
+          .prepare("SELECT id, kind, source, scope FROM nodes WHERE id=? AND status IN ('active','archived') AND rewound=0")
           .get(nodeId) as { id: string; kind: string; source: string; scope: string | null } | undefined;
-        if (node && node.kind === 'procedure' && node.source === 'told' && node.scope === null) {
+        if (
+          node &&
+          (origin === 'owner' || (node.kind === 'procedure' && node.source === 'told' && node.scope === null))
+        ) {
           return true;
         }
       }
@@ -115,15 +119,26 @@ export function forgetting(store: MemoryStore) {
       }),
     ];
     const ops: Op[] = [...tombstones];
+    const redactedTriggerNodes = new Set<string>();
     for (const table of ['edges', 'triggers', 'evidence'] as const) {
       const tableKeys = memoryTables[table].keys;
       for (const row of store.db.prepare(`SELECT * FROM ${table}`).all()) {
-        if (
+        const matches =
           table === 'edges'
             ? ids.has(String(row.src)) || ids.has(String(row.dst))
-            : ids.has(String(row.node_id))
-        )
-          ops.push(memoryOp(table, null, sanitizeRowSecrets(row, tableKeys) as never));
+            : ids.has(String(row.node_id));
+        if (!matches) continue;
+        if (table === 'triggers' && detectSecrets(String(row.term ?? '')).length > 0) {
+          const nid = String(row.node_id);
+          if (!redactedTriggerNodes.has(nid)) {
+            redactedTriggerNodes.add(nid);
+            ops.push(
+              memoryOp('triggers', null, { term: REDACTED_TRIGGER_SENTINEL, node_id: nid } as never),
+            );
+          }
+          continue;
+        }
+        ops.push(memoryOp(table, null, sanitizeRowSecrets(row, tableKeys) as never));
       }
     }
     // References from older superseded versions must be detached before the target can be deleted.
@@ -246,27 +261,16 @@ export function forgetting(store: MemoryStore) {
               .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
               .all(predecessors[0]!.id) as { conversation_id: string; request_id: string }[];
             const predTurns = new Set(predEvRows.map(r => JSON.stringify([r.conversation_id, r.request_id])));
-            const factCreatedAt = Number(factRow.created_at ?? 0);
-            const removedHadAuthoringTurn = removedEv.some(
-              r =>
-                !predTurns.has(JSON.stringify([String(r.conversation_id), String(r.request_id)])) &&
-                Number(r.created_at ?? 0) === factCreatedAt,
-            );
-            const removedHadRefiningTurn = removedEv.some(
+            const removedHadDirectAttestation = removedEv.some(
               r => !predTurns.has(JSON.stringify([String(r.conversation_id), String(r.request_id)])),
             );
-            const remainingHasAuthoringTurn = remainingEv.some(
-              r =>
-                !predTurns.has(JSON.stringify([String(r.conversation_id), String(r.request_id)])) &&
-                Number(r.created_at ?? 0) === factCreatedAt,
-            );
-            const remainingHasRefiningTurn = remainingEv.some(
+            const remainingHasDirectAttestation = remainingEv.some(
               r => !predTurns.has(JSON.stringify([String(r.conversation_id), String(r.request_id)])),
             );
-            if (
-              (removedHadAuthoringTurn && !remainingHasAuthoringTurn) ||
-              (removedHadRefiningTurn && !remainingHasRefiningTurn)
-            ) {
+            // Because strictly weaker duplicates never attach directly onto richer facts (#5),
+            // ANY surviving non-inherited evidence row is a genuine direct attestation (including
+            // later independent `dedup_exact` reassertions #6).
+            if (removedHadDirectAttestation && !remainingHasDirectAttestation) {
               markFactDeleted(factRow, remainingEv);
               continue;
             }
@@ -358,9 +362,6 @@ export function forgetting(store: MemoryStore) {
       // 2. If a single-predecessor refinement supersedes a deleted fact (e.g. a deleted multi-source merge),
       //    delete the refinement too whenever it lost its authoring turn (ev.created_at === fact.created_at)
       //    or inherited the deleted contributor without an independent surviving authoring turn.
-      const erasedTurnKeySet = new Set(
-        uniqueErasedRefs.map(r => JSON.stringify([r.conversationId, r.requestId])),
-      );
       let propagated = true;
       while (propagated) {
         propagated = false;
@@ -388,31 +389,42 @@ export function forgetting(store: MemoryStore) {
             )
             .all(factId, erasedRefsJson);
 
+          const allEvRows = store.db
+            .prepare('SELECT * FROM memory_fact_evidence WHERE fact_id=?')
+            .all(factId) as Record<string, unknown>[];
+          const factEvKeys = new Set(
+            allEvRows.map(ev => JSON.stringify([String(ev.conversation_id), String(ev.request_id)])),
+          );
+          // Only predecessors whose evidence was actually carried/merged onto `factRow` (or sleep-merged
+          // contributors) are true lineage dependencies; a later materialized weaker duplicate (#5) does not
+          // taint an independently authored richer fact when the weaker duplicate is erased!
+          const deletedInheritedPreds = predecessors.filter(p => {
+            if (!deletedFactIds.has(p.id)) return false;
+            if (String(factRow.source ?? '') === 'reflected') return true;
+            const pEv = store.db
+              .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
+              .all(p.id) as { conversation_id: string; request_id: string }[];
+            return pEv.some(e => factEvKeys.has(JSON.stringify([e.conversation_id, e.request_id])));
+          });
+          if (deletedInheritedPreds.length === 0) continue;
+
           let shouldDelete = false;
-          if (predecessors.length >= 2) {
+          if (predecessors.length >= 2 && String(factRow.source ?? '') === 'reflected') {
             shouldDelete = true;
           } else {
-            // Single-predecessor successor of a deleted fact (e.g. merged -> refined):
-            // Check whether ANY authoring turn (not inherited from predecessor AND created at fact creation) survives.
-            const predEvRows = store.db
-              .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
-              .all(predecessors[0]!.id) as { conversation_id: string; request_id: string }[];
-            const predTurns = new Set(predEvRows.map(r => JSON.stringify([r.conversation_id, r.request_id])));
-            const factCreatedAt = Number(factRow.created_at ?? 0);
-            const allEvRows = store.db
-              .prepare('SELECT * FROM memory_fact_evidence WHERE fact_id=?')
-              .all(factId) as Record<string, unknown>[];
-            const authoringEv = allEvRows.filter(
-              ev =>
-                !predTurns.has(JSON.stringify([String(ev.conversation_id), String(ev.request_id)])) &&
-                Number(ev.created_at ?? 0) === factCreatedAt,
+            const predTurns = new Set<string>();
+            for (const p of predecessors) {
+              const predEvRows = store.db
+                .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
+                .all(p.id) as { conversation_id: string; request_id: string }[];
+              for (const r of predEvRows) predTurns.add(JSON.stringify([r.conversation_id, r.request_id]));
+            }
+            const survivingDirectEv = remainingEv.filter(
+              ev => !predTurns.has(JSON.stringify([String(ev.conversation_id), String(ev.request_id)])),
             );
-            const survivingAuthoringEv = authoringEv.filter(
-              ev => !erasedTurnKeySet.has(JSON.stringify([String(ev.conversation_id), String(ev.request_id)])),
-            );
-            // If authoring evidence was erased (or fact had no independent authoring evidence),
-            // delete this descendant so surviving non-erased ancestors restore cleanly.
-            if (survivingAuthoringEv.length === 0) {
+            // If no independent non-inherited direct attestation survives, delete this descendant so
+            // surviving non-erased ancestors restore cleanly (#6).
+            if (survivingDirectEv.length === 0) {
               shouldDelete = true;
             }
           }
@@ -706,6 +718,29 @@ export function forgetting(store: MemoryStore) {
         const nextAliases = currentAliases.filter(a => !erasedAliases.has(a) || remainingAliases.has(a));
         const nextAliasesJson = JSON.stringify(nextAliases);
 
+        // #3: Whenever ANY name or alias evidence is erased on a world/workstream record and surviving
+        // identity evidence remains, verify that `recordRow.slug` is STILL supported by a surviving
+        // name or alias; otherwise migrate the canonical path immediately (handles sequential erasures).
+        if (!erasedCanonicalIdentity && (recordType === 'world' || recordType === 'workstream')) {
+          const erasedAnyIdentity = erasedForRecord.some(r => r.field === 'name' || r.field === 'alias');
+          const survivingIdentityValues = remainingForRecord
+            .filter(r => r.field === 'name' || r.field === 'alias')
+            .map(r => String(r.value));
+          if (erasedAnyIdentity && survivingIdentityValues.length > 0) {
+            const currentSlug = String(recordRow.slug);
+            const slugStillSupported = survivingIdentityValues.some(v => {
+              const base = slugifyRecordName(v);
+              if (!base) return false;
+              if (base === currentSlug) return true;
+              const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              return new RegExp(`^${escapedBase}-\\d+$`).test(currentSlug);
+            });
+            if (!slugStillSupported) {
+              erasedCanonicalIdentity = true;
+            }
+          }
+        }
+
         let nextGoal = recordRow.goal === null ? null : String(recordRow.goal);
         if (nextGoal !== null) {
           const erasedCurrentGoal = erasedForRecord.some(r => r.field === 'goal' && String(r.value) === nextGoal);
@@ -761,7 +796,7 @@ export function forgetting(store: MemoryStore) {
             (Boolean(store.db.prepare('SELECT 1 FROM memory_records WHERE path=?').get(candidatePath)) ||
               ops.some(op => op.op === 'memory_records' && op.id === JSON.stringify([candidatePath]) && op.after !== null))
           ) {
-            candidateSlug = `${baseSlug}-${suffix++}`;
+            candidateSlug = appendSlugSuffix(baseSlug, suffix++);
             candidatePath = `${prefix}${candidateSlug}`;
           }
           if (candidatePath !== recordPath) {

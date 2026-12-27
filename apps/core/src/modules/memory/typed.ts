@@ -13,11 +13,12 @@ import {
 import {
   compareFactsForDedup,
   extractCanonicalTokens,
-  MAX_ALIASES_PER_RECORD,
+  mergeAliases,
   normalizeFact,
-  normalizeName,
+  parseAliases,
   validateSingleSentenceFact,
 } from './typed-normalize.js';
+export { mergeAliases, parseAliases };
 
 export const TYPED_MEMORY_TYPES = ['world', 'user_profile', 'behavior', 'workstream'] as const;
 export type TypedMemoryType = (typeof TYPED_MEMORY_TYPES)[number];
@@ -286,29 +287,7 @@ function defaultSourceForProvenance(provenance: TypedFactProvenance): TypedFactS
   }
 }
 
-export function mergeAliases(existing: readonly string[], incoming: readonly string[] | undefined): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of [...existing, ...(incoming ?? [])]) {
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-    const norm = normalizeName(trimmed);
-    if (!norm || seen.has(norm)) continue;
-    seen.add(norm);
-    out.push(trimmed);
-    if (out.length >= MAX_ALIASES_PER_RECORD) break;
-  }
-  return out;
-}
 
-export function parseAliases(raw: unknown): string[] {
-  try {
-    const parsed = JSON.parse(String(raw ?? '[]'));
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
-  } catch {
-    return [];
-  }
-}
 
 function parseTokens(raw: unknown): string[] {
   try {
@@ -852,21 +831,34 @@ export function planTypedWrite(
     }
 
     // Case 2a: equivalent wording -> merge evidence onto existing fact.
-    // If incoming is strictly weaker than a refined/merged existing fact, check whether a superseded
-    // ancestor matches incoming more closely so weaker duplicate evidence strengthens that ancestor
-    // rather than falsely attesting to richer/merged details on `existing` (#6).
+    // INVARIANT (#5, #6, #11): A strictly weaker incoming fact (missing substantive tokens present on `existing`)
+    // MUST NEVER attach its evidence directly onto `existing` (otherwise erasing `existing`'s author would retain
+    // erased details under the weaker turn/order). Route weaker duplicates to a matching superseded ancestor if one
+    // exists, OR materialize `incoming` as a `superseded` predecessor of `existing` so erasing/disabling `existing`
+    // cleanly restores the weaker statement without retaining erased details!
     let evidenceTargetId = existing.id;
     const existingToks = parseTokens(existing.tokens_json);
-    if (incomingTokens.length < existingToks.length) {
+    const incomingTokSet = new Set(incomingTokens);
+    const isStrictlyWeaker = existingToks.some(t => !incomingTokSet.has(t));
+    let materializedPredecessor: TypedFactRow | undefined;
+
+    if (isStrictlyWeaker) {
       const queue: string[] = [existing.id];
       const visitedAnc = new Set<string>([existing.id]);
       let bestAncestor: { row: TypedFactRow; exact: boolean; score: number } | undefined;
       while (queue.length > 0) {
         const curId = queue.shift()!;
-        const preds = store.db
+        const dbPreds = store.db
           .prepare('SELECT * FROM memory_facts WHERE superseded_by=?')
           .all(curId) as TypedFactRow[];
-        for (const p of preds) {
+        const predMap = new Map<string, TypedFactRow>();
+        for (const p of dbPreds) predMap.set(p.id, batchState?.facts.get(p.id) ?? p);
+        if (batchState?.facts) {
+          for (const f of batchState.facts.values()) {
+            if (f.superseded_by === curId) predMap.set(f.id, f);
+          }
+        }
+        for (const p of predMap.values()) {
           if (visitedAnc.has(p.id)) continue;
           visitedAnc.add(p.id);
           queue.push(p.id);
@@ -879,7 +871,7 @@ export function planTypedWrite(
             bestAncestor = { row: p, exact: true, score: 2 };
             break;
           }
-          if (pCmp.kind === 'near_merged' && incomingTokens.length >= pToks.length) {
+          if (pCmp.kind === 'near_merged' && pToks.every(t => incomingTokSet.has(t))) {
             if (!bestAncestor || (!bestAncestor.exact && pCmp.score > bestAncestor.score)) {
               bestAncestor = { row: p, exact: false, score: pCmp.score };
             }
@@ -889,6 +881,31 @@ export function planTypedWrite(
       }
       if (bestAncestor) {
         evidenceTargetId = bestAncestor.row.id;
+      } else {
+        const weakId = randomUUID();
+        materializedPredecessor = {
+          id: weakId,
+          record_path: record.path,
+          type,
+          fact: effectiveFact,
+          normalized_fact: incomingNormalized,
+          tokens_json: JSON.stringify(incomingTokens),
+          fact_date: factDate,
+          valid_from: context.validFrom ?? context.now,
+          valid_until: context.now,
+          status: 'superseded',
+          superseded_by: existing.id,
+          provenance_origin: provenance,
+          source: incomingSource,
+          confidence: incomingConfidence,
+          scope: scope ?? existing.scope,
+          legacy_ref: context.legacyRef ?? null,
+          created_at: context.now,
+          updated_at: context.now,
+          forgotten_at: null,
+          forget_reason: null,
+        };
+        evidenceTargetId = weakId;
       }
     }
 
@@ -899,6 +916,10 @@ export function planTypedWrite(
     };
     ops.push(memoryOp('memory_facts', updatedExisting as unknown as MindValue, existing as unknown as MindValue));
     batchState?.facts.set(updatedExisting.id, updatedExisting);
+    if (materializedPredecessor) {
+      ops.push(memoryOp('memory_facts', materializedPredecessor as unknown as MindValue));
+      batchState?.facts.set(materializedPredecessor.id, materializedPredecessor);
+    }
     const usedTurns = attachEvidenceOps(evidenceTargetId);
     attachRecordMetadataEvidence(usedTurns);
     attachLegacyRefOp(evidenceTargetId);

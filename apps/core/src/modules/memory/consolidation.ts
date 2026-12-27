@@ -224,9 +224,14 @@ export function consolidation(store: MemoryStore) {
     reappraise(ids: readonly string[], now: number) {
       return ids.flatMap(id => {
         const row = store.db.prepare("SELECT * FROM nodes WHERE id=? AND kind='episode'").get(id);
-        return row
-          ? [memoryOp('nodes', { ...row, arousal: Number(row.arousal) * 0.9 } as MindValue, row as MindValue)]
-          : [];
+        if (!row || hasRowSecrets(row, memoryTables.nodes.keys)) return [];
+        return [
+          memoryOp(
+            'nodes',
+            sanitizeRowSecrets({ ...row, arousal: Number(row.arousal) * 0.9 }, memoryTables.nodes.keys) as MindValue,
+            sanitizeRowSecrets(row, memoryTables.nodes.keys) as MindValue,
+          ),
+        ];
       });
     },
   };

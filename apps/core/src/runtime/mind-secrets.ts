@@ -119,41 +119,47 @@ const TIER_A_PATTERNS: readonly {
     category: 'password',
     pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@[^\s]+/gi,
   },
-  // English password/passphrase/code assignments with explicit = / : / ： / -> / => (including JSON {"password":"..."})
+  // Universal English password/passphrase/code assignments:
+  // Supports compound/env/camelCase labels (DB_PASSWORD=..., dbPassword: ..., Wi-Fi password is: ...),
+  // optional verb/preposition connectors (is, was, to, as, set to, changed to, equals),
+  // and explicit separators (=, :, ：, ->, =>, or spaced dash - / – / —).
   {
     category: 'password',
     pattern:
       new RegExp(
-        `\\b(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b["'\x60]?\\s*(?:=|:|：|->|=>)\\s*` +
-          '(?:(["\x27`])([^\\r\\n]+?)\\1|([^\\s"\x27`,;。；，}\\]]{1,}))',
+        `(?:(?<![A-Za-z0-9])|[A-Za-z0-9_.-]+(?:_|(?=[A-Z])))(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b["'\x60]?` +
+          `(?:\\s*(?:(?:is|was|are|were|equals?|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*)?(?:=|:|：|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|` +
+          `\\s+(is|was|are|were|equals?|to|as|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*(?:=|:|：|->|=>|[-–—])?\\s*)` +
+          '(?:(["\x27`])([^\\r\\n]+?)\\2|([^\\s"\x27`,;。；，}\\]]{1,}))',
         'gi',
       ),
     check: (match, text) => {
-      const quoted = match[2];
-      const bare = match[3]?.replace(/\.+$/, '');
+      const proseConnector = match[1]?.toLocaleLowerCase('en');
+      const quoted = match[3];
+      const bare = match[4]?.replace(/[.!?,;:]+$/, '');
       const val = quoted ?? bare ?? '';
       if (!val) return false;
-      if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
-      return true;
-    },
-  },
-  // English password/passphrase/code prose assignments with is / was
-  {
-    category: 'password',
-    pattern:
-      new RegExp(
-        `\\b(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b\\s*(?:is|was)\\s+` +
-          '(?:(["\x27`])([^\\r\\n]+?)\\1|([^\\s"\x27`,;。；，]{1,}))',
-        'gi',
-      ),
-    check: (match, text) => {
-      const quoted = match[2];
-      const bare = match[3]?.replace(/\.+$/, '');
-      const val = quoted ?? bare ?? '';
-      if (!val) return false;
+      if (/^[-–—=:>]+$/.test(val)) return false;
       if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
       if (quoted !== undefined) return true;
-      if (PASSWORD_PREDICATE_STOPWORDS.has(val.toLocaleLowerCase('en'))) return false;
+      const lower = val.toLocaleLowerCase('en');
+      if (PASSWORD_PREDICATE_STOPWORDS.has(lower)) return false;
+      if (proseConnector === 'to') {
+        const before = text.slice(Math.max(0, (match.index ?? 0) - 40), match.index ?? 0);
+        const hasMutationVerb = /\b(?:change|changed|changing|set|setting|update|updated|updating|reset|resetting|switch|switched|rotate|rotated|assign|assigned|make)\b/i.test(before);
+        if (!hasMutationVerb && !/[\d@#$%^&*!_+=\-]/.test(val) && SPACE_CREDENTIAL_STOPWORDS.has(lower)) return false;
+        const INFINITIVE_VERBS = new Set([
+          'log', 'login', 'sign', 'signin', 'access', 'unlock', 'open', 'enter', 'continue', 'proceed',
+          'authenticate', 'verify', 'confirm', 'protect', 'secure', 'prevent', 'avoid', 'keep', 'save',
+          'store', 'view', 'read', 'edit', 'delete', 'run', 'use', 'connect', 'join', 'get', 'start',
+          'stop', 'download', 'install', 'deploy', 'commit', 'push', 'send', 'recover', 'restore',
+          'work', 'ensure', 'allow', 'enable', 'disable', 'check', 'test', 'match', 'meet', 'satisfy',
+          'comply', 'expire', 'rotate', 'change', 'default', 'something', 'anything',
+        ]);
+        if (!hasMutationVerb && INFINITIVE_VERBS.has(lower)) return false;
+      } else if (proseConnector === 'as') {
+        if (SPACE_CREDENTIAL_STOPWORDS.has(lower)) return false;
+      }
       return true;
     },
   },
@@ -163,7 +169,7 @@ const TIER_A_PATTERNS: readonly {
     category: 'password',
     pattern:
       new RegExp(
-        `\\b(?:(${PASSWORD_LABEL_SRC})|(${CREDENTIAL_CODE_LABEL_SRC}))\\b(?:#\\s*)?\\s+` +
+        `(?<![A-Za-z])(?:(${PASSWORD_LABEL_SRC})|(${CREDENTIAL_CODE_LABEL_SRC}))\\b(?:#\\s*)?\\s+` +
           '(?:(["\x27`])([^\\r\\n]+?)\\3|([^\\s"\x27`,;。；，}\\]]{2,}))',
         'gi',
       ),
@@ -173,6 +179,7 @@ const TIER_A_PATTERNS: readonly {
       const bare = match[5]?.replace(/[.!?,;:]+$/, '');
       const val = quoted ?? bare ?? '';
       if (!val) return false;
+      if (/^[-–—=:>]+$/.test(val)) return false;
       if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
       if (quoted !== undefined) return true;
       const lower = val.toLocaleLowerCase('en');
@@ -186,16 +193,24 @@ const TIER_A_PATTERNS: readonly {
       return val.length >= 3;
     },
   },
-  // Chinese password/passcode/verification/recovery code with explicit OR optional separator (e.g. "验证码 123456", "密码: abc", "验证码123456")
+  // Chinese password/passcode/verification/recovery code with explicit OR optional separator (e.g. "验证码 123456", "密码: abc", "把密码改为 hunter2")
   {
     category: 'password',
     pattern:
-      /(?:密码|口令|通行码|验证码|动态码|校验码|安全码|恢复码|备用码|一次性密码)(?:\s*(?:是|为|=|:|：)\s*(?:(["'「『])([^\r\n]+?)["'」』]|([^\s"'」』，。；,;]{1,}))|\s+(?:(["'「『])([^\r\n]+?)["'」』]|([^\s"'」』，。；,;]{1,}))|([A-Za-z0-9_@#$%^&*!+-]{4,}))/gu,
+      new RegExp(
+        '(?:密码|口令|通行码|验证码|动态码|校验码|安全码|恢复码|备用码|一次性密码)' +
+          '(?:\\s*(?:(?:是|为|改为|改成|设为|设置为|重置为|更新为)\\s*(?:=|:|：|->|=>|[-–—])?|(?:=|:|：|->|=>|[-–—]))\\s*' +
+          '(?:(["\x27「『])([^\\r\\n]+?)["\x27」』]|([^\\s"\x27」』，。；,;]{1,}))|' +
+          '\\s+(?:(["\x27「『])([^\\r\\n]+?)["\x27」』]|([^\\s"\x27」』，。；,;]{1,}))|' +
+          '([A-Za-z0-9_@#$%^&*!+-]{4,}))',
+        'gu',
+      ),
     check: (match, text) => {
       const quoted = match[2] ?? match[5];
       const bare = (match[3] ?? match[6] ?? match[7])?.replace(/[.。!！?？]+$/u, '');
       const val = quoted ?? bare ?? '';
       if (!val) return false;
+      if (/^[-–—=:>]+$/.test(val)) return false;
       if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
       if (quoted !== undefined) return true;
       if (CJK_PASSWORD_PREDICATE_STOPWORDS.has(val)) return false;
@@ -273,16 +288,18 @@ const TIER_A_PATTERNS: readonly {
     category: 'token',
     pattern: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]{0,4000}?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
-  // Generic secret/api_key/token + optional separator + high-entropy string
+  // Generic secret/api_key/token + optional separator + high-entropy string (supports env prefixes like MY_API_KEY=...)
   {
     category: 'token',
     pattern: new RegExp(
-      '(?:\\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|' +
-        'client[_ -]?secret|secret[_ -]?key|private[_ -]?key|secret|token)\\b|' +
-        '(?:密钥|私钥|访问令牌))["\'`]?\\s*(?:(?:is|was|是|为|=|:|：)\\s*|\\s+)["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
+      '(?:(?<![A-Za-z])(?:api[_ -]?key|access[_ -]?key|auth[_ -]?key|signing[_ -]?key|' +
+        'encryption[_ -]?key|master[_ -]?key|session[_ -]?key|access[_ -]?token|' +
+        'refresh[_ -]?token|auth[_ -]?token|client[_ -]?secret|secret[_ -]?key|' +
+        'private[_ -]?key|secret|token)\\b|' +
+        '(?:密钥|私钥|访问令牌))["\'`]?\\s*(?:(?:is|was|to|是|为|改为|设为)\\s*(?:=|:|：|->|=>|[-–—])?\\s*|(?:=|:|：|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|\\s+)["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
       'giu',
     ),
-    check: match => Boolean(match[1] && isHighEntropySecret(match[1])),
+    check: (match, text) => Boolean(match[1] && !isSavedElsewhereTail(text, match.index ?? 0, match[1]) && isHighEntropySecret(match[1])),
   },
   // CVV / CVC values
   {
@@ -340,12 +357,12 @@ const TIER_B_PATTERNS: readonly {
       return digits.length >= 7 && digits.length <= 15;
     },
   },
-  // English street addresses: house number (including alphanumeric/hyphenated like 221B, 12A, 42-15) + street name + thoroughfare suffix
+  // English street addresses: house number (including alphanumeric/hyphenated/slashed like 221B, 220-A, 12/B, 42-15, No. 12) + street name + thoroughfare suffix
   {
     category: 'street_address',
     pattern: new RegExp(
-      '\\b\\d{1,6}(?:[A-Za-z]|[-/]\\d{1,5}[A-Za-z]?)?\\s+(?:[NSEW]\\.?\\s+)?(?:[A-Za-z0-9][A-Za-z0-9\'.-]*\\s+){1,4}' +
-        '(?:Street|Avenue|Road|Boulevard|Lane|Drive|Way|Court|Place|Parkway|Circle|Terrace|Square|Trail|Crescent|Close|Mews|Grove|Alley|Plaza|Highway|Row|Gardens|Walk|' +
+      '(?:\\bNo\\.?\\s*)?(?:\\b|#)\\d{1,6}(?:[A-Za-z]|[-/][A-Za-z0-9]{1,5})?\\s+(?:[NSEW]\\.?\\s+)?(?:[A-Za-z0-9][A-Za-z0-9\'.-]*\\s+){1,4}' +
+        '(?:Street|Avenue|Road|Boulevard|Lane|Drive|Way|Court|Place|Parkway|Circle|Terrace|Square|Trail|Crescent|Close|Mews|Grove|Alley|Plaza|Highway|Row|Gardens|Walk|Heights|Loop|Pass|Pike|Commons|' +
         'St|Ave|Rd|Blvd|Ln|Dr|Ct|Pl|Pkwy|Cir|Ter|Sq|Trl|Cres|Hwy)(?:\\.(?!\\w)|\\b)(?:\\s+(?:NE|NW|SE|SW|N|S|E|W)\\b)?' +
         '(?:[,\\s]+(?:Apt\\.?|Suite|Ste\\.?|Unit|Flat|Room|Floor|#)\\s*[A-Za-z0-9-]+)?' +
         '(?:[,\\s]+[A-Za-z][A-Za-z\\s.-]{1,30},?\\s+[A-Z]{2}\\s+\\d{5}(?:-\\d{4})?)?',
@@ -373,28 +390,28 @@ const TIER_B_PATTERNS: readonly {
     category: 'street_address',
     pattern: /(?:邮编|邮政编码)["'`]?\s*(?:是|为|=|:|：)?\s*["'`]?(\d{6})(?!\d)["'`]?/gu,
   },
-  // Chinese granular street / building / unit / room addresses
+  // Chinese granular street / building / unit / room addresses (handles stacked admin prefixes & optional whitespace around numbers/suffixes)
   {
     category: 'street_address',
     pattern:
-      /(?:[\u4e00-\u9fff]{1,12}(?:省|市|区|县))?[\u4e00-\u9fff]{1,12}(?:路|街|大道|巷|弄|胡同)\s*\d+号(?:[\u4e00-\u9fff0-9\-栋幢座单元楼层室号]{0,24})?/gu,
+      /(?:[\u4e00-\u9fff]{1,10}(?:省|市|自治区|特别行政区|区|县|旗|镇|乡|街道)\s*){0,4}[\u4e00-\u9fff]{1,14}(?:路|街|大道|巷|弄|胡同)\s*(?:甲|乙|丙|丁|附)?\s*\d+(?:[-/]\d+|[A-Za-z])?\s*(?:号|弄)(?:[\s\u4e00-\u9fff0-9A-Za-z\-栋幢座单元楼层室号院期区]{0,30})?/gu,
   },
   {
     category: 'street_address',
     pattern:
-      /[\u4e00-\u9fff]{1,12}(?:小区|花园|大厦|公寓|广场|苑|里)\s*\d+(?:栋|幢|号楼|座|单元)(?:\s*\d+(?:单元|层|楼|室|号))*/gu,
+      /[\u4e00-\u9fff]{1,12}(?:小区|花园|大厦|公寓|广场|苑|里)\s*\d+\s*(?:栋|幢|号楼|座|单元)(?:\s*\d+\s*(?:单元|层|楼|室|号))*/gu,
   },
   {
     category: 'street_address',
-    pattern: /(?<!\d)\d{1,3}(?:栋|幢|号楼)\s*\d{1,2}(?:单元)?\s*\d{2,4}(?:室|号)/gu,
+    pattern: /(?<!\d)\d{1,3}\s*(?:栋|幢|号楼)\s*\d{1,2}\s*(?:单元)?\s*\d{2,4}\s*(?:室|号)/gu,
   },
   {
     category: 'street_address',
-    pattern: /(?<![\d.])(?:\d{1,3}(?:栋|幢|号楼|单元|楼|层)\s*)?\d{1,5}(?:室|号房)/gu,
+    pattern: /(?<![\d.])(?:\d{1,3}\s*(?:栋|幢|号楼|单元|楼|层)\s*)?\d{1,5}\s*(?:室|号房)/gu,
   },
   {
     category: 'street_address',
-    pattern: /(?<![\d.])\d{1,3}(?:栋|幢|号楼)\s*\d{1,2}单元(?:\s*\d{1,5}(?:室|号))?/gu,
+    pattern: /(?<![\d.])\d{1,3}\s*(?:栋|幢|号楼)\s*\d{1,2}\s*单元(?:\s*\d{1,5}\s*(?:室|号))?/gu,
   },
 ];
 
@@ -927,6 +944,7 @@ export {
   guardStandingOrderFields,
   hasRowSecrets,
   redactAllSecretSpans,
+  isStandingOrderConstraintTruncated,
   renderStandingOrderBounded,
   renderStandingOrderUnbounded,
   safeRejectionDiagnostic,

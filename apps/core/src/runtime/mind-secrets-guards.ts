@@ -49,38 +49,55 @@ export function renderStandingOrderUnbounded(o: {
   return { title, scope, instructions, boundaries, full, pair };
 }
 
+export const STANDING_ORDER_MAX_FACT_CHARS = 1_000;
+
 /**
  * Render a standing order into a single-sentence behavior fact matching ADR-0034 §8.2.
- * Preserves the complete `(Boundaries: ...)` operational constraints without truncation (#10, #18).
+ * Safety-first budget allocation (#17):
+ *   1. Operational `[scope]` is ALWAYS preserved verbatim (never clipped by a long title).
+ *   2. Operational `(Boundaries: ...)` are preserved 100% untruncated whenever they fit by shrinking title/instructions first.
+ *   3. Instructions are preserved before title.
+ *   4. Only if boundaries/scope themselves exceed the single-fact wire limit are boundaries ellipsized (and flagged
+ *      by `isStandingOrderConstraintTruncated` so the prompt fallback retains full constraints).
  */
-export function renderStandingOrderBounded(
+export function renderStandingOrderBoundedWithMeta(
   o: {
     title: string;
     scope?: string | undefined;
     instructions: string;
     boundaries?: string | undefined;
   },
-  maxFactChars = 1_000,
-): string {
+  maxFactChars = STANDING_ORDER_MAX_FACT_CHARS,
+): { text: string; constraintsTruncated: boolean } {
   const { title, scope, instructions, boundaries, full } = renderStandingOrderUnbounded(o);
   if (full.length <= maxFactChars) {
-    return full;
+    return { text: full, constraintsTruncated: false };
   }
 
   const scopePart = scope ? ` [${scope}]` : '';
-  const prefix = `${title}${scopePart}: `;
-  const maxPrefixChars = Math.min(prefix.length, Math.min(160, Math.max(24, Math.floor(maxFactChars * 0.16))));
-  const effectivePrefix =
-    prefix.length > maxPrefixChars
-      ? `${prefix.slice(0, Math.max(12, maxPrefixChars - 5)).trimEnd()}...: `
-      : prefix;
+  const fullBoundaryPart = boundaries ? ` (Boundaries: ${boundaries})` : '';
+  // Reserve full scope verbatim whenever it fits inside the wire cap.
+  const minTitleLen = Math.min(title.length, 24);
+  const minInstrLen = Math.min(instructions.length, 48);
+  // Overhead: ": " (2) + "." (1) = 3 chars.
+  const fixedOverhead = 3;
 
-  // Preserve full operational boundaries whenever they fit alongside prefix and >= 80 chars of instructions;
-  // when boundaries themselves exceed the remaining wire budget, preserve head + tail within maxFactChars (#13).
-  const minInstructionBudget = Math.min(instructions.length, 80);
-  let effectiveBoundaryPart = boundaries ? ` (Boundaries: ${boundaries})` : '';
-  const maxBoundaryPartChars = maxFactChars - effectivePrefix.length - minInstructionBudget - 1;
+  // Step 1: Allocate scopePart (Priority 1 — never drop scope for a long title).
+  let effectiveScopePart = scopePart;
+  let constraintsTruncated = false;
+  const maxScopeAllowed = Math.max(0, maxFactChars - fixedOverhead - minTitleLen - Math.min(instructions.length, 24));
+  if (effectiveScopePart.length > maxScopeAllowed) {
+    constraintsTruncated = true;
+    const innerBudget = Math.max(0, maxScopeAllowed - 4); // " [...]"
+    effectiveScopePart =
+      innerBudget >= 4 && scope ? ` [${scope.slice(0, Math.max(1, innerBudget - 3)).trimEnd()}...]` : '';
+  }
+
+  // Step 2: Allocate full boundaries (Priority 2 — shrink title first so boundaries fit 100% untruncated!).
+  let effectiveBoundaryPart = fullBoundaryPart;
+  const maxBoundaryPartChars = maxFactChars - fixedOverhead - effectiveScopePart.length - minTitleLen - minInstrLen;
   if (effectiveBoundaryPart.length > maxBoundaryPartChars) {
+    constraintsTruncated = true;
     const wrapperLen = ' (Boundaries: )'.length;
     const innerBudget = Math.max(0, maxBoundaryPartChars - wrapperLen);
     if (innerBudget >= 24 && boundaries) {
@@ -97,13 +114,57 @@ export function renderStandingOrderBounded(
     }
   }
 
-  const instrBudget = Math.max(1, maxFactChars - effectivePrefix.length - effectiveBoundaryPart.length - 1);
+  // Step 3: Allocate instructions (Priority 3) and then title (Priority 4).
+  const remainingForTitleAndInstr = Math.max(
+    2,
+    maxFactChars - fixedOverhead - effectiveScopePart.length - effectiveBoundaryPart.length,
+  );
+  const instrBudget = Math.min(
+    instructions.length,
+    Math.max(minInstrLen, remainingForTitleAndInstr - minTitleLen),
+  );
   const boundedInstr =
     instructions.length > instrBudget
       ? `${instructions.slice(0, Math.max(1, instrBudget - 3)).trimEnd()}...`
       : instructions;
-  const rendered = `${effectivePrefix}${boundedInstr}${effectiveBoundaryPart}.`;
-  return rendered.length <= maxFactChars ? rendered : `${rendered.slice(0, Math.max(1, maxFactChars - 4)).trimEnd()}...`;
+  const titleBudget = Math.max(1, remainingForTitleAndInstr - boundedInstr.length);
+  const boundedTitle =
+    title.length > titleBudget
+      ? `${title.slice(0, Math.max(1, titleBudget - 3)).trimEnd()}...`
+      : title;
+
+  const rendered = `${boundedTitle}${effectiveScopePart}: ${boundedInstr}${effectiveBoundaryPart}.`;
+  if (rendered.length <= maxFactChars) {
+    return { text: rendered, constraintsTruncated };
+  }
+  return {
+    text: `${rendered.slice(0, Math.max(1, maxFactChars - 4)).trimEnd()}...`,
+    constraintsTruncated: true,
+  };
+}
+
+export function renderStandingOrderBounded(
+  o: {
+    title: string;
+    scope?: string | undefined;
+    instructions: string;
+    boundaries?: string | undefined;
+  },
+  maxFactChars = STANDING_ORDER_MAX_FACT_CHARS,
+): string {
+  return renderStandingOrderBoundedWithMeta(o, maxFactChars).text;
+}
+
+export function isStandingOrderConstraintTruncated(
+  o: {
+    title: string;
+    scope?: string | undefined;
+    instructions: string;
+    boundaries?: string | undefined;
+  },
+  maxFactChars = STANDING_ORDER_MAX_FACT_CHARS,
+): boolean {
+  return renderStandingOrderBoundedWithMeta(o, maxFactChars).constraintsTruncated;
 }
 
 /**

@@ -9,6 +9,7 @@ import type { ForgetTarget } from '../memory/types.js';
 import type { MindLog } from './log.js';
 import { estimateTokens } from '../../runtime/mind-tokens.js';
 import { escapeXml } from '../../runtime/xml.js';
+import { redactAllSecretSpans, sanitizeRowSecrets } from '../../runtime/mind-secrets.js';
 export const FORGET_SCHEMA = `CREATE TABLE context_edits(
  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, request_id TEXT NOT NULL,
  entry_id INTEGER, messages TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','applied','unreachable')), created_at INTEGER NOT NULL
@@ -62,11 +63,29 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
     for (const row of pending) {
       const native = await ctx.use('conversations').resolve(String(row.conversation_id));
       const view = await native.context(context);
-      if (!view.entries.some(entry => entry.id === row.entry_id)) {
+      const liveEntry = view.entries.find(entry => entry.id === row.entry_id);
+      if (!liveEntry) {
         db.prepare("UPDATE context_edits SET state='unreachable' WHERE id=?").run(String(row.id));
         event(String(row.id), String(row.conversation_id), String(row.request_id));
         continue;
       }
+      const parsedPatch = JSON.parse(String(row.messages)) as
+        | Message[]
+        | { kind: 'replace_inner'; content: string };
+      const replacementMessages: Message[] = Array.isArray(parsedPatch)
+        ? parsedPatch
+        : (liveEntry.model ?? []).map(message =>
+            message.role === 'user' && Array.isArray(message.content)
+              ? {
+                  ...message,
+                  content: message.content.map((block, index) =>
+                    index > 0 && block.type === 'text' && block.text.startsWith('<inner>')
+                      ? { ...block, text: parsedPatch.content }
+                      : block,
+                  ),
+                }
+              : message,
+          );
       const submission = await native.submit(
         {
           type: 'write',
@@ -76,7 +95,7 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
               {
                 target: Number(row.entry_id) as never,
                 action: 'replace',
-                messages: JSON.parse(String(row.messages)) as Message[],
+                messages: replacementMessages,
               },
             ],
           },
@@ -97,6 +116,7 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
     target: ForgetTarget,
     extra: readonly Op[] = [],
     origin: 'owner' | 'rewind' = 'owner',
+    extraNodeIds: readonly string[] = [],
   ) {
     if (ctx.has('conversations') && !(await ctx.use('conversations').ensurePreResume())) {
       throw new ModuleError('runtime_unavailable');
@@ -105,7 +125,7 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
     const memory = ctx.use('memory');
     for (;;) {
       const initial = memory.forgetting(target, ctx.now());
-      const ids = new Set(initial.nodeIds);
+      const ids = new Set([...initial.nodeIds, ...extraNodeIds]);
       const edits: Op[] = [];
       for (const row of db.prepare('SELECT * FROM injections ORDER BY rowid').all()) {
         const nodes = JSON.parse(String(row.node_ids)) as string[];
@@ -115,19 +135,10 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
         const native = await ctx.use('conversations').resolve(conversationId);
         const entryId = await ctx.use('conversations').requestEntry(conversationId, requestId);
         const entry = (await native.context(context)).entries.find(entry => entry.id === entryId);
-        const content = removeNodes(String(row.content), ids);
-        const messages = (entry?.model ?? []).map(message =>
-          message.role === 'user' && Array.isArray(message.content)
-            ? {
-                ...message,
-                content: message.content.map((block, index) =>
-                  index > 0 && block.type === 'text' && block.text.startsWith('<inner>')
-                    ? { ...block, text: content }
-                    : block,
-                ),
-              }
-            : message,
-        );
+        const content = redactAllSecretSpans(removeNodes(String(row.content), ids));
+        // Store only the sanitized `<inner>` replacement descriptor in Pulse (never serialize unrelated
+        // private user conversation messages from `entry.model` into changesets #16).
+        const patchDescriptor = { kind: 'replace_inner' as const, content };
         edits.push({
           module: 'pulse',
           op: 'context_edits',
@@ -141,7 +152,7 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
           conversation_id: conversationId,
           request_id: requestId,
           entry_id: entryId ?? null,
-          messages: JSON.stringify(messages),
+          messages: JSON.stringify(patchDescriptor),
           state: entry ? 'pending' : 'unreachable',
           created_at: ctx.now(),
         };
@@ -149,18 +160,22 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
           module: 'pulse',
           op: 'injections',
           id: JSON.stringify([conversationId, requestId]),
-          before: row as MindValue,
-          after: {
-            ...row,
-            node_ids: JSON.stringify(nodes.filter(id => !ids.has(id))),
-            content,
-            tokens: estimateTokens(content),
-          } as MindValue,
+          before: sanitizeRowSecrets(row, forgetTables.injections.keys) as MindValue,
+          after: sanitizeRowSecrets(
+            {
+              ...row,
+              node_ids: JSON.stringify(nodes.filter(id => !ids.has(id))),
+              content,
+              tokens: estimateTokens(content),
+            },
+            forgetTables.injections.keys,
+          ) as MindValue,
         });
       }
       const prepared = memory.forgetting(target, ctx.now());
+      const combinedNodeIds = [...new Set([...prepared.nodeIds, ...extraNodeIds])];
       // Planning reads contexts asynchronously; new evidence siblings must join both deletion and context plans.
-      if (prepared.nodeIds.length !== ids.size || prepared.nodeIds.some(id => !ids.has(id))) continue;
+      if (combinedNodeIds.length !== ids.size || combinedNodeIds.some(id => !ids.has(id))) continue;
       const result = await log.commit({
         origin,
         kind: 'forget',
@@ -170,12 +185,12 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
           ...prepared.ops,
           ...(ctx.has('self')
             ? ctx.use('self').forgetEpisodes(
-                prepared.nodeIds,
+                combinedNodeIds,
                 memory.episodeBasis(
                   ctx
                     .use('self')
                     .reviewState()
-                    .basisIds.filter(id => !prepared.nodeIds.includes(id)),
+                    .basisIds.filter(id => !combinedNodeIds.includes(id)),
                 ),
                 ctx.now(),
               )

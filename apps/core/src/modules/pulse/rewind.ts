@@ -88,6 +88,7 @@ export function rewindMind(
         .filter(record => record.origin === 'turn' || record.origin === 'tool')
         .reverse();
       const restored: string[] = [];
+      const revertedNodeIds = new Set<string>();
       for (const record of records) {
         const step = `compensate:${record.id}`;
         const prior = db
@@ -104,7 +105,7 @@ export function rewindMind(
             op.op === 'memory_fact_evidence' ||
             op.op === 'memory_record_evidence' ||
             op.op === 'memory_legacy_refs');
-        const selected = [...record.ops].filter(op => {
+        const baseSelected = [...record.ops].filter(op => {
           if (
             (op.module === 'memory' && !isTypedMemoryOp(op)) ||
             (op.module === 'emotion' && op.op !== 'appraisals' && op.op !== 'concerns')
@@ -118,12 +119,38 @@ export function rewindMind(
             )
           );
         });
+        // Expand atomic groups (e.g. `legacy_supersede:*`) that bridge graph and typed ops so erase-mode
+        // rewind compensates the full atomic supersession cleanly instead of failing with `atomic_group_partial` (#13).
+        const selectedGroups = new Set(
+          baseSelected.map(op => op.group).filter((g): g is string => typeof g === 'string' && g.length > 0),
+        );
+        const selected = selectedGroups.size
+          ? [...record.ops].filter(
+              op => baseSelected.includes(op) || (typeof op.group === 'string' && selectedGroups.has(op.group)),
+            )
+          : baseSelected;
         if (!selected.length) continue;
         const result = await log.revert(record.id, restored, selected, [marker(step)], 'rewind_revert');
+        for (const op of selected) {
+          if (
+            op.module === 'memory' &&
+            op.op === 'nodes' &&
+            op.before === null &&
+            op.after !== null &&
+            typeof (op.after as Record<string, MindValue>).id === 'string'
+          ) {
+            revertedNodeIds.add(String((op.after as Record<string, MindValue>).id));
+          }
+        }
         restored.push(record.id, result.changesetId);
       }
       if (!done('forget'))
-        await forgetting.forgetUnlocked({ turns: input.turns }, [marker('forget')], 'rewind');
+        await forgetting.forgetUnlocked(
+          { turns: input.turns },
+          [marker('forget')],
+          'rewind',
+          [...revertedNodeIds],
+        );
     }
     const entry = input.turns[0]
       ? await ctx.use('conversations').requestEntry(input.conversationId, input.turns[0].requestId)

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { guardMemoryTextFields, sanitizeRowSecrets } from './secrets.js';
+import { detectSecrets, guardMemoryTextFields, sanitizeRowSecrets } from './secrets.js';
 import { memoryOp, memoryTables } from './store.js';
 import type { MindValue } from '../../runtime/mind.js';
 import {
@@ -249,8 +249,9 @@ export function memoryViews(store: () => MemoryStore, ctx: ModuleContext) {
       if (input.within) {
         const prefix = input.within.trim().replace(/\/+$/, '');
         if (prefix) {
-          where.push("(r.path = ? OR r.path LIKE ? || '/%')");
-          values.push(prefix, prefix);
+          const escaped = prefix.replace(/[\\%_]/g, '\\$&');
+          where.push("(r.path = ? OR r.path LIKE ? ESCAPE '\\')");
+          values.push(prefix, `${escaped}/%`);
         }
       }
       if (position) {
@@ -408,7 +409,7 @@ export function reviseMemory(store: MemoryStore, id: string, changes: Omit<Revis
         ...(changed ? { start: 0, end: 0 } : {}),
       } as MindValue);
     }),
-    ...existingTriggers.map(row => memoryOp('triggers', { ...row, node_id: nodeId } as MindValue)),
+    ...existingTriggers.filter(row => detectSecrets(String(row.term ?? '')).length === 0).map(row => memoryOp('triggers', { ...row, node_id: nodeId } as MindValue)),
     memoryOp('edges', { src: nodeId, dst: id, kind: 'refines', weight: 0.5, updated_at: now }),
     memoryOp(
       'nodes',

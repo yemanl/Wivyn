@@ -213,7 +213,14 @@ export interface MemoryApi {
       priorityPaths?: readonly string[] | undefined;
       recentlyProcessedPaths?: readonly string[] | undefined;
       recentlyProcessedLegacyIds?: readonly string[] | undefined;
-      legacyCursor?: { confidence: number; createdAt: number; id: string; sweepMaxCreatedAt?: number } | null | undefined;
+      legacyCursor?: {
+        confidence: number;
+        createdAt: number;
+        id: string;
+        sweepMaxCreatedAt?: number;
+        arrivalWatermark?: number;
+        arrivalCursor?: { confidence: number; createdAt: number; id: string; maxCreatedAt: number } | null;
+      } | null | undefined;
       factCursors?: Readonly<Record<string, { validFrom: number; id: string }>> | undefined;
     },
   ): {
@@ -221,6 +228,14 @@ export interface MemoryApi {
     legacyNodes: TypedConsolidationLegacyNode[];
     overflowRecordPaths: string[];
     factHasMoreByPath: Record<string, boolean>;
+    nextLegacyCursor?: {
+      confidence: number;
+      createdAt: number;
+      id: string;
+      sweepMaxCreatedAt?: number;
+      arrivalWatermark?: number;
+      arrivalCursor?: { confidence: number; createdAt: number; id: string; maxCreatedAt: number } | null;
+    } | null;
   };
   planTypedSleepConsolidation(
     raw: unknown,

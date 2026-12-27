@@ -2,6 +2,7 @@ import { bigrams } from './lexical.js';
 
 export const MAX_FACT_CHARS = 1_000;
 export const MAX_SLUG_CHARS = 80;
+export const MAX_RECORD_NAME_CHARS = 200;
 export const MAX_ALIASES_PER_RECORD = 32;
 
 const ENGLISH_STOPWORDS = new Set([
@@ -54,6 +55,17 @@ export function slugifyRecordName(name: string): string | null {
   const chars = [...slug];
   const capped = chars.length > MAX_SLUG_CHARS ? chars.slice(0, MAX_SLUG_CHARS).join('').replace(/-+$/g, '') : slug;
   return capped || null;
+}
+
+/** Append a collision suffix while strictly preserving MAX_SLUG_CHARS (80 code points) (#22). */
+export function appendSlugSuffix(baseSlug: string, suffix: number | string): string {
+  const tail = `-${String(suffix).normalize('NFKC').toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]+/gu, '')}`;
+  const tailChars = [...tail];
+  const maxBase = Math.max(1, MAX_SLUG_CHARS - tailChars.length);
+  const baseChars = [...baseSlug];
+  const prefix =
+    baseChars.length > maxBase ? baseChars.slice(0, maxBase).join('').replace(/-+$/g, '') : baseSlug;
+  return `${prefix || 'r'}${tail}`;
 }
 
 const BULLET_LIST_RE = /(?:^|\r?\n)\s*(?:[-*•]\s+|\d+[.)]\s+)/u;
@@ -127,7 +139,7 @@ export function normalizeFact(fact: string): string {
   // Strip leading and trailing terminal punctuation (leading decimals are already "0.x").
   s = s.replace(/^[.。!！;；?？,\s]+|[.。!！;；?？,\s]+$/gu, '');
   // Strip redundant internal punctuation except value/ID/sign/comparison-significant characters.
-  s = s.replace(/[^\p{L}\p{N}.\-+_/#%$€¥£:<>≤≥≠≈~=\s]/gu, ' ');
+  s = s.replace(/[^\p{L}\p{N}.\-+_/#%$€¥£:<>≤≥≠≈~=×÷±°‰Ω\s]/gu, ' ');
   // Strip standalone periods that are not inside decimals/versions/identifiers.
   s = s.replace(/(?<![\p{L}\p{N}])\.+|\.+(?![\p{L}\p{N}])/gu, ' ');
   return s.replace(/\s+/g, ' ').trim();
@@ -209,8 +221,9 @@ const VALUE_MAGNITUDE_AND_UNIT =
   'ghz|mhz|khz|hz|km|cm|mm|um|µm|μm|nm|m|miles?|mi|yards?|yd|feet|ft|inches?|in|' +
   'kg|mg|ug|µg|μg|g|lbs?|oz|tons?|ml|dl|cl|l|liters?|litres?|gal|gallons?|' +
   'gw|mw|kw|w|kv|mv|v|ma|a|db|fps|rps|qps|tps|rpm|px|rem|em|pt|vw|vh|' +
-  'pct|percent|percentage|pp|times|fold|x)\\b|' +
-  '\\s*(?:°[cf]|%|万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|' +
+  'pa|kpa|mpa|kj|mj|kn|mol|rad|sr|lm|lx|bq|gy|sv|wb|am|pm|' +
+  'pct|percent|percentage|pp|times|fold|x)(?:\\/[A-Za-zµμ]+)?\\b|' +
+  '\\s*(?:°[CFKcfk]?|%|‰|×|÷|Ω|万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|' +
   '千|百|毫秒|微秒|纳秒|秒|分钟|小时|天|日|周|星期|个月|月|年|千米|公里|米|厘米|毫米|' +
   '千克|公斤|克|毫克|吨|升|毫升|字节|比特|次|倍|折|人民币|美元|欧元|港币|日元|英镑|元))' +
   '(?:\\s*(?:以上|以下|以内|以外|之前|之后))?' +
@@ -218,33 +231,88 @@ const VALUE_MAGNITUDE_AND_UNIT =
 
 const VALUE_PREFIX_BOUNDARY = '(?<![A-Za-z0-9_\\u00C0-\\u024F\\u0400-\\u04FF])';
 
-const VALUE_PATTERNS = [
-  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\b\\d{4}-\\d{2}-\\d{2}\\b`, 'giu'),
-  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\b\\d{4}\\/\\d{1,2}\\/\\d{1,2}\\b`, 'giu'),
-  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d{4}年\\d{1,2}月(?:\\d{1,2}[日号])?(?:之前|之后|前|后)?`, 'giu'),
-  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d{1,2}月\\d{1,2}[日号](?:之前|之后|前|后)?`, 'giu'),
+type ValuePatternSpec = {
+  re: RegExp;
+  preserveUnitCase?: boolean;
+  /** Optional filter for generic uppercase/mixed-case unit suffixes (e.g. "5 K", "5 F", "5 C", "5 Ω"). */
+  rejectIfStopwordUnit?: boolean;
+};
+
+const VALUE_PATTERNS: readonly ValuePatternSpec[] = [
+  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\b\\d{4}-\\d{2}-\\d{2}\\b`, 'giu') },
+  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\b\\d{4}\\/\\d{1,2}\\/\\d{1,2}\\b`, 'giu') },
+  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d{4}年\\d{1,2}月(?:\\d{1,2}[日号])?(?:之前|之后|前|后)?`, 'giu') },
+  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d{1,2}月\\d{1,2}[日号](?:之前|之后|前|后)?`, 'giu') },
   // Claim comparison/signed/currency/percentage/unitized-quantity spans BEFORE semver & bare numbers.
-  new RegExp(
-    `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?[$€¥£]\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:hundred|thousand|million|billion|trillion|[kmbt])\\b)?`,
-    'giu',
-  ),
-  new RegExp(
-    `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?${VALUE_MAGNITUDE_AND_UNIT}`,
-    'giu',
-  ),
-  new RegExp(
-    `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?(?:\\s*|-)(?:hundred|thousand|million|billion|trillion)\\b`,
-    'giu',
-  ),
+  {
+    re: new RegExp(
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?[$€¥£]\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:hundred|thousand|million|billion|trillion|[kmbt])\\b)?`,
+      'giu',
+    ),
+    preserveUnitCase: true,
+  },
+  {
+    re: new RegExp(
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?${VALUE_MAGNITUDE_AND_UNIT}`,
+      'giu',
+    ),
+    preserveUnitCase: true,
+  },
+  // Case-sensitive 1-3 letter uppercase/mixed-case scientific/engineering units (e.g. "5 K", "5 F", "5 C", "5 J", "5 N", "5 T", "5 B", "5 Ω") (#4).
+  {
+    re: new RegExp(
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?(?:\\s*|-)([A-Z][A-Za-z]{0,2}(?:\\/[A-Za-zµμ]+)?)(?![A-Za-z])`,
+      'gu',
+    ),
+    preserveUnitCase: true,
+    rejectIfStopwordUnit: true,
+  },
+  {
+    re: new RegExp(
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?(?:\\s*|-)(?:hundred|thousand|million|billion|trillion)\\b`,
+      'giu',
+    ),
+  },
   // Fractions & ratios (e.g. "1/2" vs "1/4", "1:2" vs "2:1")
-  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d+(?:\\.\\d+)?[:/]\\d+(?:\\.\\d+)?\\b`, 'giu'),
-  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?[+-]\\s*\\d+(?:\\.\\d+)?\\b`, 'giu'),
-  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF+\-$€¥£<>≤≥≠≈~=])(?:v\d+\.\d+(?:\.\d+)*(?:-[a-z0-9.]+)?|\d+\.\d+\.\d+(?:-[a-z0-9.]+)?|\d+\.\d+-[a-z0-9.]+)\b/giu,
-  /\b(?:pr|adr|issue|bug|ticket|rfc|m\d|q[1-4])[-_#]?\d+\b/gi,
-  /\b[a-z]{1,6}-\d+\b/gi,
-  /#\d+\b/g,
-  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?\\b`, 'giu'),
+  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d+(?:\\.\\d+)?[:/]\\d+(?:\\.\\d+)?\\b`, 'giu') },
+  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?[+-]\\s*\\d+(?:\\.\\d+)?\\b`, 'giu') },
+  {
+    re: /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF+\-$€¥£<>≤≥≠≈~=])(?:v\d+\.\d+(?:\.\d+)*(?:-[a-z0-9.]+)?|\d+\.\d+\.\d+(?:-[a-z0-9.]+)?|\d+\.\d+-[a-z0-9.]+)\b/giu,
+  },
+  { re: /\b(?:pr|adr|issue|bug|ticket|rfc|m\d|q[1-4])[-_#]?\d+\b/gi },
+  { re: /\b[a-z]{1,6}-\d+\b/gi },
+  { re: /#\d+\b/g },
+  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?\\b`, 'giu') },
 ];
+
+const CASE_INSENSITIVE_UNITS = new Set([
+  'usd', 'eur', 'cny', 'rmb', 'gbp', 'jpy', 'hkd', 'cad', 'aud', 'chf', 'krw', 'inr', 'sgd',
+  'hundred', 'thousand', 'million', 'billion', 'trillion',
+  'byte', 'bytes', 'bit', 'bits', 'sec', 'secs', 'second', 'seconds', 'min', 'mins', 'minute', 'minutes',
+  'hr', 'hrs', 'hour', 'hours', 'day', 'days', 'wk', 'wks', 'week', 'weeks', 'mo', 'mos', 'month', 'months',
+  'yr', 'yrs', 'year', 'years', 'mile', 'miles', 'yard', 'yards', 'feet', 'inch', 'inches',
+  'lb', 'lbs', 'oz', 'ton', 'tons', 'liter', 'liters', 'litre', 'litres', 'gal', 'gallons',
+  'pct', 'percent', 'percentage', 'times', 'fold',
+]);
+
+function canonicalizeCriticalSpan(raw: string, preserveUnitCase: boolean): string {
+  if (!preserveUnitCase) {
+    return raw.toLocaleLowerCase('en').replace(/\s+/g, '');
+  }
+  // Lowercase comparator prefix before the first digit/currency/sign, while preserving EXACT case
+  // of SI/IEC/scientific unit suffixes (MW vs mW, MB vs Mb, K vs F, Ms vs ms, 5× vs 5) (#4).
+  const numIdx = raw.search(/[+-]?[$€¥£]?\d/);
+  if (numIdx < 0) return raw.toLocaleLowerCase('en').replace(/\s+/g, '');
+  const prefix = raw.slice(0, numIdx).toLocaleLowerCase('en').replace(/\s+/g, '');
+  const rest = raw.slice(numIdx).replace(/\s+/g, '');
+  const unitMatch = /^([+-]?[$€¥£]?\d+(?:\.\d+)?)(.*)$/.exec(rest);
+  if (!unitMatch) return `${prefix}${rest}`;
+  const numPart = unitMatch[1]!;
+  const unitPart = unitMatch[2]!;
+  const unitLower = unitPart.replace(/^-/, '').toLocaleLowerCase('en');
+  const normUnit = CASE_INSENSITIVE_UNITS.has(unitLower) ? unitPart.toLocaleLowerCase('en') : unitPart;
+  return `${prefix}${numPart}${normUnit}`;
+}
 
 type ValueOccurrence = {
   value: string;
@@ -279,21 +347,27 @@ function extractContentTokensSequence(text: string): string[] {
 }
 
 function extractValueOccurrences(fact: string): ValueOccurrence[] {
-  const folded = stripThousandsCommas(normalizeUnicodeOperators(fact.normalize('NFKC').toLocaleLowerCase('en')));
+  const preserved = stripThousandsCommas(normalizeUnicodeOperators(fact.normalize('NFKC')));
+  const folded = preserved.toLocaleLowerCase('en');
 
   const claimed: { start: number; end: number; value: string; raw: string }[] = [];
 
-  for (const re of VALUE_PATTERNS) {
-    re.lastIndex = 0;
-    for (const match of folded.matchAll(re)) {
+  for (const spec of VALUE_PATTERNS) {
+    spec.re.lastIndex = 0;
+    const sourceText = spec.preserveUnitCase ? preserved : folded;
+    for (const match of sourceText.matchAll(spec.re)) {
+      if (spec.rejectIfStopwordUnit) {
+        const unitCandidate = (match[1] ?? '').toLocaleLowerCase('en');
+        if (!unitCandidate || ENGLISH_STOPWORDS.has(unitCandidate)) continue;
+      }
       const start = match.index ?? 0;
       const end = start + match[0].length;
       if (claimed.some(span => start < span.end && end > span.start)) continue;
       claimed.push({
         start,
         end,
-        raw: match[0],
-        value: match[0].replace(/\s+/g, ''),
+        raw: match[0].toLocaleLowerCase('en'),
+        value: canonicalizeCriticalSpan(match[0], Boolean(spec.preserveUnitCase)),
       });
     }
   }
@@ -638,16 +712,19 @@ export function compareFactsForDedup(
   existing: { fact: string; normalizedFact: string; tokens: readonly string[] },
   incoming: { fact: string; normalizedFact: string; tokens: readonly string[] },
 ): DedupComparison {
-  if (existing.normalizedFact === incoming.normalizedFact) {
-    return { kind: 'exact' };
-  }
-
   const occExisting = extractValueOccurrences(existing.fact);
   const occIncoming = extractValueOccurrences(incoming.fact);
   const valuesExisting = occExisting.map(o => o.value).sort();
   const valuesIncoming = occIncoming.map(o => o.value).sort();
   const negExisting = extractNegationPolarity(existing.fact);
   const negIncoming = extractNegationPolarity(incoming.fact);
+
+  const valuesDiffer = !sameSorted(valuesExisting, valuesIncoming) || !valueBindingsCompatible(occExisting, occIncoming);
+  const negationDiffers = negExisting !== negIncoming;
+
+  if (existing.normalizedFact === incoming.normalizedFact && !valuesDiffer && !negationDiffers) {
+    return { kind: 'exact' };
+  }
 
   const setA = new Set(existing.tokens);
   const setB = new Set(incoming.tokens);
@@ -659,9 +736,6 @@ export function compareFactsForDedup(
   const unionLen = setA.size + setB.size - intersection;
   const jaccard = unionLen > 0 ? intersection / unionLen : 0;
   const containment = minLen > 0 ? intersection / minLen : 0;
-
-  const valuesDiffer = !sameSorted(valuesExisting, valuesIncoming) || !valueBindingsCompatible(occExisting, occIncoming);
-  const negationDiffers = negExisting !== negIncoming;
 
   if (valuesDiffer || negationDiffers) {
     const valSet = new Set([...valuesExisting, ...valuesIncoming]);
@@ -715,4 +789,28 @@ export function compareFactsForDedup(
     return { kind: 'near_refined', score: Math.max(jaccard, containment, dice) };
   }
   return { kind: 'near_merged', score: Math.max(jaccard, containment, dice) };
+}
+
+export function mergeAliases(existing: readonly string[], incoming: readonly string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [...existing, ...(incoming ?? [])]) {
+    const trimmed = raw.trim().slice(0, MAX_RECORD_NAME_CHARS);
+    if (!trimmed) continue;
+    const norm = normalizeName(trimmed);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(trimmed);
+    if (out.length >= MAX_ALIASES_PER_RECORD) break;
+  }
+  return out;
+}
+
+export function parseAliases(raw: unknown): string[] {
+  try {
+    const parsed = JSON.parse(String(raw ?? '[]'));
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
 }

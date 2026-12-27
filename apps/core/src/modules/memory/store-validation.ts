@@ -299,6 +299,11 @@ export function attachMemoryValidation(
           for (const [field, bVal, aVal] of checks) {
             if (bVal !== aVal && typeof bVal === 'string' && bVal.length > 0) {
               const wasTombstoned = tombSet?.has(`${field}:${bVal}`) ?? false;
+              // System/default lifecycle transitions ('archived' from deterministic sleep archival, and default 'active')
+              // do not create user memory_record_evidence rows; only block them if explicitly tombstoned (#10).
+              if (field === 'lifecycle' && (bVal === 'archived' || bVal === 'active') && !wasTombstoned) {
+                continue;
+              }
               if (wasTombstoned || !hasSurvivingFieldEvidence(field, bVal)) {
                 if (
                   wasTombstoned ||

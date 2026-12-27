@@ -3,13 +3,14 @@ import type { MindValue, Op } from '../../runtime/mind.js';
 import type { StandingOrder } from '../automations/schema.js';
 import { renderStandingOrderBounded } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
-import { MAX_FACT_CHARS } from './typed-normalize.js';
+import { MAX_FACT_CHARS, MAX_RECORD_NAME_CHARS, normalizeName, slugifyRecordName } from './typed-normalize.js';
 import type {
   TypedBatchState,
   TypedFactRow,
   TypedLegacyRefRow,
   TypedRecordEvidenceRow,
   TypedRecordRow,
+  TypedWriteMeta,
 } from './typed.js';
 
 export function parseOrderTs(value: string, fallback: number): number {
@@ -412,11 +413,14 @@ export function reconcilePreviousStandingOrderFact(
   // Keep the shared fact active for the surviving sources, transfer canonical legacy_ref if needed,
   // and remove only this order's standing_order evidence row.
   if (otherActiveRefs.length > 0 || hasOtherSurvivingEvidence) {
-    const thisEvRows = store.db
-      .prepare("SELECT * FROM memory_fact_evidence WHERE fact_id=? AND conversation_id='standing_order' AND request_id=?")
-      .all(canonicalFact.id, legacyRef);
-    for (const evRow of thisEvRows) {
-      ops.push(memoryOp('memory_fact_evidence', null, evRow as unknown as MindValue));
+    const lineageFactIds = new Set<string>([canonicalFact.id, ...predecessors.map(p => p.id)]);
+    for (const fid of lineageFactIds) {
+      const thisEvRows = store.db
+        .prepare("SELECT * FROM memory_fact_evidence WHERE fact_id=? AND conversation_id='standing_order' AND request_id=?")
+        .all(fid, legacyRef);
+      for (const evRow of thisEvRows) {
+        ops.push(memoryOp('memory_fact_evidence', null, evRow as unknown as MindValue));
+      }
     }
     if (canonicalFact.legacy_ref === legacyRef) {
       const nextCanonicalRef = otherActiveRefs[0]?.legacy_ref ?? null;
@@ -449,4 +453,142 @@ export function reconcilePreviousStandingOrderFact(
       ops.push(memoryOp('memory_facts', detached as unknown as MindValue, staleRow as unknown as MindValue));
     }
   }
+}
+
+function clampScopedRecordName(base: string, suffix?: string): string {
+  const trimmed = base.trim();
+  if (!suffix) {
+    return trimmed.slice(0, MAX_RECORD_NAME_CHARS).trim();
+  }
+  const tail = ` (${suffix.trim()})`;
+  const maxBase = Math.max(1, MAX_RECORD_NAME_CHARS - tail.length);
+  const head = trimmed.slice(0, maxBase).trim();
+  return `${head}${tail}`.slice(0, MAX_RECORD_NAME_CHARS).trim();
+}
+
+function recordBelongsToDifferentScope(
+  store: MemoryStore,
+  recordPath: string,
+  scope: string,
+  batchState?: TypedBatchState,
+): boolean {
+  if (batchState?.facts) {
+    for (const f of batchState.facts.values()) {
+      if (f.record_path === recordPath && f.scope && f.scope !== scope) {
+        return true;
+      }
+    }
+  }
+  const other = store.db
+    .prepare('SELECT 1 FROM memory_facts WHERE record_path=? AND scope IS NOT NULL AND scope<>? LIMIT 1')
+    .get(recordPath, scope);
+  return Boolean(other);
+}
+
+function workstreamCandidateTakenByOtherScope(
+  store: MemoryStore,
+  candidateName: string,
+  scope: string,
+  batchState?: TypedBatchState,
+): boolean {
+  const slug = slugifyRecordName(candidateName);
+  if (!slug) return true;
+  const path = `workstream/${slug}`;
+  const norm = normalizeName(candidateName);
+  const allRecs = new Map<string, { path: string; name: string; aliases: string }>();
+  for (const r of store.db
+    .prepare("SELECT path, name, aliases FROM memory_records WHERE type='workstream'")
+    .all() as { path: string; name: string; aliases: string }[]) {
+    allRecs.set(r.path, r);
+  }
+  if (batchState?.records) {
+    for (const r of batchState.records.values()) {
+      if (r.type === 'workstream') {
+        allRecs.set(r.path, { path: r.path, name: r.name, aliases: r.aliases });
+      }
+    }
+  }
+  for (const r of allRecs.values()) {
+    let matches = r.path === path || normalizeName(r.name) === norm;
+    if (!matches) {
+      try {
+        const aliases = JSON.parse(r.aliases) as unknown[];
+        matches = Array.isArray(aliases) && aliases.some(a => typeof a === 'string' && normalizeName(a) === norm);
+      } catch {
+        // ignore malformed JSON
+      }
+    }
+    if (matches) {
+      // Never conflate two distinct project scopes (or collide on slug with a different project) (#20).
+      if (r.path === path && normalizeName(r.name) !== norm) return true;
+      if (recordBelongsToDifferentScope(store, r.path, scope, batchState)) return true;
+      // Also check if record exists with NO scope-matching fact yet (e.g. a user-created workstream with same name).
+      const hasSameScope =
+        Boolean(
+          store.db
+            .prepare('SELECT 1 FROM memory_facts WHERE record_path=? AND scope=? LIMIT 1')
+            .get(r.path, scope),
+        ) ||
+        Boolean(
+          batchState?.facts &&
+            [...batchState.facts.values()].some(f => f.record_path === r.path && f.scope === scope),
+        );
+      if (!hasSameScope && r.path === path) {
+        // Allow reusing an unscoped workstream ONLY if it has no other scope; if it has any fact with another scope, blocked above.
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
+export function resolveScopedWorkstreamMeta(
+  store: MemoryStore,
+  scope: string,
+  date: string,
+  batchState?: TypedBatchState,
+): { initial: TypedWriteMeta; fallbacks: TypedWriteMeta[] } {
+  const parts = scope.replace(/[/\\]+$/, '').split(/[/\\]/).filter(Boolean);
+  const rawBaseName = parts.at(-1) || 'project';
+  const baseName = clampScopedRecordName(rawBaseName) || 'project';
+
+  // First check if a workstream record already holds an active/existing fact with this exact scope (#20).
+  if (batchState?.facts) {
+    for (const f of batchState.facts.values()) {
+      if (f.type === 'workstream' && f.scope === scope) {
+        return { initial: { path: f.record_path, scope, date }, fallbacks: [] };
+      }
+    }
+  }
+  const existingScoped = store.db
+    .prepare("SELECT record_path FROM memory_facts WHERE type='workstream' AND scope=? ORDER BY created_at ASC LIMIT 1")
+    .get(scope) as { record_path?: string } | undefined;
+  if (existingScoped?.record_path) {
+    return { initial: { path: existingScoped.record_path, scope, date }, fallbacks: [] };
+  }
+
+  const scopeHash = createHash('sha256').update(scope).digest('hex').slice(0, 8);
+  const parentDir = parts.length >= 2 ? parts.at(-2)!.slice(0, 60) : '';
+  const rawNames: string[] = [];
+  if (slugifyRecordName(baseName)) {
+    rawNames.push(baseName);
+  }
+  if (parentDir) {
+    const withParent = slugifyRecordName(baseName)
+      ? clampScopedRecordName(baseName, parentDir)
+      : clampScopedRecordName(`${parentDir}-${scopeHash}`);
+    if (slugifyRecordName(withParent)) rawNames.push(withParent);
+  }
+  if (slugifyRecordName(baseName)) {
+    rawNames.push(clampScopedRecordName(baseName, scopeHash));
+  }
+  rawNames.push(`project-${scopeHash}`);
+
+  const uniqueNames = [...new Set(rawNames)];
+  const ordered = [
+    ...uniqueNames.filter(n => !workstreamCandidateTakenByOtherScope(store, n, scope, batchState)),
+    ...uniqueNames.filter(n => workstreamCandidateTakenByOtherScope(store, n, scope, batchState)),
+  ];
+  const metas: TypedWriteMeta[] = ordered.map(name => ({ name, scope, date }));
+  return { initial: metas[0]!, fallbacks: metas.slice(1) };
 }

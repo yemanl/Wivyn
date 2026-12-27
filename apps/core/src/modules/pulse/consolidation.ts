@@ -39,6 +39,13 @@ export type TypedLegacyReviewCursorState = {
   createdAt: number;
   id: string;
   sweepMaxCreatedAt?: number;
+  arrivalWatermark?: number;
+  arrivalCursor?: {
+    confidence: number;
+    createdAt: number;
+    id: string;
+    maxCreatedAt: number;
+  } | null;
 };
 
 export type TypedSleepCursorState = {
@@ -113,6 +120,31 @@ export function loadPreviousTypedSleepState(database?: () => DatabaseSync): Type
               ...(typeof (parsed.typedLegacyCursor as { sweepMaxCreatedAt?: unknown }).sweepMaxCreatedAt === 'number'
                 ? { sweepMaxCreatedAt: (parsed.typedLegacyCursor as { sweepMaxCreatedAt: number }).sweepMaxCreatedAt }
                 : {}),
+              ...(typeof (parsed.typedLegacyCursor as { arrivalWatermark?: unknown }).arrivalWatermark === 'number'
+                ? { arrivalWatermark: (parsed.typedLegacyCursor as { arrivalWatermark: number }).arrivalWatermark }
+                : {}),
+              ...((() => {
+                const ac = (parsed.typedLegacyCursor as { arrivalCursor?: unknown }).arrivalCursor;
+                if (
+                  ac &&
+                  typeof ac === 'object' &&
+                  !Array.isArray(ac) &&
+                  typeof (ac as { confidence?: unknown }).confidence === 'number' &&
+                  typeof (ac as { createdAt?: unknown }).createdAt === 'number' &&
+                  typeof (ac as { id?: unknown }).id === 'string' &&
+                  typeof (ac as { maxCreatedAt?: unknown }).maxCreatedAt === 'number'
+                ) {
+                  return {
+                    arrivalCursor: {
+                      confidence: (ac as { confidence: number }).confidence,
+                      createdAt: (ac as { createdAt: number }).createdAt,
+                      id: (ac as { id: string }).id,
+                      maxCreatedAt: (ac as { maxCreatedAt: number }).maxCreatedAt,
+                    },
+                  };
+                }
+                return {};
+              })()),
             }
           : null,
       factCursors,
@@ -270,7 +302,7 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
       const typedConsolidatedPaths: string[] = [];
       let typedDeferredPaths: string[] = [];
       let typedFactCursors: Record<string, { validFrom: number; id: string }> = {};
-      let typedReviewedLegacyNodeIds: string[] = [...prevTypedState.recentlyProcessedLegacyIds];
+      const typedReviewedLegacyNodeIds: string[] = [...prevTypedState.recentlyProcessedLegacyIds];
       let typedLegacyCursor: TypedLegacyReviewCursorState | null = prevTypedState.legacyCursor;
       if (typedCandidates.records.length > 0 || typedCandidates.legacyNodes.length > 0) {
         signal.throwIfAborted();
@@ -334,26 +366,37 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
             } else {
               mergeOps(ops, planned.ops);
               typedConsolidatedPaths.push(...batch.records.map(r => r.path));
-              if (batch.legacyNodes.length > 0) {
-                const currentWatermark = typedLegacyCursor?.sweepMaxCreatedAt ?? now;
-                const arrivalReviewed = typedLegacyCursor
-                  ? batch.legacyNodes.filter(n => typeof n.createdAt === 'number' && n.createdAt > currentWatermark)
-                  : [];
-                if (arrivalReviewed.length > 0) {
-                  typedReviewedLegacyNodeIds = [
-                    ...new Set([...typedReviewedLegacyNodeIds, ...arrivalReviewed.map(n => n.id)]),
-                  ].slice(-256);
-                }
-                const sweepReviewed = typedLegacyCursor
-                  ? batch.legacyNodes.filter(n => typeof n.createdAt !== 'number' || n.createdAt <= currentWatermark)
-                  : batch.legacyNodes;
-                if (sweepReviewed.length > 0) {
-                  const lastSwept = sweepReviewed.at(-1)!;
+              if (batch.legacyNodes.length > 0 || typedCandidates.nextLegacyCursor !== undefined) {
+                // Advance keyset cursor (including post-watermark arrivalCursor) computed by candidate selection (#21).
+                if (batch.legacyNodes.length === typedCandidates.legacyNodes.length && typedCandidates.nextLegacyCursor !== undefined) {
+                  typedLegacyCursor = typedCandidates.nextLegacyCursor;
+                } else if (batch.legacyNodes.length > 0) {
+                  const currentWatermark = typedLegacyCursor?.sweepMaxCreatedAt ?? now;
+                  const arrivalWatermark = typedLegacyCursor?.arrivalWatermark ?? currentWatermark;
+                  const arrivalReviewed = typedLegacyCursor
+                    ? batch.legacyNodes.filter(n => typeof n.createdAt === 'number' && n.createdAt > arrivalWatermark)
+                    : [];
+                  const sweepReviewed = typedLegacyCursor
+                    ? batch.legacyNodes.filter(n => typeof n.createdAt !== 'number' || n.createdAt <= currentWatermark)
+                    : batch.legacyNodes;
+                  const lastArrival = arrivalReviewed.at(-1);
+                  const lastSwept = sweepReviewed.at(-1);
                   typedLegacyCursor = {
-                    confidence: lastSwept.confidence,
-                    createdAt: lastSwept.createdAt ?? since,
-                    id: lastSwept.id,
+                    confidence: lastSwept?.confidence ?? typedLegacyCursor?.confidence ?? 0,
+                    createdAt: lastSwept?.createdAt ?? typedLegacyCursor?.createdAt ?? since,
+                    id: lastSwept?.id ?? typedLegacyCursor?.id ?? '',
                     sweepMaxCreatedAt: currentWatermark,
+                    arrivalWatermark,
+                    arrivalCursor: lastArrival
+                      ? {
+                          confidence: lastArrival.confidence,
+                          createdAt: lastArrival.createdAt ?? now,
+                          id: lastArrival.id,
+                          maxCreatedAt:
+                            typedLegacyCursor?.arrivalCursor?.maxCreatedAt ??
+                            Math.max(...arrivalReviewed.map(n => n.createdAt ?? now)),
+                        }
+                      : (typedLegacyCursor?.arrivalCursor ?? null),
                   };
                 }
               }

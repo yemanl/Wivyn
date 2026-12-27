@@ -331,8 +331,9 @@ function buildFilterSql(
   if (input.within) {
     const prefix = input.within.trim().replace(/\/+$/, '');
     if (prefix) {
-      where.push("(f.record_path = ? OR f.record_path LIKE ? || '/%')");
-      values.push(prefix, prefix);
+      const escaped = prefix.replace(/[\\%_]/g, '\\$&');
+      where.push("(f.record_path = ? OR f.record_path LIKE ? ESCAPE '\\')");
+      values.push(prefix, `${escaped}/%`);
     }
   }
   if (afterBound) {
@@ -587,9 +588,9 @@ export function recallTyped(
   const extraWhere = where.length ? `AND ${where.join(' AND ')}` : '';
   // Candidate retrieval caps are intentionally independent of requested `limit` (1..100) so `limit: 1`
   // is always an exact prefix of `limit: 20` and never drops stronger older matches (#19).
-  const ftsLimit = 400;
-  const ftsAndLimit = 400;
-  const ftsPerTermLimit = 200;
+  const ftsLimit = 10_000;
+  const ftsAndLimit = 10_000;
+  const ftsPerTermLimit = 5_000;
 
   if (parsed.ftsTerms.length) {
     const ftsStmt = store.db.prepare(
@@ -677,7 +678,7 @@ export function recallTyped(
       const metaHaystack = "lower(r.path || ' ' || r.name || ' ' || r.aliases)";
       const factHaystack = 'lower(f.fact)';
       const haystack = "lower(r.path || ' ' || r.name || ' ' || r.aliases || ' ' || f.fact)";
-      const perTermLimit = 400;
+      const perTermLimit = 10_000;
 
       // #19 & #20: Rank conjunctive (AND) substring candidates by metadata+fact match richness BEFORE recency,
       // and use limit-independent candidate caps so stronger older matches always surface regardless of `limit`!

@@ -325,7 +325,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
             `- Modes: \`script_only\` (zero-token script under \`${ctx.home}/scripts/\`, secrets stripped; exit 0 + empty stdout = silent, stdout = alert, non-zero = fail), \`agent\`, \`code_dry_run\` (LayerFS staged branch). During a routine run, call \`${ROUTINE_SILENT_TOOL}\` when nothing new needs reporting.`,
           ].join('\n'),
         ),
-        section('standing_orders', () => (ctx.has('memory') && ctx.has('pulse') ? undefined : store ? store.renderStandingOrdersSection() : undefined)),
+        section('standing_orders', () => (store ? store.renderStandingOrdersSection(ctx.has('memory') && ctx.has('pulse') ? { onlyTruncated: true } : undefined) : undefined)),
       ],
       tools: automationTools(() => ({
         list: includeDisabled => api.list({ includeDisabled: includeDisabled ?? true }),

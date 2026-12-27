@@ -14,7 +14,7 @@ import { TypedFactViewSchema, TypedRecallHitSchema, TypedRecordViewSchema } from
 import { memoryEncoding } from './encoding.js';
 import { MEMORY_SCHEMA, memoryOp, memoryTables, openMemoryStore } from './store.js';
 import { MEMORY_VIEW_SCHEMA, reviseMemory } from './views.js';
-import { detectSecrets, guardStandingOrderFields, scanTypedForgetReason, scanTypedWriteSecrets } from './secrets.js';
+import { detectSecrets, guardStandingOrderFields, isStandingOrderConstraintTruncated, renderStandingOrderBounded, scanTypedForgetReason, scanTypedWriteSecrets } from './secrets.js';
 import { promptConstants } from './prompts.js';
 import { planLegacyMigration, planStandingOrderSync } from './typed-migrate.js';
 import { compareFactsForDedup, extractCanonicalTokens, normalizeFact, slugifyRecordName, validateSingleSentenceFact } from './typed-normalize.js';
@@ -23,6 +23,7 @@ import {
   MAX_TYPED_MEMORY_CHARS,
   recallTyped,
   renderTypedMemoryPrompt,
+  toTypedRecordView,
   TYPED_MEMORY_TOKEN_BUDGET,
 } from './typed-recall.js';
 import {
@@ -3216,9 +3217,16 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     assert.equal(w6Ref.plan.action, 'dedup_near_refined');
     setNow(now() + 90);
     // Supply a formatting-only duplicate after refinement.
-    write(
+    const w6FmtDup = write(
       { type: 'behavior', fact: 'Always run r4-fmt6 before commit.' },
       { turn: { conversationId: 'c-r4-6', requestId: 'r-6-fmt-dup' } },
+    );
+    assert.equal(w6FmtDup.plan.action, 'dedup_near_merged', 'weaker duplicate must merge cleanly');
+    assert.ok(
+      store.db
+        .prepare("SELECT 1 FROM memory_fact_evidence WHERE fact_id=? AND conversation_id='c-r4-6' AND request_id='r-6-fmt-dup'")
+        .get(w6Fmt.plan.factId),
+      'weaker duplicate evidence must attach directly to the formatting predecessor (#25)',
     );
     // Erase refinement turn AND original lint turn -> active fact must retain ONLY formatting (no lint, no Tuesday)!
     const fg6 = forgetting(store)(
@@ -3311,18 +3319,21 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     const so8b = mkOrder('r4-8b', 'DupEight', 'Always run r4-dup8-check on build');
     assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'r4-8-1', ops: planLegacyMigration(store, [so8a, so8b], now() + 130) }).rejected.length, 0);
     assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'r4-8-2', ops: planStandingOrderSync(store, { kind: 'upsert', order: { ...so8a, enabled: false } }, now() + 135) }).rejected.length, 0);
-    // #25: Re-running migration with unchanged snapshot (A disabled, B enabled) MUST emit 0 ops!
-    const idempotentOps = planStandingOrderSync(store, { kind: 'upsert', order: { ...so8a, enabled: false } }, now() + 138);
-    assert.equal(idempotentOps.length, 0, 'repeated reconciliation of disabled shared order must be idempotent (0 ops, #25)');
-    // Re-enable A unchanged, then disable B -> active fact MUST still have A's memory_fact_evidence row!
+    // #25: Re-running COMPLETE migration with unchanged snapshot (A disabled, B enabled) MUST emit 0 ops!
+    const fullSnapshotIdempotentOps = planLegacyMigration(store, [{ ...so8a, enabled: false }, so8b], now() + 138);
+    assert.equal(fullSnapshotIdempotentOps.length, 0, 'full startup migration of unchanged A-disabled/B-enabled snapshot must be idempotent (0 ops, #25)');
+    // Re-enable A unchanged, then disable B -> active fact MUST specifically hold A's memory_fact_evidence row!
     assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'r4-8-3', ops: planStandingOrderSync(store, { kind: 'upsert', order: { ...so8a, enabled: true } }, now() + 140) }).rejected.length, 0);
     assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'r4-8-4', ops: planStandingOrderSync(store, { kind: 'upsert', order: { ...so8b, enabled: false } }, now() + 145) }).rejected.length, 0);
     const hit8 = recallTyped(store, { path: 'behavior/rules' }).hits.find(h => h.fact.includes('r4-dup8-check'));
     assert.ok(hit8, 'behavior fact must remain active for re-enabled order A');
-    const ev8Count = Number(
-      (store.db.prepare('SELECT count(*) AS n FROM memory_fact_evidence WHERE fact_id=?').get(hit8.id) as { n: number }).n,
+    const ev8Rows = store.db
+      .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
+      .all(hit8.id) as { conversation_id: string; request_id: string }[];
+    assert.ok(
+      ev8Rows.some(r => r.conversation_id === 'standing_order' && r.request_id === 'standing_order:r4-8a'),
+      'surviving evidence on re-enabled shared standing order must belong specifically to order A (#8, #25)',
     );
-    assert.ok(ev8Count >= 1, 're-enabled deduplicated standing order must NOT leave active fact with zero evidence (#8)');
 
     // #9: Hard erasure of a legacy procedure with an email trigger MUST delete BOTH trigger and node cleanly!
     assert.equal(
@@ -3376,6 +3387,23 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'arch-r4-10', ops: archOps10 }).rejected.length, 0);
     const cs10 = journal.prepare("SELECT ops FROM changesets WHERE summary='arch-r4-10'").get() as { ops: string } | undefined;
     assert.ok(cs10 && !cs10.ops.includes(secretTok10), 'archive op must NOT serialize raw GitHub token into Pulse changesets.ops (#10)');
+    // Also exercise rewind (remember), activation access-count, and sleep reappraise on secret-bearing legacy nodes (#8, #25)!
+    const epSec10 = 'legacy-ep-sec-10';
+    store.db
+      .prepare(
+        "INSERT INTO nodes (id,kind,title,content,when_to_recall,source,confidence,valence,arousal,salience,scope,status,superseded_by,rewound,valid_from,valid_until,created_at,expired_at,access_count,recent_access,generation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      )
+      .run(epSec10, 'episode', 'EpSec10', `Use token ${secretTok10} for prod.`, 'prod', 'observed', 0.8, 0, 0.7, 0.6, null, 'active', null, 0, oldTs, null, oldTs, null, 0, '[]', 0);
+    store.db
+      .prepare('INSERT INTO evidence (node_id,conversation_id,request_id,role,quote,start,end) VALUES (?,?,?,?,?,?,?)')
+      .run(epSec10, 'c-sec-10', 'r-sec-10', 'owner', `Use token ${secretTok10} for prod.`, 0, 10);
+    const remOps10 = consolidation(store).remember([{ conversationId: 'c-sec-10', requestId: 'r-sec-10' }]);
+    assert.ok(!JSON.stringify(remOps10).includes(secretTok10), 'rewind remember must NOT serialize raw secret (#10, #25)');
+    const reappOps10 = consolidation(store).reappraise([epSec10], now() + 161);
+    assert.equal(reappOps10.length, 0, 'sleep reappraise must skip episodes containing recognized credentials (#8, #25)');
+    const act10 = await activationEngine(store);
+    const accOps10 = act10.used({ used: [epSec10], injected: new Set([epSec10]), now: now() + 162 });
+    assert.ok(!JSON.stringify(accOps10).includes(secretTok10), 'activation access-count must NOT serialize raw secret (#10, #25)');
 
     // #11: Legacy migration MUST scan FULL untruncated text BEFORE 1,000-char truncation so secrets crossing the 1,000-char boundary are skipped!
     const boundarySecret = 'ghp_BoundarySpanToken1234567890abcdef12';
@@ -3410,6 +3438,10 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     const apolloHits12 = recallTyped(store, { path: 'workstream/apollor4' }).hits;
     assert.ok(apolloHits12.some(h => h.fact === 'Apollo uses Redis cache.' && h.status === 'active'), 'owner fact must remain active and NOT superseded by Wivyn-only scoped migration (#12)');
     assert.ok(!apolloHits12.some(h => h.fact.includes('public access') && h.provenanceOrigin === 'owner'), 'Wivyn-only detail must NEVER inherit owner stamp (#12)');
+    assert.ok(
+      store.db.prepare("SELECT 1 FROM memory_facts WHERE legacy_ref='node:proc-r4-12-wiv' OR id IN (SELECT fact_id FROM memory_legacy_refs WHERE legacy_ref='node:proc-r4-12-wiv')").get(),
+      'scoped Wivyn-only procedure must be migrated (not silently discarded) while preserving owner fact (#12, #25)',
+    );
 
     // #13: Huge standing-order facts MUST strictly satisfy wire schema <= 1,000 chars AND never hide smaller behavior rules in prompt rendering!
     const hugeBound = 'BOUNDARY_START ' + 'constraint detail clause '.repeat(60) + 'BOUNDARY_END';
@@ -3476,6 +3508,20 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     assert.equal(rev14.skipped.length, 0, 'reverting ordinary write that invalidated a summary must NOT be blocked by erasure barrier (#14)');
     assert.equal(recallTyped(store, { path: 'workstream/deltar4' }).record?.summary, 'Delta runs on Postgres 16.', 'prior summary must be restored on revert (#14)');
     assert.ok(!recallTyped(store, { path: 'workstream/deltar4' }).hits.some(h => h.fact.includes('read replica')), 'reverted write must be removed (#14)');
+    // Also exercise ordinary forget rollback that invalidated the summary while unrelated tombstones exist (#25)!
+    const fgt14Plan = planTypedForget(
+      store,
+      { type: 'workstream', fact: 'Delta service uses Postgres 16.', meta: { path: 'workstream/deltar4' } },
+      { provenance: 'owner', now: now() + 215 },
+    );
+    assert.equal(fgt14Plan.status, 'forgotten');
+    const fgt14Commit = log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'fgt-r4-14', ops: fgt14Plan.ops });
+    assert.equal(fgt14Commit.rejected.length, 0);
+    assert.equal(recallTyped(store, { path: 'workstream/deltar4' }).record?.summary, null, 'ordinary forget invalidates summary');
+    const rev14Fgt = log.revert(fgt14Commit.changesetId);
+    assert.equal(rev14Fgt.skipped.length, 0, 'reverting ordinary forget that invalidated a summary must succeed (#14, #25)');
+    assert.equal(recallTyped(store, { path: 'workstream/deltar4' }).record?.summary, 'Delta runs on Postgres 16.', 'prior summary must be restored after reverting ordinary forget (#14, #25)');
+    assert.ok(recallTyped(store, { path: 'workstream/deltar4' }).hits.some(h => h.fact === 'Delta service uses Postgres 16.'), 'forgotten fact must be restored active (#25)');
 
     // #15: Independent owner-RPC support (`conversation_id = 'owner'`) MUST survive when a matching standing order is disabled OR a matching legacy procedure is superseded!
     const w15 = planTypedWrite(
@@ -3535,7 +3581,12 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     const so17a = mkOrder('r4-17a', 'LintPR', 'Always run r4-lint17 before pull requests');
     const so17b = mkOrder('r4-17b', 'LintPR', 'Always run r4-lint17 before pull requests on Wednesdays');
     assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so-17-a', ops: planStandingOrderSync(store, { kind: 'upsert', order: so17a }, now() + 260) }).rejected.length, 0);
+    const fact17aBefore = store.db.prepare("SELECT id, status FROM memory_facts WHERE legacy_ref='standing_order:r4-17a'").get() as { id: string; status: string };
+    assert.equal(fact17aBefore.status, 'active');
     assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so-17-b', ops: planStandingOrderSync(store, { kind: 'upsert', order: so17b }, now() + 265) }).rejected.length, 0);
+    const fact17aAfter = store.db.prepare('SELECT status, superseded_by FROM memory_facts WHERE id=?').get(fact17aBefore.id) as { status: string; superseded_by: string | null };
+    assert.equal(fact17aAfter.status, 'superseded', 'refining standing order B must supersede order A before disablement (#25)');
+    assert.ok(fact17aAfter.superseded_by, 'order A must point superseded_by to order B (#25)');
     assert.ok(recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact.includes('on Wednesdays')));
     assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so-17-b-off', ops: planStandingOrderSync(store, { kind: 'upsert', order: { ...so17b, enabled: false } }, now() + 270) }).rejected.length, 0);
     const beh17 = recallTyped(store, { path: 'behavior/rules' }).hits.map(h => h.fact);
@@ -3634,25 +3685,21 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
         .run(cid, 'c-r4-26', `r-26-${i}`, 'owner', `Durable concept detail ${i}.`, 0, 20);
     }
     const visited26 = new Set<string>();
-    const recentIds26: string[] = [];
-    let cursor26: { confidence: number; createdAt: number; id: string; sweepMaxCreatedAt?: number } | null = null;
+    let recentIds26: string[] = [];
+    let cursor26: ReturnType<typeof selectTypedConsolidationCandidates>['nextLegacyCursor'] = null;
     for (let batch = 0; batch < 40; batch++) {
-      const sel = selectTypedConsolidationCandidates(store, now() + 500 + batch, 0, {
+      const sel = selectTypedConsolidationCandidates(store, now() + 500 + batch, now() + 500 + batch, {
         recentlyProcessedLegacyIds: recentIds26,
         legacyCursor: cursor26,
       });
       if (sel.legacyNodes.length === 0) break;
       for (const n of sel.legacyNodes) visited26.add(n.id);
-      const last = sel.legacyNodes.at(-1)!;
-      cursor26 = {
-        confidence: last.confidence,
-        createdAt: last.createdAt ?? baseTs26,
-        id: last.id,
-        sweepMaxCreatedAt: (cursor26 ? cursor26.sweepMaxCreatedAt : undefined) ?? now() + 500,
-      };
+      recentIds26 = [...new Set([...recentIds26, ...sel.legacyNodes.map(n => n.id)])].slice(-256);
+      cursor26 = sel.nextLegacyCursor ?? null;
+      if (!cursor26) break;
     }
     const r4VisitedCount = [...visited26].filter(id => id.startsWith('concept-r4-26-')).length;
-    assert.equal(r4VisitedCount, 300, `all 300 equally eligible legacy concepts must be visited without starvation (#26), visited ${r4VisitedCount}`);
+    assert.equal(r4VisitedCount, 300, `all 300 equally eligible legacy concepts must be visited without starvation (#26, #25), visited ${r4VisitedCount}`);
 
     // #27: Explicit empty quote `quote: ""` MUST be rejected with quote_not_exact (not treated as omitted)!
     const emptyQuotePlan = planTypedWrite(
@@ -3664,5 +3711,526 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     if (emptyQuotePlan.action === 'rejected') {
       assert.equal(emptyQuotePlan.reason, 'quote_not_exact');
     }
+  });
+});
+
+test('M5.R8 (Round-5 #1-#12, #14-#15, #17-#24, #27): invariant-driven fixes and unseen-variant regressions', async () => {
+  await withTypedMind(async ({ store, journal, log, now, setNow, write }) => {
+    const mkOrder = (id: string, title: string, instructions: string, extra?: Partial<{ scope: string; boundaries: string; enabled: boolean }>) => ({
+      id,
+      title,
+      scope: extra?.scope ?? '',
+      instructions,
+      boundaries: extra?.boundaries ?? '',
+      enabled: extra?.enabled ?? true,
+      createdAt: new Date(now()).toISOString(),
+      updatedAt: new Date(now()).toISOString(),
+    });
+
+    // #1a: Protected sleep merges MUST reject invented combinations, disjunctions, and cross-clause re-scoping!
+    const p1a = write({ type: 'behavior', fact: 'Always encrypt private files.' }, { turn: { conversationId: 'r5-1', requestId: 'a' } });
+    const p1b = write({ type: 'behavior', fact: 'Always publish public reports.' }, { turn: { conversationId: 'r5-1', requestId: 'b' } });
+    const p1c = write({ type: 'behavior', fact: 'Never delete private archives.' }, { turn: { conversationId: 'r5-1', requestId: 'c' } });
+    const p1d = write({ type: 'behavior', fact: 'Never share private archives with guests.' }, { turn: { conversationId: 'r5-1', requestId: 'd' } });
+    const p1e = write({ type: 'behavior', fact: 'Never disclose the contract that expired on 2025-01-01.' }, { turn: { conversationId: 'r5-1', requestId: 'e' } });
+    const p1f = write({ type: 'behavior', fact: '永远不要泄露 2025-01-01 到期的合同。' }, { turn: { conversationId: 'r5-1', requestId: 'f' } });
+    const p1g = write({ type: 'behavior', fact: 'Always retain agreements which ended on 2024-12-31.' }, { turn: { conversationId: 'r5-1', requestId: 'g' } });
+    const p1h = write({ type: 'behavior', fact: 'Always freeze deploys valid until 2025-01-01.' }, { turn: { conversationId: 'r5-1', requestId: 'h' } });
+    assert.ok(p1a.plan.action === 'written' && p1b.plan.action === 'written' && p1c.plan.action === 'written' && p1d.plan.action === 'written');
+    assert.ok(p1e.plan.action === 'written' && p1f.plan.action === 'written' && p1g.plan.action === 'written' && p1h.plan.action === 'written');
+
+    for (const badMerged of [
+      'Always encrypt private files and always publish public reports and private files.',
+      'Always encrypt private files or publish public reports.',
+      'Always encrypt private files unless public reports.',
+      'Always encrypt public reports and publish private files.',
+    ]) {
+      const badPlan = planTypedSleepConsolidation(
+        store,
+        { merges: [{ recordPath: 'behavior/rules', sourceFactIds: [p1a.plan.factId, p1b.plan.factId], mergedFact: badMerged }], expirations: [], summaries: [], promotions: [] },
+        new Set(['behavior/rules']),
+        new Set(),
+        now() + 10,
+      );
+      assert.equal(badPlan.ops.length, 0, `harmful protected merge must be rejected (#1): ${badMerged}`);
+      assert.ok(badPlan.rejected.length >= 1);
+    }
+
+    // Unseen re-scoping variant: scoping "with guests" onto "Never delete private archives" must be rejected!
+    const rescopePlan = planTypedSleepConsolidation(
+      store,
+      {
+        merges: [{ recordPath: 'behavior/rules', sourceFactIds: [p1c.plan.factId, p1d.plan.factId], mergedFact: 'Never delete and share private archives with guests.' }],
+        expirations: [],
+        summaries: [],
+        promotions: [],
+      },
+      new Set(['behavior/rules']),
+      new Set(),
+      now() + 10,
+    );
+    assert.equal(rescopePlan.ops.length, 0, 're-scoping modifier across protected rules must be rejected (#1)');
+
+    // Permanent rules with relative/attributive past dates MUST NOT expire; genuine time-bounded rule MUST expire!
+    const expPlan1 = planTypedSleepConsolidation(
+      store,
+      {
+        merges: [],
+        expirations: [
+          { factId: p1e.plan.factId, reason: 'expired contract' },
+          { factId: p1f.plan.factId, reason: 'cjk expired contract' },
+          { factId: p1g.plan.factId, reason: 'which ended on' },
+          { factId: p1h.plan.factId, reason: 'valid until elapsed' },
+        ],
+        summaries: [],
+        promotions: [],
+      },
+      new Set(['behavior/rules']),
+      new Set(),
+      now() + 10,
+    );
+    assert.equal(expPlan1.rejected.length, 3, 'all 3 permanent rules with past-dated objects must reject expiration (#1)');
+    assert.equal(expPlan1.ops.length, 1, 'genuinely bounded valid-until rule must still expire (#1)');
+
+    // Positive control: factored conjunction of shared prefix+suffix must still succeed!
+    const f1a = write({ type: 'behavior', fact: 'Always run r5-lint before push.' }, { turn: { conversationId: 'r5-1', requestId: 'fa' } });
+    const f1b = write({ type: 'behavior', fact: 'Always run r5-tests before push.' }, { turn: { conversationId: 'r5-1', requestId: 'fb' } });
+    assert.ok(f1a.plan.action === 'written' && f1b.plan.action === 'written');
+    const goodMerge1 = planTypedSleepConsolidation(
+      store,
+      {
+        merges: [{ recordPath: 'behavior/rules', sourceFactIds: [f1a.plan.factId, f1b.plan.factId], mergedFact: 'Always run r5-lint and r5-tests before push.' }],
+        expirations: [],
+        summaries: [],
+        promotions: [],
+      },
+      new Set(['behavior/rules']),
+      new Set(),
+      now() + 12,
+    );
+    assert.equal(goodMerge1.rejected.length, 0, 'valid factored conjunction must succeed (#1)');
+
+    // #2: Universal credential & granular-location scanner (exact repros + unseen variants + negative controls)!
+    for (const secretSample of [
+      'Wi-Fi password is: hunter2',
+      'DB_PASSWORD=hunter2',
+      'Change password to hunter2',
+      'password - hunter2',
+      'REDIS_PASSWD=s3cr3t99',
+      'dbPassword: myPass42',
+      'Set passphrase to swordfish',
+      'passphrase — openSesame',
+      '把密码改为 hunter2',
+      'Update PIN to 9482',
+    ]) {
+      const spans = detectSecrets(secretSample);
+      assert.ok(spans.some(s => s.tier === 'tier_a'), `credential sample must be caught as Tier A (#2): ${secretSample}`);
+      const plan = planTypedWrite(store, { type: 'workstream', fact: secretSample, meta: { name: 'SecProbe2' } }, { provenance: 'owner', now: now() + 15 });
+      assert.equal(plan.action, 'blocked_secret', `credential must be blocked by write planner (#2): ${secretSample}`);
+    }
+    for (const addrSample of [
+      '220-A Baker Street',
+      '上海市南京西路 123 号',
+      'No. 14/B Oak Avenue',
+      '北京市朝阳区建国路 88 号 3 栋 2 单元 401 室',
+    ]) {
+      const spans = detectSecrets(addrSample);
+      assert.ok(spans.some(s => s.category === 'street_address'), `granular address must be caught (#2): ${addrSample}`);
+    }
+    for (const safeSample of [
+      'The service requires a password to unlock.',
+      'Use a password manager for team accounts.',
+      'Password policy requires rotation every 90 days.',
+    ]) {
+      assert.equal(detectSecrets(safeSample).length, 0, `benign password prose must not false-positive (#2): ${safeSample}`);
+    }
+
+    // #3: Sequential hard erasures MUST remove unsupported private canonical path when the last supporting alias is erased!
+    const s3t1 = write({ type: 'workstream', fact: 'Initial launch task.', meta: { name: 'Secret Name', aliases: ['SN'] } }, { turn: { conversationId: 'r5-3', requestId: 't1' } });
+    assert.equal(s3t1.plan.action, 'written');
+    assert.equal(s3t1.plan.recordPath, 'workstream/secret-name');
+    const s3t2 = write({ type: 'workstream', fact: 'Second milestone task.', meta: { name: 'SN', aliases: ['Secret Name'] } }, { turn: { conversationId: 'r5-3', requestId: 't2' } });
+    assert.equal(s3t2.plan.action, 'written');
+    const s3t3 = write({ type: 'workstream', fact: 'Third public task.', meta: { name: 'SN' } }, { turn: { conversationId: 'r5-3', requestId: 't3' } });
+    assert.equal(s3t3.plan.action, 'written');
+    assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'r5-3-erase1', ops: forgetting(store)({ turns: [{ conversationId: 'r5-3', requestId: 't1' }] }, now() + 20).ops }).rejected.length, 0);
+    assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'r5-3-erase2', ops: forgetting(store)({ turns: [{ conversationId: 'r5-3', requestId: 't2' }] }, now() + 25).ops }).rejected.length, 0);
+    const prompt3 = renderTypedMemoryPrompt(store, { isChild: false }) ?? '';
+    assert.ok(!prompt3.includes('secret-name'), `unsupported private canonical path must vanish from prompt after sequential erasures (#3): ${prompt3}`);
+    assert.ok(prompt3.includes('workstream/sn'), 'surviving public alias path must be used (#3)');
+
+    // #4: Case-sensitive quantities & multiplier symbols MUST NOT collapse in dedup or exact forget!
+    for (const [a, b] of [
+      ['Power plant generates 5 MW daily.', 'Power plant generates 5 mW daily.'],
+      ['Link bandwidth is 5 MB per second.', 'Link bandwidth is 5 Mb per second.'],
+      ['Throughput scaling factor is 5× under load.', 'Throughput scaling factor is 5 under load.'],
+      ['Sensor calibration offset reads 5 K during cold start.', 'Sensor calibration offset reads 5 F during cold start.'],
+      ['Latency budget is 10 Ms for batch processing.', 'Latency budget is 10 ms for batch processing.'],
+      ['Memory quota is 2 GB per container.', 'Memory quota is 2 Gb per container.'],
+    ] as const) {
+      const cmp = compareFactsForDedup(
+        { fact: a, normalizedFact: normalizeFact(a), tokens: extractCanonicalTokens(a) },
+        { fact: b, normalizedFact: normalizeFact(b), tokens: extractCanonicalTokens(b) },
+      );
+      assert.ok(cmp.kind !== 'exact' && cmp.kind !== 'near_merged', `distinct quantities must NEVER collapse (#4): "${a}" vs "${b}" -> ${cmp.kind}`);
+    }
+    const w4mw = write({ type: 'workstream', fact: 'Reactor output is 5 MW.', meta: { name: 'GridR5' } }, { turn: { conversationId: 'r5-4', requestId: 't1' } });
+    assert.equal(w4mw.plan.action, 'written');
+    const fgt4WrongUnit = planTypedForget(store, { type: 'workstream', fact: 'Reactor output is 5 mW.', meta: { path: 'workstream/gridr5' } }, { provenance: 'owner', now: now() + 30 });
+    assert.equal(fgt4WrongUnit.status, 'not_found', 'normalized forget must NOT match 5 mW against 5 MW (#4)');
+
+    // #5: Weaker duplicate written AFTER richer fact MUST NOT retain erased richer details!
+    const w5Rich = write({ type: 'behavior', fact: 'Always run r5-format before commit on Tuesdays.' }, { turn: { conversationId: 'r5-5', requestId: 't1' } });
+    assert.equal(w5Rich.plan.action, 'written');
+    const w5Weak = write({ type: 'behavior', fact: 'Always run r5-format before commit.' }, { turn: { conversationId: 'r5-5', requestId: 't2' } });
+    assert.equal(w5Weak.plan.action, 'dedup_near_merged');
+    assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'r5-5-erase-rich', ops: forgetting(store)({ turns: [{ conversationId: 'r5-5', requestId: 't1' }] }, now() + 35).ops }).rejected.length, 0);
+    const beh5 = recallTyped(store, { path: 'behavior/rules' }).hits.map(h => h.fact);
+    assert.ok(!beh5.some(f => f.includes('r5-format') && f.includes('Tuesdays')), 'erased Tuesday detail must NOT survive under weaker duplicate (#5)');
+    assert.ok(beh5.some(f => f === 'Always run r5-format before commit.'), 'weaker duplicate must survive cleanly as active fact (#5)');
+
+    // Unseen reverse control for #5: erasing ONLY the weaker duplicate must keep the richer fact intact!
+    const w5bRich = write({ type: 'behavior', fact: 'Always run r5-vet before commit on Fridays.' }, { turn: { conversationId: 'r5-5b', requestId: 't1' } });
+    const w5bWeak = write({ type: 'behavior', fact: 'Always run r5-vet before commit.' }, { turn: { conversationId: 'r5-5b', requestId: 't2' } });
+    assert.ok(w5bRich.plan.action === 'written' && w5bWeak.plan.action === 'dedup_near_merged');
+    assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'r5-5b-erase-weak', ops: forgetting(store)({ turns: [{ conversationId: 'r5-5b', requestId: 't2' }] }, now() + 38).ops }).rejected.length, 0);
+    assert.ok(recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact === 'Always run r5-vet before commit on Fridays.'), 'erasing weaker duplicate must keep richer fact active (#5)');
+
+    // #6: Independently reasserted exact refinement MUST survive erasing the original refining turn!
+    setNow(now() + 40);
+    const w6Base = write({ type: 'behavior', fact: 'Always run r5-lint6 before commit.' }, { turn: { conversationId: 'r5-6', requestId: 't1' } });
+    setNow(now() + 45);
+    const w6Ref = write({ type: 'behavior', fact: 'Always run r5-lint6 before commit on Wednesdays.' }, { turn: { conversationId: 'r5-6', requestId: 't2' } });
+    setNow(now() + 50);
+    const w6Reassert = write({ type: 'behavior', fact: 'Always run r5-lint6 before commit on Wednesdays.' }, { turn: { conversationId: 'r5-6', requestId: 't3' } });
+    assert.equal(w6Base.plan.action, 'written');
+    assert.equal(w6Ref.plan.action, 'dedup_near_refined');
+    assert.equal(w6Reassert.plan.action, 'dedup_exact');
+    assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'r5-6-erase-t2', ops: forgetting(store)({ turns: [{ conversationId: 'r5-6', requestId: 't2' }] }, now() + 55).ops }).rejected.length, 0);
+    assert.ok(
+      recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact === 'Always run r5-lint6 before commit on Wednesdays.'),
+      'independently reasserted exact refinement must survive erasing original refining turn (#6)',
+    );
+
+    // #7: Hard erasure of directly seeded sensitive trigger MUST NOT copy raw email/secret into Pulse changesets.ops!
+    const rawEmail7 = 'alice.direct7@example.com';
+    const rawTok7 = 'ghp_DirectTrigSecret1234567890abcdef12';
+    store.db
+      .prepare("INSERT INTO nodes (id,kind,title,content,when_to_recall,source,confidence,valence,arousal,salience,scope,status,superseded_by,rewound,valid_from,valid_until,created_at,expired_at,access_count,recent_access,generation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run('node-r5-7', 'procedure', 'DirectTrig7', 'Legacy procedure.', 'trig', 'told', 0.9, 0, 0, 0.5, null, 'active', null, 0, now(), null, now(), null, 0, '[]', 0);
+    store.db.prepare('INSERT INTO triggers (term, node_id) VALUES (?,?)').run(rawEmail7, 'node-r5-7');
+    store.db.prepare('INSERT INTO triggers (term, node_id) VALUES (?,?)').run(rawTok7, 'node-r5-7');
+    store.db.prepare('INSERT INTO triggers (term, node_id) VALUES (?,?)').run('benign-trig-7', 'node-r5-7');
+    const fg7 = forgetting(store)({ nodeId: 'node-r5-7' }, now() + 60);
+    assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'r5-7-erase-trig', ops: fg7.ops }).rejected.length, 0);
+    assert.equal(store.db.prepare('SELECT 1 FROM triggers WHERE node_id=?').get('node-r5-7'), undefined, 'all triggers for node must be deleted (#7)');
+    assert.equal(store.db.prepare('SELECT 1 FROM nodes WHERE id=?').get('node-r5-7'), undefined, 'node must be deleted (#7)');
+    const cs7 = journal.prepare("SELECT ops FROM changesets WHERE summary='r5-7-erase-trig'").get() as { ops: string };
+    assert.ok(!cs7.ops.includes(rawEmail7), 'erasure changeset must NOT contain raw email in op.id or op.before (#7)');
+    assert.ok(!cs7.ops.includes(rawTok7), 'erasure changeset must NOT contain raw secret token in op.id or op.before (#7)');
+
+    // #8: Sleep reappraisal MUST skip episodes with recognized credentials while still reappraising benign episodes!
+    const secEp8 = 'ep-r5-8-sec';
+    const okEp8 = 'ep-r5-8-ok';
+    store.db
+      .prepare("INSERT INTO nodes (id,kind,title,content,when_to_recall,source,confidence,valence,arousal,salience,scope,status,superseded_by,rewound,valid_from,valid_until,created_at,expired_at,access_count,recent_access,generation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(secEp8, 'episode', 'SecEp8', 'Deployed using ghp_ReappraiseLeakToken1234567890ab.', 'deploy', 'observed', 0.8, 0, 0.8, 0.6, null, 'active', null, 0, now(), null, now(), null, 0, '[]', 0);
+    store.db
+      .prepare("INSERT INTO nodes (id,kind,title,content,when_to_recall,source,confidence,valence,arousal,salience,scope,status,superseded_by,rewound,valid_from,valid_until,created_at,expired_at,access_count,recent_access,generation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run(okEp8, 'episode', 'OkEp8', 'Completed benign sprint retrospective.', 'sprint', 'observed', 0.8, 0, 0.8, 0.6, null, 'active', null, 0, now(), null, now(), null, 0, '[]', 0);
+    const reapp8 = consolidation(store).reappraise([secEp8, okEp8], now() + 65);
+    assert.equal(reapp8.length, 1, 'only benign episode may be reappraised (#8)');
+    assert.ok(!JSON.stringify(reapp8).includes('ghp_ReappraiseLeakToken'), 'reappraise must NEVER journal raw credential (#8)');
+
+    // #9: Sleep merge of Wivyn-only scoped migrations MUST produce provenance_origin='sleep', NEVER 'owner'!
+    for (const [nid, body] of [
+      ['wiv-mig-9a', 'Service9 uses staged canary rollouts.'],
+      ['wiv-mig-9b', 'Service9 uses automated rollback checks.'],
+    ] as const) {
+      store.db
+        .prepare("INSERT INTO nodes (id,kind,title,content,when_to_recall,source,confidence,valence,arousal,salience,scope,status,superseded_by,rewound,valid_from,valid_until,created_at,expired_at,access_count,recent_access,generation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(nid, 'procedure', 'Service9', body, 'service9', 'observed', 0.85, 0, 0, 0.5, '/code/Service9R5', 'active', null, 0, now(), null, now(), null, 0, '[]', 0);
+      store.db.prepare('INSERT INTO evidence (node_id,conversation_id,request_id,role,quote,start,end) VALUES (?,?,?,?,?,?,?)').run(nid, 'c-r5-9', `req-${nid}`, 'wivyn', body, 0, body.length);
+    }
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'mig-r5-9', ops: planLegacyMigration(store, null, now() + 70) }).rejected.length, 0);
+    const s9Hits = recallTyped(store, { path: 'workstream/service9r5' }).hits;
+    assert.equal(s9Hits.length, 2);
+    assert.ok(s9Hits.every(h => h.provenanceOrigin === 'migration'));
+    const sleep9 = planTypedSleepConsolidation(
+      store,
+      {
+        merges: [{ recordPath: 'workstream/service9r5', sourceFactIds: [s9Hits[0]!.id, s9Hits[1]!.id], mergedFact: 'Service9 uses staged canary rollouts and automated rollback checks.' }],
+        expirations: [],
+        summaries: [],
+        promotions: [],
+      },
+      new Set(['workstream/service9r5']),
+      new Set(),
+      now() + 75,
+    );
+    assert.equal(sleep9.rejected.length, 0);
+    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'sleep-r5-9', ops: sleep9.ops }).rejected.length, 0);
+    const merged9 = recallTyped(store, { path: 'workstream/service9r5' }).hits[0]!;
+    assert.equal(merged9.provenanceOrigin, 'sleep', 'sleep merge of Wivyn-only scoped migrations must NOT be promoted to owner (#9)');
+
+    // #10: Unrelated tombstone MUST NOT block rollback after deterministic archival (or default active->completed)!
+    const w10 = write({ type: 'workstream', fact: 'Archive10 project completed.', meta: { name: 'Archive10R5', lifecycleStatus: 'completed' } }, { turn: { conversationId: 'r5-10', requestId: 't1' } });
+    assert.equal(w10.plan.action, 'written');
+    // Unrelated tombstone already exists from earlier #3/#5/#6 erasures!
+    const archTime10 = now() + 100 * 86_400_000;
+    const hyg10 = typedConsolidationHygiene(store, archTime10);
+    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'hyg-r5-10', ops: hyg10 }).rejected.length, 0);
+    assert.equal(recallTyped(store, { path: 'workstream/archive10r5' }).record?.lifecycleStatus, 'archived');
+    const reopen10 = write({ type: 'workstream', fact: 'Archive10 follow-up audit.', meta: { path: 'workstream/archive10r5' } }, { turn: { conversationId: 'r5-10', requestId: 't2' } });
+    assert.equal(reopen10.plan.action, 'written');
+    assert.equal(recallTyped(store, { path: 'workstream/archive10r5' }).record?.lifecycleStatus, 'active');
+    const rev10 = log.revert(reopen10.changesetId!);
+    assert.equal(rev10.skipped.length, 0, `reverting write that reopened archived workstream must succeed despite unrelated tombstone (#10): ${JSON.stringify(rev10.skipped)}`);
+    assert.equal(recallTyped(store, { path: 'workstream/archive10r5' }).record?.lifecycleStatus, 'archived', 'archived status must be restored (#10)');
+    assert.ok(!recallTyped(store, { path: 'workstream/archive10r5' }).hits.some(h => h.fact.includes('follow-up audit')), 'reopened fact must be removed (#10)');
+
+    // #11: Insertion order MUST NOT leave disabled standing order constraint active (richer enabled FIRST, weaker SECOND)!
+    const so11Rich = mkOrder('r5-11-rich', 'LintOrder11', 'Always run r5-lint11 before commit on Wednesdays');
+    const so11Weak = mkOrder('r5-11-weak', 'LintOrder11', 'Always run r5-lint11 before commit');
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so11-1', ops: planStandingOrderSync(store, { kind: 'upsert', order: so11Rich }, now() + 80) }).rejected.length, 0);
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so11-2', ops: planStandingOrderSync(store, { kind: 'upsert', order: so11Weak }, now() + 85) }).rejected.length, 0);
+    // Startup reconciliation with both enabled must emit 0 ops!
+    assert.equal(planLegacyMigration(store, [so11Rich, so11Weak], now() + 88).length, 0, 'startup reconciliation with weaker order materialized must be idempotent (#11)');
+    // Disable the richer Wednesday order -> Wednesday constraint MUST disappear and unrestricted rule must be active!
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so11-off', ops: planStandingOrderSync(store, { kind: 'upsert', order: { ...so11Rich, enabled: false } }, now() + 90) }).rejected.length, 0);
+    const beh11 = recallTyped(store, { path: 'behavior/rules' }).hits.map(h => h.fact);
+    assert.ok(!beh11.some(f => f.includes('r5-lint11') && f.includes('Wednesdays')), 'disabling richer Wednesday order must remove Wednesday constraint regardless of insertion order (#11)');
+    assert.ok(beh11.some(f => f.includes('r5-lint11 before commit')), 'unrestricted order must become active (#11)');
+    assert.equal(planLegacyMigration(store, [{ ...so11Rich, enabled: false }, so11Weak], now() + 92).length, 0, 'startup reconciliation after disabling richer order must be idempotent (#11)');
+
+    // #12: Evidence-free owner revisions MUST NOT survive a second revision OR hard erasure!
+    store.db
+      .prepare("INSERT INTO nodes (id,kind,title,content,when_to_recall,source,confidence,valence,arousal,salience,scope,status,superseded_by,rewound,valid_from,valid_until,created_at,expired_at,access_count,recent_access,generation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run('proc-r5-12-v0', 'procedure', 'RevFree12', 'Always verify r5-rev12-v0 artifacts.', 'rev12', 'told', 0.9, 0, 0, 0.5, null, 'active', null, 0, now(), null, now(), null, 0, '[]', 0);
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'mig-r5-12', ops: planLegacyMigration(store, null, now() + 95) }).rejected.length, 0);
+    const rev12a = reviseMemory(store, 'proc-r5-12-v0', { content: 'Always verify r5-rev12-v1 artifacts.' }, now() + 100);
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'rev-r5-12a', ops: rev12a.ops }).rejected.length, 0);
+    const rev12b = reviseMemory(store, rev12a.nodeId, { content: 'Always verify r5-rev12-v2 artifacts.' }, now() + 105);
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'rev-r5-12b', ops: rev12b.ops }).rejected.length, 0);
+    const beh12AfterRev2 = recallTyped(store, { path: 'behavior/rules' }).hits.filter(h => h.fact.includes('r5-rev12-'));
+    assert.equal(beh12AfterRev2.length, 1, 'second revision of evidence-free procedure must supersede first revision cleanly (#12)');
+    assert.ok(beh12AfterRev2[0]!.fact.includes('r5-rev12-v2'));
+    // Hard-erase the replacement node -> typed rule MUST disappear completely (NOT survive with legacy_ref=NULL)!
+    const fg12 = forgetting(store)({ nodeId: rev12b.nodeId }, now() + 110);
+    assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-r5-12', ops: fg12.ops }).rejected.length, 0);
+    assert.equal(
+      recallTyped(store, { path: 'behavior/rules' }).hits.filter(h => h.fact.includes('r5-rev12-')).length,
+      0,
+      'hard-erasing evidence-free owner revision node must delete its typed rule completely (#12)',
+    );
+
+    // #14: Restart MUST NOT resurrect sleep-expired standing orders (until order is edited)!
+    const so14 = mkOrder('r5-14-exp', 'Freeze14', 'Always freeze r5-deploys14 valid until 2025-01-01');
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so14-add', ops: planStandingOrderSync(store, { kind: 'upsert', order: so14 }, now() + 115) }).rejected.length, 0);
+    const f14 = recallTyped(store, { path: 'behavior/rules' }).hits.find(h => h.fact.includes('r5-deploys14'))!;
+    assert.ok(f14);
+    const sleepExp14 = planTypedSleepConsolidation(
+      store,
+      { merges: [], expirations: [{ factId: f14.id, reason: 'elapsed' }], summaries: [], promotions: [] },
+      new Set(['behavior/rules']),
+      new Set(),
+      now() + 120,
+    );
+    assert.equal(sleepExp14.rejected.length, 0);
+    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'sleep-exp-14', ops: sleepExp14.ops }).rejected.length, 0);
+    assert.equal(recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact.includes('r5-deploys14')), false);
+    const restartOps14 = planLegacyMigration(store, [{ ...so11Rich, enabled: false }, so11Weak, so14], now() + 125);
+    assert.equal(restartOps14.length, 0, 'restart migration must NOT resurrect sleep-expired standing order (#14)');
+    // Editing the standing order to a new future window MUST re-project!
+    const so14Edited = { ...so14, instructions: 'Always freeze r5-deploys14 valid until 2029-01-01' };
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so14-edit', ops: planStandingOrderSync(store, { kind: 'upsert', order: so14Edited }, now() + 130) }).rejected.length, 0);
+    assert.ok(recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact.includes('2029-01-01')), 'editing expired standing order must re-project (#14)');
+
+    // #15: Deleting and recreating an identical standing order MUST restore it to behavior!
+    const so15 = mkOrder('r5-15-recreate', 'Recreate15', 'Always tag r5-recreate15 releases');
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so15-1', ops: planStandingOrderSync(store, { kind: 'upsert', order: so15 }, now() + 135) }).rejected.length, 0);
+    assert.ok(recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact.includes('r5-recreate15')));
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so15-del', ops: planStandingOrderSync(store, { kind: 'delete', id: so15.id }, now() + 140) }).rejected.length, 0);
+    assert.equal(recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact.includes('r5-recreate15')), false);
+    const recreateOps15 = planStandingOrderSync(store, { kind: 'upsert', order: so15 }, now() + 145);
+    assert.ok(recreateOps15.length > 0, 'recreating deleted standing order with identical ID & content must emit projection ops (#15)');
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'so15-readd', ops: recreateOps15 }).rejected.length, 0);
+    assert.ok(recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact.includes('r5-recreate15')), 'recreated standing order must become active in behavior (#15)');
+
+    // #17: Bounded standing-order renderer MUST preserve operational scope AND middle boundaries!
+    const longTitle17 = 'LongStandingOrderTitle_'.repeat(8); // 184 chars
+    const scope17 = 'repo/critical-payments-service';
+    const midClause17 = 'NEVER_BYPASS_DUAL_APPROVAL_ON_WIRE_TRANSFERS';
+    const mediumBound17 = `${'Alpha boundary rule clause. '.repeat(8)}${midClause17}. ${'Omega boundary rule clause. '.repeat(8)}`;
+    const rendered17a = renderStandingOrderBounded({
+      title: longTitle17,
+      scope: scope17,
+      instructions: 'Review every payment change carefully.',
+      boundaries: mediumBound17,
+    });
+    assert.ok(rendered17a.length <= 1_000, 'rendered standing order must respect 1000-char wire cap (#17)');
+    assert.ok(rendered17a.includes(`[${scope17}]`), `operational scope must NEVER be clipped by long title (#17): ${rendered17a}`);
+    assert.ok(rendered17a.includes(midClause17), `middle boundary clause must be preserved untruncated when budget permits (#17): ${rendered17a}`);
+    assert.equal(
+      isStandingOrderConstraintTruncated({ title: longTitle17, scope: scope17, instructions: 'Review every payment change carefully.', boundaries: mediumBound17 }),
+      false,
+    );
+    const hugeBound17 = `${'Prefix constraint. '.repeat(40)}${midClause17}. ${'Suffix constraint. '.repeat(40)}`;
+    const rendered17b = renderStandingOrderBounded({
+      title: longTitle17,
+      scope: scope17,
+      instructions: 'Review every payment change carefully.',
+      boundaries: hugeBound17,
+    });
+    assert.ok(rendered17b.length <= 1_000);
+    assert.ok(rendered17b.includes(`[${scope17}]`), 'scope must still be preserved even when boundaries exceed 1000 chars (#17)');
+    assert.equal(
+      isStandingOrderConstraintTruncated({ title: longTitle17, scope: scope17, instructions: 'Review every payment change carefully.', boundaries: hugeBound17 }),
+      true,
+      'oversized >1000-char boundaries must be flagged so prompt fallback preserves full constraints (#17)',
+    );
+
+    // #18: Another surviving scheduled event MUST NOT authorize a stale summary about an expired event!
+    const w18k = write({ type: 'workstream', fact: 'Kickoff is scheduled for 2025-01-10.', meta: { name: 'KickoffR5' } }, { turn: { conversationId: 'r5-18', requestId: 't1' } });
+    const w18b = write({ type: 'workstream', fact: 'Budget review is scheduled for 2030-01-10.', meta: { path: 'workstream/kickoffr5' } }, { turn: { conversationId: 'r5-18', requestId: 't2' } });
+    assert.ok(w18k.plan.action === 'written' && w18b.plan.action === 'written');
+    const badSum18 = planTypedSleepConsolidation(
+      store,
+      {
+        merges: [],
+        expirations: [{ factId: w18k.plan.factId, reason: 'elapsed' }],
+        summaries: [{ recordPath: 'workstream/kickoffr5', summary: 'Kickoff is scheduled.' }],
+        promotions: [],
+      },
+      new Set(['workstream/kickoffr5']),
+      new Set(),
+      now() + 150,
+    );
+    assert.ok(badSum18.rejected.some(r => r.reason === 'summary_references_expired_fact'), 'other scheduled event must NOT authorize stale summary about expired Kickoff (#18)');
+    const goodSum18 = planTypedSleepConsolidation(
+      store,
+      {
+        merges: [],
+        expirations: [{ factId: w18k.plan.factId, reason: 'elapsed' }],
+        summaries: [{ recordPath: 'workstream/kickoffr5', summary: 'Budget review is scheduled for 2030-01-10.' }],
+        promotions: [],
+      },
+      new Set(['workstream/kickoffr5']),
+      new Set(),
+      now() + 150,
+    );
+    assert.equal(goodSum18.rejected.length, 0, 'accurate summary of surviving scheduled event must be accepted (#18)');
+
+    // #19: Stronger older exact-metadata match MUST beat 401 newer substring-only distractors at limit=1!
+    setNow(now() + 160);
+    write(
+      { type: 'workstream', fact: 'Comprehensive roadmap covering ui components and q4 release milestones across teams.', meta: { name: 'UI Q4' } },
+      { turn: { conversationId: 'r5-19', requestId: 'strong' } },
+    );
+    for (let i = 0; i < 405; i++) {
+      setNow(now() + 161 + i);
+      write(
+        { type: 'workstream', fact: `Short ui q4 note ${i}.`, meta: { name: `SwiftUIX${i}Q4Plan` } },
+        { turn: { conversationId: 'r5-19', requestId: `d-${i}` } },
+      );
+    }
+    const top19 = recallTyped(store, { query: 'ui q4', limit: 1 }).hits;
+    assert.equal(top19.length, 1);
+    assert.equal(top19[0]!.recordPath, 'workstream/ui-q4', 'older exact-metadata match must rank #1 despite >400 newer distractors (#19)');
+
+    // #20 & #23: Scoped migration disambiguates /alpha/Repo vs /beta/Repo, migrates /work/+++, and caps 201-char names!
+    const longDir23 = 'P'.repeat(201);
+    for (const [nid, scope, body] of [
+      ['mig20-alpha', '/alpha/RepoR5', 'Alpha repo uses pnpm workspaces.'],
+      ['mig20-beta', '/beta/RepoR5', 'Beta repo uses cargo workspaces.'],
+      ['mig20-punct', '/work/+++', 'Punctuation repo uses makefiles.'],
+      ['mig23-long', `/projects/${longDir23}`, 'Oversized basename repo uses bazel.'],
+    ] as const) {
+      store.db
+        .prepare("INSERT INTO nodes (id,kind,title,content,when_to_recall,source,confidence,valence,arousal,salience,scope,status,superseded_by,rewound,valid_from,valid_until,created_at,expired_at,access_count,recent_access,generation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(nid, 'procedure', 'Scoped', body, 'repo', 'observed', 0.9, 0, 0, 0.5, scope, 'active', null, 0, now(), null, now(), null, 0, '[]', 0);
+      store.db.prepare('INSERT INTO evidence (node_id,conversation_id,request_id,role,quote,start,end) VALUES (?,?,?,?,?,?,?)').run(nid, 'c-r5-20', nid, 'owner', body, 0, body.length);
+    }
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'mig-r5-20-23', ops: planLegacyMigration(store, null, now() + 600) }).rejected.length, 0);
+    const fAlpha20 = store.db.prepare("SELECT record_path FROM memory_facts WHERE legacy_ref='node:mig20-alpha'").get() as { record_path: string } | undefined;
+    const fBeta20 = store.db.prepare("SELECT record_path FROM memory_facts WHERE legacy_ref='node:mig20-beta'").get() as { record_path: string } | undefined;
+    const fPunct20 = store.db.prepare("SELECT record_path FROM memory_facts WHERE legacy_ref='node:mig20-punct'").get() as { record_path: string } | undefined;
+    const fLong23 = store.db.prepare("SELECT record_path FROM memory_facts WHERE legacy_ref='node:mig23-long'").get() as { record_path: string } | undefined;
+    assert.ok(fAlpha20 && fBeta20, 'both /alpha/RepoR5 and /beta/RepoR5 must migrate (#20)');
+    assert.notEqual(fAlpha20.record_path, fBeta20.record_path, 'distinct scoped projects with identical basenames must map to distinct records (#20)');
+    assert.ok(fPunct20, 'punctuation-only basename /work/+++ must migrate cleanly via fallback (#20)');
+    assert.ok(fLong23, '201-char basename must migrate cleanly (#23)');
+    const longRecRow23 = store.db.prepare('SELECT * FROM memory_records WHERE path=?').get(fLong23.record_path) as Record<string, unknown>;
+    const longView23 = toTypedRecordView(longRecRow23 as never, 1);
+    assert.ok(TypedRecordViewSchema.safeParse(longView23).success, `migrated 201-char basename record must validate against TypedRecordViewSchema (#23): name.length=${longView23.name.length}`);
+
+    // #21: Post-watermark burst of 300 equally eligible concepts MUST traverse 100% without 256-ID starvation!
+    const wm21 = now() + 700;
+    const burstTs21 = wm21 + 500;
+    for (let i = 0; i < 300; i++) {
+      const cid = `postwm-r5-21-${String(i).padStart(3, '0')}`;
+      store.db
+        .prepare("INSERT INTO nodes (id,kind,title,content,when_to_recall,source,confidence,valence,arousal,salience,scope,status,superseded_by,rewound,valid_from,valid_until,created_at,expired_at,access_count,recent_access,generation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .run(cid, 'concept', `PostWM ${i}`, `Post watermark detail ${i}.`, 'postwm', 'observed', 0.99, 0, 0, 0.5, null, 'active', null, 0, burstTs21, null, burstTs21, null, 0, '[]', 0);
+      store.db.prepare('INSERT INTO evidence (node_id,conversation_id,request_id,role,quote,start,end) VALUES (?,?,?,?,?,?,?)').run(cid, 'c-r5-21', `r-${i}`, 'owner', `Post watermark detail ${i}.`, 0, 20);
+    }
+    let cursor21: ReturnType<typeof selectTypedConsolidationCandidates>['nextLegacyCursor'] = {
+      confidence: 0.99,
+      createdAt: wm21,
+      id: 'anchor-before-burst',
+      sweepMaxCreatedAt: wm21,
+    };
+    let recent21: string[] = [];
+    const visited21 = new Set<string>();
+    for (let b = 0; b < 40; b++) {
+      const sel = selectTypedConsolidationCandidates(store, wm21, burstTs21 + 100, {
+        recentlyProcessedLegacyIds: recent21,
+        legacyCursor: cursor21,
+      });
+      if (sel.legacyNodes.length === 0) break;
+      for (const n of sel.legacyNodes) {
+        if (n.id.startsWith('postwm-r5-21-')) visited21.add(n.id);
+      }
+      recent21 = [...new Set([...recent21, ...sel.legacyNodes.map(n => n.id)])].slice(-256);
+      cursor21 = sel.nextLegacyCursor ?? null;
+      if (!cursor21 || visited21.size === 300) break;
+    }
+    assert.equal(visited21.size, 300, `all 300 post-watermark arrival concepts must be visited without 256-ID starvation (#21), got ${visited21.size}`);
+
+    // #22: Canonical-path repair with 80-char surviving alias + slug collision MUST produce <=80-char writable path!
+    const alias80 = 'a'.repeat(80);
+    const occ22 = write({ type: 'workstream', fact: 'Occupant fact.', meta: { name: alias80 } }, { turn: { conversationId: 'r5-22', requestId: 'occ' } });
+    assert.equal(occ22.plan.action, 'written');
+    assert.equal(occ22.plan.recordPath, `workstream/${alias80}`);
+    const priv22a = write({ type: 'workstream', fact: 'Private seed.', meta: { name: 'PrivateIdentity22', aliases: [alias80] } }, { turn: { conversationId: 'r5-22', requestId: 'p1' } });
+    assert.equal(priv22a.plan.action, 'written');
+    const priv22b = write({ type: 'workstream', fact: 'Surviving public fact.', meta: { path: 'workstream/privateidentity22', aliases: [alias80] } }, { turn: { conversationId: 'r5-22', requestId: 'p2' } });
+    assert.equal(priv22b.plan.action, 'written');
+    assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'r5-22-erase', ops: forgetting(store)({ turns: [{ conversationId: 'r5-22', requestId: 'p1' }] }, now() + 800).ops }).rejected.length, 0);
+    const repaired22 = store.db.prepare("SELECT path, slug FROM memory_records WHERE path LIKE 'workstream/aaaa%' AND path <> ?").get(`workstream/${alias80}`) as { path: string; slug: string } | undefined;
+    assert.ok(repaired22, 'repaired canonical path record must exist (#22)');
+    assert.ok([...repaired22.slug].length <= 80, `repaired slug must stay <= 80 chars (#22), got ${repaired22.slug.length}`);
+    const writeRepaired22 = write({ type: 'workstream', fact: 'Follow-up write on repaired path.', meta: { path: repaired22.path } }, { turn: { conversationId: 'r5-22', requestId: 'p3' } });
+    assert.equal(writeRepaired22.plan.action, 'written', `writing through repaired canonical path must succeed (#22): ${JSON.stringify(writeRepaired22.plan)}`);
+
+    // #24: Archived legacy told procedure MUST preserve migrated typed fact when independent testimony is erased!
+    store.db
+      .prepare("INSERT INTO nodes (id,kind,title,content,when_to_recall,source,confidence,valence,arousal,salience,scope,status,superseded_by,rewound,valid_from,valid_until,created_at,expired_at,access_count,recent_access,generation) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .run('proc-r5-24-arch', 'procedure', 'ArchSupp24', 'Always run r5-arch24-audit on deploy.', 'audit', 'told', 0.9, 0, 0, 0.5, null, 'active', null, 0, now(), null, now(), null, 0, '[]', 0);
+    assert.equal(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'mig-r5-24', ops: planLegacyMigration(store, null, now() + 810) }).rejected.length, 0);
+    const indep24 = write({ type: 'behavior', fact: 'Always run r5-arch24-audit on deploy.' }, { turn: { conversationId: 'r5-24', requestId: 'indep' } });
+    assert.equal(indep24.plan.action, 'dedup_exact');
+    store.db.prepare("UPDATE nodes SET status='archived' WHERE id='proc-r5-24-arch'").run();
+    assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-r5-24', ops: forgetting(store)({ turns: [{ conversationId: 'r5-24', requestId: 'indep' }] }, now() + 820).ops }).rejected.length, 0);
+    assert.ok(
+      recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact.includes('r5-arch24-audit')),
+      'archived legacy told procedure must keep migrated typed fact alive after erasing independent turn (#24)',
+    );
+
+    // #27: Record-prefix `within` filter MUST NOT interpret SQL `%` or `_` wildcards!
+    write({ type: 'world', fact: 'Wildcard27 lives in Kyoto.', meta: { kind: 'person', name: 'Wildcard27' } }, { turn: { conversationId: 'r5-27', requestId: 't1' } });
+    assert.equal(recallTyped(store, { query: 'Wildcard27', within: 'world/%' }).hits.length, 0, '`within: "world/%"` must NOT match `world/person/...` (#27)');
+    assert.equal(recallTyped(store, { query: 'Wildcard27', within: 'world/______' }).hits.length, 0, '`within: "world/______"` must NOT match `world/person/...` (#27)');
+    assert.equal(recallTyped(store, { query: 'Wildcard27', within: 'world/person' }).hits.length, 1, 'literal `within: "world/person"` must still match (#27)');
   });
 });

@@ -1,7 +1,7 @@
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { scanTypedForgetReason } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
-import { normalizeFact, normalizeName, slugifyRecordName } from './typed-normalize.js';
+import { extractCriticalValues, MAX_RECORD_NAME_CHARS, normalizeFact, normalizeName, slugifyRecordName } from './typed-normalize.js';
 import {
   attachGroup,
   checkTypedMutationProvenance,
@@ -227,7 +227,7 @@ export function resolveOrCreateRecord(
           return { ok: false, reason: 'record_identity_mismatch' };
         }
       }
-      const displayName = meta.name?.trim() || pathSlug;
+      const displayName = (meta.name?.trim() || pathSlug).slice(0, MAX_RECORD_NAME_CHARS);
       return {
         ok: true,
         resolved: {
@@ -286,7 +286,7 @@ export function resolveOrCreateRecord(
           path,
           type: 'world',
           slug,
-          name: meta.name.trim(),
+          name: meta.name.trim().slice(0, MAX_RECORD_NAME_CHARS),
           entity_kind: meta.kind,
           aliases: JSON.stringify(mergeAliases([], meta.aliases)),
           goal: null,
@@ -340,7 +340,7 @@ export function resolveOrCreateRecord(
           path: meta.path,
           type: 'workstream',
           slug: canonicalSlug,
-          name: meta.name?.trim() || pathSlug,
+          name: (meta.name?.trim() || pathSlug).slice(0, MAX_RECORD_NAME_CHARS),
           entity_kind: null,
           aliases: JSON.stringify(mergeAliases([], meta.aliases)),
           goal: meta.goal?.trim().slice(0, 500) || null,
@@ -388,7 +388,7 @@ export function resolveOrCreateRecord(
         path,
         type: 'workstream',
         slug,
-        name: meta.name.trim(),
+        name: meta.name.trim().slice(0, MAX_RECORD_NAME_CHARS),
         entity_kind: null,
         aliases: JSON.stringify(mergeAliases([], meta.aliases)),
         goal: meta.goal?.trim().slice(0, 500) || null,
@@ -622,7 +622,13 @@ export function planTypedForget(
   let matches = pool.filter(row => row.fact === trimmed);
   if (matches.length === 0) {
     const normalized = normalizeFact(trimmed);
-    matches = pool.filter(row => row.normalized_fact === normalized);
+    const targetValues = extractCriticalValues(trimmed);
+    matches = pool.filter(row => {
+      if (row.normalized_fact !== normalized) return false;
+      const rowValues = extractCriticalValues(row.fact);
+      if (rowValues.length !== targetValues.length) return false;
+      return rowValues.every((v, i) => v === targetValues[i]);
+    });
   }
 
   if (matches.length === 0) {

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { localDay } from '../../runtime/local-day.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import type { StandingOrder } from '../automations/schema.js';
@@ -36,6 +36,7 @@ import {
   pushSummaryInvalidationOps,
   reconcilePreviousStandingOrderFact,
   resolveCanonicalFact,
+  resolveScopedWorkstreamMeta,
   standingOrderSourceVersion,
 } from './typed-migrate-helpers.js';
 
@@ -59,41 +60,6 @@ function hasStandingOrderEvidence(
   } catch {
     return false;
   }
-}
-
-function resolveScopedWorkstreamMeta(
-  store: MemoryStore,
-  scope: string,
-  date: string,
-  batchState?: TypedBatchState,
-): { initial: TypedWriteMeta; fallbacks: TypedWriteMeta[] } {
-  const parts = scope.replace(/[/\\]+$/, '').split(/[/\\]/).filter(Boolean);
-  const baseName = parts.at(-1) || 'project';
-
-  // First check if a workstream record already holds an active/existing fact with this exact scope (#21).
-  if (batchState?.facts) {
-    for (const f of batchState.facts.values()) {
-      if (f.type === 'workstream' && f.scope === scope) {
-        return { initial: { path: f.record_path, scope, date }, fallbacks: [] };
-      }
-    }
-  }
-  const existingScoped = store.db
-    .prepare("SELECT record_path FROM memory_facts WHERE type='workstream' AND scope=? ORDER BY created_at ASC LIMIT 1")
-    .get(scope) as { record_path?: string } | undefined;
-  if (existingScoped?.record_path) {
-    return { initial: { path: existingScoped.record_path, scope, date }, fallbacks: [] };
-  }
-
-  const scopeHash = createHash('sha256').update(scope).digest('hex').slice(0, 8);
-  const parentDir = parts.length >= 2 ? parts.at(-2)! : '';
-  const fallbacks: TypedWriteMeta[] = [];
-  if (parentDir) {
-    fallbacks.push({ name: `${baseName} (${parentDir})`, scope, date });
-  }
-  fallbacks.push({ name: `${baseName} (${scopeHash})`, scope, date });
-  fallbacks.push({ name: `project-${scopeHash}`, scope, date });
-  return { initial: { name: baseName, scope, date }, fallbacks };
 }
 
 /** Plan idempotent sync of one StandingOrder (upsert or delete) into `behavior/rules`. */
@@ -125,8 +91,10 @@ export function planStandingOrderSync(
       now,
       batchState,
     );
-    if (existingRef && existingRef.suppressed !== 1) {
-      const nextRef: TypedLegacyRefRow = { ...existingRef, suppressed: 1, updated_at: now };
+    if (existingRef && (existingRef.suppressed !== 1 || existingRef.source_version !== null)) {
+      // Clear source_version on deletion so recreating an identical standing order with the same ID
+      // is recognized as a fresh lifecycle rather than a no-op save of a suppressed rule (#15).
+      const nextRef: TypedLegacyRefRow = { ...existingRef, source_version: null, suppressed: 1, updated_at: now };
       batchState?.legacyRefs?.set(legacyRef, nextRef);
       ops.push(
         memoryOp('memory_legacy_refs', nextRef as unknown as MindValue, existingRef as unknown as MindValue),
@@ -211,7 +179,8 @@ export function planStandingOrderSync(
       order.enabled &&
       existing &&
       existing.status === 'active' &&
-      hasStandingOrderEvidence(store, existing.id, legacyRef, batchState)
+      (hasStandingOrderEvidence(store, existing.id, legacyRef, batchState) ||
+        (directFact && directFact.id !== existing.id && hasStandingOrderEvidence(store, directFact.id, legacyRef, batchState)))
     ) {
       return [];
     }
@@ -672,7 +641,7 @@ export function planLegacyNodeSupersessionSync(
           })()
         : [{ date: dateStr }];
       const newLegacyRef = `node:${replacementNode.id}`;
-      const evidenceList: TypedVerifiedEvidence[] | undefined = replacementNode.evidence.length
+      const evidenceList: TypedVerifiedEvidence[] = replacementNode.evidence.length
         ? replacementNode.evidence.map(ev => ({
             turn: { conversationId: ev.conversation_id, requestId: ev.request_id },
             provenanceOrigin: ev.role === 'owner' ? 'owner' : 'migration',
@@ -681,18 +650,16 @@ export function planLegacyNodeSupersessionSync(
             start: ev.start,
             end: ev.end,
           }))
-        : isOwnerRpc
-          ? undefined
-          : [
-              {
-                turn: { conversationId: 'legacy_node', requestId: newLegacyRef },
-                provenanceOrigin: 'migration',
-                role: 'system',
-                quote: '',
-                start: 0,
-                end: 0,
-              },
-            ];
+        : [
+            {
+              turn: { conversationId: 'legacy_node', requestId: newLegacyRef },
+              provenanceOrigin: isOwnerRpc ? 'owner' : 'migration',
+              role: 'system',
+              quote: '',
+              start: 0,
+              end: 0,
+            },
+          ];
       const rawConf = Number(replacementNode.confidence ?? 0.9);
       const normalizedConf = Number.isFinite(rawConf)
         ? rawConf > 1
@@ -714,7 +681,7 @@ export function planLegacyNodeSupersessionSync(
         },
         effectiveBatch,
       );
-      for (let i = 1; i < metaCandidates.length && plan.action === 'rejected' && plan.reason === 'record_slug_collision'; i++) {
+      for (let i = 1; i < metaCandidates.length && plan.action === 'rejected' && (plan.reason === 'record_slug_collision' || plan.reason === 'invalid_record_name' || plan.reason === 'ambiguous_record_alias'); i++) {
         plan = planTypedWrite(
           store,
           { type, fact: bounded, meta: metaCandidates[i]! },
@@ -893,7 +860,7 @@ export function planLegacyMigration(
       },
       batchState,
     );
-    for (let i = 1; i < metaCandidates.length && plan.action === 'rejected' && plan.reason === 'record_slug_collision'; i++) {
+    for (let i = 1; i < metaCandidates.length && plan.action === 'rejected' && (plan.reason === 'record_slug_collision' || plan.reason === 'invalid_record_name' || plan.reason === 'ambiguous_record_alias'); i++) {
       plan = planTypedWrite(
         store,
         { type, fact: bounded, meta: metaCandidates[i]! },

@@ -1,3 +1,4 @@
+import { isStandingOrderConstraintTruncated } from '../../runtime/mind-secrets-guards.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -451,16 +452,23 @@ export function createStandingOrdersOps(db: DatabaseSync, now: () => number) {
     return Number(db.prepare('DELETE FROM standing_orders WHERE id = ?').run(id).changes) > 0;
   }
 
-  function renderStandingOrdersSection(): string | undefined {
+  function renderStandingOrdersSection(options?: { onlyTruncated?: boolean }): string | undefined {
     const active = listStandingOrders(false);
-    if (active.length === 0) return undefined;
-    const lines = ['Active standing orders from the owner (follow continuously within their scope):'];
+    const selected = options?.onlyTruncated
+      ? active.filter(order => isStandingOrderConstraintTruncated(order))
+      : active;
+    if (selected.length === 0) return undefined;
+    const lines = [
+      options?.onlyTruncated
+        ? 'Full operational constraints for long standing orders (preserved alongside typed memory):'
+        : 'Active standing orders from the owner (follow continuously within their scope):',
+    ];
     let length = lines[0]!.length;
-    for (const order of active) {
+    for (const order of selected) {
       const scopePart = order.scope ? ` [${order.scope}]` : '';
       const boundaryPart = order.boundaries ? ` (Boundaries: ${order.boundaries})` : '';
       const line = `- ${order.title}${scopePart}: ${order.instructions}${boundaryPart}`;
-      if (length + line.length + 1 > MAX_STANDING_ORDERS_PROMPT_CHARS) break;
+      if (lines.length > 1 && length + line.length + 1 > MAX_STANDING_ORDERS_PROMPT_CHARS) break;
       lines.push(line);
       length += line.length + 1;
     }

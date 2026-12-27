@@ -1,7 +1,8 @@
 import { MEMORY_VIEW_SCHEMA } from './views.js';
 import { join } from 'node:path';
 import { APPLIED_SCHEMA, openMindStore } from '../../runtime/mind-store.js';
-import { rowParticipant, type RowTable } from '../../runtime/mind-rows.js';
+import { REDACTED_TRIGGER_SENTINEL, rowParticipant, type RowTable } from '../../runtime/mind-rows.js';
+import { detectSecrets } from './secrets.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { attachMemoryValidation } from './store-validation.js';
 import { bigrams, TriggerIndex } from './lexical.js';
@@ -321,8 +322,18 @@ export async function openMemoryStore(directory: string, now: () => number) {
     for (const op of ops) {
       if (op.op === 'triggers') {
         const row = (op.after ?? op.before) as Record<string, string>;
-        indexTerm(row.term!, row.node_id!, op.after !== null);
-        changed = true;
+        if (op.after === null && row.term === REDACTED_TRIGGER_SENTINEL) {
+          const existingTerms = [...(ensureNodeTerms().get(row.node_id!) ?? [])];
+          for (const term of existingTerms) {
+            if (detectSecrets(term).length > 0) {
+              indexTerm(term, row.node_id!, false);
+              changed = true;
+            }
+          }
+        } else {
+          indexTerm(row.term!, row.node_id!, op.after !== null);
+          changed = true;
+        }
       } else if (op.op === 'nodes') {
         const before = op.before as Record<string, unknown> | null,
           after = op.after as Record<string, unknown> | null;

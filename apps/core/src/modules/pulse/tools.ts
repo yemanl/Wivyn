@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { defineTool, Type, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
 import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
-import { guardMemoryTextFields, REDACTED_PII_MESSAGE, SAVED_ELSEWHERE, scanTypedWriteSecrets } from '../../runtime/mind-secrets.js';
+import { guardMemoryTextFields, REDACTED_PII_MESSAGE, scanTypedWriteSecrets } from '../../runtime/mind-secrets.js';
 import type { VerifiedTurnProvenance } from '../memory/typed.js';
 import type { MindLog } from './log.js';
 import { promptConstants } from './prompts.js';
@@ -151,7 +151,11 @@ function reconstructWriteReplay(
   }
   const priorOps = JSON.parse(String(prior.ops ?? '[]')) as Op[];
   const insertedFact = priorOps.find(
-    op => op.op === 'memory_facts' && op.before === null && op.after !== null,
+    op =>
+      op.op === 'memory_facts' &&
+      op.before === null &&
+      op.after !== null &&
+      (op.after as Record<string, MindValue>).status === 'active',
   );
   const supersededFact = priorOps.find(
     op =>
@@ -189,9 +193,9 @@ function reconstructWriteReplay(
     action = String(primary.normalized_fact ?? '') === normInput ? 'dedup_exact' : 'dedup_near_merged';
   }
   const storedFact = String(primary.fact ?? '');
-  const redacted =
-    scannedInput.verdict === 'redact' ||
-    (storedFact.includes(SAVED_ELSEWHERE) && !input.fact.toLocaleLowerCase('en').includes(SAVED_ELSEWHERE));
+  // Determine redaction strictly from the incoming payload (never fabricate `redacted: true` just because
+  // an existing canonical fact merged into already contained "saved elsewhere" #26).
+  const redacted = scannedInput.verdict === 'redact';
 
   const conflictHint =
     action === 'written' && findConflictHint
