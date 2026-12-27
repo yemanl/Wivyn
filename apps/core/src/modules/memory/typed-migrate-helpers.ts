@@ -57,7 +57,8 @@ export function isActiveLegacyRef(
   }
   if (refRow.legacy_ref.startsWith('node:')) {
     const nid = refRow.legacy_ref.slice('node:'.length);
-    const n = store.db.prepare("SELECT 1 FROM nodes WHERE id=? AND status='active' AND rewound=0").get(nid);
+    // Routine 90-day graph archival (`status='archived'`) must not invalidate durable migrated typed rules (#16).
+    const n = store.db.prepare("SELECT 1 FROM nodes WHERE id=? AND status IN ('active','archived') AND rewound=0").get(nid);
     return Boolean(n);
   }
   return true;
@@ -243,9 +244,10 @@ export function reconcilePreviousStandingOrderFact(
       const otherRef = getLegacyRef(store, req, batchState);
       if (otherRef && !isActiveLegacyRef(store, otherRef, batchState)) return false;
       const nid = req.slice('node:'.length);
-      return Boolean(store.db.prepare("SELECT 1 FROM nodes WHERE id=? AND status='active' AND rewound=0").get(nid));
+      return Boolean(store.db.prepare("SELECT 1 FROM nodes WHERE id=? AND status IN ('active','archived') AND rewound=0").get(nid));
     }
-    if (conv === 'migration' || conv === 'sleep' || conv === 'owner') return false;
+    // Independent owner-RPC writes (`conversation_id = 'owner'`) ARE durable surviving owner support (#15).
+    if (conv === 'migration' || conv === 'sleep') return false;
     return true;
   };
 
@@ -330,18 +332,63 @@ export function reconcilePreviousStandingOrderFact(
       ops.push(memoryOp('memory_facts', restoredPred as unknown as MindValue, pred as unknown as MindValue));
 
       for (const otherRef of matchingSurvivingRefs) {
-        const repointed: TypedLegacyRefRow = { ...otherRef, fact_id: pred.id, updated_at: now };
-        batchState?.legacyRefs?.set(otherRef.legacy_ref, repointed);
-        ops.push(
-          memoryOp('memory_legacy_refs', repointed as unknown as MindValue, otherRef as unknown as MindValue),
-        );
+        if (otherRef.fact_id !== pred.id) {
+          const repointed: TypedLegacyRefRow = { ...otherRef, fact_id: pred.id, updated_at: now };
+          batchState?.legacyRefs?.set(otherRef.legacy_ref, repointed);
+          ops.push(
+            memoryOp('memory_legacy_refs', repointed as unknown as MindValue, otherRef as unknown as MindValue),
+          );
+        }
       }
     }
   };
 
-  // Case 1: Sleep-merged (or refined) shared fact combining multiple distinct predecessors (#9, #17).
-  // Expire the merged row and reconstruct every surviving predecessor's independent rule and legacy_ref mapping.
-  if (predecessors.length > 0 && (otherActiveRefs.length > 0 || predecessors.length > 1)) {
+  // Collect surviving active refs attached anywhere in the predecessor lineage (not just canonicalFact.id),
+  // because ordinary refinement leaves the predecessor's memory_legacy_refs pointing to the predecessor (#17).
+  const lineageRefsByKey = new Map<string, TypedLegacyRefRow>(otherActiveRefs.map(r => [r.legacy_ref, r]));
+  {
+    const q: TypedFactRow[] = [...predecessors];
+    const seenIds = new Set<string>([canonicalFact.id, ...predecessors.map(p => p.id)]);
+    while (q.length > 0) {
+      const p = q.shift()!;
+      for (const r of listLegacyRefsForFact(store, p.id, batchState)) {
+        if (r.legacy_ref !== legacyRef && isActiveLegacyRef(store, r, batchState)) {
+          lineageRefsByKey.set(r.legacy_ref, r);
+        }
+      }
+      for (const sub of listSupersededPredecessors(store, p.id, batchState)) {
+        if (!seenIds.has(sub.id)) {
+          seenIds.add(sub.id);
+          q.push(sub);
+        }
+      }
+    }
+  }
+  const allLineageActiveRefs = [...lineageRefsByKey.values()];
+
+  // Determine whether disabling/editing `legacyRef` removes the sole refining author of a single-predecessor
+  // refined fact (e.g. order B refined order A with an extra constraint; disabling B must forget B's refinement
+  // and restore A's predecessor #17).
+  let shouldUnwindRefinement = false;
+  if (predecessors.length === 1) {
+    const pred = predecessors[0]!;
+    const predEvRows = store.db
+      .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
+      .all(pred.id) as { conversation_id: string; request_id: string }[];
+    const predEvKeys = new Set(predEvRows.map(e => JSON.stringify([e.conversation_id, e.request_id])));
+    const thisRefOnPred =
+      pred.legacy_ref === legacyRef || predEvKeys.has(JSON.stringify(['standing_order', legacyRef]));
+    const hasIndependentSurvivingAuthorOnCanonical = canonicalEvRows.some(
+      e => !predEvKeys.has(JSON.stringify([e.conversation_id, e.request_id])) && isSurvivingEvidenceRow(e),
+    );
+    if (!thisRefOnPred && !hasIndependentSurvivingAuthorOnCanonical) {
+      shouldUnwindRefinement = true;
+    }
+  }
+
+  // Case 1: Multi-source sleep merge OR single-predecessor refinement authored solely by this disabled/edited order (#9, #17).
+  // Forget the merged/refined row and reconstruct every surviving predecessor's independent rule and legacy_ref mapping.
+  if (predecessors.length > 1 || shouldUnwindRefinement) {
     const forgottenMerged: TypedFactRow = {
       ...canonicalFact,
       status: 'forgotten',
@@ -357,7 +404,7 @@ export function reconcilePreviousStandingOrderFact(
     );
     pushSummaryInvalidationOps(store, ops, canonicalFact.record_path, now, batchState);
 
-    restoreSurvivingPredecessors(canonicalFact.id, otherActiveRefs, new Set([canonicalFact.id]));
+    restoreSurvivingPredecessors(canonicalFact.id, allLineageActiveRefs, new Set([canonicalFact.id]));
     return;
   }
 

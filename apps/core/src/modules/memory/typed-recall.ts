@@ -585,7 +585,11 @@ export function recallTyped(
   };
 
   const extraWhere = where.length ? `AND ${where.join(' AND ')}` : '';
-  const ftsLimit = Math.max(limit * 8, 128);
+  // Candidate retrieval caps are intentionally independent of requested `limit` (1..100) so `limit: 1`
+  // is always an exact prefix of `limit: 20` and never drops stronger older matches (#19).
+  const ftsLimit = 400;
+  const ftsAndLimit = 400;
+  const ftsPerTermLimit = 200;
 
   if (parsed.ftsTerms.length) {
     const ftsStmt = store.db.prepare(
@@ -603,7 +607,7 @@ export function recallTyped(
         .slice(0, 8)
         .map(t => `"${t.replaceAll('"', '""')}"`)
         .join(' AND ');
-      addRows(ftsStmt.all(andExpr, ...values, Math.max(limit * 4, 64)) as FactWithRecordMeta[]);
+      addRows(ftsStmt.all(andExpr, ...values, ftsAndLimit) as FactWithRecordMeta[]);
     }
     const matchExpr = parsed.ftsTerms
       .slice(0, 24)
@@ -612,15 +616,14 @@ export function recallTyped(
     addRows(ftsStmt.all(matchExpr, ...values, ftsLimit) as FactWithRecordMeta[]);
 
     // Also fetch top candidates specifically for the rarest active-eligible terms so a high-frequency
-    // generic term or historical-dominated BM25 can never crowd out a rare distinctive match beyond LIMIT 128 (#26).
+    // generic term or historical-dominated BM25 can never crowd out a rare distinctive match (#26).
     if (parsed.ftsTerms.length > 1) {
       const rarestFts = [...parsed.ftsTerms]
         .sort((a, b) => (dfByTerm.get(a) ?? Number.MAX_SAFE_INTEGER) - (dfByTerm.get(b) ?? Number.MAX_SAFE_INTEGER))
         .slice(0, 4);
-      const perTermLimit = Math.max(limit * 2, 32);
       for (const term of rarestFts) {
         const expr = `"${term.replaceAll('"', '""')}"`;
-        addRows(ftsStmt.all(expr, ...values, perTermLimit) as FactWithRecordMeta[]);
+        addRows(ftsStmt.all(expr, ...values, ftsPerTermLimit) as FactWithRecordMeta[]);
       }
     }
   }
@@ -645,16 +648,15 @@ export function recallTyped(
       const rarestBi = [...parsed.biTerms]
         .sort((a, b) => (dfByTerm.get(a) ?? Number.MAX_SAFE_INTEGER) - (dfByTerm.get(b) ?? Number.MAX_SAFE_INTEGER))
         .slice(0, 4);
-      const perTermLimit = Math.max(limit * 2, 32);
       for (const term of rarestBi) {
         const expr = `"${term.replaceAll('"', '""')}"`;
-        addRows(biStmt.all(expr, ...values, perTermLimit) as FactWithRecordMeta[]);
+        addRows(biStmt.all(expr, ...values, ftsPerTermLimit) as FactWithRecordMeta[]);
       }
     }
   }
 
-  // Case-insensitive substring fallback whenever short/ID/abbrev terms are present, FTS returned < limit,
-  // or any query term had zero exact FTS hits (e.g. lowercase `cto` inside `PlatformCTO`) (#25).
+  // Case-insensitive substring fallback whenever short/ID/abbrev terms are present, FTS pool is small,
+  // or any query term had zero exact FTS hits (e.g. lowercase `cto` inside `PlatformCTO`) (#19, #25).
   const hasZeroFtsTerm = parsed.ftsTerms.some(t => {
     const escaped = `"${t.replaceAll('"', '""')}"`;
     const n = Number(
@@ -665,50 +667,64 @@ export function recallTyped(
     return n === 0;
   });
 
-  if (parsed.needsSubstringFallback || candidateById.size < limit || hasZeroFtsTerm) {
+  if (parsed.needsSubstringFallback || candidateById.size < 100 || hasZeroFtsTerm) {
     // Retrieve substring candidates PER DISTINCTIVE TERM (rarest active-eligible terms first) so high-frequency
     // generic terms never crowd out older rare substring matches before scoring (#21).
     const fallbackTerms = [...new Set([...parsed.rawIdTerms, ...parsed.wordTokens, ...parsed.biTerms])]
       .sort((a, b) => (dfByTerm.get(a) ?? Number.MAX_SAFE_INTEGER) - (dfByTerm.get(b) ?? Number.MAX_SAFE_INTEGER))
       .slice(0, 16);
     if (fallbackTerms.length) {
+      const metaHaystack = "lower(r.path || ' ' || r.name || ' ' || r.aliases)";
+      const factHaystack = 'lower(f.fact)';
       const haystack = "lower(r.path || ' ' || r.name || ' ' || r.aliases || ' ' || f.fact)";
-      const perTermLimit = Math.max(limit * 4, 64);
+      const perTermLimit = 400;
 
-      // #20: Run conjunctive (AND) substring queries FIRST so an older fact matching ALL query terms
-      // (e.g. both `ui` and `q4`) is never crowded out by 65+ newer single-term matches before scoring!
+      // #19 & #20: Rank conjunctive (AND) substring candidates by metadata+fact match richness BEFORE recency,
+      // and use limit-independent candidate caps so stronger older matches always surface regardless of `limit`!
       if (fallbackTerms.length >= 2) {
         const conjTerms = fallbackTerms.slice(0, 6);
         const allConjConds = conjTerms.map(() => `instr(${haystack}, lower(?)) > 0`).join(' AND ');
         const allConjWhere = where.length ? `WHERE ${allConjConds} AND ${where.join(' AND ')}` : `WHERE ${allConjConds}`;
+        const richnessExpr = conjTerms
+          .map(
+            () =>
+              `(CASE WHEN instr(${metaHaystack}, lower(?)) > 0 THEN 2 ELSE 0 END + CASE WHEN instr(${factHaystack}, lower(?)) > 0 THEN 1 ELSE 0 END)`,
+          )
+          .join(' + ');
+        const richnessParams = conjTerms.flatMap(t => [t, t]);
         const allConjRows = store.db
           .prepare(
             `SELECT f.*, r.name AS record_name, r.aliases AS record_aliases
              FROM memory_facts f
              JOIN memory_records r ON r.path = f.record_path
              ${allConjWhere}
-             ORDER BY f.valid_from DESC, f.id ASC
+             ORDER BY (${richnessExpr}) DESC, f.valid_from DESC, f.id ASC
              LIMIT ?`,
           )
-          .all(...conjTerms, ...values, perTermLimit) as FactWithRecordMeta[];
+          .all(...conjTerms, ...values, ...richnessParams, perTermLimit) as FactWithRecordMeta[];
         addRows(allConjRows);
 
-        if (conjTerms.length >= 3 && allConjRows.length < limit) {
+        if (conjTerms.length >= 3 && allConjRows.length < 100) {
           const pairWhere = where.length
             ? `WHERE instr(${haystack}, lower(?)) > 0 AND instr(${haystack}, lower(?)) > 0 AND ${where.join(' AND ')}`
             : `WHERE instr(${haystack}, lower(?)) > 0 AND instr(${haystack}, lower(?)) > 0`;
+          const pairRichness =
+            `(CASE WHEN instr(${metaHaystack}, lower(?)) > 0 THEN 2 ELSE 0 END + CASE WHEN instr(${factHaystack}, lower(?)) > 0 THEN 1 ELSE 0 END + ` +
+            `CASE WHEN instr(${metaHaystack}, lower(?)) > 0 THEN 2 ELSE 0 END + CASE WHEN instr(${factHaystack}, lower(?)) > 0 THEN 1 ELSE 0 END)`;
           const pairStmt = store.db.prepare(
             `SELECT f.*, r.name AS record_name, r.aliases AS record_aliases
              FROM memory_facts f
              JOIN memory_records r ON r.path = f.record_path
              ${pairWhere}
-             ORDER BY f.valid_from DESC, f.id ASC
+             ORDER BY (${pairRichness}) DESC, f.valid_from DESC, f.id ASC
              LIMIT ?`,
           );
           let pairsRun = 0;
           for (let i = 0; i < conjTerms.length && pairsRun < 6; i++) {
             for (let j = i + 1; j < conjTerms.length && pairsRun < 6; j++) {
-              addRows(pairStmt.all(conjTerms[i]!, conjTerms[j]!, ...values, perTermLimit) as FactWithRecordMeta[]);
+              const t1 = conjTerms[i]!;
+              const t2 = conjTerms[j]!;
+              addRows(pairStmt.all(t1, t2, ...values, t1, t1, t2, t2, perTermLimit) as FactWithRecordMeta[]);
               pairsRun++;
             }
           }
@@ -807,36 +823,43 @@ export function renderTypedMemoryPrompt(
     if (!rows.length) return;
     const blockLines: string[] = [title];
     let blockTokens = estimateTokens(title);
-    let included = 0;
+    let blockChars = title.length;
+    let omitted = 0;
 
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]!;
       const line = `- [${row.fact_date}] ${row.fact}`;
       const lineTokens = estimateTokens('\n' + line);
       const remaining = rows.length - (i + 1);
+      const potentialOmitted = omitted + remaining;
       const overflowReserve =
-        remaining > 0
-          ? estimateTokens(`\n... (+${remaining} more ${moreLabel}; use memory_recall({ path: "${morePath}" }))`)
+        potentialOmitted > 0
+          ? estimateTokens(`\n... (+${potentialOmitted} more ${moreLabel}; use memory_recall({ path: "${morePath}" }))`)
           : 0;
+      const reserveChars = potentialOmitted > 0 ? 96 : 0;
 
       if (
         blockTokens + lineTokens + overflowReserve > sectionBudget ||
         totalTokens + blockTokens + lineTokens + overflowReserve > TYPED_MEMORY_TOKEN_BUDGET ||
-        totalChars + blockLines.join('\n').length + line.length + 2 + (remaining > 0 ? 80 : 0) > MAX_TYPED_MEMORY_CHARS
+        totalChars + blockChars + line.length + 1 + 2 + reserveChars > MAX_TYPED_MEMORY_CHARS
       ) {
-        const omitted = rows.length - included;
-        const notice = `... (+${omitted} more ${moreLabel}; use memory_recall({ path: "${morePath}" }))`;
-        if (
-          totalTokens + blockTokens + estimateTokens('\n' + notice) <= TYPED_MEMORY_TOKEN_BUDGET &&
-          totalChars + blockLines.join('\n').length + notice.length + 2 <= MAX_TYPED_MEMORY_CHARS
-        ) {
-          blockLines.push(notice);
-        }
-        break;
+        // Skip oversized lines instead of breaking so smaller subsequent rules still render (#13).
+        omitted++;
+        continue;
       }
       blockLines.push(line);
       blockTokens += lineTokens;
-      included++;
+      blockChars += line.length + 1;
+    }
+
+    if (omitted > 0) {
+      const notice = `... (+${omitted} more ${moreLabel}; use memory_recall({ path: "${morePath}" }))`;
+      if (
+        totalTokens + blockTokens + estimateTokens('\n' + notice) <= TYPED_MEMORY_TOKEN_BUDGET &&
+        totalChars + blockChars + notice.length + 1 + 2 <= MAX_TYPED_MEMORY_CHARS
+      ) {
+        blockLines.push(notice);
+      }
     }
 
     if (blockLines.length > 1) {

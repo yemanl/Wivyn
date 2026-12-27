@@ -73,8 +73,16 @@ export function attachMemoryValidation(
       return extra.length ? [...baseConflicts, ...extra] : baseConflicts;
     }
 
-    // Track non-tombstoned evidence rows being restored in this revert candidate (e.g. reverting rewind_revert).
+    // If no non-reflection tombstones exist at all, no evidence has been hard-erased -> skip erasure-resurrection barrier (#14).
+    if (tombstonedTurns.size === 0) {
+      return baseConflicts;
+    }
+
+    // Track non-tombstoned evidence rows (BOTH fact evidence AND record metadata evidence #14)
+    // being restored in this revert candidate so rolling back ordinary writes/forgets that invalidated
+    // a summary succeeds cleanly when the summary's evidence is restored in the same compensation.
     const restoredFactEvidence = new Map<string, Record<string, MindValue>[]>();
+    const restoredRecordEvidence = new Map<string, Record<string, MindValue>[]>();
     const tombstonedFactEvidenceIds = new Set<string>();
     const tombstonedRecordMeta = new Map<string, Set<string>>();
     for (const op of filtered) {
@@ -101,6 +109,11 @@ export function attachMemoryValidation(
           const list = restoredFactEvidence.get(fid) ?? [];
           list.push(row);
           restoredFactEvidence.set(fid, list);
+        } else if (op.op === 'memory_record_evidence') {
+          const rp = String(row.record_path ?? '');
+          const list = restoredRecordEvidence.get(rp) ?? [];
+          list.push(row);
+          restoredRecordEvidence.set(rp, list);
         }
       }
     }
@@ -133,7 +146,7 @@ export function attachMemoryValidation(
             const nid = String(ev.request_id).slice('node:'.length);
             if (tombstonedTurns.has(JSON.stringify(['legacy_node', String(ev.request_id)]))) return false;
             const nodeAlive = Boolean(
-              db.prepare("SELECT 1 FROM nodes WHERE id=? AND status='active' AND rewound=0").get(nid),
+              db.prepare("SELECT 1 FROM nodes WHERE id=? AND status IN ('active','archived') AND rewound=0").get(nid),
             );
             if (!nodeAlive) return false;
           }
@@ -259,7 +272,11 @@ export function attachMemoryValidation(
               'SELECT conversation_id, request_id FROM memory_record_evidence WHERE record_path=? AND field=? AND value=?',
             )
             .all(recPath, field, val) as Record<string, MindValue>[];
-          return rows.some(r => !isTombstonedRow(r));
+          if (rows.some(r => !isTombstonedRow(r))) return true;
+          const restored = restoredRecordEvidence.get(recPath) ?? [];
+          return restored.some(
+            r => String(r.field ?? '') === field && String(r.value ?? '') === val && !isTombstonedRow(r),
+          );
         };
         if (op.after === null) {
           const hadTombstonedRecEv = tombstonedRecordMeta.has(recPath);

@@ -1,7 +1,8 @@
 import { setImmediate } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import type { Op, Pad } from '../../runtime/mind.js';
-import { memoryOp, NODE_SELECT_SQL, nodeFromRow, nodeFromTuple, type MemoryStore } from './store.js';
+import { detectSecrets, hasRowSecrets, sanitizeRowSecrets } from './secrets.js';
+import { memoryOp, memoryTables, NODE_SELECT_SQL, nodeFromRow, nodeFromTuple, type MemoryStore } from './store.js';
 import type { Activation, EdgeKind, MemoryNode, Recalled } from './types.js';
 import {
   cleanupDiffusion,
@@ -56,17 +57,32 @@ export async function activationEngine(
   function loadSuppressedLegacyNodeIds(): Set<string> {
     const out = new Set<string>();
     try {
+      // Traverse superseded_by transitively (#7) so forgetting a refined or sleep-merged successor
+      // also suppresses its legacy procedure node in activation.
       for (const row of store.db
         .prepare(
-          `SELECT DISTINCT substr(r.legacy_ref, 6) AS node_id
+          `WITH RECURSIVE chain(node_id, fact_id, status, superseded_by, depth) AS (
+             SELECT substr(r.legacy_ref, 6), r.fact_id, f.status, f.superseded_by, 0
+             FROM memory_legacy_refs r
+             LEFT JOIN memory_facts f ON f.id = r.fact_id
+             WHERE r.legacy_ref LIKE 'node:%' AND r.fact_id IS NOT NULL
+             UNION
+             SELECT substr(f.legacy_ref, 6), f.id, f.status, f.superseded_by, 0
+             FROM memory_facts f
+             WHERE f.legacy_ref LIKE 'node:%'
+             UNION ALL
+             SELECT c.node_id, f2.id, f2.status, f2.superseded_by, c.depth + 1
+             FROM chain c
+             JOIN memory_facts f2 ON f2.id = c.superseded_by
+             WHERE c.superseded_by IS NOT NULL AND c.depth < 32
+           )
+           SELECT DISTINCT substr(r.legacy_ref, 6) AS node_id
            FROM memory_legacy_refs r
-           LEFT JOIN memory_facts f ON f.id = r.fact_id
-           WHERE r.legacy_ref LIKE 'node:%'
-             AND (r.suppressed = 1 OR (f.id IS NOT NULL AND f.status IN ('forgotten', 'expired')))
+           WHERE r.legacy_ref LIKE 'node:%' AND r.suppressed = 1
            UNION
-           SELECT DISTINCT substr(f.legacy_ref, 6) AS node_id
-           FROM memory_facts f
-           WHERE f.legacy_ref LIKE 'node:%' AND f.status IN ('forgotten', 'expired')`,
+           SELECT DISTINCT c.node_id
+           FROM chain c
+           WHERE c.status IN ('forgotten', 'expired')`,
         )
         .all() as { node_id: string }[]) {
         if (row.node_id) out.add(row.node_id);
@@ -319,7 +335,17 @@ export async function activationEngine(
       const idx = touched[t]!;
       const value = diffusion[idx]!;
       if (value < minRes || !activeFlag[idx]) continue;
-      if ((hasExclude && exclude.has(nodeIds[idx]!)) || suppressedLegacyNodeIds.has(nodeIds[idx]!)) continue;
+      const candidateId = nodeIds[idx]!;
+      if ((hasExclude && exclude.has(candidateId)) || suppressedLegacyNodeIds.has(candidateId)) continue;
+      const candidateNode = nodes.get(candidateId);
+      if (
+        candidateNode &&
+        (detectSecrets(candidateNode.content).some(s => s.tier === 'tier_a') ||
+          detectSecrets(candidateNode.title).some(s => s.tier === 'tier_a') ||
+          detectSecrets(candidateNode.whenToRecall).some(s => s.tier === 'tier_a'))
+      ) {
+        continue;
+      }
 
       const ac = accessCountArr[idx]!;
       const needExp = expLen < expCap || ac <= maxExpAc;
@@ -490,18 +516,26 @@ export async function activationEngine(
     now: number;
   }): readonly Op[] {
     const confirmed = [...new Set(input.used)].filter(id => input.injected.has(id) && nodes.has(id));
-    const ops: Op[] = confirmed.map(id => {
+    const ops: Op[] = confirmed.flatMap(id => {
       const before = selectNodeById.get(id)!;
       const node = nodes.get(id)!;
-      return memoryOp(
-        'nodes',
-        {
-          ...before,
-          access_count: node.accessCount + 1,
-          recent_access: JSON.stringify([...node.recentAccess, input.now].slice(-8)),
-        } as never,
-        before as never,
-      );
+      if (before.kind === 'episode' && hasRowSecrets(before, memoryTables.nodes.keys)) {
+        return [];
+      }
+      return [
+        memoryOp(
+          'nodes',
+          sanitizeRowSecrets(
+            {
+              ...before,
+              access_count: node.accessCount + 1,
+              recent_access: JSON.stringify([...node.recentAccess, input.now].slice(-8)),
+            },
+            memoryTables.nodes.keys,
+          ) as never,
+          sanitizeRowSecrets(before, memoryTables.nodes.keys) as never,
+        ),
+      ];
     });
     for (const src of confirmed)
       for (const dst of confirmed)

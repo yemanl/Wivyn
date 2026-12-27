@@ -43,78 +43,42 @@ function isHighEntropySecret(value: string): boolean {
 }
 
 const PASSWORD_PREDICATE_STOPWORDS = new Set([
-  'required',
-  'optional',
-  'encrypted',
-  'hashed',
-  'stored',
-  'saved',
-  'managed',
-  'rotated',
-  'expired',
-  'changed',
-  'updated',
-  'reset',
-  'unknown',
-  'missing',
-  'strong',
-  'weak',
-  'invalid',
-  'incorrect',
-  'wrong',
-  'valid',
-  'correct',
-  'not',
-  'never',
-  'always',
-  'protected',
-  'shared',
-  'private',
-  'secret',
-  'configured',
-  'enabled',
-  'disabled',
-  'set',
-  'needed',
-  'kept',
-  'held',
-  'in',
-  'on',
-  'at',
-  'by',
-  'for',
-  'from',
-  'very',
-  'too',
-  'also',
-  'still',
-  'already',
-  'now',
-  'here',
-  'there',
-  'empty',
-  'blank',
-  'null',
-  'none',
-  'forgotten',
-  'compromised',
-  'leaked',
-  'elsewhere',
+  'required', 'optional', 'encrypted', 'hashed', 'stored', 'saved', 'managed', 'rotated', 'expired',
+  'changed', 'updated', 'reset', 'unknown', 'missing', 'strong', 'weak', 'invalid', 'incorrect', 'wrong',
+  'valid', 'correct', 'not', 'never', 'always', 'protected', 'shared', 'private', 'secret', 'configured',
+  'enabled', 'disabled', 'set', 'needed', 'kept', 'held', 'in', 'on', 'at', 'by', 'for', 'from', 'very',
+  'too', 'also', 'still', 'already', 'now', 'here', 'there', 'empty', 'blank', 'null', 'none', 'forgotten',
+  'compromised', 'leaked', 'elsewhere',
 ]);
 
 const CJK_PASSWORD_PREDICATE_STOPWORDS = new Set([
-  '未知',
-  '已重置',
-  '已更新',
-  '已修改',
-  '已加密',
-  '必填',
-  '可选',
-  '另存',
-  '保密',
-  '空的',
-  '无',
-  '没有',
+  '未知', '已重置', '已更新', '已修改', '已加密', '必填', '可选', '另存', '另存他处', '保密', '空的', '无', '没有', '管理器', '策略', '规则', '长度',
+  '强度', '保护', '要求', '提示', '输入框', '过期', '已过期', '失效', '已失效', '错误', '正确', '不要', '不能', '必须', '应该', '需要', '已经',
+  '保存', '格式', '列表', '生成', '生成器', '机制', '校验', '验证', '登录', '设置', '重设', '找回',
+]);
+
+const SPACE_CREDENTIAL_STOPWORDS = new Set([
+  ...PASSWORD_PREDICATE_STOPWORDS,
+  'manager', 'managers', 'management', 'policy', 'policies', 'rule', 'rules', 'resets', 'rotation', 'rotate',
+  'hashing', 'hash', 'hashes', 'field', 'fields', 'prompt', 'prompts', 'vault', 'vaults', 'store', 'storage',
+  'change', 'changes', 'requirement', 'requirements', 'protection', 'encryption', 'leak', 'leaks',
+  'compromise', 'recovery', 'authentication', 'auth', 'login', 'check', 'checks', 'validation', 'validator',
+  'generator', 'sharing', 'reuse', 'complexity', 'length', 'expiry', 'expiration', 'history', 'hint',
+  'hints', 'file', 'files', 'list', 'entry', 'entries', 'format', 'formats', 'input', 'inputs', 'code',
+  'codes', 'must', 'should', 'will', 'would', 'can', 'could', 'may', 'might', 'shall', 'has', 'have', 'had',
+  'does', 'do', 'did', 'be', 'being', 'been', 'are', 'were', 'is', 'was', 'to', 'of', 'with', 'without',
+  'as', 'or', 'and', 'but', 'if', 'when', 'where', 'that', 'which', 'who', 'this', 'these', 'those', 'the',
+  'a', 'an', 'it', 'its', 'only', 'so', 'than', 'into', 'onto', 'over', 'under', 'before', 'after', 'during',
+  'until', 'unless', 'instead', 'rather', 'every', 'each', 'all', 'any', 'some', 'more', 'less', 'again',
+  'back', 'off', 'out', 'up', 'down', 'then', 'expires', 'expired', 'required', 'sent', 'via', 'using',
+]);
+
+const BEARER_STOPWORDS = new Set([
+  'token', 'tokens', 'auth', 'authentication', 'authorization', 'header', 'headers', 'scheme', 'prefix',
+  'format', 'credential', 'credentials', 'value', 'values', 'string', 'placeholder', 'example', 'required',
+  'missing', 'expired', 'invalid', 'valid', 'only', 'mode', 'type', 'based', 'flow', 'saved', 'elsewhere',
+  'secret', 'secrets', 'key', 'keys', 'access', 'refresh', 'client', 'server', 'request', 'requests',
+  'response', 'responses', 'bearer', 'basic',
 ]);
 
 function isSavedElsewhereTail(text: string, matchStart: number, value: string): boolean {
@@ -127,6 +91,24 @@ function isSavedElsewhereTail(text: string, matchStart: number, value: string): 
   return false;
 }
 
+const PASSWORD_LABEL_SRC = 'password|passwd|pwd|passphrase';
+const CREDENTIAL_CODE_LABEL_SRC = [
+  'recovery\\s+codes?',
+  'backup\\s+codes?',
+  'verification\\s+codes?',
+  'auth(?:entication)?\\s+codes?',
+  'security\\s+codes?',
+  'confirmation\\s+codes?',
+  'reset\\s+codes?',
+  'invite\\s+codes?',
+  'one[\\s-]time\\s+(?:codes?|password)',
+  'otp',
+  '2fa(?:\\s+codes?)?',
+  'mfa(?:\\s+codes?)?',
+  'pin(?:\\s+code)?',
+  'passcode',
+].join('|');
+
 const TIER_A_PATTERNS: readonly {
   category: SecretCategory;
   pattern: RegExp;
@@ -137,11 +119,15 @@ const TIER_A_PATTERNS: readonly {
     category: 'password',
     pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@[^\s]+/gi,
   },
-  // English password/passphrase/recovery code assignments with explicit = / : / ： (including JSON {"password":"..."})
+  // English password/passphrase/code assignments with explicit = / : / ： / -> / => (including JSON {"password":"..."})
   {
     category: 'password',
     pattern:
-      /\b(?:password|passwd|pwd|passphrase|recovery\s+code|backup\s+code|pin\s+code)\b["'`]?\s*(?:=|:|：)\s*(?:(["'`])([^\r\n]+?)\1|([^\s"'`,;。；，}\]]{1,}))/gi,
+      new RegExp(
+        `\\b(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b["'\x60]?\\s*(?:=|:|：|->|=>)\\s*` +
+          '(?:(["\x27`])([^\\r\\n]+?)\\1|([^\\s"\x27`,;。；，}\\]]{1,}))',
+        'gi',
+      ),
     check: (match, text) => {
       const quoted = match[2];
       const bare = match[3]?.replace(/\.+$/, '');
@@ -151,11 +137,15 @@ const TIER_A_PATTERNS: readonly {
       return true;
     },
   },
-  // English password/passphrase/recovery code prose assignments with is / was
+  // English password/passphrase/code prose assignments with is / was
   {
     category: 'password',
     pattern:
-      /\b(?:password|passwd|pwd|passphrase|recovery\s+code|backup\s+code|pin\s+code)\b\s*(?:is|was)\s+(?:(["'`])([^\r\n]+?)\1|([^\s"'`,;。；，]{1,}))/gi,
+      new RegExp(
+        `\\b(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b\\s*(?:is|was)\\s+` +
+          '(?:(["\x27`])([^\\r\\n]+?)\\1|([^\\s"\x27`,;。；，]{1,}))',
+        'gi',
+      ),
     check: (match, text) => {
       const quoted = match[2];
       const bare = match[3]?.replace(/\.+$/, '');
@@ -167,25 +157,52 @@ const TIER_A_PATTERNS: readonly {
       return true;
     },
   },
-  // Explicit PIN assignment (including JSON {"pin":"1234"} and space-separated "PIN 1234")
+  // Space-separated English password / passphrase / recovery / verification / OTP / PIN credential values
+  // Generic label + optional separator + value (e.g. "password hunter2", "recovery code 123456", "PIN 1234", "OTP 889900")
   {
     category: 'password',
     pattern:
-      /\b(?:pin|passcode)\b["'`]?\s*(?:(?:is|was|=|:|：)\s*["'`]?(\d{3,12})["'`]?|(?:#\s*)?["'`]?(\d{4,12})["'`]?\b)/gi,
-  },
-  // Chinese password/passcode/verification code assignments
-  {
-    category: 'password',
-    pattern:
-      /(?:密码|口令|验证码|恢复码)\s*(?:是|为|=|:|：)\s*(?:(["'「『])([^\r\n]+?)["'」』]|([^\s"'」』，。；,;]{1,}))/gu,
+      new RegExp(
+        `\\b(?:(${PASSWORD_LABEL_SRC})|(${CREDENTIAL_CODE_LABEL_SRC}))\\b(?:#\\s*)?\\s+` +
+          '(?:(["\x27`])([^\\r\\n]+?)\\3|([^\\s"\x27`,;。；，}\\]]{2,}))',
+        'gi',
+      ),
     check: (match, text) => {
-      const quoted = match[2];
-      const bare = match[3]?.replace(/\.+$/, '');
+      const isCodeLabel = Boolean(match[2]);
+      const quoted = match[4];
+      const bare = match[5]?.replace(/[.!?,;:]+$/, '');
+      const val = quoted ?? bare ?? '';
+      if (!val) return false;
+      if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
+      if (quoted !== undefined) return true;
+      const lower = val.toLocaleLowerCase('en');
+      if (SPACE_CREDENTIAL_STOPWORDS.has(lower)) return false;
+      if (isCodeLabel) {
+        // Codes: digits, alphanumeric codes, or non-stopword tokens >= 4 chars
+        if (/\d/.test(val)) return val.length >= 3;
+        return val.length >= 4 && /^[A-Za-z0-9_-]+$/.test(val);
+      }
+      // Passwords/passphrases: any non-stopword token of length >= 3 (e.g. "hunter2", "swordfish", "P@ss!")
+      return val.length >= 3;
+    },
+  },
+  // Chinese password/passcode/verification/recovery code with explicit OR optional separator (e.g. "验证码 123456", "密码: abc", "验证码123456")
+  {
+    category: 'password',
+    pattern:
+      /(?:密码|口令|通行码|验证码|动态码|校验码|安全码|恢复码|备用码|一次性密码)(?:\s*(?:是|为|=|:|：)\s*(?:(["'「『])([^\r\n]+?)["'」』]|([^\s"'」』，。；,;]{1,}))|\s+(?:(["'「『])([^\r\n]+?)["'」』]|([^\s"'」』，。；,;]{1,}))|([A-Za-z0-9_@#$%^&*!+-]{4,}))/gu,
+    check: (match, text) => {
+      const quoted = match[2] ?? match[5];
+      const bare = (match[3] ?? match[6] ?? match[7])?.replace(/[.。!！?？]+$/u, '');
       const val = quoted ?? bare ?? '';
       if (!val) return false;
       if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
       if (quoted !== undefined) return true;
       if (CJK_PASSWORD_PREDICATE_STOPWORDS.has(val)) return false;
+      if (SPACE_CREDENTIAL_STOPWORDS.has(val.toLocaleLowerCase('en'))) return false;
+      // When no explicit separator was used, require either ASCII/digit/symbol content or explicit space + >=2 non-stopword chars
+      const hasExplicitSep = match[2] !== undefined || match[3] !== undefined;
+      if (!hasExplicitSep && !/[A-Za-z0-9]/.test(val) && val.length < 3) return false;
       return true;
     },
   },
@@ -207,20 +224,43 @@ const TIER_A_PATTERNS: readonly {
       'g',
     ),
   },
-  // Bearer token (including shorter non-word credentials like "Bearer abcDEF12345")
+  // Bearer token: any non-stopword opaque credential >= 6 chars (e.g. "Bearer abcdefghijkl", "Bearer abcDEF12345")
   {
     category: 'token',
-    pattern: /\bBearer\s+([A-Za-z0-9._~+/=-]{8,})(?![A-Za-z0-9._~+/=-])/gi,
+    pattern: /\bBearer\s+([A-Za-z0-9._~+/=-]{6,})(?![A-Za-z0-9._~+/=-])/gi,
     check: (match, text) => {
       const val = match[1] ?? '';
       if (!val) return false;
       if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
-      if (val.length >= 16) return true;
+      if (BEARER_STOPWORDS.has(val.toLocaleLowerCase('en'))) return false;
+      return true;
+    },
+  },
+  // HTTP Authorization Token scheme (e.g. "Authorization: Token abcdefghijkl")
+  {
+    category: 'token',
+    pattern: /\bAuthorization\s*:\s*Token\s+([A-Za-z0-9._~+/=-]{6,})(?![A-Za-z0-9._~+/=-])/gi,
+    check: (match, text) => {
+      const val = match[1] ?? '';
+      if (!val) return false;
+      if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
+      if (BEARER_STOPWORDS.has(val.toLocaleLowerCase('en'))) return false;
+      return true;
+    },
+  },
+  // HTTP Basic base64 credential (e.g. "Basic dXNlcjpwYXNz")
+  {
+    category: 'token',
+    pattern: /\bBasic\s+([A-Za-z0-9+/]{8,}={0,2})(?![A-Za-z0-9+/=])/g,
+    check: (match, text) => {
+      const val = match[1] ?? '';
+      if (!val) return false;
+      if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
+      if (BEARER_STOPWORDS.has(val.toLocaleLowerCase('en'))) return false;
       const hasUpper = /[A-Z]/.test(val);
       const hasLower = /[a-z]/.test(val);
-      const hasDigit = /\d/.test(val);
-      const hasSym = /[._~+/=-]/.test(val);
-      return (hasUpper && hasLower && hasDigit) || (hasDigit && hasSym) || (val.length >= 8 && (hasUpper || hasLower) && hasDigit);
+      const hasDigitOrSym = /[\d+/=]/.test(val);
+      return (hasUpper && hasLower) || hasDigitOrSym;
     },
   },
   // JWT
@@ -233,13 +273,13 @@ const TIER_A_PATTERNS: readonly {
     category: 'token',
     pattern: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]{0,4000}?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
-  // Generic secret/api_key/token + high-entropy string
+  // Generic secret/api_key/token + optional separator + high-entropy string
   {
     category: 'token',
     pattern: new RegExp(
       '(?:\\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|' +
         'client[_ -]?secret|secret[_ -]?key|private[_ -]?key|secret|token)\\b|' +
-        '(?:密钥|私钥|访问令牌))["\'`]?\\s*(?:is|was|是|为|=|:|：)\\s*["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
+        '(?:密钥|私钥|访问令牌))["\'`]?\\s*(?:(?:is|was|是|为|=|:|：)\\s*|\\s+)["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
       'giu',
     ),
     check: match => Boolean(match[1] && isHighEntropySecret(match[1])),
@@ -273,7 +313,7 @@ const TIER_B_PATTERNS: readonly {
   // Chinese 11-digit mobile numbers
   {
     category: 'phone',
-    pattern: /(?<!\d)1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?!\d)/g,
+    pattern: /(?<![A-Za-z0-9])1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?![A-Za-z0-9])/g,
     check: (match, text) => {
       const before = text.slice(Math.max(0, match.index - 4), match.index);
       if (/[./]$/.test(before)) return false;
@@ -283,34 +323,39 @@ const TIER_B_PATTERNS: readonly {
   // North American formatted phone numbers (xxx) xxx-xxxx or xxx-xxx-xxxx (allowing sentence-ending period)
   {
     category: 'phone',
-    pattern: /(?<![\d.])(?:\(\d{3}\)\s*|\d{3}[-.])\d{3}[-.]\d{4}(?!(?:\d|\.\d))/g,
+    pattern: /(?<![A-Za-z0-9.])(?:\(\d{3}\)\s*|\d{3}[-.])\d{3}[-.]\d{4}(?!(?:[A-Za-z0-9]|\.\d))/g,
     check: (match, text) => {
       const before = text.slice(Math.max(0, match.index - 4), match.index);
       if (/[vV/.]$/.test(before)) return false;
       return true;
     },
   },
-  // Phone with explicit keyword cue
+  // Phone with explicit keyword cue (explicit or space separator)
   {
     category: 'phone',
     pattern:
-      /(?:\b(?:phone|tel|telephone|mobile|cell)\b|(?:电话|手机|手机号|联系电话))["'`]?\s*(?:number|num|no\.?|号码)?["'`]?\s*(?:is|是|为|=|:|：)\s*["'`]?(\+?[\d\s().-]{7,18}\d)["'`]?/giu,
+      /(?:\b(?:phone|tel|telephone|mobile|cell)\b|(?:电话|手机|手机号|联系电话))["'`]?\s*(?:number|num|no\.?|号码)?["'`]?\s*(?:(?:is|was|是|为|=|:|：)\s*|\s+)["'`]?(\+?[\d\s().-]{7,18}\d)["'`]?/giu,
     check: match => {
       const digits = (match[1] ?? '').replace(/\D/g, '');
       return digits.length >= 7 && digits.length <= 15;
     },
   },
-  // English street addresses: number + street name + thoroughfare suffix with strict word/dot boundary
+  // English street addresses: house number (including alphanumeric/hyphenated like 221B, 12A, 42-15) + street name + thoroughfare suffix
   {
     category: 'street_address',
     pattern: new RegExp(
-      '\\b\\d{1,6}\\s+(?:[NSEW]\\.?\\s+)?(?:[A-Za-z0-9][A-Za-z0-9\'.-]*\\s+){1,4}' +
-        '(?:Street|Avenue|Road|Boulevard|Lane|Drive|Way|Court|Place|Parkway|Circle|Terrace|' +
-        'St|Ave|Rd|Blvd|Ln|Dr|Ct|Pl|Pkwy|Cir|Ter)(?:\\.(?!\\w)|\\b)' +
-        '(?:[,\\s]+(?:Apt\\.?|Suite|Ste\\.?|Unit|#)\\s*[A-Za-z0-9-]+)?' +
+      '\\b\\d{1,6}(?:[A-Za-z]|[-/]\\d{1,5}[A-Za-z]?)?\\s+(?:[NSEW]\\.?\\s+)?(?:[A-Za-z0-9][A-Za-z0-9\'.-]*\\s+){1,4}' +
+        '(?:Street|Avenue|Road|Boulevard|Lane|Drive|Way|Court|Place|Parkway|Circle|Terrace|Square|Trail|Crescent|Close|Mews|Grove|Alley|Plaza|Highway|Row|Gardens|Walk|' +
+        'St|Ave|Rd|Blvd|Ln|Dr|Ct|Pl|Pkwy|Cir|Ter|Sq|Trl|Cres|Hwy)(?:\\.(?!\\w)|\\b)(?:\\s+(?:NE|NW|SE|SW|N|S|E|W)\\b)?' +
+        '(?:[,\\s]+(?:Apt\\.?|Suite|Ste\\.?|Unit|Flat|Room|Floor|#)\\s*[A-Za-z0-9-]+)?' +
         '(?:[,\\s]+[A-Za-z][A-Za-z\\s.-]{1,30},?\\s+[A-Z]{2}\\s+\\d{5}(?:-\\d{4})?)?',
       'gi',
     ),
+  },
+  // PO Box addresses
+  {
+    category: 'street_address',
+    pattern: /\bP\.?\s*O\.?\s+Box\s+[A-Za-z0-9-]+\b/gi,
   },
   // Standalone English Apt/Suite + ZIP pattern
   {
@@ -389,12 +434,18 @@ function detectPaymentCards(text: string): SecretSpan[] {
         }
       }
       if (bestEnd >= i) {
-        spans.push({
-          tier: 'tier_a',
-          category: 'payment_card',
-          start: groups[i]!.start,
-          end: groups[bestEnd]!.end,
-        });
+        const spanStart = groups[i]!.start;
+        const spanEnd = groups[bestEnd]!.end;
+        const charBefore = spanStart > 0 ? text[spanStart - 1]! : '';
+        const charAfter = spanEnd < text.length ? text[spanEnd]! : '';
+        if (!/[A-Za-z0-9]/.test(charBefore) && !/[A-Za-z0-9]/.test(charAfter)) {
+          spans.push({
+            tier: 'tier_a',
+            category: 'payment_card',
+            start: spanStart,
+            end: spanEnd,
+          });
+        }
         i = bestEnd + 1;
       } else {
         i++;
@@ -405,9 +456,18 @@ function detectPaymentCards(text: string): SecretSpan[] {
 }
 
 /** Find all Tier A and Tier B secret/PII spans in `text`. Never exposes matched text in categories. */
+const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+
 export function detectSecrets(text: string): SecretSpan[] {
   if (!text) return [];
-  const spans: SecretSpan[] = detectPaymentCards(text);
+  const uuidRanges: { start: number; end: number }[] = [];
+  for (const m of text.matchAll(UUID_RE)) {
+    const start = m.index ?? 0;
+    uuidRanges.push({ start, end: start + m[0].length });
+  }
+  const insideUuid = (start: number, end: number) =>
+    uuidRanges.some(u => start >= u.start && end <= u.end);
+  const spans: SecretSpan[] = detectPaymentCards(text).filter(s => !insideUuid(s.start, s.end));
   for (const spec of TIER_A_PATTERNS) {
     spec.pattern.lastIndex = 0;
     for (const m of text.matchAll(spec.pattern)) {
@@ -432,7 +492,9 @@ export function detectSecrets(text: string): SecretSpan[] {
       });
     }
   }
-  return spans;
+  return uuidRanges.length
+    ? spans.filter(s => !(s.category === 'phone' && insideUuid(s.start, s.end)))
+    : spans;
 }
 
 function mergeSpans(spans: readonly SecretSpan[]): { start: number; end: number }[] {
@@ -863,6 +925,7 @@ export function guardMemoryTextFields<T extends Record<string, string | undefine
 export {
   flattenStandingOrderClause,
   guardStandingOrderFields,
+  hasRowSecrets,
   redactAllSecretSpans,
   renderStandingOrderBounded,
   renderStandingOrderUnbounded,

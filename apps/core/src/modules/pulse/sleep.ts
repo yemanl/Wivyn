@@ -193,6 +193,7 @@ export function mindSleep(
                   priorityPaths: prevTypedSleep?.deferredPaths,
                   recentlyProcessedPaths: prevTypedSleep?.recentlyProcessedPaths,
                   recentlyProcessedLegacyIds: prevTypedSleep?.recentlyProcessedLegacyIds,
+                  legacyCursor: prevTypedSleep?.legacyCursor,
                   factCursors: prevTypedSleep?.factCursors,
                 });
                 return cands.records.length > 0 || cands.legacyNodes.length > 0;

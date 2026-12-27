@@ -263,6 +263,8 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     };
     const targets = new Set<string>();
     const used: string[] = [];
+    // Share ONE typedBatchState across legacy graph supersessions AND typedFacts in this introspection batch (#5).
+    const typedBatchState = memory?.createTypedBatchState();
     for (const [key, limit] of [
       ['episodes', 2],
       ['facts', 4],
@@ -364,7 +366,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             });
             continue;
           }
-          const prepared = memory.propose(proposal, encoding);
+          const prepared = memory.propose(proposal, encoding, typedBatchState);
           if (prepared.rejected.length) {
             for (const r of prepared.rejected) reject(path, item, r.reason);
           } else {
@@ -436,7 +438,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       if (!Array.isArray(data.typedFacts)) {
         reject('typedFacts', null, 'expected_array');
       } else {
-        const typedBatchState = memory?.createTypedBatchState();
         const typedBatchOps: Op[] = [];
         const validRunOrigins = new Set<'owner' | 'pulse' | 'backgroundTask' | 'routine'>([
           'owner',
@@ -560,7 +561,16 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           }
           typedBatchOps.push(...plan.ops.map(op => ({ ...op, turn: primaryEvidence.turn })));
         }
-        ops.push(...(memory ? memory.collapseAndOrderTypedOps(typedBatchOps, 'introspect') : typedBatchOps));
+        ops.push(...typedBatchOps);
+      }
+    }
+    // Collapse and FK-order all memory ops across BOTH legacy supersessions and typedFacts (#5).
+    if (memory) {
+      const memOps = ops.filter(op => op.module === 'memory');
+      if (memOps.length > 1) {
+        const nonMemOps = ops.filter(op => op.module !== 'memory');
+        ops.length = 0;
+        ops.push(...nonMemOps, ...memory.collapseAndOrderTypedOps(memOps));
       }
     }
     if (!Array.isArray(data.stances)) reject('stances', data.stances, 'expected_array');

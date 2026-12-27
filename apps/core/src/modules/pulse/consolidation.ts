@@ -34,15 +34,23 @@ function mergeOps(target: Op[], incoming: readonly Op[]): void {
   }
 }
 
+export type TypedLegacyReviewCursorState = {
+  confidence: number;
+  createdAt: number;
+  id: string;
+  sweepMaxCreatedAt?: number;
+};
+
 export type TypedSleepCursorState = {
   deferredPaths: string[];
   recentlyProcessedPaths: string[];
   recentlyProcessedLegacyIds: string[];
+  legacyCursor: TypedLegacyReviewCursorState | null;
   factCursors: Record<string, { validFrom: number; id: string }>;
 };
 
 export function loadPreviousTypedSleepState(database?: () => DatabaseSync): TypedSleepCursorState {
-  if (!database) return { deferredPaths: [], recentlyProcessedPaths: [], recentlyProcessedLegacyIds: [], factCursors: {} };
+  if (!database) return { deferredPaths: [], recentlyProcessedPaths: [], recentlyProcessedLegacyIds: [], legacyCursor: null, factCursors: {} };
   try {
     const db = database();
     const row = db
@@ -53,11 +61,12 @@ export function loadPreviousTypedSleepState(database?: () => DatabaseSync): Type
          ORDER BY c.seq DESC LIMIT 1`,
       )
       .get() as { sleep_data?: string } | undefined;
-    if (!row?.sleep_data) return { deferredPaths: [], recentlyProcessedPaths: [], recentlyProcessedLegacyIds: [], factCursors: {} };
+    if (!row?.sleep_data) return { deferredPaths: [], recentlyProcessedPaths: [], recentlyProcessedLegacyIds: [], legacyCursor: null, factCursors: {} };
     const parsed = JSON.parse(String(row.sleep_data)) as {
       typedDeferredPaths?: unknown;
       typedConsolidatedPaths?: unknown;
       typedReviewedLegacyNodeIds?: unknown;
+      typedLegacyCursor?: unknown;
       typedFactCursors?: unknown;
     };
     const factCursors: Record<string, { validFrom: number; id: string }> = {};
@@ -90,10 +99,26 @@ export function loadPreviousTypedSleepState(database?: () => DatabaseSync): Type
       recentlyProcessedLegacyIds: Array.isArray(parsed.typedReviewedLegacyNodeIds)
         ? parsed.typedReviewedLegacyNodeIds.filter((x): x is string => typeof x === 'string')
         : [],
+      legacyCursor:
+        parsed.typedLegacyCursor &&
+        typeof parsed.typedLegacyCursor === 'object' &&
+        !Array.isArray(parsed.typedLegacyCursor) &&
+        typeof (parsed.typedLegacyCursor as { confidence?: unknown }).confidence === 'number' &&
+        typeof (parsed.typedLegacyCursor as { createdAt?: unknown }).createdAt === 'number' &&
+        typeof (parsed.typedLegacyCursor as { id?: unknown }).id === 'string'
+          ? {
+              confidence: (parsed.typedLegacyCursor as { confidence: number }).confidence,
+              createdAt: (parsed.typedLegacyCursor as { createdAt: number }).createdAt,
+              id: (parsed.typedLegacyCursor as { id: string }).id,
+              ...(typeof (parsed.typedLegacyCursor as { sweepMaxCreatedAt?: unknown }).sweepMaxCreatedAt === 'number'
+                ? { sweepMaxCreatedAt: (parsed.typedLegacyCursor as { sweepMaxCreatedAt: number }).sweepMaxCreatedAt }
+                : {}),
+            }
+          : null,
       factCursors,
     };
   } catch {
-    return { deferredPaths: [], recentlyProcessedPaths: [], recentlyProcessedLegacyIds: [], factCursors: {} };
+    return { deferredPaths: [], recentlyProcessedPaths: [], recentlyProcessedLegacyIds: [], legacyCursor: null, factCursors: {} };
   }
 }
 
@@ -123,6 +148,7 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
             ...(prevTypedState.recentlyProcessedLegacyIds.length
               ? { typedReviewedLegacyNodeIds: prevTypedState.recentlyProcessedLegacyIds }
               : {}),
+            ...(prevTypedState.legacyCursor ? { typedLegacyCursor: prevTypedState.legacyCursor } : {}),
             ...(Object.keys(prevTypedState.factCursors).length
               ? { typedFactCursors: prevTypedState.factCursors }
               : {}),
@@ -178,6 +204,7 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
         priorityPaths: prevTypedState.deferredPaths,
         recentlyProcessedPaths: prevTypedState.recentlyProcessedPaths,
         recentlyProcessedLegacyIds: prevTypedState.recentlyProcessedLegacyIds,
+        legacyCursor: prevTypedState.legacyCursor,
         factCursors: prevTypedState.factCursors,
       });
       if (
@@ -244,7 +271,8 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
       let typedDeferredPaths: string[] = [];
       let typedFactCursors: Record<string, { validFrom: number; id: string }> = {};
       let typedReviewedLegacyNodeIds: string[] = [...prevTypedState.recentlyProcessedLegacyIds];
-      if (typedCandidates.records.length > 0 || (typedCandidates.legacyNodes.length > 0 && episodes.length === 0)) {
+      let typedLegacyCursor: TypedLegacyReviewCursorState | null = prevTypedState.legacyCursor;
+      if (typedCandidates.records.length > 0 || typedCandidates.legacyNodes.length > 0) {
         signal.throwIfAborted();
         const promptTokens = estimateTokens(promptConstants.typedConsolidation!);
         const inputBudget = Math.max(512, tokenLimit - 1000 - promptTokens);
@@ -263,7 +291,7 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
                 ...r,
                 facts: r.facts.map(({ validFrom: _vf, ...rest }) => rest),
               })),
-              legacyNodes: batch.legacyNodes,
+              legacyNodes: batch.legacyNodes.map(({ createdAt: _ca, ...rest }) => rest),
             },
             now,
           );
@@ -307,9 +335,27 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
               mergeOps(ops, planned.ops);
               typedConsolidatedPaths.push(...batch.records.map(r => r.path));
               if (batch.legacyNodes.length > 0) {
-                typedReviewedLegacyNodeIds = [
-                  ...new Set([...typedReviewedLegacyNodeIds, ...batch.legacyNodes.map(n => n.id)]),
-                ].slice(-256);
+                const currentWatermark = typedLegacyCursor?.sweepMaxCreatedAt ?? now;
+                const arrivalReviewed = typedLegacyCursor
+                  ? batch.legacyNodes.filter(n => typeof n.createdAt === 'number' && n.createdAt > currentWatermark)
+                  : [];
+                if (arrivalReviewed.length > 0) {
+                  typedReviewedLegacyNodeIds = [
+                    ...new Set([...typedReviewedLegacyNodeIds, ...arrivalReviewed.map(n => n.id)]),
+                  ].slice(-256);
+                }
+                const sweepReviewed = typedLegacyCursor
+                  ? batch.legacyNodes.filter(n => typeof n.createdAt !== 'number' || n.createdAt <= currentWatermark)
+                  : batch.legacyNodes;
+                if (sweepReviewed.length > 0) {
+                  const lastSwept = sweepReviewed.at(-1)!;
+                  typedLegacyCursor = {
+                    confidence: lastSwept.confidence,
+                    createdAt: lastSwept.createdAt ?? since,
+                    id: lastSwept.id,
+                    sweepMaxCreatedAt: currentWatermark,
+                  };
+                }
               }
             }
           }
@@ -328,6 +374,7 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
           ...(typedConsolidatedPaths.length ? { typedConsolidatedPaths } : {}),
           ...(typedDeferredPaths.length ? { typedDeferredPaths } : {}),
           ...(typedReviewedLegacyNodeIds.length ? { typedReviewedLegacyNodeIds } : {}),
+          ...(typedLegacyCursor ? { typedLegacyCursor } : {}),
           ...(Object.keys(typedFactCursors).length ? { typedFactCursors } : {}),
         },
       };

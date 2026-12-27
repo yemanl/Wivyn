@@ -694,48 +694,70 @@ export function planTypedForget(
     }
   }
 
-  // Mark ALL legacy_ref mappings (both standing_order:* AND node:*) pointing to this fact as suppressed
-  // so neither startup reconciliation nor prompt activation resurrects an explicitly forgotten rule (#14, #15).
+  // Mark ALL legacy_ref mappings (both standing_order:* AND node:*) pointing to this fact OR its superseded
+  // ancestor chain as suppressed so neither startup reconciliation nor prompt activation resurrects an explicitly forgotten rule (#7, #14, #15).
   try {
-    const linkedRefs = store.db
-      .prepare('SELECT * FROM memory_legacy_refs WHERE fact_id=?')
-      .all(target.id) as TypedLegacyRefRow[];
-    const seen = new Set<string>();
-    for (const refRow of linkedRefs) {
-      seen.add(refRow.legacy_ref);
-      const suppressedRow: TypedLegacyRefRow = {
-        ...refRow,
-        suppressed: 1,
-        updated_at: context.now,
-      };
-      factOps.push(
-        memoryOp('memory_legacy_refs', suppressedRow as unknown as MindValue, refRow as unknown as MindValue),
-      );
+    const lineageFactIds = new Set<string>([target.id]);
+    const lineageFacts: TypedFactRow[] = [target];
+    const walkQueue: string[] = [target.id];
+    while (walkQueue.length > 0) {
+      const curId = walkQueue.shift()!;
+      const preds = store.db
+        .prepare("SELECT * FROM memory_facts WHERE superseded_by=? AND status='superseded'")
+        .all(curId) as TypedFactRow[];
+      for (const p of preds) {
+        if (!lineageFactIds.has(p.id)) {
+          lineageFactIds.add(p.id);
+          lineageFacts.push(p);
+          walkQueue.push(p.id);
+        }
+      }
     }
-    if (
-      target.legacy_ref &&
-      (target.legacy_ref.startsWith('standing_order:') || target.legacy_ref.startsWith('node:')) &&
-      !seen.has(target.legacy_ref)
-    ) {
-      const existingRef = store.db
-        .prepare('SELECT * FROM memory_legacy_refs WHERE legacy_ref=?')
-        .get(target.legacy_ref) as TypedLegacyRefRow | undefined;
-      const suppressedRow: TypedLegacyRefRow = existingRef
-        ? { ...existingRef, suppressed: 1, updated_at: context.now }
-        : {
-            legacy_ref: target.legacy_ref,
-            fact_id: target.id,
-            source_version: null,
-            suppressed: 1,
-            updated_at: context.now,
-          };
-      factOps.push(
-        memoryOp(
-          'memory_legacy_refs',
-          suppressedRow as unknown as MindValue,
-          (existingRef ?? null) as unknown as MindValue,
-        ),
-      );
+    const seen = new Set<string>();
+    for (const lf of lineageFacts) {
+      const linkedRefs = store.db
+        .prepare('SELECT * FROM memory_legacy_refs WHERE fact_id=?')
+        .all(lf.id) as TypedLegacyRefRow[];
+      for (const refRow of linkedRefs) {
+        if (seen.has(refRow.legacy_ref)) continue;
+        seen.add(refRow.legacy_ref);
+        if (refRow.suppressed === 1) continue;
+        const suppressedRow: TypedLegacyRefRow = {
+          ...refRow,
+          suppressed: 1,
+          updated_at: context.now,
+        };
+        factOps.push(
+          memoryOp('memory_legacy_refs', suppressedRow as unknown as MindValue, refRow as unknown as MindValue),
+        );
+      }
+      if (
+        lf.legacy_ref &&
+        (lf.legacy_ref.startsWith('standing_order:') || lf.legacy_ref.startsWith('node:')) &&
+        !seen.has(lf.legacy_ref)
+      ) {
+        seen.add(lf.legacy_ref);
+        const existingRef = store.db
+          .prepare('SELECT * FROM memory_legacy_refs WHERE legacy_ref=?')
+          .get(lf.legacy_ref) as TypedLegacyRefRow | undefined;
+        if (existingRef && existingRef.suppressed === 1) continue;
+        const suppressedRow: TypedLegacyRefRow = existingRef
+          ? { ...existingRef, suppressed: 1, updated_at: context.now }
+          : {
+              legacy_ref: lf.legacy_ref,
+              fact_id: lf.id,
+              source_version: null,
+              suppressed: 1,
+              updated_at: context.now,
+            };
+        factOps.push(
+          memoryOp(
+            'memory_legacy_refs',
+            suppressedRow as unknown as MindValue,
+            (existingRef ?? null) as unknown as MindValue,
+          ),
+        );
+      }
     }
   } catch {
     // Ignore if memory_legacy_refs table is absent in legacy synthetic test DBs.

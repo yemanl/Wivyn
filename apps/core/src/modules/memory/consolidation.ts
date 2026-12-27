@@ -1,7 +1,8 @@
 import { setImmediate } from 'node:timers/promises';
 import type { MindValue, Op, ChangesetRecord, TurnRef } from '../../runtime/mind.js';
 import { reflectionPositions } from '../../runtime/mind-episodes.js';
-import { memoryOp, type MemoryStore } from './store.js';
+import { hasRowSecrets, sanitizeRowSecrets } from './secrets.js';
+import { memoryOp, memoryTables, type MemoryStore } from './store.js';
 export const archiveLimits = Object.freeze({ nightly: 128, page: 64 });
 export function consolidation(store: MemoryStore) {
   function replay(since: number, now: number) {
@@ -33,11 +34,27 @@ export function consolidation(store: MemoryStore) {
   async function archive(now: number, signal?: AbortSignal): Promise<readonly Op[]> {
     const cutoff = now - 90 * 86400000,
       ops: Op[] = [];
+    let hasLegacyRefsTable = false;
+    try {
+      hasLegacyRefsTable = Boolean(
+        store.db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_legacy_refs'")
+          .get(),
+      );
+    } catch {
+      hasLegacyRefsTable = false;
+    }
+    const migratedExclusion = hasLegacyRefsTable
+      ? [
+          " AND NOT EXISTS (SELECT 1 FROM memory_legacy_refs r WHERE r.legacy_ref = ('node:' || nodes.id) AND r.suppressed = 0)",
+          " AND NOT EXISTS (SELECT 1 FROM memory_facts f WHERE f.legacy_ref = ('node:' || nodes.id) AND f.status = 'active')",
+        ].join('')
+      : '';
     const first = store.db.prepare(
-      "SELECT * FROM nodes WHERE status='active' AND created_at<? ORDER BY created_at,id LIMIT ?",
+      `SELECT * FROM nodes WHERE status='active' AND created_at<?${migratedExclusion} ORDER BY created_at,id LIMIT ?`,
     );
     const next = store.db.prepare(
-      "SELECT * FROM nodes WHERE status='active' AND created_at<? AND (created_at,id)>(?,?) ORDER BY created_at,id LIMIT ?",
+      `SELECT * FROM nodes WHERE status='active' AND created_at<?${migratedExclusion} AND (created_at,id)>(?,?) ORDER BY created_at,id LIMIT ?`,
     );
     let cursor: { at: number; id: string } | undefined;
     while (true) {
@@ -50,8 +67,18 @@ export function consolidation(store: MemoryStore) {
         const activation = Math.log(
           0.5 + accesses.reduce((sum, at) => sum + (1 + Math.max(0, now - at) / 86400000) ** -0.4, 0),
         );
-        if (activation < Math.log(0.6))
-          ops.push(memoryOp('nodes', { ...row, status: 'archived' } as MindValue, row as MindValue));
+        if (activation < Math.log(0.6)) {
+          if (row.kind === 'episode' && hasRowSecrets(row, memoryTables.nodes.keys)) {
+            continue;
+          }
+          ops.push(
+            memoryOp(
+              'nodes',
+              sanitizeRowSecrets({ ...row, status: 'archived' }, memoryTables.nodes.keys) as MindValue,
+              sanitizeRowSecrets(row, memoryTables.nodes.keys) as MindValue,
+            ),
+          );
+        }
         if (ops.length === archiveLimits.nightly) break;
       }
       if (ops.length === archiveLimits.nightly || rows.length < archiveLimits.page) break;
@@ -108,18 +135,22 @@ export function consolidation(store: MemoryStore) {
         )
         .all(turnsJson)
         .flatMap(row =>
-          row.kind === 'episode' && row.rewound === 1
+          (row.kind === 'episode' && row.rewound === 1) ||
+          (row.kind === 'episode' && hasRowSecrets(row, memoryTables.nodes.keys))
             ? []
             : [
                 memoryOp(
                   'nodes',
-                  {
-                    ...row,
-                    ...(row.kind === 'episode'
-                      ? { rewound: 1, salience: Number(row.salience) * 0.5 }
-                      : { confidence: Number(row.confidence) * 0.7 }),
-                  } as MindValue,
-                  row as MindValue,
+                  sanitizeRowSecrets(
+                    {
+                      ...row,
+                      ...(row.kind === 'episode'
+                        ? { rewound: 1, salience: Number(row.salience) * 0.5 }
+                        : { confidence: Number(row.confidence) * 0.7 }),
+                    },
+                    memoryTables.nodes.keys,
+                  ) as MindValue,
+                  sanitizeRowSecrets(row, memoryTables.nodes.keys) as MindValue,
                 ),
               ],
         );
@@ -145,8 +176,11 @@ export function consolidation(store: MemoryStore) {
             .map(row =>
               memoryOp(
                 'memory_facts',
-                { ...row, confidence: Math.max(0, Math.min(1, Number(row.confidence) * 0.7)) } as MindValue,
-                row as MindValue,
+                sanitizeRowSecrets(
+                  { ...row, confidence: Math.max(0, Math.min(1, Number(row.confidence) * 0.7)) },
+                  memoryTables.memory_facts.keys,
+                ) as MindValue,
+                sanitizeRowSecrets(row, memoryTables.memory_facts.keys) as MindValue,
               ),
             )
         : [];

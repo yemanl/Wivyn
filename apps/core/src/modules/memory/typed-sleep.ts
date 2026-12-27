@@ -160,6 +160,13 @@ export type TypedConsolidationCandidateRecord = {
   }[];
 };
 
+export type TypedLegacyReviewCursor = {
+  confidence: number;
+  createdAt: number;
+  id: string;
+  sweepMaxCreatedAt?: number;
+};
+
 export type TypedConsolidationLegacyNode = {
   id: string;
   kind: string;
@@ -167,6 +174,7 @@ export type TypedConsolidationLegacyNode = {
   content: string;
   source: string;
   confidence: number;
+  createdAt?: number | undefined;
   hasOwnerEvidence: boolean;
 };
 
@@ -182,6 +190,7 @@ export function selectTypedConsolidationCandidates(
     priorityPaths?: readonly string[] | undefined;
     recentlyProcessedPaths?: readonly string[] | undefined;
     recentlyProcessedLegacyIds?: readonly string[] | undefined;
+    legacyCursor?: TypedLegacyReviewCursor | null | undefined;
     factCursors?: Readonly<Record<string, TypedSleepFactCursor>> | undefined;
   },
 ): {
@@ -271,39 +280,117 @@ export function selectTypedConsolidationCandidates(
   }
 
   const recentLegacyIds = new Set(options?.recentlyProcessedLegacyIds ?? []);
-  const legacyRows = store.db
-    .prepare(
-      `SELECT n.id, n.kind, n.title, n.content, n.source, n.confidence, n.created_at,
-              EXISTS(SELECT 1 FROM evidence e WHERE e.node_id = n.id AND e.role = 'owner') AS has_owner_ev
-       FROM nodes n
-       WHERE n.kind IN ('concept','belief')
-         AND n.status = 'active'
-         AND n.rewound = 0
-         AND n.confidence >= 0.7
-         AND EXISTS (SELECT 1 FROM evidence e WHERE e.node_id = n.id)
-         AND NOT EXISTS (SELECT 1 FROM memory_facts f WHERE f.legacy_ref = 'node:' || n.id)
-         AND NOT EXISTS (SELECT 1 FROM memory_legacy_refs r WHERE r.legacy_ref = 'node:' || n.id)
-         AND (n.created_at > ? OR n.id NOT IN (SELECT value FROM json_each(?)))
-       ORDER BY n.confidence DESC, n.created_at DESC, n.id ASC
-       LIMIT 12`,
-    )
-    .all(since, JSON.stringify([...recentLegacyIds])) as {
+  const recentLegacyJson = JSON.stringify([...recentLegacyIds]);
+  const legacyCursor = options?.legacyCursor ?? null;
+
+  type LegacyRow = {
     id: string;
     kind: string;
     title: string;
     content: string;
     source: string;
     confidence: number;
+    created_at: number;
     has_owner_ev: number;
-  }[];
+  };
+  const baseEligibleWhere = `
+       WHERE n.kind IN ('concept','belief')
+         AND n.status = 'active'
+         AND n.rewound = 0
+         AND n.confidence >= 0.7
+         AND EXISTS (SELECT 1 FROM evidence e WHERE e.node_id = n.id)
+         AND NOT EXISTS (SELECT 1 FROM memory_facts f WHERE f.legacy_ref = 'node:' || n.id)
+         AND NOT EXISTS (SELECT 1 FROM memory_legacy_refs r WHERE r.legacy_ref = 'node:' || n.id)`;
 
-  const legacyNodes: TypedConsolidationLegacyNode[] = legacyRows.map(n => ({
+  const selectedLegacyRows: LegacyRow[] = [];
+  const seenLegacyIds = new Set<string>();
+  const sweepWatermark =
+    legacyCursor && typeof legacyCursor.sweepMaxCreatedAt === 'number'
+      ? legacyCursor.sweepMaxCreatedAt
+      : since > 0
+        ? since
+        : null;
+
+  // 1. Brand-new arrivals strictly after the active sweep watermark (if a sweep is already in progress).
+  if (legacyCursor && sweepWatermark !== null) {
+    const freshRows = store.db
+      .prepare(
+        `SELECT n.id, n.kind, n.title, n.content, n.source, n.confidence, n.created_at,
+                EXISTS(SELECT 1 FROM evidence e WHERE e.node_id = n.id AND e.role = 'owner') AS has_owner_ev
+         FROM nodes n
+         ${baseEligibleWhere}
+           AND n.created_at > ?
+           AND n.id NOT IN (SELECT value FROM json_each(?))
+         ORDER BY n.confidence DESC, n.created_at DESC, n.id ASC
+         LIMIT 12`,
+      )
+      .all(sweepWatermark, recentLegacyJson) as LegacyRow[];
+    for (const r of freshRows) {
+      selectedLegacyRows.push(r);
+      seenLegacyIds.add(r.id);
+    }
+  }
+
+  // 2. Unified keyset-cursor traversal (confidence DESC, created_at DESC, id ASC) over ALL eligible nodes
+  // up to the sweep watermark so arbitrarily large backlogs (>256 nodes) are traversed 100% completely
+  // without window starvation regardless of `since` (#26).
+  const remaining = 12 - selectedLegacyRows.length;
+  if (remaining > 0) {
+    const sweepRows = legacyCursor
+      ? (store.db
+          .prepare(
+            `SELECT n.id, n.kind, n.title, n.content, n.source, n.confidence, n.created_at,
+                    EXISTS(SELECT 1 FROM evidence e WHERE e.node_id = n.id AND e.role = 'owner') AS has_owner_ev
+             FROM nodes n
+             ${baseEligibleWhere}
+               ${sweepWatermark !== null ? 'AND n.created_at <= ?' : ''}
+               AND (
+                 n.confidence < ?
+                 OR (n.confidence = ? AND n.created_at < ?)
+                 OR (n.confidence = ? AND n.created_at = ? AND n.id > ?)
+               )
+               AND n.id NOT IN (SELECT value FROM json_each(?))
+             ORDER BY n.confidence DESC, n.created_at DESC, n.id ASC
+             LIMIT ?`,
+          )
+          .all(
+            ...(sweepWatermark !== null ? [sweepWatermark] : []),
+            legacyCursor.confidence,
+            legacyCursor.confidence,
+            legacyCursor.createdAt,
+            legacyCursor.confidence,
+            legacyCursor.createdAt,
+            legacyCursor.id,
+            recentLegacyJson,
+            remaining,
+          ) as LegacyRow[])
+      : (store.db
+          .prepare(
+            `SELECT n.id, n.kind, n.title, n.content, n.source, n.confidence, n.created_at,
+                    EXISTS(SELECT 1 FROM evidence e WHERE e.node_id = n.id AND e.role = 'owner') AS has_owner_ev
+             FROM nodes n
+             ${baseEligibleWhere}
+               AND n.id NOT IN (SELECT value FROM json_each(?))
+             ORDER BY n.confidence DESC, n.created_at DESC, n.id ASC
+             LIMIT ?`,
+          )
+          .all(recentLegacyJson, remaining) as LegacyRow[]);
+    for (const r of sweepRows) {
+      if (!seenLegacyIds.has(r.id)) {
+        selectedLegacyRows.push(r);
+        seenLegacyIds.add(r.id);
+      }
+    }
+  }
+
+  const legacyNodes: TypedConsolidationLegacyNode[] = selectedLegacyRows.map(n => ({
     id: n.id,
     kind: n.kind,
     title: n.title,
     content: n.content,
     source: n.source,
     confidence: n.confidence,
+    createdAt: Number(n.created_at),
     hasOwnerEvidence: Boolean(n.has_owner_ev),
   }));
 
@@ -644,17 +731,37 @@ export function planTypedSleepConsolidation(
       continue;
     }
 
-    const activeCorpus = [...effectiveActiveFacts.map(f => f.fact), current.name];
+    const activeFactsOnly = effectiveActiveFacts.map(f => f.fact);
     const expiredForPath = expiredFactsByPath.get(current.path) ?? [];
     if (expiredForPath.length > 0) {
-      const activeVals = new Set(activeCorpus.flatMap(t => extractCriticalValues(t)));
+      const activeVals = new Set(activeFactsOnly.flatMap(t => extractCriticalValues(t)));
       const expiredVals = new Set(expiredForPath.flatMap(f => extractCriticalValues(f.fact)));
       const summaryVals = extractCriticalValues(trimmed);
       if (summaryVals.some(v => expiredVals.has(v) && !activeVals.has(v))) {
         reject(`summaries[${index}]`, 'summary_references_expired_fact');
         continue;
       }
-      const activeGrounding = lexicalGroundingStats(trimmed, activeCorpus);
+      // Exclude record name/aliases so repeating the entity name (e.g. "Kickoff") cannot mask
+      // a stale predicate drawn exclusively from an expired fact (#18).
+      const nameTokenSet = new Set([
+        ...extractCanonicalTokens(current.name),
+        ...parseJsonStrings(current.aliases).flatMap(a => extractCanonicalTokens(a)),
+      ]);
+      const activeFactTokenSet = new Set(activeFactsOnly.flatMap(t => extractCanonicalTokens(t)));
+      const expiredFactTokenSet = new Set(expiredForPath.flatMap(f => extractCanonicalTokens(f.fact)));
+      const summaryPredicateTokens = extractCanonicalTokens(trimmed).filter(t => !nameTokenSet.has(t));
+      const groundedPredicateInActive = summaryPredicateTokens.filter(t => activeFactTokenSet.has(t)).length;
+      const staleExpiredOnlyTokens = summaryPredicateTokens.filter(
+        t => expiredFactTokenSet.has(t) && !activeFactTokenSet.has(t),
+      );
+      if (
+        staleExpiredOnlyTokens.length > 0 ||
+        (summaryPredicateTokens.length > 0 && groundedPredicateInActive === 0)
+      ) {
+        reject(`summaries[${index}]`, 'summary_references_expired_fact');
+        continue;
+      }
+      const activeGrounding = lexicalGroundingStats(trimmed, activeFactsOnly);
       const expiredOnlyGrounding = lexicalGroundingStats(
         trimmed,
         expiredForPath.map(f => f.fact),

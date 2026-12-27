@@ -69,22 +69,41 @@ export function renderStandingOrderBounded(
 
   const scopePart = scope ? ` [${scope}]` : '';
   const prefix = `${title}${scopePart}: `;
-  const boundaryPart = boundaries ? ` (Boundaries: ${boundaries})` : '';
-
-  const maxPrefixChars = Math.min(prefix.length, 160);
+  const maxPrefixChars = Math.min(prefix.length, Math.min(160, Math.max(24, Math.floor(maxFactChars * 0.16))));
   const effectivePrefix =
     prefix.length > maxPrefixChars
       ? `${prefix.slice(0, Math.max(12, maxPrefixChars - 5)).trimEnd()}...: `
       : prefix;
 
-  // Never discard operational boundaries; truncate long instructions instead while keeping at least 80 chars.
+  // Preserve full operational boundaries whenever they fit alongside prefix and >= 80 chars of instructions;
+  // when boundaries themselves exceed the remaining wire budget, preserve head + tail within maxFactChars (#13).
   const minInstructionBudget = Math.min(instructions.length, 80);
-  const instrBudget = Math.max(minInstructionBudget, maxFactChars - effectivePrefix.length - boundaryPart.length - 1);
+  let effectiveBoundaryPart = boundaries ? ` (Boundaries: ${boundaries})` : '';
+  const maxBoundaryPartChars = maxFactChars - effectivePrefix.length - minInstructionBudget - 1;
+  if (effectiveBoundaryPart.length > maxBoundaryPartChars) {
+    const wrapperLen = ' (Boundaries: )'.length;
+    const innerBudget = Math.max(0, maxBoundaryPartChars - wrapperLen);
+    if (innerBudget >= 24 && boundaries) {
+      const ellipsis = ' ... ';
+      const tailLen = Math.min(Math.floor((innerBudget - ellipsis.length) * 0.4), Math.floor(boundaries.length / 2));
+      const headLen = Math.max(1, innerBudget - ellipsis.length - tailLen);
+      const head = boundaries.slice(0, headLen).trimEnd();
+      const tail = tailLen > 0 ? boundaries.slice(boundaries.length - tailLen).trimStart() : '';
+      effectiveBoundaryPart = ` (Boundaries: ${head}${ellipsis}${tail})`;
+    } else if (innerBudget >= 4 && boundaries) {
+      effectiveBoundaryPart = ` (Boundaries: ${boundaries.slice(0, Math.max(1, innerBudget - 3)).trimEnd()}...)`;
+    } else {
+      effectiveBoundaryPart = '';
+    }
+  }
+
+  const instrBudget = Math.max(1, maxFactChars - effectivePrefix.length - effectiveBoundaryPart.length - 1);
   const boundedInstr =
     instructions.length > instrBudget
       ? `${instructions.slice(0, Math.max(1, instrBudget - 3)).trimEnd()}...`
       : instructions;
-  return `${effectivePrefix}${boundedInstr}${boundaryPart}.`;
+  const rendered = `${effectivePrefix}${boundedInstr}${effectiveBoundaryPart}.`;
+  return rendered.length <= maxFactChars ? rendered : `${rendered.slice(0, Math.max(1, maxFactChars - 4)).trimEnd()}...`;
 }
 
 /**
@@ -117,15 +136,30 @@ export function redactAllSecretSpans(text: string): string {
  * Sanitize all string columns of a serialized row image so previously stored secrets/PII are never
  * re-journaled into changesets (#2). Returns the original value if no secrets/PII are present.
  */
-export function sanitizeRowSecrets<T>(value: T): T {
+export function hasRowSecrets(value: unknown, ignoreKeys?: readonly string[]): boolean {
+  if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const ignored = ignoreKeys?.length ? new Set(ignoreKeys) : null;
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (ignored?.has(k)) continue;
+    if (typeof v === 'string' && v.length > 0 && detectSecrets(v).length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function sanitizeRowSecrets<T>(value: T, preserveKeys?: readonly string[]): T {
   if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value)) {
     return value;
   }
+  const preserved = preserveKeys?.length ? new Set(preserveKeys) : null;
   const obj = value as Record<string, unknown>;
   let changed = false;
   const copy: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) {
-    if (typeof v === 'string' && v.length > 0) {
+    if (!preserved?.has(k) && typeof v === 'string' && v.length > 0) {
       const scrubbed = redactAllSecretSpans(v);
       if (scrubbed !== v) changed = true;
       copy[k] = scrubbed;

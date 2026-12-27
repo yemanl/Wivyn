@@ -135,6 +135,7 @@ export interface MemoryApi {
   propose(
     input: unknown,
     context: MemoryEncodingContext,
+    typedBatchState?: TypedBatchState,
   ): { ops: readonly Op[]; rejected: readonly Rejection[] };
   blocked(turns: readonly { conversationId: string; requestId: string }[]): boolean;
   activate(cue: {
@@ -167,6 +168,13 @@ export interface MemoryApi {
     factId: string,
     factText: string,
     normalizedFact: string,
+    historicalActiveFacts?: readonly {
+      id: string;
+      fact: string;
+      normalizedFact: string;
+      tokens: readonly string[];
+      factDate: string;
+    }[],
   ): { existingFactId: string; existingFact: string; factDate: string } | undefined;
   trimTypedCandidatesToBudget(
     candidates: {
@@ -205,6 +213,7 @@ export interface MemoryApi {
       priorityPaths?: readonly string[] | undefined;
       recentlyProcessedPaths?: readonly string[] | undefined;
       recentlyProcessedLegacyIds?: readonly string[] | undefined;
+      legacyCursor?: { confidence: number; createdAt: number; id: string; sweepMaxCreatedAt?: number } | null | undefined;
       factCursors?: Readonly<Record<string, { validFrom: number; id: string }>> | undefined;
     },
   ): {

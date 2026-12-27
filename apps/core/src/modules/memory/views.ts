@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { guardMemoryTextFields, sanitizeRowSecrets } from './secrets.js';
-import { memoryOp } from './store.js';
+import { memoryOp, memoryTables } from './store.js';
 import type { MindValue } from '../../runtime/mind.js';
 import {
   type memory,
@@ -418,8 +418,8 @@ export function reviseMemory(store: MemoryStore, id: string, changes: Omit<Revis
         superseded_by: nodeId,
         valid_until: now,
         expired_at: now,
-      }) as MindValue,
-      sanitizeRowSecrets(before) as MindValue,
+      }, memoryTables.nodes.keys) as MindValue,
+      sanitizeRowSecrets(before, memoryTables.nodes.keys) as MindValue,
     ),
   ];
   const afterRec = after as Record<string, unknown>;
@@ -451,6 +451,8 @@ export function reviseMemory(store: MemoryStore, id: string, changes: Omit<Revis
       }),
     },
     now,
+    undefined,
+    { ownerOrigin: true },
   );
   if (syncResult.rejectedReason) throw new Error(syncResult.rejectedReason);
   if (syncResult.ops.length) ops.push(...syncResult.ops);

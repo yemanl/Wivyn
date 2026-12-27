@@ -333,7 +333,7 @@ export default defineModule(ctx => {
       search,
       invalidateSearchIndex,
       forgetting: (target, now) => forgetting(mind)(target, now),
-      propose: (input, context) => encoding.propose(input, context),
+      propose: (input, context, typedBatchState) => encoding.propose(input, context, typedBatchState),
       blocked: turns => encoding.blocked(turns),
       activate: cue => activation.activate(cue),
       recall: recallNodes,
@@ -343,18 +343,45 @@ export default defineModule(ctx => {
       createTypedBatchState,
       collapseAndOrderTypedOps,
       normalizeTypedFact: normalizeFact,
-      findTypedConflictHint: (recordPath, factId, factText, normFact) => {
-        const recalled = recallTyped(mind, { path: recordPath, limit: 100 });
+      findTypedConflictHint: (recordPath, factId, factText, normFact, historicalActiveFacts) => {
         const incomingTokens = extractCanonicalTokens(factText);
+        const candidates =
+          historicalActiveFacts ??
+          (
+            mind.db
+              .prepare("SELECT id, fact, normalized_fact, tokens_json, fact_date FROM memory_facts WHERE record_path=? AND status='active' ORDER BY valid_from DESC, id ASC")
+              .all(recordPath) as {
+              id: string;
+              fact: string;
+              normalized_fact: string;
+              tokens_json: string;
+              fact_date: string;
+            }[]
+          ).map(r => {
+            let tokens: string[];
+            try {
+              const parsed = JSON.parse(r.tokens_json);
+              tokens = Array.isArray(parsed) ? parsed.map(String) : extractCanonicalTokens(r.fact);
+            } catch {
+              tokens = extractCanonicalTokens(r.fact);
+            }
+            return {
+              id: r.id,
+              fact: r.fact,
+              normalizedFact: r.normalized_fact || normalizeFact(r.fact),
+              tokens,
+              factDate: r.fact_date,
+            };
+          });
         let best: { existingFactId: string; existingFact: string; factDate: string; overlap: number } | undefined;
-        for (const h of recalled.hits) {
+        for (const h of candidates) {
           if (h.id === factId) continue;
           const cmp = compareFactsForDedup(
-            { fact: h.fact, normalizedFact: normalizeFact(h.fact), tokens: extractCanonicalTokens(h.fact) },
+            { fact: h.fact, normalizedFact: h.normalizedFact, tokens: [...h.tokens] },
             { fact: factText, normalizedFact: normFact, tokens: incomingTokens },
           );
           if (cmp.kind === 'conflict' && (!best || cmp.stemOverlap > best.overlap)) {
-            best = { existingFactId: h.id, existingFact: h.fact, factDate: h.date, overlap: cmp.stemOverlap };
+            best = { existingFactId: h.id, existingFact: h.fact, factDate: h.factDate, overlap: cmp.stemOverlap };
           }
         }
         return best ? { existingFactId: best.existingFactId, existingFact: best.existingFact, factDate: best.factDate } : undefined;

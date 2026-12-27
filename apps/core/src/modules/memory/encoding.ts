@@ -11,7 +11,8 @@ import {
 import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
 import { guardMemoryTextFields,
   sanitizeRowSecrets, safeRejectionDiagnostic } from './secrets.js';
-import { memoryOp, type MemoryStore } from './store.js';
+import { memoryOp, memoryTables, type MemoryStore } from './store.js';
+import type { TypedBatchState } from './typed.js';
 import { planLegacyNodeSupersessionSync } from './typed-migrate.js';
 
 export { MemoryProposalSchema, ReflectionProposalSchema, type MemoryProposal };
@@ -35,6 +36,7 @@ export function memoryEncoding(store: MemoryStore) {
   function propose(
     raw: unknown,
     context: MemoryEncodingContext,
+    typedBatchState?: TypedBatchState,
   ): { ops: readonly Op[]; rejected: readonly Rejection[] } {
     const refusal = (reason: string) => ({
       ops: [],
@@ -99,7 +101,7 @@ export function memoryEncoding(store: MemoryStore) {
       content: guarded.prose.content ?? proposal.content,
       whenToRecall: guarded.prose.whenToRecall ?? proposal.whenToRecall,
     };
-    return prepare(sanitizedProposal, context, evidence, positions, id, 0);
+    return prepare(sanitizedProposal, context, evidence, positions, id, 0, typedBatchState);
   }
   function prepare(
     proposal: Omit<z.output<typeof MemoryProposalSchema>, 'source' | 'evidence'> & {
@@ -110,6 +112,7 @@ export function memoryEncoding(store: MemoryStore) {
     positions: number[],
     id: string,
     generation: number,
+    typedBatchState?: TypedBatchState,
   ) {
     const refusal = (reason: string) => ({
       ops: [] as readonly Op[],
@@ -237,6 +240,7 @@ export function memoryEncoding(store: MemoryStore) {
           })),
         },
         context.now,
+        typedBatchState,
       );
       if (syncResult.rejectedReason) {
         return refusal(syncResult.rejectedReason);
@@ -250,11 +254,24 @@ export function memoryEncoding(store: MemoryStore) {
             superseded_by: id,
             valid_until: context.now,
             expired_at: context.now,
-          }) as MindValue,
-          sanitizeRowSecrets(before) as MindValue,
+          }, memoryTables.nodes.keys) as MindValue,
+          sanitizeRowSecrets(before, memoryTables.nodes.keys) as MindValue,
         ),
       );
       if (syncResult.ops.length) ops.push(...syncResult.ops);
+      // Bind graph supersession, old-fact invalidation, and typed replacement into one atomic group (#5),
+      // while leaving existing shared record metadata updates ungrouped so sibling proposals in the same
+      // introspection batch collapse cleanly without cross-proposal group entanglement.
+      const supGroup = `legacy_supersede:${id}`;
+      for (let i = 0; i < ops.length; i++) {
+        const op = ops[i]!;
+        if ((op.op === 'memory_records' || op.op === 'memory_record_evidence') && op.before !== null) {
+          const { group: _g, ...rest } = op;
+          ops[i] = rest;
+        } else {
+          ops[i] = { ...op, group: supGroup };
+        }
+      }
     }
     for (const turn of context.turns.filter(t =>
       evidence.some(row => row.conversation_id === context.conversationId && row.request_id === t.requestId),

@@ -40,6 +40,9 @@ test('successive nights cite older related episodes, grow a held disposition and
     ctx.use('models').complete = async request => {
       assert.ok(estimateTokens(request.system + request.input) + 1000 <= SLEEP_INPUT_TOKEN_LIMIT);
       const input = JSON.parse(request.input);
+      if (request.system === promptConstants.typedConsolidation) {
+        return '{"merges":[],"expirations":[],"summaries":[],"promotions":[]}';
+      }
       if (request.system === promptConstants.consolidation) {
         seen[day] = { consolidation: input };
         assert.ok(
@@ -289,6 +292,9 @@ test('related retrieval excludes non-episodes, missing evidence and archives; fu
     ctx.use('models').complete = async request => {
       assert.ok(estimateTokens(request.system + request.input) + 1000 <= SLEEP_INPUT_TOKEN_LIMIT);
       const input = JSON.parse(request.input);
+      if (request.system === promptConstants.typedConsolidation) {
+        return '{"merges":[],"expirations":[],"summaries":[],"promotions":[]}';
+      }
       if (input.neighbors) {
         assert.ok(input.relatedEpisodes.length <= RELATED_EPISODE_LIMIT);
         return '{"reflections":[]}';

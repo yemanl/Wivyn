@@ -424,7 +424,6 @@ export function planTypedWrite(
   }
   if (
     input.meta?.quote !== undefined &&
-    input.meta.quote.length > 0 &&
     (input.meta.quote.trim().length === 0 || !/[\p{L}\p{N}]/u.test(input.meta.quote)) &&
     !context.evidenceList?.length
   ) {
@@ -761,13 +760,19 @@ export function planTypedWrite(
 
   if (bestNear) {
     const existing = bestNear.row;
+    // Only owner writes, standing orders, owner-evidenced migrations, or evidence-free owner-told
+    // global behavior migrations have owner authority to supersede an owner-protected fact (#12).
+    const incomingHasOwnerAuthority =
+      provenance === 'owner' ||
+      (provenance === 'migration' &&
+        (Boolean(context.legacyRef?.startsWith('standing_order:')) ||
+          Boolean(context.evidenceList?.some(e => e.role === 'owner' || e.provenanceOrigin === 'owner')) ||
+          (type === 'behavior' &&
+            Boolean(context.evidenceList?.length) &&
+            context.evidenceList!.every(e => e.role === 'system'))));
     const canSupersede =
       bestNear.kind === 'near_refined' &&
-      !(
-        hasOwnerFactProtection(store, existing, batchState) &&
-        provenance !== 'owner' &&
-        provenance !== 'migration'
-      );
+      !(hasOwnerFactProtection(store, existing, batchState) && !incomingHasOwnerAuthority);
 
     if (canSupersede) {
       const newId = randomUUID();
@@ -783,7 +788,7 @@ export function planTypedWrite(
         valid_until: null,
         status: 'active',
         superseded_by: null,
-        provenance_origin: existing.provenance_origin === 'owner' ? 'owner' : provenance,
+        provenance_origin: existing.provenance_origin === 'owner' && incomingHasOwnerAuthority ? 'owner' : provenance,
         source: incomingSource,
         confidence: Math.max(existing.confidence, incomingConfidence),
         scope: scope ?? existing.scope,
@@ -846,7 +851,47 @@ export function planTypedWrite(
       };
     }
 
-    // Case 2a: equivalent wording -> merge evidence onto existing fact
+    // Case 2a: equivalent wording -> merge evidence onto existing fact.
+    // If incoming is strictly weaker than a refined/merged existing fact, check whether a superseded
+    // ancestor matches incoming more closely so weaker duplicate evidence strengthens that ancestor
+    // rather than falsely attesting to richer/merged details on `existing` (#6).
+    let evidenceTargetId = existing.id;
+    const existingToks = parseTokens(existing.tokens_json);
+    if (incomingTokens.length < existingToks.length) {
+      const queue: string[] = [existing.id];
+      const visitedAnc = new Set<string>([existing.id]);
+      let bestAncestor: { row: TypedFactRow; exact: boolean; score: number } | undefined;
+      while (queue.length > 0) {
+        const curId = queue.shift()!;
+        const preds = store.db
+          .prepare('SELECT * FROM memory_facts WHERE superseded_by=?')
+          .all(curId) as TypedFactRow[];
+        for (const p of preds) {
+          if (visitedAnc.has(p.id)) continue;
+          visitedAnc.add(p.id);
+          queue.push(p.id);
+          const pToks = parseTokens(p.tokens_json);
+          const pCmp = compareFactsForDedup(
+            { fact: p.fact, normalizedFact: p.normalized_fact, tokens: pToks },
+            { fact: effectiveFact, normalizedFact: incomingNormalized, tokens: incomingTokens },
+          );
+          if (pCmp.kind === 'exact') {
+            bestAncestor = { row: p, exact: true, score: 2 };
+            break;
+          }
+          if (pCmp.kind === 'near_merged' && incomingTokens.length >= pToks.length) {
+            if (!bestAncestor || (!bestAncestor.exact && pCmp.score > bestAncestor.score)) {
+              bestAncestor = { row: p, exact: false, score: pCmp.score };
+            }
+          }
+        }
+        if (bestAncestor?.exact) break;
+      }
+      if (bestAncestor) {
+        evidenceTargetId = bestAncestor.row.id;
+      }
+    }
+
     const updatedExisting: TypedFactRow = {
       ...existing,
       confidence: Math.max(existing.confidence, incomingConfidence),
@@ -854,9 +899,9 @@ export function planTypedWrite(
     };
     ops.push(memoryOp('memory_facts', updatedExisting as unknown as MindValue, existing as unknown as MindValue));
     batchState?.facts.set(updatedExisting.id, updatedExisting);
-    const usedTurns = attachEvidenceOps(existing.id);
+    const usedTurns = attachEvidenceOps(evidenceTargetId);
     attachRecordMetadataEvidence(usedTurns);
-    attachLegacyRefOp(existing.id);
+    attachLegacyRefOp(evidenceTargetId);
     return {
       action: 'dedup_near_merged',
       ops: attachGroup(ops, groupId),

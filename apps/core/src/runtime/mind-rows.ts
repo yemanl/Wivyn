@@ -203,8 +203,8 @@ export async function rowParticipant(
             const id = `${op.op}:${op.id}`;
             if (seen.has(id)) throw new Error('duplicate_object');
             seen.add(id);
+            const config = table(op);
             if (op.after !== null && typeof op.after === 'object' && !Array.isArray(op.after)) {
-              table(op);
               const afterKeys = Object.keys(op.after);
               const colSet = stmts.get(op.op)!.colSet;
               if (afterKeys.length !== colSet.size) throw new Error('invalid_row_columns');
@@ -215,7 +215,7 @@ export async function rowParticipant(
             const current = read(op);
             if (
               canonical(current) !== canonical(op.before) &&
-              canonical(sanitizeRowSecrets(current)) !== canonical(op.before)
+              canonical(sanitizeRowSecrets(current, config.keys)) !== canonical(op.before)
             )
               throw new Error('stale_before');
             write(op);

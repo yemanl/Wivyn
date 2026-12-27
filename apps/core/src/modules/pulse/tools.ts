@@ -68,7 +68,62 @@ function saveToolReceipt(db: DatabaseSync, summary: string, payload: string, now
   );
 }
 
+function reconstructActiveFactsBeforeSeq(
+  db: DatabaseSync,
+  beforeSeq: number,
+  recordPath: string,
+): { id: string; fact: string; normalizedFact: string; tokens: string[]; factDate: string }[] {
+  const byId = new Map<string, Record<string, MindValue>>();
+  const rows = db
+    .prepare('SELECT ops FROM changesets WHERE seq < ? ORDER BY seq ASC')
+    .all(beforeSeq) as { ops: string }[];
+  for (const row of rows) {
+    let ops: Op[];
+    try {
+      ops = JSON.parse(row.ops) as Op[];
+    } catch {
+      continue;
+    }
+    for (const op of ops) {
+      if (op.module !== 'memory' || op.op !== 'memory_facts') continue;
+      if (op.after === null) {
+        const prev = op.before as Record<string, MindValue> | null;
+        const id = typeof prev?.id === 'string' ? prev.id : undefined;
+        if (id) byId.delete(id);
+      } else if (typeof op.after === 'object' && !Array.isArray(op.after)) {
+        const rec = op.after as Record<string, MindValue>;
+        const id = typeof rec.id === 'string' ? rec.id : undefined;
+        if (!id) continue;
+        if (String(rec.record_path) === recordPath && String(rec.status) === 'active') {
+          byId.set(id, rec);
+        } else {
+          byId.delete(id);
+        }
+      }
+    }
+  }
+  return [...byId.values()]
+    .sort((a, b) => Number(b.valid_from ?? 0) - Number(a.valid_from ?? 0) || String(a.id).localeCompare(String(b.id)))
+    .map(r => {
+      let tokens: string[] = [];
+      try {
+        const parsed = JSON.parse(String(r.tokens_json ?? '[]'));
+        if (Array.isArray(parsed)) tokens = parsed.map(String);
+      } catch {
+        tokens = [];
+      }
+      return {
+        id: String(r.id),
+        fact: String(r.fact ?? ''),
+        normalizedFact: String(r.normalized_fact ?? ''),
+        tokens,
+        factDate: String(r.fact_date ?? ''),
+      };
+    });
+}
+
 function reconstructWriteReplay(
+  db: DatabaseSync,
   prior: Record<string, unknown>,
   input: { fact: string; meta?: { name?: string; aliases?: readonly string[]; goal?: string; quote?: string; scope?: string } | undefined },
   normalizeTypedFact: (fact: string) => string,
@@ -77,6 +132,13 @@ function reconstructWriteReplay(
     factId: string,
     fact: string,
     normalizedFact: string,
+    historicalActiveFacts?: readonly {
+      id: string;
+      fact: string;
+      normalizedFact: string;
+      tokens: readonly string[];
+      factDate: string;
+    }[],
   ) => { existingFactId: string; existingFact: string; factDate: string } | undefined,
 ): Record<string, unknown> {
   const priorRejected = JSON.parse(String(prior.rejected ?? '[]')) as Rejection[];
@@ -138,6 +200,9 @@ function reconstructWriteReplay(
           String(primary.id),
           storedFact,
           String(primary.normalized_fact ?? normalizeTypedFact(storedFact)),
+          typeof prior.seq === 'number'
+            ? reconstructActiveFactsBeforeSeq(db, prior.seq, String(primary.record_path))
+            : undefined,
         )
       : undefined;
 
@@ -232,17 +297,17 @@ export function memoryTools(
           return { output: [{ type: 'text', text: cachedReceipt }] };
         }
         const prior = db
-          .prepare("SELECT id,ops,rejected FROM changesets WHERE origin='tool' AND summary=?")
+          .prepare("SELECT seq,id,ops,rejected FROM changesets WHERE origin='tool' AND summary=?")
           .get(summary);
         if (prior) {
           return {
-            output: [{ type: 'text', text: JSON.stringify(reconstructWriteReplay(prior, input, ctx.use('memory').normalizeTypedFact, ctx.use('memory').findTypedConflictHint)) }],
+            output: [{ type: 'text', text: JSON.stringify(reconstructWriteReplay(db, prior, input, ctx.use('memory').normalizeTypedFact, ctx.use('memory').findTypedConflictHint)) }],
           };
         }
 
         const conversations = ctx.use('conversations');
         const turns =
-          resolved.turn && input.meta?.quote
+          resolved.turn && input.meta?.quote !== undefined
             ? (await conversations.evidenceTurns(resolved.turn.conversationId)).filter(
                 t => t.requestId === resolved.turn!.requestId,
               )

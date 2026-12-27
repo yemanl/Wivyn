@@ -113,7 +113,9 @@ function normalizeUnicodeOperators(text: string): string {
     .replace(/[–—―−﹣－]/g, '-')
     .replace(/<=/g, '≤')
     .replace(/>=/g, '≥')
-    .replace(/!=/g, '≠');
+    .replace(/!=/g, '≠')
+    // Canonicalize leading decimal points (e.g. ".5%" -> "0.5%", "- .5" -> "- 0.5") so ".5%" never collides with "5%".
+    .replace(/(?<![\p{L}\p{N}.])\.(\d+)/gu, '0.$1');
 }
 
 export function normalizeFact(fact: string): string {
@@ -122,7 +124,7 @@ export function normalizeFact(fact: string): string {
     .trim();
   // Remove only valid thousands-grouped commas (e.g. "$50,000" -> "$50000", keeping "1,2" distinct from "12").
   s = stripThousandsCommas(s);
-  // Strip leading and trailing terminal punctuation.
+  // Strip leading and trailing terminal punctuation (leading decimals are already "0.x").
   s = s.replace(/^[.。!！;；?？,\s]+|[.。!！;；?？,\s]+$/gu, '');
   // Strip redundant internal punctuation except value/ID/sign/comparison-significant characters.
   s = s.replace(/[^\p{L}\p{N}.\-+_/#%$€¥£:<>≤≥≠≈~=\s]/gu, ' ');
@@ -188,26 +190,65 @@ export function extractCanonicalTokens(fact: string): string[] {
   return [...tokens].sort();
 }
 
+const VALUE_COMPARATOR_PREFIX =
+  '(?:' +
+  '[<>≤≥≠≈~=]\\s*|' +
+  '\\b(?:no\\s+more\\s+than|no\\s+less\\s+than|not\\s+more\\s+than|not\\s+less\\s+than|' +
+  'greater\\s+than|more\\s+than|less\\s+than|fewer\\s+than|at\\s+least|at\\s+most|' +
+  'up\\s+to|down\\s+to|above|below|over|under|exceeding|exceeds|minimum|maximum|' +
+  'min\\.?|max\\.?|before|after|until|since|beyond|within)\\s+|' +
+  '(?:不超过|不少于|不低于|不高于|超过|高于|大于|多于|低于|小于|少于|至少|最少|至多|最多|之前|之后)\\s*' +
+  ')';
+
+const VALUE_MAGNITUDE_AND_UNIT =
+  '(?:' +
+  '(?:(?:\\s*|-)(?:hundred|thousand|million|billion|trillion|[kmbt])\\b)?' +
+  '(?:(?:\\s*|-)(?:usd|eur|cny|rmb|gbp|jpy|hkd|cad|aud|chf|krw|inr|sgd|' +
+  'pib|tib|gib|mib|kib|pb|tb|gb|mb|kb|bytes?|bits?|tbps|gbps|mbps|kbps|bps|' +
+  'ns|us|µs|μs|ms|secs?|seconds?|s|mins?|minutes?|hrs?|hours?|h|days?|d|wks?|weeks?|mos?|months?|yrs?|years?|' +
+  'ghz|mhz|khz|hz|km|cm|mm|um|µm|μm|nm|m|miles?|mi|yards?|yd|feet|ft|inches?|in|' +
+  'kg|mg|ug|µg|μg|g|lbs?|oz|tons?|ml|dl|cl|l|liters?|litres?|gal|gallons?|' +
+  'gw|mw|kw|w|kv|mv|v|ma|a|db|fps|rps|qps|tps|rpm|px|rem|em|pt|vw|vh|' +
+  'pct|percent|percentage|pp|times|fold|x)\\b|' +
+  '\\s*(?:°[cf]|%|万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|' +
+  '千|百|毫秒|微秒|纳秒|秒|分钟|小时|天|日|周|星期|个月|月|年|千米|公里|米|厘米|毫米|' +
+  '千克|公斤|克|毫克|吨|升|毫升|字节|比特|次|倍|折|人民币|美元|欧元|港币|日元|英镑|元))' +
+  '(?:\\s*(?:以上|以下|以内|以外|之前|之后))?' +
+  ')';
+
+const VALUE_PREFIX_BOUNDARY = '(?<![A-Za-z0-9_\\u00C0-\\u024F\\u0400-\\u04FF])';
+
 const VALUE_PATTERNS = [
-  /\b\d{4}-\d{2}-\d{2}\b/g,
-  /\b\d{4}\/\d{1,2}\/\d{1,2}\b/g,
-  /\d{4}年\d{1,2}月(?:\d{1,2}[日号])?/gu,
-  /\d{1,2}月\d{1,2}[日号]/gu,
-  // Claim comparison/signed/currency/percentage spans BEFORE semver; allow CJK prefixes (e.g. "费用为100万元").
-  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?[$€¥£]\s*\d+(?:\.\d+)?(?:\s*[kmb])?\b/giu,
-  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?\d+(?:\.\d+)?\s*(?:usd|eur|cny|rmb|gbp)\b/giu,
-  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?\d+(?:\.\d+)?(?:万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|人民币|美元|欧元|港币|日元|英镑|元)/gu,
-  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?\d+(?:\.\d+)?%/gu,
-  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]\d+(?:\.\d+)?\b/gu,
+  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\b\\d{4}-\\d{2}-\\d{2}\\b`, 'giu'),
+  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\b\\d{4}\\/\\d{1,2}\\/\\d{1,2}\\b`, 'giu'),
+  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d{4}年\\d{1,2}月(?:\\d{1,2}[日号])?(?:之前|之后|前|后)?`, 'giu'),
+  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d{1,2}月\\d{1,2}[日号](?:之前|之后|前|后)?`, 'giu'),
+  // Claim comparison/signed/currency/percentage/unitized-quantity spans BEFORE semver & bare numbers.
+  new RegExp(
+    `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?[$€¥£]\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:hundred|thousand|million|billion|trillion|[kmbt])\\b)?`,
+    'giu',
+  ),
+  new RegExp(
+    `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?${VALUE_MAGNITUDE_AND_UNIT}`,
+    'giu',
+  ),
+  new RegExp(
+    `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?(?:\\s*|-)(?:hundred|thousand|million|billion|trillion)\\b`,
+    'giu',
+  ),
+  // Fractions & ratios (e.g. "1/2" vs "1/4", "1:2" vs "2:1")
+  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d+(?:\\.\\d+)?[:/]\\d+(?:\\.\\d+)?\\b`, 'giu'),
+  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?[+-]\\s*\\d+(?:\\.\\d+)?\\b`, 'giu'),
   /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF+\-$€¥£<>≤≥≠≈~=])(?:v\d+\.\d+(?:\.\d+)*(?:-[a-z0-9.]+)?|\d+\.\d+\.\d+(?:-[a-z0-9.]+)?|\d+\.\d+-[a-z0-9.]+)\b/giu,
   /\b(?:pr|adr|issue|bug|ticket|rfc|m\d|q[1-4])[-_#]?\d+\b/gi,
   /\b[a-z]{1,6}-\d+\b/gi,
   /#\d+\b/g,
-  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?\d+(?:\.\d+)?\b/gu,
+  new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?\\b`, 'giu'),
 ];
 
 type ValueOccurrence = {
   value: string;
+  raw: string;
   start: number;
   end: number;
   prevAnchors: string[];
@@ -240,7 +281,7 @@ function extractContentTokensSequence(text: string): string[] {
 function extractValueOccurrences(fact: string): ValueOccurrence[] {
   const folded = stripThousandsCommas(normalizeUnicodeOperators(fact.normalize('NFKC').toLocaleLowerCase('en')));
 
-  const claimed: { start: number; end: number; value: string }[] = [];
+  const claimed: { start: number; end: number; value: string; raw: string }[] = [];
 
   for (const re of VALUE_PATTERNS) {
     re.lastIndex = 0;
@@ -251,6 +292,7 @@ function extractValueOccurrences(fact: string): ValueOccurrence[] {
       claimed.push({
         start,
         end,
+        raw: match[0],
         value: match[0].replace(/\s+/g, ''),
       });
     }
@@ -270,6 +312,7 @@ function extractValueOccurrences(fact: string): ValueOccurrence[] {
     const prevAnchors = clauseAll.slice(-2);
     return {
       value: span.value,
+      raw: span.raw,
       start: span.start,
       end: span.end,
       prevAnchors,
@@ -622,8 +665,18 @@ export function compareFactsForDedup(
 
   if (valuesDiffer || negationDiffers) {
     const valSet = new Set([...valuesExisting, ...valuesIncoming]);
-    const stemA = new Set(existing.tokens.filter(t => !valSet.has(t) && !/^[+-]?\d/.test(t)));
-    const stemB = new Set(incoming.tokens.filter(t => !valSet.has(t) && !/^[+-]?\d/.test(t)));
+    const valSubTokens = new Set<string>();
+    for (const occ of [...occExisting, ...occIncoming]) {
+      for (const tok of extractContentTokensSequence(occ.raw)) {
+        valSubTokens.add(tok);
+      }
+    }
+    const stemA = new Set(
+      existing.tokens.filter(t => !valSet.has(t) && !valSubTokens.has(t) && !/^[+-]?\d/.test(t)),
+    );
+    const stemB = new Set(
+      incoming.tokens.filter(t => !valSet.has(t) && !valSubTokens.has(t) && !/^[+-]?\d/.test(t)),
+    );
     let stemInter = 0;
     for (const t of stemA) if (stemB.has(t)) stemInter++;
     const stemMin = Math.min(stemA.size, stemB.size);

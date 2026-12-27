@@ -34,6 +34,7 @@ export function ownerMindActions(
       },
       async forget(id) {
         const result = await forgetting().forget({ nodeId: id });
+        if (result.rejected.length) throw new ModuleError('mind_change_rejected');
         return { changesetId: result.changesetId };
       },
       async writeFact(input) {

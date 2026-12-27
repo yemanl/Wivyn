@@ -180,6 +180,68 @@ export function isNegated(sig: string): boolean {
  * - For owner-protected records (`user_profile` / `behavior`), requires 100% lexical grounding of all
  *   content tokens so sleep can never inject an ungrounded verb/modifier (e.g. "Leak ...").
  */
+// Keep directional/relational prepositions (from, to, into, with, without, before, after, on, in, by, for, of)
+// so protected instruction rewrites cannot swap direction or operands (#1).
+const PROTECTED_FILLER_WORDS = new Set([
+  'the', 'a', 'an', 'and', 'or', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+  'that', 'this', 'these', 'those',
+]);
+
+function tokenizeProtectedBody(text: string): string[] {
+  const norm = normalizeFact(text);
+  const out: string[] = [];
+  for (const m of norm.matchAll(/[\p{L}\p{N}]+(?:[._:/#-][\p{L}\p{N}]+)*/gu)) {
+    const tok = m[0];
+    if (PROTECTED_FILLER_WORDS.has(tok)) continue;
+    // Split pure CJK runs into characters so CJK order/coverage is also checked accurately
+    if (/^[\u3400-\u9fff]+$/u.test(tok)) {
+      for (const ch of [...tok]) out.push(ch);
+    } else {
+      out.push(tok);
+    }
+  }
+  return out;
+}
+
+function extractProtectedInstructionTokens(text: string, stripPlainTitlePrefix = false): string[] {
+  if (stripPlainTitlePrefix) {
+    const match = text.match(/^[A-Za-z0-9\u4e00-\u9fff _-]{1,40}:\s+(.+)$/u);
+    if (match?.[1]) {
+      const bodyTokens = tokenizeProtectedBody(match[1]);
+      if (bodyTokens.length >= 3) return bodyTokens;
+    }
+  }
+  return tokenizeProtectedBody(text);
+}
+
+function findOrderedSubsequencePositions(needle: readonly string[], haystack: readonly string[]): number[] | null {
+  if (needle.length === 0) return [];
+  // Prefer a match with minimal total span (compact clause alignment) using greedy-best start scan.
+  let best: number[] | null = null;
+  let bestSpan = Infinity;
+  for (let start = 0; start < haystack.length; start++) {
+    if (haystack[start] !== needle[0]) continue;
+    const pos: number[] = [start];
+    let hi = start + 1;
+    let ni = 1;
+    while (ni < needle.length && hi < haystack.length) {
+      if (haystack[hi] === needle[ni]) {
+        pos.push(hi);
+        ni++;
+      }
+      hi++;
+    }
+    if (ni === needle.length) {
+      const span = pos[pos.length - 1]! - pos[0]!;
+      if (span < bestSpan) {
+        bestSpan = span;
+        best = pos;
+      }
+    }
+  }
+  return best;
+}
+
 export function validateSleepSemanticPreservation(input: {
   candidateText: string;
   sourceTexts: readonly string[];
@@ -262,6 +324,51 @@ export function validateSleepSemanticPreservation(input: {
     if (grounding.total === 0 || grounding.grounded < grounding.total || grounding.grounded < Math.min(2, grounding.total)) {
       return { ok: false, reason: 'ungrounded' };
     }
+    // For owner-protected merges of multiple sources, EVERY source instruction must be preserved
+    // in order (no dropped verbs/objects/modifiers and no cross-wired action/object swapping #1).
+    if (requireAllSourceValues && sourceTexts.length >= 2) {
+      const candSeq = extractProtectedInstructionTokens(candidateText);
+      const sourceSeqs = sourceTexts.map(s => extractProtectedInstructionTokens(s, true));
+      const matchedPositions: number[][] = [];
+      for (const srcSeq of sourceSeqs) {
+        const pos = findOrderedSubsequencePositions(srcSeq, candSeq);
+        if (!pos) {
+          return { ok: false, reason: 'polarity_mismatch' };
+        }
+        matchedPositions.push(pos);
+      }
+      // Reject cross-source predicate-object interleaving (e.g., "Always encrypt and publish private files and public reports."
+      // or "Always verify and sanitize user output and user input."):
+      // for every pair of sources (A, B), the candidate spans of tokens exclusive to A and tokens exclusive to B
+      // must be strictly disjoint (no exclusive token of B inside A's exclusive span, and vice versa #1).
+      for (let a = 0; a < sourceSeqs.length; a++) {
+        for (let b = a + 1; b < sourceSeqs.length; b++) {
+          const seqA = sourceSeqs[a]!;
+          const seqB = sourceSeqs[b]!;
+          const posA = matchedPositions[a]!;
+          const posB = matchedPositions[b]!;
+          const setA = new Set(seqA);
+          const setB = new Set(seqB);
+          const exclPosA: number[] = [];
+          for (let k = 0; k < seqA.length; k++) {
+            if (!setB.has(seqA[k]!)) exclPosA.push(posA[k]!);
+          }
+          const exclPosB: number[] = [];
+          for (let k = 0; k < seqB.length; k++) {
+            if (!setA.has(seqB[k]!)) exclPosB.push(posB[k]!);
+          }
+          if (exclPosA.length > 0 && exclPosB.length > 0) {
+            const minA = exclPosA[0]!;
+            const maxA = exclPosA[exclPosA.length - 1]!;
+            const minB = exclPosB[0]!;
+            const maxB = exclPosB[exclPosB.length - 1]!;
+            if (Math.max(minA, minB) <= Math.min(maxA, maxB)) {
+              return { ok: false, reason: 'polarity_mismatch' };
+            }
+          }
+        }
+      }
+    }
   } else {
     if (grounding.total === 0 || grounding.ratio < 0.72 || grounding.grounded < Math.min(2, grounding.total)) {
       return { ok: false, reason: 'ungrounded' };
@@ -326,12 +433,35 @@ const STANDING_OR_OPEN_START_CUE_RE = new RegExp(
   'iu',
 );
 
-const EXPLICIT_ENDPOINT_CUE_RE = new RegExp(
+const DATE_TOKEN_SRC =
+  '(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}|\\d{4}年\\d{1,2}月\\d{1,2}[日号]|' +
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|' +
+  '(?:q[1-4]\\s+\\d{4}|\\d{4}\\s+q[1-4]))';
+
+// Strict rule/validity endpoint directly governing a date (safe even for behavior/user_profile).
+const DIRECT_RULE_ENDPOINT_RE = new RegExp(
   [
-    '\\b(?:until|through|thru|ending|ends|expires|expired|valid\\s+until|deadline',
-    'due(?:\\s+by|\\s+on)?|for\\s+the\\s+week\\s+of)\\b',
-    '\\bto\\s+(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\w*\\.?\\s+\\d{1,2},?\\s+\\d{4})\\b',
-    '(?:截至|截止|到期|有效期至|为止|至\\d{4}年)',
+    `\\b(?:(?:valid|effective|applies)\\s+(?:until|through|thru)|until|through|thru|ending(?:\\s+on)?|ends(?:\\s+on)?|expires(?:\\s+(?:on|after))?|expired(?:\\s+on)?|for\\s+the\\s+week\\s+of)\\s+${DATE_TOKEN_SRC}\\b`,
+    `(?:有效期至|截至|截止至|截止到)\\s*${DATE_TOKEN_SRC}`,
+    `${DATE_TOKEN_SRC}\\s*(?:为止|到期|截止|结束)`,
+  ].join('|'),
+  'iu',
+);
+
+// Task-level deadline/due date directly governing a date (only for non-standing workstream/world facts).
+const DIRECT_TASK_DEADLINE_RE = new RegExp(
+  [
+    `\\b(?:deadline(?:\\s+(?:is|was|of))?\\s*:?|due(?:\\s+(?:by|on))?)\\s+${DATE_TOKEN_SRC}\\b`,
+    `(?:截止日期|截止时间|到期日)(?:是|为|:|：)?\\s*${DATE_TOKEN_SRC}`,
+  ].join('|'),
+  'iu',
+);
+
+// Origin / historical / agreement verbs immediately preceding a date (date describes when something was agreed/created, NOT when a rule expires).
+const DATE_ORIGIN_VERB_RE = new RegExp(
+  [
+    `\\b(?:agreed|decided|signed|created|set|established|adopted|published|announced|mentioned|discussed|reported|born|founded|started|began|effective|since|from)\\s+(?:on\\s+|in\\s+)?${DATE_TOKEN_SRC}\\b`,
+    `(?:出生于|成立于|创办于|签订于|达成于|约定于|发布于|创建于|始于|自|从)\\s*${DATE_TOKEN_SRC}`,
   ].join('|'),
   'iu',
 );
@@ -360,8 +490,10 @@ export function isFactDemonstrablyElapsed(
   now: number,
   factType?: 'world' | 'user_profile' | 'behavior' | 'workstream',
 ): boolean {
-  const hasExplicitEndpoint = EXPLICIT_ENDPOINT_CUE_RE.test(fact);
-  if ((PERMANENT_ORIGIN_CUE_RE.test(fact) || STANDING_OR_OPEN_START_CUE_RE.test(fact)) && !hasExplicitEndpoint) {
+  const hasDirectRuleEndpoint = DIRECT_RULE_ENDPOINT_RE.test(fact);
+  const hasDirectTaskDeadline = DIRECT_TASK_DEADLINE_RE.test(fact);
+  const isStandingOrPermanent = PERMANENT_ORIGIN_CUE_RE.test(fact) || STANDING_OR_OPEN_START_CUE_RE.test(fact);
+  if (isStandingOrPermanent && !hasDirectRuleEndpoint) {
     return false;
   }
 
@@ -399,12 +531,13 @@ export function isFactDemonstrablyElapsed(
     const latest = explicitDates.sort().at(-1)!;
     if (latest >= today) return false;
     if (factType === 'behavior' || factType === 'user_profile') {
-      return (
-        hasExplicitEndpoint ||
-        /\b(?:temporar(?:y|ily)|vacation|pto|out\s+of\s+office|ooo|traveling)\b|(?:临时|暂时|休假|出差)/iu.test(fact)
-      );
+      if (hasDirectRuleEndpoint) return true;
+      if (DATE_ORIGIN_VERB_RE.test(fact)) return false;
+      return /\b(?:temporar(?:y|ily)|vacation|pto|out\s+of\s+office|ooo|traveling)\b|(?:临时|暂时|休假|出差)/iu.test(fact);
     }
-    return hasExplicitEndpoint || BOUNDED_EVENT_CUE_RE.test(fact);
+    if (hasDirectRuleEndpoint || hasDirectTaskDeadline) return true;
+    if (DATE_ORIGIN_VERB_RE.test(fact)) return false;
+    return BOUNDED_EVENT_CUE_RE.test(fact);
   }
 
   const elapsedMs = now - validFrom;

@@ -4,6 +4,7 @@ import { localDay } from '../../runtime/local-day.js';
 import type { Pad } from '../../runtime/mind.js';
 import { estimateTokens } from '../../runtime/mind-tokens.js';
 import type { ModuleContext } from '../../runtime/module.js';
+import { detectSecrets, redactTierBSpans } from '../../runtime/mind-secrets.js';
 import { escapeXml } from '../../runtime/xml.js';
 import type { InputContribution, InputPart } from '../conversations/input.js';
 import { injectionHistory } from './injection-history.js';
@@ -262,19 +263,32 @@ export function mindInput(
         inner.append(`<concern id="${escapeXml(concern.id)}">${escapeXml(concern.summary)}</concern>`);
       }
 
+      const safeLegacyText = (text: string): string | null => {
+        const spans = detectSecrets(text);
+        if (spans.some(s => s.tier === 'tier_a')) return null;
+        return spans.length ? redactTierBSpans(text, spans) : text;
+      };
+
       for (const { node } of activation.focus) {
-        const fullTag = `<m id="${escapeXml(node.id)}" at="${localDay(node.createdAt).date}">${escapeXml(node.content)}</m>`;
+        const safeContent = safeLegacyText(node.content);
+        const safeTitle = safeLegacyText(node.title);
+        const safeWhen = safeLegacyText(node.whenToRecall);
+        if (safeContent === null || safeTitle === null || safeWhen === null) continue;
+        const fullTag = `<m id="${escapeXml(node.id)}" at="${localDay(node.createdAt).date}">${escapeXml(safeContent)}</m>`;
         if (!inner.append(fullTag, node.id)) {
           inner.append(
-            `<tip id="${escapeXml(node.id)}">${escapeXml(node.title)}: ${escapeXml(node.whenToRecall)}</tip>`,
+            `<tip id="${escapeXml(node.id)}">${escapeXml(safeTitle)}: ${escapeXml(safeWhen)}</tip>`,
             node.id,
           );
         }
       }
 
       for (const tip of activation.tips) {
+        const safeTitle = safeLegacyText(tip.title);
+        const safeWhen = safeLegacyText(tip.whenToRecall);
+        if (safeTitle === null || safeWhen === null) continue;
         inner.append(
-          `<tip id="${escapeXml(tip.id)}">${escapeXml(tip.title)}: ${escapeXml(tip.whenToRecall)}</tip>`,
+          `<tip id="${escapeXml(tip.id)}">${escapeXml(safeTitle)}: ${escapeXml(safeWhen)}</tip>`,
           tip.id,
         );
       }

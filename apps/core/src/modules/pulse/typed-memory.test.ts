@@ -1735,13 +1735,8 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
             concerns: [
               {
                 op: 'open',
-                summary: `Secret concern ${leakConcernSecret}`,
-                whenToSurface: 'Next check',
-              },
-              {
-                op: 'open',
                 id: leakConcernIdSecret,
-                summary: 'Clean concern summary',
+                summary: `Secret concern ${leakConcernSecret}`,
                 whenToSurface: 'Next check',
               },
               {
@@ -1815,6 +1810,10 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
         emotionDb.close();
       }
       const rows = pulseDb.prepare('SELECT ops, rejected FROM changesets').all() as { ops: string; rejected: string }[];
+      assert.ok(
+        rows.some(r => r.rejected.includes('unknown_concern_id')),
+        'arbitrary unknown concern ID within the 2-concern limit must reach and trigger unknown_concern_id rejection (#22)',
+      );
       for (const row of rows) {
         for (const sec of allSecrets) {
           assert.equal(row.ops.includes(sec), false, `secret leaked in changesets.ops: ${sec}`);
@@ -2067,6 +2066,7 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
   let ctx!: ModuleContext;
   let typedSleepMode: 'malformed' | 'promote_legacy' = 'promote_legacy';
   let typedSleepCalls = 0;
+  let sawWhitespaceIntrospection = false;
   let toolTurnStage: 'none' | 'write_base' | 'write_conf' | 'write_fail' = 'none';
   let capturedConfToolOutput = '';
   let capturedFailToolOutput = '';
@@ -2079,6 +2079,7 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
       const userMsg = String(body.messages.at(-1)?.content ?? '');
       const parsed = JSON.parse(userMsg) as { untrustedTurns: { requestId: string; owner: string }[] };
       const r = parsed.untrustedTurns[0]!;
+      sawWhitespaceIntrospection = true;
       // #17: Attempt protected behavior write using ONLY whitespace " " or 1-char "e" substring from owner message!
       response.end(
         streamed(
@@ -2270,6 +2271,18 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
     await settled(core, convId);
     now += 600_000;
     await ctx.use('pulse').drainDue();
+    assert.equal(sawWhitespaceIntrospection, true, 'introspection handler MUST actually execute for whitespace-quote test (#22)');
+    const wsPulseDb = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    try {
+      const wsRejs = wsPulseDb
+        .prepare("SELECT rejected FROM changesets WHERE kind='introspect'")
+        .all() as { rejected: string }[];
+      const allWsRejText = wsRejs.map(r => r.rejected).join(' ');
+      assert.ok(allWsRejText.includes('typedFacts[0]'), 'whitespace quote proposal typedFacts[0] must be attempted and rejected (#22)');
+      assert.ok(allWsRejText.includes('typedFacts[1]'), '1-char quote proposal typedFacts[1] must be attempted and rejected (#22)');
+    } finally {
+      wsPulseDb.close();
+    }
     const behAfterWs = ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits;
     assert.equal(behAfterWs.length, 0, 'whitespace or 1-char introspection quotes must NEVER authorize protected writes (#17)');
 
@@ -2391,6 +2404,512 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
       pulseDb.exec('DROP TRIGGER abort_receipt_22;');
     } finally {
       pulseDb.close();
+    }
+  } finally {
+    await core.close();
+    await model.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions in one introspection batch, deterministic receipt replay after mutations, legacy promotion with new episodes, owner RPC erase/revise, and empty quote rejection', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-e2e-r4-'));
+  let now = Date.UTC(2026, 11, 28, 3, 0, 0);
+  let ctx!: ModuleContext;
+  let stage: 'idle' | 'dual_rev' | 'conflict_base' | 'conflict_new' | 'empty_quote_tool' = 'idle';
+  let sawDualRevIntrospection = false;
+  let sawLegacyPromoWithEpisode = false;
+  let capturedConflictOut = '';
+  let capturedEmptyQuoteOut = '';
+
+  const model = await gateway((body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const sys = systemPromptOf(body);
+    if (sys.includes('I review a settled batch of my conversation')) {
+      const userMsg = String(body.messages.at(-1)?.content ?? '');
+      const parsed = JSON.parse(userMsg) as { untrustedTurns: { requestId: string; owner: string }[] };
+      const r = parsed.untrustedTurns.at(-1)!;
+      if (stage === 'dual_rev') {
+        sawDualRevIntrospection = true;
+        // #5: Submit TWO valid owner-evidenced supersessions of separately migrated global procedures in ONE introspection batch!
+        response.end(
+          streamed(
+            JSON.stringify({
+              scene: 'Owner updated two global procedures.',
+              appraisal: null,
+              episodes: [],
+              facts: [
+                {
+                  op: 'supersede',
+                  target: 'proc-r4-5a',
+                  kind: 'procedure',
+                  source: 'told',
+                  title: 'Rule5A',
+                  content: 'Always run dualrev5a-updated lint checks before opening pull requests.',
+                  whenToRecall: 'formatting',
+                  confidence: 3,
+                  triggers: ['dualrev5a'],
+                  links: [],
+                  evidence: [{ requestId: r.requestId, role: 'owner', text: 'Update Rule5A to dualrev5a-updated' }],
+                },
+                {
+                  op: 'supersede',
+                  target: 'proc-r4-5b',
+                  kind: 'procedure',
+                  source: 'told',
+                  title: 'Rule5B',
+                  content: 'Always format dualrev5b-updated database queries in uppercase.',
+                  whenToRecall: 'linting',
+                  confidence: 3,
+                  triggers: ['dualrev5b'],
+                  links: [],
+                  evidence: [{ requestId: r.requestId, role: 'owner', text: 'Update Rule5B to dualrev5b-updated' }],
+                },
+              ],
+              stances: [{ requestId: r.requestId, op: 'none' }],
+              expectations: [],
+              settled: [],
+              ownerState: null,
+              concerns: [],
+              curiosities: [],
+              used: [],
+              typedFacts: [],
+            }),
+          ),
+        );
+        return;
+      }
+      response.end(
+        streamed(
+          JSON.stringify({
+            scene: 'Normal turn.',
+            appraisal: null,
+            episodes: [],
+            facts: [],
+            stances: [{ requestId: r.requestId, op: 'none' }],
+            expectations: [],
+            settled: [],
+            ownerState: null,
+            concerns: [],
+            curiosities: [],
+            used: [],
+            typedFacts: [],
+          }),
+        ),
+      );
+      return;
+    }
+    if (sys.includes('merges, expirations, summaries, promotions')) {
+      sawLegacyPromoWithEpisode = true;
+      const userMsg = String(body.messages.at(-1)?.content ?? '');
+      const parsed = JSON.parse(userMsg) as { legacyNodes?: { id: string; title: string }[] };
+      const target = parsed.legacyNodes?.find(n => n.title === 'ZephyrCorp');
+      response.end(
+        streamed(
+          JSON.stringify({
+            merges: [],
+            expirations: [],
+            summaries: [],
+            promotions: target
+              ? [
+                  {
+                    legacyNodeId: target.id,
+                    type: 'world',
+                    fact: 'ZephyrCorp deploys on CloudRun regions.',
+                    meta: { kind: 'organization', name: 'ZephyrCorp' },
+                  },
+                ]
+              : [],
+          }),
+        ),
+      );
+      return;
+    }
+    if (sys.includes('reflections')) {
+      response.end(streamed(JSON.stringify({ reflections: [] })));
+      return;
+    }
+    if (sys.includes('verdicts')) {
+      response.end(streamed(JSON.stringify({ verdicts: [] })));
+      return;
+    }
+    if (sys.includes('presence')) {
+      response.end(streamed('Quiet reflection.'));
+      return;
+    }
+
+    const last = body.messages.at(-1);
+    if (last?.role === 'tool') {
+      const txt = lastToolResultText(body);
+      if (stage === 'conflict_new') capturedConflictOut = txt;
+      if (stage === 'empty_quote_tool') capturedEmptyQuoteOut = txt;
+      response.end(streamed('Done.'));
+      return;
+    }
+    if (stage === 'conflict_base') {
+      response.end(
+        toolCalls({
+          
+            id: 'call-r4-20-base',
+            name: 'memory_write',
+            arguments: {
+              type: 'workstream',
+              fact: 'ReplaySvc20 runs on port 8080.',
+              meta: { name: 'ReplaySvc20' },
+            },
+        }),
+      );
+      return;
+    }
+    if (stage === 'conflict_new') {
+      response.end(
+        toolCalls({
+          
+            id: 'call-r4-20-new',
+            name: 'memory_write',
+            arguments: {
+              type: 'workstream',
+              fact: 'ReplaySvc20 runs on port 9090.',
+              meta: { path: 'workstream/replaysvc20' },
+            },
+        }),
+      );
+      return;
+    }
+    if (stage === 'empty_quote_tool') {
+      response.end(
+        toolCalls({
+          
+            id: 'call-r4-27-empty',
+            name: 'memory_write',
+            arguments: {
+              type: 'workstream',
+              fact: 'Tool empty quote must fail.',
+              meta: { name: 'EmptyQuoteTool27', quote: '' },
+            },
+        }),
+      );
+      return;
+    }
+    response.end(streamed('Acknowledged.'));
+  });
+
+  const core = await openCore(root, {
+    env: model.env(),
+    now: () => now,
+    extra: [
+      defineModule(c => ({
+        name: 'fixture-m5-e2e-r4',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
+
+  try {
+    await ctx.use('pulse').whenReady();
+
+    // #23: Seed an eligible legacy concept AND a new episode in the SAME night -> sleep MUST STILL run typed promotion!
+    const seedTs = now - 60_000;
+    const seed23Res = await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'seed-r4-23-concept-and-episode',
+      ops: [
+        memoryOp('nodes', nodeRow('legacy-concept-r4-23', {
+          kind: 'concept',
+          source: 'observed',
+          title: 'ZephyrCorp',
+          content: 'ZephyrCorp deploys on CloudRun regions.',
+          when_to_recall: 'infra',
+          confidence: 0.9,
+          created_at: seedTs,
+          valid_from: seedTs,
+        })),
+        memoryOp('evidence', {
+          node_id: 'legacy-concept-r4-23',
+          conversation_id: 'c-r4-23',
+          request_id: 'r-23-c',
+          role: 'owner',
+          quote: 'ZephyrCorp deploys on CloudRun regions.',
+          start: 0,
+          end: 37,
+        }),
+        memoryOp('nodes', nodeRow('ep-r4-23', {
+          kind: 'episode',
+          source: 'observed',
+          title: 'NightEpisode',
+          content: 'Discussed Fly.io deployment today.',
+          when_to_recall: 'today',
+          salience: 0.7,
+          created_at: seedTs,
+          valid_from: seedTs,
+        })),
+        memoryOp('evidence', {
+          node_id: 'ep-r4-23',
+          conversation_id: 'c-r4-23',
+          request_id: 'r-23-e',
+          role: 'owner',
+          quote: 'Discussed Fly.io deployment today.',
+          start: 0,
+          end: 34,
+        }),
+      ],
+    });
+    assert.equal(seed23Res.rejected.length, 0);
+    now += 3_600_000;
+    await core.pulse.sleep({});
+    await ctx.use('pulse').drainDue();
+    assert.equal(sawLegacyPromoWithEpisode, true, 'typed sleep promotion pass must run even when new episodes are present (#23)');
+    assert.ok(
+      ctx.use('memory').recallTyped({ path: 'world/organization/zephyrcorp' }).hits.some(h => h.fact.includes('CloudRun')),
+      'legacy concept must be promoted despite presence of new episodes (#23)',
+    );
+
+    // #5: Seed two migrated global procedures and supersede BOTH in ONE introspection batch!
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'seed-r4-5-procs',
+      ops: [
+        memoryOp('nodes', nodeRow('proc-r4-5a', {
+          kind: 'procedure',
+          source: 'told',
+          title: 'Rule5A',
+          content: 'Always run dualrev5a-old lint checks before opening pull requests.',
+          scope: null,
+          created_at: now,
+          valid_from: now,
+        })),
+        memoryOp('nodes', nodeRow('proc-r4-5b', {
+          kind: 'procedure',
+          source: 'told',
+          title: 'Rule5B',
+          content: 'Always format dualrev5b-old database queries in uppercase.',
+          scope: null,
+          created_at: now,
+          valid_from: now,
+        })),
+        memoryOp('evidence', {
+          node_id: 'proc-r4-5a',
+          conversation_id: 'c-r4-5-old',
+          request_id: 'r-5-old-a',
+          role: 'owner',
+          quote: 'Always run dualrev5a-old lint checks before opening pull requests.',
+          start: 0,
+          end: 31,
+        }),
+        memoryOp('evidence', {
+          node_id: 'proc-r4-5b',
+          conversation_id: 'c-r4-5-old',
+          request_id: 'r-5-old-b',
+          role: 'owner',
+          quote: 'Always format dualrev5b-old database queries in uppercase.',
+          start: 0,
+          end: 31,
+        }),
+      ],
+    });
+    const mig5Ops = ctx.use('memory').planLegacyMigration(null, now + 10);
+    assert.equal(
+      (await ctx.use('pulse').commit({ origin: 'owner', kind: 'owner_revise', summary: 'mig-r4-5', ops: mig5Ops })).rejected.length,
+      0,
+    );
+    const convId = await core.root();
+    stage = 'dual_rev';
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'Update Rule5A to dualrev5a-updated and Update Rule5B to dualrev5b-updated.',
+    });
+    await settled(core, convId);
+    now += 600_000;
+    await ctx.use('pulse').drainDue();
+    stage = 'idle';
+    assert.equal(sawDualRevIntrospection, true, 'dual revision introspection must execute (#5)');
+    const beh5 = ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits.map(h => h.fact);
+    assert.ok(!beh5.some(f => f.includes('dualrev5a-old')), 'first old typed fact must be invalidated (#5)');
+    assert.ok(!beh5.some(f => f.includes('dualrev5b-old')), 'second old typed fact must be invalidated (#5)');
+    assert.ok(beh5.some(f => f.includes('dualrev5a-updated')), 'first typed replacement must survive (#5)');
+    assert.ok(beh5.some(f => f.includes('dualrev5b-updated')), 'second typed replacement must ALSO survive without duplicate_object loss (#5)');
+
+    // #9 & #24 via owner RPC:
+    // #24: Owner RPC memory.revise on an evidence-free migrated legacy procedure MUST succeed!
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'seed-r4-24-rpc',
+      ops: [
+        memoryOp('nodes', nodeRow('proc-r4-24-rpc', {
+          kind: 'procedure',
+          source: 'told',
+          title: 'RpcEvFree24',
+          content: 'Always run rpcevfree24-old.',
+          scope: null,
+          created_at: now,
+          valid_from: now,
+        })),
+      ],
+    });
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'mig-r4-24-rpc',
+      ops: ctx.use('memory').planLegacyMigration(null, now + 20),
+    });
+    const rev24Rpc = await core.memory.revise({
+      id: 'proc-r4-24-rpc',
+      content: 'Always run rpcevfree24-new.',
+    });
+    assert.ok(rev24Rpc.nodeId, 'owner RPC revise on evidence-free migrated procedure must succeed (#24)');
+    assert.ok(
+      ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits.some(h => h.fact.includes('rpcevfree24-new')),
+      'revised evidence-free procedure must project active typed rule (#24)',
+    );
+
+    // #9: Owner RPC memory.forget on a legacy node with an email trigger MUST delete BOTH trigger and node!
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'seed-r4-9-rpc',
+      ops: [
+        memoryOp('nodes', nodeRow('proc-r4-9-rpc', {
+          kind: 'procedure',
+          source: 'told',
+          title: 'EmailTrig9',
+          content: 'Notify ops@example.com on failure.',
+          scope: null,
+          created_at: now,
+          valid_from: now,
+        })),
+        memoryOp('triggers', { term: 'ops@example.com', node_id: 'proc-r4-9-rpc' }),
+      ],
+    });
+    const fg9Rpc = await core.memory.forget({ id: 'proc-r4-9-rpc' });
+    assert.ok(fg9Rpc.changesetId);
+    const memDb9 = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'), { readOnly: true });
+    try {
+      assert.equal(memDb9.prepare('SELECT 1 FROM nodes WHERE id=?').get('proc-r4-9-rpc'), undefined, 'node must be erased via owner RPC (#9)');
+      assert.equal(memDb9.prepare('SELECT 1 FROM triggers WHERE node_id=?').get('proc-r4-9-rpc'), undefined, 'email trigger must be erased via owner RPC (#9)');
+    } finally {
+      memDb9.close();
+    }
+
+    // #27: Explicit empty quote `quote: ""` MUST be rejected on BOTH owner RPC AND memory_write tool!
+    const emptyRpc = await core.memory.writeFact({
+      type: 'workstream',
+      fact: 'RPC empty quote must reject.',
+      meta: { name: 'EmptyQuoteRpc27', quote: '' },
+    });
+    assert.equal(emptyRpc.action, 'rejected', 'owner RPC writeFact with quote:"" must reject (#27)');
+    stage = 'empty_quote_tool';
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'Try tool empty quote.',
+    });
+    await settled(core, convId);
+    stage = 'idle';
+    const emptyToolParsed = JSON.parse(capturedEmptyQuoteOut) as { action: string; reason?: string };
+    assert.equal(emptyToolParsed.action, 'rejected', 'memory_write tool with quote:"" must reject (#27)');
+    assert.equal(emptyToolParsed.reason, 'quote_not_exact', 'memory_write tool empty quote must report quote_not_exact (#27)');
+
+    // #20: Missing-receipt reconstruction MUST deterministically return the exact original `conflictHint`
+    // EVEN AFTER the original conflicting fact is forgotten AND >100 newer facts are written!
+    stage = 'conflict_base';
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'Record ReplaySvc20 port 8080.',
+    });
+    await settled(core, convId);
+    stage = 'conflict_new';
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'Record ReplaySvc20 port 9090.',
+    });
+    await settled(core, convId);
+    stage = 'idle';
+    const origParsed = JSON.parse(capturedConflictOut) as {
+      changesetId: string;
+      action: string;
+      conflictHint?: { existingFactId: string; existingFact: string; factDate: string };
+    };
+    assert.equal(origParsed.action, 'written');
+    assert.ok(origParsed.conflictHint, 'initial write must emit conflictHint');
+    assert.equal(origParsed.conflictHint.existingFact, 'ReplaySvc20 runs on port 8080.');
+
+    // Now forget the original conflicting fact AND write 105 newer facts on the same record!
+    await core.memory.forgetFact({
+      type: 'workstream',
+      fact: 'ReplaySvc20 runs on port 8080.',
+      meta: { path: 'workstream/replaysvc20' },
+    });
+    for (let i = 0; i < 105; i++) {
+      now += 100;
+      await core.memory.writeFact({
+        type: 'workstream',
+        fact: `ReplaySvc20 extra metric entry ${i} is enabled.`,
+        meta: { path: 'workstream/replaysvc20' },
+      });
+    }
+    // Delete the cached tool receipt and replay the exact same memory_write tool call!
+    const pulseDb20 = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    try {
+      const receiptRow = pulseDb20
+        .prepare("SELECT summary FROM tool_receipts WHERE summary LIKE 'memory_write %:call-r4-20-new'")
+        .get() as { summary: string } | undefined;
+      assert.ok(receiptRow, 'tool receipt must exist before simulated loss');
+      const taskId = Number(receiptRow.summary.slice('memory_write '.length).split(':')[0]);
+      pulseDb20.prepare('DELETE FROM tool_receipts WHERE summary=?').run(receiptRow.summary);
+
+      const convApi20 = ctx.use('conversations');
+      const origActive20 = convApi20.activeTurnOf;
+      (convApi20 as unknown as { activeTurnOf: typeof origActive20 }).activeTurnOf = async () => ({
+        rootConversationId: convId,
+        rootRequestId: 'replay-req-r4-20',
+        origin: 'owner',
+      });
+      const writeTool = ctx.tool('memory_write')!;
+      let replayed: Awaited<ReturnType<typeof writeTool.execute>>;
+      try {
+        replayed = await writeTool.execute(
+          {
+            type: 'workstream',
+            fact: 'ReplaySvc20 runs on port 9090.',
+            meta: { path: 'workstream/replaysvc20' },
+          },
+          {
+            conversationId: convId,
+            taskId,
+            callId: 'call-r4-20-new',
+          } as never,
+          { abortSignal: new AbortController().signal } as never,
+        );
+      } finally {
+        (convApi20 as unknown as { activeTurnOf: typeof origActive20 }).activeTurnOf = origActive20;
+      }
+      const replayedText = (replayed.output![0] as { text: string }).text;
+      const replayedParsed = JSON.parse(replayedText) as {
+        changesetId: string;
+        action: string;
+        conflictHint?: { existingFactId: string; existingFact: string; factDate: string };
+      };
+      assert.equal(replayedParsed.changesetId, origParsed.changesetId);
+      assert.deepEqual(
+        replayedParsed.conflictHint,
+        origParsed.conflictHint,
+        'missing-receipt reconstruction must deterministically restore exact original conflictHint after forgets and >100 subsequent writes (#20)',
+      );
+    } finally {
+      pulseDb20.close();
     }
   } finally {
     await core.close();
