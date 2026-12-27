@@ -199,7 +199,7 @@ extension ProseView {
 extension TranscriptBlock {
   var turnRequestId: String? {
     switch self {
-    case .owner(let msg), .wivyn(let msg): msg.requestId
+    case .owner(let msg), .report(let msg), .wivyn(let msg): msg.requestId
     case .trace(_, let steps, _):
       steps.lazy.compactMap { item -> String? in
         switch item {

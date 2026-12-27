@@ -5,11 +5,12 @@ import type {
   ConversationDocToken,
   SettledSubmissionRecord,
   Submission,
-  TaskId,
   ToolRegistration,
 } from '@earendil-works/pi-durable';
 import { TASK_LIMITS, type TaskKind } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext, ModuleError } from '../../runtime/module.js';
+import { abortConversationWhilePaused } from '../../runtime/paused-abort.js';
+import type { InternalReportMeta, LegacyReportLookup } from '../conversations/types.js';
 import type { BackgroundTaskRecord, TasksLedger } from './ledger.js';
 
 const MAX_REPORT_CHARS = 4_000;
@@ -48,6 +49,19 @@ export function boundSummary(text: string): string {
 
 /** Deterministic report rendered strictly from persisted row fields, capped at 4,000 characters. */
 export function renderBackgroundTaskReport(row: BackgroundTaskRecord): string {
+  const header = `[Background task ${row.status} · ${row.id} · ${row.description}]`;
+  const meta = `Source: background task report (not from the owner)\nKind: ${row.kind}`;
+  const body =
+    row.status === 'finished'
+      ? row.resultSummary?.trim() || 'The subagent finished without an answer.'
+      : `Error: ${row.error?.trim() || 'The subagent stopped without an answer.'}`;
+  const full = `${header}\n${meta}\n\n${body}`.trim();
+  if (full.length <= MAX_REPORT_CHARS) return full;
+  return `${full.slice(0, MAX_REPORT_CHARS - 3).trimEnd()}...`;
+}
+
+/** Legacy report format emitted before typed report identity (used to reconcile pre-upgrade admissions). */
+export function renderLegacyBackgroundTaskReport(row: BackgroundTaskRecord): string {
   const header = `[Background task ${row.status} · ${row.id} · ${row.description}]`;
   const meta = `Kind: ${row.kind}`;
   const body =
@@ -151,6 +165,29 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
   const inFlightReconciles = new Set<Promise<void>>();
   let stopController = new AbortController();
   let stopped = false;
+  let unsubscribeRecovered: (() => void) | undefined;
+  let legacyRetryTimer: ReturnType<typeof setTimeout> | undefined;
+  let legacyRetryDelayMs = 50;
+  let inFlightLegacyReconcile: Promise<void> | undefined;
+
+  function clearLegacyRetryTimer(): void {
+    if (legacyRetryTimer !== undefined) {
+      clearTimeout(legacyRetryTimer);
+      legacyRetryTimer = undefined;
+    }
+  }
+
+  function scheduleLegacyRetry(): void {
+    if (stopped || legacyRetryTimer !== undefined) return;
+    const delay = legacyRetryDelayMs;
+    legacyRetryDelayMs = Math.min(legacyRetryDelayMs * 2, 5_000);
+    legacyRetryTimer = setTimeout(() => {
+      legacyRetryTimer = undefined;
+      if (stopped) return;
+      void reconcileLegacyReports();
+    }, delay);
+    legacyRetryTimer.unref?.();
+  }
 
   const modelsReady = () => !ctx.has('models') || ctx.use('models').readiness() === 'ready';
 
@@ -174,42 +211,6 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
   async function drainTaskLocks(): Promise<void> {
     while (taskLocks.size > 0) {
       await Promise.allSettled([...taskLocks.values()]);
-    }
-  }
-
-  /**
-   * Abort all queued submissions and live tasks for `childNativeId` without enabling Pi Durable
-   * scheduling (`inspect`, `abortSubmission`, and `abortTask` never call `resume()`).
-   */
-  async function abortConversationWhilePaused(childNativeId: Conversation['id']): Promise<void> {
-    const inspection = await ctx.harness().inspect(BACKGROUND_CONTEXT);
-    for (const sub of inspection.submissions) {
-      if (sub.conversationId === childNativeId && sub.status === 'queued') {
-        await ctx.harness().abortSubmission(sub.id, BACKGROUND_CONTEXT, childNativeId);
-      }
-    }
-    const targetTaskIds = new Set<TaskId>();
-    for (const task of inspection.tasks) {
-      if (task.record.conversationId === childNativeId) {
-        targetTaskIds.add(task.record.id);
-      }
-    }
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const task of inspection.tasks) {
-        if (
-          !targetTaskIds.has(task.record.id) &&
-          task.record.owner !== undefined &&
-          targetTaskIds.has(task.record.owner)
-        ) {
-          targetTaskIds.add(task.record.id);
-          grew = true;
-        }
-      }
-    }
-    for (const taskId of targetTaskIds) {
-      await ctx.harness().abortTask(taskId, BACKGROUND_CONTEXT);
     }
   }
 
@@ -239,7 +240,7 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
           options?.preResume ||
           (await ctx.harness().inspect(BACKGROUND_CONTEXT)).scheduling === 'paused'
         ) {
-          await abortConversationWhilePaused(childNativeId);
+          await abortConversationWhilePaused(ctx.harness(), childNativeId);
         } else {
           const abortCtx = withAbortSignal(stopController.signal, BACKGROUND_CONTEXT);
           await handle.abort(abortCtx);
@@ -266,11 +267,19 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
     if (row.status !== 'finished' && row.status !== 'failed') return;
 
     const message = renderBackgroundTaskReport(row);
+    const legacyMessage = renderLegacyBackgroundTaskReport(row);
     try {
       await conversations().admitInternalReport({
         conversationId: row.ownerConversationId,
         requestId: row.reportRequestId,
         message,
+        legacyMessage,
+        report: {
+          taskId: row.id,
+          status: row.status,
+          kind: row.kind,
+          description: row.description,
+        },
       });
       if (!stopped) getLedger()?.markReported(row.id);
     } catch (error) {
@@ -549,14 +558,92 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
   }
 
   /**
-   * Contributes to `'conversations.recovery'` so stopped tasks with `cleanup_pending = 1` have
+   * Synchronous on-demand resolver for unmigrated legacy background task reports (both original owner
+   * conversations and pre-upgrade forks), using verified `tasks.sqlite` `report_request_id` linkage.
+   */
+  function resolveLegacyReport(lookup: LegacyReportLookup): InternalReportMeta | undefined {
+    const ledger = getLedger();
+    if (!ledger) return undefined;
+    const task = ledger.getByReportRequestId(lookup.requestId);
+    if (!task || (task.status !== 'finished' && task.status !== 'failed')) return undefined;
+    if ((lookup.images ?? 0) !== 0 || (lookup.files?.length ?? 0) !== 0) return undefined;
+    if (lookup.message !== renderLegacyBackgroundTaskReport(task)) return undefined;
+    if (lookup.inherited) {
+      // Pre-upgrade forks omitted `mode` on inherited admissions.
+      if (lookup.mode !== undefined && lookup.mode !== 'followUp') return undefined;
+    } else {
+      if (lookup.conversationId !== task.ownerConversationId) return undefined;
+      if (lookup.mode !== 'followUp') return undefined;
+    }
+    return {
+      taskId: task.id,
+      status: task.status,
+      kind: task.kind,
+      description: task.description,
+    };
+  }
+
+  async function reconcileLegacyReports(): Promise<void> {
+    if (inFlightLegacyReconcile) return inFlightLegacyReconcile;
+    const run = (async () => {
+      const ledger = getLedger();
+      if (!ledger || stopped) return;
+      let hadFailure = false;
+      for (const row of ledger.listReportableTerminal()) {
+        if (stopped) return;
+        if (row.status !== 'finished' && row.status !== 'failed') continue;
+        try {
+          await conversations().reconcileLegacyReport({
+            conversationId: row.ownerConversationId,
+            requestId: row.reportRequestId,
+            legacyMessage: renderLegacyBackgroundTaskReport(row),
+            report: {
+              taskId: row.id,
+              status: row.status,
+              kind: row.kind,
+              description: row.description,
+            },
+          });
+        } catch (error) {
+          if (error instanceof ModuleError && error.code === 'unknown_conversation') continue;
+          hadFailure = true;
+          if (!stopped) {
+            console.error(
+              'background task legacy report reconciliation failed',
+              row.id,
+              error instanceof Error ? error.name : 'Error',
+            );
+          }
+        }
+      }
+      if (hadFailure) {
+        scheduleLegacyRetry();
+      } else {
+        legacyRetryDelayMs = 50;
+        clearLegacyRetryTimer();
+      }
+    })();
+    inFlightLegacyReconcile = run;
+    inFlightReconciles.add(run);
+    try {
+      await run;
+    } finally {
+      inFlightReconciles.delete(run);
+      if (inFlightLegacyReconcile === run) inFlightLegacyReconcile = undefined;
+    }
+  }
+
+  /**
+   * Contributes to `'conversations.preResume'` so stopped tasks with `cleanup_pending = 1` have
    * their queued submissions withdrawn and live tasks abort-marked BEFORE `harness().resume()`
-   * enables scheduling. Never calls `resume()`.
+   * enables scheduling. Never calls `resume()`. Any pre-resume cleanup failure propagates so
+   * scheduling remains paused until cleanup succeeds on retry.
    */
   async function prepareRecovery(): Promise<void> {
     const ledger = getLedger();
     if (!ledger || stopped) return;
 
+    let firstCleanupError: unknown;
     for (const row of ledger.listCleanupPending()) {
       if (stopped) return;
       try {
@@ -566,6 +653,7 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
           await cleanupStoppedTaskUnlocked(current, { preResume: true });
         });
       } catch (error) {
+        firstCleanupError ??= error;
         if (!stopped) {
           console.error(
             'background task pre-resume cleanup failed',
@@ -575,6 +663,15 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
         }
       }
     }
+
+    if (firstCleanupError !== undefined) throw firstCleanupError;
+    if (!stopped && (getLedger()?.listCleanupPending().length ?? 0) > 0) {
+      throw new Error('background_task_cleanup_pending');
+    }
+
+    // Upgrade pre-typed-identity legacy report admissions (including pre-upgrade forks) without
+    // enabling scheduling; any transient migration error schedules an independent retry.
+    await reconcileLegacyReports();
   }
 
   async function reconcileAll(): Promise<void> {
@@ -599,6 +696,16 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
           );
         }
       }
+    }
+
+    // Never attach live watchers, submit work, or report while any stopped child still awaits cleanup.
+    if (stopped || (getLedger()?.listCleanupPending().length ?? 0) > 0) return;
+
+    // When models are ready, ensure conversations recovery (including pre-resume hooks and resume())
+    // has completed before starting live watchers or delivering reports.
+    if (modelsReady()) {
+      const recovered = await conversations().ensureRecovered();
+      if (!recovered || stopped) return;
     }
 
     // 2. Resume or finalize queued / running tasks.
@@ -695,7 +802,11 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
       }
     }
 
-    // 3. Deliver reports for finished / failed tasks that were not yet reported.
+    // 3. Retry any pending legacy report migrations independently of report delivery.
+    await reconcileLegacyReports();
+    if (stopped) return;
+
+    // 4. Deliver reports for finished / failed tasks that were not yet reported.
     if (!modelsReady()) return;
     for (const row of ledger.listUnreported()) {
       if (stopped) return;
@@ -736,6 +847,11 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
   }
 
   function ready(): void {
+    unsubscribeRecovered = conversations().onRecovered(() => {
+      if (stopped) return;
+      void launchReconcile('background task post-recovery reconciliation failed');
+    });
+
     if (ctx.has('models')) {
       ctx.use('models').onChange(async () => {
         if (stopped || ctx.use('models').readiness() !== 'ready') return;
@@ -748,6 +864,9 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
 
   async function stop(): Promise<void> {
     stopped = true;
+    clearLegacyRetryTimer();
+    unsubscribeRecovered?.();
+    unsubscribeRecovered = undefined;
     stopController.abort();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<void>(resolve => {
@@ -769,6 +888,7 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
     listTasks,
     getTask,
     stopTask,
+    resolveLegacyReport,
     prepareRecovery,
     start,
     ready,

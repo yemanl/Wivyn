@@ -20,6 +20,7 @@ import {
   Selection,
 } from './registry.js';
 import type { Request } from './transcript.js';
+import type { InternalReportMeta, LegacyReportLookup } from './types.js';
 
 export type ForkOptions = {
   forkConversationId?: string | undefined;
@@ -36,14 +37,78 @@ export type ForkDependencies = {
   isWorking: (conversationId: string) => boolean;
   configureOne: (conversation: Conversation) => Promise<void>;
   publicEntry: (entry: Entry) => ConversationMetadata;
+  resolveLegacyReport?: ((lookup: LegacyReportLookup) => InternalReportMeta | undefined) | undefined;
   changed: (conversationId: string) => void;
 };
 
-async function resolveForkCutEntry(
-  conversation: Conversation,
+export type PlacedRequest = Request & { entry: EntryId };
+
+/**
+ * Partitions admitted requests for a fork (or rewind) at `cutIndex` using placed entry order rather than
+ * admission order, handling unplaced requests separately.
+ *
+ * Invariant: every request in `kept` is placed and its `entry` precedes `nextPlacedAfterCut.entry`
+ * (if any), so inherited ledger entries always match the exact entries present in the forked history.
+ */
+export function partitionForkRequests(
   all: readonly Request[],
   cutIndex: number,
+  inclusive: boolean,
+): {
+  kept: PlacedRequest[];
+  undone: Request[];
+  nextPlacedAfterCut: PlacedRequest | undefined;
+  hasPlacedBeforeCut: boolean;
+} {
+  const cut = all[cutIndex]!;
+  const placed = all
+    .filter((item): item is PlacedRequest => item.entry !== undefined)
+    .sort((a, b) => a.entry - b.entry);
+  const unplacedAfter = all
+    .slice(inclusive ? cutIndex + 1 : cutIndex)
+    .filter(item => item.entry === undefined);
+
+  if (cut.entry !== undefined) {
+    const placedIdx = placed.findIndex(item => item.requestId === cut.requestId);
+    const keptCount = inclusive ? placedIdx + 1 : placedIdx;
+    const kept = placed.slice(0, keptCount);
+    const undonePlaced = placed.slice(keptCount);
+    return {
+      kept,
+      undone: [...undonePlaced, ...unplacedAfter],
+      nextPlacedAfterCut: placed[keptCount],
+      hasPlacedBeforeCut: placedIdx > 0,
+    };
+  }
+
+  // An unplaced request (stopped steer/follow-up) owns no history: anchor to the latest placed
+  // request admitted before it, or yield an empty conversation if none reached history.
+  const priorPlaced = all
+    .slice(0, cutIndex)
+    .filter((item): item is PlacedRequest => item.entry !== undefined);
+  if (priorPlaced.length === 0) {
+    return {
+      kept: [],
+      undone: [...placed, ...unplacedAfter],
+      nextPlacedAfterCut: placed[0],
+      hasPlacedBeforeCut: false,
+    };
+  }
+  const anchorEntry = Math.max(...priorPlaced.map(item => item.entry));
+  const kept = placed.filter(item => item.entry <= anchorEntry);
+  const undonePlaced = placed.filter(item => item.entry > anchorEntry);
+  return {
+    kept,
+    undone: [...undonePlaced, ...unplacedAfter],
+    nextPlacedAfterCut: undonePlaced[0],
+    hasPlacedBeforeCut: true,
+  };
+}
+
+async function resolveForkCutEntry(
+  conversation: Conversation,
   cutEntry: EntryId | undefined,
+  partition: ReturnType<typeof partitionForkRequests>,
   inclusive: boolean,
 ): Promise<EntryId | undefined> {
   if (!inclusive && cutEntry !== undefined) {
@@ -51,25 +116,44 @@ async function resolveForkCutEntry(
     return (await conversation.entries({ maxEntryId: (cutEntry - 1) as EntryId }, 1, undefined, context))
       .items[0]?.id;
   }
-  // An unplaced request (stopped steer/follow-up) owns no history: if no earlier request reached history either,
-  // cutting at it yields an empty conversation instead of grabbing unrelated trailing entries.
-  if (cutEntry === undefined && !all.slice(0, cutIndex).some(item => item.entry !== undefined)) {
+  if (cutEntry === undefined && !partition.hasPlacedBeforeCut) {
     return undefined;
   }
-  const nextPlaced = all.slice(cutIndex + 1).find(item => item.entry !== undefined);
-  if (nextPlaced && nextPlaced.entry !== undefined) {
+  if (partition.nextPlacedAfterCut !== undefined) {
     return (
-      await conversation.entries({ maxEntryId: (nextPlaced.entry - 1) as EntryId }, 1, undefined, context)
+      await conversation.entries(
+        { maxEntryId: (partition.nextPlacedAfterCut.entry - 1) as EntryId },
+        1,
+        undefined,
+        context,
+      )
     ).items[0]?.id;
   }
   return (await conversation.entries({}, 1, undefined, context)).items[0]?.id;
 }
 
-function collectInheritedRequests(all: readonly Request[], storedLedger: Ledger, endExclusive: number) {
+function collectInheritedRequests(
+  kept: readonly PlacedRequest[],
+  storedLedger: Ledger,
+  resolveLegacyReport?: (lookup: LegacyReportLookup) => InternalReportMeta | undefined,
+) {
   // Requests that never reached the history (stopped while queued) have nothing to carry over.
-  return all.slice(0, endExclusive).flatMap(item => {
-    if (item.entry === undefined) return [];
+  return kept.map(item => {
     const raw = storedLedger.requests.find(r => r.requestId === item.requestId);
+    const resolvedReport =
+      raw?.report ??
+      (raw && raw.origin === undefined
+        ? resolveLegacyReport?.({
+            conversationId: storedLedger.conversationId,
+            requestId: raw.requestId,
+            message: raw.message,
+            images: raw.images,
+            files: raw.files,
+            mode: raw.mode,
+            inherited: Boolean(raw.inherited),
+          })
+        : undefined);
+    const resolvedOrigin = raw?.origin ?? (resolvedReport ? 'backgroundTask' : undefined);
     const snapshot: AdmittedSnapshot | undefined = raw?.snapshot
       ? {
           ...(raw.snapshot.projectCwd !== undefined ? { projectCwd: raw.snapshot.projectCwd } : {}),
@@ -77,16 +161,16 @@ function collectInheritedRequests(all: readonly Request[], storedLedger: Ledger,
           ...(raw.snapshot.thinkingLevel ? { thinkingLevel: raw.snapshot.thinkingLevel } : {}),
         }
       : undefined;
-    return [
-      {
-        requestId: item.requestId,
-        message: item.message,
-        ...(item.images ? { images: item.images } : {}),
-        ...(item.files?.length ? { files: item.files } : {}),
-        ...(snapshot ? { snapshot } : {}),
-        inherited: { entry: item.entry, status: item.status as Inherited['status'] },
-      },
-    ];
+    return {
+      requestId: item.requestId,
+      message: item.message,
+      ...(item.images ? { images: item.images } : {}),
+      ...(item.files?.length ? { files: item.files } : {}),
+      ...(resolvedOrigin ? { origin: resolvedOrigin } : {}),
+      ...(resolvedReport ? { report: resolvedReport } : {}),
+      ...(snapshot ? { snapshot } : {}),
+      inherited: { entry: item.entry, status: item.status as Inherited['status'] },
+    };
   });
 }
 
@@ -114,6 +198,18 @@ export async function assertForkable(
   requestId: string,
 ): Promise<void> {
   await resolveForkTarget(deps, conversationId, requestId);
+}
+
+export async function undoneRequestIdsForFork(
+  deps: Pick<ForkDependencies, 'find' | 'requests'>,
+  conversationId: string,
+  requestId: string,
+): Promise<string[]> {
+  const { conversation } = await deps.find(conversationId);
+  const all = await deps.requests(conversation);
+  const index = all.findIndex(request => request.requestId === requestId);
+  if (index === -1) throw new ModuleError('unknown_request');
+  return partitionForkRequests(all, index, false).undone.map(request => request.requestId);
 }
 
 export async function forkConversation(
@@ -148,8 +244,9 @@ export async function forkConversation(
   );
 
   const inclusive = options.inclusive ?? false;
-  const at = await resolveForkCutEntry(conversation, all, index, cut.entry, inclusive);
-  const kept = collectInheritedRequests(all, storedLedger, inclusive ? index + 1 : index);
+  const partition = partitionForkRequests(all, index, inclusive);
+  const at = await resolveForkCutEntry(conversation, cut.entry, partition, inclusive);
+  const kept = collectInheritedRequests(partition.kept, storedLedger, deps.resolveLegacyReport);
 
   const historicalCwd =
     cutRaw?.snapshot && 'projectCwd' in cutRaw.snapshot

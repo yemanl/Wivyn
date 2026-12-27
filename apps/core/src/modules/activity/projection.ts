@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import { AssistantEntry, ToolResultEntry, type Conversation, type ConversationView, type LiveState } from '@earendil-works/pi-durable';
+import {
+  AssistantEntry,
+  type Conversation,
+  type ConversationView,
+  type LiveState,
+  type SubmissionId,
+  ToolResultEntry,
+} from '@earendil-works/pi-durable';
 import type { Context } from '@earendil-works/chord/context';
 import { ACTIVITY_LIMITS, ActivityProjectionSchema, ActivityToolNameSchema, type ActivityProjection, type ActivityTool } from '@wivyn/protocol';
 import { assistantTruncation } from '../../runtime/completion-errors.js';
@@ -39,9 +46,13 @@ export async function projectActivity(source: ProjectionSource, view: Conversati
   const live = (view.docs['pi.live'] ?? {}) as LiveState;
   const allRequests = await source.recentRequestIds();
   const ids = allRequests.slice(-ACTIVITY_LIMITS.requests);
+  const bySubmissionId = new Map<SubmissionId, string>();
+  const runInputs = live.run?.inputs;
+  let activeRequestId: string | undefined;
   const requests = await source.conversation.commit(async tx => {
-    return Promise.all(ids.map(async requestId => {
+    const projected = await Promise.all(ids.map(async requestId => {
       const record = await tx.submissionByRequest(source.conversation.id, requestId);
+      if (record?.type === 'input') bySubmissionId.set(record.id, requestId);
       if (record?.type !== 'input' || record.status === 'queued' || record.status === 'placed') return { requestId, status: 'pending' as const };
       if (record.status === 'done') {
         // A newer submission receipt must never promote text absent from this exact watch frame.
@@ -60,6 +71,48 @@ export async function projectActivity(source: ProjectionSource, view: Conversati
       return record.reason === 'aborted' ? { requestId, status: 'cancelled' as const }
         : { requestId, status: 'failed' as const, code: 'execution_failed' as const };
     }));
+
+    // Resolve the active submission independently of the bounded 16-request history window.
+    if (runInputs?.length) {
+      const knownRequestIds = new Set(allRequests);
+      for (let i = runInputs.length - 1; i >= 0; i--) {
+        const subId = runInputs[i]!;
+        const matched = bySubmissionId.get(subId);
+        if (matched) {
+          activeRequestId = matched;
+          break;
+        }
+        if (typeof tx.submission === 'function') {
+          const record = await tx.submission(subId);
+          if (
+            record?.type === 'input' &&
+            record.conversationId === source.conversation.id &&
+            record.requestId &&
+            knownRequestIds.has(record.requestId)
+          ) {
+            activeRequestId = record.requestId;
+            break;
+          }
+        }
+      }
+      if (!activeRequestId && allRequests.length > ids.length) {
+        const older = allRequests.slice(0, allRequests.length - ids.length);
+        for (let i = older.length - 1; i >= 0; i--) {
+          const requestId = older[i]!;
+          const record = await tx.submissionByRequest(source.conversation.id, requestId);
+          if (record?.type === 'input') bySubmissionId.set(record.id, requestId);
+        }
+        for (let i = runInputs.length - 1; i >= 0; i--) {
+          const matched = bySubmissionId.get(runInputs[i]!);
+          if (matched) {
+            activeRequestId = matched;
+            break;
+          }
+        }
+      }
+    }
+
+    return projected;
   }, context);
   const completed: ActivityTool[] = [];
   let toolCount = 0;
@@ -91,6 +144,7 @@ export async function projectActivity(source: ProjectionSource, view: Conversati
   const status = live.run ? live.generation?.retry ? 'retrying' : slots.some(slot => slot.status !== 'done') ? 'tools' : 'running'
     : pending ? 'queued' : requests.at(-1)?.status === 'failed' ? 'failed' : requests.at(-1)?.status === 'cancelled' ? 'cancelled' : 'idle';
   return ActivityProjectionSchema.parse({ status, provisional: partial ? publicText(partial, source.secrets) : null,
+    ...(activeRequestId ? { activeRequestId } : {}),
     tools: [...tools.values()].slice(-ACTIVITY_LIMITS.tools), requests,
     windowed: allRequests.length > ids.length || toolCount >= ACTIVITY_LIMITS.tools || slots.length > ACTIVITY_LIMITS.tools });
 }

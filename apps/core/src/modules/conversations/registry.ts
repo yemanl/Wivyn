@@ -5,13 +5,26 @@ import {
   ConversationMetadataSchema,
   FILE_ATTACHMENT_LIMITS,
   SubmissionSchema,
+  TASK_LIMITS,
+  TaskKindSchema,
   ThinkingLevelSchema,
   type ThinkingLevel,
 } from '@wivyn/protocol';
 import { defineDoc } from '../../runtime/module.js';
+import type { InternalReportMeta } from './types.js';
 
 /** Every conversation starts with this title; only a conversation still carrying it is named automatically. */
 export const DEFAULT_TITLE = 'Conversation';
+
+/** Custom Pi Durable entry kind for internal background task completion reports. */
+export const TASK_REPORT_ENTRY_KIND = 'wivyn.task-report' as const;
+
+export const InternalReportMetaSchema = z.strictObject({
+  taskId: z.string().min(1).max(128),
+  status: z.enum(['finished', 'failed']),
+  kind: TaskKindSchema,
+  description: z.string().trim().min(1).max(TASK_LIMITS.description),
+});
 
 /** How a request a fork carried over settled in the conversation it came from. */
 export type Inherited = { entry: number; status: 'answered' | 'failed' | 'cancelled' };
@@ -51,7 +64,8 @@ export const LedgerSchema = z.strictObject({
         })
         .optional(),
       snapshot: AdmittedSnapshotSchema.optional(),
-      origin: z.literal('pulse').optional(),
+      origin: z.enum(['pulse', 'backgroundTask']).optional(),
+      report: InternalReportMetaSchema.optional(),
     }),
   ),
 });
@@ -65,7 +79,8 @@ export const Admissions = defineDoc<{
     images?: number;
     files?: string[];
     mode?: 'followUp' | 'steer';
-    origin?: 'pulse';
+    origin?: 'pulse' | 'backgroundTask';
+    report?: InternalReportMeta;
     inherited?: Inherited;
     snapshot?: AdmittedSnapshot;
   }[];

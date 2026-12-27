@@ -415,7 +415,7 @@ export default defineModule(ctx => {
               ],
             };
           }
-          if (items.some(item => item.mode === 'dry_run')) {
+          if (rawArgs.mode === 'dry_run' || items.some(item => item.mode === 'dry_run')) {
             return {
               isError: true,
               output: [
@@ -700,7 +700,8 @@ export default defineModule(ctx => {
       ledger = undefined;
     },
     contributes: {
-      'conversations.recovery': () => background.prepareRecovery(),
+      'conversations.preResume': () => background.prepareRecovery(),
+      'conversations.legacyReport': lookup => background.resolveLegacyReport(lookup),
     },
     tools: [taskTool],
     sections: [

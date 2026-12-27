@@ -238,14 +238,15 @@ extension Session {
     guard !conversation.turns.contains(where: { $0.status == .pending }), !isSubmitting(conversationId) else { return }
 
     let targetTurn: Turn? = if let failedRequestId {
-      conversation.turns.first { $0.requestId == failedRequestId && $0.status == .failed }
+      conversation.turns.first { $0.requestId == failedRequestId && $0.status == .failed && $0.source == nil }
     } else {
-      conversation.turns.last { $0.status == .failed }
+      conversation.turns.last { $0.status == .failed && $0.source == nil }
     }
 
     if design {
+      if failedRequestId != nil && targetTurn == nil { return }
       let fallbackMessage = conversation.items.reversed().compactMap { item -> String? in
-        guard case .message(let message) = item, message.role == .owner else { return nil }
+        guard case .message(let message) = item, message.role == .owner, message.source == nil else { return nil }
         return message.text
       }.first ?? "重试上一轮"
       playSampleTurn(

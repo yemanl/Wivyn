@@ -213,7 +213,6 @@ export default defineModule(ctx => {
           await verifyDigests(true);
           journal.replay();
           void journal.startVerification();
-          await forgetting.recover();
         })());
       log = readyMindLog(journal, initialize);
       presence = wakingPresence(
@@ -254,7 +253,14 @@ export default defineModule(ctx => {
         await log.open();
         await sleepStart;
         if (stopping) return;
+        // Wait for non-resuming pre-resume barriers (e.g. stopped background child cleanup) before any
+        // conversation-level startup actions that touch Pi Durable scheduling or task state.
+        if (ctx.has('conversations') && !(await ctx.use('conversations').waitForPreResume())) return;
+        if (stopping) return;
         await exploration.start();
+        if (stopping) return;
+        await forgetting.recover({ wait: true });
+        if (stopping) return;
         await workspace.start();
         await queue.start();
       })();

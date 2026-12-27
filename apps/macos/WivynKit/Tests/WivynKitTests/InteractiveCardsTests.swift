@@ -462,3 +462,61 @@ private func waitForInteractiveCondition(
 
   _ = await core2.close()
 }
+
+@Test func planDetectionIgnoresInterveningBackgroundTaskReports() {
+  let reportSource = MessageSource(taskId: "bg-plan-1", status: .finished)
+  let planTool = TranscriptItem.tool(.init(
+    seq: 1,
+    requestId: "req-plan",
+    live: false,
+    callId: "plan-call-1",
+    name: "plan_ready",
+    arguments: .object([:]),
+    status: .done,
+    output: "Ready",
+    truncated: false,
+    details: .object(["ready": .bool(true)]),
+    contentType: .text
+  ))
+  let reportItem = TranscriptItem.message(.init(
+    seq: 2,
+    requestId: "req-report",
+    live: false,
+    role: .owner,
+    text: "Background task report",
+    source: reportSource
+  ))
+  let reportReply = TranscriptItem.message(.init(
+    seq: 3,
+    requestId: "req-report",
+    live: false,
+    role: .wivyn,
+    text: "Acknowledged report"
+  ))
+  let executeItem = TranscriptItem.message(.init(
+    seq: 4,
+    requestId: "req-exec",
+    live: false,
+    role: .owner,
+    text: ConversationInteractionState.planExecutionMessage
+  ))
+
+  var interaction = ConversationInteractionState()
+  _ = interaction.beginPlanExecution(callId: "plan-call-1")
+  // An intervening background report before the owner starts execution must not clear pendingPlanExecution.
+  interaction.reconcile(
+    items: [planTool, reportItem, reportReply],
+    turns: [
+      Turn(requestId: "req-plan", message: "Plan it", status: .answered, placed: true),
+      Turn(requestId: "req-report", message: "Background task report", status: .answered, placed: true, source: reportSource),
+    ],
+    plan: nil
+  )
+  #expect(interaction.pendingPlanExecution?.callId == "plan-call-1")
+
+  // Once the owner sends the execution message after the report, wasPlanStarted must return true.
+  let fresh = ConversationInteractionState()
+  #expect(fresh.wasPlanStarted(callId: "plan-call-1", items: [planTool, reportItem, reportReply, executeItem]) == true)
+  // Without the owner execution message, a report alone must not count as started.
+  #expect(fresh.wasPlanStarted(callId: "plan-call-1", items: [planTool, reportItem, reportReply]) == false)
+}

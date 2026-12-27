@@ -335,22 +335,26 @@ public struct TranscriptState: Equatable, Sendable {
     }
     guard !hasSettledOutput else { return merged }
 
-    if let lastIndex = merged.indices.last, case .message(let last) = merged[lastIndex], last.role == .wivyn, last.live {
+    if let liveIndex = merged.lastIndex(where: { item in
+      if case .message(let message) = item {
+        return message.role == .wivyn && message.live && message.requestId == requestId
+      }
+      return false
+    }), case .message(let last) = merged[liveIndex] {
       if provisional.text.count > last.text.count, provisional.text.hasPrefix(last.text) {
         var updated = last
         updated.text = provisional.text
-        merged[lastIndex] = .message(updated)
+        merged[liveIndex] = .message(updated)
       }
       return merged
     }
 
-    let hasLiveItemForTurn = merged.contains { item in
-      if case .message(let message) = item { return message.role == .wivyn && message.live && message.requestId == requestId }
-      return false
-    }
-    if !hasLiveItemForTurn {
-      let nextSeq = (merged.last?.seq ?? -1) + 1
-      merged.append(.message(.init(seq: nextSeq, requestId: requestId, live: true, role: .wivyn, text: provisional.text)))
+    let nextSeq = (merged.last?.seq ?? -1) + 1
+    let liveItem: TranscriptItem = .message(.init(seq: nextSeq, requestId: requestId, live: true, role: .wivyn, text: provisional.text))
+    if let anchorIndex = merged.lastIndex(where: { $0.requestId == requestId }) {
+      merged.insert(liveItem, at: anchorIndex + 1)
+    } else {
+      merged.append(liveItem)
     }
     return merged
   }
@@ -359,13 +363,30 @@ public struct TranscriptState: Equatable, Sendable {
   /// while queued) still belong in the visible transcript without touching older turns before `before`.
   private func itemsWithUnplacedTailTurns() -> [TranscriptItem] {
     guard !turns.isEmpty else { return snapshotItems }
-    let tailTurns: ArraySlice<Turn>
-    if let lastPlacedRequestId = snapshotItems.reversed().compactMap(\.requestId).first,
+    let visibleRequestIds = Set(snapshotItems.compactMap(\.requestId))
+    let tailTurns: [Turn]
+    if turns.contains(where: { $0.placed != nil }) {
+      let minIndex: Int
+      if before == nil {
+        minIndex = 0
+      } else if let firstVisible = snapshotItems.compactMap(\.requestId).first,
+        let firstIndex = turns.firstIndex(where: { $0.requestId == firstVisible })
+      {
+        minIndex = firstIndex
+      } else {
+        minIndex = turns.count
+      }
+      tailTurns = turns.enumerated().compactMap { index, turn in
+        guard turn.placed == false, !visibleRequestIds.contains(turn.requestId) else { return nil }
+        guard turn.status == .pending || index >= minIndex else { return nil }
+        return turn
+      }
+    } else if let lastPlacedRequestId = snapshotItems.reversed().compactMap(\.requestId).first,
       let lastPlacedIndex = turns.lastIndex(where: { $0.requestId == lastPlacedRequestId })
     {
-      tailTurns = turns[(lastPlacedIndex + 1)...]
+      tailTurns = turns[(lastPlacedIndex + 1)...].filter { !visibleRequestIds.contains($0.requestId) }
     } else if snapshotItems.isEmpty, before == nil {
-      tailTurns = turns[...]
+      tailTurns = turns
     } else {
       return snapshotItems
     }
@@ -380,7 +401,8 @@ public struct TranscriptState: Equatable, Sendable {
         role: .owner,
         text: turn.message,
         images: turn.images,
-        files: turn.files
+        files: turn.files,
+        source: turn.source
       )))
       nextSeq += 1
       if turn.status == .failed {
@@ -392,14 +414,27 @@ public struct TranscriptState: Equatable, Sendable {
   }
 
   private func activePendingRequestId(for projection: ActivityProjection) -> String? {
-    if let pending = turns.last(where: { $0.status == .pending }) { return pending.requestId }
-    for request in projection.requests.reversed() {
-      if case .pending(let pending) = request {
-        if let known = turns.first(where: { $0.requestId == pending.requestId }), known.status != .pending { continue }
-        return pending.requestId
+    if let active = projection.activeRequestId {
+      if let known = turns.first(where: { $0.requestId == active }), known.status != .pending {
+        return nil
       }
+      return active
     }
-    return nil
+    let pendingTurns = turns.filter { $0.status == .pending }
+    if pendingTurns.count == 1 {
+      return pendingTurns[0].requestId
+    }
+    if pendingTurns.count > 1 {
+      return nil
+    }
+    let pendingRequests = projection.requests.compactMap { request -> String? in
+      guard case .pending(let pending) = request else { return nil }
+      if let known = turns.first(where: { $0.requestId == pending.requestId }), known.status != .pending {
+        return nil
+      }
+      return pending.requestId
+    }
+    return pendingRequests.count == 1 ? pendingRequests[0] : nil
   }
 }
 
@@ -628,8 +663,8 @@ public struct ConversationInteractionState: Equatable, Sendable {
         // A newer `plan_ready` superseded this pending plan execution.
         pendingPlanExecution = nil
         if planError?.callId == pending.callId { planError = nil }
-      } else if Self.hasSubsequentTurnAfterPlan(callId: pending.callId, in: items) {
-        // Another turn was sent after this `plan_ready`, so it is no longer waiting to start.
+      } else if Self.hasSubsequentTurnAfterPlan(callId: pending.callId, in: items, turns: turns) {
+        // Another owner turn was sent after this `plan_ready`, so it is no longer waiting to start.
         pendingPlanExecution = nil
         if planError?.callId == pending.callId { planError = nil }
       }
@@ -657,22 +692,31 @@ public struct ConversationInteractionState: Equatable, Sendable {
       if case .tool(let tool) = item, StepKind(tool: tool.name) == .plan {
         return false
       }
-      if case .message(let message) = item, message.role == .owner {
+      if case .message(let message) = item, message.role == .owner, message.source == nil {
         return message.text.trimmingCharacters(in: .whitespacesAndNewlines) == Self.planExecutionMessage
       }
     }
     return false
   }
 
-  private static func hasSubsequentTurnAfterPlan(callId: String, in items: [TranscriptItem]) -> Bool {
+  private static func hasSubsequentTurnAfterPlan(
+    callId: String,
+    in items: [TranscriptItem],
+    turns: [Turn]
+  ) -> Bool {
     guard let planIndex = items.firstIndex(where: {
       if case .tool(let tool) = $0 { return tool.callId == callId && StepKind(tool: tool.name) == .plan }
       return false
     }) else { return false }
     let planRequestId = items[planIndex].requestId
+    let nonOwnerRequestIds = Set(turns.filter { $0.source != nil }.map(\.requestId))
     return items[(planIndex + 1)...].contains { item in
-      if let req = item.requestId, req != planRequestId { return true }
-      if case .message(let msg) = item, msg.role == .owner { return true }
+      if case .message(let msg) = item, msg.role == .owner {
+        return msg.source == nil
+      }
+      if let req = item.requestId, req != planRequestId {
+        return !nonOwnerRequestIds.contains(req)
+      }
       return false
     }
   }

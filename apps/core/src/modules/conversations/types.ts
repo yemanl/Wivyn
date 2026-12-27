@@ -1,5 +1,5 @@
 import type { Conversation, Submission as DurableSubmission, Tx } from '@earendil-works/pi-durable';
-import type { Admission, ConversationMetadata, SubmissionSchema, Turn } from '@wivyn/protocol';
+import type { Admission, ConversationMetadata, SubmissionSchema, TaskKind, Turn } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { EvidenceTurn } from '../../runtime/mind.js';
 import type { ConversationMessage, TruncationKind } from './transcript.js';
@@ -25,6 +25,23 @@ export type RequestResult = {
 export type WorkingActivity = {
   origin: 'owner' | 'pulse';
   ownerMessage?: boolean;
+};
+
+export type InternalReportMeta = {
+  readonly taskId: string;
+  readonly status: 'finished' | 'failed';
+  readonly kind: TaskKind;
+  readonly description: string;
+};
+
+export type LegacyReportLookup = {
+  readonly conversationId: string;
+  readonly requestId: string;
+  readonly message: string;
+  readonly images?: number | undefined;
+  readonly files?: readonly string[] | undefined;
+  readonly mode?: 'followUp' | 'steer' | undefined;
+  readonly inherited?: boolean | undefined;
 };
 
 export type SettledRun = {
@@ -80,18 +97,50 @@ export type ConversationsApi = {
   /**
    * Internal-only: idempotently admit and submit a background task report into an owner conversation with
    * `whenBusy: 'followUp'` and `onAbort: 'keep'`, without emitting duplicate working notifications on retries.
+   * When `legacyMessage` is provided, a confirmed pre-upgrade admission matching that legacy text is reconciled
+   * in place without resubmitting.
    */
   admitInternalReport(input: {
     conversationId: string;
     requestId: string;
     message: string;
+    report: InternalReportMeta;
+    legacyMessage?: string | undefined;
   }): Promise<Admission>;
+  /**
+   * Internal-only: upgrade existing legacy background task report admissions in place (both the original
+   * owner conversation and any pre-upgrade forks holding inherited admissions) without submitting or enabling
+   * scheduling. Returns the public IDs of any upgraded conversations.
+   */
+  reconcileLegacyReport(input: {
+    conversationId: string;
+    requestId: string;
+    legacyMessage: string;
+    report: InternalReportMeta;
+  }): Promise<string[]>;
   /** Find a registered background child conversation by its `backgroundTaskId`. */
   findBackgroundChild(
     backgroundTaskId: string,
   ): Promise<{ nativeId: Conversation['id']; conversationId: string } | undefined>;
-  /** Resolves once start-up admission recovery has started and settled (or immediately if stopped). */
+  /**
+   * Resolves `true` once all pre-resume barriers (e.g. stopped background child cleanup) have succeeded,
+   * or `false` if Core is stopping before they succeed. Never enables Pi Durable scheduling.
+   */
+  waitForPreResume(): Promise<boolean>;
+  /**
+   * Runs or awaits pre-resume barriers without enabling scheduling. Returns `true` when all pre-resume
+   * cleanup has succeeded, or `false` if stopped or a pre-resume hook failed.
+   */
+  ensurePreResume(): Promise<boolean>;
+  /** Resolves once the initial start-up admission recovery attempt has settled (or immediately if stopped). */
   recovered(): Promise<void>;
+  /**
+   * Ensures admission recovery (including pre-resume hooks and `harness().resume()`) has completed. Safe to call
+   * repeatedly; serialized in-process. Returns false if stopped, models are not ready, or a pre-resume hook failed.
+   */
+  ensureRecovered(): Promise<boolean>;
+  /** Called when deferred or retried recovery completes and enables scheduling. Returns an unsubscribe function. */
+  onRecovered(listener: () => void): () => void;
   /** Reacquire the Pi Durable submission handle for an admitted request, if submitted. */
   submission(conversationId: string, requestId: string): Promise<DurableSubmission | undefined>;
   /** Read status, reply text, and structured tool results scoped strictly to `requestId`. */
@@ -130,6 +179,11 @@ export type ConversationsApi = {
    * or `conversation_busy` otherwise). Shared with `rewind` so journals are never written for unforkable targets.
    */
   assertForkable(conversationId: string, requestId: string): Promise<void>;
+  /**
+   * The request IDs that an exclusive fork (rewind) before `requestId` would undo, derived from placed entry order
+   * so out-of-order steers and queued follow-ups stay consistent with the forked history.
+   */
+  undoneRequestIds(conversationId: string, requestId: string): Promise<string[]>;
   /**
    * A new conversation of the owner's, titled `title`, with this one's history up to just before `requestId`'s
    * message: the turns before it, as they settled, its agent and project, and every conversation document as its
@@ -181,8 +235,19 @@ export type ConversationsApi = {
 
 declare module '../../runtime/module.js' {
   interface ContributionPoints {
-    /** Run before pending turns are resumed on start-up, e.g. to finish an interrupted rewind journal. */
+    /**
+     * Non-resuming cleanup barriers that MUST complete while Pi Durable scheduling is paused before any
+     * scheduling-enabled operation (forgetting edits, exploration aborts, submissions, cancels, resume) runs.
+     */
+    'conversations.preResume': () => Promise<void>;
+    /** Run before pending turns are resumed on start-up, after all pre-resume barriers have succeeded. */
     'conversations.recovery': () => Promise<void>;
+    /**
+     * Synchronous on-demand resolver identifying unmigrated legacy background task report admissions from
+     * verified task-ledger linkage, so queue controls and projections never misclassify them during delayed
+     * or failed migration.
+     */
+    'conversations.legacyReport': (lookup: LegacyReportLookup) => InternalReportMeta | undefined;
   }
   interface ModuleApis {
     conversations: ConversationsApi;

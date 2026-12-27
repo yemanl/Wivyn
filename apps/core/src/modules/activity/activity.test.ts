@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { SubmissionSchema, type ActivityEvent, type ModelInput } from '@wivyn/protocol';
+import type { Conversation, ConversationView, SubmissionId, SubmissionRecord } from '@earendil-works/pi-durable';
+import { BACKGROUND_CONTEXT } from '../../runtime/module.js';
 import { gateway, openCore, streamed, until } from '../../testing/core.js';
+import { projectActivity } from './projection.js';
 
 // Keys without a recognisable shape: only the core's own knowledge of them can redact them.
 const MODEL_KEY = 'qx7MODELsavedKEYplain';
@@ -63,5 +66,93 @@ test('activity redacts provider and web keys saved through settings, also when t
     await core.close();
     await server.close();
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('projectActivity resolves activeRequestId even when 17+ admissions push the active request outside the 16-request window', async () => {
+  const conversationId = randomUUID();
+  const nativeId = 42 as Conversation['id'];
+  const allRequestIds = Array.from({ length: 18 }, () => randomUUID());
+  const activeRequestId = allRequestIds[0]!;
+  const activeSubmissionId = 100 as SubmissionId;
+
+  const byRequest = new Map<string, SubmissionRecord>();
+  const byId = new Map<SubmissionId, SubmissionRecord>();
+  for (let i = 0; i < allRequestIds.length; i++) {
+    const reqId = allRequestIds[i]!;
+    const subId = (100 + i) as SubmissionId;
+    const record: SubmissionRecord =
+      i === 0
+        ? {
+            id: subId,
+            conversationId: nativeId,
+            requestId: reqId,
+            type: 'input',
+            status: 'placed',
+            entry: 1 as never,
+          }
+        : {
+            id: subId,
+            conversationId: nativeId,
+            requestId: reqId,
+            type: 'input',
+            status: 'queued',
+          };
+    byRequest.set(reqId, record);
+    byId.set(subId, record);
+  }
+
+  const view = {
+    conversation: { id: nativeId },
+    entries: [],
+    docs: {
+      'pi.live': {
+        run: { taskId: 1, inputs: [activeSubmissionId] },
+        generation: {
+          message: {
+            role: 'assistant',
+            content: [{ type: 'text', text: 'Long-running active response' }],
+          },
+        },
+      },
+    },
+  } as unknown as ConversationView;
+
+  // Test both O(1) tx.submission lookup AND fallback scan when tx.submission is absent.
+  for (const includeDirectLookup of [true, false]) {
+    const fakeConversation = {
+      id: nativeId,
+      async commit<T>(fn: (tx: unknown) => Promise<T>) {
+        return fn({
+          submissionByRequest: async (_cid: unknown, reqId: string) => byRequest.get(reqId),
+          ...(includeDirectLookup ? { submission: async (id: SubmissionId) => byId.get(id) } : {}),
+          entry: async () => undefined,
+        });
+      },
+    } as unknown as Conversation;
+
+    const projection = await projectActivity(
+      {
+        conversation: fakeConversation,
+        conversationId,
+        recentRequestIds: async () => allRequestIds,
+        secrets: [],
+      },
+      view,
+      BACKGROUND_CONTEXT,
+    );
+    assert.equal(projection.windowed, true);
+    assert.equal(projection.requests.length, 16);
+    assert.equal(
+      projection.requests.some(r => r.requestId === activeRequestId),
+      false,
+      'active request must lie outside the bounded 16-request window',
+    );
+    assert.equal(
+      projection.activeRequestId,
+      activeRequestId,
+      `activeRequestId must resolve outside the 16-request window (direct=${includeDirectLookup})`,
+    );
+    assert.equal(projection.provisional?.text, 'Long-running active response');
   }
 });

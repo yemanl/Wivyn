@@ -27,8 +27,21 @@ const TextSchema = z.string().max(TRANSCRIPT_LIMITS.text);
 export const ToolContentTypeSchema = z.enum(['terminal', 'diff', 'file', 'search', 'text', 'json']);
 export type ToolContentType = z.infer<typeof ToolContentTypeSchema>;
 
+/** Non-owner origin of a transcript message item (e.g. a background task completion report). */
+export const MessageSourceSchema = z.strictObject({
+  kind: z.literal('backgroundTask'),
+  taskId: z.string().min(1).max(128),
+  status: z.enum(['finished', 'failed']),
+});
+export type MessageSource = z.infer<typeof MessageSourceSchema>;
+
 export const TranscriptItemSchema = z.discriminatedUnion('type', [
-  /** `images`: how many images an owner's message showed the model; `imagePaths`: local cached files for thumbnails; `files`: paths explicitly attached with it. */
+  /**
+   * `role` stays `'owner' | 'wivyn'` for wire compatibility with clients that decode `role` strictly; clients must
+   * inspect `source` to distinguish non-owner inputs (such as background task reports) from owner messages.
+   * `images`: how many images an owner's message showed the model; `imagePaths`: local cached files for thumbnails;
+   * `files`: paths explicitly attached with it.
+   */
   z.strictObject({
     ...base,
     type: z.literal('message'),
@@ -37,6 +50,7 @@ export const TranscriptItemSchema = z.discriminatedUnion('type', [
     images: z.number().int().positive().optional(),
     imagePaths: z.array(AttachmentPathSchema).min(1).max(4).optional(),
     files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
+    source: MessageSourceSchema.optional(),
   }),
   z.strictObject({ ...base, type: z.literal('reasoning'), text: TextSchema }),
   z.strictObject({
@@ -58,6 +72,8 @@ export const TurnSchema = z.strictObject({
   files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
   createdAt: z.iso.datetime().optional(),
   status: z.enum(['pending', 'answered', 'failed', 'cancelled']),
+  placed: z.boolean().optional(),
+  source: MessageSourceSchema.optional(),
 });
 export type Turn = z.infer<typeof TurnSchema>;
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Message } from '@earendil-works/pi-ai';
+import { ModuleError } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
@@ -49,9 +50,16 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
       ctx.now(),
     );
   }
-  async function recover() {
+  async function recover(options?: { wait?: boolean }) {
     if (!ctx.has('conversations')) return;
-    for (const row of db.prepare("SELECT * FROM context_edits WHERE state='pending' ORDER BY rowid").all()) {
+    const pending = db.prepare("SELECT * FROM context_edits WHERE state='pending' ORDER BY rowid").all();
+    if (pending.length === 0) return;
+    if (options?.wait) {
+      if (!(await ctx.use('conversations').waitForPreResume())) return;
+    } else if (!(await ctx.use('conversations').ensurePreResume())) {
+      throw new ModuleError('runtime_unavailable');
+    }
+    for (const row of pending) {
       const native = await ctx.use('conversations').resolve(String(row.conversation_id));
       const view = await native.context(context);
       if (!view.entries.some(entry => entry.id === row.entry_id)) {
@@ -90,6 +98,9 @@ export function mindForgetting(db: DatabaseSync, ctx: ModuleContext, log: MindLo
     extra: readonly Op[] = [],
     origin: 'owner' | 'rewind' = 'owner',
   ) {
+    if (ctx.has('conversations') && !(await ctx.use('conversations').ensurePreResume())) {
+      throw new ModuleError('runtime_unavailable');
+    }
     await recover();
     const memory = ctx.use('memory');
     for (;;) {

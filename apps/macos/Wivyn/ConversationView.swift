@@ -449,6 +449,20 @@ struct ConversationView: View {
           _ = session.consumeJustSent(reqId)
         }
       }
+    case .report(let message):
+      OwnerMessage(
+        message: message,
+        onFork: {
+          if let reqId = message.requestId {
+            session.forkConversation(from: reqId)
+          }
+        },
+        onQuote: {
+          if !message.text.isEmpty {
+            quoteWithFlight(message.text)
+          }
+        }
+      )
     case .wivyn(let message):
       TranscriptBookmarkRow(
         conversationId: session.selection,
@@ -496,7 +510,10 @@ struct ConversationView: View {
         busy: busy || readOnly
       )
     case .failed(_, let requestId):
-      FailureNote(canRetry: !busy && !readOnly) { session.retryFailedTurn(requestId) }
+      let isBackgroundReport = requestId.flatMap { id in
+        session.conversation.turns.first(where: { $0.requestId == id })?.source
+      } != nil
+      FailureNote(canRetry: !busy && !readOnly && !isBackgroundReport) { session.retryFailedTurn(requestId) }
     case .stopped: StoppedNote(readOnly: readOnly)
     }
   }

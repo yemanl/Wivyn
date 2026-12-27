@@ -90,16 +90,22 @@ export async function configureAllConversations(
   }
 }
 
-export async function recoverPendingAdmissions(deps: LifecycleDependencies): Promise<void> {
+export async function recoverPendingAdmissions(deps: LifecycleDependencies): Promise<boolean> {
   const { ctx, registry, roots, owned, find, ledger, rootOf, waiting, isStopped } = deps;
   for (const prepare of ctx.contributions('conversations.recovery')) await prepare();
-  if (isStopped() || ctx.use('models').readiness() !== 'ready') return;
+  if (isStopped() || ctx.use('models').readiness() !== 'ready') return false;
 
   const kept = await waiting.ids();
   for (const entry of await owned()) {
     const { conversation } = await find(entry.conversationId);
     for (const request of (await ledger(conversation)).requests) {
-      if (request.inherited || (await isRequestSubmitted(conversation, request.requestId))) continue;
+      if (
+        request.inherited ||
+        request.origin === 'backgroundTask' ||
+        (await isRequestSubmitted(conversation, request.requestId))
+      ) {
+        continue;
+      }
       const images = await waiting.read(request.requestId);
       await conversation.submit(
         {
@@ -140,4 +146,5 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
 
   await Promise.all(kept.map(waiting.drop));
   ctx.harness().resume();
+  return true;
 }

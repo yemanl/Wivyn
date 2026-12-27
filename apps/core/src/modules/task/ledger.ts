@@ -132,6 +132,13 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return row ? toRecord(row) : undefined;
   }
 
+  function getByReportRequestId(reportRequestId: string): BackgroundTaskRecord | undefined {
+    const row = db
+      .prepare('SELECT * FROM background_tasks WHERE report_request_id = ?')
+      .get(reportRequestId) as DbRow | undefined;
+    return row ? toRecord(row) : undefined;
+  }
+
   function insertQueued(input: InsertQueuedTaskInput): BackgroundTaskRecord {
     const ts = now();
     const reportRequestId = input.reportRequestId ?? reportRequestIdFor(input.id);
@@ -187,6 +194,17 @@ export async function openTasksLedger(directory: string, now: () => number) {
       .prepare(
         `SELECT * FROM background_tasks
          WHERE status IN ('finished', 'failed') AND reported_at IS NULL
+         ORDER BY ended_at ASC, created_at ASC, rowid ASC`,
+      )
+      .all() as DbRow[];
+    return rows.map(toRecord);
+  }
+
+  function listReportableTerminal(): BackgroundTaskRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM background_tasks
+         WHERE status IN ('finished', 'failed')
          ORDER BY ended_at ASC, created_at ASC, rowid ASC`,
       )
       .all() as DbRow[];
@@ -332,10 +350,12 @@ export async function openTasksLedger(directory: string, now: () => number) {
 
   return {
     get,
+    getByReportRequestId,
     insertQueued,
     listByOwner,
     listUnsettled,
     listUnreported,
+    listReportableTerminal,
     listCleanupPending,
     setChild,
     markRunning,

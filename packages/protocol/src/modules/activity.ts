@@ -20,6 +20,7 @@ export const ActivityRequestSchema = z.discriminatedUnion('status', [
 export const ActivityProjectionSchema = z.object({
   status: z.enum(['idle', 'queued', 'running', 'tools', 'retrying', 'failed', 'cancelled']),
   provisional: text.nullable(),
+  activeRequestId: uuid.optional(),
   tools: z.array(ActivityToolSchema).max(ACTIVITY_LIMITS.tools),
   requests: z.array(ActivityRequestSchema).max(ACTIVITY_LIMITS.requests),
   windowed: z.boolean(),

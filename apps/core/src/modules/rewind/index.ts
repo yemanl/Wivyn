@@ -61,11 +61,9 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
       if (!sourceMeta) throw new ModuleError('unknown_conversation');
 
       const turns = await conversations().turns(conversationId);
-      const index = turns.findIndex(t => t.requestId === requestId);
-      if (index === -1) throw new ModuleError('unknown_request');
-
-      const undoneTurns = turns.slice(index);
-      const undoneIds = new Set(undoneTurns.map(t => t.requestId));
+      const undoneRequestList = await conversations().undoneRequestIds(conversationId, requestId);
+      const undoneIds = new Set(undoneRequestList);
+      const undoneTurns = undoneRequestList;
       const changeTurns = (await changes().turns(conversationId)).filter(t => undoneIds.has(t.requestId));
 
       const hasRunningProcesses = ctx.has('processes')
@@ -416,10 +414,9 @@ export function rewindModule(options: { onFault?: (point: RewindFaultPoint) => P
               const forkedConversationId = randomUUID();
               const title = forkTitle(verified.sourceTitle);
 
-              const turns = await conversations().turns(input.conversationId);
-              const undoneTurns = turns
-                .slice(turns.findIndex(turn => turn.requestId === input.requestId))
-                .map(turn => ({ conversationId: input.conversationId, requestId: turn.requestId }));
+              const undoneTurns = (
+                await conversations().undoneRequestIds(input.conversationId, input.requestId)
+              ).map(turnRequestId => ({ conversationId: input.conversationId, requestId: turnRequestId }));
               await ctx.harness().commit(async tx => {
                 const doc = await tx.doc(RewindJournalDoc);
                 doc.entries.push({
