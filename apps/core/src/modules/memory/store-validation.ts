@@ -473,31 +473,6 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
       }
     }
 
-    const supersededOwnerTargets = new Set<string>();
-    if (context.origin === 'sleep') {
-      for (const op of ops) {
-        if (
-          op.op === 'memory_facts' &&
-          op.before !== null &&
-          op.after !== null &&
-          typeof op.before === 'object' &&
-          !Array.isArray(op.before) &&
-          typeof op.after === 'object' &&
-          !Array.isArray(op.after)
-        ) {
-          const before = op.before as Record<string, MindValue>;
-          const after = op.after as Record<string, MindValue>;
-          if (
-            String(before.provenance_origin ?? '') === 'owner' &&
-            String(after.status ?? '') === 'superseded' &&
-            typeof after.superseded_by === 'string'
-          ) {
-            supersededOwnerTargets.add(after.superseded_by);
-          }
-        }
-      }
-    }
-
     for (const op of ops) {
       if (
         (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence') &&
@@ -508,6 +483,23 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
         const ev = op.after as Record<string, MindValue>;
         if (context.origin === 'explore' && String(ev.provenance_origin ?? '') === 'owner') {
           provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+        }
+      }
+      if (
+        context.origin === 'sleep' &&
+        op.op === 'memory_records' &&
+        op.after !== null &&
+        typeof op.after === 'object' &&
+        !Array.isArray(op.after)
+      ) {
+        const afterRec = op.after as Record<string, MindValue>;
+        const beforeRec =
+          op.before !== null && typeof op.before === 'object' && !Array.isArray(op.before)
+            ? (op.before as Record<string, MindValue>)
+            : null;
+        if (afterRec.summary !== null && afterRec.summary !== undefined && (beforeRec === null || afterRec.summary !== beforeRec.summary)) {
+          provenanceRejected.push({ op, reason: 'sleep_summary_forbidden' });
+          continue;
         }
       }
       if (op.op !== 'memory_facts') continue;
@@ -534,6 +526,16 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
         op.before !== null && typeof op.before === 'object' && !Array.isArray(op.before)
           ? (op.before as Record<string, MindValue>)
           : null;
+      if (context.origin === 'sleep') {
+        if (before === null) {
+          provenanceRejected.push({ op, reason: 'sleep_fact_creation_forbidden' });
+          continue;
+        }
+        if (String(after.fact ?? '') !== String(before.fact ?? '') || String(after.type ?? '') !== String(before.type ?? '')) {
+          provenanceRejected.push({ op, reason: 'sleep_fact_rewrite_forbidden' });
+          continue;
+        }
+      }
       const type = String(after.type ?? '');
       const origin = String(after.provenance_origin ?? '');
       if (protectedTypes.has(type)) {
@@ -569,10 +571,6 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
             provenanceRejected.push({ op, reason: 'provenance_owner_required' });
             continue;
           }
-        }
-        if (context.origin === 'sleep' && before === null && !supersededOwnerTargets.has(String(after.id ?? ''))) {
-          provenanceRejected.push({ op, reason: 'provenance_owner_required' });
-          continue;
         }
       } else {
         if (before !== null && String(before.provenance_origin ?? '') === 'owner' && context.origin === 'explore') {

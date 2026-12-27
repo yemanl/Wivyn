@@ -109,10 +109,6 @@ test('mind inputs project row times without changing persisted units; a next-day
           concerns: [],
         });
       }
-      if (input.typedRecords) {
-        kinds.add('consolidation');
-        return '{"merges":[],"expirations":[],"summaries":[]}';
-      }
       if (input.candidates) {
         kinds.add('review');
         return '{"verdicts":[]}';
@@ -168,7 +164,7 @@ test('mind inputs project row times without changing persisted units; a next-day
       ),
     );
     kinds.add('exploration');
-    assert.equal(kinds.size, 5);
+    assert.equal(kinds.size, 4);
     assert.equal(ctx.use('memory').recall({ path: 'workstream/dated' }).hits.length, 1);
   } finally {
     self.close();

@@ -625,10 +625,21 @@ export function planTypedWrite(
   let bestNear: { row: TypedFactRow; kind: 'near_merged' | 'near_refined'; score: number } | undefined;
   let bestConflict: { row: TypedFactRow; stemOverlap: number } | undefined;
 
+  const enforceFactDate = effectiveMeta?.date !== undefined || type === 'workstream';
   for (const existing of activeFacts) {
     const cmp = compareFactsForDedup(
-      { fact: existing.fact, normalizedFact: existing.normalized_fact, tokens: parseTokens(existing.tokens_json) },
-      { fact: effectiveFact, normalizedFact: incomingNormalized, tokens: incomingTokens },
+      {
+        fact: existing.fact,
+        normalizedFact: existing.normalized_fact,
+        tokens: parseTokens(existing.tokens_json),
+        ...(enforceFactDate ? { factDate: existing.fact_date } : {}),
+      },
+      {
+        fact: effectiveFact,
+        normalizedFact: incomingNormalized,
+        tokens: incomingTokens,
+        ...(enforceFactDate ? { factDate } : {}),
+      },
     );
     if (cmp.kind === 'exact') {
       const updatedExisting: TypedFactRow = {

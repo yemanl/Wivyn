@@ -38,6 +38,15 @@ function owner(op: Op, record: ChangesetRecord): TurnRef | undefined {
       op.op === 'memory_fact_evidence' ||
       op.op === 'memory_record_evidence')
   ) {
+    // Shared memory_records containers in a multi-turn introspection batch omit op.turn intentionally;
+    // do not misattribute them to the batch's last turn (`record.turn`).
+    if (
+      op.op === 'memory_records' &&
+      record.origin === 'turn' &&
+      record.ops.some(other => other.module === 'memory' && other.turn !== undefined)
+    ) {
+      return undefined;
+    }
     return record.turn;
   }
   return op.module === 'pulse' && op.op === 'workspace' ? record.turn : undefined;
@@ -102,22 +111,33 @@ export function rewindMind(
             op.op === 'memory_facts' ||
             op.op === 'memory_fact_evidence' ||
             op.op === 'memory_record_evidence');
+        const isTargetTurn = (turn: TurnRef | undefined) =>
+          Boolean(
+            turn &&
+              input.turns.some(
+                ref => ref.conversationId === turn.conversationId && ref.requestId === turn.requestId,
+              ),
+          );
         const baseSelected = [...record.ops].filter(op => {
           if (
             (op.module === 'memory' && !isTypedMemoryOp(op)) ||
             (op.module === 'emotion' && op.op !== 'appraisals' && op.op !== 'concerns')
           )
             return false;
-          const turn = owner(op, record);
-          return (
-            turn &&
-            input.turns.some(
-              ref => ref.conversationId === turn.conversationId && ref.requestId === turn.requestId,
-            )
-          );
+          return isTargetTurn(owner(op, record));
         });
         const selectedGroups = new Set(
-          baseSelected.map(op => op.group).filter((g): g is string => typeof g === 'string' && g.length > 0),
+          baseSelected
+            .map(op => op.group)
+            .filter((g): g is string => {
+              if (typeof g !== 'string' || g.length === 0) return false;
+              // Never expand an atomic group across ops belonging to a different surviving turn (#12).
+              return !record.ops.some(member => {
+                if (member.group !== g) return false;
+                const memberTurn = owner(member, record);
+                return Boolean(memberTurn) && !isTargetTurn(memberTurn);
+              });
+            }),
         );
         const selected = selectedGroups.size
           ? [...record.ops].filter(

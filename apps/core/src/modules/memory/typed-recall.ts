@@ -603,17 +603,23 @@ export function recallTyped(
        LIMIT ?`,
     );
 
+    const ftsAndTerms = parsed.ftsTerms.slice(0, 8).map(t => `"${t.replaceAll('"', '""')}"`);
+    const ftsOrTerms = parsed.ftsTerms.slice(0, 24).map(t => `"${t.replaceAll('"', '""')}"`);
+    const andExpr = ftsAndTerms.join(' AND ');
+    const matchExpr = ftsOrTerms.join(' OR ');
+
+    // Dedicated high-specificity exact-token FTS pools so exact metadata+fact matches are never
+    // crowded out by thousands of newer substring-metadata or fact-only distractors (#23).
+    const metaAndExpr = `{record_path record_name record_aliases} : (${andExpr})`;
+    const factAndExpr = `fact : (${andExpr})`;
+    addRows(ftsStmt.all(`(${metaAndExpr}) AND (${factAndExpr})`, ...values, ftsAndLimit) as FactWithRecordMeta[]);
+    addRows(ftsStmt.all(metaAndExpr, ...values, ftsAndLimit) as FactWithRecordMeta[]);
     if (parsed.ftsTerms.length >= 2) {
-      const andExpr = parsed.ftsTerms
-        .slice(0, 8)
-        .map(t => `"${t.replaceAll('"', '""')}"`)
-        .join(' AND ');
+      addRows(
+        ftsStmt.all(`{record_path record_name record_aliases} : (${matchExpr})`, ...values, ftsPerTermLimit) as FactWithRecordMeta[],
+      );
       addRows(ftsStmt.all(andExpr, ...values, ftsAndLimit) as FactWithRecordMeta[]);
     }
-    const matchExpr = parsed.ftsTerms
-      .slice(0, 24)
-      .map(t => `"${t.replaceAll('"', '""')}"`)
-      .join(' OR ');
     addRows(ftsStmt.all(matchExpr, ...values, ftsLimit) as FactWithRecordMeta[]);
 
     // Also fetch top candidates specifically for the rarest active-eligible terms so a high-frequency
@@ -624,6 +630,7 @@ export function recallTyped(
         .slice(0, 4);
       for (const term of rarestFts) {
         const expr = `"${term.replaceAll('"', '""')}"`;
+        addRows(ftsStmt.all(`{record_path record_name record_aliases} : ${expr}`, ...values, ftsPerTermLimit) as FactWithRecordMeta[]);
         addRows(ftsStmt.all(expr, ...values, ftsPerTermLimit) as FactWithRecordMeta[]);
       }
     }
@@ -639,10 +646,14 @@ export function recallTyped(
        ORDER BY bm25(memory_facts_bi, 2.0, 1.0), f.valid_from DESC, f.id ASC
        LIMIT ?`,
     );
-    const matchExpr = parsed.biTerms
-      .slice(0, 24)
-      .map(t => `"${t.replaceAll('"', '""')}"`)
-      .join(' OR ');
+    const biAndTerms = parsed.biTerms.slice(0, 8).map(t => `"${t.replaceAll('"', '""')}"`);
+    const biOrTerms = parsed.biTerms.slice(0, 24).map(t => `"${t.replaceAll('"', '""')}"`);
+    const biAndExpr = biAndTerms.join(' AND ');
+    const matchExpr = biOrTerms.join(' OR ');
+    addRows(
+      biStmt.all(`(record_meta : (${biAndExpr})) AND (fact_bi : (${biAndExpr}))`, ...values, ftsAndLimit) as FactWithRecordMeta[],
+    );
+    addRows(biStmt.all(`record_meta : (${biAndExpr})`, ...values, ftsAndLimit) as FactWithRecordMeta[]);
     addRows(biStmt.all(matchExpr, ...values, ftsLimit) as FactWithRecordMeta[]);
 
     if (parsed.biTerms.length > 1) {
@@ -651,6 +662,7 @@ export function recallTyped(
         .slice(0, 4);
       for (const term of rarestBi) {
         const expr = `"${term.replaceAll('"', '""')}"`;
+        addRows(biStmt.all(`record_meta : ${expr}`, ...values, ftsPerTermLimit) as FactWithRecordMeta[]);
         addRows(biStmt.all(expr, ...values, ftsPerTermLimit) as FactWithRecordMeta[]);
       }
     }
@@ -677,11 +689,15 @@ export function recallTyped(
     if (fallbackTerms.length) {
       const metaHaystack = "lower(r.path || ' ' || r.name || ' ' || r.aliases)";
       const factHaystack = 'lower(f.fact)';
+      const delimMeta =
+        `' ' || replace(replace(replace(replace(replace(replace(${metaHaystack}, '/', ' '), '-', ' '), '_', ' '), '"', ' '), '[', ' '), ']', ' ') || ' '`;
+      const delimFact =
+        `' ' || replace(replace(replace(replace(${factHaystack}, '.', ' '), ',', ' '), ':', ' '), ';', ' ') || ' '`;
       const haystack = "lower(r.path || ' ' || r.name || ' ' || r.aliases || ' ' || f.fact)";
       const perTermLimit = 10_000;
 
-      // #19 & #20: Rank conjunctive (AND) substring candidates by metadata+fact match richness BEFORE recency,
-      // and use limit-independent candidate caps so stronger older matches always surface regardless of `limit`!
+      // #19, #20 & #23: Rank conjunctive (AND) substring candidates by exact-boundary + metadata+fact
+      // match richness BEFORE recency, so exact matches are never crowded out by newer substring distractors.
       if (fallbackTerms.length >= 2) {
         const conjTerms = fallbackTerms.slice(0, 6);
         const allConjConds = conjTerms.map(() => `instr(${haystack}, lower(?)) > 0`).join(' AND ');
@@ -689,10 +705,11 @@ export function recallTyped(
         const richnessExpr = conjTerms
           .map(
             () =>
-              `(CASE WHEN instr(${metaHaystack}, lower(?)) > 0 THEN 2 ELSE 0 END + CASE WHEN instr(${factHaystack}, lower(?)) > 0 THEN 1 ELSE 0 END)`,
+              `(CASE WHEN instr(${delimMeta}, ' ' || lower(?) || ' ') > 0 THEN 4 WHEN instr(${metaHaystack}, lower(?)) > 0 THEN 2 ELSE 0 END + ` +
+              `CASE WHEN instr(${delimFact}, ' ' || lower(?) || ' ') > 0 THEN 2 WHEN instr(${factHaystack}, lower(?)) > 0 THEN 1 ELSE 0 END)`,
           )
           .join(' + ');
-        const richnessParams = conjTerms.flatMap(t => [t, t]);
+        const richnessParams = conjTerms.flatMap(t => [t, t, t, t]);
         const allConjRows = store.db
           .prepare(
             `SELECT f.*, r.name AS record_name, r.aliases AS record_aliases

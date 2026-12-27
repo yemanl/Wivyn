@@ -227,13 +227,19 @@ const VALUE_MAGNITUDE_AND_UNIT =
   '(?:(?:\\s*|-)(?:hundred|thousand|million|billion|trillion|[kmbt])\\b)?' +
   '(?:(?:\\s*|-)(?:usd|eur|cny|rmb|gbp|jpy|hkd|cad|aud|chf|krw|inr|sgd|' +
   'pib|tib|gib|mib|kib|pb|tb|gb|mb|kb|bytes?|bits?|tbps|gbps|mbps|kbps|bps|' +
-  'ns|us|µs|μs|ms|secs?|seconds?|s|mins?|minutes?|hrs?|hours?|h|days?|d|wks?|weeks?|mos?|months?|yrs?|years?|' +
-  'ghz|mhz|khz|hz|km|cm|mm|um|µm|μm|nm|m|miles?|mi|yards?|yd|feet|ft|inches?|in|' +
-  'kg|mg|ug|µg|μg|g|lbs?|oz|tons?|ml|dl|cl|l|liters?|litres?|gal|gallons?|' +
-  'gw|mw|kw|w|kv|mv|v|ma|a|db|fps|rps|qps|tps|rpm|px|rem|em|pt|vw|vh|' +
-  'pa|kpa|mpa|kj|mj|kn|mol|rad|sr|lm|lx|bq|gy|sv|wb|am|pm|' +
-  'pct|percent|percentage|pp|times|fold|x)(?:\\/[A-Za-zµμ]+)?\\b|' +
-  '\\s*(?:°[CFKcfk]?|%|‰|×|÷|Ω|万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|' +
+  'twh|gwh|mwh|kwh|wh|mah|ah|kcal|mcal|cal|btu|hp|' +
+  'thz|ghz|mhz|khz|hz|gpa|mpa|kpa|hpa|pa|gj|mj|kj|mn|kn|' +
+  'pf|nf|uf|µf|μf|mf|ph|nh|uh|µh|μh|mh|kohm|mohm|ohms?|' +
+  'tev|gev|mev|kev|ev|dbm|dbi|dbw|db|' +
+  'mbar|bar|psi|atm|ppm|ppb|ppt|mmol|umol|µmol|μmol|nmol|mol|' +
+  'msv|usv|µsv|μsv|sv|mgy|gy|gbq|mbq|kbq|bq|mwb|wb|rad|sr|lm|lx|' +
+  'fs|ps|ns|us|µs|μs|ms|ks|secs?|seconds?|s|mins?|minutes?|hrs?|hours?|h|days?|d|wks?|weeks?|mos?|months?|yrs?|years?|' +
+  'km|dm|cm|mm|um|µm|μm|nm|pm|fm|m|miles?|mi|yards?|yd|feet|ft|inches?|in|' +
+  'kg|mg|ug|µg|μg|ng|pg|g|lbs?|oz|tons?|ml|dl|cl|ul|µl|μl|nl|l|liters?|litres?|gal|gallons?|' +
+  'tw|gw|mw|kw|uw|µw|μw|w|kv|mv|uv|µv|μv|v|ka|ma|ua|µa|μa|na|a|' +
+  'fps|rps|qps|tps|rpm|px|rem|em|pt|vw|vh|am|pm|' +
+  'pct|percent|percentage|pp|times|fold|x)(?:\\/[A-Za-zµμΩ]+)?\\b|' +
+  '\\s*(?:°[CFKcfk]?|%|‰|×|÷|[kMGmµμ]?Ω|万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|' +
   '千|百|毫秒|微秒|纳秒|秒|分钟|小时|天|日|周|星期|个月|月|年|千米|公里|米|厘米|毫米|' +
   '千克|公斤|克|毫克|吨|升|毫升|字节|比特|次|倍|折|人民币|美元|欧元|港币|日元|英镑|元))' +
   '(?:\\s*(?:以上|以下|以内|以外|之前|之后))?' +
@@ -268,10 +274,10 @@ const VALUE_PATTERNS: readonly ValuePatternSpec[] = [
     ),
     preserveUnitCase: true,
   },
-  // Case-sensitive 1-3 letter uppercase/mixed-case scientific/engineering units (e.g. "5 K", "5 F", "5 C", "5 J", "5 N", "5 T", "5 B", "5 Ω") (#4).
+  // Case-sensitive SI-prefixed and scientific/engineering units (e.g. "5 kWh", "5 mWh", "5 mAh", "5 pF", "5 nF", "5 K", "5 F", "5 Ω") (#4).
   {
     re: new RegExp(
-      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?(?:\\s*|-)([A-Z][A-Za-z]{0,2}(?:\\/[A-Za-zµμ]+)?)(?![A-Za-z])`,
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?(?:\\s*|-)((?:[yzafpnµμumcdhkMGTPEZYRQ]|da)?[A-ZΩ][A-Za-zΩ]{0,3}(?:\\/[A-Za-zµμΩ]+)?)(?![A-Za-z])`,
       'gu',
     ),
     preserveUnitCase: true,
@@ -719,8 +725,8 @@ export type DedupComparison =
 
 /** Compare an existing active fact and an incoming fact within the same record. */
 export function compareFactsForDedup(
-  existing: { fact: string; normalizedFact: string; tokens: readonly string[] },
-  incoming: { fact: string; normalizedFact: string; tokens: readonly string[] },
+  existing: { fact: string; normalizedFact: string; tokens: readonly string[]; factDate?: string | undefined },
+  incoming: { fact: string; normalizedFact: string; tokens: readonly string[]; factDate?: string | undefined },
 ): DedupComparison {
   const occExisting = extractValueOccurrences(existing.fact);
   const occIncoming = extractValueOccurrences(incoming.fact);
@@ -731,8 +737,11 @@ export function compareFactsForDedup(
 
   const valuesDiffer = !sameSorted(valuesExisting, valuesIncoming) || !valueBindingsCompatible(occExisting, occIncoming);
   const negationDiffers = negExisting !== negIncoming;
+  const datesDiffer = Boolean(
+    existing.factDate && incoming.factDate && existing.factDate !== incoming.factDate,
+  );
 
-  if (existing.normalizedFact === incoming.normalizedFact && !valuesDiffer && !negationDiffers) {
+  if (existing.normalizedFact === incoming.normalizedFact && !valuesDiffer && !negationDiffers && !datesDiffer) {
     return { kind: 'exact' };
   }
 
@@ -747,7 +756,7 @@ export function compareFactsForDedup(
   const jaccard = unionLen > 0 ? intersection / unionLen : 0;
   const containment = minLen > 0 ? intersection / minLen : 0;
 
-  if (valuesDiffer || negationDiffers) {
+  if (valuesDiffer || negationDiffers || datesDiffer) {
     const valSet = new Set([...valuesExisting, ...valuesIncoming]);
     const valSubTokens = new Set<string>();
     for (const occ of [...occExisting, ...occIncoming]) {

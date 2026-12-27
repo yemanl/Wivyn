@@ -199,7 +199,6 @@ test('real sleep phase three journals its basis, decays replayed arousal only an
     };
     now += 1200000;
     await ctx.use('pulse').drainDue();
-    assert.ok(calls.length >= 1);
     assert.ok(calls.every(system => !system.includes('temperament_history')));
     const db = new DatabaseSync(join(root, 'data/modules/emotion/emotion.sqlite')),
       journal = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));

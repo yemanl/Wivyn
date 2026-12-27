@@ -1,4 +1,4 @@
-import type { Op, Rejection, TurnRef } from '../../runtime/mind.js';
+import type { Op, TurnRef } from '../../runtime/mind.js';
 import type {
   TypedBatchState,
   TypedForgetContext,
@@ -9,7 +9,7 @@ import type {
   TypedWritePlan,
 } from './typed.js';
 import type { TypedRecallInput, TypedRecallOutput } from './typed-recall.js';
-import type { TypedConsolidationCandidateRecord } from './typed-sleep.js';
+import type { TypedSleepConsolidationResult } from './typed-sleep.js';
 
 /** A message of a past conversation that matched her `session_search`. */
 export type SessionHit = {
@@ -48,22 +48,6 @@ export interface MemoryApi {
       factDate: string;
     }[],
   ): { existingFactId: string; existingFact: string; factDate: string } | undefined;
-  trimTypedCandidatesToBudget(
-    candidates: {
-      records: readonly TypedConsolidationCandidateRecord[];
-      overflowRecordPaths?: readonly string[] | undefined;
-      factHasMoreByPath?: Readonly<Record<string, boolean>> | undefined;
-    },
-    budgetTokens: number,
-    formatInput: (batch: {
-      typedRecords: readonly TypedConsolidationCandidateRecord[];
-    }) => string,
-    previousFactCursors?: Readonly<Record<string, { validFrom: number; id: string }>> | undefined,
-  ): {
-    records: TypedConsolidationCandidateRecord[];
-    deferredPaths: string[];
-    factCursors: Record<string, { validFrom: number; id: string }>;
-  };
   planTypedWrite(
     input: TypedWriteInput,
     context: TypedWriteContext,
@@ -74,24 +58,7 @@ export interface MemoryApi {
   renderTypedMemoryPrompt(options?: { isChild?: boolean | undefined }): string | undefined;
   typedContextForReview(): { userProfile: string[]; behavior: string[] };
   typedConsolidationHygiene(now: number): readonly Op[];
-  selectTypedConsolidationCandidates(
-    since: number,
-    now: number,
-    options?: {
-      deferredPaths?: readonly string[] | undefined;
-      factCursors?: Readonly<Record<string, { validFrom: number; id: string }>> | undefined;
-    },
-  ): {
-    records: TypedConsolidationCandidateRecord[];
-    overflowRecordPaths: string[];
-    factHasMoreByPath: Record<string, boolean>;
-  };
-  planTypedSleepConsolidation(
-    raw: unknown,
-    allowedRecordPaths: ReadonlySet<string>,
-    now: number,
-    priorOps?: readonly Op[],
-  ): { ops: readonly Op[]; rejected: readonly Rejection[] };
+  consolidateTyped(now: number): TypedSleepConsolidationResult;
 }
 
 declare module '../../runtime/module.js' {

@@ -446,7 +446,26 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             });
             continue;
           }
-          typedBatchOps.push(...plan.ops.map(op => ({ ...op, turn: primaryEvidence.turn })));
+          typedBatchOps.push(
+            ...plan.ops.map(op => {
+              if (
+                op.module === 'memory' &&
+                (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence')
+              ) {
+                const row = (op.after ?? op.before) as Record<string, MindValue> | null;
+                if (row?.conversation_id && row?.request_id) {
+                  return {
+                    ...op,
+                    turn: {
+                      conversationId: String(row.conversation_id),
+                      requestId: String(row.request_id),
+                    },
+                  };
+                }
+              }
+              return { ...op, turn: primaryEvidence.turn };
+            }),
+          );
         }
         ops.push(...typedBatchOps);
       }

@@ -129,23 +129,23 @@ for (const status of [400, 413, 422])
       assert.equal(ctx.use('pulse').sleeps().at(-1)!.state, 'completed');
       const phases = db
         .prepare(
-          'SELECT sleep_phase,rejected FROM changesets WHERE sleep_id=? AND sleep_phase IN (1,2,4) ORDER BY sleep_phase',
+          'SELECT sleep_phase,rejected FROM changesets WHERE sleep_id=? AND sleep_phase IN (2,4) ORDER BY sleep_phase',
         )
         .all(String(ctx.use('pulse').sleeps().at(-1)!.id));
-      assert.equal(phases.length, 3);
+      assert.equal(phases.length, 2);
       for (const phase of phases) {
         const reasons = JSON.parse(String(phase.rejected));
         assert.equal(reasons.length, 1);
         assert.equal(reasons[0].reason, `model_http_rejected_${status}`);
       }
-      assert.equal(calls, 4);
+      assert.equal(calls, 3);
       now += 3600000;
       await ctx.use('pulse').drainDue();
-      assert.equal(calls, 4);
+      assert.equal(calls, 3);
       await core.close();
       core = await openCore(root, options);
       await ctx.use('pulse').drainDue();
-      assert.equal(calls, 4);
+      assert.equal(calls, 3);
     } finally {
       db.close();
       await core.close();

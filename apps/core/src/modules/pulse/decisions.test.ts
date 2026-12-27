@@ -385,7 +385,6 @@ test('a missing fresh-episode verdict returns after the completed sleep watermar
         })),
       });
     f.ctx.use('models').complete = async request => {
-      if (request.system === promptConstants.typedConsolidation) return '{"merges":[],"expirations":[],"summaries":[]}';
       if (request.system === promptConstants.waking)
         return '{"concerns":[],"curiosity":null,"presence":null}';
       assert.equal(request.system, promptConstants.review);

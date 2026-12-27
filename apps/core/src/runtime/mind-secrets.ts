@@ -91,6 +91,41 @@ function isSavedElsewhereTail(text: string, matchStart: number, value: string): 
   return false;
 }
 
+function normalizeForSecretScan(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xff10 && code <= 0xff19) {
+      out += String.fromCharCode(code - 0xfee0);
+    } else if (code >= 0xff21 && code <= 0xff3a) {
+      out += String.fromCharCode(code - 0xfee0);
+    } else if (code >= 0xff41 && code <= 0xff5a) {
+      out += String.fromCharCode(code - 0xfee0);
+    } else if (code === 0x2018 || code === 0x2019 || code === 0xff07) {
+      out += "'";
+    } else if (code === 0xff1d) {
+      out += '=';
+    } else if (code === 0xff1a) {
+      out += ':';
+    } else if (code === 0x3000) {
+      out += ' ';
+    } else {
+      out += text[i]!;
+    }
+  }
+  return out;
+}
+
+function hasValidCredentialLabelBoundary(text: string, labelStart: number): boolean {
+  if (labelStart <= 0) return true;
+  const prev = text[labelStart - 1]!;
+  if (!/[A-Za-z0-9]/.test(prev)) return true;
+  const first = text[labelStart] ?? '';
+  // Allow only true camelCase boundaries (lowercase letter -> UPPERCASE label start, e.g. dbPassword, wifiPin).
+  // Rejects lowercase substrings (`spin`) and digit-prefixed product names (`1Password`).
+  return /[a-z]/.test(prev) && /[A-Z]/.test(first);
+}
+
 const PASSWORD_LABEL_SRC = 'password|passwd|pwd|passphrase';
 const CREDENTIAL_CODE_LABEL_SRC = [
   'recovery\\s+codes?',
@@ -122,26 +157,30 @@ const TIER_A_PATTERNS: readonly {
   // Universal English password/passphrase/code assignments:
   // Supports compound/env/camelCase labels (DB_PASSWORD=..., dbPassword: ..., Wi-Fi password is: ...),
   // optional verb/preposition connectors (is, was, to, as, set to, changed to, equals),
-  // and explicit separators (=, :, ：, ->, =>, or spaced dash - / – / —).
+  // and explicit separators (=, :, ->, =>, or spaced dash - / – / —).
   {
     category: 'password',
     pattern:
       new RegExp(
-        `(?:(?<![A-Za-z0-9])|[A-Za-z0-9_.-]+(?:_|(?=[A-Z])))(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b["'\x60]?` +
-          `(?:\\s*(?:(?:is|was|are|were|equals?|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*)?(?:=|:|：|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|` +
-          `\\s+(is|was|are|were|equals?|to|as|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*(?:=|:|：|->|=>|[-–—])?\\s*)` +
-          '(?:(["\x27`])([^\\r\\n]+?)\\2|([^\\s"\x27`,;。；，}\\]]{1,}))',
+        `(?:(?<![A-Za-z0-9])|(?<=[a-z]))(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b["'\x60]?` +
+          `(?:\\s*(?:(?:is|was|are|were|equals?|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*)?(=|:|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|` +
+          `\\s+(is|was|are|were|equals?|to|as|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*(?:=|:|->|=>|[-–—])?\\s*)` +
+          '(?:(["\x27`])([^\\r\\n]+?)\\3|([^\\s"\x27`,;。；，}\\]]{1,}))',
         'gi',
       ),
     check: (match, text) => {
-      const proseConnector = match[1]?.toLocaleLowerCase('en');
-      const quoted = match[3];
-      const bare = match[4]?.replace(/[.!?,;:]+$/, '');
+      if (!hasValidCredentialLabelBoundary(text, match.index ?? 0)) return false;
+      const explicitSep = match[1];
+      const proseConnector = match[2]?.toLocaleLowerCase('en');
+      const quoted = match[4];
+      const bare = match[5]?.replace(/[.!?,;:]+$/, '');
       const val = quoted ?? bare ?? '';
       if (!val) return false;
       if (/^[-–—=:>]+$/.test(val)) return false;
       if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
       if (quoted !== undefined) return true;
+      // Explicit key=value / key: value / key -> value assignments are never exempted by prose stopwords.
+      if (explicitSep) return true;
       const lower = val.toLocaleLowerCase('en');
       if (PASSWORD_PREDICATE_STOPWORDS.has(lower)) return false;
       if (proseConnector === 'to') {
@@ -288,6 +327,35 @@ const TIER_A_PATTERNS: readonly {
     category: 'token',
     pattern: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]{0,4000}?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
+  // Explicit key=value / JSON assignments for token/api_key/secret labels (never exempted by prose stopwords)
+  {
+    category: 'token',
+    pattern: new RegExp(
+      '(?:(?<![A-Za-z0-9])|(?<=[a-z]))' +
+        '(api[_ -]?key|access[_ -]?key|auth[_ -]?key|signing[_ -]?key|' +
+        'encryption[_ -]?key|master[_ -]?key|session[_ -]?key|access[_ -]?token|' +
+        'refresh[_ -]?token|auth[_ -]?token|client[_ -]?secret|secret[_ -]?key|' +
+        'private[_ -]?key|token|secret)\\b(["\'`])?' +
+        '\\s*(=|:|->|=>)\\s*' +
+        '(?:(["\'`])([^\\r\\n]+?)\\4|([^\\s"\'`,;。；，}\\]]{1,}))',
+      'gi',
+    ),
+    check: (match, text) => {
+      if (!hasValidCredentialLabelBoundary(text, match.index ?? 0)) return false;
+      const label = (match[1] ?? '').toLocaleLowerCase('en');
+      const keyQuote = match[2];
+      const sep = match[3] ?? '';
+      const quoted = match[5];
+      const bare = match[6]?.replace(/[.!?,;:]+$/, '');
+      const val = quoted ?? bare ?? '';
+      if (!val) return false;
+      if (/^[-–—=:>]+$/.test(val)) return false;
+      if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
+      if (sep !== ':' || keyQuote !== undefined) return true;
+      if (label !== 'secret' || quoted !== undefined) return true;
+      return val.length >= 4 && !SPACE_CREDENTIAL_STOPWORDS.has(val.toLocaleLowerCase('en'));
+    },
+  },
   // Generic secret/api_key/token + optional separator + high-entropy string (supports env prefixes like MY_API_KEY=...)
   {
     category: 'token',
@@ -399,6 +467,16 @@ const TIER_B_PATTERNS: readonly {
   {
     category: 'street_address',
     pattern:
+      /(?:[\u4e00-\u9fff]{1,10}(?:省|市|自治区|特别行政区|区|县|旗|镇|乡|街道)\s*){1,4}[\u4e00-\u9fff]{1,12}(?:小区|新村|家园|雅苑|公馆|花园|大厦|公寓|名苑|御苑|华府|学府|广场|苑|里)(?:\s*[0-9A-Za-z]+(?:期|区|栋|幢|号楼|座|单元|层|楼|室|号))*/gu,
+  },
+  {
+    category: 'street_address',
+    pattern:
+      /[\u4e00-\u9fff]{2,10}(?:小区|新村|家园|雅苑|公馆)(?:\s*[0-9A-Za-z]+(?:期|区|栋|幢|号楼|座|单元|层|楼|室|号))*/gu,
+  },
+  {
+    category: 'street_address',
+    pattern:
       /[\u4e00-\u9fff]{1,12}(?:小区|花园|大厦|公寓|广场|苑|里)\s*\d+\s*(?:栋|幢|号楼|座|单元)(?:\s*\d+\s*(?:单元|层|楼|室|号))*/gu,
   },
   {
@@ -422,7 +500,7 @@ const TIER_B_PATTERNS: readonly {
  */
 function detectPaymentCards(text: string): SecretSpan[] {
   const spans: SecretSpan[] = [];
-  const runPattern = /(?<!\d)\d(?:[ -]?\d){12,}(?!\d)/g;
+  const runPattern = /(?<!\d)\d+(?:[ \t-]+\d+)*(?!\d)/g;
   for (const runMatch of text.matchAll(runPattern)) {
     const runStart = runMatch.index ?? 0;
     const runText = runMatch[0];
@@ -477,18 +555,19 @@ const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\
 
 export function detectSecrets(text: string): SecretSpan[] {
   if (!text) return [];
+  const scanText = normalizeForSecretScan(text);
   const uuidRanges: { start: number; end: number }[] = [];
-  for (const m of text.matchAll(UUID_RE)) {
+  for (const m of scanText.matchAll(UUID_RE)) {
     const start = m.index ?? 0;
     uuidRanges.push({ start, end: start + m[0].length });
   }
   const insideUuid = (start: number, end: number) =>
     uuidRanges.some(u => start >= u.start && end <= u.end);
-  const spans: SecretSpan[] = detectPaymentCards(text).filter(s => !insideUuid(s.start, s.end));
+  const spans: SecretSpan[] = detectPaymentCards(scanText).filter(s => !insideUuid(s.start, s.end));
   for (const spec of TIER_A_PATTERNS) {
     spec.pattern.lastIndex = 0;
-    for (const m of text.matchAll(spec.pattern)) {
-      if (spec.check && !spec.check(m as RegExpExecArray, text)) continue;
+    for (const m of scanText.matchAll(spec.pattern)) {
+      if (spec.check && !spec.check(m as RegExpExecArray, scanText)) continue;
       spans.push({
         tier: 'tier_a',
         category: spec.category,
@@ -499,8 +578,8 @@ export function detectSecrets(text: string): SecretSpan[] {
   }
   for (const spec of TIER_B_PATTERNS) {
     spec.pattern.lastIndex = 0;
-    for (const m of text.matchAll(spec.pattern)) {
-      if (spec.check && !spec.check(m as RegExpExecArray, text)) continue;
+    for (const m of scanText.matchAll(spec.pattern)) {
+      if (spec.check && !spec.check(m as RegExpExecArray, scanText)) continue;
       spans.push({
         tier: 'tier_b',
         category: spec.category,
@@ -804,144 +883,11 @@ export function scanTypedForgetReason(
   return { verdict: 'redact', reason: scrubbed, categories, message: REDACTED_PII_MESSAGE };
 }
 
-/**
- * Scan raw text fields for secrets and PII.
- * Blocks Tier A secrets and pure-PII Tier B strings; redacts mixed Tier B strings when caller permits.
- */
-export function scanRawTextForSecrets(
-  fields: readonly (string | undefined)[],
-):
-  | { blocked: true; categories: SecretCategory[]; message: string }
-  | { blocked: false; hasTierB: boolean; categories: SecretCategory[] } {
-  const categories = new Set<SecretCategory>();
-  let hasTierA = false;
-  let hasTierB = false;
-  for (const field of fields) {
-    if (!field) continue;
-    for (const s of detectSecrets(field)) {
-      categories.add(s.category);
-      if (s.tier === 'tier_a') hasTierA = true;
-      else hasTierB = true;
-    }
-  }
-  if (hasTierA) {
-    return { blocked: true, categories: [...categories].sort(), message: BLOCKED_SECRET_MESSAGE };
-  }
-  if (hasTierB) {
-    const joined = fields.filter(Boolean).join(' ');
-    const spans = detectSecrets(joined);
-    const scrubbed = redactTierBSpans(joined, spans);
-    if (countSubstantiveRemainingTokens(scrubbed) < 4) {
-      return { blocked: true, categories: [...categories].sort(), message: BLOCKED_PII_MESSAGE };
-    }
-  }
-  return { blocked: false, hasTierB, categories: [...categories].sort() };
-}
-
-/**
- * Shared guard for introspection scenes, stances, concerns, and waking presence prose.
- * Blocks Tier A everywhere, blocks Tier B in strict fields (triggers/scope/identifiers), and redacts mixed
- * Tier B in prose fields (blocking when remaining substantive content is < 4 tokens).
- */
-export function guardMemoryTextFields<T extends Record<string, string | undefined>>(input: {
-  prose: T;
-  strict?: readonly (string | null | undefined)[] | undefined;
-  evidenceQuotes?: readonly string[] | undefined;
-}):
-  | { blocked: true; categories: SecretCategory[]; message: string }
-  | {
-      blocked: false;
-      redacted: boolean;
-      categories: SecretCategory[];
-      prose: T;
-      evidenceQuotes: string[];
-      message?: string | undefined;
-    } {
-  const categories = new Set<SecretCategory>();
-  let hasTierA = false;
-  let strictHasTierB = false;
-  let proseHasTierB = false;
-  let evidenceHasTierB = false;
-
-  const inspect = (value: string | null | undefined): SecretSpan[] => {
-    if (!value) return [];
-    const spans = detectSecrets(value);
-    for (const s of spans) {
-      categories.add(s.category);
-      if (s.tier === 'tier_a') hasTierA = true;
-    }
-    return spans;
-  };
-
-  for (const value of input.strict ?? []) {
-    const spans = inspect(value);
-    if (spans.some(s => s.tier === 'tier_b')) strictHasTierB = true;
-  }
-
-  const proseEntries = Object.entries(input.prose) as [keyof T, string | undefined][];
-  const proseSpans = new Map<keyof T, SecretSpan[]>();
-  for (const [k, v] of proseEntries) {
-    const spans = inspect(v);
-    proseSpans.set(k, spans);
-    if (spans.some(s => s.tier === 'tier_b')) proseHasTierB = true;
-  }
-
-  const evQuotes = input.evidenceQuotes ?? [];
-  const evSpans = evQuotes.map(q => {
-    const spans = inspect(q);
-    if (spans.some(s => s.tier === 'tier_b')) evidenceHasTierB = true;
-    return spans;
-  });
-
-  if (hasTierA) {
-    return { blocked: true, categories: [...categories].sort(), message: BLOCKED_SECRET_MESSAGE };
-  }
-  if (strictHasTierB) {
-    return { blocked: true, categories: [...categories].sort(), message: BLOCKED_PII_MESSAGE };
-  }
-  if (!proseHasTierB && !evidenceHasTierB) {
-    return {
-      blocked: false,
-      redacted: false,
-      categories: [],
-      prose: input.prose,
-      evidenceQuotes: [...evQuotes],
-    };
-  }
-
-  const scrubbedProse = { ...input.prose };
-  for (const [k, v] of proseEntries) {
-    const spans = proseSpans.get(k) ?? [];
-    if (v !== undefined && spans.length > 0) {
-      scrubbedProse[k] = redactTierBSpans(v, spans) as T[keyof T];
-    }
-  }
-  const scrubbedEvidence = evQuotes.map((q, i) =>
-    evSpans[i]!.length > 0 ? redactTierBSpans(q, evSpans[i]!) : q,
-  );
-
-  if (proseHasTierB) {
-    const joinedProse = Object.values(scrubbedProse)
-      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-      .join(' ');
-    if (countSubstantiveRemainingTokens(joinedProse) < 4) {
-      return { blocked: true, categories: [...categories].sort(), message: BLOCKED_PII_MESSAGE };
-    }
-  }
-
-  return {
-    blocked: false,
-    redacted: true,
-    categories: [...categories].sort(),
-    prose: scrubbedProse,
-    evidenceQuotes: scrubbedEvidence,
-    message: REDACTED_PII_MESSAGE,
-  };
-}
-
 export {
+  guardMemoryTextFields,
   hasRowSecrets,
   redactAllSecretSpans,
   safeRejectionDiagnostic,
   sanitizeRowSecrets,
+  scanRawTextForSecrets,
 } from './mind-secrets-guards.js';

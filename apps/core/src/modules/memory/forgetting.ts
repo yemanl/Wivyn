@@ -470,8 +470,10 @@ export function forgetting(store: MemoryStore) {
         const nextAliasesJson = JSON.stringify(nextAliases);
 
         // #3: Whenever ANY name or alias evidence is erased on a world/workstream record and surviving
-        // identity evidence remains, verify that `recordRow.slug` is STILL supported by a surviving
-        // name or alias; otherwise migrate the canonical path immediately (handles sequential erasures).
+        // identity evidence remains, verify that `recordRow.slug` is STILL directly supported by a
+        // surviving name or alias; never blindly assume a numeric suffix (e.g. `project-7234`) is a
+        // collision disambiguator. If unsupported, migrate to the minimal available canonical path
+        // (which preserves a real collision suffix like `-2` only when the base path is actually occupied).
         if (!erasedCanonicalIdentity && (recordType === 'world' || recordType === 'workstream')) {
           const erasedAnyIdentity = erasedForRecord.some(r => r.field === 'name' || r.field === 'alias');
           const survivingIdentityValues = remainingForRecord
@@ -479,13 +481,9 @@ export function forgetting(store: MemoryStore) {
             .map(r => String(r.value));
           if (erasedAnyIdentity && survivingIdentityValues.length > 0) {
             const currentSlug = String(recordRow.slug);
-            const slugStillSupported = survivingIdentityValues.some(v => {
-              const base = slugifyRecordName(v);
-              if (!base) return false;
-              if (base === currentSlug) return true;
-              const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-              return new RegExp(`^${escapedBase}-\\d+$`).test(currentSlug);
-            });
+            const slugStillSupported = survivingIdentityValues.some(
+              v => slugifyRecordName(v) === currentSlug,
+            );
             if (!slugStillSupported) {
               erasedCanonicalIdentity = true;
             }

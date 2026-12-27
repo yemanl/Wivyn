@@ -32,14 +32,6 @@ test('reverting a night from the mind page returns the page and her behaviour to
     await pulse.whenReady();
     const asked = new Set<string>();
     ctx.use('models').complete = async request => {
-      if (request.system === promptConstants.typedConsolidation) {
-        asked.add('consolidation');
-        return JSON.stringify({
-          merges: [],
-          expirations: [],
-          summaries: [{ recordPath: 'workstream/orchard', summary: 'Orchard queue recovery workstream.' }],
-        });
-      }
       if (request.system === promptConstants.review) {
         asked.add('review');
         return JSON.stringify({
@@ -79,6 +71,15 @@ test('reverting a night from the mind page returns the page and her behaviour to
           recordName: 'Orchard',
           fact: 'Orchard queue recovery succeeded after worker restart.',
           created_at: now - 3 * DAY,
+        }),
+        ...typedFactOps('orchard-exp', {
+          type: 'workstream',
+          record_path: 'workstream/orchard',
+          recordName: 'Orchard',
+          fact: 'Orchard maintenance window active until midnight.',
+          created_at: now - 2 * DAY,
+          valid_until: now + 1000,
+          includeRecord: false,
         }),
         {
           module: 'self',
@@ -156,9 +157,10 @@ test('reverting a night from the mind page returns the page and her behaviour to
     await pulse.drainDue();
     const night = pulse.sleeps().at(-1)!;
     assert.equal(night.state, 'completed');
-    assert.deepEqual([...asked].sort(), ['consolidation', 'review', 'waking']);
+    assert.deepEqual([...asked].sort(), ['review', 'waking']);
     const slept = await page();
-    assert.equal(slept.records.records.find(r => r.path === 'workstream/orchard')?.summary, 'Orchard queue recovery workstream.');
+    assert.equal(slept.records.records.find(r => r.path === 'workstream/orchard')?.summary, null);
+    assert.equal(slept.records.records.find(r => r.path === 'workstream/orchard')?.activeFactCount, 1);
     assert.ok(slept.presence.text);
     assert.ok(slept.lastSleepAt);
     assert.notDeepEqual(slept.concerns, pageBefore.concerns);

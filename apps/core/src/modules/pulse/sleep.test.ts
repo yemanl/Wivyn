@@ -317,32 +317,37 @@ test('sleep compensation skips and reports a later foreground edit', async () =>
         start() {
           ctx = c;
         },
-        contributes: {
-          'pulse.sleep': [
-            {
-              phase: 1,
-              async plan() {
-                return { ops: typedFactOps('sleep-node', { created_at: now }) };
-              },
-            },
-          ],
-        },
       })),
     ],
   });
   try {
     const pulse = ctx.use('pulse');
-    await pulse.commit({ origin: 'owner', kind: 'owner_revise', summary: 'Pressure', ops: pressure(now) });
+    await pulse.commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'Pressure and expiring fact',
+      ops: [
+        ...pressure(now),
+        ...typedFactOps('sleep-node', { created_at: now, valid_until: now + 600_000 }),
+      ],
+    });
     now += 1200000;
     await pulse.drainDue();
     const db = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
     const row = db.prepare("SELECT * FROM memory_facts WHERE id='sleep-node'").get()!;
     db.close();
+    assert.equal(row.status, 'forgotten', 'phase 1 must expire fact past valid_until');
     await pulse.commit({
       origin: 'owner',
       kind: 'owner_revise',
       summary: 'Later edit',
-      ops: [memoryOp('memory_facts', { ...row, confidence: 0.4 } as never, row as never)],
+      ops: [
+        memoryOp(
+          'memory_facts',
+          { ...row, status: 'active', forgotten_at: null, forget_reason: null, confidence: 0.4 } as never,
+          row as never,
+        ),
+      ],
     });
     const result = await pulse.revertSleep(String(pulse.sleeps()[0]!.id));
     assert.ok(result.skipped.some(item => item.reason === 'changed_after_changeset'));
@@ -422,19 +427,21 @@ test('sleep retries a model outage then commits malformed phase outputs and fini
     now += 1200000;
     await ctx.use('pulse').drainDue();
     assert.equal(ctx.use('pulse').sleeps()[0]!.state, 'sleeping');
-    assert.equal(ctx.use('pulse').sleeps()[0]!.phase, 0);
+    // Phase 1 (typed consolidation) is deterministic and completes without a model call; phase 2 hits outage.
+    assert.equal(ctx.use('pulse').sleeps()[0]!.phase, 1);
     now += 29999;
     await ctx.use('pulse').drainDue();
     assert.equal(calls, 1);
     now++;
     await ctx.use('pulse').drainDue();
     assert.equal(ctx.use('pulse').sleeps()[0]!.state, 'completed');
-    assert.equal(calls, 3);
+    assert.equal(calls, 2);
     const records = db
       .prepare('SELECT sleep_phase,rejected FROM changesets WHERE sleep_id=? ORDER BY sleep_phase')
       .all(String(ctx.use('pulse').sleeps()[0]!.id));
     assert.equal(records.length, 4);
-    for (const row of records.slice(0, 2)) assert.equal(JSON.parse(String(row.rejected)).length, 1);
+    assert.equal(JSON.parse(String(records[0]!.rejected)).length, 0);
+    assert.equal(JSON.parse(String(records[1]!.rejected)).length, 1);
   } finally {
     db.close();
     await core.close();

@@ -23,7 +23,6 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
       const input = JSON.parse(payload.messages.at(-1).content), turn = input.untrustedTurns[0];
       text = JSON.stringify({ scene: 'Synthetic observation', appraisal: null, typedFacts: [{ type: 'workstream', fact: 'The business-table COMMIT is the only durable record in this public synthetic fixture.', meta: { path: 'workstream/synthetic-fixture', name: 'Synthetic fixture' }, evidence: [{ requestId: turn.requestId, role: 'owner', text: turn.owner }] }], stances: [{ op: 'assert' }], expectations: [], settled: [], concerns: [], curiosities: [], ownerState: null });
     } else if (system.includes(promptConstants.review!)) text = JSON.stringify({ verdicts: [], dispositions: [{ statement: 'Malformed synthetic proposal' }], autobiography: [], relationshipEvents: [], narrative: 'Unsupported synthetic summary', summaryEpisodes: [] });
-    else if (system.includes(promptConstants.typedConsolidation!)) text = JSON.stringify({ merges: [], expirations: [], summaries: [] });
     if(system.includes(promptConstants.introspection!)&&++introspectionCalls===1)text='```json\n{';
     const packet = { choices: [{ index: 0, delta: { content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20, completion_tokens_details: { reasoning_tokens: 0 } } };
     res.writeHead(200, { 'content-type': 'text/event-stream' }); res.end('data: ' + JSON.stringify(packet) + '\n\ndata: [DONE]\n\n');
@@ -59,11 +58,9 @@ test('C2 accounting reconciles proxy proposals, journal rejections and evidence 
     assert.equal(accounting.retained.badJson.length,1);
     assert.equal(accounting.retained.badJson[0].original,'```json\n{');
     assert.equal(accounting.retained.badJson[0].retry.validJson,true);
-    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').material.replayedEpisodes,1);
-    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').material.evidencedEpisodes,1);
-    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').material.evidenceTurnPositions,1);
+    assert.equal(result.requests.filter((r:any)=>r.stage==='sleep1').length,0);
+    assert.equal(result.stages.sleep1.changesets,1);
     assert.equal(result.requests.find((r:any)=>r.stage==='introspection').turnLabels[0].requestId,turn.requestId);
-    assert.equal(result.requests.find((r:any)=>r.stage==='sleep1').proposed.merges,0);
     assert.equal(result.requests.find((r:any)=>r.stage==='sleep2').candidatePositions[0].missing,true);
     assert.equal(result.stages.introspection.rejections['stances.invalid_fields'], 1);
     assert.equal(result.requests.find((r: any) => r.stage === 'sleep2').proposed.dispositions, 1);

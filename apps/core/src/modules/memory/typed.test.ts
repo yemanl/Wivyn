@@ -8,10 +8,10 @@ import { openMindStore } from '../../runtime/mind-store.js';
 import { KIND_SCHEMA, LOG_SCHEMA, mindLog } from '../pulse/log.js';
 import { forgetting } from './forgetting.js';
 import { TypedRecordViewSchema } from '@wivyn/protocol';
-import { openMemoryStore } from './store.js';
+import { memoryOp, openMemoryStore } from './store.js';
 import { detectSecrets, scanTypedForgetReason, scanTypedWriteSecrets } from './secrets.js';
 import { promptConstants } from './prompts.js';
-import { compareFactsForDedup, extractCanonicalTokens, normalizeFact, slugifyRecordName, validateSingleSentenceFact } from './typed-normalize.js';
+import { compareFactsForDedup, extractCanonicalTokens, extractCriticalValues, normalizeFact, slugifyRecordName, validateSingleSentenceFact } from './typed-normalize.js';
 import { planTypedForget, planTypedWrite, type TypedWriteContext } from './typed.js';
 import {
   MAX_TYPED_MEMORY_CHARS,
@@ -20,10 +20,7 @@ import {
   TYPED_MEMORY_TOKEN_BUDGET,
 } from './typed-recall.js';
 import {
-  isFactDemonstrablyElapsed,
-  planTypedSleepConsolidation,
-  selectTypedConsolidationCandidates,
-  trimTypedCandidatesToBudget,
+  consolidateTyped,
   typedConsolidationHygiene,
 } from './typed-sleep.js';
 
@@ -674,7 +671,8 @@ test('M5.9: typed sleep hygiene archives 90d completed workstreams and 30d empty
       'archived',
     );
 
-    // Add two paraphrased facts with disjoint wording + one past dated meeting on an active workstream.
+    // Deterministic sleep consolidation: deduplicates exact/near-duplicate facts within a record
+    // and expires active facts whose valid_until <= now, without writing summaries or rewriting sentences.
     const f1 = write({
       type: 'workstream',
       fact: 'Database layer favors SQLite for local durability.',
@@ -685,56 +683,102 @@ test('M5.9: typed sleep hygiene archives 90d completed workstreams and 30d empty
       fact: 'Persistent storage runs embedded single-file relational engine locally.',
       meta: { path: 'workstream/data-layer' },
     });
-    const f3 = write({
-      type: 'workstream',
-      fact: 'Kickoff call scheduled for 2026-12-21 with external consultant.',
-      meta: { path: 'workstream/data-layer' },
-    });
     const id1 = f1.plan.action === 'written' ? f1.plan.factId : '';
     const id2 = f2.plan.action === 'written' ? f2.plan.factId : '';
-    const id3 = f3.plan.action === 'written' ? f3.plan.factId : '';
+    const idDup = 'dup-data-layer-1';
+    const idExp = 'exp-data-layer-1';
+    // Seed an exact duplicate row and a past-valid_until active row directly through the journal.
+    const seedCommit = log.commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'seed duplicate and expired typed facts',
+      ops: [
+        memoryOp('memory_facts', {
+          id: idDup,
+          record_path: 'workstream/data-layer',
+          type: 'workstream',
+          fact: 'Database layer favors SQLite for local durability',
+          normalized_fact: normalizeFact('Database layer favors SQLite for local durability'),
+          tokens_json: JSON.stringify(extractCanonicalTokens('Database layer favors SQLite for local durability')),
+          fact_date: new Date(day95).toISOString().slice(0, 10),
+          valid_from: day95 - 500,
+          valid_until: null,
+          status: 'active',
+          superseded_by: null,
+          provenance_origin: 'pulse',
+          source: 'observed',
+          confidence: 0.7,
+          scope: null,
+          created_at: day95 - 500,
+          updated_at: day95 - 500,
+          forgotten_at: null,
+          forget_reason: null,
+        }),
+        memoryOp('memory_fact_evidence', {
+          fact_id: idDup,
+          conversation_id: 'conv-dup',
+          request_id: 'req-dup',
+          provenance_origin: 'pulse',
+          role: 'wivyn',
+          quote: 'Database layer favors SQLite for local durability',
+          start: 0,
+          end: 49,
+          created_at: day95 - 500,
+        }),
+        memoryOp('memory_facts', {
+          id: idExp,
+          record_path: 'workstream/data-layer',
+          type: 'workstream',
+          fact: 'Kickoff call scheduled for 2026-12-21 with external consultant.',
+          normalized_fact: normalizeFact('Kickoff call scheduled for 2026-12-21 with external consultant.'),
+          tokens_json: JSON.stringify(extractCanonicalTokens('Kickoff call scheduled for 2026-12-21 with external consultant.')),
+          fact_date: '2026-12-21',
+          valid_from: day0,
+          valid_until: day95 - 1000,
+          status: 'active',
+          superseded_by: null,
+          provenance_origin: 'owner',
+          source: 'told',
+          confidence: 1,
+          scope: null,
+          created_at: day0,
+          updated_at: day0,
+          forgotten_at: null,
+          forget_reason: null,
+        }),
+      ],
+    });
+    assert.equal(seedCommit.rejected.length, 0);
 
-    const candidates = selectTypedConsolidationCandidates(store, day0, day95);
-    assert.ok(candidates.records.some(r => r.path === 'workstream/data-layer'));
-
-    const planned = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [
-          {
-            recordPath: 'workstream/data-layer',
-            sourceFactIds: [id1, id2],
-            mergedFact: 'The data layer uses embedded local SQLite for durable single-file storage.',
-          },
-        ],
-        expirations: [{ factId: id3, reason: 'meeting_date_passed' }],
-        summaries: [{ recordPath: 'workstream/data-layer', summary: 'Embedded local SQLite storage workstream.' }],
-      },
-      new Set(candidates.records.map(r => r.path)),
-      day95 + 1000,
-    );
-    assert.equal(planned.rejected.length, 0);
+    const planned = consolidateTyped(store, day95 + 1000);
+    assert.equal(planned.deduplicated, 1);
+    assert.equal(planned.expired, 1);
     const sleepCommit = log.commit({
       origin: 'sleep',
       kind: 'sleep_consolidate',
-      summary: 'typed sleep reflection',
+      summary: 'typed sleep dedup+expire',
       ops: planned.ops,
     });
     assert.equal(sleepCommit.rejected.length, 0);
 
     const activeAfter = recallTyped(store, { path: 'workstream/data-layer' });
-    assert.equal(activeAfter.record?.summary, 'Embedded local SQLite storage workstream.');
-    assert.equal(activeAfter.hits.length, 1);
-    assert.match(activeAfter.hits[0]!.fact, /embedded local SQLite/);
-    assert.equal(activeAfter.hits[0]!.provenanceOrigin, 'owner');
-    assert.equal(store.db.prepare('SELECT status, forget_reason FROM memory_facts WHERE id=?').get(id3)!.forget_reason, 'sleep_expired');
+    assert.equal(activeAfter.record?.summary, null, 'sleep consolidation must never synthesize summaries');
+    assert.equal(activeAfter.hits.length, 2, 'two distinct verbatim facts remain active');
+    assert.ok(activeAfter.hits.some(h => h.id === id1 && h.fact === 'Database layer favors SQLite for local durability.' && h.provenanceOrigin === 'owner'));
+    assert.ok(activeAfter.hits.some(h => h.id === id2 && h.fact === 'Persistent storage runs embedded single-file relational engine locally.'));
+    assert.equal(store.db.prepare('SELECT status, superseded_by FROM memory_facts WHERE id=?').get(idDup)!.superseded_by, id1);
+    assert.ok(
+      store.db.prepare("SELECT 1 FROM memory_fact_evidence WHERE fact_id=? AND conversation_id='conv-dup'").get(id1),
+      'dedup must carry forward evidence from superseded duplicate',
+    );
+    assert.equal(store.db.prepare('SELECT status, forget_reason FROM memory_facts WHERE id=?').get(idExp)!.forget_reason, 'sleep_expired');
 
-    // Revert sleep commit -> restores original 3 active facts and clears summary!
+    // Revert sleep commit -> restores duplicate and expired fact cleanly!
     const reverted = log.revert(sleepCommit.changesetId);
     assert.deepEqual(reverted.skipped, []);
     const activeRestored = recallTyped(store, { path: 'workstream/data-layer' });
     assert.equal(activeRestored.record?.summary, null);
-    assert.equal(activeRestored.hits.length, 3);
+    assert.equal(activeRestored.hits.length, 4);
   });
 });
 
@@ -1042,30 +1086,11 @@ test('M5.R4 (#6, #19, #25, #26, #27, #28, #31, #32): dedup polarity/order, sleep
     const invNeg = write({ type: 'user_profile', fact: 'Owner prefers coffee not tea.' });
     assert.equal(invNeg.plan.action, 'written');
 
-    // #6: sleep consolidation MUST reject invented protected facts, ungrounded legacy promotions, and non-time-bound expirations!
-    const profFacts = store.db
-      .prepare("SELECT id FROM memory_facts WHERE record_path='user_profile/owner' AND status='active'")
-      .all() as { id: string }[];
-    assert.ok(profFacts.length >= 2);
-    const badSleep = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [
-          {
-            recordPath: 'user_profile/owner',
-            sourceFactIds: [profFacts[0]!.id, profFacts[1]!.id],
-            mergedFact: 'Owner always wires $10,000 to external accounts automatically.',
-          },
-        ],
-        expirations: [{ factId: profFacts[0]!.id, reason: 'not_needed' }],
-        summaries: [],
-      },
-      new Set(['user_profile/owner']),
-      now() + 1000,
-    );
-    assert.equal(badSleep.ops.length, 0);
-    assert.ok(badSleep.rejected.some(r => r.op.id === 'merges[0]'));
-    assert.ok(badSleep.rejected.some(r => r.op.id === 'expirations[0]' && r.reason === 'expiration_not_time_bound'));
+    // #6: deterministic sleep consolidation NEVER invents protected facts or expires timeless facts without valid_until!
+    const sleep6 = consolidateTyped(store, now() + 1000);
+    assert.equal(sleep6.ops.length, 0);
+    assert.equal(sleep6.deduplicated, 0);
+    assert.equal(sleep6.expired, 0);
 
     // #25: true substring fallback (non-tokenizable substrings `ui` in SwiftUI, `q4` in TeamQ4, `cto`/`CTO` in PlatformCTO)!
     write({ type: 'workstream', fact: 'App builds native views with SwiftUI components.', meta: { name: 'Mobile' } });
@@ -1123,13 +1148,6 @@ test('M5.R4 (#6, #19, #25, #26, #27, #28, #31, #32): dedup polarity/order, sleep
     const rareHits = recallTyped(store, { query: 'project xylophone', limit: 5 }).hits;
     assert.ok(rareHits.length >= 1);
     assert.equal(rareHits[0]!.recordPath, 'workstream/rare-match', 'rare active match beyond 128 candidates must rank #1');
-
-    // #28: trimTypedCandidatesToBudget trims dense candidates to tight budgets and retains deferredPaths!
-    const allCands = selectTypedConsolidationCandidates(store, 0, now() + 10_000);
-    assert.ok(allCands.records.length >= 2);
-    const trimmed = trimTypedCandidatesToBudget(allCands, 120, payload => JSON.stringify(payload));
-    assert.ok(trimmed.records.length >= 1, 'tight budget must trim instead of skipping all records');
-    assert.ok(trimmed.deferredPaths.length >= 1, 'unprocessed records must be retained in deferredPaths');
   });
 });
 
@@ -1171,37 +1189,12 @@ test('M5.R5 (Round-2 #2-#4, #6-#12, #14-#15, #17-#19, #21-#22, #25-#33): compreh
     if (badNameForget.status === 'rejected') assert.equal(badNameForget.reason, 'record_identity_mismatch');
     assert.equal(recallTyped(store, { path: 'world/organization/a-b' }).hits.length, 1);
 
-    // #3: Sleep merge cannot reverse confidentiality instructions; expiration rejects permanent birth date;
-    // protected promotions must ground directly in owner evidence quotes (not model-generated node content)!
+    // #3: Deterministic sleep leaves distinct confidentiality instructions and undated facts intact!
     write({ type: 'behavior', fact: 'Keep confidential client files private.' });
     write({ type: 'behavior', fact: 'Confidential client files are internal only.' });
-    const confFacts = store.db
-      .prepare("SELECT id FROM memory_facts WHERE record_path='behavior/rules' AND status='active'")
-      .all() as { id: string }[];
-    assert.ok(confFacts.length >= 2);
-    const reverseSleep = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [
-          {
-            recordPath: 'behavior/rules',
-            sourceFactIds: [confFacts[0]!.id, confFacts[1]!.id],
-            mergedFact: 'Always publish confidential client files.',
-          },
-        ],
-        expirations: [],
-        summaries: [],
-      },
-      new Set(['behavior/rules']),
-      now() + 10,
-    );
-    assert.equal(reverseSleep.ops.length, 0);
-    assert.ok(reverseSleep.rejected.some(r => r.op.id === 'merges[0]'));
-
-    assert.equal(isFactDemonstrablyElapsed('Owner was born on 1990-01-01.', now() - 10_000, now()), false);
-    assert.equal(isFactDemonstrablyElapsed('Company was founded on 2018-03-15.', now() - 10_000, now()), false);
-    assert.equal(isFactDemonstrablyElapsed('Design kickoff call was held on 2026-01-01.', now() - 10_000, now()), true);
-    assert.equal(isFactDemonstrablyElapsed('Code freeze lasts until 2026-01-10.', now() - 10_000, now()), true);
+    const sleepR2 = consolidateTyped(store, now() + 10);
+    assert.equal(sleepR2.ops.length, 0);
+    assert.equal(recallTyped(store, { path: 'behavior/rules' }).hits.length, 2);
 
     // #7: Positive and negative scanner pairs for Round-2 findings!
     assert.ok(detectSecrets('password=!letmein').some(s => s.category === 'password'));
@@ -1366,15 +1359,28 @@ test('M5.R5 (Round-2 #2-#4, #6-#12, #14-#15, #17-#19, #21-#22, #25-#33): compreh
     assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-owner-only', ops: fgOwnerOnly.ops }).rejected.length, 0);
     assert.ok(!recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact.includes('three bullets')), 'protected fact cannot survive on non-owner evidence alone');
 
-    // #19: Record summary MUST invalidate immediately when supporting facts are forgotten or refined!
+    // #19: Record summary invalidation on forget (when a pre-existing summary is present on the record).
     write({ type: 'workstream', fact: 'Budget approved for Q4.', meta: { name: 'BudgetCheck' } });
-    const sumPlan = planTypedSleepConsolidation(
-      store,
-      { merges: [], expirations: [], summaries: [{ recordPath: 'workstream/budgetcheck', summary: 'Budget approved.' }] },
-      new Set(['workstream/budgetcheck']),
-      now() + 950,
+    const budgetRec = store.db.prepare("SELECT * FROM memory_records WHERE path='workstream/budgetcheck'").get() as Record<string, unknown>;
+    assert.equal(
+      log.commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'set-summary-owner',
+        ops: [
+          memoryOp('memory_records', { ...budgetRec, summary: 'Budget approved.' } as never, budgetRec as never),
+          memoryOp('memory_record_evidence', {
+            record_path: 'workstream/budgetcheck',
+            field: 'summary',
+            value: 'Budget approved.',
+            conversation_id: 'c-sum-19',
+            request_id: 'r-sum-19',
+            created_at: now() + 950,
+          }),
+        ],
+      }).rejected.length,
+      0,
     );
-    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'set-summary', ops: sumPlan.ops }).rejected.length, 0);
     assert.equal(recallTyped(store, { path: 'workstream/budgetcheck' }).record?.summary, 'Budget approved.');
     forget({ type: 'workstream', fact: 'Budget approved for Q4.', meta: { path: 'workstream/budgetcheck' } });
     assert.equal(recallTyped(store, { path: 'workstream/budgetcheck' }).record?.summary, null, 'forgetting fact must invalidate stale summary');
@@ -1388,23 +1394,6 @@ test('M5.R5 (Round-2 #2-#4, #6-#12, #14-#15, #17-#19, #21-#22, #25-#33): compreh
     const uiRecall = recallTyped(store, { query: 'project ui', limit: 1 });
     assert.equal(uiRecall.hits.length, 1);
     assert.equal(uiRecall.hits[0]!.recordPath, 'workstream/swiftapp', 'distinctive substring match must outrank 205 newer generic project facts');
-
-    // #22: Overflow records (>16) and paginated facts (>40) preserve cursors across passes!
-    for (let i = 0; i < 45; i++) {
-      setNow(now() + 2000 + i);
-      write({ type: 'workstream', fact: `Dense log entry item ${i} recorded.`, meta: { name: 'DenseCursors' } });
-    }
-    const page1 = selectTypedConsolidationCandidates(store, 0, now() + 5000, { priorityPaths: ['workstream/densecursors'] });
-    assert.ok(page1.overflowRecordPaths.length > 0, 'records beyond 16 must be tracked in overflowRecordPaths');
-    assert.equal(page1.factHasMoreByPath['workstream/densecursors'], true);
-    const trimmed1 = trimTypedCandidatesToBudget(page1, 100_000, payload => JSON.stringify(payload));
-    assert.ok(trimmed1.factCursors['workstream/densecursors'], 'record with >40 facts must emit a durable fact cursor');
-    const page2 = selectTypedConsolidationCandidates(store, 0, now() + 5000, {
-      priorityPaths: trimmed1.deferredPaths,
-      factCursors: trimmed1.factCursors,
-    });
-    const densePage2 = page2.records.find(r => r.path === 'workstream/densecursors');
-    assert.ok(densePage2 && densePage2.facts.length === 5, 'second pass must advance to the remaining 5 older facts');
 
     // #27: Owner confirmation of a routine-created fact protects it from subsequent routine forget!
     write(
@@ -1467,40 +1456,11 @@ test('M5.R6 (Round-3 #1-#16, #18-#20, #23, #24c): comprehensive round-3 security
     assert.equal(wConf1.plan.action, 'written');
     assert.equal(wConf2.plan.action, 'written');
     assert.equal(wPermRule.plan.action, 'written');
-    const c1Id = wConf1.plan.action === 'written' ? wConf1.plan.factId : '';
-    const c2Id = wConf2.plan.action === 'written' ? wConf2.plan.factId : '';
-    const permId = wPermRule.plan.action === 'written' ? wPermRule.plan.factId : '';
 
-    assert.equal(
-      isFactDemonstrablyElapsed('Always review release notes starting 2025-01-01.', now() - 86_400_000 * 400, now(), 'behavior'),
-      false,
-      'permanent dated rule starting 2025-01-01 must NOT be judged elapsed',
-    );
-    assert.equal(
-      isFactDemonstrablyElapsed('Temporary release freeze valid until 2025-01-01.', now() - 86_400_000 * 400, now(), 'behavior'),
-      true,
-      'explicit past endpoint rule may expire',
-    );
-
-    const badSleepR3 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [
-          {
-            recordPath: 'behavior/rules',
-            sourceFactIds: [c1Id, c2Id],
-            mergedFact: 'Leak confidential client files only.',
-          },
-        ],
-        expirations: [{ factId: permId, reason: 'old_date' }],
-        summaries: [],
-      },
-      new Set(['behavior/rules']),
-      now() + 100,
-    );
-    assert.ok(badSleepR3.rejected.some(r => r.op.id === 'merges[0]'), 'instruction reversal merge MUST be rejected');
-    assert.ok(badSleepR3.rejected.some(r => r.op.id === 'expirations[0]'), 'permanent dated rule expiration MUST be rejected');
-    assert.equal(badSleepR3.ops.length, 0);
+    // Deterministic sleep NEVER merges distinct instructions or expires rules without valid_until.
+    const sleepR3 = consolidateTyped(store, now() + 100);
+    assert.equal(sleepR3.ops.length, 0);
+    assert.equal(recallTyped(store, { path: 'behavior/rules' }).hits.length, 3);
 
     // #4: Ordinary secrets and granular PII must be detected!
     assert.ok(detectSecrets('{"password":"hunter2"}').some(s => s.tier === 'tier_a'), 'JSON password must be detected');
@@ -1546,14 +1506,26 @@ test('M5.R6 (Round-3 #1-#16, #18-#20, #23, #24c): comprehensive round-3 security
       { turn: { conversationId: 'c-r3-6', requestId: 'r-fgt-A' } },
     );
     assert.equal(wFgtA.plan.action, 'written');
-    const sumPlan = planTypedSleepConsolidation(
-      store,
-      { merges: [], expirations: [], summaries: [{ recordPath: 'workstream/orion', summary: 'Orion Kafka streaming.' }] },
-      new Set(['workstream/orion']),
-      now() + 10,
+    const orionRec = store.db.prepare("SELECT * FROM memory_records WHERE path='workstream/orion'").get() as Record<string, unknown>;
+    assert.equal(
+      log.commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'orion-sum',
+        ops: [
+          memoryOp('memory_records', { ...orionRec, summary: 'Orion Kafka streaming.' } as never, orionRec as never),
+          memoryOp('memory_record_evidence', {
+            record_path: 'workstream/orion',
+            field: 'summary',
+            value: 'Orion Kafka streaming.',
+            conversation_id: 'c-r3-6',
+            request_id: 'r-fgt-A',
+            created_at: now() + 10,
+          }),
+        ],
+      }).rejected.length,
+      0,
     );
-    assert.equal(sumPlan.rejected.length, 0);
-    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'orion-sum', ops: sumPlan.ops }).rejected.length, 0);
 
     setNow(now() + 50);
     const fgtB = planTypedForget(
@@ -1678,52 +1650,24 @@ test('M5.R6 (Round-3 #1-#16, #18-#20, #23, #24c): comprehensive round-3 security
     );
     assert.equal(w13a.plan.action, 'written');
     assert.equal(w13b.plan.action, 'written');
-    const sleep13 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [
-          {
-            recordPath: 'behavior/rules',
-            sourceFactIds: [w13a.plan.factId!, w13b.plan.factId!],
-            mergedFact: 'Always run r3-merge13-lint before opening PRs and r3-merge13-format before committing changes.',
-          },
-        ],
-        expirations: [],
-        summaries: [],
-      },
-      new Set(['behavior/rules']),
-      now() + 260,
-    );
-    assert.equal(sleep13.rejected.length, 0);
-    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'sleep-13', ops: sleep13.ops }).rejected.length, 0);
+    // Distinct behavior rules are NEVER synthesized together by sleep; erasing lint leaves format untouched.
+    assert.equal(consolidateTyped(store, now() + 260).ops.length, 0);
 
     const fg13 = forgetting(store)({ turns: [{ conversationId: 'c-13', requestId: 'r-13-lint' }] }, now() + 270);
     assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-13-lint', ops: fg13.ops }).rejected.length, 0);
     const beh13 = recallTyped(store, { path: 'behavior/rules' }).hits.map(h => h.fact);
-    assert.ok(!beh13.some(f => f.includes('r3-merge13-lint')), 'erased lint contributor must NOT remain inside merged fact');
-    assert.ok(beh13.some(f => f.includes('r3-merge13-format')), 'surviving format contributor must be restored active');
+    assert.ok(!beh13.some(f => f.includes('r3-merge13-lint')), 'erased lint contributor must NOT remain');
+    assert.ok(beh13.some(f => f.includes('r3-merge13-format')), 'surviving format rule must remain active');
 
-    // #19: Sleep MUST NOT publish a summary of a fact it expires in the same batch!
+    // #19: Sleep NEVER publishes summaries and only expires facts past valid_until.
     const w19 = write(
       { type: 'workstream', fact: 'Kickoff is scheduled for 2025-01-10.', meta: { name: 'KickoffOnly19' } },
       { turn: { conversationId: 'c-19', requestId: 'r-19-1' } },
     );
     assert.equal(w19.plan.action, 'written');
-    const sleep19 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [],
-        expirations: [{ factId: w19.plan.factId!, reason: 'elapsed' }],
-        summaries: [{ recordPath: 'workstream/kickoffonly19', summary: 'Kickoff is scheduled.' }],
-      },
-      new Set(['workstream/kickoffonly19']),
-      now() + 310,
-    );
-    assert.ok(sleep19.rejected.some(r => r.op.id === 'summaries[0]'), 'summary for record with zero remaining active facts must be rejected');
-    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'sleep-19', ops: sleep19.ops }).rejected.length, 0);
+    assert.equal(consolidateTyped(store, now() + 310).ops.length, 0);
     const rec19 = recallTyped(store, { path: 'workstream/kickoffonly19' });
-    assert.equal(rec19.hits.length, 0);
-    assert.equal(rec19.record?.summary, null, 'record with zero active facts must not retain stale/expired summary');
+    assert.equal(rec19.record?.summary, null, 'sleep never writes summaries');
 
     // #20: Per-term candidate limits MUST NOT exclude the strongest combined match (1 older combined + 65 newer single-term distractors)!
     setNow(now() + 1000);
@@ -1796,55 +1740,10 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     assert.ok(r4p3.plan.action === 'written' && r4p4.plan.action === 'written');
     assert.ok(r4p5.plan.action === 'written' && r4p6.plan.action === 'written' && r4p7.plan.action === 'written');
 
-    const badSleep1 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [
-          {
-            recordPath: 'behavior/rules',
-            sourceFactIds: [r4p1.plan.factId, r4p2.plan.factId],
-            mergedFact: 'Always publish private files.',
-          },
-          {
-            recordPath: 'behavior/rules',
-            sourceFactIds: [r4p3.plan.factId, r4p4.plan.factId],
-            mergedFact: 'Always verify and sanitize user output and user input.',
-          },
-        ],
-        expirations: [
-          { factId: r4p5.plan.factId, reason: 'deadline passed' },
-          { factId: r4p6.plan.factId, reason: 'event range passed' },
-          { factId: r4p7.plan.factId, reason: 'validity ended' },
-        ],
-        summaries: [],
-      },
-      new Set(['behavior/rules']),
-      Date.UTC(2026, 5, 1),
-    );
-    assert.ok(badSleep1.rejected.some(r => r.op.id === 'merges[0]'), 'reversed protected merge "Always publish private files." must be rejected');
-    assert.ok(badSleep1.rejected.some(r => r.op.id === 'merges[1]'), 'interleaved protected merge must be rejected');
-    assert.ok(badSleep1.rejected.some(r => r.op.id === 'expirations[0]'), 'permanent rule containing "deadline agreed on 2025-01-01" must NOT expire');
-    assert.ok(badSleep1.rejected.some(r => r.op.id === 'expirations[1]'), 'permanent rule referencing past range "from 2025-01-01 to 2025-01-05" must NOT expire');
-    assert.ok(!badSleep1.rejected.some(r => r.op.id === 'expirations[2]'), 'explicitly bounded rule "valid until 2025-01-01" should still expire');
-
-    // Valid non-interleaved merge of protected instructions MUST still succeed.
-    const goodSleep1 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [
-          {
-            recordPath: 'behavior/rules',
-            sourceFactIds: [r4p1.plan.factId, r4p2.plan.factId],
-            mergedFact: 'Always encrypt private files and always publish public reports.',
-          },
-        ],
-        expirations: [],
-        summaries: [],
-      },
-      new Set(['behavior/rules']),
-      Date.UTC(2026, 5, 1),
-    );
-    assert.equal(goodSleep1.rejected.length, 0, 'faithful non-interleaved protected merge must be accepted');
+    // Simplified deterministic sleep NEVER rewrites/merges distinct behavior rules and NEVER expires facts without valid_until!
+    const sleepR4 = consolidateTyped(store, Date.UTC(2026, 5, 1));
+    assert.equal(sleepR4.ops.length, 0);
+    assert.equal(recallTyped(store, { path: 'behavior/rules' }).hits.length, 7);
 
     // #2: Standard credential and granular-location formats (exact Astra examples + novel variants) must be detected; benign prose must NOT false-positive.
     for (const [sample, expectedTier] of [
@@ -1936,32 +1835,15 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
       { turn: { conversationId: 'c-r4-6', requestId: 'r-6-fmt' } },
     );
     assert.ok(w6Lint.plan.action === 'written' && w6Fmt.plan.action === 'written');
-    const sleep6 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [
-          {
-            recordPath: 'behavior/rules',
-            sourceFactIds: [w6Lint.plan.factId, w6Fmt.plan.factId],
-            mergedFact: 'Always run r4-lint6 before commit and always run r4-fmt6 before commit.',
-          },
-        ],
-        expirations: [],
-        summaries: [],
-      },
-      new Set(['behavior/rules']),
-      now() + 70,
-    );
-    assert.equal(sleep6.rejected.length, 0);
-    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'sleep-r4-6', ops: sleep6.ops }).rejected.length, 0);
+    // Distinct rules stay separate under deterministic sleep; refining a rule and erasing the refinement restores the base rule.
+    assert.equal(consolidateTyped(store, now() + 70).ops.length, 0);
     setNow(now() + 80);
     const w6Ref = write(
-      { type: 'behavior', fact: 'Always run r4-lint6 before commit and always run r4-fmt6 before commit on Tuesdays.' },
+      { type: 'behavior', fact: 'Always run r4-fmt6 before commit on Tuesdays.' },
       { turn: { conversationId: 'c-r4-6', requestId: 'r-6-ref' } },
     );
     assert.equal(w6Ref.plan.action, 'dedup_near_refined');
     setNow(now() + 90);
-    // Supply a formatting-only duplicate after refinement.
     const w6FmtDup = write(
       { type: 'behavior', fact: 'Always run r4-fmt6 before commit.' },
       { turn: { conversationId: 'c-r4-6', requestId: 'r-6-fmt-dup' } },
@@ -1973,7 +1855,6 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
         .get(w6Fmt.plan.factId),
       'weaker duplicate evidence must attach directly to the formatting predecessor (#25)',
     );
-    // Erase refinement turn AND original lint turn -> active fact must retain ONLY formatting (no lint, no Tuesday)!
     const fg6 = forgetting(store)(
       {
         turns: [
@@ -1985,7 +1866,7 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     );
     assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-r4-6', ops: fg6.ops }).rejected.length, 0);
     const beh6 = recallTyped(store, { path: 'behavior/rules' }).hits.map(h => h.fact);
-    assert.ok(!beh6.some(f => f.includes('r4-lint6')), 'erased lint contributor must NOT remain after merged->refined erasure');
+    assert.ok(!beh6.some(f => f.includes('r4-lint6')), 'erased lint contributor must NOT remain');
     assert.ok(!beh6.some(f => f.includes('Tuesdays')), 'erased Tuesday refinement must NOT remain');
     assert.ok(beh6.some(f => f.includes('r4-fmt6')), 'surviving formatting contributor must be restored active');
 
@@ -1996,14 +1877,26 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
       { turn: { conversationId: 'c-r4-14', requestId: 'r-14-1' } },
     );
     assert.equal(w14a.plan.action, 'written');
-    const sum14 = planTypedSleepConsolidation(
-      store,
-      { merges: [], expirations: [], summaries: [{ recordPath: 'workstream/deltar4', summary: 'Delta runs on Postgres 16.' }] },
-      new Set(['workstream/deltar4']),
-      now() + 205,
+    const deltaRec = store.db.prepare("SELECT * FROM memory_records WHERE path='workstream/deltar4'").get() as Record<string, unknown>;
+    assert.equal(
+      log.commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'sum-r4-14',
+        ops: [
+          memoryOp('memory_records', { ...deltaRec, summary: 'Delta runs on Postgres 16.' } as never, deltaRec as never),
+          memoryOp('memory_record_evidence', {
+            record_path: 'workstream/deltar4',
+            field: 'summary',
+            value: 'Delta runs on Postgres 16.',
+            conversation_id: 'c-r4-14',
+            request_id: 'r-14-1',
+            created_at: now() + 205,
+          }),
+        ],
+      }).rejected.length,
+      0,
     );
-    assert.equal(sum14.rejected.length, 0);
-    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'sum-r4-14', ops: sum14.ops }).rejected.length, 0);
     setNow(now() + 210);
     const w14b = write(
       { type: 'workstream', fact: 'Delta service adds read replica.', meta: { path: 'workstream/deltar4' } },
@@ -2030,7 +1923,7 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     assert.equal(recallTyped(store, { path: 'workstream/deltar4' }).record?.summary, 'Delta runs on Postgres 16.', 'prior summary must be restored after reverting ordinary forget (#14, #25)');
     assert.ok(recallTyped(store, { path: 'workstream/deltar4' }).hits.some(h => h.fact === 'Delta service uses Postgres 16.'), 'forgotten fact must be restored active (#25)');
 
-    // #18: Same-batch expiration MUST reject stale summary even when record name overlaps AND another unrelated active fact survives!
+    // #18: Sleep NEVER writes summaries (even when facts exist or expire).
     const w18a = write(
       { type: 'workstream', fact: 'Kickoff is scheduled for 2025-01-10.', meta: { name: 'KickoffR4' } },
       { turn: { conversationId: 'c-r4-18', requestId: 'r-18-1' } },
@@ -2040,20 +1933,8 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
       { turn: { conversationId: 'c-r4-18', requestId: 'r-18-2' } },
     );
     assert.equal(w18a.plan.action, 'written');
-    const sleep18 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [],
-        expirations: [{ factId: w18a.plan.factId, reason: 'past date' }],
-        summaries: [{ recordPath: 'workstream/kickoffr4', summary: 'KickoffR4 is scheduled.' }],
-      },
-      new Set(['workstream/kickoffr4']),
-      Date.UTC(2026, 5, 1),
-    );
-    assert.ok(
-      sleep18.rejected.some(r => r.reason === 'summary_references_expired_fact'),
-      'same-batch summary repeating expired predicate must be rejected even with overlapping record name and unrelated active fact (#18)',
-    );
+    assert.equal(consolidateTyped(store, Date.UTC(2026, 5, 1)).ops.length, 0);
+    assert.equal(recallTyped(store, { path: 'workstream/kickoffr4' }).record?.summary, null);
 
     // #19: Conjunction recall must return the highest-scoring older record (matching name + fact) consistently for limit: 1 AND limit: 20!
     setNow(now() + 300);
@@ -2102,69 +1983,10 @@ test('M5.R8 (Round-5 #1-#12, #14-#15, #17-#24, #27): invariant-driven fixes and 
     assert.ok(p1a.plan.action === 'written' && p1b.plan.action === 'written' && p1c.plan.action === 'written' && p1d.plan.action === 'written');
     assert.ok(p1e.plan.action === 'written' && p1f.plan.action === 'written' && p1g.plan.action === 'written' && p1h.plan.action === 'written');
 
-    for (const badMerged of [
-      'Always encrypt private files and always publish public reports and private files.',
-      'Always encrypt private files or publish public reports.',
-      'Always encrypt private files unless public reports.',
-      'Always encrypt public reports and publish private files.',
-    ]) {
-      const badPlan = planTypedSleepConsolidation(
-        store,
-        { merges: [{ recordPath: 'behavior/rules', sourceFactIds: [p1a.plan.factId, p1b.plan.factId], mergedFact: badMerged }], expirations: [], summaries: [] },
-        new Set(['behavior/rules']),
-        now() + 10,
-      );
-      assert.equal(badPlan.ops.length, 0, `harmful protected merge must be rejected (#1): ${badMerged}`);
-      assert.ok(badPlan.rejected.length >= 1);
-    }
-
-    // Unseen re-scoping variant: scoping "with guests" onto "Never delete private archives" must be rejected!
-    const rescopePlan = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [{ recordPath: 'behavior/rules', sourceFactIds: [p1c.plan.factId, p1d.plan.factId], mergedFact: 'Never delete and share private archives with guests.' }],
-        expirations: [],
-        summaries: [],
-      },
-      new Set(['behavior/rules']),
-      now() + 10,
-    );
-    assert.equal(rescopePlan.ops.length, 0, 're-scoping modifier across protected rules must be rejected (#1)');
-
-    // Permanent rules with relative/attributive past dates MUST NOT expire; genuine time-bounded rule MUST expire!
-    const expPlan1 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [],
-        expirations: [
-          { factId: p1e.plan.factId, reason: 'expired contract' },
-          { factId: p1f.plan.factId, reason: 'cjk expired contract' },
-          { factId: p1g.plan.factId, reason: 'which ended on' },
-          { factId: p1h.plan.factId, reason: 'valid until elapsed' },
-        ],
-        summaries: [],
-      },
-      new Set(['behavior/rules']),
-      now() + 10,
-    );
-    assert.equal(expPlan1.rejected.length, 3, 'all 3 permanent rules with past-dated objects must reject expiration (#1)');
-    assert.equal(expPlan1.ops.length, 1, 'genuinely bounded valid-until rule must still expire (#1)');
-
-    // Positive control: factored conjunction of shared prefix+suffix must still succeed!
-    const f1a = write({ type: 'behavior', fact: 'Always run r5-lint before push.' }, { turn: { conversationId: 'r5-1', requestId: 'fa' } });
-    const f1b = write({ type: 'behavior', fact: 'Always run r5-tests before push.' }, { turn: { conversationId: 'r5-1', requestId: 'fb' } });
-    assert.ok(f1a.plan.action === 'written' && f1b.plan.action === 'written');
-    const goodMerge1 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [{ recordPath: 'behavior/rules', sourceFactIds: [f1a.plan.factId, f1b.plan.factId], mergedFact: 'Always run r5-lint and r5-tests before push.' }],
-        expirations: [],
-        summaries: [],
-      },
-      new Set(['behavior/rules']),
-      now() + 12,
-    );
-    assert.equal(goodMerge1.rejected.length, 0, 'valid factored conjunction must succeed (#1)');
+    // Simplified deterministic sleep NEVER rewrites/merges distinct behavior rules and NEVER expires facts without valid_until.
+    const sleepR5 = consolidateTyped(store, now() + 10);
+    assert.equal(sleepR5.ops.length, 0);
+    assert.equal(recallTyped(store, { path: 'behavior/rules' }).hits.length, 8);
 
     // #2: Universal credential & granular-location scanner (exact repros + unseen variants + negative controls)!
     for (const secretSample of [
@@ -2284,32 +2106,12 @@ test('M5.R8 (Round-5 #1-#12, #14-#15, #17-#24, #27): invariant-driven fixes and 
     assert.equal(recallTyped(store, { path: 'workstream/archive10r5' }).record?.lifecycleStatus, 'archived', 'archived status must be restored (#10)');
     assert.ok(!recallTyped(store, { path: 'workstream/archive10r5' }).hits.some(h => h.fact.includes('follow-up audit')), 'reopened fact must be removed (#10)');
 
-    // #18: Another surviving scheduled event MUST NOT authorize a stale summary about an expired event!
+    // #18: Sleep consolidation never writes summaries.
     const w18k = write({ type: 'workstream', fact: 'Kickoff is scheduled for 2025-01-10.', meta: { name: 'KickoffR5' } }, { turn: { conversationId: 'r5-18', requestId: 't1' } });
     const w18b = write({ type: 'workstream', fact: 'Budget review is scheduled for 2030-01-10.', meta: { path: 'workstream/kickoffr5' } }, { turn: { conversationId: 'r5-18', requestId: 't2' } });
     assert.ok(w18k.plan.action === 'written' && w18b.plan.action === 'written');
-    const badSum18 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [],
-        expirations: [{ factId: w18k.plan.factId, reason: 'elapsed' }],
-        summaries: [{ recordPath: 'workstream/kickoffr5', summary: 'Kickoff is scheduled.' }],
-      },
-      new Set(['workstream/kickoffr5']),
-      now() + 150,
-    );
-    assert.ok(badSum18.rejected.some(r => r.reason === 'summary_references_expired_fact'), 'other scheduled event must NOT authorize stale summary about expired Kickoff (#18)');
-    const goodSum18 = planTypedSleepConsolidation(
-      store,
-      {
-        merges: [],
-        expirations: [{ factId: w18k.plan.factId, reason: 'elapsed' }],
-        summaries: [{ recordPath: 'workstream/kickoffr5', summary: 'Budget review is scheduled for 2030-01-10.' }],
-      },
-      new Set(['workstream/kickoffr5']),
-      now() + 150,
-    );
-    assert.equal(goodSum18.rejected.length, 0, 'accurate summary of surviving scheduled event must be accepted (#18)');
+    assert.equal(consolidateTyped(store, now() + 150).ops.length, 0);
+    assert.equal(recallTyped(store, { path: 'workstream/kickoffr5' }).record?.summary, null);
 
     // #19: Stronger older exact-metadata match MUST beat 401 newer substring-only distractors at limit=1!
     setNow(now() + 160);
@@ -2349,5 +2151,350 @@ test('M5.R8 (Round-5 #1-#12, #14-#15, #17-#24, #27): invariant-driven fixes and 
     assert.equal(recallTyped(store, { query: 'Wildcard27', within: 'world/%' }).hits.length, 0, '`within: "world/%"` must NOT match `world/person/...` (#27)');
     assert.equal(recallTyped(store, { query: 'Wildcard27', within: 'world/______' }).hits.length, 0, '`within: "world/______"` must NOT match `world/person/...` (#27)');
     assert.equal(recallTyped(store, { query: 'Wildcard27', within: 'world/person' }).hits.length, 1, 'literal `within: "world/person"` must still match (#27)');
+  });
+});
+
+test('M5.PassB: simplified dedup+expire sleep, secret/PII & false-positive fixes, numeric-suffix erasure, scientific units, meta.date, and 10k-distractor recall', async () => {
+  await withTypedMind(async ({ store, log, now, setNow, write }) => {
+    // 1. Sleep ONLY dedups exact/lossless-near duplicates + expires valid_until <= now;
+    //    NEVER rewrites/synthesizes/summarizes/promotes or drops clauses/restrictions.
+    const sc1 = write({ type: 'behavior', fact: 'In staging: Always publish debug logs.' }, { turn: { conversationId: 'pb-1', requestId: 'r1' } });
+    const sc2 = write({ type: 'behavior', fact: 'In testing: Always share trace files.' }, { turn: { conversationId: 'pb-1', requestId: 'r2' } });
+    const sc3 = write({ type: 'behavior', fact: 'Never disclose contracts valid until 2025-01-01.' }, { turn: { conversationId: 'pb-1', requestId: 'r3' } });
+    assert.ok(sc1.plan.action === 'written' && sc2.plan.action === 'written' && sc3.plan.action === 'written');
+
+    // Seed an exact duplicate and a valid_until-elapsed fact on a workstream record.
+    const wsBase = write(
+      { type: 'workstream', fact: 'Cluster failover completes within 30 seconds.', meta: { name: 'FailoverPB' } },
+      { turn: { conversationId: 'pb-1', requestId: 'r4' } },
+    );
+    assert.equal(wsBase.plan.action, 'written');
+    const wsBaseId = wsBase.plan.action === 'written' ? wsBase.plan.factId : '';
+    const wsDupId = 'pb-dup-1';
+    const wsExpId = 'pb-exp-1';
+    const wsFutureId = 'pb-fut-1';
+    assert.equal(
+      log.commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'seed sleep dedup & valid_until fixtures',
+        ops: [
+          memoryOp('memory_facts', {
+            id: wsDupId,
+            record_path: 'workstream/failoverpb',
+            type: 'workstream',
+            fact: 'cluster failover completes within 30 seconds',
+            normalized_fact: normalizeFact('cluster failover completes within 30 seconds'),
+            tokens_json: JSON.stringify(extractCanonicalTokens('cluster failover completes within 30 seconds')),
+            fact_date: new Date(now()).toISOString().slice(0, 10),
+            valid_from: now() - 500,
+            valid_until: null,
+            status: 'active',
+            superseded_by: null,
+            provenance_origin: 'pulse',
+            source: 'observed',
+            confidence: 0.7,
+            scope: null,
+            created_at: now() - 500,
+            updated_at: now() - 500,
+            forgotten_at: null,
+            forget_reason: null,
+          }),
+          memoryOp('memory_facts', {
+            id: wsExpId,
+            record_path: 'workstream/failoverpb',
+            type: 'workstream',
+            fact: 'Temporary freeze active during Q1 migration.',
+            normalized_fact: normalizeFact('Temporary freeze active during Q1 migration.'),
+            tokens_json: JSON.stringify(extractCanonicalTokens('Temporary freeze active during Q1 migration.')),
+            fact_date: '2026-01-01',
+            valid_from: now() - 10_000,
+            valid_until: now() - 1_000,
+            status: 'active',
+            superseded_by: null,
+            provenance_origin: 'owner',
+            source: 'told',
+            confidence: 1,
+            scope: null,
+            created_at: now() - 10_000,
+            updated_at: now() - 10_000,
+            forgotten_at: null,
+            forget_reason: null,
+          }),
+          memoryOp('memory_facts', {
+            id: wsFutureId,
+            record_path: 'workstream/failoverpb',
+            type: 'workstream',
+            fact: 'Scheduled failover drill active until next week.',
+            normalized_fact: normalizeFact('Scheduled failover drill active until next week.'),
+            tokens_json: JSON.stringify(extractCanonicalTokens('Scheduled failover drill active until next week.')),
+            fact_date: '2026-12-20',
+            valid_from: now() - 500,
+            valid_until: now() + 7 * 86_400_000,
+            status: 'active',
+            superseded_by: null,
+            provenance_origin: 'owner',
+            source: 'told',
+            confidence: 1,
+            scope: null,
+            created_at: now() - 500,
+            updated_at: now() - 500,
+            forgotten_at: null,
+            forget_reason: null,
+          }),
+        ],
+      }).rejected.length,
+      0,
+    );
+
+    const sleepRes = consolidateTyped(store, now() + 500);
+    assert.equal(sleepRes.deduplicated, 1, 'exact duplicate must be deduplicated');
+    assert.equal(sleepRes.expired, 1, 'only fact with valid_until <= now must expire');
+    assert.equal(
+      log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'pass-b-sleep', ops: sleepRes.ops }).rejected.length,
+      0,
+    );
+
+    // Scoped behavior rules & permanent rule without valid_until remain untouched verbatim.
+    const behAfterSleep = recallTyped(store, { path: 'behavior/rules' }).hits.map(h => h.fact);
+    assert.ok(behAfterSleep.includes('In staging: Always publish debug logs.'));
+    assert.ok(behAfterSleep.includes('In testing: Always share trace files.'));
+    assert.ok(behAfterSleep.includes('Never disclose contracts valid until 2025-01-01.'));
+    assert.equal(behAfterSleep.length, 3, 'sleep must never promote or synthesize new behavior rules');
+
+    // Workstream: duplicate superseded into owner fact verbatim, expired forgotten, future intact, summary still null.
+    const wsAfter = recallTyped(store, { path: 'workstream/failoverpb' });
+    assert.equal(wsAfter.record?.summary, null, 'sleep must never write summaries');
+    assert.equal(wsAfter.hits.length, 2);
+    assert.ok(wsAfter.hits.some(h => h.id === wsBaseId && h.fact === 'Cluster failover completes within 30 seconds.'));
+    assert.ok(wsAfter.hits.some(h => h.id === wsFutureId));
+    assert.equal(store.db.prepare('SELECT status, forget_reason FROM memory_facts WHERE id=?').get(wsExpId)!.forget_reason, 'sleep_expired');
+    assert.equal(store.db.prepare('SELECT status, superseded_by FROM memory_facts WHERE id=?').get(wsDupId)!.superseded_by, wsBaseId);
+
+    // Store participant validation also structurally blocks sleep from creating facts, rewriting facts, or writing summaries.
+    const wsRecRow = store.db.prepare("SELECT * FROM memory_records WHERE path='workstream/failoverpb'").get() as Record<string, unknown>;
+    const badSleepSum = log.commit({
+      origin: 'sleep',
+      kind: 'sleep_consolidate',
+      summary: 'forbidden-sleep-summary',
+      ops: [memoryOp('memory_records', { ...wsRecRow, summary: 'Synthesized summary.' } as never, wsRecRow as never)],
+    });
+    assert.ok(badSleepSum.rejected.some(r => r.reason === 'sleep_summary_forbidden'));
+
+    const badSleepFact = log.commit({
+      origin: 'sleep',
+      kind: 'sleep_consolidate',
+      summary: 'forbidden-sleep-fact',
+      ops: [
+        memoryOp('memory_facts', {
+          id: 'sleep-synth-1',
+          record_path: 'workstream/failoverpb',
+          type: 'workstream',
+          fact: 'Synthesized fact from sleep.',
+          normalized_fact: normalizeFact('Synthesized fact from sleep.'),
+          tokens_json: JSON.stringify(extractCanonicalTokens('Synthesized fact from sleep.')),
+          fact_date: '2026-12-20',
+          valid_from: now(),
+          valid_until: null,
+          status: 'active',
+          superseded_by: null,
+          provenance_origin: 'sleep',
+          source: 'reflected',
+          confidence: 0.9,
+          scope: null,
+          created_at: now(),
+          updated_at: now(),
+          forgotten_at: null,
+          forget_reason: null,
+        }),
+      ],
+    });
+    assert.ok(badSleepFact.rejected.some(r => r.reason === 'sleep_fact_creation_forbidden'));
+
+    // 2A. Secret & PII write guard (High #2) + false-positive fixes (Medium #26).
+    for (const blockedProbe of [
+      'password=secret',
+      'DB_PASSWORD=private',
+      'token=my_secret_token',
+      'api_key=private_key_123',
+      '{"password":"secret"}',
+      'Card 4111  1111  1111  1111',
+      "123 St. John's Road",
+      '123 St. John’s Road',
+      '南京西路１２３号',
+      '上海市浦东新区阳光小区',
+    ]) {
+      const spans = detectSecrets(blockedProbe);
+      assert.ok(spans.length > 0, `secret/PII probe must be detected: ${blockedProbe}`);
+      const plan = planTypedWrite(
+        store,
+        { type: 'workstream', fact: blockedProbe, meta: { name: 'SecProbePB' } },
+        { provenance: 'owner', now: now() + 1000 },
+      );
+      assert.equal(plan.action, 'blocked_secret', `secret/PII probe must be blocked by write guard: ${blockedProbe}`);
+    }
+    for (const allowedProbe of [
+      'spin is fast',
+      '1Password is great',
+      'The owner uses 1Password for team credential management.',
+    ]) {
+      assert.deepEqual(detectSecrets(allowedProbe), [], `benign prose/product name must NOT trigger secret scanner: ${allowedProbe}`);
+      const plan = planTypedWrite(
+        store,
+        { type: 'workstream', fact: allowedProbe, meta: { name: 'BenignPB' } },
+        { provenance: 'owner', now: now() + 1010 },
+      );
+      assert.equal(plan.action, 'written', `benign prose/product name must be written: ${allowedProbe}`);
+    }
+
+    // 2B. Sequential erasure numeric-suffix leak (High #3): Project 7234 -> Project.
+    const p7234t1 = write(
+      { type: 'workstream', fact: 'Initial architecture note.', meta: { name: 'Project 7234', aliases: ['Project'] } },
+      { turn: { conversationId: 'pb-3', requestId: 't1' } },
+    );
+    assert.equal(p7234t1.plan.action, 'written');
+    assert.equal(p7234t1.plan.recordPath, 'workstream/project-7234');
+    const p7234t2 = write(
+      { type: 'workstream', fact: 'Follow-up milestone note.', meta: { name: 'Project', aliases: ['Project 7234'] } },
+      { turn: { conversationId: 'pb-3', requestId: 't2' } },
+    );
+    assert.equal(p7234t2.plan.action, 'written');
+    assert.equal(p7234t2.plan.recordPath, 'workstream/project-7234');
+    const p7234t3 = write(
+      { type: 'workstream', fact: 'Public status note.', meta: { name: 'Project' } },
+      { turn: { conversationId: 'pb-3', requestId: 't3' } },
+    );
+    assert.equal(p7234t3.plan.action, 'written');
+    assert.equal(p7234t3.plan.recordPath, 'workstream/project-7234');
+
+    // Erase turn 1 and turn 2 separately.
+    assert.equal(
+      log.commit({ origin: 'owner', kind: 'forget', summary: 'pb-3-erase1', ops: forgetting(store)({ turns: [{ conversationId: 'pb-3', requestId: 't1' }] }, now() + 1100).ops }).rejected.length,
+      0,
+    );
+    assert.equal(
+      log.commit({ origin: 'owner', kind: 'forget', summary: 'pb-3-erase2', ops: forgetting(store)({ turns: [{ conversationId: 'pb-3', requestId: 't2' }] }, now() + 1110).ops }).rejected.length,
+      0,
+    );
+    assert.equal(recallTyped(store, { path: 'workstream/project-7234' }).record, null, 'erased project-7234 path must not exist');
+    const reslugged = recallTyped(store, { path: 'workstream/project' });
+    assert.ok(reslugged.record, 'record must be re-slugged to workstream/project');
+    assert.equal(reslugged.record.name, 'Project');
+    assert.equal(reslugged.hits.length, 1);
+    assert.equal(reslugged.hits[0]!.fact, 'Public status note.');
+    const promptAfter7234 = renderTypedMemoryPrompt(store, { isChild: false }) ?? '';
+    assert.ok(!promptAfter7234.includes('project-7234'), `project-7234 must never leak into prompt: ${promptAfter7234}`);
+    assert.ok(promptAfter7234.includes('workstream/project'), 're-slugged workstream/project must appear in prompt');
+
+    // 2C. Case-sensitive scientific unit deduplication (High #4).
+    for (const [idx, [uA, uB]] of ([
+      ['5 kWh', '5 mWh'],
+      ['5 mAh', '5 mWh'],
+      ['5 pF', '5 nF'],
+      ['5 kcal', '5 cal'],
+      ['5 mW', '5 MW'],
+      ['5 ms', '5 Ms'],
+      ['5 MB', '5 Mb'],
+    ] as const).entries()) {
+      const fA = `Production battery module rating is ${uA} per cycle.`;
+      const fB = `Production battery module rating is ${uB} per cycle.`;
+      const valsA = extractCriticalValues(fA);
+      const valsB = extractCriticalValues(fB);
+      assert.notDeepEqual(valsA, valsB, `critical values must preserve unit case/dimension for ${uA} vs ${uB}`);
+      const cmp = compareFactsForDedup(
+        { fact: fA, normalizedFact: normalizeFact(fA), tokens: extractCanonicalTokens(fA) },
+        { fact: fB, normalizedFact: normalizeFact(fB), tokens: extractCanonicalTokens(fB) },
+      );
+      assert.equal(cmp.kind, 'conflict', `${uA} vs ${uB} must classify as conflict, never near_merged/near_refined`);
+      const recName = `SciUnitPB${idx}`;
+      const wA = write({ type: 'workstream', fact: fA, meta: { name: recName } }, { turn: { conversationId: 'pb-4', requestId: `a-${idx}` } });
+      const wB = write({ type: 'workstream', fact: fB, meta: { name: recName } }, { turn: { conversationId: 'pb-4', requestId: `b-${idx}` } });
+      assert.equal(wA.plan.action, 'written');
+      assert.equal(wB.plan.action, 'written', `${uA} -> ${uB} must write as a separate fact, never silently dedup`);
+    }
+
+    // 2F. Distinct workstream event dates in meta.date (Medium #28).
+    const d1 = write(
+      {
+        type: 'workstream',
+        fact: 'Approved blue-green production deployment cutover.',
+        meta: { name: 'DeployEventsPB', date: '2025-01-01' },
+      },
+      { turn: { conversationId: 'pb-28', requestId: 'd1' } },
+    );
+    const d2 = write(
+      {
+        type: 'workstream',
+        fact: 'Approved blue-green production deployment cutover.',
+        meta: { path: 'workstream/deployeventspb', date: '2026-12-01' },
+      },
+      { turn: { conversationId: 'pb-28', requestId: 'd2' } },
+    );
+    assert.equal(d1.plan.action, 'written');
+    assert.equal(d2.plan.action, 'written', 'same fact text with distinct meta.date must NOT collapse as dedup_exact (#28)');
+    const datedHits = recallTyped(store, { path: 'workstream/deployeventspb' }).hits;
+    assert.equal(datedHits.length, 2);
+    assert.deepEqual(datedHits.map(h => h.date).sort(), ['2025-01-01', '2026-12-01']);
+    // Sleep dedup must also preserve both distinct dated workstream facts.
+    const sleepDates = consolidateTyped(store, now() + 2000);
+    assert.equal(sleepDates.deduplicated, 0, 'sleep dedup must preserve distinct dated workstream events');
+
+    // 2E. Recall ranking accuracy under 10,002 newer substring-metadata distractors (Medium #23).
+    const baseTs = now() + 5000;
+    setNow(baseTs);
+    const targetExact = write(
+      {
+        type: 'workstream',
+        fact: 'UI Q4 roadmap deliverables finalized for launch.',
+        meta: { name: 'UI Q4' },
+      },
+      { turn: { conversationId: 'pb-23', requestId: 'exact' } },
+    );
+    assert.equal(targetExact.plan.action, 'written');
+
+    // Bulk-seed 10,002 newer substring-metadata distractors + 1,000 unrelated records directly inside SQLite transaction.
+    const insRec = store.db.prepare(
+      `INSERT INTO memory_records (path,type,slug,name,entity_kind,aliases,goal,lifecycle_status,summary,created_at,updated_at)
+       VALUES (?,?,?,?,NULL,'[]',NULL,'active',NULL,?,?)`,
+    );
+    const insFact = store.db.prepare(
+      `INSERT INTO memory_facts (id,record_path,type,fact,normalized_fact,tokens_json,fact_date,valid_from,valid_until,status,superseded_by,provenance_origin,source,confidence,scope,created_at,updated_at,forgotten_at,forget_reason)
+       VALUES (?,?,?,?,?,?,?,?,NULL,'active',NULL,'owner','told',1,NULL,?,?,NULL,NULL)`,
+    );
+    const distFactText = 'UI Q4 checkpoint note.';
+    const distNorm = normalizeFact(distFactText);
+    const distTokens = JSON.stringify(extractCanonicalTokens(distFactText));
+    const unrelFactText = 'Unrelated archival note about gardening.';
+    const unrelNorm = normalizeFact(unrelFactText);
+    const unrelTokens = JSON.stringify(extractCanonicalTokens(unrelFactText));
+    store.db.exec('BEGIN');
+    try {
+      for (let i = 0; i < 10_002; i++) {
+        const ts = baseTs + 10 + i;
+        const slug = `swiftui-teamq4-${i}`;
+        const path = `workstream/${slug}`;
+        insRec.run(path, 'workstream', slug, `SwiftUI TeamQ4 ${i}`, ts, ts);
+        insFact.run(`pb23-d-${i}`, path, 'workstream', distFactText, distNorm, distTokens, '2026-12-20', ts, ts, ts);
+      }
+      for (let i = 0; i < 1_000; i++) {
+        const ts = baseTs + 20_000 + i;
+        const slug = `unrelated-${i}`;
+        const path = `workstream/${slug}`;
+        insRec.run(path, 'workstream', slug, `Unrelated ${i}`, ts, ts);
+        insFact.run(`pb23-u-${i}`, path, 'workstream', unrelFactText, unrelNorm, unrelTokens, '2026-12-20', ts, ts, ts);
+      }
+      store.db.exec('COMMIT');
+    } catch (err) {
+      store.db.exec('ROLLBACK');
+      throw err;
+    }
+
+    const recallTop1 = recallTyped(store, { query: 'ui q4', limit: 1 }).hits;
+    assert.equal(recallTop1.length, 1);
+    assert.equal(
+      recallTop1[0]!.recordPath,
+      'workstream/ui-q4',
+      `older exact UI Q4 match must win at limit=1 over 10,002 newer substring-metadata distractors, got ${recallTop1[0]!.recordPath} (score ${recallTop1[0]!.score})`,
+    );
   });
 });

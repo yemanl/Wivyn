@@ -116,7 +116,7 @@ export default defineModule(ctx => {
         return rewindMind(store, ctx, log, forgetting)(input);
       },
       'pulse.sleep': [
-        sleepConsolidation(ctx, () => store),
+        sleepConsolidation(ctx),
         sleepReview(ctx, () => store),
         { phase: 3, plan: context => sleepEmotion(store, ctx).plan(context) },
         { phase: 4, plan: context => presence.phase.plan(context) },

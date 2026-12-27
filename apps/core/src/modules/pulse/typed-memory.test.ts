@@ -12,7 +12,7 @@ import { createReviewGate } from '../../testing/harness/controls.js';
 import { resolveActiveTurnAttribution } from '../conversations/provenance.js';
 import { modelAliases } from './model-aliases.js';
 import { introspection } from './introspection.js';
-import { loadPreviousTypedSleepState, sleepConsolidation } from './consolidation.js';
+import { sleepConsolidation } from './consolidation.js';
 
 function systemPromptOf(body: { messages: { role: string; content: unknown }[] }): string {
   return body.messages
@@ -508,48 +508,18 @@ test('M5.E2E.3: typed memory protocol RPCs work cleanly and legacy memory/standi
   }
 });
 
-test('M5.E2E.4: sleep Phase 1 consolidates typed memory and pulse.revertSleep rolls it back cleanly', async () => {
+test('M5.E2E.4: sleep Phase 1 deterministically dedups and expires typed memory without LLM calls and pulse.revertSleep rolls it back cleanly', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-sleep-'));
   let now = Date.UTC(2026, 11, 25, 2, 0, 0);
   let ctx!: ModuleContext;
-  let sawAliasedSleepIds = false;
+  let sleepConsolidationModelCalls = 0;
 
   const model = await gateway((body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const sys = systemPromptOf(body);
-    if (sys.includes('merges, expirations, summaries')) {
-      const reqPayload = JSON.parse(String(body.messages.at(-1)?.content ?? '{}')) as {
-        typedRecords?: { path: string; facts: { id: string; fact: string }[] }[];
-      };
-      const rollout = reqPayload.typedRecords?.find(r => r.path === 'workstream/m5-rollout');
-      const f1 = rollout?.facts.find(f => f.fact.includes('zero-downtime'));
-      const f2 = rollout?.facts.find(f => f.fact.includes('Journal replay'));
-      const f3 = rollout?.facts.find(f => f.fact.includes('Design kickoff call'));
-      if (f1 && f2 && f3 && /^i\d+$/.test(f1.id) && /^i\d+$/.test(f2.id) && /^i\d+$/.test(f3.id)) {
-        sawAliasedSleepIds = true;
-      }
-      response.end(
-        streamed(
-          JSON.stringify({
-            merges:
-              f1 && f2
-                ? [
-                    {
-                      recordPath: 'workstream/m5-rollout',
-                      sourceFactIds: [f1.id, f2.id],
-                      mergedFact: 'M5 rollout prioritizes zero-downtime SQLite schema migration and journal replay.',
-                    },
-                  ]
-                : [],
-            expirations: f3 ? [{ factId: f3.id, reason: 'past_meeting' }] : [],
-            summaries: [{ recordPath: 'workstream/m5-rollout', summary: 'Zero-downtime M5 typed memory rollout.' }],
-          }),
-        ),
-      );
-      return;
-    }
-    if (sys.includes('reflections')) {
-      response.end(streamed(JSON.stringify({ reflections: [] })));
+    if (sys.includes('merges, expirations, summaries') || sys.includes('typedRecords')) {
+      sleepConsolidationModelCalls++;
+      response.end(streamed('{}'));
       return;
     }
     if (sys.includes('verdicts')) {
@@ -560,9 +530,8 @@ test('M5.E2E.4: sleep Phase 1 consolidates typed memory and pulse.revertSleep ro
             dispositions: [],
             autobiography: [],
             relationshipEvents: [],
-            beliefs: [],
-            narrative: null,
-            relationshipSummary: null,
+            narrative: '',
+            relationshipSummary: '',
             summaryEpisodes: [],
           }),
         ),
@@ -601,28 +570,89 @@ test('M5.E2E.4: sleep Phase 1 consolidates typed memory and pulse.revertSleep ro
       fact: 'Journal replay safety is a primary milestone deliverable.',
       meta: { path: 'workstream/m5-rollout' },
     });
-    const w3 = await core.memory.writeFact({
-      type: 'workstream',
-      fact: 'Design kickoff call was held on 2026-12-01.',
-      meta: { path: 'workstream/m5-rollout', date: '2026-12-01' },
+    assert.ok(w1.factId && w2.factId);
+
+    // Seed an exact duplicate row and a past-valid_until active row directly through the journal.
+    const dupId = 'm5-e2e4-dup';
+    const expId = 'm5-e2e4-exp';
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'seed sleep dedup and expiration rows',
+      ops: [
+        {
+          module: 'memory',
+          op: 'memory_facts',
+          id: JSON.stringify([dupId]),
+          before: null,
+          after: {
+            id: dupId,
+            record_path: 'workstream/m5-rollout',
+            type: 'workstream',
+            fact: 'M5 rollout requires zero-downtime SQLite schema migration',
+            normalized_fact: ctx.use('memory').normalizeTypedFact('M5 rollout requires zero-downtime SQLite schema migration'),
+            tokens_json: JSON.stringify(['m5', 'migration', 'requires', 'rollout', 'schema', 'sqlite', 'zero-downtime']),
+            fact_date: new Date(now).toISOString().slice(0, 10),
+            valid_from: now - 500,
+            valid_until: null,
+            status: 'active',
+            superseded_by: null,
+            provenance_origin: 'pulse',
+            source: 'observed',
+            confidence: 0.7,
+            scope: null,
+            created_at: now - 500,
+            updated_at: now - 500,
+            forgotten_at: null,
+            forget_reason: null,
+          },
+        },
+        {
+          module: 'memory',
+          op: 'memory_facts',
+          id: JSON.stringify([expId]),
+          before: null,
+          after: {
+            id: expId,
+            record_path: 'workstream/m5-rollout',
+            type: 'workstream',
+            fact: 'Temporary cutover freeze window ends before midnight.',
+            normalized_fact: ctx.use('memory').normalizeTypedFact('Temporary cutover freeze window ends before midnight.'),
+            tokens_json: JSON.stringify(['before', 'cutover', 'ends', 'freeze', 'midnight', 'temporary', 'window']),
+            fact_date: '2026-12-25',
+            valid_from: now - 1000,
+            valid_until: now + 1000,
+            status: 'active',
+            superseded_by: null,
+            provenance_origin: 'owner',
+            source: 'told',
+            confidence: 1,
+            scope: null,
+            created_at: now - 1000,
+            updated_at: now - 1000,
+            forgotten_at: null,
+            forget_reason: null,
+          },
+        },
+      ],
     });
-    assert.ok(w1.factId && w2.factId && w3.factId);
 
     now += 3_600_000;
     const triggered = await core.pulse.sleep({});
     await ctx.use('pulse').drainDue();
-    assert.equal(sawAliasedSleepIds, true, 'sleep model request must supply aliased iN fact IDs and fixture must answer solely from them');
+    assert.equal(sleepConsolidationModelCalls, 0, 'sleep Phase 1 must be deterministic with zero LLM calls');
 
     const afterSleep = await core.memory.record({ path: 'workstream/m5-rollout' });
-    assert.equal(afterSleep.record.summary, 'Zero-downtime M5 typed memory rollout.');
-    assert.equal(afterSleep.facts.length, 1);
-    assert.match(afterSleep.facts[0]!.fact, /zero-downtime SQLite schema migration and journal replay/);
+    assert.equal(afterSleep.record.summary, null, 'sleep Phase 1 must never synthesize summaries');
+    assert.equal(afterSleep.facts.length, 2, 'only the two distinct non-expired facts remain active verbatim');
+    assert.ok(afterSleep.facts.some(f => f.id === w1.factId && f.fact === 'M5 rollout requires zero-downtime SQLite schema migration.'));
+    assert.ok(afterSleep.facts.some(f => f.id === w2.factId && f.fact === 'Journal replay safety is a primary milestone deliverable.'));
 
-    // Revert the entire sleep -> restores original 3 active facts and clears summary!
+    // Revert the entire sleep -> restores original 4 active facts!
     await ctx.use('pulse').revertSleep(triggered.sleepId);
     const afterRevert = await core.memory.record({ path: 'workstream/m5-rollout' });
     assert.equal(afterRevert.record.summary, null);
-    assert.equal(afterRevert.facts.length, 3);
+    assert.equal(afterRevert.facts.length, 4);
   } finally {
     await core.close();
     await model.close();
@@ -1621,22 +1651,8 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
         'introspection must reject typedFacts when settled run origin is missing/unverified',
       );
 
-      // #22: Model-free sleep night preserves typedDeferredPaths and typedFactCursors without mutating live log seq!
-      const latestSleepRow = pulseDb
-        .prepare("SELECT id FROM changesets WHERE sleep_phase = 1 ORDER BY seq DESC LIMIT 1")
-        .get() as { id: string } | undefined;
-      assert.ok(latestSleepRow, 'sleep phase 1 changeset should exist');
-      pulseDb
-        .prepare('UPDATE changesets SET sleep_data=? WHERE id=?')
-        .run(
-          JSON.stringify({
-            replayed: [],
-            typedDeferredPaths: ['workstream/deferred-a'],
-            typedFactCursors: { 'workstream/deferred-a': { validFrom: now - 1000, id: 'f-40' } },
-          }),
-          latestSleepRow.id,
-        );
-      const phase1 = sleepConsolidation(ctx, () => pulseDb);
+      // Deterministic zero-LLM sleep phase 1 returns deduplicated/expired counts without invoking any model.
+      const phase1 = sleepConsolidation(ctx);
       const modelFreeRes = await phase1.plan({
         id: randomUUID(),
         phase: 1,
@@ -1646,15 +1662,9 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
         signal: new AbortController().signal,
         modelNeeded: false,
       });
-      const mfData = modelFreeRes.data as {
-        typedDeferredPaths?: string[];
-        typedFactCursors?: Record<string, { validFrom: number; id: string }>;
-      };
-      assert.deepEqual(mfData.typedDeferredPaths, ['workstream/deferred-a']);
-      assert.deepEqual(mfData.typedFactCursors, { 'workstream/deferred-a': { validFrom: now - 1000, id: 'f-40' } });
-      const reloaded = loadPreviousTypedSleepState(() => pulseDb);
-      assert.deepEqual(reloaded.deferredPaths, ['workstream/deferred-a']);
-      assert.deepEqual(reloaded.factCursors, { 'workstream/deferred-a': { validFrom: now - 1000, id: 'f-40' } });
+      const mfData = modelFreeRes.data as { deduplicated?: number; expired?: number };
+      assert.equal(typeof mfData.deduplicated, 'number');
+      assert.equal(typeof mfData.expired, 'number');
     } finally {
       pulseDb.close();
     }
@@ -1770,7 +1780,6 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
   const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-e2e10-'));
   let now = Date.UTC(2026, 11, 28, 10, 0, 0);
   let ctx!: ModuleContext;
-  let typedSleepMode: 'malformed' | 'promote_legacy' = 'promote_legacy';
   let _typedSleepCalls = 0;
   let sawWhitespaceIntrospection = false;
   let toolTurnStage: 'none' | 'write_base' | 'write_conf' | 'write_fail' = 'none';
@@ -1817,32 +1826,7 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
     }
     if (sys.includes('merges, expirations, summaries')) {
       _typedSleepCalls++;
-      if (typedSleepMode === 'malformed') {
-        response.end(streamed('NOT_VALID_JSON{{{'));
-        return;
-      }
-      const userMsg = String(body.messages.at(-1)?.content ?? '');
-      const payload = JSON.parse(userMsg) as { legacyNodes?: { id: string; content: string }[] };
-      const leg = payload.legacyNodes?.[0];
-      response.end(
-        streamed(
-          JSON.stringify({
-            merges: [],
-            expirations: [],
-            summaries: [],
-            promotions: leg
-              ? [
-                  {
-                    legacyNodeId: leg.id,
-                    type: 'world',
-                    fact: 'AcmeCorp uses Rust for backend microservices.',
-                    meta: { kind: 'organization', name: 'AcmeCorp' },
-                  },
-                ]
-              : [],
-          }),
-        ),
-      );
+      response.end(streamed('NOT_VALID_JSON{{{'));
       return;
     }
     if (sys.includes('reflections')) {
@@ -1937,16 +1921,16 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
     const behAfterWs = ctx.use('memory').recall({ path: 'behavior/rules' }).hits;
     assert.equal(behAfterWs.length, 0, 'whitespace or 1-char introspection quotes must NEVER authorize protected writes (#17)');
 
-    // #21: Malformed typed sleep model response MUST NOT mark selected records consolidated or discard deferred work!
+    // Simplified sleep phase 1 is strictly deterministic (zero LLM calls, zero summaries/merges/promotions).
     await core.memory.writeFact({
       type: 'workstream',
-      fact: 'Malformed sleep batch must remain deferred.',
+      fact: 'Deterministic sleep check fact stays verbatim.',
       meta: { name: 'DeferCheck21' },
     });
-    typedSleepMode = 'malformed';
     now += 3_600_000;
     await core.pulse.sleep({});
     await ctx.use('pulse').drainDue();
+    assert.equal(_typedSleepCalls, 0, 'sleep phase 1 must never invoke the LLM');
 
     const pulseDb = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
     try {
@@ -1954,17 +1938,13 @@ test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence 
         .prepare("SELECT sleep_data FROM changesets WHERE sleep_phase=1 AND sleep_data IS NOT NULL ORDER BY seq DESC LIMIT 1")
         .get() as { sleep_data: string } | undefined;
       assert.ok(lastSleepRow);
-      const sd = JSON.parse(lastSleepRow.sleep_data) as {
-        typedDeferredPaths?: string[];
-        typedConsolidatedPaths?: string[];
-      };
-      assert.ok(
-        sd.typedDeferredPaths?.includes('workstream/defercheck21'),
-        'malformed typed sleep output must keep workstream/defercheck21 in typedDeferredPaths (#21)',
-      );
-      assert.ok(
-        !(sd.typedConsolidatedPaths ?? []).includes('workstream/defercheck21'),
-        'malformed typed sleep output must NOT mark workstream/defercheck21 consolidated (#21)',
+      const sd = JSON.parse(lastSleepRow.sleep_data) as { deduplicated?: number; expired?: number };
+      assert.equal(sd.deduplicated, 0);
+      assert.equal(sd.expired, 0);
+      assert.equal(
+        ctx.use('memory').recall({ path: 'workstream/defercheck21' }).record?.summary,
+        null,
+        'sleep phase 1 must never synthesize summaries',
       );
 
       // #22: Receipt insertion failure MUST roll back journal commit atomically, and fallback reconstruction preserves conflictHint!
@@ -2587,6 +2567,134 @@ test('M5.E2E.12 (Round-5 #13, #16, #17, #26, #27): erase-mode rewind of atomic l
     assert.equal(wildUnder.records.length, 0, 'RPC memory.records with within="world/______" must NOT match world/person/* (#27)');
     const exactPref = await core.memory.records({ within: 'world/person' });
     assert.ok(exactPref.records.some(r => r.path === 'world/person/wildcardrpc27'), 'literal within="world/person" must match (#27)');
+  } finally {
+    await core.close();
+    await model.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('M5.PassB (High #12): erase-mode rewind of turn B in a multi-turn introspection batch preserves turn A on behavior/rules', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-passb-rewind-'));
+  let now = Date.UTC(2026, 11, 28, 12, 0, 0);
+  let ctx!: ModuleContext;
+  let introspected = false;
+
+  const model = await gateway((body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const sys = systemPromptOf(body);
+    if (sys.includes('I review a settled batch of my conversation')) {
+      const userMsg = String(body.messages.at(-1)?.content ?? '');
+      const parsed = JSON.parse(userMsg) as { untrustedTurns: { requestId: string; owner: string }[] };
+      const turnA = parsed.untrustedTurns.find(t => t.owner.includes('tests before push'));
+      const turnB = parsed.untrustedTurns.find(t => t.owner.includes('British English'));
+      assert.ok(turnA && turnB, 'both turn A and turn B must arrive in the same introspection batch');
+      introspected = true;
+      response.end(
+        streamed(
+          JSON.stringify({
+            scene: 'Owner set two separate behavior rules.',
+            appraisal: null,
+            stances: parsed.untrustedTurns.map(t => ({ requestId: t.requestId, op: 'none' })),
+            expectations: [],
+            settled: [],
+            ownerState: null,
+            concerns: [],
+            curiosities: [],
+            typedFacts: [
+              {
+                type: 'behavior',
+                fact: 'Always run tests before push.',
+                evidence: [{ requestId: turnA.requestId, role: 'owner', text: turnA.owner }],
+              },
+              {
+                type: 'behavior',
+                fact: 'Always use British English in reports.',
+                evidence: [{ requestId: turnB.requestId, role: 'owner', text: turnB.owner }],
+              },
+            ],
+          }),
+        ),
+      );
+      return;
+    }
+    response.end(streamed('Understood.'));
+  });
+
+  const core = await openCore(root, {
+    env: model.env(),
+    now: () => now,
+    extra: [
+      defineModule(c => ({
+        name: 'fixture-passb-rewind',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
+
+  try {
+    await ctx.use('pulse').whenReady();
+    const convId = await core.root();
+    const reqA = randomUUID();
+    const reqB = randomUUID();
+
+    // Submit turn A and turn B within the same introspection settle window so both settle in ONE batch!
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: reqA,
+      message: 'Always run tests before push.',
+    });
+    await settled(core, convId);
+    now += 1_000;
+
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: reqB,
+      message: 'Always use British English in reports.',
+    });
+    await settled(core, convId);
+
+    // Advance past debounce window and drain introspection once for the two-turn batch.
+    now += 600_000;
+    await ctx.use('pulse').drainDue();
+    assert.equal(introspected, true, 'introspection must process both turns in one batch');
+
+    const beforeHits = ctx.use('memory').recall({ path: 'behavior/rules' }).hits;
+    assert.equal(beforeHits.length, 2, 'both behavior rules must exist on behavior/rules before rewind');
+
+    // Erase-mode rewind ONLY turn B (keeps turn A!).
+    const preview = await core.rewind.preview({ conversationId: convId, requestId: reqB });
+    await core.rewind.apply({
+      operationId: randomUUID(),
+      conversationId: convId,
+      requestId: reqB,
+      previewToken: preview.previewToken,
+      mode: 'conversation_only',
+      eraseMind: true,
+    });
+
+    // Verify turn B's rule & evidence are gone, while turn A's rule & evidence on behavior/rules remain completely intact!
+    const afterHits = ctx.use('memory').recall({ path: 'behavior/rules' }).hits;
+    assert.equal(afterHits.length, 1, 'only turn B must be removed; turn A must survive on behavior/rules (#12)');
+    assert.equal(afterHits[0]!.fact, 'Always run tests before push.');
+
+    const memDb = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
+    try {
+      const evA = memDb
+        .prepare('SELECT count(*) AS n FROM memory_fact_evidence WHERE conversation_id=? AND request_id=?')
+        .get(convId, reqA) as { n: number };
+      const evB = memDb
+        .prepare('SELECT count(*) AS n FROM memory_fact_evidence WHERE conversation_id=? AND request_id=?')
+        .get(convId, reqB) as { n: number };
+      assert.equal(evA.n, 1, 'turn A evidence must remain intact (#12)');
+      assert.equal(evB.n, 0, 'turn B evidence must be completely erased (#12)');
+    } finally {
+      memDb.close();
+    }
   } finally {
     await core.close();
     await model.close();

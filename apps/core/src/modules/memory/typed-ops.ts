@@ -738,6 +738,7 @@ export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: strin
     if (ra !== rb) parentGroup.set(rb, ra);
   };
 
+  const sharedRecordPaths = new Set<string>();
   for (const op of ops) {
     const key = `${op.module}:${op.op}:${op.id}`;
     const prior = byKey.get(key);
@@ -745,6 +746,30 @@ export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: strin
       keyOrder.push(key);
       byKey.set(key, op);
       if (op.group) parentGroup.set(op.group, op.group);
+    } else if (op.module === 'memory' && op.op === 'memory_records') {
+      // Do not union distinct write groups merely because they touch the same parent record.
+      const sameTurn =
+        Boolean(prior.turn && op.turn) &&
+        prior.turn!.conversationId === op.turn!.conversationId &&
+        prior.turn!.requestId === op.turn!.requestId;
+      const distinctGroups = Boolean(
+        prior.group && op.group && findGroup(prior.group) !== findGroup(op.group),
+      );
+      if (distinctGroups || !sameTurn) {
+        const recRow = (op.after ?? op.before) as Record<string, MindValue> | null;
+        if (recRow && typeof recRow.path === 'string') sharedRecordPaths.add(recRow.path);
+      }
+      const nextOp: Op = { ...op, before: prior.before };
+      if (distinctGroups) {
+        delete nextOp.group;
+      } else {
+        const mergedGroup = prior.group ?? op.group;
+        if (mergedGroup !== undefined) nextOp.group = mergedGroup;
+      }
+      if (!sameTurn) {
+        delete nextOp.turn;
+      }
+      byKey.set(key, nextOp);
     } else {
       unionGroup(prior.group, op.group);
       const mergedGroup = prior.group ?? op.group;
@@ -761,7 +786,8 @@ export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: strin
     .map(k => byKey.get(k)!)
     .filter(op => !(op.before === null && op.after === null));
 
-  // Unify groups across FK edges inside the batch (fact -> superseded_by fact, fact -> record, evidence -> fact).
+  // Unify groups across fact-level FK edges (fact -> superseded_by fact, evidence -> fact).
+  // Keep independent writes sharing a parent record (e.g. separate turns on `behavior/rules`) isolated (#12).
   const factGroup = new Map<string, string>();
   const recordGroup = new Map<string, string>();
   for (const op of collapsed) {
@@ -782,17 +808,54 @@ export function collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: strin
     if (!op.group || op.module !== 'memory') continue;
     const row = (op.after ?? op.before) as Record<string, MindValue> | null;
     if (!row) continue;
-    if (op.op === 'memory_facts') {
-      if (typeof row.record_path === 'string') unionGroup(recordGroup.get(row.record_path), op.group);
-      if (typeof row.superseded_by === 'string') unionGroup(factGroup.get(row.superseded_by), op.group);
+    if (op.op === 'memory_facts' && typeof row.superseded_by === 'string') {
+      unionGroup(factGroup.get(row.superseded_by), op.group);
     } else if (op.op === 'memory_fact_evidence' && typeof row.fact_id === 'string') {
       unionGroup(factGroup.get(row.fact_id), op.group);
-    } else if (op.op === 'memory_record_evidence' && typeof row.record_path === 'string') {
-      unionGroup(recordGroup.get(row.record_path), op.group);
+    }
+  }
+
+  // Detect records referenced by multiple distinct fact groups or turns in this batch.
+  const recordRefGroups = new Map<string, Set<string>>();
+  const recordRefTurns = new Map<string, Set<string>>();
+  for (const op of collapsed) {
+    if (op.module !== 'memory') continue;
+    if (op.op !== 'memory_facts' && op.op !== 'memory_record_evidence') continue;
+    const row = (op.after ?? op.before) as Record<string, MindValue> | null;
+    if (!row || typeof row.record_path !== 'string') continue;
+    if (op.group) {
+      const gSet = recordRefGroups.get(row.record_path) ?? new Set<string>();
+      gSet.add(findGroup(op.group));
+      recordRefGroups.set(row.record_path, gSet);
+    }
+    if (op.turn) {
+      const tSet = recordRefTurns.get(row.record_path) ?? new Set<string>();
+      tSet.add(JSON.stringify([op.turn.conversationId, op.turn.requestId]));
+      recordRefTurns.set(row.record_path, tSet);
+    }
+  }
+
+  for (const [recPath, recGrp] of recordGroup.entries()) {
+    const refGroups = recordRefGroups.get(recPath);
+    const refTurns = recordRefTurns.get(recPath);
+    if ((refGroups && refGroups.size > 1) || (refTurns && refTurns.size > 1)) {
+      sharedRecordPaths.add(recPath);
+    } else if (refGroups && refGroups.size === 1 && !sharedRecordPaths.has(recPath)) {
+      const [onlyGroup] = refGroups;
+      unionGroup(recGrp, onlyGroup);
     }
   }
 
   const withUnifiedGroups = collapsed.map(op => {
+    if (op.module === 'memory' && op.op === 'memory_records') {
+      const row = (op.after ?? op.before) as Record<string, MindValue> | null;
+      if (row && typeof row.path === 'string' && sharedRecordPaths.has(row.path)) {
+        const detached: Op = { ...op };
+        delete detached.group;
+        delete detached.turn;
+        return detached;
+      }
+    }
     if (!op.group) return op;
     const root = findGroup(op.group);
     return { ...op, group: groupPrefix ? `${groupPrefix}:${root}` : root };

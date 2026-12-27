@@ -15,8 +15,6 @@ export function emptyMindReply(system: unknown): string | undefined {
       curiosities: [],
       typedFacts: [],
     });
-  if (system === promptConstants.typedConsolidation)
-    return JSON.stringify({ merges: [], expirations: [], summaries: [] });
   if (system === promptConstants.review)
     return JSON.stringify({
       verdicts: [],

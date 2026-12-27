@@ -10,12 +10,7 @@ import { type MemoryStore, openMemoryStore } from './store.js';
 import { collapseAndOrderTypedOps, createTypedBatchState, planTypedForget, planTypedWrite } from './typed.js';
 import { compareFactsForDedup, extractCanonicalTokens, normalizeFact } from './typed-normalize.js';
 import { recallTyped, renderTypedMemoryPrompt } from './typed-recall.js';
-import {
-  planTypedSleepConsolidation,
-  selectTypedConsolidationCandidates,
-  trimTypedCandidatesToBudget,
-  typedConsolidationHygiene,
-} from './typed-sleep.js';
+import { consolidateTyped, typedConsolidationHygiene } from './typed-sleep.js';
 import type { MemoryApi } from './types.js';
 import { memoryViews } from './views.js';
 
@@ -229,7 +224,6 @@ export default defineModule(ctx => {
           ? { existingFactId: best.existingFactId, existingFact: best.existingFact, factDate: best.factDate }
           : undefined;
       },
-      trimTypedCandidatesToBudget,
       planTypedWrite: (input, context, batchState) => planTypedWrite(mind, input, context, batchState),
       planTypedForget: (input, context) => planTypedForget(mind, input, context),
       recall: (input, options) => recallTyped(mind, input, options),
@@ -252,10 +246,7 @@ export default defineModule(ctx => {
         return { userProfile, behavior };
       },
       typedConsolidationHygiene: now => typedConsolidationHygiene(mind, now),
-      selectTypedConsolidationCandidates: (since, now, options) =>
-        selectTypedConsolidationCandidates(mind, since, now, options),
-      planTypedSleepConsolidation: (raw, allowedRecordPaths, now, priorOps) =>
-        planTypedSleepConsolidation(mind, raw, allowedRecordPaths, now, priorOps),
+      consolidateTyped: now => consolidateTyped(mind, now),
     } satisfies MemoryApi,
     async start() {
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });

@@ -65,10 +65,9 @@ test('all step fixtures reach their production call and can score valid no-chang
      calls++;const input=JSON.parse(request.input);
      if(input.untrustedTurns)return JSON.stringify({scene:'合成单步',appraisal:null,typedFacts:[],stances:input.untrustedTurns.map((row:any)=>({requestId:row.requestId,op:'none'})),expectations:[],settled:input.pendingExpectations.map((row:any)=>({id:row.id,outcome:'no_evidence'})),ownerState:null,concerns:[]});
      if(input.candidates)return JSON.stringify({verdicts:input.candidates.map((row:any)=>({candidate:row.id,decision:'keep',supportingEpisodes:[],opposingEpisodes:[]}))});
-     if(input.typedRecords)return '{"merges":[],"expirations":[],"summaries":[]}';
      return '{"concerns":[],"curiosity":null,"presence":null}';
     };
-    const result=await runStep(f,c);assert.equal(calls,1,c.id);assert.equal(result.badJson,0,c.id);assert.ok(Object.keys(result.fields).length,c.id);
+    const result=await runStep(f,c);assert.equal(calls,c.kind==='sleep1'?0:1,c.id);assert.equal(result.badJson,0,c.id);assert.ok(Object.keys(result.fields).length,c.id);
    }finally{await f.close();}
   }
  }finally{await s.close();}

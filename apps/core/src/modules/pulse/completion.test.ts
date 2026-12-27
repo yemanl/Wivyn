@@ -122,23 +122,23 @@ test('length responses finish introspection and all model sleep phases with one 
     assert.equal(ctx.use('pulse').sleeps().at(-1)!.state, 'completed');
     const phases = db
       .prepare(
-        'SELECT sleep_phase,rejected FROM changesets WHERE sleep_id=? AND sleep_phase IN (1,2,4) ORDER BY sleep_phase',
+        'SELECT sleep_phase,rejected FROM changesets WHERE sleep_id=? AND sleep_phase IN (2,4) ORDER BY sleep_phase',
       )
       .all(String(ctx.use('pulse').sleeps().at(-1)!.id));
-    assert.equal(phases.length, 3);
+    assert.equal(phases.length, 2);
     for (const phase of phases) {
       const reasons = JSON.parse(String(phase.rejected));
       assert.equal(reasons.length, 1);
       assert.equal(reasons[0].reason, 'model_output_truncated');
     }
-    assert.equal(calls, 4);
+    assert.equal(calls, 3);
     now += 3600000;
     await ctx.use('pulse').drainDue();
-    assert.equal(calls, 4);
+    assert.equal(calls, 3);
     await core.close();
     core = await openCore(root, options);
     await ctx.use('pulse').drainDue();
-    assert.equal(calls, 4);
+    assert.equal(calls, 3);
   } finally {
     db.close();
     await core.close();
@@ -420,11 +420,11 @@ test('background mind calls omit artificial small maxTokens so reasoning models 
     now += 86_400_000;
     await ctx.use('pulse').drainDue();
     assert.equal(ctx.use('pulse').sleeps().at(-1)!.state, 'completed');
-    // Introspection + sleep phase 1 (consolidation) + phase 2 (review) + phase 4 (presence)
-    assert.equal(wireMaxTokens.length, 4);
+    // Introspection + sleep phase 2 (review) + phase 4 (presence); phase 1 consolidation is zero-LLM.
+    assert.equal(wireMaxTokens.length, 3);
     assert.deepEqual(
       wireMaxTokens,
-      [modelMaxTokens, modelMaxTokens, modelMaxTokens, modelMaxTokens],
+      [modelMaxTokens, modelMaxTokens, modelMaxTokens],
       'all background mind calls must pass model.maxTokens rather than 2000/6000',
     );
   } finally {

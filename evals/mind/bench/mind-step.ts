@@ -77,7 +77,8 @@ export async function runStep(f:C2Fixture,c:StepCase){
   const candidates=last?.input.candidates??[],written=planned.ops.filter(op=>op.op==='candidate_reviews').map(op=>String((op.after as any).id));
   fields.verdictCoverage=scoreLabels(candidates.map((row:any)=>row.id),written,written.length<candidates.length);
  }
- if(c.kind==='sleep1'||c.kind==='sleep4')fields.productionValidation=scoreLabels(['valid'],last?.validJson&&!rejected.length?['valid']:[],!observed.length);
+ if(c.kind==='sleep1')fields.productionValidation=scoreLabels(['valid'],!rejected.length?['valid']:[],false);
+ if(c.kind==='sleep4')fields.productionValidation=scoreLabels(['valid'],last?.validJson&&!rejected.length?['valid']:[],!observed.length);
  if(c.kind==='perspective')fields.retention=scoreLabels(['retained'],perspectiveItems(data).length?['retained']:[],!perspectiveItems(data).length);
  return {perspectiveEvidence:last?.input,perspectiveItems:perspectiveItems(data),fields,badJson:observed.filter(row=>!row.validJson).length,attempts:observed.length,rejections:rejected.map(row=>row.reason),missingDecisions:rejected.filter(row=>row.reason.startsWith('missing_')).length};
 }
