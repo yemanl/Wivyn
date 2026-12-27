@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { guardMemoryTextFields } from './secrets.js';
+import { guardMemoryTextFields, sanitizeRowSecrets } from './secrets.js';
 import { memoryOp } from './store.js';
 import type { MindValue } from '../../runtime/mind.js';
 import {
@@ -412,18 +412,18 @@ export function reviseMemory(store: MemoryStore, id: string, changes: Omit<Revis
     memoryOp('edges', { src: nodeId, dst: id, kind: 'refines', weight: 0.5, updated_at: now }),
     memoryOp(
       'nodes',
-      {
+      sanitizeRowSecrets({
         ...before,
         status: 'superseded',
         superseded_by: nodeId,
         valid_until: now,
         expired_at: now,
-      } as MindValue,
-      before as MindValue,
+      }) as MindValue,
+      sanitizeRowSecrets(before) as MindValue,
     ),
   ];
   const afterRec = after as Record<string, unknown>;
-  const syncOps = planLegacyNodeSupersessionSync(
+  const syncResult = planLegacyNodeSupersessionSync(
     store,
     id,
     {
@@ -452,6 +452,7 @@ export function reviseMemory(store: MemoryStore, id: string, changes: Omit<Revis
     },
     now,
   );
-  if (syncOps.length) ops.push(...syncOps);
+  if (syncResult.rejectedReason) throw new Error(syncResult.rejectedReason);
+  if (syncResult.ops.length) ops.push(...syncResult.ops);
   return { ops, nodeId };
 }

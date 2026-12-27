@@ -9,7 +9,8 @@ import {
   type MemoryProposal,
 } from '../../runtime/mind-schemas.js';
 import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
-import { guardMemoryTextFields, safeRejectionDiagnostic } from './secrets.js';
+import { guardMemoryTextFields,
+  sanitizeRowSecrets, safeRejectionDiagnostic } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
 import { planLegacyNodeSupersessionSync } from './typed-migrate.js';
 
@@ -150,6 +151,21 @@ export function memoryEncoding(store: MemoryStore) {
         (!old.length || Math.max(...positions) <= Math.max(...(old as number[])))
       )
         return refusal('supersession_requires_later_evidence');
+      // #12: Superseding a told/global procedure or any legacy node mapped to a protected typed fact
+      // requires owner evidence (cannot be bypassed via `source: 'observed'` backed only by Wivyn text).
+      const beforeRef = `node:${String(before.id)}`;
+      const isProtectedLegacy =
+        (String(before.kind) === 'procedure' && (String(before.source) === 'told' || before.scope == null)) ||
+        Boolean(
+          store.db
+            .prepare(
+              "SELECT 1 FROM memory_facts f LEFT JOIN memory_legacy_refs r ON r.fact_id=f.id WHERE (f.legacy_ref=? OR r.legacy_ref=?) AND f.type IN ('behavior','user_profile') AND f.status='active' LIMIT 1",
+            )
+            .get(beforeRef, beforeRef),
+        );
+      if (isProtectedLegacy && !evidence.some(ev => ev.role === 'owner')) {
+        return refusal('provenance_owner_required');
+      }
     } else if (proposal.target) return refusal('unexpected_target');
     if (proposal.links.some(link => !store.nodes([link.to]).length)) return refusal('unknown_link_target');
     const node = {
@@ -198,20 +214,7 @@ export function memoryEncoding(store: MemoryStore) {
       ),
     ];
     if (proposal.op === 'supersede' && before) {
-      ops.push(
-        memoryOp(
-          'nodes',
-          {
-            ...before,
-            status: 'superseded',
-            superseded_by: id,
-            valid_until: context.now,
-            expired_at: context.now,
-          } as MindValue,
-          before as MindValue,
-        ),
-      );
-      const syncOps = planLegacyNodeSupersessionSync(
+      const syncResult = planLegacyNodeSupersessionSync(
         store,
         String(before.id),
         {
@@ -221,7 +224,7 @@ export function memoryEncoding(store: MemoryStore) {
           title: proposal.title,
           content: proposal.content,
           scope: context.scope,
-          confidence: proposal.confidence,
+          confidence: node.confidence,
           created_at: context.now,
           valid_from: context.now,
           evidence: uniqueEvidence.map(row => ({
@@ -235,7 +238,23 @@ export function memoryEncoding(store: MemoryStore) {
         },
         context.now,
       );
-      if (syncOps.length) ops.push(...syncOps);
+      if (syncResult.rejectedReason) {
+        return refusal(syncResult.rejectedReason);
+      }
+      ops.push(
+        memoryOp(
+          'nodes',
+          sanitizeRowSecrets({
+            ...before,
+            status: 'superseded',
+            superseded_by: id,
+            valid_until: context.now,
+            expired_at: context.now,
+          }) as MindValue,
+          sanitizeRowSecrets(before) as MindValue,
+        ),
+      );
+      if (syncResult.ops.length) ops.push(...syncResult.ops);
     }
     for (const turn of context.turns.filter(t =>
       evidence.some(row => row.conversation_id === context.conversationId && row.request_id === t.requestId),

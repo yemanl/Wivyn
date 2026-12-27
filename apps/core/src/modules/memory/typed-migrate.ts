@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { localDay } from '../../runtime/local-day.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import type { StandingOrder } from '../automations/schema.js';
-import { detectSecrets, guardStandingOrderFields } from './secrets.js';
+import { detectSecrets, flattenStandingOrderClause, guardStandingOrderFields, sanitizeRowSecrets } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
 import {
   extractCanonicalTokens,
@@ -30,6 +30,7 @@ import {
   formatStandingOrderFact,
   getLegacyRef,
   groupOps,
+  isActiveLegacyRef,
   listLegacyRefsForFact,
   parseOrderTs,
   pushSummaryInvalidationOps,
@@ -140,12 +141,8 @@ export function planStandingOrderSync(
     return groupOps(ops, groupId);
   }
 
-  const sentenceCheck = validateSingleSentenceFact(factText);
-  if (!sentenceCheck.ok) {
-    return [];
-  }
-  const validatedFact = sentenceCheck.fact;
-  const normalized = normalizeFact(validatedFact);
+  const maxOrderChars = Math.min(3_000, Math.max(MAX_FACT_CHARS, factText.length));
+  const sentenceCheck = validateSingleSentenceFact(factText, maxOrderChars);
   const sanitizedScope = order.scope || null;
 
   // Source-version & suppression check (#10):
@@ -163,9 +160,26 @@ export function planStandingOrderSync(
     }
   }
 
+  // Always allow disabling an order even if its updated disabled text would fail active-fact validation (#10).
   if (!order.enabled) {
     const ops: Op[] = [];
     if (!existing) {
+      if (!sentenceCheck.ok) {
+        const nextRef: TypedLegacyRefRow = {
+          legacy_ref: legacyRef,
+          fact_id: null,
+          source_version: sourceVersion,
+          suppressed: 0,
+          updated_at: now,
+        };
+        batchState?.legacyRefs?.set(legacyRef, nextRef);
+        ops.push(
+          memoryOp('memory_legacy_refs', nextRef as unknown as MindValue, (existingRef ?? null) as unknown as MindValue),
+        );
+        return groupOps(ops, groupId);
+      }
+      const validatedFact = sentenceCheck.fact;
+      const normalized = normalizeFact(validatedFact);
       const resolved = resolveOrCreateRecord(store, 'behavior', undefined, now, batchState?.records);
       if (!resolved.ok) return [];
       if (resolved.resolved.changed) {
@@ -257,6 +271,11 @@ export function planStandingOrderSync(
   }
 
   // Enabled order
+  if (!sentenceCheck.ok) {
+    return [];
+  }
+  const validatedFact = sentenceCheck.fact;
+  const normalized = normalizeFact(validatedFact);
   if (existing && existing.status === 'active' && existing.normalized_fact === normalized && existing.scope === sanitizedScope) {
     if (!existingRef || existingRef.source_version !== sourceVersion || existingRef.suppressed !== 0) {
       const nextRef: TypedLegacyRefRow = {
@@ -310,6 +329,7 @@ export function planStandingOrderSync(
       legacyRef,
       legacySourceVersion: sourceVersion,
       allowLegacyRefUpdate: true,
+      maxFactChars: maxOrderChars,
       evidenceList: [
         {
           turn: { conversationId: 'standing_order', requestId: legacyRef },
@@ -340,6 +360,15 @@ export function planStandingOrderSync(
  * Invalidates the superseded node's typed projection if no other active source supports it,
  * and optionally projects the replacement procedure node in the same changeset.
  */
+function flattenLegacyProcedureText(rawText: string): string {
+  const cleaned = rawText
+    .split(/\r?\n/)
+    .map(line => line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/u, '').trim())
+    .filter(Boolean)
+    .join('; ');
+  return flattenStandingOrderClause(cleaned);
+}
+
 export function planLegacyNodeSupersessionSync(
   store: MemoryStore,
   supersededNodeId: string,
@@ -366,7 +395,7 @@ export function planLegacyNodeSupersessionSync(
     | undefined,
   now: number,
   batchState?: TypedBatchState,
-): readonly Op[] {
+): { ops: readonly Op[]; rejectedReason?: string | undefined } {
   const ops: Op[] = [];
   const effectiveBatch = batchState ?? createTypedBatchState();
   const oldRef = `node:${supersededNodeId}`;
@@ -376,22 +405,43 @@ export function planLegacyNodeSupersessionSync(
     findFactByLegacyRef(store, oldRef, effectiveBatch);
   const canonicalFact = resolveCanonicalFact(store, directFact, effectiveBatch);
 
+  const isProtectedCanonical =
+    canonicalFact !== undefined &&
+    (canonicalFact.type === 'behavior' || canonicalFact.type === 'user_profile');
+
+  // #12: Never let a non-owner-evidenced replacement (e.g. observed Wivyn-only revision) invalidate
+  // a protected typed projection (behavior / user_profile).
+  if (isProtectedCanonical && replacementNode) {
+    const hasOwnerEv = replacementNode.evidence.some(ev => ev.role === 'owner');
+    if (!hasOwnerEv) {
+      return { ops: [], rejectedReason: 'provenance_owner_required' };
+    }
+  }
+
+  // Validate replacement projection BEFORE forgetting the old projection so failure is atomic (#11).
+  if (replacementNode && replacementNode.kind === 'procedure') {
+    const scope = replacementNode.scope ? replacementNode.scope.trim() || null : null;
+    const eligible = scope !== null || replacementNode.source === 'told';
+    if (eligible) {
+      const hasOwnerEvidence = replacementNode.evidence.some(ev => ev.role === 'owner');
+      if (!scope && replacementNode.evidence.length > 0 && !hasOwnerEvidence) {
+        return { ops: [], rejectedReason: 'provenance_owner_required' };
+      }
+      if (
+        replacementNode.evidence.some(ev =>
+          isTurnBlocked(store, { conversationId: ev.conversation_id, requestId: ev.request_id }),
+        )
+      ) {
+        return { ops: [], rejectedReason: 'forgotten_evidence' };
+      }
+    }
+  }
+
   if (canonicalFact && canonicalFact.status === 'active') {
     const otherRefs = listLegacyRefsForFact(store, canonicalFact.id, effectiveBatch).filter(
-      r => r.legacy_ref !== oldRef && r.suppressed === 0,
+      r => r.legacy_ref !== oldRef && isActiveLegacyRef(store, r, effectiveBatch),
     );
-    // Check if another active (non-superseded) legacy node or standing order also supports this fact.
-    const hasOtherActiveSource = otherRefs.some(r => {
-      if (r.legacy_ref.startsWith('standing_order:')) return true;
-      if (r.legacy_ref.startsWith('node:')) {
-        const nid = r.legacy_ref.slice('node:'.length);
-        const n = store.db
-          .prepare("SELECT 1 FROM nodes WHERE id=? AND status='active' AND rewound=0")
-          .get(nid);
-        return Boolean(n);
-      }
-      return false;
-    });
+    const hasOtherActiveSource = otherRefs.length > 0;
     if (!hasOtherActiveSource) {
       const forgotten: TypedFactRow = {
         ...canonicalFact,
@@ -402,7 +452,7 @@ export function planLegacyNodeSupersessionSync(
         forget_reason: 'legacy_node_superseded',
       };
       effectiveBatch.facts.set(forgotten.id, forgotten);
-      ops.push(memoryOp('memory_facts', forgotten as unknown as MindValue, canonicalFact as unknown as MindValue));
+      ops.push(memoryOp('memory_facts', sanitizeRowSecrets(forgotten) as unknown as MindValue, sanitizeRowSecrets(canonicalFact) as unknown as MindValue));
       pushSummaryInvalidationOps(store, ops, canonicalFact.record_path, now, effectiveBatch);
     }
   }
@@ -417,79 +467,82 @@ export function planLegacyNodeSupersessionSync(
     const scope = replacementNode.scope ? replacementNode.scope.trim() || null : null;
     const eligible = scope !== null || replacementNode.source === 'told';
     if (eligible) {
-      const hasOwnerEvidence = replacementNode.evidence.some(ev => ev.role === 'owner');
-      if (!scope && replacementNode.evidence.length > 0 && !hasOwnerEvidence) {
-        return ops;
-      }
-      if (
-        replacementNode.evidence.some(ev =>
-          isTurnBlocked(store, { conversationId: ev.conversation_id, requestId: ev.request_id }),
-        )
-      ) {
-        return ops;
-      }
       const rawText = replacementNode.content.trim() || replacementNode.title.trim();
-      const collapsed = rawText.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
-      if (collapsed) {
-        const bounded =
-          collapsed.length > MAX_FACT_CHARS ? `${collapsed.slice(0, MAX_FACT_CHARS - 3).trimEnd()}...` : collapsed;
-        const type: TypedMemoryType = scope ? 'workstream' : 'behavior';
-        let meta: TypedWriteMeta;
-        if (scope) {
-          const parts = scope.replace(/[/\\]+$/, '').split(/[/\\]/);
-          const baseName = parts.at(-1) || 'project';
-          meta = { name: baseName, scope, date: localDay(replacementNode.created_at).date };
-        } else {
-          meta = { date: localDay(replacementNode.created_at).date };
-        }
-        const newLegacyRef = `node:${replacementNode.id}`;
-        const evidenceList: TypedVerifiedEvidence[] = replacementNode.evidence.length
-          ? replacementNode.evidence.map(ev => ({
-              turn: { conversationId: ev.conversation_id, requestId: ev.request_id },
-              provenanceOrigin: ev.role === 'owner' ? 'owner' : 'backgroundTask',
-              role: ev.role,
-              quote: ev.quote,
-              start: ev.start,
-              end: ev.end,
-            }))
-          : [
-              {
-                turn: { conversationId: 'legacy_node', requestId: newLegacyRef },
-                provenanceOrigin: 'migration',
-                role: 'system',
-                quote: '',
-                start: 0,
-                end: 0,
-              },
-            ];
-        const plan = planTypedWrite(
-          store,
-          { type, fact: bounded, meta },
-          {
-            provenance: 'migration',
-            source: 'migrated',
-            confidence: Number(replacementNode.confidence ?? 0.9),
-            now,
-            validFrom: replacementNode.valid_from ?? replacementNode.created_at,
-            scope,
-            legacyRef: newLegacyRef,
-            evidenceList,
-          },
-          effectiveBatch,
-        );
-        if (
-          plan.action === 'written' ||
-          plan.action === 'dedup_exact' ||
-          plan.action === 'dedup_near_merged' ||
-          plan.action === 'dedup_near_refined'
-        ) {
-          ops.push(...plan.ops);
-        }
+      const flattened = flattenLegacyProcedureText(rawText);
+      const collapsed = flattened ? `${flattened}.` : '';
+      if (!collapsed) {
+        return { ops: [], rejectedReason: 'fact_empty' };
+      }
+      const bounded =
+        collapsed.length > MAX_FACT_CHARS ? `${collapsed.slice(0, MAX_FACT_CHARS - 3).trimEnd()}...` : collapsed;
+      const type: TypedMemoryType = scope ? 'workstream' : 'behavior';
+      let meta: TypedWriteMeta;
+      if (scope) {
+        const parts = scope.replace(/[/\\]+$/, '').split(/[/\\]/);
+        const baseName = parts.at(-1) || 'project';
+        meta = { name: baseName, scope, date: localDay(replacementNode.created_at).date };
+      } else {
+        meta = { date: localDay(replacementNode.created_at).date };
+      }
+      const newLegacyRef = `node:${replacementNode.id}`;
+      const evidenceList: TypedVerifiedEvidence[] = replacementNode.evidence.length
+        ? replacementNode.evidence.map(ev => ({
+            turn: { conversationId: ev.conversation_id, requestId: ev.request_id },
+            provenanceOrigin: ev.role === 'owner' ? 'owner' : 'migration',
+            role: ev.role,
+            quote: ev.quote,
+            start: ev.start,
+            end: ev.end,
+          }))
+        : [
+            {
+              turn: { conversationId: 'legacy_node', requestId: newLegacyRef },
+              provenanceOrigin: 'migration',
+              role: 'system',
+              quote: '',
+              start: 0,
+              end: 0,
+            },
+          ];
+      const rawConf = Number(replacementNode.confidence ?? 0.9);
+      const normalizedConf = Number.isFinite(rawConf)
+        ? rawConf > 1
+          ? ([0.6, 0.75, 0.9][Math.min(3, Math.max(1, Math.round(rawConf))) - 1] ?? 0.9)
+          : Math.min(1, Math.max(0, rawConf))
+        : 0.9;
+      const plan = planTypedWrite(
+        store,
+        { type, fact: bounded, meta },
+        {
+          provenance: 'migration',
+          source: 'migrated',
+          confidence: normalizedConf,
+          now,
+          validFrom: replacementNode.valid_from ?? replacementNode.created_at,
+          scope,
+          legacyRef: newLegacyRef,
+          evidenceList,
+        },
+        effectiveBatch,
+      );
+      if (
+        plan.action === 'written' ||
+        plan.action === 'dedup_exact' ||
+        plan.action === 'dedup_near_merged' ||
+        plan.action === 'dedup_near_refined'
+      ) {
+        ops.push(...plan.ops);
+      } else {
+        // Atomic refusal (#11): never forget the old projection without a valid replacement!
+        return {
+          ops: [],
+          rejectedReason: plan.action === 'blocked_secret' ? 'secret_or_pii_blocked' : plan.action === 'rejected' ? plan.reason : 'migration_rejected',
+        };
       }
     }
   }
 
-  return ops;
+  return { ops };
 }
 
 /**
@@ -526,7 +579,7 @@ export function planLegacyMigration(
       | { status: string; rewound: number }
       | undefined;
     if (nodeRow && (nodeRow.status !== 'active' || Number(nodeRow.rewound) !== 0)) {
-      ops.push(...planLegacyNodeSupersessionSync(store, nodeId, undefined, now, batchState));
+      ops.push(...planLegacyNodeSupersessionSync(store, nodeId, undefined, now, batchState).ops);
     }
   }
 
@@ -547,7 +600,8 @@ export function planLegacyMigration(
     if (store.db.prepare('SELECT 1 FROM memory_facts WHERE legacy_ref=?').get(legacyRef)) continue;
 
     const rawText = String(node.content ?? '').trim() || String(node.title ?? '').trim();
-    const collapsed = rawText.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const flattened = flattenLegacyProcedureText(rawText);
+    const collapsed = flattened ? `${flattened}.` : '';
     if (!collapsed) continue;
     const bounded = collapsed.length > MAX_FACT_CHARS ? collapsed.slice(0, MAX_FACT_CHARS - 3).trimEnd() + '...' : collapsed;
 
@@ -595,7 +649,7 @@ export function planLegacyMigration(
     const evidenceList: TypedVerifiedEvidence[] = evidenceRows.length
       ? evidenceRows.map(ev => ({
           turn: { conversationId: ev.conversation_id, requestId: ev.request_id },
-          provenanceOrigin: ev.role === 'owner' ? 'owner' : 'backgroundTask',
+          provenanceOrigin: ev.role === 'owner' ? 'owner' : 'migration',
           role: ev.role,
           quote: ev.quote,
           start: ev.start,

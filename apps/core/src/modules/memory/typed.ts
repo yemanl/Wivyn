@@ -86,6 +86,7 @@ export type TypedWriteContext = {
   validFrom?: number | undefined;
   allowLegacyRefUpdate?: boolean | undefined;
   skipTombstoneCheck?: boolean | undefined;
+  maxFactChars?: number | undefined;
 };
 
 export type TypedConflictHint = {
@@ -412,10 +413,19 @@ export function planTypedWrite(
   // Reject supplied turn quotes whenever supporting turn text is unavailable or exactQuote fails (#22).
   let quoteStart = 0;
   let quoteEnd = 0;
+  if (context.evidenceList?.length) {
+    for (const ev of context.evidenceList) {
+      if (ev.role === 'system') continue;
+      const trimmedEv = ev.quote.trim();
+      if (!trimmedEv || !/[\p{L}\p{N}]/u.test(trimmedEv)) {
+        return { action: 'rejected', ops: [], reason: 'quote_not_exact' };
+      }
+    }
+  }
   if (
     input.meta?.quote !== undefined &&
     input.meta.quote.length > 0 &&
-    input.meta.quote.trim().length === 0 &&
+    (input.meta.quote.trim().length === 0 || !/[\p{L}\p{N}]/u.test(input.meta.quote)) &&
     !context.evidenceList?.length
   ) {
     return { action: 'rejected', ops: [], reason: 'quote_not_exact' };
@@ -473,7 +483,7 @@ export function planTypedWrite(
     return { ...ev, quote: scrubbed, end: ev.start + scrubbed.length };
   });
 
-  const sentenceCheck = validateSingleSentenceFact(effectiveFact);
+  const sentenceCheck = validateSingleSentenceFact(effectiveFact, context.maxFactChars);
   if (!sentenceCheck.ok) {
     return { action: 'rejected', ops: [], reason: sentenceCheck.reason };
   }
@@ -662,8 +672,20 @@ export function planTypedWrite(
       }
     };
     emitMetaEv('record', '');
-    if (recordBefore === null || (effectiveMeta?.name !== undefined && effectiveMeta.name.trim().length > 0)) {
+    if (recordBefore === null) {
       emitMetaEv('name', record.name);
+    } else if (effectiveMeta?.name !== undefined && effectiveMeta.name.trim().length > 0) {
+      const suppliedName = effectiveMeta.name.trim();
+      if (suppliedName.toLocaleLowerCase('en') === record.name.toLocaleLowerCase('en')) {
+        emitMetaEv('name', record.name);
+      } else {
+        // Writer identified the record via an alias or alternate label — record only what the writer supplied (#5).
+        emitMetaEv('name', suppliedName);
+        const existingAliases = parseAliases(record.aliases);
+        if (existingAliases.some(a => a.toLocaleLowerCase('en') === suppliedName.toLocaleLowerCase('en'))) {
+          emitMetaEv('alias', suppliedName);
+        }
+      }
     }
     for (const rawAlias of effectiveMeta?.aliases ?? []) {
       const trimmed = rawAlias.trim();

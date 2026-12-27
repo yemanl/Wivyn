@@ -137,11 +137,11 @@ const TIER_A_PATTERNS: readonly {
     category: 'password',
     pattern: /\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@[^\s]+/gi,
   },
-  // English password/passphrase/recovery code assignments with explicit = / : / ：
+  // English password/passphrase/recovery code assignments with explicit = / : / ： (including JSON {"password":"..."})
   {
     category: 'password',
     pattern:
-      /\b(?:password|passwd|pwd|passphrase|recovery\s+code|backup\s+code|pin\s+code)\b\s*(?:=|:|：)\s*(?:(["'`])([^\r\n]+?)\1|([^\s"'`,;。；，]{1,}))/gi,
+      /\b(?:password|passwd|pwd|passphrase|recovery\s+code|backup\s+code|pin\s+code)\b["'`]?\s*(?:=|:|：)\s*(?:(["'`])([^\r\n]+?)\1|([^\s"'`,;。；，}\]]{1,}))/gi,
     check: (match, text) => {
       const quoted = match[2];
       const bare = match[3]?.replace(/\.+$/, '');
@@ -167,10 +167,11 @@ const TIER_A_PATTERNS: readonly {
       return true;
     },
   },
-  // Explicit PIN assignment
+  // Explicit PIN assignment (including JSON {"pin":"1234"} and space-separated "PIN 1234")
   {
     category: 'password',
-    pattern: /\bpin\b\s*(?:is|was|=|:|：)\s*["'`]?(\d{3,12})["'`]?/gi,
+    pattern:
+      /\b(?:pin|passcode)\b["'`]?\s*(?:(?:is|was|=|:|：)\s*["'`]?(\d{3,12})["'`]?|(?:#\s*)?["'`]?(\d{4,12})["'`]?\b)/gi,
   },
   // Chinese password/passcode/verification code assignments
   {
@@ -206,10 +207,21 @@ const TIER_A_PATTERNS: readonly {
       'g',
     ),
   },
-  // Bearer token
+  // Bearer token (including shorter non-word credentials like "Bearer abcDEF12345")
   {
     category: 'token',
-    pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}(?![A-Za-z0-9._~+/=-])/gi,
+    pattern: /\bBearer\s+([A-Za-z0-9._~+/=-]{8,})(?![A-Za-z0-9._~+/=-])/gi,
+    check: (match, text) => {
+      const val = match[1] ?? '';
+      if (!val) return false;
+      if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
+      if (val.length >= 16) return true;
+      const hasUpper = /[A-Z]/.test(val);
+      const hasLower = /[a-z]/.test(val);
+      const hasDigit = /\d/.test(val);
+      const hasSym = /[._~+/=-]/.test(val);
+      return (hasUpper && hasLower && hasDigit) || (hasDigit && hasSym) || (val.length >= 8 && (hasUpper || hasLower) && hasDigit);
+    },
   },
   // JWT
   {
@@ -227,7 +239,7 @@ const TIER_A_PATTERNS: readonly {
     pattern: new RegExp(
       '(?:\\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|auth[_ -]?token|' +
         'client[_ -]?secret|secret[_ -]?key|private[_ -]?key|secret|token)\\b|' +
-        '(?:密钥|私钥|访问令牌))\\s*(?:is|was|是|为|=|:|：)\\s*["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
+        '(?:密钥|私钥|访问令牌))["\'`]?\\s*(?:is|was|是|为|=|:|：)\\s*["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
       'giu',
     ),
     check: match => Boolean(match[1] && isHighEntropySecret(match[1])),
@@ -235,7 +247,7 @@ const TIER_A_PATTERNS: readonly {
   // CVV / CVC values
   {
     category: 'payment_card',
-    pattern: /\b(?:cvv|cvc|card\s+security\s+code)\b\s*(?:is|=|:|：)?\s*\d{3,4}\b/gi,
+    pattern: /\b(?:cvv|cvc|card\s+security\s+code)\b["'`]?\s*(?:is|=|:|：)?\s*["'`]?\d{3,4}["'`]?\b/gi,
   },
 ];
 
@@ -282,7 +294,7 @@ const TIER_B_PATTERNS: readonly {
   {
     category: 'phone',
     pattern:
-      /(?:\b(?:phone|tel|telephone|mobile|cell)\b|(?:电话|手机|手机号|联系电话))\s*(?:number|num|no\.?|号码)?\s*(?:is|是|为|=|:|：)\s*(\+?[\d\s().-]{7,18}\d)/giu,
+      /(?:\b(?:phone|tel|telephone|mobile|cell)\b|(?:电话|手机|手机号|联系电话))["'`]?\s*(?:number|num|no\.?|号码)?["'`]?\s*(?:is|是|为|=|:|：)\s*["'`]?(\+?[\d\s().-]{7,18}\d)["'`]?/giu,
     check: match => {
       const digits = (match[1] ?? '').replace(/\D/g, '');
       return digits.length >= 7 && digits.length <= 15;
@@ -304,6 +316,17 @@ const TIER_B_PATTERNS: readonly {
   {
     category: 'street_address',
     pattern: /\b(?:Apt\.?|Suite|Ste\.?|Unit)\s*#?[A-Za-z0-9-]+(?:,\s*[A-Za-z\s]+)?,?\s+(?:[A-Z]{2}\s+)?\d{5}(?:-\d{4})?\b/gi,
+  },
+  // Explicit ZIP / postal code assignments (e.g., "ZIP code: 90210", {"zip":"90210"}, "postal code SW1A 1AA")
+  {
+    category: 'street_address',
+    pattern:
+      /\b(?:zip(?:[\s_-]?code)?|postal[\s_-]?code|postcode)\b["'`]?\s*(?:(?:is|was|=|:|：)\s*|\s+)["'`]?(\d{5}(?:-\d{4})?|[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}|[A-Z]\d[A-Z]\s*\d[A-Z]\d)["'`]?\b/gi,
+  },
+  // Explicit Chinese postal code assignments
+  {
+    category: 'street_address',
+    pattern: /(?:邮编|邮政编码)["'`]?\s*(?:是|为|=|:|：)?\s*["'`]?(\d{6})(?!\d)["'`]?/gu,
   },
   // Chinese granular street / building / unit / room addresses
   {
@@ -837,144 +860,12 @@ export function guardMemoryTextFields<T extends Record<string, string | undefine
   };
 }
 
-/**
- * Guard complete standing-order inputs before persistence or projection into typed memory.
- * Rejects secrets/PII in `id`, rejects Tier A anywhere, and redacts mixed Tier B across all fields.
- */
-export function guardStandingOrderFields<
-  T extends {
-    id?: string | undefined;
-    title: string;
-    scope?: string | undefined;
-    instructions: string;
-    boundaries?: string | undefined;
-  },
->(
-  input: T,
-):
-  | { blocked: true; categories: SecretCategory[]; message: string }
-  | { blocked: false; redacted: boolean; categories: SecretCategory[]; order: T; message?: string | undefined } {
-  const categories = new Set<SecretCategory>();
-  const inspect = (v: string | undefined): SecretSpan[] => {
-    if (!v) return [];
-    const spans = detectSecrets(v);
-    for (const s of spans) categories.add(s.category);
-    return spans;
-  };
-
-  const idSpans = inspect(input.id);
-  const titleSpans = inspect(input.title);
-  const scopeSpans = inspect(input.scope);
-  const instrSpans = inspect(input.instructions);
-  const boundSpans = inspect(input.boundaries);
-
-  const assemblePreview = (o: {
-    title: string;
-    scope?: string | undefined;
-    instructions: string;
-    boundaries?: string | undefined;
-  }): string[] => {
-    const scopePart = o.scope ? ` [${o.scope}]` : '';
-    const boundaryPart = o.boundaries ? ` (Boundaries: ${o.boundaries})` : '';
-    const full = `${o.title}${scopePart}: ${o.instructions}${boundaryPart}`
-      .replace(/[\r\n\t]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const pair = `${o.title}: ${o.instructions}`
-      .replace(/[\r\n\t]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return pair === full ? [full] : [full, pair];
-  };
-
-  const rawAssembledSpans = assemblePreview(input).flatMap(s => inspect(s));
-  const all = [...idSpans, ...titleSpans, ...scopeSpans, ...instrSpans, ...boundSpans, ...rawAssembledSpans];
-  if (all.some(s => s.tier === 'tier_a')) {
-    return { blocked: true, categories: [...categories].sort(), message: BLOCKED_SECRET_MESSAGE };
-  }
-  if (idSpans.some(s => s.tier === 'tier_b')) {
-    return { blocked: true, categories: [...categories].sort(), message: BLOCKED_PII_MESSAGE };
-  }
-  const hasTierB = all.some(s => s.tier === 'tier_b');
-  if (!hasTierB) {
-    return { blocked: false, redacted: false, categories: [], order: input };
-  }
-
-  const scrubbedTitle = titleSpans.length ? redactTierBSpans(input.title, titleSpans) : input.title;
-  const scrubbedScope =
-    input.scope !== undefined ? (scopeSpans.length ? redactTierBSpans(input.scope, scopeSpans) : input.scope) : undefined;
-  const scrubbedInstr = instrSpans.length ? redactTierBSpans(input.instructions, instrSpans) : input.instructions;
-  const scrubbedBound =
-    input.boundaries !== undefined
-      ? boundSpans.length
-        ? redactTierBSpans(input.boundaries, boundSpans)
-        : input.boundaries
-      : undefined;
-
-  // Re-scan assembled sentence after per-field scrubbing to catch cross-field credentials/PII split across title/instructions/boundaries.
-  const scrubbedAssembledSpans = assemblePreview({
-    title: scrubbedTitle,
-    scope: scrubbedScope,
-    instructions: scrubbedInstr,
-    boundaries: scrubbedBound,
-  }).flatMap(s => inspect(s));
-  if (scrubbedAssembledSpans.some(s => s.tier === 'tier_a')) {
-    return { blocked: true, categories: [...categories].sort(), message: BLOCKED_SECRET_MESSAGE };
-  }
-  if (scrubbedAssembledSpans.some(s => s.tier === 'tier_b')) {
-    return { blocked: true, categories: [...categories].sort(), message: BLOCKED_PII_MESSAGE };
-  }
-
-  const joinedBody = [scrubbedTitle, scrubbedInstr, scrubbedBound].filter(Boolean).join(' ');
-  if (countSubstantiveRemainingTokens(joinedBody) < 4) {
-    return { blocked: true, categories: [...categories].sort(), message: BLOCKED_PII_MESSAGE };
-  }
-
-  return {
-    blocked: false,
-    redacted: true,
-    categories: [...categories].sort(),
-    order: {
-      ...input,
-      title: scrubbedTitle,
-      ...(scrubbedScope !== undefined ? { scope: scrubbedScope } : {}),
-      instructions: scrubbedInstr,
-      ...(scrubbedBound !== undefined ? { boundaries: scrubbedBound } : {}),
-    },
-    message: REDACTED_PII_MESSAGE,
-  };
-}
-
-const SAFE_REJECTION_KEYS = new Set([
-  'id',
-  'requestId',
-  'target',
-  'op',
-  'kind',
-  'type',
-  'recordPath',
-  'factId',
-  'legacyNodeId',
-  'outcome',
-  'status',
-]);
-
-/**
- * Strip raw model prose / secrets from rejected proposals before writing into `changesets.rejected`.
- * Retains only safe, secret-free structural metadata needed for diagnostics.
- */
-export function safeRejectionDiagnostic(value: unknown): string | null {
-  if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value)) {
-    return null;
-  }
-  const out: Record<string, string | number | boolean> = {};
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (!SAFE_REJECTION_KEYS.has(k)) continue;
-    if (typeof v === 'string') {
-      if (v.length <= 200 && detectSecrets(v).length === 0) out[k] = v;
-    } else if (typeof v === 'number' || typeof v === 'boolean') {
-      out[k] = v;
-    }
-  }
-  return Object.keys(out).length > 0 ? JSON.stringify(out) : null;
-}
+export {
+  flattenStandingOrderClause,
+  guardStandingOrderFields,
+  redactAllSecretSpans,
+  renderStandingOrderBounded,
+  renderStandingOrderUnbounded,
+  safeRejectionDiagnostic,
+  sanitizeRowSecrets,
+} from './mind-secrets-guards.js';

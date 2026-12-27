@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { MemoryProposalSchema } from '../../runtime/mind-schemas.js';
 const text = z.string().min(1).max(4000);
 const ordinal = z.union([z.literal(-2), z.literal(-1), z.literal(0), z.literal(1), z.literal(2)]);
-const quote = z.strictObject({ requestId: text, role: z.enum(['owner', 'wivyn']), text });
+const quoteText = z.string().min(1).max(4000).refine(value => value.trim().length > 0 && /[\p{L}\p{N}]/u.test(value), { message: 'substantive_quote_required' });
+const quote = z.strictObject({ requestId: text, role: z.enum(['owner', 'wivyn']), text: quoteText });
 export const introspectionSchemas = {
   scene: text,
   appraisal: z

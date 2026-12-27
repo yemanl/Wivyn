@@ -61,6 +61,7 @@ const BULLET_LIST_RE = /(?:^|\r?\n)\s*(?:[-*•]\s+|\d+[.)]\s+)/u;
 /** Validate and normalize whitespace of a self-contained single-sentence fact. */
 export function validateSingleSentenceFact(
   raw: string,
+  maxChars = MAX_FACT_CHARS,
 ): { ok: true; fact: string } | { ok: false; reason: 'fact_empty' | 'fact_too_long' | 'fact_must_be_single_sentence' } {
   const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   if (lines.length === 0) return { ok: false, reason: 'fact_empty' };
@@ -75,7 +76,7 @@ export function validateSingleSentenceFact(
   }
   const collapsed = raw.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!collapsed) return { ok: false, reason: 'fact_empty' };
-  if (collapsed.length > MAX_FACT_CHARS) return { ok: false, reason: 'fact_too_long' };
+  if (collapsed.length > maxChars) return { ok: false, reason: 'fact_too_long' };
 
   // Mask URLs, decimals/versions, abbreviations, initials, and ellipses before counting sentence endings.
   const masked = collapsed
@@ -105,21 +106,26 @@ function stripThousandsCommas(text: string): string {
   return text.replace(/(?<![\d.,])(\d{1,3}(?:,\d{3})+)(?![\d,])/g, match => match.replace(/,/g, ''));
 }
 
-export function normalizeFact(fact: string): string {
-  let s = fact
-    .normalize('NFKC')
-    .toLocaleLowerCase('en')
+function normalizeUnicodeOperators(text: string): string {
+  return text
     .replace(/[‘’`´]/g, "'")
     .replace(/[“”]/g, '"')
-    .replace(/[–—―]/g, '-')
+    .replace(/[–—―−﹣－]/g, '-')
+    .replace(/<=/g, '≤')
+    .replace(/>=/g, '≥')
+    .replace(/!=/g, '≠');
+}
+
+export function normalizeFact(fact: string): string {
+  let s = normalizeUnicodeOperators(fact.normalize('NFKC').toLocaleLowerCase('en'))
     .replace(/[\r\n\t]+/g, ' ')
     .trim();
   // Remove only valid thousands-grouped commas (e.g. "$50,000" -> "$50000", keeping "1,2" distinct from "12").
   s = stripThousandsCommas(s);
   // Strip leading and trailing terminal punctuation.
   s = s.replace(/^[.。!！;；?？,\s]+|[.。!！;；?？,\s]+$/gu, '');
-  // Strip redundant internal punctuation except value/ID/sign-significant characters.
-  s = s.replace(/[^\p{L}\p{N}.\-+_/#%$€¥£:\s]/gu, ' ');
+  // Strip redundant internal punctuation except value/ID/sign/comparison-significant characters.
+  s = s.replace(/[^\p{L}\p{N}.\-+_/#%$€¥£:<>≤≥≠≈~=\s]/gu, ' ');
   // Strip standalone periods that are not inside decimals/versions/identifiers.
   s = s.replace(/(?<![\p{L}\p{N}])\.+|\.+(?![\p{L}\p{N}])/gu, ' ');
   return s.replace(/\s+/g, ' ').trim();
@@ -155,13 +161,7 @@ function extractCjkTokens(text: string): string[] {
 
 /** Extract canonical tokens (identifiers, non-stopword words, CJK bigrams/singles) for dedup and recall. */
 export function extractCanonicalTokens(fact: string): string[] {
-  const folded = stripThousandsCommas(
-    fact
-      .normalize('NFKC')
-      .toLocaleLowerCase('en')
-      .replace(/[‘’`´]/g, "'")
-      .replace(/[–—―]/g, '-'),
-  );
+  const folded = stripThousandsCommas(normalizeUnicodeOperators(fact.normalize('NFKC').toLocaleLowerCase('en')));
 
   const tokens = new Set<string>();
 
@@ -193,17 +193,17 @@ const VALUE_PATTERNS = [
   /\b\d{4}\/\d{1,2}\/\d{1,2}\b/g,
   /\d{4}年\d{1,2}月(?:\d{1,2}[日号])?/gu,
   /\d{1,2}月\d{1,2}[日号]/gu,
-  // Claim signed/currency/percentage spans BEFORE semver so "+5.5%" and "-5.5%" never lose their sign.
-  /(?<![\p{L}\p{N}])[+-]?[$€¥£]\s*\d+(?:\.\d+)?(?:\s*[kmb])?\b/giu,
-  /(?<![\p{L}\p{N}])[+-]?\d+(?:\.\d+)?\s*(?:usd|eur|cny|rmb|gbp)\b/giu,
-  /(?<![\p{L}\p{N}])[+-]?\d+(?:\.\d+)?(?:元|美元|万|亿)/gu,
-  /(?<![\p{L}\p{N}])[+-]?\d+(?:\.\d+)?%/gu,
-  /(?<![\p{L}\p{N}])[+-]\d+(?:\.\d+)?\b/gu,
-  /(?<![\p{L}\p{N}+\-$€¥£])(?:v\d+\.\d+(?:\.\d+)*(?:-[a-z0-9.]+)?|\d+\.\d+\.\d+(?:-[a-z0-9.]+)?|\d+\.\d+-[a-z0-9.]+)\b/giu,
+  // Claim comparison/signed/currency/percentage spans BEFORE semver; allow CJK prefixes (e.g. "费用为100万元").
+  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?[$€¥£]\s*\d+(?:\.\d+)?(?:\s*[kmb])?\b/giu,
+  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?\d+(?:\.\d+)?\s*(?:usd|eur|cny|rmb|gbp)\b/giu,
+  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?\d+(?:\.\d+)?(?:万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|人民币|美元|欧元|港币|日元|英镑|元)/gu,
+  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?\d+(?:\.\d+)?%/gu,
+  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]\d+(?:\.\d+)?\b/gu,
+  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF+\-$€¥£<>≤≥≠≈~=])(?:v\d+\.\d+(?:\.\d+)*(?:-[a-z0-9.]+)?|\d+\.\d+\.\d+(?:-[a-z0-9.]+)?|\d+\.\d+-[a-z0-9.]+)\b/giu,
   /\b(?:pr|adr|issue|bug|ticket|rfc|m\d|q[1-4])[-_#]?\d+\b/gi,
   /\b[a-z]{1,6}-\d+\b/gi,
   /#\d+\b/g,
-  /(?<![\p{L}\p{N}])[+-]?\d+(?:\.\d+)?\b/gu,
+  /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF])(?:[<>≤≥≠≈~=]\s*)?[+-]?\d+(?:\.\d+)?\b/gu,
 ];
 
 type ValueOccurrence = {
@@ -238,12 +238,7 @@ function extractContentTokensSequence(text: string): string[] {
 }
 
 function extractValueOccurrences(fact: string): ValueOccurrence[] {
-  const folded = stripThousandsCommas(
-    fact
-      .normalize('NFKC')
-      .toLocaleLowerCase('en')
-      .replace(/[–—―]/g, '-'),
-  );
+  const folded = stripThousandsCommas(normalizeUnicodeOperators(fact.normalize('NFKC').toLocaleLowerCase('en')));
 
   const claimed: { start: number; end: number; value: string }[] = [];
 
@@ -322,11 +317,7 @@ const NEGATION_AUX_STOPWORDS = new Set([
  * (e.g. "prefers tea not coffee" vs "prefers coffee not tea") are never silently merged.
  */
 export function extractNegationPolarity(fact: string): string {
-  const folded = fact
-    .normalize('NFKC')
-    .toLocaleLowerCase('en')
-    .replace(/[‘’`´]/g, "'")
-    .replace(/[–—―]/g, '-');
+  const folded = normalizeUnicodeOperators(fact.normalize('NFKC').toLocaleLowerCase('en'));
 
   const hits: { start: number; end: number; canonical: string }[] = [];
   for (const m of folded.matchAll(ENGLISH_NEGATION_RE)) {
@@ -471,19 +462,125 @@ function valueBindingsCompatible(a: readonly ValueOccurrence[], b: readonly Valu
     return true;
   };
 
-  // Small n (typically 2-6 values in a single sentence): exact backtracking matching.
-  const used = new Array<boolean>(b.length).fill(false);
-  const matchFrom = (i: number): boolean => {
-    if (i === a.length) return true;
-    for (let j = 0; j < b.length; j++) {
-      if (used[j] || !pairCompatible(i, j)) continue;
-      used[j] = true;
-      if (matchFrom(i + 1)) return true;
-      used[j] = false;
+  // Bound total value count and match per value component via Kuhn's polynomial O(k^3) augmenting-path algorithm (#16).
+  if (a.length > 64) return false;
+  const groupsA = new Map<string, number[]>();
+  const groupsB = new Map<string, number[]>();
+  for (let i = 0; i < a.length; i++) {
+    const val = a[i]!.value;
+    const list = groupsA.get(val);
+    if (list) list.push(i);
+    else groupsA.set(val, [i]);
+  }
+  for (let j = 0; j < b.length; j++) {
+    const val = b[j]!.value;
+    const list = groupsB.get(val);
+    if (list) list.push(j);
+    else groupsB.set(val, [j]);
+  }
+  if (groupsA.size !== groupsB.size) return false;
+
+  for (const [val, idxsA] of groupsA) {
+    const idxsB = groupsB.get(val);
+    if (!idxsB || idxsA.length !== idxsB.length) return false;
+    const k = idxsA.length;
+    if (k > 32) return false;
+    if (k === 1) {
+      if (!pairCompatible(idxsA[0]!, idxsB[0]!)) return false;
+      continue;
     }
-    return false;
-  };
-  return matchFrom(0);
+    const matchB = new Int32Array(k).fill(-1);
+    const visited = new Uint8Array(k);
+    const augment = (u: number): boolean => {
+      const idxA = idxsA[u]!;
+      for (let v = 0; v < k; v++) {
+        if (visited[v] || !pairCompatible(idxA, idxsB[v]!)) continue;
+        visited[v] = 1;
+        if (matchB[v] === -1 || augment(matchB[v]!)) {
+          matchB[v] = u;
+          return true;
+        }
+      }
+      return false;
+    };
+    for (let u = 0; u < k; u++) {
+      visited.fill(0);
+      if (!augment(u)) return false;
+    }
+  }
+  return true;
+}
+
+const COORDINATOR_TOKENS = new Set(['and', 'or', 'plus', 'vs', '和', '与', '及', '或', '跟', '同']);
+
+function extractOrderedTokensWithPrepositions(normalized: string): string[] {
+  const out: string[] = [];
+  for (const m of normalized.matchAll(/[\p{L}\p{N}]+(?:[._:/#-][\p{L}\p{N}]+)*/gu)) {
+    const tok = m[0];
+    let isPureCjk = true;
+    for (let i = 0; i < tok.length; ) {
+      const cp = tok.codePointAt(i)!;
+      if (!isCjkCodePoint(cp)) {
+        isPureCjk = false;
+        break;
+      }
+      i += cp > 0xffff ? 2 : 1;
+    }
+    if (isPureCjk) {
+      for (const ch of [...tok]) out.push(ch);
+    } else {
+      out.push(tok);
+    }
+  }
+  return out;
+}
+
+/**
+ * Detect grammatical role swaps where two unique tokens trade sides across a shared non-coordinator pivot
+ * (e.g., "Alice receives payment from Bob for consulting $500" vs "Bob receives payment from Alice ... $500").
+ * Block shifts ("In Q4, Alice leads backend" vs "Alice leads backend in Q4") and simple "A and B" coordinate
+ * swaps never trigger this condition because no non-coordinator pivot stays strictly between swapped elements.
+ */
+export function hasRoleSwapAroundPivot(normA: string, normB: string): boolean {
+  const tokA = extractOrderedTokensWithPrepositions(normA);
+  const tokB = extractOrderedTokensWithPrepositions(normB);
+  const countA = new Map<string, number>();
+  const countB = new Map<string, number>();
+  for (const t of tokA) countA.set(t, (countA.get(t) ?? 0) + 1);
+  for (const t of tokB) countB.set(t, (countB.get(t) ?? 0) + 1);
+
+  const posA = new Map<string, number>();
+  const posB = new Map<string, number>();
+  const uniqueCommon: string[] = [];
+  for (let i = 0; i < tokA.length; i++) {
+    const t = tokA[i]!;
+    if (countA.get(t) === 1 && countB.get(t) === 1) {
+      posA.set(t, i);
+      uniqueCommon.push(t);
+    }
+  }
+  if (uniqueCommon.length < 3) return false;
+  for (let i = 0; i < tokB.length; i++) {
+    const t = tokB[i]!;
+    if (posA.has(t)) posB.set(t, i);
+  }
+
+  for (const pivot of uniqueCommon) {
+    if (COORDINATOR_TOKENS.has(pivot)) continue;
+    const pA = posA.get(pivot)!;
+    const pB = posB.get(pivot)!;
+    let hasLeftToRight = false;
+    let hasRightToLeft = false;
+    for (const tok of uniqueCommon) {
+      if (tok === pivot || COORDINATOR_TOKENS.has(tok)) continue;
+      const aPos = posA.get(tok)!;
+      const bPos = posB.get(tok)!;
+      if (aPos < pA && bPos > pB) hasLeftToRight = true;
+      else if (aPos > pA && bPos < pB) hasRightToLeft = true;
+      if (hasLeftToRight && hasRightToLeft) return true;
+    }
+  }
+  return false;
 }
 
 export type DedupComparison =
@@ -541,8 +638,11 @@ export function compareFactsForDedup(
   const isNear = jaccard >= 0.82 || (containment >= 0.9 && minLen >= 4) || (minLen < 5 && dice >= 0.85);
   if (!isNear) return { kind: 'distinct' };
 
-  // Guard against subject/object swaps (e.g. "Alice reports to Bob" vs "Bob reports to Alice",
-  // or "Alice paid Bob $500" vs "Bob paid Alice $500").
+  // Guard against subject/object swaps (e.g. "Alice receives payment from Bob ... $500" vs
+  // "Bob receives payment from Alice ... $500", "Alice reports to Bob" vs "Bob reports to Alice").
+  if (hasRoleSwapAroundPivot(existing.normalizedFact, incoming.normalizedFact)) {
+    return { kind: 'conflict', stemOverlap: 1 };
+  }
   const seqA = extractContentTokensSequence(existing.normalizedFact);
   const seqB = extractContentTokensSequence(incoming.normalizedFact);
   if (setA.size === setB.size && intersection === setA.size && orderedBigramDice(seqA, seqB) < 0.5) {

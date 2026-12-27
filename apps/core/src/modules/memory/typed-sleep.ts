@@ -6,6 +6,7 @@ import { detectSecrets, scanTypedWriteSecrets } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
 import {
   isFactDemonstrablyElapsed,
+  lexicalGroundingStats,
   trimTypedCandidatesToBudget,
   validateSleepSemanticPreservation,
   type TypedSleepFactCursor,
@@ -14,6 +15,7 @@ export { isFactDemonstrablyElapsed, trimTypedCandidatesToBudget, type TypedSleep
 import {
   compareFactsForDedup,
   extractCanonicalTokens,
+  extractCriticalValues,
   normalizeFact,
   validateSingleSentenceFact,
 } from './typed-normalize.js';
@@ -179,6 +181,7 @@ export function selectTypedConsolidationCandidates(
   options?: {
     priorityPaths?: readonly string[] | undefined;
     recentlyProcessedPaths?: readonly string[] | undefined;
+    recentlyProcessedLegacyIds?: readonly string[] | undefined;
     factCursors?: Readonly<Record<string, TypedSleepFactCursor>> | undefined;
   },
 ): {
@@ -267,21 +270,24 @@ export function selectTypedConsolidationCandidates(
     });
   }
 
+  const recentLegacyIds = new Set(options?.recentlyProcessedLegacyIds ?? []);
   const legacyRows = store.db
     .prepare(
-      `SELECT n.id, n.kind, n.title, n.content, n.source, n.confidence,
+      `SELECT n.id, n.kind, n.title, n.content, n.source, n.confidence, n.created_at,
               EXISTS(SELECT 1 FROM evidence e WHERE e.node_id = n.id AND e.role = 'owner') AS has_owner_ev
        FROM nodes n
        WHERE n.kind IN ('concept','belief')
          AND n.status = 'active'
          AND n.rewound = 0
          AND n.confidence >= 0.7
+         AND EXISTS (SELECT 1 FROM evidence e WHERE e.node_id = n.id)
          AND NOT EXISTS (SELECT 1 FROM memory_facts f WHERE f.legacy_ref = 'node:' || n.id)
          AND NOT EXISTS (SELECT 1 FROM memory_legacy_refs r WHERE r.legacy_ref = 'node:' || n.id)
+         AND (n.created_at > ? OR n.id NOT IN (SELECT value FROM json_each(?)))
        ORDER BY n.confidence DESC, n.created_at DESC, n.id ASC
        LIMIT 12`,
     )
-    .all() as {
+    .all(since, JSON.stringify([...recentLegacyIds])) as {
     id: string;
     kind: string;
     title: string;
@@ -331,6 +337,8 @@ export function planTypedSleepConsolidation(
   const rejected: Rejection[] = [];
   const touchedFacts = new Set<string>();
   const modifiedRecordPaths = new Set<string>();
+  const expiredFactsByPath = new Map<string, TypedFactRow[]>();
+  const carriedEvidenceByFactId = new Map<string, Record<string, MindValue>[]>();
   const batchState = createTypedBatchState();
 
   // Seed batchState with any record updates already planned by deterministic hygiene pass.
@@ -532,6 +540,7 @@ export function planTypedSleepConsolidation(
       }
     }
 
+    carriedEvidenceByFactId.set(mergedId, carriedEvidence);
     for (const ev of carriedEvidence) {
       mergeOps.push(memoryOp('memory_fact_evidence', { ...ev, fact_id: mergedId } as MindValue));
     }
@@ -568,7 +577,7 @@ export function planTypedSleepConsolidation(
       reject(`expirations[${index}]`, 'invalid_expiration_target');
       continue;
     }
-    if (!isFactDemonstrablyElapsed(row.fact, row.valid_from, now)) {
+    if (!isFactDemonstrablyElapsed(row.fact, row.valid_from, now, row.type)) {
       reject(`expirations[${index}]`, 'expiration_not_time_bound');
       continue;
     }
@@ -587,6 +596,9 @@ export function planTypedSleepConsolidation(
     });
     batchState.facts.set(row.id, after);
     modifiedRecordPaths.add(row.record_path);
+    const expList = expiredFactsByPath.get(row.record_path) ?? [];
+    expList.push(row);
+    expiredFactsByPath.set(row.record_path, expList);
   }
 
   // 3. Concise summaries (world and workstream only) + record provenance tracking (#13, #20)
@@ -614,6 +626,49 @@ export function planTypedSleepConsolidation(
       reject(`summaries[${index}]`, 'summary_type_not_allowed');
       continue;
     }
+
+    // Compute final effective active facts AFTER same-batch merges and expirations (#19).
+    const dbActiveRows = store.db
+      .prepare("SELECT * FROM memory_facts WHERE record_path=? AND status='active'")
+      .all(current.path) as TypedFactRow[];
+    const effectiveActiveById = new Map<string, TypedFactRow>();
+    for (const r of dbActiveRows) effectiveActiveById.set(r.id, r);
+    for (const [fid, fRow] of batchState.facts) {
+      if (fRow.record_path !== current.path) continue;
+      if (fRow.status === 'active') effectiveActiveById.set(fid, fRow);
+      else effectiveActiveById.delete(fid);
+    }
+    const effectiveActiveFacts = [...effectiveActiveById.values()];
+    if (effectiveActiveFacts.length === 0) {
+      reject(`summaries[${index}]`, 'summary_no_active_facts');
+      continue;
+    }
+
+    const activeCorpus = [...effectiveActiveFacts.map(f => f.fact), current.name];
+    const expiredForPath = expiredFactsByPath.get(current.path) ?? [];
+    if (expiredForPath.length > 0) {
+      const activeVals = new Set(activeCorpus.flatMap(t => extractCriticalValues(t)));
+      const expiredVals = new Set(expiredForPath.flatMap(f => extractCriticalValues(f.fact)));
+      const summaryVals = extractCriticalValues(trimmed);
+      if (summaryVals.some(v => expiredVals.has(v) && !activeVals.has(v))) {
+        reject(`summaries[${index}]`, 'summary_references_expired_fact');
+        continue;
+      }
+      const activeGrounding = lexicalGroundingStats(trimmed, activeCorpus);
+      const expiredOnlyGrounding = lexicalGroundingStats(
+        trimmed,
+        expiredForPath.map(f => f.fact),
+      );
+      if (
+        activeGrounding.total === 0 ||
+        activeGrounding.grounded === 0 ||
+        (activeGrounding.ratio < 0.4 && expiredOnlyGrounding.ratio > activeGrounding.ratio)
+      ) {
+        reject(`summaries[${index}]`, 'summary_references_expired_fact');
+        continue;
+      }
+    }
+
     summarizedPaths.add(sum.recordPath);
     const after: TypedRecordRow = {
       ...current,
@@ -627,15 +682,26 @@ export function planTypedSleepConsolidation(
     });
     batchState.records.set(current.path, after);
 
-    // Track summary provenance from the record's active facts' turns so erasure clears the summary (#13).
-    const activeTurns = store.db
-      .prepare(
-        `SELECT DISTINCT e.conversation_id, e.request_id
-         FROM memory_fact_evidence e
-         JOIN memory_facts f ON f.id = e.fact_id
-         WHERE f.record_path = ? AND f.status = 'active'`,
-      )
-      .all(current.path) as { conversation_id: string; request_id: string }[];
+    // Track summary provenance ONLY from the record's final effective active facts (#13, #19).
+    const activeTurnMap = new Map<string, { conversation_id: string; request_id: string }>();
+    for (const af of effectiveActiveFacts) {
+      const carried = carriedEvidenceByFactId.get(af.id);
+      if (carried) {
+        for (const ev of carried) {
+          const cid = String(ev.conversation_id ?? '');
+          const rid = String(ev.request_id ?? '');
+          if (cid && rid) activeTurnMap.set(JSON.stringify([cid, rid]), { conversation_id: cid, request_id: rid });
+        }
+      } else {
+        const evs = store.db
+          .prepare('SELECT DISTINCT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
+          .all(af.id) as { conversation_id: string; request_id: string }[];
+        for (const ev of evs) {
+          activeTurnMap.set(JSON.stringify([ev.conversation_id, ev.request_id]), ev);
+        }
+      }
+    }
+    const activeTurns = [...activeTurnMap.values()];
     for (const t of activeTurns) {
       const key = JSON.stringify([current.path, 'summary', trimmed, t.conversation_id, t.request_id]);
       if (batchState.recordEvidenceKeys?.has(key)) continue;

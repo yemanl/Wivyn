@@ -191,14 +191,16 @@ export function mindLog(
         record.hash,
       );
       if (toolReceipt) {
-        try {
+        const hasReceiptsTable = Boolean(
+          db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_receipts'").get(),
+        );
+        if (hasReceiptsTable) {
+          // Propagate receipt insertion errors so the journal transaction rolls back atomically (#22).
           db.prepare('INSERT OR REPLACE INTO tool_receipts(summary, result, created_at) VALUES (?,?,?)').run(
             toolReceipt.summary,
             toolReceipt.build(record.id, rejected),
             record.createdAt,
           );
-        } catch {
-          // Table may not exist in synthetic unit test DBs without full pulse migrations.
         }
       }
       if (record.sleep) {

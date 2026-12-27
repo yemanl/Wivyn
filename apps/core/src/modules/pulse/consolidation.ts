@@ -37,11 +37,12 @@ function mergeOps(target: Op[], incoming: readonly Op[]): void {
 export type TypedSleepCursorState = {
   deferredPaths: string[];
   recentlyProcessedPaths: string[];
+  recentlyProcessedLegacyIds: string[];
   factCursors: Record<string, { validFrom: number; id: string }>;
 };
 
 export function loadPreviousTypedSleepState(database?: () => DatabaseSync): TypedSleepCursorState {
-  if (!database) return { deferredPaths: [], recentlyProcessedPaths: [], factCursors: {} };
+  if (!database) return { deferredPaths: [], recentlyProcessedPaths: [], recentlyProcessedLegacyIds: [], factCursors: {} };
   try {
     const db = database();
     const row = db
@@ -52,10 +53,11 @@ export function loadPreviousTypedSleepState(database?: () => DatabaseSync): Type
          ORDER BY c.seq DESC LIMIT 1`,
       )
       .get() as { sleep_data?: string } | undefined;
-    if (!row?.sleep_data) return { deferredPaths: [], recentlyProcessedPaths: [], factCursors: {} };
+    if (!row?.sleep_data) return { deferredPaths: [], recentlyProcessedPaths: [], recentlyProcessedLegacyIds: [], factCursors: {} };
     const parsed = JSON.parse(String(row.sleep_data)) as {
       typedDeferredPaths?: unknown;
       typedConsolidatedPaths?: unknown;
+      typedReviewedLegacyNodeIds?: unknown;
       typedFactCursors?: unknown;
     };
     const factCursors: Record<string, { validFrom: number; id: string }> = {};
@@ -85,10 +87,13 @@ export function loadPreviousTypedSleepState(database?: () => DatabaseSync): Type
       recentlyProcessedPaths: Array.isArray(parsed.typedConsolidatedPaths)
         ? parsed.typedConsolidatedPaths.filter((x): x is string => typeof x === 'string')
         : [],
+      recentlyProcessedLegacyIds: Array.isArray(parsed.typedReviewedLegacyNodeIds)
+        ? parsed.typedReviewedLegacyNodeIds.filter((x): x is string => typeof x === 'string')
+        : [],
       factCursors,
     };
   } catch {
-    return { deferredPaths: [], recentlyProcessedPaths: [], factCursors: {} };
+    return { deferredPaths: [], recentlyProcessedPaths: [], recentlyProcessedLegacyIds: [], factCursors: {} };
   }
 }
 
@@ -114,6 +119,9 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
               : {}),
             ...(prevTypedState.deferredPaths.length
               ? { typedDeferredPaths: prevTypedState.deferredPaths }
+              : {}),
+            ...(prevTypedState.recentlyProcessedLegacyIds.length
+              ? { typedReviewedLegacyNodeIds: prevTypedState.recentlyProcessedLegacyIds }
               : {}),
             ...(Object.keys(prevTypedState.factCursors).length
               ? { typedFactCursors: prevTypedState.factCursors }
@@ -169,9 +177,13 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
       const typedCandidates = memory.selectTypedConsolidationCandidates(since, now, {
         priorityPaths: prevTypedState.deferredPaths,
         recentlyProcessedPaths: prevTypedState.recentlyProcessedPaths,
+        recentlyProcessedLegacyIds: prevTypedState.recentlyProcessedLegacyIds,
         factCursors: prevTypedState.factCursors,
       });
-      if (episodes.length || (modelNeeded === true && typedCandidates.records.length === 0)) {
+      if (
+        episodes.length ||
+        (modelNeeded === true && typedCandidates.records.length === 0 && typedCandidates.legacyNodes.length === 0)
+      ) {
         const result = await completeMind(ctx, {
           slot: 'mind',
           system: promptConstants.consolidation!,
@@ -227,11 +239,12 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
         }
       }
 
-      // Model-assisted typed memory reflection pass with deterministic budget trimming & deferred progress (#22).
+      // Model-assisted typed memory reflection pass with deterministic budget trimming & deferred progress (#21, #22, #25).
       const typedConsolidatedPaths: string[] = [];
       let typedDeferredPaths: string[] = [];
       let typedFactCursors: Record<string, { validFrom: number; id: string }> = {};
-      if (typedCandidates.records.length > 0) {
+      let typedReviewedLegacyNodeIds: string[] = [...prevTypedState.recentlyProcessedLegacyIds];
+      if (typedCandidates.records.length > 0 || (typedCandidates.legacyNodes.length > 0 && episodes.length === 0)) {
         signal.throwIfAborted();
         const promptTokens = estimateTokens(promptConstants.typedConsolidation!);
         const inputBudget = Math.max(512, tokenLimit - 1000 - promptTokens);
@@ -243,7 +256,7 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
         );
         typedDeferredPaths = batch.deferredPaths;
         typedFactCursors = batch.factCursors;
-        if (batch.records.length > 0) {
+        if (batch.records.length > 0 || batch.legacyNodes.length > 0) {
           const typedInput = modelInput(
             {
               typedRecords: batch.records.map(r => ({
@@ -263,7 +276,7 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
           });
           if (typeof typedResult !== 'string') {
             rejected.push(typedResult);
-            // Model call failed: retain all records and previous cursors so they retry next cycle (#22).
+            // Model call failed: retain all records and previous cursors so they retry next cycle (#21, #22).
             typedDeferredPaths = [...new Set([...batch.records.map(r => r.path), ...batch.deferredPaths])];
             typedFactCursors = { ...prevTypedState.factCursors };
           } else {
@@ -284,8 +297,21 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
               ops,
             );
             rejected.push(...planned.rejected);
-            mergeOps(ops, planned.ops);
-            typedConsolidatedPaths.push(...batch.records.map(r => r.path));
+            const malformedOutput =
+              parsedOutput === null || planned.rejected.some(r => r.reason === 'invalid_typed_sleep_output');
+            if (malformedOutput) {
+              // Malformed model JSON/schema output: defer batch and preserve prior cursors so facts are never skipped (#21).
+              typedDeferredPaths = [...new Set([...batch.records.map(r => r.path), ...batch.deferredPaths])];
+              typedFactCursors = { ...prevTypedState.factCursors };
+            } else {
+              mergeOps(ops, planned.ops);
+              typedConsolidatedPaths.push(...batch.records.map(r => r.path));
+              if (batch.legacyNodes.length > 0) {
+                typedReviewedLegacyNodeIds = [
+                  ...new Set([...typedReviewedLegacyNodeIds, ...batch.legacyNodes.map(n => n.id)]),
+                ].slice(-256);
+              }
+            }
           }
         }
       }
@@ -301,6 +327,7 @@ export function sleepConsolidation(ctx: ModuleContext, database?: () => Database
           related: related.map(row => row.node.id),
           ...(typedConsolidatedPaths.length ? { typedConsolidatedPaths } : {}),
           ...(typedDeferredPaths.length ? { typedDeferredPaths } : {}),
+          ...(typedReviewedLegacyNodeIds.length ? { typedReviewedLegacyNodeIds } : {}),
           ...(Object.keys(typedFactCursors).length ? { typedFactCursors } : {}),
         },
       };

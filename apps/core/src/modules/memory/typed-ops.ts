@@ -663,16 +663,19 @@ export function planTypedForget(
   };
 
   const groupId = `typed_forget:${target.id}`;
-  const ops: Op[] = [
+  const summaryGroupId = `typed_forget_summary:${target.id}`;
+  const factOps: Op[] = [
     memoryOp('memory_facts', after as unknown as MindValue, target as unknown as MindValue),
   ];
 
-  // Invalidate derived record summary whenever supporting active facts change (#19).
+  // Put derived summary invalidation in a separate group so a later unrelated write touching
+  // `memory_records` never prevents rewinding/reverting the `memory_facts` forget op (#6, #19).
+  const summaryOps: Op[] = [];
   const recRow = store.db.prepare('SELECT * FROM memory_records WHERE path=?').get(target.record_path) as
     | TypedRecordRow
     | undefined;
   if (recRow && recRow.summary !== null) {
-    ops.push(
+    summaryOps.push(
       memoryOp(
         'memory_records',
         { ...recRow, summary: null, updated_at: context.now } as unknown as MindValue,
@@ -684,18 +687,18 @@ export function planTypedForget(
         .prepare("SELECT * FROM memory_record_evidence WHERE record_path=? AND field='summary'")
         .all(target.record_path) as TypedRecordEvidenceRow[];
       for (const evRow of sumEvRows) {
-        ops.push(memoryOp('memory_record_evidence', null, evRow as unknown as MindValue));
+        summaryOps.push(memoryOp('memory_record_evidence', null, evRow as unknown as MindValue));
       }
     } catch {
       // Ignore if table absent in synthetic DBs.
     }
   }
 
-  // Mark any standing_order legacy_ref mapping pointing to this fact as suppressed so startup
-  // reconciliation does not resurrect an explicitly forgotten rule (#15).
+  // Mark ALL legacy_ref mappings (both standing_order:* AND node:*) pointing to this fact as suppressed
+  // so neither startup reconciliation nor prompt activation resurrects an explicitly forgotten rule (#14, #15).
   try {
     const linkedRefs = store.db
-      .prepare("SELECT * FROM memory_legacy_refs WHERE fact_id=? AND legacy_ref LIKE 'standing_order:%'")
+      .prepare('SELECT * FROM memory_legacy_refs WHERE fact_id=?')
       .all(target.id) as TypedLegacyRefRow[];
     const seen = new Set<string>();
     for (const refRow of linkedRefs) {
@@ -705,11 +708,15 @@ export function planTypedForget(
         suppressed: 1,
         updated_at: context.now,
       };
-      ops.push(
+      factOps.push(
         memoryOp('memory_legacy_refs', suppressedRow as unknown as MindValue, refRow as unknown as MindValue),
       );
     }
-    if (target.legacy_ref?.startsWith('standing_order:') && !seen.has(target.legacy_ref)) {
+    if (
+      target.legacy_ref &&
+      (target.legacy_ref.startsWith('standing_order:') || target.legacy_ref.startsWith('node:')) &&
+      !seen.has(target.legacy_ref)
+    ) {
       const existingRef = store.db
         .prepare('SELECT * FROM memory_legacy_refs WHERE legacy_ref=?')
         .get(target.legacy_ref) as TypedLegacyRefRow | undefined;
@@ -722,7 +729,7 @@ export function planTypedForget(
             suppressed: 1,
             updated_at: context.now,
           };
-      ops.push(
+      factOps.push(
         memoryOp(
           'memory_legacy_refs',
           suppressedRow as unknown as MindValue,
@@ -736,7 +743,7 @@ export function planTypedForget(
 
   return {
     status: 'forgotten',
-    ops: attachGroup(ops, groupId),
+    ops: [...attachGroup(factOps, groupId), ...attachGroup(summaryOps, summaryGroupId)],
     recordPath: target.record_path,
     factId: target.id,
     validFrom: target.valid_from,

@@ -7,7 +7,7 @@ import { memory as contract, serve } from '@wivyn/protocol';
 import { lazyMindParticipant } from '../../runtime/mind-rows.js';
 import { defineModule, defineTool, section, type ModuleTool, Type } from '../../runtime/module.js';
 import { collapseAndOrderTypedOps, createTypedBatchState, planTypedForget, planTypedWrite } from './typed.js';
-import { normalizeFact } from './typed-normalize.js';
+import { compareFactsForDedup, extractCanonicalTokens, normalizeFact } from './typed-normalize.js';
 import { planLegacyMigration, planStandingOrderSync } from './typed-migrate.js';
 import { recallTyped, renderTypedMemoryPrompt } from './typed-recall.js';
 import {
@@ -343,6 +343,22 @@ export default defineModule(ctx => {
       createTypedBatchState,
       collapseAndOrderTypedOps,
       normalizeTypedFact: normalizeFact,
+      findTypedConflictHint: (recordPath, factId, factText, normFact) => {
+        const recalled = recallTyped(mind, { path: recordPath, limit: 100 });
+        const incomingTokens = extractCanonicalTokens(factText);
+        let best: { existingFactId: string; existingFact: string; factDate: string; overlap: number } | undefined;
+        for (const h of recalled.hits) {
+          if (h.id === factId) continue;
+          const cmp = compareFactsForDedup(
+            { fact: h.fact, normalizedFact: normalizeFact(h.fact), tokens: extractCanonicalTokens(h.fact) },
+            { fact: factText, normalizedFact: normFact, tokens: incomingTokens },
+          );
+          if (cmp.kind === 'conflict' && (!best || cmp.stemOverlap > best.overlap)) {
+            best = { existingFactId: h.id, existingFact: h.fact, factDate: h.date, overlap: cmp.stemOverlap };
+          }
+        }
+        return best ? { existingFactId: best.existingFactId, existingFact: best.existingFact, factDate: best.factDate } : undefined;
+      },
       trimTypedCandidatesToBudget,
       planTypedWrite: (input, context, batchState) => planTypedWrite(mind, input, context, batchState),
       planTypedForget: (input, context) => planTypedForget(mind, input, context),

@@ -56,21 +56,28 @@ function readToolReceipt(db: DatabaseSync, summary: string): string | null {
 }
 
 function saveToolReceipt(db: DatabaseSync, summary: string, payload: string, now: number): void {
-  try {
-    db.prepare('INSERT OR REPLACE INTO tool_receipts(summary, result, created_at) VALUES (?,?,?)').run(
-      summary,
-      payload,
-      now,
-    );
-  } catch {
-    // Table may not exist in synthetic unit test DBs without full pulse migrations.
-  }
+  const hasReceiptsTable = Boolean(
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_receipts'").get(),
+  );
+  if (!hasReceiptsTable) return;
+  // Do not suppress persistence failures when tool_receipts exists (#22).
+  db.prepare('INSERT OR REPLACE INTO tool_receipts(summary, result, created_at) VALUES (?,?,?)').run(
+    summary,
+    payload,
+    now,
+  );
 }
 
 function reconstructWriteReplay(
   prior: Record<string, unknown>,
   input: { fact: string; meta?: { name?: string; aliases?: readonly string[]; goal?: string; quote?: string; scope?: string } | undefined },
   normalizeTypedFact: (fact: string) => string,
+  findConflictHint?: (
+    recordPath: string,
+    factId: string,
+    fact: string,
+    normalizedFact: string,
+  ) => { existingFactId: string; existingFact: string; factDate: string } | undefined,
 ): Record<string, unknown> {
   const priorRejected = JSON.parse(String(prior.rejected ?? '[]')) as Rejection[];
   if (priorRejected.length > 0) {
@@ -124,6 +131,16 @@ function reconstructWriteReplay(
     scannedInput.verdict === 'redact' ||
     (storedFact.includes(SAVED_ELSEWHERE) && !input.fact.toLocaleLowerCase('en').includes(SAVED_ELSEWHERE));
 
+  const conflictHint =
+    action === 'written' && findConflictHint
+      ? findConflictHint(
+          String(primary.record_path),
+          String(primary.id),
+          storedFact,
+          String(primary.normalized_fact ?? normalizeTypedFact(storedFact)),
+        )
+      : undefined;
+
   return {
     changesetId: prior.id,
     action,
@@ -132,6 +149,7 @@ function reconstructWriteReplay(
     ...(supersededFact?.after
       ? { supersededFactId: String((supersededFact.after as Record<string, MindValue>).id) }
       : {}),
+    ...(conflictHint ? { conflictHint } : {}),
     ...(redacted ? { redacted: true, message: REDACTED_PII_MESSAGE } : {}),
   };
 }
@@ -218,7 +236,7 @@ export function memoryTools(
           .get(summary);
         if (prior) {
           return {
-            output: [{ type: 'text', text: JSON.stringify(reconstructWriteReplay(prior, input, ctx.use('memory').normalizeTypedFact)) }],
+            output: [{ type: 'text', text: JSON.stringify(reconstructWriteReplay(prior, input, ctx.use('memory').normalizeTypedFact, ctx.use('memory').findTypedConflictHint)) }],
           };
         }
 

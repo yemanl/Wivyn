@@ -598,6 +598,13 @@ export function recallTyped(
        LIMIT ?`,
     );
 
+    if (parsed.ftsTerms.length >= 2) {
+      const andExpr = parsed.ftsTerms
+        .slice(0, 8)
+        .map(t => `"${t.replaceAll('"', '""')}"`)
+        .join(' AND ');
+      addRows(ftsStmt.all(andExpr, ...values, Math.max(limit * 4, 64)) as FactWithRecordMeta[]);
+    }
     const matchExpr = parsed.ftsTerms
       .slice(0, 24)
       .map(t => `"${t.replaceAll('"', '""')}"`)
@@ -665,9 +672,52 @@ export function recallTyped(
       .sort((a, b) => (dfByTerm.get(a) ?? Number.MAX_SAFE_INTEGER) - (dfByTerm.get(b) ?? Number.MAX_SAFE_INTEGER))
       .slice(0, 16);
     if (fallbackTerms.length) {
+      const haystack = "lower(r.path || ' ' || r.name || ' ' || r.aliases || ' ' || f.fact)";
+      const perTermLimit = Math.max(limit * 4, 64);
+
+      // #20: Run conjunctive (AND) substring queries FIRST so an older fact matching ALL query terms
+      // (e.g. both `ui` and `q4`) is never crowded out by 65+ newer single-term matches before scoring!
+      if (fallbackTerms.length >= 2) {
+        const conjTerms = fallbackTerms.slice(0, 6);
+        const allConjConds = conjTerms.map(() => `instr(${haystack}, lower(?)) > 0`).join(' AND ');
+        const allConjWhere = where.length ? `WHERE ${allConjConds} AND ${where.join(' AND ')}` : `WHERE ${allConjConds}`;
+        const allConjRows = store.db
+          .prepare(
+            `SELECT f.*, r.name AS record_name, r.aliases AS record_aliases
+             FROM memory_facts f
+             JOIN memory_records r ON r.path = f.record_path
+             ${allConjWhere}
+             ORDER BY f.valid_from DESC, f.id ASC
+             LIMIT ?`,
+          )
+          .all(...conjTerms, ...values, perTermLimit) as FactWithRecordMeta[];
+        addRows(allConjRows);
+
+        if (conjTerms.length >= 3 && allConjRows.length < limit) {
+          const pairWhere = where.length
+            ? `WHERE instr(${haystack}, lower(?)) > 0 AND instr(${haystack}, lower(?)) > 0 AND ${where.join(' AND ')}`
+            : `WHERE instr(${haystack}, lower(?)) > 0 AND instr(${haystack}, lower(?)) > 0`;
+          const pairStmt = store.db.prepare(
+            `SELECT f.*, r.name AS record_name, r.aliases AS record_aliases
+             FROM memory_facts f
+             JOIN memory_records r ON r.path = f.record_path
+             ${pairWhere}
+             ORDER BY f.valid_from DESC, f.id ASC
+             LIMIT ?`,
+          );
+          let pairsRun = 0;
+          for (let i = 0; i < conjTerms.length && pairsRun < 6; i++) {
+            for (let j = i + 1; j < conjTerms.length && pairsRun < 6; j++) {
+              addRows(pairStmt.all(conjTerms[i]!, conjTerms[j]!, ...values, perTermLimit) as FactWithRecordMeta[]);
+              pairsRun++;
+            }
+          }
+        }
+      }
+
       const perTermWhere = where.length
-        ? `WHERE instr(lower(r.path || ' ' || r.name || ' ' || r.aliases || ' ' || f.fact), lower(?)) > 0 AND ${where.join(' AND ')}`
-        : "WHERE instr(lower(r.path || ' ' || r.name || ' ' || r.aliases || ' ' || f.fact), lower(?)) > 0";
+        ? `WHERE instr(${haystack}, lower(?)) > 0 AND ${where.join(' AND ')}`
+        : `WHERE instr(${haystack}, lower(?)) > 0`;
       const subStmt = store.db.prepare(
         `SELECT f.*, r.name AS record_name, r.aliases AS record_aliases
          FROM memory_facts f
@@ -676,7 +726,6 @@ export function recallTyped(
          ORDER BY f.valid_from DESC, f.id ASC
          LIMIT ?`,
       );
-      const perTermLimit = Math.max(limit * 4, 64);
       for (const term of fallbackTerms) {
         addRows(subStmt.all(term, ...values, perTermLimit) as FactWithRecordMeta[]);
       }

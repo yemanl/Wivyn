@@ -95,6 +95,8 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       );
       return;
     }
+    const activeConcerns = emotion?.concerns() ?? [];
+    const suppliedConcernIds = new Set(activeConcerns.map(c => c.id));
     const reply = await completeMind(ctx, {
       slot: 'mind',
       system: promptConstants.introspection!,
@@ -111,7 +113,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           pendingExpectations: pending,
           mood,
           injectedNodes: memory?.nodes([...injected]) ?? [],
-          concerns: emotion?.concerns() ?? [],
+          concerns: activeConcerns,
         },
         now,
       ),
@@ -328,13 +330,17 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             });
             continue;
           }
-          if (key === 'facts' && pObj.source === 'told') {
+          if (key === 'facts') {
             const hasVerifiedOwnerEv =
               !exploring &&
               (pObj.evidence ?? []).some(
                 ev => ev.role === 'owner' && runOriginByReq.get(ev.requestId) === 'owner',
               );
-            if (!hasVerifiedOwnerEv && pObj.kind === 'procedure') {
+            const targetNode =
+              typeof target === 'string' ? memory.nodes([target])[0] : undefined;
+            const targetsProtectedProcedure =
+              targetNode?.kind === 'procedure' && (targetNode.source === 'told' || targetNode.scope === null);
+            if (!hasVerifiedOwnerEv && ((pObj.source === 'told' && pObj.kind === 'procedure') || targetsProtectedProcedure)) {
               rejected.push({
                 op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
                 reason: 'provenance_owner_required',
@@ -391,9 +397,14 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           const concern = introspectionSchemas.concerns.parse(parsed.data);
           const concernGuard = guardMemoryTextFields({
             prose: { summary: concern.summary, whenToSurface: concern.whenToSurface },
+            strict: concern.id ? [concern.id] : [],
           });
           if (concernGuard.blocked) {
             reject(path, null, 'secret_or_pii_blocked');
+            continue;
+          }
+          if (concern.id !== undefined && !suppliedConcernIds.has(concern.id)) {
+            reject(path, null, 'unknown_concern_id');
             continue;
           }
           try {

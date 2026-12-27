@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ForgetTarget } from './types.js';
 import type { MindValue, Op, TurnRef } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
+import { sanitizeRowSecrets } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
 
 function parseStringArray(raw: unknown): string[] {
@@ -83,11 +84,32 @@ export function forgetting(store: MemoryStore) {
       .all(positionsJson);
     if (node && !selected.some(row => row.id === node.id)) selected.push(node);
     const ids = new Set(selected.map(row => String(row.id)));
+    const tombstoneSpans: [string, string][] = positions.map(turn => [turn.conversationId, turn.requestId]);
+    if ('nodeId' in target) {
+      for (const nid of ids) {
+        const ref = `node:${nid}`;
+        let hasTypedLink = Boolean(
+          store.db.prepare('SELECT 1 FROM memory_facts WHERE legacy_ref=? LIMIT 1').get(ref),
+        );
+        if (!hasTypedLink) {
+          try {
+            hasTypedLink = Boolean(
+              store.db.prepare('SELECT 1 FROM memory_legacy_refs WHERE legacy_ref=? LIMIT 1').get(ref),
+            );
+          } catch {
+            // Table absent in synthetic DBs.
+          }
+        }
+        if (hasTypedLink) {
+          tombstoneSpans.push(['legacy_node', ref]);
+        }
+      }
+    }
     const tombstones = [
       memoryOp('tombstones', {
         id: randomUUID(),
         scope: 'nodeId' in target ? 'node' : 'turns',
-        spans: JSON.stringify(positions.map(turn => [turn.conversationId, turn.requestId])),
+        spans: JSON.stringify(tombstoneSpans),
         created_at: now,
       }),
     ];
@@ -99,17 +121,23 @@ export function forgetting(store: MemoryStore) {
             ? ids.has(String(row.src)) || ids.has(String(row.dst))
             : ids.has(String(row.node_id))
         )
-          ops.push(memoryOp(table, null, row as never));
+          ops.push(memoryOp(table, null, sanitizeRowSecrets(row) as never));
       }
     }
     // References from older superseded versions must be detached before the target can be deleted.
     for (const row of store.db.prepare('SELECT * FROM nodes WHERE superseded_by IS NOT NULL').all())
       if (ids.has(String(row.superseded_by)))
-        ops.push(memoryOp('nodes', { ...row, superseded_by: null } as never, row as never));
+        ops.push(
+          memoryOp(
+            'nodes',
+            sanitizeRowSecrets({ ...row, superseded_by: null }) as never,
+            sanitizeRowSecrets(row) as never,
+          ),
+        );
     for (const selectedNode of selected) {
       const prior = ops.find(op => op.op === 'nodes' && op.id === JSON.stringify([selectedNode.id]));
       if (prior) prior.after = null;
-      else ops.push(memoryOp('nodes', null, selectedNode as never));
+      else ops.push(memoryOp('nodes', null, sanitizeRowSecrets(selectedNode) as never));
     }
 
     // Build combined erasure refs: tombstoned turns + legacy_node synthetic refs for deleted legacy nodes (#12).
@@ -204,8 +232,8 @@ export function forgetting(store: MemoryStore) {
           continue;
         }
 
-        // #28: Distinguish inherited lineage evidence (present on superseded predecessor) from refining-turn evidence.
-        // If a turn-authored refinement loses its non-inherited evidence and only predecessor evidence remains, erase it.
+        // #13 & #28: Distinguish inherited lineage evidence (present on superseded predecessor(s)) from newly authored
+        // or multi-source merged contributions.
         const removedEv = matchedEvByFact.get(factId) ?? [];
         if (removedEv.length > 0) {
           const predecessors = store.db
@@ -223,6 +251,31 @@ export function forgetting(store: MemoryStore) {
               r => !predTurns.has(JSON.stringify([String(r.conversation_id), String(r.request_id)])),
             );
             if (removedHadRefiningTurn && !remainingHasRefiningTurn) {
+              markFactDeleted(factRow, remainingEv);
+              continue;
+            }
+          } else if (predecessors.length >= 2) {
+            // #13: Multi-source sleep merge combines independent contributors into one sentence.
+            // If ANY contributing predecessor loses all its non-erased evidence (or is erased),
+            // the merged sentence still contains that erased contributor's instruction -> erase the merged fact
+            // so surviving predecessors are cleanly restored back to active below!
+            const erasedTurnSet = new Set(
+              uniqueErasedRefs.map(r => JSON.stringify([r.conversationId, r.requestId])),
+            );
+            const anyContributorErased = predecessors.some(pred => {
+              const predEvRows = store.db
+                .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
+                .all(pred.id) as { conversation_id: string; request_id: string }[];
+              if (!predEvRows.length) return false;
+              const hadErased = predEvRows.some(r =>
+                erasedTurnSet.has(JSON.stringify([r.conversation_id, r.request_id])),
+              );
+              const hasSurviving = predEvRows.some(
+                r => !erasedTurnSet.has(JSON.stringify([r.conversation_id, r.request_id])),
+              );
+              return hadErased && !hasSurviving;
+            });
+            if (anyContributorErased) {
               markFactDeleted(factRow, remainingEv);
               continue;
             }
@@ -284,6 +337,30 @@ export function forgetting(store: MemoryStore) {
         }
       }
 
+      // Fixed-point propagation for chained multi-source merges (#13): if any predecessor of a multi-source
+      // merge was marked deleted, the merged fact containing its text must also be deleted so surviving siblings restore.
+      let propagated = true;
+      while (propagated) {
+        propagated = false;
+        for (const factId of affectedFactIds) {
+          if (deletedFactIds.has(factId)) continue;
+          const predecessors = store.db
+            .prepare('SELECT id FROM memory_facts WHERE superseded_by=?')
+            .all(factId) as { id: string }[];
+          if (predecessors.length >= 2 && predecessors.some(p => deletedFactIds.has(p.id))) {
+            const factRow = store.db.prepare('SELECT * FROM memory_facts WHERE id=?').get(factId);
+            if (!factRow) continue;
+            const remainingEv = store.db
+              .prepare(
+                "SELECT e.* FROM memory_fact_evidence e WHERE e.fact_id=? AND NOT EXISTS (SELECT 1 FROM json_each(?) t WHERE e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId'))",
+              )
+              .all(factId, erasedRefsJson);
+            markFactDeleted(factRow, remainingEv);
+            propagated = true;
+          }
+        }
+      }
+
       // Emit memory_fact_evidence deletes first (FK child of memory_facts).
       const deletedEvKeys = new Set<string>();
       for (const row of [...matchedFactEvidence, ...extraFactEvidenceDeletes]) {
@@ -308,7 +385,36 @@ export function forgetting(store: MemoryStore) {
             const key = String(row.legacy_ref);
             if (deletedLegacyRefKeys.has(key)) continue;
             deletedLegacyRefKeys.add(key);
-            if (key.startsWith('standing_order:')) {
+            // Check if a surviving (non-deleted) predecessor of the deleted merged fact owns this legacy_ref (#13).
+            let survivingPredId: string | null = null;
+            const preds = store.db
+              .prepare('SELECT id, legacy_ref FROM memory_facts WHERE superseded_by=?')
+              .all(String(row.fact_id)) as { id: string; legacy_ref: string | null }[];
+            for (const p of preds) {
+              if (deletedFactIds.has(p.id)) continue;
+              if (
+                p.legacy_ref === key ||
+                Boolean(
+                  store.db
+                    .prepare(
+                      "SELECT 1 FROM memory_fact_evidence WHERE fact_id=? AND ((conversation_id='standing_order' AND request_id=?) OR (conversation_id='legacy_node' AND request_id=?)) LIMIT 1",
+                    )
+                    .get(p.id, key, key),
+                )
+              ) {
+                survivingPredId = p.id;
+                break;
+              }
+            }
+            if (survivingPredId) {
+              ops.push(
+                memoryOp(
+                  'memory_legacy_refs',
+                  { ...row, fact_id: survivingPredId, updated_at: now } as never,
+                  row as never,
+                ),
+              );
+            } else if (key.startsWith('standing_order:')) {
               ops.push(
                 memoryOp(
                   'memory_legacy_refs',

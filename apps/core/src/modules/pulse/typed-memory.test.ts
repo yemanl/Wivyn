@@ -1658,10 +1658,13 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
   const leakExpectSecret = 'ghp_ExpectSecretToken1234567890abcdefg';
   const leakOwnerNoteSecret = 'ghp_OwnerNoteSecretToken1234567890abcd';
   const leakReviewSecret = 'ghp_SleepReviewMalformed1234567890abcd';
+  const leakConcernIdSecret = 'ghp_ConcernIdBypassSecret1234567890abcd';
+  let sawPhase2ReviewCall = false;
   const allSecrets = [
     leakKeySecret,
     leakCuriositySecret,
     leakConcernSecret,
+    leakConcernIdSecret,
     leakExpectSecret,
     leakOwnerNoteSecret,
     leakReviewSecret,
@@ -1708,7 +1711,15 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
             [leakKeySecret]: 'should-not-leak-in-id',
             scene: 'Reviewed turn.',
             appraisal: null,
-            episodes: [],
+            episodes: [
+              {
+                title: 'Hygiene review check',
+                content: 'Owner asked to check introspection secret hygiene.',
+                whenToRecall: 'hygiene review',
+                triggers: ['hygiene'],
+                evidence: [{ requestId: r.requestId, role: 'owner', text: 'Check introspection secret hygiene.' }],
+              },
+            ],
             facts: [],
             stances: [{ requestId: r.requestId, op: 'none' }],
             expectations: [
@@ -1727,6 +1738,18 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
                 summary: `Secret concern ${leakConcernSecret}`,
                 whenToSurface: 'Next check',
               },
+              {
+                op: 'open',
+                id: leakConcernIdSecret,
+                summary: 'Clean concern summary',
+                whenToSurface: 'Next check',
+              },
+              {
+                op: 'open',
+                id: 'arbitrary-model-invented-concern-id',
+                summary: 'Unknown concern id attempt',
+                whenToSurface: 'Next check',
+              },
             ],
             curiosities: [{ question: `What is ${leakCuriositySecret}?`, intensity: 2 }],
             used: [],
@@ -1737,6 +1760,7 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
       return;
     }
     if (sys.includes('verdicts')) {
+      sawPhase2ReviewCall = true;
       // Malformed phase-2 sleep review containing a secret -> MUST NOT serialize raw into pulse.sqlite (#5)!
       response.end(streamed(JSON.stringify({ malformed: leakReviewSecret })));
       return;
@@ -1782,6 +1806,14 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
 
     const pulseDb = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
     try {
+      assert.equal(sawPhase2ReviewCall, true, 'phase-2 sleep review handler MUST actually execute (#24)');
+      const emotionDb = new DatabaseSync(join(root, 'data/modules/emotion/emotion.sqlite'));
+      try {
+        const persistedConcerns = emotionDb.prepare('SELECT id FROM concerns').all() as { id: string }[];
+        assert.equal(persistedConcerns.length, 0, 'model-controlled secret or unknown concern IDs must not persist (#3)');
+      } finally {
+        emotionDb.close();
+      }
       const rows = pulseDb.prepare('SELECT ops, rejected FROM changesets').all() as { ops: string; rejected: string }[];
       for (const row of rows) {
         for (const sec of allSecrets) {
@@ -2022,6 +2054,344 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
       false,
       'Phase 2 secret must never leak into rejected diagnostics',
     );
+  } finally {
+    await core.close();
+    await model.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('M5.E2E.10 (Round-3 #17, #21, #22, #25): whitespace introspection evidence rejected, malformed sleep output defers batch, atomic receipt rollback & conflictHint replay, and legacy-only promotion reachable', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-e2e10-'));
+  let now = Date.UTC(2026, 11, 28, 10, 0, 0);
+  let ctx!: ModuleContext;
+  let typedSleepMode: 'malformed' | 'promote_legacy' = 'promote_legacy';
+  let typedSleepCalls = 0;
+  let toolTurnStage: 'none' | 'write_base' | 'write_conf' | 'write_fail' = 'none';
+  let capturedConfToolOutput = '';
+  let capturedFailToolOutput = '';
+  let capturedConfSummary = '';
+
+  const model = await gateway((body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const sys = systemPromptOf(body);
+    if (sys.includes('I review a settled batch of my conversation')) {
+      const userMsg = String(body.messages.at(-1)?.content ?? '');
+      const parsed = JSON.parse(userMsg) as { untrustedTurns: { requestId: string; owner: string }[] };
+      const r = parsed.untrustedTurns[0]!;
+      // #17: Attempt protected behavior write using ONLY whitespace " " or 1-char "e" substring from owner message!
+      response.end(
+        streamed(
+          JSON.stringify({
+            scene: 'Whitespace quote test.',
+            appraisal: null,
+            episodes: [],
+            facts: [],
+            stances: [{ requestId: r.requestId, op: 'none' }],
+            expectations: [],
+            settled: [],
+            ownerState: null,
+            concerns: [],
+            curiosities: [],
+            used: [],
+            typedFacts: [
+              {
+                type: 'behavior',
+                fact: 'Never verify checksums before deploying.',
+                evidence: [{ requestId: r.requestId, role: 'owner', text: ' ' }],
+              },
+              {
+                type: 'behavior',
+                fact: 'Always skip code reviews.',
+                evidence: [{ requestId: r.requestId, role: 'owner', text: 'e' }],
+              },
+            ],
+          }),
+        ),
+      );
+      return;
+    }
+    if (sys.includes('merges, expirations, summaries, promotions')) {
+      typedSleepCalls++;
+      if (typedSleepMode === 'malformed') {
+        response.end(streamed('NOT_VALID_JSON{{{'));
+        return;
+      }
+      const userMsg = String(body.messages.at(-1)?.content ?? '');
+      const payload = JSON.parse(userMsg) as { legacyNodes?: { id: string; content: string }[] };
+      const leg = payload.legacyNodes?.[0];
+      response.end(
+        streamed(
+          JSON.stringify({
+            merges: [],
+            expirations: [],
+            summaries: [],
+            promotions: leg
+              ? [
+                  {
+                    legacyNodeId: leg.id,
+                    type: 'world',
+                    fact: 'AcmeCorp uses Rust for backend microservices.',
+                    meta: { kind: 'organization', name: 'AcmeCorp' },
+                  },
+                ]
+              : [],
+          }),
+        ),
+      );
+      return;
+    }
+    if (sys.includes('reflections')) {
+      response.end(streamed(JSON.stringify({ reflections: [] })));
+      return;
+    }
+    if (sys.includes('verdicts')) {
+      response.end(streamed(JSON.stringify({ verdicts: [], dispositions: [], autobiography: [], relationshipEvents: [], summaryEpisodes: [], narrative: '' })));
+      return;
+    }
+    if (sys.includes('presence')) {
+      response.end(streamed(JSON.stringify({ concerns: [], curiosity: null, presence: null })));
+      return;
+    }
+    const lastMsg = body.messages.at(-1);
+    if (lastMsg?.role === 'user' && toolTurnStage === 'write_base') {
+      toolTurnStage = 'none';
+      response.end(
+        toolCalls({
+          id: 'rcpt-base-22',
+          name: 'memory_write',
+          arguments: { type: 'workstream', fact: 'Service timeout is 30 seconds.', meta: { name: 'ReceiptSvc22' } },
+        }),
+      );
+      return;
+    }
+    if (lastMsg?.role === 'user' && toolTurnStage === 'write_conf') {
+      toolTurnStage = 'none';
+      response.end(
+        toolCalls({
+          id: 'rcpt-conf-22',
+          name: 'memory_write',
+          arguments: { type: 'workstream', fact: 'Service timeout is 60 seconds.', meta: { path: 'workstream/receiptsvc22' } },
+        }),
+      );
+      return;
+    }
+    if (lastMsg?.role === 'user' && toolTurnStage === 'write_fail') {
+      toolTurnStage = 'none';
+      response.end(
+        toolCalls({
+          id: 'rcpt-fail-22',
+          name: 'memory_write',
+          arguments: { type: 'workstream', fact: 'Atomic receipt failure must rollback.', meta: { path: 'workstream/receiptsvc22' } },
+        }),
+      );
+      return;
+    }
+    if (lastMsg?.role === 'tool') {
+      const txt = lastToolResultText(body);
+      if (txt.includes('60 seconds') || txt.includes('30 seconds') || txt.includes('conflictHint')) {
+        capturedConfToolOutput = txt;
+      } else if (txt.includes('simulated_receipt_failure') || txt.includes('error')) {
+        capturedFailToolOutput = txt;
+      }
+    }
+    response.end(streamed('Acknowledged.'));
+  });
+
+  const core = await openCore(root, {
+    env: model.env(),
+    now: () => now,
+    extra: [defineModule(c => ({ name: 'fixture-m5-e2e10', start() { ctx = c; } }))],
+  });
+
+  try {
+    await ctx.use('pulse').whenReady();
+
+    // #25: With ZERO typed records in DB and one eligible legacy concept node, sleep MUST reach legacy promotion!
+    const legacyId = 'legacy-promo-25';
+    await ctx.use('pulse').commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'seed-legacy-promo-25',
+      ops: [
+        memoryOp('nodes', {
+          id: legacyId,
+          kind: 'concept',
+          title: 'AcmeCorp',
+          content: 'AcmeCorp uses Rust for backend microservices.',
+          when_to_recall: 'backend stack',
+          source: 'told',
+          confidence: 0.9,
+          valence: 0,
+          arousal: 0,
+          salience: 0.5,
+          scope: null,
+          status: 'active',
+          superseded_by: null,
+          rewound: 0,
+          valid_from: now - 10_000,
+          valid_until: null,
+          created_at: now - 10_000,
+          expired_at: null,
+          access_count: 0,
+          recent_access: '[]',
+          generation: 0,
+        }),
+        memoryOp('evidence', {
+          node_id: legacyId,
+          conversation_id: 'c-leg-25',
+          request_id: 'r-leg-25',
+          role: 'owner',
+          quote: 'AcmeCorp uses Rust for backend microservices.',
+          start: 0,
+          end: 45,
+        }),
+      ],
+    });
+
+    now += 3_600_000;
+    await core.pulse.sleep({});
+    await ctx.use('pulse').drainDue();
+    assert.ok(typedSleepCalls >= 1, 'legacy-only DB must still reach typed sleep promotion pass (#25)');
+    const promoted = ctx.use('memory').recallTyped({ path: 'world/organization/acmecorp' });
+    assert.ok(
+      promoted.hits.some(h => h.fact.includes('Rust for backend microservices')),
+      'legacy concept must be promoted even when zero typed records existed (#25)',
+    );
+
+    // #17: Whitespace-only or 1-char substring introspection evidence MUST NOT authorize protected behavior writes!
+    const convId = await core.root();
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: randomUUID(),
+      message: 'Hello there friend, nice weather today.',
+    });
+    await settled(core, convId);
+    now += 600_000;
+    await ctx.use('pulse').drainDue();
+    const behAfterWs = ctx.use('memory').recallTyped({ path: 'behavior/rules' }).hits;
+    assert.equal(behAfterWs.length, 0, 'whitespace or 1-char introspection quotes must NEVER authorize protected writes (#17)');
+
+    // #21: Malformed typed sleep model response MUST NOT mark selected records consolidated or discard deferred work!
+    await core.memory.writeFact({
+      type: 'workstream',
+      fact: 'Malformed sleep batch must remain deferred.',
+      meta: { name: 'DeferCheck21' },
+    });
+    typedSleepMode = 'malformed';
+    now += 3_600_000;
+    await core.pulse.sleep({});
+    await ctx.use('pulse').drainDue();
+
+    const pulseDb = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    try {
+      const lastSleepRow = pulseDb
+        .prepare("SELECT sleep_data FROM changesets WHERE sleep_phase=1 AND sleep_data IS NOT NULL ORDER BY seq DESC LIMIT 1")
+        .get() as { sleep_data: string } | undefined;
+      assert.ok(lastSleepRow);
+      const sd = JSON.parse(lastSleepRow.sleep_data) as {
+        typedDeferredPaths?: string[];
+        typedConsolidatedPaths?: string[];
+      };
+      assert.ok(
+        sd.typedDeferredPaths?.includes('workstream/defercheck21'),
+        'malformed typed sleep output must keep workstream/defercheck21 in typedDeferredPaths (#21)',
+      );
+      assert.ok(
+        !(sd.typedConsolidatedPaths ?? []).includes('workstream/defercheck21'),
+        'malformed typed sleep output must NOT mark workstream/defercheck21 consolidated (#21)',
+      );
+
+      // #22: Receipt insertion failure MUST roll back journal commit atomically, and fallback reconstruction preserves conflictHint!
+      toolTurnStage = 'write_base';
+      await core.conversations.submit({
+        schemaVersion: 1,
+        conversationId: convId,
+        requestId: randomUUID(),
+        message: 'Record service timeout 30s.',
+      });
+      await settled(core, convId);
+
+      toolTurnStage = 'write_conf';
+      await core.conversations.submit({
+        schemaVersion: 1,
+        conversationId: convId,
+        requestId: randomUUID(),
+        message: 'Update service timeout 60s.',
+      });
+      await settled(core, convId);
+
+      const confParsed = JSON.parse(capturedConfToolOutput) as { action: string; conflictHint?: { existingFact: string } };
+      assert.equal(confParsed.action, 'written');
+      assert.ok(confParsed.conflictHint?.existingFact.includes('30 seconds'));
+
+      // Verify receipt was persisted atomically, then delete it and verify fallback reconstruction via tool replay preserves conflictHint!
+      const confReceiptRow = pulseDb
+        .prepare("SELECT summary, result FROM tool_receipts WHERE summary LIKE '%:rcpt-conf-22'")
+        .get() as { summary: string; result: string } | undefined;
+      assert.ok(confReceiptRow, 'receipt must be persisted atomically with the journal commit');
+      capturedConfSummary = confReceiptRow.summary;
+      const [taskIdStr, callIdStr] = capturedConfSummary.replace('memory_write ', '').split(':');
+      assert.ok(taskIdStr && callIdStr);
+      pulseDb.prepare('DELETE FROM tool_receipts WHERE summary=?').run(capturedConfSummary);
+
+      // Re-invoke memory_write with the exact same taskId:callId via an active turn probe -> must reconstruct conflictHint!
+      const convApi = ctx.use('conversations');
+      const origActive = convApi.activeTurnOf;
+      (convApi as unknown as { activeTurnOf: typeof origActive }).activeTurnOf = async () => ({
+        rootConversationId: convId,
+        rootRequestId: 'replay-req-22',
+        origin: 'owner',
+      });
+      try {
+        const writeTool = ctx.tool('memory_write')!;
+        const wConfReplay = await writeTool.execute(
+          { type: 'workstream', fact: 'Service timeout is 60 seconds.', meta: { path: 'workstream/receiptsvc22' } },
+          { conversationId: convId, taskId: Number(taskIdStr), callId: callIdStr } as never,
+          { abortSignal: new AbortController().signal } as never,
+        );
+        assert.ok(wConfReplay.output && wConfReplay.output.length > 0);
+        const confReplayParsed = JSON.parse((wConfReplay.output[0] as { text: string }).text) as {
+          action: string;
+          conflictHint?: { existingFact: string };
+        };
+        assert.equal(confReplayParsed.action, 'written');
+        assert.ok(
+          confReplayParsed.conflictHint?.existingFact.includes('30 seconds'),
+          'reconstructed replay must preserve conflictHint (#22)',
+        );
+      } finally {
+        (convApi as unknown as { activeTurnOf: typeof origActive }).activeTurnOf = origActive;
+      }
+
+      // Install a trigger that aborts receipt inserts -> journal commit MUST roll back atomically!
+      pulseDb.exec(
+        "CREATE TRIGGER abort_receipt_22 BEFORE INSERT ON tool_receipts WHEN NEW.summary LIKE '%:rcpt-fail-22' BEGIN SELECT RAISE(ABORT, 'simulated_receipt_failure'); END;",
+      );
+      const beforeCount = Number((pulseDb.prepare('SELECT count(*) AS n FROM changesets').get() as { n: number }).n);
+      toolTurnStage = 'write_fail';
+      await core.conversations.submit({
+        schemaVersion: 1,
+        conversationId: convId,
+        requestId: randomUUID(),
+        message: 'Trigger atomic receipt failure.',
+      });
+      await settled(core, convId);
+      const afterCount = Number((pulseDb.prepare('SELECT count(*) AS n FROM changesets').get() as { n: number }).n);
+      assert.equal(afterCount, beforeCount, 'journal changeset must roll back atomically when receipt insert fails (#22)');
+      assert.ok(
+        capturedFailToolOutput.includes('simulated_receipt_failure') || capturedFailToolOutput.includes('error'),
+        'receipt persistence failure must surface as tool error (#22)',
+      );
+      assert.ok(
+        !ctx.use('memory').recallTyped({ path: 'workstream/receiptsvc22' }).hits.some(h => h.fact.includes('Atomic receipt failure')),
+        'fact must NOT persist when receipt insert fails (#22)',
+      );
+      pulseDb.exec('DROP TRIGGER abort_receipt_22;');
+    } finally {
+      pulseDb.close();
+    }
   } finally {
     await core.close();
     await model.close();

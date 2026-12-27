@@ -2,6 +2,7 @@ import { EMOTION_VIEW_SCHEMA } from './views.js';
 import { join } from 'node:path';
 import { APPLIED_SCHEMA, openMindStore } from '../../runtime/mind-store.js';
 import { rowParticipant, type RowTable } from '../../runtime/mind-rows.js';
+import { detectSecrets } from '../../runtime/mind-secrets.js';
 import type { MindValue, Op, TurnRef } from '../../runtime/mind.js';
 import type { Concern, Drive, EmotionApi, Mood } from './types.js';
 import {
@@ -204,6 +205,9 @@ export async function openEmotionStore(
     },
     at: number,
   ): Op {
+    if (!change.id || change.id.length > 128 || detectSecrets(change.id).length > 0) {
+      throw new Error('invalid_concern_id');
+    }
     const before = db.prepare('SELECT * FROM concerns WHERE id=?').get(change.id);
     if (!before && change.status !== 'open') throw new Error('concern_must_open');
     const transitions: Record<Concern['status'], readonly Concern['status'][]> = {

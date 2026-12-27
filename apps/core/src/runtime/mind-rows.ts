@@ -1,4 +1,5 @@
 import { rowMerkle } from './mind-merkle.js';
+import { sanitizeRowSecrets } from './mind-secrets.js';
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
 import { appliedThrough, applyOnce, canonical } from './mind-store.js';
 import type { MindModule, MindParticipant, MindValue, Op, Rejection } from './mind.js';
@@ -211,7 +212,12 @@ export async function rowParticipant(
                 if (!colSet.has(afterKeys[i]!)) throw new Error('invalid_row_columns');
               }
             }
-            if (canonical(read(op)) !== canonical(op.before)) throw new Error('stale_before');
+            const current = read(op);
+            if (
+              canonical(current) !== canonical(op.before) &&
+              canonical(sanitizeRowSecrets(current)) !== canonical(op.before)
+            )
+              throw new Error('stale_before');
             write(op);
             db.exec('RELEASE mind_operation');
           } catch (error) {

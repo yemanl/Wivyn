@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import type { StandingOrder } from '../automations/schema.js';
+import { renderStandingOrderBounded } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
 import { MAX_FACT_CHARS } from './typed-normalize.js';
 import type {
@@ -32,57 +33,34 @@ export function standingOrderSourceVersion(order: StandingOrder): string {
   return `${order.enabled ? '1' : '0'}:${semanticHash}`;
 }
 
-function flattenSingleClause(raw: string): string {
-  return raw
-    .replace(/[\r\n\t]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/([.!?]+)\s+(?=\S)/g, '; ')
-    .replace(/([。！？]+)(?=\S)/gu, '；')
-    .replace(/[.!?。！？]+$/gu, '')
-    .trim();
+/**
+ * Format a StandingOrder into a single-sentence behavior fact matching ADR-0034 §8.2.
+ * Uses the exact same renderer as `guardStandingOrderFields` and preserves complete `(Boundaries: ...)` (#10, #18).
+ */
+export function formatStandingOrderFact(order: StandingOrder): string {
+  return renderStandingOrderBounded(order, MAX_FACT_CHARS);
 }
 
 /**
- * Format a StandingOrder into a bounded single-sentence behavior fact matching ADR-0034 §8.2.
- * Preserves `(Boundaries: ...)` operational constraints when truncating long instructions (#26).
+ * Determine whether a `memory_legacy_refs` row represents a currently active (enabled, non-suppressed) source (#9, #15).
  */
-export function formatStandingOrderFact(order: StandingOrder): string {
-  const title = flattenSingleClause(order.title) || 'Standing order';
-  const scope = order.scope ? flattenSingleClause(order.scope) : '';
-  const instructions = flattenSingleClause(order.instructions);
-  const boundaries = order.boundaries ? flattenSingleClause(order.boundaries) : '';
-
-  const scopePart = scope ? ` [${scope}]` : '';
-  const prefix = `${title}${scopePart}: `;
-  const fullBoundaryPart = boundaries ? ` (Boundaries: ${boundaries})` : '';
-
-  const full = `${prefix}${instructions}${fullBoundaryPart}.`.trim();
-  if (full.length <= MAX_FACT_CHARS) {
-    return full;
+export function isActiveLegacyRef(
+  store: MemoryStore,
+  refRow: TypedLegacyRefRow,
+  _batchState?: TypedBatchState,
+): boolean {
+  if (refRow.suppressed === 1) return false;
+  if (refRow.legacy_ref.startsWith('standing_order:')) {
+    // source_version format is `${enabled ? '1' : '0'}:${sha256}` — `'0:...'` means disabled!
+    if (refRow.source_version?.startsWith('0:')) return false;
+    return true;
   }
-
-  // Reserve budget for prefix and boundaries so operational constraints are never stripped (#26).
-  let boundaryPart = fullBoundaryPart;
-  const maxBoundaryChars = Math.min(320, Math.max(80, Math.floor(MAX_FACT_CHARS * 0.35)));
-  if (boundaryPart.length > maxBoundaryChars) {
-    const innerBudget = Math.max(16, maxBoundaryChars - ' (Boundaries: ...)'.length);
-    boundaryPart = ` (Boundaries: ${boundaries.slice(0, innerBudget).trimEnd()}...)`;
+  if (refRow.legacy_ref.startsWith('node:')) {
+    const nid = refRow.legacy_ref.slice('node:'.length);
+    const n = store.db.prepare("SELECT 1 FROM nodes WHERE id=? AND status='active' AND rewound=0").get(nid);
+    return Boolean(n);
   }
-
-  let effectivePrefix = prefix;
-  const minInstructionBudget = 40;
-  const maxPrefixChars = Math.max(40, MAX_FACT_CHARS - boundaryPart.length - minInstructionBudget - 1);
-  if (effectivePrefix.length > maxPrefixChars) {
-    effectivePrefix = `${effectivePrefix.slice(0, Math.max(12, maxPrefixChars - 5)).trimEnd()}...: `;
-  }
-
-  const instrBudget = MAX_FACT_CHARS - effectivePrefix.length - boundaryPart.length - 1;
-  const boundedInstr =
-    instructions.length > instrBudget
-      ? `${instructions.slice(0, Math.max(1, instrBudget - 3)).trimEnd()}...`
-      : instructions;
-  return `${effectivePrefix}${boundedInstr}${boundaryPart}.`.slice(0, MAX_FACT_CHARS);
+  return true;
 }
 
 export function getLegacyRef(
@@ -221,7 +199,7 @@ export function groupOps(ops: readonly Op[], group: string): Op[] {
 
 /**
  * Reconcile a standing order being edited, disabled, or deleted when its canonical fact may be
- * shared with other standing orders (via write-time dedup or sleep merge, #17).
+ * shared with other standing orders (via write-time dedup or sleep merge, #9, #15, #17).
  */
 export function reconcilePreviousStandingOrderFact(
   store: MemoryStore,
@@ -247,23 +225,122 @@ export function reconcilePreviousStandingOrderFact(
   }
 
   const allRefs = listLegacyRefsForFact(store, canonicalFact.id, batchState);
-  const otherActiveRefs = allRefs.filter(r => r.legacy_ref !== legacyRef && r.suppressed === 0);
+  const otherActiveRefs = allRefs.filter(
+    r => r.legacy_ref !== legacyRef && isActiveLegacyRef(store, r, batchState),
+  );
   const predecessors = listSupersededPredecessors(store, canonicalFact.id, batchState);
 
-  const nonThisOrderEvidence = store.db
-    .prepare(
-      "SELECT 1 FROM memory_fact_evidence WHERE fact_id=? AND NOT (conversation_id='standing_order' AND request_id=?) AND conversation_id NOT IN ('migration','sleep','owner') LIMIT 1",
-    )
-    .get(canonicalFact.id, legacyRef);
-  const hasRealOwnerTurnEvidence = store.db
-    .prepare(
-      "SELECT 1 FROM memory_fact_evidence WHERE fact_id=? AND conversation_id NOT IN ('standing_order','migration','sleep','owner','legacy_node') LIMIT 1",
-    )
-    .get(canonicalFact.id);
+  const isSurvivingEvidenceRow = (ev: { conversation_id: string; request_id: string }): boolean => {
+    const conv = ev.conversation_id;
+    const req = ev.request_id;
+    if (conv === 'standing_order') {
+      if (req === legacyRef) return false;
+      const otherRef = getLegacyRef(store, req, batchState);
+      if (!otherRef) return false;
+      return isActiveLegacyRef(store, otherRef, batchState);
+    }
+    if (conv === 'legacy_node' && req.startsWith('node:')) {
+      const otherRef = getLegacyRef(store, req, batchState);
+      if (otherRef && !isActiveLegacyRef(store, otherRef, batchState)) return false;
+      const nid = req.slice('node:'.length);
+      return Boolean(store.db.prepare("SELECT 1 FROM nodes WHERE id=? AND status='active' AND rewound=0").get(nid));
+    }
+    if (conv === 'migration' || conv === 'sleep' || conv === 'owner') return false;
+    return true;
+  };
 
-  // Case 1: Sleep-merged (or refined) shared fact combining multiple distinct predecessors (#17).
-  // The merged sentence contains this order's changed/disabled text, so expire the merged row and
-  // reconstruct every surviving predecessor's independent rule and legacy_ref mapping.
+  const canonicalEvRows = store.db
+    .prepare('SELECT * FROM memory_fact_evidence WHERE fact_id=?')
+    .all(canonicalFact.id) as { conversation_id: string; request_id: string }[];
+  const hasOtherSurvivingEvidence = canonicalEvRows.some(isSurvivingEvidenceRow);
+
+  // Helper to reconstruct surviving predecessors of a merged fact (#9):
+  // A predecessor that was shared with another enabled order (e.g. identical orders A and B deduplicated
+  // onto predLint, then sleep-merged with C; now A is disabled) MUST be restored for B, removing only A's evidence!
+  const restoreSurvivingPredecessors = (
+    mergedFactId: string,
+    survivingRefsPool: readonly TypedLegacyRefRow[],
+    visited: Set<string>,
+  ) => {
+    const preds = listSupersededPredecessors(store, mergedFactId, batchState);
+    for (const pred of preds) {
+      if (visited.has(pred.id)) continue;
+      visited.add(pred.id);
+      const predEvRows = store.db
+        .prepare('SELECT * FROM memory_fact_evidence WHERE fact_id=?')
+        .all(pred.id) as Record<string, MindValue>[];
+
+      const matchingSurvivingRefs = survivingRefsPool.filter(
+        otherRef =>
+          pred.legacy_ref === otherRef.legacy_ref ||
+          predEvRows.some(
+            e => String(e.conversation_id) === 'standing_order' && String(e.request_id) === otherRef.legacy_ref,
+          ),
+      );
+      const predHasOtherSurvivingEv = predEvRows.some(e =>
+        isSurvivingEvidenceRow({
+          conversation_id: String(e.conversation_id ?? ''),
+          request_id: String(e.request_id ?? ''),
+        }),
+      );
+      const predHasThisOrder =
+        pred.legacy_ref === legacyRef ||
+        predEvRows.some(e => String(e.conversation_id) === 'standing_order' && String(e.request_id) === legacyRef);
+      const predSubPredecessors = listSupersededPredecessors(store, pred.id, batchState);
+
+      // If this predecessor itself was a nested sleep merge that included this order, recurse!
+      if (predHasThisOrder && predSubPredecessors.length > 0 && (matchingSurvivingRefs.length > 0 || predHasOtherSurvivingEv)) {
+        if (detachLegacyRef && pred.legacy_ref === legacyRef) {
+          const detachedPred: TypedFactRow = { ...pred, legacy_ref: null, updated_at: now };
+          batchState?.facts.set(detachedPred.id, detachedPred);
+          ops.push(memoryOp('memory_facts', detachedPred as unknown as MindValue, pred as unknown as MindValue));
+        }
+        restoreSurvivingPredecessors(pred.id, survivingRefsPool, visited);
+        continue;
+      }
+
+      // If no surviving order/node/turn backs this predecessor, it belonged solely to this disabled/edited order.
+      if (matchingSurvivingRefs.length === 0 && !predHasOtherSurvivingEv) {
+        if (detachLegacyRef && pred.legacy_ref === legacyRef) {
+          const detachedPred: TypedFactRow = { ...pred, legacy_ref: null, updated_at: now };
+          batchState?.facts.set(detachedPred.id, detachedPred);
+          ops.push(memoryOp('memory_facts', detachedPred as unknown as MindValue, pred as unknown as MindValue));
+        }
+        continue;
+      }
+
+      // Surviving support exists on this predecessor (either an unrelated order OR a deduplicated sibling order B)!
+      // Strip only this disabled/edited order's standing_order evidence from pred and restore pred to active.
+      for (const evRow of predEvRows) {
+        if (String(evRow.conversation_id) === 'standing_order' && String(evRow.request_id) === legacyRef) {
+          ops.push(memoryOp('memory_fact_evidence', null, evRow as unknown as MindValue));
+        }
+      }
+      const nextPredLegacyRef =
+        pred.legacy_ref === legacyRef ? (matchingSurvivingRefs[0]?.legacy_ref ?? null) : pred.legacy_ref;
+      const restoredPred: TypedFactRow = {
+        ...pred,
+        status: 'active',
+        valid_until: null,
+        superseded_by: null,
+        legacy_ref: nextPredLegacyRef,
+        updated_at: now,
+      };
+      batchState?.facts.set(restoredPred.id, restoredPred);
+      ops.push(memoryOp('memory_facts', restoredPred as unknown as MindValue, pred as unknown as MindValue));
+
+      for (const otherRef of matchingSurvivingRefs) {
+        const repointed: TypedLegacyRefRow = { ...otherRef, fact_id: pred.id, updated_at: now };
+        batchState?.legacyRefs?.set(otherRef.legacy_ref, repointed);
+        ops.push(
+          memoryOp('memory_legacy_refs', repointed as unknown as MindValue, otherRef as unknown as MindValue),
+        );
+      }
+    }
+  };
+
+  // Case 1: Sleep-merged (or refined) shared fact combining multiple distinct predecessors (#9, #17).
+  // Expire the merged row and reconstruct every surviving predecessor's independent rule and legacy_ref mapping.
   if (predecessors.length > 0 && (otherActiveRefs.length > 0 || predecessors.length > 1)) {
     const forgottenMerged: TypedFactRow = {
       ...canonicalFact,
@@ -280,54 +357,14 @@ export function reconcilePreviousStandingOrderFact(
     );
     pushSummaryInvalidationOps(store, ops, canonicalFact.record_path, now, batchState);
 
-    for (const pred of predecessors) {
-      const predEvRows = store.db
-        .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
-        .all(pred.id) as { conversation_id: string; request_id: string }[];
-      const belongsToThisOrder =
-        pred.legacy_ref === legacyRef ||
-        predEvRows.some(e => e.conversation_id === 'standing_order' && e.request_id === legacyRef);
-      if (belongsToThisOrder) {
-        if (detachLegacyRef && pred.legacy_ref === legacyRef) {
-          const detachedPred: TypedFactRow = { ...pred, legacy_ref: null, updated_at: now };
-          batchState?.facts.set(detachedPred.id, detachedPred);
-          ops.push(memoryOp('memory_facts', detachedPred as unknown as MindValue, pred as unknown as MindValue));
-        }
-        continue;
-      }
-
-      // Restore surviving predecessor back to active!
-      const restoredPred: TypedFactRow = {
-        ...pred,
-        status: 'active',
-        valid_until: null,
-        superseded_by: null,
-        updated_at: now,
-      };
-      batchState?.facts.set(restoredPred.id, restoredPred);
-      ops.push(memoryOp('memory_facts', restoredPred as unknown as MindValue, pred as unknown as MindValue));
-
-      // Repoint any surviving otherActiveRefs that originated from this predecessor.
-      for (const otherRef of otherActiveRefs) {
-        const matchesPred =
-          pred.legacy_ref === otherRef.legacy_ref ||
-          predEvRows.some(e => e.conversation_id === 'standing_order' && e.request_id === otherRef.legacy_ref);
-        if (matchesPred) {
-          const repointed: TypedLegacyRefRow = { ...otherRef, fact_id: pred.id, updated_at: now };
-          batchState?.legacyRefs?.set(otherRef.legacy_ref, repointed);
-          ops.push(
-            memoryOp('memory_legacy_refs', repointed as unknown as MindValue, otherRef as unknown as MindValue),
-          );
-        }
-      }
-    }
+    restoreSurvivingPredecessors(canonicalFact.id, otherActiveRefs, new Set([canonicalFact.id]));
     return;
   }
 
-  // Case 2: Identical-text dedup shared with another active standing order or real owner turn.
+  // Case 2: Identical-text dedup shared with another ACTIVE standing order, active legacy node, or real owner turn (#15).
   // Keep the shared fact active for the surviving sources, transfer canonical legacy_ref if needed,
   // and remove only this order's standing_order evidence row.
-  if (otherActiveRefs.length > 0 || nonThisOrderEvidence || hasRealOwnerTurnEvidence) {
+  if (otherActiveRefs.length > 0 || hasOtherSurvivingEvidence) {
     const thisEvRows = store.db
       .prepare("SELECT * FROM memory_fact_evidence WHERE fact_id=? AND conversation_id='standing_order' AND request_id=?")
       .all(canonicalFact.id, legacyRef);
@@ -343,7 +380,7 @@ export function reconcilePreviousStandingOrderFact(
     return;
   }
 
-  // Case 3: Fact is solely backed by this standing order -> forget it (and detach legacy_ref if editing).
+  // Case 3: Fact has zero remaining active sources -> forget it (and detach legacy_ref if editing) (#15).
   const forgotten: TypedFactRow = {
     ...canonicalFact,
     status: 'forgotten',
@@ -366,4 +403,3 @@ export function reconcilePreviousStandingOrderFact(
     }
   }
 }
-

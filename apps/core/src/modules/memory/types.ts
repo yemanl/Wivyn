@@ -162,6 +162,12 @@ export interface MemoryApi {
   createTypedBatchState(): TypedBatchState;
   collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: string): Op[];
   normalizeTypedFact(fact: string): string;
+  findTypedConflictHint(
+    recordPath: string,
+    factId: string,
+    factText: string,
+    normalizedFact: string,
+  ): { existingFactId: string; existingFact: string; factDate: string } | undefined;
   trimTypedCandidatesToBudget(
     candidates: {
       records: readonly TypedConsolidationCandidateRecord[];
@@ -198,6 +204,7 @@ export interface MemoryApi {
     options?: {
       priorityPaths?: readonly string[] | undefined;
       recentlyProcessedPaths?: readonly string[] | undefined;
+      recentlyProcessedLegacyIds?: readonly string[] | undefined;
       factCursors?: Readonly<Record<string, { validFrom: number; id: string }>> | undefined;
     },
   ): {

@@ -188,13 +188,15 @@ export function mindSleep(
             ((prevTypedSleep &&
               (prevTypedSleep.deferredPaths.length > 0 ||
                 Object.keys(prevTypedSleep.factCursors).length > 0)) ||
-              ctx
-                .use('memory')
-                .selectTypedConsolidationCandidates(since, at, {
+              (() => {
+                const cands = ctx.use('memory').selectTypedConsolidationCandidates(since, at, {
                   priorityPaths: prevTypedSleep?.deferredPaths,
                   recentlyProcessedPaths: prevTypedSleep?.recentlyProcessedPaths,
+                  recentlyProcessedLegacyIds: prevTypedSleep?.recentlyProcessedLegacyIds,
                   factCursors: prevTypedSleep?.factCursors,
-                }).records.length > 0)) ||
+                });
+                return cands.records.length > 0 || cands.legacyNodes.length > 0;
+              })())) ||
           (phase !== 1 && phase !== 2) ||
           (ctx.has('memory') && ctx.use('memory').replay(since, at).episodes.length > 0) ||
           (ctx.has('self') && ctx.use('self').reviewState().needsRebuild);

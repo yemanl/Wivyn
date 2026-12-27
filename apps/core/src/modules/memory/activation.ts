@@ -50,7 +50,33 @@ export async function activationEngine(
   const adjacency = new Map<string, Map<string, EdgeEntry>>();
   const inbound = new Map<string, number>();
   const scopes = new Map<string, Set<string>>();
+  let suppressedLegacyNodeIds = new Set<string>();
   let compiled: CompiledGraph | null = null;
+
+  function loadSuppressedLegacyNodeIds(): Set<string> {
+    const out = new Set<string>();
+    try {
+      for (const row of store.db
+        .prepare(
+          `SELECT DISTINCT substr(r.legacy_ref, 6) AS node_id
+           FROM memory_legacy_refs r
+           LEFT JOIN memory_facts f ON f.id = r.fact_id
+           WHERE r.legacy_ref LIKE 'node:%'
+             AND (r.suppressed = 1 OR (f.id IS NOT NULL AND f.status IN ('forgotten', 'expired')))
+           UNION
+           SELECT DISTINCT substr(f.legacy_ref, 6) AS node_id
+           FROM memory_facts f
+           WHERE f.legacy_ref LIKE 'node:%' AND f.status IN ('forgotten', 'expired')`,
+        )
+        .all() as { node_id: string }[]) {
+        if (row.node_id) out.add(row.node_id);
+      }
+    } catch {
+      // Ignore if typed memory tables are absent in minimal synthetic DBs.
+    }
+    return out;
+  }
+  suppressedLegacyNodeIds = loadSuppressedLegacyNodeIds();
 
   function addNode(node: MemoryNode) {
     nodes.set(node.id, node);
@@ -101,6 +127,8 @@ export async function activationEngine(
           inbound.set(row.dst, (inbound.get(row.dst) ?? 0) + 1);
         }
         dirty = true;
+      } else if (op.op === 'memory_facts' || op.op === 'memory_legacy_refs') {
+        suppressedLegacyNodeIds = loadSuppressedLegacyNodeIds();
       }
     }
     if (dirty) compiled = null;
@@ -291,7 +319,7 @@ export async function activationEngine(
       const idx = touched[t]!;
       const value = diffusion[idx]!;
       if (value < minRes || !activeFlag[idx]) continue;
-      if (hasExclude && exclude.has(nodeIds[idx]!)) continue;
+      if ((hasExclude && exclude.has(nodeIds[idx]!)) || suppressedLegacyNodeIds.has(nodeIds[idx]!)) continue;
 
       const ac = accessCountArr[idx]!;
       const needExp = expLen < expCap || ac <= maxExpAc;

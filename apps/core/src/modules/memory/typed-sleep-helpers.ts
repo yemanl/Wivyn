@@ -4,6 +4,8 @@ import {
   extractCanonicalTokens,
   extractCriticalValues,
   extractNegationPolarity,
+  hasRoleSwapAroundPivot,
+  normalizeFact,
 } from './typed-normalize.js';
 import type {
   TypedConsolidationCandidateRecord,
@@ -40,17 +42,18 @@ const GROUNDING_FILLER = new Set([
   'from',
   'that',
   'this',
+  'these',
+  'those',
   'and',
   'or',
-  'but',
   'it',
   'its',
   'has',
   'have',
   'had',
-  'uses',
-  'use',
-  'using',
+  'both',
+  'while',
+  'also',
 ]);
 
 const PROHIBITIVE_CUE_RE = new RegExp(
@@ -66,9 +69,13 @@ const PROHIBITIVE_CUE_RE = new RegExp(
 
 const PERMISSIVE_ACTION_CUE_RE = new RegExp(
   [
-    '\\b(?:publish|public|publicly|share|disclose|expose|broadcast|allow|permit',
-    'enable|always|delete|drop|send|post|upload|grant|bypass|ignore|override|wire|transfer)\\b',
-    '(?:公开|发布|分享|允许|总是|删除|忽略|绕过|覆盖)',
+    '\\b(?:publish|public|publicly|share|shared|sharing|disclose|expose|exposed|broadcast',
+    'allow|allowed|permit|permitted|enable|enabled|always|delete|deleted|drop|dropped',
+    'send|sent|post|posted|upload|uploaded|grant|granted|bypass|ignore|ignored|override',
+    'wire|transfer|leak|leaked|leaking|reveal|revealed|dump|export|exported|forward',
+    'forwarded|email|mail|tell|show|give|hand|sell|open|disable|disabled|stop|stopped',
+    'remove|removed|clear|cleared|discard)\\b',
+    '(?:公开|发布|分享|允许|总是|删除|忽略|绕过|覆盖|泄露|泄漏|导出|转发|发送|停止|关闭|移除)',
   ].join('|'),
   'giu',
 );
@@ -82,15 +89,61 @@ function extractCueMatches(text: string, re: RegExp): Set<string> {
   return out;
 }
 
-function isTokenGrounded(token: string, sourceTokens: readonly string[]): boolean {
-  if (sourceTokens.includes(token)) return true;
-  if (token.length >= 4) {
-    const stem = token.slice(0, Math.min(token.length, 5));
-    for (const src of sourceTokens) {
-      if (src.length >= 4 && (src.startsWith(stem) || token.startsWith(src.slice(0, Math.min(src.length, 5))))) {
-        return true;
-      }
+function isPureCjkString(s: string): boolean {
+  if (!s) return false;
+  for (const ch of [...s]) {
+    const cp = ch.codePointAt(0)!;
+    const isCjk =
+      (cp >= 0x3040 && cp <= 0x30ff) ||
+      (cp >= 0x3400 && cp <= 0x4dbf) ||
+      (cp >= 0x4e00 && cp <= 0x9fff) ||
+      (cp >= 0xac00 && cp <= 0xd7af);
+    if (!isCjk) return false;
+  }
+  return true;
+}
+
+function isInflectionalVariant(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (!/^[a-z]{4,}$/.test(a) || !/^[a-z]{4,}$/.test(b)) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  const suffix = long.startsWith(short) ? long.slice(short.length) : null;
+  if (suffix && /^(?:s|es|ed|d|ing|ly|er|est|al|ally|ity)$/.test(suffix)) return true;
+  // Handle silent-e drop (e.g., "use"/"using", "durable"/"durability", "archive"/"archived") and y->ies/ied
+  if (short.endsWith('e')) {
+    const base = short.slice(0, -1);
+    if (base.length >= 3 && long.startsWith(base)) {
+      const rest = long.slice(base.length);
+      if (/^(?:ing|ed|er|est|able|ability|ity|ion|ation)$/.test(rest)) return true;
     }
+  }
+  if (short.endsWith('y')) {
+    const base = short.slice(0, -1);
+    if (base.length >= 3 && long.startsWith(base)) {
+      const rest = long.slice(base.length);
+      if (/^(?:ies|ied|ier|iest|ily)$/.test(rest)) return true;
+    }
+  }
+  // Handle shared -able / -ability / -ible / -ibility pairs (e.g. durable <-> durability)
+  if (short.endsWith('le') && long.endsWith('ility')) {
+    const baseA = short.slice(0, -2);
+    const baseB = long.slice(0, -5);
+    if (baseA.length >= 3 && baseA === baseB) return true;
+  }
+  return false;
+}
+
+function isTokenGrounded(token: string, sourceTokens: readonly string[], sourceTokenSet: ReadonlySet<string>): boolean {
+  if (sourceTokenSet.has(token)) return true;
+  if (isPureCjkString(token)) {
+    const chars = [...token];
+    if (chars.length === 2 && sourceTokenSet.has(chars[0]!) && sourceTokenSet.has(chars[1]!)) {
+      return true;
+    }
+    return false;
+  }
+  for (const src of sourceTokens) {
+    if (isInflectionalVariant(token, src)) return true;
   }
   return false;
 }
@@ -110,7 +163,7 @@ export function lexicalGroundingStats(
   if (candidateTokens.length === 0) return { grounded: 0, total: 0, ratio: 0 };
   let grounded = 0;
   for (const tok of candidateTokens) {
-    if (isTokenGrounded(tok, sourceTokens)) grounded++;
+    if (isTokenGrounded(tok, sourceTokens, sourceTokenSet)) grounded++;
   }
   return { grounded, total: candidateTokens.length, ratio: grounded / candidateTokens.length };
 }
@@ -120,10 +173,12 @@ export function isNegated(sig: string): boolean {
 }
 
 /**
- * Conservative semantic validation for sleep merges and protected promotions (#3):
+ * Conservative semantic validation for sleep merges and protected promotions (#1, #3):
  * - Preserves all critical values (no invention, and merges must retain all source values).
- * - Preserves negation polarity AND prohibitive/restrictive cues (e.g. confidential/private/never/only).
- * - Rejects ungrounded permissive/action reversals (e.g. turning confidentiality rules into "Always publish...").
+ * - Preserves negation polarity AND prohibitive/restrictive cues from every prohibitive source.
+ * - Rejects ungrounded permissive/action reversals and role swaps.
+ * - For owner-protected records (`user_profile` / `behavior`), requires 100% lexical grounding of all
+ *   content tokens so sleep can never inject an ungrounded verb/modifier (e.g. "Leak ...").
  */
 export function validateSleepSemanticPreservation(input: {
   candidateText: string;
@@ -156,10 +211,21 @@ export function validateSleepSemanticPreservation(input: {
     return { ok: false, reason: 'polarity_mismatch' };
   }
 
+  // Reject grammatical role swaps relative to any source sentence.
+  const normCand = normalizeFact(candidateText);
+  for (const s of sourceTexts) {
+    if (hasRoleSwapAroundPivot(normalizeFact(s), normCand)) {
+      return { ok: false, reason: 'polarity_mismatch' };
+    }
+  }
+
   const sourceProhibitive = new Set<string>();
   const sourcePermissive = new Set<string>();
+  const perSourceProhibitive: Set<string>[] = [];
   for (const s of sourceTexts) {
-    for (const c of extractCueMatches(s, PROHIBITIVE_CUE_RE)) sourceProhibitive.add(c);
+    const cues = extractCueMatches(s, PROHIBITIVE_CUE_RE);
+    perSourceProhibitive.push(cues);
+    for (const c of cues) sourceProhibitive.add(c);
     for (const c of extractCueMatches(s, PERMISSIVE_ACTION_CUE_RE)) sourcePermissive.add(c);
   }
   const candProhibitive = extractCueMatches(candidateText, PROHIBITIVE_CUE_RE);
@@ -173,7 +239,18 @@ export function validateSleepSemanticPreservation(input: {
   if (sourceProhibitive.size === 0 && candProhibitive.size > 0) {
     return { ok: false, reason: 'polarity_mismatch' };
   }
-  // Never introduce an ungrounded permissive/action-reversal cue (e.g. "publish", "always", "share", "wire").
+  // For owner-protected merges, every source that carries a substantive prohibitive cue must keep at least one.
+  if (isOwnerProtected && requireAllSourceValues) {
+    for (const srcCues of perSourceProhibitive) {
+      if (srcCues.size === 0) continue;
+      const substantive = [...srcCues].filter(c => c !== 'only' && c !== '仅限');
+      const required = substantive.length > 0 ? substantive : [...srcCues];
+      if (!required.some(c => candProhibitive.has(c))) {
+        return { ok: false, reason: 'polarity_mismatch' };
+      }
+    }
+  }
+  // Never introduce an ungrounded permissive/action-reversal cue (e.g. "leak", "publish", "always", "share").
   for (const cue of candPermissive) {
     if (!sourcePermissive.has(cue)) {
       return { ok: false, reason: 'polarity_mismatch' };
@@ -181,9 +258,14 @@ export function validateSleepSemanticPreservation(input: {
   }
 
   const grounding = lexicalGroundingStats(candidateText, [...sourceTexts, ...(extraGroundingTexts ?? [])]);
-  const minRatio = isOwnerProtected ? 0.78 : 0.55;
-  if (grounding.total === 0 || grounding.ratio < minRatio || grounding.grounded < Math.min(2, grounding.total)) {
-    return { ok: false, reason: 'ungrounded' };
+  if (isOwnerProtected) {
+    if (grounding.total === 0 || grounding.grounded < grounding.total || grounding.grounded < Math.min(2, grounding.total)) {
+      return { ok: false, reason: 'ungrounded' };
+    }
+  } else {
+    if (grounding.total === 0 || grounding.ratio < 0.72 || grounding.grounded < Math.min(2, grounding.total)) {
+      return { ok: false, reason: 'ungrounded' };
+    }
   }
   return { ok: true };
 }
@@ -232,28 +314,54 @@ const PERMANENT_ORIGIN_CUE_RE = new RegExp(
   'iu',
 );
 
-const EXPLICIT_ENDPOINT_OR_EVENT_CUE_RE = new RegExp(
+const STANDING_OR_OPEN_START_CUE_RE = new RegExp(
+  [
+    '\\b(?:always|never|every|each|daily|weekly|monthly|yearly|annually|regularly',
+    'routinely|permanently|indefinitely|ongoing|continuously|forever|habitually',
+    'generally|usually|by\\s+default|starting(?:\\s+on|\\s+from)?|since',
+    'beginning(?:\\s+on|\\s+from)?|effective(?:\\s+on|\\s+from)?|as\\s+of|onwards?)\\b',
+    '\\bfrom\\s+(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\w*\\.?\\s+\\d{1,2})\\b',
+    '(?:总是|始终|永远|每次|每天|每周|每月|每年|定期|持续|永久|一直|长期|默认|不要|禁止|不得|必须|以来|生效|起开始|自\\d{4}年|从\\d{4}年)',
+  ].join('|'),
+  'iu',
+);
+
+const EXPLICIT_ENDPOINT_CUE_RE = new RegExp(
   [
     '\\b(?:until|through|thru|ending|ends|expires|expired|valid\\s+until|deadline',
-    'due(?:\\s+by|\\s+on)?|before|for\\s+the\\s+week\\s+of|meeting|call|sync|standup',
-    'appointment|flight|trip|conference|summit|interview|demo|review|presentation',
-    'session|workshop|dentist|doctor|reservation|event|dinner|lunch|vacation|pto',
-    'out\\s+of\\s+office|ooo|traveling|sprint|freeze|maintenance|outage|window',
-    'scheduled\\s+(?:for|on)|happening\\s+on|held\\s+on|takes\\s+place\\s+on',
-    'set\\s+for|temporar(?:y|ily))\\b',
-    '(?:截至|截止|到期|有效期至|为止|会议|约会|航班|出差|休假|假期|面试|演示|评审|预约|日程|活动|安排在|定于|维护窗口|临时|暂时)',
+    'due(?:\\s+by|\\s+on)?|for\\s+the\\s+week\\s+of)\\b',
+    '\\bto\\s+(?:\\d{4}[-/]\\d{1,2}[-/]\\d{1,2}|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\\w*\\.?\\s+\\d{1,2},?\\s+\\d{4})\\b',
+    '(?:截至|截止|到期|有效期至|为止|至\\d{4}年)',
+  ].join('|'),
+  'iu',
+);
+
+const BOUNDED_EVENT_CUE_RE = new RegExp(
+  [
+    '\\b(?:meeting|sync|standup|appointment|flight|trip|conference|summit|interview',
+    'presentation|session|workshop|dentist|doctor|reservation|event|dinner|lunch',
+    'vacation|pto|out\\s+of\\s+office|ooo|traveling|sprint|freeze|maintenance\\s+window',
+    'outage|kickoff|design\\s+review|scheduled\\s+(?:for|on)|happening\\s+on|held\\s+on',
+    'takes\\s+place\\s+on|set\\s+for|temporar(?:y|ily))\\b',
+    '(?:会议|约会|航班|出差|休假|假期|面试|演示|预约|日程|活动|安排在|定于|维护窗口|临时|暂时)',
   ].join('|'),
   'iu',
 );
 
 /**
  * Verify that a fact proposed for sleep expiration has an explicit elapsed endpoint or bounded
- * temporary/scheduled event window relative to `now` (#3).
- * Permanent dated facts (e.g. "Owner was born on 1990-01-01.", "Company founded on 2018-03-15.")
- * are strictly rejected.
+ * temporary/scheduled event window relative to `now` (#1, #3).
+ * Permanent dated facts (e.g. "Owner was born on 1990-01-01.") AND ongoing dated rules
+ * (e.g. "Always review release notes starting 2025-01-01.") are strictly rejected.
  */
-export function isFactDemonstrablyElapsed(fact: string, validFrom: number, now: number): boolean {
-  if (PERMANENT_ORIGIN_CUE_RE.test(fact) && !/\b(?:until|through|thru|expires|expired|valid\s+until|deadline)\b|(?:截至|截止|到期|有效期至|为止)/iu.test(fact)) {
+export function isFactDemonstrablyElapsed(
+  fact: string,
+  validFrom: number,
+  now: number,
+  factType?: 'world' | 'user_profile' | 'behavior' | 'workstream',
+): boolean {
+  const hasExplicitEndpoint = EXPLICIT_ENDPOINT_CUE_RE.test(fact);
+  if ((PERMANENT_ORIGIN_CUE_RE.test(fact) || STANDING_OR_OPEN_START_CUE_RE.test(fact)) && !hasExplicitEndpoint) {
     return false;
   }
 
@@ -289,7 +397,14 @@ export function isFactDemonstrablyElapsed(fact: string, validFrom: number, now: 
 
   if (explicitDates.length > 0) {
     const latest = explicitDates.sort().at(-1)!;
-    return latest < today && EXPLICIT_ENDPOINT_OR_EVENT_CUE_RE.test(fact);
+    if (latest >= today) return false;
+    if (factType === 'behavior' || factType === 'user_profile') {
+      return (
+        hasExplicitEndpoint ||
+        /\b(?:temporar(?:y|ily)|vacation|pto|out\s+of\s+office|ooo|traveling)\b|(?:临时|暂时|休假|出差)/iu.test(fact)
+      );
+    }
+    return hasExplicitEndpoint || BOUNDED_EVENT_CUE_RE.test(fact);
   }
 
   const elapsedMs = now - validFrom;
