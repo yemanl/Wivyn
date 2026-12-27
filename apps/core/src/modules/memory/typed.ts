@@ -1,0 +1,897 @@
+import { randomUUID } from 'node:crypto';
+import { localDay } from '../../runtime/local-day.js';
+import { exactQuote } from '../../runtime/mind-evidence.js';
+import type { EvidenceTurn, MindValue, Op, TurnRef } from '../../runtime/mind.js';
+import { memoryOp, type MemoryStore } from './store.js';
+import { hasOwnerFactProtection, resolveOrCreateRecord } from './typed-ops.js';
+import {
+  detectSecrets,
+  redactTierBSpans,
+  scanTypedWriteSecrets,
+  type SecretCategory,
+} from './secrets.js';
+import {
+  compareFactsForDedup,
+  extractCanonicalTokens,
+  MAX_ALIASES_PER_RECORD,
+  normalizeFact,
+  normalizeName,
+  validateSingleSentenceFact,
+} from './typed-normalize.js';
+
+export const TYPED_MEMORY_TYPES = ['world', 'user_profile', 'behavior', 'workstream'] as const;
+export type TypedMemoryType = (typeof TYPED_MEMORY_TYPES)[number];
+export const WORLD_ENTITY_KINDS = ['person', 'place', 'organization'] as const;
+export type WorldEntityKind = (typeof WORLD_ENTITY_KINDS)[number];
+export const WORKSTREAM_LIFECYCLE_STATUSES = ['active', 'paused', 'completed', 'archived'] as const;
+export type WorkstreamLifecycleStatus = (typeof WORKSTREAM_LIFECYCLE_STATUSES)[number];
+export type TypedFactStatus = 'active' | 'superseded' | 'forgotten' | 'archived';
+export type TypedFactProvenance =
+  | 'owner'
+  | 'backgroundTask'
+  | 'routine'
+  | 'pulse'
+  | 'internalFeedback'
+  | 'migration'
+  | 'sleep';
+export type VerifiedTurnProvenance =
+  | 'owner'
+  | 'routine'
+  | 'backgroundTask'
+  | 'pulse'
+  | 'internalFeedback'
+  | 'delegation'
+  | 'migration'
+  | 'sleep';
+export type TypedFactSource = 'told' | 'observed' | 'inferred' | 'reflected' | 'migrated';
+
+export type TypedVerifiedEvidence = {
+  turn: TurnRef;
+  provenanceOrigin: TypedFactProvenance;
+  role: 'owner' | 'wivyn' | 'system';
+  quote: string;
+  start: number;
+  end: number;
+};
+
+export type TypedWriteMeta = {
+  path?: string | undefined;
+  kind?: WorldEntityKind | undefined;
+  name?: string | undefined;
+  aliases?: readonly string[] | undefined;
+  goal?: string | undefined;
+  lifecycleStatus?: WorkstreamLifecycleStatus | undefined;
+  date?: string | undefined;
+  scope?: string | undefined;
+  quote?: string | undefined;
+};
+
+export type TypedWriteInput = {
+  type: string;
+  fact: string;
+  meta?: TypedWriteMeta | undefined;
+};
+
+export type TypedWriteContext = {
+  provenance: VerifiedTurnProvenance;
+  now: number;
+  turn?: TurnRef | undefined;
+  turns?: readonly EvidenceTurn[] | undefined;
+  evidenceList?: readonly TypedVerifiedEvidence[] | undefined;
+  source?: TypedFactSource | undefined;
+  confidence?: number | undefined;
+  scope?: string | null | undefined;
+  legacyRef?: string | null | undefined;
+  legacySourceVersion?: string | null | undefined;
+  validFrom?: number | undefined;
+  allowLegacyRefUpdate?: boolean | undefined;
+  skipTombstoneCheck?: boolean | undefined;
+};
+
+export type TypedConflictHint = {
+  existingFactId: string;
+  existingFact: string;
+  factDate: string;
+};
+
+export type TypedWritePlan =
+  | {
+      action: 'written' | 'dedup_exact' | 'dedup_near_merged' | 'dedup_near_refined';
+      ops: readonly Op[];
+      recordPath: string;
+      factId: string;
+      supersededFactId?: string | undefined;
+      conflictHint?: TypedConflictHint | undefined;
+      redacted?: boolean | undefined;
+      message?: string | undefined;
+    }
+  | {
+      action: 'blocked_secret';
+      ops: readonly [];
+      categories: SecretCategory[];
+      message: string;
+    }
+  | {
+      action: 'rejected';
+      ops: readonly [];
+      reason: string;
+      message?: string | undefined;
+    };
+
+export type TypedForgetMeta = {
+  path?: string | undefined;
+  kind?: WorldEntityKind | undefined;
+  name?: string | undefined;
+  reason?: string | undefined;
+};
+
+export type TypedForgetInput = {
+  type: string;
+  fact: string;
+  meta?: TypedForgetMeta | undefined;
+};
+
+export type TypedForgetContext = {
+  provenance: VerifiedTurnProvenance;
+  now: number;
+};
+
+export type TypedForgetPlan =
+  | {
+      status: 'forgotten';
+      ops: readonly Op[];
+      recordPath: string;
+      factId: string;
+      validFrom: number;
+      validUntil: number;
+    }
+  | {
+      status: 'not_found';
+      ops: readonly [];
+    }
+  | {
+      status: 'ambiguous';
+      ops: readonly [];
+      candidates: { recordPath: string; fact: string; factDate: string }[];
+    }
+  | {
+      status: 'rejected';
+      ops: readonly [];
+      reason: string;
+    };
+
+export type TypedRecordRow = {
+  path: string;
+  type: TypedMemoryType;
+  slug: string;
+  name: string;
+  entity_kind: WorldEntityKind | null;
+  aliases: string;
+  goal: string | null;
+  lifecycle_status: WorkstreamLifecycleStatus;
+  summary: string | null;
+  created_at: number;
+  updated_at: number;
+};
+
+export type TypedFactRow = {
+  id: string;
+  record_path: string;
+  type: TypedMemoryType;
+  fact: string;
+  normalized_fact: string;
+  tokens_json: string;
+  fact_date: string;
+  valid_from: number;
+  valid_until: number | null;
+  status: TypedFactStatus;
+  superseded_by: string | null;
+  provenance_origin: TypedFactProvenance;
+  source: TypedFactSource;
+  confidence: number;
+  scope: string | null;
+  legacy_ref: string | null;
+  created_at: number;
+  updated_at: number;
+  forgotten_at: number | null;
+  forget_reason: string | null;
+};
+
+export type TypedRecordEvidenceRow = {
+  record_path: string;
+  field: 'record' | 'name' | 'alias' | 'goal' | 'lifecycle' | 'summary';
+  value: string;
+  conversation_id: string;
+  request_id: string;
+  created_at: number;
+};
+
+export type TypedFactEvidenceRow = {
+  fact_id: string;
+  conversation_id: string;
+  request_id: string;
+  provenance_origin: TypedFactProvenance;
+  role: 'owner' | 'wivyn' | 'system';
+  quote: string;
+  start: number;
+  end: number;
+  created_at: number;
+};
+
+export type TypedLegacyRefRow = {
+  legacy_ref: string;
+  fact_id: string | null;
+  source_version: string | null;
+  suppressed: number;
+  updated_at: number;
+};
+
+export type TypedBatchState = {
+  records: Map<string, TypedRecordRow>;
+  facts: Map<string, TypedFactRow>;
+  evidenceKeys?: Set<string> | undefined;
+  evidenceRows?: Map<string, TypedFactEvidenceRow[]> | undefined;
+  recordEvidenceKeys?: Set<string> | undefined;
+  legacyRefs?: Map<string, TypedLegacyRefRow> | undefined;
+};
+
+export function createTypedBatchState(): TypedBatchState {
+  return {
+    records: new Map(),
+    facts: new Map(),
+    evidenceKeys: new Set(),
+    evidenceRows: new Map(),
+    recordEvidenceKeys: new Set(),
+    legacyRefs: new Map(),
+  };
+}
+
+export function isTypedMemoryType(value: string): value is TypedMemoryType {
+  return (TYPED_MEMORY_TYPES as readonly string[]).includes(value);
+}
+
+export function isWorldEntityKind(value: string): value is WorldEntityKind {
+  return (WORLD_ENTITY_KINDS as readonly string[]).includes(value);
+}
+
+export function checkTypedMutationProvenance(
+  provenance: VerifiedTurnProvenance,
+  type: TypedMemoryType,
+): string | null {
+  if (provenance === 'delegation') return 'root_turn_required';
+  if (provenance === 'internalFeedback') {
+    return type === 'user_profile' || type === 'behavior'
+      ? 'provenance_owner_required'
+      : 'internal_feedback_read_only';
+  }
+  if (type === 'user_profile' || type === 'behavior') {
+    if (provenance !== 'owner' && provenance !== 'migration') {
+      return 'provenance_owner_required';
+    }
+  }
+  return null;
+}
+
+function defaultSourceForProvenance(provenance: TypedFactProvenance): TypedFactSource {
+  switch (provenance) {
+    case 'owner':
+      return 'told';
+    case 'migration':
+      return 'migrated';
+    case 'sleep':
+      return 'reflected';
+    default:
+      return 'observed';
+  }
+}
+
+export function mergeAliases(existing: readonly string[], incoming: readonly string[] | undefined): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of [...existing, ...(incoming ?? [])]) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const norm = normalizeName(trimmed);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(trimmed);
+    if (out.length >= MAX_ALIASES_PER_RECORD) break;
+  }
+  return out;
+}
+
+export function parseAliases(raw: unknown): string[] {
+  try {
+    const parsed = JSON.parse(String(raw ?? '[]'));
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseTokens(raw: unknown): string[] {
+  try {
+    const parsed = JSON.parse(String(raw ?? '[]'));
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseIsoDate(raw: string | undefined, fallbackNow: number): string | null {
+  if (raw === undefined) return localDay(fallbackNow).date;
+  const trimmed = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const [y, m, d] = trimmed.split('-').map(Number);
+  const dt = new Date(Date.UTC(y!, m! - 1, d!));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m! - 1 || dt.getUTCDate() !== d) return null;
+  return trimmed;
+}
+
+export function isTurnBlocked(store: MemoryStore, turn: TurnRef): boolean {
+  return store.db
+    .prepare("SELECT spans FROM tombstones WHERE scope<>'reflection'")
+    .all()
+    .some(row => {
+      const spans = JSON.parse(String(row.spans)) as [string, string][];
+      return spans.some(
+        ([conversationId, requestId]) =>
+          conversationId === turn.conversationId && requestId === turn.requestId,
+      );
+    });
+}
+
+export function buildEvidenceRow(
+  factId: string,
+  provenance: TypedFactProvenance,
+  now: number,
+  turn: TurnRef | undefined,
+  quote: string,
+  start: number,
+  end: number,
+  roleOverride?: 'owner' | 'wivyn' | 'system',
+) {
+  const role: 'owner' | 'wivyn' | 'system' =
+    roleOverride ??
+    (provenance === 'owner'
+      ? 'owner'
+      : provenance === 'migration' || provenance === 'sleep'
+        ? 'system'
+        : 'wivyn');
+  return {
+    fact_id: factId,
+    conversation_id: turn?.conversationId ?? provenance,
+    request_id: turn?.requestId ?? `sys:${factId}`,
+    provenance_origin: provenance,
+    role,
+    quote,
+    start,
+    end,
+    created_at: now,
+  };
+}
+
+function getLegacyRefRow(
+  store: MemoryStore,
+  legacyRef: string,
+  batchState?: TypedBatchState,
+): TypedLegacyRefRow | undefined {
+  const pending = batchState?.legacyRefs?.get(legacyRef);
+  if (pending) return pending;
+  try {
+    return store.db
+      .prepare('SELECT * FROM memory_legacy_refs WHERE legacy_ref=?')
+      .get(legacyRef) as TypedLegacyRefRow | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function attachGroup(ops: readonly Op[], group: string): Op[] {
+  return ops.map(op => ({ ...op, group }));
+}
+
+export function planTypedWrite(
+  store: MemoryStore,
+  input: TypedWriteInput,
+  context: TypedWriteContext,
+  batchState?: TypedBatchState,
+): TypedWritePlan {
+  if (!isTypedMemoryType(input.type)) {
+    return { action: 'rejected', ops: [], reason: 'unsupported_memory_type' };
+  }
+  const type = input.type;
+
+  const authError = checkTypedMutationProvenance(context.provenance, type);
+  if (authError) {
+    return { action: 'rejected', ops: [], reason: authError };
+  }
+  const provenance = context.provenance as TypedFactProvenance;
+
+  // Validate exact quote against active turn BEFORE any Tier B redaction.
+  // Reject supplied turn quotes whenever supporting turn text is unavailable or exactQuote fails (#22).
+  let quoteStart = 0;
+  let quoteEnd = 0;
+  if (
+    input.meta?.quote !== undefined &&
+    input.meta.quote.length > 0 &&
+    input.meta.quote.trim().length === 0 &&
+    !context.evidenceList?.length
+  ) {
+    return { action: 'rejected', ops: [], reason: 'quote_not_exact' };
+  }
+  let rawQuote = input.meta?.quote && input.meta.quote.trim().length > 0 ? input.meta.quote : '';
+  if (rawQuote.length > 0 && !context.evidenceList?.length) {
+    if (!context.turn || !context.turns?.length) {
+      return { action: 'rejected', ops: [], reason: 'quote_not_exact' };
+    }
+    const role: 'owner' | 'wivyn' = provenance === 'owner' ? 'owner' : 'wivyn';
+    try {
+      const checked = exactQuote({ requestId: context.turn.requestId, role, text: rawQuote }, context.turns);
+      quoteStart = checked.start;
+      quoteEnd = checked.end;
+    } catch {
+      return { action: 'rejected', ops: [], reason: 'quote_not_exact' };
+    }
+  }
+
+  // Deterministic secret & PII guard over ALL persisted inputs and inherited scope BEFORE constructing any Op (#7).
+  const inheritedScope = input.meta?.scope === undefined ? context.scope : undefined;
+  const scan = scanTypedWriteSecrets({
+    fact: input.fact,
+    scope: inheritedScope,
+    extraQuotes: context.evidenceList?.map(e => e.quote),
+    meta: input.meta,
+  });
+  if (scan.verdict === 'block') {
+    return {
+      action: 'blocked_secret',
+      ops: [],
+      categories: scan.categories,
+      message: scan.message,
+    };
+  }
+
+  let effectiveFact = scan.verdict === 'redact' ? scan.fact : input.fact;
+  const effectiveMeta: TypedWriteMeta | undefined =
+    scan.verdict === 'redact'
+      ? {
+          ...input.meta,
+          ...(scan.goal !== undefined ? { goal: scan.goal } : {}),
+          ...(scan.quote !== undefined ? { quote: scan.quote } : {}),
+        }
+      : input.meta;
+  if (scan.verdict === 'redact' && scan.quote !== undefined) {
+    rawQuote = scan.quote;
+    quoteEnd = quoteStart + rawQuote.length;
+  }
+
+  const sanitizedEvidenceList: TypedVerifiedEvidence[] | undefined = context.evidenceList?.map(ev => {
+    const spans = detectSecrets(ev.quote);
+    if (!spans.length) return ev;
+    const scrubbed = redactTierBSpans(ev.quote, spans);
+    return { ...ev, quote: scrubbed, end: ev.start + scrubbed.length };
+  });
+
+  const sentenceCheck = validateSingleSentenceFact(effectiveFact);
+  if (!sentenceCheck.ok) {
+    return { action: 'rejected', ops: [], reason: sentenceCheck.reason };
+  }
+  effectiveFact = sentenceCheck.fact;
+
+  const factDate = parseIsoDate(effectiveMeta?.date, context.now);
+  if (!factDate) {
+    return { action: 'rejected', ops: [], reason: 'invalid_fact_date' };
+  }
+
+  // Verify ALL referenced turns against tombstones (#12, #23).
+  if (!context.skipTombstoneCheck) {
+    const turnsToCheck: TurnRef[] = [];
+    if (context.turn) turnsToCheck.push(context.turn);
+    for (const ev of sanitizedEvidenceList ?? []) turnsToCheck.push(ev.turn);
+    for (const ref of turnsToCheck) {
+      if (isTurnBlocked(store, ref)) {
+        return { action: 'rejected', ops: [], reason: 'forgotten_evidence' };
+      }
+    }
+  }
+
+  // Idempotent legacy_ref check across BOTH memory_legacy_refs and memory_facts (#18).
+  if (context.legacyRef && !context.allowLegacyRefUpdate) {
+    const priorRef = getLegacyRefRow(store, context.legacyRef, batchState);
+    if (priorRef) {
+      const existingFact = priorRef.fact_id
+        ? (batchState?.facts.get(priorRef.fact_id) ??
+          (store.db.prepare('SELECT * FROM memory_facts WHERE id=?').get(priorRef.fact_id) as
+            | TypedFactRow
+            | undefined))
+        : undefined;
+      return {
+        action: 'dedup_exact',
+        ops: [],
+        recordPath: existingFact?.record_path ?? (type === 'behavior' ? 'behavior/rules' : 'user_profile/owner'),
+        factId: priorRef.fact_id ?? '',
+      };
+    }
+    const existingLegacy = store.db
+      .prepare('SELECT * FROM memory_facts WHERE legacy_ref=?')
+      .get(context.legacyRef) as TypedFactRow | undefined;
+    if (existingLegacy) {
+      return {
+        action: 'dedup_exact',
+        ops: [],
+        recordPath: existingLegacy.record_path,
+        factId: existingLegacy.id,
+      };
+    }
+  }
+
+  const resolvedRes = resolveOrCreateRecord(store, type, effectiveMeta, context.now, batchState?.records);
+  if (!resolvedRes.ok) {
+    return { action: 'rejected', ops: [], reason: resolvedRes.reason };
+  }
+  const { record, before: recordBefore, changed: recordChanged } = resolvedRes.resolved;
+
+  const groupId = `typed_write:${randomUUID()}`;
+  const ops: Op[] = [];
+  if (recordChanged) {
+    ops.push(memoryOp('memory_records', record as unknown as MindValue, (recordBefore ?? null) as unknown as MindValue));
+    batchState?.records.set(record.path, record);
+  }
+
+  const incomingNormalized = normalizeFact(effectiveFact);
+  const incomingTokens = extractCanonicalTokens(effectiveFact);
+  const incomingConfidence =
+    context.confidence ?? (provenance === 'owner' ? 1.0 : provenance === 'migration' ? 0.9 : 0.8);
+  const incomingSource = context.source ?? defaultSourceForProvenance(provenance);
+  const scope = effectiveMeta?.scope ?? context.scope ?? null;
+
+  // Load all active facts in the same record (including batchState if running in a batch).
+  const dbActiveFacts = store.db
+    .prepare("SELECT * FROM memory_facts WHERE record_path=? AND status='active' ORDER BY valid_from DESC, id ASC")
+    .all(record.path) as TypedFactRow[];
+  const activeFactsMap = new Map(dbActiveFacts.map(f => [f.id, f]));
+  if (batchState) {
+    for (const f of batchState.facts.values()) {
+      if (f.record_path === record.path) {
+        if (f.status === 'active') activeFactsMap.set(f.id, f);
+        else activeFactsMap.delete(f.id);
+      }
+    }
+  }
+  const activeFacts = [...activeFactsMap.values()];
+
+  const pushEvidenceRow = (ev: TypedFactEvidenceRow) => {
+    const key = JSON.stringify([ev.fact_id, ev.conversation_id, ev.request_id, ev.role, ev.start]);
+    if (batchState?.evidenceKeys?.has(key)) return;
+    const already = store.db
+      .prepare(
+        'SELECT 1 FROM memory_fact_evidence WHERE fact_id=? AND conversation_id=? AND request_id=? AND role=? AND start=?',
+      )
+      .get(ev.fact_id, ev.conversation_id, ev.request_id, ev.role, ev.start);
+    if (!already) {
+      ops.push(memoryOp('memory_fact_evidence', ev as unknown as MindValue));
+      batchState?.evidenceKeys?.add(key);
+      if (batchState) {
+        if (!batchState.evidenceRows) batchState.evidenceRows = new Map();
+        const list = batchState.evidenceRows.get(ev.fact_id) ?? [];
+        list.push(ev);
+        batchState.evidenceRows.set(ev.fact_id, list);
+      }
+    }
+  };
+
+  const invalidateRecordSummaryIfPresent = () => {
+    if (record.summary === null) return;
+    const clearedRecord: TypedRecordRow = { ...record, summary: null, updated_at: context.now };
+    const existingRecOpIdx = ops.findIndex(
+      op => op.op === 'memory_records' && op.id === JSON.stringify([record.path]),
+    );
+    if (existingRecOpIdx >= 0) {
+      const priorOp = ops[existingRecOpIdx]!;
+      ops[existingRecOpIdx] = { ...priorOp, after: clearedRecord as unknown as MindValue };
+    } else {
+      ops.push(
+        memoryOp('memory_records', clearedRecord as unknown as MindValue, (recordBefore ?? record) as unknown as MindValue),
+      );
+    }
+    batchState?.records.set(record.path, clearedRecord);
+    try {
+      const sumEvRows = store.db
+        .prepare("SELECT * FROM memory_record_evidence WHERE record_path=? AND field='summary'")
+        .all(record.path) as TypedRecordEvidenceRow[];
+      for (const evRow of sumEvRows) {
+        ops.push(memoryOp('memory_record_evidence', null, evRow as unknown as MindValue));
+      }
+    } catch {
+      // Ignore if table absent in synthetic DBs.
+    }
+  };
+
+  const attachEvidenceOps = (factId: string): TurnRef[] => {
+    const turnsUsed: TurnRef[] = [];
+    if (sanitizedEvidenceList?.length) {
+      for (const item of sanitizedEvidenceList) {
+        const ev = buildEvidenceRow(
+          factId,
+          item.provenanceOrigin,
+          context.now,
+          item.turn,
+          item.quote,
+          item.start,
+          item.end,
+          item.role,
+        );
+        pushEvidenceRow(ev);
+        turnsUsed.push(item.turn);
+      }
+      return turnsUsed;
+    }
+    const ev = buildEvidenceRow(factId, provenance, context.now, context.turn, rawQuote, quoteStart, quoteEnd);
+    pushEvidenceRow(ev);
+    turnsUsed.push({ conversationId: ev.conversation_id, requestId: ev.request_id });
+    return turnsUsed;
+  };
+
+  const attachRecordMetadataEvidence = (turnsUsed: readonly TurnRef[]) => {
+    if (type !== 'world' && type !== 'workstream') return;
+    const uniqueTurns = [
+      ...new Map(turnsUsed.map(t => [JSON.stringify([t.conversationId, t.requestId]), t])).values(),
+    ];
+    const emitMetaEv = (field: 'record' | 'name' | 'alias' | 'goal' | 'lifecycle', value: string) => {
+      for (const t of uniqueTurns) {
+        const key = JSON.stringify([record.path, field, value, t.conversationId, t.requestId]);
+        if (batchState?.recordEvidenceKeys?.has(key)) continue;
+        const exists = store.db
+          .prepare(
+            'SELECT 1 FROM memory_record_evidence WHERE record_path=? AND field=? AND value=? AND conversation_id=? AND request_id=?',
+          )
+          .get(record.path, field, value, t.conversationId, t.requestId);
+        if (!exists) {
+          const row: TypedRecordEvidenceRow = {
+            record_path: record.path,
+            field,
+            value,
+            conversation_id: t.conversationId,
+            request_id: t.requestId,
+            created_at: context.now,
+          };
+          ops.push(memoryOp('memory_record_evidence', row as unknown as MindValue));
+          batchState?.recordEvidenceKeys?.add(key);
+        }
+      }
+    };
+    emitMetaEv('record', '');
+    if (recordBefore === null || (effectiveMeta?.name !== undefined && effectiveMeta.name.trim().length > 0)) {
+      emitMetaEv('name', record.name);
+    }
+    for (const rawAlias of effectiveMeta?.aliases ?? []) {
+      const trimmed = rawAlias.trim();
+      if (trimmed) emitMetaEv('alias', trimmed);
+    }
+    if (type === 'workstream' && effectiveMeta?.goal !== undefined) {
+      const trimmedGoal = effectiveMeta.goal.trim().slice(0, 500);
+      if (trimmedGoal) emitMetaEv('goal', trimmedGoal);
+    }
+    if (
+      type === 'workstream' &&
+      (recordBefore === null ||
+        effectiveMeta?.lifecycleStatus !== undefined ||
+        recordBefore.lifecycle_status !== record.lifecycle_status)
+    ) {
+      emitMetaEv('lifecycle', record.lifecycle_status);
+    }
+  };
+
+  const attachLegacyRefOp = (canonicalFactId: string) => {
+    if (!context.legacyRef) return;
+    const prior = getLegacyRefRow(store, context.legacyRef, batchState) ?? null;
+    const next: TypedLegacyRefRow = {
+      legacy_ref: context.legacyRef,
+      fact_id: canonicalFactId,
+      source_version: context.legacySourceVersion ?? prior?.source_version ?? null,
+      suppressed: 0,
+      updated_at: context.now,
+    };
+    ops.push(
+      memoryOp('memory_legacy_refs', next as unknown as MindValue, (prior ?? null) as unknown as MindValue),
+    );
+    batchState?.legacyRefs?.set(context.legacyRef, next);
+  };
+
+  let bestNear: { row: TypedFactRow; kind: 'near_merged' | 'near_refined'; score: number } | undefined;
+  let bestConflict: { row: TypedFactRow; stemOverlap: number } | undefined;
+
+  for (const existing of activeFacts) {
+    const cmp = compareFactsForDedup(
+      { fact: existing.fact, normalizedFact: existing.normalized_fact, tokens: parseTokens(existing.tokens_json) },
+      { fact: effectiveFact, normalizedFact: incomingNormalized, tokens: incomingTokens },
+    );
+    if (cmp.kind === 'exact') {
+      const updatedExisting: TypedFactRow = {
+        ...existing,
+        confidence: Math.max(existing.confidence, incomingConfidence),
+        updated_at: context.now,
+      };
+      ops.push(memoryOp('memory_facts', updatedExisting as unknown as MindValue, existing as unknown as MindValue));
+      batchState?.facts.set(updatedExisting.id, updatedExisting);
+      const usedTurns = attachEvidenceOps(existing.id);
+      attachRecordMetadataEvidence(usedTurns);
+      attachLegacyRefOp(existing.id);
+      return {
+        action: 'dedup_exact',
+        ops: attachGroup(ops, groupId),
+        recordPath: record.path,
+        factId: existing.id,
+        ...(scan.verdict === 'redact' ? { redacted: true, message: scan.message } : {}),
+      };
+    }
+    if (cmp.kind === 'near_merged' || cmp.kind === 'near_refined') {
+      if (!bestNear || cmp.score > bestNear.score) {
+        bestNear = { row: existing, kind: cmp.kind, score: cmp.score };
+      }
+    } else if (cmp.kind === 'conflict') {
+      if (!bestConflict || cmp.stemOverlap > bestConflict.stemOverlap) {
+        bestConflict = { row: existing, stemOverlap: cmp.stemOverlap };
+      }
+    }
+  }
+
+  if (bestNear) {
+    const existing = bestNear.row;
+    const canSupersede =
+      bestNear.kind === 'near_refined' &&
+      !(
+        hasOwnerFactProtection(store, existing, batchState) &&
+        provenance !== 'owner' &&
+        provenance !== 'migration'
+      );
+
+    if (canSupersede) {
+      const newId = randomUUID();
+      const newFact: TypedFactRow = {
+        id: newId,
+        record_path: record.path,
+        type,
+        fact: effectiveFact,
+        normalized_fact: incomingNormalized,
+        tokens_json: JSON.stringify(incomingTokens),
+        fact_date: factDate,
+        valid_from: context.validFrom ?? context.now,
+        valid_until: null,
+        status: 'active',
+        superseded_by: null,
+        provenance_origin: existing.provenance_origin === 'owner' ? 'owner' : provenance,
+        source: incomingSource,
+        confidence: Math.max(existing.confidence, incomingConfidence),
+        scope: scope ?? existing.scope,
+        legacy_ref: context.legacyRef ?? null,
+        created_at: context.now,
+        updated_at: context.now,
+        forgotten_at: null,
+        forget_reason: null,
+      };
+      const supersededExisting: TypedFactRow = {
+        ...existing,
+        status: 'superseded',
+        valid_until: context.now,
+        superseded_by: newId,
+        updated_at: context.now,
+      };
+      // Insert new fact first so FK superseded_by -> newId is satisfied.
+      ops.push(memoryOp('memory_facts', newFact as unknown as MindValue));
+      ops.push(memoryOp('memory_facts', supersededExisting as unknown as MindValue, existing as unknown as MindValue));
+      batchState?.facts.set(newFact.id, newFact);
+      batchState?.facts.set(supersededExisting.id, supersededExisting);
+
+      // Carry forward existing evidence onto the richer fact per ADR-0034 §3.2 (#28).
+      // Erasure distinguishes inherited lineage (present on superseded predecessor) from the refining turn's new evidence.
+      const existingEvRows = store.db
+        .prepare('SELECT * FROM memory_fact_evidence WHERE fact_id=?')
+        .all(existing.id) as Record<string, MindValue>[];
+      const pendingEvRows = batchState?.evidenceRows?.get(existing.id) ?? [];
+      for (const evRow of existingEvRows) {
+        pushEvidenceRow({
+          fact_id: newId,
+          conversation_id: String(evRow.conversation_id),
+          request_id: String(evRow.request_id),
+          provenance_origin: evRow.provenance_origin as TypedFactProvenance,
+          role: evRow.role as TypedFactEvidenceRow['role'],
+          quote: String(evRow.quote),
+          start: Number(evRow.start),
+          end: Number(evRow.end),
+          created_at: Number(evRow.created_at),
+        });
+      }
+      for (const evRow of pendingEvRows) {
+        pushEvidenceRow({
+          ...evRow,
+          fact_id: newId,
+        });
+      }
+      const usedTurns = attachEvidenceOps(newId);
+      attachRecordMetadataEvidence(usedTurns);
+      attachLegacyRefOp(newId);
+      invalidateRecordSummaryIfPresent();
+
+      return {
+        action: 'dedup_near_refined',
+        ops: attachGroup(ops, groupId),
+        recordPath: record.path,
+        factId: newId,
+        supersededFactId: existing.id,
+        ...(scan.verdict === 'redact' ? { redacted: true, message: scan.message } : {}),
+      };
+    }
+
+    // Case 2a: equivalent wording -> merge evidence onto existing fact
+    const updatedExisting: TypedFactRow = {
+      ...existing,
+      confidence: Math.max(existing.confidence, incomingConfidence),
+      updated_at: context.now,
+    };
+    ops.push(memoryOp('memory_facts', updatedExisting as unknown as MindValue, existing as unknown as MindValue));
+    batchState?.facts.set(updatedExisting.id, updatedExisting);
+    const usedTurns = attachEvidenceOps(existing.id);
+    attachRecordMetadataEvidence(usedTurns);
+    attachLegacyRefOp(existing.id);
+    return {
+      action: 'dedup_near_merged',
+      ops: attachGroup(ops, groupId),
+      recordPath: record.path,
+      factId: existing.id,
+      ...(scan.verdict === 'redact' ? { redacted: true, message: scan.message } : {}),
+    };
+  }
+
+  // Distinct fact (or non-destructive coexistence on value/polarity difference)
+  const factId = randomUUID();
+  const newFact: TypedFactRow = {
+    id: factId,
+    record_path: record.path,
+    type,
+    fact: effectiveFact,
+    normalized_fact: incomingNormalized,
+    tokens_json: JSON.stringify(incomingTokens),
+    fact_date: factDate,
+    valid_from: context.validFrom ?? context.now,
+    valid_until: null,
+    status: 'active',
+    superseded_by: null,
+    provenance_origin: provenance,
+    source: incomingSource,
+    confidence: incomingConfidence,
+    scope,
+    legacy_ref: context.legacyRef ?? null,
+    created_at: context.now,
+    updated_at: context.now,
+    forgotten_at: null,
+    forget_reason: null,
+  };
+  ops.push(memoryOp('memory_facts', newFact as unknown as MindValue));
+  batchState?.facts.set(newFact.id, newFact);
+  const usedTurns = attachEvidenceOps(factId);
+  attachRecordMetadataEvidence(usedTurns);
+  attachLegacyRefOp(factId);
+  invalidateRecordSummaryIfPresent();
+
+  return {
+    action: 'written',
+    ops: attachGroup(ops, groupId),
+    recordPath: record.path,
+    factId,
+    ...(bestConflict
+      ? {
+          conflictHint: {
+            existingFactId: bestConflict.row.id,
+            existingFact: bestConflict.row.fact,
+            factDate: bestConflict.row.fact_date,
+          },
+        }
+      : {}),
+    ...(scan.verdict === 'redact' ? { redacted: true, message: scan.message } : {}),
+  };
+}
+
+
+export { collapseAndOrderTypedOps, planTypedForget, resolveOrCreateRecord } from './typed-ops.js';

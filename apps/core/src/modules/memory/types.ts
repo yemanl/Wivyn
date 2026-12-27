@@ -1,5 +1,20 @@
 import type { EpisodeBasis } from '../../runtime/mind-episodes.js';
 import type { Op, Pad, Rejection, MemoryEncodingContext, TurnRef } from '../../runtime/mind.js';
+import type { StandingOrder } from '../automations/schema.js';
+import type {
+  TypedBatchState,
+  TypedForgetContext,
+  TypedForgetInput,
+  TypedForgetPlan,
+  TypedWriteContext,
+  TypedWriteInput,
+  TypedWritePlan,
+} from './typed.js';
+import type { TypedRecallInput, TypedRecallOutput } from './typed-recall.js';
+import type {
+  TypedConsolidationCandidateRecord,
+  TypedConsolidationLegacyNode,
+} from './typed-sleep.js';
 
 /** A message of a past conversation that matched her `session_search`. */
 export type SessionHit = {
@@ -144,4 +159,58 @@ export interface MemoryApi {
   used(input: { used: readonly string[]; injected: ReadonlySet<string>; now: number }): readonly Op[];
   nodes(ids: readonly string[]): readonly MemoryNode[];
   unconsolidated(now: number, since?: number): number;
+  createTypedBatchState(): TypedBatchState;
+  collapseAndOrderTypedOps(ops: readonly Op[], groupPrefix?: string): Op[];
+  normalizeTypedFact(fact: string): string;
+  trimTypedCandidatesToBudget(
+    candidates: {
+      records: readonly TypedConsolidationCandidateRecord[];
+      legacyNodes: readonly TypedConsolidationLegacyNode[];
+      overflowRecordPaths?: readonly string[] | undefined;
+      factHasMoreByPath?: Readonly<Record<string, boolean>> | undefined;
+    },
+    budgetTokens: number,
+    formatInput: (batch: {
+      typedRecords: readonly TypedConsolidationCandidateRecord[];
+      legacyNodes: readonly TypedConsolidationLegacyNode[];
+    }) => string,
+    previousFactCursors?: Readonly<Record<string, { validFrom: number; id: string }>> | undefined,
+  ): {
+    records: TypedConsolidationCandidateRecord[];
+    legacyNodes: TypedConsolidationLegacyNode[];
+    deferredPaths: string[];
+    factCursors: Record<string, { validFrom: number; id: string }>;
+  };
+  planTypedWrite(input: TypedWriteInput, context: TypedWriteContext, batchState?: TypedBatchState): TypedWritePlan;
+  planTypedForget(input: TypedForgetInput, context: TypedForgetContext): TypedForgetPlan;
+  recallTyped(input: TypedRecallInput, options?: { isChild?: boolean | undefined }): TypedRecallOutput;
+  renderTypedMemoryPrompt(options?: { isChild?: boolean | undefined }): string | undefined;
+  planLegacyMigration(standingOrders: readonly StandingOrder[] | null | undefined, now: number): readonly Op[];
+  planStandingOrderSync(
+    event: { kind: 'upsert'; order: StandingOrder } | { kind: 'delete'; id: string },
+    now: number,
+  ): readonly Op[];
+  typedContextForReview(): { userProfile: readonly string[]; behavior: readonly string[] };
+  typedConsolidationHygiene(now: number): readonly Op[];
+  selectTypedConsolidationCandidates(
+    since: number,
+    now: number,
+    options?: {
+      priorityPaths?: readonly string[] | undefined;
+      recentlyProcessedPaths?: readonly string[] | undefined;
+      factCursors?: Readonly<Record<string, { validFrom: number; id: string }>> | undefined;
+    },
+  ): {
+    records: TypedConsolidationCandidateRecord[];
+    legacyNodes: TypedConsolidationLegacyNode[];
+    overflowRecordPaths: string[];
+    factHasMoreByPath: Record<string, boolean>;
+  };
+  planTypedSleepConsolidation(
+    raw: unknown,
+    allowedRecordPaths: ReadonlySet<string>,
+    allowedLegacyNodeIds: ReadonlySet<string>,
+    now: number,
+    priorOps?: readonly Op[],
+  ): { ops: readonly Op[]; rejected: readonly Rejection[] };
 }

@@ -1,8 +1,66 @@
 import { randomUUID } from 'node:crypto';
 import type { ForgetTarget } from './types.js';
-import type { Op, TurnRef } from '../../runtime/mind.js';
+import type { MindValue, Op, TurnRef } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
 import { memoryOp, type MemoryStore } from './store.js';
+
+function parseStringArray(raw: unknown): string[] {
+  try {
+    const parsed = JSON.parse(String(raw ?? '[]'));
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function isProtectedType(type: unknown): boolean {
+  return type === 'user_profile' || type === 'behavior';
+}
+
+function hasSurvivingOwnerSupport(
+  store: MemoryStore,
+  factRow: Record<string, unknown>,
+  remainingEv: readonly Record<string, unknown>[],
+  deletedNodeIds: ReadonlySet<string>,
+): boolean {
+  for (const ev of remainingEv) {
+    const origin = String(ev.provenance_origin ?? '');
+    const role = String(ev.role ?? '');
+    const conv = String(ev.conversation_id ?? '');
+    const req = String(ev.request_id ?? '');
+    if (origin === 'owner' && role === 'owner') {
+      return true;
+    }
+    if (conv === 'standing_order' && (origin === 'owner' || origin === 'migration')) {
+      return true;
+    }
+    if (origin === 'migration' && role === 'owner') {
+      return true;
+    }
+    // Surviving evidence-free migrated global told procedure whose legacy node is still active.
+    if (conv === 'legacy_node' && req.startsWith('node:')) {
+      const nodeId = req.slice('node:'.length);
+      if (!deletedNodeIds.has(nodeId)) {
+        const node = store.db
+          .prepare("SELECT id, kind, source, scope FROM nodes WHERE id=? AND status='active' AND rewound=0")
+          .get(nodeId) as { id: string; kind: string; source: string; scope: string | null } | undefined;
+        if (node && node.kind === 'procedure' && node.source === 'told' && node.scope === null) {
+          return true;
+        }
+      }
+    }
+  }
+  // Active standing-order-backed behavior fact that still carries non-erased standing-order mapping.
+  if (
+    typeof factRow.legacy_ref === 'string' &&
+    factRow.legacy_ref.startsWith('standing_order:') &&
+    remainingEv.length > 0
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function forgetting(store: MemoryStore) {
   return (target: ForgetTarget, now: number): { ops: readonly Op[]; nodeIds: readonly string[] } => {
     const node =
@@ -17,11 +75,12 @@ export function forgetting(store: MemoryStore) {
             .all(target.nodeId)
             .map(row => ({ conversationId: String(row.conversation_id), requestId: String(row.request_id) }));
     const positions = [...new Map(spans.map(turn => [canonical(turn), turn])).values()];
+    const positionsJson = JSON.stringify(positions);
     const selected = store.db
       .prepare(
         "SELECT DISTINCT n.* FROM nodes n JOIN evidence e ON e.node_id=n.id JOIN json_each(?) t ON e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId')",
       )
-      .all(JSON.stringify(positions));
+      .all(positionsJson);
     if (node && !selected.some(row => row.id === node.id)) selected.push(node);
     const ids = new Set(selected.map(row => String(row.id)));
     const tombstones = [
@@ -47,11 +106,451 @@ export function forgetting(store: MemoryStore) {
     for (const row of store.db.prepare('SELECT * FROM nodes WHERE superseded_by IS NOT NULL').all())
       if (ids.has(String(row.superseded_by)))
         ops.push(memoryOp('nodes', { ...row, superseded_by: null } as never, row as never));
-    for (const node of selected) {
-      const prior = ops.find(op => op.op === 'nodes' && op.id === JSON.stringify([node.id]));
+    for (const selectedNode of selected) {
+      const prior = ops.find(op => op.op === 'nodes' && op.id === JSON.stringify([selectedNode.id]));
       if (prior) prior.after = null;
-      else ops.push(memoryOp('nodes', null, node as never));
+      else ops.push(memoryOp('nodes', null, selectedNode as never));
     }
+
+    // Build combined erasure refs: tombstoned turns + legacy_node synthetic refs for deleted legacy nodes (#12).
+    const erasedRefs: TurnRef[] = [
+      ...positions,
+      ...[...ids].map(id => ({ conversationId: 'legacy_node', requestId: `node:${id}` })),
+    ];
+    const uniqueErasedRefs = [...new Map(erasedRefs.map(ref => [canonical(ref), ref])).values()];
+    const erasedRefsJson = JSON.stringify(uniqueErasedRefs);
+
+    const legacyNodeRefs = [...ids].map(id => `node:${id}`);
+    const legacyNodeRefSet = new Set(legacyNodeRefs);
+    const legacyNodeRefsJson = JSON.stringify(legacyNodeRefs);
+
+    // Typed memory hard erasure (#8, #9, #12, #15, #18, #28):
+    // 1. Delete matching memory_fact_evidence and orphan/invariant-violating memory_facts.
+    // 2. Preserve independently supported deduplicated legacy sources & transfer canonical legacy_ref (#15).
+    // 3. Revalidate protected evidence invariant after every evidence removal (#18).
+    // 4. Distinguish inherited refinement lineage from newly-authored detail evidence (#28) and repair supersession chains (#9).
+    // 5. Reconstruct unsupported record metadata (name, aliases, goal, lifecycle_status, summary) and delete empty records (#8).
+    if (uniqueErasedRefs.length || legacyNodeRefs.length) {
+      const matchedFactEvidence = uniqueErasedRefs.length
+        ? store.db
+            .prepare(
+              "SELECT e.* FROM memory_fact_evidence e JOIN json_each(?) t ON e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId')",
+            )
+            .all(erasedRefsJson)
+        : [];
+      const matchedEvByFact = new Map<string, Record<string, unknown>[]>();
+      const affectedFactIds = new Set<string>();
+      for (const row of matchedFactEvidence) {
+        const fid = String(row.fact_id);
+        affectedFactIds.add(fid);
+        const list = matchedEvByFact.get(fid) ?? [];
+        list.push(row);
+        matchedEvByFact.set(fid, list);
+      }
+
+      const deletedLegacyRefRows: Record<string, unknown>[] = [];
+      if (legacyNodeRefs.length) {
+        for (const row of store.db
+          .prepare('SELECT id FROM memory_facts WHERE legacy_ref IN (SELECT value FROM json_each(?))')
+          .all(legacyNodeRefsJson)) {
+          affectedFactIds.add(String(row.id));
+        }
+        try {
+          for (const row of store.db
+            .prepare('SELECT * FROM memory_legacy_refs WHERE legacy_ref IN (SELECT value FROM json_each(?))')
+            .all(legacyNodeRefsJson)) {
+            if (row.fact_id) affectedFactIds.add(String(row.fact_id));
+            deletedLegacyRefRows.push(row);
+            ops.push(memoryOp('memory_legacy_refs', null, row as never));
+          }
+        } catch {
+          // Table may not exist in older synthetic DBs.
+        }
+      }
+
+      const deletedFactIds = new Set<string>();
+      const deletedFacts: Record<string, unknown>[] = [];
+      const extraFactEvidenceDeletes: Record<string, unknown>[] = [];
+      const factUpdates = new Map<string, { before: Record<string, unknown>; after: Record<string, unknown> }>();
+
+      const markFactDeleted = (factRow: Record<string, unknown>, remainingEv: readonly Record<string, unknown>[]) => {
+        const fid = String(factRow.id);
+        if (deletedFactIds.has(fid)) return;
+        deletedFactIds.add(fid);
+        deletedFacts.push(factRow);
+        factUpdates.delete(fid);
+        for (const evRow of remainingEv) {
+          extraFactEvidenceDeletes.push(evRow);
+        }
+      };
+
+      for (const factId of affectedFactIds) {
+        const factRow = store.db.prepare('SELECT * FROM memory_facts WHERE id=?').get(factId);
+        if (!factRow) continue;
+        const remainingEv = store.db
+          .prepare(
+            "SELECT e.* FROM memory_fact_evidence e WHERE e.fact_id=? AND NOT EXISTS (SELECT 1 FROM json_each(?) t WHERE e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId'))",
+          )
+          .all(factId, erasedRefsJson);
+
+        if (remainingEv.length === 0) {
+          markFactDeleted(factRow, remainingEv);
+          continue;
+        }
+
+        // #18: Revalidate protected evidence invariant after every evidence removal.
+        if (isProtectedType(factRow.type) && !hasSurvivingOwnerSupport(store, factRow, remainingEv, ids)) {
+          markFactDeleted(factRow, remainingEv);
+          continue;
+        }
+
+        // #28: Distinguish inherited lineage evidence (present on superseded predecessor) from refining-turn evidence.
+        // If a turn-authored refinement loses its non-inherited evidence and only predecessor evidence remains, erase it.
+        const removedEv = matchedEvByFact.get(factId) ?? [];
+        if (removedEv.length > 0) {
+          const predecessors = store.db
+            .prepare('SELECT id FROM memory_facts WHERE superseded_by=?')
+            .all(factId) as { id: string }[];
+          if (predecessors.length === 1) {
+            const predEvRows = store.db
+              .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
+              .all(predecessors[0]!.id) as { conversation_id: string; request_id: string }[];
+            const predTurns = new Set(predEvRows.map(r => JSON.stringify([r.conversation_id, r.request_id])));
+            const removedHadRefiningTurn = removedEv.some(
+              r => !predTurns.has(JSON.stringify([String(r.conversation_id), String(r.request_id)])),
+            );
+            const remainingHasRefiningTurn = remainingEv.some(
+              r => !predTurns.has(JSON.stringify([String(r.conversation_id), String(r.request_id)])),
+            );
+            if (removedHadRefiningTurn && !remainingHasRefiningTurn) {
+              markFactDeleted(factRow, remainingEv);
+              continue;
+            }
+          }
+        }
+
+        // #15: If the deleted legacy node was the canonical legacy_ref on this fact, check whether any
+        // independent surviving support (real turn OR surviving legacy_node) remains. If so, preserve the fact
+        // and transfer canonical legacy_ref ownership rather than destroying shared-source data.
+        let nextRow: Record<string, unknown> = { ...factRow };
+        let rowChanged = false;
+        if (typeof factRow.legacy_ref === 'string' && legacyNodeRefSet.has(factRow.legacy_ref)) {
+          const substantiveRemaining = remainingEv.filter(ev => {
+            const conv = String(ev.conversation_id ?? '');
+            return conv !== 'migration' && conv !== 'sleep';
+          });
+          if (substantiveRemaining.length === 0) {
+            markFactDeleted(factRow, remainingEv);
+            continue;
+          }
+          const survivingLegacyEv = substantiveRemaining.find(
+            ev =>
+              String(ev.conversation_id) === 'legacy_node' &&
+              typeof ev.request_id === 'string' &&
+              ev.request_id.startsWith('node:') &&
+              !legacyNodeRefSet.has(ev.request_id),
+          );
+          let nextLegacyRef: string | null = survivingLegacyEv ? String(survivingLegacyEv.request_id) : null;
+          if (!nextLegacyRef) {
+            try {
+              const survivingRefRow = store.db
+                .prepare(
+                  "SELECT legacy_ref FROM memory_legacy_refs WHERE fact_id=? AND legacy_ref NOT IN (SELECT value FROM json_each(?)) ORDER BY updated_at ASC, legacy_ref ASC LIMIT 1",
+                )
+                .get(factId, legacyNodeRefsJson) as { legacy_ref: string } | undefined;
+              if (survivingRefRow) nextLegacyRef = survivingRefRow.legacy_ref;
+            } catch {
+              // Ignore if table absent.
+            }
+          }
+          nextRow = { ...nextRow, legacy_ref: nextLegacyRef, updated_at: now };
+          rowChanged = true;
+        }
+
+        // #18: If a non-protected owner-stamped fact lost all owner evidence and retains only non-owner evidence,
+        // recompute its provenance_origin from the surviving evidence so it never keeps a stale owner stamp.
+        if (
+          !isProtectedType(factRow.type) &&
+          String(nextRow.provenance_origin) === 'owner' &&
+          !remainingEv.some(ev => String(ev.provenance_origin) === 'owner')
+        ) {
+          const survivingOrigin = String(remainingEv[0]!.provenance_origin ?? 'pulse');
+          nextRow = { ...nextRow, provenance_origin: survivingOrigin, updated_at: now };
+          rowChanged = true;
+        }
+
+        if (rowChanged) {
+          factUpdates.set(factId, { before: factRow, after: nextRow });
+        }
+      }
+
+      // Emit memory_fact_evidence deletes first (FK child of memory_facts).
+      const deletedEvKeys = new Set<string>();
+      for (const row of [...matchedFactEvidence, ...extraFactEvidenceDeletes]) {
+        const key = JSON.stringify([row.fact_id, row.conversation_id, row.request_id, row.role, row.start]);
+        if (deletedEvKeys.has(key)) continue;
+        deletedEvKeys.add(key);
+        ops.push(memoryOp('memory_fact_evidence', null, row as never));
+      }
+
+      // Emit fact provenance / canonical-ownership updates for surviving facts.
+      for (const { before, after } of factUpdates.values()) {
+        ops.push(memoryOp('memory_facts', after as never, before as never));
+      }
+
+      // Clean up any memory_legacy_refs pointing at deleted facts (not already deleted above).
+      const deletedLegacyRefKeys = new Set(deletedLegacyRefRows.map(r => String(r.legacy_ref)));
+      if (deletedFactIds.size) {
+        try {
+          for (const row of store.db
+            .prepare('SELECT * FROM memory_legacy_refs WHERE fact_id IN (SELECT value FROM json_each(?))')
+            .all(JSON.stringify([...deletedFactIds]))) {
+            const key = String(row.legacy_ref);
+            if (deletedLegacyRefKeys.has(key)) continue;
+            deletedLegacyRefKeys.add(key);
+            if (key.startsWith('standing_order:')) {
+              ops.push(
+                memoryOp(
+                  'memory_legacy_refs',
+                  { ...row, fact_id: null, suppressed: 1, updated_at: now } as never,
+                  row as never,
+                ),
+              );
+            } else {
+              ops.push(memoryOp('memory_legacy_refs', null, row as never));
+            }
+          }
+        } catch {
+          // Ignore if table absent.
+        }
+      }
+
+      // Repair supersession chains on surviving predecessors before deleting facts (#9).
+      const affectedRecordPaths = new Set<string>(deletedFacts.map(f => String(f.record_path)));
+      if (deletedFactIds.size) {
+        const deletedById = new Map(deletedFacts.map(f => [String(f.id), f]));
+        const resolveSurvivingSuccessor = (
+          startId: string,
+        ): { successorId: string | null; terminalStatus: string } => {
+          let cur: string | null = startId;
+          let lastStatus = 'active';
+          const visited = new Set<string>();
+          while (cur && !visited.has(cur)) {
+            visited.add(cur);
+            if (!deletedFactIds.has(cur)) {
+              return { successorId: cur, terminalStatus: lastStatus };
+            }
+            const delRow = deletedById.get(cur);
+            lastStatus = String(delRow?.status ?? lastStatus);
+            cur = delRow?.superseded_by ? String(delRow.superseded_by) : null;
+          }
+          return { successorId: null, terminalStatus: lastStatus };
+        };
+
+        for (const row of store.db.prepare('SELECT * FROM memory_facts WHERE superseded_by IS NOT NULL').all()) {
+          const rowId = String(row.id);
+          const supId = String(row.superseded_by);
+          if (!deletedFactIds.has(supId)) continue;
+          if (deletedFactIds.has(rowId)) {
+            // Detach before deletion so FK order never fails regardless of delete order.
+            ops.push(memoryOp('memory_facts', { ...row, superseded_by: null } as never, row as never));
+            continue;
+          }
+          const current = factUpdates.get(rowId)?.after ?? row;
+          const { successorId, terminalStatus } = resolveSurvivingSuccessor(supId);
+          let repaired: Record<string, unknown>;
+          if (successorId) {
+            repaired = { ...current, superseded_by: successorId, updated_at: now };
+          } else if (String(current.status) === 'superseded' && terminalStatus !== 'forgotten') {
+            // Earlier truth was superseded only by the now-erased refinement/merge: restore it to active (#9).
+            repaired = {
+              ...current,
+              status: 'active',
+              valid_until: null,
+              superseded_by: null,
+              updated_at: now,
+            };
+            affectedRecordPaths.add(String(current.record_path));
+          } else {
+            repaired = { ...current, superseded_by: null, updated_at: now };
+          }
+          const existingOp = ops.find(op => op.op === 'memory_facts' && op.id === JSON.stringify([rowId]));
+          if (existingOp) existingOp.after = repaired as never;
+          else ops.push(memoryOp('memory_facts', repaired as never, row as never));
+        }
+        for (const factRow of deletedFacts) {
+          const prior = ops.find(op => op.op === 'memory_facts' && op.id === JSON.stringify([factRow.id]));
+          if (prior) prior.after = null;
+          else ops.push(memoryOp('memory_facts', null, factRow as never));
+        }
+      }
+
+      // Metadata provenance and empty-record cleanup (#8, #13).
+      let matchedRecordEvidence: Record<string, unknown>[] = [];
+      try {
+        matchedRecordEvidence = uniqueErasedRefs.length
+          ? store.db
+              .prepare(
+                "SELECT e.* FROM memory_record_evidence e JOIN json_each(?) t ON e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId')",
+              )
+              .all(erasedRefsJson)
+          : [];
+      } catch {
+        matchedRecordEvidence = [];
+      }
+      for (const row of matchedRecordEvidence) {
+        affectedRecordPaths.add(String(row.record_path));
+      }
+
+      const deletedRecEvKeys = new Set<string>();
+      const pushRecEvDelete = (row: Record<string, unknown>) => {
+        const key = JSON.stringify([
+          row.record_path,
+          row.field,
+          row.value,
+          row.conversation_id,
+          row.request_id,
+        ]);
+        if (deletedRecEvKeys.has(key)) return;
+        deletedRecEvKeys.add(key);
+        ops.push(memoryOp('memory_record_evidence', null, row as never));
+      };
+      for (const row of matchedRecordEvidence) {
+        pushRecEvDelete(row);
+      }
+
+      for (const recordPath of affectedRecordPaths) {
+        const recordRow = store.db.prepare('SELECT * FROM memory_records WHERE path=?').get(recordPath);
+        if (!recordRow) continue;
+
+        const allRecordFacts = store.db
+          .prepare('SELECT id FROM memory_facts WHERE record_path=?')
+          .all(recordPath);
+        const remainingFactCount = allRecordFacts.filter(f => !deletedFactIds.has(String(f.id))).length;
+        const recordType = String(recordRow.type);
+
+        // If a world or workstream record has zero remaining facts after erasure, remove it and its metadata completely!
+        if (remainingFactCount === 0 && (recordType === 'world' || recordType === 'workstream')) {
+          try {
+            for (const row of store.db
+              .prepare('SELECT * FROM memory_record_evidence WHERE record_path=?')
+              .all(recordPath)) {
+              pushRecEvDelete(row);
+            }
+          } catch {
+            // Table may not exist in older synthetic DBs.
+          }
+          ops.push(memoryOp('memory_records', null, recordRow as never));
+          continue;
+        }
+
+        // Surviving record: reconstruct name, aliases, goal, lifecycle_status, and summary from surviving provenance (#8).
+        let allRecEv: Record<string, unknown>[] = [];
+        try {
+          allRecEv = store.db
+            .prepare('SELECT * FROM memory_record_evidence WHERE record_path=?')
+            .all(recordPath);
+        } catch {
+          allRecEv = [];
+        }
+        const erasedForRecord = matchedRecordEvidence.filter(r => String(r.record_path) === recordPath);
+        const remainingForRecord = allRecEv.filter(
+          r =>
+            !deletedRecEvKeys.has(
+              JSON.stringify([r.record_path, r.field, r.value, r.conversation_id, r.request_id]),
+            ),
+        );
+
+        let nextName = String(recordRow.name);
+        if (recordType === 'world' || recordType === 'workstream') {
+          const erasedCurrentName = erasedForRecord.some(r => r.field === 'name' && String(r.value) === nextName);
+          const remainingCurrentName = remainingForRecord.some(
+            r => r.field === 'name' && String(r.value) === nextName,
+          );
+          if (erasedCurrentName && !remainingCurrentName) {
+            const fallbackName = remainingForRecord
+              .filter(r => r.field === 'name')
+              .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
+            nextName = fallbackName ? String(fallbackName.value) : String(recordRow.slug);
+          }
+        }
+
+        const erasedAliases = new Set(
+          erasedForRecord.filter(r => r.field === 'alias').map(r => String(r.value)),
+        );
+        const remainingAliases = new Set(
+          remainingForRecord.filter(r => r.field === 'alias').map(r => String(r.value)),
+        );
+        const currentAliases = parseStringArray(recordRow.aliases);
+        const nextAliases = currentAliases.filter(a => !erasedAliases.has(a) || remainingAliases.has(a));
+        const nextAliasesJson = JSON.stringify(nextAliases);
+
+        let nextGoal = recordRow.goal === null ? null : String(recordRow.goal);
+        if (nextGoal !== null) {
+          const erasedCurrentGoal = erasedForRecord.some(r => r.field === 'goal' && String(r.value) === nextGoal);
+          const remainingCurrentGoal = remainingForRecord.some(
+            r => r.field === 'goal' && String(r.value) === nextGoal,
+          );
+          if (erasedCurrentGoal && !remainingCurrentGoal) {
+            const fallbackGoal = remainingForRecord
+              .filter(r => r.field === 'goal')
+              .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
+            nextGoal = fallbackGoal ? String(fallbackGoal.value) : null;
+          }
+        }
+
+        let nextLifecycle = String(recordRow.lifecycle_status);
+        if (recordType === 'workstream') {
+          const erasedCurrentLifecycle = erasedForRecord.some(
+            r => r.field === 'lifecycle' && String(r.value) === nextLifecycle,
+          );
+          const remainingCurrentLifecycle = remainingForRecord.some(
+            r => r.field === 'lifecycle' && String(r.value) === nextLifecycle,
+          );
+          if (erasedCurrentLifecycle && !remainingCurrentLifecycle) {
+            const fallbackLifecycle = remainingForRecord
+              .filter(r => r.field === 'lifecycle')
+              .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
+            nextLifecycle = fallbackLifecycle ? String(fallbackLifecycle.value) : 'active';
+          }
+        }
+
+        let nextSummary = recordRow.summary === null ? null : String(recordRow.summary);
+        const factChangedInRecord = deletedFacts.some(f => String(f.record_path) === recordPath);
+        const summaryErased = erasedForRecord.some(r => r.field === 'summary');
+        if (nextSummary !== null && (factChangedInRecord || summaryErased)) {
+          nextSummary = null;
+          for (const row of remainingForRecord.filter(r => r.field === 'summary')) {
+            pushRecEvDelete(row);
+          }
+        }
+
+        if (
+          nextName !== String(recordRow.name) ||
+          nextAliasesJson !== String(recordRow.aliases) ||
+          nextGoal !== (recordRow.goal === null ? null : String(recordRow.goal)) ||
+          nextLifecycle !== String(recordRow.lifecycle_status) ||
+          nextSummary !== (recordRow.summary === null ? null : String(recordRow.summary))
+        ) {
+          ops.push(
+            memoryOp(
+              'memory_records',
+              {
+                ...recordRow,
+                name: nextName,
+                aliases: nextAliasesJson,
+                goal: nextGoal,
+                lifecycle_status: nextLifecycle,
+                summary: nextSummary,
+                updated_at: now,
+              } as MindValue,
+              recordRow as MindValue,
+            ),
+          );
+        }
+      }
+    }
+
     return { ops, nodeIds: [...ids] };
   };
 }

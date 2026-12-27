@@ -26,9 +26,11 @@ export type ChangesetDraft = {
   ops: readonly Op[];
   rejected?: readonly Rejection[];
   reverts?: string;
+  /** Optional sanitized tool receipt persisted atomically inside the journal append transaction (not hashed). */
+  toolReceipt?: { summary: string; build: (changesetId: string, rejected: readonly Rejection[]) => string } | undefined;
 };
 // Changesets journaled before kinds existed carry none, and their hash was taken without one.
-export type ChangesetRecord = Omit<ChangesetDraft, 'kind'> & {
+export type ChangesetRecord = Omit<ChangesetDraft, 'kind' | 'toolReceipt'> & {
   kind?: ChangesetKind;
   id: string;
   seq: number;

@@ -404,10 +404,10 @@ export function migrateAutomationsSchema(db: DatabaseSync): void {
 const MAX_STANDING_ORDERS_PROMPT_CHARS = 4_000;
 
 export function createStandingOrdersOps(db: DatabaseSync, now: () => number) {
-  function listStandingOrders(includeDisabled = true): StandingOrder[] {
-    const sql = includeDisabled
-      ? 'SELECT * FROM standing_orders ORDER BY updated_at DESC, id ASC LIMIT 200'
-      : 'SELECT * FROM standing_orders WHERE enabled = 1 ORDER BY updated_at DESC, id ASC LIMIT 200';
+  function listStandingOrders(includeDisabled = true, limit: number | null = 200): StandingOrder[] {
+    const where = includeDisabled ? '' : 'WHERE enabled = 1 ';
+    const limitClause = limit === null ? '' : ` LIMIT ${Math.max(1, Math.trunc(limit))}`;
+    const sql = `SELECT * FROM standing_orders ${where}ORDER BY updated_at DESC, id ASC${limitClause}`;
     return (db.prepare(sql).all() as DbRow[]).map(toStandingOrder);
   }
 

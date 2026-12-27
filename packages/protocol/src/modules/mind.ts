@@ -62,3 +62,71 @@ export type DispositionView = z.infer<typeof DispositionViewSchema>;
 export type ChangesetKind = z.infer<typeof ChangesetKindSchema>;
 export type ChangesetSummary = z.infer<typeof ChangesetSummarySchema>;
 export type OpView = z.infer<typeof OpViewSchema>;
+
+export const TypedMemoryTypeSchema = z.enum(['world', 'user_profile', 'behavior', 'workstream']);
+export const WorldEntityKindSchema = z.enum(['person', 'place', 'organization']);
+export const WorkstreamLifecycleStatusSchema = z.enum(['active', 'paused', 'completed', 'archived']);
+export const TypedFactStatusSchema = z.enum(['active', 'superseded', 'forgotten', 'archived']);
+export const TypedFactProvenanceSchema = z.enum([
+  'owner',
+  'backgroundTask',
+  'routine',
+  'pulse',
+  'internalFeedback',
+  'migration',
+  'sleep',
+]);
+export const TypedFactSourceSchema = z.enum(['told', 'observed', 'inferred', 'reflected', 'migrated']);
+export const TypedRecordSummarySchema = z.strictObject({
+  path: z.string().min(1).max(200),
+  type: TypedMemoryTypeSchema,
+  slug: z.string().min(1).max(160),
+  name: z.string().min(1).max(200),
+  entityKind: WorldEntityKindSchema.nullable(),
+  lifecycleStatus: WorkstreamLifecycleStatusSchema,
+  goal: z.string().max(500).nullable(),
+  summary: z.string().max(500).nullable(),
+  activeFactCount: z.number().int().nonnegative(),
+  updatedAt: z.iso.datetime(),
+});
+export const TypedRecordViewSchema = TypedRecordSummarySchema.extend({
+  aliases: z.array(z.string().max(200)).max(32),
+  createdAt: z.iso.datetime(),
+});
+export const TypedFactViewSchema = z.strictObject({
+  id: MindIdSchema,
+  recordPath: z.string().min(1).max(200),
+  type: TypedMemoryTypeSchema,
+  fact: z.string().min(1).max(1_000),
+  date: z.string().min(1).max(32),
+  status: TypedFactStatusSchema,
+  validFrom: z.iso.datetime(),
+  validUntil: z.iso.datetime().nullable(),
+  supersededBy: MindIdSchema.nullable(),
+  provenanceOrigin: TypedFactProvenanceSchema,
+  source: TypedFactSourceSchema,
+  scope: z.string().max(4096).nullable(),
+  forgetReason: z.string().max(200).nullable(),
+});
+export const TypedRecallHitSchema = z.strictObject({
+  id: MindIdSchema,
+  date: z.string().min(1).max(32),
+  type: TypedMemoryTypeSchema,
+  recordPath: z.string().min(1).max(200),
+  recordName: z.string().min(1).max(200),
+  fact: z.string().min(1).max(1_000),
+  status: TypedFactStatusSchema,
+  validFrom: z.iso.datetime(),
+  validUntil: z.iso.datetime().nullable(),
+  provenanceOrigin: TypedFactProvenanceSchema,
+  source: TypedFactSourceSchema,
+});
+export type TypedMemoryType = z.infer<typeof TypedMemoryTypeSchema>;
+export type WorldEntityKind = z.infer<typeof WorldEntityKindSchema>;
+export type WorkstreamLifecycleStatus = z.infer<typeof WorkstreamLifecycleStatusSchema>;
+export type TypedFactStatus = z.infer<typeof TypedFactStatusSchema>;
+export type TypedFactProvenance = z.infer<typeof TypedFactProvenanceSchema>;
+export type TypedRecordSummary = z.infer<typeof TypedRecordSummarySchema>;
+export type TypedRecordView = z.infer<typeof TypedRecordViewSchema>;
+export type TypedFactView = z.infer<typeof TypedFactViewSchema>;
+export type TypedRecallHit = z.infer<typeof TypedRecallHitSchema>;

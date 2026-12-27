@@ -233,6 +233,7 @@ test('two completed invalid JSON replies produce one journal rejection after exa
           owner: 'A synthetic result.',
           wivyn: 'Acknowledged.',
           attachments: false,
+          origin: 'owner',
         },
       ],
     });

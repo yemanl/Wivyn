@@ -9,7 +9,9 @@ import {
   type MemoryProposal,
 } from '../../runtime/mind-schemas.js';
 import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runtime/mind.js';
+import { guardMemoryTextFields, safeRejectionDiagnostic } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
+import { planLegacyNodeSupersessionSync } from './typed-migrate.js';
 
 export { MemoryProposalSchema, ReflectionProposalSchema, type MemoryProposal };
 export const evidencePosition = (conversationId: string, requestId: string) =>
@@ -42,7 +44,7 @@ export function memoryEncoding(store: MemoryStore) {
             op: 'proposal',
             id: 'proposal',
             before: null,
-            after: JSON.stringify(raw),
+            after: safeRejectionDiagnostic(raw),
           },
           reason,
         },
@@ -51,11 +53,21 @@ export function memoryEncoding(store: MemoryStore) {
     const parsed = MemoryProposalSchema.safeParse(raw);
     if (!parsed.success) return refusal('invalid_memory_proposal');
     const proposal = parsed.data;
+    const guarded = guardMemoryTextFields({
+      prose: {
+        title: proposal.title,
+        content: proposal.content,
+        whenToRecall: proposal.whenToRecall,
+      },
+      strict: [...(proposal.triggers ?? []), context.scope],
+      evidenceQuotes: proposal.evidence.map(e => e.text),
+    });
+    if (guarded.blocked) return refusal('secret_or_pii_blocked');
     const spans: { conversationId: string; requestId: string }[] = [];
     const evidence: Record<string, MindValue>[] = [];
     const positions: number[] = [];
     const id = randomUUID();
-    for (const quote of proposal.evidence) {
+    for (const [index, quote] of proposal.evidence.entries()) {
       let checked: ReturnType<typeof exactQuote>;
       try {
         checked = exactQuote(quote, context.turns);
@@ -65,18 +77,28 @@ export function memoryEncoding(store: MemoryStore) {
       const { turn, start } = checked;
       positions.push(turn.entry);
       spans.push({ conversationId: context.conversationId, requestId: quote.requestId });
+      const storedQuote = guarded.evidenceQuotes[index] ?? quote.text;
       evidence.push({
         node_id: id,
         conversation_id: context.conversationId,
         request_id: quote.requestId,
         role: quote.role,
-        quote: quote.text,
+        quote: storedQuote,
         start,
-        end: start + quote.text.length,
+        end: start + storedQuote.length,
       });
     }
+    if (proposal.kind === 'procedure' && proposal.source === 'told' && !evidence.some(ev => ev.role === 'owner')) {
+      return refusal('provenance_owner_required');
+    }
     if (blocked(spans)) return refusal('forgotten_evidence');
-    return prepare(proposal, context, evidence, positions, id, 0);
+    const sanitizedProposal = {
+      ...proposal,
+      title: guarded.prose.title ?? proposal.title,
+      content: guarded.prose.content ?? proposal.content,
+      whenToRecall: guarded.prose.whenToRecall ?? proposal.whenToRecall,
+    };
+    return prepare(sanitizedProposal, context, evidence, positions, id, 0);
   }
   function prepare(
     proposal: Omit<z.output<typeof MemoryProposalSchema>, 'source' | 'evidence'> & {
@@ -97,7 +119,7 @@ export function memoryEncoding(store: MemoryStore) {
             op: 'proposal',
             id: 'proposal',
             before: null,
-            after: JSON.stringify(proposal),
+            after: safeRejectionDiagnostic(proposal),
           },
           reason,
         },
@@ -175,7 +197,7 @@ export function memoryEncoding(store: MemoryStore) {
           memoryOp('edges', { src: id, dst: link.to, kind: link.kind, weight: 0.5, updated_at: context.now }),
       ),
     ];
-    if (proposal.op === 'supersede')
+    if (proposal.op === 'supersede' && before) {
       ops.push(
         memoryOp(
           'nodes',
@@ -189,6 +211,32 @@ export function memoryEncoding(store: MemoryStore) {
           before as MindValue,
         ),
       );
+      const syncOps = planLegacyNodeSupersessionSync(
+        store,
+        String(before.id),
+        {
+          id,
+          kind: proposal.kind,
+          source: proposal.source,
+          title: proposal.title,
+          content: proposal.content,
+          scope: context.scope,
+          confidence: proposal.confidence,
+          created_at: context.now,
+          valid_from: context.now,
+          evidence: uniqueEvidence.map(row => ({
+            conversation_id: String(row.conversation_id),
+            request_id: String(row.request_id),
+            role: (row.role === 'owner' ? 'owner' : 'wivyn') as 'owner' | 'wivyn',
+            quote: String(row.quote ?? ''),
+            start: Number(row.start ?? 0),
+            end: Number(row.end ?? 0),
+          })),
+        },
+        context.now,
+      );
+      if (syncOps.length) ops.push(...syncOps);
+    }
     for (const turn of context.turns.filter(t =>
       evidence.some(row => row.conversation_id === context.conversationId && row.request_id === t.requestId),
     )) {
@@ -231,7 +279,7 @@ export function memoryEncoding(store: MemoryStore) {
             op: 'reflection',
             id: 'proposal',
             before: null,
-            after: JSON.stringify(raw),
+            after: safeRejectionDiagnostic(raw),
           },
           reason,
         },
@@ -239,7 +287,22 @@ export function memoryEncoding(store: MemoryStore) {
     });
     const parsed = ReflectionProposalSchema.safeParse(raw);
     if (!parsed.success) return refuse('invalid_reflection');
-    const proposal = parsed.data;
+    const rawProposal = parsed.data;
+    const guarded = guardMemoryTextFields({
+      prose: {
+        title: rawProposal.title,
+        content: rawProposal.content,
+        whenToRecall: rawProposal.whenToRecall,
+      },
+      strict: [...(rawProposal.triggers ?? [])],
+    });
+    if (guarded.blocked) return refuse('secret_or_pii_blocked');
+    const proposal = {
+      ...rawProposal,
+      title: guarded.prose.title ?? rawProposal.title,
+      content: guarded.prose.content ?? rawProposal.content,
+      whenToRecall: guarded.prose.whenToRecall ?? rawProposal.whenToRecall,
+    };
     if (proposal.kind === 'episode' || proposal.episodes.some(id => !allowed.includes(id)))
       return refuse('invalid_reflection_basis');
     const basis = episodeBasis([...new Set(proposal.episodes)]);
@@ -261,9 +324,35 @@ export function memoryEncoding(store: MemoryStore) {
     )
       return refuse('reverted_reflection');
     const target = proposal.target ? store.nodes([proposal.target])[0] : undefined;
+    const inheritedGuard = guardMemoryTextFields({
+      prose: {
+        title: proposal.title,
+        content: proposal.content,
+        whenToRecall: proposal.whenToRecall,
+      },
+      strict: [...(proposal.triggers ?? []), target?.scope ?? undefined],
+      evidenceQuotes: rows.map(row => String(row.quote ?? '')),
+    });
+    if (inheritedGuard.blocked) return refuse('secret_or_pii_blocked');
+    const finalProposal = {
+      ...proposal,
+      title: inheritedGuard.prose.title ?? proposal.title,
+      content: inheritedGuard.prose.content ?? proposal.content,
+      whenToRecall: inheritedGuard.prose.whenToRecall ?? proposal.whenToRecall,
+    };
     const id = randomUUID(),
       generation = (target?.generation ?? 0) + 1;
-    const evidence = rows.map(row => ({ ...row, node_id: id }) as Record<string, MindValue>);
+    const evidence = rows.map((row, index) => {
+      const origQuote = String(row.quote ?? '');
+      const scrubbedQuote = inheritedGuard.evidenceQuotes[index] ?? origQuote;
+      const changed = scrubbedQuote !== origQuote;
+      return {
+        ...row,
+        node_id: id,
+        quote: scrubbedQuote,
+        ...(changed ? { start: 0, end: 0 } : {}),
+      } as Record<string, MindValue>;
+    });
     const positions = turns.map(turn =>
       Number(
         store.db
@@ -272,7 +361,7 @@ export function memoryEncoding(store: MemoryStore) {
       ),
     );
     return prepare(
-      { ...proposal, source: 'reflected' },
+      { ...finalProposal, source: 'reflected' },
       { conversationId: '', turns: [], now, scope: null, valence: 0, arousal: 0, salience: 0 },
       evidence,
       positions,

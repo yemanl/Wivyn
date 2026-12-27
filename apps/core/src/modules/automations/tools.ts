@@ -1,6 +1,7 @@
 import { ModuleError } from '@wivyn/protocol';
 import type { ConversationId } from '../../runtime/module.js';
 import { defineTool, type ModuleTool, Type } from '../../runtime/module.js';
+import { guardStandingOrderFields } from '../../runtime/mind-secrets.js';
 import {
   type Automation,
   type AutomationEventDecision,
@@ -33,6 +34,7 @@ export type AutomationToolActions = {
   }): AutomationEventDecision[];
   upsertStandingOrder(input: UpsertStandingOrderInput): StandingOrder;
   isRoutineTurn(nativeConversationId: ConversationId): Promise<boolean>;
+  isOwnerTurn(nativeConversationId: ConversationId, taskId?: number): Promise<boolean>;
 };
 
 const modeSchema = Type.Union([
@@ -368,8 +370,26 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
         boundaries: Type.Optional(Type.String({ maxLength: 2000 })),
         enabled: Type.Optional(Type.Boolean()),
       }),
-      async execute(input) {
-        const order = actions().upsertStandingOrder(input);
+      async execute(input, api) {
+        if (!(await actions().isOwnerTurn(api.conversationId, api.taskId))) {
+          throw new Error('provenance_owner_required');
+        }
+        const guarded = guardStandingOrderFields(input);
+        if (guarded.blocked) {
+          return {
+            output: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  action: 'blocked_secret',
+                  categories: guarded.categories,
+                  message: guarded.message,
+                }),
+              },
+            ],
+          };
+        }
+        const order = actions().upsertStandingOrder(guarded.order);
         return { output: [{ type: 'text', text: JSON.stringify(order) }] };
       },
     }),

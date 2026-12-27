@@ -129,6 +129,7 @@ test('mind inputs project row times without changing persisted units; a next-day
           owner: 'Synthetic result later',
           wivyn: 'I will check it.',
           attachments: false,
+          origin: 'owner',
         },
       ],
     });
@@ -247,6 +248,7 @@ for (const offset of ['+08:00', '-05:00', 'Z'])
             owner: 'Synthetic future outcome',
             wivyn: 'I will check.',
             attachments: false,
+          origin: 'owner',
           },
         ],
       });

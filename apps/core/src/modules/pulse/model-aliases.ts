@@ -21,6 +21,8 @@ const singleIds = new Set([
   'settled_request',
   'settled_conversation',
   'curiosity',
+  'factId',
+  'legacyNodeId',
 ]);
 const idLists = new Set([
   'support',
@@ -34,6 +36,7 @@ const idLists = new Set([
   'opposingEpisodes',
   'summaryBasisEpisodes',
   'summaryEpisodes',
+  'sourceFactIds',
 ]);
 
 // Only identifier fields are projected; quotes and natural-language bodies must remain exact evidence.

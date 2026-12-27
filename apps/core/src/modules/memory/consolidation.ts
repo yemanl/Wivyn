@@ -101,11 +101,12 @@ export function consolidation(store: MemoryStore) {
     archive,
     revertEffects,
     remember(turns: readonly TurnRef[]) {
-      return store.db
+      const turnsJson = JSON.stringify(turns);
+      const nodeOps = store.db
         .prepare(
           "SELECT DISTINCT n.* FROM nodes n JOIN evidence e ON e.node_id=n.id JOIN json_each(?) t ON e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId')",
         )
-        .all(JSON.stringify(turns))
+        .all(turnsJson)
         .flatMap(row =>
           row.kind === 'episode' && row.rewound === 1
             ? []
@@ -122,6 +123,34 @@ export function consolidation(store: MemoryStore) {
                 ),
               ],
         );
+      const typedOps = turns.length
+        ? store.db
+            .prepare(
+              `SELECT DISTINCT f.* FROM memory_facts f
+               JOIN memory_fact_evidence e ON e.fact_id=f.id
+               JOIN json_each(?) t ON e.conversation_id=json_extract(t.value,'$.conversationId')
+                 AND e.request_id=json_extract(t.value,'$.requestId')
+               WHERE f.status='active'
+                 AND NOT EXISTS (
+                   SELECT 1 FROM memory_fact_evidence e2
+                   WHERE e2.fact_id=f.id
+                     AND NOT EXISTS (
+                       SELECT 1 FROM json_each(?) t2
+                       WHERE e2.conversation_id=json_extract(t2.value,'$.conversationId')
+                         AND e2.request_id=json_extract(t2.value,'$.requestId')
+                     )
+                 )`,
+            )
+            .all(turnsJson, turnsJson)
+            .map(row =>
+              memoryOp(
+                'memory_facts',
+                { ...row, confidence: Math.max(0, Math.min(1, Number(row.confidence) * 0.7)) } as MindValue,
+                row as MindValue,
+              ),
+            )
+        : [];
+      return [...nodeOps, ...typedOps];
     },
     reviewBeliefs(reviewed: Readonly<Record<string, number>> = {}) {
       return store.db

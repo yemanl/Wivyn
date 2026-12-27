@@ -1,3 +1,4 @@
+import { safeRejectionDiagnostic } from '../../runtime/mind-secrets.js';
 import { modelInput } from './model-input.js';
 import { estimateTokens } from '../../runtime/mind-tokens.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -129,10 +130,13 @@ export function sleepReview(ctx: ModuleContext, db: () => DatabaseSync): SleepPh
         input.episodes.map(node => [node.id, (quotes[node.id] ?? []).map(item => ({ ...item }))]),
       );
       let quotesDropped = false;
+      const typedContext = memory.typedContextForReview();
+      const hasTypedContext = typedContext.userProfile.length > 0 || typedContext.behavior.length > 0;
       const serialize = () =>
         modelInput(
           {
             ...input,
+            ...(hasTypedContext ? { typedMemoryContext: typedContext } : {}),
             episodes: input.episodes.map(node =>
               quotesDropped ? node : { ...node, quotes: episodeQuotes.get(node.id) ?? [] },
             ),
@@ -306,7 +310,7 @@ export function sleepReview(ctx: ModuleContext, db: () => DatabaseSync): SleepPh
           rejected: [
             ...planned.rejected,
             {
-              op: { module: 'self', op: 'review', id: 'output', before: null, after: JSON.stringify(raw) },
+              op: { module: 'self', op: 'review', id: 'output', before: null, after: safeRejectionDiagnostic(raw) },
               reason: 'invalid_review_object',
             },
           ],
@@ -351,7 +355,7 @@ export function sleepReview(ctx: ModuleContext, db: () => DatabaseSync): SleepPh
                 op: 'reflection',
                 id: String(index),
                 before: null,
-                after: JSON.stringify(item),
+                after: safeRejectionDiagnostic(item),
               },
               reason: 'counterexample_verdict_required',
             });

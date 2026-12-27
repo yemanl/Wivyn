@@ -26,7 +26,7 @@ export function ownerMindActions(
           if (error instanceof ModuleError) throw error;
           throw new ModuleError(
             error instanceof Error &&
-              ['unknown_node', 'episode_immutable', 'inactive_node'].includes(error.message)
+              ['unknown_node', 'episode_immutable', 'inactive_node', 'secret_or_pii_blocked'].includes(error.message)
               ? error.message
               : 'mind_change_rejected',
           );
@@ -35,6 +35,67 @@ export function ownerMindActions(
       async forget(id) {
         const result = await forgetting().forget({ nodeId: id });
         return { changesetId: result.changesetId };
+      },
+      async writeFact(input) {
+        const plan = ctx.use('memory').planTypedWrite(input, {
+          provenance: 'owner',
+          now: ctx.now(),
+        });
+        if (plan.action === 'blocked_secret') {
+          return {
+            changesetId: null,
+            action: 'blocked_secret',
+            message: plan.message,
+          };
+        }
+        if (plan.action === 'rejected') {
+          return {
+            changesetId: null,
+            action: 'rejected',
+            message: plan.message ?? plan.reason,
+          };
+        }
+        const result = await log().commit({
+          origin: 'owner',
+          kind: 'owner_revise',
+          summary: `Owner wrote typed memory (${plan.recordPath})`,
+          ops: plan.ops,
+        });
+        if (result.rejected.length) throw new ModuleError('mind_change_rejected');
+        return {
+          changesetId: result.changesetId,
+          action: plan.action,
+          recordPath: plan.recordPath,
+          factId: plan.factId,
+          ...(plan.supersededFactId ? { supersededFactId: plan.supersededFactId } : {}),
+          ...(plan.redacted ? { redacted: true } : {}),
+          ...(plan.message ? { message: plan.message } : {}),
+        };
+      },
+      async forgetFact(input) {
+        const plan = ctx.use('memory').planTypedForget(input, {
+          provenance: 'owner',
+          now: ctx.now(),
+        });
+        if (plan.status !== 'forgotten') {
+          return {
+            changesetId: null,
+            status: plan.status,
+          };
+        }
+        const result = await log().commit({
+          origin: 'owner',
+          kind: 'owner_revise',
+          summary: `Owner forgot typed memory (${plan.recordPath})`,
+          ops: plan.ops,
+        });
+        if (result.rejected.length) throw new ModuleError('mind_change_rejected');
+        return {
+          changesetId: result.changesetId,
+          status: 'forgotten',
+          recordPath: plan.recordPath,
+          factId: plan.factId,
+        };
       },
     },
     emotion: {

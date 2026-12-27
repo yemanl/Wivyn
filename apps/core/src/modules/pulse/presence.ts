@@ -1,3 +1,4 @@
+import { guardMemoryTextFields, safeRejectionDiagnostic } from '../../runtime/mind-secrets.js';
 import { modelInput } from './model-input.js';
 import { estimateTokens } from '../../runtime/mind-tokens.js';
 import { z } from 'zod';
@@ -110,7 +111,7 @@ export function wakingPresence(db: () => DatabaseSync, ctx: ModuleContext, log: 
             op: 'presence',
             id: 'output',
             before: null,
-            after: JSON.stringify(value) ?? null,
+            after: safeRejectionDiagnostic(value),
           },
           reason,
         });
@@ -201,8 +202,13 @@ export function wakingPresence(db: () => DatabaseSync, ctx: ModuleContext, log: 
                           !changed.has(ref.id),
                       );
             if (worthy) {
-              text = proposal.text;
-              source = JSON.stringify(ref);
+              const guarded = guardMemoryTextFields({ prose: { text: proposal.text } });
+              if (guarded.blocked) {
+                reject(proposal, 'secret_or_pii_blocked');
+              } else {
+                text = guarded.prose.text ?? proposal.text;
+                source = JSON.stringify(ref);
+              }
             } else reject(proposal, 'presence_requires_worthy_source');
           }
         }

@@ -87,6 +87,22 @@ export const introspectionSchemas = {
     intensity: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   }),
   used: z.string().min(1).max(200),
+  typedFacts: z.strictObject({
+    type: z.enum(['world', 'user_profile', 'behavior', 'workstream']),
+    fact: z.string().min(1).max(1000),
+    meta: z
+      .strictObject({
+        path: z.string().min(1).max(200).optional(),
+        kind: z.enum(['person', 'place', 'organization']).optional(),
+        name: z.string().min(1).max(200).optional(),
+        aliases: z.array(z.string().min(1).max(200)).max(16).optional(),
+        goal: z.string().max(500).optional(),
+        lifecycleStatus: z.enum(['active', 'paused', 'completed', 'archived']).optional(),
+        date: z.string().min(1).max(32).optional(),
+      })
+      .optional(),
+    evidence: z.array(quote).min(1).max(4),
+  }),
 };
 export const IntrospectionSchema = z.strictObject({
   curiosities: z.array(introspectionSchemas.curiosities).max(1).default([]),
@@ -100,4 +116,5 @@ export const IntrospectionSchema = z.strictObject({
   ownerState: introspectionSchemas.ownerState,
   concerns: z.array(introspectionSchemas.concerns).max(2),
   used: z.array(introspectionSchemas.used).max(72),
+  typedFacts: z.array(introspectionSchemas.typedFacts).max(6).optional(),
 });

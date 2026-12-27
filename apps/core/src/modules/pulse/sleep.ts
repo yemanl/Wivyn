@@ -1,5 +1,6 @@
 import { ModuleError } from '@wivyn/protocol';
 import { pendingReviewCandidates } from './review.js';
+import { loadPreviousTypedSleepState } from './consolidation.js';
 import { randomUUID } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import type { DatabaseSync } from 'node:sqlite';
@@ -179,8 +180,21 @@ export function mindSleep(
           .filter(handler => handler.phase === phase)
           .at(-1);
         const since = lastEnd();
+        const prevTypedSleep = phase === 1 ? loadPreviousTypedSleepState(() => db) : undefined;
         const modelNeeded =
           (phase === 2 && pendingReviewCandidates(ctx, db).length > 0) ||
+          (phase === 1 &&
+            ctx.has('memory') &&
+            ((prevTypedSleep &&
+              (prevTypedSleep.deferredPaths.length > 0 ||
+                Object.keys(prevTypedSleep.factCursors).length > 0)) ||
+              ctx
+                .use('memory')
+                .selectTypedConsolidationCandidates(since, at, {
+                  priorityPaths: prevTypedSleep?.deferredPaths,
+                  recentlyProcessedPaths: prevTypedSleep?.recentlyProcessedPaths,
+                  factCursors: prevTypedSleep?.factCursors,
+                }).records.length > 0)) ||
           (phase !== 1 && phase !== 2) ||
           (ctx.has('memory') && ctx.use('memory').replay(since, at).episodes.length > 0) ||
           (ctx.has('self') && ctx.use('self').reviewState().needsRebuild);

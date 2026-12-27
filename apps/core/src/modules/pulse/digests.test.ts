@@ -196,7 +196,7 @@ test('startup admits protocol reads while tool and owner writes wait in the puls
     const id = await core.root();
     assert.ok(id);
     const conversations = ctx.use('conversations');
-    conversations.activeTurnOf = async () => ({ rootConversationId: id, rootRequestId: 'synthetic' });
+    conversations.activeTurnOf = async () => ({ rootConversationId: id, rootRequestId: 'synthetic', origin: 'owner' });
     conversations.evidenceTurns = async () => [
       { requestId: 'synthetic', entry: 1, owner: 'Remember this synthetic fact.', wivyn: '' },
     ];

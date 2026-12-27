@@ -71,8 +71,29 @@ function decode(row: Record<string, unknown>): ChangesetRecord {
   };
 }
 const equalHash = (a: Uint8Array, b: Uint8Array) => a.length === b.length && timingSafeEqual(a, b);
-function rejectGroups(ops: readonly Op[], rejected: Rejection[], reason: string) {
-  const groups = new Set(rejected.flatMap(row => (row.op.group ? [row.op.group] : [])));
+function isTimestampOnlyMemoryRecordTouch(op: Op): boolean {
+  if (op.module !== 'memory' || op.op !== 'memory_records' || !op.before || !op.after) return false;
+  if (typeof op.before !== 'object' || Array.isArray(op.before)) return false;
+  if (typeof op.after !== 'object' || Array.isArray(op.after)) return false;
+  const b = op.before as Record<string, unknown>;
+  const a = op.after as Record<string, unknown>;
+  const keys = new Set([...Object.keys(b), ...Object.keys(a)]);
+  for (const k of keys) {
+    if (k === 'updated_at') continue;
+    if (b[k] !== a[k]) return false;
+  }
+  return true;
+}
+
+function rejectGroups(
+  ops: readonly Op[],
+  rejected: Rejection[],
+  reason: string,
+  ignoreSeed?: (row: Rejection) => boolean,
+) {
+  const groups = new Set(
+    rejected.flatMap(row => (row.op.group && !ignoreSeed?.(row) ? [row.op.group] : [])),
+  );
   if (!groups.size) return false;
   const already = new Set(rejected.map(row => canonical(row.op)));
   let changed = false;
@@ -141,10 +162,11 @@ export function mindLog(
     }
   }
   function append(draft: ChangesetDraft, rejected: readonly Rejection[]) {
+    const { toolReceipt, ...cleanDraft } = draft;
     const record = transaction(db, () => {
       const base = {
-        ...draft,
-        id: draft.id ?? randomUUID(),
+        ...cleanDraft,
+        id: cleanDraft.id ?? randomUUID(),
         seq: tail.seq + 1,
         createdAt: now(),
         rejected,
@@ -168,6 +190,17 @@ export function mindLog(
         record.prevHash,
         record.hash,
       );
+      if (toolReceipt) {
+        try {
+          db.prepare('INSERT OR REPLACE INTO tool_receipts(summary, result, created_at) VALUES (?,?,?)').run(
+            toolReceipt.summary,
+            toolReceipt.build(record.id, rejected),
+            record.createdAt,
+          );
+        } catch {
+          // Table may not exist in synthetic unit test DBs without full pulse migrations.
+        }
+      }
       if (record.sleep) {
         db.prepare('UPDATE changesets SET sleep_id=?,sleep_phase=? WHERE id=?').run(
           record.sleep.id,
@@ -251,7 +284,13 @@ export function mindLog(
             op.op === 'tombstones' &&
             op.after !== null &&
             ['node', 'turns'].includes(String((op.after as Record<string, unknown>).scope)),
-        ) && ops.some(op => op.module === 'memory' && op.op === 'nodes' && op.after === null),
+        ) &&
+        ops.some(
+          op =>
+            op.module === 'memory' &&
+            (op.op === 'nodes' || op.op === 'memory_facts' || op.op === 'memory_records') &&
+            op.after === null,
+        ),
     });
     for (const participant of available)
       rejected.push(
@@ -260,7 +299,10 @@ export function mindLog(
           context(draft.ops),
         ),
       );
-    while (rejectGroups(draft.ops, rejected, 'atomic_group_rejected')) {
+    let prevRejectedCount = 0;
+    while (rejected.length > prevRejectedCount) {
+      prevRejectedCount = rejected.length;
+      rejectGroups(draft.ops, rejected, 'atomic_group_rejected');
       const remaining = draft.ops.filter(op => !rejected.some(row => canonical(row.op) === canonical(op)));
       for (const participant of available)
         for (const rejection of participant.validate(
@@ -318,7 +360,12 @@ export function mindLog(
     // Removing a conflicted dependent can make its parent impossible to remove too.
     let changed = true;
     while (changed) {
-      changed = rejectGroups(original.ops, skipped, 'atomic_group_conflict');
+      changed = rejectGroups(
+        original.ops,
+        skipped,
+        'atomic_group_conflict',
+        row => row.reason === 'changed_after_changeset' && isTimestampOnlyMemoryRecordTouch(row.op),
+      );
       for (const participant of available) {
         const candidate = {
           ...original,

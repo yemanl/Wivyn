@@ -70,7 +70,7 @@ for (const noEvidence of [false, true])
     try {
       const pulse = ctx.use('pulse');
       await pulse.commit({
-        origin: 'owner',
+        origin: 'owner' as const,
         kind: 'owner_revise',
         summary: 'Synthetic expectations',
         ops: [1, 2].map(i =>
@@ -103,6 +103,7 @@ for (const noEvidence of [false, true])
           owner: 'The result arrived.',
           wivyn: 'I see.',
           attachments: false,
+          origin: 'owner' as const,
         },
       ];
       ctx.use('models').complete = async () =>
@@ -158,6 +159,7 @@ test('one stance decision per turn allows three operations and reports missing a
       owner: `Judgment ${i}`,
       wivyn: `Judgment ${i}`,
       attachments: false,
+          origin: 'owner' as const,
     });
     const runs = [1, 2, 3].map(run);
     const stance = (i: number) => ({
@@ -233,7 +235,7 @@ test('a missing candidate is not checkpointed; complete 24-candidate output is m
     await ctx
       .use('pulse')
       .commit({
-        origin: 'owner',
+        origin: 'owner' as const,
         kind: 'owner_revise',
         summary: 'Synthetic candidates',
         ops: ids.flatMap(id => [
@@ -359,7 +361,7 @@ test('a missing fresh-episode verdict returns after the completed sleep watermar
     await f.ctx
       .use('pulse')
       .commit({
-        origin: 'owner',
+        origin: 'owner' as const,
         kind: 'owner_revise',
         summary: 'Synthetic pending overnight candidates',
         ops: ids.flatMap(id => [

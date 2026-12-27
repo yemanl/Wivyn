@@ -5,7 +5,17 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { memory as contract, serve } from '@wivyn/protocol';
 import { lazyMindParticipant } from '../../runtime/mind-rows.js';
-import { defineModule, defineTool, type ModuleTool, Type } from '../../runtime/module.js';
+import { defineModule, defineTool, section, type ModuleTool, Type } from '../../runtime/module.js';
+import { collapseAndOrderTypedOps, createTypedBatchState, planTypedForget, planTypedWrite } from './typed.js';
+import { normalizeFact } from './typed-normalize.js';
+import { planLegacyMigration, planStandingOrderSync } from './typed-migrate.js';
+import { recallTyped, renderTypedMemoryPrompt } from './typed-recall.js';
+import {
+  planTypedSleepConsolidation,
+  selectTypedConsolidationCandidates,
+  trimTypedCandidatesToBudget,
+  typedConsolidationHygiene,
+} from './typed-sleep.js';
 import { openSearchIndex, type SearchIndex } from './search.js';
 import { activationEngine } from './activation.js';
 import { openMemoryStore, type MemoryStore } from './store.js';
@@ -89,33 +99,133 @@ export default defineModule(ctx => {
       description: promptConstants.recall!,
       replay: 'safe',
       parameters: Type.Object({
-        query: Type.String({ minLength: 1, maxLength: 2000 }),
+        query: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
+        path: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+        type: Type.Optional(
+          Type.Unsafe<'world' | 'user_profile' | 'behavior' | 'workstream'>({
+            type: 'string',
+            enum: ['world', 'user_profile', 'behavior', 'workstream'],
+          }),
+        ),
+        within: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+        after: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+        before: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+        includeHistorical: Type.Optional(Type.Boolean()),
         kinds: Type.Optional(
           Type.Array(
-            Type.Union([
-              Type.Literal('episode'),
-              Type.Literal('concept'),
-              Type.Literal('belief'),
-              Type.Literal('procedure'),
-            ]),
+            Type.Unsafe<'episode' | 'concept' | 'belief' | 'procedure'>({
+              type: 'string',
+              enum: ['episode', 'concept', 'belief', 'procedure'],
+            }),
             { maxItems: 4 },
           ),
         ),
         scope: Type.Optional(Type.String({ maxLength: 4096 })),
       }),
-      async execute({ query, kinds, scope }, api, context) {
+      async execute(input, api, context) {
+        const { query, path, type, within, after, before, limit, includeHistorical, scope } = input;
+        let kinds = input.kinds;
         const conversations = ctx.use('conversations');
         const child =
           (await conversations.idOf(api.conversationId)) !== (await conversations.rootOf(api.conversationId));
-        if (child)
-          kinds = (kinds ?? ['concept', 'procedure']).filter(
-            kind => kind === 'concept' || kind === 'procedure',
+        const trimmedQuery = query?.trim();
+        const trimmedPath = path?.trim();
+        const hasTypedParams =
+          path !== undefined ||
+          type !== undefined ||
+          within !== undefined ||
+          after !== undefined ||
+          before !== undefined ||
+          includeHistorical !== undefined;
+        const hasLegacyParams = kinds !== undefined || scope !== undefined;
+
+        if (!trimmedQuery && !trimmedPath) {
+          return {
+            output: [{ type: 'text', text: JSON.stringify({ error: 'query_or_path_required', hits: [] }) }],
+          };
+        }
+
+        // Legacy graph recall preserved verbatim when legacy kinds/scope are used without typed filters.
+        if (hasLegacyParams && !hasTypedParams && trimmedQuery) {
+          if (child) {
+            kinds = (kinds ?? ['concept', 'procedure']).filter(
+              kind => kind === 'concept' || kind === 'procedure',
+            );
+          }
+          const recalled = await recallNodes(
+            {
+              text: trimmedQuery,
+              ...(kinds ? { kinds } : {}),
+              ...(scope ? { scope } : {}),
+              ...(limit ? { limit } : {}),
+            },
+            context.abortSignal,
           );
-        const recalled = await recallNodes(
-          { text: query, ...(kinds ? { kinds } : {}), ...(scope ? { scope } : {}) },
-          context.abortSignal,
-        );
-        return { output: [{ type: 'text', text: JSON.stringify(recalled.map(({ node }) => node)) }] };
+          return { output: [{ type: 'text', text: JSON.stringify(recalled.map(({ node }) => node)) }] };
+        }
+
+        let typedResult: ReturnType<typeof recallTyped>;
+        try {
+          typedResult = recallTyped(
+            mind,
+            { query: trimmedQuery, path: trimmedPath, type, within, after, before, limit, includeHistorical },
+            { isChild: child },
+          );
+        } catch (error) {
+          const code = error instanceof Error ? error.message : 'invalid_recall_query';
+          return {
+            output: [{ type: 'text', text: JSON.stringify({ error: code, hits: [] }) }],
+          };
+        }
+
+        if (hasTypedParams) {
+          return { output: [{ type: 'text', text: JSON.stringify(typedResult) }] };
+        }
+
+        // General untyped query: return structured typed hits, optionally accompanied by unmigrated legacy nodes.
+        const legacyKinds = child ? (['concept', 'procedure'] as const) : undefined;
+        const legacyRecalled = query
+          ? await recallNodes(
+              {
+                text: query,
+                ...(legacyKinds ? { kinds: legacyKinds } : {}),
+                ...(limit ? { limit } : {}),
+              },
+              context.abortSignal,
+            )
+          : [];
+        const legacyNodes = legacyRecalled
+          .map(({ node }) => node)
+          .filter(node => {
+            const ref = `node:${node.id}`;
+            if (mind.db.prepare('SELECT 1 FROM memory_facts WHERE legacy_ref = ? LIMIT 1').get(ref)) {
+              return false;
+            }
+            try {
+              if (mind.db.prepare('SELECT 1 FROM memory_legacy_refs WHERE legacy_ref = ? LIMIT 1').get(ref)) {
+                return false;
+              }
+            } catch {
+              // Ignore if memory_legacy_refs absent in legacy synthetic DBs.
+            }
+            return true;
+          });
+
+        if (typedResult.hits.length === 0 && legacyNodes.length > 0) {
+          return { output: [{ type: 'text', text: JSON.stringify(legacyNodes) }] };
+        }
+        return {
+          output: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                hits: typedResult.hits,
+                ...(legacyNodes.length ? { nodes: legacyNodes } : {}),
+              }),
+            },
+          ],
+        };
       },
     }),
     effect: 'none',
@@ -157,6 +267,21 @@ export default defineModule(ctx => {
     name: 'memory',
     description:
       'Local mind graph and evidence barriers, explicit recall, and original-message session search for her own `session_search` tool.',
+    sections: [
+      section('typed_memory', async input => {
+        if (!mind) return undefined;
+        let isChild = false;
+        if (ctx.has('conversations') && input?.conversationId !== undefined) {
+          const conversations = ctx.use('conversations');
+          const [selfId, rootId] = await Promise.all([
+            conversations.idOf(input.conversationId),
+            conversations.rootOf(input.conversationId),
+          ]);
+          isChild = selfId !== undefined && rootId !== undefined && selfId !== rootId;
+        }
+        return renderTypedMemoryPrompt(mind, { isChild });
+      }),
+    ],
     tools: [recall, sessionSearch],
     contributes: {
       'pulse.participant': lazyMindParticipant('memory', () => mind.participant, {
@@ -215,6 +340,37 @@ export default defineModule(ctx => {
       used: input => activation.used(input),
       nodes: ids => mind.nodes(ids),
       unconsolidated: (now, since) => mind.unconsolidated(now, since),
+      createTypedBatchState,
+      collapseAndOrderTypedOps,
+      normalizeTypedFact: normalizeFact,
+      trimTypedCandidatesToBudget,
+      planTypedWrite: (input, context, batchState) => planTypedWrite(mind, input, context, batchState),
+      planTypedForget: (input, context) => planTypedForget(mind, input, context),
+      recallTyped: (input, options) => recallTyped(mind, input, options),
+      renderTypedMemoryPrompt: options => renderTypedMemoryPrompt(mind, options),
+      planLegacyMigration: (standingOrders, now) => planLegacyMigration(mind, standingOrders, now),
+      planStandingOrderSync: (event, now) => planStandingOrderSync(mind, event, now),
+      typedContextForReview: () => {
+        const userProfile = (
+          mind.db
+            .prepare(
+              "SELECT fact_date, fact FROM memory_facts WHERE type='user_profile' AND status='active' ORDER BY valid_from DESC, id ASC LIMIT 30",
+            )
+            .all() as { fact_date: string; fact: string }[]
+        ).map(r => `[${r.fact_date}] ${r.fact}`);
+        const behavior = (
+          mind.db
+            .prepare(
+              "SELECT fact_date, fact FROM memory_facts WHERE type='behavior' AND status='active' ORDER BY valid_from DESC, id ASC LIMIT 30",
+            )
+            .all() as { fact_date: string; fact: string }[]
+        ).map(r => `[${r.fact_date}] ${r.fact}`);
+        return { userProfile, behavior };
+      },
+      typedConsolidationHygiene: now => typedConsolidationHygiene(mind, now),
+      selectTypedConsolidationCandidates: (since, now, options) => selectTypedConsolidationCandidates(mind, since, now, options),
+      planTypedSleepConsolidation: (raw, allowedRecordPaths, allowedLegacyNodeIds, now, priorOps) =>
+        planTypedSleepConsolidation(mind, raw, allowedRecordPaths, allowedLegacyNodeIds, now, priorOps),
     } satisfies MemoryApi,
     async start() {
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });

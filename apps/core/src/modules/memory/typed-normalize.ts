@@ -1,0 +1,565 @@
+import { bigrams } from './lexical.js';
+
+export const MAX_FACT_CHARS = 1_000;
+export const MAX_SLUG_CHARS = 80;
+export const MAX_ALIASES_PER_RECORD = 32;
+
+const ENGLISH_STOPWORDS = new Set([
+  'the',
+  'a',
+  'an',
+  'is',
+  'are',
+  'was',
+  'were',
+  'be',
+  'of',
+  'to',
+  'in',
+  'on',
+  'for',
+  'with',
+  'at',
+  'by',
+  'as',
+  'that',
+  'this',
+]);
+
+function isCjkCodePoint(cp: number): boolean {
+  return (
+    (cp >= 0x4e00 && cp <= 0x9fff) ||
+    (cp >= 0x3400 && cp <= 0x4dbf) ||
+    (cp >= 0x3040 && cp <= 0x30ff) ||
+    (cp >= 0xac00 && cp <= 0xd7af) ||
+    (cp >= 0x1100 && cp <= 0x11ff) ||
+    (cp >= 0x3130 && cp <= 0x318f) ||
+    (cp >= 0xf900 && cp <= 0xfaff) ||
+    (cp >= 0x20000 && cp <= 0x2ebef)
+  );
+}
+
+/** Canonical lowercase ASCII NFKC name normalization for record/alias lookup. */
+export function normalizeName(name: string): string {
+  return name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
+}
+
+/** Canonical slug matching ADR-0034 Section 1 (retains Unicode letters/digits, caps at 80 code points). */
+export function slugifyRecordName(name: string): string | null {
+  const folded = name.normalize('NFKC').toLocaleLowerCase('en');
+  const slug = folded
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!slug) return null;
+  const chars = [...slug];
+  const capped = chars.length > MAX_SLUG_CHARS ? chars.slice(0, MAX_SLUG_CHARS).join('').replace(/-+$/g, '') : slug;
+  return capped || null;
+}
+
+const BULLET_LIST_RE = /(?:^|\r?\n)\s*(?:[-*•]\s+|\d+[.)]\s+)/u;
+
+/** Validate and normalize whitespace of a self-contained single-sentence fact. */
+export function validateSingleSentenceFact(
+  raw: string,
+): { ok: true; fact: string } | { ok: false; reason: 'fact_empty' | 'fact_too_long' | 'fact_must_be_single_sentence' } {
+  const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  if (lines.length === 0) return { ok: false, reason: 'fact_empty' };
+  if (lines.length > 1) {
+    let bulletLines = 0;
+    for (const line of lines) {
+      if (BULLET_LIST_RE.test(line)) bulletLines++;
+    }
+    if (bulletLines >= 1 || lines.length > 2) {
+      return { ok: false, reason: 'fact_must_be_single_sentence' };
+    }
+  }
+  const collapsed = raw.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!collapsed) return { ok: false, reason: 'fact_empty' };
+  if (collapsed.length > MAX_FACT_CHARS) return { ok: false, reason: 'fact_too_long' };
+
+  // Mask URLs, decimals/versions, abbreviations, initials, and ellipses before counting sentence endings.
+  const masked = collapsed
+    .replace(/https?:\/\/\S+/gi, 'URL')
+    .replace(/\b\d+(?:\.\d+)+/g, 'NUM')
+    .replace(/\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|Inc|Ltd|Corp|Co|No|e\.g|i\.e)\./gi, 'ABBR')
+    .replace(/\b[A-Z]\./g, 'INIT')
+    .replace(/\.{2,}/g, 'ELLIPSIS');
+
+  // Count CJK sentence boundaries independently of following whitespace, while ASCII boundaries require whitespace or end.
+  const endingRe = /(?:[。！？]+|[.!?]+(?=\s|$))/gu;
+  let sentences = 0;
+  let lastEnd = 0;
+  for (const m of masked.matchAll(endingRe)) {
+    sentences++;
+    lastEnd = (m.index ?? 0) + m[0].length;
+  }
+  if (masked.slice(lastEnd).trim().length > 0) {
+    sentences++;
+  }
+  if (sentences > 2) return { ok: false, reason: 'fact_must_be_single_sentence' };
+  return { ok: true, fact: collapsed };
+}
+
+/** Deterministic canonical normalization for exact write-time dedup and exact forget matching. */
+function stripThousandsCommas(text: string): string {
+  return text.replace(/(?<![\d.,])(\d{1,3}(?:,\d{3})+)(?![\d,])/g, match => match.replace(/,/g, ''));
+}
+
+export function normalizeFact(fact: string): string {
+  let s = fact
+    .normalize('NFKC')
+    .toLocaleLowerCase('en')
+    .replace(/[‘’`´]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—―]/g, '-')
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim();
+  // Remove only valid thousands-grouped commas (e.g. "$50,000" -> "$50000", keeping "1,2" distinct from "12").
+  s = stripThousandsCommas(s);
+  // Strip leading and trailing terminal punctuation.
+  s = s.replace(/^[.。!！;；?？,\s]+|[.。!！;；?？,\s]+$/gu, '');
+  // Strip redundant internal punctuation except value/ID/sign-significant characters.
+  s = s.replace(/[^\p{L}\p{N}.\-+_/#%$€¥£:\s]/gu, ' ');
+  // Strip standalone periods that are not inside decimals/versions/identifiers.
+  s = s.replace(/(?<![\p{L}\p{N}])\.+|\.+(?![\p{L}\p{N}])/gu, ' ');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function extractCjkTokens(text: string): string[] {
+  const out = new Set<string>();
+  const bi = bigrams(text);
+  if (bi) {
+    for (const token of bi.split(' ')) {
+      if (token) out.add(token);
+    }
+  }
+  // Include standalone single CJK characters where a CJK run has length 1.
+  let runLen = 0;
+  let lastChar = '';
+  for (let i = 0; i < text.length; ) {
+    const cp = text.codePointAt(i)!;
+    const step = cp > 0xffff ? 2 : 1;
+    if (isCjkCodePoint(cp)) {
+      lastChar = step === 1 ? text[i]! : text.slice(i, i + 2);
+      runLen++;
+    } else {
+      if (runLen === 1 && lastChar) out.add(lastChar);
+      runLen = 0;
+      lastChar = '';
+    }
+    i += step;
+  }
+  if (runLen === 1 && lastChar) out.add(lastChar);
+  return [...out];
+}
+
+/** Extract canonical tokens (identifiers, non-stopword words, CJK bigrams/singles) for dedup and recall. */
+export function extractCanonicalTokens(fact: string): string[] {
+  const folded = stripThousandsCommas(
+    fact
+      .normalize('NFKC')
+      .toLocaleLowerCase('en')
+      .replace(/[‘’`´]/g, "'")
+      .replace(/[–—―]/g, '-'),
+  );
+
+  const tokens = new Set<string>();
+
+  const wordRe = /[\p{L}\p{N}]+(?:[._:/#-][\p{L}\p{N}]+)*/gu;
+  for (const match of folded.matchAll(wordRe)) {
+    const token = match[0];
+    let hasNonCjk = false;
+    for (let i = 0; i < token.length; ) {
+      const cp = token.codePointAt(i)!;
+      if (!isCjkCodePoint(cp)) {
+        hasNonCjk = true;
+        break;
+      }
+      i += cp > 0xffff ? 2 : 1;
+    }
+    if (!hasNonCjk) continue;
+    if (ENGLISH_STOPWORDS.has(token)) continue;
+    tokens.add(token);
+  }
+
+  for (const cjk of extractCjkTokens(folded)) {
+    tokens.add(cjk);
+  }
+  return [...tokens].sort();
+}
+
+const VALUE_PATTERNS = [
+  /\b\d{4}-\d{2}-\d{2}\b/g,
+  /\b\d{4}\/\d{1,2}\/\d{1,2}\b/g,
+  /\d{4}年\d{1,2}月(?:\d{1,2}[日号])?/gu,
+  /\d{1,2}月\d{1,2}[日号]/gu,
+  // Claim signed/currency/percentage spans BEFORE semver so "+5.5%" and "-5.5%" never lose their sign.
+  /(?<![\p{L}\p{N}])[+-]?[$€¥£]\s*\d+(?:\.\d+)?(?:\s*[kmb])?\b/giu,
+  /(?<![\p{L}\p{N}])[+-]?\d+(?:\.\d+)?\s*(?:usd|eur|cny|rmb|gbp)\b/giu,
+  /(?<![\p{L}\p{N}])[+-]?\d+(?:\.\d+)?(?:元|美元|万|亿)/gu,
+  /(?<![\p{L}\p{N}])[+-]?\d+(?:\.\d+)?%/gu,
+  /(?<![\p{L}\p{N}])[+-]\d+(?:\.\d+)?\b/gu,
+  /(?<![\p{L}\p{N}+\-$€¥£])(?:v\d+\.\d+(?:\.\d+)*(?:-[a-z0-9.]+)?|\d+\.\d+\.\d+(?:-[a-z0-9.]+)?|\d+\.\d+-[a-z0-9.]+)\b/giu,
+  /\b(?:pr|adr|issue|bug|ticket|rfc|m\d|q[1-4])[-_#]?\d+\b/gi,
+  /\b[a-z]{1,6}-\d+\b/gi,
+  /#\d+\b/g,
+  /(?<![\p{L}\p{N}])[+-]?\d+(?:\.\d+)?\b/gu,
+];
+
+type ValueOccurrence = {
+  value: string;
+  start: number;
+  end: number;
+  prevAnchors: string[];
+  clauseAnchors: string[];
+};
+
+function extractContentTokensSequence(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/[\p{L}\p{N}]+(?:[._:/#-][\p{L}\p{N}]+)*/gu)) {
+    const tok = m[0];
+    if (ENGLISH_STOPWORDS.has(tok)) continue;
+    let isPureCjk = true;
+    for (let i = 0; i < tok.length; ) {
+      const cp = tok.codePointAt(i)!;
+      if (!isCjkCodePoint(cp)) {
+        isPureCjk = false;
+        break;
+      }
+      i += cp > 0xffff ? 2 : 1;
+    }
+    if (isPureCjk) {
+      for (const ch of [...tok]) out.push(ch);
+    } else {
+      out.push(tok);
+    }
+  }
+  return out;
+}
+
+function extractValueOccurrences(fact: string): ValueOccurrence[] {
+  const folded = stripThousandsCommas(
+    fact
+      .normalize('NFKC')
+      .toLocaleLowerCase('en')
+      .replace(/[–—―]/g, '-'),
+  );
+
+  const claimed: { start: number; end: number; value: string }[] = [];
+
+  for (const re of VALUE_PATTERNS) {
+    re.lastIndex = 0;
+    for (const match of folded.matchAll(re)) {
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
+      if (claimed.some(span => start < span.end && end > span.start)) continue;
+      claimed.push({
+        start,
+        end,
+        value: match[0].replace(/\s+/g, ''),
+      });
+    }
+  }
+
+  claimed.sort((a, b) => a.start - b.start);
+
+  return claimed.map((span, idx) => {
+    // Capture the full local clause since the previous value span so subject bindings remain visible
+    // even when several words separate an entity name from its numeric allocation (#12).
+    const clauseStart = idx > 0 ? claimed[idx - 1]!.end : 0;
+    const localPrefix = folded.slice(Math.max(clauseStart, span.start - 128), span.start);
+    const clauseAll = extractContentTokensSequence(localPrefix).filter(
+      t => !/^[+-]?[$€¥£]?\d/.test(t) && !ENGLISH_STOPWORDS.has(t),
+    );
+    const clauseAnchors = clauseAll.slice(-8);
+    const prevAnchors = clauseAll.slice(-2);
+    return {
+      value: span.value,
+      start: span.start,
+      end: span.end,
+      prevAnchors,
+      clauseAnchors,
+    };
+  });
+}
+
+/** Extract signed critical value tokens (numbers, currency, percentages, dates, semver, IDs) with multiplicity. */
+export function extractCriticalValues(fact: string): string[] {
+  return extractValueOccurrences(fact)
+    .map(occ => occ.value)
+    .sort();
+}
+
+const ENGLISH_NEGATION_RE =
+  /\b(?:no\s+longer|not|no|never|don't|doesn't|didn't|won't|wouldn't|can't|cannot|couldn't|shouldn't|isn't|aren't|wasn't|weren't|stopped|left|former|without)\b/gi;
+const CJK_NEGATION_RE = /(?:不再|不要|没有|已离职|停止|不是|并非|从未|未曾|没|不)/gu;
+
+const NEGATION_AUX_STOPWORDS = new Set([
+  'a',
+  'an',
+  'the',
+  'to',
+  'be',
+  'is',
+  'are',
+  'was',
+  'were',
+  'do',
+  'does',
+  'did',
+  'at',
+  'in',
+  'on',
+  'of',
+  'for',
+  'with',
+  'any',
+  'longer',
+]);
+
+/**
+ * Extract negation polarity AND scope signature so affirmative/negated facts and inverted negation scopes
+ * (e.g. "prefers tea not coffee" vs "prefers coffee not tea") are never silently merged.
+ */
+export function extractNegationPolarity(fact: string): string {
+  const folded = fact
+    .normalize('NFKC')
+    .toLocaleLowerCase('en')
+    .replace(/[‘’`´]/g, "'")
+    .replace(/[–—―]/g, '-');
+
+  const hits: { start: number; end: number; canonical: string }[] = [];
+  for (const m of folded.matchAll(ENGLISH_NEGATION_RE)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (hits.some(h => start < h.end && end > h.start)) continue;
+    hits.push({ start, end, canonical: 'neg' });
+  }
+  for (const m of folded.matchAll(CJK_NEGATION_RE)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (hits.some(h => start < h.end && end > h.start)) continue;
+    hits.push({ start, end, canonical: 'neg' });
+  }
+
+  if (hits.length === 0) return '0';
+  hits.sort((a, b) => a.start - b.start);
+
+  const scopes: string[] = [];
+  for (const hit of hits) {
+    const tail = folded.slice(hit.end, hit.end + 48);
+    // Stop at clause punctuation
+    const clause = tail.split(/[,;.!?，。；！？]/)[0] ?? '';
+    const tokens = extractContentTokensSequence(clause).filter(t => !NEGATION_AUX_STOPWORDS.has(t));
+    const scope = tokens.slice(0, 2).join('+');
+    scopes.push(`${hit.canonical}:${scope}`);
+  }
+  return `1:${scopes.length}:${scopes.sort().join('|')}`;
+}
+
+export function trigramDice(a: string, b: string): number {
+  const ca = [...a];
+  const cb = [...b];
+  if (!ca.length && !cb.length) return 1;
+  if (!ca.length || !cb.length) return 0;
+  const n = ca.length < 3 || cb.length < 3 ? Math.min(2, ca.length, cb.length) : 3;
+  const grams = (chars: string[]) => {
+    const map = new Map<string, number>();
+    for (let i = 0; i <= chars.length - n; i++) {
+      const g = chars.slice(i, i + n).join('');
+      map.set(g, (map.get(g) ?? 0) + 1);
+    }
+    return map;
+  };
+  const ga = grams(ca);
+  const gb = grams(cb);
+  let overlap = 0;
+  let totalA = 0;
+  let totalB = 0;
+  for (const [k, va] of ga) {
+    totalA += va;
+    const vb = gb.get(k);
+    if (vb) overlap += Math.min(va, vb);
+  }
+  for (const vb of gb.values()) totalB += vb;
+  if (totalA + totalB === 0) return 0;
+  return (2 * overlap) / (totalA + totalB);
+}
+
+function sameSorted(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function orderedBigramDice(a: readonly string[], b: readonly string[]): number {
+  if (a.length < 2 || b.length < 2) return 1;
+  const make = (seq: readonly string[]) => {
+    const map = new Map<string, number>();
+    for (let i = 0; i < seq.length - 1; i++) {
+      const k = `${seq[i]}\0${seq[i + 1]}`;
+      map.set(k, (map.get(k) ?? 0) + 1);
+    }
+    return map;
+  };
+  const ga = make(a);
+  const gb = make(b);
+  let overlap = 0;
+  let totalA = 0;
+  let totalB = 0;
+  for (const [k, va] of ga) {
+    totalA += va;
+    const vb = gb.get(k);
+    if (vb) overlap += Math.min(va, vb);
+  }
+  for (const vb of gb.values()) totalB += vb;
+  return totalA + totalB > 0 ? (2 * overlap) / (totalA + totalB) : 1;
+}
+
+function distinctiveClauseTokens(list: readonly ValueOccurrence[]): Set<string>[] {
+  const counts = new Map<string, number>();
+  const sets = list.map(occ => {
+    const uniq = new Set(occ.clauseAnchors);
+    for (const tok of uniq) counts.set(tok, (counts.get(tok) ?? 0) + 1);
+    return uniq;
+  });
+  return sets.map(uniq => {
+    const out = new Set<string>();
+    for (const tok of uniq) {
+      if ((counts.get(tok) ?? 0) < list.length) out.add(tok);
+    }
+    return out;
+  });
+}
+
+function valueBindingsCompatible(a: readonly ValueOccurrence[], b: readonly ValueOccurrence[]): boolean {
+  if (a.length !== b.length) return false;
+  if (a.length === 0) return true;
+  if (a.length === 1) {
+    return a[0]!.value === b[0]!.value;
+  }
+  // Require a 1-to-1 bijection where each value keeps its distinctive subject/slot clause bindings
+  // (preventing swapped entities like "Alice receives allocation 30% and Bob receives allocation 70%"
+  // vs "Bob receives allocation 30% and Alice receives allocation 70%").
+  const distA = distinctiveClauseTokens(a);
+  const distB = distinctiveClauseTokens(b);
+  const allDistA = new Set<string>();
+  for (const s of distA) for (const t of s) allDistA.add(t);
+  const allDistB = new Set<string>();
+  for (const s of distB) for (const t of s) allDistB.add(t);
+
+  const pairCompatible = (i: number, j: number): boolean => {
+    const occA = a[i]!;
+    const occB = b[j]!;
+    if (occA.value !== occB.value) return false;
+    const setClauseA = new Set(occA.clauseAnchors);
+    const setClauseB = new Set(occB.clauseAnchors);
+    // Every distinctive token from A's clause that appears in B's distinctive set must bind to this same value in B.
+    for (const tok of distA[i]!) {
+      if (allDistB.has(tok) && !setClauseB.has(tok)) return false;
+    }
+    for (const tok of distB[j]!) {
+      if (allDistA.has(tok) && !setClauseA.has(tok)) return false;
+    }
+    if (occA.prevAnchors.length > 0 && occB.prevAnchors.length > 0) {
+      if (!occA.prevAnchors.some(tok => setClauseB.has(tok)) || !occB.prevAnchors.some(tok => setClauseA.has(tok))) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // Small n (typically 2-6 values in a single sentence): exact backtracking matching.
+  const used = new Array<boolean>(b.length).fill(false);
+  const matchFrom = (i: number): boolean => {
+    if (i === a.length) return true;
+    for (let j = 0; j < b.length; j++) {
+      if (used[j] || !pairCompatible(i, j)) continue;
+      used[j] = true;
+      if (matchFrom(i + 1)) return true;
+      used[j] = false;
+    }
+    return false;
+  };
+  return matchFrom(0);
+}
+
+export type DedupComparison =
+  | { kind: 'exact' }
+  | { kind: 'near_merged'; score: number }
+  | { kind: 'near_refined'; score: number }
+  | { kind: 'conflict'; stemOverlap: number }
+  | { kind: 'distinct' };
+
+/** Compare an existing active fact and an incoming fact within the same record. */
+export function compareFactsForDedup(
+  existing: { fact: string; normalizedFact: string; tokens: readonly string[] },
+  incoming: { fact: string; normalizedFact: string; tokens: readonly string[] },
+): DedupComparison {
+  if (existing.normalizedFact === incoming.normalizedFact) {
+    return { kind: 'exact' };
+  }
+
+  const occExisting = extractValueOccurrences(existing.fact);
+  const occIncoming = extractValueOccurrences(incoming.fact);
+  const valuesExisting = occExisting.map(o => o.value).sort();
+  const valuesIncoming = occIncoming.map(o => o.value).sort();
+  const negExisting = extractNegationPolarity(existing.fact);
+  const negIncoming = extractNegationPolarity(incoming.fact);
+
+  const setA = new Set(existing.tokens);
+  const setB = new Set(incoming.tokens);
+  let intersection = 0;
+  for (const t of setA) {
+    if (setB.has(t)) intersection++;
+  }
+  const minLen = Math.min(setA.size, setB.size);
+  const unionLen = setA.size + setB.size - intersection;
+  const jaccard = unionLen > 0 ? intersection / unionLen : 0;
+  const containment = minLen > 0 ? intersection / minLen : 0;
+
+  const valuesDiffer = !sameSorted(valuesExisting, valuesIncoming) || !valueBindingsCompatible(occExisting, occIncoming);
+  const negationDiffers = negExisting !== negIncoming;
+
+  if (valuesDiffer || negationDiffers) {
+    const valSet = new Set([...valuesExisting, ...valuesIncoming]);
+    const stemA = new Set(existing.tokens.filter(t => !valSet.has(t) && !/^[+-]?\d/.test(t)));
+    const stemB = new Set(incoming.tokens.filter(t => !valSet.has(t) && !/^[+-]?\d/.test(t)));
+    let stemInter = 0;
+    for (const t of stemA) if (stemB.has(t)) stemInter++;
+    const stemMin = Math.min(stemA.size, stemB.size);
+    const stemOverlap = stemMin > 0 ? stemInter / stemMin : 0;
+    if (stemMin >= 2 && stemOverlap >= 0.7) {
+      return { kind: 'conflict', stemOverlap };
+    }
+    return { kind: 'distinct' };
+  }
+
+  const dice = minLen < 5 ? trigramDice(existing.normalizedFact, incoming.normalizedFact) : 0;
+  const isNear = jaccard >= 0.82 || (containment >= 0.9 && minLen >= 4) || (minLen < 5 && dice >= 0.85);
+  if (!isNear) return { kind: 'distinct' };
+
+  // Guard against subject/object swaps (e.g. "Alice reports to Bob" vs "Bob reports to Alice",
+  // or "Alice paid Bob $500" vs "Bob paid Alice $500").
+  const seqA = extractContentTokensSequence(existing.normalizedFact);
+  const seqB = extractContentTokensSequence(incoming.normalizedFact);
+  if (setA.size === setB.size && intersection === setA.size && orderedBigramDice(seqA, seqB) < 0.5) {
+    return { kind: 'conflict', stemOverlap: 1 };
+  }
+  if (occExisting.length <= 1) {
+    const seqSetA = new Set(seqA);
+    const seqSetB = new Set(seqB);
+    const commonA = seqA.filter(t => seqSetB.has(t));
+    const commonB = seqB.filter(t => seqSetA.has(t));
+    if (commonA.length >= 3 && commonA.length === commonB.length && orderedBigramDice(commonA, commonB) < 0.5) {
+      return { kind: 'conflict', stemOverlap: 1 };
+    }
+  }
+
+  if (containment >= 0.9 && setB.size > setA.size) {
+    return { kind: 'near_refined', score: Math.max(jaccard, containment, dice) };
+  }
+  return { kind: 'near_merged', score: Math.max(jaccard, containment, dice) };
+}

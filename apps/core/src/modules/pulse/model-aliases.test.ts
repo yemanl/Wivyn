@@ -124,6 +124,7 @@ test('production completion restores IDs before durable operations and unknown-r
           owner: 'Synthetic result arrived.',
           wivyn: 'I see.',
           attachments: false,
+          origin: 'owner',
         },
       ],
     });

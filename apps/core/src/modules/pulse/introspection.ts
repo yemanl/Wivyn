@@ -6,6 +6,9 @@ import type { MemoryEncodingContext, MindValue, Op, Rejection } from '../../runt
 import { APPLIED_SCHEMA } from '../../runtime/mind-store.js';
 import type { MindJob, MindJobHandler } from './queue.js';
 import type { MindLog } from './log.js';
+import { exactQuote } from '../../runtime/mind-evidence.js';
+import { guardMemoryTextFields, safeRejectionDiagnostic } from '../../runtime/mind-secrets.js';
+import type { TypedFactProvenance, TypedVerifiedEvidence } from '../memory/typed.js';
 import { introspectionSchemas } from './introspection-schema.js';
 import { promptConstants } from './prompts.js';
 import { completeMind, MIND_TIMEOUT_MS } from './completion.js';
@@ -147,7 +150,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           op: 'introspection',
           id: path,
           before: null,
-          after: JSON.stringify(value) ?? null,
+          after: safeRejectionDiagnostic(value),
         },
         reason,
       });
@@ -170,8 +173,9 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       );
       return;
     }
+    let unknownFieldIndex = 0;
     for (const key of Object.keys(data))
-      if (!Object.hasOwn(introspectionSchemas, key)) reject(key, data[key], 'unknown_field');
+      if (!Object.hasOwn(introspectionSchemas, key)) reject(`unknown_field[${unknownFieldIndex++}]`, data[key], 'unknown_field');
     const conversations = await ctx.use('conversations').workspaces();
     const exploring = conversations.some(
       row => row.conversationId === job.conversationId && row.origin === 'pulse',
@@ -180,9 +184,19 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     const ops: Op[] = [...(self?.expireExpectations(now) ?? [])];
     const appraisal = introspectionSchemas.appraisal.safeParse(data.appraisal);
     if (!appraisal.success) reject('appraisal', data.appraisal, 'invalid_appraisal');
+    let safeAppraisal = appraisal.success ? appraisal.data : null;
+    if (safeAppraisal) {
+      const feltGuard = guardMemoryTextFields({ prose: { felt: safeAppraisal.felt } });
+      if (feltGuard.blocked) {
+        reject('appraisal', null, 'secret_or_pii_blocked');
+        safeAppraisal = null;
+      } else if (feltGuard.redacted) {
+        safeAppraisal = { ...safeAppraisal, felt: feltGuard.prose.felt ?? safeAppraisal.felt };
+      }
+    }
     const appraised =
-      appraisal.success && appraisal.data && emotion
-        ? emotion.appraise({ ...appraisal.data, from: mood, turn }, now)
+      safeAppraisal && emotion
+        ? emotion.appraise({ ...safeAppraisal, from: mood, turn }, now)
         : (emotion?.settle(mood, now) ?? []);
     ops.push(...appraised);
     const delta = appraised.find(op => op.op === 'appraisals')?.after as Record<string, number> | undefined;
@@ -208,6 +222,17 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           handledSettlements.add(parsed.data.id);
           if (parsed.data.outcome === 'no_evidence') {
             if (!pending.some(row => row.id === parsed.data.id)) throw new Error('expectation_not_pending');
+            continue;
+          }
+          const settleGuard = guardMemoryTextFields({
+            prose: {},
+            evidenceQuotes: parsed.data.evidence.map(ev => ev.text),
+          });
+          if (
+            settleGuard.blocked ||
+            parsed.data.evidence.some((ev, idx) => (settleGuard.evidenceQuotes[idx] ?? ev.text) !== ev.text)
+          ) {
+            reject(`settled[${index}]`, null, 'secret_or_pii_blocked');
             continue;
           }
           const result = self.settleExpectation(parsed.data, {
@@ -275,6 +300,64 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             reject(path, item, 'duplicate_supersession');
             continue;
           }
+          const pObj = proposal as {
+            kind?: string;
+            source?: string;
+            title?: string;
+            content?: string;
+            whenToRecall?: string;
+            triggers?: readonly string[];
+            evidence?: readonly { requestId: string; role: 'owner' | 'wivyn'; text: string }[];
+          };
+          const validRunOrigins = new Set(['owner', 'pulse', 'backgroundTask', 'routine']);
+          const runOriginByReq = new Map(
+            job.runs.map(r => [
+              r.requestId,
+              typeof r.origin === 'string' && validRunOrigins.has(r.origin) ? r.origin : undefined,
+            ]),
+          );
+          if (
+            !exploring &&
+            (pObj.evidence ?? []).some(
+              ev => runOriginByReq.has(ev.requestId) && runOriginByReq.get(ev.requestId) === undefined,
+            )
+          ) {
+            rejected.push({
+              op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
+              reason: 'provenance_unresolved',
+            });
+            continue;
+          }
+          if (key === 'facts' && pObj.source === 'told') {
+            const hasVerifiedOwnerEv =
+              !exploring &&
+              (pObj.evidence ?? []).some(
+                ev => ev.role === 'owner' && runOriginByReq.get(ev.requestId) === 'owner',
+              );
+            if (!hasVerifiedOwnerEv && pObj.kind === 'procedure') {
+              rejected.push({
+                op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
+                reason: 'provenance_owner_required',
+              });
+              continue;
+            }
+          }
+          const secretScan = guardMemoryTextFields({
+            prose: {
+              title: pObj.title,
+              content: pObj.content,
+              whenToRecall: pObj.whenToRecall,
+            },
+            strict: [...(pObj.triggers ?? []), encoding.scope],
+            evidenceQuotes: (pObj.evidence ?? []).map(ev => ev.text),
+          });
+          if (secretScan.blocked) {
+            rejected.push({
+              op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
+              reason: 'secret_or_pii_blocked',
+            });
+            continue;
+          }
           const prepared = memory.propose(proposal, encoding);
           if (prepared.rejected.length) {
             for (const r of prepared.rejected) reject(path, item, r.reason);
@@ -290,7 +373,13 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
         } else if (key === 'expectations') {
           try {
             if (!self) throw new Error('self_unavailable');
-            ops.push(self.expect(introspectionSchemas.expectations.parse(parsed.data), turn, now));
+            const exp = introspectionSchemas.expectations.parse(parsed.data);
+            const expGuard = guardMemoryTextFields({ prose: { claim: exp.claim } });
+            if (expGuard.blocked) {
+              reject(path, null, 'secret_or_pii_blocked');
+              continue;
+            }
+            ops.push(self.expect({ ...exp, claim: expGuard.prose.claim ?? exp.claim }, turn, now));
           } catch (error) {
             reject(path, item, error instanceof Error ? error.message : 'invalid_expectation');
           }
@@ -300,14 +389,21 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             continue;
           }
           const concern = introspectionSchemas.concerns.parse(parsed.data);
+          const concernGuard = guardMemoryTextFields({
+            prose: { summary: concern.summary, whenToSurface: concern.whenToSurface },
+          });
+          if (concernGuard.blocked) {
+            reject(path, null, 'secret_or_pii_blocked');
+            continue;
+          }
           try {
             if (concern.op !== 'open' && !concern.id) throw new Error('concern_id_required');
             ops.push(
               emotion.concern(
                 {
                   id: concern.id ?? randomUUID(),
-                  summary: concern.summary,
-                  whenToSurface: concern.whenToSurface,
+                  summary: concernGuard.prose.summary ?? concern.summary,
+                  whenToSurface: concernGuard.prose.whenToSurface ?? concern.whenToSurface,
                   ...(concern.horizonAt ? { horizonAt: Date.parse(concern.horizonAt) } : {}),
                   status: concern.op === 'open' ? 'open' : concern.op === 'resolve' ? 'resolved' : 'released',
                   turn,
@@ -323,6 +419,137 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           if (!injected.has(id)) reject(path, item, 'node_not_injected');
           else used.push(id);
         }
+      }
+    }
+    if (data.typedFacts !== undefined) {
+      if (!Array.isArray(data.typedFacts)) {
+        reject('typedFacts', null, 'expected_array');
+      } else {
+        const typedBatchState = memory?.createTypedBatchState();
+        const typedBatchOps: Op[] = [];
+        const validRunOrigins = new Set<'owner' | 'pulse' | 'backgroundTask' | 'routine'>([
+          'owner',
+          'pulse',
+          'backgroundTask',
+          'routine',
+        ]);
+        const runOriginByReq = new Map(
+          job.runs.map(r => [
+            r.requestId,
+            typeof r.origin === 'string' && validRunOrigins.has(r.origin) ? r.origin : undefined,
+          ]),
+        );
+        for (const [index, item] of data.typedFacts.entries()) {
+          const path = `typedFacts[${index}]`;
+          if (index >= 6) {
+            reject(path, null, 'operation_limit');
+            continue;
+          }
+          const parsed = introspectionSchemas.typedFacts.safeParse(item);
+          if (!parsed.success) {
+            reject(path, null, 'invalid_fields');
+            continue;
+          }
+          if (!memory) {
+            reject(path, null, 'memory_unavailable');
+            continue;
+          }
+          const proposal = parsed.data;
+          let evidenceOk = true;
+          let unresolvedOrigin = false;
+          let hasOwnerQuote = false;
+          const verifiedEvidence: TypedVerifiedEvidence[] = [];
+          const referencedOrigins = new Set<'owner' | 'pulse' | 'backgroundTask' | 'routine'>();
+          for (const ev of proposal.evidence) {
+            try {
+              const checked = exactQuote(ev, job.runs);
+              const resolvedOrigin = exploring ? ('pulse' as const) : runOriginByReq.get(ev.requestId);
+              if (!resolvedOrigin) {
+                unresolvedOrigin = true;
+                break;
+              }
+              referencedOrigins.add(resolvedOrigin);
+              const isOwnerEv = ev.role === 'owner' && !exploring && resolvedOrigin === 'owner';
+              if (isOwnerEv) hasOwnerQuote = true;
+              verifiedEvidence.push({
+                turn: { conversationId: job.conversationId, requestId: ev.requestId },
+                provenanceOrigin: resolvedOrigin,
+                role: ev.role,
+                quote: ev.text,
+                start: checked.start,
+                end: checked.end,
+              });
+            } catch {
+              evidenceOk = false;
+              break;
+            }
+          }
+          if (unresolvedOrigin) {
+            rejected.push({
+              op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
+              reason: 'provenance_unresolved',
+            });
+            continue;
+          }
+          if (!evidenceOk || verifiedEvidence.length === 0) {
+            reject(path, null, 'quote_not_exact');
+            continue;
+          }
+          const isOwnerProtected = proposal.type === 'user_profile' || proposal.type === 'behavior';
+          if (isOwnerProtected && (!hasOwnerQuote || exploring)) {
+            rejected.push({
+              op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
+              reason: 'provenance_owner_required',
+            });
+            continue;
+          }
+          const provenance: TypedFactProvenance = exploring
+            ? 'pulse'
+            : hasOwnerQuote
+              ? 'owner'
+              : referencedOrigins.has('routine')
+                ? 'routine'
+                : referencedOrigins.has('backgroundTask')
+                  ? 'backgroundTask'
+                  : referencedOrigins.has('pulse')
+                    ? 'pulse'
+                    : 'owner';
+          const primaryEvidence =
+            verifiedEvidence.find(ev => ev.role === 'owner' && ev.provenanceOrigin === 'owner') ??
+            verifiedEvidence[0]!;
+          const plan = memory.planTypedWrite(
+            {
+              type: proposal.type,
+              fact: proposal.fact,
+              meta: proposal.meta,
+            },
+            {
+              provenance,
+              source: hasOwnerQuote ? 'told' : 'observed',
+              now,
+              turn: primaryEvidence.turn,
+              evidenceList: verifiedEvidence,
+              scope: encoding.scope,
+            },
+            typedBatchState,
+          );
+          if (plan.action === 'blocked_secret') {
+            rejected.push({
+              op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
+              reason: 'secret_or_pii_blocked',
+            });
+            continue;
+          }
+          if (plan.action === 'rejected') {
+            rejected.push({
+              op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
+              reason: plan.reason,
+            });
+            continue;
+          }
+          typedBatchOps.push(...plan.ops.map(op => ({ ...op, turn: primaryEvidence.turn })));
+        }
+        ops.push(...(memory ? memory.collapseAndOrderTypedOps(typedBatchOps, 'introspect') : typedBatchOps));
       }
     }
     if (!Array.isArray(data.stances)) reject('stances', data.stances, 'expected_array');
@@ -366,7 +593,25 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
               )
                 basis.add(String(row.node_id));
             }
-          const result = self.proposeStance(proposal, {
+          const stanceGuard = guardMemoryTextFields({
+            prose: { topic: proposal.topic, position: proposal.position },
+            evidenceQuotes: proposal.evidence.map(ev => ev.text),
+          });
+          if (stanceGuard.blocked) {
+            reject(path, null, 'secret_or_pii_blocked');
+            continue;
+          }
+          // Reject stance if evidence quote contained redacted PII so raw transcript PII isn't stored verbatim.
+          if (proposal.evidence.some((ev, idx) => (stanceGuard.evidenceQuotes[idx] ?? ev.text) !== ev.text)) {
+            reject(path, null, 'secret_or_pii_blocked');
+            continue;
+          }
+          const safeStanceProposal = {
+            ...proposal,
+            topic: stanceGuard.prose.topic ?? proposal.topic,
+            position: stanceGuard.prose.position ?? proposal.position,
+          };
+          const result = self.proposeStance(safeStanceProposal, {
             conversationId: job.conversationId,
             turns: job.runs,
             now,
@@ -385,8 +630,20 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     const ownerState = introspectionSchemas.ownerState.safeParse(data.ownerState);
     if (!ownerState.success) reject('ownerState', data.ownerState, 'invalid_owner_state');
     else if (ownerState.data && !exploring) {
-      if (self) ops.push(self.proposeOwnerState(ownerState.data, turn, now));
-      else reject('ownerState', data.ownerState, 'self_unavailable');
+      const noteGuard = guardMemoryTextFields({ prose: { note: ownerState.data.note } });
+      if (noteGuard.blocked) {
+        reject('ownerState', null, 'secret_or_pii_blocked');
+      } else if (self) {
+        ops.push(
+          self.proposeOwnerState(
+            { ...ownerState.data, note: noteGuard.prose.note ?? ownerState.data.note },
+            turn,
+            now,
+          ),
+        );
+      } else {
+        reject('ownerState', data.ownerState, 'self_unavailable');
+      }
     }
     const curiosities = data.curiosities ?? [];
     if (!Array.isArray(curiosities)) reject('curiosities', curiosities, 'expected_array');
@@ -401,7 +658,13 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           reject(`curiosities[${index}]`, item, 'invalid_fields');
           continue;
         }
-        const admission = curiosityAdmission(db, parsed.data.question, parsed.data.intensity / 3, now);
+        const curGuard = guardMemoryTextFields({ prose: { question: parsed.data.question } });
+        if (curGuard.blocked) {
+          reject(`curiosities[${index}]`, null, 'secret_or_pii_blocked');
+          continue;
+        }
+        const safeQuestion = curGuard.prose.question ?? parsed.data.question;
+        const admission = curiosityAdmission(db, safeQuestion, parsed.data.intensity / 3, now);
         if (admission.rejection) {
           reject(`curiosities[${index}]`, item, admission.rejection);
           continue;
@@ -417,7 +680,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           before: null,
           after: {
             id,
-            question: parsed.data.question,
+            question: safeQuestion,
             intensity: parsed.data.intensity / 3,
             origin_conversation: job.conversationId,
             origin_request: last.requestId,
@@ -430,15 +693,25 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
       }
     const scene = introspectionSchemas.scene.safeParse(data.scene);
     if (!scene.success) reject('scene', data.scene, 'invalid_scene');
-    else
-      ops.push({
-        module: 'pulse',
-        op: 'workspace',
-        id: JSON.stringify([job.conversationId]),
-        before: (db.prepare('SELECT * FROM workspace WHERE conversation_id=?').get(job.conversationId) ??
-          null) as MindValue,
-        after: { conversation_id: job.conversationId, scene: scene.data, updated_at: now },
-      });
+    else {
+      const sceneGuard = guardMemoryTextFields({ prose: { scene: scene.data } });
+      if (sceneGuard.blocked) {
+        reject('scene', null, 'secret_or_pii_blocked');
+      } else {
+        ops.push({
+          module: 'pulse',
+          op: 'workspace',
+          id: JSON.stringify([job.conversationId]),
+          before: (db.prepare('SELECT * FROM workspace WHERE conversation_id=?').get(job.conversationId) ??
+            null) as MindValue,
+          after: {
+            conversation_id: job.conversationId,
+            scene: sceneGuard.prose.scene ?? scene.data,
+            updated_at: now,
+          },
+        });
+      }
+    }
     for (const op of memory?.used({ used, injected, now }) ?? []) {
       const prior = ops.find(
         candidate => candidate.module === op.module && candidate.op === op.op && candidate.id === op.id,

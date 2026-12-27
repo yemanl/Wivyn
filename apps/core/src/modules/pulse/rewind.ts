@@ -31,6 +31,16 @@ function owner(op: Op, record: ChangesetRecord): TurnRef | undefined {
     );
     if (event) return owner(event, record);
   }
+  if (
+    op.module === 'memory' &&
+    (op.op === 'memory_records' ||
+      op.op === 'memory_facts' ||
+      op.op === 'memory_fact_evidence' ||
+      op.op === 'memory_record_evidence' ||
+      op.op === 'memory_legacy_refs')
+  ) {
+    return record.turn;
+  }
   return op.module === 'pulse' && op.op === 'workspace' ? record.turn : undefined;
 }
 export function rewindMind(
@@ -87,9 +97,16 @@ export function rewindMind(
           restored.push(record.id, ...(prior ? [String(prior.id)] : []));
           continue;
         }
+        const isTypedMemoryOp = (op: Op) =>
+          op.module === 'memory' &&
+          (op.op === 'memory_records' ||
+            op.op === 'memory_facts' ||
+            op.op === 'memory_fact_evidence' ||
+            op.op === 'memory_record_evidence' ||
+            op.op === 'memory_legacy_refs');
         const selected = [...record.ops].filter(op => {
           if (
-            op.module === 'memory' ||
+            (op.module === 'memory' && !isTypedMemoryOp(op)) ||
             (op.module === 'emotion' && op.op !== 'appraisals' && op.op !== 'concerns')
           )
             return false;

@@ -28,6 +28,105 @@ CREATE TABLE tombstones (id TEXT PRIMARY KEY, scope TEXT NOT NULL CHECK(scope IN
 ${APPLIED_SCHEMA}
 CREATE VIRTUAL TABLE nodes_fts USING fts5(title,when_to_recall,content,tokenize='trigram');
 CREATE VIRTUAL TABLE nodes_bi USING fts5(cue,body,tokenize='unicode61');`;
+export const TYPED_MEMORY_SCHEMA = `CREATE TABLE memory_records (
+  path TEXT PRIMARY KEY,
+  type TEXT NOT NULL CHECK(type IN ('world','user_profile','behavior','workstream')),
+  slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  entity_kind TEXT CHECK(
+    (type = 'world' AND entity_kind IN ('person','place','organization'))
+    OR (type <> 'world' AND entity_kind IS NULL)
+  ),
+  aliases TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(aliases)),
+  goal TEXT,
+  lifecycle_status TEXT NOT NULL DEFAULT 'active'
+    CHECK(lifecycle_status IN ('active','paused','completed','archived')),
+  summary TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX memory_records_type_status
+  ON memory_records(type, lifecycle_status, updated_at DESC, path);
+CREATE TABLE memory_facts (
+  id TEXT PRIMARY KEY,
+  record_path TEXT NOT NULL REFERENCES memory_records(path),
+  type TEXT NOT NULL CHECK(type IN ('world','user_profile','behavior','workstream')),
+  fact TEXT NOT NULL,
+  normalized_fact TEXT NOT NULL,
+  tokens_json TEXT NOT NULL CHECK(json_valid(tokens_json)),
+  fact_date TEXT NOT NULL,
+  valid_from INTEGER NOT NULL,
+  valid_until INTEGER,
+  status TEXT NOT NULL CHECK(status IN ('active','superseded','forgotten','archived')),
+  superseded_by TEXT REFERENCES memory_facts(id),
+  provenance_origin TEXT NOT NULL
+    CHECK(provenance_origin IN ('owner','backgroundTask','routine','pulse','internalFeedback','migration','sleep')),
+  source TEXT NOT NULL
+    CHECK(source IN ('told','observed','inferred','reflected','migrated')),
+  confidence REAL NOT NULL CHECK(confidence BETWEEN 0 AND 1),
+  scope TEXT,
+  legacy_ref TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  forgotten_at INTEGER,
+  forget_reason TEXT
+);
+CREATE INDEX memory_facts_record_status
+  ON memory_facts(record_path, status, valid_from DESC, id);
+CREATE INDEX memory_facts_type_status
+  ON memory_facts(type, status, valid_from DESC, id);
+CREATE INDEX memory_facts_dedup
+  ON memory_facts(record_path, status, normalized_fact);
+CREATE UNIQUE INDEX memory_facts_legacy_ref
+  ON memory_facts(legacy_ref) WHERE legacy_ref IS NOT NULL;
+CREATE TABLE memory_fact_evidence (
+  fact_id TEXT NOT NULL REFERENCES memory_facts(id),
+  conversation_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  provenance_origin TEXT NOT NULL
+    CHECK(provenance_origin IN ('owner','backgroundTask','routine','pulse','internalFeedback','migration','sleep')),
+  role TEXT NOT NULL CHECK(role IN ('owner','wivyn','system')),
+  quote TEXT NOT NULL,
+  start INTEGER NOT NULL DEFAULT 0,
+  end INTEGER NOT NULL DEFAULT 0 CHECK(end >= start),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY(fact_id, conversation_id, request_id, role, start)
+);
+CREATE INDEX memory_fact_evidence_turn
+  ON memory_fact_evidence(conversation_id, request_id);
+CREATE VIRTUAL TABLE memory_facts_fts USING fts5(
+  record_path,
+  record_name,
+  record_aliases,
+  fact,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+CREATE VIRTUAL TABLE memory_facts_bi USING fts5(
+  record_meta,
+  fact_bi,
+  tokenize = 'unicode61'
+);
+CREATE VIRTUAL TABLE memory_facts_fts_vocab USING fts5vocab(memory_facts_fts, 'instance');
+CREATE VIRTUAL TABLE memory_facts_bi_vocab USING fts5vocab(memory_facts_bi, 'instance');`;
+export const TYPED_MEMORY_PROVENANCE_SCHEMA = `CREATE TABLE memory_record_evidence (
+  record_path TEXT NOT NULL REFERENCES memory_records(path),
+  field TEXT NOT NULL CHECK(field IN ('record','name','alias','goal','lifecycle','summary')),
+  value TEXT NOT NULL,
+  conversation_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY(record_path, field, value, conversation_id, request_id)
+);
+CREATE INDEX memory_record_evidence_turn
+  ON memory_record_evidence(conversation_id, request_id);
+CREATE TABLE memory_legacy_refs (
+  legacy_ref TEXT PRIMARY KEY,
+  fact_id TEXT,
+  source_version TEXT,
+  suppressed INTEGER NOT NULL DEFAULT 0 CHECK(suppressed IN (0,1)),
+  updated_at INTEGER NOT NULL
+);`;
+
 const config = (keys: string[], columns: string): RowTable => ({ keys, columns: columns.split(' ') });
 export const memoryTables = {
   evidence_order: config(['conversation_id', 'request_id'], 'conversation_id request_id entry'),
@@ -42,6 +141,26 @@ export const memoryTables = {
     'node_id conversation_id request_id role quote start end',
   ),
   tombstones: config(['id'], 'id scope spans created_at'),
+  memory_records: config(
+    ['path'],
+    'path type slug name entity_kind aliases goal lifecycle_status summary created_at updated_at',
+  ),
+  memory_facts: config(
+    ['id'],
+    'id record_path type fact normalized_fact tokens_json fact_date valid_from valid_until status superseded_by provenance_origin source confidence scope legacy_ref created_at updated_at forgotten_at forget_reason',
+  ),
+  memory_fact_evidence: config(
+    ['fact_id', 'conversation_id', 'request_id', 'role', 'start'],
+    'fact_id conversation_id request_id provenance_origin role quote start end created_at',
+  ),
+  memory_record_evidence: config(
+    ['record_path', 'field', 'value', 'conversation_id', 'request_id'],
+    'record_path field value conversation_id request_id created_at',
+  ),
+  memory_legacy_refs: config(
+    ['legacy_ref'],
+    'legacy_ref fact_id source_version suppressed updated_at',
+  ),
 };
 export const memoryOp = (
   table: keyof typeof memoryTables,
@@ -158,6 +277,8 @@ export async function openMemoryStore(directory: string, now: () => number) {
     MEMORY_VIEW_SCHEMA,
     "CREATE VIRTUAL TABLE nodes_fts_vocab USING fts5vocab(nodes_fts,'instance'); CREATE VIRTUAL TABLE nodes_bi_vocab USING fts5vocab(nodes_bi,'instance');",
     'CREATE INDEX nodes_archive ON nodes(status,created_at,id);',
+    TYPED_MEMORY_SCHEMA,
+    TYPED_MEMORY_PROVENANCE_SCHEMA,
   ]);
   const triggers = new TriggerIndex();
   let nodeTerms: Map<string, Set<string>> | null = null;
@@ -230,12 +351,303 @@ export async function openMemoryStore(directory: string, now: () => number) {
   }
   const base = await rowParticipant(db, 'memory', memoryTables, now, update, true);
   const apply = base.participant.apply,
-    conflicts = base.participant.conflicts;
+    conflicts = base.participant.conflicts,
+    validate = base.participant.validate;
   // Immutable historical vector rows are retired derivations; new proposals still reject the unknown operation.
   base.participant.apply = record =>
     apply({ ...record, ops: record.ops.filter(op => op.op !== 'cue_embeddings') });
-  base.participant.conflicts = record =>
-    conflicts({ ...record, ops: record.ops.filter(op => op.op !== 'cue_embeddings') });
+  const loadTombstonedTurns = (): Set<string> => {
+    const out = new Set<string>();
+    for (const row of db.prepare("SELECT spans FROM tombstones WHERE scope<>'reflection'").all()) {
+      try {
+        const spans = JSON.parse(String(row.spans)) as [string, string][];
+        for (const [c, r] of spans) out.add(JSON.stringify([c, r]));
+      } catch {
+        // Ignore malformed span rows.
+      }
+    }
+    return out;
+  };
+  base.participant.conflicts = record => {
+    const filtered = record.ops.filter(op => op.op !== 'cue_embeddings');
+    const baseConflicts = conflicts({ ...record, ops: filtered });
+    const tombstonedTurns = loadTombstonedTurns();
+    const extra: { op: Op; reason: string }[] = [];
+    const seen = new Set(baseConflicts.map(r => `${r.op.module}:${r.op.op}:${r.op.id}:${r.reason}`));
+    const pushConflict = (op: Op, reason: string) => {
+      const k = `${op.module}:${op.op}:${op.id}:${reason}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        extra.push({ op, reason });
+      }
+    };
+
+    const isTombstonedRow = (row: Record<string, MindValue> | null): boolean => {
+      if (!row) return false;
+      return tombstonedTurns.has(JSON.stringify([String(row.conversation_id ?? ''), String(row.request_id ?? '')]));
+    };
+
+    // Track non-tombstoned evidence rows being restored in this revert candidate.
+    const restoredFactEvidence = new Map<string, Record<string, MindValue>[]>();
+    for (const op of filtered) {
+      if (op.module !== 'memory') continue;
+      if (op.op === 'tombstones' && op.after !== null && op.before === null) {
+        const scope = String((op.after as Record<string, MindValue>).scope ?? '');
+        const isIrreversibleErasure =
+          record.kind === 'forget' ||
+          record.origin === 'rewind' ||
+          filtered.some(
+            other =>
+              other.op === 'memory_facts' ||
+              other.op === 'memory_fact_evidence' ||
+              other.op === 'memory_records' ||
+              other.op === 'memory_record_evidence',
+          );
+        if (scope !== 'reflection' && isIrreversibleErasure) {
+          pushConflict(op, 'tombstone_irreversible');
+        }
+        continue;
+      }
+      if (
+        (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence' || op.op === 'evidence') &&
+        op.before !== null &&
+        typeof op.before === 'object' &&
+        !Array.isArray(op.before)
+      ) {
+        const row = op.before as Record<string, MindValue>;
+        if (isTombstonedRow(row)) {
+          pushConflict(op, 'forgotten_evidence');
+        } else if (op.op === 'memory_fact_evidence') {
+          const fid = String(row.fact_id ?? '');
+          const list = restoredFactEvidence.get(fid) ?? [];
+          list.push(row);
+          restoredFactEvidence.set(fid, list);
+        }
+      }
+    }
+
+    // Prevent reverting a fact deletion (or erase compensation) if the fact would be resurrected without
+    // non-tombstoned evidence (or without owner support for protected types, #14).
+    const resurrectedRecordPaths = new Set<string>();
+    for (const op of filtered) {
+      if (op.module !== 'memory') continue;
+      if (
+        op.op === 'memory_facts' &&
+        op.before !== null &&
+        op.after === null &&
+        typeof op.before === 'object' &&
+        !Array.isArray(op.before)
+      ) {
+        const beforeRow = op.before as Record<string, MindValue>;
+        const fid = String(beforeRow.id ?? '');
+        const fType = String(beforeRow.type ?? '');
+        const dbEv = db
+          .prepare('SELECT conversation_id, request_id, provenance_origin, role FROM memory_fact_evidence WHERE fact_id=?')
+          .all(fid) as Record<string, MindValue>[];
+        const allValidEv = [
+          ...dbEv.filter(ev => !isTombstonedRow(ev)),
+          ...(restoredFactEvidence.get(fid) ?? []),
+        ];
+        const isProtected = fType === 'user_profile' || fType === 'behavior';
+        const hasValidSupport = isProtected
+          ? allValidEv.some(
+              ev =>
+                (String(ev.provenance_origin) === 'owner' && String(ev.role) === 'owner') ||
+                (String(ev.provenance_origin) === 'migration' &&
+                  (String(ev.role) === 'owner' || String(ev.role) === 'system')),
+            )
+          : allValidEv.length > 0;
+        if (!hasValidSupport) {
+          pushConflict(op, 'forgotten_evidence');
+        } else {
+          resurrectedRecordPaths.add(String(beforeRow.record_path ?? ''));
+        }
+      } else if (
+        op.op === 'nodes' &&
+        op.before !== null &&
+        op.after === null &&
+        typeof op.before === 'object' &&
+        !Array.isArray(op.before)
+      ) {
+        const nodeId = String((op.before as Record<string, MindValue>).id ?? '');
+        const hadTombstonedEv = filtered.some(
+          evOp =>
+            evOp.module === 'memory' &&
+            evOp.op === 'evidence' &&
+            evOp.before !== null &&
+            typeof evOp.before === 'object' &&
+            !Array.isArray(evOp.before) &&
+            String((evOp.before as Record<string, MindValue>).node_id) === nodeId &&
+            isTombstonedRow(evOp.before as Record<string, MindValue>),
+        );
+        if (hadTombstonedEv) {
+          pushConflict(op, 'forgotten_evidence');
+        }
+      }
+    }
+
+    for (const op of filtered) {
+      if (
+        op.module === 'memory' &&
+        op.op === 'memory_records' &&
+        op.before !== null &&
+        op.after === null &&
+        typeof op.before === 'object' &&
+        !Array.isArray(op.before)
+      ) {
+        const recPath = String((op.before as Record<string, MindValue>).path ?? '');
+        const hadTombstonedRecEv = filtered.some(
+          evOp =>
+            evOp.module === 'memory' &&
+            evOp.op === 'memory_record_evidence' &&
+            evOp.before !== null &&
+            typeof evOp.before === 'object' &&
+            !Array.isArray(evOp.before) &&
+            String((evOp.before as Record<string, MindValue>).record_path) === recPath &&
+            isTombstonedRow(evOp.before as Record<string, MindValue>),
+        );
+        const hasSurvivingFacts =
+          resurrectedRecordPaths.has(recPath) ||
+          Boolean(db.prepare('SELECT 1 FROM memory_facts WHERE record_path=? LIMIT 1').get(recPath));
+        if (hadTombstonedRecEv && !hasSurvivingFacts) {
+          pushConflict(op, 'forgotten_evidence');
+        }
+      }
+    }
+
+    return extra.length ? [...baseConflicts, ...extra] : baseConflicts;
+  };
+  base.participant.validate = (ops, context) => {
+    const provenanceRejected: { op: Op; reason: string }[] = [];
+    const ownerProvenance = new Set(['owner', 'migration']);
+    const protectedTypes = new Set(['user_profile', 'behavior']);
+    const isErasureChangeset = ops.some(
+      op =>
+        op.module === 'memory' &&
+        op.op === 'tombstones' &&
+        op.after !== null &&
+        typeof op.after === 'object' &&
+        !Array.isArray(op.after) &&
+        String((op.after as Record<string, MindValue>).scope ?? '') !== 'reflection',
+    );
+    const tombstonedTurns = loadTombstonedTurns();
+    for (const op of ops) {
+      if (
+        (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence') &&
+        op.after !== null &&
+        typeof op.after === 'object' &&
+        !Array.isArray(op.after)
+      ) {
+        const row = op.after as Record<string, MindValue>;
+        if (
+          tombstonedTurns.has(
+            JSON.stringify([String(row.conversation_id ?? ''), String(row.request_id ?? '')]),
+          )
+        ) {
+          provenanceRejected.push({ op, reason: 'forgotten_evidence' });
+        }
+      }
+    }
+    const supersededOwnerTargets = new Set<string>();
+    for (const op of ops) {
+      if (op.op !== 'memory_facts' || op.before === null || op.after === null) continue;
+      const before = op.before as Record<string, MindValue>;
+      const after = op.after as Record<string, MindValue>;
+      if (
+        protectedTypes.has(String(before.type)) &&
+        ownerProvenance.has(String(before.provenance_origin)) &&
+        after.status === 'superseded' &&
+        typeof after.superseded_by === 'string'
+      ) {
+        supersededOwnerTargets.add(after.superseded_by);
+      }
+    }
+    for (const op of ops) {
+      if (op.op !== 'memory_facts' || op.after === null || typeof op.after !== 'object' || Array.isArray(op.after))
+        continue;
+      const after = op.after as Record<string, MindValue>;
+      const before =
+        op.before !== null && typeof op.before === 'object' && !Array.isArray(op.before)
+          ? (op.before as Record<string, MindValue>)
+          : null;
+      const type = String(after.type ?? '');
+      const origin = String(after.provenance_origin ?? '');
+      if (protectedTypes.has(type)) {
+        if (context.origin === 'explore') {
+          provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+          continue;
+        }
+        if (!ownerProvenance.has(origin)) {
+          provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+          continue;
+        }
+        if (before !== null && ownerProvenance.has(String(before.provenance_origin ?? '')) && origin !== String(before.provenance_origin)) {
+          provenanceRejected.push({ op, reason: 'provenance_downgrade_forbidden' });
+          continue;
+        }
+        if (context.origin === 'sleep' && before === null && !supersededOwnerTargets.has(String(after.id ?? ''))) {
+          // Allow sleep conservative promotion only when backed by an existing owner-evidenced legacy node.
+          const legacyRef = typeof after.legacy_ref === 'string' ? after.legacy_ref : null;
+          let ownerLegacy = false;
+          if (legacyRef?.startsWith('node:')) {
+            const nodeId = legacyRef.slice('node:'.length);
+            const legacyNode = db
+              .prepare("SELECT id FROM nodes WHERE id=? AND status='active' AND rewound=0")
+              .get(nodeId);
+            const evRows = legacyNode
+              ? (db.prepare('SELECT conversation_id, request_id, role FROM evidence WHERE node_id=?').all(nodeId) as {
+                  conversation_id: string;
+                  request_id: string;
+                  role: string;
+                }[])
+              : [];
+            const hasOwnerEv = evRows.some(e => e.role === 'owner');
+            const anyTombstoned =
+              hasOwnerEv &&
+              db
+                .prepare("SELECT spans FROM tombstones WHERE scope<>'reflection'")
+                .all()
+                .some(row => {
+                  const spans = JSON.parse(String(row.spans)) as [string, string][];
+                  return evRows.some(ev =>
+                    spans.some(([c, r]) => c === ev.conversation_id && r === ev.request_id),
+                  );
+                });
+            ownerLegacy = hasOwnerEv && !anyTombstoned;
+          }
+          if (!ownerLegacy) {
+            provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+            continue;
+          }
+        }
+      } else {
+        if (
+          before !== null &&
+          ownerProvenance.has(String(before.provenance_origin ?? '')) &&
+          context.origin === 'explore'
+        ) {
+          provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+          continue;
+        }
+        if (!isErasureChangeset && before !== null && String(before.provenance_origin ?? '') === 'owner' && origin !== 'owner') {
+          provenanceRejected.push({ op, reason: 'provenance_downgrade_forbidden' });
+          continue;
+        }
+      }
+    }
+    const baseRejected = validate(ops, context);
+    if (!provenanceRejected.length) return baseRejected;
+    const seen = new Set(baseRejected.map(r => `${r.op.op}:${r.op.id}:${r.reason}`));
+    const merged = [...baseRejected];
+    for (const r of provenanceRejected) {
+      const key = `${r.op.op}:${r.op.id}:${r.reason}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(r);
+      }
+    }
+    return merged;
+  };
   // The SQL function keeps derived indexes in the same transaction, including validation savepoints.
   db.function('cjk_bigrams', { deterministic: true }, text => bigrams(String(text)));
   const existingTriggers = Number(
@@ -255,6 +667,45 @@ export async function openMemoryStore(directory: string, now: () => number) {
       DELETE FROM nodes_fts WHERE rowid=old.rowid; DELETE FROM nodes_bi WHERE rowid=old.rowid;
       INSERT INTO nodes_fts(rowid,title,when_to_recall,content) VALUES(new.rowid,new.title,new.when_to_recall,new.content);
       INSERT INTO nodes_bi(rowid,cue,body) VALUES(new.rowid,cjk_bigrams(new.title||' '||new.when_to_recall),cjk_bigrams(new.content)); END;`);
+  }
+  const existingTypedTriggers = Number(
+    db
+      .prepare(
+        "SELECT count(*) AS n FROM sqlite_master WHERE type='trigger' AND name IN ('memory_facts_index_delete','memory_facts_index_insert','memory_facts_index_update','memory_records_index_update')",
+      )
+      .get()!.n,
+  );
+  if (existingTypedTriggers < 4) {
+    db.exec(`CREATE TRIGGER IF NOT EXISTS memory_facts_index_delete AFTER DELETE ON memory_facts BEGIN
+      DELETE FROM memory_facts_fts WHERE rowid=old.rowid;
+      DELETE FROM memory_facts_bi WHERE rowid=old.rowid;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_facts_index_insert AFTER INSERT ON memory_facts BEGIN
+      INSERT INTO memory_facts_fts(rowid,record_path,record_name,record_aliases,fact)
+        SELECT new.rowid,r.path,r.name,r.aliases,new.fact FROM memory_records r WHERE r.path=new.record_path;
+      INSERT INTO memory_facts_bi(rowid,record_meta,fact_bi)
+        SELECT new.rowid,cjk_bigrams(r.path||' '||r.name||' '||r.aliases),cjk_bigrams(new.fact)
+        FROM memory_records r WHERE r.path=new.record_path;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_facts_index_update AFTER UPDATE ON memory_facts BEGIN
+      DELETE FROM memory_facts_fts WHERE rowid=old.rowid;
+      DELETE FROM memory_facts_bi WHERE rowid=old.rowid;
+      INSERT INTO memory_facts_fts(rowid,record_path,record_name,record_aliases,fact)
+        SELECT new.rowid,r.path,r.name,r.aliases,new.fact FROM memory_records r WHERE r.path=new.record_path;
+      INSERT INTO memory_facts_bi(rowid,record_meta,fact_bi)
+        SELECT new.rowid,cjk_bigrams(r.path||' '||r.name||' '||r.aliases),cjk_bigrams(new.fact)
+        FROM memory_records r WHERE r.path=new.record_path;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_records_index_update AFTER UPDATE OF name,aliases ON memory_records
+      WHEN new.name<>old.name OR new.aliases<>old.aliases BEGIN
+      DELETE FROM memory_facts_fts WHERE rowid IN (SELECT rowid FROM memory_facts WHERE record_path=new.path);
+      DELETE FROM memory_facts_bi WHERE rowid IN (SELECT rowid FROM memory_facts WHERE record_path=new.path);
+      INSERT INTO memory_facts_fts(rowid,record_path,record_name,record_aliases,fact)
+        SELECT f.rowid,new.path,new.name,new.aliases,f.fact FROM memory_facts f WHERE f.record_path=new.path;
+      INSERT INTO memory_facts_bi(rowid,record_meta,fact_bi)
+        SELECT f.rowid,cjk_bigrams(new.path||' '||new.name||' '||new.aliases),cjk_bigrams(f.fact)
+        FROM memory_facts f WHERE f.record_path=new.path;
+    END;`);
   }
   let nodeByIdPrepareRef: typeof db.prepare | undefined;
   let nodeByIdStmt: ReturnType<typeof db.prepare> | undefined;

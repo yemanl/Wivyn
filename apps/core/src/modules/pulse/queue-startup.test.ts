@@ -27,6 +27,7 @@ test('a recovered run settling during the initial history scan is not lost', asy
     wivyn: 'Answer',
     text: 'Synthetic answer',
     attachments: false,
+          origin: 'owner',
   };
   const conversations = {
     workspaces: async () => [{ conversationId: 'session' }],

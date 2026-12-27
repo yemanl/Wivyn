@@ -51,7 +51,7 @@ export async function runStep(f:C2Fixture,c:StepCase){
  let planned:{ops:readonly Op[];rejected?:readonly Rejection[]};
  const options={id:nightId,phase:1,changesetId:randomUUID(),since:now-7*86400000,now,signal:new AbortController().signal,modelNeeded:true};
  if(['stance','settlement','forecast','perspective'].includes(c.kind)){
-  await introspection(f.dbs.pulse!,ctx,pulse as unknown as MindLog).run({kind:'introspect',id:randomUUID(),conversationId,signal:options.signal,checkpoint(){},runs:[{at:now,requestId,entry:1,throughEntry:1,text:c.owner!+'\n'+c.wivyn!,tokens:100,owner:c.owner!,wivyn:c.wivyn!,attachments:false}]});
+  await introspection(f.dbs.pulse!,ctx,pulse as unknown as MindLog).run({kind:'introspect',id:randomUUID(),conversationId,signal:options.signal,checkpoint(){},runs:[{at:now,requestId,entry:1,throughEntry:1,text:c.owner!+'\n'+c.wivyn!,tokens:100,owner:c.owner!,wivyn:c.wivyn!,attachments:false,origin:'owner' as const}]});
   const row=f.dbs.pulse!.prepare("SELECT ops,rejected FROM changesets WHERE origin='turn' ORDER BY seq DESC LIMIT 1").get()!;
   planned={ops:JSON.parse(String(row.ops)),rejected:JSON.parse(String(row.rejected))};
  }else{
