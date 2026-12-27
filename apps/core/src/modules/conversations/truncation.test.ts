@@ -383,7 +383,7 @@ test('automations, Telegram, pulse exploration, and subagent tasks treat truncat
 
   const core = await openCore(root, { env: server.env(), extra: [probe()] });
   try {
-    // 1. Automation run must fail on text truncation (and keep partial stdout), not succeed.
+    // 1. Automation run must fail on text truncation without leaking partial stdout/summary.
     mode = 'text';
     const autoText = await core.automations.create({
       name: 'Truncated Text Automation',
@@ -396,7 +396,8 @@ test('automations, Telegram, pulse exploration, and subagent tasks treat truncat
     const runText = await core.automations.runNow({ id: autoText.id });
     assert.equal(runText.status, 'failed');
     assert.equal(runText.error, 'agent_turn_truncated_text');
-    assert.equal(runText.stdout, 'Partial consumer text.');
+    assert.equal(runText.summary, null);
+    assert.equal(runText.stdout, null);
 
     // 2. Automation run must fail on incomplete tool call truncation.
     mode = 'tool_call';

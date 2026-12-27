@@ -5,6 +5,7 @@
 Only current decisions appear here. Git retains removed records. IDs stay stable across deletions.
 See [how to maintain decisions](../guides/development.md#record-a-decision).
 
+- [0033 · Upgrade automations into event-driven, silent-capable, bounded routines](0033-routines.md) — Extend the `automations` module with a pluggable `EventSource` interface, pre-run event filtering and audit logging, structured agent `silent` outcomes, bounded lifecycle stop conditions, and M2/M3-aligned durability, provenance, and final-answer delivery.
 - [0032 · Establish durable input provenance, feedback attribution, and final-answer delivery](0032-feedback-provenance.md) — Generalize durable input provenance across owner, background task, routine, pulse, and internal `onYield` feedback inputs while restricting external and internal delivery to settled final answers.
 - [0031 · Run delegated subagents as durable background tasks](0031-background-task-ledger.md) — Track asynchronous subagents in a task-owned SQLite ledger and durably admit one completion report into their parent conversation.
 - [0027 · Isolate parallel coding tasks with LayerFS](0027-layerfs-parallel-workspaces.md) — Give project-bound general subagents separate writable workspaces.

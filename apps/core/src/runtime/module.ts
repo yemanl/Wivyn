@@ -167,3 +167,6 @@ export const effectOf = (tool: ModuleTool | undefined): Effect => tool?.effect ?
 /** Whether `tool` is purely observational: changes neither files nor conversation/process state and never waits on the owner. */
 export const isExploreSafe = (tool: ModuleTool | undefined): boolean =>
   Boolean(tool && effectOf(tool) === 'none' && !tool.waitsOnOwner && !tool.mutatesState);
+
+/** Maximum character length for internal routine trigger messages (prompt + bounded event payload + instructions). */
+export const ROUTINE_TRIGGER_MAX_MESSAGE_CHARS = 26_000;

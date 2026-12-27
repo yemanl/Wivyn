@@ -24,7 +24,7 @@ const ORACLE: Record<string, { value: string; wrong: string; groups: ReturnType<
         'const outcome = await submission.wait(BACKGROUND_CONTEXT);',
         "if (outcome.status !== 'done')",
       ),
-      g(RUNNER, 'return store().finishRun(runId, {', "status: 'succeeded'"),
+      g(RUNNER, "status: 'succeeded'", 'return finalizeAndNotify(runId, {'),
     ],
   },
   'automations.script_silent': {
@@ -383,11 +383,13 @@ test('facts accept minimal citations without unrelated branch details', async ()
     const runnerStatus = await cite(
       project,
       RUNNER,
-      ['return store().finishRun(runId, {', "status: 'succeeded'"],
+      ["status: 'succeeded'", 'return finalizeAndNotify(runId, {'],
       runnerWait.endLine,
     );
     const runnerLines = await sourceLines(project, RUNNER);
-    const summaryLine = runnerLines.findIndex(line => line.includes('summary: lastReply')) + 1;
+    const summaryLine =
+      runnerLines.findIndex((line, index) => index + 1 >= runnerStatus.startLine && line.includes('summary: finalText ?')) +
+      1;
     assert.ok(runnerStatus.endLine < summaryLine);
     artifact.facts['automations.agent_settled'] = {
       value: 'succeeded',

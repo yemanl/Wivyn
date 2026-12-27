@@ -617,7 +617,8 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
     | 'staged_then_tool_call_truncated'
     | 'staged_discarded_then_text_truncated'
     | 'no_stage_text_truncated'
-    | 'non_dry_run_staged_then_text_truncated';
+    | 'non_dry_run_staged_then_text_truncated'
+    | 'pre_tool_narration_then_truncated';
   let scenario: Scenario = 'staged_then_text_truncated';
 
   const model = await gateway((body, response) => {
@@ -633,6 +634,60 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
 
     if (scenario === 'no_stage_text_truncated') {
       response.end(lengthText('Partial report before any branch was staged...'));
+      return;
+    }
+
+    if (scenario === 'pre_tool_narration_then_truncated') {
+      if (toolResults.length === 0) {
+        // Pre-tool narration followed by a tool call, then the subsequent generation truncates.
+        const chunk1 = `data: ${JSON.stringify({
+          id: 'chatcmpl-pre',
+          object: 'chat.completion.chunk',
+          created: 1,
+          model: 'test-model',
+          choices: [{ index: 0, delta: { role: 'assistant', content: 'INTERNAL_PRE_TOOL_NARRATION_MUST_NOT_LEAK' }, finish_reason: null }],
+        })}\n\n`;
+        const chunk2 = `data: ${JSON.stringify({
+          id: 'chatcmpl-pre',
+          object: 'chat.completion.chunk',
+          created: 1,
+          model: 'test-model',
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: 'call_pre_narration_fail',
+                    type: 'function',
+                    function: {
+                      name: TASK_TOOL,
+                      arguments: JSON.stringify({
+                        kind: 'general',
+                        mode: 'dry_run',
+                        description: 'Stage after pre-tool narration',
+                        prompt: 'Stage changes',
+                      }),
+                    },
+                  },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        })}\n\n`;
+        const chunk3 = `data: ${JSON.stringify({
+          id: 'chatcmpl-pre',
+          object: 'chat.completion.chunk',
+          created: 1,
+          model: 'test-model',
+          choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+        })}\n\ndata: [DONE]\n\n`;
+        response.end(chunk1 + chunk2 + chunk3);
+        return;
+      }
+      response.end(lengthText('TRUNCATED_PARTIAL_TAIL_MUST_NOT_LEAK'));
       return;
     }
 
@@ -767,22 +822,23 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
       respectQuietHours: false,
     });
 
-    // 1. Staged branch then final text reply truncated -> failed, preserves stagedBranch and partial reply.
+    // 1. Staged branch then final text reply truncated -> failed, preserves stagedBranch, no partial reply delivered.
     scenario = 'staged_then_text_truncated';
     const textTruncRun = await core.automations.runNow({ id: dryAuto.id });
     assert.equal(textTruncRun.status, 'failed');
     assert.equal(textTruncRun.error, 'agent_turn_truncated_text');
     assert.equal(textTruncRun.stagedBranch, 't-truncated-staged-1');
-    assert.equal(textTruncRun.summary, 'Partial dry-run report cut off by token limit.');
-    assert.equal(textTruncRun.stdout, 'Partial dry-run report cut off by token limit.');
+    assert.equal(textTruncRun.summary, null);
+    assert.equal(textTruncRun.stdout, null);
 
-    // 2. Staged branch then incomplete tool call truncated -> failed, preserves stagedBranch.
+    // 2. Staged branch then incomplete tool call truncated -> failed, preserves stagedBranch, no partial reply delivered.
     scenario = 'staged_then_tool_call_truncated';
     const toolTruncRun = await core.automations.runNow({ id: dryAuto.id });
     assert.equal(toolTruncRun.status, 'failed');
     assert.equal(toolTruncRun.error, 'agent_turn_truncated_tool_call');
     assert.equal(toolTruncRun.stagedBranch, 't-truncated-staged-2');
-    assert.equal(toolTruncRun.stdout, 'Checking one more detail before finishing...');
+    assert.equal(toolTruncRun.summary, null);
+    assert.equal(toolTruncRun.stdout, null);
 
     // 3. Staged branch discarded earlier in the turn then truncated -> failed, stagedBranch null.
     scenario = 'staged_discarded_then_text_truncated';
@@ -812,6 +868,28 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
     assert.equal(regularTruncRun.status, 'failed');
     assert.equal(regularTruncRun.error, 'agent_turn_truncated_text');
     assert.equal(regularTruncRun.stagedBranch, null);
+    assert.equal(regularTruncRun.summary, null);
+    assert.equal(regularTruncRun.stdout, null);
+
+    // 6. Pre-tool narration followed by truncated failure -> neither narration nor partial text leaks to summary/stdout/runCompleted.
+    scenario = 'pre_tool_narration_then_truncated';
+    const narrationFailRun = await core.automations.runNow({ id: dryAuto.id });
+    assert.equal(narrationFailRun.status, 'failed');
+    assert.equal(narrationFailRun.error, 'agent_turn_truncated_text');
+    assert.equal(narrationFailRun.stagedBranch, 't-truncated-staged-1');
+    assert.equal(narrationFailRun.summary, null);
+    assert.equal(narrationFailRun.stdout, null);
+    const narrationEvent = core.events.find(
+      ev =>
+        ev.module === 'automations' &&
+        ev.event === 'runCompleted' &&
+        (ev.payload as { id?: string }).id === narrationFailRun.id,
+    );
+    assert.ok(narrationEvent);
+    const narrationPayload = narrationEvent.payload as { summary: string | null; stdout: string | null; stagedBranch: string | null };
+    assert.equal(narrationPayload.summary, null);
+    assert.equal(narrationPayload.stdout, null);
+    assert.equal(narrationPayload.stagedBranch, 't-truncated-staged-1');
 
     // Verify persisted runs also retain stagedBranch on the failed dry-run records.
     const persistedRuns = (await core.automations.runs({ automationId: dryAuto.id })).runs;

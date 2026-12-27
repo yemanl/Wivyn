@@ -470,7 +470,7 @@ function extractToolResultText(content: string | readonly { type?: string; text?
 
 export function buildRequestResult(
   entries: readonly EntryRecord[],
-  request: Pick<Request, 'requestId' | 'status' | 'truncation'>,
+  request: Pick<Request, 'requestId' | 'status' | 'truncation' | 'answerEntryId'>,
   options?: {
     readonly candidateAnswerEntryIds?: ReadonlySet<EntryId> | undefined;
     readonly supersededAnswerEntryIds?: ReadonlySet<EntryId> | undefined;
@@ -481,6 +481,21 @@ export function buildRequestResult(
   const toolResults: RequestToolResult[] = [];
   const excludedIds = options?.supersededAnswerEntryIds ?? options?.candidateAnswerEntryIds;
   const isPending = request.status === 'pending';
+  const answerRoundCallIds = new Set<string>();
+  if (!isPending && request.answerEntryId !== undefined) {
+    const answerEntry = entries.find(entry => entry.id === request.answerEntryId);
+    if (answerEntry?.kind === 'pi.assistant' && answerEntry.model) {
+      for (const msg of answerEntry.model) {
+        if (msg.role === 'assistant' && Array.isArray(msg.content)) {
+          for (const block of msg.content as readonly { type?: string; id?: string }[]) {
+            if (block.type === 'toolCall' && typeof block.id === 'string' && block.id) {
+              answerRoundCallIds.add(block.id);
+            }
+          }
+        }
+      }
+    }
+  }
   let sawAssistant = false;
   let lastTruncation: TruncationKind | undefined;
   let finalAnswerText = '';
@@ -517,6 +532,7 @@ export function buildRequestResult(
             isError: Boolean(msg.isError),
             output: extractToolResultText(msg.content as string | readonly { type?: string; text?: string }[]),
             details: msg.details ?? null,
+            ...(answerRoundCallIds.has(msg.toolCallId) ? { inAnswerRound: true } : {}),
           });
         }
       }
@@ -580,6 +596,48 @@ export async function readConversationRequestResult(params: {
     maxEntryId = answerBound ?? nextBound;
   }
   const rawEntries = await entriesRange(conversation, target.entry, maxEntryId);
+  // When a turn ends via a tool with `control: { terminate: true }` (e.g. `plan_ready`,
+  // `routine_report_silent`), Pi Durable records `record.answer` on the assistant entry that
+  // emitted the tool call, while the terminating `pi.tool-result` entry sits immediately after it.
+  if (
+    answerBound !== undefined &&
+    maxEntryId === answerBound &&
+    (nextBound === undefined || answerBound < nextBound)
+  ) {
+    const answerEntry = rawEntries.find(entry => entry.id === answerBound);
+    if (answerEntry?.kind === 'pi.assistant' && answerEntry.model) {
+      const pendingCallIds = new Set<string>();
+      for (const msg of answerEntry.model) {
+        if (msg.role === 'assistant' && Array.isArray(msg.content)) {
+          for (const block of msg.content as readonly { type?: string; id?: string }[]) {
+            if (block.type === 'toolCall' && typeof block.id === 'string' && block.id) {
+              pendingCallIds.add(block.id);
+            }
+          }
+        }
+      }
+      if (pendingCallIds.size > 0) {
+        const trailing = await conversation.entries(
+          {
+            order: 'ascending',
+            minEntryId: (answerBound + 1) as EntryId,
+            ...(nextBound !== undefined ? { maxEntryId: nextBound } : {}),
+          },
+          pendingCallIds.size + 4,
+          undefined,
+          context,
+        );
+        for (const entry of trailing.items) {
+          if (entry.kind !== 'pi.tool-result') break;
+          const matches = (entry.model ?? []).some(
+            msg => msg.role === 'toolResult' && pendingCallIds.has(msg.toolCallId),
+          );
+          if (!matches) break;
+          rawEntries.push(entry);
+        }
+      }
+    }
+  }
   const placedSubmissions = loadPlacedSubmissions
     ? await loadPlacedSubmissions(rawEntries)
     : undefined;

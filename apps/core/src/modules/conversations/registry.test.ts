@@ -108,6 +108,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
         'reminder_cancel',
         'reminder_list',
         'reminder_set',
+        'routine_report_silent',
         'session_search',
         'task',
         'todo_write',

@@ -250,17 +250,17 @@ export default defineModule(ctx => {
     const rootRequestId =
       pendingPlaced.at(-1)?.requestId ?? rootRequests.find(item => item.status === 'pending')?.requestId;
 
+    const requestOrigin = rootRequestId
+      ? (await ledger(rootConv!)).requests.find(row => row.requestId === rootRequestId)?.origin
+      : undefined;
+
     return {
       rootConversationId: rootEntry.conversationId,
       ...(selfEntry.parent ? { childConversationId: selfEntry.conversationId } : {}),
       ...(rootRequestId
         ? {
             rootRequestId,
-            origin:
-              (await ledger(rootConv!)).requests.find(row => row.requestId === rootRequestId)?.origin ===
-              'pulse'
-                ? ('pulse' as const)
-                : ('owner' as const),
+            origin: requestOrigin ?? ('owner' as const),
           }
         : {}),
     };

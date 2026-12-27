@@ -4,10 +4,12 @@ import {
   AdmissionSchema,
   type MessageImage,
   ModuleError,
+  QueueModeSchema,
   type Submission,
   SubmissionSchema,
   ThinkingLevelSchema,
 } from '@wivyn/protocol';
+import { z } from 'zod';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import { inputOf, type storedImages, type waitingImages } from './input.js';
 import {
@@ -20,9 +22,18 @@ import {
   Registry,
   RegistrySchema,
   ROUTINE_TRIGGER_ENTRY_KIND,
+  ROUTINE_TRIGGER_MAX_MESSAGE_CHARS,
   RoutineMetaSchema,
   TASK_REPORT_ENTRY_KIND,
 } from './registry.js';
+
+const RoutineTriggerSubmissionSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  requestId: SubmissionSchema.shape.requestId,
+  conversationId: SubmissionSchema.shape.conversationId,
+  message: z.string().trim().min(1).max(ROUTINE_TRIGGER_MAX_MESSAGE_CHARS),
+  mode: QueueModeSchema.optional(),
+});
 import type { InternalReportMeta, LegacyReportLookup, RoutineMeta, WorkingActivity } from './types.js';
 
 function sameFiles(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
@@ -68,7 +79,10 @@ export function sameSubmission(
     report?: InternalReportMeta | undefined;
     routine?: RoutineMeta | undefined;
   },
-  input: Submission,
+  input: Pick<Submission, 'message' | 'mode'> & {
+    images?: Submission['images'];
+    files?: Submission['files'];
+  },
   expectedOrigin?: 'pulse' | 'backgroundTask' | 'routine',
   expectedReport?: InternalReportMeta,
   expectedRoutine?: RoutineMeta,
@@ -301,7 +315,11 @@ export async function submitConversationMessage(
 
   if (!(await isRequestSubmitted(conversation, input.requestId))) {
     for (const listener of workingListeners) {
-      listener(input.conversationId, true, { origin: entry.origin ?? 'owner', ownerMessage: true });
+      listener(input.conversationId, true, {
+        origin: entry.origin ?? 'owner',
+        ownerMessage: true,
+        requestId: input.requestId,
+      });
     }
     await conversation.submit(
       {
@@ -455,7 +473,10 @@ export async function admitInternalReportMessage(
 
   if (submittedNow) {
     for (const listener of workingListeners) {
-      listener(parsed.conversationId, true, { origin: entry.origin ?? 'owner' });
+      listener(parsed.conversationId, true, {
+        origin: entry.origin ?? 'owner',
+        requestId: parsed.requestId,
+      });
     }
     changed(parsed.conversationId);
   } else if (upgradedLegacy) {
@@ -481,7 +502,7 @@ export async function admitRoutineTriggerMessage(
   },
 ): Promise<Admission> {
   const { ctx, requireReady, find, ledger, waitForRecovery, changed, workingListeners } = deps;
-  const parsed = SubmissionSchema.parse({
+  const parsed = RoutineTriggerSubmissionSchema.parse({
     schemaVersion: 1,
     conversationId: input.conversationId,
     requestId: input.requestId,
@@ -569,7 +590,11 @@ export async function admitRoutineTriggerMessage(
 
   if (submittedNow) {
     for (const listener of workingListeners) {
-      listener(parsed.conversationId, true, { origin: entry.origin ?? 'owner' });
+      listener(parsed.conversationId, true, {
+        origin: entry.origin ?? 'owner',
+        requestId: parsed.requestId,
+        routine: true,
+      });
     }
     changed(parsed.conversationId);
   }

@@ -16,7 +16,7 @@ import {
   type ThinkingLevel,
 } from '@wivyn/protocol';
 import { assistantTruncation } from '../../runtime/completion-errors.js';
-import { defineDoc, type PlacedSubmissions } from '../../runtime/module.js';
+import { defineDoc, type PlacedSubmissions, ROUTINE_TRIGGER_MAX_MESSAGE_CHARS } from '../../runtime/module.js';
 import type { FeedbackEntryData, InternalReportMeta, RoutineMeta } from './types.js';
 
 /** Every conversation starts with this title; only a conversation still carrying it is named automatically. */
@@ -130,13 +130,15 @@ export const AdmittedSnapshotSchema = z.strictObject({
   thinkingLevel: ThinkingLevelSchema.optional(),
 });
 
+export { ROUTINE_TRIGGER_MAX_MESSAGE_CHARS };
+
 export const LedgerSchema = z.strictObject({
   conversationId: SubmissionSchema.shape.conversationId,
   requests: z.array(
     z.strictObject({
       admittedAt: z.number().int().optional(),
       requestId: SubmissionSchema.shape.requestId,
-      message: SubmissionSchema.shape.message,
+      message: z.string().trim().max(ROUTINE_TRIGGER_MAX_MESSAGE_CHARS),
       images: z.number().int().positive().optional(),
       files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
       mode: z.enum(['followUp', 'steer']).optional(),

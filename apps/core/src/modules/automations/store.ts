@@ -1,188 +1,123 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ModuleError } from '@wivyn/protocol';
 import { computeNextRunAt, validateSchedule } from './cron.js';
 import {
   AUTOMATIONS_SCHEMA,
   type Automation,
+  type AutomationEventDecision,
+  type AutomationEventDecisionKind,
   type AutomationMode,
   type AutomationRun,
   type AutomationRunStatus,
+  type AutomationRunTriggerKind,
   type AutomationScheduleKind,
+  type AutomationTrigger,
+  type AutomationUntil,
   type CreateAutomationInput,
-  type StandingOrder,
   type UpdateAutomationInput,
-  type UpsertStandingOrderInput,
 } from './schema.js';
+import {
+  assertSafeRelativeScriptPath,
+  assertValidEventId,
+  type AutomationRecord,
+  createDeferredEventOps,
+  createStandingOrdersOps,
+  type DbRow,
+  type DeferredEventRecord,
+  type DeferredQueueLimits,
+  type DisposedDeferredEvent,
+  droppedReasonForStop,
+  type FinalizeRunResult,
+  isManualOrEnabled,
+  isUniqueConstraintError,
+  migrateAutomationsSchema,
+  optStr,
+  parseOptionalIso,
+  routineRequestIdFor,
+  type RunningRunRecord,
+  toAutomation,
+  toEventDecision,
+  toRecord,
+  toRun,
+  toRunningRun,
+  type TryFinalizeRunResult,
+  validateModeAndActiveHours,
+  validateTriggerAndUntil,
+} from './store-helpers.js';
 
-const MAX_STANDING_ORDERS_PROMPT_CHARS = 4_000;
-
-export type AutomationRecord = {
-  id: string;
-  name: string;
-  description: string;
-  mode: AutomationMode;
-  scheduleKind: AutomationScheduleKind;
-  cronExpr: string | null;
-  intervalMinutes: number | null;
-  runAtMs: number | null;
-  scriptPath: string | null;
-  prompt: string | null;
-  cwd: string | null;
-  conversationId: Automation['conversationId'];
-  enabled: boolean;
-  respectQuietHours: boolean;
-  idleOnly: boolean;
-  activeHoursStartMinute: number | null;
-  activeHoursEndMinute: number | null;
-  lastRunAtMs: number | null;
-  nextRunAtMs: number | null;
-  createdAtMs: number;
-  updatedAtMs: number;
+export {
+  assertSafeRelativeScriptPath,
+  assertValidEventId,
+  droppedReasonForStop,
+  isManualOrEnabled,
+  routineRequestIdFor,
+  toAutomation,
+  type AutomationRecord,
+  type DeferredEventRecord,
+  type DeferredQueueLimits,
+  type DisposedDeferredEvent,
+  type FinalizeRunResult,
+  type RunningRunRecord,
+  type TryFinalizeRunResult,
 };
 
-type DbRow = Record<string, string | number | null>;
-
-const optStr = (v: string | number | null | undefined): string | null =>
-  v === null || v === undefined ? null : String(v);
-const optNum = (v: string | number | null | undefined): number | null =>
-  v === null || v === undefined ? null : Number(v);
-const isoOrNull = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
-
-function toRecord(row: DbRow): AutomationRecord {
-  const convId = optStr(row.conversation_id);
-  return {
-    id: String(row.id),
-    name: String(row.name),
-    description: String(row.description),
-    mode: row.mode as AutomationMode,
-    scheduleKind: row.schedule_kind as AutomationScheduleKind,
-    cronExpr: optStr(row.cron_expr),
-    intervalMinutes: optNum(row.interval_minutes),
-    runAtMs: optNum(row.run_at),
-    scriptPath: optStr(row.script_path),
-    prompt: optStr(row.prompt),
-    cwd: optStr(row.cwd),
-    conversationId: convId === null ? null : (convId as Automation['conversationId']),
-    enabled: Number(row.enabled) !== 0,
-    respectQuietHours: Number(row.respect_quiet_hours) !== 0,
-    idleOnly: Number(row.idle_only) !== 0,
-    activeHoursStartMinute: optNum(row.active_hours_start_minute),
-    activeHoursEndMinute: optNum(row.active_hours_end_minute),
-    lastRunAtMs: optNum(row.last_run_at),
-    nextRunAtMs: optNum(row.next_run_at),
-    createdAtMs: Number(row.created_at),
-    updatedAtMs: Number(row.updated_at),
-  };
-}
-
-export function toAutomation(r: AutomationRecord): Automation {
-  return {
-    id: r.id,
-    name: r.name,
-    description: r.description,
-    mode: r.mode,
-    scheduleKind: r.scheduleKind,
-    cronExpr: r.cronExpr,
-    intervalMinutes: r.intervalMinutes,
-    runAt: isoOrNull(r.runAtMs),
-    scriptPath: r.scriptPath,
-    prompt: r.prompt,
-    cwd: r.cwd,
-    conversationId: r.conversationId,
-    enabled: r.enabled,
-    respectQuietHours: r.respectQuietHours,
-    idleOnly: r.idleOnly,
-    activeHoursStartMinute: r.activeHoursStartMinute,
-    activeHoursEndMinute: r.activeHoursEndMinute,
-    lastRunAt: isoOrNull(r.lastRunAtMs),
-    nextRunAt: isoOrNull(r.nextRunAtMs),
-    createdAt: new Date(r.createdAtMs).toISOString(),
-    updatedAt: new Date(r.updatedAtMs).toISOString(),
-  };
-}
-
-function toRun(row: DbRow): AutomationRun {
-  const convId = optStr(row.conversation_id);
-  return {
-    id: String(row.id),
-    automationId: String(row.automation_id),
-    status: row.status as AutomationRunStatus,
-    reason: optStr(row.reason),
-    summary: optStr(row.summary),
-    stdout: optStr(row.stdout),
-    conversationId: convId === null ? null : (convId as AutomationRun['conversationId']),
-    stagedBranch: optStr(row.staged_branch),
-    startedAt: new Date(Number(row.started_at)).toISOString(),
-    finishedAt: isoOrNull(optNum(row.finished_at)),
-    error: optStr(row.error),
-  };
-}
-
-function toStandingOrder(row: DbRow): StandingOrder {
-  return {
-    id: String(row.id),
-    title: String(row.title),
-    scope: String(row.scope),
-    instructions: String(row.instructions),
-    boundaries: String(row.boundaries),
-    enabled: Number(row.enabled) !== 0,
-    createdAt: new Date(Number(row.created_at)).toISOString(),
-    updatedAt: new Date(Number(row.updated_at)).toISOString(),
-  };
-}
-
-/** Static containment check for script paths relative to `<home>/scripts/`. */
-export function assertSafeRelativeScriptPath(home: string, rawPath: string): string {
-  const trimmed = rawPath.trim();
-  if (!trimmed || trimmed.includes('\0') || isAbsolute(trimmed)) {
-    throw new ModuleError('invalid_script_path');
-  }
-  const scriptsRoot = resolve(home, 'scripts');
-  const candidate = resolve(scriptsRoot, trimmed);
-  const rel = relative(scriptsRoot, candidate);
-  if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) {
-    throw new ModuleError('invalid_script_path');
-  }
-  return trimmed;
-}
-
-function parseOptionalIso(value: string | null | undefined): number | null {
-  if (value === undefined || value === null) return null;
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed)) throw new ModuleError('invalid_timestamp');
-  return parsed;
-}
-
-function validateModeAndActiveHours(
+export async function openAutomationsStore(
+  directory: string,
+  now: () => number,
   home: string,
-  config: {
-    mode: AutomationMode;
-    scriptPath: string | null;
-    prompt: string | null;
-    activeHoursStartMinute: number | null;
-    activeHoursEndMinute: number | null;
-  },
-): void {
-  if (config.mode === 'script_only') {
-    if (!config.scriptPath?.trim()) throw new ModuleError('script_path_required');
-    assertSafeRelativeScriptPath(home, config.scriptPath);
-  } else {
-    if (!config.prompt?.trim()) throw new ModuleError('prompt_required');
-    if (config.scriptPath?.trim()) assertSafeRelativeScriptPath(home, config.scriptPath);
-  }
-  if ((config.activeHoursStartMinute !== null) !== (config.activeHoursEndMinute !== null)) {
-    throw new ModuleError('invalid_active_hours');
-  }
-}
-
-export async function openAutomationsStore(directory: string, now: () => number, home: string) {
+  deferredLimits?: DeferredQueueLimits,
+) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(directory, 'automations.sqlite'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(AUTOMATIONS_SCHEMA);
+  migrateAutomationsSchema(db);
+  const deferredOps = createDeferredEventOps(db, now, input => recordDroppedEventDecision(input), deferredLimits);
+  const standingOrdersOps = createStandingOrdersOps(db, now);
+
+  let txDepth = 0;
+
+  function inTransaction<T>(fn: () => T): T {
+    if (txDepth === 0) {
+      db.exec('BEGIN IMMEDIATE');
+      txDepth = 1;
+      try {
+        const value = fn();
+        db.exec('COMMIT');
+        return value;
+      } catch (error) {
+        try {
+          db.exec('ROLLBACK');
+        } catch {
+          // Ignore rollback failure.
+        }
+        throw error;
+      } finally {
+        txDepth = 0;
+      }
+    }
+    const savepoint = `sp_${txDepth}`;
+    db.exec(`SAVEPOINT ${savepoint}`);
+    txDepth += 1;
+    try {
+      const value = fn();
+      db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      return value;
+    } catch (error) {
+      try {
+        db.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+        db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      } catch {
+        // Ignore rollback failure.
+      }
+      throw error;
+    } finally {
+      txDepth -= 1;
+    }
+  }
 
   function getRecord(id: string): AutomationRecord | undefined {
     const row = db.prepare('SELECT * FROM automations WHERE id = ?').get(id) as DbRow | undefined;
@@ -199,9 +134,10 @@ export async function openAutomationsStore(directory: string, now: () => number,
   function createAutomation(input: CreateAutomationInput): Automation {
     const ts = now();
     const id = randomUUID();
-    const runAtMs = parseOptionalIso(input.runAt);
-    const cronExpr = input.cronExpr?.trim() || null;
-    const intervalMinutes = input.intervalMinutes ?? null;
+    const trigger: AutomationTrigger = input.trigger ?? { kind: 'schedule' };
+    const until: AutomationUntil | null = input.until ?? null;
+    const expiresAtMs = parseOptionalIso(input.expiresAt);
+    const maxRuns = input.maxRuns ?? null;
     const scriptPath = input.scriptPath?.trim() || null;
     const prompt = input.prompt?.trim() || null;
     const cwd = input.cwd?.trim() || null;
@@ -217,22 +153,53 @@ export async function openAutomationsStore(directory: string, now: () => number,
       activeHoursStartMinute: activeStart,
       activeHoursEndMinute: activeEnd,
     });
-    const schedule = { scheduleKind: input.scheduleKind, cronExpr, intervalMinutes, runAtMs };
-    validateSchedule(schedule);
-    const nextRunAtMs = enabled ? computeNextRunAt(schedule, ts) : null;
+    validateTriggerAndUntil(trigger, until);
+
+    if (expiresAtMs !== null && expiresAtMs <= ts) {
+      throw new ModuleError('automation_already_expired');
+    }
+    if (maxRuns !== null && (!Number.isInteger(maxRuns) || maxRuns < 1)) {
+      throw new ModuleError('invalid_max_runs');
+    }
+
+    let scheduleKind: AutomationScheduleKind;
+    let cronExpr: string | null = null;
+    let intervalMinutes: number | null = null;
+    let runAtMs: number | null = null;
+    let nextRunAtMs: number | null = null;
+
+    if (trigger.kind === 'event') {
+      // Legacy compatibility values; event routines are never polled by dueAutomations.
+      scheduleKind = 'once';
+    } else {
+      if (!input.scheduleKind) throw new ModuleError('invalid_schedule');
+      scheduleKind = input.scheduleKind;
+      cronExpr = input.cronExpr?.trim() || null;
+      intervalMinutes = input.intervalMinutes ?? null;
+      runAtMs = parseOptionalIso(input.runAt);
+      const schedule = { scheduleKind, cronExpr, intervalMinutes, runAtMs };
+      validateSchedule(schedule);
+      nextRunAtMs = enabled ? computeNextRunAt(schedule, ts) : null;
+    }
+
+    const triggerJson = trigger.kind === 'event' ? JSON.stringify(trigger) : null;
+    const untilJson = until ? JSON.stringify(until) : null;
+    const disabledAtMs = enabled ? null : ts;
+    const disabledReason = enabled ? null : 'manual';
 
     db.prepare(
       `INSERT INTO automations (
         id, name, description, mode, schedule_kind, cron_expr, interval_minutes, run_at,
         script_path, prompt, cwd, conversation_id, enabled, respect_quiet_hours, idle_only,
-        active_hours_start_minute, active_hours_end_minute, last_run_at, next_run_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+        active_hours_start_minute, active_hours_end_minute, last_run_at, next_run_at, created_at, updated_at,
+        trigger_kind, trigger_json, expires_at, max_runs, until_json, run_count, disabled_at, disabled_reason
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
     ).run(
       id,
       input.name.trim(),
       (input.description ?? '').trim(),
       input.mode,
-      input.scheduleKind,
+      scheduleKind,
       cronExpr,
       intervalMinutes,
       runAtMs,
@@ -248,92 +215,314 @@ export async function openAutomationsStore(directory: string, now: () => number,
       nextRunAtMs,
       ts,
       ts,
+      trigger.kind,
+      triggerJson,
+      expiresAtMs,
+      maxRuns,
+      untilJson,
+      disabledAtMs,
+      disabledReason,
     );
     return toAutomation(getRecord(id)!);
   }
 
-  function updateAutomation(input: UpdateAutomationInput): Automation {
-    const cur = getRecord(input.id);
-    if (!cur) throw new ModuleError('unknown_automation');
-    const ts = now();
-    const mode = input.mode ?? cur.mode;
-    const scheduleKind = input.scheduleKind ?? cur.scheduleKind;
-    const cronExpr = input.cronExpr === undefined ? cur.cronExpr : input.cronExpr?.trim() || null;
-    const intervalMinutes = input.intervalMinutes === undefined ? cur.intervalMinutes : input.intervalMinutes;
-    const runAtMs = input.runAt === undefined ? cur.runAtMs : parseOptionalIso(input.runAt);
-    const scriptPath = input.scriptPath === undefined ? cur.scriptPath : input.scriptPath?.trim() || null;
-    const prompt = input.prompt === undefined ? cur.prompt : input.prompt?.trim() || null;
-    const cwd = input.cwd === undefined ? cur.cwd : input.cwd?.trim() || null;
-    const conversationId = input.conversationId === undefined ? cur.conversationId : input.conversationId;
-    const enabled = input.enabled ?? cur.enabled;
-    const respectQuietHours = input.respectQuietHours ?? cur.respectQuietHours;
-    const idleOnly = input.idleOnly ?? cur.idleOnly;
-    const activeStart =
-      input.activeHoursStartMinute === undefined ? cur.activeHoursStartMinute : input.activeHoursStartMinute;
-    const activeEnd =
-      input.activeHoursEndMinute === undefined ? cur.activeHoursEndMinute : input.activeHoursEndMinute;
+  function updateAutomationWithDisposed(input: UpdateAutomationInput): {
+    automation: Automation;
+    disposedDeferred: DisposedDeferredEvent[];
+  } {
+    return inTransaction(() => {
+      const cur = getRecord(input.id);
+      if (!cur) throw new ModuleError('unknown_automation');
+      const ts = now();
+      if (input.clearExpiresAt && input.expiresAt !== undefined && input.expiresAt !== null) {
+        throw new ModuleError('invalid_update');
+      }
+      if (input.clearMaxRuns && input.maxRuns !== undefined && input.maxRuns !== null) {
+        throw new ModuleError('invalid_update');
+      }
+      if (input.clearUntil && input.until !== undefined && input.until !== null) {
+        throw new ModuleError('invalid_update');
+      }
+      const mode = input.mode ?? cur.mode;
+      const trigger: AutomationTrigger = input.trigger ?? cur.trigger;
+      const until: AutomationUntil | null = input.clearUntil
+        ? null
+        : input.until === undefined
+          ? cur.until
+          : input.until;
+      const expiresAtMs = input.clearExpiresAt
+        ? null
+        : input.expiresAt === undefined
+          ? cur.expiresAtMs
+          : parseOptionalIso(input.expiresAt);
+      const maxRuns = input.clearMaxRuns ? null : input.maxRuns === undefined ? cur.maxRuns : input.maxRuns;
+      const scriptPath = input.scriptPath === undefined ? cur.scriptPath : input.scriptPath?.trim() || null;
+      const prompt = input.prompt === undefined ? cur.prompt : input.prompt?.trim() || null;
+      const cwd = input.cwd === undefined ? cur.cwd : input.cwd?.trim() || null;
+      const conversationId = input.conversationId === undefined ? cur.conversationId : input.conversationId;
+      const enabled = input.enabled ?? cur.enabled;
+      const respectQuietHours = input.respectQuietHours ?? cur.respectQuietHours;
+      const idleOnly = input.idleOnly ?? cur.idleOnly;
+      const activeStart =
+        input.activeHoursStartMinute === undefined ? cur.activeHoursStartMinute : input.activeHoursStartMinute;
+      const activeEnd =
+        input.activeHoursEndMinute === undefined ? cur.activeHoursEndMinute : input.activeHoursEndMinute;
 
-    validateModeAndActiveHours(home, {
-      mode,
-      scriptPath,
-      prompt,
-      activeHoursStartMinute: activeStart,
-      activeHoursEndMinute: activeEnd,
+      validateModeAndActiveHours(home, {
+        mode,
+        scriptPath,
+        prompt,
+        activeHoursStartMinute: activeStart,
+        activeHoursEndMinute: activeEnd,
+      });
+      validateTriggerAndUntil(trigger, until);
+
+      if (maxRuns !== null && (!Number.isInteger(maxRuns) || maxRuns < 1)) {
+        throw new ModuleError('invalid_max_runs');
+      }
+      if (
+        (!input.clearExpiresAt && input.expiresAt !== undefined && expiresAtMs !== null && expiresAtMs <= ts) ||
+        (enabled && expiresAtMs !== null && expiresAtMs <= ts)
+      ) {
+        throw new ModuleError('automation_already_expired');
+      }
+
+      let scheduleKind: AutomationScheduleKind;
+      let cronExpr: string | null;
+      let intervalMinutes: number | null;
+      let runAtMs: number | null;
+      let nextRunAtMs: number | null;
+
+      if (trigger.kind === 'event') {
+        scheduleKind = 'once';
+        cronExpr = null;
+        intervalMinutes = null;
+        runAtMs = null;
+        nextRunAtMs = null;
+      } else {
+        scheduleKind = input.scheduleKind ?? cur.scheduleKind;
+        cronExpr = input.cronExpr === undefined ? cur.cronExpr : input.cronExpr?.trim() || null;
+        intervalMinutes = input.intervalMinutes === undefined ? cur.intervalMinutes : input.intervalMinutes;
+        runAtMs = input.runAt === undefined ? cur.runAtMs : parseOptionalIso(input.runAt);
+        const schedule = { scheduleKind, cronExpr, intervalMinutes, runAtMs };
+        validateSchedule(schedule);
+
+        const scheduleChanged =
+          cur.triggerKind !== 'schedule' ||
+          scheduleKind !== cur.scheduleKind ||
+          cronExpr !== cur.cronExpr ||
+          intervalMinutes !== cur.intervalMinutes ||
+          runAtMs !== cur.runAtMs;
+        nextRunAtMs = cur.nextRunAtMs;
+        if (!enabled) nextRunAtMs = null;
+        else if (scheduleChanged || (!cur.enabled && enabled) || nextRunAtMs === null) {
+          nextRunAtMs = computeNextRunAt(schedule, ts);
+        }
+      }
+
+      let disabledAtMs = cur.disabledAtMs;
+      let disabledReason = cur.disabledReason;
+      let runCount = cur.runCount;
+      let lifecycleGen = cur.lifecycleGen;
+      let disposedDeferred: DisposedDeferredEvent[] = [];
+      if (!cur.enabled && enabled) {
+        disabledAtMs = null;
+        disabledReason = null;
+        lifecycleGen = cur.lifecycleGen + 1;
+        if (cur.disabledReason === 'max_runs_reached' || (maxRuns !== null && cur.runCount >= maxRuns)) {
+          runCount = 0;
+        }
+      } else if (cur.enabled && !enabled) {
+        disabledAtMs = ts;
+        disabledReason = 'manual';
+      } else if (!cur.enabled && !enabled && disabledReason === null) {
+        disabledAtMs = disabledAtMs ?? ts;
+        disabledReason = 'manual';
+      }
+
+      const triggerJson = trigger.kind === 'event' ? JSON.stringify(trigger) : null;
+      const untilJson = until ? JSON.stringify(until) : null;
+
+      db.prepare(
+        `UPDATE automations SET
+          name = ?, description = ?, mode = ?, schedule_kind = ?, cron_expr = ?, interval_minutes = ?,
+          run_at = ?, script_path = ?, prompt = ?, cwd = ?, conversation_id = ?, enabled = ?,
+          respect_quiet_hours = ?, idle_only = ?, active_hours_start_minute = ?, active_hours_end_minute = ?,
+          next_run_at = ?, updated_at = ?, trigger_kind = ?, trigger_json = ?, expires_at = ?,
+          max_runs = ?, until_json = ?, run_count = ?, disabled_at = ?, disabled_reason = ?,
+          config_rev = config_rev + 1, lifecycle_gen = ?
+        WHERE id = ?`,
+      ).run(
+        input.name !== undefined ? input.name.trim() : cur.name,
+        input.description !== undefined ? input.description.trim() : cur.description,
+        mode,
+        scheduleKind,
+        cronExpr,
+        intervalMinutes,
+        runAtMs,
+        scriptPath,
+        prompt,
+        cwd,
+        conversationId,
+        enabled ? 1 : 0,
+        respectQuietHours ? 1 : 0,
+        idleOnly ? 1 : 0,
+        activeStart,
+        activeEnd,
+        nextRunAtMs,
+        ts,
+        trigger.kind,
+        triggerJson,
+        expiresAtMs,
+        maxRuns,
+        untilJson,
+        runCount,
+        disabledAtMs,
+        disabledReason,
+        lifecycleGen,
+        input.id,
+      );
+      if (cur.enabled && !enabled) {
+        disposedDeferred = deferredOps.disposeDeferredEventsForStop(input.id, 'manual', ts);
+      }
+      return { automation: toAutomation(getRecord(input.id)!), disposedDeferred };
     });
-    const schedule = { scheduleKind, cronExpr, intervalMinutes, runAtMs };
-    validateSchedule(schedule);
+  }
 
-    const scheduleChanged =
-      scheduleKind !== cur.scheduleKind ||
-      cronExpr !== cur.cronExpr ||
-      intervalMinutes !== cur.intervalMinutes ||
-      runAtMs !== cur.runAtMs;
-    let nextRunAtMs = cur.nextRunAtMs;
-    if (!enabled) nextRunAtMs = null;
-    else if (scheduleChanged || (!cur.enabled && enabled) || nextRunAtMs === null) {
-      nextRunAtMs = computeNextRunAt(schedule, ts);
-    }
+  function updateAutomation(input: UpdateAutomationInput): Automation {
+    return updateAutomationWithDisposed(input).automation;
+  }
 
-    db.prepare(
-      `UPDATE automations SET
-        name = ?, description = ?, mode = ?, schedule_kind = ?, cron_expr = ?, interval_minutes = ?,
-        run_at = ?, script_path = ?, prompt = ?, cwd = ?, conversation_id = ?, enabled = ?,
-        respect_quiet_hours = ?, idle_only = ?, active_hours_start_minute = ?, active_hours_end_minute = ?,
-        next_run_at = ?, updated_at = ?
-      WHERE id = ?`,
-    ).run(
-      input.name !== undefined ? input.name.trim() : cur.name,
-      input.description !== undefined ? input.description.trim() : cur.description,
-      mode,
-      scheduleKind,
-      cronExpr,
-      intervalMinutes,
-      runAtMs,
-      scriptPath,
-      prompt,
-      cwd,
-      conversationId,
-      enabled ? 1 : 0,
-      respectQuietHours ? 1 : 0,
-      idleOnly ? 1 : 0,
-      activeStart,
-      activeEnd,
-      nextRunAtMs,
-      ts,
-      input.id,
-    );
-    return toAutomation(getRecord(input.id)!);
+  function deleteAutomationWithDeferred(id: string): { deleted: boolean; deferredIds: string[] } {
+    return inTransaction(() => {
+      const deferredIds = deferredOps.listDeferredEventIdsForAutomation(id);
+      const deleted = Number(db.prepare('DELETE FROM automations WHERE id = ?').run(id).changes) > 0;
+      if (deleted) deferredOps.gcDeferredPayloads();
+      return { deleted, deferredIds };
+    });
   }
 
   function deleteAutomation(id: string): boolean {
-    return Number(db.prepare('DELETE FROM automations WHERE id = ?').run(id).changes) > 0;
+    return deleteAutomationWithDeferred(id).deleted;
   }
 
   function dueAutomations(nowMs: number): AutomationRecord[] {
     const sql = `SELECT * FROM automations
-      WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?
+      WHERE enabled = 1 AND trigger_kind = 'schedule' AND next_run_at IS NOT NULL AND next_run_at <= ?
       ORDER BY next_run_at ASC, created_at ASC`;
     return (db.prepare(sql).all(nowMs) as DbRow[]).map(toRecord);
+  }
+
+  function listEnabledEventTriggered(source: string): AutomationRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM automations
+         WHERE enabled = 1 AND trigger_kind = 'event'
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all() as DbRow[];
+    return rows
+      .map(toRecord)
+      .filter(rec => rec.trigger.kind === 'event' && rec.trigger.source === source);
+  }
+
+  function listEnabledWithUntilEvent(source: string): AutomationRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM automations
+         WHERE enabled = 1 AND until_json IS NOT NULL
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all() as DbRow[];
+    return rows
+      .map(toRecord)
+      .filter(rec => rec.until?.kind === 'event' && rec.until.source === source);
+  }
+
+  function disableAutomationInternal(
+    id: string,
+    reason: string,
+    nowMs: number,
+    includeManual: boolean,
+    excludeDeferredId?: string,
+  ): { changed: boolean; disposedDeferred: DisposedDeferredEvent[] } {
+    return inTransaction(() => {
+      const clippedReason = reason.slice(0, 500);
+      const cond = includeManual
+        ? "id = ? AND (enabled = 1 OR disabled_reason IS NULL OR disabled_reason = 'manual')"
+        : 'id = ? AND enabled = 1';
+      const changes = Number(
+        db
+          .prepare(
+            `UPDATE automations
+             SET enabled = 0, next_run_at = NULL, disabled_at = ?, disabled_reason = ?,
+                 updated_at = ?, config_rev = config_rev + 1
+             WHERE ${cond}`,
+          )
+          .run(nowMs, clippedReason, nowMs, id).changes,
+      );
+      if (changes === 0) return { changed: false, disposedDeferred: [] };
+      const disposedDeferred = deferredOps.disposeDeferredEventsForStop(
+        id,
+        clippedReason,
+        nowMs,
+        excludeDeferredId,
+      );
+      return { changed: true, disposedDeferred };
+    });
+  }
+
+  function disableAutomationWithDispose(
+    id: string,
+    reason: string,
+    nowMs = now(),
+    excludeDeferredId?: string,
+  ) {
+    return disableAutomationInternal(id, reason, nowMs, false, excludeDeferredId);
+  }
+
+  function disableAutomation(id: string, reason: string, nowMs = now()): boolean {
+    return disableAutomationInternal(id, reason, nowMs, false).changed;
+  }
+
+  function disableAutomationForAutoStopWithDispose(
+    id: string,
+    reason: string,
+    nowMs = now(),
+    excludeDeferredId?: string,
+  ) {
+    return disableAutomationInternal(id, reason, nowMs, true, excludeDeferredId);
+  }
+
+  function disableAutomationForAutoStop(id: string, reason: string, nowMs = now()): boolean {
+    return disableAutomationForAutoStopWithDispose(id, reason, nowMs).changed;
+  }
+
+  function disableExpiredAutomationsWithDispose(nowMs = now()): {
+    expired: AutomationRecord[];
+    disposedDeferred: DisposedDeferredEvent[];
+  } {
+    return inTransaction(() => {
+      const expired = (
+        db
+          .prepare(
+            `SELECT * FROM automations
+             WHERE enabled = 1 AND expires_at IS NOT NULL AND expires_at <= ?
+             ORDER BY expires_at ASC, id ASC`,
+          )
+          .all(nowMs) as DbRow[]
+      ).map(toRecord);
+      const disposedDeferred: DisposedDeferredEvent[] = [];
+      for (const rec of expired) {
+        const res = disableAutomationWithDispose(rec.id, 'expired', nowMs);
+        disposedDeferred.push(...res.disposedDeferred);
+      }
+      return { expired, disposedDeferred };
+    });
+  }
+
+  function disableExpiredAutomations(nowMs = now()): AutomationRecord[] {
+    return disableExpiredAutomationsWithDispose(nowMs).expired;
   }
 
   function updateSchedulePointers(
@@ -357,7 +546,13 @@ export async function openAutomationsStore(directory: string, now: () => number,
     );
   }
 
+  function getRun(id: string): AutomationRun | undefined {
+    const row = db.prepare('SELECT * FROM automation_runs WHERE id = ?').get(id) as DbRow | undefined;
+    return row ? toRun(row) : undefined;
+  }
+
   function createRun(input: {
+    id?: string;
     automationId: string;
     status: AutomationRunStatus;
     reason?: string | null;
@@ -368,13 +563,21 @@ export async function openAutomationsStore(directory: string, now: () => number,
     startedAtMs?: number;
     finishedAtMs?: number | null;
     error?: string | null;
+    triggerKind?: AutomationRunTriggerKind | null;
+    eventSource?: string | null;
+    eventType?: string | null;
+    eventId?: string | null;
+    requestId?: string | null;
+    silentReason?: string | null;
+    mode?: AutomationMode | null;
   }): AutomationRun {
-    const id = randomUUID();
+    const id = input.id ?? randomUUID();
     db.prepare(
       `INSERT INTO automation_runs (
         id, automation_id, status, reason, summary, stdout,
-        conversation_id, staged_branch, started_at, finished_at, error
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        conversation_id, staged_branch, started_at, finished_at, error,
+        trigger_kind, event_source, event_type, event_id, request_id, silent_reason, mode
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.automationId,
@@ -387,143 +590,394 @@ export async function openAutomationsStore(directory: string, now: () => number,
       input.startedAtMs ?? now(),
       input.finishedAtMs ?? null,
       input.error ?? null,
+      input.triggerKind ?? null,
+      input.eventSource ?? null,
+      input.eventType ?? null,
+      input.eventId !== undefined && input.eventId !== null ? assertValidEventId(input.eventId) : null,
+      input.requestId ?? null,
+      input.silentReason ?? null,
+      input.mode ?? null,
     );
     return toRun(db.prepare('SELECT * FROM automation_runs WHERE id = ?').get(id) as DbRow);
   }
 
-  function finishRun(
-    id: string,
-    update: {
-      status: Exclude<AutomationRunStatus, 'running'>;
-      reason?: string | null;
-      summary?: string | null;
-      stdout?: string | null;
-      conversationId?: string | null;
-      stagedBranch?: string | null;
-      finishedAtMs?: number;
-      error?: string | null;
-    },
-  ): AutomationRun {
+  function setRunConversationId(runId: string, conversationId: string): void {
     db.prepare(
-      `UPDATE automation_runs SET
-        status = ?, reason = COALESCE(?, reason), summary = ?, stdout = ?,
-        conversation_id = COALESCE(?, conversation_id), staged_branch = ?, finished_at = ?, error = ?
-      WHERE id = ?`,
-    ).run(
-      update.status,
-      update.reason ?? null,
-      update.summary ?? null,
-      update.stdout ?? null,
-      update.conversationId ?? null,
-      update.stagedBranch ?? null,
-      update.finishedAtMs ?? now(),
-      update.error ?? null,
-      id,
-    );
-    return toRun(db.prepare('SELECT * FROM automation_runs WHERE id = ?').get(id) as DbRow);
+      `UPDATE automation_runs
+       SET conversation_id = ?
+       WHERE id = ? AND status = 'running'`,
+    ).run(conversationId, runId);
   }
 
-  function listRuns(options?: { automationId?: string; limit?: number }): AutomationRun[] {
-    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+  type FinalizeUpdate = {
+    status: Exclude<AutomationRunStatus, 'running'>;
+    reason?: string | null;
+    summary?: string | null;
+    stdout?: string | null;
+    conversationId?: string | null;
+    stagedBranch?: string | null;
+    finishedAtMs?: number;
+    error?: string | null;
+    silentReason?: string | null;
+  };
+
+  function tryFinalizeRun(id: string, update: FinalizeUpdate): TryFinalizeRunResult {
+    return inTransaction((): TryFinalizeRunResult => {
+      const finishedAtMs = update.finishedAtMs ?? now();
+      const changes = Number(
+        db
+          .prepare(
+            `UPDATE automation_runs SET
+              status = ?, reason = COALESCE(?, reason), summary = ?, stdout = ?,
+              conversation_id = COALESCE(?, conversation_id), staged_branch = ?,
+              finished_at = ?, error = ?, silent_reason = ?
+            WHERE id = ? AND status = 'running'`,
+          )
+          .run(
+            update.status,
+            update.reason ?? null,
+            update.summary ?? null,
+            update.stdout ?? null,
+            update.conversationId ?? null,
+            update.stagedBranch ?? null,
+            finishedAtMs,
+            update.error ?? null,
+            update.silentReason ?? null,
+            id,
+          ).changes,
+      );
+
+      const row = db.prepare('SELECT * FROM automation_runs WHERE id = ?').get(id) as DbRow | undefined;
+      if (!row) {
+        return { run: null, deleted: true, transitioned: false, disabledReason: null, disposedDeferred: [] };
+      }
+      const run = toRun(row);
+      if (changes === 0) {
+        return { run, deleted: false, transitioned: false, disabledReason: null, disposedDeferred: [] };
+      }
+
+      let disabledReason: string | null = null;
+      let disposedDeferred: DisposedDeferredEvent[] = [];
+      if (update.status === 'succeeded' || update.status === 'silent' || update.status === 'failed') {
+        db.prepare('UPDATE automations SET run_count = run_count + 1, updated_at = ? WHERE id = ?').run(
+          finishedAtMs,
+          run.automationId,
+        );
+        const rec = getRecord(run.automationId);
+        if (rec && isManualOrEnabled(rec)) {
+          if (rec.expiresAtMs !== null && finishedAtMs >= rec.expiresAtMs) {
+            disabledReason = 'expired';
+          } else if (update.status === 'succeeded' && rec.until?.kind === 'first_success') {
+            disabledReason = 'until_first_success';
+          } else if (rec.maxRuns !== null && rec.runCount >= rec.maxRuns) {
+            disabledReason = 'max_runs_reached';
+          }
+          if (disabledReason) {
+            const stopped = disableAutomationForAutoStopWithDispose(rec.id, disabledReason, finishedAtMs);
+            disposedDeferred = stopped.disposedDeferred;
+          }
+        }
+      }
+
+      return { run, deleted: false, transitioned: true, disabledReason, disposedDeferred };
+    });
+  }
+
+  function finalizeRun(id: string, update: FinalizeUpdate): FinalizeRunResult {
+    const res = tryFinalizeRun(id, update);
+    if (res.deleted) throw new ModuleError('unknown_automation_run');
+    return {
+      run: res.run,
+      transitioned: res.transitioned,
+      disabledReason: res.disabledReason,
+      disposedDeferred: res.disposedDeferred,
+    };
+  }
+
+  function finishRun(id: string, update: FinalizeUpdate): AutomationRun {
+    return finalizeRun(id, update).run;
+  }
+
+  type RunsFilterOptions = {
+    automationId?: string;
+    eventSource?: string;
+    eventId?: string;
+    status?: AutomationRunStatus;
+  };
+
+  function buildRunsWhere(options?: RunsFilterOptions): { where: string; params: Array<string | number> } {
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
     if (options?.automationId) {
-      const sql =
-        'SELECT * FROM automation_runs WHERE automation_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ?';
-      return (db.prepare(sql).all(options.automationId, limit) as DbRow[]).map(toRun);
+      clauses.push('automation_id = ?');
+      params.push(options.automationId);
     }
+    if (options?.eventSource) {
+      clauses.push('event_source = ?');
+      params.push(options.eventSource);
+    }
+    if (options?.eventId) {
+      clauses.push('event_id = ?');
+      params.push(options.eventId);
+    }
+    if (options?.status) {
+      clauses.push('status = ?');
+      params.push(options.status);
+    }
+    return { where: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '', params };
+  }
+
+  function countRuns(options?: RunsFilterOptions): number {
+    const { where, params } = buildRunsWhere(options);
+    const row = db.prepare(`SELECT COUNT(*) AS count FROM automation_runs ${where}`).get(...params) as
+      | { count: number }
+      | undefined;
+    return Number(row?.count ?? 0);
+  }
+
+  function listRuns(options?: RunsFilterOptions & { limit?: number; offset?: number }): AutomationRun[] {
+    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+    const offset = Math.max(options?.offset ?? 0, 0);
+    const { where, params } = buildRunsWhere(options);
+    params.push(limit, offset);
     return (
       db
-        .prepare('SELECT * FROM automation_runs ORDER BY started_at DESC, rowid DESC LIMIT ?')
-        .all(limit) as DbRow[]
+        .prepare(`SELECT * FROM automation_runs ${where} ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?`)
+        .all(...params) as DbRow[]
     ).map(toRun);
   }
 
+  function listRunningRuns(): RunningRunRecord[] {
+    return (
+      db
+        .prepare("SELECT * FROM automation_runs WHERE status = 'running' ORDER BY started_at ASC, rowid ASC")
+        .all() as DbRow[]
+    ).map(toRunningRun);
+  }
+
+  function countRunningRuns(automationId: string): number {
+    const row = db
+      .prepare("SELECT COUNT(*) AS count FROM automation_runs WHERE automation_id = ? AND status = 'running'")
+      .get(automationId) as { count: number } | undefined;
+    return Number(row?.count ?? 0);
+  }
+
+  function hasAllowedEventDecision(automationId: string, source: string, eventId: string): boolean {
+    const validEventId = assertValidEventId(eventId);
+    const row = db
+      .prepare(
+        `SELECT 1 AS found FROM automation_event_decisions
+         WHERE automation_id = ? AND source = ? AND event_id = ? AND decision = 'allowed'
+         LIMIT 1`,
+      )
+      .get(automationId, source.slice(0, 100), validEventId) as { found: number } | undefined;
+    return Boolean(row?.found);
+  }
+
   function recoverInterruptedRuns(): number {
-    const sql = `UPDATE automation_runs
-      SET status = 'failed', error = 'interrupted_by_restart', finished_at = ?
-      WHERE status = 'running'`;
-    return Number(db.prepare(sql).run(now()).changes);
-  }
-
-  function listStandingOrders(includeDisabled = true): StandingOrder[] {
-    const sql = includeDisabled
-      ? 'SELECT * FROM standing_orders ORDER BY updated_at DESC, id ASC LIMIT 200'
-      : 'SELECT * FROM standing_orders WHERE enabled = 1 ORDER BY updated_at DESC, id ASC LIMIT 200';
-    return (db.prepare(sql).all() as DbRow[]).map(toStandingOrder);
-  }
-
-  function upsertStandingOrder(input: UpsertStandingOrderInput): StandingOrder {
+    const rows = db
+      .prepare("SELECT id FROM automation_runs WHERE status = 'running' AND request_id IS NULL")
+      .all() as Array<{ id: string }>;
+    let recovered = 0;
     const ts = now();
-    const id = input.id?.trim() || randomUUID();
-    const existing = db.prepare('SELECT * FROM standing_orders WHERE id = ?').get(id) as DbRow | undefined;
-    if (existing) {
-      db.prepare(
-        `UPDATE standing_orders
-         SET title = ?, scope = ?, instructions = ?, boundaries = ?, enabled = ?, updated_at = ?
-         WHERE id = ?`,
-      ).run(
-        input.title.trim(),
-        input.scope !== undefined ? input.scope.trim() : String(existing.scope),
-        input.instructions.trim(),
-        input.boundaries !== undefined ? input.boundaries.trim() : String(existing.boundaries),
-        input.enabled !== undefined ? (input.enabled ? 1 : 0) : Number(existing.enabled),
-        ts,
-        id,
-      );
-    } else {
-      db.prepare(
-        `INSERT INTO standing_orders (id, title, scope, instructions, boundaries, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        input.title.trim(),
-        (input.scope ?? '').trim(),
-        input.instructions.trim(),
-        (input.boundaries ?? '').trim(),
-        (input.enabled ?? true) ? 1 : 0,
-        ts,
-        ts,
-      );
+    for (const row of rows) {
+      const result = finalizeRun(row.id, {
+        status: 'failed',
+        error: 'interrupted_by_restart',
+        finishedAtMs: ts,
+      });
+      if (result.transitioned) recovered += 1;
     }
-    return toStandingOrder(db.prepare('SELECT * FROM standing_orders WHERE id = ?').get(id) as DbRow);
+    return recovered;
   }
 
-  function deleteStandingOrder(id: string): boolean {
-    return Number(db.prepare('DELETE FROM standing_orders WHERE id = ?').run(id).changes) > 0;
+  function recordDroppedEventDecision(input: {
+    automationId: string;
+    source: string;
+    eventType: string;
+    eventId: string;
+    subject?: string | null;
+    reason: string;
+    payloadPreview?: string | null;
+    decidedAtMs?: number;
+  }): AutomationEventDecision {
+    const validEventId = assertValidEventId(input.eventId);
+    const id = randomUUID();
+    const decidedAtMs = input.decidedAtMs ?? now();
+    db.prepare(
+      `INSERT INTO automation_event_decisions (
+        id, automation_id, source, event_type, event_id, subject,
+        decision, reason, run_id, payload_preview, decided_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'dropped', ?, NULL, ?, ?)`,
+    ).run(
+      id,
+      input.automationId,
+      input.source.slice(0, 100),
+      input.eventType.slice(0, 200),
+      validEventId,
+      input.subject !== undefined && input.subject !== null ? input.subject.slice(0, 500) : null,
+      input.reason.slice(0, 500),
+      input.payloadPreview ? input.payloadPreview.slice(0, 2_000) : null,
+      decidedAtMs,
+    );
+    return toEventDecision(
+      db.prepare('SELECT * FROM automation_event_decisions WHERE id = ?').get(id) as DbRow,
+    );
   }
 
-  function renderStandingOrdersSection(): string | undefined {
-    const active = listStandingOrders(false);
-    if (active.length === 0) return undefined;
-    const lines = ['Active standing orders from the owner (follow continuously within their scope):'];
-    let length = lines[0]!.length;
-    for (const order of active) {
-      const scopePart = order.scope ? ` [${order.scope}]` : '';
-      const boundaryPart = order.boundaries ? ` (Boundaries: ${order.boundaries})` : '';
-      const line = `- ${order.title}${scopePart}: ${order.instructions}${boundaryPart}`;
-      if (length + line.length + 1 > MAX_STANDING_ORDERS_PROMPT_CHARS) break;
-      lines.push(line);
-      length += line.length + 1;
+  function tryAllowEventDecision(input: {
+    automationId: string;
+    source: string;
+    eventType: string;
+    eventId: string;
+    subject?: string | null;
+    reason: string;
+    payloadPreview?: string | null;
+    decidedAtMs?: number;
+  }): { allowed: boolean; decision: AutomationEventDecision } {
+    const validEventId = assertValidEventId(input.eventId);
+    const id = randomUUID();
+    const decidedAtMs = input.decidedAtMs ?? now();
+    try {
+      db.prepare(
+        `INSERT INTO automation_event_decisions (
+          id, automation_id, source, event_type, event_id, subject,
+          decision, reason, run_id, payload_preview, decided_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'allowed', ?, NULL, ?, ?)`,
+      ).run(
+        id,
+        input.automationId,
+        input.source.slice(0, 100),
+        input.eventType.slice(0, 200),
+        validEventId,
+        input.subject !== undefined && input.subject !== null ? input.subject.slice(0, 500) : null,
+        input.reason.slice(0, 500),
+        input.payloadPreview ? input.payloadPreview.slice(0, 2_000) : null,
+        decidedAtMs,
+      );
+      return {
+        allowed: true,
+        decision: toEventDecision(
+          db.prepare('SELECT * FROM automation_event_decisions WHERE id = ?').get(id) as DbRow,
+        ),
+      };
+    } catch (error) {
+      if (!isUniqueConstraintError(error)) throw error;
+      const dropped = recordDroppedEventDecision({
+        automationId: input.automationId,
+        source: input.source,
+        eventType: input.eventType,
+        eventId: input.eventId,
+        subject: input.subject ?? null,
+        reason: 'duplicate_event',
+        payloadPreview: input.payloadPreview ?? null,
+        decidedAtMs,
+      });
+      return { allowed: false, decision: dropped };
     }
-    return lines.join('\n');
+  }
+
+  function linkEventDecisionRun(decisionId: string, runId: string): AutomationEventDecision {
+    db.prepare('UPDATE automation_event_decisions SET run_id = ? WHERE id = ?').run(runId, decisionId);
+    return toEventDecision(
+      db.prepare('SELECT * FROM automation_event_decisions WHERE id = ?').get(decisionId) as DbRow,
+    );
+  }
+
+  function listEventDecisions(options?: {
+    automationId?: string;
+    source?: string;
+    eventId?: string;
+    decision?: AutomationEventDecisionKind;
+    limit?: number;
+    offset?: number;
+  }): AutomationEventDecision[] {
+    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+    const offset = Math.max(options?.offset ?? 0, 0);
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+    if (options?.automationId) {
+      clauses.push('automation_id = ?');
+      params.push(options.automationId);
+    }
+    if (options?.source) {
+      clauses.push('source = ?');
+      params.push(options.source);
+    }
+    if (options?.eventId) {
+      clauses.push('event_id = ?');
+      params.push(options.eventId);
+    }
+    if (options?.decision) {
+      clauses.push('decision = ?');
+      params.push(options.decision);
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    params.push(limit, offset);
+    return (
+      db
+        .prepare(
+          `SELECT * FROM automation_event_decisions ${where} ORDER BY decided_at DESC, rowid DESC LIMIT ? OFFSET ?`,
+        )
+        .all(...params) as DbRow[]
+    ).map(toEventDecision);
+  }
+
+  function getEventCursor(sourceId: string): string | null {
+    const row = db
+      .prepare('SELECT cursor FROM event_source_cursors WHERE source_id = ?')
+      .get(sourceId) as { cursor: string | null } | undefined;
+    return row ? optStr(row.cursor) : null;
+  }
+
+  function setEventCursor(sourceId: string, cursor: string | null): void {
+    db.prepare(
+      `INSERT INTO event_source_cursors (source_id, cursor, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(source_id) DO UPDATE SET cursor = excluded.cursor, updated_at = excluded.updated_at`,
+    ).run(sourceId, cursor, now());
   }
 
   return {
     db,
+    inTransaction,
     getRecord,
     listAutomations,
     createAutomation,
     updateAutomation,
+    updateAutomationWithDisposed,
     deleteAutomation,
+    deleteAutomationWithDeferred,
     dueAutomations,
+    listEnabledEventTriggered,
+    listEnabledWithUntilEvent,
+    disableAutomation,
+    disableAutomationWithDispose,
+    disableAutomationForAutoStop,
+    disableAutomationForAutoStopWithDispose,
+    disableExpiredAutomations,
+    disableExpiredAutomationsWithDispose,
+    ...deferredOps,
     updateSchedulePointers,
+    getRun,
     createRun,
+    setRunConversationId,
+    tryFinalizeRun,
+    finalizeRun,
     finishRun,
+    countRuns,
     listRuns,
+    listRunningRuns,
+    countRunningRuns,
+    hasAllowedEventDecision,
     recoverInterruptedRuns,
-    listStandingOrders,
-    upsertStandingOrder,
-    deleteStandingOrder,
-    renderStandingOrdersSection,
+    recordDroppedEventDecision,
+    tryAllowEventDecision,
+    linkEventDecisionRun,
+    listEventDecisions,
+    getEventCursor,
+    setEventCursor,
+    ...standingOrdersOps,
     close() {
       db.close();
     },
