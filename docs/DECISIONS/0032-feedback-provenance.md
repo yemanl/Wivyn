@@ -42,11 +42,15 @@ Every user-role model input in Core belongs to one of five durable provenance ki
 | `pulse` | Internal `conversations.appendExploration` | `Admissions` row with `origin: 'pulse'` + `Registry` `origin: 'pulse'` + Pi `SubmissionRecord` | `pi.user` |
 | `internalFeedback` | Pi Durable `GenerationTask.concludeAnswer()` on `onYield` continuation | Display-only `wivyn.feedback` entry (written by `onYield` review task) + Pi `EntryRecord.byTaskId` (no `SubmissionRecord`) | `pi.user` (Pi-appended) |
 
-Other user-role entries in Pi Durable remain outside owner testimony by construction:
+Other user-role entries in Pi Durable are explicitly kept outside owner testimony:
 
 - **Subagent opening prompts** are recorded in the child conversation's own `Admissions` document via
-  `conversations.child` and live in `parent`-scoped child conversations that are never listed as
-  owner conversations.
+  `conversations.child` under a durable `parent` entry in `Registry`. Rather than relying only on
+  omission from the owner conversation list, internal projections and compaction consult that durable
+  child/parent relationship (`isChild` -> internal provenance kind `'delegation'`) so opening child
+  prompts are excluded from owner search messages (`messages(childId)`), emit `owner: ''` in
+  `evidenceTurns(childId)`, return empty `settledRuns(childId)`, and are labeled `[delegation]`
+  (never `[user]`) during child compaction while preserving public wire compatibility.
 - **Compaction and reset handoffs** use Pi Durable's `pi.compaction` and `pi.reset` entry kinds, not
   `pi.user`, so they never match `pi.user` projection or search paths.
 
@@ -90,14 +94,32 @@ In Pi Durable 1.12.0 (`harness/submissions.js`, `harness/inbox.js`, `harness/gen
 Therefore, a shared classifier marks a `pi.user` entry `E` as `internalFeedback` **if and only if**
 all of the following verifiable relations hold:
 
-1. `E.id` is **not** in `admittedEntries` (nor placed by any `SubmissionRecord` of the conversation).
+1. `E.id` is **not** in `admittedEntries` and **not** in Pi Durable's independently verified placed
+   submissions (`placedSubmissions.inputs` or `placedSubmissions.writes` across the conversation and
+   any fork ancestor conversations). Independently placed Pi `input` submissions (distinct from passive
+   `write` submissions) also establish request boundaries across `requestResult`, `evidenceTurns`,
+   `settledRuns`, and `finalAnswerEntryIds` resolution.
 2. `E.byTaskId` is present (`entry.byTaskId !== undefined`).
 3. Either:
    - a committed `wivyn.feedback` entry in the conversation matches `generationTaskId === E.byTaskId`
      and `candidateAnswerEntryId < E.id` (primary path for Wivyn review tasks), **or**
-   - the immediately preceding model-bearing entry (skipping display-only entries) is a non-tool-call
-     `pi.assistant` entry with `byTaskId === E.byTaskId` (structural fallback for bare `onYield`
-     hooks that do not emit `wivyn.feedback`).
+   - an earlier answer-phase `pi.assistant` entry with `byTaskId === E.byTaskId` exists in the
+     conversation's entry stream (`genAnswer.id < E.id`), searching backward by generation task
+     identity and tolerating intervening model-bearing passive writes placed before the continuation
+     (structural fallback for bare `onYield` hooks that do not emit `wivyn.feedback`).
+
+**Answer-phase eligibility vs candidate/final stage eligibility:**
+
+- **Answer-phase eligibility** (`isAnswerPhaseAssistant`): matches Pi Durable's `answer()` / `onYield`
+  entry condition — a `pi.assistant` entry whose assistant messages ended with `stopReason: 'stop'`,
+  `stopReason: 'length'`, or `stopReason: 'toolUse'` with zero `toolCall` blocks. When superseded by
+  a subsequent `internalFeedback` continuation (or currently held in `live.run.yield.answer`), the
+  entry enters `supersededAnswerEntryIds` and is excluded from delivery replies, evidence,
+  introspection, search, and settled `[assistant]` compaction labels.
+- **Candidate/final stage eligibility** (`isCandidateEligibleAssistant`): stricter subset requiring
+  non-tool-call, non-aborted, non-error, non-truncated `pi.assistant` entries. Governs wire
+  `answer: 'candidate'` / `'final'` tagging so length-truncated or empty-tool-use partials remain
+  ordinary partials on the wire while still being suppressed when superseded.
 
 **Counterexamples handled cleanly:**
 
@@ -274,11 +296,11 @@ deliver or concatenate a candidate answer:
 
 | Consumer | Current gap | M3 change |
 | --- | --- | --- |
-| [`conversations/index.ts`](../../apps/core/src/modules/conversations/index.ts) & [`projections.ts`](../../apps/core/src/modules/conversations/projections.ts) (`requestResult` / `buildRequestResult`) | Scans `[target.entry, maxEntryId]` and joins every `pi.assistant` text with `'\n\n'`; merges candidate + final answers and exposes candidate text while pending; steered turns can miss `record.answer` past `nextBound`. | Resolve the settled final answer entry directly from `record.answer` (when `record.status === 'done'`) or `inherited.answer`. When `status === 'answered'`, build `reply` strictly from that single final answer entry. When `status === 'pending'` (including during `onYield` review), return `reply: ''`. Keep `toolResults` across the full request span `[target.entry, answerEntryId]` (so tool results before and after continuations are preserved). Preserve partial `reply` only on `truncation` failures. |
-| [`channels/telegram.ts`](../../apps/core/src/modules/channels/telegram.ts) | Calls `submission.wait()` then `requestResult()`, concatenating candidate + final answer if `onYield` continued. | `submission.wait()` already blocks until final settlement; fixing `requestResult()` ensures Telegram delivers only the final answer. |
-| [`automations/runner.ts`](../../apps/core/src/modules/automations/runner.ts) | Uses public `conversations.submit` and `requestResult()`; concatenates candidate + final into `summary` / `stdout`. | Switch to internal `conversations.admitRoutineTrigger(...)` and rely on final-only `requestResult().reply` while retaining full-run `toolResults` for `extractStagedBranchFromTools`. |
-| [`task/index.ts`](../../apps/core/src/modules/task/index.ts) (synchronous subagent) | Scrapes `messages.filter(m => m.role === 'wivyn').at(-1)?.text` instead of `childResult.reply`. | Use `childResult.reply` (strictly `record.answer`) directly once `submission.wait()` and `requestResult()` confirm `status === 'answered'`. |
-| [`task/background.ts`](../../apps/core/src/modules/task/background.ts) (background subagent) | Scrapes `messages.filter(m => m.role === 'wivyn').at(-1)?.text` with `childResult.reply` fallback. | Use `childResult.reply` (strictly `record.answer`) directly; never finalize or report while a child is in `onYield` review. |
+| [`conversations/index.ts`](../../apps/core/src/modules/conversations/index.ts) & [`projections.ts`](../../apps/core/src/modules/conversations/projections.ts) (`requestResult` / `buildRequestResult`) | Scans `[target.entry, maxEntryId]` and joins every `pi.assistant` text with `'\n\n'`; merges superseded candidate + final answers and exposes candidate text while pending. | Keep the `[target.entry, maxEntryId]` span (clamped by both `nextBound` so mid-run steers never leak into a steered request and `record.answer` / `inherited.answer`). For settled turns, join all non-aborted, non-error `pi.assistant` texts in the span **except** candidate answers superseded by an internal `onYield` continuation (`candidateAnswerEntryIds`), preserving ordinary-turn narration before tool calls and partial `reply` on `truncation` failures. When `status === 'pending'` (including during `onYield` review), return `reply: ''`. Keep `toolResults` across the full request span (so tool results before and after continuations are preserved). |
+| [`channels/telegram.ts`](../../apps/core/src/modules/channels/telegram.ts) | Calls `submission.wait()` then `requestResult()`, concatenating candidate + final answer if `onYield` continued. | `submission.wait()` already blocks until final settlement; fixing `requestResult()` ensures Telegram delivers only the non-candidate settled reply. |
+| [`automations/runner.ts`](../../apps/core/src/modules/automations/runner.ts) | Uses public `conversations.submit` and `requestResult()`; concatenates candidate + final into `summary` / `stdout`. | Switch to internal `conversations.admitRoutineTrigger(...)` and rely on candidate-excluding `requestResult().reply` while retaining full-run `toolResults` for `extractStagedBranchFromTools`. |
+| [`task/index.ts`](../../apps/core/src/modules/task/index.ts) (synchronous subagent) | Scrapes `messages.filter(m => m.role === 'wivyn').at(-1)?.text` instead of `childResult.reply`. | Use `childResult.reply` directly once `submission.wait()` and `requestResult()` confirm `status === 'answered'`. |
+| [`task/background.ts`](../../apps/core/src/modules/task/background.ts) (background subagent) | Scrapes `messages.filter(m => m.role === 'wivyn').at(-1)?.text` with `childResult.reply` fallback. | Prefer `childResult.finalAnswer` (exposed separately on `RequestResult`) with `childResult.reply` fallback before bounding to `MAX_SUMMARY_CHARS` so long pre-tool narration cannot truncate away the final finding; never finalize or report while a child is in `onYield` review. |
 | [`notifications/index.ts`](../../apps/core/src/modules/notifications/index.ts) | `settled()` inspects `turns().at(-1)` when `onWorking` drops to `false`; does not guard against an aborted `onYield` review (`cut: 'aborted'`). | Keep `working = true` throughout `onYield` review and continuation (already guaranteed by `TaskGraph` non-background tasks); guard `settled()` to resolve the settled placed turn and suppress `'completed'` when the turn ended via an aborted review (`decision: 'aborted'` / `cut: 'aborted'`). |
 | [`activity/projection.ts`](../../apps/core/src/modules/activity/projection.ts) | Already keeps `status: 'pending'` while `record.status === 'placed'` and reads `record.answer` on `'done'`. | Verify via tests that `live.run.yield` stays `status: 'running'` with request `status: 'pending'` until final settlement commits `record.answer`. |
 | [`pulse/exploration.ts`](../../apps/core/src/modules/pulse/exploration.ts) | Calls `submission.wait()` then `requestResult()`. | Benefits automatically from final-only `requestResult()`; curiosity is marked `answered` only on final settled answer. |
@@ -291,8 +313,11 @@ answers must never become owner testimony:
 - **Search** ([`messagesOf`](../../apps/core/src/modules/conversations/transcript.ts) ->
   [`memory/search.ts`](../../apps/core/src/modules/memory/search.ts)): skip all `internalFeedback`
   `pi.user` entries, `wivyn.task-report`, `wivyn.routine-trigger`, any `pi.user` matched to a
-  non-owner `Admissions` row (`backgroundTask`, `routine`, `pulse`), and candidate/superseded
-  `pi.assistant` entries. Index only authentic owner messages and final settled Wivyn replies.
+  non-owner `Admissions` row (`backgroundTask`, `routine`, `pulse`) or child `delegation`, and any
+  `pi.assistant` entry outside `finalAnswerEntryIds` (resolved positively from settled Wivyn
+  admissions, independently placed Pi `input` submissions, and the documented pre-M3 legacy
+  inherited-without-`answer` fallback). Index only authentic owner messages and final settled Wivyn
+  replies.
 - **Memory evidence** ([`buildEvidenceTurns`](../../apps/core/src/modules/conversations/projections.ts)):
   emit `owner: ''` whenever `origin` is `'pulse' | 'backgroundTask' | 'routine'` (or legacy
   `backgroundTask`). Because `internalFeedback` is never an admitted request, it never produces an
@@ -308,10 +333,12 @@ answers must never become owner testimony:
   `admitInternalReport`).
 - **Compaction** ([`pulse/compaction.ts`](../../apps/core/src/modules/pulse/compaction.ts)):
   `beforeCompact` receives `compaction.entries: readonly EntryRecord[]` alongside `compaction.messages`.
-  Update `cleanTranscript` to map entries through the shared provenance classifier so non-owner
-  inputs are labeled distinctly (`[background_task]`, `[routine]`, `[internal_feedback]`) instead of
-  `[user]`, and superseded candidate answers are excluded or labeled `[candidate]` rather than final
-  assistant speech.
+  Align effective messages to entries via exact object reference identity and canonical contribution
+  verification (rejecting ambiguous edit/content mappings without guessing from text/timestamp), label
+  non-owner inputs distinctly (`[background_task]`, `[routine]`, `[pulse]`, `[delegation]`,
+  `[internal_feedback]`) instead of `[user]`, label all `supersededAnswerEntryIds` /
+  `candidateAnswerEntryIds` as `[candidate]` rather than `[assistant]`, and fall back conservatively to
+  `[input]` / `[assistant_progress]` when alignment or classification is unavailable.
 - **Conversation titling** ([`title/index.ts`](../../apps/core/src/modules/title/index.ts)):
   `admitRoutineTrigger` (like `admitInternalReport`, `appendExploration`, and `onYield`
   continuations) never invokes `firstMessageListeners`, so automated prompts never overwrite an
@@ -423,8 +450,6 @@ production installs no auto-continuation hook. Required test coverage:
 - **Dual field during transition**: Background task reports temporarily emit both `source` and
   `provenance` so existing macOS builds decode without breakage until the new frontend consumes
   `provenance` directly and retires `source`.
-- **Single-source final delivery**: Centralizing final-answer extraction in `requestResult` around
-  `SubmissionRecord.answer` fixes candidate concatenation across Telegram, automations, subagents,
-  and exploration in one boundary while preserving full-run `toolResults`.
+- **Single-source final delivery**: Centralizing candidate-answer exclusion and pending suppression in `requestResult` fixes candidate concatenation across Telegram, automations, subagents, and exploration in one boundary while preserving ordinary-turn narration before tool calls and full-run `toolResults`.
 - **Minimal rollback surface**: If M3's test review hook is removed, all provenance, suppression,
   final-answer delivery, and attribution tests remain valid and non-destructive to stored history.

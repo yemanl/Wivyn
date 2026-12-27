@@ -624,9 +624,8 @@ export default defineModule(ctx => {
                 notes = formatWorkspaceNotes(applied);
               }
 
-              const { messages } = await conversations().messages(child.conversationId);
-              const answer = messages.filter(m => m.role === 'wivyn').at(-1)?.text;
-              childStates[index]!.text = answer || 'The subagent finished without an answer.';
+              childStates[index]!.text =
+                childResult.reply || 'The subagent finished without an answer.';
               childStates[index]!.suffixReport = notes.length ? `\n\n${notes.join('\n\n')}` : '';
             } catch (error) {
               if (callCtx.abortSignal?.aborted) await cleanupOnAbort();

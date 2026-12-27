@@ -60,7 +60,7 @@ function matching(table: string, terms: readonly string[]) {
 
 const PRAGMAS = 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA temp_store=MEMORY; PRAGMA cache_size=-16000;';
 /** Bump whenever message filtering semantics change so pre-upgrade derived FTS indexes rebuild once. */
-const INDEX_SCHEMA_VERSION = 1;
+const INDEX_SCHEMA_VERSION = 2;
 
 /** Rebuildable index of original owner and assistant messages, without tool output or injected thoughts. */
 export async function openSearchIndex(path: string) {

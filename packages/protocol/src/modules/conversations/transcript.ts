@@ -35,10 +35,34 @@ export const MessageSourceSchema = z.strictObject({
 });
 export type MessageSource = z.infer<typeof MessageSourceSchema>;
 
+/** Durable non-owner provenance of an admitted input; owner inputs omit this field on the wire. */
+export const InputProvenanceSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('backgroundTask'),
+    taskId: z.string().min(1).max(128),
+    status: z.enum(['finished', 'failed']),
+  }),
+  z.strictObject({
+    kind: z.literal('routine'),
+    automationId: z.string().min(1).max(128),
+    runId: z.string().min(1).max(128),
+    name: z.string().min(1).max(100),
+  }),
+  z.strictObject({
+    kind: z.literal('pulse'),
+  }),
+]);
+export type InputProvenance = z.infer<typeof InputProvenanceSchema>;
+
+/** Answer stage for committed Wivyn reply items; omitted on owner messages, live partials, and tool narration. */
+export const AnswerStageSchema = z.enum(['candidate', 'final']);
+export type AnswerStage = z.infer<typeof AnswerStageSchema>;
+
 export const TranscriptItemSchema = z.discriminatedUnion('type', [
   /**
    * `role` stays `'owner' | 'wivyn'` for wire compatibility with clients that decode `role` strictly; clients must
-   * inspect `source` to distinguish non-owner inputs (such as background task reports) from owner messages.
+   * inspect `provenance` (and legacy `source` for background task reports) to distinguish non-owner inputs from owner
+   * messages, and `answer` to distinguish candidate from final replies.
    * `images`: how many images an owner's message showed the model; `imagePaths`: local cached files for thumbnails;
    * `files`: paths explicitly attached with it.
    */
@@ -51,6 +75,8 @@ export const TranscriptItemSchema = z.discriminatedUnion('type', [
     imagePaths: z.array(AttachmentPathSchema).min(1).max(4).optional(),
     files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
     source: MessageSourceSchema.optional(),
+    provenance: InputProvenanceSchema.optional(),
+    answer: AnswerStageSchema.optional(),
   }),
   z.strictObject({ ...base, type: z.literal('reasoning'), text: TextSchema }),
   z.strictObject({
@@ -74,6 +100,7 @@ export const TurnSchema = z.strictObject({
   status: z.enum(['pending', 'answered', 'failed', 'cancelled']),
   placed: z.boolean().optional(),
   source: MessageSourceSchema.optional(),
+  provenance: InputProvenanceSchema.optional(),
 });
 export type Turn = z.infer<typeof TurnSchema>;
 

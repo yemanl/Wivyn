@@ -449,11 +449,15 @@ export function createAutomationRunner(
         });
       }
 
-      await conversations.submit({
-        schemaVersion: 1,
+      await conversations.admitRoutineTrigger({
         requestId,
         conversationId: targetConversationId,
         message: prompt,
+        routine: {
+          automationId: automation.id,
+          runId,
+          name: automation.name.trim().slice(0, 100) || 'Automation',
+        },
       });
       const submission = await conversations.submission(targetConversationId, requestId);
       if (!submission) {

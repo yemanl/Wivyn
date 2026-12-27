@@ -38,11 +38,26 @@ conversation and connection generation. Reject old updates after a switch. Reatt
 and reconcile the persisted transcript. [Recovery](../../apps/core/src/modules/conversations/recovery.ts)
 reopens work even when the previous app never received a final event.
 
-Internal Core modules that submit owner work — [Telegram](../../apps/core/src/modules/channels/telegram.ts)
-and [automations](../../apps/core/src/modules/automations/runner.ts) — use the same owner conversation
-creation and durable admission path (`conversations.create` / `conversations.submit`), never `pulse`
-exploration conversations. Replies and structured tool results (such as a `code_dry_run` automation's
-staged LayerFS branch from `task` tool details) are read strictly for the admitted `requestId`.
+Internal Core modules use distinct durable admission paths matching their input provenance, never `pulse`
+exploration conversations:
+
+- [Telegram](../../apps/core/src/modules/channels/telegram.ts) relays owner messages through
+  `conversations.create` / `conversations.submit` (owner provenance; `provenance` omitted on the wire).
+- [Automations](../../apps/core/src/modules/automations/runner.ts) create or reuse owner-visible
+  conversations via `conversations.create` and admit routine prompts through internal
+  `conversations.admitRoutineTrigger`, recording durable `origin: 'routine'` metadata and custom
+  `wivyn.routine-trigger` entries (projected with additive `provenance: { kind: 'routine', ... }` and
+  `source` omitted).
+- Background subagent completion reports use internal `conversations.admitInternalReport`, recording
+  `origin: 'backgroundTask'` and `wivyn.task-report` entries (projected with both existing `source` and
+  additive `provenance: { kind: 'backgroundTask', ... }`).
+
+All delivery consumers read settled replies and structured tool results (such as a `code_dry_run`
+automation's staged LayerFS branch from `task` tool details) strictly for the admitted `requestId` through
+`conversations.requestResult`, which returns an empty `reply` while pending and excludes superseded
+`onYield` candidate answers while preserving ordinary-turn narration before tool calls. Committed
+assistant answers carry optional additive `answer: 'candidate' | 'final'` stage metadata on the wire
+([ADR-0032](../DECISIONS/0032-feedback-provenance.md)).
 
 When a final model response ends at the output token limit (`stopReason: "length"`), Core derives the
 turn status as `failed` rather than `answered` across snapshots, live activity and `requestResult`

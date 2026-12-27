@@ -11,6 +11,7 @@ import {
   newEntry,
   Registry,
   RegistrySchema,
+  ROUTINE_TRIGGER_ENTRY_KIND,
 } from './registry.js';
 import { buildMessageContent, isRequestSubmitted } from './submit.js';
 
@@ -104,6 +105,30 @@ export async function recoverPendingAdmissions(deps: LifecycleDependencies): Pro
         request.origin === 'backgroundTask' ||
         (await isRequestSubmitted(conversation, request.requestId))
       ) {
+        continue;
+      }
+      if (request.origin === 'routine') {
+        await conversation.submit(
+          {
+            type: 'input',
+            content: request.message,
+            requestId: request.requestId,
+            ...(request.mode ? { whenBusy: request.mode } : {}),
+            ...(request.routine
+              ? {
+                  entry: {
+                    kind: ROUTINE_TRIGGER_ENTRY_KIND,
+                    data: {
+                      automationId: request.routine.automationId,
+                      runId: request.routine.runId,
+                      name: request.routine.name,
+                    },
+                  },
+                }
+              : {}),
+          },
+          context,
+        );
         continue;
       }
       const images = await waiting.read(request.requestId);

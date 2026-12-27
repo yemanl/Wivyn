@@ -1,13 +1,31 @@
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createModels } from '@earendil-works/pi-ai';
-import { createRegistry, Harness, type Extension, type Wrap } from '@earendil-works/pi-durable';
+import {
+  createRegistry,
+  Harness,
+  type ConversationId,
+  type Cursor,
+  type EntryId,
+  type Extension,
+  type Storage,
+  type Wrap,
+} from '@earendil-works/pi-durable';
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node';
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { invoke, ModuleError, ModuleNameSchema, type Call, type ModuleEvent } from '@wivyn/protocol';
 import { claimChannelDataDirectory, validateRuntimePaths, type RuntimeChannel } from './channels.js';
 import { lockDataDirectory, lockHomeDirectory } from './lock.js';
-import { effectOf, type Provides, type Module, type ModuleContext, type ModuleFactory, type ModuleTool } from './module.js';
+import {
+  effectOf,
+  type Provides,
+  type Module,
+  type ModuleContext,
+  type ModuleFactory,
+  type ModuleTool,
+  type PlacedInputSubmission,
+  type PlacedSubmissions,
+} from './module.js';
 
 export type RuntimeOptions = {
   /** The Wivyn home, `~/.wivyn` by default on Stable. */
@@ -85,6 +103,7 @@ export async function openRuntime({
     return toolCache;
   };
   const inflight = new Set<Promise<unknown>>();
+  let storage: Storage | undefined;
   let harness: Harness | undefined;
   let defined = false;
   let closing: Promise<void> | undefined;
@@ -101,6 +120,31 @@ export async function openRuntime({
       harness() {
         if (!harness) throw new Error('harness_not_open');
         return harness;
+      },
+      async placedSubmissions(conversationIds: readonly ConversationId[]): Promise<PlacedSubmissions> {
+        if (!storage) throw new Error('harness_not_open');
+        const inputs = new Map<EntryId, PlacedInputSubmission>();
+        const writes = new Set<EntryId>();
+        for (const conversationId of new Set(conversationIds)) {
+          let cursor: Cursor | undefined;
+          do {
+            const page = await storage.scanSubmissions({ conversationId }, 500, cursor, context);
+            for (const record of page.items) {
+              if (record.type === 'input' && record.entry !== undefined) {
+                inputs.set(record.entry, {
+                  entry: record.entry,
+                  status: record.status,
+                  ...(record.status === 'done' ? { answer: record.answer } : {}),
+                  ...(record.status === 'unanswered' ? { reason: record.reason } : {}),
+                });
+              } else if (record.type === 'write' && record.entry !== undefined) {
+                writes.add(record.entry);
+              }
+            }
+            cursor = page.next;
+          } while (cursor !== undefined);
+        }
+        return { inputs, writes };
       },
       use: ((name: string) => {
         if (!defined) throw new Error('use_before_start');
@@ -216,7 +260,8 @@ export async function openRuntime({
     for (const module of modules.values()) registry.install(extensionOf(module));
     invalidateToolCache();
     const emptyModels = createModels();
-    harness = await Harness.open(await openNodeSqliteStorage(resolve(dataDirectory, 'wivyn.sqlite')), {
+    storage = await openNodeSqliteStorage(resolve(dataDirectory, 'wivyn.sqlite'));
+    harness = await Harness.open(storage, {
       registry,
       models: () => provider('models')?.() ?? emptyModels,
       env: (target, ctx) => provider('env')?.(target, ctx),

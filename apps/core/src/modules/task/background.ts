@@ -336,12 +336,8 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
       return;
     }
 
-    const { messages } = await conversations().messages(childConversationId);
-    if (stopped) return;
     const answer =
-      messages.filter(m => m.role === 'wivyn').at(-1)?.text ||
-      childResult.reply ||
-      'The subagent finished without an answer.';
+      childResult.finalAnswer || childResult.reply || 'The subagent finished without an answer.';
     if (getLedger()?.finish(taskId, boundSummary(answer))) {
       await deliverReportUnlocked(taskId);
     }

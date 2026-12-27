@@ -21,9 +21,15 @@ export default defineModule(ctx => {
   const post = (notice: z.input<typeof NoticeSchema>) => ctx.emit('posted', NoticeSchema.parse(notice));
 
   async function settled(conversationId: string, durationMs: number) {
-    const last = (await ctx.use('conversations').turns(conversationId)).at(-1);
+    const last = await ctx.use('conversations').latestPlacedTurn(conversationId);
     if (!last || planned.has(last.requestId)) return;
     if (last.status !== 'answered' && last.status !== 'failed') return;
+    if (
+      last.status === 'answered' &&
+      (await ctx.use('conversations').wasReviewAborted(conversationId, last.requestId))
+    ) {
+      return;
+    }
     const kind = last.status === 'answered' ? 'completed' : 'failed';
     post({ eventId: `${kind}:${last.requestId}`, conversationId, requestId: last.requestId, kind, durationMs });
   }

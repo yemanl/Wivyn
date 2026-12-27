@@ -136,6 +136,7 @@ function collectInheritedRequests(
   kept: readonly PlacedRequest[],
   storedLedger: Ledger,
   resolveLegacyReport?: (lookup: LegacyReportLookup) => InternalReportMeta | undefined,
+  at?: EntryId,
 ) {
   // Requests that never reached the history (stopped while queued) have nothing to carry over.
   return kept.map(item => {
@@ -161,15 +162,25 @@ function collectInheritedRequests(
           ...(raw.snapshot.thinkingLevel ? { thinkingLevel: raw.snapshot.thinkingLevel } : {}),
         }
       : undefined;
+    const inheritedAnswer =
+      item.answerEntryId !== undefined && (at === undefined || item.answerEntryId <= at)
+        ? item.answerEntryId
+        : undefined;
     return {
       requestId: item.requestId,
       message: item.message,
       ...(item.images ? { images: item.images } : {}),
       ...(item.files?.length ? { files: item.files } : {}),
+      ...(raw?.mode ? { mode: raw.mode } : {}),
       ...(resolvedOrigin ? { origin: resolvedOrigin } : {}),
       ...(resolvedReport ? { report: resolvedReport } : {}),
+      ...(raw?.routine ? { routine: raw.routine } : {}),
       ...(snapshot ? { snapshot } : {}),
-      inherited: { entry: item.entry, status: item.status as Inherited['status'] },
+      inherited: {
+        entry: item.entry,
+        status: item.status as Inherited['status'],
+        ...(inheritedAnswer !== undefined ? { answer: inheritedAnswer } : {}),
+      },
     };
   });
 }
@@ -246,7 +257,7 @@ export async function forkConversation(
   const inclusive = options.inclusive ?? false;
   const partition = partitionForkRequests(all, index, inclusive);
   const at = await resolveForkCutEntry(conversation, cut.entry, partition, inclusive);
-  const kept = collectInheritedRequests(partition.kept, storedLedger, deps.resolveLegacyReport);
+  const kept = collectInheritedRequests(partition.kept, storedLedger, deps.resolveLegacyReport, at);
 
   const historicalCwd =
     cutRaw?.snapshot && 'projectCwd' in cutRaw.snapshot

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   AttachmentPathSchema,
   FILE_ATTACHMENT_LIMITS,
+  InputProvenanceSchema,
   MessageSourceSchema,
   PageInfoSchema,
   TRANSCRIPT_LIMITS,
@@ -61,6 +62,7 @@ export const QueuedInputSchema = z.strictObject({
   images: z.number().int().positive().optional(),
   files: z.array(AttachmentPathSchema).min(1).max(FILE_ATTACHMENT_LIMITS.count).optional(),
   source: MessageSourceSchema.optional(),
+  provenance: InputProvenanceSchema.optional(),
 });
 export type QueuedInput = z.infer<typeof QueuedInputSchema>;
 

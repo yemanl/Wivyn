@@ -141,3 +141,49 @@ test('search index rebuilds pre-upgrade schema version 0 databases and supports 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('search index migrates populated schema version 1 databases and purges stale continuation/candidate/narration rows', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-search-v1-migration-'));
+  const dbPath = join(root, 'index.sqlite');
+  try {
+    const v1Db = new DatabaseSync(dbPath);
+    v1Db.exec(`
+      CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, project TEXT, last INTEGER);
+      CREATE VIRTUAL TABLE messages USING fts5(text, conversation UNINDEXED, role UNINDEXED, at UNINDEXED, tokenize = 'trigram');
+      PRAGMA user_version = 1;
+      INSERT INTO conversations (id, title, project, last) VALUES ('${ONE}', 'Talk 1', NULL, 10);
+      INSERT INTO messages (text, conversation, role, at) VALUES ('STALE_V1_CONTINUATION_PROMPT', '${ONE}', 'owner', '2026-01-01T00:00:01.000Z');
+      INSERT INTO messages (text, conversation, role, at) VALUES ('STALE_V1_CANDIDATE_DRAFT', '${ONE}', 'wivyn', '2026-01-01T00:00:02.000Z');
+      INSERT INTO messages (text, conversation, role, at) VALUES ('STALE_V1_TOOL_NARRATION', '${ONE}', 'wivyn', '2026-01-01T00:00:03.000Z');
+    `);
+    v1Db.close();
+
+    const source = sessions();
+    source.add(ONE, 'owner', 'REAL_OWNER_AFTER_V2_REBUILD');
+    source.add(ONE, 'wivyn', 'FINAL_SETTLED_REPLY_V2');
+
+    const index = await openSearchIndex(dbPath);
+    try {
+      await index.refresh(source);
+      assert.equal(index.searchSessions('STALE_V1_CONTINUATION_PROMPT', 10).length, 0);
+      assert.equal(index.searchSessions('STALE_V1_CANDIDATE_DRAFT', 10).length, 0);
+      assert.equal(index.searchSessions('STALE_V1_TOOL_NARRATION', 10).length, 0);
+      assert.equal(index.searchSessions('REAL_OWNER_AFTER_V2_REBUILD', 10).length, 1);
+      assert.equal(index.searchSessions('FINAL_SETTLED_REPLY_V2', 10).length, 1);
+    } finally {
+      index.close();
+    }
+
+    const checkDb = new DatabaseSync(dbPath);
+    try {
+      const version = Number(
+        (checkDb.prepare('PRAGMA user_version').get() as { user_version?: number } | undefined)?.user_version ?? 0,
+      );
+      assert.equal(version, 2);
+    } finally {
+      checkDb.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

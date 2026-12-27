@@ -1,19 +1,26 @@
 import type { EntryRecord, EntryId, LiveState, SubmissionRecord } from '@earendil-works/pi-durable';
 import type { JsonValue } from '@earendil-works/chord/json';
 import {
+  type AnswerStage,
+  type InputProvenance,
   type MessageSource,
-  MessageSourceSchema,
   TRANSCRIPT_LIMITS,
   type ToolContentType,
   type TranscriptItem,
   type TranscriptPage,
   type Turn,
 } from '@wivyn/protocol';
-import type { ModuleTool } from '../../runtime/module.js';
+import type { ModuleTool, PlacedSubmissions } from '../../runtime/module.js';
 import { assistantTruncation, type TruncationKind } from '../../runtime/completion-errors.js';
-import { TASK_REPORT_ENTRY_KIND } from './registry.js';
+import {
+  classifyEntries,
+  ROUTINE_TRIGGER_ENTRY_KIND,
+  routineTriggerProvenance,
+  TASK_REPORT_ENTRY_KIND,
+  taskReportSource,
+} from './registry.js';
 
-export { assistantTruncation, type TruncationKind };
+export { assistantTruncation, taskReportSource, type TruncationKind };
 
 type Item = TranscriptItem extends infer T ? (T extends TranscriptItem ? Omit<T, 'seq'> : never) : never;
 type ToolItem = Extract<Item, { type: 'tool' }>;
@@ -37,8 +44,10 @@ export type Request = {
   files?: string[] | undefined;
   status: Turn['status'];
   entry: EntryId | undefined;
+  answerEntryId?: EntryId | undefined;
   truncation?: TruncationKind | undefined;
   source?: MessageSource | undefined;
+  provenance?: InputProvenance | undefined;
 };
 
 /**
@@ -178,17 +187,6 @@ const typedText = (content: string | readonly Block[]) => {
 const imagesIn = (content: string | readonly Block[]) =>
   typeof content === 'string' ? 0 : content.filter(block => block.type === 'image').length;
 
-export function taskReportSource(data: unknown): MessageSource | undefined {
-  if (!data || typeof data !== 'object') return undefined;
-  const record = data as Record<string, unknown>;
-  const parsed = MessageSourceSchema.safeParse({
-    kind: 'backgroundTask',
-    taskId: record.taskId,
-    status: record.status,
-  });
-  return parsed.success ? parsed.data : undefined;
-}
-
 /** One message the owner or Wivyn wrote: the entry it is in, so a reader can continue after it, and its time. */
 export type ConversationMessage = {
   readonly entry: number;
@@ -197,27 +195,50 @@ export type ConversationMessage = {
   readonly at: string;
 };
 
-/** The owner's and Wivyn's text in `entries`, oldest first; tool calls, their output and reasoning are left out. */
+/**
+ * The owner's and Wivyn's settled final text in `entries`, oldest first; tool calls, their output, tool narration,
+ * reasoning, aborted/truncated/error partials, non-owner inputs (`internalFeedback`, `backgroundTask`, `routine`,
+ * `pulse`, child `delegation`), and candidate/superseded/unsettled assistant entries are left out.
+ */
 export function messagesOf(
   entries: readonly EntryRecord[],
   requests?: readonly Request[],
+  options?: {
+    readonly live?: LiveState | undefined;
+    readonly placedSubmissions?: PlacedSubmissions | undefined;
+    readonly isChild?: boolean | undefined;
+    readonly minEntryId?: EntryId | undefined;
+    readonly maxEntryId?: EntryId | undefined;
+  },
 ): ConversationMessage[] {
   const byEntry = requests
     ? new Map(
         requests.flatMap(request => (request.entry === undefined ? [] : [[request.entry, request] as const])),
       )
     : undefined;
+  const classification = classifyEntries(entries, {
+    requests,
+    live: options?.live,
+    placedSubmissions: options?.placedSubmissions,
+    isChild: options?.isChild,
+  });
+  const minEntryId = options?.minEntryId;
+  const maxEntryId = options?.maxEntryId;
   const messages: ConversationMessage[] = [];
   for (const entry of entries) {
-    for (const message of entry.model ?? []) {
+    if (minEntryId !== undefined && entry.id < minEntryId) continue;
+    if (maxEntryId !== undefined && entry.id > maxEntryId) continue;
+    if (!entry.model) continue;
+    for (const message of entry.model) {
       const at = new Date(message.timestamp).toISOString();
       if (entry.kind === 'pi.user' && message.role === 'user') {
+        if (classification.inputKindByEntry.get(entry.id) !== 'owner') continue;
         const matched = byEntry?.get(entry.id);
-        if (matched?.source?.kind === 'backgroundTask') continue;
         const raw = matched ? matched.message : typedText(message.content as string | Block[]);
         const text = raw.trim();
         if (text) messages.push({ entry: entry.id, role: 'owner', text, at });
       } else if (entry.kind === 'pi.assistant' && message.role === 'assistant') {
+        if (!classification.finalAnswerEntryIds.has(entry.id)) continue;
         const text = (message.content as Block[])
           .flatMap(block => (block.type === 'text' && block.text ? [block.text] : []))
           .join('\n\n')
@@ -240,19 +261,25 @@ export function projectTranscript({
   requests,
   tool: toolNamed,
   imagePathsFor,
+  placedSubmissions,
+  isChild,
 }: {
   entries: readonly EntryRecord[];
   live: LiveState;
   requests: readonly Request[];
   tool: (name: string) => ModuleTool | undefined;
   imagePathsFor?: (requestId: string | null, entryId: EntryId) => string[] | undefined;
+  placedSubmissions?: PlacedSubmissions | undefined;
+  isChild?: boolean | undefined;
 }): { turns: Turn[]; items: TranscriptItem[] } {
+  const classification = classifyEntries(entries, { requests, live, placedSubmissions, isChild });
   const requestCount = requests.length;
   const requestOf = new Map<EntryId, number>();
   const turns: Turn[] = new Array(requestCount);
   for (let i = 0; i < requestCount; i++) {
     const r = requests[i]!;
     if (r.entry !== undefined) requestOf.set(r.entry, i);
+    const effectiveProvenance = r.provenance ?? r.source;
     turns[i] = {
       requestId: r.requestId,
       message: r.message,
@@ -261,6 +288,7 @@ export function projectTranscript({
       status: r.status,
       placed: r.entry !== undefined,
       ...(r.source ? { source: r.source } : {}),
+      ...(effectiveProvenance ? { provenance: effectiveProvenance } : {}),
     };
   }
 
@@ -279,6 +307,7 @@ export function projectTranscript({
     partial: boolean,
     isLive: boolean,
     truncatedByLength = false,
+    answerStage?: AnswerStage,
   ) => {
     for (let i = 0; i < content.length; i++) {
       const block = content[i]!;
@@ -292,7 +321,15 @@ export function projectTranscript({
           items.push(
             partial
               ? { seq: items.length, type: 'partial', requestId: current, live: isLive, text: clip(block.text) }
-              : { seq: items.length, type: 'message', role: 'wivyn', requestId: current, live: isLive, text: clip(block.text) },
+              : {
+                  seq: items.length,
+                  type: 'message',
+                  role: 'wivyn',
+                  requestId: current,
+                  live: isLive,
+                  text: clip(block.text),
+                  ...(!isLive && answerStage ? { answer: answerStage } : {}),
+                },
           );
         }
       } else if (bType === 'toolCall' && block.id && block.name) {
@@ -345,6 +382,10 @@ export function projectTranscript({
     for (let mi = 0; mi < model.length; mi++) {
       const message = model[mi]!;
       if (kind === 'pi.user' && message.role === 'user') {
+        if (classification.internalFeedbackEntryIds.has(entry.id)) {
+          // Suppress Pi-appended onYield continuation from owner transcript while preserving `current` requestId.
+          continue;
+        }
         closeTurn();
         currentTurn = reqIdx !== undefined ? turns[reqIdx] : undefined;
         current = currentTurn ? currentTurn.requestId : null;
@@ -354,6 +395,7 @@ export function projectTranscript({
         const imagePaths = imagePathsFor?.(current, entry.id);
         const files = currentTurn?.files;
         const source = currentTurn?.source;
+        const provenance = currentTurn?.provenance ?? classification.wireProvenanceByEntry.get(entry.id);
         items.push({
           seq: items.length,
           type: 'message',
@@ -365,6 +407,7 @@ export function projectTranscript({
           ...(imagePaths?.length ? { imagePaths } : {}),
           ...(files?.length ? { files } : {}),
           ...(source ? { source } : {}),
+          ...(provenance ? { provenance } : {}),
         });
       } else if (kind === TASK_REPORT_ENTRY_KIND && message.role === 'user') {
         closeTurn();
@@ -373,8 +416,12 @@ export function projectTranscript({
         const content = message.content as string | Block[];
         const text = currentTurn ? currentTurn.message : typedText(content);
         const source = taskReportSource(entry.data) ?? currentTurn?.source;
+        const provenance: InputProvenance | undefined = source ?? currentTurn?.provenance;
         if (source && currentTurn && !currentTurn.source) {
           currentTurn.source = source;
+        }
+        if (provenance && currentTurn && !currentTurn.provenance) {
+          currentTurn.provenance = provenance;
         }
         items.push({
           seq: items.length,
@@ -384,14 +431,40 @@ export function projectTranscript({
           live: false,
           text: clip(text),
           ...(source ? { source } : {}),
+          ...(provenance ? { provenance } : {}),
+        });
+      } else if (kind === ROUTINE_TRIGGER_ENTRY_KIND && message.role === 'user') {
+        closeTurn();
+        currentTurn = reqIdx !== undefined ? turns[reqIdx] : undefined;
+        current = currentTurn ? currentTurn.requestId : null;
+        const content = message.content as string | Block[];
+        const text = currentTurn ? currentTurn.message : typedText(content);
+        const provenance = routineTriggerProvenance(entry.data) ?? currentTurn?.provenance;
+        if (provenance && currentTurn && !currentTurn.provenance) {
+          currentTurn.provenance = provenance;
+        }
+        items.push({
+          seq: items.length,
+          type: 'message',
+          role: 'owner',
+          requestId: current,
+          live: false,
+          text: clip(text),
+          ...(provenance ? { provenance } : {}),
         });
       } else if (kind === 'pi.assistant' && message.role === 'assistant') {
         const truncatedByLength = message.stopReason === 'length';
+        const answerStage: AnswerStage | undefined = classification.candidateAnswerEntryIds.has(entry.id)
+          ? 'candidate'
+          : classification.finalAnswerEntryIds.has(entry.id)
+            ? 'final'
+            : undefined;
         assistant(
           message.content as Block[],
           message.stopReason === 'aborted' || truncatedByLength,
           false,
           truncatedByLength,
+          answerStage,
         );
       } else if (kind === 'pi.tool-result' && message.role === 'toolResult') {
         let tool = tools.get(message.toolCallId);
