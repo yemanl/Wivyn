@@ -235,7 +235,7 @@ test(
   },
 );
 
-test('boundary 2: onYield continue appends pi.user and records current projection attribution gap', async () => {
+test('boundary 2: onYield continue suppresses internal pi.user from owner transcript, preserves delegation requestId, and splits candidate/final answers', async () => {
   await withScenario(async () => {
     const root = await scenarioRoot('wivyn-boundary-continue-');
     const context = createContextCapture();
@@ -270,7 +270,7 @@ test('boundary 2: onYield continue appends pi.user and records current projectio
       'continuation text must reach the second provider request',
     );
 
-    // Pi appends a `pi.user` entry for the internal onYield continuation.
+    // Pi still appends a `pi.user` entry for the internal onYield continuation, and the review task writes `wivyn.feedback`.
     const native = await context.context.use('conversations').resolve(conversationId);
     const page = await native.entries({}, 50, undefined, BACKGROUND_CONTEXT);
     const piUserEntries = page.items.filter(entry => entry.kind === 'pi.user');
@@ -289,26 +289,40 @@ test('boundary 2: onYield continue appends pi.user and records current projectio
     const finalItem = wivynMessages.find(item => item.text.includes('Final comparison'));
     const internalProjectedAsOwner = ownerMessages.find(item => item.text === continuation);
 
-    assert.equal(candidateItem?.requestId, request.requestId);
-    assert.ok(finalItem, 'final continued answer should be present in transcript');
-
-    // Known gap on Pi 1.12.0 / current Core transcript projection (tracked for Phase 2 attribution):
-    // Core projects every `pi.user` entry as `role: 'owner'`, and resets `current` requestId to `null`
-    // because the internal continuation entry has no admitted submission record.
-    assert.ok(
-      internalProjectedAsOwner,
-      'known gap: internal pi.user continuation is currently projected as an owner message',
-    );
     assert.equal(
-      internalProjectedAsOwner.requestId,
-      null,
-      'known gap: internal continuation owner item has null requestId',
+      internalProjectedAsOwner,
+      undefined,
+      'internal onYield continuation must be suppressed from owner transcript items',
     );
+    assert.equal(ownerMessages.length, 1, 'transcript must show only the real owner input');
+    assert.equal(candidateItem?.requestId, request.requestId);
+    assert.equal(candidateItem?.answer, 'candidate', 'superseded candidate answer must carry answer: candidate');
+    assert.ok(finalItem, 'final continued answer should be present in transcript');
     assert.equal(
       finalItem.requestId,
-      null,
-      'known gap: follow-up answer after onYield continue currently loses original requestId (null)',
+      request.requestId,
+      'follow-up answer after onYield continue must keep the original requestId',
     );
+    assert.equal(finalItem.answer, 'final', 'settled final answer must carry answer: final');
+
+    // Final-only delivery: requestResult returns only the final answer, never the superseded candidate.
+    const result = await context.context
+      .use('conversations')
+      .requestResult(conversationId, request.requestId);
+    assert.equal(result.status, 'answered');
+    assert.equal(
+      result.reply,
+      'Final comparison: option A, option B, and option C are documented.',
+    );
+
+    // Durable wivyn.feedback attribution records executed status with exact continuationEntryId.
+    const feedbacks = await context.context.use('conversations').feedbackRecords(conversationId);
+    assert.equal(feedbacks.length, 1);
+    assert.equal(feedbacks[0]!.data.decision, 'continue');
+    assert.equal(feedbacks[0]!.data.delegationRequestId, request.requestId);
+    assert.deepEqual(feedbacks[0]!.data.runRequestIds, [request.requestId]);
+    assert.equal(feedbacks[0]!.status, 'executed');
+    assert.ok(feedbacks[0]!.continuationEntryId !== undefined);
   });
 });
 

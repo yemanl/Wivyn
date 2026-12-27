@@ -9,26 +9,184 @@ import type {
 } from '@earendil-works/pi-durable';
 import {
   type AgentReadiness,
+  type InputProvenance,
   type MessageSource,
   type QueuedInput,
   type Snapshot,
   SnapshotSchema,
   type TranscriptPage,
+  type Turn,
 } from '@wivyn/protocol';
 import type { EvidenceTurn } from '../../runtime/mind.js';
 import { stripInner } from '../../runtime/mind-text.js';
-import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
+import {
+  BACKGROUND_CONTEXT as context,
+  type ModuleContext,
+  type PlacedSubmissions,
+} from '../../runtime/module.js';
 import type { storedImages } from './input.js';
-import { type Ledger, TASK_REPORT_ENTRY_KIND } from './registry.js';
+import {
+  classifyEntries,
+  type Ledger,
+  nextBoundaryAfter,
+  requestBoundaryEntries,
+  ROUTINE_TRIGGER_ENTRY_KIND,
+  routineTriggerProvenance,
+  TASK_REPORT_ENTRY_KIND,
+  taskReportSource,
+} from './registry.js';
 import {
   assistantTruncation,
+  type ConversationMessage,
+  messagesOf,
   projectTranscript,
   type Request,
-  taskReportSource,
   transcriptPage,
   type TruncationKind,
+  turnStatus,
 } from './transcript.js';
 import type { InternalReportMeta, LegacyReportLookup, RequestResult, RequestToolResult, SettledRun } from './types.js';
+
+export async function readConversationRequests(
+  conversation: Conversation,
+  stored: Ledger,
+  resolveLegacyReport: (lookup: LegacyReportLookup) => InternalReportMeta | undefined,
+): Promise<Request[]> {
+  return conversation.commit(
+    async tx =>
+      Promise.all(
+        stored.requests.map(async row => {
+          const { requestId, message, images, files, inherited, report } = row;
+          const effectiveReport =
+            report ??
+            (row.origin === undefined
+              ? resolveLegacyReport({
+                  conversationId: stored.conversationId,
+                  requestId,
+                  message,
+                  images,
+                  files,
+                  mode: row.mode,
+                  inherited: Boolean(inherited),
+                })
+              : undefined);
+          const source: MessageSource | undefined = effectiveReport
+            ? { kind: 'backgroundTask', taskId: effectiveReport.taskId, status: effectiveReport.status }
+            : undefined;
+          const provenance: InputProvenance | undefined = source
+            ? source
+            : row.routine
+              ? {
+                  kind: 'routine',
+                  automationId: row.routine.automationId,
+                  runId: row.routine.runId,
+                  name: row.routine.name,
+                }
+              : row.origin === 'pulse'
+                ? { kind: 'pulse' }
+                : undefined;
+          if (inherited) {
+            return {
+              requestId,
+              message,
+              images,
+              files,
+              status: inherited.status,
+              entry: inherited.entry as EntryId,
+              ...(inherited.answer !== undefined ? { answerEntryId: inherited.answer as EntryId } : {}),
+              ...(source ? { source } : {}),
+              ...(provenance ? { provenance } : {}),
+            };
+          }
+          const record = await tx.submissionByRequest(conversation.id, requestId);
+          const answerEntryId =
+            record?.type === 'input' && record.status === 'done' ? record.answer : undefined;
+          const answer = answerEntryId !== undefined ? await tx.entry(answerEntryId) : undefined;
+          const truncation = assistantTruncation(answer);
+          return {
+            requestId,
+            message,
+            images,
+            files,
+            status: turnStatus(record, answer),
+            entry: record?.type === 'input' ? record.entry : undefined,
+            ...(answerEntryId !== undefined ? { answerEntryId } : {}),
+            ...(truncation ? { truncation } : {}),
+            ...(source ? { source } : {}),
+            ...(provenance ? { provenance } : {}),
+          };
+        }),
+      ),
+    context,
+  );
+}
+
+export async function placedSubmissionsOf(
+  ctx: ModuleContext,
+  conversation: Conversation,
+  entries: readonly EntryRecord[],
+): Promise<PlacedSubmissions | undefined> {
+  if (!ctx.placedSubmissions) return undefined;
+  const convIds = new Set<Conversation['id']>([conversation.id]);
+  for (let i = 0; i < entries.length; i++) {
+    convIds.add(entries[i]!.conversationId);
+  }
+  return ctx.placedSubmissions([...convIds]);
+}
+
+export function selectLatestPlacedTurn(admitted: readonly Request[]): Turn | undefined {
+  const placed = admitted
+    .filter((r): r is Request & { entry: EntryId } => r.entry !== undefined)
+    .sort((a, b) => a.entry - b.entry);
+  const picked = placed.at(-1) ?? admitted.at(-1);
+  if (!picked) return undefined;
+  const { requestId, message, images, files, status, entry, source, provenance } = picked;
+  return {
+    requestId,
+    message,
+    ...(images ? { images } : {}),
+    ...(files?.length ? { files } : {}),
+    status,
+    placed: entry !== undefined,
+    ...(source ? { source } : {}),
+    ...(provenance ? { provenance } : {}),
+  };
+}
+
+export async function wasConversationReviewAborted(params: {
+  ctx: ModuleContext;
+  conversation: Conversation;
+  entries: readonly EntryRecord[];
+  admitted: readonly Request[];
+  live: LiveState | undefined;
+  requestId: string;
+  isChild?: boolean | undefined;
+}): Promise<boolean> {
+  const { ctx, conversation, entries, admitted, live, requestId, isChild } = params;
+  const target = admitted.find(request => request.requestId === requestId);
+  if (!target || target.answerEntryId === undefined) return false;
+  const placedSubmissions = await placedSubmissionsOf(ctx, conversation, entries);
+  const classification = classifyEntries(entries, {
+    requests: admitted,
+    live,
+    placedSubmissions,
+    isChild,
+  });
+  if (classification.abortedReviewAnswerEntryIds.has(target.answerEntryId)) {
+    return true;
+  }
+  const answerEntry = entries.find(entry => entry.id === target.answerEntryId);
+  if (answerEntry?.byTaskId !== undefined) {
+    const genTask = await ctx.harness().getTask(answerEntry.byTaskId, context);
+    if (genTask?.state.status === 'terminal') {
+      const outcomeStatus = genTask.state.outcome.status;
+      if (outcomeStatus === 'aborted' || (outcomeStatus === 'faulted' && genTask.abortRequested)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 /** Reads a conversation's entries after `after`, oldest first. */
 export async function entriesOf(conversation: Conversation, after?: number): Promise<EntryRecord[]> {
@@ -126,6 +284,20 @@ async function resolveQueuedInputs(
       : item.entry?.kind === TASK_REPORT_ENTRY_KIND
         ? taskReportSource(item.entry.data)
         : undefined;
+    const provenance: InputProvenance | undefined = source
+      ? source
+      : req.routine
+        ? {
+            kind: 'routine',
+            automationId: req.routine.automationId,
+            runId: req.routine.runId,
+            name: req.routine.name,
+          }
+        : item.entry?.kind === ROUTINE_TRIGGER_ENTRY_KIND
+          ? routineTriggerProvenance(item.entry.data)
+          : req.origin === 'pulse'
+            ? { kind: 'pulse' }
+            : undefined;
     queued.push({
       requestId: req.requestId,
       message: req.message,
@@ -133,6 +305,7 @@ async function resolveQueuedInputs(
       ...(req.images ? { images: req.images } : {}),
       ...(req.files?.length ? { files: req.files } : {}),
       ...(source ? { source } : {}),
+      ...(provenance ? { provenance } : {}),
     });
   }
   return queued;
@@ -177,6 +350,10 @@ export async function buildConversationSnapshot(params: {
   tool: ModuleContext['tool'];
   attachments: ReturnType<typeof storedImages>;
   resolveLegacyReport?: ((lookup: LegacyReportLookup) => InternalReportMeta | undefined) | undefined;
+  placedSubmissions?:
+    | ((entries: readonly EntryRecord[]) => Promise<PlacedSubmissions | undefined>)
+    | undefined;
+  isChild?: boolean | undefined;
 }): Promise<Snapshot> {
   const {
     conversationId,
@@ -189,8 +366,11 @@ export async function buildConversationSnapshot(params: {
     tool,
     attachments,
     resolveLegacyReport,
+    placedSubmissions: loadPlacedSubmissions,
+    isChild,
   } = params;
   const entries = await entriesOf(conversation);
+  const placedSubmissions = loadPlacedSubmissions ? await loadPlacedSubmissions(entries) : undefined;
   const state = await conversation.watch(context, { min: 1, max: 1 });
   let live: LiveState;
   let inboxItems: InboxItem[];
@@ -211,6 +391,8 @@ export async function buildConversationSnapshot(params: {
     tool,
     imagePathsFor: (requestId, entryId) =>
       attachments.paths(requestId ?? `${conversationId}-entry-${entryId}`),
+    placedSubmissions,
+    isChild,
   });
 
   const pending = turns.some(turn => turn.status === 'pending');
@@ -289,11 +471,19 @@ function extractToolResultText(content: string | readonly { type?: string; text?
 export function buildRequestResult(
   entries: readonly EntryRecord[],
   request: Pick<Request, 'requestId' | 'status' | 'truncation'>,
+  options?: {
+    readonly candidateAnswerEntryIds?: ReadonlySet<EntryId> | undefined;
+    readonly supersededAnswerEntryIds?: ReadonlySet<EntryId> | undefined;
+    readonly finalAnswerEntryIds?: ReadonlySet<EntryId> | undefined;
+  },
 ): RequestResult {
   const replyParts: string[] = [];
   const toolResults: RequestToolResult[] = [];
+  const excludedIds = options?.supersededAnswerEntryIds ?? options?.candidateAnswerEntryIds;
+  const isPending = request.status === 'pending';
   let sawAssistant = false;
   let lastTruncation: TruncationKind | undefined;
+  let finalAnswerText = '';
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]!;
     const model = entry.model;
@@ -301,12 +491,21 @@ export function buildRequestResult(
     if (entry.kind === 'pi.assistant') {
       sawAssistant = true;
       lastTruncation = assistantTruncation(entry);
+      if (isPending || excludedIds?.has(entry.id)) continue;
+      const isFinalEntry = options?.finalAnswerEntryIds?.has(entry.id) ?? false;
+      let entryText = '';
       for (let m = 0; m < model.length; m++) {
         const msg = model[m]!;
         if (msg.role === 'assistant' && msg.stopReason !== 'aborted' && msg.stopReason !== 'error') {
           const text = extractAssistantText(msg.content as readonly { type?: string; text?: string }[]);
-          if (text) replyParts.push(text);
+          if (text) {
+            replyParts.push(text);
+            entryText = entryText ? entryText + '\n\n' + text : text;
+          }
         }
+      }
+      if (isFinalEntry && entryText) {
+        finalAnswerText = entryText;
       }
     } else if (entry.kind === 'pi.tool-result') {
       for (let m = 0; m < model.length; m++) {
@@ -325,21 +524,175 @@ export function buildRequestResult(
   }
   const truncation = sawAssistant ? lastTruncation : request.truncation;
   const status = request.status === 'answered' && truncation ? 'failed' : request.status;
+  const finalAnswer = !isPending && status === 'answered' && finalAnswerText ? finalAnswerText : undefined;
   return {
     requestId: request.requestId,
     status,
-    reply: replyParts.join('\n\n'),
+    reply: isPending ? '' : replyParts.join('\n\n'),
+    ...(finalAnswer !== undefined ? { finalAnswer } : {}),
     toolResults,
     ...(truncation ? { truncation } : {}),
   };
+}
+
+export async function readConversationRequestResult(params: {
+  conversation: Conversation;
+  stored: Ledger;
+  admitted: readonly Request[];
+  live: LiveState | undefined;
+  requestId: string;
+  placedSubmissions?:
+    | ((entries: readonly EntryRecord[]) => Promise<PlacedSubmissions | undefined>)
+    | undefined;
+  isChild?: boolean | undefined;
+}): Promise<RequestResult> {
+  const {
+    conversation,
+    stored,
+    admitted,
+    live,
+    requestId,
+    placedSubmissions: loadPlacedSubmissions,
+    isChild,
+  } = params;
+  const target = admitted.find(request => request.requestId === requestId);
+  if (!target) throw new Error('unknown_request');
+  const admittedRow = stored.requests.find(row => row.requestId === requestId);
+  const record = admittedRow?.inherited
+    ? undefined
+    : await conversation.commit(tx => tx.submissionByRequest(conversation.id, requestId), context);
+  if (target.entry === undefined) {
+    return { requestId, status: target.status, reply: '', toolResults: [] };
+  }
+  const placed = admitted
+    .flatMap(request => (request.entry === undefined ? [] : [request.entry]))
+    .sort((a, b) => a - b);
+  const next = placed.find(entryId => entryId > target.entry!);
+  const nextBound = next !== undefined ? ((next - 1) as EntryId) : undefined;
+  const answerBound =
+    record?.type === 'input' && record.status === 'done'
+      ? record.answer
+      : (admittedRow?.inherited?.answer as EntryId | undefined);
+  let maxEntryId: EntryId | undefined;
+  if (answerBound !== undefined && nextBound !== undefined) {
+    maxEntryId = answerBound < nextBound ? answerBound : nextBound;
+  } else {
+    maxEntryId = answerBound ?? nextBound;
+  }
+  const rawEntries = await entriesRange(conversation, target.entry, maxEntryId);
+  const placedSubmissions = loadPlacedSubmissions
+    ? await loadPlacedSubmissions(rawEntries)
+    : undefined;
+  const boundaries = requestBoundaryEntries(rawEntries, admitted, placedSubmissions);
+  const nextInputBoundary = nextBoundaryAfter(boundaries, target.entry);
+  const entries = Number.isFinite(nextInputBoundary)
+    ? rawEntries.filter(entry => entry.id < nextInputBoundary)
+    : rawEntries;
+  const classification = classifyEntries(entries, {
+    requests: admitted,
+    live,
+    placedSubmissions,
+    isChild,
+  });
+  return buildRequestResult(entries, target, {
+    candidateAnswerEntryIds: classification.candidateAnswerEntryIds,
+    supersededAnswerEntryIds: classification.supersededAnswerEntryIds,
+    finalAnswerEntryIds: classification.finalAnswerEntryIds,
+  });
+}
+
+export async function readConversationMessages(params: {
+  conversation: Conversation;
+  admitted: () => Promise<Request[]>;
+  live: () => Promise<LiveState | undefined>;
+  placedSubmissions?:
+    | ((entries: readonly EntryRecord[]) => Promise<PlacedSubmissions | undefined>)
+    | undefined;
+  isChild?: boolean | undefined;
+  after?: number | undefined;
+}): Promise<{ messages: ConversationMessage[]; last: number | undefined }> {
+  const {
+    conversation,
+    admitted: loadAdmitted,
+    live: loadLive,
+    placedSubmissions: loadPlacedSubmissions,
+    isChild,
+    after,
+  } = params;
+  if (after !== undefined) {
+    const delta = await entriesOf(conversation, after);
+    if (delta.length === 0) return { messages: [], last: after };
+  }
+  const [entries, admitted, liveState] = await Promise.all([
+    entriesOf(conversation),
+    loadAdmitted(),
+    loadLive(),
+  ]);
+  const placedSubmissions = loadPlacedSubmissions ? await loadPlacedSubmissions(entries) : undefined;
+  const yieldAnswerId = liveState?.run?.yield?.answer;
+  const pendingEntries: EntryId[] = admitted
+    .filter((r): r is Request & { entry: EntryId } => r.status === 'pending' && r.entry !== undefined)
+    .map(r => r.entry);
+  if (placedSubmissions && placedSubmissions.inputs.size > 0) {
+    for (let i = 0; i < entries.length; i++) {
+      const id = entries[i]!.id;
+      if (placedSubmissions.inputs.get(id)?.status === 'placed') {
+        pendingEntries.push(id);
+      }
+    }
+  }
+  const firstPendingReqEntry = pendingEntries.sort((a, b) => a - b)[0];
+  let firstPendingAssistantId: EntryId | undefined;
+  if (firstPendingReqEntry !== undefined) {
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i]!;
+      if (e.id >= firstPendingReqEntry && e.kind === 'pi.assistant') {
+        firstPendingAssistantId = e.id;
+        break;
+      }
+    }
+  }
+  let holdBefore: EntryId | undefined;
+  if (yieldAnswerId !== undefined && firstPendingAssistantId !== undefined) {
+    holdBefore = Math.min(yieldAnswerId, firstPendingAssistantId) as EntryId;
+  } else {
+    holdBefore = yieldAnswerId ?? firstPendingAssistantId;
+  }
+  const minEntryId = after !== undefined ? ((after + 1) as EntryId) : undefined;
+  const maxEntryId = holdBefore !== undefined ? ((holdBefore - 1) as EntryId) : undefined;
+  const messages = messagesOf(entries, admitted, {
+    live: liveState,
+    placedSubmissions,
+    isChild,
+    ...(minEntryId !== undefined ? { minEntryId } : {}),
+    ...(maxEntryId !== undefined ? { maxEntryId } : {}),
+  });
+  let last = after;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const id = entries[i]!.id;
+    if (maxEntryId !== undefined && id > maxEntryId) continue;
+    if (after === undefined || id > after) last = id;
+    break;
+  }
+  return { messages, last };
 }
 
 export function buildEvidenceTurns(
   entries: readonly EntryRecord[],
   admitted: readonly Request[],
   stored: Ledger,
+  live?: LiveState,
+  placedSubmissions?: PlacedSubmissions,
+  isChild?: boolean,
 ): EvidenceTurn[] {
+  const classification = classifyEntries(entries, {
+    requests: admitted,
+    live,
+    placedSubmissions,
+    isChild,
+  });
   const placed = placedRequestsByEntry(admitted);
+  const boundaries = requestBoundaryEntries(entries, admitted, placedSubmissions);
   const storedById = new Map<string, Ledger['requests'][number]>();
   for (let i = 0; i < stored.requests.length; i++) {
     const r = stored.requests[i]!;
@@ -351,14 +704,19 @@ export function buildEvidenceTurns(
   for (let index = 0; index < placed.length; index++) {
     const request = placed[index]!;
     const reqEntry = request.entry;
-    const nextEntry = index + 1 < placed.length ? placed[index + 1]!.entry : Infinity;
+    const nextEntry = nextBoundaryAfter(boundaries, reqEntry);
     const origin = storedById.get(request.requestId)?.origin;
 
     while (entryCursor < entries.length && entries[entryCursor]!.id < reqEntry) entryCursor++;
     let wivynRaw = '';
     while (entryCursor < entries.length && entries[entryCursor]!.id < nextEntry) {
       const entry = entries[entryCursor]!;
-      if (entry.kind === 'pi.assistant' && entry.model) {
+      if (
+        entry.kind === 'pi.assistant' &&
+        entry.model &&
+        !classification.candidateAnswerEntryIds.has(entry.id) &&
+        !classification.supersededAnswerEntryIds.has(entry.id)
+      ) {
         for (let m = 0; m < entry.model.length; m++) {
           const msg = entry.model[m]!;
           if (msg.role === 'assistant') {
@@ -371,7 +729,12 @@ export function buildEvidenceTurns(
     }
 
     const isNonOwner =
-      origin === 'pulse' || origin === 'backgroundTask' || request.source?.kind === 'backgroundTask';
+      Boolean(isChild) ||
+      origin === 'pulse' ||
+      origin === 'backgroundTask' ||
+      origin === 'routine' ||
+      request.source?.kind === 'backgroundTask' ||
+      request.provenance !== undefined;
     turns.push({
       requestId: request.requestId,
       entry: reqEntry,
@@ -386,8 +749,16 @@ export function buildSettledRuns(
   entries: readonly EntryRecord[],
   admitted: readonly Request[],
   stored: Ledger,
+  live?: LiveState,
+  placedSubmissions?: PlacedSubmissions,
 ): SettledRun[] {
+  const classification = classifyEntries(entries, {
+    requests: admitted,
+    live,
+    placedSubmissions,
+  });
   const placed = placedRequestsByEntry(admitted);
+  const boundaries = requestBoundaryEntries(entries, admitted, placedSubmissions);
   const storedById = new Map<string, Ledger['requests'][number]>();
   for (let i = 0; i < stored.requests.length; i++) {
     const r = stored.requests[i]!;
@@ -411,9 +782,13 @@ export function buildSettledRuns(
     }
 
     const reqEntry = request.entry;
-    const nextEntry = i + 1 < placed.length ? placed[i + 1]!.entry : Infinity;
-    const isBackgroundTask =
-      admission.origin === 'backgroundTask' || request.source?.kind === 'backgroundTask';
+    const nextEntry = nextBoundaryAfter(boundaries, reqEntry);
+    const isNonOwner =
+      admission.origin === 'pulse' ||
+      admission.origin === 'backgroundTask' ||
+      admission.origin === 'routine' ||
+      request.source?.kind === 'backgroundTask' ||
+      request.provenance !== undefined;
 
     while (entryCursor < entries.length && entries[entryCursor]!.id < reqEntry) entryCursor++;
     let throughEntry = reqEntry;
@@ -426,7 +801,7 @@ export function buildSettledRuns(
       throughEntry = entry.id;
       const model = entry.model;
       if (model) {
-        if (entry.kind === 'pi.user' && !isBackgroundTask) {
+        if (entry.kind === 'pi.user' && !isNonOwner && classification.inputKindByEntry.get(entry.id) === 'owner') {
           for (let m = 0; m < model.length; m++) {
             const msg = model[m]!;
             if (msg.role === 'user') {
@@ -437,7 +812,11 @@ export function buildSettledRuns(
               if (t) text = text ? text + '\n' + t : t;
             }
           }
-        } else if (entry.kind === 'pi.assistant') {
+        } else if (
+          entry.kind === 'pi.assistant' &&
+          !classification.candidateAnswerEntryIds.has(entry.id) &&
+          !classification.supersededAnswerEntryIds.has(entry.id)
+        ) {
           for (let m = 0; m < model.length; m++) {
             const msg = model[m]!;
             if (msg.role === 'assistant') {
@@ -460,7 +839,7 @@ export function buildSettledRuns(
       throughEntry,
       text,
       tokens: utf8ByteLength(text),
-      owner: admission.origin === 'pulse' || isBackgroundTask ? '' : stripInner(request.message),
+      owner: isNonOwner ? '' : stripInner(request.message),
       wivyn: stripInner(wivynRaw),
       attachments: Boolean(request.images || request.files?.length),
     });

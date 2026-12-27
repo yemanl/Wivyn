@@ -19,9 +19,11 @@ import {
   LedgerSchema,
   Registry,
   RegistrySchema,
+  ROUTINE_TRIGGER_ENTRY_KIND,
+  RoutineMetaSchema,
   TASK_REPORT_ENTRY_KIND,
 } from './registry.js';
-import type { InternalReportMeta, LegacyReportLookup, WorkingActivity } from './types.js';
+import type { InternalReportMeta, LegacyReportLookup, RoutineMeta, WorkingActivity } from './types.js';
 
 function sameFiles(left: readonly string[] | undefined, right: readonly string[] | undefined): boolean {
   const a = left ?? [];
@@ -43,18 +45,33 @@ function sameReportMeta(
   );
 }
 
+function sameRoutineMeta(
+  left: RoutineMeta | undefined,
+  right: RoutineMeta | undefined,
+): boolean {
+  if (left === undefined && right === undefined) return true;
+  if (!left || !right) return false;
+  return (
+    left.automationId === right.automationId &&
+    left.runId === right.runId &&
+    left.name === right.name
+  );
+}
+
 export function sameSubmission(
   existing: {
     message: string;
     images?: number | undefined;
     files?: string[] | undefined;
     mode?: 'followUp' | 'steer' | undefined;
-    origin?: 'pulse' | 'backgroundTask' | undefined;
+    origin?: 'pulse' | 'backgroundTask' | 'routine' | undefined;
     report?: InternalReportMeta | undefined;
+    routine?: RoutineMeta | undefined;
   },
   input: Submission,
-  expectedOrigin?: 'pulse' | 'backgroundTask',
+  expectedOrigin?: 'pulse' | 'backgroundTask' | 'routine',
   expectedReport?: InternalReportMeta,
+  expectedRoutine?: RoutineMeta,
 ): boolean {
   return (
     existing.message === input.message &&
@@ -62,7 +79,8 @@ export function sameSubmission(
     sameFiles(existing.files, input.files) &&
     existing.mode === input.mode &&
     existing.origin === expectedOrigin &&
-    sameReportMeta(existing.report, expectedReport)
+    sameReportMeta(existing.report, expectedReport) &&
+    sameRoutineMeta(existing.routine, expectedRoutine)
   );
 }
 
@@ -72,9 +90,9 @@ function isLegacyReportMatch(
     images?: number | undefined;
     files?: string[] | undefined;
     mode?: 'followUp' | 'steer' | undefined;
-    origin?: 'pulse' | 'backgroundTask' | undefined;
+    origin?: 'pulse' | 'backgroundTask' | 'routine' | undefined;
     report?: InternalReportMeta | undefined;
-    inherited?: { entry: number; status: 'answered' | 'failed' | 'cancelled' } | undefined;
+    inherited?: { entry: number; status: 'answered' | 'failed' | 'cancelled'; answer?: number | undefined } | undefined;
   },
   legacyMessage: string | undefined,
   expectedReport: InternalReportMeta,
@@ -155,9 +173,10 @@ function withResolvedLegacyIdentity<
     images?: number | undefined;
     files?: string[] | undefined;
     mode?: 'followUp' | 'steer' | undefined;
-    origin?: 'pulse' | 'backgroundTask' | undefined;
+    origin?: 'pulse' | 'backgroundTask' | 'routine' | undefined;
     report?: InternalReportMeta | undefined;
-    inherited?: { entry: number; status: 'answered' | 'failed' | 'cancelled' } | undefined;
+    routine?: RoutineMeta | undefined;
+    inherited?: { entry: number; status: 'answered' | 'failed' | 'cancelled'; answer?: number | undefined } | undefined;
   },
 >(
   conversationId: string,
@@ -207,8 +226,8 @@ export async function submitConversationMessage(
     throw new ModuleError('request_id_conflict');
   }
 
-  // Idempotently recognize already admitted and submitted requests without re-committing or blocking on recovery.
-  if (prior && (await isRequestSubmitted(conversation, input.requestId))) {
+  // Idempotently recognize already admitted and submitted (or inherited) requests without re-committing or blocking on recovery.
+  if (prior && (prior.inherited || (await isRequestSubmitted(conversation, input.requestId)))) {
     await waiting.drop(input.requestId);
     return AdmissionSchema.parse({
       schemaVersion: 1,
@@ -335,16 +354,24 @@ export async function admitInternalReportMessage(
   const { entry, conversation } = await find(parsed.conversationId);
   const prior = (await ledger(conversation)).requests.find(r => r.requestId === parsed.requestId);
   const priorSubmitted = prior ? await isRequestSubmitted(conversation, parsed.requestId) : false;
-  const priorMatchesCurrent = prior
-    ? sameSubmission(prior, parsed, 'backgroundTask', report)
-    : false;
+  const priorDurable = Boolean(prior?.inherited) || priorSubmitted;
+  const matchesReport = (
+    row: Parameters<typeof sameSubmission>[0] & { inherited?: unknown },
+  ) =>
+    sameSubmission(row, parsed, 'backgroundTask', report) ||
+    Boolean(
+      row.inherited &&
+        row.mode === undefined &&
+        sameSubmission({ ...row, mode: 'followUp' }, parsed, 'backgroundTask', report),
+    );
+  const priorMatchesCurrent = prior ? matchesReport(prior) : false;
   const priorMatchesLegacy = Boolean(
-    prior && priorSubmitted && isLegacyReportMatch(prior, legacyMessage, report),
+    prior && priorDurable && isLegacyReportMatch(prior, legacyMessage, report),
   );
   if (prior && !priorMatchesCurrent && !priorMatchesLegacy) {
     throw new ModuleError('request_id_conflict');
   }
-  if (prior && priorSubmitted && (priorMatchesCurrent || prior.origin === 'backgroundTask')) {
+  if (prior && priorDurable && (priorMatchesCurrent || prior.origin === 'backgroundTask')) {
     return AdmissionSchema.parse({
       schemaVersion: 1,
       conversationId: parsed.conversationId,
@@ -365,16 +392,15 @@ export async function admitInternalReportMessage(
     const existing = doc.requests.find(request => request.requestId === parsed.requestId);
     const alreadySubmitted =
       (await tx.submissionByRequest(conversation.id, parsed.requestId)) !== undefined;
-    const matchesCurrent = existing
-      ? sameSubmission(existing, parsed, 'backgroundTask', report)
-      : false;
+    const alreadyDurable = Boolean(existing?.inherited) || alreadySubmitted;
+    const matchesCurrent = existing ? matchesReport(existing) : false;
     const matchesLegacy = Boolean(
-      existing && alreadySubmitted && isLegacyReportMatch(existing, legacyMessage, report),
+      existing && alreadyDurable && isLegacyReportMatch(existing, legacyMessage, report),
     );
     if (existing && !matchesCurrent && !matchesLegacy) {
       throw new ModuleError('request_id_conflict');
     }
-    if (existing && alreadySubmitted) {
+    if (existing && alreadyDurable) {
       if (matchesLegacy && (existing.origin !== 'backgroundTask' || !sameReportMeta(existing.report, report))) {
         existing.origin = 'backgroundTask';
         existing.report = report;
@@ -433,6 +459,118 @@ export async function admitInternalReportMessage(
     }
     changed(parsed.conversationId);
   } else if (upgradedLegacy) {
+    changed(parsed.conversationId);
+  }
+
+  return AdmissionSchema.parse({
+    schemaVersion: 1,
+    conversationId: parsed.conversationId,
+    requestId: parsed.requestId,
+    durable: true,
+  });
+}
+
+export async function admitRoutineTriggerMessage(
+  deps: SubmitDependencies,
+  input: {
+    conversationId: string;
+    requestId: string;
+    message: string;
+    routine: RoutineMeta;
+    mode?: 'followUp' | 'steer' | undefined;
+  },
+): Promise<Admission> {
+  const { ctx, requireReady, find, ledger, waitForRecovery, changed, workingListeners } = deps;
+  const parsed = SubmissionSchema.parse({
+    schemaVersion: 1,
+    conversationId: input.conversationId,
+    requestId: input.requestId,
+    message: input.message,
+    ...(input.mode ? { mode: input.mode } : {}),
+  });
+  const routine = RoutineMetaSchema.parse(input.routine);
+
+  requireReady();
+  await waitForRecovery();
+  requireReady();
+  const { entry, conversation } = await find(parsed.conversationId);
+  const prior = (await ledger(conversation)).requests.find(r => r.requestId === parsed.requestId);
+  const priorSubmitted = prior ? await isRequestSubmitted(conversation, parsed.requestId) : false;
+  const priorDurable = Boolean(prior?.inherited) || priorSubmitted;
+  if (prior && !sameSubmission(prior, parsed, 'routine', undefined, routine)) {
+    throw new ModuleError('request_id_conflict');
+  }
+  if (prior && priorDurable) {
+    return AdmissionSchema.parse({
+      schemaVersion: 1,
+      conversationId: parsed.conversationId,
+      requestId: parsed.requestId,
+      durable: true,
+    });
+  }
+  if (entry.archived) throw new ModuleError('conversation_archived');
+
+  let submittedNow = false;
+  await conversation.commit(async tx => {
+    const doc = await tx.doc(Admissions, conversation.id);
+    LedgerSchema.parse(doc);
+    const index = await tx.doc(Registry);
+    RegistrySchema.parse(index);
+    const target = index.conversations.find(item => item.conversationId === parsed.conversationId)!;
+    const existing = doc.requests.find(request => request.requestId === parsed.requestId);
+    const alreadySubmitted =
+      (await tx.submissionByRequest(conversation.id, parsed.requestId)) !== undefined;
+    const alreadyDurable = Boolean(existing?.inherited) || alreadySubmitted;
+    if (existing && !sameSubmission(existing, parsed, 'routine', undefined, routine)) {
+      throw new ModuleError('request_id_conflict');
+    }
+    if (existing && alreadyDurable) return;
+    if (target.archived) throw new ModuleError('conversation_archived');
+    const agentDoc = !existing ? await tx.doc(AgentDoc, conversation.id) : undefined;
+
+    if (!alreadySubmitted) {
+      await conversation.admit(tx, {
+        type: 'input',
+        content: parsed.message,
+        requestId: parsed.requestId,
+        ...(parsed.mode ? { whenBusy: parsed.mode } : {}),
+        entry: {
+          kind: ROUTINE_TRIGGER_ENTRY_KIND,
+          data: {
+            automationId: routine.automationId,
+            runId: routine.runId,
+            name: routine.name,
+          },
+        },
+      });
+      submittedNow = true;
+    }
+
+    if (!existing) {
+      const parsedThinking = ThinkingLevelSchema.safeParse(agentDoc?.thinkingLevel);
+      doc.requests.push({
+        requestId: parsed.requestId,
+        admittedAt: ctx.now(),
+        message: parsed.message,
+        ...(parsed.mode ? { mode: parsed.mode } : {}),
+        origin: 'routine',
+        routine,
+        snapshot: {
+          projectCwd: target.project?.cwd ?? null,
+          ...(agentDoc?.model
+            ? { model: { provider: agentDoc.model.provider, modelId: agentDoc.model.modelId } }
+            : {}),
+          ...(parsedThinking.success ? { thinkingLevel: parsedThinking.data } : {}),
+        },
+      });
+      target.updatedAt = new Date(ctx.now()).toISOString();
+    }
+  }, context);
+
+  if (submittedNow) {
+    for (const listener of workingListeners) {
+      listener(parsed.conversationId, true, { origin: entry.origin ?? 'owner' });
+    }
     changed(parsed.conversationId);
   }
 

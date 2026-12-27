@@ -105,6 +105,7 @@ test('tool calls, their output and diffs read back unchanged after a restart, pa
       requestId,
       live: false,
       text: 'Done.',
+      answer: 'final',
     });
 
     await core.close();
@@ -191,6 +192,7 @@ test('a streaming answer reads back as one live item that its saved version repl
       requestId,
       live: false,
       text: '## 结论\n\n- 第一点\n- 第二点',
+      answer: 'final',
     });
   } finally {
     finish();
@@ -340,7 +342,7 @@ test('upgraded legacy pi.user report preserves Turn/item source and stays exclud
     {
       requestId: reportReq,
       message: legacyText,
-      status: 'failed' as const,
+      status: 'answered' as const,
       entry: 1 as EntryId,
       source: { kind: 'backgroundTask' as const, taskId, status: 'finished' as const },
     },

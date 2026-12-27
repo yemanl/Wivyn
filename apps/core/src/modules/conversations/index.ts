@@ -3,7 +3,8 @@ import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {
   type Conversation,
   configure,
-  type EntryId,
+  LiveDoc,
+  type LiveState,
   type TaskGraph,
   type TaskGraphWatch,
 } from '@earendil-works/pi-durable';
@@ -16,7 +17,6 @@ import {
   type ConversationUpdate,
   conversations,
   DequeueOutcomeSchema,
-  type MessageSource,
   ModuleError,
   SubmissionSchema,
   serve,
@@ -29,10 +29,14 @@ import { projectBranches, projectDirectory } from './project.js';
 import {
   buildConversationSnapshot,
   buildEvidenceTurns,
-  buildRequestResult,
   buildSettledRuns,
   entriesOf,
-  entriesRange,
+  placedSubmissionsOf,
+  readConversationMessages,
+  readConversationRequestResult,
+  readConversationRequests,
+  selectLatestPlacedTurn,
+  wasConversationReviewAborted,
 } from './projections.js';
 import { projectList } from './projects.js';
 import {
@@ -43,6 +47,7 @@ import {
 } from './recovery.js';
 import {
   Admissions,
+  classifyEntries,
   DEFAULT_TITLE,
   type Entry,
   LedgerSchema,
@@ -53,10 +58,11 @@ import {
 } from './registry.js';
 import {
   admitInternalReportMessage,
+  admitRoutineTriggerMessage,
   reconcileLegacyReportMessage,
   submitConversationMessage,
 } from './submit.js';
-import { assistantTruncation, messagesOf, type Request, turnStatus } from './transcript.js';
+import { type Request, turnStatus } from './transcript.js';
 import type { ConversationsApi, InternalReportMeta, LegacyReportLookup, WorkingActivity } from './types.js';
 
 export type { InputContribution, InputPart } from './input.js';
@@ -178,59 +184,7 @@ export default defineModule(ctx => {
   }
 
   async function requests(conversation: Conversation): Promise<Request[]> {
-    const stored = await ledger(conversation);
-    return conversation.commit(
-      async tx =>
-        Promise.all(
-          stored.requests.map(async row => {
-            const { requestId, message, images, files, inherited, report } = row;
-            const effectiveReport =
-              report ??
-              (row.origin === undefined
-                ? resolveLegacyReport({
-                    conversationId: stored.conversationId,
-                    requestId,
-                    message,
-                    images,
-                    files,
-                    mode: row.mode,
-                    inherited: Boolean(inherited),
-                  })
-                : undefined);
-            const source: MessageSource | undefined = effectiveReport
-              ? { kind: 'backgroundTask', taskId: effectiveReport.taskId, status: effectiveReport.status }
-              : undefined;
-            if (inherited) {
-              return {
-                requestId,
-                message,
-                images,
-                files,
-                status: inherited.status,
-                entry: inherited.entry as EntryId,
-                ...(source ? { source } : {}),
-              };
-            }
-            const record = await tx.submissionByRequest(conversation.id, requestId);
-            const answer =
-              record?.type === 'input' && record.status === 'done'
-                ? await tx.entry(record.answer)
-                : undefined;
-            const truncation = assistantTruncation(answer);
-            return {
-              requestId,
-              message,
-              images,
-              files,
-              status: turnStatus(record, answer),
-              entry: record?.type === 'input' ? record.entry : undefined,
-              ...(truncation ? { truncation } : {}),
-              ...(source ? { source } : {}),
-            };
-          }),
-        ),
-      context,
-    );
+    return readConversationRequests(conversation, await ledger(conversation), resolveLegacyReport);
   }
 
   const waiting = waitingImages(() => ctx.directory);
@@ -587,6 +541,61 @@ export default defineModule(ctx => {
       create: input => serialize(() => createConversation(input, { rejectNonOwner: true }), 'creations'),
       submit: input => serialize(() => submitConversationMessage(submitDeps, SubmissionSchema.parse(input))),
       admitInternalReport: input => serialize(() => admitInternalReportMessage(submitDeps, input)),
+      admitRoutineTrigger: input => serialize(() => admitRoutineTriggerMessage(submitDeps, input)),
+      async feedbackRecords(conversationId) {
+        const { conversation, entry } = await find(conversationId, true);
+        const [entries, admitted, live] = await Promise.all([
+          entriesOf(conversation),
+          requests(conversation),
+          harness().snapshot(LiveDoc, conversation.id, context),
+        ]);
+        const placedSubmissions = await placedSubmissionsOf(ctx, conversation, entries);
+        return classifyEntries(entries, {
+          requests: admitted,
+          live: live as LiveState | undefined,
+          placedSubmissions,
+          isChild: Boolean(entry.parent),
+        }).feedbackRecords;
+      },
+      async classifyNativeConversation(nativeId) {
+        const conversation = await harness().conversation(nativeId, context);
+        if (!conversation) return undefined;
+        const [allEntries, admitted, live, reg] = await Promise.all([
+          entriesOf(conversation),
+          requests(conversation),
+          harness().snapshot(LiveDoc, conversation.id, context),
+          registry(),
+        ]);
+        const regEntry = reg.conversations.find(item => item.nativeId === nativeId);
+        const placedSubmissions = await placedSubmissionsOf(ctx, conversation, allEntries);
+        const classification = classifyEntries(allEntries, {
+          requests: admitted,
+          live: live as LiveState | undefined,
+          placedSubmissions,
+          isChild: Boolean(regEntry?.parent),
+        });
+        return { classification, allEntries };
+      },
+      async wasReviewAborted(conversationId, requestId) {
+        const { conversation, entry } = await find(conversationId, true);
+        const [entries, admitted, live] = await Promise.all([
+          entriesOf(conversation),
+          requests(conversation),
+          harness().snapshot(LiveDoc, conversation.id, context),
+        ]);
+        return wasConversationReviewAborted({
+          ctx,
+          conversation,
+          entries,
+          admitted,
+          live: live as LiveState | undefined,
+          requestId,
+          isChild: Boolean(entry.parent),
+        });
+      },
+      async latestPlacedTurn(conversationId) {
+        return selectLatestPlacedTurn(await requests((await find(conversationId, true)).conversation));
+      },
       reconcileLegacyReport: async input => {
         const upgraded = await reconcileLegacyReportMessage({ ...submitDeps, owned }, input);
         if (upgraded.length > 0 && ctx.has('memory')) {
@@ -624,34 +633,24 @@ export default defineModule(ctx => {
         return harness().submission(record.id, context);
       },
       async requestResult(conversationId, requestId) {
-        const { conversation } = await find(conversationId, true);
-        const [stored, admitted] = await Promise.all([ledger(conversation), requests(conversation)]);
-        const target = admitted.find(request => request.requestId === requestId);
-        if (!target) throw new ModuleError('unknown_request');
-        const admittedRow = stored.requests.find(row => row.requestId === requestId);
-        const record = admittedRow?.inherited
-          ? undefined
-          : await conversation.commit(
-              tx => tx.submissionByRequest(conversation.id, requestId),
-              context,
-            );
-        if (target.entry === undefined) {
-          return { requestId, status: target.status, reply: '', toolResults: [] };
+        const { conversation, entry } = await find(conversationId, true);
+        const [stored, admitted, live] = await Promise.all([
+          ledger(conversation),
+          requests(conversation),
+          harness().snapshot(LiveDoc, conversation.id, context),
+        ]);
+        if (!admitted.some(request => request.requestId === requestId)) {
+          throw new ModuleError('unknown_request');
         }
-        const placed = admitted
-          .flatMap(request => (request.entry === undefined ? [] : [request.entry]))
-          .sort((a, b) => a - b);
-        const next = placed.find(entryId => entryId > target.entry!);
-        const nextBound = next !== undefined ? ((next - 1) as EntryId) : undefined;
-        const answerBound = record?.type === 'input' && record.status === 'done' ? record.answer : undefined;
-        let maxEntryId: EntryId | undefined;
-        if (answerBound !== undefined && nextBound !== undefined) {
-          maxEntryId = answerBound < nextBound ? answerBound : nextBound;
-        } else {
-          maxEntryId = answerBound ?? nextBound;
-        }
-        const entries = await entriesRange(conversation, target.entry, maxEntryId);
-        return buildRequestResult(entries, target);
+        return readConversationRequestResult({
+          conversation,
+          stored,
+          admitted,
+          live: live as LiveState | undefined,
+          requestId,
+          placedSubmissions: entries => placedSubmissionsOf(ctx, conversation, entries),
+          isChild: Boolean(entry.parent),
+        });
       },
       projectDirectories: async () => projects.directories((await owned()).map(publicEntry)),
       workspaces: async () =>
@@ -661,12 +660,15 @@ export default defineModule(ctx => {
         })),
       ownerWorkspaces,
       async messages(conversationId, after) {
-        const { conversation } = await find(conversationId, true);
-        const [entries, admitted] = await Promise.all([
-          entriesOf(conversation, after),
-          requests(conversation),
-        ]);
-        return { messages: messagesOf(entries, admitted), last: entries.at(-1)?.id ?? after };
+        const { conversation, entry } = await find(conversationId, true);
+        return readConversationMessages({
+          conversation,
+          admitted: () => requests(conversation),
+          live: async () => (await harness().snapshot(LiveDoc, conversation.id, context)) as LiveState | undefined,
+          placedSubmissions: entries => placedSubmissionsOf(ctx, conversation, entries),
+          isChild: Boolean(entry.parent),
+          after,
+        });
       },
       ids: async (tx, options) =>
         (tx ? RegistrySchema.parse(await tx.doc(Registry)) : await registry()).conversations
@@ -676,7 +678,7 @@ export default defineModule(ctx => {
         (await ledger((await find(conversationId, true)).conversation)).requests.map(r => r.requestId),
       turns: async conversationId =>
         (await requests((await find(conversationId, true)).conversation)).map(
-          ({ requestId, message, images, files, status, entry, source }) => ({
+          ({ requestId, message, images, files, status, entry, source, provenance }) => ({
             requestId,
             message,
             ...(images ? { images } : {}),
@@ -684,16 +686,26 @@ export default defineModule(ctx => {
             status,
             placed: entry !== undefined,
             ...(source ? { source } : {}),
+            ...(provenance ? { provenance } : {}),
           }),
         ),
       async evidenceTurns(conversationId) {
-        const { conversation } = await find(conversationId, true);
-        const [entries, admitted, stored] = await Promise.all([
+        const { conversation, entry } = await find(conversationId, true);
+        const [entries, admitted, stored, live] = await Promise.all([
           entriesOf(conversation),
           requests(conversation),
           ledger(conversation),
+          harness().snapshot(LiveDoc, conversation.id, context),
         ]);
-        return buildEvidenceTurns(entries, admitted, stored);
+        const placedSubmissions = await placedSubmissionsOf(ctx, conversation, entries);
+        return buildEvidenceTurns(
+          entries,
+          admitted,
+          stored,
+          live as LiveState | undefined,
+          placedSubmissions,
+          Boolean(entry.parent),
+        );
       },
       async requestEntry(conversationId, requestId) {
         const { conversation } = await find(conversationId, true);
@@ -707,12 +719,20 @@ export default defineModule(ctx => {
       async settledRuns(conversationId) {
         const { conversation, entry } = await find(conversationId, true);
         if (entry.parent) return [];
-        const [entries, admitted, stored] = await Promise.all([
+        const [entries, admitted, stored, live] = await Promise.all([
           entriesOf(conversation),
           requests(conversation),
           ledger(conversation),
+          harness().snapshot(LiveDoc, conversation.id, context),
         ]);
-        return buildSettledRuns(entries, admitted, stored);
+        const placedSubmissions = await placedSubmissionsOf(ctx, conversation, entries);
+        return buildSettledRuns(
+          entries,
+          admitted,
+          stored,
+          live as LiveState | undefined,
+          placedSubmissions,
+        );
       },
       assertForkable: (conversationId, requestId) => assertForkable(forkDeps, conversationId, requestId),
       undoneRequestIds: (conversationId, requestId) =>
@@ -803,7 +823,7 @@ export default defineModule(ctx => {
         serialize(() => createConversation({ conversationId, cwd: requestedCwd }), 'creations'),
       update: input => serialize(() => update(input)),
       snapshot: async ({ conversationId, page }) => {
-        const { conversation } = await find(conversationId, true);
+        const { conversation, entry } = await find(conversationId, true);
         const [stored, admitted] = await Promise.all([ledger(conversation), requests(conversation)]);
         return buildConversationSnapshot({
           conversationId,
@@ -816,6 +836,8 @@ export default defineModule(ctx => {
           tool: ctx.tool,
           attachments,
           resolveLegacyReport,
+          placedSubmissions: entries => placedSubmissionsOf(ctx, conversation, entries),
+          isChild: Boolean(entry.parent),
         });
       },
       submit: input => serialize(() => submitConversationMessage(submitDeps, input)),

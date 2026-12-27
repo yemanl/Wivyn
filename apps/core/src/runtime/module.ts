@@ -1,4 +1,4 @@
-import type { Extension, Harness, HarnessOptions, HarnessSettings, ToolRegistration, Wrap } from '@earendil-works/pi-durable';
+import type { ConversationId, EntryId, Extension, Harness, HarnessOptions, HarnessSettings, ToolRegistration, Wrap } from '@earendil-works/pi-durable';
 import type { Models } from '@earendil-works/pi-ai/models';
 import type { MethodTable } from '@wivyn/protocol';
 import type { RuntimeChannel } from './channels.js';
@@ -57,6 +57,20 @@ export interface ModuleApis {}
  */
 export interface ContributionPoints {}
 
+export type PlacedInputSubmission = {
+  readonly entry: EntryId;
+  readonly status: 'placed' | 'done' | 'unanswered';
+  readonly answer?: EntryId | undefined;
+  readonly reason?: string | undefined;
+};
+
+export type PlacedSubmissions = {
+  /** Placed `type: 'input'` submissions keyed by entry ID; establishes request boundaries and direct Pi settlement. */
+  readonly inputs: ReadonlyMap<EntryId, PlacedInputSubmission>;
+  /** Placed `type: 'write'` submissions; excluded from internalFeedback without creating request boundaries. */
+  readonly writes: ReadonlySet<EntryId>;
+};
+
 export type ModuleContext = {
   /** The Wivyn home, `~/.wivyn` by default on Stable. */
   readonly home: string;
@@ -74,6 +88,12 @@ export type ModuleContext = {
   now(): number;
   /** The open Harness. Available once Runtime has opened it, before any `start`. */
   harness(): Harness;
+  /**
+   * Placed `input` and `write` submissions recorded in Pi Durable's submissions table across `conversationIds`
+   * (including ancestor conversations of a fork). Used to independently verify placed Pi submissions, establish
+   * direct Pi input request boundaries, and resolve direct Pi settlement without relying solely on Admissions.
+   */
+  placedSubmissions?(conversationIds: readonly ConversationId[]): Promise<PlacedSubmissions>;
   /**
    * Another Module's `api`, typed by its name in `ModuleApis`; `unknown` for a Module that declares none there. Available
    * from `start` on, and in methods, hooks and tools.

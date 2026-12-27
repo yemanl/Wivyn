@@ -465,6 +465,11 @@ public enum AgentReadiness: String, Codable, Hashable, Sendable, CaseIterable {
   case unavailable = "unavailable"
 }
 
+public enum AnswerStage: String, Codable, Hashable, Sendable, CaseIterable {
+  case candidate = "candidate"
+  case final = "final"
+}
+
 public enum AskAnswerError: String, Codable, Hashable, Sendable, CaseIterable {
   case unknownConversation = "unknown_conversation"
   case unknownAsk = "unknown_ask"
@@ -2935,6 +2940,107 @@ public enum HookType: String, Codable, Hashable, Sendable, CaseIterable {
   case http = "http"
 }
 
+public enum InputProvenance: Codable, Hashable, Sendable {
+  case backgroundTask(BackgroundTask)
+  case routine(Routine)
+  case pulse(Pulse)
+
+  private enum TagKey: String, CodingKey { case kind = "kind" }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: TagKey.self)
+    switch try container.decode(String.self, forKey: .kind) {
+    case "backgroundTask": self = .backgroundTask(try BackgroundTask(from: decoder))
+    case "routine": self = .routine(try Routine(from: decoder))
+    case "pulse": self = .pulse(try Pulse(from: decoder))
+    case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "Unknown kind \(other)")
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    switch self {
+    case .backgroundTask(let value): try value.encode(to: encoder)
+    case .routine(let value): try value.encode(to: encoder)
+    case .pulse(let value): try value.encode(to: encoder)
+    }
+  }
+
+  public struct BackgroundTask: Codable, Hashable, Sendable {
+    public var taskId: String
+    public var status: Status
+
+    public init(taskId: String, status: Status) {
+      self.taskId = taskId
+      self.status = status
+    }
+
+    enum CodingKeys: String, CodingKey { case kind; case taskId; case status }
+
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      taskId = try container.decode(String.self, forKey: .taskId)
+      status = try container.decode(Status.self, forKey: .status)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("backgroundTask", forKey: .kind)
+      try container.encode(taskId, forKey: .taskId)
+      try container.encode(status, forKey: .status)
+    }
+
+    public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
+      case finished = "finished"
+      case failed = "failed"
+    }
+  }
+
+  public struct Routine: Codable, Hashable, Sendable {
+    public var automationId: String
+    public var runId: String
+    public var name: String
+
+    public init(automationId: String, runId: String, name: String) {
+      self.automationId = automationId
+      self.runId = runId
+      self.name = name
+    }
+
+    enum CodingKeys: String, CodingKey { case kind; case automationId; case runId; case name }
+
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      automationId = try container.decode(String.self, forKey: .automationId)
+      runId = try container.decode(String.self, forKey: .runId)
+      name = try container.decode(String.self, forKey: .name)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("routine", forKey: .kind)
+      try container.encode(automationId, forKey: .automationId)
+      try container.encode(runId, forKey: .runId)
+      try container.encode(name, forKey: .name)
+    }
+  }
+
+  public struct Pulse: Codable, Hashable, Sendable {
+
+    public init() {
+    }
+
+    enum CodingKeys: String, CodingKey { case kind }
+
+    public init(from decoder: any Decoder) throws {
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode("pulse", forKey: .kind)
+    }
+  }
+}
+
 public struct LspActiveInstance: Codable, Hashable, Sendable {
   public var root: String
   public var openedDocs: Int
@@ -3983,17 +4089,19 @@ public struct QueuedInput: Codable, Hashable, Sendable {
   public var images: Int?
   public var files: [WivynKit.AttachmentPath]?
   public var source: WivynKit.MessageSource?
+  public var provenance: WivynKit.InputProvenance?
 
-  public init(requestId: String, message: String, mode: WivynKit.QueueMode, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil, source: WivynKit.MessageSource? = nil) {
+  public init(requestId: String, message: String, mode: WivynKit.QueueMode, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil, source: WivynKit.MessageSource? = nil, provenance: WivynKit.InputProvenance? = nil) {
     self.requestId = requestId
     self.message = message
     self.mode = mode
     self.images = images
     self.files = files
     self.source = source
+    self.provenance = provenance
   }
 
-  enum CodingKeys: String, CodingKey { case requestId; case message; case mode; case images; case files; case source }
+  enum CodingKeys: String, CodingKey { case requestId; case message; case mode; case images; case files; case source; case provenance }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -4003,6 +4111,7 @@ public struct QueuedInput: Codable, Hashable, Sendable {
     images = try container.decodeIfPresent(Int.self, forKey: .images)
     files = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .files)
     source = try container.decodeIfPresent(WivynKit.MessageSource.self, forKey: .source)
+    provenance = try container.decodeIfPresent(WivynKit.InputProvenance.self, forKey: .provenance)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -4013,6 +4122,7 @@ public struct QueuedInput: Codable, Hashable, Sendable {
     try container.encodeIfPresent(images, forKey: .images)
     try container.encodeIfPresent(files, forKey: .files)
     try container.encodeIfPresent(source, forKey: .source)
+    try container.encodeIfPresent(provenance, forKey: .provenance)
   }
 }
 
@@ -5381,8 +5491,10 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
     public var imagePaths: [WivynKit.AttachmentPath]?
     public var files: [WivynKit.AttachmentPath]?
     public var source: WivynKit.MessageSource?
+    public var provenance: WivynKit.InputProvenance?
+    public var answer: WivynKit.AnswerStage?
 
-    public init(seq: Int, requestId: String? = nil, live: Bool, role: Role, text: String, images: Int? = nil, imagePaths: [WivynKit.AttachmentPath]? = nil, files: [WivynKit.AttachmentPath]? = nil, source: WivynKit.MessageSource? = nil) {
+    public init(seq: Int, requestId: String? = nil, live: Bool, role: Role, text: String, images: Int? = nil, imagePaths: [WivynKit.AttachmentPath]? = nil, files: [WivynKit.AttachmentPath]? = nil, source: WivynKit.MessageSource? = nil, provenance: WivynKit.InputProvenance? = nil, answer: WivynKit.AnswerStage? = nil) {
       self.seq = seq
       self.requestId = requestId
       self.live = live
@@ -5392,9 +5504,11 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
       self.imagePaths = imagePaths
       self.files = files
       self.source = source
+      self.provenance = provenance
+      self.answer = answer
     }
 
-    enum CodingKeys: String, CodingKey { case seq; case requestId; case live; case type; case role; case text; case images; case imagePaths; case files; case source }
+    enum CodingKeys: String, CodingKey { case seq; case requestId; case live; case type; case role; case text; case images; case imagePaths; case files; case source; case provenance; case answer }
 
     public init(from decoder: any Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -5407,6 +5521,8 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
       imagePaths = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .imagePaths)
       files = try container.decodeIfPresent([WivynKit.AttachmentPath].self, forKey: .files)
       source = try container.decodeIfPresent(WivynKit.MessageSource.self, forKey: .source)
+      provenance = try container.decodeIfPresent(WivynKit.InputProvenance.self, forKey: .provenance)
+      answer = try container.decodeIfPresent(WivynKit.AnswerStage.self, forKey: .answer)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -5421,6 +5537,8 @@ public enum TranscriptItem: Codable, Hashable, Sendable {
       try container.encodeIfPresent(imagePaths, forKey: .imagePaths)
       try container.encodeIfPresent(files, forKey: .files)
       try container.encodeIfPresent(source, forKey: .source)
+      try container.encodeIfPresent(provenance, forKey: .provenance)
+      try container.encodeIfPresent(answer, forKey: .answer)
     }
 
     public enum Role: String, Codable, Hashable, Sendable, CaseIterable {
@@ -5627,8 +5745,9 @@ public struct Turn: Codable, Hashable, Sendable {
   public var status: Status
   public var placed: Bool?
   public var source: WivynKit.MessageSource?
+  public var provenance: WivynKit.InputProvenance?
 
-  public init(requestId: String, message: String, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil, createdAt: String? = nil, status: Status, placed: Bool? = nil, source: WivynKit.MessageSource? = nil) {
+  public init(requestId: String, message: String, images: Int? = nil, files: [WivynKit.AttachmentPath]? = nil, createdAt: String? = nil, status: Status, placed: Bool? = nil, source: WivynKit.MessageSource? = nil, provenance: WivynKit.InputProvenance? = nil) {
     self.requestId = requestId
     self.message = message
     self.images = images
@@ -5637,9 +5756,10 @@ public struct Turn: Codable, Hashable, Sendable {
     self.status = status
     self.placed = placed
     self.source = source
+    self.provenance = provenance
   }
 
-  enum CodingKeys: String, CodingKey { case requestId; case message; case images; case files; case createdAt; case status; case placed; case source }
+  enum CodingKeys: String, CodingKey { case requestId; case message; case images; case files; case createdAt; case status; case placed; case source; case provenance }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -5651,6 +5771,7 @@ public struct Turn: Codable, Hashable, Sendable {
     status = try container.decode(Status.self, forKey: .status)
     placed = try container.decodeIfPresent(Bool.self, forKey: .placed)
     source = try container.decodeIfPresent(WivynKit.MessageSource.self, forKey: .source)
+    provenance = try container.decodeIfPresent(WivynKit.InputProvenance.self, forKey: .provenance)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -5663,6 +5784,7 @@ public struct Turn: Codable, Hashable, Sendable {
     try container.encode(status, forKey: .status)
     try container.encodeIfPresent(placed, forKey: .placed)
     try container.encodeIfPresent(source, forKey: .source)
+    try container.encodeIfPresent(provenance, forKey: .provenance)
   }
 
   public enum Status: String, Codable, Hashable, Sendable, CaseIterable {

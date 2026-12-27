@@ -1,5 +1,6 @@
 import {
   GenerationTask,
+  LiveDoc,
   defineSignal,
   defineTask,
   defineTool,
@@ -11,8 +12,15 @@ import {
   type HookApi,
   type ConversationId,
   type TaskId,
+  type Tx,
   type YieldDecision,
 } from '@earendil-works/pi-durable';
+import {
+  Admissions,
+  FeedbackEntry,
+  normalizeFeedbackEntryData,
+} from '../../modules/conversations/registry.js';
+import type { FeedbackDecision } from '../../modules/conversations/types.js';
 import {
   BACKGROUND_CONTEXT,
   Type,
@@ -63,6 +71,8 @@ const ReviewSignal = defineSignal({
 type ReviewSignalValue = {
   kind: 'continue' | 'accept' | 'invalid' | 'fail';
   text?: string;
+  reason?: string;
+  summary?: string;
 };
 
 export type ReviewInput = {
@@ -70,6 +80,8 @@ export type ReviewInput = {
   mode: 'wait' | 'continue' | 'accept' | 'invalid' | 'timeout';
   continuation?: string;
   timeoutMs?: number;
+  reason?: string;
+  summary?: string;
 };
 
 export type ReviewHandle = {
@@ -78,8 +90,52 @@ export type ReviewHandle = {
   readonly input: ReviewInput;
 };
 
-type ReviewState = { phase: 'start' } | { phase: 'decide' } | { phase: 'timeout' };
+type ReviewAttribution = {
+  conversationId: string;
+  delegationRequestId: string | null;
+  runRequestIds: string[];
+  candidateAnswerEntryId: number;
+  generationTaskId: number;
+};
+
+type ReviewState =
+  | { phase: 'start' }
+  | { phase: 'decide'; attribution?: ReviewAttribution }
+  | { phase: 'timeout'; attribution?: ReviewAttribution };
 type ReviewResult = YieldDecision | { verdict: 'invalid' };
+
+async function readReviewAttribution(
+  tx: Tx,
+  conversationId: ConversationId,
+  ownerTaskId: TaskId | undefined,
+): Promise<ReviewAttribution | undefined> {
+  const live = await tx.doc(LiveDoc, conversationId);
+  const admissions = await tx.doc(Admissions, conversationId);
+  const candidateAnswerEntryId = live.run?.yield?.answer as number | undefined;
+  const generationTaskId = (ownerTaskId as number | undefined) ?? (live.run?.taskId as number | undefined);
+  if (candidateAnswerEntryId === undefined || generationTaskId === undefined) return undefined;
+  const runInputs = live.run?.inputs ?? [];
+  const runRequestIds: string[] = [];
+  for (const subId of runInputs) {
+    const sub = await tx.submission(subId);
+    if (sub?.requestId) runRequestIds.push(sub.requestId);
+  }
+  return {
+    conversationId: admissions.conversationId,
+    delegationRequestId: runRequestIds[0] ?? null,
+    runRequestIds,
+    candidateAnswerEntryId,
+    generationTaskId,
+  };
+}
+
+const ReviewBarrierSignal = defineSignal({
+  name: 'wivyn.eval.review.barrier',
+  version: 1,
+  schema: Type.Object({ release: Type.Boolean() }),
+});
+
+const DEFAULT_REVIEW_WAIT_TIMEOUT_MS = 30_000;
 
 export function createReviewGate(
   choose: (input: {
@@ -87,14 +143,39 @@ export function createReviewGate(
     readonly index: number;
     readonly answer: unknown;
   }) => ReviewInput | undefined,
+  options?: {
+    readonly recordFeedback?: boolean;
+    readonly producer?: string;
+    readonly holdAfterReview?: boolean;
+    readonly onReviewStart?: (taskId: TaskId) => void | Promise<void>;
+    readonly onAfterReviewSleep?: (taskId: TaskId) => void | Promise<void>;
+    readonly onAfterReviewCommit?: (decision: FeedbackDecision, taskId: TaskId) => void | Promise<void>;
+  },
 ) {
+  const recordFeedback = options?.recordFeedback ?? true;
+  const producer = options?.producer ?? 'harness-eval-review';
+  const holdAfterReview = options?.holdAfterReview ?? false;
+  const onReviewStart = options?.onReviewStart;
+  const onAfterReviewSleep = options?.onAfterReviewSleep;
+  const onAfterReviewCommit = options?.onAfterReviewCommit;
   const handles: ReviewHandle[] = [];
+  const barrierTaskIds: TaskId<YieldDecision>[] = [];
   const waiters: Array<{
     predicate: (handle: ReviewHandle) => boolean;
     resolve: (handle: ReviewHandle) => void;
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
   }> = [];
   let harness: Harness | undefined;
   let index = 0;
+
+  const rejectAllWaiters = (reason: string) => {
+    while (waiters.length > 0) {
+      const waiter = waiters.pop()!;
+      clearTimeout(waiter.timer);
+      waiter.reject(new Error(reason));
+    }
+  };
 
   const note = (handle: ReviewHandle) => {
     if (handles.some(item => item.taskId === handle.taskId)) return;
@@ -103,9 +184,73 @@ export function createReviewGate(
       const waiter = waiters[i]!;
       if (!waiter.predicate(handle)) continue;
       waiters.splice(i, 1);
+      clearTimeout(waiter.timer);
       waiter.resolve(handle);
     }
   };
+
+  const appendFeedback = async (
+    tx: Tx,
+    conversationId: ConversationId,
+    reviewTaskId: TaskId,
+    decidedAt: number,
+    attribution: ReviewAttribution | undefined,
+    decision: FeedbackDecision,
+    extra?: { reason?: string | undefined; summary?: string | undefined },
+  ) => {
+    if (!recordFeedback || !attribution) return;
+    const data = normalizeFeedbackEntryData({
+      producer,
+      reviewTaskId: reviewTaskId as number,
+      generationTaskId: attribution.generationTaskId,
+      conversationId: attribution.conversationId,
+      delegationRequestId: attribution.delegationRequestId,
+      runRequestIds: [...attribution.runRequestIds],
+      candidateAnswerEntryId: attribution.candidateAnswerEntryId,
+      decision,
+      decidedAt,
+      ...(extra?.reason !== undefined ? { reason: extra.reason } : {}),
+      ...(extra?.summary !== undefined ? { summary: extra.summary } : {}),
+    });
+    await tx.appendEntry(FeedbackEntry, conversationId, { data });
+  };
+
+  const ReviewBarrierTask = defineTask<Record<string, never>, { phase: 'start' | 'done' }, YieldDecision>({
+    name: 'wivyn.eval.review.barrier',
+    version: 1,
+    initial: () => ({ phase: 'start' }),
+    phases: {
+      start: async (task, runtime, context) => {
+        if (!barrierTaskIds.includes(task.id)) barrierTaskIds.push(task.id);
+        await runtime.commit(
+          async () => ({
+            status: 'sleeping',
+            signals: [ReviewBarrierSignal.key('release')],
+            checkpoint: { phase: 'done' },
+          }),
+          context,
+        );
+      },
+      done: async (_task, runtime, context) => {
+        await runtime.commit(
+          async () => ({
+            status: 'terminal',
+            outcome: { status: 'completed', result: {} },
+          }),
+          context,
+        );
+      },
+    },
+    abort: async (_task, runtime, context) => {
+      await runtime.commit(
+        async () => ({
+          status: 'terminal',
+          outcome: { status: 'aborted', reason: 'barrier_aborted' },
+        }),
+        context,
+      );
+    },
+  });
 
   const ReviewTask = defineTask<ReviewInput, ReviewState, ReviewResult>({
     name: 'wivyn.eval.review',
@@ -113,37 +258,51 @@ export function createReviewGate(
     initial: () => ({ phase: 'start' }),
     phases: {
       start: async (task, runtime, context) => {
+        await onReviewStart?.(runtime.taskId);
         note({ taskId: task.id, conversationId: task.conversationId, input: task.input });
         switch (task.input.mode) {
           case 'accept':
-            await runtime.commit(
-              () => ({
+            await runtime.commit(async tx => {
+              const attribution = await readReviewAttribution(tx, task.conversationId, task.owner);
+              await appendFeedback(tx, task.conversationId, runtime.taskId, runtime.now(), attribution, 'accept', {
+                reason: task.input.reason,
+                summary: task.input.summary,
+              });
+              return {
                 status: 'terminal',
                 outcome: { status: 'completed', result: {} },
-              }),
-              context,
-            );
+              };
+            }, context);
+            await onAfterReviewCommit?.('accept', runtime.taskId);
             return;
           case 'continue':
-            await runtime.commit(
-              () => ({
+            await runtime.commit(async tx => {
+              const attribution = await readReviewAttribution(tx, task.conversationId, task.owner);
+              await appendFeedback(tx, task.conversationId, runtime.taskId, runtime.now(), attribution, 'continue', {
+                reason: task.input.reason,
+                summary: task.input.summary,
+              });
+              return {
                 status: 'terminal',
                 outcome: {
                   status: 'completed',
                   result: { continue: task.input.continuation ?? 'Continue the work.' },
                 },
-              }),
-              context,
-            );
+              };
+            }, context);
+            await onAfterReviewCommit?.('continue', runtime.taskId);
             return;
           case 'invalid':
-            await runtime.commit(
-              () => ({
+            await runtime.commit(async tx => {
+              const attribution = await readReviewAttribution(tx, task.conversationId, task.owner);
+              await appendFeedback(tx, task.conversationId, runtime.taskId, runtime.now(), attribution, 'failed', {
+                reason: 'invalid_verdict',
+              });
+              return {
                 status: 'terminal',
                 outcome: { status: 'completed', result: { verdict: 'invalid' } },
-              }),
-              context,
-            );
+              };
+            }, context);
             return;
           case 'timeout':
             await runtime.sleepUntil(
@@ -153,86 +312,127 @@ export function createReviewGate(
             );
             return;
           case 'wait':
-            await runtime.commit(
-              () => ({
+            await runtime.commit(async tx => {
+              const attribution = await readReviewAttribution(tx, task.conversationId, task.owner);
+              return {
                 status: 'sleeping',
                 signals: [ReviewSignal.key('decision')],
-                checkpoint: { phase: 'decide' },
-              }),
-              context,
-            );
+                checkpoint: {
+                  phase: 'decide',
+                  ...(attribution ? { attribution } : {}),
+                },
+              };
+            }, context);
+            await onAfterReviewSleep?.(runtime.taskId);
             return;
         }
       },
-      decide: async (_task, runtime, context) => {
+      decide: async (task, runtime, context) => {
         const state = await runtime.readSignal(ReviewSignal, 'decision', context);
         const value: ReviewSignalValue = state?.kind === 'value' ? state.value : { kind: 'fail' };
+        const savedAttribution =
+          task.state.checkpoint.phase === 'decide' ? task.state.checkpoint.attribution : undefined;
         if (value.kind === 'continue') {
-          await runtime.commit(
-            () => ({
+          await runtime.commit(async tx => {
+            const attribution =
+              savedAttribution ?? (await readReviewAttribution(tx, task.conversationId, task.owner));
+            await appendFeedback(tx, task.conversationId, runtime.taskId, runtime.now(), attribution, 'continue', {
+              reason: value.reason ?? task.input.reason,
+              summary: value.summary ?? task.input.summary,
+            });
+            return {
               status: 'terminal',
               outcome: {
                 status: 'completed',
                 result: { continue: value.text ?? 'Continue the work.' },
               },
-            }),
-            context,
-          );
+            };
+          }, context);
+          await onAfterReviewCommit?.('continue', runtime.taskId);
           return;
         }
         if (value.kind === 'accept') {
-          await runtime.commit(
-            () => ({
+          await runtime.commit(async tx => {
+            const attribution =
+              savedAttribution ?? (await readReviewAttribution(tx, task.conversationId, task.owner));
+            await appendFeedback(tx, task.conversationId, runtime.taskId, runtime.now(), attribution, 'accept', {
+              reason: value.reason ?? task.input.reason,
+              summary: value.summary ?? task.input.summary,
+            });
+            return {
               status: 'terminal',
               outcome: { status: 'completed', result: {} },
-            }),
-            context,
-          );
+            };
+          }, context);
+          await onAfterReviewCommit?.('accept', runtime.taskId);
           return;
         }
         if (value.kind === 'invalid') {
-          await runtime.commit(
-            () => ({
+          await runtime.commit(async tx => {
+            const attribution =
+              savedAttribution ?? (await readReviewAttribution(tx, task.conversationId, task.owner));
+            await appendFeedback(tx, task.conversationId, runtime.taskId, runtime.now(), attribution, 'failed', {
+              reason: 'invalid_verdict',
+            });
+            return {
               status: 'terminal',
               outcome: { status: 'completed', result: { verdict: 'invalid' } },
-            }),
-            context,
-          );
+            };
+          }, context);
           return;
         }
-        await runtime.commit(
-          () => ({
+        await runtime.commit(async tx => {
+          const attribution =
+            savedAttribution ?? (await readReviewAttribution(tx, task.conversationId, task.owner));
+          await appendFeedback(tx, task.conversationId, runtime.taskId, runtime.now(), attribution, 'failed', {
+            reason: value.reason ?? 'review_failed',
+          });
+          return {
             status: 'terminal',
             outcome: { status: 'failed', error: { message: 'review_failed' } },
-          }),
-          context,
-        );
+          };
+        }, context);
       },
-      timeout: async (_task, runtime, context) => {
-        await runtime.commit(
-          () => ({
+      timeout: async (task, runtime, context) => {
+        const savedAttribution =
+          task.state.checkpoint.phase === 'timeout' ? task.state.checkpoint.attribution : undefined;
+        await runtime.commit(async tx => {
+          const attribution =
+            savedAttribution ?? (await readReviewAttribution(tx, task.conversationId, task.owner));
+          await appendFeedback(tx, task.conversationId, runtime.taskId, runtime.now(), attribution, 'failed', {
+            reason: 'review_timeout',
+          });
+          return {
             status: 'terminal',
             outcome: { status: 'failed', error: { message: 'review_timeout' } },
-          }),
-          context,
-        );
+          };
+        }, context);
       },
     },
-    abort: async (_task, runtime, context) => {
-      await runtime.commit(
-        () => ({
+    abort: async (task, runtime, context) => {
+      const checkpoint = task.state.checkpoint;
+      const savedAttribution =
+        checkpoint.phase === 'decide' || checkpoint.phase === 'timeout'
+          ? checkpoint.attribution
+          : undefined;
+      await runtime.commit(async tx => {
+        const attribution =
+          savedAttribution ?? (await readReviewAttribution(tx, task.conversationId, task.owner));
+        await appendFeedback(tx, task.conversationId, runtime.taskId, runtime.now(), attribution, 'aborted', {
+          reason: 'review_cancelled',
+        });
+        return {
           status: 'terminal',
           outcome: { status: 'aborted', reason: 'review_cancelled' },
-        }),
-        context,
-      );
+        };
+      }, context);
     },
   });
 
   const module: ModuleFactory = defineModule(ctx => {
     return {
       name: 'harness-eval-review',
-      tasks: [ReviewTask],
+      tasks: holdAfterReview ? [ReviewTask, ReviewBarrierTask] : [ReviewTask],
       hooks: [
         hook(GenerationTask, {
           async onYield(answer, _api: HookApi, _context) {
@@ -248,7 +448,10 @@ export function createReviewGate(
             const input = choose({ text, index, answer });
             index += 1;
             if (!input) return undefined;
-            return { kind: 'tasks', tasks: [hookTask(ReviewTask, input)] };
+            const tasks = holdAfterReview
+              ? [hookTask(ReviewTask, input), hookTask(ReviewBarrierTask, {})]
+              : [hookTask(ReviewTask, input)];
+            return { kind: 'tasks', tasks };
           },
         }),
       ],
@@ -257,6 +460,7 @@ export function createReviewGate(
       },
       stop() {
         harness = undefined;
+        rejectAllWaiters('review_gate_stopped');
       },
     };
   });
@@ -266,12 +470,57 @@ export function createReviewGate(
     get handles() {
       return handles;
     },
-    waitFor(predicate: (handle: ReviewHandle) => boolean = () => true) {
+    get barrierTaskIds() {
+      return barrierTaskIds;
+    },
+    waitFor(
+      predicate: (handle: ReviewHandle) => boolean = () => true,
+      waitOptions?: { readonly timeoutMs?: number; readonly signal?: AbortSignal },
+    ) {
       const existing = handles.find(predicate);
       if (existing) return Promise.resolve(existing);
-      return new Promise<ReviewHandle>(resolve => {
-        waiters.push({ predicate, resolve });
+      const timeoutMs = waitOptions?.timeoutMs ?? DEFAULT_REVIEW_WAIT_TIMEOUT_MS;
+      return new Promise<ReviewHandle>((resolve, reject) => {
+        if (waitOptions?.signal?.aborted) {
+          reject(new Error('review_wait_aborted'));
+          return;
+        }
+        const entry: (typeof waiters)[number] = {
+          predicate,
+          resolve: handle => {
+            waitOptions?.signal?.removeEventListener('abort', onAbort);
+            resolve(handle);
+          },
+          reject: err => {
+            waitOptions?.signal?.removeEventListener('abort', onAbort);
+            reject(err);
+          },
+          timer: setTimeout(() => {
+            const idx = waiters.indexOf(entry);
+            if (idx >= 0) waiters.splice(idx, 1);
+            waitOptions?.signal?.removeEventListener('abort', onAbort);
+            reject(new Error(`review_wait_timeout_after_${timeoutMs}ms`));
+          }, timeoutMs),
+        };
+        const onAbort = () => {
+          const idx = waiters.indexOf(entry);
+          if (idx >= 0) waiters.splice(idx, 1);
+          clearTimeout(entry.timer);
+          reject(new Error('review_wait_aborted'));
+        };
+        entry.timer.unref?.();
+        waitOptions?.signal?.addEventListener('abort', onAbort, { once: true });
+        waiters.push(entry);
       });
+    },
+    async releaseBarriers() {
+      if (!harness) throw new Error('review_gate_not_started');
+      for (const taskId of barrierTaskIds) {
+        await harness.signal(taskId, ReviewBarrierSignal, 'release', { release: true }, BACKGROUND_CONTEXT);
+      }
+    },
+    abortWaiters(reason = 'review_wait_cancelled') {
+      rejectAllWaiters(reason);
     },
     async decide(
       handle: ReviewHandle,

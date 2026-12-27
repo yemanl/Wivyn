@@ -1,7 +1,8 @@
-import type { Conversation, Submission as DurableSubmission, Tx } from '@earendil-works/pi-durable';
+import type { Conversation, EntryRecord, Submission as DurableSubmission, Tx } from '@earendil-works/pi-durable';
 import type { Admission, ConversationMetadata, SubmissionSchema, TaskKind, Turn } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { EvidenceTurn } from '../../runtime/mind.js';
+import type { DerivedFeedbackRecord, EntryClassification } from './registry.js';
 import type { ConversationMessage, TruncationKind } from './transcript.js';
 
 export type SubmissionInput = z.input<typeof SubmissionSchema>;
@@ -18,6 +19,7 @@ export type RequestResult = {
   readonly requestId: string;
   readonly status: Turn['status'];
   readonly reply: string;
+  readonly finalAnswer?: string;
   readonly toolResults: readonly RequestToolResult[];
   readonly truncation?: TruncationKind;
 };
@@ -32,6 +34,28 @@ export type InternalReportMeta = {
   readonly status: 'finished' | 'failed';
   readonly kind: TaskKind;
   readonly description: string;
+};
+
+export type RoutineMeta = {
+  readonly automationId: string;
+  readonly runId: string;
+  readonly name: string;
+};
+
+export type FeedbackDecision = 'continue' | 'accept' | 'aborted' | 'failed';
+
+export type FeedbackEntryData = {
+  producer: string;
+  reviewTaskId: number;
+  generationTaskId: number;
+  conversationId: string;
+  delegationRequestId: string | null;
+  runRequestIds: string[];
+  candidateAnswerEntryId: number;
+  decision: FeedbackDecision;
+  decidedAt: number;
+  reason?: string;
+  summary?: string;
 };
 
 export type LegacyReportLookup = {
@@ -107,6 +131,44 @@ export type ConversationsApi = {
     report: InternalReportMeta;
     legacyMessage?: string | undefined;
   }): Promise<Admission>;
+  /**
+   * Internal-only: idempotently admit and submit a routine (automation) trigger with durable `origin: 'routine'`
+   * provenance and custom `wivyn.routine-trigger` entry kind. Never exposed on the public wire contract, never
+   * invokes `firstMessageListeners` or owner-speech input contributions.
+   */
+  admitRoutineTrigger(input: {
+    conversationId: string;
+    requestId: string;
+    message: string;
+    routine: RoutineMeta;
+    mode?: 'followUp' | 'steer' | undefined;
+  }): Promise<Admission>;
+  /**
+   * Durable internal feedback records (`wivyn.feedback`) for a conversation, with execution status derived from
+   * committed entries and live state (`executed` with `continuationEntryId`, `pending`, or `abandoned`).
+   */
+  feedbackRecords(conversationId: string): Promise<readonly DerivedFeedbackRecord[]>;
+  /**
+   * Classify the complete durable history of a native Pi Durable conversation using its Admissions ledger,
+   * independently verified Pi submissions, and live state. Returns `undefined` when the conversation cannot be
+   * resolved so callers can fall back conservatively without asserting owner authorship.
+   */
+  classifyNativeConversation(
+    nativeId: Conversation['id'],
+  ): Promise<
+    { readonly classification: EntryClassification; readonly allEntries: readonly EntryRecord[] } | undefined
+  >;
+  /**
+   * Returns true if the settled answer for `requestId` ended via an aborted `onYield` review or aborted run-end
+   * cut (`decision: 'aborted'` or terminal generation outcome `'aborted'`), so notification consumers never
+   * announce unverified aborted reviews as completed.
+   */
+  wasReviewAborted(conversationId: string, requestId: string): Promise<boolean>;
+  /**
+   * The latest placed turn of a conversation ordered by committed entry ID (falling back to the last admitted
+   * turn when none is placed), so notification consumers select by placement order rather than admission order.
+   */
+  latestPlacedTurn(conversationId: string): Promise<Turn | undefined>;
   /**
    * Internal-only: upgrade existing legacy background task report admissions in place (both the original
    * owner conversation and any pre-upgrade forks holding inherited admissions) without submitting or enabling
