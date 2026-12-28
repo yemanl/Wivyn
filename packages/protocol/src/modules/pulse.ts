@@ -18,14 +18,8 @@ export const ReminderSchema = z.strictObject({
   createdAt: z.iso.datetime(),
   firedAt: z.iso.datetime().nullable(),
 });
-export const QuietHoursSchema = z.strictObject({
-  enabled: z.boolean(),
-  startMinute: z.number().int().min(0).max(1439),
-  endMinute: z.number().int().min(0).max(1439),
-});
 export type ReminderStatus = z.infer<typeof ReminderStatusSchema>;
 export type Reminder = z.infer<typeof ReminderSchema>;
-export type QuietHours = z.infer<typeof QuietHoursSchema>;
 export const pulse = defineContract({
   name: 'pulse',
   methods: {
@@ -77,10 +71,6 @@ export const pulse = defineContract({
     reminderDismiss: {
       input: z.strictObject({ id: MindIdSchema }),
       output: z.strictObject({ dismissed: z.boolean() }),
-    },
-    quietHours: {
-      input: z.strictObject({ settings: QuietHoursSchema.optional() }),
-      output: QuietHoursSchema,
     },
   },
   events: { changed: z.strictObject({}), presence: PresenceSchema, reminder: ReminderSchema },

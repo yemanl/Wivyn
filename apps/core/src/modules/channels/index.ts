@@ -7,14 +7,12 @@ import {
   section,
 } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
-import type { AutomationRun } from '../automations/schema.js';
 import { createTelegramSendTool, handleOwnerSlash, renderChannelsSection } from './commands.js';
 import {
   applyConfigurePatch,
   ChannelIncomingEventSchema,
   channelsContract,
   defaultTelegramConfig,
-  formatAutomationRunMessage,
   loadChannelsConfig,
   normalizeApiBaseUrl,
   normalizeChatIds,
@@ -35,13 +33,23 @@ import {
   sendChunkedText,
   sleepAbortable,
   telegramMessageRequestId,
+  type ChunkProgress,
+  TelegramApiError,
   type TelegramClient,
   type TelegramMessage,
 } from './telegram.js';
 
+export type ChannelsSendResult = {
+  sentCount: number;
+  chatIds: string[];
+  deferred?: boolean;
+  failedChatIds?: string[];
+  errors?: Record<string, string>;
+};
+
 export type ChannelsApi = {
   status(): TelegramStatus;
-  sendToOwner(text: string): Promise<{ sentCount: number; chatIds: string[] }>;
+  sendToOwner(text: string, options?: { chatId?: string | null; progress?: ChunkProgress }): Promise<ChannelsSendResult>;
 };
 
 declare module '../../runtime/module.js' {
@@ -83,7 +91,6 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
     let pollController: AbortController | null = null;
     let pollPromise: Promise<void> | null = null;
     let pollGeneration = 0;
-    let unsubscribeAutomations = () => {};
 
     const emitChanged = () => ctx.emit('changed', {});
 
@@ -104,8 +111,6 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
         apiBaseUrl: config.apiBaseUrl,
         allowedChatIds: [...config.allowedChatIds],
         activeConversationId: config.activeConversationId,
-        forwardReminders: config.forwardReminders,
-        forwardAutomations: config.forwardAutomations,
         lastPollAt,
         lastError,
         pendingPairingCode,
@@ -125,19 +130,46 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
     async function sendToChats(
       text: string,
       targets: readonly string[],
-    ): Promise<{ sentCount: number; chatIds: string[] }> {
-      if (!config.botToken || targets.length === 0) return { sentCount: 0, chatIds: [] };
+      progress?: ChunkProgress,
+    ): Promise<ChannelsSendResult> {
+      if (!config.botToken || targets.length === 0) return { sentCount: 0, chatIds: [], deferred: true };
       const client = makeClient(config.botToken, config.apiBaseUrl);
       const chatIds: string[] = [];
+      const failedChatIds: string[] = [];
+      const errors: Record<string, string> = {};
       let sentCount = 0;
+      let deferred = false;
       for (const chatId of targets) {
-        const count = await sendChunkedText(client, chatId, text, shutdownController.signal);
-        if (count > 0) {
-          chatIds.push(chatId);
-          sentCount += count;
+        try {
+          const count = await sendChunkedText(client, chatId, text, shutdownController.signal, {
+            start: progress?.start ?? 0,
+            beforeSend: () => config.enabled && config.allowedChatIds.includes(chatId) && (progress?.beforeSend() ?? true),
+            confirmed(next, complete) {
+              sentCount++;
+              progress?.confirmed(next, complete);
+            },
+          });
+          if (count > 0) {
+            chatIds.push(chatId);
+
+          } else {
+            failedChatIds.push(chatId);
+          }
+        } catch (error) {
+          failedChatIds.push(chatId);
+          const code = error instanceof TelegramApiError ? error.statusCode : undefined;
+          if (shutdownController.signal.aborted || !code || code < 400 || code >= 500 || [408, 425, 429].includes(code)) deferred = true;
+          const rawMsg = error instanceof Error ? error.message : String(error);
+          errors[chatId] = redactTelegramToken(rawMsg, config.botToken).slice(0, 500);
         }
       }
-      return { sentCount, chatIds };
+      return {
+        sentCount,
+        chatIds,
+        ...(deferred ? { deferred } : {}),
+        ...(failedChatIds.length > 0 ? { failedChatIds } : {}),
+        ...(Object.keys(errors).length > 0 ? { errors } : {}),
+      };
     }
 
     const askConversation = (text: string, signal: AbortSignal, requestId: string) =>
@@ -219,8 +251,14 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
         }),
       );
       await client.sendChatAction({ chatId, action: 'typing' }, signal).catch(() => {});
-      const reply = await askConversation(text, signal, telegramMessageRequestId(chatId, message.message_id));
-      if (reply && !signal.aborted) await sendChunkedText(client, chatId, reply, signal);
+      const requestId = telegramMessageRequestId(chatId, message.message_id);
+      if (ctx.has('proactivity')) ctx.use('proactivity').registerTelegramRequest(requestId, chatId);
+      const reply = await askConversation(text, signal, requestId);
+      const beforeSend = () => config.enabled && config.allowedChatIds.includes(chatId) &&
+        (!ctx.has('proactivity') || ctx.use('proactivity').canReply(requestId, chatId));
+      if (reply && !signal.aborted && beforeSend()) {
+        await sendChunkedText(client, chatId, reply, signal, {start: 0, beforeSend, confirmed() {}});
+      }
     }
 
     async function stopPolling(): Promise<void> {
@@ -308,33 +346,27 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       });
     }
 
-    async function handleAutomationCompleted(run: AutomationRun): Promise<void> {
-      if (stopped || !config.enabled || !config.forwardAutomations || !config.botToken) return;
-      if (config.allowedChatIds.length === 0) return;
-      if (run.status !== 'succeeded' && run.status !== 'failed') return;
-      let name: string | undefined;
-      if (ctx.has('automations')) {
-        try {
-          const all = ctx.use('automations').list({ includeDisabled: true });
-          name = all.find(a => a.id === run.automationId)?.name;
-        } catch {
-          name = undefined;
-        }
-      }
-      await sendToChats(formatAutomationRunMessage(run, name), config.allowedChatIds);
-    }
-
     const telegramSendTool = createTelegramSendTool({
+      ctx,
       getConfig: () => config,
       sendToChats,
     });
 
     const api: ChannelsApi = {
       status: () => currentStatus(),
-      sendToOwner: async text =>
-        config.enabled && config.botToken && config.allowedChatIds.length > 0
-          ? sendToChats(text, config.allowedChatIds)
-          : { sentCount: 0, chatIds: [] },
+      sendToOwner: async (text, sendOptions) => {
+        if (!config.enabled || !config.botToken || config.allowedChatIds.length === 0) {
+          return { sentCount: 0, chatIds: [], deferred: true };
+        }
+        const targetChatId = sendOptions?.chatId?.trim() || null;
+        if (targetChatId) {
+          if (!config.allowedChatIds.includes(targetChatId)) {
+            return { sentCount: 0, chatIds: [], deferred: true };
+          }
+          return sendToChats(text, [targetChatId], sendOptions?.progress);
+        }
+        return sendToChats(text, config.allowedChatIds);
+      },
     };
 
     return {
@@ -371,7 +403,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
           const targets = chatId ? [chatId] : config.allowedChatIds;
           if (targets.length === 0) throw new ModuleError('no_paired_chats');
           const result = await sendToChats(text, targets);
-          return { ok: result.sentCount > 0, ...result };
+          return { ok: result.sentCount > 0, sentCount: result.sentCount, chatIds: result.chatIds };
         },
         testConnection: async ({ botToken, apiBaseUrl }) => {
           const token = botToken?.trim() || config.botToken;
@@ -424,19 +456,12 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
         const loaded = await loadChannelsConfig(configPath);
         config = loaded.config;
         lastError = loaded.error;
-        if (ctx.has('automations')) {
-          unsubscribeAutomations = ctx.use('automations').onRunCompleted(run => {
-            void handleAutomationCompleted(run).catch(() => {});
-          });
-        }
       },
       ready() {
         if (!stopped && config.enabled && config.botToken) startPolling();
       },
       async stop() {
         stopped = true;
-        unsubscribeAutomations();
-        unsubscribeAutomations = () => {};
         shutdownController.abort();
         await stopPolling();
       },

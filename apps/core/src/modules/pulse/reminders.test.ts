@@ -3,33 +3,35 @@ import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Reminder } from '@wivyn/protocol';
+import type { QuietHoursConfig, Reminder } from '@wivyn/protocol';
 import { openCore } from '../../testing/core.js';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
-import { DEFAULT_QUIET_HOURS, isInQuietHours } from './reminders.js';
+import { defaultTimeZone, isInQuietHours } from '../proactivity/time.js';
 
 function localTime(hour: number, minute: number): number {
   return new Date(2026, 10, 21, hour, minute, 0, 0).getTime();
 }
 
 test('isInQuietHours handles overnight, daytime, disabled, and equal-boundary ranges', () => {
-  assert.equal(isInQuietHours(localTime(22, 59), DEFAULT_QUIET_HOURS), false);
-  assert.equal(isInQuietHours(localTime(23, 0), DEFAULT_QUIET_HOURS), true);
-  assert.equal(isInQuietHours(localTime(2, 30), DEFAULT_QUIET_HOURS), true);
-  assert.equal(isInQuietHours(localTime(7, 59), DEFAULT_QUIET_HOURS), true);
-  assert.equal(isInQuietHours(localTime(8, 0), DEFAULT_QUIET_HOURS), false);
+  const tz = defaultTimeZone();
+  const defaultQuiet: QuietHoursConfig = { enabled: true, startMinute: 23 * 60, endMinute: 8 * 60, timezone: tz };
+  assert.equal(isInQuietHours(localTime(22, 59), defaultQuiet), false);
+  assert.equal(isInQuietHours(localTime(23, 0), defaultQuiet), true);
+  assert.equal(isInQuietHours(localTime(2, 30), defaultQuiet), true);
+  assert.equal(isInQuietHours(localTime(7, 59), defaultQuiet), true);
+  assert.equal(isInQuietHours(localTime(8, 0), defaultQuiet), false);
 
-  const daytime = { enabled: true, startMinute: 13 * 60, endMinute: 15 * 60 };
+  const daytime: QuietHoursConfig = { enabled: true, startMinute: 13 * 60, endMinute: 15 * 60, timezone: tz };
   assert.equal(isInQuietHours(localTime(12, 59), daytime), false);
   assert.equal(isInQuietHours(localTime(13, 0), daytime), true);
   assert.equal(isInQuietHours(localTime(14, 59), daytime), true);
   assert.equal(isInQuietHours(localTime(15, 0), daytime), false);
 
-  assert.equal(isInQuietHours(localTime(2, 0), { ...DEFAULT_QUIET_HOURS, enabled: false }), false);
-  assert.equal(isInQuietHours(localTime(2, 0), { enabled: true, startMinute: 600, endMinute: 600 }), false);
+  assert.equal(isInQuietHours(localTime(2, 0), { ...defaultQuiet, enabled: false }), false);
+  assert.equal(isInQuietHours(localTime(2, 0), { enabled: true, startMinute: 600, endMinute: 600, timezone: tz }), false);
 });
 
-test('reminders persist, fire on schedule, honor quiet hours when requested, and can be dismissed or cancelled', async () => {
+test('reminders persist, fire on schedule, honor proactivity quiet hours when requested, and can be dismissed or cancelled', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-reminders-'));
   let now = localTime(2, 0);
   let ctx!: ModuleContext;
@@ -45,11 +47,13 @@ test('reminders persist, fire on schedule, honor quiet hours when requested, and
   const firedEvents = () =>
     core.events.filter(e => e.module === 'pulse' && e.event === 'reminder').map(e => e.payload as Reminder);
   try {
-    const quiet = await core.pulse.quietHours({});
-    assert.deepEqual(quiet, DEFAULT_QUIET_HOURS);
+    const initialPrefs = await core.proactivity.preferences({});
+    assert.equal(initialPrefs.preferences.quietHours.enabled, true);
+    assert.equal(initialPrefs.preferences.quietHours.startMinute, 23 * 60);
+    assert.equal(initialPrefs.preferences.quietHours.endMinute, 8 * 60);
 
     const conversationId = await core.root();
-    // Explicit alarm fires even during quiet hours (respectQuietHours = false).
+    // Explicit alarm fires even during quiet hours (respectQuietHours = false -> urgency 'urgent').
     const explicit = await core.pulse.reminderCreate({
       title: '检查构建结果',
       body: '看看 nightly 有没有跑绿',
@@ -107,12 +111,13 @@ test('reminders persist, fire on schedule, honor quiet hours when requested, and
     assert.equal(firedAfterRestart[0]!.id, quietRespecting.id);
     assert.equal(firedAfterRestart[0]!.status, 'fired');
 
-    // Update quiet hours and verify persistence.
-    const updated = await core.pulse.quietHours({
-      settings: { enabled: true, startMinute: 24 * 60 - 30, endMinute: 9 * 60 },
+    // Update quiet hours via proactivity and verify persistence.
+    const updated = await core.proactivity.updatePreferences({
+      quietHours: { enabled: true, startMinute: 24 * 60 - 30, endMinute: 9 * 60 },
     });
-    assert.deepEqual(updated, { enabled: true, startMinute: 23 * 60 + 30, endMinute: 9 * 60 });
-    assert.deepEqual(await core.pulse.quietHours({}), updated);
+    assert.equal(updated.preferences.quietHours.startMinute, 23 * 60 + 30);
+    assert.equal(updated.preferences.quietHours.endMinute, 9 * 60);
+    assert.deepEqual((await core.proactivity.preferences({})).preferences.quietHours, updated.preferences.quietHours);
   } finally {
     await core.close();
     await rm(root, { recursive: true, force: true });

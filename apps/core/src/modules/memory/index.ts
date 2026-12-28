@@ -9,7 +9,14 @@ import { openSearchIndex, type SearchIndex } from './search.js';
 import { type MemoryStore, openMemoryStore } from './store.js';
 import { collapseAndOrderTypedOps, createTypedBatchState, planTypedForget, planTypedWrite } from './typed.js';
 import { compareFactsForDedup, extractCanonicalTokens, normalizeFact } from './typed-normalize.js';
-import { recallTyped, renderTypedMemoryPrompt } from './typed-recall.js';
+import type { SQLInputValue } from 'node:sqlite';
+import type { TypedFactRow, TypedRecordRow } from './typed.js';
+import {
+  recallTyped,
+  renderTypedMemoryPrompt,
+  toTypedFactView,
+  toTypedRecordView,
+} from './typed-recall.js';
 import { consolidateTyped } from './typed-sleep.js';
 import type { MemoryApi } from './types.js';
 import { memoryViews } from './views.js';
@@ -248,6 +255,106 @@ export default defineModule(ctx => {
         return { userProfile, behavior };
       },
       consolidateTyped: now => consolidateTyped(mind, now),
+      briefingKeys(ops) {
+        const keys = new Set<string>();
+        const priorNonOwner: string[] = [];
+        const refinements: { predecessor: string; successor: string }[] = [];
+        for (const op of ops) {
+          if (op.module !== 'memory' || !op.after) continue;
+          const row = op.after as Record<string, unknown>;
+          if (op.op === 'memory_facts') {
+            const key = 'fact:' + row.id;
+            keys.add(key);
+            const before = op.before as TypedFactRow | null;
+            if (before && before.provenance_origin !== 'owner') priorNonOwner.push(key);
+            if (row.superseded_by && row.superseded_by !== before?.superseded_by)
+              refinements.push({ predecessor: key, successor: 'fact:' + row.superseded_by });
+          }
+          if (op.op === 'memory_fact_evidence') keys.add('fact:' + row.fact_id);
+          if (op.op === 'memory_records') keys.add('workstream:' + row.path);
+        }
+        return { keys: [...keys], priorNonOwner, refinements };
+      },
+      listRecords: options => {
+        const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+        const where: string[] = [];
+        const params: SQLInputValue[] = [];
+        if (options?.type) {
+          where.push('r.type = ?');
+          params.push(options.type);
+        }
+        if (options?.lifecycleStatuses && options.lifecycleStatuses.length > 0) {
+          where.push(`r.lifecycle_status IN (${options.lifecycleStatuses.map(() => '?').join(', ')})`);
+          params.push(...options.lifecycleStatuses);
+        }
+        if (options?.updatedAfterMs !== undefined) {
+          if (options.afterPath !== undefined) {
+            where.push('(r.updated_at > ? OR (r.updated_at = ? AND r.path > ?))');
+            params.push(options.updatedAfterMs, options.updatedAfterMs, options.afterPath);
+          } else {
+            where.push('r.updated_at > ?');
+            params.push(options.updatedAfterMs);
+          }
+        }
+        const recordOrder = options?.order === 'asc' ? 'ASC' : 'DESC';
+        params.push(limit);
+        const rows = mind.db
+          .prepare(
+            `SELECT r.*, (SELECT count(*) FROM memory_facts f WHERE f.record_path = r.path AND f.status = 'active') AS active_count
+             FROM memory_records r
+             ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+             ORDER BY r.updated_at ${recordOrder}, r.path ASC
+             LIMIT ?`,
+          )
+          .all(...params) as (TypedRecordRow & { active_count: number })[];
+        const contributors = mind.db.prepare(
+          'SELECT id, provenance_origin AS provenanceOrigin FROM memory_facts WHERE record_path = ?',
+        );
+        return rows.map(row => ({
+          ...toTypedRecordView(row, Number(row.active_count ?? 0)),
+          contributors: contributors.all(row.path) as { id: string; provenanceOrigin: string }[],
+        }));
+      },
+      listRecentFacts: options => {
+        const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+        const where: string[] = [];
+        const params: SQLInputValue[] = [];
+        if (options?.types && options.types.length > 0) {
+          where.push(`type IN (${options.types.map(() => '?').join(', ')})`);
+          params.push(...options.types);
+        }
+        if (options?.statuses && options.statuses.length > 0) {
+          where.push(`status IN (${options.statuses.map(() => '?').join(', ')})`);
+          params.push(...options.statuses);
+        }
+        if (options?.updatedAfterMs !== undefined) {
+          if (options.afterId !== undefined) {
+            where.push('(updated_at > ? OR (updated_at = ? AND id > ?))');
+            params.push(options.updatedAfterMs, options.updatedAfterMs, options.afterId);
+          } else {
+            where.push('updated_at > ?');
+            params.push(options.updatedAfterMs);
+          }
+        }
+        const factOrder = options?.order === 'asc' ? 'ASC' : 'DESC';
+        params.push(limit);
+        const rows = mind.db
+          .prepare(
+            `SELECT *, EXISTS (
+               SELECT 1 FROM memory_fact_evidence e
+               WHERE e.fact_id = memory_facts.id AND e.provenance_origin != 'owner'
+             ) AS non_owner_evidence FROM memory_facts
+             ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+             ORDER BY updated_at ${factOrder}, id ASC
+             LIMIT ?`,
+          )
+          .all(...params) as (TypedFactRow & { non_owner_evidence: number })[];
+        return rows.map(row => ({
+          hasNonOwnerEvidence: Boolean(row.non_owner_evidence),
+          ...toTypedFactView(row),
+          updatedAt: new Date(row.updated_at).toISOString(),
+        }));
+      },
     } satisfies MemoryApi,
     async start() {
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });

@@ -136,7 +136,10 @@ test('structured silent for agent & code_dry_run suppresses all channels, while 
       botToken: tgToken,
       apiBaseUrl: telegram.baseUrl,
       allowedChatIds: ['9001'],
-      forwardAutomations: true,
+    });
+    await core.proactivity.updatePreferences({
+      quietHours: { enabled: false },
+      defaultDelivery: 'both',
     });
 
     // 1. Silent agent routine -> status 'silent', zero runCompleted, zero notifications.posted, zero Telegram
@@ -290,7 +293,10 @@ test('event-triggered routine uses M3 routine provenance and delivers strictly f
       botToken: tgToken,
       apiBaseUrl: telegram.baseUrl,
       allowedChatIds: ['9002'],
-      forwardAutomations: true,
+    });
+    await core.proactivity.updatePreferences({
+      quietHours: { enabled: false },
+      defaultDelivery: 'both',
     });
 
     const routine = await core.automations.create({
@@ -410,7 +416,10 @@ test('routine turn with onYield superseded candidate delivers strictly finalAnsw
       botToken: tgToken,
       apiBaseUrl: telegram.baseUrl,
       allowedChatIds: ['9003'],
-      forwardAutomations: true,
+    });
+    await core.proactivity.updatePreferences({
+      quietHours: { enabled: false },
+      defaultDelivery: 'both',
     });
 
     const routine = await core.automations.create({
@@ -813,6 +822,7 @@ test('aborted onYield review fails routine without delivering candidate, does no
 
   let core = await openCore(root, { env: model.env(), extra: [gate.module] });
   try {
+    await core.proactivity.updatePreferences({ quietHours: { enabled: false } });
     const routine = await core.automations.create({
       name: 'Abort During Review Routine',
       mode: 'agent',
@@ -922,6 +932,7 @@ test('non-terminal routine_report_silent mixed with ordinary tool does not suppr
 
   const core = await openCore(root, { env: model.env() });
   try {
+    await core.proactivity.updatePreferences({ quietHours: { enabled: false } });
     const routine = await core.automations.create({
       name: 'Mixed Tool Alert Routine',
       mode: 'agent',
@@ -1080,7 +1091,7 @@ async function main() {
         automationsModule({
           pollIntervalMs: 0,
           disableBuiltinWebhook: true,
-          getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+          isInQuietHours: () => false,
           isIdle: async () => {
             console.log('CHECKPOINT:GATE_BLOCKED');
             await new Promise(() => {});

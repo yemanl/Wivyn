@@ -428,6 +428,21 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             });
             continue;
           }
+          // Refinements can retain an earlier fact ID or owner provenance. Attach
+          // every contributing route before the journal makes these changes visible.
+          if (ctx.has('proactivity')) {
+            const keys = memory.briefingKeys(plan.ops);
+            if (!hasNonOwnerOrigin) ctx.use('proactivity').captureMemory(keys);
+            for (const evidence of verifiedEvidence) {
+              if (evidence.provenanceOrigin === 'owner') continue;
+              const {conversationId, requestId} = evidence.turn;
+              const runId = evidence.provenanceOrigin === 'routine' && ctx.has('automations')
+                ? ctx.use('automations').runIdForRequest(conversationId, requestId) : undefined;
+              const taskId = evidence.provenanceOrigin === 'backgroundTask' && ctx.has('task')
+                ? ctx.use('task').taskIdForReport(conversationId, requestId) : undefined;
+              ctx.use('proactivity').captureMemory(keys, {runId, taskId});
+            }
+          }
           typedBatchOps.push(
             ...plan.ops.map(op => {
               if (

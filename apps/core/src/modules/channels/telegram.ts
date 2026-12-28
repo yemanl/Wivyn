@@ -276,17 +276,27 @@ export function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+export type ChunkProgress = {
+  start: number;
+  beforeSend(): boolean;
+  confirmed(next: number, complete: boolean): void;
+};
+
 export async function sendChunkedText(
   client: TelegramClient,
   chatId: string,
   text: string,
   signal?: AbortSignal,
+  progress?: ChunkProgress,
 ): Promise<number> {
   let count = 0;
-  for (const chunk of chunkTelegramText(text, TELEGRAM_MAX_CHUNK_CHARS)) {
-    if (signal?.aborted) break;
-    await client.sendMessage({ chatId, text: chunk }, signal);
+  const chunks = chunkTelegramText(text, TELEGRAM_MAX_CHUNK_CHARS);
+  for (let i = progress?.start ?? 0; i < chunks.length; i++) {
+    signal?.throwIfAborted();
+    if (progress && !progress.beforeSend()) throw new Error('delivery_deferred');
+    await client.sendMessage({ chatId, text: chunks[i]! }, signal);
     count += 1;
+    progress?.confirmed(i + 1, i + 1 === chunks.length);
   }
   return count;
 }

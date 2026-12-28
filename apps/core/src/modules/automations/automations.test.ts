@@ -8,7 +8,7 @@ import {
   createClient,
   ModuleError,
   type ModuleEvent,
-  pulse as pulseContract,
+  proactivity as proactivityContract,
   readEvent,
 } from '@wivyn/protocol';
 import { BUILT_IN_MODULE_NAMES, builtInModules } from '../index.js';
@@ -83,7 +83,7 @@ test('missed-run catch-up runs at most once within 7 days, logs collapsed slots,
     modules: [
       automationsModule({
         pollIntervalMs: 0,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ prompt, runId }) => {
           runsTriggered.push({ prompt, runId });
           return { summary: 'Caught up cleanly' };
@@ -195,7 +195,7 @@ test('quiet hours (pulse), active hours, idleOnly gating, and code_dry_run promp
       })),
     ],
   });
-  const pulseClient = createClient(pulseContract, () => ({
+  const proactivityClient = createClient(proactivityContract, () => ({
     call: (module, method, input) => host.call({ module, method, input }),
     on: () => () => {},
   }));
@@ -203,9 +203,9 @@ test('quiet hours (pulse), active hours, idleOnly gating, and code_dry_run promp
   try {
     const api = ctx.use('automations');
 
-    // Configure pulse quiet hours explicitly via pulse protocol (23:00 -> 08:00).
-    await pulseClient.quietHours({
-      settings: { enabled: true, startMinute: 23 * 60, endMinute: 8 * 60 },
+    // Configure quiet hours via proactivity protocol (23:00 -> 08:00 in host timezone).
+    await proactivityClient.updatePreferences({
+      quietHours: { enabled: true, startMinute: 23 * 60, endMinute: 8 * 60 },
     });
 
     const gated = api.create({

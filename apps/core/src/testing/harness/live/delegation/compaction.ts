@@ -7,10 +7,10 @@ const SUMMARY_PREFIX =
   'The conversation history before this point was compacted into the following summary:\n\n<summary>\n';
 
 /**
- * Compact only once the audit turn adds real history beyond the system/tool baseline (~7.6k estimated tokens). One
+ * Compact only once the audit turn adds real history beyond the system/tool baseline (~8.0k estimated tokens). One
  * real audit turn exceeds this, while an empty or trivial turn yields no cut and is reported as a missing compaction.
  */
-export const HANDOFF_KEEP_RECENT_TOKENS = 7_650;
+export const HANDOFF_KEEP_RECENT_TOKENS = 8_150;
 
 function handoffCompactionSettings() {
   return {

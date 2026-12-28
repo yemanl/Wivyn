@@ -127,8 +127,20 @@ export function pulseViews(
   return {
     presence: async () => {
       const value = presence().read();
+      if (
+        value.text !== null &&
+        value.composedAt !== null &&
+        ctx.has('proactivity') &&
+        !ctx.use('proactivity').canSurfacePresence(value.composedAt, value.text)
+      ) {
+        return { text: null, composedAt: null };
+      }
+      const safeText =
+        value.text !== null && ctx.has('proactivity')
+          ? ctx.use('proactivity').sanitizeText(value.text)
+          : value.text;
       return {
-        text: value.text,
+        text: safeText,
         composedAt: value.composedAt === null ? null : new Date(value.composedAt).toISOString(),
       };
     },
@@ -305,10 +317,6 @@ export function pulseViews(
     },
     reminderDismiss: async ({ id }: z.input<typeof pulse.methods.reminderDismiss.input>) => {
       return { dismissed: reminders ? reminders().dismiss(id) : false };
-    },
-    quietHours: async ({ settings }: z.input<typeof pulse.methods.quietHours.input>) => {
-      if (!reminders) throw new ModuleError('reminders_unavailable');
-      return settings ? reminders().setQuietHours(settings) : reminders().getQuietHours();
     },
   };
 }

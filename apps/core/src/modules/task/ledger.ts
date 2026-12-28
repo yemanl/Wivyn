@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS background_tasks (
   id TEXT PRIMARY KEY,
   owner_conversation_id TEXT NOT NULL,
   parent_request_id TEXT,
+  outreach_origin TEXT NOT NULL DEFAULT 'unknown',
   child_conversation_id TEXT,
   child_native_id INTEGER,
   child_request_id TEXT NOT NULL,
@@ -38,11 +39,23 @@ CREATE INDEX IF NOT EXISTS background_tasks_cleanup_pending
   ON background_tasks(cleanup_pending) WHERE cleanup_pending = 1;
 `;
 
+export type TaskBriefingOptions = {
+    sinceMs?: number;
+    afterId?: string;
+    includeActive?: boolean;
+    onlyActive?: boolean;
+    order?: 'asc' | 'desc';
+    limit?: number;
+  };
+
+export type TaskOrigin = 'owner' | 'unknown' | `routine:${string}`;
+
 export type BackgroundTaskStatus = 'queued' | 'running' | 'finished' | 'failed' | 'stopped';
 
 export type BackgroundTaskRecord = {
   id: string;
   ownerConversationId: string;
+  outreachOrigin: TaskOrigin;
   parentRequestId: string | null;
   childConversationId: string | null;
   childNativeId: number | null;
@@ -64,6 +77,7 @@ export type BackgroundTaskRecord = {
 export type InsertQueuedTaskInput = {
   id: string;
   ownerConversationId: string;
+  outreachOrigin?: TaskOrigin;
   parentRequestId?: string | null | undefined;
   childConversationId?: string | null | undefined;
   childNativeId?: number | null | undefined;
@@ -100,6 +114,7 @@ function toRecord(row: DbRow): BackgroundTaskRecord {
   return {
     id: String(row.id),
     ownerConversationId: String(row.owner_conversation_id),
+    outreachOrigin: row.outreach_origin as TaskOrigin,
     parentRequestId: optStr(row.parent_request_id),
     childConversationId: optStr(row.child_conversation_id),
     childNativeId: optNum(row.child_native_id),
@@ -124,6 +139,9 @@ export async function openTasksLedger(directory: string, now: () => number) {
   const db = new DatabaseSync(join(directory, 'tasks.sqlite'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(BACKGROUND_TASKS_SCHEMA);
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('background_tasks') WHERE name='outreach_origin'").get()) {
+    db.exec("ALTER TABLE background_tasks ADD COLUMN outreach_origin TEXT NOT NULL DEFAULT 'unknown'");
+  }
 
   let closed = false;
 
@@ -144,15 +162,16 @@ export async function openTasksLedger(directory: string, now: () => number) {
     const reportRequestId = input.reportRequestId ?? reportRequestIdFor(input.id);
     db.prepare(
       `INSERT INTO background_tasks (
-        id, owner_conversation_id, parent_request_id, child_conversation_id, child_native_id,
+        id, owner_conversation_id, parent_request_id, outreach_origin, child_conversation_id, child_native_id,
         child_request_id, kind, description, prompt, status, result_summary, error,
         report_request_id, reported_at, cleanup_pending, created_at, started_at, ended_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', NULL, NULL, ?, NULL, 0, ?, NULL, NULL)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', NULL, NULL, ?, NULL, 0, ?, NULL, NULL)
       ON CONFLICT(id) DO NOTHING`,
     ).run(
       input.id,
       input.ownerConversationId,
       input.parentRequestId ?? null,
+      input.outreachOrigin ?? 'unknown',
       input.childConversationId ?? null,
       input.childNativeId ?? null,
       input.childRequestId,
@@ -163,6 +182,34 @@ export async function openTasksLedger(directory: string, now: () => number) {
       ts,
     );
     return toRecord(db.prepare('SELECT * FROM background_tasks WHERE id = ?').get(input.id) as DbRow);
+  }
+
+  function listTasksForBriefing(options?: TaskBriefingOptions): BackgroundTaskRecord[] {
+    const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
+    const asc = options?.order === 'asc';
+    const sinceMs = options?.sinceMs ?? (asc ? -1 : Number.MAX_SAFE_INTEGER);
+    const compare = asc ? '>' : '<';
+    const afterId = options?.afterId ?? '';
+    const order = options?.order === 'asc' ? 'ASC' : 'DESC';
+    const includeActive = options?.includeActive ?? true;
+    const tsCond =
+      options?.afterId !== undefined
+        ? `(COALESCE(ended_at, started_at, created_at) ${compare} ? OR (COALESCE(ended_at, started_at, created_at) = ? AND id > ?))`
+        : `COALESCE(ended_at, started_at, created_at) ${compare} ?`;
+    const params: Array<string | number> =
+      options?.afterId !== undefined ? [sinceMs, sinceMs, afterId] : [sinceMs];
+    const whereClause = options?.onlyActive
+      ? `${tsCond} AND status IN ('queued', 'running')`
+      : includeActive
+      ? tsCond
+      : `${tsCond} AND status NOT IN ('queued', 'running')`;
+    params.push(limit);
+    const sql = `SELECT * FROM background_tasks
+       WHERE ${whereClause}
+       ORDER BY COALESCE(ended_at, started_at, created_at) ${order}, id ASC
+       LIMIT ?`;
+    const rows = db.prepare(sql).all(...params) as DbRow[];
+    return rows.map(toRecord);
   }
 
   function listByOwner(ownerConversationId: string, options?: { limit?: number }): BackgroundTaskRecord[] {
@@ -353,6 +400,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     getByReportRequestId,
     insertQueued,
     listByOwner,
+    listTasksForBriefing,
     listUnsettled,
     listUnreported,
     listReportableTerminal,

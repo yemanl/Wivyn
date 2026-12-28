@@ -13,7 +13,7 @@ for measured results.
 | Models | One gateway, model sync, conversation selection, title and mind slots | [Legacy multi-provider files](guides/configuration.md) migrate to a single gateway |
 | Tools | Skills, Web, MCP, hooks and LSP | [Configure each directly](architecture/extensions.md). Installed plugin directories are ignored. |
 | Mind | Typed memory (world/user_profile/behavior/workstream) with case-sensitive measurement checks, independent owner testimony, credential and contact redaction guards, evidence-aware rollback and rewind confidence adjustments, emotional context, learned self, sleep, exploration and rollback | Exploration transcripts are read-only. Forgetting does not promise secure erasure |
-| Daily work | Reminders, schedule, calendar integration, event-driven silent-capable bounded routines (automations) and standing orders | Calendar and external services depend on local setup |
+| Daily work | Reminders, schedule, calendar integration, event-driven silent-capable bounded routines with per-routine delivery routing, unified proactivity gate (IANA-timezone quiet hours, hourly/daily budgets, topic/routine overrides, digest batching, auditable ledger) and cross-module briefings with inherited recipient restrictions, per-recipient acknowledgment, recovery of failed routine deliveries and replay-safe tool results | Calendar and external services depend on local setup |
 | Connections | Telegram pairing and messaging, context and usage inspection | Reported usage depends on upstream telemetry |
 
 ## Evidence limits

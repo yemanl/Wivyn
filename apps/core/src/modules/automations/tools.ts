@@ -13,10 +13,11 @@ import {
 } from './schema.js';
 
 export type AutomationToolActions = {
+  isOwner(native: ConversationId, taskId: number): Promise<boolean>;
   list(includeDisabled?: boolean): Automation[];
   create(input: CreateAutomationInput): Automation;
   update(input: UpdateAutomationInput): Automation;
-  runNow(id: string, options?: { callerNativeConversationId?: ConversationId }): Promise<AutomationRun>;
+  runNow(id: string, options?: { internal: boolean; callerNativeConversationId?: ConversationId }): Promise<AutomationRun>;
   runs(options?: {
     automationId?: string;
     status?: AutomationRunStatus;
@@ -49,6 +50,21 @@ const runStatusSchema = Type.Union([
 ]);
 
 const decisionKindSchema = Type.Union([Type.Literal('allowed'), Type.Literal('dropped')]);
+
+const deliverySchema = Type.Union([
+  Type.Literal('immediate'),
+  Type.Literal('digest'),
+  Type.Literal('muted'),
+]);
+
+const deliveryChannelSchema = Type.Union([
+  Type.Literal('default'),
+  Type.Literal('desktop'),
+  Type.Literal('telegram'),
+  Type.Literal('both'),
+]);
+
+const urgencySchema = Type.Union([Type.Literal('urgent'), Type.Literal('normal')]);
 
 const filterOpSchema = Type.Union([
   Type.Literal('eq'),
@@ -186,8 +202,16 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
         expiresAt: Type.Optional(Type.Union([Type.String(), Type.Null()])),
         maxRuns: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 1_000_000 }), Type.Null()])),
         until: Type.Optional(Type.Union([untilSchema, Type.Null()])),
+        delivery: Type.Optional(deliverySchema),
+        deliveryChannel: Type.Optional(deliveryChannelSchema),
+        deliveryTarget: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+        topic: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+        urgency: Type.Optional(urgencySchema),
       }),
-      async execute(input) {
+      async execute(input, call) {
+        if (!(await actions().isOwner(call.conversationId, call.taskId))) {
+          return { isError: true, output: [{ type: 'text', text: 'owner_provenance_required' }] };
+        }
         const created = actions().create({
           ...input,
           conversationId: input.conversationId as CreateAutomationInput['conversationId'],
@@ -252,8 +276,18 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
         clearExpiresAt: Type.Optional(Type.Boolean()),
         clearMaxRuns: Type.Optional(Type.Boolean()),
         clearUntil: Type.Optional(Type.Boolean()),
+        delivery: Type.Optional(deliverySchema),
+        deliveryChannel: Type.Optional(deliveryChannelSchema),
+        deliveryTarget: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+        topic: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+        clearDeliveryTarget: Type.Optional(Type.Boolean()),
+        clearTopic: Type.Optional(Type.Boolean()),
+        urgency: Type.Optional(urgencySchema),
       }),
-      async execute(input) {
+      async execute(input, call) {
+        if (!(await actions().isOwner(call.conversationId, call.taskId))) {
+          return { isError: true, output: [{ type: 'text', text: 'owner_provenance_required' }] };
+        }
         const updated = actions().update({
           ...input,
           conversationId: input.conversationId as UpdateAutomationInput['conversationId'],
@@ -275,7 +309,10 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       }),
       async execute(input, call) {
         try {
-          const run = await actions().runNow(input.id, { callerNativeConversationId: call.conversationId });
+          const run = await actions().runNow(input.id, {
+            callerNativeConversationId: call.conversationId,
+            internal: !(await actions().isOwner(call.conversationId, call.taskId)),
+          });
           return { output: [{ type: 'text', text: JSON.stringify(run) }] };
         } catch (error) {
           if (error instanceof ModuleError) {

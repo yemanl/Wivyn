@@ -29,6 +29,8 @@ export function ownerMindActions(
             message: plan.message ?? plan.reason,
           };
         }
+        if (ctx.has('proactivity'))
+          ctx.use('proactivity').captureMemory(ctx.use('memory').briefingKeys(plan.ops));
         const result = await log().commit({
           origin: 'owner',
           kind: 'owner_revise',

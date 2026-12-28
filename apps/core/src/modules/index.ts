@@ -23,6 +23,7 @@ import title from './title/index.js';
 import tools from './tools/index.js';
 import todo from './todo/index.js';
 import web from './web/index.js';
+import proactivity from './proactivity/index.js';
 import pulse from './pulse/index.js';
 import emotion from './emotion/index.js';
 import featureMap from './feature-map/index.js';
@@ -31,7 +32,7 @@ import self from './self/index.js';
 export const BUILT_IN_MODULE_NAMES = [
   'context', 'memory', 'tools', 'hooks', 'todo', 'plan', 'ask', 'task', 'changes', 'rewind',
   'mcp', 'web', 'skills', 'feature-map', 'processes', 'models', 'pins', 'title', 'notifications',
-  'activity', 'observability', 'emotion', 'self', 'pulse', 'schedule', 'automations', 'channels', 'conversations',
+  'activity', 'observability', 'emotion', 'self', 'pulse', 'proactivity', 'schedule', 'automations', 'channels', 'conversations',
 ] as const;
 
 export const REQUIRED_EVAL_MODULES = ['conversations', 'models', 'tools'] as const;
@@ -48,6 +49,6 @@ export function builtInModules({ env = process.env }: {
   return [
     context, memory, tools, hooks, todo, plan, ask, task, changes, rewind,
     mcp, web, skills, featureMap, processes, modelsModule({ env }), pins, title, notifications,
-    activity, observability, emotion, self, pulse, schedule, automations, channels, conversations,
+    activity, observability, emotion, self, pulse, proactivity, schedule, automations, channels, conversations,
   ];
 }

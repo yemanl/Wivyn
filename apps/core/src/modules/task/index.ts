@@ -1,3 +1,4 @@
+import type { TaskBriefingOptions, TaskOrigin } from './ledger.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { configure, type Conversation, type ToolRegistration } from '@earendil-works/pi-durable';
 import { TASK_LIMITS, TASK_TOOL, TaskDetailsSchema, type TaskKind, type TaskMode } from '@wivyn/protocol';
@@ -37,6 +38,9 @@ export type TaskApi = {
   isIsolatedWorkspace(cwd: string | null | undefined): boolean;
   /** List background tasks owned by `ownerConversationId`, newest first. */
   listTasks(ownerConversationId: string, options?: { limit?: number }): BackgroundTaskRecord[];
+  taskIdForReport(conversationId: string, requestId: string): string | undefined;
+  /** Read-only cross-conversation task query with an exclusive (timestamp, ID) cursor in either time order. */
+  listTasksForBriefing(options?: TaskBriefingOptions): BackgroundTaskRecord[];
   /** Get one background task if owned by `ownerConversationId`. */
   getTask(ownerConversationId: string, taskId: string): BackgroundTaskRecord | undefined;
   /** Stop a background task if owned by `ownerConversationId` (idempotent on terminal tasks). */
@@ -443,7 +447,21 @@ export default defineModule(ctx => {
             items.map(() => ({ taskId: randomUUID(), childRequestId: randomUUID() })),
             callCtx,
           );
+          const origin = await conversations().provenanceOf(api.conversationId, api.taskId);
+          const outreachOrigin: TaskOrigin = origin?.routine
+            ? `routine:${origin.routine.automationId}`
+            : origin?.report
+              ? background.getTask(parent, origin.report.taskId)?.outreachOrigin ?? 'unknown'
+              : origin?.provenance === 'owner' ? 'owner' : 'unknown';
+          if (ctx.has('proactivity')) {
+            ctx.use('proactivity').captureTasks(identities.map(i => i.taskId), {
+              owner: origin?.provenance === 'owner',
+              runId: origin?.routine?.runId,
+              taskId: origin?.report?.taskId,
+            });
+          }
           const dispatched = await background.dispatch({
+            outreachOrigin,
             ownerConversationId: parent,
             parentRequestId: rootRequestId,
             parentPlanning,
@@ -682,6 +700,11 @@ export default defineModule(ctx => {
     api: {
       isIsolatedWorkspace: cwd => workspaces.isManagedMountPath(cwd),
       listTasks: (ownerConversationId, options) => background.listTasks(ownerConversationId, options),
+      taskIdForReport(conversationId, requestId) {
+        const task = ledger?.getByReportRequestId(requestId);
+        return task?.ownerConversationId === conversationId ? task.id : undefined;
+      },
+      listTasksForBriefing: options => background.listTasksForBriefing(options),
       getTask: (ownerConversationId, taskId) => background.getTask(ownerConversationId, taskId),
       stopTask: (ownerConversationId, taskId) => background.stopTask(ownerConversationId, taskId),
     } satisfies TaskApi,

@@ -30,6 +30,8 @@ async function resolveToolProvenance(
   taskId: number,
 ): Promise<{
   provenance: VerifiedTurnProvenance;
+  runId?: string | undefined;
+  taskId?: string | undefined;
   turn?: { conversationId: string; requestId: string };
 } | null> {
   if (!ctx.has('conversations')) return null;
@@ -42,6 +44,8 @@ async function resolveToolProvenance(
   if (!active.rootRequestId || !active.origin) return null;
   return {
     provenance: active.origin,
+    runId: active.routine?.runId,
+    taskId: active.report?.taskId,
     turn: { conversationId: active.rootConversationId, requestId: active.rootRequestId },
   };
 }
@@ -372,6 +376,10 @@ export function memoryTools(
                 ...(plan.message ? { message: plan.message } : {}),
               });
         const ops = resolved.turn ? plan.ops.map(op => ({ ...op, turn: resolved.turn! })) : plan.ops;
+        if (ctx.has('proactivity')) {
+          const keys = ctx.use('memory').briefingKeys(ops);
+          ctx.use('proactivity').captureMemory(keys, resolved.provenance === 'owner' ? undefined : resolved);
+        }
         const result = await log().commit({
           origin: 'tool',
           kind: 'memory_write',
@@ -475,6 +483,9 @@ export function memoryTools(
                 validUntil: new Date(plan.validUntil).toISOString(),
               });
         const ops = resolved.turn ? plan.ops.map(op => ({ ...op, turn: resolved.turn! })) : plan.ops;
+        if (ctx.has('proactivity') && resolved.provenance !== 'owner') {
+          ctx.use('proactivity').captureMemory(ctx.use('memory').briefingKeys(ops), resolved);
+        }
         const result = await log().commit({
           origin: 'tool',
           kind: 'memory_forget',

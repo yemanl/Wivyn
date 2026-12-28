@@ -142,7 +142,7 @@ test('pre-run filtering, concurrent dedup, audit query, and gate skip without bu
       makeMockConversations(),
       automationsModule({
         pollIntervalMs: 0,
-        getQuietHours: () => ({ enabled: quietEnabled, startMinute: 23 * 60, endMinute: 8 * 60 }),
+        isInQuietHours: nowMs => { if (!quietEnabled) return false; const d = new Date(nowMs); const m = d.getHours() * 60 + d.getMinutes(); return m >= 23 * 60 || m < 8 * 60; },
         agentHandler: async ({ event }) => {
           agentCalls += 1;
           return { summary: `Handled ${event?.eventId}` };
@@ -577,7 +577,7 @@ test('bounded routines enforce expiresAt, maxRuns, until (event + first_success)
       makeMockConversations(),
       automationsModule({
         pollIntervalMs: 0,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ automation }) => {
           if (automation.name === 'Until Event Scheduled') scheduledTicks += 1;
           if (automation.name === 'Until First Success' && silentNext) {
@@ -798,7 +798,7 @@ test('concurrent runs on same routine serialize so maxRuns and until.first_succe
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ automation }) => {
           startedCount += 1;
           if (automation.name === 'MaxRuns 1' && startedCount === 1) {
@@ -910,7 +910,7 @@ test('gate exception does not permanently deduplicate event; blocked-gate expiry
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         isIdle: async () => {
           if (gateMode === 'throw') throw new Error('simulated_gate_failure');
           if (gateMode === 'block') {
@@ -1070,7 +1070,7 @@ test('secret redaction covers hyphenated keys, nested objects, filter mismatches
       makeMockConversations(),
       automationsModule({
         pollIntervalMs: 0,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ event }) => {
           seenRoutes.push(event?.metadata?.route ?? '');
           return { summary: 'ok' };
@@ -1305,7 +1305,7 @@ test('fan-out > 200 routines succeeds over protocol with bounded response, and c
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async () => ({ silent: true, silentReason: 'ok' }),
       }),
       defineModule(c => ({ name: 'probe', start: () => void (ctx = c) })),
@@ -1483,7 +1483,7 @@ test('reconciliation isolates per-row lookup errors, keeps sources & scheduling 
         pollIntervalMs: 50,
         disableBuiltinWebhook: true,
         eventSources: [probeSource],
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async () => {
           healthyRan += 1;
           return { summary: 'healthy-ok' };

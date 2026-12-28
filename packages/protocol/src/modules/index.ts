@@ -26,3 +26,4 @@ export * from './automations.js';
 export * from './hooks.js';
 export * from './observability.js';
 export * from './channels.js';
+export * from './proactivity.js';

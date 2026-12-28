@@ -6,9 +6,22 @@ import type { Request } from './transcript.js';
 
 export type ActiveTurnOrigin = 'owner' | 'pulse' | 'backgroundTask' | 'routine' | 'internalFeedback';
 
+export type ActiveTurnRoutineInfo = {
+  automationId: string;
+  runId: string;
+  name: string;
+};
+
+export type ActiveTurnReportInfo = {
+  taskId: string;
+  status: 'finished' | 'failed';
+};
+
 export type ActiveTurnAttribution = {
   rootRequestId: string | undefined;
   origin: ActiveTurnOrigin | undefined;
+  routine?: ActiveTurnRoutineInfo | undefined;
+  report?: ActiveTurnReportInfo | undefined;
 };
 
 async function collectTaskAncestors(
@@ -177,10 +190,6 @@ export async function resolveActiveTurnAttribution(input: {
         fb.data.runRequestIds.includes(activePlaced.requestId),
     );
 
-  if (isInternalFeedback) {
-    return { rootRequestId: activePlaced.requestId, origin: 'internalFeedback' };
-  }
-
   if (rootOrigin === 'pulse') {
     return { rootRequestId: activePlaced.requestId, origin: 'pulse' };
   }
@@ -191,16 +200,31 @@ export async function resolveActiveTurnAttribution(input: {
 
   const classifiedKind = classification.inputKindByEntry.get(activePlaced.entry);
 
-  if (classifiedKind === 'internalFeedback') {
-    return { rootRequestId: activePlaced.requestId, origin: 'internalFeedback' };
-  }
+  const feedback = isInternalFeedback || classifiedKind === 'internalFeedback';
   if (
     classifiedKind === 'routine' ||
     activePlaced.provenance?.kind === 'routine' ||
     ledgerRow?.origin === 'routine' ||
     ledgerRow?.routine !== undefined
   ) {
-    return { rootRequestId: activePlaced.requestId, origin: 'routine' };
+    const routine: ActiveTurnRoutineInfo | undefined = ledgerRow?.routine
+      ? {
+          automationId: ledgerRow.routine.automationId,
+          runId: ledgerRow.routine.runId,
+          name: ledgerRow.routine.name,
+        }
+      : activePlaced.provenance?.kind === 'routine'
+        ? {
+            automationId: activePlaced.provenance.automationId,
+            runId: activePlaced.provenance.runId,
+            name: activePlaced.provenance.name,
+          }
+        : undefined;
+    return {
+      rootRequestId: activePlaced.requestId,
+      origin: feedback ? 'internalFeedback' : 'routine',
+      ...(routine ? { routine } : {}),
+    };
   }
   if (
     classifiedKind === 'backgroundTask' ||
@@ -209,7 +233,18 @@ export async function resolveActiveTurnAttribution(input: {
     ledgerRow?.origin === 'backgroundTask' ||
     ledgerRow?.report !== undefined
   ) {
-    return { rootRequestId: activePlaced.requestId, origin: 'backgroundTask' };
+    const report: ActiveTurnReportInfo | undefined = ledgerRow?.report
+      ? { taskId: ledgerRow.report.taskId, status: ledgerRow.report.status }
+      : activePlaced.provenance?.kind === 'backgroundTask'
+        ? { taskId: activePlaced.provenance.taskId, status: activePlaced.provenance.status }
+        : activePlaced.source?.kind === 'backgroundTask'
+          ? { taskId: activePlaced.source.taskId, status: activePlaced.source.status }
+          : undefined;
+    return {
+      rootRequestId: activePlaced.requestId,
+      origin: feedback ? 'internalFeedback' : 'backgroundTask',
+      ...(report ? { report } : {}),
+    };
   }
   if (
     classifiedKind === 'pulse' ||
@@ -218,6 +253,8 @@ export async function resolveActiveTurnAttribution(input: {
   ) {
     return { rootRequestId: activePlaced.requestId, origin: 'pulse' };
   }
+
+  if (feedback) return { rootRequestId: activePlaced.requestId, origin: 'internalFeedback' };
 
   // Positive verification required for owner provenance (never default on missing/unverified attribution).
   // If any request in the executing run carries non-owner provenance, never promote the run to owner.

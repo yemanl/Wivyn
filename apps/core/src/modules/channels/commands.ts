@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { defineTool, type ModuleContext, type ModuleTool, Type } from '../../runtime/module.js';
 import {
   formatScheduleOverview,
@@ -66,8 +67,7 @@ export function renderChannelsSection(config: StoredTelegramConfig, connected: b
   const pairedCount = config.allowedChatIds.length;
   if (config.enabled && config.botToken && pairedCount > 0) {
     return (
-      `Telegram off-desk channel: ${connected ? 'connected' : 'enabled'}${botTag}, ${pairedCount} paired chat(s) ` +
-      `(forward: automations=${config.forwardAutomations ? 'on' : 'off'}, reminders=${config.forwardReminders ? 'on' : 'off'}). ` +
+      `Telegram off-desk channel: ${connected ? 'connected' : 'enabled'}${botTag}, ${pairedCount} paired chat(s). ` +
       'Call `tool_search({ query: "telegram" })` then `telegram_send` only when asked to message Telegram. ' +
       'Phone commands: `/today`, `/capture <text>`, `/status`, or direct chat.'
     );
@@ -79,8 +79,12 @@ export function renderChannelsSection(config: StoredTelegramConfig, connected: b
 }
 
 export function createTelegramSendTool(opts: {
+  ctx: ModuleContext;
   getConfig: () => StoredTelegramConfig;
-  sendToChats: (text: string, targets: readonly string[]) => Promise<{ sentCount: number; chatIds: string[] }>;
+  sendToChats: (
+    text: string,
+    targets: readonly string[],
+  ) => Promise<{ sentCount: number; chatIds: string[]; failedChatIds?: string[]; errors?: Record<string, string> }>;
 }): ModuleTool {
   return {
     ...defineTool({
@@ -95,7 +99,7 @@ export function createTelegramSendTool(opts: {
           description: 'Message text to deliver to the owner via Telegram.',
         }),
       }),
-      async execute(input) {
+      async execute(input, call) {
         const text = input.text.trim();
         if (!text) {
           return {
@@ -126,16 +130,84 @@ export function createTelegramSendTool(opts: {
             ],
           };
         }
-        try {
-          const result = await opts.sendToChats(text, config.allowedChatIds);
+
+        const convApi = opts.ctx.has('conversations') ? opts.ctx.use('conversations') : undefined;
+        const prov =
+          convApi && typeof convApi.provenanceOf === 'function'
+            ? await convApi.provenanceOf(call.conversationId, call.taskId)
+            : undefined;
+        const isConfirmedOwner = prov?.provenance === 'owner' && prov.rootRequestId && !prov.childConversationId;
+        if (!isConfirmedOwner) {
+          if (!opts.ctx.has('proactivity')) {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: 'owner_provenance_required' }],
+            };
+          }
+          const callId = call.callId || randomUUID();
+          const routineId = prov?.routine?.automationId;
+          const taskId = prov?.report?.taskId;
+          const pulse = prov?.provenance === 'pulse';
+          const sourceKind = routineId ? 'routine' : taskId ? 'task' : pulse ? 'presence' : 'system';
+          const gated = opts.ctx.use('proactivity').submit({
+            dedupKey: `telegram_send:${callId}`,
+            sourceKind,
+            sourceId: taskId ?? prov?.routine?.runId ?? callId,
+            automationId: routineId,
+            unresolvedOrigin: !prov?.rootRequestId || (!routineId && !taskId && !pulse),
+            topic: pulse ? 'presence' : taskId ? 'tasks' : null,
+            urgency: 'normal',
+            restrictToChannels: ['telegram'],
+            title: prov?.routine?.name ?? 'Telegram message',
+            body: text,
+            telegramText: text,
+            conversationId: prov?.rootConversationId ?? null,
+            requestId: prov?.rootRequestId ?? null,
+          });
+          const outcome = await gated.delivery;
+          const delivered = outcome.deliveredChatIds.length > 0;
+          const failed = outcome.decision === 'failed' || outcome.failedChatIds.length > 0;
           return {
+            ...(failed ? { isError: true } : {}),
             output: [
               {
                 type: 'text',
                 text: JSON.stringify({
-                  ok: result.sentCount > 0,
+                  ok: delivered && !failed,
+                  gated: true,
+                  decision: outcome.decision,
+                  reason: outcome.reason,
+                  ledgerId: gated.ledgerId,
+                  sentCount: outcome.sentCount ?? 0,
+                  chatIds: outcome.deliveredChatIds,
+                  ...(outcome.failedChatIds.length > 0 ? { failedChatIds: outcome.failedChatIds } : {}),
+                }),
+              },
+            ],
+          };
+        }
+
+        try {
+          const result = await opts.sendToChats(text, config.allowedChatIds);
+          if (!result.chatIds.length && !result.sentCount && result.errors && Object.keys(result.errors).length > 0) {
+            const firstErr = Object.values(result.errors)[0] ?? 'unknown_error';
+            return {
+              isError: true,
+              output: [{ type: 'text', text: `telegram_send_failed: ${firstErr}` }],
+            };
+          }
+          return {
+            ...(result.failedChatIds?.length ? { isError: true } : {}),
+            output: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  ok: result.chatIds.length > 0 && !result.failedChatIds?.length,
                   sentCount: result.sentCount,
                   chatIds: result.chatIds,
+                  ...(result.failedChatIds && result.failedChatIds.length > 0
+                    ? { failedChatIds: result.failedChatIds }
+                    : {}),
                 }),
               },
             ],

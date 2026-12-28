@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { EVENT_ID_MAX_CHARS, ModuleError } from '@wivyn/protocol';
@@ -17,6 +17,9 @@ import {
 import {
   AUTOMATIONS_M4_INDEXES,
   type Automation,
+  type AutomationDelivery,
+  type AutomationDeliveryChannel,
+  type AutomationUrgency,
   type AutomationEventDecision,
   type AutomationEventDecisionKind,
   type AutomationMode,
@@ -74,7 +77,30 @@ export type AutomationRecord = {
   disabledReason: string | null;
   configRev: number;
   lifecycleGen: number;
+  delivery: AutomationDelivery;
+  deliveryChannel: AutomationDeliveryChannel;
+  deliveryTarget: string | null;
+  topic: string | null;
+  urgency: AutomationUrgency;
 };
+
+const AUTOMATION_TOPIC_SLUG_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+export function normalizeAutomationTopic(raw: string | null | undefined): string | null {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (!AUTOMATION_TOPIC_SLUG_RE.test(trimmed)) {
+    throw new ModuleError('invalid_topic');
+  }
+  return trimmed;
+}
+
+export function normalizeDeliveryTarget(raw: string | null | undefined): string | null {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed.slice(0, 64) : null;
+}
 
 export function isManualOrEnabled(rec: Pick<AutomationRecord, 'enabled' | 'disabledReason'>): boolean {
   return rec.enabled || rec.disabledReason === 'manual' || rec.disabledReason === null;
@@ -188,6 +214,11 @@ export function toRecord(row: DbRow): AutomationRecord {
     disabledReason: optStr(row.disabled_reason),
     configRev: optNum(row.config_rev) ?? 0,
     lifecycleGen: optNum(row.lifecycle_gen) ?? 1,
+    delivery: (optStr(row.delivery) ?? 'immediate') as AutomationDelivery,
+    deliveryChannel: (optStr(row.delivery_channel) ?? 'default') as AutomationDeliveryChannel,
+    deliveryTarget: optStr(row.delivery_target),
+    topic: optStr(row.topic),
+    urgency: (optStr(row.urgency) ?? 'normal') as AutomationUrgency,
   };
 }
 
@@ -221,6 +252,11 @@ export function toAutomation(r: AutomationRecord): Automation {
     runCount: r.runCount,
     disabledAt: isoOrNull(r.disabledAtMs),
     disabledReason: r.disabledReason,
+    delivery: r.delivery,
+    deliveryChannel: r.deliveryChannel,
+    deliveryTarget: r.deliveryTarget,
+    topic: r.topic,
+    urgency: r.urgency,
   };
 }
 
@@ -354,6 +390,11 @@ export function migrateAutomationsSchema(db: DatabaseSync): void {
     ['disabled_reason', 'ALTER TABLE automations ADD COLUMN disabled_reason TEXT'],
     ['config_rev', 'ALTER TABLE automations ADD COLUMN config_rev INTEGER NOT NULL DEFAULT 0'],
     ['lifecycle_gen', 'ALTER TABLE automations ADD COLUMN lifecycle_gen INTEGER NOT NULL DEFAULT 1'],
+    ['delivery', "ALTER TABLE automations ADD COLUMN delivery TEXT NOT NULL DEFAULT 'immediate'"],
+    ['delivery_channel', "ALTER TABLE automations ADD COLUMN delivery_channel TEXT NOT NULL DEFAULT 'default'"],
+    ['delivery_target', 'ALTER TABLE automations ADD COLUMN delivery_target TEXT'],
+    ['topic', 'ALTER TABLE automations ADD COLUMN topic TEXT'],
+    ['urgency', "ALTER TABLE automations ADD COLUMN urgency TEXT NOT NULL DEFAULT 'normal'"],
   ];
   for (const [col, ddl] of autoMigrations) {
     if (!autoCols.has(col)) db.exec(ddl);
@@ -384,4 +425,178 @@ export function migrateAutomationsSchema(db: DatabaseSync): void {
 
   migrateDeferredEventsSchema(db);
   db.exec(AUTOMATIONS_M4_INDEXES);
+}
+
+export function createEventAuditOps(db: DatabaseSync, now: () => number) {
+  function recordDroppedEventDecision(input: {
+    automationId: string;
+    source: string;
+    eventType: string;
+    eventId: string;
+    subject?: string | null;
+    reason: string;
+    payloadPreview?: string | null;
+    decidedAtMs?: number;
+  }): AutomationEventDecision {
+    const validEventId = assertValidEventId(input.eventId);
+    const id = randomUUID();
+    const decidedAtMs = input.decidedAtMs ?? now();
+    db.prepare(
+      `INSERT INTO automation_event_decisions (
+        id, automation_id, source, event_type, event_id, subject,
+        decision, reason, run_id, payload_preview, decided_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'dropped', ?, NULL, ?, ?)`,
+    ).run(
+      id,
+      input.automationId,
+      input.source.slice(0, 100),
+      input.eventType.slice(0, 200),
+      validEventId,
+      input.subject !== undefined && input.subject !== null ? input.subject.slice(0, 500) : null,
+      input.reason.slice(0, 500),
+      input.payloadPreview ? input.payloadPreview.slice(0, 2_000) : null,
+      decidedAtMs,
+    );
+    return toEventDecision(
+      db.prepare('SELECT * FROM automation_event_decisions WHERE id = ?').get(id) as DbRow,
+    );
+  }
+
+  function tryAllowEventDecision(input: {
+    automationId: string;
+    source: string;
+    eventType: string;
+    eventId: string;
+    subject?: string | null;
+    reason: string;
+    payloadPreview?: string | null;
+    decidedAtMs?: number;
+  }): { allowed: boolean; decision: AutomationEventDecision } {
+    const validEventId = assertValidEventId(input.eventId);
+    const id = randomUUID();
+    const decidedAtMs = input.decidedAtMs ?? now();
+    try {
+      db.prepare(
+        `INSERT INTO automation_event_decisions (
+          id, automation_id, source, event_type, event_id, subject,
+          decision, reason, run_id, payload_preview, decided_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'allowed', ?, NULL, ?, ?)`,
+      ).run(
+        id,
+        input.automationId,
+        input.source.slice(0, 100),
+        input.eventType.slice(0, 200),
+        validEventId,
+        input.subject !== undefined && input.subject !== null ? input.subject.slice(0, 500) : null,
+        input.reason.slice(0, 500),
+        input.payloadPreview ? input.payloadPreview.slice(0, 2_000) : null,
+        decidedAtMs,
+      );
+      return {
+        allowed: true,
+        decision: toEventDecision(
+          db.prepare('SELECT * FROM automation_event_decisions WHERE id = ?').get(id) as DbRow,
+        ),
+      };
+    } catch (error) {
+      if (!isUniqueConstraintError(error)) throw error;
+      const dropped = recordDroppedEventDecision({
+        automationId: input.automationId,
+        source: input.source,
+        eventType: input.eventType,
+        eventId: input.eventId,
+        subject: input.subject ?? null,
+        reason: 'duplicate_event',
+        payloadPreview: input.payloadPreview ?? null,
+        decidedAtMs,
+      });
+      return { allowed: false, decision: dropped };
+    }
+  }
+
+  function linkEventDecisionRun(decisionId: string, runId: string): AutomationEventDecision {
+    db.prepare('UPDATE automation_event_decisions SET run_id = ? WHERE id = ?').run(runId, decisionId);
+    return toEventDecision(
+      db.prepare('SELECT * FROM automation_event_decisions WHERE id = ?').get(decisionId) as DbRow,
+    );
+  }
+
+  function listEventDecisions(options?: {
+    automationId?: string;
+    source?: string;
+    eventId?: string;
+    decision?: AutomationEventDecisionKind;
+    sinceMs?: number;
+    afterId?: string;
+    order?: 'asc' | 'desc';
+    limit?: number;
+    offset?: number;
+  }): AutomationEventDecision[] {
+    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+    const offset = Math.max(options?.offset ?? 0, 0);
+    const clauses: string[] = [];
+    const params: Array<string | number> = [];
+    if (options?.automationId) {
+      clauses.push('automation_id = ?');
+      params.push(options.automationId);
+    }
+    if (options?.source) {
+      clauses.push('source = ?');
+      params.push(options.source);
+    }
+    if (options?.eventId) {
+      clauses.push('event_id = ?');
+      params.push(options.eventId);
+    }
+    if (options?.decision) {
+      clauses.push('decision = ?');
+      params.push(options.decision);
+    }
+    if (options?.sinceMs !== undefined) {
+      if (options.afterId !== undefined) {
+        clauses.push('(decided_at > ? OR (decided_at = ? AND id > ?))');
+        params.push(options.sinceMs, options.sinceMs, options.afterId);
+      } else {
+        clauses.push('decided_at > ?');
+        params.push(options.sinceMs);
+      }
+    }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    params.push(limit, offset);
+    const orderBy =
+      options?.order === 'asc'
+        ? 'ORDER BY decided_at ASC, id ASC'
+        : 'ORDER BY decided_at DESC, rowid DESC';
+    return (
+      db
+        .prepare(
+          `SELECT * FROM automation_event_decisions ${where} ${orderBy} LIMIT ? OFFSET ?`,
+        )
+        .all(...params) as DbRow[]
+    ).map(toEventDecision);
+  }
+
+  function getEventCursor(sourceId: string): string | null {
+    const row = db
+      .prepare('SELECT cursor FROM event_source_cursors WHERE source_id = ?')
+      .get(sourceId) as { cursor: string | null } | undefined;
+    return row ? optStr(row.cursor) : null;
+  }
+
+  function setEventCursor(sourceId: string, cursor: string | null): void {
+    db.prepare(
+      `INSERT INTO event_source_cursors (source_id, cursor, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(source_id) DO UPDATE SET cursor = excluded.cursor, updated_at = excluded.updated_at`,
+    ).run(sourceId, cursor, now());
+  }
+
+  return {
+    recordDroppedEventDecision,
+    tryAllowEventDecision,
+    linkEventDecisionRun,
+    listEventDecisions,
+    getEventCursor,
+    setEventCursor,
+  };
 }

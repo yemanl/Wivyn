@@ -7,8 +7,6 @@ import { computeNextRunAt, validateSchedule } from './cron.js';
 import {
   AUTOMATIONS_SCHEMA,
   type Automation,
-  type AutomationEventDecision,
-  type AutomationEventDecisionKind,
   type AutomationMode,
   type AutomationRun,
   type AutomationRunStatus,
@@ -24,6 +22,7 @@ import {
   assertValidEventId,
   type AutomationRecord,
   createDeferredEventOps,
+  createEventAuditOps,
   type DbRow,
   type DeferredEventRecord,
   type DeferredQueueLimits,
@@ -31,14 +30,13 @@ import {
   droppedReasonForStop,
   type FinalizeRunResult,
   isManualOrEnabled,
-  isUniqueConstraintError,
   migrateAutomationsSchema,
-  optStr,
+  normalizeAutomationTopic,
+  normalizeDeliveryTarget,
   parseOptionalIso,
   routineRequestIdFor,
   type RunningRunRecord,
   toAutomation,
-  toEventDecision,
   toRecord,
   toRun,
   toRunningRun,
@@ -68,13 +66,30 @@ export async function openAutomationsStore(
   now: () => number,
   home: string,
   deferredLimits?: DeferredQueueLimits,
+  capture?: (key: string, automation: Automation, internal?: boolean, parentRunId?: string) => void,
 ) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(directory, 'automations.sqlite'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(AUTOMATIONS_SCHEMA);
   migrateAutomationsSchema(db);
-  const deferredOps = createDeferredEventOps(db, now, input => recordDroppedEventDecision(input), deferredLimits);
+  // Install before interrupted runs are finalized. Existing terminal history is deliberately absent.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS outreach_completions (
+      sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id TEXT NOT NULL UNIQUE REFERENCES automation_runs(id) ON DELETE CASCADE
+    );
+    CREATE TRIGGER IF NOT EXISTS outreach_insert AFTER INSERT ON automation_runs
+    WHEN NEW.status != 'running' BEGIN
+      INSERT INTO outreach_completions(run_id) VALUES (NEW.id) ON CONFLICT(run_id) DO NOTHING;
+    END;
+    CREATE TRIGGER IF NOT EXISTS outreach_finish AFTER UPDATE OF status ON automation_runs
+    WHEN OLD.status = 'running' AND NEW.status != 'running' BEGIN
+      INSERT INTO outreach_completions(run_id) VALUES (NEW.id) ON CONFLICT(run_id) DO NOTHING;
+    END;
+  `);
+  const eventAuditOps = createEventAuditOps(db, now);
+  const deferredOps = createDeferredEventOps(db, now, input => eventAuditOps.recordDroppedEventDecision(input), deferredLimits);
 
   let txDepth = 0;
 
@@ -122,11 +137,23 @@ export async function openAutomationsStore(
     return row ? toRecord(row) : undefined;
   }
 
-  function listAutomations(includeDisabled = true): Automation[] {
+  function getAutomation(id: string): Automation | undefined {
+    const rec = getRecord(id);
+    return rec ? toAutomation(rec) : undefined;
+  }
+
+  function completedAfter(sequence: number) {
+    const rows = db.prepare(`SELECT r.*, c.sequence FROM outreach_completions c
+      JOIN automation_runs r ON r.id = c.run_id
+      WHERE c.sequence > ? ORDER BY c.sequence LIMIT 200`).all(sequence) as DbRow[];
+    return rows.map(row => ({sequence: Number(row.sequence), run: toRun(row)}));
+  }
+
+  function listAutomations(includeDisabled = true, offset = 0): Automation[] {
     const sql = includeDisabled
-      ? 'SELECT * FROM automations ORDER BY created_at DESC, id ASC LIMIT 200'
-      : 'SELECT * FROM automations WHERE enabled = 1 ORDER BY created_at DESC, id ASC LIMIT 200';
-    return (db.prepare(sql).all() as DbRow[]).map(row => toAutomation(toRecord(row)));
+      ? 'SELECT * FROM automations ORDER BY created_at DESC, id ASC LIMIT 200 OFFSET ?'
+      : 'SELECT * FROM automations WHERE enabled = 1 ORDER BY created_at DESC, id ASC LIMIT 200 OFFSET ?';
+    return (db.prepare(sql).all(offset) as DbRow[]).map(row => toAutomation(toRecord(row)));
   }
 
   function createAutomation(input: CreateAutomationInput): Automation {
@@ -143,6 +170,11 @@ export async function openAutomationsStore(
     const respectQuietHours = input.respectQuietHours ?? input.mode !== 'script_only';
     const activeStart = input.activeHoursStartMinute ?? null;
     const activeEnd = input.activeHoursEndMinute ?? null;
+    const delivery = input.delivery ?? 'immediate';
+    const deliveryChannel = input.deliveryChannel ?? 'default';
+    const deliveryTarget = normalizeDeliveryTarget(input.deliveryTarget);
+    const topic = normalizeAutomationTopic(input.topic);
+    const urgency = input.urgency ?? 'normal';
 
     validateModeAndActiveHours(home, {
       mode: input.mode,
@@ -190,8 +222,9 @@ export async function openAutomationsStore(
         id, name, description, mode, schedule_kind, cron_expr, interval_minutes, run_at,
         script_path, prompt, cwd, conversation_id, enabled, respect_quiet_hours, idle_only,
         active_hours_start_minute, active_hours_end_minute, last_run_at, next_run_at, created_at, updated_at,
-        trigger_kind, trigger_json, expires_at, max_runs, until_json, run_count, disabled_at, disabled_reason
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        trigger_kind, trigger_json, expires_at, max_runs, until_json, run_count, disabled_at, disabled_reason,
+        delivery, delivery_channel, delivery_target, topic, urgency
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       input.name.trim(),
@@ -220,6 +253,11 @@ export async function openAutomationsStore(
       untilJson,
       disabledAtMs,
       disabledReason,
+      delivery,
+      deliveryChannel,
+      deliveryTarget,
+      topic,
+      urgency,
     );
     return toAutomation(getRecord(id)!);
   }
@@ -239,6 +277,12 @@ export async function openAutomationsStore(
         throw new ModuleError('invalid_update');
       }
       if (input.clearUntil && input.until !== undefined && input.until !== null) {
+        throw new ModuleError('invalid_update');
+      }
+      if (input.clearDeliveryTarget && input.deliveryTarget !== undefined && input.deliveryTarget !== null) {
+        throw new ModuleError('invalid_update');
+      }
+      if (input.clearTopic && input.topic !== undefined && input.topic !== null) {
         throw new ModuleError('invalid_update');
       }
       const mode = input.mode ?? cur.mode;
@@ -263,6 +307,19 @@ export async function openAutomationsStore(
       const idleOnly = input.idleOnly ?? cur.idleOnly;
       const activeStart =
         input.activeHoursStartMinute === undefined ? cur.activeHoursStartMinute : input.activeHoursStartMinute;
+      const delivery = input.delivery ?? cur.delivery;
+      const deliveryChannel = input.deliveryChannel ?? cur.deliveryChannel;
+      const deliveryTarget = input.clearDeliveryTarget
+        ? null
+        : input.deliveryTarget === undefined
+          ? cur.deliveryTarget
+          : normalizeDeliveryTarget(input.deliveryTarget);
+      const topic = input.clearTopic
+        ? null
+        : input.topic === undefined
+          ? cur.topic
+          : normalizeAutomationTopic(input.topic);
+      const urgency = input.urgency ?? cur.urgency;
       const activeEnd =
         input.activeHoursEndMinute === undefined ? cur.activeHoursEndMinute : input.activeHoursEndMinute;
 
@@ -348,7 +405,8 @@ export async function openAutomationsStore(
           respect_quiet_hours = ?, idle_only = ?, active_hours_start_minute = ?, active_hours_end_minute = ?,
           next_run_at = ?, updated_at = ?, trigger_kind = ?, trigger_json = ?, expires_at = ?,
           max_runs = ?, until_json = ?, run_count = ?, disabled_at = ?, disabled_reason = ?,
-          config_rev = config_rev + 1, lifecycle_gen = ?
+          config_rev = config_rev + 1, lifecycle_gen = ?,
+          delivery = ?, delivery_channel = ?, delivery_target = ?, topic = ?, urgency = ?
         WHERE id = ?`,
       ).run(
         input.name !== undefined ? input.name.trim() : cur.name,
@@ -378,6 +436,11 @@ export async function openAutomationsStore(
         disabledAtMs,
         disabledReason,
         lifecycleGen,
+        delivery,
+        deliveryChannel,
+        deliveryTarget,
+        topic,
+        urgency,
         input.id,
       );
       if (cur.enabled && !enabled) {
@@ -443,6 +506,7 @@ export async function openAutomationsStore(
     nowMs: number,
     includeManual: boolean,
     excludeDeferredId?: string,
+    parentRunId?: string,
   ): { changed: boolean; disposedDeferred: DisposedDeferredEvent[] } {
     return inTransaction(() => {
       const clippedReason = reason.slice(0, 500);
@@ -460,6 +524,7 @@ export async function openAutomationsStore(
           .run(nowMs, clippedReason, nowMs, id).changes,
       );
       if (changes === 0) return { changed: false, disposedDeferred: [] };
+      capture?.(`deactivation:${id}:${clippedReason}|${new Date(nowMs).toISOString()}`, getAutomation(id)!, false, parentRunId);
       const disposedDeferred = deferredOps.disposeDeferredEventsForStop(
         id,
         clippedReason,
@@ -550,6 +615,7 @@ export async function openAutomationsStore(
   }
 
   function createRun(input: {
+    internal?: boolean | undefined;
     id?: string;
     automationId: string;
     status: AutomationRunStatus;
@@ -570,6 +636,7 @@ export async function openAutomationsStore(
     mode?: AutomationMode | null;
   }): AutomationRun {
     const id = input.id ?? randomUUID();
+    if (capture) capture('run:' + id, getAutomation(input.automationId)!, input.internal);
     db.prepare(
       `INSERT INTO automation_runs (
         id, automation_id, status, reason, summary, stdout,
@@ -671,7 +738,7 @@ export async function openAutomationsStore(
             disabledReason = 'max_runs_reached';
           }
           if (disabledReason) {
-            const stopped = disableAutomationForAutoStopWithDispose(rec.id, disabledReason, finishedAtMs);
+            const stopped = disableAutomationInternal(rec.id, disabledReason, finishedAtMs, true, undefined, id);
             disposedDeferred = stopped.disposedDeferred;
           }
         }
@@ -701,6 +768,9 @@ export async function openAutomationsStore(
     eventSource?: string;
     eventId?: string;
     status?: AutomationRunStatus;
+    sinceMs?: number;
+    afterId?: string;
+    excludeRunning?: boolean;
   };
 
   function buildRunsWhere(options?: RunsFilterOptions): { where: string; params: Array<string | number> } {
@@ -722,6 +792,20 @@ export async function openAutomationsStore(
       clauses.push('status = ?');
       params.push(options.status);
     }
+    if (options?.excludeRunning) {
+      clauses.push("status != 'running'");
+    }
+    if (options?.sinceMs !== undefined) {
+      if (options.afterId !== undefined) {
+        clauses.push(
+          '(COALESCE(finished_at, started_at) > ? OR (COALESCE(finished_at, started_at) = ? AND id > ?))',
+        );
+        params.push(options.sinceMs, options.sinceMs, options.afterId);
+      } else {
+        clauses.push('COALESCE(finished_at, started_at) > ?');
+        params.push(options.sinceMs);
+      }
+    }
     return { where: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '', params };
   }
 
@@ -733,14 +817,20 @@ export async function openAutomationsStore(
     return Number(row?.count ?? 0);
   }
 
-  function listRuns(options?: RunsFilterOptions & { limit?: number; offset?: number }): AutomationRun[] {
+  function listRuns(
+    options?: RunsFilterOptions & { order?: 'asc' | 'desc'; limit?: number; offset?: number },
+  ): AutomationRun[] {
     const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
     const offset = Math.max(options?.offset ?? 0, 0);
     const { where, params } = buildRunsWhere(options);
     params.push(limit, offset);
+    const orderBy =
+      options?.order === 'asc'
+        ? 'ORDER BY COALESCE(finished_at, started_at) ASC, id ASC'
+        : 'ORDER BY started_at DESC, rowid DESC';
     return (
       db
-        .prepare(`SELECT * FROM automation_runs ${where} ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?`)
+        .prepare(`SELECT * FROM automation_runs ${where} ${orderBy} LIMIT ? OFFSET ?`)
         .all(...params) as DbRow[]
     ).map(toRun);
   }
@@ -772,11 +862,11 @@ export async function openAutomationsStore(
     return Boolean(row?.found);
   }
 
-  function recoverInterruptedRuns(): number {
+  function recoverInterruptedRunsReturning(): AutomationRun[] {
     const rows = db
       .prepare("SELECT id FROM automation_runs WHERE status = 'running' AND request_id IS NULL")
       .all() as Array<{ id: string }>;
-    let recovered = 0;
+    const recovered: AutomationRun[] = [];
     const ts = now();
     for (const row of rows) {
       const result = finalizeRun(row.id, {
@@ -784,162 +874,21 @@ export async function openAutomationsStore(
         error: 'interrupted_by_restart',
         finishedAtMs: ts,
       });
-      if (result.transitioned) recovered += 1;
+      if (result.transitioned) recovered.push(result.run);
     }
     return recovered;
   }
 
-  function recordDroppedEventDecision(input: {
-    automationId: string;
-    source: string;
-    eventType: string;
-    eventId: string;
-    subject?: string | null;
-    reason: string;
-    payloadPreview?: string | null;
-    decidedAtMs?: number;
-  }): AutomationEventDecision {
-    const validEventId = assertValidEventId(input.eventId);
-    const id = randomUUID();
-    const decidedAtMs = input.decidedAtMs ?? now();
-    db.prepare(
-      `INSERT INTO automation_event_decisions (
-        id, automation_id, source, event_type, event_id, subject,
-        decision, reason, run_id, payload_preview, decided_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'dropped', ?, NULL, ?, ?)`,
-    ).run(
-      id,
-      input.automationId,
-      input.source.slice(0, 100),
-      input.eventType.slice(0, 200),
-      validEventId,
-      input.subject !== undefined && input.subject !== null ? input.subject.slice(0, 500) : null,
-      input.reason.slice(0, 500),
-      input.payloadPreview ? input.payloadPreview.slice(0, 2_000) : null,
-      decidedAtMs,
-    );
-    return toEventDecision(
-      db.prepare('SELECT * FROM automation_event_decisions WHERE id = ?').get(id) as DbRow,
-    );
-  }
-
-  function tryAllowEventDecision(input: {
-    automationId: string;
-    source: string;
-    eventType: string;
-    eventId: string;
-    subject?: string | null;
-    reason: string;
-    payloadPreview?: string | null;
-    decidedAtMs?: number;
-  }): { allowed: boolean; decision: AutomationEventDecision } {
-    const validEventId = assertValidEventId(input.eventId);
-    const id = randomUUID();
-    const decidedAtMs = input.decidedAtMs ?? now();
-    try {
-      db.prepare(
-        `INSERT INTO automation_event_decisions (
-          id, automation_id, source, event_type, event_id, subject,
-          decision, reason, run_id, payload_preview, decided_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'allowed', ?, NULL, ?, ?)`,
-      ).run(
-        id,
-        input.automationId,
-        input.source.slice(0, 100),
-        input.eventType.slice(0, 200),
-        validEventId,
-        input.subject !== undefined && input.subject !== null ? input.subject.slice(0, 500) : null,
-        input.reason.slice(0, 500),
-        input.payloadPreview ? input.payloadPreview.slice(0, 2_000) : null,
-        decidedAtMs,
-      );
-      return {
-        allowed: true,
-        decision: toEventDecision(
-          db.prepare('SELECT * FROM automation_event_decisions WHERE id = ?').get(id) as DbRow,
-        ),
-      };
-    } catch (error) {
-      if (!isUniqueConstraintError(error)) throw error;
-      const dropped = recordDroppedEventDecision({
-        automationId: input.automationId,
-        source: input.source,
-        eventType: input.eventType,
-        eventId: input.eventId,
-        subject: input.subject ?? null,
-        reason: 'duplicate_event',
-        payloadPreview: input.payloadPreview ?? null,
-        decidedAtMs,
-      });
-      return { allowed: false, decision: dropped };
-    }
-  }
-
-  function linkEventDecisionRun(decisionId: string, runId: string): AutomationEventDecision {
-    db.prepare('UPDATE automation_event_decisions SET run_id = ? WHERE id = ?').run(runId, decisionId);
-    return toEventDecision(
-      db.prepare('SELECT * FROM automation_event_decisions WHERE id = ?').get(decisionId) as DbRow,
-    );
-  }
-
-  function listEventDecisions(options?: {
-    automationId?: string;
-    source?: string;
-    eventId?: string;
-    decision?: AutomationEventDecisionKind;
-    limit?: number;
-    offset?: number;
-  }): AutomationEventDecision[] {
-    const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
-    const offset = Math.max(options?.offset ?? 0, 0);
-    const clauses: string[] = [];
-    const params: Array<string | number> = [];
-    if (options?.automationId) {
-      clauses.push('automation_id = ?');
-      params.push(options.automationId);
-    }
-    if (options?.source) {
-      clauses.push('source = ?');
-      params.push(options.source);
-    }
-    if (options?.eventId) {
-      clauses.push('event_id = ?');
-      params.push(options.eventId);
-    }
-    if (options?.decision) {
-      clauses.push('decision = ?');
-      params.push(options.decision);
-    }
-    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
-    params.push(limit, offset);
-    return (
-      db
-        .prepare(
-          `SELECT * FROM automation_event_decisions ${where} ORDER BY decided_at DESC, rowid DESC LIMIT ? OFFSET ?`,
-        )
-        .all(...params) as DbRow[]
-    ).map(toEventDecision);
-  }
-
-  function getEventCursor(sourceId: string): string | null {
-    const row = db
-      .prepare('SELECT cursor FROM event_source_cursors WHERE source_id = ?')
-      .get(sourceId) as { cursor: string | null } | undefined;
-    return row ? optStr(row.cursor) : null;
-  }
-
-  function setEventCursor(sourceId: string, cursor: string | null): void {
-    db.prepare(
-      `INSERT INTO event_source_cursors (source_id, cursor, updated_at)
-       VALUES (?, ?, ?)
-       ON CONFLICT(source_id) DO UPDATE SET cursor = excluded.cursor, updated_at = excluded.updated_at`,
-    ).run(sourceId, cursor, now());
+  function recoverInterruptedRuns(): number {
+    return recoverInterruptedRunsReturning().length;
   }
 
   return {
     db,
     inTransaction,
     getRecord,
+    getAutomation,
+    completedAfter,
     listAutomations,
     createAutomation,
     updateAutomation,
@@ -958,6 +907,10 @@ export async function openAutomationsStore(
     ...deferredOps,
     updateSchedulePointers,
     getRun,
+    runIdForRequest(conversationId: string, requestId: string) {
+      const row = db.prepare('SELECT id FROM automation_runs WHERE conversation_id=? AND request_id=?').get(conversationId, requestId);
+      return row ? String(row.id) : undefined;
+    },
     createRun,
     setRunConversationId,
     tryFinalizeRun,
@@ -969,12 +922,8 @@ export async function openAutomationsStore(
     countRunningRuns,
     hasAllowedEventDecision,
     recoverInterruptedRuns,
-    recordDroppedEventDecision,
-    tryAllowEventDecision,
-    linkEventDecisionRun,
-    listEventDecisions,
-    getEventCursor,
-    setEventCursor,
+    recoverInterruptedRunsReturning,
+    ...eventAuditOps,
     close() {
       db.close();
     },

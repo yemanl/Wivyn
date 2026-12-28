@@ -8,7 +8,22 @@ import type {
   TypedWriteInput,
   TypedWritePlan,
 } from './typed.js';
-import type { TypedRecallInput, TypedRecallOutput } from './typed-recall.js';
+import type {
+  TypedFactStatus,
+  TypedMemoryType,
+  WorkstreamLifecycleStatus,
+} from './typed.js';
+import type {
+  TypedFactView,
+  TypedRecallInput,
+  TypedRecallOutput,
+  TypedRecordView,
+} from './typed-recall.js';
+
+export type RecentTypedFactView = TypedFactView & {
+  hasNonOwnerEvidence: boolean;
+  updatedAt: string;
+};
 import type { TypedSleepConsolidationResult } from './typed-sleep.js';
 
 /** A message of a past conversation that matched her `session_search`. */
@@ -22,6 +37,12 @@ export type SessionHit = {
 };
 
 export type ForgetTarget = { turns: readonly TurnRef[] };
+
+export type BriefingKeys = {
+  keys: string[];
+  priorNonOwner: string[];
+  refinements: { predecessor: string; successor: string }[];
+};
 
 export interface MemoryApi {
   search(
@@ -58,6 +79,23 @@ export interface MemoryApi {
   renderTypedMemoryPrompt(options?: { isChild?: boolean | undefined }): string | undefined;
   typedContextForReview(): { userProfile: string[]; behavior: string[] };
   consolidateTyped(now: number): TypedSleepConsolidationResult;
+  briefingKeys(ops: readonly Op[]): BriefingKeys;
+  listRecords(options?: {
+    type?: TypedMemoryType;
+    lifecycleStatuses?: readonly WorkstreamLifecycleStatus[];
+    updatedAfterMs?: number;
+    afterPath?: string;
+    order?: 'asc' | 'desc';
+    limit?: number;
+  }): (TypedRecordView & { contributors: { id: string; provenanceOrigin: string }[] })[];
+  listRecentFacts(options?: {
+    types?: readonly TypedMemoryType[];
+    statuses?: readonly TypedFactStatus[];
+    updatedAfterMs?: number;
+    afterId?: string;
+    order?: 'asc' | 'desc';
+    limit?: number;
+  }): RecentTypedFactView[];
 }
 
 declare module '../../runtime/module.js' {

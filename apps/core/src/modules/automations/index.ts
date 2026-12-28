@@ -51,7 +51,10 @@ export type { EventIngestResult, EventSink, EventSource, EventSourceContext, Rou
 export { WebhookEventSource } from './webhook.js';
 
 export type AutomationsApi = {
-  list(options?: { includeDisabled?: boolean }): Automation[];
+  runIdForRequest(conversationId: string, requestId: string): string | undefined;
+  completedAfter(sequence: number): Array<{sequence: number; run: AutomationRun}>;
+  list(options?: { includeDisabled?: boolean; offset?: number }): Automation[];
+  get(id: string): Automation | undefined;
   create(input: CreateAutomationInput): Automation;
   update(input: UpdateAutomationInput): Automation;
   remove(id: string): boolean;
@@ -64,6 +67,10 @@ export type AutomationsApi = {
     eventSource?: string;
     eventId?: string;
     status?: AutomationRunStatus;
+    sinceMs?: number;
+    afterId?: string;
+    excludeRunning?: boolean;
+    order?: 'asc' | 'desc';
     limit?: number;
     offset?: number;
   }): AutomationRun[];
@@ -73,6 +80,9 @@ export type AutomationsApi = {
     source?: string;
     eventId?: string;
     decision?: AutomationEventDecisionKind;
+    sinceMs?: number;
+    afterId?: string;
+    order?: 'asc' | 'desc';
     limit?: number;
     offset?: number;
   }): AutomationEventDecision[];
@@ -93,7 +103,7 @@ declare module '../../runtime/module.js' {
 
 export type AutomationsModuleOptions = Pick<
   RunnerOptions,
-  'scriptTimeoutMs' | 'maxCatchUpMs' | 'getQuietHours' | 'isIdle' | 'agentHandler'
+  'scriptTimeoutMs' | 'maxCatchUpMs' | 'isInQuietHours' | 'isIdle' | 'agentHandler'
 > & {
   pollIntervalMs?: number;
   eventSources?: readonly EventSource[];
@@ -116,6 +126,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
     });
     let startupPromise: Promise<void> | undefined;
     let builtinWebhook: WebhookEventSource | undefined;
+    let recoveredInterruptedRuns: AutomationRun[] = [];
     const startedSources: EventSource[] = [];
     const activeOwnerConversations = new Set<string>();
     const runCompletedListeners = new Set<(run: AutomationRun) => void>();
@@ -209,7 +220,10 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
     }
 
     const api: AutomationsApi = {
-      list: opts => requireStore().listAutomations(opts?.includeDisabled ?? true),
+      runIdForRequest: (conversation, request) => requireStore().runIdForRequest(conversation, request),
+      completedAfter: sequence => requireStore().completedAfter(sequence),
+      list: opts => requireStore().listAutomations(opts?.includeDisabled ?? true, opts?.offset),
+      get: id => requireStore().getAutomation(id),
       create: input => {
         const created = requireStore().createAutomation(input);
         emitChanged();
@@ -271,12 +285,17 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
         ),
       ],
       tools: automationTools(() => ({
+        isOwner: async (native, taskId) => {
+          if (!ctx.has('conversations')) return false;
+          const prov = await ctx.use('conversations').provenanceOf(native, taskId);
+          return prov?.provenance === 'owner' && !!prov.rootRequestId && !prov.childConversationId;
+        },
         list: includeDisabled => api.list({ includeDisabled: includeDisabled ?? true }),
         create: input => api.create(input),
         update: input => api.update(input),
         runNow: async (id, callOpts) => {
           const callerConversationIds = await resolveCallerConversationIds(callOpts?.callerNativeConversationId);
-          return api.runNow(id, callerConversationIds.length > 0 ? { callerConversationIds } : undefined);
+          return requireRunner().runNow(id, { callerConversationIds, internal: callOpts?.internal ?? true });
         },
         runs: opts => {
           const filter = {
@@ -395,8 +414,11 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
           resolveStopSignal = resolve;
         });
         startedSources.length = 0;
-        store = await openAutomationsStore(ctx.directory, ctx.now, ctx.home, options.deferredLimits);
-        store.recoverInterruptedRuns();
+        store = await openAutomationsStore(ctx.directory, ctx.now, ctx.home, options.deferredLimits,
+          (key, auto, internal, parentRunId) => {
+            if (ctx.has('proactivity')) ctx.use('proactivity').captureRoutine(key, auto, internal, parentRunId);
+          });
+        recoveredInterruptedRuns = store.recoverInterruptedRunsReturning();
         if (ctx.has('conversations')) {
           const convApi = ctx.use('conversations');
           unsubscribeWorking = convApi.onWorking((id, working, activity) => {
@@ -418,7 +440,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
         runner = createAutomationRunner(requireStore, ctx, {
           ...(options.scriptTimeoutMs !== undefined ? { scriptTimeoutMs: options.scriptTimeoutMs } : {}),
           ...(options.maxCatchUpMs !== undefined ? { maxCatchUpMs: options.maxCatchUpMs } : {}),
-          ...(options.getQuietHours ? { getQuietHours: options.getQuietHours } : {}),
+          ...(options.isInQuietHours ? { isInQuietHours: options.isInQuietHours } : {}),
           isIdle: checkSystemIdle,
           ...(options.agentHandler ? { agentHandler: options.agentHandler } : {}),
           onRunCompleted: notifyRunCompleted,
@@ -427,6 +449,14 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
       },
       ready() {
         if (stopped) return;
+        if (recoveredInterruptedRuns.length > 0) {
+          const recovered = recoveredInterruptedRuns;
+          recoveredInterruptedRuns = [];
+          emitChanged();
+          for (const run of recovered) {
+            notifyRunCompleted(run);
+          }
+        }
         const sources = collectEventSources();
         startupPromise = (async () => {
           if (ctx.has('conversations')) {

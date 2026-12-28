@@ -55,6 +55,17 @@ export default defineModule(ctx => {
     whenReady: async () => {
       await background;
     },
+    replayDesktop(kind, id, allowed) {
+      if (kind === 'reminder') return reminders.replay(id, allowed);
+      const value = presence.read();
+      if (value.composedAt === null || String(value.composedAt) !== id || !value.text) return 'obsolete';
+      if (!allowed()) return 'retry';
+      ctx.emit('presence', {
+        text: ctx.use('proactivity').sanitizeText(value.text),
+        composedAt: new Date(value.composedAt).toISOString(),
+      });
+      return 'delivered';
+    },
     presence: () => presence.read(),
     markPresenceShown: at => presence.markShown(at),
     sleeps: () => sleep.records(),
@@ -152,6 +163,7 @@ export default defineModule(ctx => {
         SLEEP_COOLDOWN_SCHEMA,
         REMINDERS_SCHEMA,
         TOOL_RECEIPTS_SCHEMA,
+        'DROP TABLE IF EXISTS quiet_hours;',
       ]);
       participant = (
         await rowParticipant(

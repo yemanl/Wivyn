@@ -168,6 +168,7 @@ test('queued owner->routine, routine->owner, and independent active conversation
   };
 
   try {
+    await core.proactivity.updatePreferences({ quietHours: { enabled: false } });
     const convA = await core.root();
     const convB = randomUUID();
     await core.conversations.create({ conversationId: convB });
