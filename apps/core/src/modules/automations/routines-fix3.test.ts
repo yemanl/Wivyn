@@ -275,7 +275,7 @@ test('F2: pre-M4 migrated disabled routines backfill manual reason and enforce a
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async () => ({ summary: 'ok' }),
       }),
       defineModule(c => {
@@ -345,7 +345,7 @@ test('F3: deferred events are atomically disposed on until.event and manual disa
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ event }) => {
           const eid = event?.eventId ?? 'none';
           started.push(eid);
@@ -475,7 +475,7 @@ test('F4: overlapping drains process a deferred row exactly once with no duplica
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         isIdle: async () => {
           gateCount += 1;
           if (gateCount === 1) {
@@ -567,7 +567,7 @@ test('F5: new arrivals enqueue behind deferred backlog (FIFO) and transient gate
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         isIdle: async () => {
           if (failGateOnce) {
             failGateOnce = false;
@@ -692,7 +692,7 @@ test('F6: deleting a routine immediately settles deferred wait:true callers and 
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async () => {
           aStarted();
           await gateA;
@@ -769,7 +769,7 @@ test('F7: deferred serialization preserves empty string subject, metadata, and p
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ event }) => {
           if (event) {
             receivedEvents.push({
@@ -865,7 +865,7 @@ test('F7: deferred serialization preserves empty string subject, metadata, and p
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ event }) => {
           if (event) {
             receivedEvents.push({
@@ -918,7 +918,7 @@ test('F8: post-gate trigger kind or source change still evaluates newly applicab
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         isIdle: async () => {
           if (gateHook) await gateHook();
           return true;
@@ -999,7 +999,7 @@ test('F9: long scheduled execution does not block subsequent ticks, expiry sweep
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ automation }) => {
           ranIds.push(automation.name);
           if (automation.name === 'Slow-Sched') {
@@ -1096,7 +1096,7 @@ test('F10: shutdown rejects uncommitted in-flight ingestion with retryable autom
       automationsModule({
         pollIntervalMs: 0,
         webhookConfig: { enabled: true, host: '127.0.0.1', port: 0, routes: { hook: { defaultEventType: 'ping' } } },
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         isIdle: async () => {
           enteredGate();
           await gateP;
@@ -1189,7 +1189,7 @@ test('F11: deferred storage shares fan-out payloads, enforces per-routine & glob
           maxBytesPerAutomation: 6_500,
           maxBytesTotal: 14_000,
         },
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ automation, event }) => {
           const key = `${automation.name}:${event?.eventId}`;
           started.push(key);
@@ -1335,7 +1335,7 @@ test('F12: manual runNow returns automation_busy while maxRuns:1 first run is ac
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async () => {
           started();
           await runGate;
@@ -1400,7 +1400,7 @@ test('F13: automations.runs pagination reports total and truncated consistently 
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async () => ({ summary: 'ok' }),
       }),
       defineModule(c => {

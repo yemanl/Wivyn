@@ -66,8 +66,7 @@ export function renderChannelsSection(config: StoredTelegramConfig, connected: b
   const pairedCount = config.allowedChatIds.length;
   if (config.enabled && config.botToken && pairedCount > 0) {
     return (
-      `Telegram off-desk channel: ${connected ? 'connected' : 'enabled'}${botTag}, ${pairedCount} paired chat(s) ` +
-      `(forward: automations=${config.forwardAutomations ? 'on' : 'off'}, reminders=${config.forwardReminders ? 'on' : 'off'}). ` +
+      `Telegram off-desk channel: ${connected ? 'connected' : 'enabled'}${botTag}, ${pairedCount} paired chat(s). ` +
       'Call `tool_search({ query: "telegram" })` then `telegram_send` only when asked to message Telegram. ' +
       'Phone commands: `/today`, `/capture <text>`, `/status`, or direct chat.'
     );
@@ -79,6 +78,7 @@ export function renderChannelsSection(config: StoredTelegramConfig, connected: b
 }
 
 export function createTelegramSendTool(opts: {
+  ctx: ModuleContext;
   getConfig: () => StoredTelegramConfig;
   sendToChats: (text: string, targets: readonly string[]) => Promise<{ sentCount: number; chatIds: string[] }>;
 }): ModuleTool {
@@ -95,7 +95,7 @@ export function createTelegramSendTool(opts: {
           description: 'Message text to deliver to the owner via Telegram.',
         }),
       }),
-      async execute(input) {
+      async execute(input, call) {
         const text = input.text.trim();
         if (!text) {
           return {
@@ -126,6 +126,61 @@ export function createTelegramSendTool(opts: {
             ],
           };
         }
+
+        const convApi = opts.ctx.has('conversations') ? opts.ctx.use('conversations') : undefined;
+        const prov =
+          convApi && typeof convApi.provenanceOf === 'function'
+            ? await convApi.provenanceOf(call.conversationId, call.taskId)
+            : undefined;
+        if (prov && prov.provenance !== 'owner' && opts.ctx.has('proactivity')) {
+          const sourceKind =
+            prov.provenance === 'routine'
+              ? ('routine' as const)
+              : prov.provenance === 'backgroundTask'
+                ? ('task' as const)
+                : prov.provenance === 'pulse'
+                  ? ('presence' as const)
+                  : ('system' as const);
+          const topic =
+            prov.provenance === 'routine'
+              ? 'routines'
+              : prov.provenance === 'backgroundTask'
+                ? 'tasks'
+                : prov.provenance === 'pulse'
+                  ? 'presence'
+                  : null;
+          const gated = opts.ctx.use('proactivity').submit({
+            dedupKey: `telegram_send:${call.callId}`,
+            sourceKind,
+            sourceId: call.callId,
+            topic,
+            urgency: 'normal',
+            channelOverride: 'telegram',
+            title: 'Telegram message',
+            body: text,
+            telegramText: text,
+            conversationId: prov.rootConversationId,
+            requestId: prov.rootRequestId ?? null,
+          });
+          await gated.delivery;
+          return {
+            output: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  ok: gated.decision === 'delivered',
+                  gated: true,
+                  decision: gated.decision,
+                  reason: gated.reason,
+                  ledgerId: gated.ledgerId,
+                  sentCount: gated.decision === 'delivered' ? config.allowedChatIds.length : 0,
+                  chatIds: gated.decision === 'delivered' ? config.allowedChatIds : [],
+                }),
+              },
+            ],
+          };
+        }
+
         try {
           const result = await opts.sendToChats(text, config.allowedChatIds);
           return {

@@ -9,7 +9,14 @@ import { openSearchIndex, type SearchIndex } from './search.js';
 import { type MemoryStore, openMemoryStore } from './store.js';
 import { collapseAndOrderTypedOps, createTypedBatchState, planTypedForget, planTypedWrite } from './typed.js';
 import { compareFactsForDedup, extractCanonicalTokens, normalizeFact } from './typed-normalize.js';
-import { recallTyped, renderTypedMemoryPrompt } from './typed-recall.js';
+import type { SQLInputValue } from 'node:sqlite';
+import type { TypedFactRow, TypedRecordRow } from './typed.js';
+import {
+  recallTyped,
+  renderTypedMemoryPrompt,
+  toTypedFactView,
+  toTypedRecordView,
+} from './typed-recall.js';
 import { consolidateTyped } from './typed-sleep.js';
 import type { MemoryApi } from './types.js';
 import { memoryViews } from './views.js';
@@ -248,6 +255,64 @@ export default defineModule(ctx => {
         return { userProfile, behavior };
       },
       consolidateTyped: now => consolidateTyped(mind, now),
+      listRecords: options => {
+        const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+        const where: string[] = [];
+        const params: SQLInputValue[] = [];
+        if (options?.type) {
+          where.push('r.type = ?');
+          params.push(options.type);
+        }
+        if (options?.lifecycleStatuses && options.lifecycleStatuses.length > 0) {
+          where.push(`r.lifecycle_status IN (${options.lifecycleStatuses.map(() => '?').join(', ')})`);
+          params.push(...options.lifecycleStatuses);
+        }
+        if (options?.updatedAfterMs !== undefined) {
+          where.push('r.updated_at > ?');
+          params.push(options.updatedAfterMs);
+        }
+        params.push(limit);
+        const rows = mind.db
+          .prepare(
+            `SELECT r.*, (SELECT count(*) FROM memory_facts f WHERE f.record_path = r.path AND f.status = 'active') AS active_count
+             FROM memory_records r
+             ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+             ORDER BY r.updated_at DESC, r.path ASC
+             LIMIT ?`,
+          )
+          .all(...params) as (TypedRecordRow & { active_count: number })[];
+        return rows.map(row => toTypedRecordView(row, Number(row.active_count ?? 0)));
+      },
+      listRecentFacts: options => {
+        const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
+        const where: string[] = [];
+        const params: SQLInputValue[] = [];
+        if (options?.types && options.types.length > 0) {
+          where.push(`type IN (${options.types.map(() => '?').join(', ')})`);
+          params.push(...options.types);
+        }
+        if (options?.statuses && options.statuses.length > 0) {
+          where.push(`status IN (${options.statuses.map(() => '?').join(', ')})`);
+          params.push(...options.statuses);
+        }
+        if (options?.updatedAfterMs !== undefined) {
+          where.push('updated_at > ?');
+          params.push(options.updatedAfterMs);
+        }
+        params.push(limit);
+        const rows = mind.db
+          .prepare(
+            `SELECT * FROM memory_facts
+             ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+             ORDER BY updated_at DESC, id ASC
+             LIMIT ?`,
+          )
+          .all(...params) as TypedFactRow[];
+        return rows.map(row => ({
+          ...toTypedFactView(row),
+          updatedAt: new Date(row.updated_at).toISOString(),
+        }));
+      },
     } satisfies MemoryApi,
     async start() {
       await mkdir(ctx.directory, { recursive: true, mode: 0o700 });

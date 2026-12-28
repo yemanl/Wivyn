@@ -1,5 +1,11 @@
 import {
   type Automation,
+  type AutomationDelivery,
+  AutomationDeliverySchema,
+  type AutomationDeliveryChannel,
+  AutomationDeliveryChannelSchema,
+  type AutomationUrgency,
+  AutomationUrgencySchema,
   type AutomationEventDecision,
   type AutomationEventDecisionKind,
   AutomationEventDecisionKindSchema,
@@ -36,7 +42,10 @@ import { z } from 'zod';
 
 export {
   automationsContract,
+  AutomationDeliveryChannelSchema,
+  AutomationDeliverySchema,
   AutomationEventDecisionKindSchema,
+  AutomationUrgencySchema,
   AutomationEventDecisionSchema,
   AutomationIdSchema,
   AutomationModeSchema,
@@ -53,6 +62,9 @@ export {
   EventFilterSchema,
   RoutineEventInputSchema,
   type Automation,
+  type AutomationDelivery,
+  type AutomationDeliveryChannel,
+  type AutomationUrgency,
   type AutomationEventDecision,
   type AutomationEventDecisionKind,
   type AutomationMode,
@@ -110,7 +122,12 @@ CREATE TABLE IF NOT EXISTS automations (
   disabled_at INTEGER,
   disabled_reason TEXT,
   config_rev INTEGER NOT NULL DEFAULT 0,
-  lifecycle_gen INTEGER NOT NULL DEFAULT 1
+  lifecycle_gen INTEGER NOT NULL DEFAULT 1,
+  delivery TEXT NOT NULL DEFAULT 'immediate' CHECK(delivery IN ('immediate', 'digest', 'muted')),
+  delivery_channel TEXT NOT NULL DEFAULT 'default' CHECK(delivery_channel IN ('default', 'desktop', 'telegram', 'both')),
+  delivery_target TEXT,
+  topic TEXT,
+  urgency TEXT NOT NULL DEFAULT 'normal' CHECK(urgency IN ('urgent', 'normal'))
 );
 
 CREATE INDEX IF NOT EXISTS automations_due ON automations(enabled, next_run_at);

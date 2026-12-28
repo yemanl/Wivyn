@@ -1,13 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type { QuietHours, Reminder, ReminderStatus } from '@wivyn/protocol';
+import type { Reminder, ReminderStatus } from '@wivyn/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 import { defineTool, Type, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
-
-export const DEFAULT_QUIET_HOURS: QuietHours = {
-  enabled: true,
-  startMinute: 23 * 60,
-  endMinute: 8 * 60,
-};
 
 export const REMINDERS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS reminders(
@@ -24,24 +18,7 @@ CREATE TABLE IF NOT EXISTS reminders(
 );
 CREATE INDEX IF NOT EXISTS reminders_due ON reminders(status, due_at);
 CREATE UNIQUE INDEX IF NOT EXISTS reminders_tool_key ON reminders(tool_key) WHERE tool_key IS NOT NULL;
-CREATE TABLE IF NOT EXISTS quiet_hours(
-  id INTEGER PRIMARY KEY CHECK(id=1),
-  enabled INTEGER NOT NULL,
-  start_minute INTEGER NOT NULL,
-  end_minute INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
 `;
-
-export function isInQuietHours(nowMs: number, settings: QuietHours): boolean {
-  if (!settings.enabled || settings.startMinute === settings.endMinute) return false;
-  const date = new Date(nowMs);
-  const minute = date.getHours() * 60 + date.getMinutes();
-  if (settings.startMinute < settings.endMinute) {
-    return minute >= settings.startMinute && minute < settings.endMinute;
-  }
-  return minute >= settings.startMinute || minute < settings.endMinute;
-}
 
 type ReminderRow = {
   id: string;
@@ -71,31 +48,6 @@ function toReminder(row: ReminderRow): Reminder {
 }
 
 export function mindReminders(database: () => DatabaseSync, ctx: ModuleContext) {
-  function getQuietHours(): QuietHours {
-    const row = database()
-      .prepare('SELECT enabled, start_minute, end_minute FROM quiet_hours WHERE id=1')
-      .get();
-    if (!row) return { ...DEFAULT_QUIET_HOURS };
-    return {
-      enabled: Number(row.enabled) !== 0,
-      startMinute: Number(row.start_minute),
-      endMinute: Number(row.end_minute),
-    };
-  }
-
-  function setQuietHours(settings: QuietHours): QuietHours {
-    const now = ctx.now();
-    database()
-      .prepare(
-        `INSERT INTO quiet_hours(id, enabled, start_minute, end_minute, updated_at)
-         VALUES(1, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled, start_minute=excluded.start_minute, end_minute=excluded.end_minute, updated_at=excluded.updated_at`,
-      )
-      .run(settings.enabled ? 1 : 0, settings.startMinute, settings.endMinute, now);
-    ctx.emit('changed', {});
-    return getQuietHours();
-  }
-
   function list(includeClosed = false): Reminder[] {
     const sql = includeClosed
       ? `SELECT id, title, body, due_at, conversation_id, status, respect_quiet_hours, created_at, fired_at
@@ -186,25 +138,41 @@ export function mindReminders(database: () => DatabaseSync, ctx: ModuleContext) 
       )
       .all(now) as ReminderRow[];
     if (due.length === 0) return 0;
-    const quietNow = isInQuietHours(now, getQuietHours());
     let firedCount = 0;
     for (const row of due) {
-      if (Number(row.respect_quiet_hours) !== 0 && quietNow) continue;
+      const respectQuiet = Number(row.respect_quiet_hours) !== 0;
+      let shouldEmitDesktop = true;
+      if (ctx.has('proactivity')) {
+        const result = ctx.use('proactivity').submit({
+          dedupKey: `reminder:${row.id}`,
+          sourceKind: 'reminder',
+          sourceId: String(row.id),
+          topic: 'reminders',
+          urgency: respectQuiet ? 'normal' : 'urgent',
+          deferInsteadOfDigestOnQuiet: respectQuiet,
+          title: String(row.title),
+          body: String(row.body),
+          conversationId: row.conversation_id === null ? null : String(row.conversation_id),
+        });
+        if (result.decision === 'deferred_quiet') continue;
+        shouldEmitDesktop =
+          result.decision === 'delivered' && result.approvedChannels.includes('desktop');
+      }
       const updated = db
         .prepare("UPDATE reminders SET status='fired', fired_at=? WHERE id=? AND status='pending'")
         .run(now, row.id);
       if (Number(updated.changes) === 0) continue;
       firedCount += 1;
-      const reminder = toReminder({ ...row, status: 'fired', fired_at: now });
-      ctx.emit('reminder', reminder);
+      if (shouldEmitDesktop) {
+        const reminder = toReminder({ ...row, status: 'fired', fired_at: now });
+        ctx.emit('reminder', reminder);
+      }
     }
     if (firedCount > 0) ctx.emit('changed', {});
     return firedCount;
   }
 
   return {
-    getQuietHours,
-    setQuietHours,
     list,
     create,
     cancel,

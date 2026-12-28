@@ -1,0 +1,321 @@
+import { ModuleError } from '@wivyn/protocol';
+import {
+  defineTool,
+  type ModuleContext,
+  type ModuleTool,
+  Type,
+} from '../../runtime/module.js';
+import type { BriefingEngine } from './briefing.js';
+import type {
+  BriefingDeliveryChannel,
+  DeliveryChannel,
+  DigestItemStatus,
+  OverrideMode,
+  OverrideScopeKind,
+  ProactivityDecision,
+  ProactivityPreferences,
+  ProactivitySourceKind,
+} from './schema.js';
+import type { ProactivityStore } from './store.js';
+import { formatMinuteOfDay, isInQuietHours } from './time.js';
+
+const deliveryChannelSchema = Type.Unsafe<DeliveryChannel>({
+  type: 'string',
+  enum: ['desktop', 'telegram', 'both'],
+});
+
+const nullableDeliveryChannelSchema = Type.Unsafe<DeliveryChannel | null>({
+  type: ['string', 'null'],
+  enum: ['desktop', 'telegram', 'both', null],
+});
+
+const nullableStringSchema = Type.Unsafe<string | null>({
+  type: ['string', 'null'],
+});
+
+const briefingDeliverySchema = Type.Unsafe<BriefingDeliveryChannel>({
+  type: 'string',
+  enum: ['default', 'desktop', 'telegram', 'both'],
+});
+
+const overrideScopeKindSchema = Type.Unsafe<OverrideScopeKind>({
+  type: 'string',
+  enum: ['topic', 'routine'],
+});
+
+const overrideModeSchema = Type.Unsafe<OverrideMode>({
+  type: 'string',
+  enum: ['allow', 'digest', 'muted'],
+});
+
+const sourceKindSchema = Type.Unsafe<ProactivitySourceKind>({
+  type: 'string',
+  enum: ['routine', 'reminder', 'presence', 'briefing', 'task', 'system'],
+});
+
+const decisionSchema = Type.Unsafe<ProactivityDecision>({
+  type: 'string',
+  enum: [
+    'delivered',
+    'buffered_digest',
+    'deferred_quiet',
+    'suppressed_muted',
+    'suppressed_budget',
+    'suppressed_dedup',
+    'suppressed_no_channel',
+    'failed',
+  ],
+});
+
+const digestStatusSchema = Type.Unsafe<DigestItemStatus>({
+  type: 'string',
+  enum: ['pending', 'included', 'expired', 'dropped'],
+});
+
+/** Concise system prompt section (strictly <= 400 chars). */
+export function renderProactivitySection(prefs: ProactivityPreferences): string {
+  const qh = prefs.quietHours.enabled
+    ? `${formatMinuteOfDay(prefs.quietHours.startMinute)}-${formatMinuteOfDay(prefs.quietHours.endMinute)} ${prefs.quietHours.timezone}`
+    : `off (${prefs.quietHours.timezone})`;
+  const text =
+    `Proactivity: quiet ${qh}; caps ${prefs.maxPerHour}/h, ${prefs.maxPerDay}/d; default ${prefs.defaultDelivery}. ` +
+    'Call `proactivity_update` immediately when the owner states quiet hours, frequency caps, topic/routine mutes, or delivery channel preferences rather than storing them only in memory.';
+  return text.length <= 400 ? text : text.slice(0, 400);
+}
+
+export function proactivityTools(
+  store: () => ProactivityStore,
+  briefings: () => BriefingEngine,
+  ctx: ModuleContext,
+  emitChanged: () => void,
+): ModuleTool[] {
+  const getTool: ModuleTool = {
+    ...defineTool({
+      name: 'proactivity_get',
+      description: 'Read proactive outreach preferences, overrides, budget usage, and pending digest count.',
+      replay: 'safe',
+      parameters: Type.Object({}),
+      async execute() {
+        const s = store();
+        const nowMs = ctx.now();
+        const preferences = s.getPreferences();
+        const overrides = s.listOverrides(nowMs);
+        const budget = s.countBudgetUsage(nowMs, preferences.quietHours.timezone);
+        return {
+          output: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                preferences,
+                overrides,
+                usage: {
+                  hourUsed: budget.hourUsed,
+                  dayUsed: budget.dayUsed,
+                  inQuietHours: isInQuietHours(nowMs, preferences.quietHours),
+                  pendingDigestCount: s.countPendingDigestItems(),
+                },
+              }),
+            },
+          ],
+        };
+      },
+    }),
+    effect: 'none',
+  };
+
+  const updateTool: ModuleTool = {
+    ...defineTool({
+      name: 'proactivity_update',
+      description: 'Update quiet hours (IANA timezone), caps, delivery channel, briefings, or topic/routine overrides (owner turns only).',
+      replay: 'safe',
+      parameters: Type.Object({
+        quietHours: Type.Optional(
+          Type.Object({
+            enabled: Type.Optional(Type.Boolean()),
+            startMinute: Type.Optional(Type.Integer()),
+            endMinute: Type.Optional(Type.Integer()),
+            timezone: Type.Optional(Type.String()),
+          }),
+        ),
+        maxPerHour: Type.Optional(Type.Integer()),
+        maxPerDay: Type.Optional(Type.Integer()),
+        defaultDelivery: Type.Optional(deliveryChannelSchema),
+        briefings: Type.Optional(
+          Type.Object({
+            morningEnabled: Type.Optional(Type.Boolean()),
+            morningMinute: Type.Optional(Type.Integer()),
+            eveningEnabled: Type.Optional(Type.Boolean()),
+            eveningMinute: Type.Optional(Type.Integer()),
+            delivery: Type.Optional(briefingDeliverySchema),
+          }),
+        ),
+        setOverrides: Type.Optional(
+          Type.Array(
+            Type.Object({
+              scopeKind: overrideScopeKindSchema,
+              scopeId: Type.String(),
+              mode: overrideModeSchema,
+              deliveryChannel: Type.Optional(nullableDeliveryChannelSchema),
+              mutedUntil: Type.Optional(nullableStringSchema),
+            }),
+          ),
+        ),
+        removeOverrides: Type.Optional(
+          Type.Array(
+            Type.Object({
+              scopeKind: overrideScopeKindSchema,
+              scopeId: Type.String(),
+            }),
+          ),
+        ),
+      }),
+      async execute(input, call) {
+        // M3 provenance write gate: only root owner turns may mutate proactivity preferences.
+        if (ctx.has('conversations')) {
+          const prov = await ctx.use('conversations').provenanceOf(call.conversationId, call.taskId);
+          if (!prov || prov.provenance !== 'owner') {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: 'owner_provenance_required' }],
+            };
+          }
+        }
+        try {
+          const s = store();
+          const preferences = s.updatePreferences({
+            ...(input.quietHours ? { quietHours: input.quietHours } : {}),
+            ...(input.maxPerHour !== undefined ? { maxPerHour: input.maxPerHour } : {}),
+            ...(input.maxPerDay !== undefined ? { maxPerDay: input.maxPerDay } : {}),
+            ...(input.defaultDelivery !== undefined
+              ? { defaultDelivery: input.defaultDelivery as DeliveryChannel }
+              : {}),
+            ...(input.briefings
+              ? {
+                  briefings: {
+                    ...input.briefings,
+                    ...(input.briefings.delivery !== undefined
+                      ? { delivery: input.briefings.delivery as BriefingDeliveryChannel }
+                      : {}),
+                  },
+                }
+              : {}),
+            ...(input.setOverrides
+              ? {
+                  setOverrides: input.setOverrides.map(o => ({
+                    scopeKind: o.scopeKind as OverrideScopeKind,
+                    scopeId: o.scopeId,
+                    mode: o.mode as OverrideMode,
+                    deliveryChannel: (o.deliveryChannel ?? null) as DeliveryChannel | null,
+                    mutedUntil: o.mutedUntil ?? null,
+                  })),
+                }
+              : {}),
+            ...(input.removeOverrides
+              ? {
+                  removeOverrides: input.removeOverrides.map(r => ({
+                    scopeKind: r.scopeKind as OverrideScopeKind,
+                    scopeId: r.scopeId,
+                  })),
+                }
+              : {}),
+          });
+          emitChanged();
+          const nowMs = ctx.now();
+          const overrides = s.listOverrides(nowMs);
+          const budget = s.countBudgetUsage(nowMs, preferences.quietHours.timezone);
+          return {
+            output: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  preferences,
+                  overrides,
+                  usage: {
+                    hourUsed: budget.hourUsed,
+                    dayUsed: budget.dayUsed,
+                    inQuietHours: isInQuietHours(nowMs, preferences.quietHours),
+                    pendingDigestCount: s.countPendingDigestItems(),
+                  },
+                }),
+              },
+            ],
+          };
+        } catch (error) {
+          if (error instanceof ModuleError) {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: error.code }],
+            };
+          }
+          throw error;
+        }
+      },
+    }),
+    effect: 'none',
+    mutatesState: true,
+  };
+
+  const generateBriefingTool: ModuleTool = {
+    ...defineTool({
+      name: 'briefing_generate',
+      description: 'Generate an on-demand structured briefing across digest, tasks, routines, and memory (defaults force=false, deliver=false).',
+      replay: 'safe',
+      parameters: Type.Object({
+        force: Type.Optional(Type.Boolean()),
+        deliver: Type.Optional(Type.Boolean()),
+      }),
+      async execute(input) {
+        const briefing = await briefings().generateBriefing({
+          kind: 'on_demand',
+          force: input.force ?? false,
+          deliver: input.deliver ?? false,
+        });
+        return {
+          output: [{ type: 'text', text: JSON.stringify(briefing) }],
+        };
+      },
+    }),
+    effect: 'none',
+    mutatesState: true,
+  };
+
+  const ledgerTool: ModuleTool = {
+    ...defineTool({
+      name: 'proactivity_ledger',
+      description:
+        'Inspect recent proactive outreach ledger decisions or queued digest items to explain why an item was delivered, buffered, deferred, or suppressed.',
+      replay: 'safe',
+      parameters: Type.Object({
+        view: Type.Optional(Type.Union([Type.Literal('ledger'), Type.Literal('digest')])),
+        sourceKind: Type.Optional(sourceKindSchema),
+        decision: Type.Optional(decisionSchema),
+        status: Type.Optional(digestStatusSchema),
+        topic: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+        limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })),
+      }),
+      async execute(input) {
+        const s = store();
+        if (input.view === 'digest') {
+          const items = s.listDigestItems({
+            ...(input.status !== undefined ? { status: input.status as DigestItemStatus } : {}),
+            ...(input.topic !== undefined ? { topic: input.topic } : {}),
+            ...(input.limit !== undefined ? { limit: input.limit } : {}),
+          });
+          return { output: [{ type: 'text', text: JSON.stringify({ items }) }] };
+        }
+        const entries = s.listLedger({
+          ...(input.sourceKind !== undefined
+            ? { sourceKind: input.sourceKind as ProactivitySourceKind }
+            : {}),
+          ...(input.decision !== undefined ? { decision: input.decision as ProactivityDecision } : {}),
+          ...(input.limit !== undefined ? { limit: input.limit } : {}),
+        });
+        return { output: [{ type: 'text', text: JSON.stringify({ entries }) }] };
+      },
+    }),
+    deferred: true as const,
+    effect: 'none',
+  };
+
+  return [getTool, updateTool, generateBriefingTool, ledgerTool];
+}

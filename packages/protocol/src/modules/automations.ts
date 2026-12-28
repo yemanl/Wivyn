@@ -11,6 +11,9 @@ export const AutomationScheduleKindSchema = z.enum(['cron', 'interval', 'once'])
 export const AutomationRunStatusSchema = z.enum(['running', 'succeeded', 'silent', 'failed', 'skipped']);
 export const AutomationRunTriggerKindSchema = z.enum(['schedule', 'event', 'manual']);
 export const AutomationEventDecisionKindSchema = z.enum(['allowed', 'dropped']);
+export const AutomationDeliverySchema = z.enum(['immediate', 'digest', 'muted']);
+export const AutomationDeliveryChannelSchema = z.enum(['default', 'desktop', 'telegram', 'both']);
+export const AutomationUrgencySchema = z.enum(['urgent', 'normal']);
 
 export const EventFilterOpSchema = z.enum([
   'eq',
@@ -122,6 +125,11 @@ export const AutomationSchema = z.strictObject({
   runCount: z.number().int().min(0).optional(),
   disabledAt: z.iso.datetime().nullable().optional(),
   disabledReason: z.string().max(500).nullable().optional(),
+  delivery: AutomationDeliverySchema.optional(),
+  deliveryChannel: AutomationDeliveryChannelSchema.optional(),
+  deliveryTarget: z.string().min(1).max(64).nullable().optional(),
+  topic: z.string().min(1).max(64).nullable().optional(),
+  urgency: AutomationUrgencySchema.optional(),
 });
 
 export const AutomationRunSchema = z.strictObject({
@@ -157,6 +165,9 @@ export type AutomationTrigger = z.infer<typeof AutomationTriggerSchema>;
 export type AutomationUntil = z.infer<typeof AutomationUntilSchema>;
 export type AutomationEventDecision = z.infer<typeof AutomationEventDecisionSchema>;
 export type RoutineEventInput = z.infer<typeof RoutineEventInputSchema>;
+export type AutomationDelivery = z.infer<typeof AutomationDeliverySchema>;
+export type AutomationDeliveryChannel = z.infer<typeof AutomationDeliveryChannelSchema>;
+export type AutomationUrgency = z.infer<typeof AutomationUrgencySchema>;
 export type Automation = z.infer<typeof AutomationSchema>;
 export type AutomationRun = z.infer<typeof AutomationRunSchema>;
 
@@ -193,6 +204,11 @@ export const automations = defineContract({
         expiresAt: z.iso.datetime().nullable().optional(),
         maxRuns: z.number().int().min(1).max(1_000_000).nullable().optional(),
         until: AutomationUntilSchema.nullable().optional(),
+        delivery: AutomationDeliverySchema.optional(),
+        deliveryChannel: AutomationDeliveryChannelSchema.optional(),
+        deliveryTarget: z.string().min(1).max(64).nullable().optional(),
+        topic: z.string().min(1).max(64).nullable().optional(),
+        urgency: AutomationUrgencySchema.optional(),
       }),
       output: AutomationSchema,
     },
@@ -222,6 +238,11 @@ export const automations = defineContract({
         clearExpiresAt: z.boolean().optional(),
         clearMaxRuns: z.boolean().optional(),
         clearUntil: z.boolean().optional(),
+        delivery: AutomationDeliverySchema.optional(),
+        deliveryChannel: AutomationDeliveryChannelSchema.optional(),
+        deliveryTarget: z.string().min(1).max(64).nullable().optional(),
+        topic: z.string().min(1).max(64).nullable().optional(),
+        urgency: AutomationUrgencySchema.optional(),
       }),
       output: AutomationSchema,
     },

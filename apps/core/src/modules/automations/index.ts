@@ -52,6 +52,7 @@ export { WebhookEventSource } from './webhook.js';
 
 export type AutomationsApi = {
   list(options?: { includeDisabled?: boolean }): Automation[];
+  get(id: string): Automation | undefined;
   create(input: CreateAutomationInput): Automation;
   update(input: UpdateAutomationInput): Automation;
   remove(id: string): boolean;
@@ -64,6 +65,7 @@ export type AutomationsApi = {
     eventSource?: string;
     eventId?: string;
     status?: AutomationRunStatus;
+    sinceMs?: number;
     limit?: number;
     offset?: number;
   }): AutomationRun[];
@@ -73,6 +75,7 @@ export type AutomationsApi = {
     source?: string;
     eventId?: string;
     decision?: AutomationEventDecisionKind;
+    sinceMs?: number;
     limit?: number;
     offset?: number;
   }): AutomationEventDecision[];
@@ -93,7 +96,7 @@ declare module '../../runtime/module.js' {
 
 export type AutomationsModuleOptions = Pick<
   RunnerOptions,
-  'scriptTimeoutMs' | 'maxCatchUpMs' | 'getQuietHours' | 'isIdle' | 'agentHandler'
+  'scriptTimeoutMs' | 'maxCatchUpMs' | 'isInQuietHours' | 'isIdle' | 'agentHandler'
 > & {
   pollIntervalMs?: number;
   eventSources?: readonly EventSource[];
@@ -210,6 +213,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
 
     const api: AutomationsApi = {
       list: opts => requireStore().listAutomations(opts?.includeDisabled ?? true),
+      get: id => requireStore().getAutomation(id),
       create: input => {
         const created = requireStore().createAutomation(input);
         emitChanged();
@@ -418,7 +422,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
         runner = createAutomationRunner(requireStore, ctx, {
           ...(options.scriptTimeoutMs !== undefined ? { scriptTimeoutMs: options.scriptTimeoutMs } : {}),
           ...(options.maxCatchUpMs !== undefined ? { maxCatchUpMs: options.maxCatchUpMs } : {}),
-          ...(options.getQuietHours ? { getQuietHours: options.getQuietHours } : {}),
+          ...(options.isInQuietHours ? { isInQuietHours: options.isInQuietHours } : {}),
           isIdle: checkSystemIdle,
           ...(options.agentHandler ? { agentHandler: options.agentHandler } : {}),
           onRunCompleted: notifyRunCompleted,

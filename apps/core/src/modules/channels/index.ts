@@ -7,14 +7,12 @@ import {
   section,
 } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
-import type { AutomationRun } from '../automations/schema.js';
 import { createTelegramSendTool, handleOwnerSlash, renderChannelsSection } from './commands.js';
 import {
   applyConfigurePatch,
   ChannelIncomingEventSchema,
   channelsContract,
   defaultTelegramConfig,
-  formatAutomationRunMessage,
   loadChannelsConfig,
   normalizeApiBaseUrl,
   normalizeChatIds,
@@ -41,7 +39,7 @@ import {
 
 export type ChannelsApi = {
   status(): TelegramStatus;
-  sendToOwner(text: string): Promise<{ sentCount: number; chatIds: string[] }>;
+  sendToOwner(text: string, options?: { chatId?: string | null }): Promise<{ sentCount: number; chatIds: string[] }>;
 };
 
 declare module '../../runtime/module.js' {
@@ -83,7 +81,6 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
     let pollController: AbortController | null = null;
     let pollPromise: Promise<void> | null = null;
     let pollGeneration = 0;
-    let unsubscribeAutomations = () => {};
 
     const emitChanged = () => ctx.emit('changed', {});
 
@@ -104,8 +101,6 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
         apiBaseUrl: config.apiBaseUrl,
         allowedChatIds: [...config.allowedChatIds],
         activeConversationId: config.activeConversationId,
-        forwardReminders: config.forwardReminders,
-        forwardAutomations: config.forwardAutomations,
         lastPollAt,
         lastError,
         pendingPairingCode,
@@ -308,33 +303,27 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       });
     }
 
-    async function handleAutomationCompleted(run: AutomationRun): Promise<void> {
-      if (stopped || !config.enabled || !config.forwardAutomations || !config.botToken) return;
-      if (config.allowedChatIds.length === 0) return;
-      if (run.status !== 'succeeded' && run.status !== 'failed') return;
-      let name: string | undefined;
-      if (ctx.has('automations')) {
-        try {
-          const all = ctx.use('automations').list({ includeDisabled: true });
-          name = all.find(a => a.id === run.automationId)?.name;
-        } catch {
-          name = undefined;
-        }
-      }
-      await sendToChats(formatAutomationRunMessage(run, name), config.allowedChatIds);
-    }
-
     const telegramSendTool = createTelegramSendTool({
+      ctx,
       getConfig: () => config,
       sendToChats,
     });
 
     const api: ChannelsApi = {
       status: () => currentStatus(),
-      sendToOwner: async text =>
-        config.enabled && config.botToken && config.allowedChatIds.length > 0
-          ? sendToChats(text, config.allowedChatIds)
-          : { sentCount: 0, chatIds: [] },
+      sendToOwner: async (text, sendOptions) => {
+        if (!config.enabled || !config.botToken || config.allowedChatIds.length === 0) {
+          return { sentCount: 0, chatIds: [] };
+        }
+        const targetChatId = sendOptions?.chatId?.trim() || null;
+        if (targetChatId) {
+          if (!config.allowedChatIds.includes(targetChatId)) {
+            return { sentCount: 0, chatIds: [] };
+          }
+          return sendToChats(text, [targetChatId]);
+        }
+        return sendToChats(text, config.allowedChatIds);
+      },
     };
 
     return {
@@ -424,19 +413,12 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
         const loaded = await loadChannelsConfig(configPath);
         config = loaded.config;
         lastError = loaded.error;
-        if (ctx.has('automations')) {
-          unsubscribeAutomations = ctx.use('automations').onRunCompleted(run => {
-            void handleAutomationCompleted(run).catch(() => {});
-          });
-        }
       },
       ready() {
         if (!stopped && config.enabled && config.botToken) startPolling();
       },
       async stop() {
         stopped = true;
-        unsubscribeAutomations();
-        unsubscribeAutomations = () => {};
         shutdownController.abort();
         await stopPolling();
       },

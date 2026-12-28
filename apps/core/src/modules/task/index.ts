@@ -37,6 +37,12 @@ export type TaskApi = {
   isIsolatedWorkspace(cwd: string | null | undefined): boolean;
   /** List background tasks owned by `ownerConversationId`, newest first. */
   listTasks(ownerConversationId: string, options?: { limit?: number }): BackgroundTaskRecord[];
+  /** Read-only cross-conversation task query for briefings, ordered by latest timestamp desc. */
+  listTasksForBriefing(options?: {
+    sinceMs?: number;
+    includeActive?: boolean;
+    limit?: number;
+  }): BackgroundTaskRecord[];
   /** Get one background task if owned by `ownerConversationId`. */
   getTask(ownerConversationId: string, taskId: string): BackgroundTaskRecord | undefined;
   /** Stop a background task if owned by `ownerConversationId` (idempotent on terminal tasks). */
@@ -682,6 +688,7 @@ export default defineModule(ctx => {
     api: {
       isIsolatedWorkspace: cwd => workspaces.isManagedMountPath(cwd),
       listTasks: (ownerConversationId, options) => background.listTasks(ownerConversationId, options),
+      listTasksForBriefing: options => background.listTasksForBriefing(options),
       getTask: (ownerConversationId, taskId) => background.getTask(ownerConversationId, taskId),
       stopTask: (ownerConversationId, taskId) => background.stopTask(ownerConversationId, taskId),
     } satisfies TaskApi,

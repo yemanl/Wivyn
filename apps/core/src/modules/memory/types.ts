@@ -8,7 +8,21 @@ import type {
   TypedWriteInput,
   TypedWritePlan,
 } from './typed.js';
-import type { TypedRecallInput, TypedRecallOutput } from './typed-recall.js';
+import type {
+  TypedFactStatus,
+  TypedMemoryType,
+  WorkstreamLifecycleStatus,
+} from './typed.js';
+import type {
+  TypedFactView,
+  TypedRecallInput,
+  TypedRecallOutput,
+  TypedRecordView,
+} from './typed-recall.js';
+
+export type RecentTypedFactView = TypedFactView & {
+  updatedAt: string;
+};
 import type { TypedSleepConsolidationResult } from './typed-sleep.js';
 
 /** A message of a past conversation that matched her `session_search`. */
@@ -58,6 +72,18 @@ export interface MemoryApi {
   renderTypedMemoryPrompt(options?: { isChild?: boolean | undefined }): string | undefined;
   typedContextForReview(): { userProfile: string[]; behavior: string[] };
   consolidateTyped(now: number): TypedSleepConsolidationResult;
+  listRecords(options?: {
+    type?: TypedMemoryType;
+    lifecycleStatuses?: readonly WorkstreamLifecycleStatus[];
+    updatedAfterMs?: number;
+    limit?: number;
+  }): TypedRecordView[];
+  listRecentFacts(options?: {
+    types?: readonly TypedMemoryType[];
+    statuses?: readonly TypedFactStatus[];
+    updatedAfterMs?: number;
+    limit?: number;
+  }): RecentTypedFactView[];
 }
 
 declare module '../../runtime/module.js' {

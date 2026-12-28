@@ -165,6 +165,27 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return toRecord(db.prepare('SELECT * FROM background_tasks WHERE id = ?').get(input.id) as DbRow);
   }
 
+  function listTasksForBriefing(options?: {
+    sinceMs?: number;
+    includeActive?: boolean;
+    limit?: number;
+  }): BackgroundTaskRecord[] {
+    const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
+    const sinceMs = options?.sinceMs ?? 0;
+    const includeActive = options?.includeActive ?? true;
+    const sql = includeActive
+      ? `SELECT * FROM background_tasks
+         WHERE COALESCE(ended_at, started_at, created_at) > ? OR status IN ('queued', 'running')
+         ORDER BY COALESCE(ended_at, started_at, created_at) DESC, id ASC
+         LIMIT ?`
+      : `SELECT * FROM background_tasks
+         WHERE COALESCE(ended_at, started_at, created_at) > ?
+         ORDER BY COALESCE(ended_at, started_at, created_at) DESC, id ASC
+         LIMIT ?`;
+    const rows = db.prepare(sql).all(sinceMs, limit) as DbRow[];
+    return rows.map(toRecord);
+  }
+
   function listByOwner(ownerConversationId: string, options?: { limit?: number }): BackgroundTaskRecord[] {
     const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
     const rows = db
@@ -353,6 +374,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     getByReportRequestId,
     insertQueued,
     listByOwner,
+    listTasksForBriefing,
     listUnsettled,
     listUnreported,
     listReportableTerminal,

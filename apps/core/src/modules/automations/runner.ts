@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { dirname } from 'node:path';
-import { errorCode, ModuleError, type QuietHours } from '@wivyn/protocol';
+import { errorCode, ModuleError } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js';
 import type { RequestResult } from '../conversations/types.js';
-import { isInQuietHours, isWithinActiveHours, SEVEN_DAYS_MS } from './cron.js';
+import { isWithinActiveHours, SEVEN_DAYS_MS } from './cron.js';
 import { createEventIngestor } from './ingest.js';
 import { createDueScheduler } from './scheduler.js';
 import {
@@ -13,7 +13,6 @@ import {
   CODE_DRY_RUN_INSTRUCTION,
   createConversationWaitGraph,
   createRunReconciler,
-  DEFAULT_QUIET_HOURS,
   DEFAULT_SCRIPT_TIMEOUT_MS,
   execFileWithOptionalStdin,
   extractSilentFromTools,
@@ -23,7 +22,6 @@ import {
   MAX_SCRIPT_STDIN_BYTES,
   MAX_STDOUT_CHARS,
   MAX_SUMMARY_CHARS,
-  readPulseQuietHours,
   resolveSafeScriptPath,
   resolveScriptInvocation,
   ROUTINE_SILENT_INSTRUCTION,
@@ -46,7 +44,6 @@ export {
   buildAgentPrompt,
   buildEventPromptBlock,
   CODE_DRY_RUN_INSTRUCTION,
-  DEFAULT_QUIET_HOURS,
   DEFAULT_SCRIPT_TIMEOUT_MS,
   extractSilentFromTools,
   extractStagedBranchFromTools,
@@ -75,7 +72,7 @@ export type AgentExecutionHandler = (params: {
 export type RunnerOptions = {
   scriptTimeoutMs?: number;
   maxCatchUpMs?: number;
-  getQuietHours?: () => QuietHours;
+  isInQuietHours?: (nowMs: number) => boolean;
   isIdle?: () => Promise<boolean> | boolean;
   agentHandler?: AgentExecutionHandler;
   onRunCompleted?: (run: AutomationRun) => void;
@@ -197,8 +194,12 @@ export function createAutomationRunner(
 
   function checkTimeGates(automation: AutomationRecord, nowMs: number): string | null {
     if (automation.respectQuietHours) {
-      const quiet = options.getQuietHours ? options.getQuietHours() : readPulseQuietHours(ctx);
-      if (isInQuietHours(nowMs, quiet)) return 'quiet_hours';
+      const quiet = ctx.has('proactivity')
+        ? ctx.use('proactivity').isInQuietHours(nowMs)
+        : options.isInQuietHours
+          ? options.isInQuietHours(nowMs)
+          : false;
+      if (quiet) return 'quiet_hours';
     }
     if (!isWithinActiveHours(nowMs, automation.activeHoursStartMinute, automation.activeHoursEndMinute)) {
       return 'outside_active_hours';

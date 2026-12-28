@@ -1,6 +1,17 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { ASK_TOOL, NoticeSchema, PLAN_TOOL } from '@wivyn/protocol';
+import { ASK_TOOL, type Notice, NoticeSchema, PLAN_TOOL } from '@wivyn/protocol';
 import { defineModule, type z, type ConversationId, type ModuleTool } from '../../runtime/module.js';
+
+
+export type NotificationsApi = {
+  post(notice: Notice): void;
+};
+
+declare module '../../runtime/module.js' {
+  interface ModuleApis {
+    notifications: NotificationsApi;
+  }
+}
 
 /** An ask answered this soon was answered already (a replay after a restart), so it never waited on the owner. */
 const ASK_SETTLE_MS = 300;
@@ -23,7 +34,6 @@ export default defineModule(ctx => {
   const planned = new Set<string>();
   const announcedRequests = new Set<string>();
   let unsubscribe = () => {};
-  let unsubscribeAutomations = () => {};
 
   const post = (notice: z.input<typeof NoticeSchema>) => ctx.emit('posted', NoticeSchema.parse(notice));
 
@@ -81,6 +91,26 @@ export default defineModule(ctx => {
     }
     markAnnounced(turn.requestId);
     const kind = turn.status === 'answered' ? 'completed' : 'failed';
+    if (turn.provenance?.kind === 'backgroundTask' && ctx.has('proactivity')) {
+      ctx.use('proactivity').submit({
+        dedupKey: `task:${turn.requestId}`,
+        sourceKind: 'task',
+        sourceId: turn.requestId,
+        topic: 'tasks',
+        urgency: 'normal',
+        title: kind === 'completed' ? 'Background task completed' : 'Background task failed',
+        body:
+          kind === 'completed'
+            ? 'A background task finished and reported back.'
+            : 'A background task failed.',
+        conversationId,
+        requestId: turn.requestId,
+        noticeEventId: `${kind}:${turn.requestId}`,
+        noticeKind: kind,
+        durationMs,
+      });
+      return;
+    }
     post({ eventId: `${kind}:${turn.requestId}`, conversationId, requestId: turn.requestId, kind, durationMs });
   }
 
@@ -169,8 +199,13 @@ export default defineModule(ctx => {
     },
   });
 
+  const api: NotificationsApi = {
+    post: notice => post(notice),
+  };
+
   return {
     name: 'notifications',
+    api,
     description: 'Announces finished, failed and waiting turns of the owner\'s conversations for system notifications.',
     wraps: [{ all: true, wrap: (tool: ModuleTool) => tool.name === ASK_TOOL || tool.name === PLAN_TOOL ? announced(tool) : tool }],
     start() {
@@ -202,37 +237,8 @@ export default defineModule(ctx => {
         enqueueSettle(conversationId, began === undefined ? 0 : Math.max(0, ctx.now() - began));
       });
     },
-    ready() {
-      if (ctx.has('automations')) {
-        unsubscribeAutomations = ctx.use('automations').onRunCompleted(run => {
-          if (run.conversationId && pendingRequests.get(run.conversationId)?.size) {
-            enqueueSettle(run.conversationId, 0);
-          }
-          if (run.status !== 'succeeded' && run.status !== 'failed') return;
-          if (!run.conversationId || !run.requestId) return;
-          if (announcedRequests.has(run.requestId)) return;
-          markAnnounced(run.requestId);
-          const kind = run.status === 'succeeded' ? 'completed' : 'failed';
-          const startedMs = Date.parse(run.startedAt);
-          const finishedMs = run.finishedAt ? Date.parse(run.finishedAt) : ctx.now();
-          const durationMs =
-            Number.isFinite(startedMs) && Number.isFinite(finishedMs)
-              ? Math.max(0, Math.round(finishedMs - startedMs))
-              : 0;
-          post({
-            eventId: `${kind}:${run.requestId}`,
-            conversationId: run.conversationId,
-            requestId: run.requestId,
-            kind,
-            durationMs,
-          });
-        });
-      }
-    },
     stop() {
       unsubscribe();
-      unsubscribeAutomations();
-      unsubscribeAutomations = () => {};
       startedAt.clear();
       requestStartedAt.clear();
       pendingRequests.clear();

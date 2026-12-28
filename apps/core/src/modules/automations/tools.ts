@@ -50,6 +50,21 @@ const runStatusSchema = Type.Union([
 
 const decisionKindSchema = Type.Union([Type.Literal('allowed'), Type.Literal('dropped')]);
 
+const deliverySchema = Type.Union([
+  Type.Literal('immediate'),
+  Type.Literal('digest'),
+  Type.Literal('muted'),
+]);
+
+const deliveryChannelSchema = Type.Union([
+  Type.Literal('default'),
+  Type.Literal('desktop'),
+  Type.Literal('telegram'),
+  Type.Literal('both'),
+]);
+
+const urgencySchema = Type.Union([Type.Literal('urgent'), Type.Literal('normal')]);
+
 const filterOpSchema = Type.Union([
   Type.Literal('eq'),
   Type.Literal('neq'),
@@ -186,6 +201,11 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
         expiresAt: Type.Optional(Type.Union([Type.String(), Type.Null()])),
         maxRuns: Type.Optional(Type.Union([Type.Integer({ minimum: 1, maximum: 1_000_000 }), Type.Null()])),
         until: Type.Optional(Type.Union([untilSchema, Type.Null()])),
+        delivery: Type.Optional(deliverySchema),
+        deliveryChannel: Type.Optional(deliveryChannelSchema),
+        deliveryTarget: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+        topic: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+        urgency: Type.Optional(urgencySchema),
       }),
       async execute(input) {
         const created = actions().create({
@@ -252,6 +272,11 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
         clearExpiresAt: Type.Optional(Type.Boolean()),
         clearMaxRuns: Type.Optional(Type.Boolean()),
         clearUntil: Type.Optional(Type.Boolean()),
+        delivery: Type.Optional(deliverySchema),
+        deliveryChannel: Type.Optional(deliveryChannelSchema),
+        deliveryTarget: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+        topic: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+        urgency: Type.Optional(urgencySchema),
       }),
       async execute(input) {
         const updated = actions().update({

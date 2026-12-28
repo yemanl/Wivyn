@@ -1,9 +1,7 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { access, constants, realpath, stat } from 'node:fs/promises';
-import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { ModuleError, type QuietHours, TASK_TOOL, TaskDetailsSchema } from '@wivyn/protocol';
+import { extname, isAbsolute, relative, resolve } from 'node:path';
+import { ModuleError, TASK_TOOL, TaskDetailsSchema } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext, ROUTINE_TRIGGER_MAX_MESSAGE_CHARS } from '../../runtime/module.js';
 import type { RequestResult, RequestToolResult } from '../conversations/types.js';
 import { formatPayloadPreview } from './filter.js';
@@ -17,12 +15,6 @@ import { type AutomationRecord, type AutomationsStore, assertSafeRelativeScriptP
 import type { RoutineEvent } from './webhook.js';
 
 export const DEFAULT_SCRIPT_TIMEOUT_MS = 60_000;
-export const DEFAULT_QUIET_HOURS: QuietHours = {
-  enabled: true,
-  startMinute: 23 * 60,
-  endMinute: 8 * 60,
-};
-
 export const MAX_STDOUT_CHARS = 64_000;
 export const MAX_SUMMARY_CHARS = 2_000;
 export const MAX_ERROR_CHARS = 2_000;
@@ -380,38 +372,6 @@ export function buildAgentPrompt(automation: AutomationRecord, event?: RoutineEv
     combined = `${finalEventBlock}\n\n${safePrefix(base, allowedBase)}\n\n${tailText}`;
   }
   return combined;
-}
-
-export function readPulseQuietHours(ctx: ModuleContext): QuietHours {
-  if (ctx.has('pulse')) {
-    const pulseApi = ctx.use('pulse') as { quietHours?: () => QuietHours };
-    if (typeof pulseApi.quietHours === 'function') {
-      try {
-        return pulseApi.quietHours();
-      } catch {
-        // Fall through to SQLite lookup.
-      }
-    }
-  }
-  const pulseDbPath = join(dirname(ctx.directory), 'pulse', 'pulse.sqlite');
-  if (!existsSync(pulseDbPath)) return { ...DEFAULT_QUIET_HOURS };
-  let db: DatabaseSync | undefined;
-  try {
-    db = new DatabaseSync(pulseDbPath, { readOnly: true });
-    const row = db.prepare('SELECT enabled, start_minute, end_minute FROM quiet_hours WHERE id = 1').get() as
-      | { enabled: number; start_minute: number; end_minute: number }
-      | undefined;
-    if (!row) return { ...DEFAULT_QUIET_HOURS };
-    return {
-      enabled: Number(row.enabled) !== 0,
-      startMinute: Number(row.start_minute),
-      endMinute: Number(row.end_minute),
-    };
-  } catch {
-    return { ...DEFAULT_QUIET_HOURS };
-  } finally {
-    db?.close();
-  }
 }
 
 export async function resolveScriptInvocation(

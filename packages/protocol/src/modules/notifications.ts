@@ -3,18 +3,20 @@ import { defineContract } from '../wire/contract.js';
 import { ConversationIdSchema } from './conversations/schemas.js';
 
 /**
- * Something in one of the owner's conversations that may be worth a system notification: a turn `completed` or
- * `failed` (a stopped turn never is one), Wivyn `waiting_ask` for an answer, or a plan `plan_ready` to start. Always
- * about the root conversation, never a subagent's. `eventId` is the same every time the core announces the same thing,
- * also after a restart replays it, so the app shows each one once. `durationMs`: how long the conversation worked, for a
- * settled turn.
+ * Something worth a system notification: an interactive owner turn `completed` or `failed`, Wivyn `waiting_ask` for an
+ * answer, a plan `plan_ready` to start, a structured `briefing`, or a gated `proactive` update (including `script_only`
+ * routines without a conversation). `eventId` is stable across restarts so the app shows each one once.
  */
 export const NoticeSchema = z.strictObject({
   eventId: z.string().min(1).max(300),
-  conversationId: ConversationIdSchema,
-  requestId: z.uuid(),
-  kind: z.enum(['completed', 'failed', 'waiting_ask', 'plan_ready']),
+  conversationId: ConversationIdSchema.optional(),
+  requestId: z.uuid().optional(),
+  kind: z.enum(['completed', 'failed', 'waiting_ask', 'plan_ready', 'briefing', 'proactive']),
   durationMs: z.number().int().nonnegative().optional(),
+  title: z.string().min(1).max(300).optional(),
+  body: z.string().max(4_000).optional(),
+  urgency: z.enum(['urgent', 'normal', 'digest']).optional(),
+  ledgerId: z.string().min(1).max(200).optional(),
 });
 export type Notice = z.infer<typeof NoticeSchema>;
 

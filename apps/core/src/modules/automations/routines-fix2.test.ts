@@ -90,7 +90,7 @@ test('H1: no deadlock on self/mutual automation_run_now, wait:false duplicates &
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         isIdle: async () => {
           notifyGateEntered();
           await gateBlocked;
@@ -370,7 +370,7 @@ test('H2: events arriving while an unwatched recovered run awaits reconciliation
           routes: { orders: { defaultEventType: 'orders.created' } },
         },
         eventSources: [fakePoller],
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ event }) => {
           if (event) handledDeferred.push(event.eventId);
           return { summary: `handled:${event?.eventId ?? 'manual'}` };
@@ -435,7 +435,7 @@ test('H2: events arriving while an unwatched recovered run awaits reconciliation
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ event }) => {
           if (event) handledDeferred.push(event.eventId);
           return { summary: `handled:${event?.eventId ?? 'manual'}` };
@@ -483,7 +483,7 @@ test('H3 + M5: manually disabled routine enforces until.first_success/maxRuns, a
         automationsModule({
           pollIntervalMs: 0,
           disableBuiltinWebhook: true,
-          getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+          isInQuietHours: () => false,
           agentHandler: async () => (nextSilent ? { silent: true, silentReason: 'nothing' } : { summary: 'done' }),
         }),
         defineModule(c => ({
@@ -627,7 +627,7 @@ test('M6 + M7: post-gate admission catches same-ms filter/until/time-gate change
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: quietEnabled, startMinute: 0, endMinute: 23 * 60 + 59 }),
+        isInQuietHours: () => quietEnabled,
         isIdle: async () => {
           if (gateHook) await gateHook();
           return true;
@@ -829,7 +829,7 @@ test('M9 + M11: webhook enforces strict 127.0.0.1 loopback binding and rejects >
           port: 0,
           routes: { pub: { defaultEventType: 'm11.evt' } },
         },
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async ({ event }) => {
           if (event) receivedEventIds.push(event.eventId);
           return { summary: 'ok' };
@@ -916,7 +916,7 @@ test('M10: real serveChannel enforces UTF-8 reply byte budget for large multibyt
       automationsModule({
         pollIntervalMs: 0,
         disableBuiltinWebhook: true,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async () => ({ summary: 'mb-ok', stdout: bigMultibyte }),
       }),
       defineModule(c => ({ name: 'probe', start: () => void (ctx = c) })),

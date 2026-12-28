@@ -505,6 +505,16 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
     return Promise.all(normalizedItems.map(item => dispatchOne(input, item)));
   }
 
+  function listTasksForBriefing(options?: {
+    sinceMs?: number;
+    includeActive?: boolean;
+    limit?: number;
+  }): BackgroundTaskRecord[] {
+    const ledger = getLedger();
+    if (!ledger) return [];
+    return ledger.listTasksForBriefing(options);
+  }
+
   function listTasks(ownerConversationId: string, options?: { limit?: number }): BackgroundTaskRecord[] {
     const ledger = getLedger();
     if (!ledger) return [];
@@ -882,6 +892,7 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
   return {
     dispatch,
     listTasks,
+    listTasksForBriefing,
     getTask,
     stopTask,
     resolveLegacyReport,

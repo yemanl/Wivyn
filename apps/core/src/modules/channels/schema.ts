@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import { defineContract, ModuleError } from '@wivyn/protocol';
 import { z } from 'zod';
 import { atomicWriteFile } from '../../runtime/atomic-file.js';
-import type { AutomationRun } from '../automations/schema.js';
 import type { ScheduleOverview } from '../schedule/schema.js';
 
 export const DEFAULT_TELEGRAM_API_BASE_URL = 'https://api.telegram.org';
@@ -20,8 +19,6 @@ export const TelegramStatusSchema = z.strictObject({
   apiBaseUrl: z.string().max(2_048).nullable(),
   allowedChatIds: z.array(z.string().min(1).max(64)).max(50),
   activeConversationId: z.string().min(1).max(200).nullable(),
-  forwardReminders: z.boolean(),
-  forwardAutomations: z.boolean(),
   lastPollAt: z.iso.datetime().nullable(),
   lastError: z.string().max(1_000).nullable(),
   pendingPairingCode: z.string().min(1).max(32).nullable(),
@@ -56,8 +53,6 @@ export const channelsContract = defineContract({
         enabled: z.boolean().optional(),
         botToken: z.string().min(1).max(512).nullable().optional(),
         allowedChatIds: z.array(z.string().min(1).max(64)).max(50).optional(),
-        forwardReminders: z.boolean().optional(),
-        forwardAutomations: z.boolean().optional(),
         apiBaseUrl: z.string().max(2_048).nullable().optional(),
         activeConversationId: z.string().min(1).max(200).nullable().optional(),
       }),
@@ -110,8 +105,6 @@ export type StoredTelegramConfig = {
   botUsername: string | null;
   allowedChatIds: string[];
   activeConversationId: string | null;
-  forwardReminders: boolean;
-  forwardAutomations: boolean;
   apiBaseUrl: string | null;
   lastUpdateId: number | null;
 };
@@ -123,8 +116,6 @@ export function defaultTelegramConfig(): StoredTelegramConfig {
     botUsername: null,
     allowedChatIds: [],
     activeConversationId: null,
-    forwardReminders: true,
-    forwardAutomations: true,
     apiBaseUrl: null,
     lastUpdateId: null,
   };
@@ -199,10 +190,6 @@ export function parseStoredChannelsFile(raw: string): StoredTelegramConfig {
     botUsername,
     allowedChatIds,
     activeConversationId,
-    forwardReminders:
-      typeof tg.forwardReminders === 'boolean' ? tg.forwardReminders : defaults.forwardReminders,
-    forwardAutomations:
-      typeof tg.forwardAutomations === 'boolean' ? tg.forwardAutomations : defaults.forwardAutomations,
     apiBaseUrl,
     lastUpdateId,
   };
@@ -264,17 +251,6 @@ export function formatScheduleOverview(overview: ScheduleOverview): string {
   return lines.join('\n');
 }
 
-export function formatAutomationRunMessage(run: AutomationRun, automationName?: string): string {
-  const label = automationName ? `${automationName}` : run.automationId;
-  if (run.status === 'succeeded') {
-    const body = run.summary?.trim() || 'Completed.';
-    const branchLine = run.stagedBranch ? `\nStaged branch: ${run.stagedBranch}` : '';
-    return `[Automation succeeded] ${label}\n${body}${branchLine}`;
-  }
-  const detail = run.error?.trim() || run.reason?.trim() || 'Execution failed.';
-  return `[Automation failed] ${label}\n${detail}`;
-}
-
 export function formatTelegramStatusSummary(status: TelegramStatus, activeAutomations?: number): string {
   const lines = [
     'Wivyn Telegram Status:',
@@ -282,8 +258,6 @@ export function formatTelegramStatusSummary(status: TelegramStatus, activeAutoma
     `- Connected: ${status.connected ? 'yes' : 'no'}`,
     `- Paired chats: ${status.allowedChatIds.length}`,
     `- Active conversation: ${status.activeConversationId ?? 'none'}`,
-    `- Forward automations: ${status.forwardAutomations ? 'on' : 'off'}`,
-    `- Forward reminders: ${status.forwardReminders ? 'on' : 'off'}`,
   ];
   if (activeAutomations !== undefined) {
     lines.push(`- Active automations: ${activeAutomations}`);
@@ -338,8 +312,6 @@ export function applyConfigurePatch(
     pollChanged = true;
   }
   if (input.allowedChatIds !== undefined) config.allowedChatIds = normalizeChatIds(input.allowedChatIds);
-  if (input.forwardReminders !== undefined) config.forwardReminders = input.forwardReminders;
-  if (input.forwardAutomations !== undefined) config.forwardAutomations = input.forwardAutomations;
   if (input.activeConversationId !== undefined) config.activeConversationId = input.activeConversationId;
   return pollChanged;
 }

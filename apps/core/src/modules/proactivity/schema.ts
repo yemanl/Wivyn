@@ -1,0 +1,295 @@
+import {
+  type AutomationDelivery,
+  type AutomationDeliveryChannel,
+  type Briefing,
+  type BriefingDeliveryChannel,
+  type BriefingKind,
+  type BriefingOutcome,
+  type BriefingSchedule,
+  type BriefingSchedulePatch,
+  type BriefingSections,
+  type DeliveryChannel,
+  type DigestItem,
+  type DigestItemStatus,
+  type DigestSourceKind,
+  ModuleError,
+  type Notice,
+  type OverrideMode,
+  type OverrideScopeKind,
+  type ProactiveLedgerEntry,
+  type ProactivityDecision,
+  type ProactivityOverride,
+  type ProactivityPreferences,
+  type ProactivitySourceKind,
+  type ProactivityUrgency,
+  type ProactivityUsage,
+  proactivity as proactivityContract,
+  type QuietHoursConfig,
+  type QuietHoursPatch,
+  type RemoveOverrideInput,
+  type SetOverrideInput,
+} from '@wivyn/protocol';
+
+export {
+  proactivityContract,
+  type Briefing,
+  type BriefingDeliveryChannel,
+  type BriefingKind,
+  type BriefingOutcome,
+  type BriefingSchedule,
+  type BriefingSchedulePatch,
+  type BriefingSections,
+  type DeliveryChannel,
+  type DigestItem,
+  type DigestItemStatus,
+  type DigestSourceKind,
+  type OverrideMode,
+  type OverrideScopeKind,
+  type ProactiveLedgerEntry,
+  type ProactivityDecision,
+  type ProactivityOverride,
+  type ProactivityPreferences,
+  type ProactivitySourceKind,
+  type ProactivityUrgency,
+  type ProactivityUsage,
+  type QuietHoursConfig,
+  type QuietHoursPatch,
+  type RemoveOverrideInput,
+  type SetOverrideInput,
+};
+
+export const DIGEST_MAX_AGE_MS = 7 * 86_400_000;
+export const DIGEST_MAX_ITEMS_PER_BRIEFING = 50;
+export const BRIEFING_CATCHUP_WINDOW_MS = 4 * 3_600_000;
+export const BRIEFING_POLL_INTERVAL_MS = 30_000;
+export const MAX_BODY_PREVIEW_CHARS = 500;
+export const MAX_BRIEFING_RENDERED_CHARS = 4_000;
+export const MAX_TITLE_CHARS = 300;
+export const MAX_SUMMARY_CHARS = 2_000;
+export const TOPIC_SLUG_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+export function normalizeTopicSlug(raw: string | null | undefined): string | null {
+  if (raw === undefined || raw === null) return null;
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (!TOPIC_SLUG_RE.test(trimmed)) {
+    throw new ModuleError('invalid_topic');
+  }
+  return trimmed;
+}
+
+export const PROACTIVITY_SCHEMA = `
+CREATE TABLE IF NOT EXISTS proactivity_preferences (
+  id INTEGER PRIMARY KEY CHECK(id = 1),
+  quiet_enabled INTEGER NOT NULL DEFAULT 1,
+  quiet_start_minute INTEGER NOT NULL DEFAULT 1380
+    CHECK(quiet_start_minute BETWEEN 0 AND 1439),
+  quiet_end_minute INTEGER NOT NULL DEFAULT 480
+    CHECK(quiet_end_minute BETWEEN 0 AND 1439),
+  timezone TEXT NOT NULL,
+  max_per_hour INTEGER NOT NULL DEFAULT 4 CHECK(max_per_hour BETWEEN 0 AND 100),
+  max_per_day INTEGER NOT NULL DEFAULT 16 CHECK(max_per_day BETWEEN 0 AND 500),
+  default_delivery TEXT NOT NULL DEFAULT 'desktop'
+    CHECK(default_delivery IN ('desktop', 'telegram', 'both')),
+  briefing_morning_enabled INTEGER NOT NULL DEFAULT 1,
+  briefing_morning_minute INTEGER NOT NULL DEFAULT 510
+    CHECK(briefing_morning_minute BETWEEN 0 AND 1439),
+  briefing_evening_enabled INTEGER NOT NULL DEFAULT 0,
+  briefing_evening_minute INTEGER NOT NULL DEFAULT 1140
+    CHECK(briefing_evening_minute BETWEEN 0 AND 1439),
+  briefing_delivery TEXT NOT NULL DEFAULT 'default'
+    CHECK(briefing_delivery IN ('default', 'desktop', 'telegram', 'both')),
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS proactivity_overrides (
+  scope_kind TEXT NOT NULL CHECK(scope_kind IN ('topic', 'routine')),
+  scope_id TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK(mode IN ('allow', 'digest', 'muted')),
+  delivery_channel TEXT
+    CHECK(delivery_channel IS NULL OR delivery_channel IN ('desktop', 'telegram', 'both')),
+  muted_until INTEGER,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY(scope_kind, scope_id)
+);
+
+CREATE TABLE IF NOT EXISTS briefings (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('morning', 'evening', 'on_demand')),
+  slot_key TEXT,
+  window_start_at INTEGER NOT NULL,
+  window_end_at INTEGER NOT NULL,
+  outcome TEXT NOT NULL
+    CHECK(outcome IN ('delivered', 'silent_no_changes', 'deferred', 'failed')),
+  digest_item_count INTEGER NOT NULL DEFAULT 0,
+  task_change_count INTEGER NOT NULL DEFAULT 0,
+  routine_change_count INTEGER NOT NULL DEFAULT 0,
+  memory_change_count INTEGER NOT NULL DEFAULT 0,
+  fingerprint TEXT,
+  sections_json TEXT CHECK(sections_json IS NULL OR json_valid(sections_json)),
+  rendered_text TEXT,
+  delivery_channels_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(delivery_channels_json)),
+  created_at INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS briefings_slot_key
+  ON briefings(slot_key) WHERE slot_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS briefings_created
+  ON briefings(created_at DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS digest_items (
+  id TEXT PRIMARY KEY,
+  dedup_key TEXT NOT NULL,
+  source_kind TEXT NOT NULL
+    CHECK(source_kind IN ('routine', 'reminder', 'presence', 'task', 'system')),
+  source_id TEXT NOT NULL,
+  topic TEXT,
+  title TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  conversation_id TEXT,
+  request_id TEXT,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('pending', 'included', 'expired', 'dropped')),
+  briefing_id TEXT REFERENCES briefings(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  included_at INTEGER
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS digest_items_dedup
+  ON digest_items(dedup_key);
+CREATE INDEX IF NOT EXISTS digest_items_status_created
+  ON digest_items(status, created_at ASC);
+CREATE INDEX IF NOT EXISTS digest_items_briefing
+  ON digest_items(briefing_id) WHERE briefing_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS briefing_cursors (
+  key TEXT PRIMARY KEY,
+  last_briefing_id TEXT REFERENCES briefings(id) ON DELETE SET NULL,
+  last_delivered_fingerprint TEXT,
+  last_checked_at INTEGER NOT NULL,
+  last_delivered_at INTEGER,
+  task_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  routine_run_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  routine_decision_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  memory_record_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  memory_fact_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  snapshot_hashes_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(snapshot_hashes_json)),
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS proactive_ledger (
+  id TEXT PRIMARY KEY,
+  dedup_key TEXT NOT NULL,
+  source_kind TEXT NOT NULL
+    CHECK(source_kind IN ('routine', 'reminder', 'presence', 'briefing', 'task', 'system')),
+  source_id TEXT NOT NULL,
+  topic TEXT,
+  urgency TEXT NOT NULL CHECK(urgency IN ('urgent', 'normal', 'digest')),
+  decision TEXT NOT NULL CHECK(decision IN (
+    'delivered', 'buffered_digest', 'deferred_quiet',
+    'suppressed_muted', 'suppressed_budget', 'suppressed_dedup',
+    'suppressed_no_channel', 'failed'
+  )),
+  reason TEXT NOT NULL,
+  channels_attempted_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(channels_attempted_json)),
+  channels_delivered_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(channels_delivered_json)),
+  counts_toward_budget INTEGER NOT NULL DEFAULT 0 CHECK(counts_toward_budget IN (0, 1)),
+  conversation_id TEXT,
+  request_id TEXT,
+  title TEXT NOT NULL,
+  body_preview TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS proactive_ledger_terminal_dedup
+  ON proactive_ledger(dedup_key)
+  WHERE decision IN ('delivered', 'buffered_digest');
+CREATE INDEX IF NOT EXISTS proactive_ledger_budget
+  ON proactive_ledger(counts_toward_budget, created_at DESC);
+CREATE INDEX IF NOT EXISTS proactive_ledger_source
+  ON proactive_ledger(source_kind, created_at DESC);
+`;
+
+export type ProactivityPreferencesPatch = {
+  quietHours?: QuietHoursPatch | undefined;
+  maxPerHour?: number | undefined;
+  maxPerDay?: number | undefined;
+  defaultDelivery?: DeliveryChannel | undefined;
+  briefings?: BriefingSchedulePatch | undefined;
+  setOverrides?: readonly SetOverrideInput[] | undefined;
+  removeOverrides?: readonly RemoveOverrideInput[] | undefined;
+};
+
+export type ProactiveCandidate = {
+  dedupKey: string;
+  sourceKind: ProactivitySourceKind;
+  sourceId: string;
+  automationId?: string | null | undefined;
+  topic?: string | null | undefined;
+  urgency: ProactivityUrgency;
+  delivery?: AutomationDelivery | undefined;
+  channelOverride?: AutomationDeliveryChannel | undefined;
+  deliveryTarget?: string | null | undefined;
+  deferInsteadOfDigestOnQuiet?: boolean | undefined;
+  title: string;
+  body: string;
+  telegramText?: string | undefined;
+  conversationId?: string | null | undefined;
+  requestId?: string | null | undefined;
+  noticeEventId?: string | undefined;
+  noticeKind?: Notice['kind'] | undefined;
+  durationMs?: number | undefined;
+};
+
+export type ProactiveSubmitResult = {
+  decision: ProactivityDecision;
+  reason: string;
+  ledgerId: string;
+  approvedChannels: DeliveryChannel[];
+  delivery: Promise<void>;
+};
+
+export type BriefingSnapshotHashes = {
+  tasks: Record<string, string>;
+  routines: Record<string, string>;
+  workstreams: Record<string, string>;
+};
+
+export type BriefingCursorRecord = {
+  key: string;
+  lastBriefingId: string | null;
+  lastDeliveredFingerprint: string | null;
+  lastCheckedAt: number;
+  lastDeliveredAt: number | null;
+  taskWatermarkMs: number;
+  routineRunWatermarkMs: number;
+  routineDecisionWatermarkMs: number;
+  memoryRecordWatermarkMs: number;
+  memoryFactWatermarkMs: number;
+  snapshotHashes: BriefingSnapshotHashes;
+  updatedAt: number;
+};
+
+export type ProactivityApi = {
+  getPreferences(): ProactivityPreferences;
+  getQuietHours(): QuietHoursConfig;
+  isInQuietHours(nowMs?: number): boolean;
+  updatePreferences(patch: ProactivityPreferencesPatch): ProactivityPreferences;
+  setOverride(input: SetOverrideInput): ProactivityOverride;
+  removeOverride(scopeKind: OverrideScopeKind, scopeId: string): boolean;
+  submit(candidate: ProactiveCandidate): ProactiveSubmitResult;
+  canSurfacePresence(composedAtMs: number): boolean;
+  generateBriefing(options?: {
+    kind?: BriefingKind | undefined;
+    force?: boolean | undefined;
+    deliver?: boolean | undefined;
+  }): Promise<Briefing>;
+  drainDue(): Promise<Briefing[]>;
+  flushDeliveries(): Promise<void>;
+};
+
+declare module '../../runtime/module.js' {
+  interface ModuleApis {
+    proactivity: ProactivityApi;
+  }
+}

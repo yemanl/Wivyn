@@ -94,6 +94,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
       assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), [
         'ask_owner',
         'bash',
+        'briefing_generate',
         'edit',
         'find',
         'grep',
@@ -101,6 +102,8 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
         'memory_forget',
         'memory_recall',
         'memory_write',
+        'proactivity_get',
+        'proactivity_update',
         'process_kill',
         'process_output',
         'process_start',

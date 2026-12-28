@@ -1,4 +1,4 @@
-import { ModuleError, type QuietHours } from '@wivyn/protocol';
+import { ModuleError } from '@wivyn/protocol';
 
 export const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const MINUTE_MS = 60_000;
@@ -439,11 +439,6 @@ export function isInMinuteWindow(nowMs: number, startMinute: number, endMinute: 
   const minute = date.getHours() * 60 + date.getMinutes();
   if (startMinute < endMinute) return minute >= startMinute && minute < endMinute;
   return minute >= startMinute || minute < endMinute;
-}
-
-export function isInQuietHours(nowMs: number, settings: QuietHours): boolean {
-  if (!settings.enabled) return false;
-  return isInMinuteWindow(nowMs, settings.startMinute, settings.endMinute);
 }
 
 export function isWithinActiveHours(

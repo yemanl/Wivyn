@@ -198,9 +198,30 @@ export function wakingPresence(db: () => DatabaseSync, ctx: ModuleContext, log: 
     read,
     notify() {
       const value = read();
+      if (value.text === null || value.composedAt === null) {
+        ctx.emit('presence', {
+          text: null,
+          composedAt: value.composedAt === null ? null : new Date(value.composedAt).toISOString(),
+        });
+        return;
+      }
+      if (ctx.has('proactivity')) {
+        const result = ctx.use('proactivity').submit({
+          dedupKey: `presence:${value.composedAt}`,
+          sourceKind: 'presence',
+          sourceId: String(value.composedAt),
+          topic: 'presence',
+          urgency: 'normal',
+          title: 'Wivyn',
+          body: value.text,
+        });
+        if (result.decision !== 'delivered' || !result.approvedChannels.includes('desktop')) {
+          return;
+        }
+      }
       ctx.emit('presence', {
         text: value.text,
-        composedAt: value.composedAt === null ? null : new Date(value.composedAt).toISOString(),
+        composedAt: new Date(value.composedAt).toISOString(),
       });
     },
     async markShown(composedAt: number) {

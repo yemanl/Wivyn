@@ -10,6 +10,7 @@ import { channels as protocolChannels } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
 import { openRuntime } from '../../runtime/runtime.js';
 import { automationsModule } from '../automations/index.js';
+import { proactivityModule } from '../proactivity/index.js';
 import scheduleModule from '../schedule/index.js';
 import { channelsModule } from './index.js';
 import { chunkTelegramText, redactTelegramToken, type TelegramUpdate } from './telegram.js';
@@ -533,13 +534,14 @@ test('automation forwarding pushes succeeded/failed runs and stop() aborts activ
       })),
       automationsModule({
         pollIntervalMs: 0,
-        getQuietHours: () => ({ enabled: false, startMinute: 0, endMinute: 0 }),
+        isInQuietHours: () => false,
         agentHandler: async () => {
           if (shouldFail) throw new Error('disk_full');
           return { summary: 'All 42 checks passed', stagedBranch: 'layerfs/auto-1' };
         },
       }),
       channelsModule({ pollTimeoutSeconds: 5, initialBackoffMs: 25 }),
+      proactivityModule({ pollIntervalMs: 0 }),
       defineModule(c => ({ name: 'probe', start: () => void (ctx = c) })),
     ],
   });
@@ -551,7 +553,10 @@ test('automation forwarding pushes succeeded/failed runs and stop() aborts activ
       botToken: token,
       apiBaseUrl: mock.baseUrl,
       allowedChatIds: ['5555'],
-      forwardAutomations: true,
+    });
+    ctx.use('proactivity').updatePreferences({
+      quietHours: { enabled: false },
+      defaultDelivery: 'telegram',
     });
     await mock.waitForPollStart();
 
@@ -577,7 +582,7 @@ test('automation forwarding pushes succeeded/failed runs and stop() aborts activ
     await waitUntil(() => mock.sentMessages.length >= 2);
     assert.match(mock.sentMessages[1]!.text, /Automation failed.*disk_full/s);
 
-    await client.configure({ forwardAutomations: false });
+    ctx.use('proactivity').setOverride({ scopeKind: 'routine', scopeId: job.id, mode: 'muted' });
     shouldFail = false;
     await autoApi.runNow(job.id);
     await new Promise(resolve => setTimeout(resolve, 60));
