@@ -15,6 +15,7 @@ import {
   type SecretCategory,
 } from './secrets.js';
 import {
+  areFactsExactEquivalent,
   compareFactsForDedup,
   extractCanonicalTokens,
   mergeAliases,
@@ -489,15 +490,22 @@ export function planTypedWrite(
       ev =>
         ev.provenanceOrigin === 'owner' &&
         ev.role === 'owner' &&
-        ev.quote.trim() === effectiveFact.trim(),
+        areFactsExactEquivalent(ev.quote, effectiveFact),
     );
     if (!hasIndependentOwnerTestimony) {
       return { action: 'rejected', ops: [], reason: 'provenance_owner_required' };
     }
   }
-  const directEvidenceSet = new Set(directTestimonies(effectiveFact, sanitizedEvidenceList ?? []));
+  const directEvidenceSet = new Set(
+    directTestimonies(effectiveFact, sanitizedEvidenceList ?? [], areFactsExactEquivalent),
+  );
 
-  const metaSupport = resolveEvidenceMetadata(effectiveMeta, sanitizedEvidenceList);
+  const verifiedMetadataQuotes = sanitizedEvidenceList?.length
+    ? sanitizedEvidenceList
+    : rawQuote && context.turn
+      ? [{ quote: rawQuote, turn: context.turn }]
+      : undefined;
+  const metaSupport = resolveEvidenceMetadata(effectiveMeta, verifiedMetadataQuotes);
   const filteredMeta = metaSupport.filteredMeta;
 
   const factDate = parseIsoDate(effectiveMeta?.date, context.now);
@@ -601,6 +609,7 @@ export function planTypedWrite(
   const { attachEvidenceOps, attachRecordMetadataEvidence } = createEvidenceAttachers({
     store,
     type,
+    effectiveFact,
     record,
     recordBefore,
     provenance,

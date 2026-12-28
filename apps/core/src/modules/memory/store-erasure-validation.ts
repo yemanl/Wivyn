@@ -1,7 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
-import { NEUTRAL_IDENTITY_CONVERSATION_ID, NEUTRAL_IDENTITY_REQUEST_ID } from './forgetting.js';
+import {
+  deriveSurvivingFactProvenance,
+  NEUTRAL_IDENTITY_CONVERSATION_ID,
+  NEUTRAL_IDENTITY_REQUEST_ID,
+} from './forgetting.js';
 
 export function isValidTurnsTombstone(row: Record<string, MindValue>): boolean {
   if (String(row.scope ?? '') !== 'turns') return false;
@@ -90,6 +94,8 @@ export function validateErasureChangeset(
   const mustDeleteFactIds = new Set<string>();
   const deletedFactsById = new Map<string, Record<string, unknown>>();
   const survivingAffectedFactIds = new Set<string>();
+  const expectedProvenanceByFactId = new Map<string, { provenance_origin: string; source: string }>();
+  const provenanceRepairs = new Map<string, { provenance_origin: string; source: string }>();
   const affectedRecordPaths = new Set<string>();
 
   for (const factId of affectedFactIds) {
@@ -122,10 +128,26 @@ export function validateErasureChangeset(
       }
     } else {
       survivingAffectedFactIds.add(factId);
+      const expectedProv = deriveSurvivingFactProvenance(factRow, remainingEv);
+      expectedProvenanceByFactId.set(factId, expectedProv);
+      if (
+        expectedProv.provenance_origin !== String(factRow.provenance_origin ?? '') ||
+        expectedProv.source !== String(factRow.source ?? '')
+      ) {
+        provenanceRepairs.set(factId, expectedProv);
+      }
     }
   }
 
-  const supersessionRepairs = new Map<string, { nextSupersededBy: string | null; restoreActive: boolean }>();
+  const supersessionRepairs = new Map<
+    string,
+    {
+      nextSupersededBy: string | null;
+      restoreActive: boolean;
+      expectedStatus: string;
+      expectedValidUntil: MindValue;
+    }
+  >();
   if (mustDeleteFactIds.size > 0) {
     const resolveSurvivingSuccessor = (startId: string): { successorId: string | null; terminalStatus: string } => {
       let cur: string | null = startId;
@@ -151,12 +173,27 @@ export function validateErasureChangeset(
       if (!mustDeleteFactIds.has(supId) || mustDeleteFactIds.has(rowId)) continue;
       const { successorId, terminalStatus } = resolveSurvivingSuccessor(supId);
       if (successorId) {
-        supersessionRepairs.set(rowId, { nextSupersededBy: successorId, restoreActive: false });
+        supersessionRepairs.set(rowId, {
+          nextSupersededBy: successorId,
+          restoreActive: false,
+          expectedStatus: String(row.status ?? ''),
+          expectedValidUntil: (row.valid_until as MindValue) ?? null,
+        });
       } else if (String(row.status) === 'superseded' && terminalStatus !== 'forgotten') {
-        supersessionRepairs.set(rowId, { nextSupersededBy: null, restoreActive: true });
+        supersessionRepairs.set(rowId, {
+          nextSupersededBy: null,
+          restoreActive: true,
+          expectedStatus: 'active',
+          expectedValidUntil: null,
+        });
         affectedRecordPaths.add(String(row.record_path));
       } else {
-        supersessionRepairs.set(rowId, { nextSupersededBy: null, restoreActive: false });
+        supersessionRepairs.set(rowId, {
+          nextSupersededBy: null,
+          restoreActive: false,
+          expectedStatus: String(row.status ?? ''),
+          expectedValidUntil: (row.valid_until as MindValue) ?? null,
+        });
       }
     }
   }
@@ -189,7 +226,7 @@ export function validateErasureChangeset(
   const insertedRecordPaths = new Map<string, Record<string, MindValue>>();
   const deletedFactEvOpKeys = new Set<string>();
   const deletedFactOpIds = new Set<string>();
-  const updatedFactOpIds = new Set<string>();
+  const updatedFactAfterById = new Map<string, Record<string, MindValue>>();
   const deletedRecEvOpKeys = new Set<string>();
   const deletedRecEvPayloadKeys = new Set<string>();
 
@@ -218,7 +255,8 @@ export function validateErasureChangeset(
       if (op.after === null && op.before !== null && typeof op.before === 'object' && !Array.isArray(op.before)) {
         deletedFactOpIds.add(String((op.before as Record<string, MindValue>).id ?? ''));
       } else if (op.after !== null && typeof op.after === 'object' && !Array.isArray(op.after)) {
-        updatedFactOpIds.add(String((op.after as Record<string, MindValue>).id ?? ''));
+        const afterRow = op.after as Record<string, MindValue>;
+        updatedFactAfterById.set(String(afterRow.id ?? ''), afterRow);
       }
     } else if (
       op.op === 'memory_record_evidence' &&
@@ -235,13 +273,32 @@ export function validateErasureChangeset(
     }
   }
 
-  // Completeness: every required delete/repair for the tombstoned turns must be present.
+  // Completeness: every required delete and every complete post-erasure fact repair
+  // (provenance/source and supersession predecessor restoration) must be present and exact.
+  const missingProvenanceRepair = [...provenanceRepairs.entries()].some(([id, expected]) => {
+    const after = updatedFactAfterById.get(id);
+    if (!after) return true;
+    return (
+      String(after.provenance_origin ?? '') !== expected.provenance_origin ||
+      String(after.source ?? '') !== expected.source
+    );
+  });
+  const missingSupersessionRepair = [...supersessionRepairs.entries()].some(([id, repair]) => {
+    const after = updatedFactAfterById.get(id);
+    if (!after) return true;
+    return (
+      (after.superseded_by ?? null) !== repair.nextSupersededBy ||
+      String(after.status ?? '') !== repair.expectedStatus ||
+      canonical(after.valid_until ?? null) !== canonical(repair.expectedValidUntil)
+    );
+  });
   const missingDeletes =
     [...mustDeleteFactEvKeys].some(k => !deletedFactEvOpKeys.has(k)) ||
     [...mustDeleteFactIds].some(id => !deletedFactOpIds.has(id)) ||
     [...mustDeleteRecEvKeys].some(k => !deletedRecEvOpKeys.has(k)) ||
     [...mustDeleteRecordPaths].some(rp => !deletedRecordPaths.has(rp)) ||
-    [...supersessionRepairs.keys()].some(id => !updatedFactOpIds.has(id));
+    missingProvenanceRepair ||
+    missingSupersessionRepair;
   if (missingDeletes) {
     for (const op of tombstoneOps.length ? tombstoneOps : ops) {
       provenanceRejected.push({ op, reason: 'incomplete_erasure' });
@@ -305,6 +362,7 @@ export function validateErasureChangeset(
         continue;
       }
       const repair = supersessionRepairs.get(fid);
+      const expectedProv = expectedProvenanceByFactId.get(fid);
       const changedRecordPath = canonical(a.record_path) !== canonical(b.record_path);
       const changedStatus = canonical(a.status) !== canonical(b.status);
       const changedValidUntil = canonical(a.valid_until) !== canonical(b.valid_until);
@@ -322,28 +380,26 @@ export function validateErasureChangeset(
           validMutation = false;
         }
       }
-      if (changedProvenance && !survivingAffectedFactIds.has(fid)) {
-        validMutation = false;
-      }
-      if (changedSupersededBy) {
-        if (!repair || (a.superseded_by ?? null) !== repair.nextSupersededBy) {
-          validMutation = false;
-        }
-      }
-      if (changedStatus) {
+      if (expectedProv) {
         if (
-          !repair ||
-          !repair.restoreActive ||
-          String(b.status ?? '') !== 'superseded' ||
-          String(a.status ?? '') !== 'active'
+          String(a.provenance_origin ?? '') !== expectedProv.provenance_origin ||
+          String(a.source ?? '') !== expectedProv.source
         ) {
           validMutation = false;
         }
+      } else if (changedProvenance) {
+        validMutation = false;
       }
-      if (changedValidUntil) {
-        if (!repair || !repair.restoreActive || a.valid_until !== null) {
+      if (repair) {
+        if (
+          (a.superseded_by ?? null) !== repair.nextSupersededBy ||
+          String(a.status ?? '') !== repair.expectedStatus ||
+          canonical(a.valid_until ?? null) !== canonical(repair.expectedValidUntil)
+        ) {
           validMutation = false;
         }
+      } else if (changedSupersededBy || changedStatus || changedValidUntil) {
+        validMutation = false;
       }
       if (!validMutation) {
         provenanceRejected.push({ op, reason: 'erasure_operation_forbidden' });

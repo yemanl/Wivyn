@@ -2,11 +2,19 @@ import type { EvidenceTurn, TurnRef } from './mind.js';
 export type EvidenceQuote = { requestId: string; role: 'owner' | 'wivyn'; text: string };
 
 // Mark every independently sufficient quotation as direct; retain inherited for contextual quotes.
-export function directTestimonies<T extends { quote: string }>(fact: string, evidence: readonly T[]): T[] {
+export function directTestimonies<T extends { quote: string }>(
+  fact: string,
+  evidence: readonly T[],
+  isEquivalent?: (quote: string, targetFact: string) => boolean,
+): T[] {
   if (!evidence.length) return [];
   const target = fact.trim();
   const exact = evidence.filter(item => item.quote.trim() === target);
   if (exact.length) return exact;
+  if (isEquivalent) {
+    const equiv = evidence.filter(item => isEquivalent(item.quote, target));
+    if (equiv.length) return equiv;
+  }
   const primaryQuote = evidence[0]!.quote.trim();
   return evidence.filter(item => item.quote.trim() === primaryQuote);
 }

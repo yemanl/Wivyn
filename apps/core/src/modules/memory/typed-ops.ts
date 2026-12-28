@@ -1,7 +1,7 @@
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { scanTypedForgetReason } from './secrets.js';
 import { memoryOp, type MemoryStore } from './store.js';
-import { extractCriticalValues, MAX_RECORD_NAME_CHARS, normalizeFact, normalizeName, slugifyRecordName } from './typed-normalize.js';
+import { areFactsExactEquivalent, MAX_RECORD_NAME_CHARS, normalizeName, slugifyRecordName } from './typed-normalize.js';
 import {
   attachGroup,
   checkTypedMutationProvenance,
@@ -631,14 +631,7 @@ export function planTypedForget(
 
   let matches = pool.filter(row => row.fact === trimmed);
   if (matches.length === 0) {
-    const normalized = normalizeFact(trimmed);
-    const targetValues = extractCriticalValues(trimmed);
-    matches = pool.filter(row => {
-      if (row.normalized_fact !== normalized) return false;
-      const rowValues = extractCriticalValues(row.fact);
-      if (rowValues.length !== targetValues.length) return false;
-      return rowValues.every((v, i) => v === targetValues[i]);
-    });
+    matches = pool.filter(row => areFactsExactEquivalent(row.fact, trimmed));
   }
 
   if (matches.length === 0) {

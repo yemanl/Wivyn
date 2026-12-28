@@ -3,7 +3,7 @@ import type { ForgetTarget } from './types.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
 import { memoryOp, type MemoryStore } from './store.js';
-import { defaultSourceForProvenance, type TypedFactProvenance } from './typed.js';
+import { defaultSourceForProvenance, type TypedFactProvenance, type TypedFactSource } from './typed.js';
 import { appendSlugSuffix, slugifyRecordName } from './typed-normalize.js';
 
 export const NEUTRAL_IDENTITY_CONVERSATION_ID = 'system:neutral';
@@ -60,6 +60,41 @@ function hasSurvivingOwnerSupport(remainingEv: readonly Record<string, unknown>[
   return remainingEv.some(
     ev => String(ev.provenance_origin ?? '') === 'owner' && String(ev.role ?? '') === 'owner',
   );
+}
+
+export function deriveSurvivingFactProvenance(
+  factRow: { provenance_origin?: unknown; source?: unknown },
+  remainingEv: readonly Record<string, unknown>[],
+): { provenance_origin: TypedFactProvenance; source: TypedFactSource } {
+  const direct = remainingEv.filter(ev => String(ev.attestation ?? 'direct') === 'direct');
+  const support =
+    direct.find(ev => String(ev.provenance_origin ?? '') === 'owner' && String(ev.role ?? '') === 'owner') ??
+    direct.find(ev => String(ev.provenance_origin ?? '') === String(factRow.provenance_origin ?? '')) ??
+    direct[0]!;
+  const origin = String(support.provenance_origin) as TypedFactProvenance;
+  const source: TypedFactSource =
+    origin === 'owner' && String(support.role ?? '') !== 'owner'
+      ? 'observed'
+      : defaultSourceForProvenance(origin);
+  return { provenance_origin: origin, source };
+}
+
+export function latestRecordFieldEvidence(
+  evidence: readonly Record<string, unknown>[],
+  field: 'lifecycle' | 'goal' | 'name' | 'alias',
+): Record<string, unknown> | undefined {
+  const matching = evidence.filter(r => String(r.field ?? '') === field);
+  if (!matching.length) return undefined;
+  matching.sort((a, b) => {
+    const timeDiff = Number(b.created_at ?? 0) - Number(a.created_at ?? 0);
+    if (timeDiff !== 0) return timeDiff;
+    const convDiff = String(b.conversation_id ?? '').localeCompare(String(a.conversation_id ?? ''));
+    if (convDiff !== 0) return convDiff;
+    const reqDiff = String(b.request_id ?? '').localeCompare(String(a.request_id ?? ''));
+    if (reqDiff !== 0) return reqDiff;
+    return String(b.value ?? '').localeCompare(String(a.value ?? ''));
+  });
+  return matching[0];
 }
 
 export function forgetting(store: MemoryStore) {
@@ -164,11 +199,7 @@ export function forgetting(store: MemoryStore) {
           continue;
         }
 
-        const direct = remainingEv.filter(ev => ev.attestation === 'direct');
-        const support = direct.find(ev => ev.provenance_origin === 'owner' && ev.role === 'owner')
-          ?? direct.find(ev => ev.provenance_origin === factRow.provenance_origin) ?? direct[0]!;
-        const origin = support.provenance_origin as TypedFactProvenance;
-        const source = origin === 'owner' && support.role !== 'owner' ? 'observed' : defaultSourceForProvenance(origin);
+        const { provenance_origin: origin, source } = deriveSurvivingFactProvenance(factRow, remainingEv);
         if (origin !== factRow.provenance_origin || source !== factRow.source) {
           factUpdates.set(factId, {
             before: factRow,
@@ -378,12 +409,8 @@ export function forgetting(store: MemoryStore) {
           );
           if (!remainingCurrentName) {
             const fallbackName =
-              remainingForRecord
-                .filter(r => r.field === 'name')
-                .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0] ??
-              remainingForRecord
-                .filter(r => r.field === 'alias')
-                .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
+              latestRecordFieldEvidence(remainingForRecord, 'name') ??
+              latestRecordFieldEvidence(remainingForRecord, 'alias');
             if (fallbackName) {
               nextName = String(fallbackName.value);
               const slugStillSupported = remainingForRecord.some(
@@ -430,28 +457,30 @@ export function forgetting(store: MemoryStore) {
         }
 
         let nextGoal = recordRow.goal === null ? null : String(recordRow.goal);
-        if (nextGoal !== null) {
-          const remainingCurrentGoal = remainingForRecord.some(
-            r => r.field === 'goal' && String(r.value) === nextGoal,
-          );
-          if (!remainingCurrentGoal) {
-            const fallbackGoal = remainingForRecord
-              .filter(r => r.field === 'goal')
-              .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
-            nextGoal = fallbackGoal ? String(fallbackGoal.value) : null;
-          }
+        const goalErased = erasedForRecord.some(r => r.field === 'goal');
+        const remainingCurrentGoal =
+          nextGoal !== null &&
+          remainingForRecord.some(r => r.field === 'goal' && String(r.value) === nextGoal);
+        if (goalErased || (nextGoal !== null && !remainingCurrentGoal)) {
+          const latestGoal = latestRecordFieldEvidence(remainingForRecord, 'goal');
+          nextGoal = latestGoal ? String(latestGoal.value) : null;
         }
 
         let nextLifecycle = String(recordRow.lifecycle_status);
         if (recordType === 'workstream') {
+          const lifecycleErased = erasedForRecord.some(r => r.field === 'lifecycle');
           const remainingCurrentLifecycle = remainingForRecord.some(
             r => r.field === 'lifecycle' && String(r.value) === nextLifecycle,
           );
-          if (!remainingCurrentLifecycle) {
-            const fallbackLifecycle = remainingForRecord
-              .filter(r => r.field === 'lifecycle')
-              .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
-            nextLifecycle = fallbackLifecycle ? String(fallbackLifecycle.value) : 'active';
+          if (
+            lifecycleErased ||
+            (nextLifecycle !== 'active' && !remainingCurrentLifecycle) ||
+            (nextLifecycle === 'active' &&
+              !remainingCurrentLifecycle &&
+              remainingForRecord.some(r => r.field === 'lifecycle'))
+          ) {
+            const latestLifecycle = latestRecordFieldEvidence(remainingForRecord, 'lifecycle');
+            nextLifecycle = latestLifecycle ? String(latestLifecycle.value) : 'active';
           }
         }
 

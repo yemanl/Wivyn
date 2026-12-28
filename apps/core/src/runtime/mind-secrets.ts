@@ -107,7 +107,7 @@ function normalizeForSecretScan(text: string): string {
       out += '=';
     } else if (code === 0xff1a) {
       out += ':';
-    } else if (code === 0x2010 || code === 0x2011 || code === 0xff0d) {
+    } else if (code === 0x2010 || code === 0x2011 || code === 0x2012 || code === 0x2212 || code === 0xff0d) {
       out += '-';
     } else if (
       code === 0x00a0 ||
@@ -145,11 +145,71 @@ function hasValidCredentialLabelBoundary(text: string, labelStart: number): bool
 
 const PASSWORD_LABEL_SRC = 'password|passwd|pwd|passphrase';
 // General qualifier phrase between a credential label and its assignment separator.
-// Permits punctuation-separated qualifiers (e.g. AT&T, ACME (production), ACME/Prod, Wi-Fi, https://example.com)
-// while stopping at newlines, clause/sentence boundaries, and trailing assignment delimiters.
-const CREDENTIAL_QUALIFIER_TOKEN_SRC = '(?:[^\\s,;!?。；，！？=:.\\r\\n]|[:.](?=\\S))+';
+// Permits ordinary name/organization punctuation (e.g. Yahoo!, Acme, Inc., ACME (prod, east), U.S. Bank,
+// AT&T, ACME/Prod, Wi-Fi, O'Reilly & Assoc., Ltd., https://example.com) while rejecting sentence/clause
+// boundaries via isValidCredentialQualifier().
+const CREDENTIAL_QUALIFIER_ATOM_SRC =
+  '(?:\\([^()\\r\\n=]{1,80}\\)|"[^"\\r\\n=]{1,80}"|(?:[^\\s()";。；？?\\r\\n=:]|:(?=\\S))+)';
 const CREDENTIAL_QUALIFIER_SRC =
-  `(?:\\s*\\([^()\\r\\n]{1,80}\\))?(?:\\s+(?:for|of|to|on|at|in)\\s+(?:${CREDENTIAL_QUALIFIER_TOKEN_SRC}\\s+){0,19}?${CREDENTIAL_QUALIFIER_TOKEN_SRC})?`;
+  `((?:\\s*\\([^()\\r\\n=]{1,80}\\))?(?:\\s+(?:for|of|to|on|at|in)\\s+${CREDENTIAL_QUALIFIER_ATOM_SRC}(?:(?:\\s+(?=[^\\s(])|\\s*(?=\\())${CREDENTIAL_QUALIFIER_ATOM_SRC}){0,19}?)?)`;
+
+const QUALIFIER_SENTENCE_STARTERS = new Set([
+  'the', 'a', 'an', 'this', 'that', 'these', 'those', 'it', 'we', 'they', 'he', 'she', 'i', 'you',
+  'there', 'here', 'my', 'our', 'your', 'his', 'her', 'their', 'all', 'every', 'each', 'some', 'no',
+  'if', 'when', 'while', 'because', 'although', 'though', 'however', 'then', 'please', 'never',
+  'always', 'do', "don't", 'does', 'did', 'also', 'but', 'so', 'yet', 'otherwise', 'therefore',
+]);
+
+const QUALIFIER_CLAUSE_CONJUNCTIONS = new Set([
+  'but', 'so', 'yet', 'while', 'because', 'although', 'though', 'since', 'unless', 'until',
+  'if', 'when', 'where', 'which', 'that', 'then', 'otherwise', 'however', 'therefore',
+]);
+
+function isValidCredentialQualifier(qualifier: string | undefined): boolean {
+  if (!qualifier) return true;
+  // Strip optional leading parenthesized qualifier and prepositional introducer.
+  const stripped = qualifier
+    .replace(/^\s*\([^()\r\n=]{1,80}\)/, '')
+    .replace(/^\s+(?:for|of|to|on|at|in)\s+/i, '')
+    .trim();
+  if (!stripped) return true;
+  // Treat balanced parenthesized groups and double-quoted names as atomic name tokens.
+  const masked = stripped
+    .replace(/\([^()\r\n=]{1,80}\)/g, ' __GROUP__ ')
+    .replace(/"[^"\r\n=]{1,80}"/g, ' __GROUP__ ');
+  const tokens = masked.split(/\s+/).filter(Boolean);
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const cur = tokens[i]!;
+    const next = tokens[i + 1]!;
+    const nextLower = next.replace(/^['"(\[]+|['".,!?:;)\]]+$/g, '').toLocaleLowerCase('en');
+    if (cur.endsWith('.')) {
+      // Allow abbreviation immediately followed by a parenthesized qualifier (e.g. Acme, Inc. (prod)).
+      if (next === '__GROUP__') continue;
+      // Sentence break if period precedes a sentence-starting determiner/pronoun/conjunction.
+      if (QUALIFIER_SENTENCE_STARTERS.has(nextLower)) return false;
+      // Allow dotted initials (e.g. U.S., U.K., A.B.C.) before non-starter name words (e.g. U.S. Bank).
+      if (/^(?:[\p{L}]\.){2,}$/u.test(cur)) continue;
+      // Sentence break if lowercase word ends with period (e.g. "reasons. The", "logins. Atlas").
+      if (/^[\p{Ll}]+\.$/u.test(cur)) return false;
+      // Only permit short capitalized abbreviations/titles before another name word (e.g. St., Dr., Inc., Co., Ltd., Corp., Dept., Assoc.).
+      if (!/^[\p{Lu}][\p{Ll}\p{Lu}'-]{0,5}\.$/u.test(cur)) return false;
+    } else if (cur.endsWith('!')) {
+      if (next === '__GROUP__') continue;
+      // Lowercase exclamation (e.g. "reason! The") or followed by sentence starter is a sentence break.
+      if (/^[\p{Ll}]+!$/u.test(cur) || QUALIFIER_SENTENCE_STARTERS.has(nextLower)) return false;
+    } else if (cur.endsWith(',')) {
+      if (QUALIFIER_CLAUSE_CONJUNCTIONS.has(nextLower)) return false;
+      if (nextLower === 'and' || nextLower === 'or') {
+        const afterNext = tokens[i + 2];
+        const afterNextLower = afterNext
+          ? afterNext.replace(/^['"(\[]+|['".,!?:;)\]]+$/g, '').toLocaleLowerCase('en')
+          : '';
+        if (QUALIFIER_SENTENCE_STARTERS.has(afterNextLower)) return false;
+      }
+    }
+  }
+  return true;
+}
 
 const CREDENTIAL_CODE_LABEL_SRC = [
   'recovery\\s+codes?',
@@ -191,15 +251,16 @@ const TIER_A_PATTERNS: readonly {
           CREDENTIAL_QUALIFIER_SRC +
           `(?:\\s*(?:(?:is|was|are|were|equals?|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*)?(=|:|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|` +
           `\\s+(is|was|are|were|equals?|to|as|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*(?:=|:|->|=>|[-–—])?\\s*)` +
-          '(?:(["\x27`])([^\\r\\n]+?)\\3|([^\\s"\x27`,;。；，}\\]]{1,}))',
+          '(?:(["\x27`])([^\\r\\n]+?)\\4|([^\\s"\x27`,;。；，}\\]]{1,}))',
         'giu',
       ),
     check: (match, text) => {
       if (!hasValidCredentialLabelBoundary(text, match.index ?? 0)) return false;
-      const explicitSep = match[1];
-      const proseConnector = match[2]?.toLocaleLowerCase('en');
-      const quoted = match[4];
-      const bare = match[5]?.replace(/[.!?,;:]+$/, '');
+      if (!isValidCredentialQualifier(match[1])) return false;
+      const explicitSep = match[2];
+      const proseConnector = match[3]?.toLocaleLowerCase('en');
+      const quoted = match[5];
+      const bare = match[6]?.replace(/[.!?,;:]+$/, '');
       const val = quoted ?? bare ?? '';
       if (!val) return false;
       if (/^[-–—=:>]+$/.test(val)) return false;
@@ -263,7 +324,7 @@ const TIER_A_PATTERNS: readonly {
     category: 'password',
     pattern:
       new RegExp(
-        '(?:密码|口令|通行码|验证码|动态码|校验码|安全码|恢复码|备用码|一次性密码)' +
+        '(?:密码|口令|通行码|验证码|动态码|校验码|安全码|恢复码|备用码|一次性密码)(?:\\s*[(（][^()（）\\r\\n=]{1,80}[)）])?' +
           '(?:\\s*(?:(?:是|为|改为|改成|设为|设置为|重置为|更新为)\\s*(?:=|:|：|->|=>|[-–—])?|(?:=|:|：|->|=>|[-–—]))\\s*' +
           '(?:(["\x27「『])([^\\r\\n]+?)["\x27」』]|([^\\s"\x27」』，。；,;]{1,}))|' +
           '\\s+(?:(["\x27「『])([^\\r\\n]+?)["\x27」』]|([^\\s"\x27」』，。；,;]{1,}))|' +
@@ -364,16 +425,17 @@ const TIER_A_PATTERNS: readonly {
         'private[_ -]?key|token|secret)\\b(["\'`])?' +
         CREDENTIAL_QUALIFIER_SRC +
         '\\s*(?:(?:is|was)\\s*)?(=|:|->|=>)\\s*' +
-        '(?:(["\'`])([^\\r\\n]+?)\\4|([^\\s"\'`,;。；，}\\]]{1,}))',
+        '(?:(["\'`])([^\\r\\n]+?)\\5|([^\\s"\'`,;。；，}\\]]{1,}))',
       'giu',
     ),
     check: (match, text) => {
       if (!hasValidCredentialLabelBoundary(text, match.index ?? 0)) return false;
+      if (!isValidCredentialQualifier(match[3])) return false;
       const label = (match[1] ?? '').toLocaleLowerCase('en');
       const keyQuote = match[2];
-      const sep = match[3] ?? '';
-      const quoted = match[5];
-      const bare = match[6]?.replace(/[.!?,;:]+$/, '');
+      const sep = match[4] ?? '';
+      const quoted = match[6];
+      const bare = match[7]?.replace(/[.!?,;:]+$/, '');
       const val = quoted ?? bare ?? '';
       if (!val) return false;
       if (/^[-–—=:>]+$/.test(val)) return false;
@@ -394,7 +456,7 @@ const TIER_A_PATTERNS: readonly {
         '(?:密钥|私钥|访问令牌))["\'`]?' + CREDENTIAL_QUALIFIER_SRC + '\\s*(?:(?:is|was|to|是|为|改为|设为)\\s*(?:=|:|：|->|=>|[-–—])?\\s*|(?:=|:|：|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|\\s+)["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
       'giu',
     ),
-    check: (match, text) => Boolean(match[1] && !isSavedElsewhereTail(text, match.index ?? 0, match[1]) && isHighEntropySecret(match[1])),
+    check: (match, text) => Boolean(isValidCredentialQualifier(match[1]) && match[2] && !isSavedElsewhereTail(text, match.index ?? 0, match[2]) && isHighEntropySecret(match[2])),
   },
   // CVV / CVC values
   {
@@ -429,6 +491,39 @@ function hasValidStreetNameWords(wordsRaw: string): boolean {
     }
   }
   return true;
+}
+
+// General granular address unit suffix grammar:
+// Designator (Suite/Apt/Unit/Flat/Room/Floor/Bldg/Tower/Wing/Block/Lot/Office/Level/Penthouse/No./#)
+// + optional separator (:/-/,/whitespace) + optional number word (No./No/Num./Number/#) + optional separator
+// + compound unit identifier possibly containing /, -, digits, and letters (e.g. 456, 4B, 12/34, 12/34-B, A-204).
+const ADDRESS_UNIT_WORD_DESIGNATOR_SRC =
+  'Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat|Room|Rm\\.?|Floor|Fl\\.?|Bldg\\.?|Building|Tower|Wing|Block|Blk\\.?|Lot|Office|Ofc\\.?|Level|Lvl\\.?|Penthouse|PH|No\\.?';
+const ADDRESS_UNIT_SEP_SRC =
+  '(?:(?:\\s*[:\\-–—,]\\s*|\\s+|(?<=\\.))(?:' +
+  '(?:No\\.?|Num\\.?|Number)(?:\\s*[:\\-–—,#]\\s*|\\s+|(?<=\\.))|' +
+  '#\\s*)?|\\s*#\\s*)';
+const ADDRESS_UNIT_ID_SRC =
+  '(?:[0-9]+[A-Za-z]{0,3}|[A-Za-z]{1,3}[-/]?[0-9]+[A-Za-z]{0,3}|[A-Za-z](?![A-Za-z0-9]))' +
+  '(?:\\s*/\\s*[A-Za-z0-9]+|-[A-Za-z0-9]+)*';
+const ADDRESS_UNIT_ITEM_SRC =
+  '(?:(?:' + ADDRESS_UNIT_WORD_DESIGNATOR_SRC + ')' + ADDRESS_UNIT_SEP_SRC + ADDRESS_UNIT_ID_SRC +
+  '|#\\s*' + ADDRESS_UNIT_ID_SRC +
+  '|[0-9]+(?:st|nd|rd|th)\\s+(?:Floor|Fl\\.?|Level|Lvl\\.?))';
+const ADDRESS_UNIT_SUFFIX_CHAIN_SRC =
+  '(?:(?:[,;\\s]+|\\s*[-–—]\\s*)' + ADDRESS_UNIT_ITEM_SRC + '){0,5}';
+
+const RESIDUAL_ADDRESS_SUFFIX_RE = new RegExp(
+  '\\bsaved\\s+elsewhere(?:' +
+    '\\s*[/#]\\s*[^\\s.,;!?]|' +
+    '-[A-Za-z0-9]|' +
+    '(?:[,;\\s]+|\\s*[-–—]\\s*)(?:\\b(?:' + ADDRESS_UNIT_WORD_DESIGNATOR_SRC + ')(?:\\b|(?<=\\.))\\s*[^\\s.,;!?]|#\\s*[^\\s.,;!?])' +
+  ')',
+  'i',
+);
+
+export function hasResidualAddressSuffix(text: string): boolean {
+  return RESIDUAL_ADDRESS_SUFFIX_RE.test(text);
 }
 
 const TIER_B_PATTERNS: readonly {
@@ -487,19 +582,21 @@ const TIER_B_PATTERNS: readonly {
       '(?:\\bNo\\.?\\s*)?(?:\\b|#)[0-9]{1,6}(?:[A-Za-z]|[-/][A-Za-z0-9]{1,5})?\\s+(?:[NSEW]\\.?\\s+)?((?:[\\p{L}0-9][\\p{L}\\p{M}0-9\'.-]*\\s+){1,7})' +
         '(?:Street|Avenue|Road|Boulevard|Lane|Drive|Way|Court|Place|Parkway|Circle|Terrace|Square|Trail|Crescent|Close|Mews|Grove|Alley|Plaza|Highway|Row|Gardens|Walk|Heights|Loop|Pass|Pike|Commons|' +
         'St|Ave|Rd|Blvd|Ln|Dr|Ct|Pl|Pkwy|Cir|Ter|Sq|Trl|Cres|Hwy)(?:\\.(?!\\w)|\\b)(?:\\s+(?:NE|NW|SE|SW|N|S|E|W)\\b)?' +
-        '(?:[,\\s]+(?:(?:Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat|Room|Floor|Bldg\\.?|Building|#)\\s*(?:#\\s*)?(?:[0-9]+[A-Za-z]?(?:-[A-Za-z0-9]+)?|[A-Za-z]{1,3}-?[0-9]+[A-Za-z0-9-]*|[A-Za-z](?![A-Za-z0-9]))|[0-9]+(?:st|nd|rd|th)\\s+(?:Floor|Fl\\.?))){0,3}' +
+        ADDRESS_UNIT_SUFFIX_CHAIN_SRC +
         '(?:[,\\s]+[A-Za-z][A-Za-z\\s.-]{1,30},?\\s+[A-Z]{2}\\s+\\d{5}(?:-\\d{4})?)?',
       'giu',
     ),
     check: match => hasValidStreetNameWords(match[1] ?? ''),
   },
-  // House number + street name + Apt/Suite/Ste/Unit/Flat without thoroughfare suffix (e.g. "123 Main Apt 4", "123 Main, Suite 5")
+  // House number + street name + Apt/Suite/Ste/Unit/Flat without thoroughfare suffix (e.g. "123 Main Apt 4", "123 Main, Suite No. 5")
   {
     category: 'street_address',
     pattern: new RegExp(
       '(?:\\bNo\\.?\\s*)?(?:\\b|#)[0-9]{1,6}(?:[A-Za-z]|[-/][A-Za-z0-9]{1,5})?\\s+(?:[NSEW]\\.?\\s+)?((?:[\\p{L}0-9][\\p{L}\\p{M}0-9\'.-]*\\s+){0,6}[\\p{L}0-9][\\p{L}\\p{M}0-9\'.-]*)(?:,\\s*|\\s+)' +
-        '(Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat)\\s*(#\\s*[A-Za-z0-9-]+|[0-9]+[A-Za-z]?(?:-[A-Za-z0-9]+)?|[A-Za-z]{1,3}-?[0-9]+[A-Za-z0-9-]*)\\b(?!\\.[0-9])' +
-        '(?:[,\\s]+(?:(?:Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat|Room|Floor|Bldg\\.?|Building|#)\\s*(?:#\\s*)?(?:[0-9]+[A-Za-z]?(?:-[A-Za-z0-9]+)?|[A-Za-z]{1,3}-?[0-9]+[A-Za-z0-9-]*|[A-Za-z](?![A-Za-z0-9]))|[0-9]+(?:st|nd|rd|th)\\s+(?:Floor|Fl\\.?))){0,2}' +
+        '(Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat|Room|Rm\\.?)' +
+        ADDRESS_UNIT_SEP_SRC +
+        ADDRESS_UNIT_ID_SRC + '(?!\\.[0-9])' +
+        ADDRESS_UNIT_SUFFIX_CHAIN_SRC +
         '(?:[,\\s]+[A-Za-z][A-Za-z\\s.-]{1,30},?\\s+[A-Z]{2}\\s+\\d{5}(?:-\\d{4})?)?',
       'giu',
     ),
@@ -509,7 +606,7 @@ const TIER_B_PATTERNS: readonly {
       const words = wordsRaw.trim().split(/\s+/).filter(Boolean);
       const lastWord = (words.at(-1) ?? '').replace(/['.,-]+$/g, '').toLocaleLowerCase('en');
       const kind = (match[2] ?? '').replace(/\.$/, '').toLocaleLowerCase('en');
-      if ((kind === 'suite' || kind === 'unit') && NON_ADDRESS_SUITE_PREFIXES.has(lastWord)) {
+      if ((kind === 'suite' || kind === 'unit' || kind === 'room' || kind === 'rm') && NON_ADDRESS_SUITE_PREFIXES.has(lastWord)) {
         return false;
       }
       return true;
@@ -518,17 +615,30 @@ const TIER_B_PATTERNS: readonly {
   // PO Box addresses
   {
     category: 'street_address',
-    pattern: /\bP\.?\s*O\.?\s+Box\s+[A-Za-z0-9-]+\b/gi,
+    pattern: new RegExp('\\bP\\.?\\s*O\\.?\\s+Box' + ADDRESS_UNIT_SEP_SRC + ADDRESS_UNIT_ID_SRC, 'gi'),
   },
-  // Standalone English Apt/Apartment + unit number (e.g. "Apt 4B", "Apartment 12", "Apt. #4")
+  // Standalone English Apt/Apartment + unit identifier (e.g. "Apt 4B", "Apt. No. 456", "Apt: 456", "Apartment 12/34")
   {
     category: 'street_address',
-    pattern: /\b(?:Apartment|Apt\.?)(?:\s*#\s*[A-Za-z0-9-]+|\s+(?:\d+[A-Za-z]?|[A-Za-z]\d+))\b(?!\.\d)/gi,
+    pattern: new RegExp(
+      '\\b(?:Apartment|Apt\\.?)' +
+        '(?:' +
+        '(?:\\s*[:\\-–—,]\\s*|\\s+|(?<=\\.))(?:(?:No\\.?|Num\\.?|Number)(?:\\s*[:\\-–—,#]\\s*|\\s+|(?<=\\.))|#\\s*)' + ADDRESS_UNIT_ID_SRC + '|' +
+        '\\s*(?:[:#]|-(?=\\s*[0-9]))\\s*' + ADDRESS_UNIT_ID_SRC + '|' +
+        '\\s+(?:[0-9]+[A-Za-z]{0,3}|[A-Za-z]{1,3}[-/]?[0-9]+[A-Za-z]{0,3})(?:\\s*/\\s*[A-Za-z0-9]+|-[A-Za-z0-9]+)*' +
+        ')(?!\\.[0-9])',
+      'gi',
+    ),
   },
-  // Standalone English Apt/Suite + ZIP pattern
+  // Standalone English Apt/Suite/Unit + ZIP pattern
   {
     category: 'street_address',
-    pattern: /\b(?:Apt\.?|Suite|Ste\.?|Unit)\s*#?[A-Za-z0-9-]+(?:,\s*[A-Za-z\s]+)?,?\s+(?:[A-Z]{2}\s+)?\d{5}(?:-\d{4})?\b/gi,
+    pattern: new RegExp(
+      '\\b(?:' + ADDRESS_UNIT_WORD_DESIGNATOR_SRC + ')' +
+        ADDRESS_UNIT_SEP_SRC + ADDRESS_UNIT_ID_SRC +
+        '(?:,\\s*[A-Za-z\\s]+)?,?\\s+(?:[A-Z]{2}\\s+)?\\d{5}(?:-\\d{4})?\\b',
+      'gi',
+    ),
   },
   // Explicit ZIP / postal code assignments (e.g., "ZIP code: 90210", {"zip":"90210"}, "postal code SW1A 1AA")
   {

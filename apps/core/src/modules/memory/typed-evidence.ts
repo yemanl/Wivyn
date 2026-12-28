@@ -1,4 +1,4 @@
-import { metadataSupportingTurns } from '../../runtime/mind-evidence.js';
+import { metadataSupportingTurns, quoteSupportsMetadata } from '../../runtime/mind-evidence.js';
 import type { MindValue, Op, TurnRef } from '../../runtime/mind.js';
 import { memoryOp, type MemoryStore } from './store.js';
 import {
@@ -14,6 +14,8 @@ import {
 } from './typed.js';
 import { parseAliases } from './typed-normalize.js';
 
+export type VerifiedMetadataQuote = { quote: string; turn: TurnRef };
+
 export type ResolvedEvidenceMetadata = {
   filteredMeta: TypedWriteMeta | undefined;
   metaNameTurns: TurnRef[] | undefined;
@@ -21,31 +23,32 @@ export type ResolvedEvidenceMetadata = {
   metaLifecycleTurns: TurnRef[] | undefined;
   metaAliasTurns: Map<string, TurnRef[]>;
   multiTurnEvidence: boolean;
+  verifiedQuotes: readonly VerifiedMetadataQuote[] | undefined;
 };
 
 export function resolveEvidenceMetadata(
   effectiveMeta: TypedWriteMeta | undefined,
-  sanitizedEvidenceList: readonly TypedVerifiedEvidence[] | undefined,
+  verifiedQuotes: readonly VerifiedMetadataQuote[] | undefined,
 ): ResolvedEvidenceMetadata {
   let filteredMeta: TypedWriteMeta | undefined = effectiveMeta;
   let metaNameTurns: TurnRef[] | undefined;
   let metaGoalTurns: TurnRef[] | undefined;
   let metaLifecycleTurns: TurnRef[] | undefined;
   const metaAliasTurns = new Map<string, TurnRef[]>();
-  const uniqueEvidenceTurns = sanitizedEvidenceList?.length
+  const uniqueEvidenceTurns = verifiedQuotes?.length
     ? [
         ...new Map(
-          sanitizedEvidenceList.map(ev => [JSON.stringify([ev.turn.conversationId, ev.turn.requestId]), ev.turn]),
+          verifiedQuotes.map(ev => [JSON.stringify([ev.turn.conversationId, ev.turn.requestId]), ev.turn]),
         ).values(),
       ]
     : [];
   const multiTurnEvidence = uniqueEvidenceTurns.length > 1;
-  if (sanitizedEvidenceList?.length && filteredMeta) {
+  if (verifiedQuotes?.length && filteredMeta) {
     const nextMeta: TypedWriteMeta = { ...filteredMeta };
     if (nextMeta.goal !== undefined) {
       const trimmedGoal = nextMeta.goal.trim().slice(0, 500);
       if (trimmedGoal) {
-        const turns = metadataSupportingTurns(trimmedGoal, sanitizedEvidenceList);
+        const turns = metadataSupportingTurns(trimmedGoal, verifiedQuotes);
         if (turns.length > 0) {
           metaGoalTurns = turns;
         } else {
@@ -53,14 +56,14 @@ export function resolveEvidenceMetadata(
         }
       }
     }
-    // Resolve supplied aliases and explicit lifecycle changes (including explicit 'active' reactivation)
-    // against supporting testimony regardless of quotation count.
+    // Resolve supplied aliases, explicit lifecycle changes (including explicit 'active' reactivation),
+    // and identity attribution against supporting testimony regardless of quotation count.
     if (nextMeta.aliases?.length) {
       const supportedAliases: string[] = [];
       for (const rawAlias of nextMeta.aliases) {
         const trimmed = rawAlias.trim();
         if (!trimmed) continue;
-        const turns = metadataSupportingTurns(trimmed, sanitizedEvidenceList);
+        const turns = metadataSupportingTurns(trimmed, verifiedQuotes);
         if (turns.length > 0) {
           supportedAliases.push(trimmed);
           metaAliasTurns.set(trimmed, turns);
@@ -73,33 +76,35 @@ export function resolveEvidenceMetadata(
       }
     }
     if (nextMeta.lifecycleStatus !== undefined) {
-      const turns = metadataSupportingTurns(nextMeta.lifecycleStatus, sanitizedEvidenceList);
+      const turns = metadataSupportingTurns(nextMeta.lifecycleStatus, verifiedQuotes);
       if (turns.length > 0) {
         metaLifecycleTurns = turns;
       } else {
         delete nextMeta.lifecycleStatus;
       }
     }
-    if (multiTurnEvidence) {
-      if (nextMeta.name !== undefined && nextMeta.name.trim().length > 0) {
-        const turns = metadataSupportingTurns(nextMeta.name.trim(), sanitizedEvidenceList);
-        if (turns.length > 0) {
-          metaNameTurns = turns;
-        } else {
-          delete nextMeta.name;
-        }
-      }
-    } else if (uniqueEvidenceTurns.length === 1) {
-      metaNameTurns = uniqueEvidenceTurns;
+    // Always compute supporting turns for meta.name regardless of quotation count (1 or more),
+    // while keeping nextMeta.name available so resolveOrCreateRecord can select an existing record.
+    if (nextMeta.name !== undefined && nextMeta.name.trim().length > 0) {
+      metaNameTurns = metadataSupportingTurns(nextMeta.name.trim(), verifiedQuotes);
     }
     filteredMeta = nextMeta;
   }
-  return { filteredMeta, metaNameTurns, metaGoalTurns, metaLifecycleTurns, metaAliasTurns, multiTurnEvidence };
+  return {
+    filteredMeta,
+    metaNameTurns,
+    metaGoalTurns,
+    metaLifecycleTurns,
+    metaAliasTurns,
+    multiTurnEvidence,
+    verifiedQuotes,
+  };
 }
 
 export function createEvidenceAttachers(params: {
   store: MemoryStore;
   type: TypedMemoryType;
+  effectiveFact: string;
   record: TypedRecordRow;
   recordBefore: TypedRecordRow | null;
   provenance: TypedFactProvenance;
@@ -118,6 +123,7 @@ export function createEvidenceAttachers(params: {
   const {
     store,
     type,
+    effectiveFact,
     record,
     recordBefore,
     provenance,
@@ -133,8 +139,15 @@ export function createEvidenceAttachers(params: {
     ops,
     pushEvidenceRow,
   } = params;
-  const { filteredMeta, metaNameTurns, metaGoalTurns, metaLifecycleTurns, metaAliasTurns, multiTurnEvidence } =
-    metaSupport;
+  const {
+    filteredMeta,
+    metaNameTurns,
+    metaGoalTurns,
+    metaLifecycleTurns,
+    metaAliasTurns,
+    multiTurnEvidence,
+    verifiedQuotes,
+  } = metaSupport;
 
   const isStrongerEvidenceCandidate = (
     next: { item: TypedVerifiedEvidence; isDirect: boolean },
@@ -222,21 +235,37 @@ export function createEvidenceAttachers(params: {
       }
     };
     emitMetaEv('record', '', uniqueTurns);
-    const resolveNameTurns = (label: string): readonly TurnRef[] => {
-      if (metaNameTurns) return metaNameTurns;
-      if (multiTurnEvidence && sanitizedEvidenceList?.length) {
-        const matched = metadataSupportingTurns(label, sanitizedEvidenceList);
+    const resolveNameTurns = (label: string, isNewRecord: boolean): readonly TurnRef[] => {
+      if (verifiedQuotes?.length) {
+        const matched =
+          metaNameTurns !== undefined && label.toLocaleLowerCase('en') === (filteredMeta?.name?.trim() ?? '').toLocaleLowerCase('en')
+            ? metaNameTurns
+            : metadataSupportingTurns(label, verifiedQuotes);
         if (matched.length > 0) return matched;
-        return metadataSupportingTurns(record.slug.replace(/-/g, ' '), sanitizedEvidenceList);
+        if (isNewRecord) {
+          const slugMatched = metadataSupportingTurns(record.slug.replace(/-/g, ' '), verifiedQuotes);
+          if (slugMatched.length > 0) return slugMatched;
+          // Single-turn record creation whose verified fact itself names the new record (e.g. short excerpt quotes):
+          // attribute initial name provenance solely to that creating turn so erasing it removes the name.
+          if (!multiTurnEvidence && uniqueTurns.length === 1 && quoteSupportsMetadata(effectiveFact, label)) {
+            return uniqueTurns;
+          }
+        }
+        return [];
+      }
+      // Unquoted writes: creating a new record or selecting by an explicit alias attributes to the writing turn;
+      // selecting an existing record by its canonical name only establishes fresh name testimony when the fact supports it.
+      if (!isNewRecord && label.toLocaleLowerCase('en') === record.name.toLocaleLowerCase('en')) {
+        return quoteSupportsMetadata(effectiveFact, label) ? uniqueTurns : [];
       }
       return uniqueTurns;
     };
     if (recordBefore === null) {
-      const turns = resolveNameTurns(record.name);
+      const turns = resolveNameTurns(record.name, true);
       if (turns.length > 0) emitMetaEv('name', record.name, turns);
     } else if (filteredMeta?.name !== undefined && filteredMeta.name.trim().length > 0) {
       const suppliedName = filteredMeta.name.trim();
-      const turns = resolveNameTurns(suppliedName);
+      const turns = resolveNameTurns(suppliedName, false);
       if (turns.length > 0) {
         if (suppliedName.toLocaleLowerCase('en') === record.name.toLocaleLowerCase('en')) {
           emitMetaEv('name', record.name, turns);
@@ -252,7 +281,7 @@ export function createEvidenceAttachers(params: {
     for (const rawAlias of filteredMeta?.aliases ?? []) {
       const trimmed = rawAlias.trim();
       if (!trimmed) continue;
-      const turns = metaAliasTurns.get(trimmed) ?? uniqueTurns;
+      const turns = verifiedQuotes?.length ? (metaAliasTurns.get(trimmed) ?? []) : uniqueTurns;
       if (turns.length > 0) emitMetaEv('alias', trimmed, turns);
     }
     if (type === 'workstream' && filteredMeta?.goal !== undefined) {

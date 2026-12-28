@@ -1,14 +1,15 @@
 import { canonical } from '../../runtime/mind-store.js';
 import {
+  deriveSurvivingFactProvenance,
   factCorroboratesSlug,
   NEUTRAL_IDENTITY_CONVERSATION_ID,
 } from './forgetting.js';
 import { isValidTurnsTombstone, validateErasureChangeset } from './store-erasure-validation.js';
-import { appendSlugSuffix, slugifyRecordName } from './typed-normalize.js';
+import { appendSlugSuffix, areFactsExactEquivalent, slugifyRecordName } from './typed-normalize.js';
 import { consolidateTyped } from './typed-sleep.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { MindParticipant, MindValue, Op } from '../../runtime/mind.js';
-import { detectRecordPathSecrets, detectSecretsWithCanonical } from '../../runtime/mind-secrets.js';
+import { detectRecordPathSecrets, detectSecretsWithCanonical, hasResidualAddressSuffix } from '../../runtime/mind-secrets.js';
 
 function slugMatchesIdentity(slug: string, value: string): boolean {
   const base = slugifyRecordName(value);
@@ -132,29 +133,17 @@ function projectedSupport(db: DatabaseSync): MindParticipant['validate'] {
             !protectedFact ||
             (ev.role === 'owner' &&
               ev.provenance_origin === 'owner' &&
-              (!isIntrospectCommit || String(ev.quote ?? '').trim() === String(fact.fact ?? '').trim())),
+              (!isIntrospectCommit || areFactsExactEquivalent(String(ev.quote ?? ''), String(fact.fact ?? '')))),
         );
         if (!supported) {
           rejected.push({ op, reason: protectedFact ? 'provenance_owner_required' : 'forgotten_evidence' });
-        } else if (
-          context.forgetting &&
-          op.op === 'memory_facts' &&
-          op.before !== null &&
-          op.after !== null &&
-          typeof op.before === 'object' &&
-          !Array.isArray(op.before) &&
-          typeof op.after === 'object' &&
-          !Array.isArray(op.after)
-        ) {
-          const b = op.before as Record<string, MindValue>;
-          const a = op.after as Record<string, MindValue>;
-          if (String(a.provenance_origin ?? '') !== String(b.provenance_origin ?? '')) {
-            const hasMatchingOrigin = survivingDirect.some(
-              ev => String(ev.provenance_origin ?? '') === String(a.provenance_origin ?? ''),
-            );
-            if (!hasMatchingOrigin) {
-              rejected.push({ op, reason: 'erasure_operation_forbidden' });
-            }
+        } else if (context.forgetting) {
+          const expectedProv = deriveSurvivingFactProvenance(fact, survivingDirect);
+          if (
+            String(fact.provenance_origin ?? '') !== expectedProv.provenance_origin ||
+            String(fact.source ?? '') !== expectedProv.source
+          ) {
+            rejected.push({ op, reason: 'incomplete_erasure' });
           }
         }
       }
@@ -172,17 +161,27 @@ function projectedSupport(db: DatabaseSync): MindParticipant['validate'] {
       const remainingFactCount = Number(
         db.prepare('SELECT count(*) AS n FROM memory_facts WHERE record_path=?').get(path)!.n,
       );
+      const lifecycleEv = evidence.filter(ev => ev.field === 'lifecycle');
+      const maxLifecycleAt = lifecycleEv.reduce((m, ev) => Math.max(m, Number(ev.created_at ?? 0)), -Infinity);
+      const latestLifecycleValues = new Set(
+        lifecycleEv.filter(ev => Number(ev.created_at ?? 0) === maxLifecycleAt).map(ev => String(ev.value)),
+      );
       const unsupportedLifecycle =
         rec.type === 'workstream' &&
-        ((rec.lifecycle_status !== 'active' && !has('lifecycle', rec.lifecycle_status)) ||
-          (rec.lifecycle_status === 'active' &&
-            !has('lifecycle', 'active') &&
-            evidence.some(ev => ev.field === 'lifecycle')));
+        (lifecycleEv.length > 0
+          ? !latestLifecycleValues.has(String(rec.lifecycle_status))
+          : String(rec.lifecycle_status) !== 'active');
+      const goalEv = evidence.filter(ev => ev.field === 'goal');
+      const maxGoalAt = goalEv.reduce((m, ev) => Math.max(m, Number(ev.created_at ?? 0)), -Infinity);
+      const latestGoalValues = new Set(
+        goalEv.filter(ev => Number(ev.created_at ?? 0) === maxGoalAt).map(ev => String(ev.value)),
+      );
+      const unsupportedGoal = Boolean(rec.goal && !latestGoalValues.has(String(rec.goal)));
       if ((context.forgetting && remainingFactCount === 0) ||
           (!identity.some(ev => ev.value === rec.name) && !(corroborated && rec.name === slug)) ||
           (!corroborated && !identity.some(ev => slugMatchesIdentity(slug, String(ev.value)))) ||
           !Array.isArray(aliases) || aliases.some(alias => !has('alias', alias)) ||
-          (rec.goal && !has('goal', rec.goal)) || (rec.summary && !has('summary', rec.summary)) ||
+          unsupportedGoal || (rec.summary && !has('summary', rec.summary)) ||
           unsupportedLifecycle) {
         for (const op of related) rejected.push({ op, reason: 'forgotten_evidence' });
       }
@@ -489,7 +488,7 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
       if (typeof val !== 'string' || !val) return false;
       return isPathOrId
         ? detectRecordPathSecrets(val).length > 0
-        : detectSecretsWithCanonical(val).allSpans.length > 0;
+        : detectSecretsWithCanonical(val).allSpans.length > 0 || hasResidualAddressSuffix(val);
     };
     const isFieldNewOrChanged = (
       before: Record<string, MindValue> | null,
@@ -601,7 +600,7 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
     const isDirectProtectedIntrospectEvidence = (ev: Record<string, unknown>, factText: string): boolean =>
       isOwnerEvidenceRow(ev) &&
       String(ev.attestation ?? 'direct') === 'direct' &&
-      String(ev.quote ?? '').trim() === factText.trim();
+      areFactsExactEquivalent(String(ev.quote ?? ''), factText);
 
     for (const op of ops) {
       if (
@@ -633,7 +632,7 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
             }
             if (isIntrospectCommit && String(ev.attestation ?? 'direct') === 'direct') {
               const targetFactText = resolveFactText(targetFactId);
-              if (!targetFactText || String(ev.quote ?? '').trim() !== targetFactText.trim()) {
+              if (!targetFactText || !areFactsExactEquivalent(String(ev.quote ?? ''), targetFactText)) {
                 provenanceRejected.push({ op, reason: 'provenance_owner_required' });
                 continue;
               }

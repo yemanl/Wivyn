@@ -3916,3 +3916,615 @@ test('Astra R4 (M1, M2 & M3): lifecycle/alias testimony, overlapping direct quot
     assert.equal(remaining.includes('Power density measures 1e3 W / (Mm²).'), false);
   });
 });
+
+test('Astra R5 (H1 & H2): generalized credential qualifiers and complete granular address suffix redaction/blocking', async () => {
+  // H1: Explicit passwords across punctuated organization qualifiers must be blocked in quotes, facts, participant validation, and changesets
+  await withTypedMind(async ({ store, journal, log, now }) => {
+    const passQuotes = [
+      // Round 5 reproductions
+      'My password for Yahoo! is hunter2.',
+      'My password for Acme, Inc. is hunter2.',
+      'My password for ACME (prod, east) is hunter2.',
+      'My password for U.S. Bank is hunter2.',
+      // Round 4 regressions kept working
+      'My password for AT&T is hunter2.',
+      'My password for ACME (production) is hunter2.',
+      'My password for ACME/Prod is hunter2.',
+      'My password for Wi\u2011Fi is hunter2.',
+      // Unseen general variants
+      "My password for St. Jude's Hospital, Inc. (US-East, v2) is hunter2.",
+      "My password for O'Reilly & Assoc., Ltd. is hunter2.",
+      'My password for Yahoo! Mail is hunter2.',
+      'My password for Acme, Inc.: hunter2.',
+      'My password for ACME(prod, east) is hunter2.',
+      'My API key for Acme, Inc. (prod, east) = abc123def456',
+      'My token for U.S. Bank (v2, prod): mysecretvalue99',
+    ];
+    for (let i = 0; i < passQuotes.length; i++) {
+      const quote = passQuotes[i]!;
+      const turn = { conversationId: 'r5-h1', requestId: `q-${i}` };
+      const plan = planTypedWrite(
+        store,
+        { type: 'workstream', fact: 'Atlas deployment is ready.', meta: { name: 'Atlas', quote } },
+        {
+          provenance: 'owner',
+          now: now() + i,
+          turn,
+          turns: [{ requestId: turn.requestId, entry: i + 1, owner: quote, wivyn: '' }],
+        },
+      );
+      assert.equal(plan.action, 'blocked_secret', `must block secret quote: ${quote}`);
+
+      // Also verify participant rejects direct commit of a memory_fact_evidence op carrying the secret quote
+      const forged = log.commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'forged-secret-quote',
+        ops: [
+          memoryOp('memory_fact_evidence', {
+            fact_id: 'nonexistent',
+            conversation_id: turn.conversationId,
+            request_id: turn.requestId,
+            provenance_origin: 'owner',
+            role: 'owner',
+            quote,
+            start: 0,
+            end: quote.length,
+            attestation: 'direct',
+            created_at: now() + i,
+          } as never),
+        ],
+      });
+      assert.ok(
+        forged.rejected.some(r => r.reason === 'secret_or_pii_blocked'),
+        `participant must reject secret quote: ${quote}`,
+      );
+    }
+
+    // Zero raw passwords in either memory_fact_evidence or pulse changesets
+    assert.equal(store.db.prepare("SELECT count(*) AS n FROM memory_fact_evidence WHERE quote LIKE '%hunter2%'").get()!.n, 0);
+    assert.equal(
+      journal.prepare("SELECT count(*) AS n FROM changesets WHERE ops LIKE '%hunter2%' OR rejected LIKE '%hunter2%'").get()!.n,
+      0,
+    );
+
+    // Benign prose must NOT false-positive
+    for (const benign of [
+      'Never reuse a password for security reasons. The deployment is ready.',
+      'Use a strong password for logins. Atlas is live.',
+      'Keep your password for work, and the server is ready.',
+      'Do not share your password for Atlas. The server is healthy.',
+      'Keep a unique password for U.S. The deployment is ready.',
+      'We updated the password for compliance! The service is live.',
+      'The password for Acme, Inc. is saved elsewhere.',
+      'We rotate the password for U.S. Bank every 90 days.',
+    ]) {
+      assert.deepEqual(detectSecrets(benign), [], `benign prose must not trigger secret scanner: ${benign}`);
+    }
+  });
+
+  // H2: Granular address unit suffixes (No., :, /, compound identifiers, multi-part suffixes) must never survive redaction
+  await withTypedMind(async ({ store, log, now }) => {
+    const shortRepros = [
+      'Atlas headquarters relocated to 123 Main Street, Suite No. 456.',
+      'Atlas headquarters relocated to 123 Main Street, Apt. No. 456.',
+      'Atlas headquarters relocated to 123 Main Street, Suite: 456.',
+      'Atlas headquarters relocated to 123 Main Street, Unit 12/34.',
+    ];
+    for (const fact of shortRepros) {
+      const plan = planTypedWrite(
+        store,
+        { type: 'workstream', fact, meta: { name: 'Atlas' } },
+        { provenance: 'owner', now: now() },
+      );
+      // With the entire address+suffix consumed cleanly, only 3 substantive tokens remain -> cleanly blocked (never leaked)
+      assert.equal(plan.action, 'blocked_secret', `short address fact must block cleanly with zero suffix leak: ${fact}`);
+    }
+
+    const mixedVariants = [
+      'Atlas headquarters relocated last quarter to 123 Main Street, Suite No. 456.',
+      'Atlas headquarters relocated last quarter to 123 Main Street, Apt. No. 456.',
+      'Atlas headquarters relocated last quarter to 123 Main Street, Suite: 456.',
+      'Atlas headquarters relocated last quarter to 123 Main Street, Unit 12/34.',
+      'Atlas headquarters relocated last quarter to 123 Main Street, Bldg. B, Floor 3, Room 302-A.',
+      'Atlas headquarters relocated last quarter to 123 Main Street, Ste. #4B/2.',
+      'Atlas headquarters relocated last quarter to 123 Main Street, Flat Number 7A.',
+      'Atlas headquarters relocated last quarter to 123 Main Street - Suite 12 / 34.',
+    ];
+    for (let i = 0; i < mixedVariants.length; i++) {
+      const fact = mixedVariants[i]!;
+      const res = scanTypedWriteSecrets({ fact, meta: { quote: fact } });
+      assert.equal(res.verdict, 'redact', `mixed fact should redact cleanly: ${fact}`);
+      if (res.verdict === 'redact') {
+        assert.equal(res.fact, 'Atlas headquarters relocated last quarter to saved elsewhere.');
+        assert.equal(res.quote, 'Atlas headquarters relocated last quarter to saved elsewhere.');
+      }
+    }
+
+    // Unparseable/exotic trailing unit suffix must fail closed (block rather than leak)
+    const unparseable = scanTypedWriteSecrets({
+      fact: 'Atlas headquarters relocated last quarter to 123 Main Street, Suite @@@999.',
+    });
+    assert.equal(unparseable.verdict, 'block', 'unparseable trailing address suffix must block');
+
+    // Participant must also reject a manually crafted partially-redacted residual suffix
+    const residualCommit = log.commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'residual-suffix',
+      ops: [
+        memoryOp('memory_fact_evidence', {
+          fact_id: 'nonexistent',
+          conversation_id: 'r5-h2',
+          request_id: 'res-1',
+          provenance_origin: 'owner',
+          role: 'owner',
+          quote: 'Atlas headquarters relocated to saved elsewhere, Suite No. 456.',
+          start: 0,
+          end: 63,
+          attestation: 'direct',
+          created_at: now(),
+        } as never),
+      ],
+    });
+    assert.ok(residualCommit.rejected.some(r => r.reason === 'secret_or_pii_blocked'));
+
+    // Record paths encoding granular address suffixes must be blocked
+    for (const badPath of [
+      'workstream/123-main-street-suite-no-456',
+      'workstream/123-main-street-apt-no-456',
+      'workstream/apt-no-456',
+      'workstream/123-main-street-unit-12-34',
+    ]) {
+      const pathScan = scanTypedWriteSecrets({
+        fact: 'Quarterly office plan finalized.',
+        meta: { path: badPath },
+      });
+      assert.equal(pathScan.verdict, 'block', `address-bearing path must block: ${badPath}`);
+    }
+  });
+});
+
+test('Astra R5 (H3): single-turn identity attribution requires independent support and selecting existing records does not forge name testimony', async () => {
+  // Exact Round 5 reproduction with evidenceList
+  await withTypedMind(async ({ store, log, write, now }) => {
+    const turnA = { conversationId: 'r5-h3', requestId: 'A' };
+    const turnB = { conversationId: 'r5-h3', requestId: 'B' };
+
+    const resA = write(
+      { type: 'workstream', fact: 'Project Nightingale began.', meta: { name: 'Project Nightingale' } },
+      {
+        turn: turnA,
+        evidenceList: [
+          { turn: turnA, provenanceOrigin: 'owner', role: 'owner', quote: 'Project Nightingale began.', start: 0, end: 26 },
+        ],
+      },
+    );
+    assert.equal(resA.plan.action, 'written');
+
+    const resB = write(
+      { type: 'workstream', fact: 'The launch starts tomorrow.', meta: { name: 'Project Nightingale' } },
+      {
+        turn: turnB,
+        evidenceList: [
+          { turn: turnB, provenanceOrigin: 'owner', role: 'owner', quote: 'The launch starts tomorrow.', start: 0, end: 27 },
+        ],
+      },
+    );
+    assert.equal(resB.plan.action, 'written');
+    assert.equal(resB.plan.recordPath, 'workstream/project-nightingale');
+
+    // Turn B MUST NOT have been credited with name evidence for Project Nightingale
+    const nameEvBefore = store.db
+      .prepare("SELECT request_id, value FROM memory_record_evidence WHERE record_path='workstream/project-nightingale' AND field='name'")
+      .all() as { request_id: string; value: string }[];
+    assert.deepEqual(nameEvBefore.map(r => ({ ...r })), [{ request_id: 'A', value: 'Project Nightingale' }]);
+
+    // Hard-erase A: Project Nightingale and its canonical path must vanish completely (neutralized)
+    const eraseA = forgetting(store)({ turns: [turnA] }, now() + 10);
+    assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-A', ops: eraseA.ops }).rejected, []);
+    const rec = store.db.prepare('SELECT path, name, aliases FROM memory_records').get() as {
+      path: string;
+      name: string;
+      aliases: string;
+    };
+    assert.match(rec.path, /^workstream\/record-[0-9a-f]{8}$/);
+    assert.match(rec.name, /^Record [0-9a-f]{8}$/);
+    assert.equal(
+      store.db.prepare("SELECT count(*) AS n FROM memory_record_evidence WHERE value LIKE '%Nightingale%' OR record_path LIKE '%nightingale%'").get()!.n,
+      0,
+    );
+    const hits = recallTyped(store, { query: 'launch starts tomorrow' }).hits;
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0]!.recordPath, rec.path);
+  });
+
+  // Unseen variants: single-turn meta.quote AND world entity AND alias selection without testimony
+  await withTypedMind(async ({ store, log, now }) => {
+    const turnA = { conversationId: 'r5-h3-v2', requestId: 'A' };
+    const turnB = { conversationId: 'r5-h3-v2', requestId: 'B' };
+    const planA = planTypedWrite(
+      store,
+      {
+        type: 'world',
+        fact: 'Acme Secret Labs signed the contract.',
+        meta: {
+          kind: 'organization',
+          name: 'Acme Secret Labs',
+          aliases: ['ASL'],
+          quote: 'Acme Secret Labs (ASL) signed the contract.',
+        },
+      },
+      {
+        provenance: 'owner',
+        now: now(),
+        turn: turnA,
+        turns: [{ requestId: 'A', entry: 1, owner: 'Acme Secret Labs (ASL) signed the contract.', wivyn: '' }],
+      },
+    );
+    assert.equal(planA.action, 'written');
+    assert.deepEqual(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'A', ops: planA.ops }).rejected, []);
+
+    const planB = planTypedWrite(
+      store,
+      {
+        type: 'world',
+        fact: 'The invoice is due Friday.',
+        meta: {
+          kind: 'organization',
+          name: 'ASL',
+          quote: 'The invoice is due Friday.',
+        },
+      },
+      {
+        provenance: 'owner',
+        now: now() + 10,
+        turn: turnB,
+        turns: [{ requestId: 'B', entry: 2, owner: 'The invoice is due Friday.', wivyn: '' }],
+      },
+    );
+    assert.equal(planB.action, 'written');
+    assert.deepEqual(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'B', ops: planB.ops }).rejected, []);
+
+    const eraseA = forgetting(store)({ turns: [turnA] }, now() + 20);
+    assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-A-v2', ops: eraseA.ops }).rejected, []);
+    const rec = store.db.prepare('SELECT path, name, aliases FROM memory_records').get() as {
+      path: string;
+      name: string;
+      aliases: string;
+    };
+    assert.match(rec.path, /^world\/organization\/record-[0-9a-f]{8}$/);
+    assert.match(rec.name, /^Record [0-9a-f]{8}$/);
+    assert.deepEqual(JSON.parse(rec.aliases), []);
+  });
+});
+
+test('Astra R5 (H4 & M1): participant rejects incomplete erasure omitting provenance/source or predecessor restoration repairs', async () => {
+  // H4: Removing the memory_facts provenance repair op (or partially repairing only origin or source) must be rejected
+  await withTypedMind(async ({ store, log, write, now }) => {
+    const turnA = { conversationId: 'r5-h4', requestId: 'A' };
+    const turnB = { conversationId: 'r5-h4', requestId: 'B' };
+
+    const wA = write(
+      { type: 'workstream', fact: 'The launch starts tomorrow.', meta: { name: 'Atlas' } },
+      { provenance: 'owner', turn: turnA },
+    );
+    assert.equal(wA.plan.action, 'written');
+
+    const wB = write(
+      { type: 'workstream', fact: 'The launch starts tomorrow.', meta: { name: 'Atlas' } },
+      { provenance: 'routine', turn: turnB },
+    );
+    assert.equal(wB.plan.action, 'dedup_exact');
+
+    const fullErase = forgetting(store)({ turns: [turnA] }, now() + 10);
+    // Tamper 1: drop the memory_facts provenance repair op completely
+    const withoutProvRepair = fullErase.ops.filter(
+      op => !(op.op === 'memory_facts' && op.before !== null && op.after !== null),
+    );
+    assert.ok(withoutProvRepair.length < fullErase.ops.length);
+    const rej1 = log.commit({ origin: 'owner', kind: 'forget', summary: 'omit-prov-repair', ops: withoutProvRepair });
+    assert.ok(rej1.rejected.length > 0, 'erasure omitting provenance repair must be rejected');
+
+    // Tamper 2: repair provenance_origin to routine but leave source as told
+    const partialProvRepair = fullErase.ops.map(op =>
+      op.op === 'memory_facts' && op.before !== null && op.after !== null
+        ? { ...op, after: { ...(op.after as Record<string, unknown>), source: 'told' } as never }
+        : op,
+    );
+    const rej2 = log.commit({ origin: 'owner', kind: 'forget', summary: 'partial-prov-repair', ops: partialProvRepair });
+    assert.ok(rej2.rejected.length > 0, 'erasure with stale source=told must be rejected');
+
+    // Full generated plan succeeds cleanly and downgrades provenance_origin=routine, source=observed
+    const ok = log.commit({ origin: 'owner', kind: 'forget', summary: 'full-prov-repair', ops: fullErase.ops });
+    assert.deepEqual(ok.rejected, []);
+    const row = store.db.prepare('SELECT provenance_origin, source FROM memory_facts').get() as {
+      provenance_origin: string;
+      source: string;
+    };
+    assert.equal(row.provenance_origin, 'routine');
+    assert.equal(row.source, 'observed');
+  });
+
+  // M1: Partial predecessor repair leaving status='superseded' or non-null valid_until must be rejected
+  await withTypedMind(async ({ store, log, write, now }) => {
+    const turnA = { conversationId: 'r5-m1', requestId: 'A' };
+    const turnB = { conversationId: 'r5-m1', requestId: 'B' };
+
+    const wA = write(
+      { type: 'workstream', fact: 'Project Atlas uses PostgreSQL database.', meta: { name: 'Atlas' } },
+      { provenance: 'owner', turn: turnA },
+    );
+    assert.equal(wA.plan.action, 'written');
+
+    const wB = write(
+      {
+        type: 'workstream',
+        fact: 'Project Atlas uses PostgreSQL database with pgvector extension.',
+        meta: { name: 'Atlas' },
+      },
+      { provenance: 'owner', turn: turnB },
+    );
+    assert.equal(wB.plan.action, 'dedup_near_refined');
+
+    const fullErase = forgetting(store)({ turns: [turnB] }, now() + 20);
+    // Tamper 1 (exact Round 5 repro): clear superseded_by, but preserve original status='superseded' and valid_until
+    const keptSuperseded = fullErase.ops.map(op => {
+      if (op.op === 'memory_facts' && op.before !== null && op.after !== null) {
+        const b = op.before as Record<string, unknown>;
+        const a = op.after as Record<string, unknown>;
+        return {
+          ...op,
+          after: { ...a, status: b.status, valid_until: b.valid_until } as never,
+        };
+      }
+      return op;
+    });
+    const rej1 = log.commit({ origin: 'owner', kind: 'forget', summary: 'keep-superseded', ops: keptSuperseded });
+    assert.ok(rej1.rejected.length > 0, 'predecessor left superseded with null superseded_by must be rejected');
+
+    // Tamper 2: set status='active' but keep valid_until non-null
+    const keptValidUntil = fullErase.ops.map(op => {
+      if (op.op === 'memory_facts' && op.before !== null && op.after !== null) {
+        const b = op.before as Record<string, unknown>;
+        const a = op.after as Record<string, unknown>;
+        return {
+          ...op,
+          after: { ...a, valid_until: b.valid_until } as never,
+        };
+      }
+      return op;
+    });
+    const rej2 = log.commit({ origin: 'owner', kind: 'forget', summary: 'keep-valid-until', ops: keptValidUntil });
+    assert.ok(rej2.rejected.length > 0, 'reactivated predecessor keeping non-null valid_until must be rejected');
+
+    // Complete generated plan succeeds and reactivates predecessor cleanly
+    const ok = log.commit({ origin: 'owner', kind: 'forget', summary: 'full-pred-repair', ops: fullErase.ops });
+    assert.deepEqual(ok.rejected, []);
+    const pred = store.db.prepare('SELECT fact, status, valid_until, superseded_by FROM memory_facts').get() as {
+      fact: string;
+      status: string;
+      valid_until: number | null;
+      superseded_by: string | null;
+    };
+    assert.equal(pred.fact, 'Project Atlas uses PostgreSQL database.');
+    assert.equal(pred.status, 'active');
+    assert.equal(pred.valid_until, null);
+    assert.equal(pred.superseded_by, null);
+  });
+});
+
+test('Astra R5 (M2, M3 & M4): chronological lifecycle/goal reconstruction, degree/parenthesized/unparsed measurements, and protected duplicate reconciliation', async () => {
+  // M2: Erasing a repeated lifecycle or goal transition restores the most recent surviving explicit state
+  await withTypedMind(async ({ store, log, write, now, setNow }) => {
+    const turnA = { conversationId: 'r5-m2', requestId: 'A' };
+    const turnB = { conversationId: 'r5-m2', requestId: 'B' };
+    const turnC = { conversationId: 'r5-m2', requestId: 'C' };
+
+    setNow(1_760_000_001_000);
+    assert.equal(
+      write(
+        { type: 'workstream', fact: 'Atlas is active.', meta: { name: 'Atlas', lifecycleStatus: 'active', goal: 'Ship v1' } },
+        {
+          turn: turnA,
+          evidenceList: [
+            { turn: turnA, provenanceOrigin: 'owner', role: 'owner', quote: 'Atlas is active. Ship v1.', start: 0, end: 25 },
+          ],
+        },
+      ).plan.action,
+      'written',
+    );
+
+    setNow(1_760_000_002_000);
+    assert.equal(
+      write(
+        { type: 'workstream', fact: 'Atlas is paused.', meta: { name: 'Atlas', lifecycleStatus: 'paused', goal: 'Ship v2' } },
+        {
+          turn: turnB,
+          evidenceList: [
+            { turn: turnB, provenanceOrigin: 'owner', role: 'owner', quote: 'Atlas is paused. Ship v2.', start: 0, end: 25 },
+          ],
+        },
+      ).plan.action,
+      'written',
+    );
+
+    setNow(1_760_000_003_000);
+    assert.equal(
+      write(
+        { type: 'workstream', fact: 'Atlas is active again.', meta: { name: 'Atlas', lifecycleStatus: 'active', goal: 'Ship v1' } },
+        {
+          turn: turnC,
+          evidenceList: [
+            { turn: turnC, provenanceOrigin: 'owner', role: 'owner', quote: 'Atlas is active again. Ship v1.', start: 0, end: 31 },
+          ],
+        },
+      ).plan.action,
+      'written',
+    );
+
+    const eraseC = forgetting(store)({ turns: [turnC] }, now() + 1000);
+    // Tampered plan that leaves lifecycle_status='active' or goal='Ship v1' must be rejected by projectedSupport
+    const stalePlan = eraseC.ops.filter(op => op.op !== 'memory_records');
+    const rejStale = log.commit({ origin: 'owner', kind: 'forget', summary: 'stale-life', ops: stalePlan });
+    assert.ok(rejStale.rejected.length > 0, 'participant must reject stale lifecycle/goal after erasing C');
+
+    assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-C', ops: eraseC.ops }).rejected, []);
+    const recAfterC = store.db
+      .prepare("SELECT lifecycle_status, goal FROM memory_records WHERE path='workstream/atlas'")
+      .get() as { lifecycle_status: string; goal: string | null };
+    assert.equal(recAfterC.lifecycle_status, 'paused', 'most recent surviving transition is B paused');
+    assert.equal(recAfterC.goal, 'Ship v2', 'most recent surviving goal is B Ship v2');
+  });
+
+  // M3: Degree-bearing, single-parenthesized, bracketed, and unparsed compound units never collapse across write, forget, and sleep
+  await withTypedMind(async ({ store, write, forget, now }) => {
+    assert.deepEqual(extractCriticalValues('Thermal conductance measures 1e3 W / (°C · mm²).'), ['1e3W/(°C·mm2)']);
+    assert.deepEqual(extractCriticalValues('Thermal conductance measures 1e3 W / (°C · Mm²).'), ['1e3W/(°C·Mm2)']);
+    assert.deepEqual(extractCriticalValues('Area target is 1e3 (mm²).'), ['1e3(mm2)']);
+    assert.deepEqual(extractCriticalValues('Area target is 1e3 (Mm²).'), ['1e3(Mm2)']);
+
+    const pairs: readonly [string, string][] = [
+      ['Thermal conductance measures 1e3 W / (°C · mm²).', 'Thermal conductance measures 1e3 W / (°C · Mm²).'],
+      ['Area target is 1e3 (mm²).', 'Area target is 1e3 (Mm²).'],
+      ['Gain profile measures 1e3 [mW / °F].', 'Gain profile measures 1e3 [MW / °F].'],
+      // Unrecognized operator inside parens -> fail closed (decline deduplication)
+      ['Flux metric is 1e3 W / (°C ⊗ mm²).', 'Flux metric is 1e3 W / (°C ⊗ Mm²).'],
+    ];
+    let idx = 0;
+    for (const [a, b] of pairs) {
+      const wa = write(
+        { type: 'workstream', fact: a, meta: { name: 'Thermals', date: '2026-12-20' } },
+        { turn: { conversationId: 'r5-m3', requestId: `a-${idx}` } },
+      );
+      const wb = write(
+        { type: 'workstream', fact: b, meta: { name: 'Thermals', date: '2026-12-20' } },
+        { turn: { conversationId: 'r5-m3', requestId: `b-${idx}` } },
+      );
+      assert.equal(wa.plan.action, 'written', `must write first measurement: ${a}`);
+      assert.equal(wb.plan.action, 'written', `must NOT dedup distinct measurement: ${b}`);
+      idx++;
+    }
+
+    assert.equal(consolidateTyped(store, now() + 1000).deduplicated, 0, 'sleep must not dedup distinct grouped units');
+
+    const fgt = forget({
+      type: 'workstream',
+      fact: 'Thermal conductance measures 1e3 W / (°C · Mm²).',
+      meta: { path: 'workstream/thermals' },
+    });
+    assert.equal(fgt.plan.status, 'forgotten');
+    const active = recallTyped(store, { path: 'workstream/thermals' }).hits.map(h => h.fact);
+    assert.ok(active.includes('Thermal conductance measures 1e3 W / (°C · mm²).'));
+    assert.equal(active.includes('Thermal conductance measures 1e3 W / (°C · Mm²).'), false);
+  });
+
+  // M4: Protected introspection accepts independently verified exact duplicates with different punctuation/casing while keeping stored text unchanged
+  await withTypedMind(async ({ store, log, now }) => {
+    const turnA = { conversationId: 'r5-m4', requestId: 'A' };
+    const turnB = { conversationId: 'r5-m4', requestId: 'B' };
+    const turnC = { conversationId: 'r5-m4', requestId: 'C' };
+    const turnD = { conversationId: 'r5-m4', requestId: 'D' };
+
+    const planA = planTypedWrite(
+      store,
+      { type: 'behavior', fact: 'Always use French.' },
+      {
+        provenance: 'owner',
+        now: now(),
+        turn: turnA,
+        evidenceList: [{ turn: turnA, provenanceOrigin: 'owner', role: 'owner', quote: 'Always use French.', start: 0, end: 18 }],
+      },
+    );
+    assert.equal(planA.action, 'written');
+    assert.deepEqual(
+      log.commit({ origin: 'turn', kind: 'introspect', turn: turnA, summary: 'A', ops: planA.ops }).rejected,
+      [],
+    );
+
+    const planB = planTypedWrite(
+      store,
+      { type: 'behavior', fact: 'Always use French!' },
+      {
+        provenance: 'owner',
+        now: now() + 10,
+        turn: turnB,
+        evidenceList: [{ turn: turnB, provenanceOrigin: 'owner', role: 'owner', quote: 'Always use French!', start: 0, end: 18 }],
+      },
+    );
+    assert.equal(planB.action, 'dedup_exact');
+    assert.deepEqual(
+      log.commit({ origin: 'turn', kind: 'introspect', turn: turnB, summary: 'B', ops: planB.ops }).rejected,
+      [],
+      'punctuation-variant exact duplicate must be accepted by journal',
+    );
+
+    const planC = planTypedWrite(
+      store,
+      { type: 'behavior', fact: 'ALWAYS USE FRENCH.' },
+      {
+        provenance: 'owner',
+        now: now() + 20,
+        turn: turnC,
+        evidenceList: [{ turn: turnC, provenanceOrigin: 'owner', role: 'owner', quote: 'ALWAYS USE FRENCH.', start: 0, end: 18 }],
+      },
+    );
+    assert.equal(planC.action, 'dedup_exact');
+    assert.deepEqual(
+      log.commit({ origin: 'turn', kind: 'introspect', turn: turnC, summary: 'C', ops: planC.ops }).rejected,
+      [],
+      'case-variant exact duplicate must be accepted by journal',
+    );
+
+    // Stored sentence remains unchanged and all 3 turns are attached as direct owner evidence
+    const stored = store.db.prepare("SELECT id, fact FROM memory_facts WHERE type='behavior'").get() as {
+      id: string;
+      fact: string;
+    };
+    assert.equal(stored.fact, 'Always use French.');
+    const evCount = Number(
+      store.db.prepare("SELECT count(*) AS n FROM memory_fact_evidence WHERE fact_id=? AND attestation='direct'").get(stored.id)!.n,
+    );
+    assert.equal(evCount, 3);
+
+    // Unrelated testimony is still rejected at BOTH planner and participant boundaries
+    const badPlan = planTypedWrite(
+      store,
+      { type: 'behavior', fact: 'Always use French.' },
+      {
+        provenance: 'owner',
+        now: now() + 30,
+        turn: turnD,
+        evidenceList: [{ turn: turnD, provenanceOrigin: 'owner', role: 'owner', quote: 'Thanks', start: 0, end: 6 }],
+      },
+    );
+    assert.equal(badPlan.action, 'rejected');
+    const forgedEv = log.commit({
+      origin: 'turn',
+      kind: 'introspect',
+      turn: turnD,
+      summary: 'forged-thanks',
+      ops: [
+        memoryOp('memory_fact_evidence', {
+          fact_id: stored.id,
+          conversation_id: turnD.conversationId,
+          request_id: turnD.requestId,
+          provenance_origin: 'owner',
+          role: 'owner',
+          quote: 'Thanks',
+          start: 0,
+          end: 6,
+          attestation: 'direct',
+          created_at: now() + 30,
+        } as never),
+      ],
+    });
+    assert.ok(forgedEv.rejected.some(r => r.reason === 'provenance_owner_required'));
+
+    // Erasing A preserves the rule via B and C
+    const eraseA = forgetting(store)({ turns: [turnA] }, now() + 40);
+    assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-A', ops: eraseA.ops }).rejected, []);
+    const activeBeh = recallTyped(store, { path: 'behavior/rules' }).hits.map(h => h.fact);
+    assert.deepEqual(activeBeh, ['Always use French.']);
+  });
+});

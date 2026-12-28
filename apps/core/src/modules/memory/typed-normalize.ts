@@ -344,6 +344,7 @@ type ValueOccurrence = {
   end: number;
   prevAnchors: string[];
   clauseAnchors: string[];
+  unparsedUnit?: boolean | undefined;
 };
 
 function extractContentTokensSequence(text: string): string[] {
@@ -369,77 +370,108 @@ function extractContentTokensSequence(text: string): string[] {
   return out;
 }
 
+const PROSE_PAREN_STOPWORDS = new Set([
+  ...ENGLISH_STOPWORDS,
+  'approx', 'about', 'est', 'max', 'min', 'net', 'avg', 'sum', 'old', 'new', 'see', 'ref', 'fig',
+  'tab', 'eq', 'sec', 'vol', 'no', 'id', 'etc', 'per', 'and', 'or', 'all', 'one', 'two', 'ten',
+  'yes', 'not', 'via', 'raw', 'top', 'end', 'low', 'mid', 'off', 'out', 'run', 'set', 'use', 'try',
+  'pre', 'pro', 'dev', 'ops', 'api', 'app', 'bug', 'fix', 'wip', 'tbd', 'na', 'ok', 'eg', 'ie',
+]);
+
 function scanBalancedUnitGroup(text: string, openIdx: number): number {
   const openChar = text[openIdx];
-  const closeChar = openChar === '(' ? ')' : openChar === '[' ? ']' : '';
+  const closeChar = openChar === '(' ? ')' : openChar === '[' ? ']' : openChar === '{' ? '}' : '';
   if (!closeChar) return -1;
   let depth = 0;
-  let hasUnitLetter = false;
-  for (let i = openIdx; i < text.length; i++) {
+  let hasUnitIndicator = false;
+  const maxEnd = Math.min(text.length, openIdx + 80);
+  for (let i = openIdx; i < maxEnd; i++) {
     const ch = text[i]!;
     if (ch === openChar) {
       depth++;
     } else if (ch === closeChar) {
       depth--;
       if (depth === 0) {
-        if (!hasUnitLetter) return -1;
+        if (!hasUnitIndicator) return -1;
         let end = i + 1;
         const pow = /^(?:\s*\^\s*[+-]?\d+|[+-]?\d+)/.exec(text.slice(end));
         if (pow) end += pow[0].length;
         return end;
       }
-    } else if (/[A-Za-zµμΩ]/.test(ch)) {
-      hasUnitLetter = true;
-    } else if (!/[0-9\s/*·×^+\-.,()\[\]]/.test(ch)) {
+    } else if (/[\p{L}°%‰′″]/u.test(ch)) {
+      hasUnitIndicator = true;
+    } else if (!/[0-9\s/*·⋅∙×÷^+\-−.,()\[\]{}]/.test(ch)) {
       return -1;
     }
   }
   return -1;
 }
 
+function isParenthesizedUnitAfterNumber(groupText: string): boolean {
+  const inner = groupText.slice(1, -1).trim();
+  if (!inner) return false;
+  // Reject prose-like parentheticals containing long words (e.g. "(approximately)", "(default setting)").
+  const words = inner.match(/[A-Za-z]+/g) ?? [];
+  if (words.some(w => w.length > 6)) return false;
+  // Compound or symbol-bearing unit expressions (e.g. "(W / mm2)", "(°C · mm2)", "(°C)", "(%)").
+  if (/[/*·⋅∙×÷^°%‰ΩΩµμ]/.test(inner)) return true;
+  // Unit with exponent (e.g. "(mm2)", "(Mm2)", "(cm3)", "(s-1)").
+  if (/^[\p{L}]+\s*[+-]?\d+$/u.test(inner)) return true;
+  // Single compact SI/unit token (e.g. "(mW)", "(MW)", "(ms)", "(Ms)", "(MB)", "(Mb)", "(kWh)").
+  if (/^(?:[yzafpnµμumcdhkMGTPEZYRQ]|da)?[A-Za-zµμΩ]{1,4}$/.test(inner)) {
+    return !PROSE_PAREN_STOPWORDS.has(inner.toLocaleLowerCase('en'));
+  }
+  return false;
+}
+
 // Extend a matched unitized value span across grouped/parenthesized compound unit factors
-// (e.g. `1e3 W / (mm2)`, `1e3 W / (Mm2 · K)`, `1e3 W / ((mm2) · K)`), preserving exact case.
-// If a trailing unit operator cannot be parsed cleanly (e.g. unbalanced paren or custom delimiter),
-// conservatively include the trailing token so distinct case-sensitive prefixes never collapse.
-function extendCompoundUnitTail(text: string, end: number): number {
+// (e.g. `1e3 W / (°C · mm2)`, `1e3 W / (Mm2 · K)`, `1e3 W / ((mm2) · K)`), preserving exact case.
+// If a trailing unit operator cannot be parsed cleanly (e.g. unbalanced paren or exotic symbol),
+// capture the remaining clause tail and flag `unparsedUnit` so deduplication fails closed.
+function extendCompoundUnitTail(text: string, end: number): { end: number; unparsedUnit: boolean } {
   let pos = end;
+  let unparsedUnit = false;
   while (pos < text.length) {
-    const opMatch = /^\s*[/*·×]\s*/.exec(text.slice(pos));
+    const opMatch = /^\s*[/*·⋅∙×÷]\s*/.exec(text.slice(pos));
     if (!opMatch) break;
     const afterOp = pos + opMatch[0].length;
     if (afterOp >= text.length) break;
     const ch = text[afterOp]!;
-    if (ch === '(' || ch === '[') {
+    if (ch === '(' || ch === '[' || ch === '{') {
       const groupEnd = scanBalancedUnitGroup(text, afterOp);
       if (groupEnd > afterOp) {
         pos = groupEnd;
         continue;
       }
-      const unparsed = /^[^\s,;.!?。；，！？]+/.exec(text.slice(afterOp));
-      if (unparsed && /[A-Za-zµμΩ]/.test(unparsed[0])) {
-        pos = afterOp + unparsed[0].length;
+      const unparsed = /^[^,;.!?。；，！？\r\n]+/.exec(text.slice(afterOp));
+      if (unparsed && /[\p{L}°%‰Ωµμ]/u.test(unparsed[0])) {
+        pos = afterOp + unparsed[0].trimEnd().length;
+        unparsedUnit = true;
       }
       break;
     }
-    const atom = /^[A-Za-zµμΩ]+(?:\s*\^\s*[+-]?\d+|[+-]?\d+)?(?![A-Za-zµμΩ0-9_^])/.exec(text.slice(afterOp));
+    const atom = /^(?:°[CFKcfk]?|[A-Za-zµμΩ]+)(?:\s*\^\s*[+-]?\d+|[+-]?\d+)?(?![A-Za-zµμΩ0-9_^])/.exec(
+      text.slice(afterOp),
+    );
     if (atom) {
       pos = afterOp + atom[0].length;
       continue;
     }
-    const unparsed = /^[^\s,;.!?。；，！？]+/.exec(text.slice(afterOp));
-    if (unparsed && /[A-Za-zµμΩ]/.test(unparsed[0])) {
-      pos = afterOp + unparsed[0].length;
+    const unparsed = /^[^,;.!?。；，！？\r\n]+/.exec(text.slice(afterOp));
+    if (unparsed && /[\p{L}°%‰Ωµμ]/u.test(unparsed[0])) {
+      pos = afterOp + unparsed[0].trimEnd().length;
+      unparsedUnit = true;
     }
     break;
   }
-  return pos;
+  return { end: pos, unparsedUnit };
 }
 
 function extractValueOccurrences(fact: string): ValueOccurrence[] {
   const preserved = stripThousandsCommas(normalizeUnicodeOperators(fact.normalize('NFKC')));
   const folded = preserved.toLocaleLowerCase('en');
 
-  const claimed: { start: number; end: number; value: string; raw: string }[] = [];
+  const claimed: { start: number; end: number; value: string; raw: string; unparsedUnit?: boolean }[] = [];
 
   for (const spec of VALUE_PATTERNS) {
     spec.re.lastIndex = 0;
@@ -452,17 +484,34 @@ function extractValueOccurrences(fact: string): ValueOccurrence[] {
       const start = match.index ?? 0;
       let end = start + match[0].length;
       let preserveCase = Boolean(spec.preserveUnitCase);
+      let unparsedUnit = false;
       if (preserveCase && !/^[+-]?\s*[$€¥£]/.test(match[0])) {
-        end = extendCompoundUnitTail(preserved, end);
+        const ext = extendCompoundUnitTail(preserved, end);
+        end = ext.end;
+        unparsedUnit = ext.unparsedUnit;
       } else if (!preserveCase) {
-        // Also catch numbers directly followed by a parenthesized compound unit expression like `1e3 (W / mm²)`.
-        const parenStart = /^(?:\s*|-)([(\[])/.exec(preserved.slice(end));
+        // Also catch numbers directly followed by a parenthesized unit expression like `1e3 (mm²)`, `1e3 (W / (°C · mm²))`.
+        const parenStart = /^(?:\s*|-)([(\[{])/.exec(preserved.slice(end));
         if (parenStart) {
           const openIdx = end + parenStart[0].length - 1;
           const groupEnd = scanBalancedUnitGroup(preserved, openIdx);
-          if (groupEnd > openIdx && /[/*·×^]/.test(preserved.slice(openIdx, groupEnd))) {
-            end = extendCompoundUnitTail(preserved, groupEnd);
-            preserveCase = true;
+          if (groupEnd > openIdx) {
+            const groupText = preserved.slice(openIdx, groupEnd);
+            if (isParenthesizedUnitAfterNumber(groupText)) {
+              const ext = extendCompoundUnitTail(preserved, groupEnd);
+              end = ext.end;
+              unparsedUnit = ext.unparsedUnit;
+              preserveCase = true;
+            }
+          } else {
+            // Unbalanced or unrecognized symbol inside a parenthesized unit expression right after a number:
+            // capture the clause tail and fail closed on dedup if it contains potentially case-sensitive unit letters.
+            const unparsed = /^[^,;.!?。；，！？\r\n]+/.exec(preserved.slice(openIdx));
+            if (unparsed && /[A-Za-zµμΩ]/.test(unparsed[0])) {
+              end = openIdx + unparsed[0].trimEnd().length;
+              preserveCase = true;
+              unparsedUnit = true;
+            }
           }
         }
       }
@@ -473,6 +522,7 @@ function extractValueOccurrences(fact: string): ValueOccurrence[] {
         end,
         raw: matchedText.toLocaleLowerCase('en'),
         value: canonicalizeCriticalSpan(matchedText, preserveCase),
+        ...(unparsedUnit ? { unparsedUnit: true } : {}),
       });
     }
   }
@@ -496,6 +546,7 @@ function extractValueOccurrences(fact: string): ValueOccurrence[] {
       end: span.end,
       prevAnchors,
       clauseAnchors,
+      ...(span.unparsedUnit ? { unparsedUnit: true } : {}),
     };
   });
 }
@@ -824,7 +875,14 @@ export function compareFactsForDedup(
   const negExisting = extractNegationPolarity(existing.fact);
   const negIncoming = extractNegationPolarity(incoming.fact);
 
-  const valuesDiffer = !sameSorted(valuesExisting, valuesIncoming) || !valueBindingsCompatible(occExisting, occIncoming);
+  const hasUnparsedUnit =
+    occExisting.some(o => o.unparsedUnit) || occIncoming.some(o => o.unparsedUnit);
+  const unparsedCaseDiffers =
+    hasUnparsedUnit && existing.fact.normalize('NFKC').trim() !== incoming.fact.normalize('NFKC').trim();
+  const valuesDiffer =
+    unparsedCaseDiffers ||
+    !sameSorted(valuesExisting, valuesIncoming) ||
+    !valueBindingsCompatible(occExisting, occIncoming);
   const negationDiffers = negExisting !== negIncoming;
   const datesDiffer = Boolean(
     existing.factDate && incoming.factDate && existing.factDate !== incoming.factDate,
@@ -897,6 +955,23 @@ export function compareFactsForDedup(
     return { kind: 'near_refined', score: Math.max(jaccard, containment, dice) };
   }
   return { kind: 'near_merged', score: Math.max(jaccard, containment, dice) };
+}
+
+
+/** Conservative exact-equivalence check shared across dedup, forget, and protected-introspection verification. */
+export function areFactsExactEquivalent(a: string, b: string): boolean {
+  const trimmedA = a.trim();
+  const trimmedB = b.trim();
+  if (!trimmedA || !trimmedB) return false;
+  if (trimmedA === trimmedB) return true;
+  const normA = normalizeFact(trimmedA);
+  const normB = normalizeFact(trimmedB);
+  if (!normA || normA !== normB) return false;
+  const cmp = compareFactsForDedup(
+    { fact: trimmedA, normalizedFact: normA, tokens: extractCanonicalTokens(trimmedA) },
+    { fact: trimmedB, normalizedFact: normB, tokens: extractCanonicalTokens(trimmedB) },
+  );
+  return cmp.kind === 'exact';
 }
 
 export function mergeAliases(existing: readonly string[], incoming: readonly string[] | undefined): string[] {

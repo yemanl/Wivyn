@@ -5,6 +5,7 @@ import {
   SAVED_ELSEWHERE,
   detectSecrets,
   detectSecretsWithCanonical,
+  hasResidualAddressSuffix,
   REDACTED_PII_MESSAGE,
   redactTierBSpans,
   redactWithCanonical,
@@ -45,7 +46,7 @@ export function hasRowSecrets(value: unknown, key?: string): boolean {
     if (key && PATH_LIKE_ROW_KEYS.has(key)) {
       return detectRecordPathSecrets(value).length > 0;
     }
-    return detectSecretsWithCanonical(value).allSpans.length > 0;
+    return detectSecretsWithCanonical(value).allSpans.length > 0 || hasResidualAddressSuffix(value);
   }
   if (Array.isArray(value)) return value.some(item => hasRowSecrets(item, key));
   if (value && typeof value === 'object') {
@@ -236,6 +237,12 @@ export function guardMemoryTextFields<T extends Record<string, string | undefine
     evSpans[i]!.allSpans.length > 0 ? redactRes(q, evSpans[i]!) : q,
   );
 
+  if (
+    Object.values(scrubbedProse).some(v => typeof v === 'string' && hasResidualAddressSuffix(v)) ||
+    scrubbedEvidence.some(q => hasResidualAddressSuffix(q))
+  ) {
+    return { blocked: true, categories: [...categories].sort(), message: BLOCKED_PII_MESSAGE };
+  }
   if (proseHasTierB) {
     const joinedProse = Object.values(scrubbedProse)
       .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
@@ -484,6 +491,22 @@ export function scanTypedWriteSecrets(input: {
         : meta.goal
       : undefined;
 
+  const scrubbedExtraQuotes = (input.extraQuotes ?? []).map(q => {
+    const qs = detectSecretsWithCanonical(q);
+    return qs.allSpans.length ? redactWithCanonical(q, qs) : q;
+  });
+  if (
+    hasResidualAddressSuffix(scrubbedFact) ||
+    (scrubbedQuote !== undefined && hasResidualAddressSuffix(scrubbedQuote)) ||
+    (scrubbedGoal !== undefined && hasResidualAddressSuffix(scrubbedGoal)) ||
+    scrubbedExtraQuotes.some(q => hasResidualAddressSuffix(q))
+  ) {
+    return {
+      verdict: 'block',
+      categories: [...categories].sort(),
+      message: BLOCKED_PII_MESSAGE,
+    };
+  }
   if (factScan.allSpans.length && countSubstantiveRemainingTokens(scrubbedFact) < 4) {
     return {
       verdict: 'block',
@@ -526,7 +549,7 @@ export function scanTypedForgetReason(
     return { verdict: 'block', categories, message: BLOCKED_SECRET_MESSAGE };
   }
   const scrubbed = redactWithCanonical(reason, scanned);
-  if (countSubstantiveRemainingTokens(scrubbed) < 4) {
+  if (hasResidualAddressSuffix(scrubbed) || countSubstantiveRemainingTokens(scrubbed) < 4) {
     return { verdict: 'block', categories, message: BLOCKED_PII_MESSAGE };
   }
   return { verdict: 'redact', reason: scrubbed, categories, message: REDACTED_PII_MESSAGE };
