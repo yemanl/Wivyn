@@ -112,7 +112,10 @@ export type RecipientPlan = {
   renderedText: string;
 };
 
+export type BriefingCall = { key: string; requestId: string; recipient: Recipient };
+
 export type PendingBriefingPayload = {
+  call?: BriefingCall;
   briefingId: string;
   kind: BriefingKind;
   slotKey: string | null;

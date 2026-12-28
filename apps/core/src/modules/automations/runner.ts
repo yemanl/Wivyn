@@ -621,6 +621,7 @@ export function createAutomationRunner(
       event?: RoutineEvent;
       startedAtMs?: number;
       emitChange?: boolean;
+      internal?: boolean;
     },
   ): AutomationRun {
     const runId = randomUUID();
@@ -630,6 +631,7 @@ export function createAutomationRunner(
     markLocalRunActive(automation.id, runId);
     try {
       const running = store().createRun({
+        internal: opts.internal,
         id: runId,
         automationId: automation.id,
         status: 'running',
@@ -677,7 +679,7 @@ export function createAutomationRunner(
 
   async function runNow(
     id: string,
-    runOpts?: { callerConversationId?: string; callerConversationIds?: readonly string[] },
+    runOpts?: { internal?: boolean; callerConversationId?: string; callerConversationIds?: readonly string[] },
   ): Promise<AutomationRun> {
     const directCallers: string[] = [];
     if (runOpts?.callerConversationId) directCallers.push(runOpts.callerConversationId);
@@ -752,6 +754,7 @@ export function createAutomationRunner(
           nextRunAtMs: current.nextRunAtMs,
         });
         const created = createRunningRecord(current, {
+          internal: runOpts?.internal ?? false,
           reason: 'manual',
           triggerKind: 'manual',
           startedAtMs: nowMs,

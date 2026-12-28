@@ -66,6 +66,7 @@ export async function openAutomationsStore(
   now: () => number,
   home: string,
   deferredLimits?: DeferredQueueLimits,
+  capture?: (key: string, automation: Automation, internal?: boolean, parentRunId?: string) => void,
 ) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(directory, 'automations.sqlite'));
@@ -505,6 +506,7 @@ export async function openAutomationsStore(
     nowMs: number,
     includeManual: boolean,
     excludeDeferredId?: string,
+    parentRunId?: string,
   ): { changed: boolean; disposedDeferred: DisposedDeferredEvent[] } {
     return inTransaction(() => {
       const clippedReason = reason.slice(0, 500);
@@ -522,6 +524,7 @@ export async function openAutomationsStore(
           .run(nowMs, clippedReason, nowMs, id).changes,
       );
       if (changes === 0) return { changed: false, disposedDeferred: [] };
+      capture?.(`deactivation:${id}:${clippedReason}|${new Date(nowMs).toISOString()}`, getAutomation(id)!, false, parentRunId);
       const disposedDeferred = deferredOps.disposeDeferredEventsForStop(
         id,
         clippedReason,
@@ -612,6 +615,7 @@ export async function openAutomationsStore(
   }
 
   function createRun(input: {
+    internal?: boolean | undefined;
     id?: string;
     automationId: string;
     status: AutomationRunStatus;
@@ -632,6 +636,7 @@ export async function openAutomationsStore(
     mode?: AutomationMode | null;
   }): AutomationRun {
     const id = input.id ?? randomUUID();
+    if (capture) capture('run:' + id, getAutomation(input.automationId)!, input.internal);
     db.prepare(
       `INSERT INTO automation_runs (
         id, automation_id, status, reason, summary, stdout,
@@ -733,7 +738,7 @@ export async function openAutomationsStore(
             disabledReason = 'max_runs_reached';
           }
           if (disabledReason) {
-            const stopped = disableAutomationForAutoStopWithDispose(rec.id, disabledReason, finishedAtMs);
+            const stopped = disableAutomationInternal(rec.id, disabledReason, finishedAtMs, true, undefined, id);
             disposedDeferred = stopped.disposedDeferred;
           }
         }
@@ -902,6 +907,10 @@ export async function openAutomationsStore(
     ...deferredOps,
     updateSchedulePointers,
     getRun,
+    runIdForRequest(conversationId: string, requestId: string) {
+      const row = db.prepare('SELECT id FROM automation_runs WHERE conversation_id=? AND request_id=?').get(conversationId, requestId);
+      return row ? String(row.id) : undefined;
+    },
     createRun,
     setRunConversationId,
     tryFinalizeRun,

@@ -125,6 +125,20 @@ CREATE INDEX IF NOT EXISTS digest_items_status_created
 CREATE INDEX IF NOT EXISTS digest_items_briefing
   ON digest_items(briefing_id) WHERE briefing_id IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS outreach_routes (
+  source TEXT NOT NULL,
+  route TEXT NOT NULL CHECK(json_valid(route)),
+  PRIMARY KEY(source, route)
+);
+
+CREATE TABLE IF NOT EXISTS briefing_receipts (
+  call_key TEXT PRIMARY KEY,
+  request_id TEXT NOT NULL,
+  result TEXT NOT NULL CHECK(json_valid(result)),
+  routes TEXT NOT NULL CHECK(json_valid(routes))
+);
+CREATE INDEX IF NOT EXISTS receipts_by_request ON briefing_receipts(request_id);
+
 CREATE TABLE IF NOT EXISTS briefing_versions (
   key TEXT PRIMARY KEY,
   version TEXT NOT NULL
@@ -156,6 +170,7 @@ CREATE TABLE IF NOT EXISTS proactive_ledger (
   request_id TEXT,
   title TEXT NOT NULL,
   body_preview TEXT,
+  budget_at INTEGER,
   created_at INTEGER NOT NULL
 );
 
@@ -219,7 +234,7 @@ On first startup, `proactivity` initializes `proactivity_preferences (id = 1)` w
 
 **Timezone evaluation (zero new dependencies)**: All quiet-hours checks, daily budget start-of-day boundaries, and morning/evening briefing slot calculations use Node's built-in `Intl.DateTimeFormat('en-US', { timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(...)` (normalizing `hour === 24` to `0`).
 - Quiet hours are active when `enabled === true && startMinute !== endMinute` and either `startMinute < endMinute ? (m >= startMinute && m < endMinute) : (m >= startMinute || m < endMinute)`.
-- Daily budget counts `proactive_ledger` rows with `counts_toward_budget = 1 AND created_at >= startOfDayMsInTimeZone(nowMs, prefs.timezone)` rather than storing a fixed date column, so changing `timezone` immediately reflects the new local day accurately.
+- Daily budget counts `proactive_ledger` rows with `counts_toward_budget = 1 AND COALESCE(budget_at, created_at) >= startOfDayMsInTimeZone(nowMs, prefs.timezone)` rather than storing a fixed date column, so changing `timezone` immediately reflects the new local day accurately.
 
 #### 2.2 Topic and routine overrides
 
@@ -278,7 +293,10 @@ urgency TEXT NOT NULL DEFAULT 'normal'
 - **`urgency`**: Defaults to `'normal'`. Explicit `'urgent'` applies only when effective delivery mode is `'immediate'` (an explicit `muted` or `digest` mode always takes precedence).
 - **Execution gate vs. delivery routing**: `automations.respectQuietHours` gates *execution* (preventing token/CPU spend during quiet hours), whereas `proactivity` gates *outreach*. A routine configured with `respectQuietHours: false` and `delivery: 'digest'` runs overnight to collect findings silently and rolls them into the morning briefing with zero disturbance.
 
-Only verified root owner tool calls may create a routine or change its delivery fields, including clear flags.
+Only verified root owner tool calls may create or update a routine. Changing a name, prompt, script,
+conversation or trigger can change the message as effectively as changing a delivery field. Manual runs
+initiated by other turns can execute for their caller but have a muted outreach route, inherited by their
+tasks, memory writes and resulting bounded deactivation.
 Internal feedback retains the underlying routine or task reference without gaining owner provenance.
 
 ### 5. Digest items and batching
@@ -309,12 +327,22 @@ mutable tasks, workstreams and facts compare the current snapshot to the acknowl
 writes with the same timestamp and a smaller ID. This trades additional source reads for reliable detection
 without adding journal participants to Mind.
 
+On first installation, commit a single baseline of existing task, workstream, fact, bounded deactivation
+and event versions before polling. Use the automation completion stream independently so that recovering
+an interrupted run still produces a new completion. Keep deactivations caused by that recovery eligible.
+
+Proactivity stores immutable routing constraints in `outreach_routes`, keyed by producer identity.
+Capture the effective channel, target, topic, mode and routine at run creation and again at each
+derived write. Intersect all inherited routes with current policy. Keep this information outside the
+transient outbox so a failed or unavailable delivery retains its original audience.
+
 1. Read pending digest items in creation order. Intersect the stored channel and target with current routing.
    Check both the original topic and the current topic after a change. Resolve routine identity through
    `automations.get(id)`. A missing routine has no safe audience.
 2. Page active and terminal tasks separately. Record initial active state silently. Report changes to active
    tasks and new terminal results. The task ledger saves `outreach_origin` at dispatch, distinguishing an owner,
-   a routine ID or an unknown origin. Further reports and descendant tasks inherit that origin. Apply the
+   a routine ID or an unknown origin. Further reports and descendant tasks inherit that origin and the route saved by task ID.
+   Paging applies the exclusive time cursor to all statuses in the requested direction, with ascending ID ties. Apply the
    `tasks` override as an additional constraint. Unknown origins cannot send. Immediate and digest decisions,
    pending terminal task claims and acknowledged task versions suppress duplicate announcements in either order.
 3. Automations owns `outreach_completions(sequence INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT UNIQUE)`.
@@ -325,21 +353,30 @@ without adding journal participants to Mind.
    reactivation even during silent checks. Silent runs, skips and dropped decisions only contribute scoped counters.
 4. Read workstreams and active, superseded or forgotten facts via `memory.listRecords` and
    `memory.listRecentFacts`. Compare hashes of the displayed source fields by path or fact ID.
+   Memory supplies the affected identities and workstream contributors. Before committing non-owner tool
+   writes, save their restrictions for every affected fact and record. Intersect contributor restrictions
+   for shared records and omit changes with unresolved provenance.
 
 #### 6.3 Recipient isolation, acknowledgment and recovery
 
 - Before admitting a Telegram message, Channels registers its deterministic request ID and chat in
   `telegram_requests`. Both modes of `briefing_generate` return only the calling owner's plan. Inline generation
   selects just that recipient. RPC results, history and `proactivity.briefing` use the desktop projection.
-  Telegram-only deliveries have no desktop body or event. Audit views withhold other recipients' message text.
+  Telegram-only deliveries have no desktop body or event.
+  Save the caller projection and its routes in `briefing_receipts` in the same transaction as acknowledgment.
+  The durable call identity includes conversation, task, call, root request and recipient. A replay resumes
+  the pending operation or reads the receipt. Recheck pairing and routes before returning content and
+  before each Telegram conversation reply chunk. Audit views withhold other recipients' message text.
 - Render a candidate for every eligible recipient after redaction. Admit it only if it fits all those plans
-  within 4,000 characters and 50 entries per section. A shared acknowledgment therefore refers to the exact
-  same item in each eligible plan. The fingerprint hashes the selected keys and versions. Fields exceeding
+  within 4,000 characters and 50 entries per section. A multipart version stores the next part or completion separately for each recipient.
+  Inline delivery advances only the caller. A newly eligible recipient starts at the beginning. The fingerprint hashes the selected keys and versions. Fields exceeding
   the wire limit continue in later briefings. Save progress after delivery and acknowledge the source only on
-  the final part. A digest list preview is bounded separately from its stored summary.
+  the final part for all participating recipients. A digest list preview is bounded separately from its stored summary.
 - Unless forced, a completed check without eligible changes records one `silent_no_changes` row, consumes
   the scheduled slot and emits nothing. Ineligible items remain available for a later audience. Quiet deferral,
-  unresolved delivery and total failure leave the slot available.
+  unresolved delivery and total failure leave the slot available. A digest override on `briefings`
+  defers the slot without buffering another briefing. If no configured recipient is available, retry
+  availability before collecting sources or writing to the ledger.
 - Commit `briefing_pending_commits`, the pending ledger entry and the outbox together before any emission.
   The payload contains the slot, recipient plans and routing inputs, selected versions, terminal task IDs and
   digest acknowledgments. Pending plans reserve their items and slot. A partially delivered briefing returns
@@ -363,7 +400,7 @@ Every proactive outreach event in Core passes through `proactivity.submit(candid
 2. **Durable deduplication**: If `proactive_ledger` already contains `dedup_key` with `decision IN ('delivered', 'buffered_digest')`, return `suppressed_dedup` with zero side effects.
 3. **Override and delivery-mode resolution**: Resolve effective mode (`immediate | digest | muted`) using Section 2.2 precedence.
    - **`muted`**: Hard suppression—even `urgent` candidates are silenced when the owner explicitly muted that routine or topic. Record `suppressed_muted` (`counts_toward_budget = 0`) and stop.
-   - **`digest`** (or `candidate.urgency === 'digest'`): Insert into `digest_items` (`INSERT OR IGNORE`), record `buffered_digest` (`counts_toward_budget = 0`), and stop.
+   - **`digest`** (or `candidate.urgency === 'digest'`): For a briefing, defer without a terminal decision. For other sources insert into `digest_items` (`INSERT OR IGNORE`), record `buffered_digest` (`counts_toward_budget = 0`), and stop.
 4. **Urgency branch**:
    - **`urgent`** (e.g., explicit owner-set reminder with `respectQuietHours = false`, or routine explicitly configured `delivery: 'immediate', urgency: 'urgent'`): **Pierces quiet hours and pierces hourly/daily frequency budgets**, and sets `counts_toward_budget = 0` so explicit alarms neither fail due to budget exhaustion nor starve normal proactive messages. Proceeds directly to Step 6.
    - **`normal`**: Proceeds to Step 5.
@@ -372,7 +409,8 @@ Every proactive outreach event in Core passes through `proactivity.submit(candid
      - If `candidate.deferInsteadOfDigestOnQuiet === true` (reminders with `respectQuietHours: true`, scheduled briefings): return `deferred_quiet` (recording at most one `deferred_quiet` ledger row per `(dedup_key, quietWindowStart)` so periodic scans do not spam the ledger). Caller keeps the item pending until quiet hours end.
      - Otherwise (immediate routine runs, waking presence, background task alerts): downgrade cleanly to digest—insert into `digest_items` (`reason: 'quiet_hours'`) and record `buffered_digest` (`counts_toward_budget = 0`).
    - **Frequency budgets** (skipped for slot-bounded `sourceKind === 'briefing'`):
-     - Count `proactive_ledger` rows with `counts_toward_budget = 1` in the rolling last hour (`created_at > nowMs - 3_600_000`) and since local midnight (`created_at >= startOfDayMsInTimeZone(nowMs, prefs.timezone)`).
+     - A pending dispatch reserves one slot. Before delayed delivery, recheck both caps excluding its own reservation. Renew the reservation at the current time only if both allow delivery. On completion charge once at confirmation time. Use `COALESCE(budget_at, created_at)` as the effective timestamp and keep the audit time unchanged.
+     - Count `proactive_ledger` rows with `counts_toward_budget = 1` in the rolling last hour (`COALESCE(budget_at, created_at) > nowMs - 3_600_000`) and since local midnight (`COALESCE(budget_at, created_at) >= startOfDayMsInTimeZone(nowMs, prefs.timezone)`).
      - If `hourUsed >= prefs.maxPerHour || dayUsed >= prefs.maxPerDay`: downgrade cleanly to digest—insert into `digest_items` (`reason: 'budget_exhausted'`) and record `buffered_digest` (`counts_toward_budget = 0`).
 6. **Channel resolution and recoverable two-phase dispatch**:
    - Resolve channel(s): routine override `deliveryChannel` -> topic override `deliveryChannel` -> `candidate.channelOverride` (if not `'default'`) -> `prefs.defaultDelivery` (or `prefs.briefings.delivery` for briefings), intersected with any caller channel restriction (e.g. `['telegram']` for `telegram_send`). Effective `delivery_channel` and `delivery_target` are persisted on `digest_items` in every buffering branch.
@@ -380,8 +418,8 @@ Every proactive outreach event in Core passes through `proactivity.submit(candid
    - **Phase 1 (durable pending commit)**: Commit `proactive_ledger` with `decision = 'pending'`, `channels_attempted_json`, `channels_delivered_json = '[]'`, `counts_toward_budget = 0`, together with a `proactive_dispatches` outbox row holding desktop/per-chat Telegram targets, sanitized payloads, and budget reservation.
    - **Phase 2 (dispatch & confirmation)**:
      - **Desktop**: `notifications.post(...)` for `routine`, `task`, `briefing`, `system`; caller-emitted `pulse.reminder` and `pulse.presence` receive sanitized `sanitizedTitle`/`sanitizedBody` and invoke `confirmDesktopDelivery(ledgerId, true)` only after emission succeeds.
-     - **Telegram** dispatches each chat sequentially. `telegram_payload_json.progress` stores the next chunk index per chat. Confirming the last chunk moves the chat to delivered in the same transaction. An abort leaves the remainder pending. `sentCount` counts successful messages, including confirmed prefixes.
-     - **Pulse** re-emits fired reminders and current unshown presence through `pulse.replayDesktop`. Emission errors keep the desktop leg pending. A presence RPC verifies the current channel and reserves and confirms a desktop delivery through the gate if the ledger has no decision.
+     - **Telegram** dispatches each chat sequentially. `telegram_payload_json.progress` stores the next chunk index per chat. Confirming the last chunk moves the chat to delivered in the same transaction. An abort, temporary transport failure or unavailable pairing leaves the remainder pending. Only an explicit permanent Telegram rejection can cause total failure. `sentCount` counts successful messages, including confirmed prefixes.
+     - **Pulse** re-emits fired reminders and current unshown presence through `pulse.replayDesktop`. Emission errors keep the desktop leg pending. Obsolete and consumed sources settle without a new emission. A presence RPC verifies the current channel and reserves and confirms a desktop delivery through the gate if the ledger has no decision.
      - Once all pending channels finish, atomically transition `proactive_ledger` to `decision = 'delivered'` (charging `counts_toward_budget`) and delete the outbox row—or transition to `decision = 'failed'` (`counts_toward_budget = 0`) on total Telegram failure without confirmed progress. Pulse delivery failures remain retryable. On crash/restart, `proactivity.ready()` replays only remaining pending dispatches and reconciles unhandled terminal routine runs and pending briefing commits.
 
 #### 7.2 End-to-end producer routing matrix

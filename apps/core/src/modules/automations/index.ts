@@ -51,6 +51,7 @@ export type { EventIngestResult, EventSink, EventSource, EventSourceContext, Rou
 export { WebhookEventSource } from './webhook.js';
 
 export type AutomationsApi = {
+  runIdForRequest(conversationId: string, requestId: string): string | undefined;
   completedAfter(sequence: number): Array<{sequence: number; run: AutomationRun}>;
   list(options?: { includeDisabled?: boolean; offset?: number }): Automation[];
   get(id: string): Automation | undefined;
@@ -219,6 +220,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
     }
 
     const api: AutomationsApi = {
+      runIdForRequest: (conversation, request) => requireStore().runIdForRequest(conversation, request),
       completedAfter: sequence => requireStore().completedAfter(sequence),
       list: opts => requireStore().listAutomations(opts?.includeDisabled ?? true, opts?.offset),
       get: id => requireStore().getAutomation(id),
@@ -293,7 +295,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
         update: input => api.update(input),
         runNow: async (id, callOpts) => {
           const callerConversationIds = await resolveCallerConversationIds(callOpts?.callerNativeConversationId);
-          return api.runNow(id, callerConversationIds.length > 0 ? { callerConversationIds } : undefined);
+          return requireRunner().runNow(id, { callerConversationIds, internal: callOpts?.internal ?? true });
         },
         runs: opts => {
           const filter = {
@@ -412,7 +414,10 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
           resolveStopSignal = resolve;
         });
         startedSources.length = 0;
-        store = await openAutomationsStore(ctx.directory, ctx.now, ctx.home, options.deferredLimits);
+        store = await openAutomationsStore(ctx.directory, ctx.now, ctx.home, options.deferredLimits,
+          (key, auto, internal, parentRunId) => {
+            if (ctx.has('proactivity')) ctx.use('proactivity').captureRoutine(key, auto, internal, parentRunId);
+          });
         recoveredInterruptedRuns = store.recoverInterruptedRunsReturning();
         if (ctx.has('conversations')) {
           const convApi = ctx.use('conversations');

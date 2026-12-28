@@ -72,6 +72,7 @@ export interface MemoryApi {
   renderTypedMemoryPrompt(options?: { isChild?: boolean | undefined }): string | undefined;
   typedContextForReview(): { userProfile: string[]; behavior: string[] };
   consolidateTyped(now: number): TypedSleepConsolidationResult;
+  briefingKeys(ops: readonly Op[]): string[];
   listRecords(options?: {
     type?: TypedMemoryType;
     lifecycleStatuses?: readonly WorkstreamLifecycleStatus[];
@@ -79,7 +80,7 @@ export interface MemoryApi {
     afterPath?: string;
     order?: 'asc' | 'desc';
     limit?: number;
-  }): TypedRecordView[];
+  }): (TypedRecordView & { contributors: { id: string; provenanceOrigin: string }[] })[];
   listRecentFacts(options?: {
     types?: readonly TypedMemoryType[];
     statuses?: readonly TypedFactStatus[];

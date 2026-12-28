@@ -186,20 +186,22 @@ export async function openTasksLedger(directory: string, now: () => number) {
 
   function listTasksForBriefing(options?: TaskBriefingOptions): BackgroundTaskRecord[] {
     const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
-    const sinceMs = options?.sinceMs ?? 0;
+    const asc = options?.order === 'asc';
+    const sinceMs = options?.sinceMs ?? (asc ? -1 : Number.MAX_SAFE_INTEGER);
+    const compare = asc ? '>' : '<';
     const afterId = options?.afterId ?? '';
     const order = options?.order === 'asc' ? 'ASC' : 'DESC';
     const includeActive = options?.includeActive ?? true;
     const tsCond =
       options?.afterId !== undefined
-        ? `(COALESCE(ended_at, started_at, created_at) > ? OR (COALESCE(ended_at, started_at, created_at) = ? AND id > ?))`
-        : `COALESCE(ended_at, started_at, created_at) > ?`;
+        ? `(COALESCE(ended_at, started_at, created_at) ${compare} ? OR (COALESCE(ended_at, started_at, created_at) = ? AND id > ?))`
+        : `COALESCE(ended_at, started_at, created_at) ${compare} ?`;
     const params: Array<string | number> =
       options?.afterId !== undefined ? [sinceMs, sinceMs, afterId] : [sinceMs];
     const whereClause = options?.onlyActive
       ? `${tsCond} AND status IN ('queued', 'running')`
       : includeActive
-      ? `(${tsCond} OR status IN ('queued', 'running'))`
+      ? tsCond
       : `${tsCond} AND status NOT IN ('queued', 'running')`;
     params.push(limit);
     const sql = `SELECT * FROM background_tasks

@@ -1,3 +1,4 @@
+import type { BriefingCall } from './briefing-helpers.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -27,6 +28,7 @@ import {
   type ProactivityPreferencesPatch,
   type ProactivitySourceKind,
   type ProactivityUrgency,
+  type Route,
   type SetOverrideInput,
   type TelegramDispatchPayload,
 } from './schema.js';
@@ -50,6 +52,12 @@ export async function openProactivityStore(directory: string, now: () => number)
   const db = new DatabaseSync(join(directory, 'proactivity.sqlite'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(PROACTIVITY_SCHEMA);
+  function routes(key: string): Route[] {
+    return db.prepare('SELECT route FROM outreach_routes WHERE source=?').all(key).map(r => JSON.parse(String(r.route)));
+  }
+  function addRoute(key: string, route: Route) {
+    db.prepare('INSERT OR IGNORE INTO outreach_routes VALUES (?,?)').run(key, JSON.stringify(route));
+  }
 
   ensureProactivityColumns(db);
 
@@ -269,7 +277,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     });
   }
 
-  function countBudgetUsage(nowMs: number, timeZone: string): { hourUsed: number; dayUsed: number } {
+  function countBudgetUsage(nowMs: number, timeZone: string, excluding = ''): { hourUsed: number; dayUsed: number } {
     const hourCutoff = nowMs - 3_600_000;
     const dayStart = startOfDayMsInTimeZone(nowMs, timeZone);
     const budgetPred = `(
@@ -277,15 +285,28 @@ export async function openProactivityStore(directory: string, now: () => number)
       OR (decision = 'pending' AND id IN (SELECT ledger_id FROM proactive_dispatches WHERE counts_toward_budget = 1))
     )`;
     const hourRow = db
-      .prepare(`SELECT COUNT(*) AS count FROM proactive_ledger WHERE ${budgetPred} AND created_at > ?`)
-      .get(hourCutoff) as { count: number } | undefined;
+      .prepare(`SELECT COUNT(*) AS count FROM proactive_ledger WHERE ${budgetPred} AND id <> ? AND COALESCE(budget_at,created_at) > ?`)
+      .get(excluding, hourCutoff) as { count: number } | undefined;
     const dayRow = db
-      .prepare(`SELECT COUNT(*) AS count FROM proactive_ledger WHERE ${budgetPred} AND created_at >= ?`)
-      .get(dayStart) as { count: number } | undefined;
+      .prepare(`SELECT COUNT(*) AS count FROM proactive_ledger WHERE ${budgetPred} AND id <> ? AND COALESCE(budget_at,created_at) >= ?`)
+      .get(excluding, dayStart) as { count: number } | undefined;
     return {
       hourUsed: Number(hourRow?.count ?? 0),
       dayUsed: Number(dayRow?.count ?? 0),
     };
+  }
+
+  // The ledger creation time is immutable. A pending reservation moves with
+  // the last delivery attempt and becomes a single charge when settled.
+  function reserveBudget(id: string, at: number) {
+    return inTransaction(() => {
+      const prefs = getPreferences();
+      const usage = countBudgetUsage(at, prefs.quietHours.timezone, id);
+      if (usage.hourUsed >= prefs.maxPerHour || usage.dayUsed >= prefs.maxPerDay) return false;
+      db.prepare('UPDATE proactive_ledger SET budget_at=? WHERE id=?').run(at, id);
+      db.prepare('UPDATE proactive_dispatches SET counts_toward_budget=1 WHERE ledger_id=?').run(id);
+      return true;
+    });
   }
 
   function findTerminalLedgerByDedupKey(dedupKey: string): ProactiveLedgerEntry | undefined {
@@ -451,6 +472,10 @@ export async function openProactivityStore(directory: string, now: () => number)
     if (update.reason !== undefined) {
       sets.push('reason = ?');
       params.push(update.reason);
+    }
+    if (update.decision === 'delivered' && update.countsTowardBudget) {
+      sets.push('budget_at = ?');
+      params.push(now());
     }
     if (update.countsTowardBudget !== undefined) {
       sets.push('counts_toward_budget = ?');
@@ -752,6 +777,19 @@ export async function openProactivityStore(directory: string, now: () => number)
     writeVersion.run(key, value);
   }
 
+  function saveReceipt(call: BriefingCall, result: Briefing, routes: Route[]) {
+    db.prepare('INSERT INTO briefing_receipts VALUES (?,?,?,?)').run(
+      call.key, call.requestId, JSON.stringify(result), JSON.stringify(routes));
+  }
+  function receipt(call: BriefingCall): { result: Briefing; routes: Route[] } | undefined {
+    const row = db.prepare('SELECT * FROM briefing_receipts WHERE call_key=?').get(call.key);
+    if (row) return { result: JSON.parse(String(row.result)), routes: JSON.parse(String(row.routes)) };
+  }
+  function replyRoutes(requestId: string): Route[] {
+    return db.prepare('SELECT routes FROM briefing_receipts WHERE request_id=?').all(requestId)
+      .flatMap(r => JSON.parse(String(r.routes)) as Route[]);
+  }
+
   function registerTelegramRequest(requestId: string, chatId: string): void {
     db.prepare('INSERT OR IGNORE INTO telegram_requests VALUES (?,?)').run(requestId, chatId);
   }
@@ -862,7 +900,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     getActiveOverride,
     setOverride,
     removeOverride,
-    countBudgetUsage,
+    countBudgetUsage, reserveBudget,
     findTerminalLedgerByDedupKey,
     findTerminalOrPendingLedgerByDedupKey,
     hasMutedLedgerByDedupKey,
@@ -889,7 +927,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     savePendingBriefingCommit,
     listPendingBriefingCommits,
     deletePendingBriefingCommit,
-    version, saveVersion, registerTelegramRequest, telegramChat, taskClaimed,
+    saveReceipt, receipt, replyRoutes, routes, addRoute, version, saveVersion, registerTelegramRequest, telegramChat, taskClaimed,
     insertBriefing,
     updateBriefingDelivery,
     hasBriefingSlot,

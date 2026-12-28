@@ -128,6 +128,8 @@ export function routeAllows(
   recipient: Recipient,
   immediate: boolean,
 ): boolean {
+  if (route.storedMode === 'muted' || (immediate && route.storedMode === 'digest')) return false;
+  if (route.constraints?.some(r => !routeAllows(s, ctx, r, recipient, immediate))) return false;
   const nowMs = ctx.now();
   const prefs = s.getPreferences();
   const channel = recipient === 'desktop' ? 'desktop' : 'telegram';
@@ -176,47 +178,49 @@ export function routeAllows(
   );
 }
 
-export function taskRoute(ctx: ModuleContext, origin: string | undefined): Route | undefined {
-  if (origin === 'owner') return { sourceKind: 'task', topic: 'tasks' };
-  if (!origin?.startsWith('routine:') || !ctx.has('automations')) return;
-  const auto = ctx.use('automations').get(origin.slice('routine:'.length));
-  if (!auto) return;
-  return {
-    sourceKind: 'task',
-    automationId: auto.id,
-    topic: auto.topic,
-    delivery: auto.delivery,
-    channelOverride: auto.deliveryChannel,
-    deliveryTarget: auto.deliveryTarget,
-  };
+export function taskRoute(s: ProactivityStore, id: string, origin: string | undefined): Route | undefined {
+  if (!origin || origin === 'unknown') return;
+  const route = s.routes('task:' + id)[0];
+  if (origin === 'owner') return route ?? { sourceKind: 'task', topic: 'tasks' };
+  if (route?.automationId && origin === 'routine:' + route.automationId) return route;
 }
 
-export function resolveCandidate(ctx: ModuleContext, candidate: ProactiveCandidate): ProactiveCandidate {
-  if (candidate.sourceKind === 'routine' && !candidate.automationId)
-    return { ...candidate, unresolvedOrigin: true };
+export function resolveCandidate(
+  s: ProactivityStore,
+  ctx: ModuleContext,
+  candidate: ProactiveCandidate,
+): ProactiveCandidate {
+  const unresolved = { ...candidate, unresolvedOrigin: true };
+  if (candidate.sourceKind === 'routine' && !candidate.automationId) return unresolved;
+  let constraints: Route[] = [];
   if (candidate.sourceKind === 'task') {
-    if (!candidate.conversationId) return { ...candidate, unresolvedOrigin: true };
-    const task = ctx.has('task')
-      ? ctx.use('task').getTask(candidate.conversationId, candidate.sourceId)
-      : undefined;
-    const route = taskRoute(ctx, task?.outreachOrigin);
-    if (!route) return { ...candidate, unresolvedOrigin: true };
-    candidate = { ...candidate, ...route };
+    if (!candidate.conversationId || !ctx.has('task')) return unresolved;
+    const task = ctx.use('task').getTask(candidate.conversationId, candidate.sourceId);
+    const route = taskRoute(s, candidate.sourceId, task?.outreachOrigin);
+    if (!route) return unresolved;
+    constraints = [route];
+    candidate = { ...candidate, automationId: route.automationId, constraints };
+  } else if (candidate.sourceKind === 'routine') {
+    constraints = s.routes('run:' + candidate.sourceId);
   }
   if (!candidate.automationId) return candidate;
   const auto = ctx.has('automations') ? ctx.use('automations').get(candidate.automationId) : undefined;
-  if (!auto) return { ...candidate, unresolvedOrigin: true };
+  if (!auto || constraints.some(r => r.automationId !== auto.id)) return unresolved;
   return {
     ...candidate,
+    constraints,
     topic: auto.topic,
     delivery: auto.delivery,
-    urgency: auto.urgency ?? 'normal',
+    urgency:
+      auto.urgency === 'urgent' && [...allConstraints(constraints)].every(r => r.urgent)
+        ? 'urgent'
+        : 'normal',
     channelOverride: auto.deliveryChannel,
     deliveryTarget: auto.deliveryTarget,
   };
 }
 
-export function digestRoute(d: DigestItemRecord): Route {
+export function digestRoute(s: ProactivityStore, d: DigestItemRecord): Route {
   return {
     sourceKind: d.sourceKind,
     automationId: d.automationId,
@@ -224,7 +228,15 @@ export function digestRoute(d: DigestItemRecord): Route {
     storedChannel: d.deliveryChannel,
     channelOverride: d.deliveryChannel,
     deliveryTarget: d.deliveryTarget,
+    constraints: s.routes('submission:' + d.dedupKey),
   };
+}
+
+export function* allConstraints(routes: Route[]): Generator<Route> {
+  for (const route of routes) {
+    yield route;
+    if (route.constraints) yield* allConstraints(route.constraints);
+  }
 }
 
 export function desktopAudit(entry: ProactiveLedgerEntry): ProactiveLedgerEntry {

@@ -255,6 +255,16 @@ export default defineModule(ctx => {
         return { userProfile, behavior };
       },
       consolidateTyped: now => consolidateTyped(mind, now),
+      briefingKeys(ops) {
+        const keys = new Set<string>();
+        for (const op of ops) {
+          if (op.module !== 'memory' || !op.after) continue;
+          const row = op.after as Record<string, unknown>;
+          if (op.op === 'memory_facts') keys.add('fact:' + row.id);
+          if (op.op === 'memory_records') keys.add('workstream:' + row.path);
+        }
+        return [...keys];
+      },
       listRecords: options => {
         const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
         const where: string[] = [];
@@ -287,7 +297,13 @@ export default defineModule(ctx => {
              LIMIT ?`,
           )
           .all(...params) as (TypedRecordRow & { active_count: number })[];
-        return rows.map(row => toTypedRecordView(row, Number(row.active_count ?? 0)));
+        const contributors = mind.db.prepare(
+          'SELECT id, provenance_origin AS provenanceOrigin FROM memory_facts WHERE record_path = ?',
+        );
+        return rows.map(row => ({
+          ...toTypedRecordView(row, Number(row.active_count ?? 0)),
+          contributors: contributors.all(row.path) as { id: string; provenanceOrigin: string }[],
+        }));
       },
       listRecentFacts: options => {
         const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);

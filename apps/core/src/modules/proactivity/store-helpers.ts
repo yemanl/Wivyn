@@ -236,6 +236,7 @@ export function ensureProactivityColumns(db: DatabaseSync): void {
       db.exec(ddl);
     }
   };
+  ensureColumn('proactive_ledger', 'budget_at', 'ALTER TABLE proactive_ledger ADD COLUMN budget_at INTEGER');
   ensureColumn('digest_items', 'automation_id', 'ALTER TABLE digest_items ADD COLUMN automation_id TEXT');
   ensureColumn(
     'digest_items',

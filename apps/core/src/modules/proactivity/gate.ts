@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { DeliveryChannel, Notice } from '@wivyn/protocol';
 import type { PendingBriefingPayload } from './briefing-helpers.js';
 import { createDeliveryQueue } from './delivery.js';
-import { resolveCandidate } from './policy.js';
+import { snapshot } from './origins.js';
+import { allConstraints, resolveCandidate, routeAllows } from './policy.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import {
   expandChannel,
@@ -108,6 +109,8 @@ export function createProactivityGate(
       }
       if (authoritative.decision === 'pending') {
         if (!authoritative.channelsAttempted.includes('desktop')) return false;
+        const dispatch = s.getDispatch(authoritative.id);
+        if (dispatch?.desktopPending && !allowed(dispatch, 'desktop')) return false;
         confirmDesktopDelivery(authoritative.id, true);
         return true;
       }
@@ -129,7 +132,7 @@ export function createProactivityGate(
   }
 
   function submit(input: ProactiveCandidate, briefing?: PendingBriefingPayload): ProactiveSubmitResult {
-    const candidate = resolveCandidate(ctx, input);
+    const candidate = resolveCandidate(store(), ctx, input);
     const s = store();
     const nowMs = ctx.now();
 
@@ -145,7 +148,9 @@ export function createProactivityGate(
         topic = null;
       }
     }
-    const targetChatId = candidate.deliveryTarget?.trim() || null;
+    const constraints = [...allConstraints(candidate.constraints ?? [])];
+    const targetChatId =
+      candidate.deliveryTarget?.trim() || constraints.find(r => r.deliveryTarget)?.deliveryTarget || null;
 
     type CommitPlan = {
       decision: ProactivityDecision;
@@ -253,6 +258,29 @@ export function createProactivityGate(
         modeReason = 'urgency_digest';
       }
 
+      const original = snapshot(s, ctx, {
+        sourceKind: candidate.sourceKind,
+        automationId: candidate.automationId,
+        topic,
+        delivery: candidate.delivery,
+        channelOverride: candidate.channelOverride,
+        deliveryTarget: targetChatId,
+        constraints: candidate.constraints ?? [],
+      });
+      const inherited = constraints.map(route => ({
+        route,
+        live: resolveEffectiveDeliveryPolicy(s, { ...route, baseDelivery: route.delivery, prefs, nowMs }),
+      }));
+      for (const { route, live } of inherited) {
+        if (route.storedMode === 'muted' || live.mode === 'muted') effectiveMode = 'muted';
+        if (effectiveMode === 'immediate' && (route.storedMode === 'digest' || live.mode === 'digest'))
+          effectiveMode = 'digest';
+      }
+      if (effectiveMode !== policy.mode && modeReason === 'immediate') modeReason = 'inherited_policy';
+      if (effectiveMode === 'digest' && candidate.sourceKind === 'briefing') {
+        effectiveMode = 'muted';
+        modeReason = 'briefing_digest_deferred';
+      }
       if (effectiveMode === 'muted') {
         const entry = s.insertLedgerRow({
           dedupKey: candidate.dedupKey,
@@ -285,6 +313,15 @@ export function createProactivityGate(
       // Check channel restriction early for restricted callers (e.g. telegram_send from a desktop-only routine).
       const requestedChannels = expandChannel(resolvedChannel).filter(
         ch =>
+          (candidate.constraints ?? []).every(route =>
+            routeAllows(
+              s,
+              ctx,
+              route,
+              ch === 'desktop' ? ch : `telegram:${targetChatId ?? ''}`,
+              effectiveMode === 'immediate',
+            ),
+          ) &&
           (!tasks?.deliveryChannel || expandChannel(tasks.deliveryChannel).includes(ch)) &&
           (!candidate.restrictToChannels || candidate.restrictToChannels.includes(ch)),
       );
@@ -317,6 +354,8 @@ export function createProactivityGate(
         };
       }
 
+      if (candidate.sourceKind === 'routine' || candidate.sourceKind === 'task')
+        s.addRoute('submission:' + candidate.dedupKey, original);
       const effectiveDigestChannel: DeliveryChannel =
         requestedChannels.length === 2 ? 'both' : requestedChannels[0]!;
 
@@ -611,14 +650,7 @@ export function createProactivityGate(
         dedupKey: candidate.dedupKey,
         sourceKind: candidate.sourceKind,
         sourceId: candidate.sourceId,
-        route: {
-          sourceKind: candidate.sourceKind,
-          automationId: candidate.automationId,
-          topic,
-          delivery: candidate.delivery,
-          channelOverride: candidate.channelOverride,
-          deliveryTarget: targetChatId,
-        },
+        route: original,
         desktopPending: desktopApproved,
         desktopDelivered: false,
         desktopPayload: dispatchDesktopNotice,

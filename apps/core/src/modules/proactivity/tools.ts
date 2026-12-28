@@ -270,12 +270,20 @@ export function proactivityTools(
         if (chat && (!ctx.has('channels') || !ctx.use('channels').status().allowedChatIds.includes(chat))) {
           return { isError: true, output: [{ type: 'text', text: 'unpaired_chat' }] };
         }
+        const recipient = chat ? `telegram:${chat}` as const : 'desktop';
         const briefing = await briefings().generateBriefing({
-          recipient: chat ? `telegram:${chat}` : 'desktop',
+          recipient,
+          call: {
+            key: JSON.stringify([call.conversationId, call.taskId, call.callId, prov.rootRequestId, recipient]),
+            requestId: prov.rootRequestId, recipient,
+          },
           kind: 'on_demand',
           force: input.force ?? false,
           deliver: input.deliver ?? false,
         });
+        if (chat && briefing.sections && !briefings().canReply(prov.rootRequestId, chat)) {
+          return { isError: true, output: [{type:'text', text:'recipient_unavailable'}] };
+        }
         return {
           output: [{ type: 'text', text: JSON.stringify(briefing) }],
         };
@@ -323,7 +331,7 @@ export function proactivityTools(
             });
             items.push(
               ...page.filter(d =>
-                routeAllows(s, ctx, digestRoute(d), chat ? `telegram:${chat}` : 'desktop', false),
+                routeAllows(s, ctx, digestRoute(s, d), chat ? `telegram:${chat}` : 'desktop', false),
               ),
             );
             if (page.length < 200) break;

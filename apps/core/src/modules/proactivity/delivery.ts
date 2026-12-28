@@ -97,6 +97,16 @@ export function createDeliveryQueue(
     const s = store();
     const ledger = s.getLedgerEntry(dispatch.ledgerId);
     if (!ledger) return false;
+    if (recipient !== 'desktop') {
+      const status = ctx.has('channels') && ctx.use('channels').status();
+      if (
+        !status ||
+        !status.enabled ||
+        !status.tokenConfigured ||
+        !status.allowedChatIds.includes(recipient.slice(9))
+      )
+        return false;
+    }
     const route = dispatch.route ?? { sourceKind: ledger.sourceKind, topic: ledger.topic };
     if (!dispatch.route && !['reminder', 'presence'].includes(dispatch.sourceKind)) return false;
     if (!routeAllows(s, ctx, route, recipient, true)) return false;
@@ -105,7 +115,7 @@ export function createDeliveryQueue(
       (!route.automationId ||
         (ctx.has('automations') && ctx.use('automations').get(route.automationId)?.urgency === 'urgent'));
     if (!urgent && isInQuietHours(ctx.now(), s.getPreferences().quietHours)) return false;
-    if (dispatch.sourceKind !== 'briefing') return true;
+    if (dispatch.sourceKind !== 'briefing') return urgent || s.reserveBudget(dispatch.ledgerId, ctx.now());
     const raw = s.pendingPayload(dispatch.ledgerId);
     if (!raw) return false;
     const payload = JSON.parse(raw) as PendingBriefingPayload;
@@ -163,10 +173,13 @@ export function createDeliveryQueue(
           chatId,
           progress: { start, beforeSend, confirmed },
         });
+        if (result.deferred || (!result.chatIds.includes(chatId) && !result.failedChatIds?.includes(chatId)))
+          deferred = true;
         sentCount += result.sentCount;
         if (result.chatIds.includes(chatId)) confirmed(start + result.sentCount, true);
       } catch {
-        // Confirmed chunks remain durable even if the transport throws.
+        // Only an explicit permanent rejection can discard unconfirmed work.
+        deferred = true;
       }
     }
     const row = s.getDispatch(ledgerId);
@@ -216,12 +229,21 @@ export function createDeliveryQueue(
     for (const id of ids) {
       const dispatch = s.getDispatch(id);
       if (!dispatch) continue;
-      if (dispatch.desktopPending && allowed(dispatch, 'desktop')) {
+      if (dispatch.desktopPending) {
         let ok = false;
         try {
           if (dispatch.sourceKind === 'reminder' || dispatch.sourceKind === 'presence') {
-            ok = ctx.has('pulse') && ctx.use('pulse').replayDesktop(dispatch.sourceKind, dispatch.sourceId);
-          } else if (dispatch.desktopPayload && ctx.has('notifications')) {
+            const status =
+              ctx.has('pulse') &&
+              ctx
+                .use('pulse')
+                .replayDesktop(dispatch.sourceKind, dispatch.sourceId, () => allowed(dispatch, 'desktop'));
+            if (status === 'obsolete') {
+              s.updateDispatch(id, { desktopPending: false, updatedAt: ctx.now() });
+              settleDispatchIfComplete(id, 'obsolete_desktop_source');
+            }
+            ok = status === 'delivered';
+          } else if (dispatch.desktopPayload && ctx.has('notifications') && allowed(dispatch, 'desktop')) {
             ctx.use('notifications').post(dispatch.desktopPayload);
             ok = true;
           }

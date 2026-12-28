@@ -1207,6 +1207,8 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
     const routineHit = await core.memory.recall({ query: 'ClusterMonitor' });
     assert.equal(routineHit.hits.length, 1);
     assert.equal(routineHit.hits[0]!.provenanceOrigin, 'routine', 'routine introspection observation must be labeled routine');
+    // This synthetic admission has no automation run with a verifiable audience.
+    assert.equal((await ctx.use('proactivity').generateBriefing({ deliver: false })).memoryChangeCount, 0);
     assert.equal((await core.memory.recall({ path: 'behavior/rules' })).hits.length, 0, 'routine introspection must reject protected behavior write');
     const pulseDbR = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'), { readOnly: true });
     try {

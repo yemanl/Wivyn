@@ -5,6 +5,7 @@ import { collectBriefingSources } from './briefing-collect.js';
 import {
   briefingTitle,
   type Change,
+  type BriefingCall,
   emptyPlan,
   nextPart,
   type PendingBriefingPayload,
@@ -34,6 +35,7 @@ type Options = {
   force?: boolean | undefined;
   deliver?: boolean | undefined;
   recipient?: Recipient;
+  call?: BriefingCall;
 };
 
 export function createBriefingEngine(
@@ -62,6 +64,17 @@ export function createBriefingEngine(
       }));
   }
 
+  function eligible(recipient: Recipient, routes: import('./schema.js').Route[]) {
+    if (recipient !== 'desktop') {
+      const tg = ctx.has('channels') && ctx.use('channels').status();
+      if (!tg || !tg.enabled || !tg.tokenConfigured || !tg.allowedChatIds.includes(recipient.slice(9)))
+        return false;
+    }
+    return routes.every(r =>
+      routeAllows(store(), ctx, r, recipient, r.sourceKind === 'briefing' && r.topic === 'briefings'),
+    );
+  }
+
   function finish(
     payload: PendingBriefingPayload,
     ledgerId?: string,
@@ -87,6 +100,10 @@ export function createBriefingEngine(
     }
     const delivered = !ledgerId || ledger?.decision === 'delivered';
     const desktop = delivered ? recipientPlans.find(p => p.recipientKey === 'desktop') : undefined;
+    const caller = payload.call?.recipient ?? recipient;
+    const plan = delivered ? recipientPlans.find(p => p.recipientKey === caller) : undefined;
+    const routes = [...(plan?.routes ?? [])];
+    if (ledgerId && plan) routes.push({ sourceKind: 'briefing', topic: 'briefings' });
     const row = s.inTransaction(() => {
       const record = s.insertBriefing({
         id: briefingId,
@@ -105,6 +122,7 @@ export function createBriefingEngine(
         for (const [key, version] of payload.versions) s.saveVersion(key, version);
         s.saveVersion('lastDelivered', String(now));
       }
+      if (payload.call) s.saveReceipt(payload.call, { ...record, ...projection(plan) }, routes);
       s.deletePendingBriefingCommit(briefingId);
       return record;
     });
@@ -117,8 +135,7 @@ export function createBriefingEngine(
     ) {
       emitBriefing(row);
     }
-    const plan = delivered ? recipientPlans.find(p => p.recipientKey === recipient) : undefined;
-    return { ...row, ...projection(plan) };
+    return { ...row, ...projection(eligible(caller, routes) ? plan : undefined) };
   }
 
   function recover() {
@@ -130,8 +147,21 @@ export function createBriefingEngine(
   }
 
   async function generate(options: Options): Promise<Briefing> {
-    reconcileUnhandledRoutineRuns();
     const s = store();
+    const call = options.call;
+    if (call) {
+      const receipt = s.receipt(call);
+      if (receipt)
+        return eligible(call.recipient, receipt.routes)
+          ? receipt.result
+          : { ...receipt.result, ...projection() };
+      const prior = pending().find(p => p.payload.call?.key === call.key);
+      if (prior) {
+        await gate().recoverPendingDispatches([prior.ledgerId]);
+        return finish(prior.payload, prior.ledgerId);
+      }
+    }
+    reconcileUnhandledRoutineRuns();
     const nowMs = ctx.now();
     const prefs = s.getPreferences();
     const kind = options.kind ?? 'on_demand';
@@ -149,15 +179,33 @@ export function createBriefingEngine(
     const channels = expandChannel(policy.channel);
     const tg = ctx.has('channels') ? ctx.use('channels').status() : undefined;
     const chats = tg?.enabled && tg.tokenConfigured ? tg.allowedChatIds : [];
+    const pushAudience: Recipient[] = [];
+    if (channels.includes('desktop')) pushAudience.push('desktop');
+    if (channels.includes('telegram')) for (const id of chats) pushAudience.push(`telegram:${id}`);
     const audience: Recipient[] = [];
     if (!deliver) {
       if (recipient === 'desktop' || chats.includes(recipient.slice(9))) audience.push(recipient);
     } else {
-      if (channels.includes('desktop')) audience.push('desktop');
-      if (channels.includes('telegram')) {
-        for (const id of chats) audience.push(`telegram:${id}`);
-      }
+      audience.push(...pushAudience);
     }
+    function emptyResult(outcome: 'failed' | 'deferred') {
+      const row: Briefing = {
+        id: briefingId,
+        kind,
+        slotKey: null,
+        windowStartAt: new Date(windowStartAt).toISOString(),
+        windowEndAt: new Date(nowMs).toISOString(),
+        createdAt: new Date(nowMs).toISOString(),
+        outcome,
+        ...projection(),
+        fingerprint: null,
+        deliveryChannels: [],
+      };
+      if (call) s.saveReceipt(call, row, []);
+      return row;
+    }
+    if (!audience.length) return emptyResult('failed');
+    if (deliver && policy.mode === 'digest') return emptyResult('deferred');
     const noise: BriefingNoiseCounters = {
       silentRoutineRuns: 0,
       skippedRoutineRuns: 0,
@@ -170,7 +218,7 @@ export function createBriefingEngine(
     const digestIds: string[] = [];
     const terminalTasks: string[] = [];
     s.expireOldDigestItems(nowMs);
-    let raw = false;
+
     const changes = collectBriefingSources(s, ctx, (route, name) => {
       for (const plan of plans) {
         if (routeAllows(s, ctx, route, plan.recipientKey, false)) plan.sections.noiseCounters[name]++;
@@ -179,34 +227,50 @@ export function createBriefingEngine(
     for (const change of changes) {
       const { route, key, section, version } = change;
       if (reserved.has(key)) continue;
-      raw = true;
-      const targets = plans.filter(plan => !route || routeAllows(s, ctx, route, plan.recipientKey, false));
+
+      const accepts = (r: Recipient) => !route || routeAllows(s, ctx, route, r, false);
+      const previous = s.version(key);
+      const progress = previous?.startsWith('{')
+        ? (JSON.parse(previous) as {
+            version: string;
+            parts: [Recipient, string][];
+          })
+        : undefined;
+      const parts = new Map(progress?.version === version ? progress.parts : []);
+      const targets = plans.filter(p => accepts(p.recipientKey) && parts.get(p.recipientKey) !== version);
       if (!targets.length || targets.some(p => p.sections[section].length >= DIGEST_MAX_ITEMS_PER_BRIEFING))
         continue;
-      // One acknowledgment covers all eligible recipients. Tentatively render the whole
-      // item for each, rolling it back everywhere if any recipient would lose its suffix.
-      const part = nextPart({ ...change, entry: sanitizeOutreachObject(change.entry) }, s.version(key));
-      const entry = part.entry;
+      const clean = { ...change, entry: sanitizeOutreachObject(change.entry) };
       const trials = targets.map(plan => {
-        (plan.sections[section] as Change['entry'][]).push(entry);
-        return renderBriefingTextUncapped(kind, plan.sections);
+        const part = nextPart(clean, parts.get(plan.recipientKey));
+        (plan.sections[section] as Change['entry'][]).push(part.entry);
+        return { part, text: renderBriefingTextUncapped(kind, plan.sections) };
       });
-      if (trials.some(text => text.length > MAX_BRIEFING_RENDERED_CHARS)) {
+      if (trials.some(t => t.text.length > MAX_BRIEFING_RENDERED_CHARS)) {
         for (const target of targets) target.sections[section].pop();
         continue;
       }
+      // A multipart source stays open until every participating recipient has
+      // received its own final part. Newly eligible recipients start at zero.
+      if (parts.size || trials.some(t => !t.part.complete)) {
+        for (const r of pushAudience) if (accepts(r) && !parts.has(r)) parts.set(r, '');
+      }
       targets.forEach((target, index) => {
-        target.renderedText = trials[index]!;
+        const trial = trials[index]!;
+        target.renderedText = trial.text;
         if (route) target.routes.push(route);
+        parts.set(target.recipientKey, trial.part.version);
       });
-      versions.push([key, part.version]);
-      if (part.complete && section === 'digestItems') digestIds.push(version);
+      const complete = [...parts.values()].every(v => v === version);
+      versions.push([key, complete ? version : JSON.stringify({ version, parts: [...parts] })]);
+      if (complete && section === 'digestItems') digestIds.push(version);
       if (key.startsWith('terminal:')) terminalTasks.push(key.slice('terminal:'.length));
     }
     const recipientPlans = plans.filter(p => p.renderedText || options.force);
     for (const plan of recipientPlans) plan.renderedText ||= renderBriefingTextUncapped(kind, plan.sections);
     const fingerprint = sha256Hex(versions);
     const payload: PendingBriefingPayload = {
+      ...(call ? { call } : {}),
       briefingId,
       kind,
       slotKey,
@@ -218,22 +282,25 @@ export function createBriefingEngine(
       digestIds,
       terminalTasks,
     };
-    const unavailable = !audience.length && (raw || options.force);
-    if (!recipientPlans.length && !unavailable) {
-      return s.insertBriefing({
-        id: briefingId,
-        kind,
-        slotKey,
-        windowStartAt,
-        windowEndAt: nowMs,
-        outcome: 'silent_no_changes',
-        ...projection(),
-        fingerprint,
-        deliveryChannels: [],
-        createdAt: nowMs,
+    if (!recipientPlans.length) {
+      return s.inTransaction(() => {
+        const row = s.insertBriefing({
+          id: briefingId,
+          kind,
+          slotKey,
+          windowStartAt,
+          windowEndAt: nowMs,
+          outcome: 'silent_no_changes',
+          ...projection(),
+          fingerprint,
+          deliveryChannels: [],
+          createdAt: nowMs,
+        });
+        if (call) s.saveReceipt(call, row, []);
+        return row;
       });
     }
-    if (!deliver && !unavailable) return finish(payload, undefined, recipient);
+    if (!deliver) return finish(payload, undefined, recipient);
 
     const desktop = recipientPlans.find(p => p.recipientKey === 'desktop');
     const telegram = recipientPlans.filter(p => p.recipientKey !== 'desktop');
@@ -259,20 +326,8 @@ export function createBriefingEngine(
       },
       payload,
     );
-    if (!result.approvedChannels.length) {
-      return {
-        id: briefingId,
-        kind,
-        slotKey: null,
-        windowStartAt: new Date(windowStartAt).toISOString(),
-        windowEndAt: new Date(nowMs).toISOString(),
-        createdAt: new Date(nowMs).toISOString(),
-        outcome: result.decision === 'suppressed_no_channel' ? 'failed' : 'deferred',
-        ...projection(),
-        fingerprint: null,
-        deliveryChannels: [],
-      };
-    }
+    if (!result.approvedChannels.length)
+      return emptyResult(result.decision === 'suppressed_no_channel' ? 'failed' : 'deferred');
     await result.delivery;
     return finish(payload, result.ledgerId, recipient);
   }
@@ -299,6 +354,9 @@ export function createBriefingEngine(
   }
 
   return {
+    canReply: (requestId: string, chat: string) =>
+      store().telegramChat(requestId) === chat &&
+      eligible(`telegram:${chat}`, store().replyRoutes(requestId)),
     generateBriefing: (options: Options = {}) => enqueue(() => generate(options)),
     drainDue,
     recover,

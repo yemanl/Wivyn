@@ -1,19 +1,14 @@
-import type { Automation, BriefingNoiseCounters } from '@wivyn/protocol';
+import { routineRoute } from './origins.js';
+import type { BriefingNoiseCounters } from '@wivyn/protocol';
 import type { ModuleContext } from '../../runtime/module.js';
 import { type Change, routineDeactivationState, sha256Hex } from './briefing-helpers.js';
 import { digestRoute, taskRoute } from './policy.js';
 import type { Route } from './schema.js';
 import type { ProactivityStore } from './store.js';
 
-function routineRoute(a: Automation): Route {
-  return {
-    sourceKind: 'routine',
-    automationId: a.id,
-    delivery: a.delivery,
-    topic: a.topic,
-    channelOverride: a.deliveryChannel,
-    deliveryTarget: a.deliveryTarget,
-  };
+function memoryRoute(constraints: Route[]) {
+  const [first, ...rest] = constraints;
+  return first ? { route: { ...first, constraints: [...(first.constraints ?? []), ...rest] } } : {};
 }
 
 /** Page keys are local to one synchronous snapshot. Durable acknowledgments use identity
@@ -22,21 +17,23 @@ export function* collectBriefingSources(
   s: ProactivityStore,
   ctx: ModuleContext,
   count: (route: Route, name: keyof BriefingNoiseCounters) => void,
+  baseline = false,
 ): Generator<Change> {
-  for (let offset = 0; ; offset += 500) {
-    const items = s.listPendingDigestItems(500, offset);
-    for (const d of items) {
-      const { id, sourceKind, sourceId, topic, title, summary, reason, createdAt } = d;
-      yield {
-        key: `digest:${id}`,
-        version: id,
-        section: 'digestItems',
-        route: digestRoute(d),
-        entry: { id, sourceKind, sourceId, topic, title, summary, reason, createdAt },
-      };
+  if (!baseline)
+    for (let offset = 0; ; offset += 500) {
+      const items = s.listPendingDigestItems(500, offset);
+      for (const d of items) {
+        const { id, sourceKind, sourceId, topic, title, summary, reason, createdAt } = d;
+        yield {
+          key: `digest:${id}`,
+          version: id,
+          section: 'digestItems',
+          route: digestRoute(s, d),
+          entry: { id, sourceKind, sourceId, topic, title, summary, reason, createdAt },
+        };
+      }
+      if (items.length < 500) break;
     }
-    if (items.length < 500) break;
-  }
 
   if (ctx.has('task')) {
     for (const active of [true, false]) {
@@ -54,7 +51,7 @@ export function* collectBriefingSources(
         for (const t of batch) {
           sinceMs = t.endedAt ?? t.startedAt ?? t.createdAt;
           afterId = t.id;
-          const route = taskRoute(ctx, t.outreachOrigin);
+          const route = taskRoute(s, t.id, t.outreachOrigin);
           if (!route || (!active && s.wasTaskHandled(t.id))) continue;
           const key = `${active ? 'active' : 'terminal'}:${t.id}`;
           const version = sha256Hex([t.status, t.resultSummary, t.error]);
@@ -68,7 +65,10 @@ export function* collectBriefingSources(
           yield {
             key,
             version,
-            route,
+            route: {
+              ...route,
+              constraints: [...(route.constraints ?? []), ...s.routes('submission:task:' + t.id)],
+            },
             section: 'taskChanges',
             entry: {
               taskId: t.id,
@@ -87,48 +87,58 @@ export function* collectBriefingSources(
 
   if (ctx.has('automations')) {
     const api = ctx.use('automations');
-    let sequence = Number(s.version('runPrefix') ?? 0);
-    let prefix = true;
-    for (;;) {
-      const page = api.completedAfter(sequence);
-      for (const item of page) {
-        sequence = item.sequence;
-        const r = item.run;
-        if ((r.status === 'silent' || r.status === 'skipped') && !s.version(`noise:${r.id}`)) {
+    if (!baseline) {
+      let sequence = Number(s.version('runPrefix') ?? 0);
+      let prefix = true;
+      for (;;) {
+        const page = api.completedAfter(sequence);
+        for (const item of page) {
+          sequence = item.sequence;
+          const r = item.run;
+          if ((r.status === 'silent' || r.status === 'skipped') && !s.version(`noise:${r.id}`)) {
+            const auto = api.get(r.automationId);
+            if (auto)
+              count(
+                { ...routineRoute(auto), constraints: s.routes('run:' + r.id) },
+                r.status === 'silent' ? 'silentRoutineRuns' : 'skippedRoutineRuns',
+              );
+            if (!prefix) s.saveVersion(`noise:${r.id}`, 'seen');
+          }
+          const key = `run:${r.id}`;
+          if (
+            (r.status !== 'failed' && r.status !== 'succeeded') ||
+            s.wasRoutineRunHandled(r.automationId, r.id) ||
+            s.version(key) === r.id
+          ) {
+            if (prefix) s.saveVersion('runPrefix', String(sequence));
+            continue;
+          }
           const auto = api.get(r.automationId);
-          if (auto)
-            count(routineRoute(auto), r.status === 'silent' ? 'silentRoutineRuns' : 'skippedRoutineRuns');
-          if (!prefix) s.saveVersion(`noise:${r.id}`, 'seen');
+          const constraints = [
+            ...s.routes('run:' + r.id),
+            ...s.routes(`submission:routine:${r.automationId}:${r.id}`),
+          ];
+          // Historical failures without a route have no verifiable audience.
+          if (!auto || !constraints.length) continue;
+          prefix = false;
+          yield {
+            key,
+            version: r.id,
+            route: { ...routineRoute(auto), constraints },
+            section: 'routineRuns',
+            entry: {
+              runId: r.id,
+              automationId: auto.id,
+              automationName: auto.name.slice(0, 200),
+              status: r.status,
+              summary: r.summary ?? null,
+              error: r.error ?? r.reason ?? null,
+              finishedAt: r.finishedAt ?? r.startedAt,
+            },
+          };
         }
-        const key = `run:${r.id}`;
-        if (
-          (r.status !== 'failed' && r.status !== 'succeeded') ||
-          s.wasRoutineRunHandled(r.automationId, r.id) ||
-          s.version(key) === r.id
-        ) {
-          if (prefix) s.saveVersion('runPrefix', String(sequence));
-          continue;
-        }
-        const auto = api.get(r.automationId);
-        if (!auto) continue;
-        prefix = false;
-        yield {
-          key,
-          version: r.id,
-          route: routineRoute(auto),
-          section: 'routineRuns',
-          entry: {
-            runId: r.id,
-            automationId: auto.id,
-            automationName: auto.name.slice(0, 200),
-            status: r.status,
-            summary: r.summary ?? null,
-            error: r.error ?? r.reason ?? null,
-            finishedAt: r.finishedAt ?? r.startedAt,
-          },
-        };
+        if (page.length < 200) break;
       }
-      if (page.length < 200) break;
     }
     for (let offset = 0; ; offset += 200) {
       const page = api.list({ includeDisabled: true, offset });
@@ -136,6 +146,7 @@ export function* collectBriefingSources(
         const key = `deactivation:${a.id}`;
         const version = routineDeactivationState(a);
         if ((s.version(key) ?? '') === version) continue;
+        if (baseline && s.routes(key + ':' + version).length) continue;
         if (!version) {
           s.saveVersion(key, '');
           continue;
@@ -143,7 +154,7 @@ export function* collectBriefingSources(
         yield {
           key,
           version,
-          route: routineRoute(a),
+          route: { ...routineRoute(a), constraints: s.routes(key + ':' + version) },
           section: 'routineDeactivations',
           entry: {
             automationId: a.id,
@@ -193,9 +204,18 @@ export function* collectBriefingSources(
       const key = `workstream:${w.path}`;
       const version = sha256Hex([w.lifecycleStatus, w.goal, w.summary, w.name]);
       if (s.version(key) === version) continue;
+      const constraints = s.routes(key);
+      if (!baseline && !w.contributors?.length && !constraints.length) continue;
+      for (const fact of w.contributors ?? []) {
+        const routes = s.routes('fact:' + fact.id);
+        if (fact.provenanceOrigin !== 'owner' && !routes.length)
+          constraints.push({ sourceKind: 'system', storedMode: 'muted' });
+        constraints.push(...routes);
+      }
       yield {
         key,
         version,
+        ...memoryRoute(constraints),
         section: 'workstreams',
         entry: {
           path: w.path,
@@ -224,11 +244,14 @@ export function* collectBriefingSources(
       updatedAfterMs = Date.parse(f.updatedAt);
       afterId = f.id;
       const key = `fact:${f.id}`;
+      const constraints = s.routes(key);
+      if (!baseline && f.provenanceOrigin !== 'owner' && !constraints.length) continue;
       const version = sha256Hex([f.updatedAt, f.status, f.fact, f.recordPath, f.type, f.date]);
       if (s.version(key) === version) continue;
       yield {
         key,
         version,
+        ...memoryRoute(constraints),
         section: 'memoryFacts',
         entry: {
           id: f.id,

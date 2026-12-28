@@ -1032,6 +1032,8 @@ test('H7 + M2: bounded briefing pagination never loses >50 tasks/facts/deactivat
       scriptPath: 'ok.mjs',
       delivery: 'immediate',
     });
+    // The raw SQL insert below bypasses both run creation and submission.
+    ctx.use('proactivity').captureRoutine('run:h7-actionable-211', h7Auto);
     const writtenFactTexts = new Set<string>();
     const topics = ['alpha','bravo','charlie','delta','echo','foxtrot','golf','hotel','india','juliet','kilo'];
     const verbs = ['deployed','audited','migrated','verified','benchmarked'];

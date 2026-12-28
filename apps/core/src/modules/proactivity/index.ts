@@ -1,5 +1,7 @@
 import { type AutomationRun, serve } from '@wivyn/protocol';
 import { defineModule, section } from '../../runtime/module.js';
+import { collectBriefingSources } from './briefing-collect.js';
+import { origins } from './origins.js';
 import { desktopAudit, digestRoute, routeAllows } from './policy.js';
 import { type BriefingEngine, createBriefingEngine } from './briefing.js';
 import { createProactivityGate, type ProactivityGate, sanitizeOutreachText } from './gate.js';
@@ -160,6 +162,8 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
     }
 
     const api: ProactivityApi = {
+      ...origins(requireStore, ctx),
+      canReply: (id, chat) => requireBriefings().canReply(id, chat),
       getPreferences: () => requireStore().getPreferences(),
       getQuietHours: () => requireStore().getPreferences().quietHours,
       isInQuietHours: (nowMs = ctx.now()) =>
@@ -244,7 +248,7 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
             })
             .map(item => {
               const { automationId: _, ...wire } = item;
-              return routeAllows(requireStore(), ctx, digestRoute(item), 'desktop', false)
+              return routeAllows(requireStore(), ctx, digestRoute(requireStore(), item), 'desktop', false)
                 ? wire
                 : { ...wire, title: wire.sourceKind, summary: '' };
             }),
@@ -275,6 +279,13 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
       },
       ready() {
         if (stopped) return;
+        const s = requireStore();
+        if (!s.version('baseline'))
+          s.inTransaction(() => {
+            for (const change of collectBriefingSources(s, ctx, () => {}, true))
+              s.saveVersion(change.key, change.version);
+            s.saveVersion('baseline', '1');
+          });
         if (ctx.has('automations')) {
           unsubscribeAutomations = ctx.use('automations').onRunCompleted(run => {
             handleAutomationRunCompleted(run);

@@ -1,4 +1,5 @@
 import {
+  type Automation,
   type AutomationDelivery,
   type AutomationDeliveryChannel,
   type Briefing,
@@ -166,6 +167,20 @@ CREATE INDEX IF NOT EXISTS digest_items_status_created
 CREATE INDEX IF NOT EXISTS digest_items_briefing
   ON digest_items(briefing_id) WHERE briefing_id IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS outreach_routes (
+  source TEXT NOT NULL,
+  route TEXT NOT NULL CHECK(json_valid(route)),
+  PRIMARY KEY(source, route)
+);
+
+CREATE TABLE IF NOT EXISTS briefing_receipts (
+  call_key TEXT PRIMARY KEY,
+  request_id TEXT NOT NULL,
+  result TEXT NOT NULL CHECK(json_valid(result)),
+  routes TEXT NOT NULL CHECK(json_valid(routes))
+);
+CREATE INDEX IF NOT EXISTS receipts_by_request ON briefing_receipts(request_id);
+
 CREATE TABLE IF NOT EXISTS briefing_versions (
   key TEXT PRIMARY KEY,
   version TEXT NOT NULL
@@ -197,6 +212,7 @@ CREATE TABLE IF NOT EXISTS proactive_ledger (
   request_id TEXT,
   title TEXT NOT NULL,
   body_preview TEXT,
+  budget_at INTEGER,
   created_at INTEGER NOT NULL
 );
 
@@ -282,6 +298,7 @@ export type PendingBriefingCommitRecord = {
 };
 
 export type ProactiveCandidate = {
+  constraints?: Route[];
   dedupKey: string;
   sourceKind: ProactivitySourceKind;
   sourceId: string;
@@ -324,10 +341,22 @@ export type ProactiveSubmitResult = {
   delivery: Promise<ProactiveDeliveryOutcome>;
 };
 
-export type Route = { storedChannel?: DeliveryChannel } & Pick<ProactiveCandidate, 'sourceKind' | 'topic' | 'automationId' |
-  'delivery' | 'channelOverride' | 'deliveryTarget'>;
+export type Origin = { owner?: boolean; runId?: string | undefined; taskId?: string | undefined };
+export type Route = {
+  storedChannel?: DeliveryChannel;
+  storedMode?: AutomationDelivery;
+  urgent?: boolean;
+  constraints?: Route[];
+} & Pick<
+  ProactiveCandidate,
+  'sourceKind' | 'topic' | 'automationId' | 'delivery' | 'channelOverride' | 'deliveryTarget'
+>;
 
 export type ProactivityApi = {
+  captureRoutine(key: string, automation: Automation, internal?: boolean, parentRunId?: string): void;
+  captureTasks(ids: string[], origin: Origin): void;
+  captureMemory(keys: string[], origin: Origin): void;
+  canReply(requestId: string, chatId: string): boolean;
   getPreferences(): ProactivityPreferences;
   getQuietHours(): QuietHoursConfig;
   isInQuietHours(nowMs?: number): boolean;
