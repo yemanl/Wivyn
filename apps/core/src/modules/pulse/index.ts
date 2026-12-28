@@ -153,10 +153,7 @@ export default defineModule(ctx => {
         SLEEP_COOLDOWN_SCHEMA,
         REMINDERS_SCHEMA,
         TOOL_RECEIPTS_SCHEMA,
-        '', // Retain the migration number of the retired context editor.
       ]);
-      if (store.prepare("SELECT 1 FROM pragma_table_info('injections') WHERE name='node_ids'").get())
-        store.exec('ALTER TABLE injections DROP COLUMN node_ids');
       participant = (
         await rowParticipant(
           store,

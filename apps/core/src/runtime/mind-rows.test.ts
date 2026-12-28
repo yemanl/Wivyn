@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APPLIED_SCHEMA, openMindStore } from './mind-store.js';
 import { rowParticipant } from './mind-rows.js';
-import { openMemoryStore } from '../modules/memory/store.js';
 import { KIND_SCHEMA, LOG_SCHEMA, mindLog } from '../modules/pulse/log.js';
 
 test('historical rows survive column removal, cold replay and compensation while new writes reject removed columns', async () => {
@@ -32,14 +31,23 @@ test('historical rows survive column removal, cold replay and compensation while
     });
     old.close();
     for (const suffix of ['', '-wal', '-shm']) await rm(path + suffix, { force: true });
-    const current = await openMemoryStore(join(root, 'memory'), () => 1000);
+    const newSchema = `CREATE TABLE tombstones (id TEXT PRIMARY KEY, scope TEXT NOT NULL, spans TEXT NOT NULL, created_at INTEGER NOT NULL); ${APPLIED_SCHEMA}`;
+    const currentDb = await openMindStore(path, [newSchema]);
+    const currentParticipant = (
+      await rowParticipant(
+        currentDb,
+        'memory',
+        { tombstones: { keys: ['id'], columns: ['id', 'scope', 'spans', 'created_at'] } },
+        () => 1000,
+      )
+    ).participant;
     try {
-      const log = mindLog(journal, () => [current.participant], () => 1000);
+      const log = mindLog(journal, () => [currentParticipant], () => 1000);
       log.replay();
-      assert.ok(current.blocked([{ conversationId: 'synthetic', requestId: 'old' }]));
-      assert.equal(Object.hasOwn(current.db.prepare('SELECT * FROM tombstones').get()!, 'simhash'), false);
+      assert.equal(currentDb.prepare('SELECT count(*) AS n FROM tombstones').get()!.n, 1);
+      assert.equal(Object.hasOwn(currentDb.prepare('SELECT * FROM tombstones').get()!, 'simhash'), false);
       assert.deepEqual(log.revert(record.changesetId).skipped, []);
-      assert.equal(current.db.prepare('SELECT count(*) AS n FROM tombstones').get()!.n, 0);
+      assert.equal(currentDb.prepare('SELECT count(*) AS n FROM tombstones').get()!.n, 0);
       const rejected = log.commit({
         origin: 'owner',
         kind: 'owner_revise',
@@ -48,7 +56,7 @@ test('historical rows survive column removal, cold replay and compensation while
       });
       assert.equal(rejected.rejected[0]!.reason, 'invalid_row_columns');
     } finally {
-      current.close();
+      currentDb.close();
     }
   } finally {
     journal.close();

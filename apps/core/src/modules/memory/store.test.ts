@@ -63,6 +63,18 @@ test('typed memory participant persists records, facts, CJK search, supersession
       summary: 'Supersede fact',
       ops: [
         memoryOp('memory_facts', newer),
+        memoryOp('memory_fact_evidence', {
+          fact_id: 'coffee-2',
+          conversation_id: 'synthetic',
+          request_id: 'turn-2',
+          provenance_origin: 'owner',
+          role: 'owner',
+          quote: 'We brew espresso after testing.',
+          start: 0,
+          end: 31,
+          attestation: 'direct',
+          created_at: 2000,
+        }),
         memoryOp(
           'memory_facts',
           { ...original, status: 'superseded', valid_until: 2000, superseded_by: 'coffee-2', updated_at: 2000 },

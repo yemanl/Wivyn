@@ -1,8 +1,8 @@
 import {
   BLOCKED_PII_MESSAGE,
   BLOCKED_SECRET_MESSAGE,
-  countSubstantiveRemainingTokens,
   detectRecordPathSecrets,
+  SAVED_ELSEWHERE,
   detectSecrets,
   detectSecretsWithCanonical,
   REDACTED_PII_MESSAGE,
@@ -254,3 +254,281 @@ export function guardMemoryTextFields<T extends Record<string, string | undefine
     message: REDACTED_PII_MESSAGE,
   };
 }
+
+const CONTACT_BOILERPLATE = new Set([
+  'owner',
+  'owners',
+  'user',
+  'users',
+  'my',
+  'his',
+  'her',
+  'their',
+  'its',
+  'phone',
+  'number',
+  'num',
+  'mobile',
+  'cell',
+  'tel',
+  'telephone',
+  'email',
+  'mail',
+  'address',
+  'street',
+  'home',
+  'office',
+  'contact',
+  'info',
+  'information',
+  'details',
+  'detail',
+  'is',
+  'are',
+  'was',
+  'were',
+  'at',
+  'on',
+  'the',
+  'a',
+  'an',
+  'of',
+  'to',
+  'for',
+  'in',
+  'by',
+  'with',
+  'can',
+  'be',
+  'reached',
+  'lives',
+  'live',
+  'living',
+  'saved',
+  'elsewhere',
+  '电话',
+  '手机',
+  '手机号',
+  '邮箱',
+  '邮件',
+  '地址',
+  '住址',
+  '家庭住址',
+  '联系方式',
+  '联系',
+  '号码',
+  '主人',
+  '的',
+  '是',
+  '为',
+  '在',
+  '住',
+  '住在',
+  '位于',
+]);
+
+export function countSubstantiveRemainingTokens(scrubbedFact: string): number {
+  const withoutPlaceholder = scrubbedFact
+    .normalize('NFKC')
+    .toLocaleLowerCase('en')
+    .replaceAll(SAVED_ELSEWHERE, ' ')
+    .replace(/['’]s\b/g, '');
+  let count = 0;
+  for (const match of withoutPlaceholder.matchAll(/[a-z0-9_]+/g)) {
+    if (!CONTACT_BOILERPLATE.has(match[0])) count++;
+  }
+  let cjkText = withoutPlaceholder;
+  for (const word of [
+    '家庭住址',
+    '联系方式',
+    '手机号',
+    '电话',
+    '手机',
+    '邮箱',
+    '邮件',
+    '地址',
+    '住址',
+    '联系',
+    '号码',
+    '主人',
+    '住在',
+    '位于',
+    '的',
+    '是',
+    '为',
+    '在',
+    '住',
+  ]) {
+    cjkText = cjkText.replaceAll(word, ' ');
+  }
+  const cjkChars = cjkText.match(/[\u3400-\u9fff]/gu) ?? [];
+  count += Math.ceil(cjkChars.length / 2);
+  return count;
+}
+
+export type TypedSecretScanResult =
+  | { verdict: 'allow' }
+  | {
+      verdict: 'block';
+      categories: SecretCategory[];
+      message: string;
+    }
+  | {
+      verdict: 'redact';
+      categories: SecretCategory[];
+      fact: string;
+      quote?: string | undefined;
+      goal?: string | undefined;
+      message: string;
+    };
+
+/**
+ * Inspect every persisted field of a typed memory write (including scope and extra quotes) before
+ * constructing any journal Op or Rejection. Never returns raw secret substrings.
+ */
+export function scanTypedWriteSecrets(input: {
+  fact: string;
+  scope?: string | null | undefined;
+  extraQuotes?: readonly string[] | undefined;
+  meta?: {
+    path?: string | undefined;
+    name?: string | undefined;
+    aliases?: readonly string[] | undefined;
+    goal?: string | undefined;
+    quote?: string | undefined;
+    scope?: string | undefined;
+  } | undefined;
+}): TypedSecretScanResult {
+  const categories = new Set<SecretCategory>();
+  const meta = input.meta;
+
+  const checkProseField = (value: string | null | undefined) => {
+    if (!value) {
+      return { rawSpans: [] as SecretSpan[], canonicalText: '', canonicalSpans: [] as SecretSpan[], allSpans: [] as SecretSpan[] };
+    }
+    const res = detectSecretsWithCanonical(value);
+    for (const s of res.allSpans) categories.add(s.category);
+    return res;
+  };
+  const checkStrictField = (value: string | null | undefined, isPathOrIdentity = false): SecretSpan[] => {
+    if (!value) return [];
+    const spans = isPathOrIdentity ? detectRecordPathSecrets(value) : detectSecretsWithCanonical(value).allSpans;
+    for (const s of spans) categories.add(s.category);
+    return spans;
+  };
+
+  const factScan = checkProseField(input.fact);
+  const pathSpans = checkStrictField(meta?.path, true);
+  const nameSpans = checkStrictField(meta?.name, true);
+  const goalScan = checkProseField(meta?.goal);
+  const quoteScan = checkProseField(meta?.quote);
+  const metaScopeSpans = checkStrictField(meta?.scope);
+  const inheritedScopeSpans = checkStrictField(input.scope);
+  const aliasSpans = (meta?.aliases ?? []).flatMap(alias => checkStrictField(alias, true));
+  const extraQuoteSpans = (input.extraQuotes ?? []).flatMap(q => checkProseField(q).allSpans);
+
+  const allSpans = [
+    ...factScan.allSpans,
+    ...pathSpans,
+    ...nameSpans,
+    ...goalScan.allSpans,
+    ...quoteScan.allSpans,
+    ...metaScopeSpans,
+    ...inheritedScopeSpans,
+    ...aliasSpans,
+    ...extraQuoteSpans,
+  ];
+  if (allSpans.some(s => s.tier === 'tier_a')) {
+    return {
+      verdict: 'block',
+      categories: [...categories].sort(),
+      message: BLOCKED_SECRET_MESSAGE,
+    };
+  }
+
+  // Tier B in structured identifiers (path, name, aliases, scope) is unconditionally rejected.
+  if (
+    pathSpans.some(s => s.tier === 'tier_b') ||
+    nameSpans.some(s => s.tier === 'tier_b') ||
+    aliasSpans.some(s => s.tier === 'tier_b') ||
+    metaScopeSpans.some(s => s.tier === 'tier_b') ||
+    inheritedScopeSpans.some(s => s.tier === 'tier_b')
+  ) {
+    return {
+      verdict: 'block',
+      categories: [...categories].sort(),
+      message: BLOCKED_PII_MESSAGE,
+    };
+  }
+
+  const hasTierB =
+    factScan.allSpans.some(s => s.tier === 'tier_b') ||
+    goalScan.allSpans.some(s => s.tier === 'tier_b') ||
+    quoteScan.allSpans.some(s => s.tier === 'tier_b') ||
+    extraQuoteSpans.some(s => s.tier === 'tier_b');
+  if (!hasTierB) {
+    return { verdict: 'allow' };
+  }
+
+  const scrubbedFact = factScan.allSpans.length ? redactWithCanonical(input.fact, factScan) : input.fact;
+  const scrubbedQuote =
+    meta?.quote !== undefined
+      ? quoteScan.allSpans.length
+        ? redactWithCanonical(meta.quote, quoteScan)
+        : meta.quote
+      : undefined;
+  const scrubbedGoal =
+    meta?.goal !== undefined
+      ? goalScan.allSpans.length
+        ? redactWithCanonical(meta.goal, goalScan)
+        : meta.goal
+      : undefined;
+
+  if (factScan.allSpans.length && countSubstantiveRemainingTokens(scrubbedFact) < 4) {
+    return {
+      verdict: 'block',
+      categories: [...categories].sort(),
+      message: BLOCKED_PII_MESSAGE,
+    };
+  }
+  if (goalScan.allSpans.length && scrubbedGoal !== undefined && countSubstantiveRemainingTokens(scrubbedGoal) < 4) {
+    return {
+      verdict: 'block',
+      categories: [...categories].sort(),
+      message: BLOCKED_PII_MESSAGE,
+    };
+  }
+
+  return {
+    verdict: 'redact',
+    categories: [...categories].sort(),
+    fact: scrubbedFact,
+    ...(scrubbedQuote !== undefined ? { quote: scrubbedQuote } : {}),
+    ...(scrubbedGoal !== undefined ? { goal: scrubbedGoal } : {}),
+    message: REDACTED_PII_MESSAGE,
+  };
+}
+
+/**
+ * Guard forget reason metadata before persistence.
+ */
+export function scanTypedForgetReason(
+  reason: string | undefined,
+):
+  | { verdict: 'allow'; reason: string | undefined }
+  | { verdict: 'redact'; reason: string; categories: SecretCategory[]; message: string }
+  | { verdict: 'block'; categories: SecretCategory[]; message: string } {
+  if (!reason) return { verdict: 'allow', reason };
+  const scanned = detectSecretsWithCanonical(reason);
+  if (!scanned.allSpans.length) return { verdict: 'allow', reason };
+  const categories = [...new Set(scanned.allSpans.map(s => s.category))].sort();
+  if (scanned.allSpans.some(s => s.tier === 'tier_a')) {
+    return { verdict: 'block', categories, message: BLOCKED_SECRET_MESSAGE };
+  }
+  const scrubbed = redactWithCanonical(reason, scanned);
+  if (countSubstantiveRemainingTokens(scrubbed) < 4) {
+    return { verdict: 'block', categories, message: BLOCKED_PII_MESSAGE };
+  }
+  return { verdict: 'redact', reason: scrubbed, categories, message: REDACTED_PII_MESSAGE };
+}
+

@@ -6,6 +6,9 @@ import { memoryOp, type MemoryStore } from './store.js';
 import { defaultSourceForProvenance, type TypedFactProvenance } from './typed.js';
 import { appendSlugSuffix, slugifyRecordName } from './typed-normalize.js';
 
+export const NEUTRAL_IDENTITY_CONVERSATION_ID = 'system:neutral';
+export const NEUTRAL_IDENTITY_REQUEST_ID = 'neutral';
+
 function parseStringArray(raw: unknown): string[] {
   try {
     const parsed = JSON.parse(String(raw ?? '[]'));
@@ -373,8 +376,7 @@ export function forgetting(store: MemoryStore) {
           const remainingCurrentName = remainingForRecord.some(
             r => r.field === 'name' && String(r.value) === nextName,
           );
-          const neutral = /^record-[0-9a-f]{8}$/.test(currentSlug) && nextName === 'Record ' + currentSlug.slice(7);
-          if (!remainingCurrentName && !neutral) {
+          if (!remainingCurrentName) {
             const fallbackName =
               remainingForRecord
                 .filter(r => r.field === 'name')
@@ -399,7 +401,10 @@ export function forgetting(store: MemoryStore) {
             } else {
               // Canonical identity evidence vanished with no replacement name/alias or fact corroboration:
               // assign a neutral, collision-safe identity independent of the erased slug.
-              const neutralToken = randomUUID().replace(/-/g, '').slice(0, 8);
+              let neutralToken = randomUUID().replace(/-/g, '').slice(0, 8);
+              while (`record-${neutralToken}` === currentSlug) {
+                neutralToken = randomUUID().replace(/-/g, '').slice(0, 8);
+              }
               neutralSlugOverride = `record-${neutralToken}`;
               nextName = `Record ${neutralToken}`;
               erasedCanonicalIdentity = true;
@@ -426,11 +431,10 @@ export function forgetting(store: MemoryStore) {
 
         let nextGoal = recordRow.goal === null ? null : String(recordRow.goal);
         if (nextGoal !== null) {
-          const erasedCurrentGoal = erasedForRecord.some(r => r.field === 'goal' && String(r.value) === nextGoal);
           const remainingCurrentGoal = remainingForRecord.some(
             r => r.field === 'goal' && String(r.value) === nextGoal,
           );
-          if (erasedCurrentGoal && !remainingCurrentGoal) {
+          if (!remainingCurrentGoal) {
             const fallbackGoal = remainingForRecord
               .filter(r => r.field === 'goal')
               .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
@@ -440,13 +444,10 @@ export function forgetting(store: MemoryStore) {
 
         let nextLifecycle = String(recordRow.lifecycle_status);
         if (recordType === 'workstream') {
-          const erasedCurrentLifecycle = erasedForRecord.some(
-            r => r.field === 'lifecycle' && String(r.value) === nextLifecycle,
-          );
           const remainingCurrentLifecycle = remainingForRecord.some(
             r => r.field === 'lifecycle' && String(r.value) === nextLifecycle,
           );
-          if (erasedCurrentLifecycle && !remainingCurrentLifecycle) {
+          if (nextLifecycle !== 'active' && !remainingCurrentLifecycle) {
             const fallbackLifecycle = remainingForRecord
               .filter(r => r.field === 'lifecycle')
               .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
@@ -539,6 +540,23 @@ export function forgetting(store: MemoryStore) {
                 memoryOp(
                   'memory_record_evidence',
                   { ...recEvRow, record_path: candidatePath } as MindValue,
+                  null,
+                ),
+              );
+            }
+
+            if (neutralSlugOverride !== null) {
+              ops.push(
+                memoryOp(
+                  'memory_record_evidence',
+                  {
+                    record_path: candidatePath,
+                    field: 'name',
+                    value: nextName,
+                    conversation_id: NEUTRAL_IDENTITY_CONVERSATION_ID,
+                    request_id: NEUTRAL_IDENTITY_REQUEST_ID,
+                    created_at: now,
+                  } as MindValue,
                   null,
                 ),
               );

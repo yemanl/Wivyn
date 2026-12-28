@@ -100,7 +100,7 @@ export function pulseViews(
 ) {
   const summary = (row: Record<string, unknown>): ChangesetSummary => ({
     id: String(row.id),
-    kind: (row.kind ?? row.legacy_kind) as ChangesetSummary['kind'],
+    kind: row.kind as ChangesetSummary['kind'],
     summary: String(row.summary).slice(0, 2000),
     origin: row.origin as ChangesetSummary['origin'],
     createdAt: new Date(Number(row.created_at)).toISOString(),
@@ -142,7 +142,7 @@ export function pulseViews(
         throw new ModuleError('invalid_cursor');
       const rows = db()
         .prepare(
-          'SELECT seq,id,kind,legacy_kind,summary,origin,created_at FROM changesets WHERE seq<? ORDER BY seq DESC LIMIT 101',
+          'SELECT seq,id,kind,summary,origin,created_at FROM changesets WHERE seq<? ORDER BY seq DESC LIMIT 101',
         )
         .all((position as number | null) ?? Number.MAX_SAFE_INTEGER);
       return {
@@ -152,7 +152,7 @@ export function pulseViews(
     },
     changeset: async ({ id, opsCursor, rejectedCursor }: z.input<typeof pulse.methods.changeset.input>) => {
       const row = db()
-        .prepare('SELECT id,kind,legacy_kind,summary,origin,created_at FROM changesets WHERE id=?')
+        .prepare('SELECT id,kind,summary,origin,created_at FROM changesets WHERE id=?')
         .get(id);
       if (!row) throw new ModuleError('unknown_changeset');
       const ops = operationPage(id, 'ops', opsCursor),

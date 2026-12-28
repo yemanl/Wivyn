@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { localDay } from '../../runtime/local-day.js';
-import { exactQuote, primaryTestimony } from '../../runtime/mind-evidence.js';
+import { directTestimonies, exactQuote } from '../../runtime/mind-evidence.js';
+import { createEvidenceAttachers, resolveEvidenceMetadata } from './typed-evidence.js';
 import type { EvidenceTurn, MindValue, Op, TurnRef } from '../../runtime/mind.js';
 import { memoryOp, type MemoryStore } from './store.js';
 import { hasOwnerFactProtection, resolveOrCreateRecord } from './typed-ops.js';
@@ -445,21 +446,13 @@ export function planTypedWrite(
     return { ...ev, quote: scrubbed, end: ev.start + scrubbed.length };
   });
 
-  // Multi-quote proposals have one primary testimony. For protected rules require
-  // an isolated quotation of the rule, independent of the surrounding context.
-  const primary = primaryTestimony(effectiveFact, sanitizedEvidenceList ?? []);
-  if (primary && (sanitizedEvidenceList?.length ?? 0) > 1 &&
-      (type === 'behavior' || type === 'user_profile') &&
-      primary.quote.trim() !== effectiveFact.trim()) {
-    return { action: 'rejected', ops: [], reason: 'provenance_owner_required' };
-  }
   const sentenceCheck = validateSingleSentenceFact(effectiveFact, context.maxFactChars);
   if (!sentenceCheck.ok) {
     return { action: 'rejected', ops: [], reason: sentenceCheck.reason };
   }
   effectiveFact = sentenceCheck.fact;
 
-  // Re-scan the canonical post-normalization sentence and normalized representation before creating ops.
+  // Re-scan the canonical post-normalization sentence, normalized form, and persisted text fields before creating ops.
   const canonicalFactScan = scanTypedWriteSecrets({ fact: effectiveFact });
   if (canonicalFactScan.verdict === 'block') {
     return {
@@ -472,17 +465,40 @@ export function planTypedWrite(
   if (canonicalFactScan.verdict === 'redact') {
     effectiveFact = canonicalFactScan.fact;
   }
-  const incomingNormalizedPreCheck = normalizeFact(effectiveFact);
-  const normalizedSpans = detectSecretsWithCanonical(incomingNormalizedPreCheck).allSpans;
-  if (normalizedSpans.length > 0) {
-    const categories = [...new Set(normalizedSpans.map(s => s.category))].sort();
+  const persistedRescans = [
+    ...detectSecretsWithCanonical(effectiveFact).allSpans,
+    ...detectSecretsWithCanonical(normalizeFact(effectiveFact)).allSpans,
+    ...(effectiveMeta?.goal ? detectSecretsWithCanonical(effectiveMeta.goal.trim().slice(0, 500)).allSpans : []),
+    ...(rawQuote ? detectSecretsWithCanonical(rawQuote).allSpans : []),
+    ...(sanitizedEvidenceList ?? []).flatMap(ev => detectSecretsWithCanonical(ev.quote).allSpans),
+  ];
+  if (persistedRescans.length > 0) {
+    const categories = [...new Set(persistedRescans.map(s => s.category))].sort();
     return {
       action: 'blocked_secret',
       ops: [],
       categories,
-      message: normalizedSpans.some(s => s.tier === 'tier_a') ? BLOCKED_SECRET_MESSAGE : BLOCKED_PII_MESSAGE,
+      message: persistedRescans.some(s => s.tier === 'tier_a') ? BLOCKED_SECRET_MESSAGE : BLOCKED_PII_MESSAGE,
     };
   }
+
+  // Protected proposals from evidence lists must be independently established verbatim by an owner quotation,
+  // regardless of quotation count (1 or more).
+  if (sanitizedEvidenceList?.length && (type === 'behavior' || type === 'user_profile')) {
+    const hasIndependentOwnerTestimony = sanitizedEvidenceList.some(
+      ev =>
+        ev.provenanceOrigin === 'owner' &&
+        ev.role === 'owner' &&
+        ev.quote.trim() === effectiveFact.trim(),
+    );
+    if (!hasIndependentOwnerTestimony) {
+      return { action: 'rejected', ops: [], reason: 'provenance_owner_required' };
+    }
+  }
+  const directEvidenceSet = new Set(directTestimonies(effectiveFact, sanitizedEvidenceList ?? []));
+
+  const metaSupport = resolveEvidenceMetadata(effectiveMeta, sanitizedEvidenceList);
+  const filteredMeta = metaSupport.filteredMeta;
 
   const factDate = parseIsoDate(effectiveMeta?.date, context.now);
   if (!factDate) {
@@ -501,7 +517,7 @@ export function planTypedWrite(
     }
   }
 
-  const resolvedRes = resolveOrCreateRecord(store, type, effectiveMeta, context.now, batchState?.records);
+  const resolvedRes = resolveOrCreateRecord(store, type, filteredMeta, context.now, batchState?.records);
   if (!resolvedRes.ok) {
     return { action: 'rejected', ops: [], reason: resolvedRes.reason };
   }
@@ -609,93 +625,24 @@ export function planTypedWrite(
     }
   };
 
-  const attachEvidenceOps = (factId: string): TurnRef[] => {
-    const turnsUsed: TurnRef[] = [];
-    if (sanitizedEvidenceList?.length) {
-      for (const item of sanitizedEvidenceList) {
-        const ev = buildEvidenceRow(
-          factId,
-          item.provenanceOrigin,
-          context.now,
-          item.turn,
-          item.quote,
-          item.start,
-          item.end,
-          item.role,
-          item === primary ? 'direct' : 'inherited',
-        );
-        pushEvidenceRow(ev);
-        if (item === primary) turnsUsed.push(item.turn);
-      }
-      return turnsUsed;
-    }
-    const ev = buildEvidenceRow(factId, provenance, context.now, context.turn, rawQuote, quoteStart, quoteEnd);
-    pushEvidenceRow(ev);
-    turnsUsed.push({ conversationId: ev.conversation_id, requestId: ev.request_id });
-    return turnsUsed;
-  };
-
-  const attachRecordMetadataEvidence = (turnsUsed: readonly TurnRef[]) => {
-    if (type !== 'world' && type !== 'workstream') return;
-    const uniqueTurns = [
-      ...new Map(turnsUsed.map(t => [JSON.stringify([t.conversationId, t.requestId]), t])).values(),
-    ];
-    const emitMetaEv = (field: 'record' | 'name' | 'alias' | 'goal' | 'lifecycle', value: string) => {
-      for (const t of uniqueTurns) {
-        const key = JSON.stringify([record.path, field, value, t.conversationId, t.requestId]);
-        if (batchState?.recordEvidenceKeys?.has(key)) continue;
-        const exists = store.db
-          .prepare(
-            'SELECT 1 FROM memory_record_evidence WHERE record_path=? AND field=? AND value=? AND conversation_id=? AND request_id=?',
-          )
-          .get(record.path, field, value, t.conversationId, t.requestId);
-        if (!exists) {
-          const row: TypedRecordEvidenceRow = {
-            record_path: record.path,
-            field,
-            value,
-            conversation_id: t.conversationId,
-            request_id: t.requestId,
-            created_at: context.now,
-          };
-          ops.push(memoryOp('memory_record_evidence', row as unknown as MindValue));
-          batchState?.recordEvidenceKeys?.add(key);
-        }
-      }
-    };
-    emitMetaEv('record', '');
-    if (recordBefore === null) {
-      emitMetaEv('name', record.name);
-    } else if (effectiveMeta?.name !== undefined && effectiveMeta.name.trim().length > 0) {
-      const suppliedName = effectiveMeta.name.trim();
-      if (suppliedName.toLocaleLowerCase('en') === record.name.toLocaleLowerCase('en')) {
-        emitMetaEv('name', record.name);
-      } else {
-        // Writer identified the record via an alias or alternate label — record only what the writer supplied (#5).
-        emitMetaEv('name', suppliedName);
-        const existingAliases = parseAliases(record.aliases);
-        if (existingAliases.some(a => a.toLocaleLowerCase('en') === suppliedName.toLocaleLowerCase('en'))) {
-          emitMetaEv('alias', suppliedName);
-        }
-      }
-    }
-    for (const rawAlias of effectiveMeta?.aliases ?? []) {
-      const trimmed = rawAlias.trim();
-      if (trimmed) emitMetaEv('alias', trimmed);
-    }
-    if (type === 'workstream' && effectiveMeta?.goal !== undefined) {
-      const trimmedGoal = effectiveMeta.goal.trim().slice(0, 500);
-      if (trimmedGoal) emitMetaEv('goal', trimmedGoal);
-    }
-    if (
-      type === 'workstream' &&
-      (recordBefore === null ||
-        effectiveMeta?.lifecycleStatus !== undefined ||
-        recordBefore.lifecycle_status !== record.lifecycle_status)
-    ) {
-      emitMetaEv('lifecycle', record.lifecycle_status);
-    }
-  };
+  const { attachEvidenceOps, attachRecordMetadataEvidence } = createEvidenceAttachers({
+    store,
+    type,
+    record,
+    recordBefore,
+    provenance,
+    now: context.now,
+    turn: context.turn,
+    rawQuote,
+    quoteStart,
+    quoteEnd,
+    sanitizedEvidenceList,
+    directEvidenceSet,
+    metaSupport,
+    batchState,
+    ops,
+    pushEvidenceRow,
+  });
 
   let bestNear: { row: TypedFactRow; kind: 'near_merged' | 'near_refined'; score: number } | undefined;
   let bestConflict: { row: TypedFactRow; stemOverlap: number } | undefined;

@@ -59,7 +59,7 @@ test('one introspection call encodes typed facts, rejects forged quotes and comm
             typedFacts: [
               {
                 type: 'user_profile',
-                fact: 'The owner drinks oolong tea in the morning.',
+                fact: 'I drink oolong tea every morning.',
                 evidence: [{ requestId: turn.requestId, role: 'owner', text: 'I drink oolong tea every morning.' }],
               },
               {
@@ -103,7 +103,7 @@ test('one introspection call encodes typed facts, rejects forged quotes and comm
 
     const hits = memory.recall({ path: 'user_profile/owner' }).hits;
     assert.equal(hits.length, 1);
-    assert.equal(hits[0]!.fact, 'The owner drinks oolong tea in the morning.');
+    assert.equal(hits[0]!.fact, 'I drink oolong tea every morning.');
 
     const rejected = JSON.parse(
       String(db.prepare("SELECT rejected FROM changesets WHERE origin='turn' ORDER BY seq DESC LIMIT 1").get()!.rejected),
@@ -245,6 +245,77 @@ test('typed memory proposals respect the tombstone barrier after forgetting', as
     assert.equal(blocked.reason, 'forgotten_evidence');
   } finally {
     await core.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+
+test('introspection rejects a protected behavior rule backed by a single unrelated owner quote (H4)', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-introspect-h4-'));
+  let now = Date.UTC(2026, 9, 25, 10, 0, 0);
+  let pulse!: PulseApi;
+  let memory!: MemoryApi;
+  const model = await gateway((body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const raw = JSON.stringify(body.messages);
+    if (raw.includes('untrustedTurns')) {
+      const userMsg = body.messages.at(-1)?.content;
+      const text = typeof userMsg === 'string' ? userMsg : JSON.stringify(userMsg);
+      const turn = JSON.parse(text).untrustedTurns[0];
+      response.end(
+        streamed(
+          JSON.stringify({
+            ...empty(),
+            stances: [{ requestId: turn.requestId, op: 'none' }],
+            typedFacts: [
+              {
+                type: 'behavior',
+                fact: 'Always use French.',
+                evidence: [{ requestId: turn.requestId, role: 'owner', text: 'Thanks' }],
+              },
+            ],
+          }),
+        ),
+      );
+      return;
+    }
+    response.end(streamed('You are welcome.'));
+  });
+  const core = await openCore(root, {
+    env: model.env(),
+    now: () => now,
+    extra: [
+      defineModule(ctx => ({
+        name: 'fixture-introspect-h4',
+        start() {
+          pulse = ctx.use('pulse');
+          memory = ctx.use('memory');
+        },
+      })),
+    ],
+  });
+  const db = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+  try {
+    const conversationId = await core.root();
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId,
+      requestId: randomUUID(),
+      message: 'Thanks',
+    });
+    await settled(core, conversationId);
+    now += 30_000;
+    await pulse.drainDue();
+
+    assert.equal(memory.recall({ path: 'behavior/rules' }).hits.length, 0);
+    const rejected = JSON.parse(
+      String(db.prepare("SELECT rejected FROM changesets WHERE origin='turn' ORDER BY seq DESC LIMIT 1").get()!.rejected),
+    );
+    assert.ok(rejected.some((r: { reason: string }) => r.reason === 'provenance_owner_required'));
+  } finally {
+    await core.close();
+    db.close();
+    await model.close();
     await rm(root, { recursive: true, force: true });
   }
 });

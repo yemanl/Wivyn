@@ -142,22 +142,25 @@ export function typedFactOps(
     );
   }
   ops.push(memoryOp('memory_facts', fact));
-  if (values.evidence) {
-    const q = values.evidence.quote ?? String(fact.fact);
-    ops.push(
-      memoryOp('memory_fact_evidence', {
-        fact_id: id,
-        conversation_id: values.evidence.conversationId,
-        request_id: values.evidence.requestId,
-        provenance_origin: String(fact.provenance_origin),
-        role: values.evidence.role ?? 'owner',
-        quote: q,
-        start: values.evidence.start ?? 0,
-        end: values.evidence.end ?? q.length,
-        attestation: 'direct',
-        created_at: Number(fact.created_at),
-      }),
-    );
-  }
+  const ev = values.evidence ?? {
+    conversationId: 'synthetic',
+    requestId: `sys:${id}`,
+    role: fact.provenance_origin === 'owner' ? 'owner' : 'wivyn',
+  };
+  const q = ev.quote ?? String(fact.fact);
+  ops.push(
+    memoryOp('memory_fact_evidence', {
+      fact_id: id,
+      conversation_id: ev.conversationId,
+      request_id: ev.requestId,
+      provenance_origin: String(fact.provenance_origin),
+      role: ev.role ?? 'owner',
+      quote: q,
+      start: ev.start ?? 0,
+      end: ev.end ?? q.length,
+      attestation: 'direct',
+      created_at: Number(fact.created_at),
+    }),
+  );
   return ops;
 }

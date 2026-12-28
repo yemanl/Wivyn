@@ -92,7 +92,7 @@ export const introspectionSchemas = {
       })
       .optional(),
     evidence: z.array(quote).min(1).max(4).describe(
-      'Quote the complete fact first. Other quotes are context only. For multiple quotes, profile and behavior facts must match one owner quote.',
+      'Quote the complete fact first. Other quotes are context only. Profile and behavior facts must match one owner quote verbatim.',
     ),
   }),
 };

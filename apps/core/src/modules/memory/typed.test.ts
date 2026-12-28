@@ -2280,6 +2280,42 @@ test('M5.PassB: simplified dedup+expire sleep, secret/PII & false-positive fixes
             forgotten_at: null,
             forget_reason: null,
           }),
+          memoryOp('memory_fact_evidence', {
+            fact_id: wsDupId,
+            conversation_id: 'conv-pb',
+            request_id: 'req-pb-dup',
+            provenance_origin: 'pulse',
+            role: 'wivyn',
+            quote: 'cluster failover completes within 30 seconds',
+            start: 0,
+            end: 44,
+            attestation: 'direct',
+            created_at: now() - 500,
+          }),
+          memoryOp('memory_fact_evidence', {
+            fact_id: wsExpId,
+            conversation_id: 'conv-pb',
+            request_id: 'req-pb-exp',
+            provenance_origin: 'owner',
+            role: 'owner',
+            quote: 'Temporary freeze active during Q1 migration.',
+            start: 0,
+            end: 44,
+            attestation: 'direct',
+            created_at: now() - 10_000,
+          }),
+          memoryOp('memory_fact_evidence', {
+            fact_id: wsFutureId,
+            conversation_id: 'conv-pb',
+            request_id: 'req-pb-future',
+            provenance_origin: 'owner',
+            role: 'owner',
+            quote: 'Scheduled failover drill active until next week.',
+            start: 0,
+            end: 48,
+            attestation: 'direct',
+            created_at: now() - 500,
+          }),
         ],
       }).rejected.length,
       0,
@@ -3099,5 +3135,368 @@ test('Sleep rejects metadata edits and premature expiration, and recall weights 
       assert.deepEqual(extractCriticalValues('1e3 ' + unit), ['1e3' + unit.normalize('NFKC')]);
     for (const unit of ['W/mm²', 'W/Mm²'])
       assert.equal(write({ type: 'workstream', fact: `Power density measures 1e3 ${unit}.`, meta }).plan.action, 'written');
+  });
+});
+
+
+test('Astra R3 (H1 & H2): Unicode credential qualifiers, long street names, and standalone apt/suite paths are blocked', async () => {
+  await withTypedMind(async ({ store, journal, log, write }) => {
+    // H1: Unicode letters and combining marks in credential qualifiers
+    for (const secretFact of [
+      'My password for café is hunter2.',
+      'My password for cafe\u0301 is hunter2.',
+      'The passphrase for São Paulo office is openSesame.',
+      'API key for café = abc12345',
+    ]) {
+      const plan = write({ type: 'workstream', fact: secretFact, meta: { name: 'CafeAuth' } });
+      assert.equal(plan.plan.action, 'blocked_secret', `H1 planner must block: ${secretFact}`);
+    }
+    assert.equal(store.db.prepare('SELECT count(*) AS n FROM memory_facts').get()!.n, 0);
+    assert.doesNotMatch(JSON.stringify(journal.prepare('SELECT * FROM changesets').all()), /hunter2|openSesame|abc12345/);
+
+    // Direct journal boundary must also reject Unicode-qualified credentials
+    const benign = write({ type: 'workstream', fact: 'The password for café is required.', meta: { name: 'CafePolicy' } });
+    assert.equal(benign.plan.action, 'written');
+    const row = store.db.prepare('SELECT * FROM memory_facts WHERE id=?').get(benign.plan.factId)!;
+    const poisoned = log.commit({
+      origin: 'tool',
+      kind: 'memory_write',
+      summary: 'unicode-pw-bypass',
+      ops: [memoryOp('memory_facts', { ...row, fact: 'My password for café is hunter2.', normalized_fact: normalizeFact('My password for café is hunter2.') } as never, row as never)],
+    });
+    assert.ok(poisoned.rejected.some(r => r.reason === 'secret_or_pii_blocked'));
+    assert.doesNotMatch(JSON.stringify(journal.prepare('SELECT * FROM changesets').all()), /hunter2/);
+
+    // H2: Long street names (>4 components) and standalone Apt/Suite paths
+    for (const meta of [
+      { path: 'workstream/123-dr-martin-luther-king-jr-blvd' },
+      { path: 'workstream/123-main-apt-4' },
+      { path: 'workstream/123-main-suite-5' },
+      { path: 'workstream/apt-4b' },
+    ]) {
+      const res = write({ type: 'workstream', fact: 'The office opens for meetings.', meta });
+      assert.equal(res.plan.action, 'blocked_secret', `H2 must block canonical path: ${meta.path}`);
+    }
+    // Benign non-address workstream paths must remain allowed
+    for (const meta of [
+      { path: 'workstream/test-suite-5' },
+      { path: 'workstream/2026-test-suite-5' },
+      { path: 'workstream/q4-tax-filing' },
+    ]) {
+      const res = write({ type: 'workstream', fact: 'The quarterly schedule is finalized.', meta });
+      assert.equal(res.plan.action, 'written', `H2 must allow benign path: ${meta.path}`);
+    }
+  });
+});
+
+test('Astra R3 (H3, H4 & M2): per-metadata turn attribution, single-quote protected gate, and independent identical direct quotes', async () => {
+  await withTypedMind(async ({ store, log, now, write }) => {
+    const erase = (turn: { conversationId: string; requestId: string }) => {
+      const ops = forgetting(store)({ turns: [turn] }, now()).ops;
+      assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase', ops }).rejected, []);
+    };
+
+    // H3: Two-quote proposal assigns meta.goal ONLY to Turn B, omitting unsupported metadata
+    const turnA = reviewTurn('h3-a');
+    const turnB = reviewTurn('h3-b');
+    const h3Plan = write(
+      {
+        type: 'workstream',
+        fact: 'Atlas passed validation.',
+        meta: { name: 'Atlas', goal: 'Launch in Berlin.' },
+      },
+      {
+        turn: turnA,
+        evidenceList: [
+          { turn: turnA, provenanceOrigin: 'owner', role: 'owner', quote: 'Atlas passed validation.', start: 0, end: 24 },
+          { turn: turnB, provenanceOrigin: 'owner', role: 'owner', quote: 'Launch in Berlin.', start: 0, end: 17 },
+        ],
+      },
+    );
+    assert.equal(h3Plan.plan.action, 'written');
+    const goalEv = store.db
+      .prepare("SELECT request_id FROM memory_record_evidence WHERE record_path='workstream/atlas' AND field='goal'")
+      .all()
+      .map(r => r.request_id);
+    assert.deepEqual(goalEv, ['h3-b'], 'goal evidence must be attributed only to Turn B');
+    erase(turnB);
+    const atlasAfterB = store.db.prepare("SELECT name, goal FROM memory_records WHERE path='workstream/atlas'").get()!;
+    assert.equal(atlasAfterB.name, 'Atlas');
+    assert.equal(atlasAfterB.goal, null, 'B goal must not survive erasing Turn B');
+
+    // Unsupported metadata must be omitted rather than attributed to the primary turn
+    const turnC = reviewTurn('h3-c');
+    const turnD = reviewTurn('h3-d');
+    const unsupportedMeta = write(
+      {
+        type: 'workstream',
+        fact: 'Orion passed validation.',
+        meta: { name: 'Orion', goal: 'Unmentioned secret goal.' },
+      },
+      {
+        turn: turnC,
+        evidenceList: [
+          { turn: turnC, provenanceOrigin: 'owner', role: 'owner', quote: 'Orion passed validation.', start: 0, end: 24 },
+          { turn: turnD, provenanceOrigin: 'owner', role: 'owner', quote: 'Sounds good.', start: 0, end: 12 },
+        ],
+      },
+    );
+    assert.equal(unsupportedMeta.plan.action, 'written');
+    assert.equal(
+      store.db.prepare("SELECT goal FROM memory_records WHERE path='workstream/orion'").get()!.goal,
+      null,
+      'unsupported goal must be omitted',
+    );
+
+    // H4: Single unrelated owner quotation must NOT authorize a protected rule
+    const singleUnrelated = planTypedWrite(
+      store,
+      { type: 'behavior', fact: 'Always use French.' },
+      {
+        provenance: 'owner',
+        now: now(),
+        turn: reviewTurn('h4-thanks'),
+        evidenceList: [
+          { turn: reviewTurn('h4-thanks'), provenanceOrigin: 'owner', role: 'owner', quote: 'Thanks', start: 0, end: 6 },
+        ],
+      },
+    );
+    assert.equal(singleUnrelated.action, 'rejected');
+    if (singleUnrelated.action === 'rejected') {
+      assert.equal(singleUnrelated.reason, 'provenance_owner_required');
+    }
+
+    // M2: Independent identical owner quotations must BOTH be marked direct so erasing A preserves rule via B
+    const m2a = reviewTurn('m2-a');
+    const m2b = reviewTurn('m2-b');
+    const m2Plan = write(
+      { type: 'behavior', fact: 'Always use French.' },
+      {
+        turn: m2a,
+        evidenceList: [
+          { turn: m2a, provenanceOrigin: 'owner', role: 'owner', quote: 'Always use French.', start: 0, end: 18 },
+          { turn: m2b, provenanceOrigin: 'owner', role: 'owner', quote: 'Always use French.', start: 0, end: 18 },
+        ],
+      },
+    );
+    assert.equal(m2Plan.plan.action, 'written');
+    const m2Attestations = store.db
+      .prepare('SELECT request_id, attestation FROM memory_fact_evidence WHERE fact_id=? ORDER BY request_id')
+      .all(m2Plan.plan.factId)
+      .map(r => [r.request_id, r.attestation]);
+    assert.deepEqual(m2Attestations, [['m2-a', 'direct'], ['m2-b', 'direct']]);
+    erase(m2a);
+    assert.ok(
+      store.db.prepare('SELECT 1 FROM memory_facts WHERE id=?').get(m2Plan.plan.factId),
+      'rule must survive erasing A when B independently established it',
+    );
+    erase(m2b);
+    assert.equal(store.db.prepare('SELECT 1 FROM memory_facts WHERE id=?').get(m2Plan.plan.factId), undefined);
+  });
+});
+
+test('Astra R3 (H5, H6, H7 & M1): irreversible tombstones, erasure secret/op validation, immutable sentences, and universal fact support', async () => {
+  await withTypedMind(async ({ store, journal, log, now, write }) => {
+    // H5: Tombstones are append-only and creation is restricted to authenticated hard-erasure
+    const turnA = reviewTurn('h5-a');
+    const wA = write({ type: 'behavior', fact: 'Always answer concisely.' }, { turn: turnA });
+    assert.equal(wA.plan.action, 'written');
+    const eraseA = log.commit({
+      origin: 'owner',
+      kind: 'forget',
+      summary: 'erase-a',
+      ops: forgetting(store)({ turns: [turnA] }, now()).ops,
+    });
+    assert.deepEqual(eraseA.rejected, []);
+    assert.equal(
+      planTypedWrite(store, { type: 'behavior', fact: 'Always answer concisely.' }, { provenance: 'owner', now: now(), turn: turnA }).action,
+      'rejected',
+    );
+    const existingTombstone = store.db.prepare('SELECT * FROM tombstones LIMIT 1').get()!;
+    for (const [origin, kind] of [['tool', 'memory_write'], ['owner', 'owner_revise']] as const) {
+      const delRes = log.commit({
+        origin,
+        kind,
+        summary: 'delete-tombstone',
+        ops: [memoryOp('tombstones', null, existingTombstone as never)],
+      });
+      assert.ok(delRes.rejected.some(r => r.reason === 'tombstone_irreversible'), `tombstone delete by ${origin} must be rejected`);
+      const updRes = log.commit({
+        origin,
+        kind,
+        summary: 'update-tombstone',
+        ops: [memoryOp('tombstones', { ...existingTombstone, spans: '[]' } as never, existingTombstone as never)],
+      });
+      assert.ok(updRes.rejected.some(r => r.reason === 'tombstone_irreversible'), `tombstone update by ${origin} must be rejected`);
+      const insRes = log.commit({
+        origin,
+        kind,
+        summary: 'create-tombstone',
+        ops: [memoryOp('tombstones', { id: 'forged-tomb', scope: 'turns', spans: '[["c","r"]]', created_at: now() } as never)],
+      });
+      assert.ok(insRes.rejected.some(r => r.reason === 'tombstone_creation_forbidden'), `unauthenticated tombstone create by ${origin}/${kind} must be rejected`);
+    }
+    assert.equal(
+      planTypedWrite(store, { type: 'behavior', fact: 'Always answer concisely.' }, { provenance: 'owner', now: now(), turn: turnA }).action,
+      'rejected',
+    );
+
+    // H6: Hard-erasure changesets validate secrets and disallow unrelated mutations
+    const turnH6 = reviewTurn('h6-work');
+    const wH6 = write({ type: 'workstream', fact: 'Atlas builds run nightly.', meta: { name: 'Atlas' } }, { turn: turnH6 });
+    assert.equal(wH6.plan.action, 'written');
+    const atlasFact = store.db.prepare('SELECT * FROM memory_facts WHERE id=?').get(wH6.plan.factId)!;
+    const validEraseOps = forgetting(store)({ turns: [reviewTurn('h6-unrelated')] }, now()).ops;
+    const poisonedErase = log.commit({
+      origin: 'owner',
+      kind: 'forget',
+      summary: 'poisoned-erasure',
+      ops: [
+        ...validEraseOps,
+        memoryOp(
+          'memory_facts',
+          {
+            ...atlasFact,
+            fact: 'password=hunter2',
+            normalized_fact: normalizeFact('password=hunter2'),
+            tokens_json: JSON.stringify(extractCanonicalTokens('password=hunter2')),
+          } as never,
+          atlasFact as never,
+        ),
+      ],
+    });
+    assert.ok(poisonedErase.rejected.some(r => r.reason === 'secret_or_pii_blocked'));
+    assert.equal(
+      store.db.prepare('SELECT fact FROM memory_facts WHERE id=?').get(wH6.plan.factId)!.fact,
+      'Atlas builds run nightly.',
+    );
+    assert.doesNotMatch(JSON.stringify(journal.prepare('SELECT * FROM changesets').all()), /hunter2/);
+
+    // H7: Fact sentences are immutable across ordinary changesets (protected and unprotected)
+    const wH7 = write({ type: 'behavior', fact: 'Always use French.' }, { turn: reviewTurn('h7-fr') });
+    assert.equal(wH7.plan.action, 'written');
+    const frFact = store.db.prepare('SELECT * FROM memory_facts WHERE id=?').get(wH7.plan.factId)!;
+    for (const origin of ['tool', 'owner'] as const) {
+      const rewriteRes = log.commit({
+        origin,
+        kind: origin === 'tool' ? 'memory_write' : 'owner_revise',
+        summary: 'rewrite-protected',
+        ops: [
+          memoryOp(
+            'memory_facts',
+            {
+              ...frFact,
+              fact: 'Always use German.',
+              normalized_fact: normalizeFact('Always use German.'),
+              tokens_json: JSON.stringify(extractCanonicalTokens('Always use German.')),
+              updated_at: now() + 10,
+            } as never,
+            frFact as never,
+          ),
+        ],
+      });
+      assert.ok(rewriteRes.rejected.some(r => r.reason === 'fact_rewrite_forbidden'), `H7 rewrite by ${origin} must be rejected`);
+    }
+    assert.equal(
+      store.db.prepare('SELECT fact FROM memory_facts WHERE id=?').get(wH7.plan.factId)!.fact,
+      'Always use French.',
+    );
+
+    // M1: Unprotected workstream/world facts cannot be inserted without surviving direct evidence
+    const m1Plan = planTypedWrite(
+      store,
+      { type: 'workstream', fact: 'Delivery requires written approval.', meta: { name: 'Delivery' } },
+      { provenance: 'owner', now: now(), turn: reviewTurn('m1-turn') },
+    );
+    assert.equal(m1Plan.action, 'written');
+    const opsWithoutEvidence = m1Plan.ops.filter(op => op.op !== 'memory_fact_evidence');
+    for (const origin of ['tool', 'owner'] as const) {
+      const res = log.commit({
+        origin,
+        kind: origin === 'tool' ? 'memory_write' : 'owner_revise',
+        summary: 'unsupported-workstream',
+        ops: opsWithoutEvidence,
+      });
+      assert.ok(res.rejected.length > 0, `M1 unsupported workstream insert by ${origin} must be rejected`);
+    }
+    assert.equal(
+      store.db.prepare("SELECT 1 FROM memory_facts WHERE fact='Delivery requires written approval.'").get(),
+      undefined,
+    );
+  });
+});
+
+test('Astra R3 (M3 & M4): explicit neutral identity provenance and whitespace-normalized compound units', async () => {
+  await withTypedMind(async ({ store, log, now, write, forget }) => {
+    const erase = (turn: { conversationId: string; requestId: string }) => {
+      const ops = forgetting(store)({ turns: [turn] }, now()).ops;
+      assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase', ops }).rejected, []);
+    };
+
+    // M3: User-supplied identity matching the neutral-name pattern must NOT survive erasing its turn
+    const m3a = reviewTurn('m3-a');
+    const m3b = reviewTurn('m3-b');
+    const m3c = reviewTurn('m3-c');
+    write({ type: 'workstream', fact: 'Initial kickoff completed.', meta: { name: 'Record deadbeef' } }, { turn: m3a });
+    write({ type: 'workstream', fact: 'Sales are growing.', meta: { path: 'workstream/record-deadbeef' } }, { turn: m3b });
+    write({ type: 'workstream', fact: 'Margin stayed steady.', meta: { path: 'workstream/record-deadbeef' } }, { turn: m3c });
+    erase(m3a);
+    const recAfterA = store.db.prepare('SELECT path, name FROM memory_records').get()! as { path: string; name: string };
+    assert.notEqual(recAfterA.path, 'workstream/record-deadbeef', 'erased user-supplied deadbeef path must not survive');
+    assert.notEqual(recAfterA.name, 'Record deadbeef', 'erased user-supplied deadbeef name must not survive');
+    assert.match(recAfterA.path, /^workstream\/record-[0-9a-f]{8}$/);
+    // Subsequent erasure of unrelated turn B preserves the system-generated neutral identity
+    erase(m3b);
+    const recAfterB = store.db.prepare('SELECT path, name FROM memory_records').get()! as { path: string; name: string };
+    assert.equal(recAfterB.path, recAfterA.path);
+    assert.equal(recAfterB.name, recAfterA.name);
+    // Forging system:neutral evidence outside hard-erasure must be rejected
+    const forgedNeutral = log.commit({
+      origin: 'owner',
+      kind: 'owner_revise',
+      summary: 'forge-neutral',
+      ops: [
+        memoryOp('memory_record_evidence', {
+          record_path: recAfterB.path,
+          field: 'name',
+          value: 'Record 11223344',
+          conversation_id: 'system:neutral',
+          request_id: 'neutral',
+          created_at: now(),
+        } as never),
+      ],
+    });
+    assert.ok(forgedNeutral.rejected.length > 0);
+
+    // M4: Whitespace around compound-unit operators preserves case-sensitive prefixes across write, forget, and sleep
+    assert.deepEqual(extractCriticalValues('Power density measures 1e3 W / mm².'), ['1e3W/mm2']);
+    assert.deepEqual(extractCriticalValues('Power density measures 1e3 W / Mm².'), ['1e3W/Mm2']);
+    assert.deepEqual(extractCriticalValues('Power density measures 1e3 W/mm².'), ['1e3W/mm2']);
+
+    const wMm = write(
+      { type: 'workstream', fact: 'Power density measures 1e3 W / mm².', meta: { name: 'Optics', date: '2026-12-20' } },
+      { turn: reviewTurn('m4-1') },
+    );
+    assert.equal(wMm.plan.action, 'written');
+    // Forgetting the Mm² measurement before it exists must NOT select the mm² measurement
+    const missForget = forget({ type: 'workstream', fact: 'Power density measures 1e3 W / Mm².', meta: { path: 'workstream/optics' } });
+    assert.equal(missForget.plan.status, 'not_found');
+
+    const wMM = write(
+      { type: 'workstream', fact: 'Power density measures 1e3 W / Mm².', meta: { name: 'Optics', date: '2026-12-20' } },
+      { turn: reviewTurn('m4-2') },
+    );
+    assert.equal(wMM.plan.action, 'written', '1e3 W / Mm² must not dedup against 1e3 W / mm²');
+
+    // Sleep consolidation must keep both distinct compound-unit measurements
+    const sleepPlan = consolidateTyped(store, now() + 1000);
+    assert.equal(sleepPlan.deduplicated, 0);
+
+    // Forgetting the Mm² measurement forgets ONLY the Mm² measurement
+    const hitForget = forget({ type: 'workstream', fact: 'Power density measures 1e3 W / Mm².', meta: { path: 'workstream/optics' } });
+    assert.equal(hitForget.plan.status, 'forgotten');
+    const remainingOptics = recallTyped(store, { path: 'workstream/optics' }).hits;
+    assert.equal(remainingOptics.length, 1);
+    assert.equal(remainingOptics[0]!.fact, 'Power density measures 1e3 W / mm².');
   });
 });

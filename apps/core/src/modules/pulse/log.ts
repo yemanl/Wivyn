@@ -15,32 +15,7 @@ export const LOG_SCHEMA = `CREATE TABLE changesets (
   created_at INTEGER NOT NULL, prev_hash BLOB NOT NULL, hash BLOB NOT NULL
 );
 CREATE TABLE events (id TEXT PRIMARY KEY, kind TEXT NOT NULL, detail TEXT NOT NULL, at INTEGER NOT NULL);`;
-// Earlier changesets keep no kind in their hashed record, so their kind is derived once into a column outside it.
-export const KIND_SCHEMA = `ALTER TABLE changesets ADD COLUMN kind TEXT;
-ALTER TABLE changesets ADD COLUMN legacy_kind TEXT;
-UPDATE changesets SET legacy_kind = CASE
-  WHEN summary LIKE 'Sleep % phase 1' THEN 'sleep_consolidate' WHEN summary LIKE 'Sleep % phase 2' THEN 'sleep_reflect'
-  WHEN summary LIKE 'Sleep % phase 3' THEN 'sleep_mood' WHEN summary LIKE 'Sleep % phase 4' THEN 'sleep_presence'
-  WHEN summary LIKE 'Reverted sleep %' THEN 'revert_night'
-  WHEN reverts IS NOT NULL THEN 'revert'
-  WHEN summary LIKE 'memory\\_write %' ESCAPE '\\' THEN 'memory_write'
-  WHEN summary LIKE 'memory\\_forget %' ESCAPE '\\' THEN 'memory_forget'
-  WHEN summary = 'Curiosity open' THEN 'curiosity_open'
-  WHEN summary = 'Curiosity exploring' THEN 'curiosity_exploring'
-  WHEN summary = 'Curiosity answered' THEN 'curiosity_answered'
-  WHEN summary = 'Forgot memory behind evidence barriers' THEN 'forget'
-  WHEN summary = 'Revised a memory' THEN 'owner_revise'
-  WHEN summary = 'Released a concern' THEN 'release_concern'
-  WHEN summary = 'Viewed waking presence' THEN 'view_presence'
-  WHEN summary = 'Updated exploration budget' THEN 'exploration_budget'
-  WHEN summary = 'Settled confirmation batch' THEN 'settle'
-  WHEN summary = 'Rejected truncated introspection' THEN 'introspection_truncated'
-  WHEN summary = 'Rejected malformed introspection' THEN 'introspection_malformed'
-  WHEN summary = 'A sandbox Skill draft to show' THEN 'skill_draft'
-  WHEN summary = 'Applied rewind participant policy' THEN 'rewind'
-  WHEN origin = 'turn' THEN 'introspect' WHEN origin = 'sleep' THEN 'sleep_consolidate' WHEN origin = 'tool' THEN 'memory_write'
-  WHEN origin = 'rewind' THEN 'rewind' WHEN origin = 'explore' THEN 'curiosity_exploring' ELSE 'owner_revise'
-END;`;
+export const KIND_SCHEMA = 'ALTER TABLE changesets ADD COLUMN kind TEXT;';
 const payload = ({ hash: _, ...record }: ChangesetRecord) => record;
 function decode(row: Record<string, unknown>): ChangesetRecord {
   return {

@@ -47,7 +47,7 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
   let graph=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
   let emotion=new DatabaseSync(join(root,'data/modules/emotion/emotion.sqlite'));
   try{
-    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic typed memory',ops:[...typedFactOps('profile-1',{evidence:{conversationId:'seed',requestId:'profile'},type:'user_profile',record_path:'user_profile/owner',fact:'Owner manages orchard USER_PROFILE_MARKER.'}),...typedFactOps('behavior-1',{evidence:{conversationId:'seed',requestId:'behavior'},type:'behavior',record_path:'behavior/rules',fact:'Always inspect orchard BEHAVIOR_MARKER.'}),...typedFactOps('work-1',{type:'workstream',record_path:'workstream/orchard',fact:'Orchard migration WORKSTREAM_MARKER.'})]});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic typed memory',ops:[...typedFactOps('profile-1',{evidence:{conversationId:'seed',requestId:'profile'},type:'user_profile',record_path:'user_profile/owner',fact:'Owner manages orchard USER_PROFILE_MARKER.'}),...typedFactOps('behavior-1',{evidence:{conversationId:'seed',requestId:'behavior'},type:'behavior',record_path:'behavior/rules',fact:'Always inspect orchard BEHAVIOR_MARKER.'}),...typedFactOps('work-1',{evidence:{conversationId:'seed',requestId:'work'},type:'workstream',record_path:'workstream/orchard',fact:'Orchard migration WORKSTREAM_MARKER.'})]});
     const id=await core.root();
     await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'Delegate an orchard investigation.'});
     await until(()=>entered,'legacy child intent reached');
@@ -73,7 +73,7 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
     assert.equal(records.length,1);assert.equal(records[0]!.conversation_id,id);
     assert.equal(journal.prepare('SELECT count(*) AS n FROM injections WHERE conversation_id<>?').get(id)!.n,0);
     assert.deepEqual(graph.prepare('SELECT conversation_id, request_id FROM memory_fact_evidence ORDER BY request_id').all()
-      .map(row => [row.conversation_id, row.request_id]), [['seed', 'behavior'], ['seed', 'profile']]);
+      .map(row => [row.conversation_id, row.request_id]), [['seed', 'behavior'], ['seed', 'profile'], ['seed', 'work']]);
     assert.equal(emotion.prepare('SELECT count(*) AS n FROM appraisals').get()!.n,0);
     const self=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
     for(const table of ['narrative','autobiography','stances','expectations','owner_state','relationship_events'])assert.equal(self.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n,0);

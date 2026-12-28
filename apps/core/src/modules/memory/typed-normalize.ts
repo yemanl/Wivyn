@@ -136,6 +136,8 @@ function normalizeUnicodeOperators(text: string): string {
     .replace(/<=/g, '≤')
     .replace(/>=/g, '≥')
     .replace(/!=/g, '≠')
+    .replace(/[⁄∕]/g, '/')
+    .replace(/[⋅∙]/g, '·')
     // Canonicalize leading decimal points (e.g. ".5%" -> "0.5%", "- .5" -> "- 0.5") so ".5%" never collides with "5%".
     .replace(/(?<![\p{L}\p{N}.])\.(\d+)/gu, '0.$1');
 }
@@ -222,8 +224,9 @@ const VALUE_COMPARATOR_PREFIX =
   '(?:不超过|不少于|不低于|不高于|超过|高于|大于|多于|低于|小于|少于|至少|最少|至多|最多|之前|之后)\\s*' +
   ')';
 
-const UNIT_POWER = '(?:\\^?[+-]?\\d+)?';
-const UNIT_TAIL = UNIT_POWER + '(?:[/*·][A-Za-zµμΩ]+' + UNIT_POWER + ')*(?![A-Za-zµμΩ0-9/^*·])';
+const UNIT_POWER = '(?:\\s*\\^\\s*[+-]?\\d+|[+-]?\\d+)?';
+const UNIT_TAIL =
+  UNIT_POWER + '(?:\\s*[/*·]\\s*[A-Za-zµμΩ]+' + UNIT_POWER + ')*(?![A-Za-zµμΩ0-9_^])';
 
 const VALUE_MAGNITUDE_AND_UNIT =
   '(?:' +
@@ -241,8 +244,8 @@ const VALUE_MAGNITUDE_AND_UNIT =
   'kg|mg|ug|µg|μg|ng|pg|g|lbs?|oz|tons?|ml|dl|cl|ul|µl|μl|nl|l|liters?|litres?|gal|gallons?|' +
   'tw|gw|mw|kw|uw|µw|μw|w|kv|mv|uv|µv|μv|v|ka|ma|ua|µa|μa|na|a|' +
   'fps|rps|qps|tps|rpm|px|rem|em|pt|vw|vh|am|pm|' +
-  'pct|percent|percentage|pp|times|fold|x)' + UNIT_TAIL + '\\b|' +
-  '\\s*(?:°[CFKcfk]?|%|‰|×|÷|[kMGmµμ]?Ω|万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|' +
+  'pct|percent|percentage|pp|times|fold|x)' + UNIT_TAIL + '|' +
+  '\\s*(?:°[CFKcfk]?|%|‰|×|÷|[kMGmµμ]?Ω' + UNIT_TAIL + '|万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|' +
   '千|百|毫秒|微秒|纳秒|秒|分钟|小时|天|日|周|星期|个月|月|年|千米|公里|米|厘米|毫米|' +
   '千克|公斤|克|毫克|吨|升|毫升|字节|比特|次|倍|折|人民币|美元|欧元|港币|日元|英镑|元))' +
   '(?:\\s*(?:以上|以下|以内|以外|之前|之后))?' +

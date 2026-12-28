@@ -178,20 +178,23 @@ test('real sleep phase three journals its basis, decays replayed arousal only an
             now - i * 86400000,
           ),
       );
-    for (let i = 0; i < 3; i++) {
-      ops.push(
-        ...typedFactOps(`fact-${i}`, {
-          created_at: now,
-          fact: `Synthetic emotion sleep fact ${i}.`,
-          evidence: { conversationId: `c-${i}`, requestId: `r-${i}`, quote: 'Synthetic quote' },
-        }),
-      );
-    }
     // Separate commits preserve chronological mood samples without duplicate-object proposals.
     for (const op of ops)
       await ctx
         .use('pulse')
         .commit({ origin: 'owner', kind: 'owner_revise', summary: 'Synthetic source state', ops: [op] });
+    for (let i = 0; i < 3; i++) {
+      await ctx.use('pulse').commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'Synthetic source fact',
+        ops: typedFactOps(`fact-${i}`, {
+          created_at: now,
+          fact: `Synthetic emotion sleep fact ${i}.`,
+          evidence: { conversationId: `c-${i}`, requestId: `r-${i}`, quote: 'Synthetic quote' },
+        }),
+      });
+    }
     const calls: string[] = [];
     ctx.use('models').complete = async request => {
       calls.push(request.system);
