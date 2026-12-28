@@ -7,6 +7,7 @@ import {
   scenarioRequestCount,
   type HarnessScenario,
 } from './support.js';
+import { resolveScenarioDimension, resolveScenarioSuite } from './summary.js';
 import type { ScenarioOutcome, ScenarioResult } from './types.js';
 
 export type HarnessRunOptions = {
@@ -110,6 +111,8 @@ export async function runHarness(
               : errorOutcome(settled.error, requests);
         result = {
           ...scenario.definition,
+          suite: resolveScenarioSuite(scenario.definition),
+          dimension: resolveScenarioDimension(scenario.definition),
           ...outcome,
           attempt,
           repeats: repeat,

@@ -162,6 +162,12 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
   const { ctx, getLedger, subagentDoc, toolsFor, childInstructions } = deps;
   const conversations = () => ctx.use('conversations');
 
+  const dispatchListeners = new Set<(task: BackgroundTaskRecord) => void>();
+  function notifyDispatch(row: BackgroundTaskRecord) {
+    for (const listener of dispatchListeners) {
+      try { listener(row); } catch { console.error('Task dispatch observer failed'); }
+    }
+  }
   const taskLocks = new Map<string, Promise<unknown>>();
   const activeWatchers = new Set<string>();
   const inFlightReconciles = new Set<Promise<void>>();
@@ -394,7 +400,7 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
     const initialLedger = getLedger();
     if (!initialLedger) throw new Error('Background task ledger is not open.');
 
-    initialLedger.insertQueued({
+    const queued = initialLedger.insertQueued({
       id: item.taskId,
       ownerConversationId: input.ownerConversationId,
       parentRequestId: input.parentRequestId,
@@ -405,6 +411,7 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
       prompt: item.prompt,
     });
 
+    notifyDispatch(queued);
     return withTaskLock(item.taskId, async () => {
       const startLedger = getLedger();
       if (!startLedger) throw new Error('Background task ledger is not open.');
@@ -474,7 +481,9 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
         if (!postSubmitLedger || stopped) return afterChild;
         postSubmitLedger.markRunning(item.taskId, { childConversationId, childNativeId });
         watchSubmission(item.taskId, childConversationId, item.childRequestId, submission);
-        return postSubmitLedger.get(item.taskId)!;
+        const running = postSubmitLedger.get(item.taskId)!;
+        notifyDispatch(running);
+        return running;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const errLedger = getLedger();
@@ -890,6 +899,10 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
 
   return {
     dispatch,
+    onDispatch(listener: (task: BackgroundTaskRecord) => void) {
+      dispatchListeners.add(listener);
+      return () => dispatchListeners.delete(listener);
+    },
     listTasks,
     listTasksForBriefing,
     getTask,

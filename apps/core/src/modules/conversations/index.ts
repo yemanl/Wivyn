@@ -1,3 +1,4 @@
+import { recordRestartCuts } from './settlement.js';
 import { join } from 'node:path';
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {
@@ -23,6 +24,7 @@ import {
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
+import { createCompletionGate } from './completion-gate.js';
 import { assertForkable, forkConversation, undoneRequestIdsForFork } from './fork.js';
 import { storedImages, waitingImages } from './input.js';
 import { projectBranches, projectDirectory } from './project.js';
@@ -43,6 +45,7 @@ import { projectList } from './projects.js';
 import {
   bootstrapRegistry,
   configureAllConversations,
+  configureExplorationTools,
   configureConversation,
   recoverPendingAdmissions,
 } from './recovery.js';
@@ -185,7 +188,7 @@ export default defineModule(ctx => {
   }
 
   async function requests(conversation: Conversation): Promise<Request[]> {
-    return readConversationRequests(conversation, await ledger(conversation), resolveLegacyReport);
+    return readConversationRequests(conversation, await ledger(conversation), resolveLegacyReport, { harness: harness() });
   }
 
   const waiting = waitingImages(() => ctx.directory);
@@ -245,13 +248,17 @@ export default defineModule(ctx => {
 
     const rootConv = await harness().conversation(rootEntry.nativeId as Conversation['id'], context);
     const storedRoot = rootConv ? await ledger(rootConv) : undefined;
-    const rootRequests = rootConv && storedRoot ? await readConversationRequests(rootConv, storedRoot, resolveLegacyReport) : [];
+    const allEntries = rootConv ? await entriesOf(rootConv) : [];
+    const rootRequests = rootConv && storedRoot
+      ? await readConversationRequests(rootConv, storedRoot, resolveLegacyReport, { harness: harness(), entries: allEntries })
+      : [];
     const live = rootConv ? ((await harness().snapshot(LiveDoc, rootConv.id, context)) as LiveState | undefined) : undefined;
     const attribution = await resolveActiveTurnAttribution({
       ctx,
       rootOrigin: rootEntry.origin,
       rootConv,
       rootRequests,
+      allEntries,
       ledgerRequests: storedRoot?.requests ?? [],
       live,
       isChild: Boolean(selfEntry.parent),
@@ -503,9 +510,13 @@ export default defineModule(ctx => {
     isStopped: () => stopped,
   };
 
+  const completionGate = createCompletionGate({ ctx, registry, ledger, requests });
+
   return {
     name: 'conversations',
     description: 'Conversations, their messages and transcripts.',
+    tasks: completionGate.tasks,
+    hooks: completionGate.hooks,
     api: {
       resolve: async conversationId => (await find(conversationId, true)).conversation,
       idOf: async native =>
@@ -533,6 +544,7 @@ export default defineModule(ctx => {
               init: async (tx, nativeId) => {
                 (await tx.doc(Admissions, nativeId)).conversationId = input.conversationId;
                 await configure(tx, nativeId, { cwd });
+                await configureExplorationTools(tx, nativeId);
                 (await tx.doc(Registry)).conversations.push({
                   ...newEntry(input.conversationId, ctx.now()),
                   title: ConversationTitleSchema.parse(input.title.slice(0, 100)),
@@ -616,6 +628,9 @@ export default defineModule(ctx => {
           requestId,
           isChild: Boolean(entry.parent),
         });
+      },
+      async completionEvidence(conversationId, requestId) {
+        return completionGate.completionEvidence((await find(conversationId, true)).conversation, requestId);
       },
       async latestPlacedTurn(conversationId) {
         return selectLatestPlacedTurn(await requests((await find(conversationId, true)).conversation));
@@ -946,6 +961,7 @@ export default defineModule(ctx => {
         }),
     }),
     async start() {
+      await recordRestartCuts(ctx);
       await bootstrapRegistry(ctx);
       await configureAllConversations(lifecycleDeps);
       models().onChange(async previousThinking => {

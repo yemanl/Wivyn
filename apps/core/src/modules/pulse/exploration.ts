@@ -19,6 +19,7 @@ import { transaction } from '../../runtime/mind-store.js';
 import type { MindValue } from '../../runtime/mind.js';
 import type { MindLog } from './log.js';
 import type { MindJobHandler } from './queue.js';
+import { isExplorationResolved } from './exploration-outcome.js';
 import { promptConstants } from './prompts.js';
 export const EXPLORATION_SCHEMA = `CREATE TABLE budget(day TEXT PRIMARY KEY,tokens INTEGER NOT NULL CHECK(tokens>=0));
 CREATE TABLE exploration_runs(job_id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,request_id TEXT,tokens INTEGER NOT NULL,usage_cursor INTEGER NOT NULL,token_limit INTEGER NOT NULL,started_at INTEGER NOT NULL);
@@ -217,7 +218,10 @@ export function mindExploration(
             result.truncation ? `exploration_run_truncated_${result.truncation}` : 'exploration_run_failed',
           );
         }
-        answered = true;
+        const evidence = await ctx.use('conversations').completionEvidence(conversationId, requestId);
+        if (isExplorationResolved(result, evidence)) {
+          answered = true;
+        }
       } finally {
         await abort;
         charge(job.id, await usage(conversationId));

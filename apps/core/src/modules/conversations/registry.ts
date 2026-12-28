@@ -283,6 +283,7 @@ export type EntryClassification = {
   readonly finalAnswerEntryIds: ReadonlySet<EntryId>;
   readonly feedbackRecords: readonly DerivedFeedbackRecord[];
   readonly abortedReviewAnswerEntryIds: ReadonlySet<EntryId>;
+  readonly failedReviewAnswerEntryIds: ReadonlySet<EntryId>;
 };
 
 export function taskReportSource(data: unknown): MessageSource | undefined {
@@ -430,6 +431,7 @@ export function classifyEntries(
   const rawFeedbacks: Array<{ entryId: EntryId; data: FeedbackEntryData }> = [];
   const continueFeedbackByGenTask = new Map<number, Array<{ entryId: EntryId; data: FeedbackEntryData }>>();
   const abortedReviewAnswerEntryIds = new Set<EntryId>();
+  const failedReviewAnswerEntryIds = new Set<EntryId>();
 
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]!;
@@ -457,6 +459,8 @@ export function classifyEntries(
       continueFeedbackByGenTask.set(data.generationTaskId, list);
     } else if (data.decision === 'aborted') {
       abortedReviewAnswerEntryIds.add(data.candidateAnswerEntryId as EntryId);
+    } else if (data.decision === 'failed') {
+      failedReviewAnswerEntryIds.add(data.candidateAnswerEntryId as EntryId);
     }
   }
 
@@ -555,6 +559,29 @@ export function classifyEntries(
       candidateAnswerEntryIds.add(id);
     }
   }
+  for (const id of abortedReviewAnswerEntryIds) {
+    const cand = entryById.get(id);
+    if (!cand || isCandidateEligibleAssistant(cand)) {
+      candidateAnswerEntryIds.add(id);
+    }
+  }
+  for (const id of failedReviewAnswerEntryIds) {
+    const cand = entryById.get(id);
+    if (!cand || isCandidateEligibleAssistant(cand)) {
+      candidateAnswerEntryIds.add(id);
+    }
+  }
+  if (requests && requests.length > 0) {
+    for (let i = 0; i < requests.length; i++) {
+      const r = requests[i]!;
+      if ((r.status === 'failed' || r.status === 'cancelled') && r.answerEntryId !== undefined) {
+        const cand = entryById.get(r.answerEntryId);
+        if (cand && isCandidateEligibleAssistant(cand)) {
+          candidateAnswerEntryIds.add(r.answerEntryId);
+        }
+      }
+    }
+  }
   const liveYieldAnswer = live?.run?.yield?.answer;
   if (liveYieldAnswer !== undefined) {
     supersededAnswerEntryIds.add(liveYieldAnswer);
@@ -598,7 +625,9 @@ export function classifyEntries(
       entry &&
       isCandidateEligibleAssistant(entry) &&
       !candidateAnswerEntryIds.has(id) &&
-      !supersededAnswerEntryIds.has(id)
+      !supersededAnswerEntryIds.has(id) &&
+      !abortedReviewAnswerEntryIds.has(id) &&
+      !failedReviewAnswerEntryIds.has(id)
     ) {
       finalAnswerEntryIds.add(id);
     }
@@ -637,5 +666,6 @@ export function classifyEntries(
     finalAnswerEntryIds,
     feedbackRecords,
     abortedReviewAnswerEntryIds,
+    failedReviewAnswerEntryIds,
   };
 }

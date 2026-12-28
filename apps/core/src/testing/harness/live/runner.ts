@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { openCore } from '../../core.js';
+import { resolveScenarioDimension, resolveScenarioSuite } from '../summary.js';
 import type { LoadedLiveModel } from './support.js';
 import { makeLiveOutcome, summarizeLiveUsage, writeLiveHome } from './support.js';
 import type {
@@ -172,6 +173,8 @@ export async function runLiveHarness(
               : errorOutcome(settled.error);
         result = {
           ...scenario.definition,
+          suite: resolveScenarioSuite(scenario.definition),
+          dimension: resolveScenarioDimension(scenario.definition),
           ...outcome,
           attempt,
           repeats: repeat,

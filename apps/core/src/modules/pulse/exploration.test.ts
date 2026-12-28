@@ -740,3 +740,195 @@ test('reverting curiosity_open does not leave pulse.status stuck exploring, and 
     await f.close();
   }
 });
+
+test('exploration_defer keeps curiosity open without backoff loop, preserves transcript, and rejects non-exploration calls', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-exploration-defer-'));
+  let ctx!: ModuleContext;
+  let now = new Date(2026, 10, 20, 12).getTime();
+  let explorationRequests = 0;
+  let ownerToolCalls = 0;
+  const server = await gateway((body, response) => {
+    const text = JSON.stringify(body.messages);
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (text.includes('I am exploring one unresolved question')) {
+      explorationRequests++;
+      response.end(
+        toolCalls({
+          id: `defer-${explorationRequests}`,
+          name: 'exploration_defer',
+          arguments: { reason: 'Upstream specification file is unavailable offline.' },
+        }),
+      );
+      return;
+    }
+    if (text.includes('TRY_OWNER_DEFER')) {
+      ownerToolCalls++;
+      if (ownerToolCalls === 1) {
+        response.end(
+          toolCalls({
+            id: 'owner-defer-call',
+            name: 'exploration_defer',
+            arguments: { reason: 'Should be rejected outside pulse exploration.' },
+          }),
+        );
+        return;
+      }
+      response.end(streamed('Owner turn saw rejection.'));
+      return;
+    }
+    response.end(streamed('Default response.'));
+  });
+  const core = await openCore(root, {
+    env: server.env(),
+    off: ['title'],
+    now: () => now,
+    extra: [
+      defineModule(c => ({
+        name: 'fixture-defer',
+        start() {
+          ctx = c;
+        },
+      })),
+    ],
+  });
+  try {
+    await ctx.use('pulse').whenReady();
+    ctx.use('models').complete = async () => JSON.stringify(empty);
+    const db = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
+    try {
+      await ctx.use('pulse').commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'Seed deferrable curiosity',
+        ops: [
+          {
+            module: 'pulse',
+            op: 'curiosities',
+            id: JSON.stringify(['defer-q']),
+            before: null,
+            after: {
+              id: 'defer-q',
+              question: 'What is the unpublished API rate limit?',
+              origin_conversation: null,
+              origin_request: null,
+              intensity: 0.8,
+              status: 'open',
+              exploration: null,
+              created_at: now,
+              updated_at: now,
+            },
+          },
+        ],
+      });
+      db.prepare("INSERT INTO sleeps VALUES ('night-defer','2000-01-01',?,NULL,0,'sleeping')").run(now);
+      await ctx.use('pulse').commit({
+        origin: 'sleep',
+        kind: 'sleep_consolidate',
+        sleep: { id: 'night-defer', phase: 4, data: { curiosity: 'defer-q' } },
+        summary: 'Select defer-q',
+        ops: [],
+      });
+      now += 1_200_000;
+      await ctx.use('pulse').drainDue();
+      assert.equal(explorationRequests, 1);
+
+      const row = db.prepare("SELECT status, exploration FROM curiosities WHERE id='defer-q'").get()!;
+      assert.equal(row.status, 'open');
+      const expConvId = String(row.exploration);
+      const listed = (await core.pulse.explorations({})).explorations.find(e => e.conversationId === expConvId)!;
+      assert.equal(listed.status, 'incomplete');
+      const snap = await core.conversations.snapshot({ conversationId: expConvId });
+      assert.ok(
+        snap.items.some(
+          item => item.type === 'tool' && item.name === 'exploration_defer' && item.status === 'done',
+        ),
+        'exploration_defer tool result must be preserved in transcript',
+      );
+      // Draining again does not trigger a backoff retry loop for the completed explore job.
+      now += 600_000;
+      await ctx.use('pulse').drainDue();
+      assert.equal(explorationRequests, 1);
+
+      // Calling exploration_defer in an owner conversation is rejected.
+      const ownerConv = await core.root();
+      await core.conversations.submit({
+        schemaVersion: 1,
+        conversationId: ownerConv,
+        requestId: randomUUID(),
+        message: 'TRY_OWNER_DEFER',
+      });
+      const ownerSnap = await settled(core, ownerConv);
+      const ownerDeferTool = ownerSnap.items.find(
+        item => item.type === 'tool' && item.name === 'exploration_defer',
+      );
+      assert.ok(ownerDeferTool && ownerDeferTool.type === 'tool' && ownerDeferTool.status === 'error');
+    } finally {
+      db.close();
+    }
+  } finally {
+    await core.close();
+    await server.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('plain-text unresolved exploration replies in English and Chinese keep curiosity open while resolved replies mark answered', async () => {
+  const { isExplorationResolved } = await import('./exploration-outcome.js');
+  assert.equal(
+    isExplorationResolved({
+      status: 'answered',
+      reply: 'I could not resolve the missing telemetry because the log archive is offline.',
+      toolResults: [],
+    }),
+    false,
+  );
+  assert.equal(
+    isExplorationResolved({
+      status: 'answered',
+      reply: '目前未能解决该问题，外部接口文档不可达。',
+      toolResults: [],
+    }),
+    false,
+  );
+  assert.equal(
+    isExplorationResolved({
+      status: 'answered',
+      reply: 'Confirmed: the cache timeout is 30 seconds in config.ts.',
+      toolResults: [],
+    }),
+    true,
+  );
+});
+
+test('empty or partially unresolved exploration replies keep curiosity open', async () => {
+  const { isExplorationResolved } = await import('./exploration-outcome.js');
+  const resolved = (reply: string) => isExplorationResolved({ status: 'answered', reply, toolResults: [] });
+  assert.equal(resolved('  '), false);
+  assert.equal(resolved('The original question is unresolved.'), false);
+  assert.equal(resolved("I couldn't determine the answer because the endpoint is offline."), false);
+  assert.equal(resolved('Unable to determine why the service stopped.'), false);
+  assert.equal(resolved('这个问题还没解决，缺少必要的数据。'), false);
+  assert.equal(resolved('无法确定具体原因。'), false);
+  assert.equal(resolved('I could not resolve it initially, but the new logs confirmed the root cause and the question is now resolved.'), true);
+  assert.equal(resolved("Initially I couldn't resolve the issue, but the trace confirmed the cause and the issue is now resolved."), true);
+  assert.equal(resolved('起初未能解决该问题，但新日志确认了原因，该问题现在已解决。'), true);
+  assert.equal(resolved('I could not resolve it initially, but the connection is now resolved.'), false);
+  assert.equal(resolved('The connection was resolved, but I could not resolve the original question.'), false);
+  assert.equal(resolved('The issue is no longer unresolved.'), true);
+});
+
+test('reopening exploration restores defer and preserves unrelated tool selections', async () => {
+  const f = await fixture();
+  try {
+    const conversationId = randomUUID();
+    const native = await f.ctx.use('conversations').exploration({ conversationId, cwd: f.root, title: 'Resume' });
+    await native.commit(async tx => {
+      (await tx.doc(AgentDoc, native.id)).modelTools = { add: ['read'], remove: ['grep'] };
+    }, BACKGROUND_CONTEXT);
+    await f.reopen();
+    const restored = await f.ctx.harness().snapshot(AgentDoc, native.id, BACKGROUND_CONTEXT);
+    assert.deepEqual(restored?.modelTools, { add: ['read', 'exploration_defer'], remove: ['grep', 'routine_report_silent'] });
+  } finally {
+    await f.close();
+  }
+});

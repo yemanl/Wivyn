@@ -1,3 +1,4 @@
+import { TurnEvidenceDoc } from './evidence.js';
 import { randomUUID } from 'node:crypto';
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { type Conversation, configure, type EntryId, type Tx } from '@earendil-works/pi-durable';
@@ -279,6 +280,14 @@ export async function forkConversation(
     const created = await tx.doc(Admissions, nativeId);
     created.conversationId = entry.conversationId;
     created.requests.push(...kept);
+    if (at !== undefined) {
+      const evidence = await tx.doc(TurnEvidenceDoc, nativeId);
+      const answers = new Map(kept.map(row => [row.requestId, row.inherited?.answer]));
+      if (ctx.has('changes')) await ctx.use('changes').trimFork(tx, nativeId, new Set(answers.keys()));
+      evidence.turns = evidence.turns.filter(turn => turn.lastAnswerEntryId !== null &&
+        turn.lastAnswerEntryId <= at && answers.get(turn.requestId) === turn.lastAnswerEntryId);
+      evidence.settlements = evidence.settlements.filter(item => item.answerEntryId <= at);
+    }
     const reg = await tx.doc(Registry);
     RegistrySchema.parse(reg);
     reg.conversations.push({ ...entry, nativeId });

@@ -90,6 +90,7 @@ export default defineModule(ctx => {
 
         if (!trimmedQuery && !trimmedPath) {
           return {
+            details: { error: 'query_or_path_required' },
             output: [{ type: 'text', text: JSON.stringify({ error: 'query_or_path_required', hits: [] }) }],
           };
         }
@@ -104,6 +105,7 @@ export default defineModule(ctx => {
         } catch (error) {
           const code = error instanceof Error ? error.message : 'invalid_recall_query';
           return {
+            details: { error: code },
             output: [{ type: 'text', text: JSON.stringify({ error: code, hits: [] }) }],
           };
         }

@@ -2,6 +2,7 @@ import type {
   Conversation,
   EntryId,
   EntryRecord,
+  Harness,
   InboxItem,
   InboxState,
   LiveState,
@@ -25,6 +26,7 @@ import {
   type PlacedSubmissions,
 } from '../../runtime/module.js';
 import type { storedImages } from './input.js';
+import { TurnEvidenceDoc } from './evidence.js';
 import {
   classifyEntries,
   type Ledger,
@@ -45,14 +47,27 @@ import {
   type TruncationKind,
   turnStatus,
 } from './transcript.js';
+import {
+  collectFeedbackSettlements,
+  settlementCache,
+  taskSettlements,
+  readSettlementOverrides,
+} from './settlement.js';
 import type { InternalReportMeta, LegacyReportLookup, RequestResult, RequestToolResult, SettledRun } from './types.js';
 
 export async function readConversationRequests(
   conversation: Conversation,
   stored: Ledger,
   resolveLegacyReport: (lookup: LegacyReportLookup) => InternalReportMeta | undefined,
+  options?: {
+    readonly harness?: Harness | undefined;
+    readonly entries?: readonly EntryRecord[] | undefined;
+  },
 ): Promise<Request[]> {
-  return conversation.commit(
+  const harness = options?.harness;
+  const settlementByAnswerId = await readSettlementOverrides(harness, conversation.id);
+
+  const rawRows = await conversation.commit(
     async tx =>
       Promise.all(
         stored.requests.map(async row => {
@@ -87,15 +102,18 @@ export async function readConversationRequests(
                 : undefined;
           if (inherited) {
             return {
-              requestId,
-              message,
-              images,
-              files,
-              status: inherited.status,
-              entry: inherited.entry as EntryId,
-              ...(inherited.answer !== undefined ? { answerEntryId: inherited.answer as EntryId } : {}),
-              ...(source ? { source } : {}),
-              ...(provenance ? { provenance } : {}),
+              kind: 'inherited' as const,
+              request: {
+                requestId,
+                message,
+                images,
+                files,
+                status: inherited.status,
+                entry: inherited.entry as EntryId,
+                ...(inherited.answer !== undefined ? { answerEntryId: inherited.answer as EntryId } : {}),
+                ...(source ? { source } : {}),
+                ...(provenance ? { provenance } : {}),
+              } satisfies Request,
             };
           }
           const record = await tx.submissionByRequest(conversation.id, requestId);
@@ -104,20 +122,60 @@ export async function readConversationRequests(
           const answer = answerEntryId !== undefined ? await tx.entry(answerEntryId) : undefined;
           const truncation = assistantTruncation(answer);
           return {
+            kind: 'live' as const,
             requestId,
             message,
             images,
             files,
-            status: turnStatus(record, answer),
-            entry: record?.type === 'input' ? record.entry : undefined,
-            ...(answerEntryId !== undefined ? { answerEntryId } : {}),
-            ...(truncation ? { truncation } : {}),
-            ...(source ? { source } : {}),
-            ...(provenance ? { provenance } : {}),
+            source,
+            provenance,
+            record,
+            answerEntryId,
+            answer,
+            truncation,
           };
         }),
       ),
     context,
+  );
+
+  const cache = settlementCache(harness);
+  const answers = rawRows.flatMap(item => item.kind === 'live' && item.answer && !item.truncation &&
+    !cache.has(item.answer.id) ? [item.answer] : []);
+  if (answers.length) {
+    // A concurrent settlement may have landed after the caller read its entries.
+    const latest = Math.max(...answers.map(item => item.id));
+    const entries = options?.entries && (options.entries.at(-1)?.id ?? 0) > latest
+      ? options.entries
+      : await entriesRange(conversation, Math.min(...answers.map(item => item.id)) as EntryId);
+    const feedback = collectFeedbackSettlements(entries);
+    const tasks = await taskSettlements(conversation, answers);
+    for (const answer of answers) {
+      const id = answer.id;
+      if (tasks.has(id) || feedback.has(id)) cache.set(id, tasks.get(id) ?? feedback.get(id));
+    }
+  }
+
+  return Promise.all(
+    rawRows.map(async item => {
+      if (item.kind === 'inherited') return item.request;
+      let override: 'failed' | 'cancelled' | undefined;
+      if (item.answerEntryId !== undefined && !item.truncation) {
+        override = settlementByAnswerId.get(item.answerEntryId)?.status ?? cache.get(item.answerEntryId);
+      }
+      return {
+        requestId: item.requestId,
+        message: item.message,
+        images: item.images,
+        files: item.files,
+        status: turnStatus(item.record, item.answer, override),
+        entry: item.record?.type === 'input' ? item.record.entry : undefined,
+        ...(item.answerEntryId !== undefined ? { answerEntryId: item.answerEntryId } : {}),
+        ...(item.truncation ? { truncation: item.truncation } : {}),
+        ...(item.source ? { source: item.source } : {}),
+        ...(item.provenance ? { provenance: item.provenance } : {}),
+      };
+    }),
   );
 }
 
@@ -173,6 +231,11 @@ export async function wasConversationReviewAborted(params: {
     isChild,
   });
   if (classification.abortedReviewAnswerEntryIds.has(target.answerEntryId)) {
+    return true;
+  }
+  const evidenceDoc = await ctx.harness().snapshot(TurnEvidenceDoc, conversation.id, context);
+  const override = evidenceDoc?.settlements.find(item => item.answerEntryId === target.answerEntryId);
+  if (override?.status === 'cancelled') {
     return true;
   }
   const answerEntry = entries.find(entry => entry.id === target.answerEntryId);
@@ -479,7 +542,6 @@ export function buildRequestResult(
 ): RequestResult {
   const replyParts: string[] = [];
   const toolResults: RequestToolResult[] = [];
-  const excludedIds = options?.supersededAnswerEntryIds ?? options?.candidateAnswerEntryIds;
   const isPending = request.status === 'pending';
   const answerRoundCallIds = new Set<string>();
   if (!isPending && request.answerEntryId !== undefined) {
@@ -506,7 +568,7 @@ export function buildRequestResult(
     if (entry.kind === 'pi.assistant') {
       sawAssistant = true;
       lastTruncation = assistantTruncation(entry);
-      if (isPending || excludedIds?.has(entry.id)) continue;
+      if (isPending || options?.supersededAnswerEntryIds?.has(entry.id) || options?.candidateAnswerEntryIds?.has(entry.id)) continue;
       const isFinalEntry = options?.finalAnswerEntryIds?.has(entry.id) ?? false;
       let entryText = '';
       for (let m = 0; m < model.length; m++) {
@@ -551,51 +613,15 @@ export function buildRequestResult(
   };
 }
 
-export async function readConversationRequestResult(params: {
-  conversation: Conversation;
-  stored: Ledger;
-  admitted: readonly Request[];
-  live: LiveState | undefined;
-  requestId: string;
-  placedSubmissions?:
-    | ((entries: readonly EntryRecord[]) => Promise<PlacedSubmissions | undefined>)
-    | undefined;
-  isChild?: boolean | undefined;
-}): Promise<RequestResult> {
-  const {
-    conversation,
-    stored,
-    admitted,
-    live,
-    requestId,
-    placedSubmissions: loadPlacedSubmissions,
-    isChild,
-  } = params;
-  const target = admitted.find(request => request.requestId === requestId);
-  if (!target) throw new Error('unknown_request');
-  const admittedRow = stored.requests.find(row => row.requestId === requestId);
-  const record = admittedRow?.inherited
-    ? undefined
-    : await conversation.commit(tx => tx.submissionByRequest(conversation.id, requestId), context);
-  if (target.entry === undefined) {
-    return { requestId, status: target.status, reply: '', toolResults: [] };
-  }
-  const placed = admitted
-    .flatMap(request => (request.entry === undefined ? [] : [request.entry]))
-    .sort((a, b) => a - b);
-  const next = placed.find(entryId => entryId > target.entry!);
+export async function requestEntries(
+  conversation: Conversation, admitted: readonly Request[], first: EntryId, answerBound: EntryId | undefined,
+) {
+  const next = admitted.flatMap(request => request.entry !== undefined && request.entry > first ? [request.entry] : [])
+    .sort((a, b) => a - b)[0];
   const nextBound = next !== undefined ? ((next - 1) as EntryId) : undefined;
-  const answerBound =
-    record?.type === 'input' && record.status === 'done'
-      ? record.answer
-      : (admittedRow?.inherited?.answer as EntryId | undefined);
-  let maxEntryId: EntryId | undefined;
-  if (answerBound !== undefined && nextBound !== undefined) {
-    maxEntryId = answerBound < nextBound ? answerBound : nextBound;
-  } else {
-    maxEntryId = answerBound ?? nextBound;
-  }
-  const rawEntries = await entriesRange(conversation, target.entry, maxEntryId);
+  const maxEntryId = answerBound !== undefined && nextBound !== undefined
+    ? Math.min(answerBound, nextBound) as EntryId : answerBound ?? nextBound;
+  const rawEntries = await entriesRange(conversation, first, maxEntryId);
   // When a turn ends via a tool with `control: { terminate: true }` (e.g. `plan_ready`,
   // `routine_report_silent`), Pi Durable records `record.answer` on the assistant entry that
   // emitted the tool call, while the terminating `pi.tool-result` entry sits immediately after it.
@@ -638,6 +664,43 @@ export async function readConversationRequestResult(params: {
       }
     }
   }
+  return rawEntries;
+}
+
+export async function readConversationRequestResult(params: {
+  conversation: Conversation;
+  stored: Ledger;
+  admitted: readonly Request[];
+  live: LiveState | undefined;
+  requestId: string;
+  placedSubmissions?:
+    | ((entries: readonly EntryRecord[]) => Promise<PlacedSubmissions | undefined>)
+    | undefined;
+  isChild?: boolean | undefined;
+}): Promise<RequestResult> {
+  const {
+    conversation,
+    stored,
+    admitted,
+    live,
+    requestId,
+    placedSubmissions: loadPlacedSubmissions,
+    isChild,
+  } = params;
+  const target = admitted.find(request => request.requestId === requestId);
+  if (!target) throw new Error('unknown_request');
+  const admittedRow = stored.requests.find(row => row.requestId === requestId);
+  const record = admittedRow?.inherited
+    ? undefined
+    : await conversation.commit(tx => tx.submissionByRequest(conversation.id, requestId), context);
+  if (target.entry === undefined) {
+    return { requestId, status: target.status, reply: '', toolResults: [] };
+  }
+  const answerBound =
+    record?.type === 'input' && record.status === 'done'
+      ? record.answer
+      : (admittedRow?.inherited?.answer as EntryId | undefined);
+  const rawEntries = await requestEntries(conversation, admitted, target.entry, answerBound);
   const placedSubmissions = loadPlacedSubmissions
     ? await loadPlacedSubmissions(rawEntries)
     : undefined;

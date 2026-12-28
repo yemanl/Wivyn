@@ -34,6 +34,7 @@ import {
 } from './workspace.js';
 
 export type TaskApi = {
+  onDispatch(listener: (task: BackgroundTaskRecord) => void): () => void;
   /** Whether `cwd` points inside an active LayerFS subagent workspace managed by this core instance. */
   isIsolatedWorkspace(cwd: string | null | undefined): boolean;
   /** List background tasks owned by `ownerConversationId`, newest first. */
@@ -699,6 +700,7 @@ export default defineModule(ctx => {
     description: 'task: single-level explore and general subagents with LayerFS 2.0 parallel workspace isolation.',
     api: {
       isIsolatedWorkspace: cwd => workspaces.isManagedMountPath(cwd),
+      onDispatch: background.onDispatch,
       listTasks: (ownerConversationId, options) => background.listTasks(ownerConversationId, options),
       taskIdForReport(conversationId, requestId) {
         const task = ledger?.getByReportRequestId(requestId);

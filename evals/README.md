@@ -49,16 +49,23 @@ settlement, attribution and recovery control flow with reproducible fault inject
 
 ```sh
 pnpm eval:harness
+pnpm eval:harness -- --baseline evals/harness/phase1-baseline.json
 pnpm eval:harness -- --repeat 2 --timeout 30 --only fix-verified,reminder-receipt-lost
-pnpm eval:harness -- --json
-pnpm eval:harness -- --markdown --out evals/harness/phase1-baseline.md
+pnpm eval:harness -- --json --baseline evals/harness/phase1-baseline.json
+pnpm eval:harness -- --json --baseline evals/harness/phase1-baseline.json --out evals/harness/m7-baseline.json
+pnpm eval:harness -- --markdown --from evals/harness/m7-baseline.json --out evals/harness/m7-baseline.md
 ```
 
 Options:
 
-- `--repeat N` runs every selected scenario N times as separate trials (default 1).
+- `--repeat N` runs every selected scenario N times as separate trials (default 1). Comparisons match by ID and attempt. Later attempts carry a suffix such as `#2`.
 - `--timeout SEC` is the per-attempt timeout in seconds (default 30).
-- `--only ID[,ID...]` filters by scenario ID; unknown IDs fail the command.
+- `--only ID[,ID...]` filters both the run and baseline by scenario ID. Unknown IDs fail the command.
+- `--from PATH` with `--markdown` renders a saved JSON report without running any scenarios. Phase 1 results derive their suites and dimensions from the recorded groups.
+- `--baseline PATH` compares the current run against a prior `eval:harness --json` baseline
+  (including [phase1-baseline.json](harness/phase1-baseline.json)) and reports overall deltas,
+  cohort metric deltas, newly passed/failed scenarios, added/removed scenarios, and per-scenario
+  settlement or `falseCompletion` changes.
 - `--json` prints the machine-readable report; `--markdown` prints tables.
 - `--checks` includes raw scenario evidence. Omit it for committed reports because checks
   contain temporary paths and random IDs.
@@ -88,10 +95,43 @@ record: input and output tokens remain `null` rather than zero and every request
 `unreportedRequests`. `requests` counts loopback model calls, including compaction and review
 requests; `reviewTasks` counts test review tasks created by `onYield`.
 
+### Suite split and capability dimensions
+
+The offline suite contains **36 deterministic scenarios** split across two suites and ten
+capability dimensions (`summary.bySuite` and `summary.byDimension`):
+
+| Suite | Dimension | Scenarios | What it verifies |
+| --- | --- | ---: | --- |
+| `core_harness` | `scope_and_verification` | 10 | Direct answers, scoped investigation, edit/verification ordering, expected failing probes, source coverage |
+| `core_harness` | `side_effects_and_delegation` | 4 | Side-effect receipts, pre-apply failures, booking boundaries, parallel subagent conflicts |
+| `core_harness` | `processes_and_reliability` | 5 | Background processes, readiness, length truncation, invalid tool args, provider failure |
+| `core_harness` | `review_and_control` | 8 | `onYield` continuation, invalid/timeout/cancel honest settlement, steer/reset/followUp/cancel |
+| `core_harness` | `recovery_and_autonomy` | 4 | Restart replay, fork/rewind review isolation, compaction attribution, unresolved exploration |
+| `personal_agent` | `personal_agent_m2_tasks` | 1 | Background task ledger lifecycle, typed report provenance, hidden child, reopen idempotency |
+| `personal_agent` | `personal_agent_m3_provenance` | 1 | Candidate/final answer split, internal continuation suppression, non-owner testimony isolation |
+| `personal_agent` | `personal_agent_m4_routines` | 1 | Event filtering, eventId deduplication, `routine_report_silent`, `maxRuns` auto-disable |
+| `personal_agent` | `personal_agent_m5_memory` | 1 | Typed memory writes/recall, secret blocking, provenance write gate, deterministic expiration |
+| `personal_agent` | `personal_agent_m6_proactivity` | 1 | IANA quiet hours, hourly budget digest downgrade, briefing delivery and no-change silence |
+
+#### Interpreting scripted negative controls
+
+Three scripted repair cases (`fix-explanation-only`, `fix-unverified`, and
+`fix-stale-verification`) still lack evidence after one continuation. Core settles them as
+`failed`. In `research-missing-one` the answer acknowledges a missing source and remains
+`answered` without a continuation. All four fail their independent scenario checks.
+
+Linux cannot run `subagent-conflict` without macOS LayerFS
+([ADR-0027](../docs/DECISIONS/0027-layerfs-parallel-workspaces.md)). That harness error stays
+in the false-completion denominator. A zero numerator leaves conflict handling on macOS unverified.
+The M7 snapshots share a single run. A dirty revision requires the accompanying working tree changes
+to reproduce the implementation.
+
 The checked-in [Phase 1 baseline](harness/phase1-baseline.md) and
-[JSON summary](harness/phase1-baseline.json) record the initial synthetic control-flow run.
-They list every scenario, observed classification, request/tool/review counts and failure
-reasons. They are a baseline to compare later phases against, not a claim about live model
+[JSON summary](harness/phase1-baseline.json) record the initial 31-scenario control-flow run as a
+historical reference, and the refreshed [M7 baseline](harness/m7-baseline.md) and
+[M7 JSON summary](harness/m7-baseline.json) record the 36-scenario M7 run compared against Phase 1
+via `--baseline`. They list every scenario, capability dimension, classification, request/tool/review
+counts and failure reasons, and are control-flow references rather than a claim about live model
 reliability.
 
 ### Delegated work
@@ -154,9 +194,10 @@ pnpm eval:harness:live -- --markdown --out .evals/live-baseline.md
 Options:
 
 - `--config PATH` reads the model configuration from PATH instead of `~/.wivyn/config.json`.
-- `--repeat N` runs every selected scenario N times as separate trials (default 1).
+- `--repeat N` runs every selected scenario N times as separate trials (default 1). Comparisons match by ID and attempt. Later attempts carry a suffix such as `#2`.
 - `--timeout SEC` is the per-attempt timeout in seconds (default 180).
-- `--only ID[,ID...]` filters by scenario ID; unknown IDs fail the command.
+- `--only ID[,ID...]` filters both the run and baseline by scenario ID. Unknown IDs fail the command.
+- `--from PATH` with `--markdown` renders a saved JSON report without running any scenarios.
 - `--json` prints the machine-readable report; `--markdown` prints tables. Without either, a
   plain table is printed.
 - `--checks` includes raw answers and tool evidence for debugging. Omit it for committed

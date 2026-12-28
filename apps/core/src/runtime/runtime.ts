@@ -108,6 +108,8 @@ export async function openRuntime({
   let defined = false;
   let closing: Promise<void> | undefined;
 
+  const harnessSettings = () => Object.assign({}, ...[...modules.values()].map(module => module.provides?.settings?.() ?? {}));
+
   function contextFor(self: () => string): ModuleContext {
     return {
       home,
@@ -117,6 +119,7 @@ export async function openRuntime({
         if (!self()) throw new Error('directory_before_factory_returned');
         return join(dataDirectory, 'modules', self());
       },
+      harnessSettings,
       harness() {
         if (!harness) throw new Error('harness_not_open');
         return harness;
@@ -265,7 +268,7 @@ export async function openRuntime({
       registry,
       models: () => provider('models')?.() ?? emptyModels,
       env: (target, ctx) => provider('env')?.(target, ctx),
-      settings: () => Object.assign({}, ...[...modules.values()].map(module => module.provides?.settings?.() ?? {})),
+      settings: harnessSettings,
       onReport: () => {},
     }, context);
     for (const module of modules.values()) await module.start?.();
