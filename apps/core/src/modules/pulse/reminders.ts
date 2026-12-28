@@ -196,6 +196,13 @@ export function mindReminders(database: () => DatabaseSync, ctx: ModuleContext) 
   }
 
   return {
+    replay(id: string) {
+      const row = database().prepare("SELECT * FROM reminders WHERE id=? AND status='fired'").get(id) as ReminderRow | undefined;
+      if (!row) return false;
+      const gate = ctx.use('proactivity');
+      ctx.emit('reminder', toReminder({...row, title: gate.sanitizeText(row.title), body: gate.sanitizeText(row.body)}));
+      return true;
+    },
     list,
     create,
     cancel,

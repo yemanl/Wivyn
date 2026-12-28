@@ -1,10 +1,6 @@
 import { ModuleError } from '@wivyn/protocol';
-import {
-  defineTool,
-  type ModuleContext,
-  type ModuleTool,
-  Type,
-} from '../../runtime/module.js';
+import { defineTool, type ModuleContext, type ModuleTool, Type } from '../../runtime/module.js';
+import { digestRoute, routeAllows } from './policy.js';
 import type { BriefingEngine } from './briefing.js';
 import type {
   BriefingDeliveryChannel,
@@ -127,7 +123,8 @@ export function proactivityTools(
   const updateTool: ModuleTool = {
     ...defineTool({
       name: 'proactivity_update',
-      description: 'Update quiet hours (IANA timezone), caps, delivery channel, briefings, or topic/routine overrides (owner turns only).',
+      description:
+        'Update quiet hours (IANA timezone), caps, delivery channel, briefings, or topic/routine overrides (owner turns only).',
       replay: 'safe',
       parameters: Type.Object({
         quietHours: Type.Optional(
@@ -171,15 +168,11 @@ export function proactivityTools(
         ),
       }),
       async execute(input, call) {
-        // M3 provenance write gate: only root owner turns may mutate proactivity preferences.
-        if (ctx.has('conversations')) {
-          const prov = await ctx.use('conversations').provenanceOf(call.conversationId, call.taskId);
-          if (!prov || prov.provenance !== 'owner') {
-            return {
-              isError: true,
-              output: [{ type: 'text', text: 'owner_provenance_required' }],
-            };
-          }
+        const origin = ctx.has('conversations')
+          ? await ctx.use('conversations').provenanceOf(call.conversationId, call.taskId)
+          : undefined;
+        if (origin?.provenance !== 'owner' || !origin.rootRequestId || origin.childConversationId) {
+          return { isError: true, output: [{ type: 'text', text: 'owner_provenance_required' }] };
         }
         try {
           const s = store();
@@ -259,24 +252,26 @@ export function proactivityTools(
   const generateBriefingTool: ModuleTool = {
     ...defineTool({
       name: 'briefing_generate',
-      description: 'Generate an on-demand structured briefing across digest, tasks, routines, and memory (owner turns only; defaults force=false, deliver=false).',
+      description:
+        'Generate an on-demand structured briefing across digest, tasks, routines, and memory (owner turns only; defaults force=false, deliver=false).',
       replay: 'safe',
       parameters: Type.Object({
         force: Type.Optional(Type.Boolean()),
         deliver: Type.Optional(Type.Boolean()),
       }),
       async execute(input, call) {
-        // M3 provenance write gate: non-owner turns must not consume owner's shared briefing cursor or pending digest.
-        if (ctx.has('conversations')) {
-          const prov = await ctx.use('conversations').provenanceOf(call.conversationId, call.taskId);
-          if (!prov || prov.provenance !== 'owner') {
-            return {
-              isError: true,
-              output: [{ type: 'text', text: 'owner_provenance_required' }],
-            };
-          }
+        const prov = ctx.has('conversations')
+          ? await ctx.use('conversations').provenanceOf(call.conversationId, call.taskId)
+          : undefined;
+        if (prov?.provenance !== 'owner' || !prov.rootRequestId) {
+          return { isError: true, output: [{ type: 'text', text: 'owner_provenance_required' }] };
+        }
+        const chat = store().telegramChat(prov.rootRequestId);
+        if (chat && (!ctx.has('channels') || !ctx.use('channels').status().allowedChatIds.includes(chat))) {
+          return { isError: true, output: [{ type: 'text', text: 'unpaired_chat' }] };
         }
         const briefing = await briefings().generateBriefing({
+          recipient: chat ? `telegram:${chat}` : 'desktop',
           kind: 'on_demand',
           force: input.force ?? false,
           deliver: input.deliver ?? false,
@@ -304,15 +299,36 @@ export function proactivityTools(
         topic: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
         limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })),
       }),
-      async execute(input) {
+      async execute(input, call) {
         const s = store();
+        const origin = ctx.has('conversations')
+          ? await ctx.use('conversations').provenanceOf(call.conversationId, call.taskId)
+          : undefined;
+        if (origin?.provenance !== 'owner' || !origin.rootRequestId) {
+          return { isError: true, output: [{ type: 'text', text: 'owner_provenance_required' }] };
+        }
+        const chat = s.telegramChat(origin.rootRequestId);
+        if (chat && (!ctx.has('channels') || !ctx.use('channels').status().allowedChatIds.includes(chat))) {
+          return { isError: true, output: [{ type: 'text', text: 'unpaired_chat' }] };
+        }
         if (input.view === 'digest') {
-          const items = s.listDigestItems({
-            ...(input.status !== undefined ? { status: input.status as DigestItemStatus } : {}),
-            ...(input.topic !== undefined ? { topic: input.topic } : {}),
-            ...(input.limit !== undefined ? { limit: input.limit } : {}),
-          });
-          return { output: [{ type: 'text', text: JSON.stringify({ items }) }] };
+          const limit = input.limit ?? 50;
+          const items = [];
+          for (let offset = 0; items.length < limit; offset += 200) {
+            const page = s.listDigestItems({
+              ...(input.status !== undefined ? { status: input.status as DigestItemStatus } : {}),
+              ...(input.topic !== undefined ? { topic: input.topic } : {}),
+              limit: 200,
+              offset,
+            });
+            items.push(
+              ...page.filter(d =>
+                routeAllows(s, ctx, digestRoute(d), chat ? `telegram:${chat}` : 'desktop', false),
+              ),
+            );
+            if (page.length < 200) break;
+          }
+          return { output: [{ type: 'text', text: JSON.stringify({ items: items.slice(0, limit) }) }] };
         }
         const entries = s.listLedger({
           ...(input.sourceKind !== undefined
@@ -321,7 +337,21 @@ export function proactivityTools(
           ...(input.decision !== undefined ? { decision: input.decision as ProactivityDecision } : {}),
           ...(input.limit !== undefined ? { limit: input.limit } : {}),
         });
-        return { output: [{ type: 'text', text: JSON.stringify({ entries }) }] };
+        return {
+          output: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                entries: entries.map(e => ({
+                  decision: e.decision,
+                  reason: e.reason,
+                  createdAt: e.createdAt,
+                  sourceKind: e.sourceKind,
+                })),
+              }),
+            },
+          ],
+        };
       },
     }),
     deferred: true as const,

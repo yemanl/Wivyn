@@ -51,7 +51,8 @@ export type { EventIngestResult, EventSink, EventSource, EventSourceContext, Rou
 export { WebhookEventSource } from './webhook.js';
 
 export type AutomationsApi = {
-  list(options?: { includeDisabled?: boolean }): Automation[];
+  completedAfter(sequence: number): Array<{sequence: number; run: AutomationRun}>;
+  list(options?: { includeDisabled?: boolean; offset?: number }): Automation[];
   get(id: string): Automation | undefined;
   create(input: CreateAutomationInput): Automation;
   update(input: UpdateAutomationInput): Automation;
@@ -218,7 +219,8 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
     }
 
     const api: AutomationsApi = {
-      list: opts => requireStore().listAutomations(opts?.includeDisabled ?? true),
+      completedAfter: sequence => requireStore().completedAfter(sequence),
+      list: opts => requireStore().listAutomations(opts?.includeDisabled ?? true, opts?.offset),
       get: id => requireStore().getAutomation(id),
       create: input => {
         const created = requireStore().createAutomation(input);
@@ -281,6 +283,11 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
         ),
       ],
       tools: automationTools(() => ({
+        isOwner: async (native, taskId) => {
+          if (!ctx.has('conversations')) return false;
+          const prov = await ctx.use('conversations').provenanceOf(native, taskId);
+          return prov?.provenance === 'owner' && !!prov.rootRequestId && !prov.childConversationId;
+        },
         list: includeDisabled => api.list({ includeDisabled: includeDisabled ?? true }),
         create: input => api.create(input),
         update: input => api.update(input),

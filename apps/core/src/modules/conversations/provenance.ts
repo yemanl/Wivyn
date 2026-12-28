@@ -190,10 +190,6 @@ export async function resolveActiveTurnAttribution(input: {
         fb.data.runRequestIds.includes(activePlaced.requestId),
     );
 
-  if (isInternalFeedback) {
-    return { rootRequestId: activePlaced.requestId, origin: 'internalFeedback' };
-  }
-
   if (rootOrigin === 'pulse') {
     return { rootRequestId: activePlaced.requestId, origin: 'pulse' };
   }
@@ -204,9 +200,7 @@ export async function resolveActiveTurnAttribution(input: {
 
   const classifiedKind = classification.inputKindByEntry.get(activePlaced.entry);
 
-  if (classifiedKind === 'internalFeedback') {
-    return { rootRequestId: activePlaced.requestId, origin: 'internalFeedback' };
-  }
+  const feedback = isInternalFeedback || classifiedKind === 'internalFeedback';
   if (
     classifiedKind === 'routine' ||
     activePlaced.provenance?.kind === 'routine' ||
@@ -228,7 +222,7 @@ export async function resolveActiveTurnAttribution(input: {
         : undefined;
     return {
       rootRequestId: activePlaced.requestId,
-      origin: 'routine',
+      origin: feedback ? 'internalFeedback' : 'routine',
       ...(routine ? { routine } : {}),
     };
   }
@@ -248,7 +242,7 @@ export async function resolveActiveTurnAttribution(input: {
           : undefined;
     return {
       rootRequestId: activePlaced.requestId,
-      origin: 'backgroundTask',
+      origin: feedback ? 'internalFeedback' : 'backgroundTask',
       ...(report ? { report } : {}),
     };
   }
@@ -259,6 +253,8 @@ export async function resolveActiveTurnAttribution(input: {
   ) {
     return { rootRequestId: activePlaced.requestId, origin: 'pulse' };
   }
+
+  if (feedback) return { rootRequestId: activePlaced.requestId, origin: 'internalFeedback' };
 
   // Positive verification required for owner provenance (never default on missing/unverified attribution).
   // If any request in the executing run carries non-owner provenance, never promote the run to owner.

@@ -125,24 +125,14 @@ CREATE INDEX IF NOT EXISTS digest_items_status_created
 CREATE INDEX IF NOT EXISTS digest_items_briefing
   ON digest_items(briefing_id) WHERE briefing_id IS NOT NULL;
 
-CREATE TABLE IF NOT EXISTS briefing_cursors (
+CREATE TABLE IF NOT EXISTS briefing_versions (
   key TEXT PRIMARY KEY,
-  last_briefing_id TEXT REFERENCES briefings(id) ON DELETE SET NULL,
-  last_delivered_fingerprint TEXT,
-  last_checked_at INTEGER NOT NULL,
-  last_delivered_at INTEGER,
-  task_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  task_watermark_id TEXT NOT NULL DEFAULT '',
-  routine_run_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  routine_run_watermark_id TEXT NOT NULL DEFAULT '',
-  routine_decision_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  routine_decision_watermark_id TEXT NOT NULL DEFAULT '',
-  memory_record_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  memory_record_watermark_path TEXT NOT NULL DEFAULT '',
-  memory_fact_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  memory_fact_watermark_id TEXT NOT NULL DEFAULT '',
-  snapshot_hashes_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(snapshot_hashes_json)),
-  updated_at INTEGER NOT NULL
+  version TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS telegram_requests (
+  request_id TEXT PRIMARY KEY,
+  chat_id TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS proactive_ledger (
@@ -183,6 +173,7 @@ CREATE TABLE IF NOT EXISTS proactive_dispatches (
   source_kind TEXT NOT NULL
     CHECK(source_kind IN ('routine', 'reminder', 'presence', 'briefing', 'task', 'system')),
   source_id TEXT NOT NULL,
+  route_json TEXT CHECK(route_json IS NULL OR json_valid(route_json)),
   desktop_pending INTEGER NOT NULL DEFAULT 0 CHECK(desktop_pending IN (0, 1)),
   desktop_delivered INTEGER NOT NULL DEFAULT 0 CHECK(desktop_delivered IN (0, 1)),
   desktop_payload_json TEXT CHECK(desktop_payload_json IS NULL OR json_valid(desktop_payload_json)),
@@ -193,6 +184,9 @@ CREATE TABLE IF NOT EXISTS proactive_dispatches (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS proactive_dispatches_updated
+  ON proactive_dispatches(updated_at ASC);
 
 CREATE TABLE IF NOT EXISTS briefing_pending_commits (
   briefing_id TEXT PRIMARY KEY,
@@ -284,6 +278,9 @@ urgency TEXT NOT NULL DEFAULT 'normal'
 - **`urgency`**: Defaults to `'normal'`. Explicit `'urgent'` applies only when effective delivery mode is `'immediate'` (an explicit `muted` or `digest` mode always takes precedence).
 - **Execution gate vs. delivery routing**: `automations.respectQuietHours` gates *execution* (preventing token/CPU spend during quiet hours), whereas `proactivity` gates *outreach*. A routine configured with `respectQuietHours: false` and `delivery: 'digest'` runs overnight to collect findings silently and rolls them into the morning briefing with zero disturbance.
 
+Only verified root owner tool calls may create a routine or change its delivery fields, including clear flags.
+Internal feedback retains the underlying routine or task reference without gaining owner provenance.
+
 ### 5. Digest items and batching
 
 `digest_items` provides durable, deduplicated buffering for non-urgent proactive outputs across both desktop and Telegram:
@@ -295,7 +292,7 @@ urgency TEXT NOT NULL DEFAULT 'normal'
 - **Deduplication and retention**:
   - `UNIQUE(dedup_key)` guarantees crash recovery or duplicate listeners never buffer the same event twice.
   - Before assembling a briefing, pending `digest_items` older than `DIGEST_MAX_AGE_MS` (7 days) transition to `status = 'expired'`.
-  - Each delivered briefing includes up to `50` pending digest items (grouped by `topic` / `source_kind`), atomically marking them `status = 'included', briefing_id = ?, included_at = ?` inside the same SQLite transaction that records the briefing and advances cursors—guaranteeing each item is delivered at most once.
+  - Each delivered briefing includes up to `50` pending digest items (grouped by `topic` / `source_kind`), atomically marking them `status = 'included', briefing_id = ?, included_at = ?` inside the same SQLite transaction that records the briefing and records acknowledged source versions.
 
 ### 6. Cross-module structured briefings and change detection
 
@@ -304,32 +301,57 @@ urgency TEXT NOT NULL DEFAULT 'normal'
 - **Scheduled slots (`morning` / `evening`)**: `proactivity` runs a lightweight unref'd polling timer (`30_000` ms, plus `drainDue()` for deterministic tests). In `prefs.timezone`, once local time reaches `morningMinute` (or `eveningMinute`), Core checks `briefings.slot_key` (`'morning:YYYY-MM-DD'` / `'evening:YYYY-MM-DD'`). A missed slot catches up only within a `4`-hour window on the same local calendar day so waking a machine late at night never fires a stale morning briefing.
 - **On-demand**: Triggered via `briefing_generate` tool or `proactivity.generateBriefing` RPC (`kind: 'on_demand'`, `slot_key: null`).
 
-#### 6.2 Structured data assembly (strictly via typed `ModuleApis`)
+#### 6.2 Structured data assembly through typed ModuleApis
 
-`proactivity` NEVER opens another module's SQLite file. It reads `briefing_cursors (key = 'default')` and gathers four bounded sections strictly through typed `ModuleApis` (gracefully skipping optional modules when `!ctx.has(...)`):
+Core pages each source before applying per-recipient output limits. It keeps source identities and versions in
+`briefing_versions`. A timestamp and ID or path order the pages of a single synchronous read. Later reads of
+mutable tasks, workstreams and facts compare the current snapshot to the acknowledged content version, including
+writes with the same timestamp and a smaller ID. This trades additional source reads for reliable detection
+without adding journal participants to Mind.
 
-1. **Digest items (`proactivity.sqlite`)**: All `digest_items WHERE status = 'pending'` (up to 50).
-2. **Background tasks (`ctx.use('task').listTasksForBriefing`)**: Tasks with `COALESCE(ended_at, started_at, created_at) > task_watermark_ms` plus active (`queued` / `running`) tasks. Only newly terminal tasks (`finished`, `failed`, `stopped`) or tasks whose status changed relative to `snapshot_hashes.tasks[taskId]` count as changes; unchanged long-running tasks do not re-trigger briefings.
-3. **Routines and filter decisions (`ctx.use('automations').runs` & `.eventDecisions` & `.list`)**:
-   - Runs with `COALESCE(finished_at, started_at) > routine_run_watermark_ms`, event decisions with `decided_at > routine_decision_watermark_ms`, and routine states for deactivation transitions (`disabledReason` changes vs. `snapshot_hashes.routines[automationId]`).
-   - **Strict silence preservation**: `silent` runs, `skipped` runs, and `dropped` event decisions are recorded as context counters only—they **never** constitute an actionable change on their own. Furthermore, `succeeded` runs already immediately delivered (`proactive_ledger` row with `dedup_key = 'routine:<automationId>:<runId>' AND decision = 'delivered'`) do not alone trigger a briefing, avoiding duplicate alerts. Actionable routine changes are: undelivered `succeeded` runs, `failed` runs, and newly deactivated bounded routines (`expired`, `max_runs_reached`, `until_*`).
-4. **Typed memory workstreams and recent facts (`ctx.use('memory').listRecords` & `.listRecentFacts`)**:
-   - `workstream` records whose `updatedAt > memory_record_watermark_ms` and whose `(lifecycleStatus, goal, summary)` hash changed relative to `snapshot_hashes.workstreams[path]`.
-   - Active/superseded/forgotten facts across `workstream`, `world`, `user_profile`, and `behavior` with `updatedAt > memory_fact_watermark_ms`.
+1. Read pending digest items in creation order. Intersect the stored channel and target with current routing.
+   Check both the original topic and the current topic after a change. Resolve routine identity through
+   `automations.get(id)`. A missing routine has no safe audience.
+2. Page active and terminal tasks separately. Record initial active state silently. Report changes to active
+   tasks and new terminal results. The task ledger saves `outreach_origin` at dispatch, distinguishing an owner,
+   a routine ID or an unknown origin. Further reports and descendant tasks inherit that origin. Apply the
+   `tasks` override as an additional constraint. Unknown origins cannot send. Immediate and digest decisions,
+   pending terminal task claims and acknowledged task versions suppress duplicate announcements in either order.
+3. Automations owns `outreach_completions(sequence INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT UNIQUE)`.
+   Insert and status-transition triggers populate it for newly terminal runs. Installation precedes interrupted
+   run recovery and leaves pre-upgrade terminal history outside the stream. Reconciliation and briefing reads
+   have independent positions. Skip already handled runs, including expired or included digests. A filtered
+   prefix cannot stop a later eligible run. Enumerate all routine pages for bounded deactivations and record
+   reactivation even during silent checks. Silent runs, skips and dropped decisions only contribute scoped counters.
+4. Read workstreams and active, superseded or forgotten facts via `memory.listRecords` and
+   `memory.listRecentFacts`. Compare hashes of the displayed source fields by path or fact ID.
 
-#### 6.3 Change detection, cursor advancement, and silence invariant
+#### 6.3 Recipient isolation, acknowledgment and recovery
 
-- Compute `actionableDelta` from the four sections above and hash its canonical JSON into `fingerprint` (SHA-256).
-- **Silence when unchanged**: If `actionableDelta` is empty (`digestCount + taskChangeCount + routineChangeCount + memoryChangeCount === 0`)—or if `!force` and `fingerprint === cursor.last_delivered_fingerprint`:
-  - Persist a `briefings` row with `outcome = 'silent_no_changes'`, `sections_json = NULL`, `rendered_text = NULL`, `delivery_channels_json = '[]'` (with `slot_key` set for scheduled slots so the slot is not re-evaluated).
-  - Advance `last_checked_at = now` and advance noise-only watermarks (`routine_decision_watermark_ms`), without losing unseen actionable changes.
-  - **Emit zero desktop notifications, zero `proactivity.briefing` alerts, and zero Telegram messages.** Core never emits `"(no change)"` or empty filler briefings.
-- **Deterministic ASC pagination, recipient-scoped rendering, and recoverable delivery**:
-  - Cross-module reads paginate in deterministic chronological `ASC` order using composite `(timestamp, id/path)` cursors so bounded batches and same-millisecond writes never skip unseen actionable changes. Hard-muted routines/topics (including deactivations and `tasks` topic mutes) and runs already handled by the gate or `digest_items` (including overflowed or expired entries) are strictly excluded. Silent checks still persist routine reactivation transitions (`disabledReason`/`disabledAt` cleared).
-  - Outbound delivery scopes each item to the intersection of the briefing's approved recipients and the item's effective `delivery_channel` / `delivery_target`: desktop-only items never leak to Telegram, Telegram-only items never leak to desktop, and chat-targeted items (`delivery_target`) reach only that paired chat.
-  - Each recipient's `renderedText` is fitted incrementally within <= 4,000 chars (after secret/PII redaction) so no accepted item is silently truncated. Only items actually rendered into a succeeded recipient payload are marked `included` or used to advance source watermarks and snapshot hashes.
-  - **Recoverable post-delivery commit**: Before awaiting external delivery, Core persists `briefing_pending_commits` alongside the gate's `pending` outbox row. Core awaits actual delivery completion **before** inserting `outcome = 'delivered'`, consuming `slot_key`, marking `digest_items` as `'included'`, or advancing `briefing_cursors`. If every channel fails, Core records `outcome = 'failed'` with `slot_key = NULL` and leaves `digest_items` pending and cursors untouched for retry; if Core crashes mid-dispatch, startup recovery replays only undelivered channels/chats and reconciles any pending briefing commit without duplicating succeeded deliveries.
-  - If a scheduled briefing is deferred by quiet hours (`decision: 'deferred_quiet'`), Core leaves `digest_items` pending, leaves cursors unchanged, and does not consume `slot_key`, allowing automatic retry once quiet hours end within the 4-hour catch-up window.
+- Before admitting a Telegram message, Channels registers its deterministic request ID and chat in
+  `telegram_requests`. Both modes of `briefing_generate` return only the calling owner's plan. Inline generation
+  selects just that recipient. RPC results, history and `proactivity.briefing` use the desktop projection.
+  Telegram-only deliveries have no desktop body or event. Audit views withhold other recipients' message text.
+- Render a candidate for every eligible recipient after redaction. Admit it only if it fits all those plans
+  within 4,000 characters and 50 entries per section. A shared acknowledgment therefore refers to the exact
+  same item in each eligible plan. The fingerprint hashes the selected keys and versions. Fields exceeding
+  the wire limit continue in later briefings. Save progress after delivery and acknowledge the source only on
+  the final part. A digest list preview is bounded separately from its stored summary.
+- Unless forced, a completed check without eligible changes records one `silent_no_changes` row, consumes
+  the scheduled slot and emits nothing. Ineligible items remain available for a later audience. Quiet deferral,
+  unresolved delivery and total failure leave the slot available.
+- Commit `briefing_pending_commits`, the pending ledger entry and the outbox together before any emission.
+  The payload contains the slot, recipient plans and routing inputs, selected versions, terminal task IDs and
+  digest acknowledgments. Pending plans reserve their items and slot. A partially delivered briefing returns
+  `deferred` and keeps these reservations until every leg succeeds. Total Telegram failure before any confirmed
+  chunk or other delivery records failure and releases the claims. On success, insert the briefing, consume
+  the slot, mark completed digest items included, update versions and delete the pending commit atomically.
+- Recovery and normal briefing requests share a serial queue. Startup snapshots all outbox IDs before
+  reconciling new completions. Recovery reads each row again and shares one worker per ledger ID. Check
+  current pairing, channels, targets, mutes, delivery modes and quiet hours before replay, including every item
+  in a saved briefing plan. A blocked plan waits for a subsequent recovery pass. Confirmed recipients stay
+  confirmed. As with other external effects, a crash between acceptance by the remote service and the local
+  acknowledgment can still duplicate the last unconfirmed message.
 
 ### 7. Unified proactivity gate decision pipeline and ledger
 
@@ -358,8 +380,9 @@ Every proactive outreach event in Core passes through `proactivity.submit(candid
    - **Phase 1 (durable pending commit)**: Commit `proactive_ledger` with `decision = 'pending'`, `channels_attempted_json`, `channels_delivered_json = '[]'`, `counts_toward_budget = 0`, together with a `proactive_dispatches` outbox row holding desktop/per-chat Telegram targets, sanitized payloads, and budget reservation.
    - **Phase 2 (dispatch & confirmation)**:
      - **Desktop**: `notifications.post(...)` for `routine`, `task`, `briefing`, `system`; caller-emitted `pulse.reminder` and `pulse.presence` receive sanitized `sanitizedTitle`/`sanitizedBody` and invoke `confirmDesktopDelivery(ledgerId, true)` only after emission succeeds.
-     - **Telegram**: Dispatch pending chats sequentially via `channels.sendToOwner(textForChat, { chatId })`, recording each succeeded chat immediately in `proactive_dispatches` so partial failures never discard already-delivered chats or duplicate them on retry.
-     - Once all pending channels finish, atomically transition `proactive_ledger` to `decision = 'delivered'` (charging `counts_toward_budget`) and delete the outbox row—or transition to `decision = 'failed'` (`counts_toward_budget = 0`) if zero channels succeeded. On crash/restart, `proactivity.ready()` replays only remaining pending dispatches and reconciles unhandled terminal routine runs and pending briefing commits.
+     - **Telegram** dispatches each chat sequentially. `telegram_payload_json.progress` stores the next chunk index per chat. Confirming the last chunk moves the chat to delivered in the same transaction. An abort leaves the remainder pending. `sentCount` counts successful messages, including confirmed prefixes.
+     - **Pulse** re-emits fired reminders and current unshown presence through `pulse.replayDesktop`. Emission errors keep the desktop leg pending. A presence RPC verifies the current channel and reserves and confirms a desktop delivery through the gate if the ledger has no decision.
+     - Once all pending channels finish, atomically transition `proactive_ledger` to `decision = 'delivered'` (charging `counts_toward_budget`) and delete the outbox row—or transition to `decision = 'failed'` (`counts_toward_budget = 0`) on total Telegram failure without confirmed progress. Pulse delivery failures remain retryable. On crash/restart, `proactivity.ready()` replays only remaining pending dispatches and reconciles unhandled terminal routine runs and pending briefing commits.
 
 #### 7.2 End-to-end producer routing matrix
 
@@ -370,7 +393,7 @@ Every proactive outreach event in Core passes through `proactivity.submit(candid
 | Waking presence (`pulse/presence.ts`) | `presence.notify()` emitted `pulse.presence` unconditionally; `pulse.presence` RPC ungated | `presence.notify()` calls `proactivity.submit(sourceKind: 'presence', topic: 'presence', urgency: 'normal', dedupKey: 'presence:<composedAt>')`; emits `pulse.presence` only if `'desktop'` approved; `pulse.presence` RPC checks `proactivity.canSurfacePresence(composedAt)` (clearing with `text: null` bypasses gate) |
 | Background task reports (`task` -> `notifications`) | `notifications` posted `notifications.posted` unconditionally when `backgroundTask` turn settled | Conversation admission (`conversations.admitInternalReport`, [ADR-0031](0031-background-task-ledger.md)) stays immediate; when a `provenance.kind === 'backgroundTask'` turn settles, `notifications` delegates external outreach to `proactivity.submit(sourceKind: 'task', topic: 'tasks', urgency: 'normal')` |
 | Structured briefings (`proactivity`) | None | Assembled via typed `ModuleApis` (`task`, `automations`, `memory`) + `digest_items`; silent on no change; delivered via gate to desktop (`notifications.posted` + `proactivity.briefing`) and/or Telegram |
-| Agent `telegram_send` tool (`channels/commands.ts`) | Sent directly regardless of provenance | `owner` provenance sends directly; non-`owner` provenance (`routine`, `backgroundTask`, `pulse`) routes through `proactivity.submit` with `channelOverride: 'telegram'` so routines cannot bypass quiet hours, mutes, or budgets |
+| Agent `telegram_send` tool (`channels/commands.ts`) | Sent directly regardless of provenance | `owner` provenance sends directly; non-`owner` provenance (`routine`, `backgroundTask`, `pulse`) routes through `proactivity.submit` with `restrictToChannels: ['telegram']` intersected with inherited policy so routines cannot bypass quiet hours, mutes, or budgets |
 | Interactive owner turns (`notifications`: `owner` `completed`/`failed`, `waiting_ask`, `plan_ready`) | Emitted by `notifications` | Remain immediate interactive signals in `notifications` (never consume proactive frequency budgets) |
 
 ### 8. Cross-module typed `ModuleApis` additions
@@ -384,15 +407,16 @@ All cross-module communication uses `ModuleApis` in [`apps/core/src/runtime/modu
    - `updatePreferences(patch: ProactivityPreferencesPatch): ProactivityPreferences`
    - `setOverride(input: SetOverrideInput): ProactivityOverride`
    - `removeOverride(scopeKind: 'topic' | 'routine', scopeId: string): boolean`
-   - `submit(candidate: ProactiveCandidate): ProactiveSubmitResult` (commits gate decision synchronously; returns `{ decision, reason, ledgerId, approvedChannels, delivery: Promise<void> }`)
-   - `canSurfacePresence(composedAtMs: number): boolean`
+   - `submit(candidate: ProactiveCandidate): ProactiveSubmitResult` (commits gate decision synchronously; returns `{ decision, reason, ledgerId, approvedChannels, delivery: Promise<ProactiveDeliveryOutcome> }`)
+   - `registerTelegramRequest(requestId: string, chatId: string): void`
+   - `canSurfacePresence(composedAtMs: number, text: string): boolean`
    - `generateBriefing(options?: { kind?: 'morning' | 'evening' | 'on_demand'; force?: boolean; deliver?: boolean }): Promise<Briefing>`
    - `drainDue(): Promise<Briefing[]>`
    - `flushDeliveries(): Promise<void>`
 2. **`TaskApi`** ([`apps/core/src/modules/task/index.ts`](../../apps/core/src/modules/task/index.ts), lines 35–44):
-   - Add read-only `listTasksForBriefing(options?: { sinceMs?: number; includeActive?: boolean; limit?: number }): BackgroundTaskRecord[]` backed by a cross-conversation query on `tasks.sqlite` ordered by `COALESCE(ended_at, started_at, created_at) DESC, id ASC`.
+   - Add read-only `listTasksForBriefing(options?: TaskBriefingOptions): BackgroundTaskRecord[]` backed by a cross-conversation query on `tasks.sqlite` supporting `sinceMs`, `afterId`, `includeActive`, `onlyActive`, `order` and `limit` throughout the task module.
 3. **`AutomationsApi`** ([`apps/core/src/modules/automations/index.ts`](../../apps/core/src/modules/automations/index.ts), lines 53–86):
-   - Add read-only `get(id: string): Automation | undefined`.
+   - Add `get(id: string): Automation | undefined`, offset paging on `list` and `completedAfter(sequence)` for terminal runs.
    - Extend `runs(options?)` with optional `sinceMs?: number` (matching `(finished_at IS NOT NULL AND finished_at > ?) OR (finished_at IS NULL AND started_at > ?)`).
    - Extend `eventDecisions(options?)` with optional `sinceMs?: number` (matching `decided_at > ?`).
 4. **`MemoryApi`** ([`apps/core/src/modules/memory/types.ts`](../../apps/core/src/modules/memory/types.ts), lines 26–61):
@@ -401,7 +425,7 @@ All cross-module communication uses `ModuleApis` in [`apps/core/src/runtime/modu
 5. **`NotificationsApi`** (new, declared by [`apps/core/src/modules/notifications/index.ts`](../../apps/core/src/modules/notifications/index.ts)):
    - `post(notice: Notice): void` — used by `proactivity` to emit approved desktop `notifications.posted` events.
 6. **`ChannelsApi`** ([`apps/core/src/modules/channels/index.ts`](../../apps/core/src/modules/channels/index.ts), lines 42–45):
-   - Extend `sendToOwner(text: string, options?: { chatId?: string | null }): Promise<{ sentCount: number; chatIds: string[] }>` (validating optional `chatId` against `allowedChatIds`).
+   - Extend `sendToOwner(text: string, options?: { chatId?: string | null, progress?: ChunkProgress }): Promise<{ sentCount: number; chatIds: string[] }>` (validating optional `chatId` against `allowedChatIds`).
 
 ### 9. Protocol changes and Swift parity (`packages/protocol`)
 
@@ -455,9 +479,9 @@ Implementation must cover all boundaries deterministically with injected `ctx.no
    - Non-owner `telegram_send` tool calls route through the gate; `owner` `telegram_send` sends directly.
    - Crash/restart replay with identical `dedup_key` suppresses duplicates (`suppressed_dedup`) without double delivery or double budget charge.
 4. **Cross-module structured briefings and change detection**:
-   - Assembles changes strictly via typed `ModuleApis` (`task.listTasksForBriefing`, `automations.runs`/`eventDecisions`/`list`, `memory.listRecords`/`listRecentFacts`) plus pending `digest_items`.
+   - Assembles changes strictly via typed `ModuleApis` (`task.listTasksForBriefing`, `automations.completedAfter`/`eventDecisions`/`list`, `memory.listRecords`/`listRecentFacts`) plus pending `digest_items`.
    - When nothing changed (including when only `silent` routine runs, `dropped` events, unchanged active tasks, or already-delivered immediate runs occurred), records `outcome: 'silent_no_changes'` and emits zero notifications/Telegram messages.
-   - When changes exist, delivers structured briefing once, marks included `digest_items` as `'included'`, advances watermarks to max observed timestamps, and stays silent on a second consecutive run.
+   - When changes exist, delivers structured briefing once, marks included `digest_items` as `'included'`, acknowledges precisely the rendered versions, and stays silent on a second consecutive run.
    - Scheduled `morning` / `evening` slot catches up within 4 hours, skips stale slots beyond 4 hours, defers during quiet hours without losing cursors, and never double-fires for the same `slot_key`.
    - Secret guard blocks/redacts any sensitive material before persisting `body_preview` or sending to Telegram.
 5. **Verification parity**:

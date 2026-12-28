@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { type Briefing, type Notice, NoticeSchema, SubmissionSchema } from '@wivyn/protocol';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
@@ -294,12 +295,26 @@ test('structured briefings stay completely silent when only noise occurred, then
     });
     assert.equal(memWrite.action, 'written');
 
+    // The first task has already been announced. A second terminal result awaiting
+    // its report must still appear in the task section exactly once.
+    const [announced] = ctx.use('task').listTasks(convId);
+    await until(async () => (await core.proactivity.ledger({sourceKind: 'task', decision: 'delivered'}))
+      .entries.filter(e => e.sourceId === announced!.id).length === 1, 'missing task announcement');
+    const tasks = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+    tasks.prepare(`INSERT INTO background_tasks
+      (id, owner_conversation_id, outreach_origin, child_request_id, kind, description, prompt, status,
+       report_request_id, reported_at, created_at, ended_at)
+      VALUES ('second-task', ?, 'owner', ?, 'explore', 'Scan repository dependencies again', 'p',
+        'finished', ?, ?, ?, ?)`).run(convId, randomUUID(), randomUUID(), now, now, now);
+    tasks.close();
+
     // Generate & deliver briefing!
     now += 10_000;
     const deliveredBrief = await core.proactivity.generateBriefing({ deliver: true });
     assert.equal(deliveredBrief.outcome, 'delivered');
     assert.equal(deliveredBrief.digestItemCount, 1);
-    assert.ok(deliveredBrief.taskChangeCount >= 1);
+    assert.equal(deliveredBrief.taskChangeCount, 1);
+    assert.deepEqual(deliveredBrief.sections?.taskChanges.map(t => t.taskId), ['second-task']);
     assert.ok(deliveredBrief.routineChangeCount >= 1); // max_runs_reached deactivation (failed run already delivered immediately)
     assert.ok(deliveredBrief.memoryChangeCount >= 2); // workstream record + fact
     assert.ok(deliveredBrief.renderedText?.includes('Digest Collector'));

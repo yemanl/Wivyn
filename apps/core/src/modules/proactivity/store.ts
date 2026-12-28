@@ -5,13 +5,11 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { ModuleError, type Notice } from '@wivyn/protocol';
 import {
   type Briefing,
-  type BriefingCursorRecord,
   type BriefingKind,
   type BriefingOutcome,
   type BriefingSections,
   type DeliveryChannel,
   DIGEST_MAX_AGE_MS,
-  type DigestItem,
   type DigestItemRecord,
   type DigestItemStatus,
   type DigestSourceKind,
@@ -37,11 +35,8 @@ import {
   ensureProactivityColumns,
   normalizeScopeId,
   optNum,
-  optStr,
   parseOptionalTimestamp,
-  parseSnapshotHashes,
   toBriefing,
-  toDigestItem,
   toDigestItemRecord,
   toDispatchRecord,
   toLedgerEntry,
@@ -378,14 +373,14 @@ export async function openProactivityStore(directory: string, now: () => number)
     const ledgerRow = db
       .prepare(
         `SELECT 1 FROM proactive_ledger
-         WHERE dedup_key = ? AND decision IN ('buffered_digest', 'suppressed_muted')
+         WHERE dedup_key = ? AND decision IN ('pending', 'delivered', 'buffered_digest', 'suppressed_muted')
          LIMIT 1`,
       )
       .get(dedupKey);
     if (ledgerRow) return true;
     const digestRow = db
-      .prepare("SELECT 1 FROM digest_items WHERE source_kind = 'task' AND source_id = ? LIMIT 1")
-      .get(taskId);
+      .prepare("SELECT 1 FROM digest_items WHERE dedup_key = ? LIMIT 1")
+      .get(dedupKey);
     return Boolean(digestRow);
   }
 
@@ -532,7 +527,7 @@ export async function openProactivityStore(directory: string, now: () => number)
         input.automationId ?? null,
         input.topic,
         input.title.slice(0, MAX_TITLE_CHARS) || '(untitled)',
-        input.summary.slice(0, MAX_SUMMARY_CHARS),
+        input.summary,
         input.conversationId,
         input.requestId,
         input.deliveryChannel,
@@ -546,21 +541,25 @@ export async function openProactivityStore(directory: string, now: () => number)
   function expireOldDigestItems(nowMs: number): number {
     const cutoff = nowMs - DIGEST_MAX_AGE_MS;
     const res = db
-      .prepare("UPDATE digest_items SET status = 'expired' WHERE status = 'pending' AND created_at < ?")
+      .prepare(`UPDATE digest_items SET status = 'expired'
+        WHERE status = 'pending' AND created_at < ? AND NOT EXISTS (
+          SELECT 1 FROM briefing_pending_commits, json_each(payload_json, '$.versions')
+          WHERE json_extract(value, '$[0]') = 'digest:' || digest_items.id
+        )`)
       .run(cutoff);
     return Number(res.changes);
   }
 
-  function listPendingDigestItems(limit = 500): DigestItemRecord[] {
+  function listPendingDigestItems(limit = 500, offset = 0): DigestItemRecord[] {
     const bounded = Math.min(Math.max(limit, 1), 1_000);
     const rows = db
       .prepare(
         `SELECT * FROM digest_items
          WHERE status = 'pending'
          ORDER BY created_at ASC, rowid ASC
-         LIMIT ?`,
+         LIMIT ? OFFSET ?`,
       )
-      .all(bounded) as DbRow[];
+      .all(bounded, offset) as DbRow[];
     return rows.map(toDigestItemRecord);
   }
 
@@ -569,6 +568,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     dedupKey: string;
     sourceKind: ProactivitySourceKind;
     sourceId: string;
+    route: ProactiveDispatchRecord['route'];
     desktopPending: boolean;
     desktopDelivered: boolean;
     desktopPayload: Notice | null;
@@ -580,16 +580,17 @@ export async function openProactivityStore(directory: string, now: () => number)
   }): ProactiveDispatchRecord {
     db.prepare(
       `INSERT INTO proactive_dispatches (
-        ledger_id, dedup_key, source_kind, source_id,
+        ledger_id, dedup_key, source_kind, source_id, route_json,
         desktop_pending, desktop_delivered, desktop_payload_json,
         telegram_pending_chats_json, telegram_delivered_chats_json, telegram_payload_json,
         counts_toward_budget, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       input.ledgerId,
       input.dedupKey,
       input.sourceKind,
       input.sourceId,
+      JSON.stringify(input.route),
       input.desktopPending ? 1 : 0,
       input.desktopDelivered ? 1 : 0,
       input.desktopPayload ? JSON.stringify(input.desktopPayload) : null,
@@ -610,11 +611,14 @@ export async function openProactivityStore(directory: string, now: () => number)
     return row ? toDispatchRecord(row) : undefined;
   }
 
-  function listPendingDispatches(limit = 200): ProactiveDispatchRecord[] {
-    const rows = db
-      .prepare('SELECT * FROM proactive_dispatches ORDER BY created_at ASC LIMIT ?')
-      .all(limit) as DbRow[];
-    return rows.map(toDispatchRecord);
+  function pendingDispatchIds(): string[] {
+    return db.prepare('SELECT ledger_id FROM proactive_dispatches ORDER BY created_at, rowid').all()
+      .map(row => String(row.ledger_id));
+  }
+
+  function pendingPayload(ledgerId: string): string | undefined {
+    return db.prepare('SELECT payload_json FROM briefing_pending_commits WHERE ledger_id = ?')
+      .get(ledgerId)?.payload_json as string | undefined;
   }
 
   function updateDispatch(
@@ -622,6 +626,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     patch: {
       desktopPending?: boolean;
       desktopDelivered?: boolean;
+      telegramPayload?: TelegramDispatchPayload;
       telegramPendingChats?: readonly string[];
       telegramDeliveredChats?: readonly string[];
       updatedAt: number;
@@ -631,13 +636,14 @@ export async function openProactivityStore(directory: string, now: () => number)
     if (!cur) return undefined;
     db.prepare(
       `UPDATE proactive_dispatches
-       SET desktop_pending = ?, desktop_delivered = ?,
+       SET desktop_pending = ?, desktop_delivered = ?, telegram_payload_json = ?,
            telegram_pending_chats_json = ?, telegram_delivered_chats_json = ?,
            updated_at = ?
        WHERE ledger_id = ?`,
     ).run(
       (patch.desktopPending ?? cur.desktopPending) ? 1 : 0,
       (patch.desktopDelivered ?? cur.desktopDelivered) ? 1 : 0,
+      JSON.stringify(patch.telegramPayload ?? cur.telegramPayload),
       JSON.stringify(patch.telegramPendingChats ?? cur.telegramPendingChats),
       JSON.stringify(patch.telegramDeliveredChats ?? cur.telegramDeliveredChats),
       patch.updatedAt,
@@ -693,7 +699,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     topic?: string;
     limit?: number;
     offset?: number;
-  }): DigestItem[] {
+  }): DigestItemRecord[] {
     const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
     const offset = Math.max(options?.offset ?? 0, 0);
     const clauses: string[] = [];
@@ -713,7 +719,10 @@ export async function openProactivityStore(directory: string, now: () => number)
         `SELECT * FROM digest_items ${where} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`,
       )
       .all(...params) as DbRow[];
-    return rows.map(toDigestItem);
+    return rows.map(row => {
+      const item = toDigestItemRecord(row);
+      return {...item, summary: item.summary.slice(0, MAX_SUMMARY_CHARS)};
+    });
   }
 
   function markDigestItemsIncluded(
@@ -732,97 +741,29 @@ export async function openProactivityStore(directory: string, now: () => number)
     }
   }
 
-  function getBriefingCursor(key = 'default'): BriefingCursorRecord {
-    const row = db.prepare('SELECT * FROM briefing_cursors WHERE key = ?').get(key) as DbRow | undefined;
-    if (!row) {
-      return {
-        key,
-        lastBriefingId: null,
-        lastDeliveredFingerprint: null,
-        lastCheckedAt: 0,
-        lastDeliveredAt: null,
-        taskWatermarkMs: 0,
-        taskWatermarkId: '',
-        routineRunWatermarkMs: 0,
-        routineRunWatermarkId: '',
-        routineDecisionWatermarkMs: 0,
-        routineDecisionWatermarkId: '',
-        memoryRecordWatermarkMs: 0,
-        memoryRecordWatermarkPath: '',
-        memoryFactWatermarkMs: 0,
-        memoryFactWatermarkId: '',
-        snapshotHashes: { tasks: {}, routines: {}, workstreams: {} },
-        updatedAt: 0,
-      };
-    }
-    return {
-      key: String(row.key),
-      lastBriefingId: optStr(row.last_briefing_id),
-      lastDeliveredFingerprint: optStr(row.last_delivered_fingerprint),
-      lastCheckedAt: Number(row.last_checked_at),
-      lastDeliveredAt: optNum(row.last_delivered_at),
-      taskWatermarkMs: Number(row.task_watermark_ms),
-      taskWatermarkId: optStr(row.task_watermark_id) ?? '',
-      routineRunWatermarkMs: Number(row.routine_run_watermark_ms),
-      routineRunWatermarkId: optStr(row.routine_run_watermark_id) ?? '',
-      routineDecisionWatermarkMs: Number(row.routine_decision_watermark_ms),
-      routineDecisionWatermarkId: optStr(row.routine_decision_watermark_id) ?? '',
-      memoryRecordWatermarkMs: Number(row.memory_record_watermark_ms),
-      memoryRecordWatermarkPath: optStr(row.memory_record_watermark_path) ?? '',
-      memoryFactWatermarkMs: Number(row.memory_fact_watermark_ms),
-      memoryFactWatermarkId: optStr(row.memory_fact_watermark_id) ?? '',
-      snapshotHashes: parseSnapshotHashes(row.snapshot_hashes_json),
-      updatedAt: Number(row.updated_at),
-    };
+  const versionQuery = db.prepare('SELECT version FROM briefing_versions WHERE key = ?');
+  const writeVersion = db.prepare('INSERT OR REPLACE INTO briefing_versions(key,version) VALUES (?,?)');
+
+  function version(key: string): string | undefined {
+    return versionQuery.get(key)?.version as string | undefined;
   }
 
-  function saveBriefingCursor(cursor: BriefingCursorRecord): void {
-    db.prepare(
-      `INSERT INTO briefing_cursors (
-        key, last_briefing_id, last_delivered_fingerprint, last_checked_at, last_delivered_at,
-        task_watermark_ms, task_watermark_id,
-        routine_run_watermark_ms, routine_run_watermark_id,
-        routine_decision_watermark_ms, routine_decision_watermark_id,
-        memory_record_watermark_ms, memory_record_watermark_path,
-        memory_fact_watermark_ms, memory_fact_watermark_id,
-        snapshot_hashes_json, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(key) DO UPDATE SET
-        last_briefing_id = excluded.last_briefing_id,
-        last_delivered_fingerprint = excluded.last_delivered_fingerprint,
-        last_checked_at = excluded.last_checked_at,
-        last_delivered_at = excluded.last_delivered_at,
-        task_watermark_ms = excluded.task_watermark_ms,
-        task_watermark_id = excluded.task_watermark_id,
-        routine_run_watermark_ms = excluded.routine_run_watermark_ms,
-        routine_run_watermark_id = excluded.routine_run_watermark_id,
-        routine_decision_watermark_ms = excluded.routine_decision_watermark_ms,
-        routine_decision_watermark_id = excluded.routine_decision_watermark_id,
-        memory_record_watermark_ms = excluded.memory_record_watermark_ms,
-        memory_record_watermark_path = excluded.memory_record_watermark_path,
-        memory_fact_watermark_ms = excluded.memory_fact_watermark_ms,
-        memory_fact_watermark_id = excluded.memory_fact_watermark_id,
-        snapshot_hashes_json = excluded.snapshot_hashes_json,
-        updated_at = excluded.updated_at`,
-    ).run(
-      cursor.key,
-      cursor.lastBriefingId,
-      cursor.lastDeliveredFingerprint,
-      cursor.lastCheckedAt,
-      cursor.lastDeliveredAt,
-      cursor.taskWatermarkMs,
-      cursor.taskWatermarkId,
-      cursor.routineRunWatermarkMs,
-      cursor.routineRunWatermarkId,
-      cursor.routineDecisionWatermarkMs,
-      cursor.routineDecisionWatermarkId,
-      cursor.memoryRecordWatermarkMs,
-      cursor.memoryRecordWatermarkPath,
-      cursor.memoryFactWatermarkMs,
-      cursor.memoryFactWatermarkId,
-      JSON.stringify(cursor.snapshotHashes),
-      cursor.updatedAt,
-    );
+  function saveVersion(key: string, value: string): void {
+    writeVersion.run(key, value);
+  }
+
+  function registerTelegramRequest(requestId: string, chatId: string): void {
+    db.prepare('INSERT OR IGNORE INTO telegram_requests VALUES (?,?)').run(requestId, chatId);
+  }
+
+  function telegramChat(requestId: string): string | undefined {
+    return db.prepare('SELECT chat_id FROM telegram_requests WHERE request_id = ?').get(requestId)?.chat_id as string | undefined;
+  }
+
+  function taskClaimed(taskId: string): boolean {
+    return Boolean(version(`terminal:${taskId}`) || db.prepare(`
+      SELECT 1 FROM briefing_pending_commits, json_each(payload_json, '$.terminalTasks')
+      WHERE value = ? LIMIT 1`).get(taskId));
   }
 
   function insertBriefing(input: {
@@ -942,14 +883,13 @@ export async function openProactivityStore(directory: string, now: () => number)
     markDigestItemsIncluded,
     insertDispatch,
     getDispatch,
-    listPendingDispatches,
+    pendingDispatchIds, pendingPayload,
     updateDispatch,
     deleteDispatch,
     savePendingBriefingCommit,
     listPendingBriefingCommits,
     deletePendingBriefingCommit,
-    getBriefingCursor,
-    saveBriefingCursor,
+    version, saveVersion, registerTelegramRequest, telegramChat, taskClaimed,
     insertBriefing,
     updateBriefingDelivery,
     hasBriefingSlot,

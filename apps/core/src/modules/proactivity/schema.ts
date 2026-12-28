@@ -166,24 +166,14 @@ CREATE INDEX IF NOT EXISTS digest_items_status_created
 CREATE INDEX IF NOT EXISTS digest_items_briefing
   ON digest_items(briefing_id) WHERE briefing_id IS NOT NULL;
 
-CREATE TABLE IF NOT EXISTS briefing_cursors (
+CREATE TABLE IF NOT EXISTS briefing_versions (
   key TEXT PRIMARY KEY,
-  last_briefing_id TEXT REFERENCES briefings(id) ON DELETE SET NULL,
-  last_delivered_fingerprint TEXT,
-  last_checked_at INTEGER NOT NULL,
-  last_delivered_at INTEGER,
-  task_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  task_watermark_id TEXT NOT NULL DEFAULT '',
-  routine_run_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  routine_run_watermark_id TEXT NOT NULL DEFAULT '',
-  routine_decision_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  routine_decision_watermark_id TEXT NOT NULL DEFAULT '',
-  memory_record_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  memory_record_watermark_path TEXT NOT NULL DEFAULT '',
-  memory_fact_watermark_ms INTEGER NOT NULL DEFAULT 0,
-  memory_fact_watermark_id TEXT NOT NULL DEFAULT '',
-  snapshot_hashes_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(snapshot_hashes_json)),
-  updated_at INTEGER NOT NULL
+  version TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS telegram_requests (
+  request_id TEXT PRIMARY KEY,
+  chat_id TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS proactive_ledger (
@@ -224,6 +214,7 @@ CREATE TABLE IF NOT EXISTS proactive_dispatches (
   source_kind TEXT NOT NULL
     CHECK(source_kind IN ('routine', 'reminder', 'presence', 'briefing', 'task', 'system')),
   source_id TEXT NOT NULL,
+  route_json TEXT CHECK(route_json IS NULL OR json_valid(route_json)),
   desktop_pending INTEGER NOT NULL DEFAULT 0 CHECK(desktop_pending IN (0, 1)),
   desktop_delivered INTEGER NOT NULL DEFAULT 0 CHECK(desktop_delivered IN (0, 1)),
   desktop_payload_json TEXT CHECK(desktop_payload_json IS NULL OR json_valid(desktop_payload_json)),
@@ -261,6 +252,7 @@ export type DigestItemRecord = DigestItem & {
 };
 
 export type TelegramDispatchPayload = {
+  progress?: Record<string, number>;
   defaultText?: string | undefined;
   perChat?: Record<string, string> | undefined;
 };
@@ -270,6 +262,7 @@ export type ProactiveDispatchRecord = {
   dedupKey: string;
   sourceKind: ProactivitySourceKind;
   sourceId: string;
+  route: Route | null;
   desktopPending: boolean;
   desktopDelivered: boolean;
   desktopPayload: Notice | null;
@@ -308,6 +301,7 @@ export type ProactiveCandidate = {
   requestId?: string | null | undefined;
   noticeEventId?: string | undefined;
   noticeKind?: Notice['kind'] | undefined;
+  unresolvedOrigin?: boolean;
   durationMs?: number | undefined;
 };
 
@@ -315,6 +309,7 @@ export type ProactiveDeliveryOutcome = {
   decision: ProactivityDecision;
   reason: string;
   deliveredChannels: DeliveryChannel[];
+  sentCount?: number;
   deliveredChatIds: string[];
   failedChatIds: string[];
 };
@@ -329,31 +324,8 @@ export type ProactiveSubmitResult = {
   delivery: Promise<ProactiveDeliveryOutcome>;
 };
 
-export type BriefingSnapshotHashes = {
-  tasks: Record<string, string>;
-  routines: Record<string, string>;
-  workstreams: Record<string, string>;
-};
-
-export type BriefingCursorRecord = {
-  key: string;
-  lastBriefingId: string | null;
-  lastDeliveredFingerprint: string | null;
-  lastCheckedAt: number;
-  lastDeliveredAt: number | null;
-  taskWatermarkMs: number;
-  taskWatermarkId: string;
-  routineRunWatermarkMs: number;
-  routineRunWatermarkId: string;
-  routineDecisionWatermarkMs: number;
-  routineDecisionWatermarkId: string;
-  memoryRecordWatermarkMs: number;
-  memoryRecordWatermarkPath: string;
-  memoryFactWatermarkMs: number;
-  memoryFactWatermarkId: string;
-  snapshotHashes: BriefingSnapshotHashes;
-  updatedAt: number;
-};
+export type Route = { storedChannel?: DeliveryChannel } & Pick<ProactiveCandidate, 'sourceKind' | 'topic' | 'automationId' |
+  'delivery' | 'channelOverride' | 'deliveryTarget'>;
 
 export type ProactivityApi = {
   getPreferences(): ProactivityPreferences;
@@ -365,7 +337,8 @@ export type ProactivityApi = {
   submit(candidate: ProactiveCandidate): ProactiveSubmitResult;
   confirmDesktopDelivery(ledgerId: string, delivered: boolean): void;
   sanitizeText(raw: string): string;
-  canSurfacePresence(composedAtMs: number): boolean;
+  registerTelegramRequest(requestId: string, chatId: string): void;
+  canSurfacePresence(composedAtMs: number, text: string): boolean;
   generateBriefing(options?: {
     kind?: BriefingKind | undefined;
     force?: boolean | undefined;

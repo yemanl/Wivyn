@@ -1,3 +1,4 @@
+import type { TaskBriefingOptions, TaskOrigin } from './ledger.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { configure, type Conversation, type ToolRegistration } from '@earendil-works/pi-durable';
 import { TASK_LIMITS, TASK_TOOL, TaskDetailsSchema, type TaskKind, type TaskMode } from '@wivyn/protocol';
@@ -38,14 +39,7 @@ export type TaskApi = {
   /** List background tasks owned by `ownerConversationId`, newest first. */
   listTasks(ownerConversationId: string, options?: { limit?: number }): BackgroundTaskRecord[];
   /** Read-only cross-conversation task query for briefings with optional ASC composite-cursor pagination. */
-  listTasksForBriefing(options?: {
-    sinceMs?: number;
-    afterId?: string;
-    includeActive?: boolean;
-    onlyActive?: boolean;
-    order?: 'asc' | 'desc';
-    limit?: number;
-  }): BackgroundTaskRecord[];
+  listTasksForBriefing(options?: TaskBriefingOptions): BackgroundTaskRecord[];
   /** Get one background task if owned by `ownerConversationId`. */
   getTask(ownerConversationId: string, taskId: string): BackgroundTaskRecord | undefined;
   /** Stop a background task if owned by `ownerConversationId` (idempotent on terminal tasks). */
@@ -452,7 +446,14 @@ export default defineModule(ctx => {
             items.map(() => ({ taskId: randomUUID(), childRequestId: randomUUID() })),
             callCtx,
           );
+          const origin = await conversations().provenanceOf(api.conversationId, api.taskId);
+          const outreachOrigin: TaskOrigin = origin?.routine
+            ? `routine:${origin.routine.automationId}`
+            : origin?.report
+              ? background.getTask(parent, origin.report.taskId)?.outreachOrigin ?? 'unknown'
+              : origin?.provenance === 'owner' ? 'owner' : 'unknown';
           const dispatched = await background.dispatch({
+            outreachOrigin,
             ownerConversationId: parent,
             parentRequestId: rootRequestId,
             parentPlanning,

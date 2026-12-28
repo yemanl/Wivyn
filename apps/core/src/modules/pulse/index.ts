@@ -55,6 +55,16 @@ export default defineModule(ctx => {
     whenReady: async () => {
       await background;
     },
+    replayDesktop(kind, id) {
+      if (kind === 'reminder') return reminders.replay(id);
+      const value = presence.read();
+      if (value.composedAt === null || String(value.composedAt) !== id || !value.text) return false;
+      ctx.emit('presence', {
+        text: ctx.use('proactivity').sanitizeText(value.text),
+        composedAt: new Date(value.composedAt).toISOString(),
+      });
+      return true;
+    },
     presence: () => presence.read(),
     markPresenceShown: at => presence.markShown(at),
     sleeps: () => sleep.records(),

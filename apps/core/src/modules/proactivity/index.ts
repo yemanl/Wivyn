@@ -1,12 +1,9 @@
 import { type AutomationRun, serve } from '@wivyn/protocol';
 import { defineModule, section } from '../../runtime/module.js';
+import { desktopAudit, digestRoute, routeAllows } from './policy.js';
 import { type BriefingEngine, createBriefingEngine } from './briefing.js';
 import { createProactivityGate, type ProactivityGate, sanitizeOutreachText } from './gate.js';
-import {
-  BRIEFING_POLL_INTERVAL_MS,
-  type ProactivityApi,
-  proactivityContract,
-} from './schema.js';
+import { BRIEFING_POLL_INTERVAL_MS, type ProactivityApi, proactivityContract } from './schema.js';
 import { openProactivityStore, type ProactivityStore } from './store.js';
 import { isInQuietHours } from './time.js';
 import { proactivityTools, renderProactivitySection } from './tools.js';
@@ -57,7 +54,6 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
     let unsubscribeAutomations = () => {};
     let timer: ReturnType<typeof setInterval> | undefined;
     let startupRecovery: Promise<void> = Promise.resolve();
-    const reconciledRunIds = new Set<string>();
     let stopped = false;
 
     const requireStore = (): ProactivityStore => {
@@ -95,23 +91,15 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
       };
     };
 
-    function handleAutomationRunCompleted(run: AutomationRun, fromReconcile = false): void {
+    function handleAutomationRunCompleted(run: AutomationRun): void {
       if (stopped || !store || !gate) return;
       if (run.status !== 'succeeded' && run.status !== 'failed') return;
 
-      if (!fromReconcile && reconciledRunIds.has(run.id)) {
-        reconciledRunIds.delete(run.id);
-        return;
-      }
+      const dedupKey = `routine:${run.automationId}:${run.id}`;
+      if (store.hasAnyLedgerEntryForDedupKey(dedupKey)) return;
 
       const automation = ctx.has('automations') ? ctx.use('automations').get(run.automationId) : undefined;
       const name = automation?.name ?? run.automationId;
-      const delivery = automation?.delivery ?? 'immediate';
-      const deliveryChannel = automation?.deliveryChannel ?? 'default';
-      const deliveryTarget = automation?.deliveryTarget ?? null;
-      const topic = automation?.topic ?? null;
-      const urgency = automation?.urgency ?? 'normal';
-
       const startedMs = Date.parse(run.startedAt);
       const finishedMs = run.finishedAt ? Date.parse(run.finishedAt) : ctx.now();
       const durationMs =
@@ -121,27 +109,26 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
 
       const body =
         run.status === 'succeeded'
-          ? (run.summary?.trim() || 'Completed.')
-          : (run.error?.trim() || run.reason?.trim() || 'Execution failed.');
+          ? run.summary?.trim() || 'Completed.'
+          : run.error?.trim() || run.reason?.trim() || 'Execution failed.';
 
-      const noticeKind =
-        run.requestId
-          ? (run.status === 'succeeded' ? ('completed' as const) : ('failed' as const))
-          : (run.status === 'failed' ? ('failed' as const) : ('proactive' as const));
+      const noticeKind = run.requestId
+        ? run.status === 'succeeded'
+          ? ('completed' as const)
+          : ('failed' as const)
+        : run.status === 'failed'
+          ? ('failed' as const)
+          : ('proactive' as const);
       const noticeEventId = run.requestId
         ? `${run.status === 'succeeded' ? 'completed' : 'failed'}:${run.requestId}`
         : `routine:${run.automationId}:${run.id}`;
 
       gate.submit({
-        dedupKey: `routine:${run.automationId}:${run.id}`,
+        dedupKey,
         sourceKind: 'routine',
         sourceId: run.id,
         automationId: run.automationId,
-        topic,
-        urgency,
-        delivery,
-        channelOverride: deliveryChannel,
-        deliveryTarget,
+        urgency: 'normal',
         title: name,
         body,
         telegramText: formatRoutineTelegramText(run, name),
@@ -158,45 +145,17 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
       if (stopped || !store || !gate || !ctx.has('automations')) return;
       const s = store;
       const autoApi = ctx.use('automations');
-      const recCursor = s.getBriefingCursor('routine_reconcile');
-      let wmMs = recCursor.routineRunWatermarkMs;
-      let wmId = recCursor.routineRunWatermarkId;
-      let advanced = false;
-
-      for (let page = 0; page < 25; page++) {
-        const runs = autoApi.runs({
-          sinceMs: wmMs,
-          afterId: wmId,
-          excludeRunning: true,
-          order: 'asc',
-          limit: 200,
-        });
-        if (runs.length === 0) break;
-        for (const run of runs) {
-          const ts = Date.parse(run.finishedAt ?? run.startedAt);
-          if (Number.isFinite(ts) && (ts > wmMs || (ts === wmMs && run.id > wmId))) {
-            wmMs = ts;
-            wmId = run.id;
-            advanced = true;
-          }
+      let sequence = Number(s.version('routine_reconcile') ?? 0);
+      for (;;) {
+        const page = autoApi.completedAfter(sequence);
+        for (const item of page) {
+          sequence = item.sequence;
+          const { run } = item;
           if (run.status !== 'succeeded' && run.status !== 'failed') continue;
-          const dedupKey = `routine:${run.automationId}:${run.id}`;
-          if (s.hasAnyLedgerEntryForDedupKey(dedupKey)) continue;
-          reconciledRunIds.add(run.id);
-          handleAutomationRunCompleted(run, true);
+          handleAutomationRunCompleted(run);
         }
-        if (runs.length < 200) break;
-      }
-
-      if (advanced) {
-        s.saveBriefingCursor({
-          ...recCursor,
-          key: 'routine_reconcile',
-          lastCheckedAt: ctx.now(),
-          routineRunWatermarkMs: wmMs,
-          routineRunWatermarkId: wmId,
-          updatedAt: ctx.now(),
-        });
+        if (page.length) s.saveVersion('routine_reconcile', String(sequence));
+        if (page.length < 200) break;
       }
     }
 
@@ -224,7 +183,8 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
       confirmDesktopDelivery: (ledgerId, delivered) =>
         requireGate().confirmDesktopDelivery(ledgerId, delivered),
       sanitizeText: raw => sanitizeOutreachText(raw),
-      canSurfacePresence: composedAtMs => requireGate().canSurfacePresence(composedAtMs),
+      registerTelegramRequest: (id, chat) => requireStore().registerTelegramRequest(id, chat),
+      canSurfacePresence: (at, text) => requireGate().canSurfacePresence(at, text),
       generateBriefing: opts => requireBriefings().generateBriefing(opts),
       drainDue: () => requireBriefings().drainDue(),
       flushDeliveries: async () => {
@@ -275,28 +235,36 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
           }),
         }),
         digestItems: async input => ({
-          items: requireStore().listDigestItems({
-            ...(input.status !== undefined ? { status: input.status } : {}),
-            ...(input.topic !== undefined ? { topic: input.topic } : {}),
-            ...(input.limit !== undefined ? { limit: input.limit } : {}),
-            ...(input.offset !== undefined ? { offset: input.offset } : {}),
-          }),
+          items: requireStore()
+            .listDigestItems({
+              ...(input.status !== undefined ? { status: input.status } : {}),
+              ...(input.topic !== undefined ? { topic: input.topic } : {}),
+              ...(input.limit !== undefined ? { limit: input.limit } : {}),
+              ...(input.offset !== undefined ? { offset: input.offset } : {}),
+            })
+            .map(item => {
+              const { automationId: _, ...wire } = item;
+              return routeAllows(requireStore(), ctx, digestRoute(item), 'desktop', false)
+                ? wire
+                : { ...wire, title: wire.sourceKind, summary: '' };
+            }),
         }),
         ledger: async input => ({
-          entries: requireStore().listLedger({
-            ...(input.sourceKind !== undefined ? { sourceKind: input.sourceKind } : {}),
-            ...(input.decision !== undefined ? { decision: input.decision } : {}),
-            ...(input.limit !== undefined ? { limit: input.limit } : {}),
-            ...(input.offset !== undefined ? { offset: input.offset } : {}),
-          }),
+          entries: requireStore()
+            .listLedger({
+              ...(input.sourceKind !== undefined ? { sourceKind: input.sourceKind } : {}),
+              ...(input.decision !== undefined ? { decision: input.decision } : {}),
+              ...(input.limit !== undefined ? { limit: input.limit } : {}),
+              ...(input.offset !== undefined ? { offset: input.offset } : {}),
+            })
+            .map(desktopAudit),
         }),
       }),
       async start() {
         stopped = false;
-        reconciledRunIds.clear();
         startupRecovery = Promise.resolve();
         store = await openProactivityStore(ctx.directory, ctx.now);
-        gate = createProactivityGate(requireStore, ctx, entry => ctx.emit('dispatched', entry));
+        gate = createProactivityGate(requireStore, ctx, entry => ctx.emit('dispatched', desktopAudit(entry)));
         briefingEngine = createBriefingEngine(
           requireStore,
           requireGate,
@@ -309,23 +277,22 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
         if (stopped) return;
         if (ctx.has('automations')) {
           unsubscribeAutomations = ctx.use('automations').onRunCompleted(run => {
-            handleAutomationRunCompleted(run, false);
+            handleAutomationRunCompleted(run);
           });
         }
-        // Reconcile interrupted/unhandled automation runs & recover any pending crash dispatches.
+        startupRecovery = requireBriefings().recover();
+        void startupRecovery.catch(error => console.error('Proactivity recovery failed', error));
         reconcileUnhandledRoutineRuns();
-        startupRecovery = (async () => {
-          if (stopped || !gate || !briefingEngine) return;
-          await gate.recoverPendingDispatches();
-          if (stopped || !briefingEngine) return;
-          await briefingEngine.reconcilePendingBriefingCommits();
-        })().catch(() => {});
 
         const pollMs = options.pollIntervalMs ?? BRIEFING_POLL_INTERVAL_MS;
         if (pollMs > 0) {
           timer = setInterval(() => {
             if (stopped || !briefingEngine) return;
-            void briefingEngine.drainDue().catch(() => {});
+            const engine = briefingEngine;
+            void engine
+              .recover()
+              .then(() => (stopped ? undefined : engine.drainDue()))
+              .catch(() => {});
           }, pollMs);
           timer.unref();
         }
@@ -339,6 +306,7 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
         unsubscribeAutomations();
         unsubscribeAutomations = () => {};
         await startupRecovery.catch(() => {});
+        await briefingEngine?.idle();
         if (gate) {
           await gate.flushDeliveries().catch(() => {});
         }
@@ -346,7 +314,6 @@ export function proactivityModule(options: ProactivityModuleOptions = {}) {
         store = undefined;
         gate = undefined;
         briefingEngine = undefined;
-        reconciledRunIds.clear();
       },
     };
   });

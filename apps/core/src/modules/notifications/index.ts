@@ -111,11 +111,10 @@ export default defineModule(ctx => {
           noticeKind: taskKind,
           durationMs,
         });
-        return;
       }
-      post({ eventId: `${taskKind}:${turn.requestId}`, conversationId, requestId: turn.requestId, kind: taskKind, durationMs });
       return;
     }
+    if (turn.provenance || !(await ctx.use('conversations').isOwnerRequest(conversationId, turn.requestId))) return;
     const kind = turn.status === 'answered' ? 'completed' : 'failed';
     post({ eventId: `${kind}:${turn.requestId}`, conversationId, requestId: turn.requestId, kind, durationMs });
   }
@@ -228,23 +227,14 @@ export default defineModule(ctx => {
       return;
     }
     if (!ctx.has('proactivity')) return;
-    if (turn.provenance === 'routine') {
-      const automationId = turn.routine?.automationId ?? null;
-      const automation =
-        automationId && ctx.has('automations')
-          ? ctx.use('automations').get(automationId)
-          : undefined;
+    if (turn.routine) {
       ctx.use('proactivity').submit({
         dedupKey: eventId,
         sourceKind: 'routine',
-        sourceId: turn.routine?.runId ?? turn.requestId,
-        automationId,
-        topic: automation ? automation.topic : 'routines',
-        urgency: automation?.urgency ?? 'normal',
-        delivery: automation?.delivery ?? 'immediate',
-        channelOverride: automation?.deliveryChannel ?? 'default',
-        deliveryTarget: automation?.deliveryTarget ?? null,
-        title: automation?.name ?? turn.routine?.name ?? 'Routine needs input',
+        sourceId: turn.routine.runId,
+        automationId: turn.routine.automationId,
+        urgency: 'normal',
+        title: turn.routine.name,
         body: kind === 'waiting_ask' ? 'A routine is waiting for your answer.' : 'A routine submitted a plan.',
         conversationId: turn.conversationId,
         requestId: turn.requestId,
@@ -253,11 +243,11 @@ export default defineModule(ctx => {
       });
       return;
     }
-    if (turn.provenance === 'backgroundTask') {
+    if (turn.report) {
       ctx.use('proactivity').submit({
         dedupKey: eventId,
         sourceKind: 'task',
-        sourceId: turn.report?.taskId ?? turn.requestId,
+        sourceId: turn.report.taskId,
         topic: 'tasks',
         urgency: 'normal',
         title: kind === 'waiting_ask' ? 'Background task needs input' : 'Background task plan ready',
@@ -269,19 +259,7 @@ export default defineModule(ctx => {
       });
       return;
     }
-    ctx.use('proactivity').submit({
-      dedupKey: eventId,
-      sourceKind: 'system',
-      sourceId: turn.requestId,
-      topic: null,
-      urgency: 'normal',
-      title: kind === 'waiting_ask' ? 'Waiting for input' : 'Plan ready',
-      body: kind === 'waiting_ask' ? 'An automated turn is waiting for your answer.' : 'An automated turn submitted a plan.',
-      conversationId: turn.conversationId,
-      requestId: turn.requestId,
-      noticeEventId: eventId,
-      noticeKind: kind,
-    });
+    // Missing or ambiguous attribution has no safe audience.
   }
 
   const announced = (tool: ModuleTool): ModuleTool => ({

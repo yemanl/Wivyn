@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
+import { startConfigurableTelegram } from './telegram-fixture.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -17,63 +17,6 @@ import {
   toolCalls,
   until,
 } from '../../testing/core.js';
-
-type SentTelegram = { chatId: string; text: string };
-
-async function startConfigurableTelegram(
-  expectedToken: string,
-  shouldFailChat: (chatId: string) => boolean = () => false,
-) {
-  const sent: SentTelegram[] = [];
-  const server: Server = createServer(async (req, res) => {
-    const url = req.url ?? '';
-    const prefix = `/bot${expectedToken}/`;
-    if (!url.startsWith(prefix)) {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: false, description: 'unauthorized' }));
-      return;
-    }
-    const method = url.slice(prefix.length).split('?')[0];
-    let raw = '';
-    for await (const chunk of req) raw += chunk;
-    const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-    if (method === 'getMe') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, result: { id: 1, is_bot: true, username: 'wivyn_fix_bot' } }));
-      return;
-    }
-    if (method === 'getUpdates') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, result: [] }));
-      return;
-    }
-    if (method === 'sendMessage') {
-      const chatId = String(body.chat_id ?? '');
-      if (shouldFailChat(chatId)) {
-        res.writeHead(400, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ ok: false, description: 'simulated_telegram_error' }));
-        return;
-      }
-      sent.push({ chatId, text: String(body.text ?? '') });
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, result: { message_id: sent.length } }));
-      return;
-    }
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, result: true }));
-  });
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  const addr = server.address();
-  assert.ok(addr && typeof addr !== 'string');
-  return {
-    baseUrl: `http://127.0.0.1:${addr.port}`,
-    sent,
-    async close() {
-      server.closeAllConnections();
-      await new Promise<void>(resolve => server.close(() => resolve()));
-    },
-  };
-}
 
 const noticesOf = (core: TestCore): Notice[] =>
   core.events
@@ -522,7 +465,7 @@ test('H2 + H3 + M1 + M7: routine telegram_send enforces routing/target/mute/desk
     );
     assert.equal(telegram.sent.length, tgBeforeUnknown, 'H2: unknown provenance telegram_send must NOT bypass quiet hours');
     assert.ok(
-      JSON.stringify(unknownRes.output).includes('buffered_digest'),
+      JSON.stringify(unknownRes.output).includes('unresolved_origin'),
       `H2: unknown provenance telegram_send must fail closed into gate, got ${JSON.stringify(unknownRes)}`,
     );
   } finally {
@@ -563,10 +506,14 @@ test('H4 + H5 + M5: recipient-scoped briefing isolation, recoverable Telegram br
       briefings: { morningEnabled: true, morningMinute: 8 * 60 + 30, delivery: 'telegram' },
     });
 
+    const routine = {mode:'script_only',scheduleKind:'interval',intervalMinutes:60,scriptPath:'check.sh'} as const;
+    const chatRoutine = await core.automations.create({...routine,name:'chat',deliveryChannel:'telegram',deliveryTarget:'chatA'});
+    const desktopRoutine = await core.automations.create({...routine,name:'desktop',deliveryChannel:'desktop',delivery:'digest'});
     // H4: Buffer a chatA-targeted Telegram item and a desktop-only item during quiet hours.
     ctx.use('proactivity').submit({
       dedupKey: 'h4:chatA-only',
       sourceKind: 'routine',
+      automationId: chatRoutine.id,
       sourceId: 'rA',
       urgency: 'normal',
       channelOverride: 'telegram',
@@ -577,6 +524,7 @@ test('H4 + H5 + M5: recipient-scoped briefing isolation, recoverable Telegram br
     ctx.use('proactivity').submit({
       dedupKey: 'h4:desktop-only',
       sourceKind: 'routine',
+      automationId: desktopRoutine.id,
       sourceId: 'rDesk',
       urgency: 'digest',
       channelOverride: 'desktop',
@@ -641,11 +589,20 @@ test('H4 + H5 + M5: recipient-scoped briefing isolation, recoverable Telegram br
       });
     }
     const tgBeforeM5 = telegram.sent.length;
+    let offset = tgBeforeM5;
+    const batchCount = () => {
+      const batch = telegram.sent.slice(offset);
+      offset = telegram.sent.length;
+      const pair = ['chatA','chatB'].map(chat => batch.filter(m => m.chatId === chat).map(m => m.text).join('\n'));
+      assert.equal(pair[0], pair[1]);
+      assert.ok(pair[0] && pair[0].length <= 4000);
+      assert.ok(!pair[0].includes('… (truncated)'));
+      return pair[0].match(/Batch Item #/g)!.length;
+    };
     const firstM5 = await core.proactivity.generateBriefing({ deliver: true });
     assert.equal(firstM5.outcome, 'delivered');
-    assert.ok(firstM5.renderedText && firstM5.renderedText.length <= 4_000);
-    assert.ok(!firstM5.renderedText.includes('… (truncated)'), 'M5 must fit items cleanly without silent truncation');
-    const firstCount = firstM5.digestItemCount;
+    assert.equal(firstM5.renderedText, null);
+    const firstCount = batchCount();
     assert.ok(firstCount >= 10 && firstCount < 50, `expected partial batch, got ${firstCount}`);
     assert.equal(
       (await core.proactivity.digestItems({ status: 'pending' })).items.length,
@@ -658,12 +615,14 @@ test('H4 + H5 + M5: recipient-scoped briefing isolation, recoverable Telegram br
       now += 1_000;
       const nextB = await core.proactivity.generateBriefing({ deliver: true });
       if (nextB.outcome === 'silent_no_changes') break;
-      assert.ok(nextB.renderedText && nextB.renderedText.length <= 4_000);
-      assert.ok(!nextB.renderedText.includes('… (truncated)'));
-      deliveredTotal += nextB.digestItemCount;
+      assert.equal(nextB.renderedText, null);
+      deliveredTotal += batchCount();
     }
     assert.equal(deliveredTotal, 50, 'all 50 items must eventually be delivered without loss');
-    assert.ok(telegram.sent.length > tgBeforeM5);
+    for (const chat of ['chatA','chatB']) {
+      const texts = telegram.sent.slice(tgBeforeM5).filter(m => m.chatId === chat).map(m => m.text).join(' ');
+      assert.deepEqual(texts.match(/Batch Item #\d+/g), Array.from({length:50},(_,i) => `Batch Item #${String(i+1).padStart(2,'0')}`));
+    }
   } finally {
     await core.close();
     await telegram.close();
@@ -926,18 +885,13 @@ test('H6 + M7 partial + M8 + M3 + M9 + M10 + L2: crash-recoverable outbox, parti
     assert.equal((await core.pulse.presence({})).text, null, 'M3: un-gated presence must fail closed on telegram-only delivery');
 
     // M8 verification: interrupted automation run reached proactivity subscriber and was delivered to Telegram!
-    assert.ok(
-      telegram.sent.some(m => m.text.includes('Clearable Routine') && m.text.includes('interrupted_by_restart')),
-      'M8: interrupted automation recovery must reach proactivity gate and deliver per routine policy',
-    );
+    assert.deepEqual(telegram.sent.filter(m => m.text.includes('Clearable Routine') &&
+      m.text.includes('interrupted_by_restart')).map(m => m.chatId), ['chatA', 'chatB']);
 
     // H6 verification: crash-window reminder is NOT suppressed by dedup; scan() emits it and transitions ledger to delivered!
     await core.proactivity.updatePreferences({ defaultDelivery: 'desktop' });
     await ctx.use('pulse').drainDue();
-    assert.ok(
-      remindersOf(core).some(r => r.id === crashRemId),
-      'H6: reminder pending in crash window must still emit after restart',
-    );
+    assert.equal(remindersOf(core).filter(r => r.id === crashRemId).length, 1);
     const crashLedgerAfter = (await core.proactivity.ledger({ sourceKind: 'reminder', decision: 'delivered' })).entries.find(
       e => e.id === crashLedgerId,
     );
@@ -1009,6 +963,19 @@ test('H7 + M2: bounded briefing pagination never loses >50 tasks/facts/deactivat
     const convId = await core.root();
     const failTaskId = 'bg-fail-m2-real-id';
     const failReportReqId = randomUUID();
+    const taskDb = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
+    taskDb.prepare(`INSERT INTO background_tasks
+      (id, owner_conversation_id, outreach_origin, child_request_id, kind, description, prompt, status,
+       report_request_id, reported_at, created_at, ended_at)
+      VALUES (?, ?, 'owner', ?, 'explore', 'Failing bg check', 'p', 'failed', ?, ?, ?, ?)`)
+      .run(failTaskId, convId, randomUUID(), failReportReqId, now, now, now);
+    const bufferedTaskId = 'h7-task-buffered-dup-check';
+    taskDb.prepare(`INSERT INTO background_tasks
+      (id, owner_conversation_id, outreach_origin, child_request_id, kind, description, prompt, status,
+       report_request_id, reported_at, created_at, ended_at)
+      VALUES (?, ?, 'owner', ?, 'explore', 'Buffered task row', 'p', 'finished', ?, ?, ?, ?)`)
+      .run(bufferedTaskId,convId,randomUUID(),randomUUID(),now,now,now);
+    taskDb.close();
     await ctx.use('conversations').admitInternalReport({
       conversationId: convId,
       requestId: failReportReqId,
@@ -1036,8 +1003,8 @@ test('H7 + M2: bounded briefing pagination never loses >50 tasks/facts/deactivat
 
     // M2b: Buffered task completion in digest_items must appear ONCE in Digest and NEVER duplicate in taskChanges;
     //      muted `tasks` topic must NEVER resurface in briefing taskChanges!
-    const bufferedTaskId = 'h7-task-buffered-dup-check';
     ctx.use('proactivity').submit({
+      conversationId: convId,
       dedupKey: `task:${bufferedTaskId}`,
       sourceKind: 'task',
       sourceId: bufferedTaskId,
@@ -1104,16 +1071,15 @@ test('H7 + M2: bounded briefing pagination never loses >50 tasks/facts/deactivat
     const tasksDb = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
     const insTask = tasksDb.prepare(
       `INSERT INTO background_tasks (
-        id, owner_conversation_id, parent_request_id, child_conversation_id, child_native_id,
+        id, owner_conversation_id, outreach_origin, parent_request_id, child_conversation_id, child_native_id,
         child_request_id, kind, description, prompt, status, result_summary, error,
         report_request_id, reported_at, cleanup_pending, created_at, started_at, ended_at
-      ) VALUES (?, ?, NULL, NULL, NULL, ?, 'explore', ?, 'p', 'finished', 'ok', NULL, ?, ?, 0, ?, ?, ?)`,
+      ) VALUES (?, ?, 'owner', NULL, NULL, NULL, ?, 'explore', ?, 'p', 'finished', 'ok', NULL, ?, ?, 0, ?, ?, ?)`,
     );
     for (let i = 1; i <= 55; i++) {
       const id = `h7-task-${String(i).padStart(3, '0')}`;
       insTask.run(id, convId, `cr-${id}`, `Task ${id}`, `rr-${id}`, sameTs, sameTs, sameTs, sameTs);
     }
-    insTask.run(bufferedTaskId, convId, `cr-${bufferedTaskId}`, 'Buffered task row', `rr-${bufferedTaskId}`, sameTs, sameTs, sameTs, sameTs);
     tasksDb.close();
 
     const autoDb = new DatabaseSync(join(root, 'data', 'modules', 'automations', 'automations.sqlite'));
@@ -1131,15 +1097,12 @@ test('H7 + M2: bounded briefing pagination never loses >50 tasks/facts/deactivat
       insRun.run(`h7-silent-${String(i).padStart(3, '0')}`, h7Auto.id, 'silent', null, sameTs + i, sameTs + i);
     }
     insRun.run('h7-actionable-211', h7Auto.id, 'succeeded', 'Found real signal after 210 silent runs', sameTs + 1000, sameTs + 1000);
+    const sequence = autoDb.prepare('SELECT max(sequence) AS n FROM outreach_completions').get()!.n;
     autoDb.close();
 
-    // Pre-mark reconcile cursor past h7-actionable-211 so briefing tests raw unhandled run discovery behind 210 silent runs.
+    // Advance only reconciliation, leaving the raw briefing stream untouched.
     const proactDb = new DatabaseSync(join(root, 'data', 'modules', 'proactivity', 'proactivity.sqlite'));
-    proactDb.prepare(
-      `INSERT OR REPLACE INTO briefing_cursors (
-        key, last_checked_at, routine_run_watermark_ms, routine_run_watermark_id, snapshot_hashes_json, updated_at
-      ) VALUES ('routine_reconcile', ?, ?, 'h7-actionable-211', '{}', ?)`,
-    ).run(sameTs + 2000, sameTs + 2000, sameTs + 2000);
+    proactDb.prepare("INSERT OR REPLACE INTO briefing_versions VALUES ('routine_reconcile', ?)").run(String(sequence));
     proactDb.close();
 
     now = sameTs + 5_000;

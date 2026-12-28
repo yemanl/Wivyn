@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { DeliveryChannel, Notice } from '@wivyn/protocol';
+import type { PendingBriefingPayload } from './briefing-helpers.js';
+import { createDeliveryQueue } from './delivery.js';
+import { resolveCandidate } from './policy.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import {
   expandChannel,
@@ -10,7 +13,6 @@ import {
 import {
   type DigestSourceKind,
   MAX_BODY_PREVIEW_CHARS,
-  MAX_SUMMARY_CHARS,
   MAX_TITLE_CHARS,
   normalizeTopicSlug,
   type ProactiveCandidate,
@@ -37,33 +39,18 @@ function formatDefaultTelegramText(
   return `${safeTitle}\n${safeBody}`;
 }
 
-function buildDeliveredChannels(desktopDelivered: boolean, telegramDeliveredChats: readonly string[]): DeliveryChannel[] {
-  const out: DeliveryChannel[] = [];
-  if (desktopDelivered) out.push('desktop');
-  if (telegramDeliveredChats.length > 0) out.push('telegram');
-  return out;
-}
-
 export function createProactivityGate(
   store: () => ProactivityStore,
   ctx: ModuleContext,
   emitDispatched: (entry: ProactiveLedgerEntry) => void,
 ) {
-  const inFlight = new Set<Promise<unknown>>();
-
-  function trackDelivery<T>(promise: Promise<T>): Promise<T> {
-    inFlight.add(promise);
-    void promise.finally(() => {
-      inFlight.delete(promise);
-    });
-    return promise;
-  }
-
-  async function flushDeliveries(): Promise<void> {
-    while (inFlight.size > 0) {
-      await Promise.allSettled([...inFlight]);
-    }
-  }
+  const {
+    confirmDesktopDelivery,
+    dispatchTelegramPending,
+    recoverPendingDispatches,
+    flushDeliveries,
+    allowed,
+  } = createDeliveryQueue(store, ctx, emitDispatched);
 
   function resolveTelegramTargetChats(
     targetChatId: string | null,
@@ -75,7 +62,9 @@ export function createProactivityGate(
       return [];
     }
     if (perChatKeys) {
-      return perChatKeys.filter(id => status.allowedChatIds.includes(id));
+      return perChatKeys.filter(
+        id => (!targetChatId || id === targetChatId) && status.allowedChatIds.includes(id),
+      );
     }
     if (targetChatId) {
       return status.allowedChatIds.includes(targetChatId) ? [targetChatId] : [];
@@ -90,7 +79,7 @@ export function createProactivityGate(
     return ctx.has('notifications');
   }
 
-  function canSurfacePresence(composedAtMs: number): boolean {
+  function canSurfacePresence(composedAtMs: number, text: string): boolean {
     const s = store();
     const nowMs = ctx.now();
     const prefs = s.getPreferences();
@@ -101,7 +90,7 @@ export function createProactivityGate(
       prefs,
       nowMs,
     });
-    if (policy.mode === 'muted' || policy.mode === 'digest') {
+    if (policy.mode !== 'immediate' || policy.channel === 'telegram') {
       return false;
     }
     if (isInQuietHours(nowMs, prefs.quietHours)) {
@@ -118,245 +107,29 @@ export function createProactivityGate(
         return authoritative.channelsDelivered.includes('desktop');
       }
       if (authoritative.decision === 'pending') {
-        return authoritative.channelsAttempted.includes('desktop');
+        if (!authoritative.channelsAttempted.includes('desktop')) return false;
+        confirmDesktopDelivery(authoritative.id, true);
+        return true;
       }
       return false;
     }
-    // No gate decision recorded yet (e.g. crash before notify or imported state):
-    // fail closed unless desktop is an effective channel AND budget permits surfacing.
-    if (!expandChannel(policy.channel).includes('desktop')) {
-      return false;
-    }
-    const usage = s.countBudgetUsage(nowMs, prefs.quietHours.timezone);
-    if (usage.hourUsed >= prefs.maxPerHour || usage.dayUsed >= prefs.maxPerDay) {
-      return false;
-    }
+    const reservation = submit({
+      dedupKey,
+      sourceKind: 'presence',
+      sourceId: String(composedAtMs),
+      topic: 'presence',
+      title: 'Wivyn',
+      body: text,
+      urgency: 'normal',
+      restrictToChannels: ['desktop'],
+    });
+    if (reservation.decision !== 'pending') return false;
+    confirmDesktopDelivery(reservation.ledgerId, true);
     return true;
   }
 
-  function settleDispatchIfComplete(
-    ledgerId: string,
-    failureReason = 'delivery_failed',
-  ): ProactiveLedgerEntry | undefined {
-    const s = store();
-    const dispatch = s.getDispatch(ledgerId);
-    if (!dispatch) return s.getLedgerEntry(ledgerId);
-    if (dispatch.desktopPending || dispatch.telegramPendingChats.length > 0) {
-      const deliveredChannels = buildDeliveredChannels(
-        dispatch.desktopDelivered,
-        dispatch.telegramDeliveredChats,
-      );
-      if (deliveredChannels.length > 0) {
-        return s.updateLedgerDelivery(ledgerId, {
-          channelsDelivered: deliveredChannels,
-        });
-      }
-      return s.getLedgerEntry(ledgerId);
-    }
-
-    const deliveredChannels = buildDeliveredChannels(
-      dispatch.desktopDelivered,
-      dispatch.telegramDeliveredChats,
-    );
-    const updated = s.inTransaction(() => {
-      const entry =
-        deliveredChannels.length > 0
-          ? s.updateLedgerDelivery(ledgerId, {
-              decision: 'delivered',
-              channelsDelivered: deliveredChannels,
-              countsTowardBudget: dispatch.countsTowardBudget,
-            })
-          : s.updateLedgerDelivery(ledgerId, {
-              decision: 'failed',
-              reason: failureReason,
-              channelsDelivered: [],
-              countsTowardBudget: false,
-            });
-      s.deleteDispatch(ledgerId);
-      return entry;
-    });
-    if (updated) emitDispatched(updated);
-    return updated;
-  }
-
-  function confirmDesktopDelivery(ledgerId: string, delivered: boolean): void {
-    const s = store();
-    const dispatch = s.getDispatch(ledgerId);
-    if (!dispatch) return;
-    s.updateDispatch(ledgerId, {
-      desktopPending: false,
-      desktopDelivered: delivered,
-      updatedAt: ctx.now(),
-    });
-    settleDispatchIfComplete(ledgerId, 'desktop_delivery_failed');
-  }
-
-  async function dispatchTelegramPending(ledgerId: string): Promise<ProactiveDeliveryOutcome> {
-    const s = store();
-    const initial = s.getDispatch(ledgerId);
-    if (!initial) {
-      const ledger = s.getLedgerEntry(ledgerId);
-      return {
-        decision: ledger?.decision ?? 'failed',
-        reason: ledger?.reason ?? 'missing_dispatch',
-        deliveredChannels: ledger?.channelsDelivered ?? [],
-        deliveredChatIds: [],
-        failedChatIds: [],
-      };
-    }
-
-    const deliveredChats = [...initial.telegramDeliveredChats];
-    const remainingChats = [...initial.telegramPendingChats];
-    const failedChats: string[] = [];
-
-    if (!ctx.has('channels')) {
-      failedChats.push(...remainingChats);
-    } else {
-      const channelsApi = ctx.use('channels');
-      for (const chatId of [...remainingChats]) {
-        const text =
-          initial.telegramPayload?.perChat?.[chatId] ?? initial.telegramPayload?.defaultText ?? '';
-        if (!text) {
-          // Nothing to send for this chat; drop from pending without failing.
-          const idx = remainingChats.indexOf(chatId);
-          if (idx >= 0) remainingChats.splice(idx, 1);
-          continue;
-        }
-        try {
-          const res = await channelsApi.sendToOwner(text, { chatId });
-          if (res.sentCount > 0) {
-            const idx = remainingChats.indexOf(chatId);
-            if (idx >= 0) remainingChats.splice(idx, 1);
-            if (!deliveredChats.includes(chatId)) deliveredChats.push(chatId);
-            // Persist per-chat progress immediately so a crash before the next chat never duplicates this one.
-            s.inTransaction(() => {
-              const cur = s.getDispatch(ledgerId);
-              if (!cur) return;
-              s.updateDispatch(ledgerId, {
-                telegramPendingChats: remainingChats,
-                telegramDeliveredChats: deliveredChats,
-                updatedAt: ctx.now(),
-              });
-              const deliveredChannels = buildDeliveredChannels(cur.desktopDelivered, deliveredChats);
-              s.updateLedgerDelivery(ledgerId, {
-                channelsDelivered: deliveredChannels,
-              });
-            });
-          } else {
-            failedChats.push(chatId);
-          }
-        } catch {
-          failedChats.push(chatId);
-        }
-      }
-    }
-
-    const current = s.getDispatch(ledgerId);
-    if (!current) {
-      const ledger = s.getLedgerEntry(ledgerId);
-      return {
-        decision: ledger?.decision ?? 'delivered',
-        reason: ledger?.reason ?? 'approved',
-        deliveredChannels: ledger?.channelsDelivered ?? [],
-        deliveredChatIds: deliveredChats,
-        failedChatIds: failedChats,
-      };
-    }
-
-    if (failedChats.length === 0) {
-      const finalEntry = settleDispatchIfComplete(ledgerId, 'telegram_delivery_empty');
-      return {
-        decision: finalEntry?.decision ?? 'delivered',
-        reason: finalEntry?.reason ?? 'approved',
-        deliveredChannels: finalEntry?.channelsDelivered ?? buildDeliveredChannels(current.desktopDelivered, deliveredChats),
-        deliveredChatIds: deliveredChats,
-        failedChatIds: [],
-      };
-    }
-
-    // Some or all Telegram chats failed.
-    const anyDelivered = current.desktopDelivered || deliveredChats.length > 0;
-    if (!anyDelivered && !current.desktopPending) {
-      // Every attempted channel failed: mark ledger failed, release budget, clear outbox so retries can re-submit.
-      const failedEntry = s.inTransaction(() => {
-        const entry = s.updateLedgerDelivery(ledgerId, {
-          decision: 'failed',
-          reason: 'telegram_delivery_failed',
-          channelsDelivered: [],
-          countsTowardBudget: false,
-        });
-        s.deleteDispatch(ledgerId);
-        return entry;
-      });
-      if (failedEntry) emitDispatched(failedEntry);
-      return {
-        decision: 'failed',
-        reason: 'telegram_delivery_failed',
-        deliveredChannels: [],
-        deliveredChatIds: [],
-        failedChatIds: failedChats,
-      };
-    }
-
-    // Partial delivery: preserve already-delivered chats/desktop and keep ONLY failed chats pending in outbox
-    // so recovery retries only the failed chats without ever duplicating succeeded recipients or releasing budget.
-    const deliveredChannels = buildDeliveredChannels(current.desktopDelivered, deliveredChats);
-    const partialReason =
-      deliveredChats.length > 0 ? 'partial_telegram_delivery' : 'telegram_delivery_failed';
-    const updated = s.inTransaction(() => {
-      s.updateDispatch(ledgerId, {
-        telegramPendingChats: failedChats,
-        telegramDeliveredChats: deliveredChats,
-        updatedAt: ctx.now(),
-      });
-      return s.updateLedgerDelivery(ledgerId, {
-        channelsDelivered: deliveredChannels,
-        countsTowardBudget: current.countsTowardBudget,
-        reason: partialReason,
-      });
-    });
-    if (updated) emitDispatched(updated);
-    return {
-      decision: updated?.decision ?? 'pending',
-      reason: partialReason,
-      deliveredChannels,
-      deliveredChatIds: deliveredChats,
-      failedChatIds: failedChats,
-    };
-  }
-
-  async function recoverPendingDispatches(): Promise<void> {
-    const s = store();
-    const pending = s.listPendingDispatches();
-    for (const dispatch of pending) {
-      if (
-        dispatch.desktopPending &&
-        !dispatch.desktopDelivered &&
-        dispatch.desktopPayload &&
-        dispatch.sourceKind !== 'reminder' &&
-        dispatch.sourceKind !== 'presence' &&
-        ctx.has('notifications')
-      ) {
-        let ok = false;
-        try {
-          ctx.use('notifications').post(dispatch.desktopPayload);
-          ok = true;
-        } catch {
-          ok = false;
-        }
-        confirmDesktopDelivery(dispatch.ledgerId, ok);
-      }
-
-      const refreshed = s.getDispatch(dispatch.ledgerId);
-      if (refreshed && refreshed.telegramPendingChats.length > 0) {
-        await trackDelivery(dispatchTelegramPending(dispatch.ledgerId));
-      } else if (refreshed && !refreshed.desktopPending) {
-        settleDispatchIfComplete(dispatch.ledgerId, 'recovery_failed');
-      }
-    }
-  }
-
-  function submit(candidate: ProactiveCandidate): ProactiveSubmitResult {
+  function submit(input: ProactiveCandidate, briefing?: PendingBriefingPayload): ProactiveSubmitResult {
+    const candidate = resolveCandidate(ctx, input);
     const s = store();
     const nowMs = ctx.now();
 
@@ -389,8 +162,12 @@ export function createProactivityGate(
 
       // 2. Durable deduplication & crash-pending resume across restarts.
       const existing = s.findTerminalOrPendingLedgerByDedupKey(candidate.dedupKey);
-      if (existing) {
-        if (existing.decision === 'pending') {
+      const claimed =
+        candidate.sourceKind === 'task' &&
+        candidate.dedupKey === `task:${candidate.sourceId}` &&
+        s.taskClaimed(candidate.sourceId);
+      if (existing || claimed) {
+        if (existing?.decision === 'pending') {
           const existingDispatch = s.getDispatch(existing.id);
           if (
             existingDispatch &&
@@ -398,6 +175,17 @@ export function createProactivityGate(
             existingDispatch.desktopPending &&
             !existingDispatch.desktopDelivered
           ) {
+            if (!allowed(existingDispatch, 'desktop')) {
+              return {
+                decision: 'deferred_quiet',
+                reason: 'delivery_deferred',
+                ledgerEntry: existing,
+                approvedChannels: [],
+                dispatchDesktopNotice: null,
+                hasTelegramPending: false,
+                telegramTargetChats: [],
+              };
+            }
             return {
               decision: 'pending',
               reason: existing.reason,
@@ -450,6 +238,15 @@ export function createProactivityGate(
       let effectiveMode = policy.mode;
       let modeReason = policy.modeReason;
       const resolvedChannel = policy.channel;
+      const tasks =
+        candidate.sourceKind === 'task' ? s.getActiveOverride('topic', 'tasks', nowMs) : undefined;
+      if (candidate.unresolvedOrigin || tasks?.mode === 'muted') {
+        effectiveMode = 'muted';
+        modeReason = candidate.unresolvedOrigin ? 'unresolved_origin' : 'topic_override';
+      } else if (tasks?.mode === 'digest' && effectiveMode === 'immediate') {
+        effectiveMode = 'digest';
+        modeReason = 'topic_override';
+      }
 
       if (effectiveMode === 'immediate' && candidate.urgency === 'digest') {
         effectiveMode = 'digest';
@@ -486,8 +283,10 @@ export function createProactivityGate(
       }
 
       // Check channel restriction early for restricted callers (e.g. telegram_send from a desktop-only routine).
-      const requestedChannels = expandChannel(resolvedChannel).filter(ch =>
-        candidate.restrictToChannels ? candidate.restrictToChannels.includes(ch) : true,
+      const requestedChannels = expandChannel(resolvedChannel).filter(
+        ch =>
+          (!tasks?.deliveryChannel || expandChannel(tasks.deliveryChannel).includes(ch)) &&
+          (!candidate.restrictToChannels || candidate.restrictToChannels.includes(ch)),
       );
       if (requestedChannels.length === 0) {
         const entry = s.insertLedgerRow({
@@ -530,7 +329,7 @@ export function createProactivityGate(
             automationId: candidate.automationId ?? null,
             topic,
             title: safeTitle,
-            summary: (safeBody || safeTitle).slice(0, MAX_SUMMARY_CHARS),
+            summary: safeBody || safeTitle,
             conversationId: candidate.conversationId ?? null,
             requestId: candidate.requestId ?? null,
             deliveryChannel: effectiveDigestChannel,
@@ -611,7 +410,7 @@ export function createProactivityGate(
               automationId: candidate.automationId ?? null,
               topic,
               title: safeTitle,
-              summary: (safeBody || safeTitle).slice(0, MAX_SUMMARY_CHARS),
+              summary: safeBody || safeTitle,
               conversationId: candidate.conversationId ?? null,
               requestId: candidate.requestId ?? null,
               deliveryChannel: effectiveDigestChannel,
@@ -659,7 +458,7 @@ export function createProactivityGate(
               automationId: candidate.automationId ?? null,
               topic,
               title: safeTitle,
-              summary: (safeBody || safeTitle).slice(0, MAX_SUMMARY_CHARS),
+              summary: safeBody || safeTitle,
               conversationId: candidate.conversationId ?? null,
               requestId: candidate.requestId ?? null,
               deliveryChannel: effectiveDigestChannel,
@@ -812,6 +611,14 @@ export function createProactivityGate(
         dedupKey: candidate.dedupKey,
         sourceKind: candidate.sourceKind,
         sourceId: candidate.sourceId,
+        route: {
+          sourceKind: candidate.sourceKind,
+          automationId: candidate.automationId,
+          topic,
+          delivery: candidate.delivery,
+          channelOverride: candidate.channelOverride,
+          deliveryTarget: targetChatId,
+        },
         desktopPending: desktopApproved,
         desktopDelivered: false,
         desktopPayload: dispatchDesktopNotice,
@@ -822,6 +629,13 @@ export function createProactivityGate(
         createdAt: nowMs,
       });
 
+      if (briefing)
+        s.savePendingBriefingCommit({
+          briefingId: briefing.briefingId,
+          ledgerId,
+          payloadJson: JSON.stringify(briefing),
+          createdAt: nowMs,
+        });
       return {
         decision: 'pending',
         reason: entry.reason,
@@ -868,7 +682,7 @@ export function createProactivityGate(
     // Asynchronous Telegram dispatch (per-chat durable progress, tracked for flushDeliveries & shutdown).
     let delivery: Promise<ProactiveDeliveryOutcome>;
     if (plan.hasTelegramPending) {
-      delivery = trackDelivery(dispatchTelegramPending(plan.ledgerEntry.id));
+      delivery = dispatchTelegramPending(plan.ledgerEntry.id);
     } else {
       const latest = s.getLedgerEntry(plan.ledgerEntry.id);
       delivery = Promise.resolve({

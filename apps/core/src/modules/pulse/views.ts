@@ -131,7 +131,7 @@ export function pulseViews(
         value.text !== null &&
         value.composedAt !== null &&
         ctx.has('proactivity') &&
-        !ctx.use('proactivity').canSurfacePresence(value.composedAt)
+        !ctx.use('proactivity').canSurfacePresence(value.composedAt, value.text)
       ) {
         return { text: null, composedAt: null };
       }

@@ -262,6 +262,7 @@ export type ConversationsApi = {
   /** The active context boundary changes after compaction/context edits, clearing per-context mind exclusions. */
   inputState(conversationId: string): Promise<{ root: boolean; epoch: number }>;
   evidenceTurns(conversationId: string): Promise<readonly EvidenceTurn[]>;
+  isOwnerRequest(conversationId: string, requestId: string): Promise<boolean>;
   requestEntry(conversationId: string, requestId: string): Promise<number | undefined>;
   /**
    * Verifies that `conversationId` can be forked at `requestId` right now (`unknown_conversation`, `unknown_request`,

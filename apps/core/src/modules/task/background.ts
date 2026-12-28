@@ -1,3 +1,4 @@
+import type { TaskBriefingOptions, TaskOrigin } from './ledger.js';
 import { withAbortSignal } from '@earendil-works/chord/context';
 import type {
   Agent,
@@ -33,6 +34,7 @@ export type BackgroundTaskItem = {
 };
 
 export type BackgroundDispatchContext = {
+  outreachOrigin: TaskOrigin;
   ownerConversationId: string;
   parentRequestId: string | null;
   parentPlanning: boolean;
@@ -396,6 +398,7 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
       id: item.taskId,
       ownerConversationId: input.ownerConversationId,
       parentRequestId: input.parentRequestId,
+      outreachOrigin: input.outreachOrigin,
       childRequestId: item.childRequestId,
       kind: item.kind,
       description: item.description,
@@ -505,11 +508,7 @@ export function createBackgroundTaskManager(deps: BackgroundManagerDeps) {
     return Promise.all(normalizedItems.map(item => dispatchOne(input, item)));
   }
 
-  function listTasksForBriefing(options?: {
-    sinceMs?: number;
-    includeActive?: boolean;
-    limit?: number;
-  }): BackgroundTaskRecord[] {
+  function listTasksForBriefing(options?: TaskBriefingOptions): BackgroundTaskRecord[] {
     const ledger = getLedger();
     if (!ledger) return [];
     return ledger.listTasksForBriefing(options);

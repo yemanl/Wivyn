@@ -731,6 +731,12 @@ export default defineModule(ctx => {
           Boolean(entry.parent),
         );
       },
+      async isOwnerRequest(conversationId, requestId) {
+        const {conversation, entry} = await find(conversationId, true);
+        if (entry.parent || entry.origin === 'pulse') return false;
+        const row = (await ledger(conversation)).requests.find(item => item.requestId === requestId);
+        return !!row && !row.origin && !row.routine && !row.report;
+      },
       async requestEntry(conversationId, requestId) {
         const { conversation } = await find(conversationId, true);
         return (await requests(conversation)).find(request => request.requestId === requestId)?.entry;

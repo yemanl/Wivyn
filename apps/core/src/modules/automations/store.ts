@@ -72,6 +72,21 @@ export async function openAutomationsStore(
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
   db.exec(AUTOMATIONS_SCHEMA);
   migrateAutomationsSchema(db);
+  // Install before interrupted runs are finalized. Existing terminal history is deliberately absent.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS outreach_completions (
+      sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id TEXT NOT NULL UNIQUE REFERENCES automation_runs(id) ON DELETE CASCADE
+    );
+    CREATE TRIGGER IF NOT EXISTS outreach_insert AFTER INSERT ON automation_runs
+    WHEN NEW.status != 'running' BEGIN
+      INSERT INTO outreach_completions(run_id) VALUES (NEW.id) ON CONFLICT(run_id) DO NOTHING;
+    END;
+    CREATE TRIGGER IF NOT EXISTS outreach_finish AFTER UPDATE OF status ON automation_runs
+    WHEN OLD.status = 'running' AND NEW.status != 'running' BEGIN
+      INSERT INTO outreach_completions(run_id) VALUES (NEW.id) ON CONFLICT(run_id) DO NOTHING;
+    END;
+  `);
   const eventAuditOps = createEventAuditOps(db, now);
   const deferredOps = createDeferredEventOps(db, now, input => eventAuditOps.recordDroppedEventDecision(input), deferredLimits);
 
@@ -126,11 +141,18 @@ export async function openAutomationsStore(
     return rec ? toAutomation(rec) : undefined;
   }
 
-  function listAutomations(includeDisabled = true): Automation[] {
+  function completedAfter(sequence: number) {
+    const rows = db.prepare(`SELECT r.*, c.sequence FROM outreach_completions c
+      JOIN automation_runs r ON r.id = c.run_id
+      WHERE c.sequence > ? ORDER BY c.sequence LIMIT 200`).all(sequence) as DbRow[];
+    return rows.map(row => ({sequence: Number(row.sequence), run: toRun(row)}));
+  }
+
+  function listAutomations(includeDisabled = true, offset = 0): Automation[] {
     const sql = includeDisabled
-      ? 'SELECT * FROM automations ORDER BY created_at DESC, id ASC LIMIT 200'
-      : 'SELECT * FROM automations WHERE enabled = 1 ORDER BY created_at DESC, id ASC LIMIT 200';
-    return (db.prepare(sql).all() as DbRow[]).map(row => toAutomation(toRecord(row)));
+      ? 'SELECT * FROM automations ORDER BY created_at DESC, id ASC LIMIT 200 OFFSET ?'
+      : 'SELECT * FROM automations WHERE enabled = 1 ORDER BY created_at DESC, id ASC LIMIT 200 OFFSET ?';
+    return (db.prepare(sql).all(offset) as DbRow[]).map(row => toAutomation(toRecord(row)));
   }
 
   function createAutomation(input: CreateAutomationInput): Automation {
@@ -861,6 +883,7 @@ export async function openAutomationsStore(
     inTransaction,
     getRecord,
     getAutomation,
+    completedAfter,
     listAutomations,
     createAutomation,
     updateAutomation,

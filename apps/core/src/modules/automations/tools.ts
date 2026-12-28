@@ -13,6 +13,7 @@ import {
 } from './schema.js';
 
 export type AutomationToolActions = {
+  isOwner(native: ConversationId, taskId: number): Promise<boolean>;
   list(includeDisabled?: boolean): Automation[];
   create(input: CreateAutomationInput): Automation;
   update(input: UpdateAutomationInput): Automation;
@@ -207,7 +208,10 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
         topic: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
         urgency: Type.Optional(urgencySchema),
       }),
-      async execute(input) {
+      async execute(input, call) {
+        if (!(await actions().isOwner(call.conversationId, call.taskId))) {
+          return { isError: true, output: [{ type: 'text', text: 'owner_provenance_required' }] };
+        }
         const created = actions().create({
           ...input,
           conversationId: input.conversationId as CreateAutomationInput['conversationId'],
@@ -280,7 +284,11 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
         clearTopic: Type.Optional(Type.Boolean()),
         urgency: Type.Optional(urgencySchema),
       }),
-      async execute(input) {
+      async execute(input, call) {
+        const routing = ['delivery','deliveryChannel','deliveryTarget','topic','urgency','clearDeliveryTarget','clearTopic'];
+        if (routing.some(key => Object.hasOwn(input, key)) && !(await actions().isOwner(call.conversationId, call.taskId))) {
+          return { isError: true, output: [{ type: 'text', text: 'owner_provenance_required' }] };
+        }
         const updated = actions().update({
           ...input,
           conversationId: input.conversationId as UpdateAutomationInput['conversationId'],

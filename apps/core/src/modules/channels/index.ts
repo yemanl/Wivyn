@@ -33,6 +33,7 @@ import {
   sendChunkedText,
   sleepAbortable,
   telegramMessageRequestId,
+  type ChunkProgress,
   type TelegramClient,
   type TelegramMessage,
 } from './telegram.js';
@@ -46,7 +47,7 @@ export type ChannelsSendResult = {
 
 export type ChannelsApi = {
   status(): TelegramStatus;
-  sendToOwner(text: string, options?: { chatId?: string | null }): Promise<ChannelsSendResult>;
+  sendToOwner(text: string, options?: { chatId?: string | null; progress?: ChunkProgress }): Promise<ChannelsSendResult>;
 };
 
 declare module '../../runtime/module.js' {
@@ -127,6 +128,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
     async function sendToChats(
       text: string,
       targets: readonly string[],
+      progress?: ChunkProgress,
     ): Promise<ChannelsSendResult> {
       if (!config.botToken || targets.length === 0) return { sentCount: 0, chatIds: [] };
       const client = makeClient(config.botToken, config.apiBaseUrl);
@@ -136,10 +138,17 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
       let sentCount = 0;
       for (const chatId of targets) {
         try {
-          const count = await sendChunkedText(client, chatId, text, shutdownController.signal);
+          const count = await sendChunkedText(client, chatId, text, shutdownController.signal, {
+            start: progress?.start ?? 0,
+            beforeSend: () => config.enabled && config.allowedChatIds.includes(chatId) && (progress?.beforeSend() ?? true),
+            confirmed(next, complete) {
+              sentCount++;
+              progress?.confirmed(next, complete);
+            },
+          });
           if (count > 0) {
             chatIds.push(chatId);
-            sentCount += count;
+
           } else {
             failedChatIds.push(chatId);
           }
@@ -236,7 +245,9 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
         }),
       );
       await client.sendChatAction({ chatId, action: 'typing' }, signal).catch(() => {});
-      const reply = await askConversation(text, signal, telegramMessageRequestId(chatId, message.message_id));
+      const requestId = telegramMessageRequestId(chatId, message.message_id);
+      if (ctx.has('proactivity')) ctx.use('proactivity').registerTelegramRequest(requestId, chatId);
+      const reply = await askConversation(text, signal, requestId);
       if (reply && !signal.aborted) await sendChunkedText(client, chatId, reply, signal);
     }
 
@@ -342,7 +353,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
           if (!config.allowedChatIds.includes(targetChatId)) {
             return { sentCount: 0, chatIds: [] };
           }
-          return sendToChats(text, [targetChatId]);
+          return sendToChats(text, [targetChatId], sendOptions?.progress);
         }
         return sendToChats(text, config.allowedChatIds);
       },

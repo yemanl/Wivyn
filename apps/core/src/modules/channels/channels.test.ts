@@ -527,6 +527,7 @@ test('automation forwarding pushes succeeded/failed runs and stop() aborts activ
       defineModule(() => ({
         name: 'conversations',
         api: {
+          provenanceOf: async () => ({provenance:'owner',rootConversationId:'root-conv',rootRequestId:'owner-request'}),
           idOf: async () => 'root-conv',
           inputState: async () => ({ root: true }),
           onWorking: () => () => {},

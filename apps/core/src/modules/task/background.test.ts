@@ -665,6 +665,7 @@ test('admitInternalReport is idempotent without duplicate working events, archiv
 
   // 1. Deterministic report rendering capped at 4000 chars.
   const hugeRow: BackgroundTaskRecord = {
+    outreachOrigin: 'owner',
     id: randomUUID(),
     ownerConversationId: randomUUID(),
     parentRequestId: null,

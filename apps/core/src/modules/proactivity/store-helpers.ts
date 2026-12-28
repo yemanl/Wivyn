@@ -5,7 +5,6 @@ import {
   type BriefingKind,
   type BriefingOutcome,
   type BriefingSections,
-  type BriefingSnapshotHashes,
   type DeliveryChannel,
   type DigestItem,
   type DigestItemRecord,
@@ -43,28 +42,6 @@ export function parseChannelArray(raw: string | number | null | undefined): Deli
     );
   } catch {
     return [];
-  }
-}
-
-export function parseSnapshotHashes(raw: string | number | null | undefined): BriefingSnapshotHashes {
-  if (typeof raw !== 'string') return { tasks: {}, routines: {}, workstreams: {} };
-  try {
-    const parsed = JSON.parse(raw) as Partial<BriefingSnapshotHashes>;
-    const toRecord = (val: unknown): Record<string, string> => {
-      if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
-      const out: Record<string, string> = {};
-      for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
-        if (typeof v === 'string') out[k] = v;
-      }
-      return out;
-    };
-    return {
-      tasks: toRecord(parsed.tasks),
-      routines: toRecord(parsed.routines),
-      workstreams: toRecord(parsed.workstreams),
-    };
-  } catch {
-    return { tasks: {}, routines: {}, workstreams: {} };
   }
 }
 
@@ -169,6 +146,7 @@ export function toDispatchRecord(row: DbRow): ProactiveDispatchRecord {
     dedupKey: String(row.dedup_key),
     sourceKind: row.source_kind as ProactivitySourceKind,
     sourceId: String(row.source_id),
+    route: row.route_json ? JSON.parse(String(row.route_json)) : null,
     desktopPending: Number(row.desktop_pending) !== 0,
     desktopDelivered: Number(row.desktop_delivered) !== 0,
     desktopPayload,
@@ -265,29 +243,5 @@ export function ensureProactivityColumns(db: DatabaseSync): void {
     "ALTER TABLE digest_items ADD COLUMN delivery_channel TEXT NOT NULL DEFAULT 'desktop'",
   );
   ensureColumn('digest_items', 'delivery_target', 'ALTER TABLE digest_items ADD COLUMN delivery_target TEXT');
-  ensureColumn(
-    'briefing_cursors',
-    'task_watermark_id',
-    "ALTER TABLE briefing_cursors ADD COLUMN task_watermark_id TEXT NOT NULL DEFAULT ''",
-  );
-  ensureColumn(
-    'briefing_cursors',
-    'routine_run_watermark_id',
-    "ALTER TABLE briefing_cursors ADD COLUMN routine_run_watermark_id TEXT NOT NULL DEFAULT ''",
-  );
-  ensureColumn(
-    'briefing_cursors',
-    'routine_decision_watermark_id',
-    "ALTER TABLE briefing_cursors ADD COLUMN routine_decision_watermark_id TEXT NOT NULL DEFAULT ''",
-  );
-  ensureColumn(
-    'briefing_cursors',
-    'memory_record_watermark_path',
-    "ALTER TABLE briefing_cursors ADD COLUMN memory_record_watermark_path TEXT NOT NULL DEFAULT ''",
-  );
-  ensureColumn(
-    'briefing_cursors',
-    'memory_fact_watermark_id',
-    "ALTER TABLE briefing_cursors ADD COLUMN memory_fact_watermark_id TEXT NOT NULL DEFAULT ''",
-  );
+  ensureColumn('proactive_dispatches', 'route_json', 'ALTER TABLE proactive_dispatches ADD COLUMN route_json TEXT');
 }
