@@ -542,7 +542,6 @@ export function buildRequestResult(
 ): RequestResult {
   const replyParts: string[] = [];
   const toolResults: RequestToolResult[] = [];
-  const excludedIds = options?.supersededAnswerEntryIds ?? options?.candidateAnswerEntryIds;
   const isPending = request.status === 'pending';
   const answerRoundCallIds = new Set<string>();
   if (!isPending && request.answerEntryId !== undefined) {
@@ -569,7 +568,7 @@ export function buildRequestResult(
     if (entry.kind === 'pi.assistant') {
       sawAssistant = true;
       lastTruncation = assistantTruncation(entry);
-      if (isPending || excludedIds?.has(entry.id)) continue;
+      if (isPending || options?.supersededAnswerEntryIds?.has(entry.id) || options?.candidateAnswerEntryIds?.has(entry.id)) continue;
       const isFinalEntry = options?.finalAnswerEntryIds?.has(entry.id) ?? false;
       let entryText = '';
       for (let m = 0; m < model.length; m++) {
@@ -614,51 +613,15 @@ export function buildRequestResult(
   };
 }
 
-export async function readConversationRequestResult(params: {
-  conversation: Conversation;
-  stored: Ledger;
-  admitted: readonly Request[];
-  live: LiveState | undefined;
-  requestId: string;
-  placedSubmissions?:
-    | ((entries: readonly EntryRecord[]) => Promise<PlacedSubmissions | undefined>)
-    | undefined;
-  isChild?: boolean | undefined;
-}): Promise<RequestResult> {
-  const {
-    conversation,
-    stored,
-    admitted,
-    live,
-    requestId,
-    placedSubmissions: loadPlacedSubmissions,
-    isChild,
-  } = params;
-  const target = admitted.find(request => request.requestId === requestId);
-  if (!target) throw new Error('unknown_request');
-  const admittedRow = stored.requests.find(row => row.requestId === requestId);
-  const record = admittedRow?.inherited
-    ? undefined
-    : await conversation.commit(tx => tx.submissionByRequest(conversation.id, requestId), context);
-  if (target.entry === undefined) {
-    return { requestId, status: target.status, reply: '', toolResults: [] };
-  }
-  const placed = admitted
-    .flatMap(request => (request.entry === undefined ? [] : [request.entry]))
-    .sort((a, b) => a - b);
-  const next = placed.find(entryId => entryId > target.entry!);
+export async function requestEntries(
+  conversation: Conversation, admitted: readonly Request[], first: EntryId, answerBound: EntryId | undefined,
+) {
+  const next = admitted.flatMap(request => request.entry !== undefined && request.entry > first ? [request.entry] : [])
+    .sort((a, b) => a - b)[0];
   const nextBound = next !== undefined ? ((next - 1) as EntryId) : undefined;
-  const answerBound =
-    record?.type === 'input' && record.status === 'done'
-      ? record.answer
-      : (admittedRow?.inherited?.answer as EntryId | undefined);
-  let maxEntryId: EntryId | undefined;
-  if (answerBound !== undefined && nextBound !== undefined) {
-    maxEntryId = answerBound < nextBound ? answerBound : nextBound;
-  } else {
-    maxEntryId = answerBound ?? nextBound;
-  }
-  const rawEntries = await entriesRange(conversation, target.entry, maxEntryId);
+  const maxEntryId = answerBound !== undefined && nextBound !== undefined
+    ? Math.min(answerBound, nextBound) as EntryId : answerBound ?? nextBound;
+  const rawEntries = await entriesRange(conversation, first, maxEntryId);
   // When a turn ends via a tool with `control: { terminate: true }` (e.g. `plan_ready`,
   // `routine_report_silent`), Pi Durable records `record.answer` on the assistant entry that
   // emitted the tool call, while the terminating `pi.tool-result` entry sits immediately after it.
@@ -701,6 +664,43 @@ export async function readConversationRequestResult(params: {
       }
     }
   }
+  return rawEntries;
+}
+
+export async function readConversationRequestResult(params: {
+  conversation: Conversation;
+  stored: Ledger;
+  admitted: readonly Request[];
+  live: LiveState | undefined;
+  requestId: string;
+  placedSubmissions?:
+    | ((entries: readonly EntryRecord[]) => Promise<PlacedSubmissions | undefined>)
+    | undefined;
+  isChild?: boolean | undefined;
+}): Promise<RequestResult> {
+  const {
+    conversation,
+    stored,
+    admitted,
+    live,
+    requestId,
+    placedSubmissions: loadPlacedSubmissions,
+    isChild,
+  } = params;
+  const target = admitted.find(request => request.requestId === requestId);
+  if (!target) throw new Error('unknown_request');
+  const admittedRow = stored.requests.find(row => row.requestId === requestId);
+  const record = admittedRow?.inherited
+    ? undefined
+    : await conversation.commit(tx => tx.submissionByRequest(conversation.id, requestId), context);
+  if (target.entry === undefined) {
+    return { requestId, status: target.status, reply: '', toolResults: [] };
+  }
+  const answerBound =
+    record?.type === 'input' && record.status === 'done'
+      ? record.answer
+      : (admittedRow?.inherited?.answer as EntryId | undefined);
+  const rawEntries = await requestEntries(conversation, admitted, target.entry, answerBound);
   const placedSubmissions = loadPlacedSubmissions
     ? await loadPlacedSubmissions(rawEntries)
     : undefined;

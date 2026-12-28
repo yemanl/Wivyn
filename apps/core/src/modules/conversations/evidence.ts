@@ -1,3 +1,4 @@
+import { normalize } from 'node:path';
 import type { EntryId, EntryRecord, LiveState } from '@earendil-works/pi-durable';
 import { ASK_TOOL } from '@wivyn/protocol';
 import { defineDoc } from '../../runtime/module.js';
@@ -126,31 +127,53 @@ const PROBE_COMMAND_PREFIX =
 const CHECK = new RegExp('^(?:' + [
   /(?:pnpm|npm|yarn|bun) (?:run )?(?:test|typecheck|lint|build|check|verify)(?::[\w-]+)?/,
   /(?:cargo|go|swift|dotnet|mvn|gradle) (?:test|check|build|clippy|vet)/,
+  /make (?:test|check|lint|build|verify)/,
+  /(?:uv|poetry) run (?:pytest|ruff|mypy|pyright|python3? -m (?:pytest|unittest))/,
   /(?:vitest|jest|mocha|pytest|ava|tap|ctest|rspec|phpunit|tsc|eslint|biome|ruff|mypy|flake8|pyright)/,
+  /python3? -m (?:pytest|unittest)/,
   /(?:node|bash|sh|python3?) (?:--test|--check|(?:[\w./-]*\/)?(?:[\w.-]*[.-])?(?:check|test|verify)(?:[.-][\w.-]+)?)/,
 ].map(pattern => pattern.source).join('|') + ')(?= |$)');
 
 const MENTIONED_CHECK = new RegExp('(?:^|\\s)' + CHECK.source.slice(1));
 
-function checkCommand(command: string): string | undefined {
-  if (/[;&|`$<>\n()]/.test(command) || /(?:^| )--(?:help|version|dry-run)(?: |$)/.test(command)) return undefined;
-  const normalized = command.trim().replace(/[ \t]+/g, ' ');
-  return CHECK.test(normalized) ? normalized : undefined;
+function normalizeCommand(command: string) {
+  return command.trim().replace(/[ \t]+/g, ' ');
+}
+
+function checkCommand(command: string, required: readonly string[] = []): string | undefined {
+  const normalized = normalizeCommand(command);
+  if (/[;&|`$<>\n()]/.test(command) || /^(?:echo|printf|true|false|help|type|which)(?: |$)/.test(normalized)) return undefined;
+  if (/^(?:(?:pnpm|npm|yarn|bun) (?:run |exec )?)?vitest list(?: |$)/.test(normalized)) return undefined;
+  if (/^go test .*(?:^| )-c(?: |$)/.test(normalized)) return undefined;
+  const option = /^(?:-[hV?]|-list|--(?:help|version|dry-run|collect-?only|co|listTests|list-tests|showConfig|show-config|print-config|show-files|show-settings|list|no-run|fixtures|markers|setup-plan|trace-config|listFilesOnly))(?:=|$)/;
+  if (normalized.split(' ').some(arg => option.test(arg.replace(/['"]/g, '')))) return undefined;
+  return CHECK.test(normalized) || required.includes(normalized) ? normalized : undefined;
 }
 
 function requiredChecks(prompt: string): string[] {
   const checks = new Set<string>();
   for (const match of prompt.matchAll(/`([^`]+)`/g)) {
-    const command = checkCommand(match[1]!);
-    if (command) checks.add(command);
+    const command = normalizeCommand(match[1]!);
+    if (!command) continue;
+    const prefix = prompt.slice(0, match.index);
+    const suffix = prompt.slice((match.index ?? 0) + match[0].length);
+    const specified =
+      /(?:\b(?:verify|test|check|validate)(?: it| this)? (?:with|using|via|by running)|\b(?:run|execute)|运行|执行|用|通过)\s*:?\s*$/i.test(prefix) ||
+      (/(?:\b(?:verify that|check that|ensure|make sure|so)|确保|保证)\s*$/i.test(prefix) &&
+        /^\s*(?:passes|pass|succeeds|succeed|exits 0|通过)/i.test(suffix));
+    const bareSourceFile = /^[\w.-]+\.(?:ts|tsx|js|mjs|cjs|jsx|json|md|txt|py|rs|go|swift|yaml|yml|toml|css|html)$/i.test(command);
+    if (CHECK.test(command) || (specified && !bareSourceFile)) checks.add(command);
   }
   const plain = prompt.replace(/`[^`]*`/g, ' ').replace(/[.,;!?，。！？](?=\s|$)/g, ' ');
-  for (const part of plain.split(/\s+(?:and|then|with|so|passes|after|before)\s+|[,;，。]/i)) {
+  for (const part of plain.split(/\s+(?:and|then|with|so|passes|pass|succeeds|succeed|after|before)(?=\s|$)|[,;，。]/i)) {
     const normalized = part.trim().replace(/\s+/g, ' ');
     const match = MENTIONED_CHECK.exec(normalized);
     if (!match) continue;
     const command = normalized.slice(match.index).trim();
-    checks.add(command.split(/\s+(?:please|to|in|on|for|until|from|once|again)\b/i)[0]!);
+    const cleaned = command
+      .split(/\s+(?:please|to|in|on|for|until|from|once|again|works)\b|\s*[\u4e00-\u9fff]/i)[0]!
+      .trim();
+    if (cleaned) checks.add(cleaned);
   }
   return [...checks];
 }
@@ -198,7 +221,7 @@ const READ_ONLY_PROHIBITION_PATTERN = new RegExp(
     "|don't\\s+(?:modify|edit|change|write|touch)",
     '|without\\s+(?:modifying|editing|changing)',
     '|only\\s+(?:explain|investigate|analyze|inspect|report)',
-    '|read[-\\s]?only|investigate\\s+why)\\b',
+    '|^read[-\\s]?only)\\b',
     '|不要(?:修改|改动|编辑|写入)|请勿修改|只(?:分析|解释|排查|查看)|仅(?:分析|解释|排查|查看)',
   ].join(''),
   'i',
@@ -264,17 +287,28 @@ export function claimsCleanSubagentMerge(answer: string): boolean {
 }
 
 export function promptHasReadOnlyConstraint(ownerMessage: string): boolean {
-  return READ_ONLY_PROHIBITION_PATTERN.test(ownerMessage) ||
-    /\b(?:translate|translation|(?:add|record|create) (?:a )?to-?do|remind me|explain how|how (?:to|can|do|would)|plan (?:to|for))\b|翻译|待办|提醒我|如何|解释一下|调查原因/i.test(ownerMessage) ||
-    /^(?:please )?(?:explain|investigate|diagnose|plan|to-?do)\b(?!.*\b(?:then|and) (?:fix|repair|patch)\b)/i.test(ownerMessage.trim()) ||
-    /(?:do not|don't|never|without)\s+(?:fix|patch|repair|implement)|(?:不要|别|无需|先不)(?:修复|修好|改)/i.test(ownerMessage);
+  const instruction = ownerMessage.replace(/"[^"]*"|“[^”]*”|`[^`]*`/g, ' ').trim();
+  if (READ_ONLY_PROHIBITION_PATTERN.test(instruction) ||
+      /(?:do not|don't|never|without)\s+(?:fix|patch|repair|implement)|(?:不要|别|无需|先不)(?:修复|修好|改)/i.test(instruction)) return true;
+  const action = instruction.replace(/^(?:(?:can|could|would) you |please |请|帮我|请帮我)+/i, '');
+  if (/^(?:(?:add(?: to)?|record|create|update) (?:a |my |the )?to-?do(?: list)?\b|remind me|to-?do\s*[:：]|(?:记录|添加|更新|创建).*待办|提醒我)/i.test(action)) return true;
+  if (/^(?:翻译|调查|分析|解释)(?:模块|功能|页面|组件|接口).*?(?:修复|修改|修好|实现)/.test(action)) return false;
+  if (/^(?:investigate|diagnose)\b|^(?:调查|排查|分析)/i.test(action)) {
+    return !/(?:\b(?:then|and|next)\s+|[.;,]\s*)(?:please )?(?:fix|repair|patch|implement|modify|edit)\b|(?:然后|之后|再|并|[，。])(?:请)?(?:修复|修改|实现|修好)/i.test(action);
+  }
+  if (/^(?:translate\b|translation(?:\s+(?:of|into|to|for)\b|\s*[:：])|explain\b|plan\b|how\b|why\b)|^(?:翻译|如何|怎么|解释)/i.test(action)) {
+    return !/(?:\b(?:then|next)\s+|[.;]\s*)(?:please )?(?:fix|repair|patch|implement|modify|edit)\b|(?:然后|之后|再去?|[。])(?:请)?(?:修复|修改|实现|修好)/i.test(action);
+  }
+  return false;
+}
+
+function skipsChecks(ownerMessage: string) {
+  const skipChecks = /(?:do not|don't|never|skip|without|no need (?:to|for))\s+(?:(?:re-?run|run|execute)(?:ning|ing)?\s+)?(?:the\s+|any\s+)?(?:tests?|checks?|verify|verification|build|lint)/i;
+  return skipChecks.test(ownerMessage) || /(?:不用|不要|无需|跳过|别)(?:再|重新)?(?:运行|跑|做)?(?:任何)?(?:测试|验证|检查)/.test(ownerMessage);
 }
 
 export function promptRequestsVerification(ownerMessage: string): boolean {
-  if (!ownerMessage.trim()) return false;
-  if (promptHasReadOnlyConstraint(ownerMessage)) return false;
-  const skipChecks = /(?:do not|don't|never|skip|without|no need to|no)\s+(?:run(?:ning)?\s+)?(?:the\s+)?(?:tests?|checks?|verify|verification|build|lint)/i;
-  if (skipChecks.test(ownerMessage) || /(?:不用|不要|无需|跳过|别)(?:运行|跑)?(?:测试|验证|检查)/.test(ownerMessage)) return false;
+  if (promptHasReadOnlyConstraint(ownerMessage) || skipsChecks(ownerMessage)) return false;
   return REQUEST_VERIFY_PATTERN.test(ownerMessage) || requiredChecks(ownerMessage).length > 0;
 }
 
@@ -288,14 +322,13 @@ export function classifyCommandKind(
   command: string,
   ownerMessage: string,
   hasFileEditsSoFar: boolean,
+  required = requiredChecks(ownerMessage),
 ): 'verification' | 'probe' | 'command' {
   const trimmed = command.trim();
   if (!trimmed) return 'command';
   if (PROBE_COMMAND_PREFIX.test(trimmed)) return 'probe';
   if (!hasFileEditsSoFar && promptHasReadOnlyConstraint(ownerMessage)) return 'probe';
-  if (checkCommand(trimmed)) {
-    return hasFileEditsSoFar || !promptHasReadOnlyConstraint(ownerMessage) ? 'verification' : 'probe';
-  }
+  if (checkCommand(trimmed, required)) return 'verification';
   if (!hasFileEditsSoFar) return 'probe';
   return 'command';
 }
@@ -311,17 +344,12 @@ function matchTrackedFile(
   rawPath: string,
   turnChanges: TurnChangeRecord | undefined,
 ): { path: string; displayPath: string } {
-  const normalized = rawPath.trim();
+  const normalized = rawPath.trim() ? normalize(rawPath.trim()) : '';
   if (!turnChanges || !normalized) return { path: normalized, displayPath: normalized };
-  for (const file of turnChanges.files) {
-    if (
-      file.path === normalized ||
-      file.displayPath === normalized ||
-      file.path.endsWith(`/${normalized}`)
-    ) {
-      return { path: file.path, displayPath: file.displayPath };
-    }
-  }
+  const exact = turnChanges.files.find(file => file.path === normalized);
+  if (exact) return { path: exact.path, displayPath: exact.displayPath };
+  const matches = turnChanges.files.filter(file => file.displayPath === normalized);
+  if (matches.length === 1) return { path: matches[0]!.path, displayPath: normalized };
   return { path: normalized, displayPath: normalized };
 }
 
@@ -395,6 +423,8 @@ export function extractTurnCompletionEvidence(params: {
     string,
     { entryId: EntryId; isError: boolean; invalid: boolean; details: Record<string, unknown> | undefined }
   >();
+  const required = requiredChecks(ownerMessage);
+  const attempts = new Map<string, EvidenceVerificationRun>();
   const processes = new Map<string, ToolCallMeta>();
   const filesEdited: EvidenceFileEdit[] = [];
   const verifications: EvidenceVerificationRun[] = [];
@@ -534,7 +564,7 @@ export function extractTurnCompletionEvidence(params: {
         const parsedCode = detailCode ?? (isError ? parseExitCodeFromText(outputText) : null);
         const exitCode = parsedCode ?? (isError ? 1 : 0);
         const exitStatus: 'passed' | 'failed' = isError || exitCode !== 0 ? 'failed' : 'passed';
-        const kind = classifyCommandKind(command, ownerMessage, filesEdited.length > 0);
+        const kind = classifyCommandKind(command, ownerMessage, filesEdited.length > 0, required);
         verifications.push({
           callId,
           toolName: 'bash',
@@ -546,9 +576,11 @@ export function extractTurnCompletionEvidence(params: {
           exitCode,
           kind,
         });
-        const changed = new Set(stringArray(details?.observedChanges));
-        if (Array.isArray(details?.fileStates)) {
-          for (const state of details.fileStates) {
+        attempts.set(callId || String(entry.id), verifications.at(-1)!);
+        const observation = turnChanges?.shellFailures?.find(item => item.callId === callId) ?? details;
+        const changed = new Set(stringArray(observation?.observedChanges));
+        if (Array.isArray(observation?.fileStates)) {
+          for (const state of observation.fileStates) {
             if (!isRecord(state) || typeof state.path !== 'string' || typeof state.fingerprint !== 'string') continue;
             const prior = shellStates.get(state.path);
             if (prior !== undefined && prior !== state.fingerprint) changed.add(state.path);
@@ -572,8 +604,9 @@ export function extractTurnCompletionEvidence(params: {
         verifications.push({
           callId, toolName, command, entryId: entry.id, startEntryId: start?.entryId ?? null, timestamp: ts,
           exitStatus: isError ? 'failed' : passed ? 'passed' : details?.status === 'running' ? 'running' : 'failed',
-          exitCode, kind: classifyCommandKind(command, ownerMessage, filesEdited.length > 0),
+          exitCode, kind: classifyCommandKind(command, ownerMessage, filesEdited.length > 0, required),
         });
+        if (start) attempts.set(start.callId, verifications.at(-1)!);
         continue;
       }
 
@@ -595,13 +628,15 @@ export function extractTurnCompletionEvidence(params: {
   const liveToolCallIds = new Set<string>();
   if (live?.tools) {
     for (const tool of live.tools) {
-      if (tool.name === ASK_TOOL) liveToolCallIds.add(tool.callId);
+      if (tool.name === ASK_TOOL && tool.status !== 'done') liveToolCallIds.add(tool.callId);
     }
   }
   const unresolvedAsks: EvidenceUnresolvedAsk[] = [];
   for (const askCall of askCalls) {
     if (!askCall.question.trim()) continue;
-    if (liveToolCallIds.has(askCall.callId)) {
+    const result = toolResultEntryByCallId.get(askCall.callId);
+    if (!result && askAnswers?.get(askCall.callId) != null) continue;
+    if (!result && liveToolCallIds.has(askCall.callId)) {
       unresolvedAsks.push({
         callId: askCall.callId,
         question: askCall.question,
@@ -610,7 +645,6 @@ export function extractTurnCompletionEvidence(params: {
       });
       continue;
     }
-    const result = toolResultEntryByCallId.get(askCall.callId);
     if (!result) {
       unresolvedAsks.push({
         callId: askCall.callId,
@@ -649,12 +683,14 @@ export function extractTurnCompletionEvidence(params: {
   const lastEditEntryId = filesEdited.length > 0 ? Math.max(...filesEdited.map(edit => edit.entryId)) : null;
 
   const latest = new Map<string, EvidenceVerificationRun>();
-  for (const run of verifications) {
+  for (const run of attempts.values()) {
     if (run.kind !== 'verification' || run.startEntryId === null) continue;
-    const key = checkCommand(run.command)!;
-    if ((latest.get(key)?.startEntryId ?? 0) <= run.startEntryId) latest.set(key, run);
+    const key = normalizeCommand(run.command);
+    const prior = latest.get(key);
+    // Only a later launch can supersede a failed or still-running peer.
+    if (!prior || run.startEntryId > prior.startEntryId! ||
+        (run.startEntryId === prior.startEntryId && run.exitStatus !== 'passed')) latest.set(key, run);
   }
-  const required = requiredChecks(ownerMessage);
   const relevant = required.length ? required.map(command => latest.get(command)) : [...latest.values()];
   const passed = relevant.filter((run): run is EvidenceVerificationRun => run?.exitStatus === 'passed');
   const lastPassingVerificationEntryId = passed.length && passed.length === relevant.length
@@ -666,9 +702,9 @@ export function extractTurnCompletionEvidence(params: {
   if (!filesEdited.length && !promptHasReadOnlyConstraint(ownerMessage) &&
       (promptRequestsFixAndVerify(ownerMessage) || claimsFix(candidateAnswerText, ownerMessage))) {
     gaps.push('required_edit_or_verification_missing');
-  } else if (staleVerification && !promptHasReadOnlyConstraint(ownerMessage)) {
+  } else if (staleVerification && !skipsChecks(ownerMessage)) {
     gaps.push('stale_verification');
-  } else if (filesEdited.length && !promptHasReadOnlyConstraint(ownerMessage) && lastPassingVerificationEntryId === null &&
+  } else if (filesEdited.length && lastPassingVerificationEntryId === null &&
       (promptRequestsVerification(ownerMessage) || claimsVerificationPassed(candidateAnswerText))) {
     gaps.push('unverified_changes');
   }

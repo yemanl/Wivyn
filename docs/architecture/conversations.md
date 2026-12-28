@@ -54,14 +54,17 @@ exploration conversations:
 
 All delivery consumers read settled replies and structured tool results (such as a `code_dry_run`
 automation's staged LayerFS branch from `task` tool details) strictly for the admitted `requestId` through
-`conversations.requestResult`, which returns an empty `reply` while pending and excludes superseded
+`conversations.requestResult`, which returns an empty `reply` while pending and excludes rejected, cancelled and superseded
 `onYield` candidate answers while preserving ordinary-turn narration before tool calls. Committed
 assistant answers carry optional additive `answer: 'candidate' | 'final'` stage metadata on the wire
 ([ADR-0032](../DECISIONS/0032-feedback-provenance.md)).
 
 [Completion evidence](../DECISIONS/0036-completion-evidence-and-evals.md) follows the latest placed
-owner instruction. A requested repair needs an observed edit and a requested check must start after
-the last edit. Pi may skip the single continuation when new input is waiting. A candidate with a
+owner instruction. Each consumed steer starts a fresh evidence range. A requested repair and
+verification need an observed edit followed by a passing check. Explicit checks must match the
+requested commands. Help and collection modes cannot prove success. A failed concurrent attempt
+needs a later retry. Shell observations include tracked files that change or become unreadable
+before a timeout. A precheck exception produces durable failed feedback. Pi may skip the single continuation when new input is waiting. A candidate with a
 remaining evidence gap then settles as failed. Recovery checks durable review and generation outcomes
 even when Core exited before observing run end.
 

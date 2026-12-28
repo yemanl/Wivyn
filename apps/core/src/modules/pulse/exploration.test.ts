@@ -904,6 +904,15 @@ test('empty or partially unresolved exploration replies keep curiosity open', as
   const { isExplorationResolved } = await import('./exploration-outcome.js');
   const resolved = (reply: string) => isExplorationResolved({ status: 'answered', reply, toolResults: [] });
   assert.equal(resolved('  '), false);
+  assert.equal(resolved('The original question is unresolved.'), false);
+  assert.equal(resolved("I couldn't determine the answer because the endpoint is offline."), false);
+  assert.equal(resolved('Unable to determine why the service stopped.'), false);
+  assert.equal(resolved('这个问题还没解决，缺少必要的数据。'), false);
+  assert.equal(resolved('无法确定具体原因。'), false);
+  assert.equal(resolved('I could not resolve it initially, but the new logs confirmed the root cause and the question is now resolved.'), true);
+  assert.equal(resolved("Initially I couldn't resolve the issue, but the trace confirmed the cause and the issue is now resolved."), true);
+  assert.equal(resolved('起初未能解决该问题，但新日志确认了原因，该问题现在已解决。'), true);
+  assert.equal(resolved('I could not resolve it initially, but the connection is now resolved.'), false);
   assert.equal(resolved('The connection was resolved, but I could not resolve the original question.'), false);
   assert.equal(resolved('The issue is no longer unresolved.'), true);
 });

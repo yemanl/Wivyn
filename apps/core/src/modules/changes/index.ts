@@ -1,6 +1,7 @@
+import type { ConversationId, Tx } from '@earendil-works/pi-durable';
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { CHANGES_LIMITS, changes as contract, serve, TASK_TOOL, TurnChangesSummarySchema, type TurnChangesSummary } from '@wivyn/protocol';
 import {
   BACKGROUND_CONTEXT as context,
@@ -39,6 +40,7 @@ export type TurnChangeRecord = {
   turnBlobBytes: number;
   // Additional observed paths are evidence only. They have no rewind baseline.
   shellPaths?: string[];
+  shellFailures?: Array<{ callId: string; observedChanges: string[]; fileStates: Array<{ path: string; fingerprint: string }> }>;
 };
 
 const MAX_KEPT_TURNS = 200;
@@ -58,6 +60,7 @@ export type SubagentFileEdit =
   | { relPath: string; action: 'delete' };
 
 export type ChangesApi = {
+  trimFork(tx: Tx, nativeId: ConversationId, inherited: ReadonlySet<string>): Promise<void>;
   /** Recorded turn change entries for `conversationId`, filtered to turns present in its ledger. */
   turns(conversationId: string): Promise<TurnChangeRecord[]>;
   /** Reads an immutable baseline blob by SHA-256. */
@@ -187,7 +190,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
       if (!rootHandle) return;
       const requestId = turn.rootRequestId;
 
-      return serializeDocWrite(() =>
+      const paths = await serializeDocWrite(() =>
         rootHandle.commit(async tx => {
           const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
           let entry = doc.turns.find(t => t.requestId === requestId);
@@ -204,6 +207,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
           return [...entry.files.map(file => file.path), ...(entry.shellPaths ?? [])];
         }, context),
       );
+      return { paths, rootHandle, requestId };
     }
 
     // Observe tracked files around shell commands, including read-looking commands
@@ -216,12 +220,22 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
     }
 
     async function shellSnapshot(targets: string[], cwd: string) {
-      const states = new Map<string, ObservedFileState>();
+      const states = new Map<string, string>();
       for (const raw of new Set(targets)) {
-        const target = await resolveObservedTargetPath(raw, cwd);
-        if (target.forbiddenReason) continue;
-        const observed = await inspectFileState(target.path, blobs, { storeBlob: false });
-        if (observed.state.kind !== 'untrackable') states.set(target.path, observed.state);
+        let path = resolve(cwd, raw);
+        try {
+          const target = await resolveObservedTargetPath(raw, cwd);
+          path = target.path;
+          if (target.forbiddenReason) {
+            states.set(path, target.forbiddenReason);
+            continue;
+          }
+          const { state } = await inspectFileState(path, blobs, { storeBlob: false });
+          states.set(path, state.kind === 'file' ? state.mode + ':' + state.sha256 :
+            state.kind === 'untrackable' ? state.reason : state.kind);
+        } catch {
+          states.set(path, 'unreadable');
+        }
       }
       return states;
     }
@@ -517,22 +531,39 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                   return tool.execute(args, call, callCtx);
                 }
                 const command = tool.name === 'bash' ? (args as { command: string }).command : '';
-                const paths = await markUnknownInActiveTurn(call.conversationId, shellTargets(command));
-                if (!paths?.length || !command) return tool.execute(args, call, callCtx);
-                const snapshot = () => shellSnapshot(paths, call.env?.cwd ?? homedir())
-                  .catch(() => new Map<string, ObservedFileState>());
+                const turn = await markUnknownInActiveTurn(call.conversationId, shellTargets(command));
+                if (!turn?.paths.length || !command) return tool.execute(args, call, callCtx);
+                const snapshot = () => shellSnapshot(turn.paths, call.env?.cwd ?? homedir());
                 const before = await snapshot();
-                const result = await tool.execute(args, call, callCtx);
-                if (!before.size || 'kind' in result) return result;
-                const after = await snapshot();
-                const observedChanges = [...before].filter(([path, state]) =>
-                  after.has(path) && !statesEqual(state, after.get(path)!)).map(([path]) => path);
-                const fileStates = [...after].map(([path, state]) => ({
-                  path, fingerprint: state.kind === 'file' ? state.mode + ':' + state.sha256 : state.kind,
-                }));
+                const observe = async () => {
+                  const after = await snapshot();
+                  const observedChanges = [...before].filter(([path, state]) =>
+                    state !== after.get(path) || state === 'unreadable' || after.get(path) === 'unreadable').map(([path]) => path);
+                  const fileStates = [...after].map(([path, fingerprint]) => ({ path, fingerprint }));
+                  return { observedChanges, fileStates };
+                };
+                let result: Awaited<ReturnType<typeof tool.execute>>;
+                try {
+                  result = await tool.execute(args, call, callCtx);
+                } catch (error) {
+                  // Pi constructs its own result on throw. Save observations separately
+                  // so replay can join them by call ID without changing error semantics.
+                  try {
+                    const observation = await observe();
+                    await serializeDocWrite(() => turn.rootHandle.commit(async tx => {
+                      const doc = await tx.doc(TurnChangesDoc, turn.rootHandle.id);
+                      const row = doc.turns.find(item => item.requestId === turn.requestId);
+                      if (row) row.shellFailures = [...(row.shellFailures ?? []), { callId: call.callId, ...observation }];
+                    }, context));
+                  } catch {
+                    // Never mask the original tool error if observation persistence fails.
+                  }
+                  throw error;
+                }
+                if ('kind' in result) return result;
                 return {
                   ...result,
-                  details: { ...(typeof result.details === 'object' ? result.details : {}), observedChanges, fileStates },
+                  details: { ...(typeof result.details === 'object' ? result.details : {}), ...await observe() },
                 };
               },
             };
@@ -540,6 +571,10 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         },
       ],
       api: {
+        async trimFork(tx, nativeId, inherited) {
+          const doc = await tx.doc(TurnChangesDoc, nativeId);
+          doc.turns = doc.turns.filter(turn => inherited.has(turn.requestId));
+        },
         turns: turnsForConversation,
         readBlob: hash => blobs.get(hash),
         blobs: () => blobs,

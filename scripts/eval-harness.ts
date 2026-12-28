@@ -8,6 +8,8 @@ import { harnessScenarios } from '../apps/core/src/testing/harness/scenarios/ind
 import {
   type BaselineCompatibleReport,
   compareHarnessBaseline,
+  resolveScenarioDimension,
+  resolveScenarioSuite,
   SCENARIO_DIMENSIONS,
   SCENARIO_SUITES,
   summarizeHarnessEval,
@@ -90,10 +92,21 @@ if (values.markdown && values.out && !values.out.endsWith('.md')) {
 
 if (values.from) {
   if (!values.markdown) throw new Error('--from requires --markdown');
-  const saved = JSON.parse(await readFile(resolve(values.from), 'utf8')) as CommandReport;
-  const output = renderMarkdown(saved) + '\n';
-  if (values.out) await writeFile(values.out, output);
-  else process.stdout.write(output);
+  const saved = JSON.parse(await readFile(resolve(values.from), 'utf8')) as Partial<CommandReport>;
+  if (!saved || typeof saved !== 'object' || !Array.isArray(saved.results) || !saved.context) {
+    throw new Error(`invalid_saved_report: ${values.from}`);
+  }
+  const results = saved.results.map(row => ({
+    ...row,
+    suite: resolveScenarioSuite(row),
+    dimension: resolveScenarioDimension(row),
+  }));
+  const summary = summarizeHarnessEval(results.map(row => ({ ...row, checks: row.checks ?? {} })));
+  const output = renderMarkdown({ ...(saved as CommandReport), summary, results }) + '\n';
+  if (values.out) {
+    await mkdir(dirname(values.out), { recursive: true });
+    await writeFile(values.out, output);
+  } else process.stdout.write(output);
   process.exit(0);
 }
 

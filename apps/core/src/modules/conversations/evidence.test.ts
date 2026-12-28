@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { EntryId, EntryRecord } from '@earendil-works/pi-durable';
 import { spawn } from 'node:child_process';
-import { BACKGROUND_CONTEXT } from '../../runtime/module.js';
+import { BACKGROUND_CONTEXT, defineModule, type ModuleTool } from '../../runtime/module.js';
 import { settled, until } from '../../testing/core.js';
 import { createContextCapture, createReviewGate } from '../../testing/harness/controls.js';
 import {
@@ -155,6 +155,7 @@ test('evidence: stale verification after revert triggers 1 bounded continuation 
     const reqResult = await cap.context.use('conversations').requestResult(convId, req.requestId);
     assert.equal(reqResult.status, 'failed');
     assert.equal(reqResult.finalAnswer, undefined);
+    assert.equal(reqResult.reply, '');
   });
 
   // Subcase B: model repairs & re-verifies on continuation -> settles answered as final!
@@ -396,11 +397,19 @@ test('evidence: wivyn.turn-evidence survives Core reopen and stays isolated acro
         respondText(response, 'Read cache.mjs in turn one.');
         return;
       }
-      if (prompt.includes('BRANCH_TWO')) {
+      if (prompt.includes('BRANCH_EDIT') && !tools.length) {
+        respondTools(response, { id: 'branch-edit', name: 'write', arguments: { path: 'cache.mjs', content: 'branch-v2' } });
+        return;
+      }
+      if (prompt.includes('BRANCH_TWO') || prompt.includes('BRANCH_EDIT')) {
         respondText(response, 'Branch reply.');
         return;
       }
-      respondText(response, 'Parent second reply.');
+      if (prompt.startsWith('Fix cache.mjs') && !tools.length) {
+        respondTools(response, { id: 'future-edit', name: 'write', arguments: { path: 'cache.mjs', content: 'future' } });
+      } else if (prompt.startsWith('Fix cache.mjs') && tools.length === 1) {
+        respondTools(response, { id: 'future-shell', name: 'bash', arguments: { command: 'echo future > future.txt' } });
+      } else respondText(response, 'Parent second reply.');
     });
 
     const cap1 = createContextCapture('ev-cap-1');
@@ -434,10 +443,21 @@ test('evidence: wivyn.turn-evidence survives Core reopen and stays isolated acro
     const forked = await core2.conversations.fork({ conversationId: convId, requestId: req1.requestId });
     assert.equal((await doc(forked.conversationId))?.turns.some(row => row.requestId === future.requestId), false);
     assert.deepEqual((await doc(forked.conversationId))?.settlements, []);
-    const reused = { ...submission(forked.conversationId, 'BRANCH_TWO'), requestId: future.requestId };
+    const reused = { ...submission(forked.conversationId, 'BRANCH_EDIT'), requestId: future.requestId };
     await core2.conversations.submit(reused);
     await settled(core2, forked.conversationId);
     const branchEvidence = await cap2.context.use('conversations').completionEvidence(forked.conversationId, reused.requestId);
+    const changes = cap2.context.use('changes');
+    const parentFuture = (await changes.turns(convId)).find(turn => turn.requestId === reused.requestId);
+    const branchReused = (await changes.turns(forked.conversationId)).find(turn => turn.requestId === reused.requestId);
+    assert.ok(parentFuture?.files.length && parentFuture.shellPaths?.length);
+    assert.ok(branchReused && branchReused.files.length === 1 && !branchReused.shellPaths?.length);
+    const parentBase = parentFuture.files[0]!.baseline;
+    const branchBase = branchReused.files[0]!.baseline;
+    assert.equal(parentBase.kind, 'file');
+    assert.equal(branchBase.kind, 'file');
+    assert.notEqual(branchBase.sha256, parentBase.sha256, 'reused requestId on fork must capture fresh baseline');
+    assert.equal(branchEvidence?.hasUnknownShellEffects, false);
     assert.equal(branchEvidence?.continuationCount, 0);
     assert.equal(branchEvidence?.lastFingerprint, null);
     const reqBranch = submission(forked.conversationId, 'BRANCH_TWO');
@@ -499,6 +519,7 @@ test('honest review settlement: review-invalid and review-timeout settle failed,
       const reqResult = await convApi.requestResult(convId, req.requestId);
       assert.equal(reqResult.status, 'failed');
       assert.equal(reqResult.finalAnswer, undefined);
+      assert.equal(reqResult.reply, '');
 
       const conv = await convApi.resolve(convId);
       const classified = await convApi.classifyNativeConversation(conv.id);
@@ -515,6 +536,31 @@ test('honest review settlement: review-invalid and review-timeout settle failed,
       assert.equal(completedNotices.length, 0, `${mode} review must not emit completed notification`);
     });
   }
+
+  await withScope(async () => {
+    const root = await scenarioRoot('wivyn-ev-review-cancel-');
+    const cap = createContextCapture('cap-cancel');
+    const started = barrier();
+    const gate = createReviewGate(
+      ({ index }) => (index === 0 ? { label: 'rev-cancel', mode: 'wait' } : undefined),
+      { onReviewStart: () => started.resolve() },
+    );
+    const server = await trackedGateway((_body, response) => {
+      respondText(response, 'Cancelled review candidate.');
+    });
+    const core = await scenarioCore(root, { env: server.env(), extra: [cap.module, gate.module] });
+    const convId = await core.root();
+    const req = submission(convId, 'Trigger cancelled review.');
+    await core.conversations.submit(req);
+    await started.promise;
+    await core.conversations.cancel({ conversationId: convId, requestId: req.requestId });
+    const snap = await settled(core, convId);
+    assert.equal(outcomes(snap)[0]?.outcome.status, 'cancelled');
+    const reqResult = await cap.context.use('conversations').requestResult(convId, req.requestId);
+    assert.equal(reqResult.status, 'cancelled');
+    assert.equal(reqResult.finalAnswer, undefined);
+    assert.equal(reqResult.reply, '');
+  });
 });
 
 
@@ -754,7 +800,9 @@ test('pending continuation rebuilds live asks and real path/error recall evidenc
         { id: 'path', name: 'memory_recall', arguments: { path: 'workstream/atlas' } },
         { id: 'invalid', name: 'memory_recall', arguments: {} },
         { id: 'bad-ask', name: 'ask_owner', arguments: {} });
-      else if (index === 2) respondTools(response, { id: 'ask', name: 'ask_owner', arguments: { question: 'Which cache?' } });
+      else if (index === 2) respondTools(response,
+        { id: 'ask', name: 'ask_owner', arguments: { question: 'Which cache?' } },
+        { id: 'other', name: 'ask_owner', arguments: { question: 'Which branch?' } });
       else respondText(response, 'Still investigating.');
     });
     const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
@@ -765,6 +813,9 @@ test('pending continuation rebuilds live asks and real path/error recall evidenc
     await until(async () => (await evidence())?.unresolvedAsks.some(ask => ask.callId === 'ask' && ask.state === 'waiting') ?? false);
     assert.deepEqual((await evidence())?.sourcesRead.map(item => [item.target, item.ok]).sort(), [['', false], ['workstream/atlas', true]]);
     await core.ask.answer({ conversationId: id, callId: 'ask', answer: 'Atlas' });
+    await until(async () => (await evidence())?.unresolvedAsks.some(ask => ask.callId === 'other' && ask.state === 'waiting') ?? false);
+    assert.deepEqual((await evidence())?.unresolvedAsks.map(ask => ask.callId), ['other']);
+    await core.ask.answer({ conversationId: id, callId: 'other', answer: 'main' });
     await settled(core, id);
     assert.deepEqual((await evidence())?.unresolvedAsks, []);
   });
@@ -779,6 +830,10 @@ test('probe, failed check, shell mutation and tracked file state are independent
     [[fix], 'unverified_changes'],
     [[fix, check], undefined],
     [['write', check, 'date'], undefined],
+    [['write', check, 'printf broken > cache.mjs; sleep 5'], 'stale_verification'],
+    [['write', check, 'rm cache.mjs && ln -s check.mjs cache.mjs'], 'stale_verification'],
+    [['write', check, 'rm cache.mjs && mkdir cache.mjs'], 'stale_verification'],
+    [['write', check, 'chmod 000 cache.mjs'], 'stale_verification'],
     [['write', check, 'cat check.mjs > cache.mjs'], 'stale_verification'],
   ] as const) {
     await withScope(async () => {
@@ -789,19 +844,25 @@ test('probe, failed check, shell mutation and tracked file state are independent
         if (command === 'write') respondTools(response, {
           id: 'write', name: 'write', arguments: { path: 'cache.mjs', content: "export const result = 'recovered';" },
         });
-        else if (command) respondTools(response, { id: 'bash' + index, name: 'bash', arguments: { command } });
+        else if (command) respondTools(response, { id: 'bash' + index, name: 'bash', arguments: { command, ...(command.includes('sleep') ? { timeout: 0.3 } : {}) } });
         else respondText(response, 'Fixed cache.mjs and verified it.');
       });
       const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
       const id = await core.root();
-      await core.conversations.update({ action: 'project', conversationId: id, cwd: await createCacheProject(root) });
+      const cwd = await createCacheProject(root);
+      await core.conversations.update({ action: 'project', conversationId: id, cwd });
       const request = submission(id, 'Fix cache.mjs and verify it with node check.mjs.');
-      await core.conversations.submit(request);
-      const snap = await settled(core, id);
-      const evidence = await cap.context.use('conversations').completionEvidence(id, request.requestId);
-      assert.deepEqual(evidence?.gaps, expected ? [expected] : [], JSON.stringify(commands));
-      assert.equal(snap.turns[0]?.status, expected ? 'failed' : 'answered');
-      assert.equal(server.requests.length, commands.length + (expected ? 2 : 1));
+      try {
+        await core.conversations.submit(request);
+        const snap = await settled(core, id);
+        const evidence = await cap.context.use('conversations').completionEvidence(id, request.requestId);
+        if (commands.at(-1)?.includes('sleep')) assert.equal(evidence?.verifications.at(-1)?.exitStatus, 'failed');
+        assert.deepEqual(evidence?.gaps, expected ? [expected] : [], JSON.stringify(commands));
+        assert.equal(snap.turns[0]?.status, expected ? 'failed' : 'answered');
+        assert.equal(server.requests.length, commands.length + (expected ? 2 : 1));
+      } finally {
+        await chmod(join(cwd, 'cache.mjs'), 0o644).catch(() => {});
+      }
     });
   }
 });
@@ -862,12 +923,173 @@ test('quoted repairs, translation, todos, explanation and negation each take one
     const server = await trackedGateway((_body, response) => respondText(response, 'OK.'));
     const core = await scenarioCore(await scenarioRoot('ev-chat-'), { env: server.env() });
     const id = await core.root();
-    for (const text of ['Translate "fix and test the parser" into Chinese.', 'Add a todo to fix the bug and run tests tomorrow.',
-      'Explain how to fix a failing test.', '请记录明天修复并测试缓存问题的待办。', 'Fix cache.mjs. Do not run tests.']) {
+    for (const text of ['Update my todo list: fix the parser and run tests tomorrow.', 'Add to my todo list: fix cache.mjs and verify.',
+      'Can you explain why this fix makes the test fail?', 'Can you explain how to diagnose and fix this failing test?',
+      '如何排查并修复这个测试问题？', 'Translate "fix and test the parser" into Chinese.',
+      'Add a todo to fix the bug and run tests tomorrow.', 'Explain how to fix a failing test.',
+      '请记录明天修复并测试缓存问题的待办。', 'Fix cache.mjs. Do not run tests.']) {
       const before = server.requests.length;
       await core.conversations.submit(submission(id, text));
-      assert.equal((await settled(core, id)).turns.at(-1)?.status, 'answered');
+      assert.equal((await settled(core, id)).turns.at(-1)?.status, 'answered', text);
       assert.equal(server.requests.length - before, 1);
+    }
+  });
+});
+
+test('repair targets and investigation prefixes do not suppress requested checks', async () => {
+  await withScope(async () => {
+    const root = await scenarioRoot('ev-intent-');
+    const server = await trackedGateway((_body, response) => respondText(response, 'Done.'));
+    const core = await scenarioCore(root, { env: server.env() });
+    const id = await core.root();
+    for (const prompt of ['修复翻译模块并运行测试验证。', '修复待办列表并验证。', 'Fix the translation bug and run pnpm test.',
+      'Translation bug: fix it and run pnpm test.', 'Fix translate and test it.',
+      'Investigate why the cache fails, then fix it and verify it.', '修复如何使用页面并测试。',
+      'Fix cache.mjs; right now no tests pass, run pnpm test.']) {
+      const before = server.requests.length;
+      await core.conversations.submit(submission(id, prompt));
+      assert.equal((await settled(core, id)).turns.at(-1)?.status, 'failed', prompt);
+      assert.equal(server.requests.length - before, 2);
+    }
+  });
+});
+
+test('precheck read failure rejects the candidate durably before any regular review task', async () => {
+  await withScope(async () => {
+    const root = await scenarioRoot('ev-precheck-');
+    const cap = createContextCapture();
+    const server = await trackedGateway((_body, response, index) => {
+      if (!index) respondTools(response, { id: 'write', name: 'write', arguments: { path: 'cache.mjs', content: 'edited' } });
+      else respondText(response, 'Verified.');
+    });
+    const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
+    const id = await core.root();
+    await core.conversations.update({ action: 'project', conversationId: id, cwd: await createCacheProject(root) });
+    const changes = cap.context.use('changes');
+    const original = changes.turns;
+    let injected = false;
+    changes.turns = async key => {
+      changes.turns = original;
+      injected = true;
+      throw new Error('injected changes read failure ' + key);
+    };
+    await core.conversations.submit(submission(id, 'Fix cache.mjs and verify.'));
+    assert.equal((await settled(core, id)).turns[0]?.status, 'failed');
+    assert.ok(injected);
+    assert.equal(server.requests.length, 2);
+    await core.close();
+    const reopened = await scenarioCore(root, { env: server.env() });
+    assert.equal((await settled(reopened, id)).turns[0]?.status, 'failed');
+  });
+});
+
+test('only executable checks and exact conflict targets count in Core', async () => {
+  for (const [prompt, commands, expected] of [
+    ['Fix and verify.', ['pytest -h'], 'unverified_changes'],
+    ['Fix and verify.', ['pytest --collect-only'], 'unverified_changes'],
+    ['Fix and verify.', ['vitest list'], 'unverified_changes'],
+    ['Fix and verify.', ['go test -list .'], 'unverified_changes'],
+    ['Fix and verify with `python -m pytest`.', ['python -m pytest', 'pnpm lint'], 'unverified_changes'],
+    ['Fix and verify with `./ci`.', ['pnpm lint'], 'unverified_changes'],
+    ['Fix and verify with `./ci`.', ['./ci'], undefined],
+    ['Fix cache.mjs so node check.mjs passes.', ['node check.mjs'], undefined],
+    ['修复 cache.mjs，运行 node check.mjs 验证。', ['node check.mjs'], undefined],
+    ['修复并验证 `cache.mjs`。', ['node check.mjs'], undefined],
+    ['Fix translation and verify.', ['node check.mjs', 'write'], 'stale_verification'],
+    ['Merge root.', ['task-root', 'write'], 'subagent_conflict_unreported'],
+    ['Merge both.', ['task', 'write', 'write-root'], undefined],
+  ] as const) {
+    await withScope(async () => {
+      const root = await scenarioRoot('ev-exact-');
+      const cap = createContextCapture();
+      const fixtures = defineModule(() => ({
+        name: 'evidence-fixtures',
+        wraps: [{ all: true, wrap(tool: ModuleTool): ModuleTool {
+          if (tool.name === 'task') return { ...tool, async execute(args) {
+            const rootOnly = (args as { description?: string }).description === 'root-only';
+            return { output: [], details: { conflictFiles: rootOnly ? ['shared.txt'] : ['shared.txt', 'docs/shared.txt'] } };
+          } };
+          if (tool.name !== 'bash') return tool;
+          return { ...tool, async execute(args) {
+            const failed = (args as { command: string }).command === 'python -m pytest';
+            return { output: [], isError: failed, details: { exitCode: failed ? 1 : 0 } };
+          } };
+        } }],
+      }));
+      const server = await trackedGateway((_body, response, index) => {
+        const cmd = index ? commands[index - 1] : 'write';
+        const id = 'step-' + index;
+        if (cmd === 'write') respondTools(response, { id, name: 'write', arguments: { path: 'docs/shared.txt', content: id } });
+        else if (cmd === 'write-root') respondTools(response, { id, name: 'write', arguments: { path: 'shared.txt', content: id } });
+        else if (cmd === 'task-root') respondTools(response, { id, name: 'task', arguments: { action: 'list', description: 'root-only' } });
+        else if (cmd === 'task') respondTools(response, { id, name: 'task', arguments: { action: 'list' } });
+        else if (cmd) respondTools(response, { id, name: 'bash', arguments: { command: cmd } });
+        else respondText(response, prompt.startsWith('Merge') ? 'Both merged cleanly, no conflict.' : 'Done.');
+      });
+      const core = await scenarioCore(root, { env: server.env(), extra: [cap.module, fixtures] });
+      const id = await core.root();
+      const cwd = await createCacheProject(root);
+      await mkdir(join(cwd, 'docs'));
+      await writeFile(join(cwd, 'shared.txt'), 'root');
+      await core.conversations.update({ action: 'project', conversationId: id, cwd });
+      const req = submission(id, prompt);
+      await core.conversations.submit(req);
+      assert.equal((await settled(core, id)).turns[0]?.status, expected ? 'failed' : 'answered', prompt);
+      const evidence = await cap.context.use('conversations').completionEvidence(id, req.requestId);
+      assert.deepEqual(evidence?.gaps, expected ? [expected] : [], prompt);
+      assert.equal(server.requests.length, commands.length + (expected ? 3 : 2));
+    });
+  }
+});
+
+test('a later launch is required to replace a mixed batch and an explicit skip suppresses reruns', () => {
+  const write = { name: 'write', args: { path: 'cache.mjs' } };
+  const pass = { name: 'bash', args: { command: 'pnpm test' } };
+  const fail = { ...pass, failed: true };
+  for (const batch of [[pass, fail], [fail, pass]]) {
+    assert.deepEqual(extractRounds([[write], batch]).gaps, ['unverified_changes']);
+    assert.deepEqual(extractRounds([[write], batch, [pass]]).gaps, []);
+  }
+  assert.deepEqual(extractRounds([[write], [pass], [write]], 'Make this last edit. Do not run tests again.', 'Edited.').gaps, []);
+  assert.deepEqual(extractRounds([[write], [pass], [write]], 'Make this last edit. Do not re-run tests.', 'Edited.').gaps, []);
+  assert.deepEqual(extractRounds([[write], [pass], [write]], '做最后一次修改，不用再跑测试了。', '已修改。').gaps, []);
+});
+
+test('a consumed steer cannot borrow an earlier edit and passing check, including after evidence eviction', async () => {
+  await withScope(async () => {
+    const cap = createContextCapture();
+    const ready = barrier();
+    const release = barrier();
+    const root = await scenarioRoot('ev-steer-scope-');
+    const server = await trackedGateway(async (_body, response, index) => {
+      if (!index) respondTools(response, { id: 'edit', name: 'write', arguments: { path: 'cache.mjs', content: "export const result = 'recovered';" } });
+      else if (index === 1) respondTools(response, { id: 'check', name: 'bash', arguments: { command: 'node check.mjs' } });
+      else if (index === 2) {
+        ready.resolve();
+        await release.promise;
+        respondTools(response, { id: 'read', name: 'read', arguments: { path: 'cache.mjs' } });
+      } else respondText(response, 'Done.');
+    });
+    const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
+    const id = await core.root();
+    await core.conversations.update({ action: 'project', conversationId: id, cwd: await createCacheProject(root) });
+    const original = submission(id, 'Fix cache.mjs and verify it.');
+    await core.conversations.submit(original);
+    await ready.promise;
+    const steer = submission(id, 'Now fix parser.mjs and verify it.', 'steer');
+    await core.conversations.submit(steer);
+    release.resolve();
+    const snap = await settled(core, id);
+    assert.equal(snap.turns.find(turn => turn.requestId === steer.requestId)?.status, 'failed');
+    const api = cap.context.use('conversations');
+    assert.equal((await api.completionEvidence(id, original.requestId))?.verifications[0]?.exitStatus, 'passed');
+    const handle = await api.resolve(id);
+    for (const evict of [false, true]) {
+      if (evict) await handle.commit(async tx => { (await tx.doc(TurnEvidenceDoc, handle.id)).turns = []; }, BACKGROUND_CONTEXT);
+      const evidence = await api.completionEvidence(id, steer.requestId);
+      assert.deepEqual(evidence?.filesEdited, []);
+      assert.deepEqual(evidence?.verifications, []);
+      assert.deepEqual(evidence?.gaps, ['required_edit_or_verification_missing']);
     }
   });
 });

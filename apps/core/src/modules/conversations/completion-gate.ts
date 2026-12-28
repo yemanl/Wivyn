@@ -31,7 +31,7 @@ import {
   upsertTurnEvidence,
 } from './evidence.js';
 import { latestPlaced } from './provenance.js';
-import { entriesRange } from './projections.js';
+import { entriesRange, requestEntries } from './projections.js';
 import {
   Admissions,
   FeedbackEntry,
@@ -122,7 +122,7 @@ async function readTurnChanges(
   requestId: string,
 ): Promise<TurnChangeRecord | undefined> {
   if (!ctx.has('changes')) return undefined;
-  const turns = await ctx.use('changes').turns(conversationId).catch(() => []);
+  const turns = await ctx.use('changes').turns(conversationId);
   return turns.find(turn => turn.requestId === requestId);
 }
 
@@ -333,7 +333,7 @@ export function createCompletionGate(deps: GateDeps) {
     },
   });
 
-  const onYield = async (
+  const precheck = async (
     answer: { stopReason?: string; content?: unknown },
     api: HookApi,
     hookContext: typeof context,
@@ -369,8 +369,9 @@ export function createCompletionGate(deps: GateDeps) {
         placed.push({ requestId: record.requestId, entry: record.entry });
       }
     }
-    const requestId = latestPlaced(placed)?.requestId;
-    if (!requestId) return undefined;
+    const target = latestPlaced(placed);
+    if (!target?.requestId) return undefined;
+    const { requestId, entry } = target;
 
     const admittedRow = admissions.requests.find(row => row.requestId === requestId);
     if (
@@ -384,7 +385,7 @@ export function createCompletionGate(deps: GateDeps) {
       return undefined;
     }
 
-    const entries = live.run.first !== undefined ? await readEntriesFromHook(api, live.run.first) : [];
+    const entries = await readEntriesFromHook(api, entry);
     const [turnChanges, askAnswers] = await Promise.all([
       readTurnChanges(ctx, admissions.conversationId, requestId),
       readAskAnswers(ctx, api.conversationId, entries),
@@ -413,10 +414,90 @@ export function createCompletionGate(deps: GateDeps) {
           requestId,
           ownerMessage: admittedRow.message,
           candidateAnswerText,
-          firstEntryId: (live.run.first ?? 1) as number,
+          firstEntryId: entry,
         }),
       ],
     };
+  };
+
+  // Pi reports hook exceptions and otherwise accepts the candidate. Hand a
+  // failed precheck to a durable child so settlement survives a restart.
+  const PrecheckFailure = defineTask<Record<string, never>, CompletionCheckState, YieldDecision>({
+    name: 'wivyn.completion.precheck-failed',
+    abort: async (task, runtime, taskContext) => {
+      await runtime.commit(async tx => {
+        const run = await readRunAttribution(tx, task.conversationId, task.owner, '');
+        if (run.candidateAnswerEntryId !== undefined) {
+          if (run.generationTaskId !== undefined && run.delegationRequestId) {
+            await tx.appendEntry(FeedbackEntry, task.conversationId, {
+              data: normalizeFeedbackEntryData({
+                ...run,
+                producer: COMPLETION_GATE_PRODUCER,
+                reviewTaskId: runtime.taskId as number,
+                generationTaskId: run.generationTaskId,
+                candidateAnswerEntryId: run.candidateAnswerEntryId,
+                decision: 'aborted',
+                decidedAt: runtime.now(),
+                reason: 'completion_precheck_aborted',
+              }),
+            });
+          }
+          const evidenceDoc = await tx.doc(TurnEvidenceDoc, task.conversationId);
+          upsertSettlementOverride(evidenceDoc, {
+            answerEntryId: run.candidateAnswerEntryId,
+            requestId: run.delegationRequestId || null,
+            status: 'cancelled',
+            reason: 'completion_precheck_aborted',
+            source: 'review_feedback',
+            recordedAt: runtime.now(),
+          });
+        }
+        return { status: 'terminal', outcome: { status: 'aborted', reason: 'completion_precheck_aborted' } };
+      }, taskContext);
+    },
+    version: 1,
+    initial: () => ({ phase: 'start' }),
+    phases: {
+      start: async (task, runtime, taskContext) => {
+        await runtime.commit(async tx => {
+          const run = await readRunAttribution(tx, task.conversationId, task.owner, '');
+          if (!run.candidateAnswerEntryId || !run.generationTaskId || !run.delegationRequestId) {
+            throw new Error('completion_precheck_attribution_missing');
+          }
+          await tx.appendEntry(FeedbackEntry, task.conversationId, {
+            data: normalizeFeedbackEntryData({
+              ...run,
+              producer: COMPLETION_GATE_PRODUCER,
+              reviewTaskId: runtime.taskId as number,
+              generationTaskId: run.generationTaskId,
+              candidateAnswerEntryId: run.candidateAnswerEntryId,
+              decision: 'failed',
+              decidedAt: runtime.now(),
+              reason: 'completion_precheck_failed',
+            }),
+          });
+          const evidenceDoc = await tx.doc(TurnEvidenceDoc, task.conversationId);
+          upsertSettlementOverride(evidenceDoc, {
+            answerEntryId: run.candidateAnswerEntryId,
+            requestId: run.delegationRequestId,
+            status: 'failed',
+            reason: 'completion_precheck_failed',
+            source: 'completion_evidence',
+            recordedAt: runtime.now(),
+          });
+          return { status: 'terminal', outcome: { status: 'completed', result: {} } };
+        }, taskContext);
+      },
+    },
+  });
+
+  const onYield = async (...args: Parameters<typeof precheck>) => {
+    try {
+      return await precheck(...args);
+    } catch (error) {
+      if (args[2].abortSignal?.aborted) throw error;
+      return { kind: 'tasks' as const, tasks: [hookTask(PrecheckFailure, {})] };
+    }
   };
 
   const onRunEnd = async (end: RunEnd, api: RunEndApi, hookContext: typeof context) => {
@@ -424,14 +505,13 @@ export function createCompletionGate(deps: GateDeps) {
     try {
       const conversation = await ctx.harness().conversation(api.conversationId, hookContext);
       if (!conversation) return;
-      const [entries, admissions, answerEntry] = await Promise.all([
-        readEntriesFromHook(api, end.first, end.last),
+      const [admissions, answerEntry] = await Promise.all([
         api.snapshot(Admissions, api.conversationId, hookContext),
         api.entry(end.answer, hookContext),
       ]);
       if (!admissions) return;
 
-      const matched = await conversation.commit(async tx => {
+      const target = await conversation.commit(async tx => {
         const placed = [];
         for (const row of admissions.requests) {
           if (row.inherited) continue;
@@ -440,9 +520,11 @@ export function createCompletionGate(deps: GateDeps) {
             placed.push({ row, entry: record.entry });
           }
         }
-        return latestPlaced(placed)?.row;
+        return latestPlaced(placed);
       }, hookContext);
 
+      const matched = target?.row;
+      const entries = target ? await readEntriesFromHook(api, target.entry, end.last) : [];
       const [turnChanges, askAnswers] = await Promise.all([
         matched ? readTurnChanges(ctx, admissions.conversationId, matched.requestId) : Promise.resolve(undefined),
         readAskAnswers(ctx, api.conversationId, entries),
@@ -514,18 +596,7 @@ export function createCompletionGate(deps: GateDeps) {
     }
 
     if (target.entry === undefined) return undefined;
-    const placed = admitted
-      .flatMap(item => (item.entry === undefined ? [] : [item.entry]))
-      .sort((a, b) => a - b);
-    const next = placed.find(id => id > target.entry!);
-    const nextBound = next !== undefined ? ((next - 1) as EntryId) : undefined;
-    let maxEntryId: EntryId | undefined;
-    if (target.answerEntryId !== undefined && nextBound !== undefined) {
-      maxEntryId = target.answerEntryId < nextBound ? target.answerEntryId : nextBound;
-    } else {
-      maxEntryId = target.answerEntryId ?? nextBound;
-    }
-    const entries = await entriesRange(conversation, target.entry, maxEntryId);
+    const entries = await requestEntries(conversation, admitted, target.entry, target.answerEntryId);
     const [turnChanges, askAnswers] = await Promise.all([
       readTurnChanges(ctx, stored.conversationId, requestId),
       readAskAnswers(ctx, conversation.id, entries),
@@ -559,7 +630,7 @@ export function createCompletionGate(deps: GateDeps) {
   }
 
   return {
-    tasks: [CompletionCheckTask],
+    tasks: [CompletionCheckTask, PrecheckFailure],
     hooks: [
       hook(GenerationTask, {
         onYield,

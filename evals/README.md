@@ -61,7 +61,7 @@ Options:
 - `--repeat N` runs every selected scenario N times as separate trials (default 1). Comparisons match by ID and attempt. Later attempts carry a suffix such as `#2`.
 - `--timeout SEC` is the per-attempt timeout in seconds (default 30).
 - `--only ID[,ID...]` filters both the run and baseline by scenario ID. Unknown IDs fail the command.
-- `--from PATH` with `--markdown` renders a saved JSON report without running any scenarios.
+- `--from PATH` with `--markdown` renders a saved JSON report without running any scenarios. Phase 1 results derive their suites and dimensions from the recorded groups.
 - `--baseline PATH` compares the current run against a prior `eval:harness --json` baseline
   (including [phase1-baseline.json](harness/phase1-baseline.json)) and reports overall deltas,
   cohort metric deltas, newly passed/failed scenarios, added/removed scenarios, and per-scenario

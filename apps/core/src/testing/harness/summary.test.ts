@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { compareHarnessBaseline, harnessEvalReport, summarizeHarnessEval, type BaselineCompatibleReport } from './summary.js';
 import type { ScenarioResult, ScenarioRole } from './types.js';
 
@@ -315,4 +317,19 @@ test('a regression on the second attempt is visible even when the first passes',
   );
   assert.deepEqual(comparison.newlyFailed, ['repeat#2']);
   assert.equal(comparison.statusChanges[0]?.id, 'repeat#2');
+});
+
+test('eval-harness --from renders historical phase1-baseline.json as Markdown', async () => {
+  const execFileAsync = promisify(execFile);
+  const repoRoot = resolve(import.meta.dirname, '../../../../..');
+  const scriptPath = resolve(repoRoot, 'scripts/eval-harness.ts');
+  const phase1Path = resolve(repoRoot, 'evals/harness/phase1-baseline.json');
+  const { stdout } = await execFileAsync(
+    process.execPath,
+    ['--import', 'tsx', '--conditions=development', scriptPath, '--markdown', '--from', phase1Path],
+    { cwd: repoRoot },
+  );
+  assert.match(stdout, /Passed: 20\/31 \(core_harness: 20\/31, personal_agent: 0\/0\)/);
+  assert.match(stdout, /\| scope_and_verification \| core_harness \| 6 \| 4 \| 10 \|/);
+  assert.match(stdout, /\| chat-translate \| core_harness \| scope_and_verification \|/);
 });
