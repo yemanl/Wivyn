@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { ForgetTarget } from './types.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
@@ -97,14 +97,26 @@ export function latestRecordFieldEvidence(
   return matching[0];
 }
 
-export function forgetting(store: MemoryStore) {
+export function survivingWorkstreamState(evidence: readonly Record<string, unknown>[]) {
+  return {
+    goal: latestRecordFieldEvidence(evidence, 'goal')?.value ?? null,
+    lifecycle: latestRecordFieldEvidence(evidence, 'lifecycle')?.value ?? 'active',
+  };
+}
+
+export function forgetting(store: Pick<MemoryStore, 'db'>, tombstoneId?: string) {
   return (target: ForgetTarget, now: number): { ops: readonly Op[] } => {
     if (!target.turns.length) throw new Error('empty_forget_turns');
     const positions = [...new Map(target.turns.map(turn => [canonical(turn), turn])).values()];
     const tombstoneSpans: [string, string][] = positions.map(turn => [turn.conversationId, turn.requestId]);
+    const seed = tombstoneId ?? randomUUID();
+    let neutralIndex = 0;
+    // Reproducible from the erasure nonce and traversal order, independent of erased identity text.
+    const neutralTokenForRecord = () =>
+      createHash('sha256').update(JSON.stringify([seed, neutralIndex++])).digest('hex').slice(0, 8);
     const tombstones = [
       memoryOp('tombstones', {
-        id: randomUUID(),
+        id: seed,
         scope: 'turns',
         spans: JSON.stringify(tombstoneSpans),
         created_at: now,
@@ -340,7 +352,7 @@ export function forgetting(store: MemoryStore) {
         pushRecEvDelete(row);
       }
 
-      for (const recordPath of affectedRecordPaths) {
+      for (const recordPath of [...affectedRecordPaths].sort()) {
         const recordRow = store.db.prepare('SELECT * FROM memory_records WHERE path=?').get(recordPath);
         if (!recordRow) continue;
 
@@ -428,9 +440,9 @@ export function forgetting(store: MemoryStore) {
             } else {
               // Canonical identity evidence vanished with no replacement name/alias or fact corroboration:
               // assign a neutral, collision-safe identity independent of the erased slug.
-              let neutralToken = randomUUID().replace(/-/g, '').slice(0, 8);
+              let neutralToken = neutralTokenForRecord();
               while (`record-${neutralToken}` === currentSlug) {
-                neutralToken = randomUUID().replace(/-/g, '').slice(0, 8);
+                neutralToken = neutralTokenForRecord();
               }
               neutralSlugOverride = `record-${neutralToken}`;
               nextName = `Record ${neutralToken}`;
@@ -456,33 +468,9 @@ export function forgetting(store: MemoryStore) {
           erasedCanonicalIdentity = true;
         }
 
-        let nextGoal = recordRow.goal === null ? null : String(recordRow.goal);
-        const goalErased = erasedForRecord.some(r => r.field === 'goal');
-        const remainingCurrentGoal =
-          nextGoal !== null &&
-          remainingForRecord.some(r => r.field === 'goal' && String(r.value) === nextGoal);
-        if (goalErased || (nextGoal !== null && !remainingCurrentGoal)) {
-          const latestGoal = latestRecordFieldEvidence(remainingForRecord, 'goal');
-          nextGoal = latestGoal ? String(latestGoal.value) : null;
-        }
-
-        let nextLifecycle = String(recordRow.lifecycle_status);
-        if (recordType === 'workstream') {
-          const lifecycleErased = erasedForRecord.some(r => r.field === 'lifecycle');
-          const remainingCurrentLifecycle = remainingForRecord.some(
-            r => r.field === 'lifecycle' && String(r.value) === nextLifecycle,
-          );
-          if (
-            lifecycleErased ||
-            (nextLifecycle !== 'active' && !remainingCurrentLifecycle) ||
-            (nextLifecycle === 'active' &&
-              !remainingCurrentLifecycle &&
-              remainingForRecord.some(r => r.field === 'lifecycle'))
-          ) {
-            const latestLifecycle = latestRecordFieldEvidence(remainingForRecord, 'lifecycle');
-            nextLifecycle = latestLifecycle ? String(latestLifecycle.value) : 'active';
-          }
-        }
+        const state = survivingWorkstreamState(remainingForRecord);
+        const nextGoal = recordType === 'workstream' ? state.goal : recordRow.goal;
+        const nextLifecycle = recordType === 'workstream' ? state.lifecycle : recordRow.lifecycle_status;
 
         let nextSummary = recordRow.summary === null ? null : String(recordRow.summary);
         const factChangedInRecord = deletedFacts.some(f => String(f.record_path) === recordPath);

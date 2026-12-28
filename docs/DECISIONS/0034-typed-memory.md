@@ -203,7 +203,7 @@ Validation and normalization rules ([`apps/core/src/modules/memory/typed-normali
 2. Require `1 <= fact.length <= 1000`. Reject bullet lists (`\n- `, `\n* `, numbered multi-item lists) and multi-sentence dumps (more than 2 terminal sentence boundaries outside abbreviations, decimals, version numbers, URLs, or dates) with `fact_must_be_single_sentence`.
 3. `normalizeFact(fact)`:
    - Apply Unicode `NFKC` and `toLocaleLowerCase('en')`.
-   - Normalize curly quotes/dashes to ASCII equivalents, strip leading/trailing terminal punctuation (`.`, `。`, `!`, `！`, `;`, `；`), strip redundant internal punctuation except characters significant inside values/IDs (`.`, `-`, `_`, `/`, `#`, `%`, `$`, `€`, `¥`, `:`), and collapse whitespace.
+   - Normalize curly quotes/dashes to ASCII equivalents, strip leading/trailing terminal punctuation (`.`, `。`, `!`, `！`, `;`, `；`), strip redundant internal punctuation except characters significant inside values/IDs (`.`, `-`, `_`, `/`, `#`, `%`, `$`, `€`, `¥`, `:`), and collapse whitespace. Preserve question marks so an interrogative cannot attest a directive.
 4. `extractCanonicalTokens(fact)`:
    - Extract Unicode alphanumeric/identifier tokens (`[\p{L}\p{N}]+(?:[._:/#-][\p{L}\p{N}]+)*`), lowercased, removing a small English stopword set (`the`, `a`, `an`, `is`, `are`, `was`, `were`, `be`, `of`, `to`, `in`, `on`, `for`, `with`, `at`, `by`, `as`, `that`, `this`) for similarity scoring (never removed from `normalized_fact`).
    - Extract CJK bigrams via [`bigrams()`](../../apps/core/src/modules/memory/typed-normalize.ts) plus standalone single CJK characters where a CJK run has length 1.

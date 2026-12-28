@@ -253,12 +253,8 @@ export function createEvidenceAttachers(params: {
         }
         return [];
       }
-      // Unquoted writes: creating a new record or selecting by an explicit alias attributes to the writing turn;
-      // selecting an existing record by its canonical name only establishes fresh name testimony when the fact supports it.
-      if (!isNewRecord && label.toLocaleLowerCase('en') === record.name.toLocaleLowerCase('en')) {
-        return quoteSupportsMetadata(effectiveFact, label) ? uniqueTurns : [];
-      }
-      return uniqueTurns;
+      // A selector identifies the target. Only independent testimony supports its identity.
+      return isNewRecord || quoteSupportsMetadata(effectiveFact, label) ? uniqueTurns : [];
     };
     if (recordBefore === null) {
       const turns = resolveNameTurns(record.name, true);

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { defineTool, Type, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
 import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
-import { REDACTED_PII_MESSAGE, scanTypedWriteSecrets } from '../../runtime/mind-secrets.js';
+import { hasRowSecrets, REDACTED_PII_MESSAGE, scanTypedWriteSecrets } from '../../runtime/mind-secrets.js';
 import type { VerifiedTurnProvenance } from '../memory/typed.js';
 import type { MindLog } from './log.js';
 import { promptConstants } from './prompts.js';
@@ -56,6 +56,7 @@ function readToolReceipt(db: DatabaseSync, summary: string): string | null {
 }
 
 function saveToolReceipt(db: DatabaseSync, summary: string, payload: string, now: number): void {
+  if (hasRowSecrets(summary) || hasRowSecrets(payload)) return;
   const hasReceiptsTable = Boolean(
     db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_receipts'").get(),
   );

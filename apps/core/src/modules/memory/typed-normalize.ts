@@ -149,9 +149,9 @@ export function normalizeFact(fact: string): string {
   // Remove only valid thousands-grouped commas (e.g. "$50,000" -> "$50000", keeping "1,2" distinct from "12").
   s = stripThousandsCommas(s);
   // Strip leading and trailing terminal punctuation (leading decimals are already "0.x").
-  s = s.replace(/^[.。!！;；?？,\s]+|[.。!！;；?？,\s]+$/gu, '');
+  s = s.replace(/^[.。!！;；,\s]+|[.。!！;；,\s]+$/gu, '');
   // Strip redundant internal punctuation except value/ID/sign/comparison-significant characters.
-  s = s.replace(/[^\p{L}\p{N}.\-+_/#%$€¥£:<>≤≥≠≈~=×÷±°‰Ω\s]/gu, ' ');
+  s = s.replace(/[^\p{L}\p{N}?.\-+_/#%$€¥£:<>≤≥≠≈~=×÷±°‰Ω\s]/gu, ' ');
   // Strip standalone periods that are not inside decimals/versions/identifiers.
   s = s.replace(/(?<![\p{L}\p{N}])\.+|\.+(?![\p{L}\p{N}])/gu, ' ');
   return s.replace(/\s+/g, ' ').trim();
@@ -327,7 +327,10 @@ function canonicalizeCriticalSpan(raw: string, preserveUnitCase: boolean): strin
   const numIdx = raw.search(/[+-]?[$€¥£]?\d/);
   if (numIdx < 0) return raw.toLocaleLowerCase('en').replace(/\s+/g, '');
   const prefix = raw.slice(0, numIdx).toLocaleLowerCase('en').replace(/\s+/g, '');
-  const rest = raw.slice(numIdx).replace(/\s+/g, '');
+  // Keep implicit multiplication distinct from a single compact unit.
+  const rest = raw.slice(numIdx)
+    .replace(/(?<=\p{L})\s+(?=\p{L})/gu, '·')
+    .replace(/\s+/g, '');
   const unitMatch = /^([+-]?[$€¥£]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(.*)$/.exec(rest);
   if (!unitMatch) return `${prefix}${rest}`;
   const numPart = unitMatch[1]!.toLocaleLowerCase('en');
@@ -370,14 +373,6 @@ function extractContentTokensSequence(text: string): string[] {
   return out;
 }
 
-const PROSE_PAREN_STOPWORDS = new Set([
-  ...ENGLISH_STOPWORDS,
-  'approx', 'about', 'est', 'max', 'min', 'net', 'avg', 'sum', 'old', 'new', 'see', 'ref', 'fig',
-  'tab', 'eq', 'sec', 'vol', 'no', 'id', 'etc', 'per', 'and', 'or', 'all', 'one', 'two', 'ten',
-  'yes', 'not', 'via', 'raw', 'top', 'end', 'low', 'mid', 'off', 'out', 'run', 'set', 'use', 'try',
-  'pre', 'pro', 'dev', 'ops', 'api', 'app', 'bug', 'fix', 'wip', 'tbd', 'na', 'ok', 'eg', 'ie',
-]);
-
 function scanBalancedUnitGroup(text: string, openIdx: number): number {
   const openChar = text[openIdx];
   const closeChar = openChar === '(' ? ')' : openChar === '[' ? ']' : openChar === '{' ? '}' : '';
@@ -407,22 +402,12 @@ function scanBalancedUnitGroup(text: string, openIdx: number): number {
   return -1;
 }
 
-function isParenthesizedUnitAfterNumber(groupText: string): boolean {
-  const inner = groupText.slice(1, -1).trim();
-  if (!inner) return false;
-  // Reject prose-like parentheticals containing long words (e.g. "(approximately)", "(default setting)").
-  const words = inner.match(/[A-Za-z]+/g) ?? [];
-  if (words.some(w => w.length > 6)) return false;
-  // Compound or symbol-bearing unit expressions (e.g. "(W / mm2)", "(°C · mm2)", "(°C)", "(%)").
-  if (/[/*·⋅∙×÷^°%‰ΩΩµμ]/.test(inner)) return true;
-  // Unit with exponent (e.g. "(mm2)", "(Mm2)", "(cm3)", "(s-1)").
-  if (/^[\p{L}]+\s*[+-]?\d+$/u.test(inner)) return true;
-  // Single compact SI/unit token (e.g. "(mW)", "(MW)", "(ms)", "(Ms)", "(MB)", "(Mb)", "(kWh)").
-  if (/^(?:[yzafpnµμumcdhkMGTPEZYRQ]|da)?[A-Za-zµμΩ]{1,4}$/.test(inner)) {
-    return !PROSE_PAREN_STOPWORDS.has(inner.toLocaleLowerCase('en'));
-  }
-  return false;
-}
+// The entire group must parse. Whitespace between factors implies multiplication.
+const GROUP_FACTOR = String.raw`(?:°?\p{L}{1,6}|[°%‰])(?:\s*(?:\^\s*)?[+-]?\d+)?`;
+const UNIT_GROUP = new RegExp(
+  String.raw`^\s*${GROUP_FACTOR}(?:(?:\s*[/*·⋅∙×÷]\s*|\s+)${GROUP_FACTOR})*\s*$`,
+  'u',
+);
 
 // Extend a matched unitized value span across grouped/parenthesized compound unit factors
 // (e.g. `1e3 W / (°C · mm2)`, `1e3 W / (Mm2 · K)`, `1e3 W / ((mm2) · K)`), preserving exact case.
@@ -497,12 +482,10 @@ function extractValueOccurrences(fact: string): ValueOccurrence[] {
           const groupEnd = scanBalancedUnitGroup(preserved, openIdx);
           if (groupEnd > openIdx) {
             const groupText = preserved.slice(openIdx, groupEnd);
-            if (isParenthesizedUnitAfterNumber(groupText)) {
-              const ext = extendCompoundUnitTail(preserved, groupEnd);
-              end = ext.end;
-              unparsedUnit = ext.unparsedUnit;
-              preserveCase = true;
-            }
+            const ext = extendCompoundUnitTail(preserved, groupEnd);
+            end = ext.end;
+            preserveCase = true;
+            unparsedUnit = ext.unparsedUnit || !UNIT_GROUP.test(groupText.slice(1, -1));
           } else {
             // Unbalanced or unrecognized symbol inside a parenthesized unit expression right after a number:
             // capture the clause tail and fail closed on dedup if it contains potentially case-sensitive unit letters.

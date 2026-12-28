@@ -6,6 +6,7 @@ export type SecretSpan = {
   category: SecretCategory;
   start: number;
   end: number;
+  ambiguous?: boolean;
 };
 
 export const SAVED_ELSEWHERE = 'saved elsewhere';
@@ -95,19 +96,12 @@ function normalizeForSecretScan(text: string): string {
   let out = '';
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
-    if (code >= 0xff10 && code <= 0xff19) {
+    // Fullwidth ASCII maps one-to-one, retaining raw offsets for redaction.
+    if (code >= 0xff01 && code <= 0xff5e) {
       out += String.fromCharCode(code - 0xfee0);
-    } else if (code >= 0xff21 && code <= 0xff3a) {
-      out += String.fromCharCode(code - 0xfee0);
-    } else if (code >= 0xff41 && code <= 0xff5a) {
-      out += String.fromCharCode(code - 0xfee0);
-    } else if (code === 0x2018 || code === 0x2019 || code === 0xff07) {
+    } else if (code === 0x2018 || code === 0x2019) {
       out += "'";
-    } else if (code === 0xff1d) {
-      out += '=';
-    } else if (code === 0xff1a) {
-      out += ':';
-    } else if (code === 0x2010 || code === 0x2011 || code === 0x2012 || code === 0x2212 || code === 0xff0d) {
+    } else if (code === 0x2010 || code === 0x2011 || code === 0x2012 || code === 0x2212) {
       out += '-';
     } else if (
       code === 0x00a0 ||
@@ -144,71 +138,29 @@ function hasValidCredentialLabelBoundary(text: string, labelStart: number): bool
 }
 
 const PASSWORD_LABEL_SRC = 'password|passwd|pwd|passphrase';
-// General qualifier phrase between a credential label and its assignment separator.
-// Permits ordinary name/organization punctuation (e.g. Yahoo!, Acme, Inc., ACME (prod, east), U.S. Bank,
-// AT&T, ACME/Prod, Wi-Fi, O'Reilly & Assoc., Ltd., https://example.com) while rejecting sentence/clause
-// boundaries via isValidCredentialQualifier().
-const CREDENTIAL_QUALIFIER_ATOM_SRC =
-  '(?:\\([^()\\r\\n=]{1,80}\\)|"[^"\\r\\n=]{1,80}"|(?:[^\\s()";。；？?\\r\\n=:]|:(?=\\S))+)';
+// Qualifiers are opaque names. Only a preposition or opening parenthesis starts
+// one, so a noun compound such as "password policy" is not an assignment.
 const CREDENTIAL_QUALIFIER_SRC =
-  `((?:\\s*\\([^()\\r\\n=]{1,80}\\))?(?:\\s+(?:for|of|to|on|at|in)\\s+${CREDENTIAL_QUALIFIER_ATOM_SRC}(?:(?:\\s+(?=[^\\s(])|\\s*(?=\\())${CREDENTIAL_QUALIFIER_ATOM_SRC}){0,19}?)?)`;
+  String.raw`((?:\s*\(|\s+(?:for|of|to|on|at|in)\s+)[^\r\n]*?)?`;
+const MUTATION_SRC = String.raw`(?:set|changed|updated|reset|switched|rotated|assigned)\s+to`;
+const CONNECTOR_SRC = String.raw`(?:is|was|are|were|equals?|to|as|${MUTATION_SRC})\b`;
+const SEPARATOR_SRC = String.raw`(?:=>|->|=|:|(?<=\s)\p{Pd}(?=\s))`;
 
-const QUALIFIER_SENTENCE_STARTERS = new Set([
-  'the', 'a', 'an', 'this', 'that', 'these', 'those', 'it', 'we', 'they', 'he', 'she', 'i', 'you',
-  'there', 'here', 'my', 'our', 'your', 'his', 'her', 'their', 'all', 'every', 'each', 'some', 'no',
-  'if', 'when', 'while', 'because', 'although', 'though', 'however', 'then', 'please', 'never',
-  'always', 'do', "don't", 'does', 'did', 'also', 'but', 'so', 'yet', 'otherwise', 'therefore',
-]);
-
-const QUALIFIER_CLAUSE_CONJUNCTIONS = new Set([
-  'but', 'so', 'yet', 'while', 'because', 'although', 'though', 'since', 'unless', 'until',
-  'if', 'when', 'where', 'which', 'that', 'then', 'otherwise', 'however', 'therefore',
-]);
-
-function isValidCredentialQualifier(qualifier: string | undefined): boolean {
-  if (!qualifier) return true;
-  // Strip optional leading parenthesized qualifier and prepositional introducer.
-  const stripped = qualifier
-    .replace(/^\s*\([^()\r\n=]{1,80}\)/, '')
-    .replace(/^\s+(?:for|of|to|on|at|in)\s+/i, '')
-    .trim();
-  if (!stripped) return true;
-  // Treat balanced parenthesized groups and double-quoted names as atomic name tokens.
-  const masked = stripped
-    .replace(/\([^()\r\n=]{1,80}\)/g, ' __GROUP__ ')
-    .replace(/"[^"\r\n=]{1,80}"/g, ' __GROUP__ ');
-  const tokens = masked.split(/\s+/).filter(Boolean);
-  for (let i = 0; i < tokens.length - 1; i++) {
-    const cur = tokens[i]!;
-    const next = tokens[i + 1]!;
-    const nextLower = next.replace(/^['"(\[]+|['".,!?:;)\]]+$/g, '').toLocaleLowerCase('en');
-    if (cur.endsWith('.')) {
-      // Allow abbreviation immediately followed by a parenthesized qualifier (e.g. Acme, Inc. (prod)).
-      if (next === '__GROUP__') continue;
-      // Sentence break if period precedes a sentence-starting determiner/pronoun/conjunction.
-      if (QUALIFIER_SENTENCE_STARTERS.has(nextLower)) return false;
-      // Allow dotted initials (e.g. U.S., U.K., A.B.C.) before non-starter name words (e.g. U.S. Bank).
-      if (/^(?:[\p{L}]\.){2,}$/u.test(cur)) continue;
-      // Sentence break if lowercase word ends with period (e.g. "reasons. The", "logins. Atlas").
-      if (/^[\p{Ll}]+\.$/u.test(cur)) return false;
-      // Only permit short capitalized abbreviations/titles before another name word (e.g. St., Dr., Inc., Co., Ltd., Corp., Dept., Assoc.).
-      if (!/^[\p{Lu}][\p{Ll}\p{Lu}'-]{0,5}\.$/u.test(cur)) return false;
-    } else if (cur.endsWith('!')) {
-      if (next === '__GROUP__') continue;
-      // Lowercase exclamation (e.g. "reason! The") or followed by sentence starter is a sentence break.
-      if (/^[\p{Ll}]+!$/u.test(cur) || QUALIFIER_SENTENCE_STARTERS.has(nextLower)) return false;
-    } else if (cur.endsWith(',')) {
-      if (QUALIFIER_CLAUSE_CONJUNCTIONS.has(nextLower)) return false;
-      if (nextLower === 'and' || nextLower === 'or') {
-        const afterNext = tokens[i + 2];
-        const afterNextLower = afterNext
-          ? afterNext.replace(/^['"(\[]+|['".,!?:;)\]]+$/g, '').toLocaleLowerCase('en')
-          : '';
-        if (QUALIFIER_SENTENCE_STARTERS.has(afterNextLower)) return false;
-      }
-    }
+// A credential used as the object of an instruction may be followed by a
+// separate sentence. Do not interpret punctuation in a credential subject as
+// a boundary, or let prose heuristics override explicit assignments.
+function separateCredentialClause(prefix: string, qualifier: string | undefined): boolean {
+  if (!qualifier || !/\p{L}+\s+(?:an?|the|your|our|my|their)\s+(?:\p{L}+\s+)*$/iu.test(prefix)) return false;
+  let depth = 0;
+  let quoted = false;
+  let outer = '';
+  for (const char of qualifier) {
+    if (char === '"') quoted = !quoted;
+    if (!quoted && char === '(') depth++;
+    outer += depth || quoted ? '_' : char;
+    if (!quoted && char === ')' && depth) depth--;
   }
-  return true;
+  return /(?:[.!?。！？]\s+\p{Lu}|[,;]\s+(?:and|or|but|so|yet)\s+)/u.test(outer);
 }
 
 const CREDENTIAL_CODE_LABEL_SRC = [
@@ -249,14 +201,14 @@ const TIER_A_PATTERNS: readonly {
       new RegExp(
         `(?:(?<![A-Za-z0-9])|(?<=[a-z]))(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b["'\x60]?` +
           CREDENTIAL_QUALIFIER_SRC +
-          `(?:\\s*(?:(?:is|was|are|were|equals?|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*)?(=|:|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|` +
-          `\\s+(is|was|are|were|equals?|to|as|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*(?:=|:|->|=>|[-–—])?\\s*)` +
+          String.raw`(?:\s*(?:${CONNECTOR_SRC}\s*)?(${SEPARATOR_SRC})\s*|\s+(${CONNECTOR_SRC})\s*(?:${SEPARATOR_SRC}\s*)?)` +
+          // Consume predicate modifiers before deciding whether the final value is benign.
+          String.raw`(?:(?:\w+ly|now|still|already|also|just|${MUTATION_SRC})\b\s*)*(?:${SEPARATOR_SRC}\s*)?` +
           '(?:(["\x27`])([^\\r\\n]+?)\\4|([^\\s"\x27`,;。；，}\\]]{1,}))',
         'giu',
       ),
     check: (match, text) => {
       if (!hasValidCredentialLabelBoundary(text, match.index ?? 0)) return false;
-      if (!isValidCredentialQualifier(match[1])) return false;
       const explicitSep = match[2];
       const proseConnector = match[3]?.toLocaleLowerCase('en');
       const quoted = match[5];
@@ -264,12 +216,20 @@ const TIER_A_PATTERNS: readonly {
       const val = quoted ?? bare ?? '';
       if (!val) return false;
       if (/^[-–—=:>]+$/.test(val)) return false;
-      if (isSavedElsewhereTail(text, match.index ?? 0, val)) return false;
-      if (quoted !== undefined) return true;
-      // Explicit key=value / key: value / key -> value assignments are never exempted by prose stopwords.
-      if (explicitSep) return true;
+      const tail = text.slice(match.index + match[0].length);
       const lower = val.toLocaleLowerCase('en');
-      if (PASSWORD_PREDICATE_STOPWORDS.has(lower)) return false;
+      const assignment = match[0].slice(0, -(match[6]?.length ?? 0));
+      if (explicitSep || quoted !== undefined || /[:=>]\s*$/.test(assignment) ||
+          (/\bto\s+$/i.test(assignment) && proseConnector !== 'to')) return true;
+      if (separateCredentialClause(text.slice(0, match.index), match[1]) && /^\p{Ll}+$/u.test(val)) return false;
+      if (PASSWORD_PREDICATE_STOPWORDS.has(lower)) {
+        // Exempt complete status predicates only. An unfinished predicate
+        // followed by another value must fail closed.
+        if (/[.!?,;]$/.test(match[0]) || /^\s*(?:$|[.,;!?。；，！？)}\]])/u.test(tail)) return false;
+        if (lower === 'saved' && /^\s+elsewhere\s*(?:$|[.,;!?])/i.test(tail)) return false;
+        if (/^(?:stored|saved|managed|kept|held)$/i.test(val) && /^\s+(?:in|by|on|at)\s+(?:a|an|the)\s+/i.test(tail)) return false;
+        return true;
+      }
       if (proseConnector === 'to') {
         const before = text.slice(Math.max(0, (match.index ?? 0) - 40), match.index ?? 0);
         const hasMutationVerb = /\b(?:change|changed|changing|set|setting|update|updated|updating|reset|resetting|switch|switched|rotate|rotated|assign|assigned|make)\b/i.test(before);
@@ -430,7 +390,6 @@ const TIER_A_PATTERNS: readonly {
     ),
     check: (match, text) => {
       if (!hasValidCredentialLabelBoundary(text, match.index ?? 0)) return false;
-      if (!isValidCredentialQualifier(match[3])) return false;
       const label = (match[1] ?? '').toLocaleLowerCase('en');
       const keyQuote = match[2];
       const sep = match[4] ?? '';
@@ -456,7 +415,7 @@ const TIER_A_PATTERNS: readonly {
         '(?:密钥|私钥|访问令牌))["\'`]?' + CREDENTIAL_QUALIFIER_SRC + '\\s*(?:(?:is|was|to|是|为|改为|设为)\\s*(?:=|:|：|->|=>|[-–—])?\\s*|(?:=|:|：|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|\\s+)["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
       'giu',
     ),
-    check: (match, text) => Boolean(isValidCredentialQualifier(match[1]) && match[2] && !isSavedElsewhereTail(text, match.index ?? 0, match[2]) && isHighEntropySecret(match[2])),
+    check: (match, text) => Boolean(match[2] && !isSavedElsewhereTail(text, match.index ?? 0, match[2]) && isHighEntropySecret(match[2])),
   },
   // CVV / CVC values
   {
@@ -493,33 +452,28 @@ function hasValidStreetNameWords(wordsRaw: string): boolean {
   return true;
 }
 
-// General granular address unit suffix grammar:
-// Designator (Suite/Apt/Unit/Flat/Room/Floor/Bldg/Tower/Wing/Block/Lot/Office/Level/Penthouse/No./#)
-// + optional separator (:/-/,/whitespace) + optional number word (No./No/Num./Number/#) + optional separator
-// + compound unit identifier possibly containing /, -, digits, and letters (e.g. 456, 4B, 12/34, 12/34-B, A-204).
+// Share one suffix grammar across full streets, abbreviated addresses and
+// boundary checks. Punctuation belongs to an identifier only between components.
 const ADDRESS_UNIT_WORD_DESIGNATOR_SRC =
-  'Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat|Room|Rm\\.?|Floor|Fl\\.?|Bldg\\.?|Building|Tower|Wing|Block|Blk\\.?|Lot|Office|Ofc\\.?|Level|Lvl\\.?|Penthouse|PH|No\\.?';
+  String.raw`(?:Apartment|Apt|Suite|Ste|Unit|Flat|Room|Rm|Floor|Fl|Bldg|Building|Tower|Wing|Block|Blk|Lot|Office|Ofc|Level|Lvl|Penthouse|PH|No)\.?`;
 const ADDRESS_UNIT_SEP_SRC =
-  '(?:(?:\\s*[:\\-–—,]\\s*|\\s+|(?<=\\.))(?:' +
-  '(?:No\\.?|Num\\.?|Number)(?:\\s*[:\\-–—,#]\\s*|\\s+|(?<=\\.))|' +
-  '#\\s*)?|\\s*#\\s*)';
+  String.raw`(?:[\s:,\p{Pd}]+|(?<=\.)|(?=#))(?:(?:Number|Num|No)\b\.?[\s:,\p{Pd}]*)?#?\s*(?!(?:Number|Num|No)\b)`;
 const ADDRESS_UNIT_ID_SRC =
-  '(?:[0-9]+[A-Za-z]{0,3}|[A-Za-z]{1,3}[-/]?[0-9]+[A-Za-z]{0,3}|[A-Za-z](?![A-Za-z0-9]))' +
-  '(?:\\s*/\\s*[A-Za-z0-9]+|-[A-Za-z0-9]+)*';
+  String.raw`[\p{L}\p{M}\p{N}]+(?:(?:\s*[/\p{Pd}]\s*|\.)[\p{L}\p{M}\p{N}]+)*`;
 const ADDRESS_UNIT_ITEM_SRC =
-  '(?:(?:' + ADDRESS_UNIT_WORD_DESIGNATOR_SRC + ')' + ADDRESS_UNIT_SEP_SRC + ADDRESS_UNIT_ID_SRC +
-  '|#\\s*' + ADDRESS_UNIT_ID_SRC +
-  '|[0-9]+(?:st|nd|rd|th)\\s+(?:Floor|Fl\\.?|Level|Lvl\\.?))';
-const ADDRESS_UNIT_SUFFIX_CHAIN_SRC =
-  '(?:(?:[,;\\s]+|\\s*[-–—]\\s*)' + ADDRESS_UNIT_ITEM_SRC + '){0,5}';
+  String.raw`(?:(?:${ADDRESS_UNIT_WORD_DESIGNATOR_SRC}${ADDRESS_UNIT_SEP_SRC}|#\s*)${ADDRESS_UNIT_ID_SRC}|\d+(?:st|nd|rd|th)\s+(?:Floor|Fl\.?|Level|Lvl\.?))`;
+const UNIT_PREFIX = String.raw`[,;\s\p{Pd}(]+`;
+const ADDRESS_UNIT_SUFFIX_CHAIN_SRC = String.raw`(?:${UNIT_PREFIX}${ADDRESS_UNIT_ITEM_SRC}(?:\s*\))*)*`;
+const UNCLEAR_ADDRESS_TAIL = new RegExp(
+  String.raw`^(?:${UNIT_PREFIX}(?:${ADDRESS_UNIT_WORD_DESIGNATOR_SRC}\b|#)|\s*[/#\p{Pd}]|(?:\.\s*)+\p{N}|\s+[^\p{L}\s.,;!?()。；，！？]|[^\s.,;!?()。；，！？])`,
+  'iu',
+);
 
+// A submitted pre-redacted image has no original spans. Require concrete
+// identifier evidence here, never a designator alone in ordinary prose.
 const RESIDUAL_ADDRESS_SUFFIX_RE = new RegExp(
-  '\\bsaved\\s+elsewhere(?:' +
-    '\\s*[/#]\\s*[^\\s.,;!?]|' +
-    '-[A-Za-z0-9]|' +
-    '(?:[,;\\s]+|\\s*[-–—]\\s*)(?:\\b(?:' + ADDRESS_UNIT_WORD_DESIGNATOR_SRC + ')(?:\\b|(?<=\\.))\\s*[^\\s.,;!?]|#\\s*[^\\s.,;!?])' +
-  ')',
-  'i',
+  String.raw`\bsaved\s+elsewhere(?:${UNIT_PREFIX}(?:${ADDRESS_UNIT_WORD_DESIGNATOR_SRC}${ADDRESS_UNIT_SEP_SRC}(?=[\p{L}\p{M}]*\p{N}|\p{L}(?!\p{L})|\p{L}+[./\p{Pd}]\p{N})|#\s*)${ADDRESS_UNIT_ID_SRC}|[./\p{Pd}]\p{N})`,
+  'iu',
 );
 
 export function hasResidualAddressSuffix(text: string): boolean {
@@ -615,19 +569,14 @@ const TIER_B_PATTERNS: readonly {
   // PO Box addresses
   {
     category: 'street_address',
-    pattern: new RegExp('\\bP\\.?\\s*O\\.?\\s+Box' + ADDRESS_UNIT_SEP_SRC + ADDRESS_UNIT_ID_SRC, 'gi'),
+    pattern: new RegExp('\\bP\\.?\\s*O\\.?\\s+Box' + ADDRESS_UNIT_SEP_SRC + ADDRESS_UNIT_ID_SRC, 'giu'),
   },
   // Standalone English Apt/Apartment + unit identifier (e.g. "Apt 4B", "Apt. No. 456", "Apt: 456", "Apartment 12/34")
   {
     category: 'street_address',
     pattern: new RegExp(
-      '\\b(?:Apartment|Apt\\.?)' +
-        '(?:' +
-        '(?:\\s*[:\\-–—,]\\s*|\\s+|(?<=\\.))(?:(?:No\\.?|Num\\.?|Number)(?:\\s*[:\\-–—,#]\\s*|\\s+|(?<=\\.))|#\\s*)' + ADDRESS_UNIT_ID_SRC + '|' +
-        '\\s*(?:[:#]|-(?=\\s*[0-9]))\\s*' + ADDRESS_UNIT_ID_SRC + '|' +
-        '\\s+(?:[0-9]+[A-Za-z]{0,3}|[A-Za-z]{1,3}[-/]?[0-9]+[A-Za-z]{0,3})(?:\\s*/\\s*[A-Za-z0-9]+|-[A-Za-z0-9]+)*' +
-        ')(?!\\.[0-9])',
-      'gi',
+      String.raw`\b(?:Apartment|Apt\.?)(?=\s*(?:[:#]|(?:Number|Num|No)\b)|${ADDRESS_UNIT_SEP_SRC}[^\s,;]*\d)${ADDRESS_UNIT_SEP_SRC}${ADDRESS_UNIT_ID_SRC}${ADDRESS_UNIT_SUFFIX_CHAIN_SRC}`,
+      'giu',
     ),
   },
   // Standalone English Apt/Suite/Unit + ZIP pattern
@@ -637,7 +586,7 @@ const TIER_B_PATTERNS: readonly {
       '\\b(?:' + ADDRESS_UNIT_WORD_DESIGNATOR_SRC + ')' +
         ADDRESS_UNIT_SEP_SRC + ADDRESS_UNIT_ID_SRC +
         '(?:,\\s*[A-Za-z\\s]+)?,?\\s+(?:[A-Z]{2}\\s+)?\\d{5}(?:-\\d{4})?\\b',
-      'gi',
+      'giu',
     ),
   },
   // Explicit ZIP / postal code assignments (e.g., "ZIP code: 90210", {"zip":"90210"}, "postal code SW1A 1AA")
@@ -767,11 +716,14 @@ export function detectSecrets(text: string): SecretSpan[] {
     spec.pattern.lastIndex = 0;
     for (const m of scanText.matchAll(spec.pattern)) {
       if (spec.check && !spec.check(m as RegExpExecArray, scanText)) continue;
+      const end = m.index + m[0].length;
+      const ambiguous = spec.category === 'street_address' && UNCLEAR_ADDRESS_TAIL.test(scanText.slice(end));
       spans.push({
         tier: 'tier_b',
         category: spec.category,
         start: m.index ?? 0,
-        end: (m.index ?? 0) + m[0].length,
+        end,
+        ...(ambiguous ? { ambiguous } : {}),
       });
     }
   }
@@ -804,7 +756,8 @@ export function detectRecordPathSecrets(path: string): SecretSpan[] {
   for (const segment of path.split('/')) {
     const trimmed = segment.trim();
     if (!trimmed || RECORD_PATH_FIXED_PREFIXES.has(trimmed.toLocaleLowerCase('en'))) continue;
-    const spaced = trimmed.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    // Preserve UUID boundaries when expanding separators so digit runs cannot become phone numbers.
+    const spaced = trimmed.replace(UUID_RE, 'uuid').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (spaced && spaced !== trimmed) {
       spans.push(...detectSecretsWithCanonical(spaced).allSpans);
     }
@@ -848,6 +801,7 @@ function mergeSpans(spans: readonly SecretSpan[]): { start: number; end: number 
 export function redactTierBSpans(text: string, spans: readonly SecretSpan[]): string {
   const tierB = spans.filter(s => s.tier === 'tier_b');
   if (!tierB.length) return text;
+  if (tierB.some(span => span.ambiguous)) return SAVED_ELSEWHERE;
   const ranges = mergeSpans(tierB);
   let out = '';
   let cursor = 0;

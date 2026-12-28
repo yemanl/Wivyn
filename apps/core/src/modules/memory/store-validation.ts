@@ -2,14 +2,15 @@ import { canonical } from '../../runtime/mind-store.js';
 import {
   deriveSurvivingFactProvenance,
   factCorroboratesSlug,
+  survivingWorkstreamState,
   NEUTRAL_IDENTITY_CONVERSATION_ID,
 } from './forgetting.js';
 import { isValidTurnsTombstone, validateErasureChangeset } from './store-erasure-validation.js';
-import { appendSlugSuffix, areFactsExactEquivalent, slugifyRecordName } from './typed-normalize.js';
+import { appendSlugSuffix, areFactsExactEquivalent, extractCanonicalTokens, normalizeFact, slugifyRecordName } from './typed-normalize.js';
 import { consolidateTyped } from './typed-sleep.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { MindParticipant, MindValue, Op } from '../../runtime/mind.js';
-import { detectRecordPathSecrets, detectSecretsWithCanonical, hasResidualAddressSuffix } from '../../runtime/mind-secrets.js';
+import { hasRowSecrets } from '../../runtime/mind-secrets.js';
 
 function slugMatchesIdentity(slug: string, value: string): boolean {
   const base = slugifyRecordName(value);
@@ -161,22 +162,9 @@ function projectedSupport(db: DatabaseSync): MindParticipant['validate'] {
       const remainingFactCount = Number(
         db.prepare('SELECT count(*) AS n FROM memory_facts WHERE record_path=?').get(path)!.n,
       );
-      const lifecycleEv = evidence.filter(ev => ev.field === 'lifecycle');
-      const maxLifecycleAt = lifecycleEv.reduce((m, ev) => Math.max(m, Number(ev.created_at ?? 0)), -Infinity);
-      const latestLifecycleValues = new Set(
-        lifecycleEv.filter(ev => Number(ev.created_at ?? 0) === maxLifecycleAt).map(ev => String(ev.value)),
-      );
-      const unsupportedLifecycle =
-        rec.type === 'workstream' &&
-        (lifecycleEv.length > 0
-          ? !latestLifecycleValues.has(String(rec.lifecycle_status))
-          : String(rec.lifecycle_status) !== 'active');
-      const goalEv = evidence.filter(ev => ev.field === 'goal');
-      const maxGoalAt = goalEv.reduce((m, ev) => Math.max(m, Number(ev.created_at ?? 0)), -Infinity);
-      const latestGoalValues = new Set(
-        goalEv.filter(ev => Number(ev.created_at ?? 0) === maxGoalAt).map(ev => String(ev.value)),
-      );
-      const unsupportedGoal = Boolean(rec.goal && !latestGoalValues.has(String(rec.goal)));
+      const state = survivingWorkstreamState(evidence);
+      const unsupportedLifecycle = rec.type === 'workstream' && rec.lifecycle_status !== state.lifecycle;
+      const unsupportedGoal = rec.goal !== state.goal;
       if ((context.forgetting && remainingFactCount === 0) ||
           (!identity.some(ev => ev.value === rec.name) && !(corroborated && rec.name === slug)) ||
           (!corroborated && !identity.some(ev => slugMatchesIdentity(slug, String(ev.value)))) ||
@@ -484,80 +472,24 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
       }
     }
 
-    const hasSecretInField = (val: MindValue | undefined, isPathOrId = false): boolean => {
-      if (typeof val !== 'string' || !val) return false;
-      return isPathOrId
-        ? detectRecordPathSecrets(val).length > 0
-        : detectSecretsWithCanonical(val).allSpans.length > 0 || hasResidualAddressSuffix(val);
-    };
-    const isFieldNewOrChanged = (
-      before: Record<string, MindValue> | null,
-      after: Record<string, MindValue>,
-      key: string,
-    ): boolean => before === null || before[key] !== after[key];
-
-    const hasSecretInAliases = (val: MindValue | undefined): boolean => {
-      if (typeof val !== 'string' || !val) return false;
-      if (hasSecretInField(val, true)) return true;
-      try {
-        const parsed: unknown = JSON.parse(val);
-        if (Array.isArray(parsed)) {
-          return parsed.some(item => typeof item === 'string' && hasSecretInField(item, true));
-        }
-      } catch {
-        // Ignore malformed JSON here; SQLite CHECK rejects invalid JSON.
-      }
-      return false;
-    };
-
     for (const op of ops) {
-      if (op.after === null || typeof op.after !== 'object' || Array.isArray(op.after)) continue;
-      const after = op.after as Record<string, MindValue>;
-      const before =
-        op.before !== null && typeof op.before === 'object' && !Array.isArray(op.before)
-          ? (op.before as Record<string, MindValue>)
-          : null;
-      if (op.op === 'memory_records') {
-        if (
-          (isFieldNewOrChanged(before, after, 'path') && hasSecretInField(after.path, true)) ||
-          (isFieldNewOrChanged(before, after, 'slug') && hasSecretInField(after.slug, true)) ||
-          (isFieldNewOrChanged(before, after, 'name') && hasSecretInField(after.name, true)) ||
-          (isFieldNewOrChanged(before, after, 'aliases') && hasSecretInAliases(after.aliases)) ||
-          (isFieldNewOrChanged(before, after, 'goal') && hasSecretInField(after.goal)) ||
-          (isFieldNewOrChanged(before, after, 'summary') && hasSecretInField(after.summary))
-        ) {
-          provenanceRejected.push({ op, reason: 'secret_or_pii_blocked' });
-        }
-      } else if (op.op === 'memory_facts') {
-        if (
-          (isFieldNewOrChanged(before, after, 'record_path') && hasSecretInField(after.record_path, true)) ||
-          (isFieldNewOrChanged(before, after, 'fact') && hasSecretInField(after.fact)) ||
-          (isFieldNewOrChanged(before, after, 'normalized_fact') && hasSecretInField(after.normalized_fact)) ||
-          (isFieldNewOrChanged(before, after, 'scope') && hasSecretInField(after.scope)) ||
-          (isFieldNewOrChanged(before, after, 'forget_reason') && hasSecretInField(after.forget_reason))
-        ) {
-          provenanceRejected.push({ op, reason: 'secret_or_pii_blocked' });
-        }
-      } else if (op.op === 'memory_fact_evidence') {
-        if (isFieldNewOrChanged(before, after, 'quote') && hasSecretInField(after.quote)) {
-          provenanceRejected.push({ op, reason: 'secret_or_pii_blocked' });
-        }
-      } else if (op.op === 'memory_record_evidence') {
-        if (
-          (isFieldNewOrChanged(before, after, 'record_path') && hasSecretInField(after.record_path, true)) ||
-          (isFieldNewOrChanged(before, after, 'value') &&
-            hasSecretInField(
-              after.value,
-              String(after.field ?? '') === 'name' || String(after.field ?? '') === 'alias',
-            ))
-        ) {
-          provenanceRejected.push({ op, reason: 'secret_or_pii_blocked' });
+      if (hasRowSecrets(op)) {
+        provenanceRejected.push({ op, reason: 'secret_or_pii_blocked' });
+      }
+      if (op.op !== 'memory_facts') continue;
+      for (const image of [op.before, op.after]) {
+        if (!image || typeof image !== 'object' || !('fact' in image)) continue;
+        if (typeof image.fact !== 'string' ||
+            image.normalized_fact !== normalizeFact(image.fact) ||
+            image.tokens_json !== JSON.stringify(extractCanonicalTokens(image.fact))) {
+          provenanceRejected.push({ op, reason: 'invalid_fact_derivation' });
+          break;
         }
       }
     }
 
     if (isErasureChangeset) {
-      validateErasureChangeset(db, ops, protectedTypes, provenanceRejected);
+      validateErasureChangeset(db, ops, provenanceRejected);
     }
 
     const batchFactTypeById = new Map<string, string>();

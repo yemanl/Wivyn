@@ -9,12 +9,8 @@ export function directTestimonies<T extends { quote: string }>(
 ): T[] {
   if (!evidence.length) return [];
   const target = fact.trim();
-  const exact = evidence.filter(item => item.quote.trim() === target);
-  if (exact.length) return exact;
-  if (isEquivalent) {
-    const equiv = evidence.filter(item => isEquivalent(item.quote, target));
-    if (equiv.length) return equiv;
-  }
+  const direct = evidence.filter(item => item.quote.trim() === target || isEquivalent?.(item.quote, target));
+  if (direct.length) return direct;
   const primaryQuote = evidence[0]!.quote.trim();
   return evidence.filter(item => item.quote.trim() === primaryQuote);
 }

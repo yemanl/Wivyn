@@ -2171,7 +2171,7 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
     if (stage === 'conflict_base') {
       response.end(
         toolCalls({
-          
+
             id: 'call-r4-20-base',
             name: 'memory_write',
             arguments: {
@@ -2186,7 +2186,7 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
     if (stage === 'conflict_new') {
       response.end(
         toolCalls({
-          
+
             id: 'call-r4-20-new',
             name: 'memory_write',
             arguments: {
@@ -2201,7 +2201,7 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
     if (stage === 'empty_quote_tool') {
       response.end(
         toolCalls({
-          
+
             id: 'call-r4-27-empty',
             name: 'memory_write',
             arguments: {

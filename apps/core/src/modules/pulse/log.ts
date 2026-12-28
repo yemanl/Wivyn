@@ -2,7 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import type { DatabaseSync } from 'node:sqlite';
-import { detectRecordPathSecrets, hasRowSecrets } from '../../runtime/mind-secrets.js';
+import { hasRowSecrets } from '../../runtime/mind-secrets.js';
 import { canonical, hash, transaction } from '../../runtime/mind-store.js';
 import { ChangesetKindSchema, type ChangesetKind } from '@wivyn/protocol';
 import type { ChangesetDraft, ChangesetRecord, MindParticipant, Rejection, Op } from '../../runtime/mind.js';
@@ -142,21 +142,26 @@ export function mindLog(
     cleanDraft.kind = parseChangesetKind(cleanDraft.kind);
     // Drop the entire payload (including keys and group identifiers) before hashing.
     const sensitive = rejected.filter(({ op, reason }) =>
-      reason === 'secret_or_pii_blocked' || hasRowSecrets(reason) || hasRowSecrets(op) ||
-      detectRecordPathSecrets(op.id).length || (op.group && detectRecordPathSecrets(op.group).length));
+      reason === 'secret_or_pii_blocked' || hasRowSecrets(reason) || hasRowSecrets(op));
     const groups = new Set(sensitive.map(row => row.op.group).filter(Boolean));
     rejected = rejected.map(row => {
-      if (!sensitive.includes(row) && !groups.has(row.op.group)) return row;
+      const blocked = sensitive.includes(row) || groups.has(row.op.group);
+      if (!blocked && row.op.module !== 'memory') return row;
+      // Rejected memory images can contain unlabelled fragments (e.g. derived tokens).
+      // Never journal those images, even when another validation error fired first.
       return {
-        reason: row.reason === 'atomic_group_rejected' ? row.reason : 'secret_or_pii_blocked',
-        op: { module: row.op.module, op: 'redacted', id: 'redacted', before: null, after: null },
+        reason: blocked && row.reason !== 'atomic_group_rejected' ? 'secret_or_pii_blocked' : row.reason,
+        op: {
+          module: hasRowSecrets(row.op.module) ? 'pulse' : row.op.module,
+          op: blocked ? 'redacted' : row.op.op, id: 'redacted', before: null, after: null,
+        },
       };
     });
-    if (sensitive.length) {
-      if (hasRowSecrets(cleanDraft.summary)) cleanDraft.summary = 'Rejected sensitive operation';
-      if (hasRowSecrets(cleanDraft.id)) delete cleanDraft.id;
-      if (hasRowSecrets(cleanDraft.turn)) delete cleanDraft.turn;
-    }
+    if (cleanDraft.ops.some(op => hasRowSecrets(op))) throw new Error('secret_or_pii_blocked');
+    if (hasRowSecrets(cleanDraft.summary)) cleanDraft.summary = 'Sensitive summary omitted';
+    if (hasRowSecrets(cleanDraft.id, 'id')) delete cleanDraft.id;
+    if (hasRowSecrets(cleanDraft.turn)) delete cleanDraft.turn;
+    if (hasRowSecrets(cleanDraft.sleep) || hasRowSecrets(cleanDraft.reverts)) throw new Error('secret_or_pii_blocked');
     const record = transaction(db, () => {
       const base = {
         ...cleanDraft,
@@ -184,15 +189,17 @@ export function mindLog(
         record.prevHash,
         record.hash,
       );
-      if (toolReceipt && !(sensitive.length && hasRowSecrets(toolReceipt.summary))) {
+      if (toolReceipt && !hasRowSecrets(toolReceipt.summary)) {
         const hasReceiptsTable = Boolean(
           db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_receipts'").get(),
         );
         if (hasReceiptsTable) {
           // Propagate receipt insertion errors so the journal transaction rolls back atomically (#22).
+          const receipt = toolReceipt.build(record.id, rejected);
+          if (hasRowSecrets(receipt)) throw new Error('secret_or_pii_blocked');
           db.prepare('INSERT OR REPLACE INTO tool_receipts(summary, result, created_at) VALUES (?,?,?)').run(
             toolReceipt.summary,
-            toolReceipt.build(record.id, rejected),
+            receipt,
             record.createdAt,
           );
         }
@@ -265,9 +272,12 @@ export function mindLog(
     };
     const rejected: Rejection[] = [...(draft.rejected ?? [])];
     const available = participants();
-    for (const op of draft.ops)
+    for (const op of draft.ops) {
       if (!available.some(p => p.name === op.module))
         rejected.push({ op, reason: 'participant_unavailable' });
+      else if (op.module !== 'memory' && hasRowSecrets(op))
+        rejected.push({ op, reason: 'secret_or_pii_blocked' });
+    }
     const context = (ops: readonly Op[]) => ({
       origin: draft.origin,
       kind: draft.kind,

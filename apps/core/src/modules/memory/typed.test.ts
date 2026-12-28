@@ -1825,7 +1825,7 @@ test('M5.R7 (Round-4 #1-#4, #6-#19, #21, #24-#27): comprehensive round-4 securit
     );
     assert.equal(wsPriv1.plan.action, 'written');
     const wsPriv2 = write(
-      { type: 'workstream', fact: 'Build pipeline runs nightly.', meta: { name: 'SPN' } },
+      { type: 'workstream', fact: 'Build pipeline runs nightly.', meta: { name: 'SPN', aliases: ['SPN'] } },
       { turn: { conversationId: 'c-r4-3', requestId: 'r-3-2' } },
     );
     assert.equal(wsPriv2.plan.action, 'written');
@@ -2071,7 +2071,7 @@ test('M5.R8 (Round-5 #1-#12, #14-#15, #17-#24, #27): invariant-driven fixes and 
     assert.equal(s3t1.plan.recordPath, 'workstream/secret-name');
     const s3t2 = write({ type: 'workstream', fact: 'Second milestone task.', meta: { name: 'SN', aliases: ['Secret Name'] } }, { turn: { conversationId: 'r5-3', requestId: 't2' } });
     assert.equal(s3t2.plan.action, 'written');
-    const s3t3 = write({ type: 'workstream', fact: 'Third public task.', meta: { name: 'SN' } }, { turn: { conversationId: 'r5-3', requestId: 't3' } });
+    const s3t3 = write({ type: 'workstream', fact: 'Third public task.', meta: { name: 'SN', aliases: ['SN'] } }, { turn: { conversationId: 'r5-3', requestId: 't3' } });
     assert.equal(s3t3.plan.action, 'written');
     assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'r5-3-erase1', ops: forgetting(store)({ turns: [{ conversationId: 'r5-3', requestId: 't1' }] }, now() + 20).ops }).rejected.length, 0);
     assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'r5-3-erase2', ops: forgetting(store)({ turns: [{ conversationId: 'r5-3', requestId: 't2' }] }, now() + 25).ops }).rejected.length, 0);
@@ -2435,7 +2435,7 @@ test('M5.PassB: simplified dedup+expire sleep, secret/PII & false-positive fixes
     assert.equal(p7234t2.plan.action, 'written');
     assert.equal(p7234t2.plan.recordPath, 'workstream/project-7234');
     const p7234t3 = write(
-      { type: 'workstream', fact: 'Public status note.', meta: { name: 'Project' } },
+      { type: 'workstream', fact: 'Public status note.', meta: { name: 'Project', aliases: ['Project'] } },
       { turn: { conversationId: 'pb-3', requestId: 't3' } },
     );
     assert.equal(p7234t3.plan.action, 'written');
@@ -4384,9 +4384,14 @@ test('Astra R5 (M2, M3 & M4): chronological lifecycle/goal reconstruction, degre
     assert.deepEqual(extractCriticalValues('Area target is 1e3 (mm²).'), ['1e3(mm2)']);
     assert.deepEqual(extractCriticalValues('Area target is 1e3 (Mm²).'), ['1e3(Mm2)']);
 
+    assert.deepEqual(extractCriticalValues('Power measures 1e3 (mW h).'), ['1e3(mW·h)']);
     const pairs: readonly [string, string][] = [
       ['Thermal conductance measures 1e3 W / (°C · mm²).', 'Thermal conductance measures 1e3 W / (°C · Mm²).'],
       ['Area target is 1e3 (mm²).', 'Area target is 1e3 (Mm²).'],
+      ['Power measures 1e3 (mW h).', 'Power measures 1e3 (MW h).'],
+      ['Voltage measures 1e3 (mV rms).', 'Voltage measures 1e3 (MV rms).'],
+      ['Energy measures 2e4 [kW h cycle].', 'Energy measures 2e4 [KW h cycle].'],
+      ['Charge measures 9e2 (mA unspecified).', 'Charge measures 9e2 (MA unspecified).'],
       ['Gain profile measures 1e3 [mW / °F].', 'Gain profile measures 1e3 [MW / °F].'],
       // Unrecognized operator inside parens -> fail closed (decline deduplication)
       ['Flux metric is 1e3 W / (°C ⊗ mm²).', 'Flux metric is 1e3 W / (°C ⊗ Mm²).'],
@@ -4417,6 +4422,10 @@ test('Astra R5 (M2, M3 & M4): chronological lifecycle/goal reconstruction, degre
     const active = recallTyped(store, { path: 'workstream/thermals' }).hits.map(h => h.fact);
     assert.ok(active.includes('Thermal conductance measures 1e3 W / (°C · mm²).'));
     assert.equal(active.includes('Thermal conductance measures 1e3 W / (°C · Mm²).'), false);
+    assert.equal(forget({ type: 'workstream', fact: 'Power measures 1e3 (MW h).',
+      meta: { path: 'workstream/thermals' } }).plan.status, 'forgotten');
+    assert.equal(store.db.prepare('SELECT status FROM memory_facts WHERE fact=?')
+      .get('Power measures 1e3 (mW h).')!.status, 'active');
   });
 
   // M4: Protected introspection accepts independently verified exact duplicates with different punctuation/casing while keeping stored text unchanged
@@ -4526,5 +4535,170 @@ test('Astra R5 (M2, M3 & M4): chronological lifecycle/goal reconstruction, degre
     assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-A', ops: eraseA.ops }).rejected, []);
     const activeBeh = recallTyped(store, { path: 'behavior/rules' }).hits.map(h => h.fact);
     assert.deepEqual(activeBeh, ['Always use French.']);
+  });
+});
+
+test('Credential assignments and forged operation metadata never reach memory, search or Pulse', async () => {
+  await withTypedMind(async ({ store, log, journal, now, write }) => {
+    for (const qualifier of [
+      'the router is now', 'the router is still', 'the router is set to', 'the router is currently =', 'yahoo! japan is',
+      'ACME (prod (east)) is', 'Guess? is', 'São—Paulo (4 (B)) was recently changed to',
+      'Ops / R&D is currently set to', 'Delta is configured as', 'yahoo. Japan is', 'Yahoo! The Game is',
+    ]) {
+      const fact = `My password for ${qualifier} hunter2.`;
+      const turn = reviewTurn('secret');
+      const context = { turn, turns: [{ requestId: turn.requestId, entry: 1, owner: fact, wivyn: '' }] };
+      for (const meta of [{ name: fact, goal: fact, quote: fact }, { name: 'Atlas', aliases: [fact] },
+        { name: 'Atlas', quote: fact }, { name: 'Atlas', goal: fact }]) {
+        assert.equal(write({ type: 'workstream', fact: meta.name === fact ? fact : 'Atlas launched.', meta },
+          context).plan.action, 'blocked_secret', fact);
+      }
+      const op = memoryOp('memory_fact_evidence', { fact_id: 'missing', conversation_id: 'probe',
+        request_id: 'test', role: 'owner', quote: fact, start: 0, end: fact.length,
+        provenance_origin: 'owner', created_at: now(), attestation: 'direct' });
+      assert.ok(log.commit({ origin: 'owner', kind: 'owner_revise', summary: fact, ops: [op] })
+        .rejected.some(r => r.reason === 'secret_or_pii_blocked'));
+    }
+    assert.deepEqual(detectSecrets('My password manager is now 1Password.'), []);
+    assert.deepEqual(detectSecrets('My password is stored in a manager.'), []);
+    assert.ok(detectSecrets('The passphrase is now set to secret.').length);
+    const plan = planTypedWrite(store, { type: 'workstream', fact: 'New launch date announced.',
+      meta: { name: 'Atlas' } }, { provenance: 'owner', now: now(), turn: reviewTurn('date') });
+    assert.equal(plan.action, 'written');
+    const factOp = plan.ops.find(op => op.op === 'memory_facts')!;
+    const row = factOp.after as Record<string, string>;
+    for (const tokens of [['password=hunter2'], ['unrelated'], ['hunter4']]) {
+      const ops = plan.ops.map(op => op === factOp ? { ...op, after: { ...row, tokens_json: JSON.stringify(tokens) } } : op);
+      assert.ok(log.commit({ origin: 'tool', kind: 'memory_write', summary: 'probe', ops }).rejected.length);
+    }
+    for (const patch of [{ group: 'password=hunter3' }, { turn: reviewTurn('password=hunter5') },
+      { extra: { nested: 'password=hunter6' } }]) {
+      const ops = plan.ops.map(op => ({ ...op, ...patch }));
+      assert.ok(log.commit({ origin: 'tool', kind: 'memory_write', summary: 'probe', ops })
+        .rejected.some(r => r.reason === 'secret_or_pii_blocked'));
+    }
+    assert.deepEqual(log.commit({ origin: 'tool', kind: 'memory_write', summary: 'safe', ops: plan.ops }).rejected, []);
+    for (const after of [null, factOp.after]) {
+      const op = { ...factOp, before: factOp.after, after, group: 'password=hunter7' };
+      assert.ok(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'probe', ops: [op] })
+        .rejected.some(r => r.reason === 'secret_or_pii_blocked'));
+    }
+    for (const table of ['memory_facts', 'memory_records', 'memory_fact_evidence', 'memory_record_evidence',
+      'memory_facts_fts', 'memory_facts_bi', 'memory_facts_fts_vocab', 'memory_facts_bi_vocab']) {
+      assert.doesNotMatch(JSON.stringify(store.db.prepare(`SELECT * FROM ${table}`).all()), /hunter/i);
+    }
+    assert.doesNotMatch(JSON.stringify(journal.prepare('SELECT * FROM changesets').all()), /hunter/i);
+    await log.verify();
+    assert.equal(journal.prepare('SELECT * FROM events').get(), undefined);
+  });
+});
+
+test('Address boundaries follow the original span through quotes, goals, indexes and forget reasons', async () => {
+  await withTypedMind(async ({ write, store, journal }) => {
+    for (const [i, suffix] of [' (Suite 456)', ', (Unit 4B)', ', Apt 12–34', ', Unit 12.34', '，（Unit ３．８）',
+      ' — (Office No. B7/2.45—N), (Building #E32)', ', ((Flat Number 98‑A))'].entries()) {
+      const fact = `Atlas headquarters relocated last quarter to 123 Main Street${suffix}.`;
+      const clean = 'Atlas headquarters relocated last quarter to saved elsewhere.';
+      const turn = reviewTurn(String(i));
+      const result = write({ type: 'workstream', fact, meta: { name: 'Atlas', goal: fact, quote: fact } },
+        { turn, turns: [{ requestId: turn.requestId, owner: fact, entry: 1, wivyn: '' }] });
+      assert.ok(result.changesetId, fact);
+      assert.equal(store.db.prepare('SELECT quote FROM memory_fact_evidence WHERE request_id=?').get(String(i))!.quote, clean);
+      const reason = scanTypedForgetReason(fact);
+      assert.equal(reason.verdict, 'redact');
+      assert.equal(reason.reason, clean);
+    }
+    assert.equal(store.db.prepare('SELECT fact FROM memory_facts').get()!.fact, 'Atlas headquarters relocated last quarter to saved elsewhere.');
+    assert.doesNotMatch(JSON.stringify(journal.prepare('SELECT ops, rejected FROM changesets').all()), /Suite 456|4B\)|12[.–]34|B7\/2|E32|98‑A/);
+    for (const suffix of ['Unit 12..34', '(Unit No. @456)', 'Apartment 7/Unit 34']) {
+      assert.equal(scanTypedWriteSecrets({ fact: `Atlas headquarters relocated last quarter to 123 Main Street, ${suffix}.` }).verdict, 'block');
+    }
+    assert.equal(write({ type: 'workstream', fact: 'Email dev@example.com, building opens at 9 every morning.',
+      meta: { name: 'Support' } }).plan.action, 'written');
+    const email = 'Contact the Atlas team via dev@example.com, office hours are flexible.';
+    assert.equal(write({ type: 'workstream', fact: email, meta: { name: 'Atlas' } }).plan.action, 'written');
+    assert.ok(store.db.prepare('SELECT 1 FROM memory_facts WHERE fact=?').get(email.replace('dev@example.com', 'saved elsewhere')));
+  });
+});
+
+test('Alias selection alone does not testify and multi-record erasure preserves each association', async () => {
+  await withTypedMind(async ({ write, store, log, now }) => {
+    const a = reviewTurn('A');
+    for (const [name, alias, fact, goal] of [
+      ['Project Nightingale', 'Canary', 'The launch starts tomorrow.', 'Launch satellite'],
+      ['Project Dove', 'Pigeon', 'The budget is approved.', 'Renovate kitchen'],
+    ] as const) {
+      write({ type: 'workstream', fact: `${name} began.`, meta: { name, aliases: [alias] } }, { turn: a });
+      write({ type: 'workstream', fact, meta: { name: alias, goal } }, { turn: reviewTurn(goal) });
+    }
+    const plan = forgetting(store)({ turns: [a] }, now());
+    const moves = plan.ops.filter(op => op.op === 'memory_facts' && op.after);
+    assert.equal(moves.length, 2);
+    const commit = (ops: typeof plan.ops) => log.commit({ origin: 'owner', kind: 'forget', summary: 'erase', ops });
+    for (const table of ['memory_facts', 'memory_record_evidence'] as const) {
+      const swapped = plan.ops.map(op => {
+        if (op.op !== table || !op.after) return op;
+        const row = op.after as Record<string, string>;
+        const other = moves.map(m => (m.after as Record<string, string>).record_path!).find(path => path !== row.record_path)!;
+        return memoryOp(table, { ...row, record_path: other }, op.before);
+      });
+      assert.ok(commit(swapped).rejected.length);
+      assert.equal(store.blocked([a]), false);
+    }
+    assert.deepEqual(commit(plan.ops).rejected, []);
+    for (const table of ['memory_records', 'memory_record_evidence', 'memory_facts_fts']) {
+      assert.doesNotMatch(JSON.stringify(store.db.prepare(`SELECT * FROM ${table}`).all()), /nightingale|canary|dove|pigeon/i);
+    }
+    assert.deepEqual(store.db.prepare('SELECT goal, fact FROM memory_records JOIN memory_facts ON path=record_path ORDER BY goal')
+      .all().map(row => [row.goal, row.fact]), [
+      ['Launch satellite', 'The launch starts tomorrow.'], ['Renovate kitchen', 'The budget is approved.'],
+    ]);
+  });
+});
+
+test('Erasure requires the complete goal and lifecycle even when surviving timestamps tie', async () => {
+  await withTypedMind(async ({ write, store, log, now }) => {
+    for (const [id, goal, lifecycleStatus] of [
+      ['A', 'Open Milan', 'paused'], ['0', 'Open Oslo', 'active'], ['B', 'Open Rome', 'completed'],
+    ] as const) {
+      write({ type: 'workstream', fact: `Atlas will ${goal}.`, meta: { name: 'Atlas', goal, lifecycleStatus } },
+        { turn: reviewTurn(id) });
+    }
+    const plan = forgetting(store)({ turns: [reviewTurn('B')] }, now());
+    const commit = (ops: typeof plan.ops) => log.commit({ origin: 'owner', kind: 'forget', summary: 'erase', ops });
+    for (const patch of [{ goal: null }, { goal: 'Open Oslo' }, { lifecycle_status: 'active' }]) {
+      const ops = plan.ops.map(op => op.op === 'memory_records' && op.after
+        ? { ...op, after: { ...op.after as Record<string, string>, ...patch } } : op);
+      assert.ok(commit(ops).rejected.length);
+    }
+    assert.deepEqual(commit(plan.ops).rejected, []);
+    const rec = store.db.prepare('SELECT * FROM memory_records').get()!;
+    assert.equal(rec.goal, 'Open Milan');
+    assert.equal(rec.lifecycle_status, 'paused');
+  });
+});
+
+test('Owner questions cannot authorize rules and every independent declarative quote survives', async () => {
+  await withTypedMind(async ({ store, log, now }) => {
+    const fact = 'Always use French.';
+    const turn = reviewTurn('first');
+    const propose = (...quotes: string[]) => planTypedWrite(store, { type: 'behavior', fact }, {
+      provenance: 'owner', now: now(), turn, evidenceList: quotes.map((quote, i) => ({
+        turn: i ? reviewTurn(String(i)) : turn, provenanceOrigin: 'owner', role: 'owner', quote, start: 0, end: quote.length,
+      })),
+    });
+    for (const question of ['Always use French?', 'ALWAYS USE FRENCH？！']) {
+      assert.equal(propose(question).action, 'rejected');
+      const forged = propose(fact).ops.map(op => op.op === 'memory_fact_evidence'
+        ? { ...op, after: { ...op.after as Record<string, string>, quote: question } } : op);
+      assert.ok(log.commit({ origin: 'turn', kind: 'introspect', turn, summary: 'question', ops: forged }).rejected.length);
+    }
+    const { ops } = propose(fact, 'ALWAYS USE FRENCH!', 'Always use French？');
+    assert.deepEqual(log.commit({ origin: 'turn', kind: 'introspect', turn, summary: 'mixed', ops }).rejected, []);
+    const erase = forgetting(store)({ turns: [turn] }, now());
+    assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase', ops: erase.ops }).rejected, []);
+    assert.equal(store.db.prepare('SELECT fact FROM memory_facts').get()!.fact, fact);
+    assert.equal(store.db.prepare("SELECT quote FROM memory_fact_evidence WHERE attestation='direct'").get()!.quote,
+      'ALWAYS USE FRENCH!');
   });
 });
