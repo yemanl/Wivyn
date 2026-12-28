@@ -163,15 +163,21 @@ function validateNode(
     }
   }
 
+  const matchesBranch = (branch: unknown): boolean => {
+    const branchErrors: string[] = [];
+    validateNode(branch, value, path, branchErrors, depth + 1);
+    return branchErrors.length === 0;
+  };
+
   if (Array.isArray(s.anyOf) && s.anyOf.length > 0) {
-    const matched = s.anyOf.some(branch => validateJsonSchema(branch, value, path).length === 0);
+    const matched = s.anyOf.some(matchesBranch);
     if (!matched) {
       errors.push(`${path}: value does not match any allowed schema in anyOf`);
     }
   }
 
   if (Array.isArray(s.oneOf) && s.oneOf.length > 0) {
-    const matchCount = s.oneOf.filter(branch => validateJsonSchema(branch, value, path).length === 0).length;
+    const matchCount = s.oneOf.filter(matchesBranch).length;
     if (matchCount !== 1) {
       errors.push(`${path}: value must match exactly one schema in oneOf (matched ${matchCount})`);
     }

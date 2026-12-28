@@ -194,13 +194,14 @@ export function* collectBriefingSources(
 
   if (!baseline && ctx.has('mcp')) {
     const mcpApi = ctx.use('mcp');
-    for (const server of mcpApi.list()) {
-      if (server.status === 'connected') {
-        const key = `connector:${server.name}`;
-        if (s.version(key)) s.saveVersion(key, '');
+    const unhealthy = mcpApi.unhealthyConnectors();
+    const activeUnhealthyKeys = new Set(unhealthy.map(issue => `connector:${issue.name}`));
+    for (const entry of s.listVersionsByPrefix('connector:')) {
+      if (!activeUnhealthyKeys.has(entry.key)) {
+        s.deleteVersion(entry.key);
       }
     }
-    for (const issue of mcpApi.unhealthyConnectors()) {
+    for (const issue of unhealthy) {
       const key = `connector:${issue.name}`;
       const version = sha256Hex([issue.status, issue.lastError, issue.authHint]);
       if (s.version(key) === version) continue;

@@ -3,6 +3,7 @@ import { EVENT_ID_MAX_CHARS, ModuleError } from '@wivyn/protocol';
 import { isSecretKey } from '../../runtime/mind-secrets.js';
 import { canonical } from '../../runtime/mind-store.js';
 import type { EventIngestResult, EventSink, EventSource, EventSourceContext, RoutineEvent } from '../automations/webhook.js';
+import { SERVER_NAME_RE } from './config.js';
 import {
   type ConnectorSecretBag,
   scrubConnectorText,
@@ -47,10 +48,12 @@ function sanitizeMetadata(
   const out: Record<string, string> = {};
   for (const [key, val] of Object.entries(raw)) {
     if (FORBIDDEN_KEYS.has(key) || isSecretKey(key)) continue;
+    const scrubbedKey = scrubConnectorText(key, secrets);
+    if (FORBIDDEN_KEYS.has(scrubbedKey)) continue;
     if (val === undefined || val === null) continue;
     const str = typeof val === 'string' ? val : JSON.stringify(val);
     if (!str) continue;
-    out[key] = scrubConnectorText(str, secrets).slice(0, 500);
+    out[scrubbedKey] = scrubConnectorText(str, secrets).slice(0, 500);
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -92,8 +95,11 @@ export function normalizeNotification(
   }
   const params = isRecord(rawParams) ? rawParams : {};
   const explicitRaw = extractExplicitEventId(params);
+  const explicitScrubbed = explicitRaw
+    ? scrubConnectorText(explicitRaw, options.secrets).trim()
+    : undefined;
   const explicitEventId =
-    explicitRaw && explicitRaw.length <= EVENT_ID_MAX_CHARS ? explicitRaw : undefined;
+    explicitScrubbed && explicitScrubbed.length <= EVENT_ID_MAX_CHARS ? explicitScrubbed : undefined;
 
   const source = `connector:${connector}`;
   let type: string;
@@ -188,7 +194,7 @@ export function buildProgrammaticEvent(
 ): RoutineEvent {
   const connector = input.connector.trim();
   const type = input.type.trim().slice(0, 200);
-  if (!connector || !type) {
+  if (!connector || !SERVER_NAME_RE.test(connector) || !type) {
     throw new ModuleError('invalid_connector_event');
   }
   if (input.eventId !== undefined && input.eventId.length > EVENT_ID_MAX_CHARS) {
@@ -204,7 +210,11 @@ export function buildProgrammaticEvent(
     { redactSecretKeys: true },
   );
   const metadata = sanitizeMetadata(input.metadata, secrets);
-  const explicitId = input.eventId?.trim();
+  const rawExplicitId = input.eventId?.trim();
+  const explicitId = rawExplicitId ? scrubConnectorText(rawExplicitId, secrets).trim() : undefined;
+  if (explicitId !== undefined && explicitId.length > EVENT_ID_MAX_CHARS) {
+    throw new ModuleError('invalid_event_id');
+  }
   const eventId =
     explicitId && explicitId.length > 0
       ? explicitId
@@ -242,19 +252,18 @@ export class ConnectorEventSource implements EventSource {
 
   async start(ctx: EventSourceContext): Promise<void> {
     this.stopped = false;
-    this.sink = ctx.sink;
-    const queued = this.buffer.splice(0, this.buffer.length);
-    for (const item of queued) {
-      if (this.stopped || !this.sink) {
-        item.resolve?.(null);
-        continue;
-      }
+    const sink = ctx.sink;
+    while (!this.stopped && this.buffer.length > 0) {
+      const item = this.buffer.shift()!;
       try {
-        const result = await this.sink.ingest(item.event, { wait: item.wait });
+        const result = await sink.ingest(item.event, { wait: item.wait });
         item.resolve?.(result);
       } catch (error) {
         if (item.reject) item.reject(error);
       }
+    }
+    if (!this.stopped) {
+      this.sink = sink;
     }
   }
 

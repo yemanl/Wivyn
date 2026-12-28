@@ -5,6 +5,7 @@ export type MockToolCallResult = {
   readonly content?: ReadonlyArray<
     | { readonly type: 'text'; readonly text: string }
     | { readonly type: 'image'; readonly data: string; readonly mimeType: string }
+    | { readonly type: string; readonly [key: string]: unknown }
   >;
   readonly structuredContent?: unknown;
   readonly isError?: boolean;
@@ -23,6 +24,7 @@ export type MockMcpServerConfig = {
     readonly version: string;
     readonly description?: string;
     readonly websiteUrl?: string;
+    readonly icons?: readonly { readonly src: string; readonly mimeType?: string }[];
   };
   readonly tools: Tool[];
   readonly failConnect?: Error | (() => Error | undefined);

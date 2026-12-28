@@ -1,6 +1,7 @@
 import { Client, specTypeSchemas, type Tool } from '@modelcontextprotocol/client';
 import {
   McpMutationSchema,
+  ModuleError,
   type McpMutation,
   type McpServer,
   type McpServerStatus,
@@ -51,6 +52,8 @@ export { computeSchemaVersion, isReadOnlyTool, MAX_CALL_OUTPUT_CHARS };
 export const DEFAULT_CONNECT_TIMEOUT_MS = 10_000;
 export const DEFAULT_CALL_TIMEOUT_MS = 60_000;
 export const DEFAULT_LIST_CHANGED_DEBOUNCE_MS = 150;
+export const MAX_MCP_SERVERS = 256;
+export const MAX_MCP_ICON_CHARS = 65_536;
 
 type ServerInfoLike = {
   readonly name?: string;
@@ -67,6 +70,7 @@ type ConnectorRuntime = CallRuntimeHandle & {
   icon?: string | undefined;
   generation: number;
   listChangedTimer?: ReturnType<typeof setTimeout> | undefined;
+  connectInFlight?: Promise<boolean> | undefined;
   refreshInFlight?: Promise<RefreshToolsResult> | undefined;
 };
 
@@ -278,8 +282,10 @@ export class ConnectorManager {
   ): void {
     if (this.stopped) return;
     if (this.transportFactory) {
-      const dataUri = options.serverInfoIcons?.find(i => i.src?.startsWith('data:image/'))?.src;
-      if (dataUri && rt.generation === generation && rt.icon !== dataUri) {
+      const dataUri = options.serverInfoIcons?.find(
+        i => typeof i.src === 'string' && i.src.startsWith('data:image/') && i.src.length <= MAX_MCP_ICON_CHARS,
+      )?.src;
+      if (dataUri && this.runtimes.get(rt.name) === rt && rt.generation === generation && rt.icon !== dataUri) {
         rt.icon = dataUri;
         this.notifyChanged();
       }
@@ -287,7 +293,7 @@ export class ConnectorManager {
     }
     void resolveMcpOfficialIcon(this.home, options)
       .then(icon => {
-        if (!icon || this.stopped) return;
+        if (!icon || icon.length > MAX_MCP_ICON_CHARS || this.stopped) return;
         if (this.runtimes.get(rt.name) === rt && rt.generation === generation && rt.icon !== icon) {
           rt.icon = icon;
           this.notifyChanged();
@@ -301,6 +307,7 @@ export class ConnectorManager {
       clearTimeout(rt.listChangedTimer);
       rt.listChangedTimer = undefined;
     }
+    rt.refreshInFlight = undefined;
     const existing = rt.client;
     rt.client = null;
     if (existing) {
@@ -320,10 +327,11 @@ export class ConnectorManager {
     rt.tools.clear();
     rt.toolCount = 0;
     rt.schemaVersion = null;
-    await this.closeClient(rt);
     if (removeFromMap) {
       this.runtimes.delete(name);
-    } else if (prevStatus !== 'disconnected') {
+    }
+    await this.closeClient(rt);
+    if (!removeFromMap && prevStatus !== 'disconnected') {
       this.notifyChanged();
     }
   }
@@ -369,140 +377,190 @@ export class ConnectorManager {
     }
   }
 
-  private async connectConnector(rt: ConnectorRuntime): Promise<boolean> {
-    if (this.stopped) return false;
-    rt.generation += 1;
-    const myGen = rt.generation;
-    await this.closeClient(rt);
+  private isDetached(rt: ConnectorRuntime, myGen?: number): boolean {
+    if (this.stopped || this.runtimes.get(rt.name) !== rt) return true;
+    return myGen !== undefined && rt.generation !== myGen;
+  }
 
-    const prevStatus = rt.status;
-    rt.status = 'connecting';
-    rt.lastError = null;
-    rt.authHint = null;
-    if (prevStatus !== 'connecting') this.notifyChanged();
-
-    const startMs = this.now();
-    const resolved = resolveServerEntry(rt.entry, this.currentEnv());
-    rt.secrets = resolved.secrets;
-
-    if (!resolved.ok) {
-      rt.status = 'needs_auth';
-      rt.tools.clear();
-      rt.toolCount = 0;
-      rt.schemaVersion = null;
-      rt.lastCheckedAt = this.isoNow();
-      rt.lastLatencyMs = Math.max(0, Math.round(this.now() - startMs));
-      rt.lastError = resolved.lastError;
-      rt.authHint = resolved.authHint;
-      this.notifyChanged();
-      return false;
-    }
-
-    const client = new Client(
-      { name: 'wivyn', version: '2.0.0' },
-      { inputRequired: { autoFulfill: false }, versionNegotiation: { mode: 'auto' } },
-    );
+  private async disposeClient(client: Client): Promise<void> {
+    client.onclose = () => {};
     client.onerror = () => {};
-    client.onclose = () => {
-      if (this.stopped || rt.generation !== myGen || this.runtimes.get(rt.name) !== rt) return;
-      const wasConnected = rt.status === 'connected';
-      rt.client = null;
-      rt.tools.clear();
-      rt.toolCount = 0;
-      rt.schemaVersion = null;
-      if (wasConnected) {
-        rt.status = 'degraded';
-        rt.lastError = 'Connection closed unexpectedly.';
+    delete client.fallbackNotificationHandler;
+    await client.close().catch(() => {});
+  }
+
+  private async connectConnector(rt: ConnectorRuntime): Promise<boolean> {
+    if (this.isDetached(rt)) return false;
+    if (rt.connectInFlight) return rt.connectInFlight;
+
+    const run = (async (): Promise<boolean> => {
+      if (this.isDetached(rt)) return false;
+      rt.generation += 1;
+      const myGen = rt.generation;
+      await this.closeClient(rt);
+      if (this.isDetached(rt, myGen)) return false;
+
+      const prevStatus = rt.status;
+      rt.status = 'connecting';
+      rt.lastError = null;
+      rt.authHint = null;
+      if (prevStatus !== 'connecting') this.notifyChanged();
+
+      const startMs = this.now();
+      const resolved = resolveServerEntry(rt.entry, this.currentEnv());
+      rt.secrets = resolved.secrets;
+
+      if (!resolved.ok) {
+        if (this.isDetached(rt, myGen)) return false;
+        rt.status = 'needs_auth';
+        rt.needsAuthReason = 'missing_env';
+        rt.lastCredentialDigest = null;
+        rt.tools.clear();
+        rt.toolCount = 0;
+        rt.schemaVersion = null;
         rt.lastCheckedAt = this.isoNow();
+        rt.lastLatencyMs = Math.max(0, Math.round(this.now() - startMs));
+        rt.lastError = resolved.lastError;
+        rt.authHint = resolved.authHint;
         this.notifyChanged();
-      }
-    };
-    client.fallbackNotificationHandler = async notification => {
-      this.handleInboundNotification(rt, myGen, notification.method, notification.params);
-    };
-
-    try {
-      const transport = this.transportFactory
-        ? await this.transportFactory({ name: rt.name, entry: resolved.resolved })
-        : createDefaultTransport({
-            name: rt.name,
-            entry: resolved.resolved,
-            onStderr: () => {},
-          });
-      await client.connect(transport, { timeout: this.connectTimeoutMs });
-      const fetchedTools = await this.fetchToolsList(client);
-
-      if (this.stopped || rt.generation !== myGen) {
-        client.onclose = () => {};
-        await client.close().catch(() => {});
         return false;
       }
 
-      const serverInfo = client.getServerVersion() as ServerInfoLike | undefined;
-      rt.client = client;
-      rt.tools = fetchedTools;
-      rt.toolCount = fetchedTools.size;
-      rt.schemaVersion = computeSchemaVersion([...fetchedTools.values()]);
-      rt.status = 'connected';
-      rt.lastCheckedAt = this.isoNow();
-      rt.lastLatencyMs = Math.max(0, Math.round(this.now() - startMs));
-      rt.lastError = null;
-      rt.authHint = null;
-      if (serverInfo?.description) {
-        rt.description = scrubConnectorText(serverInfo.description, rt.secrets).slice(0, 2000);
-      }
-      this.scheduleIconResolution(rt, myGen, {
-        serverInfoIcons: serverInfo?.icons,
-        websiteUrl: serverInfo?.websiteUrl,
-        serverUrl: 'url' in rt.entry ? rt.entry.url : undefined,
-      });
-      this.notifyChanged();
-      return true;
-    } catch (error) {
-      client.onclose = () => {};
-      await client.close().catch(() => {});
-      if (this.stopped || rt.generation !== myGen) return false;
+      rt.lastCredentialDigest = resolved.credentialDigest;
 
-      rt.client = null;
-      rt.tools.clear();
-      rt.toolCount = 0;
-      rt.schemaVersion = null;
-      rt.lastCheckedAt = this.isoNow();
-      rt.lastLatencyMs = Math.max(0, Math.round(this.now() - startMs));
-      if (isAuthError(error)) {
-        rt.status = 'needs_auth';
-        rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Authentication required.';
-        rt.authHint = buildAuthHint(error, rt.secrets);
-      } else {
-        rt.status = 'error';
-        rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Connection failed.';
+      const client = new Client(
+        { name: 'wivyn', version: '2.0.0' },
+        { inputRequired: { autoFulfill: false }, versionNegotiation: { mode: 'auto' } },
+      );
+      client.onerror = () => {};
+      client.onclose = () => {
+        if (this.isDetached(rt, myGen)) return;
+        const wasConnected = rt.status === 'connected';
+        const hadCachedCatalog = rt.toolCount > 0 || rt.schemaVersion !== null;
+        rt.client = null;
+        rt.refreshInFlight = undefined;
+        rt.tools.clear();
+        rt.toolCount = 0;
+        rt.schemaVersion = null;
+        if (wasConnected) {
+          rt.status = 'degraded';
+          rt.lastError = 'Connection closed unexpectedly.';
+          rt.lastCheckedAt = this.isoNow();
+          this.notifyChanged();
+        } else if (hadCachedCatalog) {
+          rt.lastCheckedAt = this.isoNow();
+          this.notifyChanged();
+        }
+      };
+      client.fallbackNotificationHandler = async notification => {
+        this.handleInboundNotification(rt, myGen, notification.method, notification.params);
+      };
+
+      let transport: Awaited<ReturnType<ConnectorTransportFactory>> | undefined;
+      try {
+        transport = this.transportFactory
+          ? await this.transportFactory({ name: rt.name, entry: resolved.resolved })
+          : createDefaultTransport({
+              name: rt.name,
+              entry: resolved.resolved,
+              onStderr: () => {},
+            });
+        if (this.isDetached(rt, myGen)) {
+          await transport.close().catch(() => {});
+          return false;
+        }
+        await client.connect(transport, { timeout: this.connectTimeoutMs });
+        if (this.isDetached(rt, myGen)) {
+          await this.disposeClient(client);
+          return false;
+        }
+        const fetchedTools = await this.fetchToolsList(client);
+
+        if (this.isDetached(rt, myGen)) {
+          await this.disposeClient(client);
+          return false;
+        }
+
+        const serverInfo = client.getServerVersion() as ServerInfoLike | undefined;
+        rt.client = client;
+        rt.tools = fetchedTools;
+        rt.toolCount = fetchedTools.size;
+        rt.schemaVersion = computeSchemaVersion([...fetchedTools.values()]);
+        rt.status = 'connected';
+        rt.needsAuthReason = null;
+        rt.lastCheckedAt = this.isoNow();
+        rt.lastLatencyMs = Math.max(0, Math.round(this.now() - startMs));
+        rt.lastError = null;
         rt.authHint = null;
+        if (serverInfo?.description) {
+          rt.description = scrubConnectorText(serverInfo.description, rt.secrets).slice(0, 2000);
+        }
+        this.scheduleIconResolution(rt, myGen, {
+          serverInfoIcons: serverInfo?.icons,
+          websiteUrl: serverInfo?.websiteUrl,
+          serverUrl: 'url' in rt.entry ? rt.entry.url : undefined,
+        });
+        this.notifyChanged();
+        return true;
+      } catch (error) {
+        await this.disposeClient(client);
+        if (transport) {
+          await transport.close().catch(() => {});
+        }
+        if (this.isDetached(rt, myGen)) return false;
+
+        rt.client = null;
+        rt.tools.clear();
+        rt.toolCount = 0;
+        rt.schemaVersion = null;
+        rt.lastCheckedAt = this.isoNow();
+        rt.lastLatencyMs = Math.max(0, Math.round(this.now() - startMs));
+        if (isAuthError(error)) {
+          rt.status = 'needs_auth';
+          rt.needsAuthReason = 'remote_auth';
+          rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Authentication required.';
+          rt.authHint = buildAuthHint(error, rt.secrets);
+        } else {
+          rt.status = 'error';
+          rt.needsAuthReason = null;
+          rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Connection failed.';
+          rt.authHint = null;
+        }
+        this.scheduleIconResolution(rt, myGen, {
+          serverUrl: 'url' in rt.entry ? rt.entry.url : undefined,
+        });
+        this.notifyChanged();
+        return false;
       }
-      this.scheduleIconResolution(rt, myGen, {
-        serverUrl: 'url' in rt.entry ? rt.entry.url : undefined,
-      });
-      this.notifyChanged();
-      return false;
+    })();
+
+    rt.connectInFlight = run;
+    try {
+      return await run;
+    } finally {
+      if (rt.connectInFlight === run) rt.connectInFlight = undefined;
     }
   }
 
   private async refreshToolsList(rt: ConnectorRuntime): Promise<RefreshToolsResult> {
+    if (this.isDetached(rt)) return { ok: false };
     if (rt.refreshInFlight) return rt.refreshInFlight;
     const run = (async (): Promise<RefreshToolsResult> => {
       const client = rt.client;
-      if (!client || this.stopped) return { ok: false };
+      if (!client || this.isDetached(rt)) return { ok: false };
       const myGen = rt.generation;
       const startMs = this.now();
       const prevVersion = rt.schemaVersion;
       const prevStatus = rt.status;
       try {
         const fetchedTools = await this.fetchToolsList(client);
-        if (this.stopped || rt.generation !== myGen) return { ok: false };
+        if (this.isDetached(rt, myGen)) return { ok: false };
         const nextVersion = computeSchemaVersion([...fetchedTools.values()]);
         rt.tools = fetchedTools;
         rt.toolCount = fetchedTools.size;
         rt.schemaVersion = nextVersion;
         rt.status = 'connected';
+        rt.needsAuthReason = null;
         rt.lastCheckedAt = this.isoNow();
         rt.lastLatencyMs = Math.max(0, Math.round(this.now() - startMs));
         rt.lastError = null;
@@ -517,7 +575,7 @@ export class ConnectorManager {
           toolCount: rt.toolCount,
         };
       } catch (error) {
-        if (this.stopped || rt.generation !== myGen) return { ok: false };
+        if (this.isDetached(rt, myGen)) return { ok: false };
         rt.lastCheckedAt = this.isoNow();
         rt.lastLatencyMs = Math.max(0, Math.round(this.now() - startMs));
         if (isAuthError(error)) {
@@ -526,6 +584,7 @@ export class ConnectorManager {
           rt.toolCount = 0;
           rt.schemaVersion = null;
           rt.status = 'needs_auth';
+          rt.needsAuthReason = 'remote_auth';
           rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Authentication required.';
           rt.authHint = buildAuthHint(error, rt.secrets);
         } else {
@@ -583,6 +642,8 @@ export class ConnectorManager {
         lastLatencyMs: null,
         lastError: null,
         authHint: null,
+        needsAuthReason: null,
+        lastCredentialDigest: null,
         client: null,
         tools: new Map(),
         secrets: EMPTY_SECRET_BAG,
@@ -613,6 +674,9 @@ export class ConnectorManager {
       const added = parsePastedServers(json);
       const existing = (await readConfig(this.home)).mcpServers;
       const next = { ...existing, ...added };
+      if (Object.keys(next).length > MAX_MCP_SERVERS) {
+        throw new ModuleError('invalid_mcp_config');
+      }
       await writeConfig(this.home, next);
       await this.reconcile();
       return this.mutationState();
@@ -632,12 +696,20 @@ export class ConnectorManager {
   reconnect(name?: string): Promise<McpMutation> {
     return this.serialize(async () => {
       await this.reconcile();
+      const reconnectOne = async (rt: ConnectorRuntime) => {
+        if (rt.connectInFlight) {
+          await rt.connectInFlight.catch(() => false);
+        }
+        if (!this.isDetached(rt)) {
+          await this.connectConnector(rt);
+        }
+      };
       if (name) {
         const rt = this.runtimes.get(name);
-        if (rt) await this.connectConnector(rt);
+        if (rt) await reconnectOne(rt);
       } else {
         const targets = [...this.runtimes.values()].filter(rt => rt.status !== 'connected');
-        await Promise.all(targets.map(rt => this.connectConnector(rt)));
+        await Promise.all(targets.map(reconnectOne));
       }
       return this.mutationState();
     });
@@ -686,6 +758,7 @@ export class ConnectorManager {
         currentEnv: () => this.currentEnv(),
         defaultCallTimeoutMs: this.defaultCallTimeoutMs,
         connectorNames: () => this.connectorNames(),
+        isAttached: handle => !this.isDetached(handle as ConnectorRuntime),
         toWireServer: handle => this.toWireServer(handle as ConnectorRuntime),
         connect: handle => this.connectConnector(handle as ConnectorRuntime),
         refreshTools: handle => this.refreshToolsList(handle as ConnectorRuntime),

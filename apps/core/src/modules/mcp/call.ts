@@ -31,11 +31,26 @@ export const MAX_CALL_OUTPUT_CHARS = 32_000;
 export const MAX_CALL_IMAGES = 4;
 export const MAX_CALL_IMAGE_BYTES = 4 * 1024 * 1024;
 
-const AUTH_ERROR_RE =
-  /\b(401|403|unauthorized|unauthenticated|invalid_token|expired_token|authentication required|oauth|missing api key|invalid api key)\b/i;
+const AUTH_ERROR_RE = new RegExp(
+  '\\b(?:' +
+    [
+      'http(?:\\s+status)?\\s*(?:401|403)',
+      'status(?:\\s+code)?\\s*(?:401|403)',
+      '(?:401|403)\\s+(?:unauthorized|forbidden)',
+      'unauthorized',
+      'unauthenticated',
+      'invalid_token',
+      'expired_token',
+      'authentication required',
+      'oauth2?\\s+(?:error|failed|failure|required|expired|invalid|unauthorized|token\\b)',
+      'missing api key',
+      'invalid api key',
+    ].join('|') +
+    ')\\b',
+  'i',
+);
 const TRANSPORT_DROP_RE =
-  /(connection closed|transport closed|not connected|broken pipe|econnreset|epipe|socket hang up|stream destroyed|eof|closed)/i;
-const TIMEOUT_RE = /\b(timed?\s*out|timeout|request timeout)\b/i;
+  /\b(?:connection closed|transport closed|not connected|broken pipe|econnreset|epipe|socket hang up|stream destroyed|unexpected eof)\b/i;
 
 type CallToolResultShape = {
   content?: ReadonlyArray<{ type: string; text?: string; data?: string; mimeType?: string }>;
@@ -108,7 +123,7 @@ export function isTimeoutOrAbortError(
   if (callerSignal?.aborted) {
     return { isTimeout: true, isCallerAbort: true };
   }
-  if (error instanceof Error && error.name === 'AbortError') {
+  if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
     return { isTimeout: true, isCallerAbort: false };
   }
   if (error && typeof error === 'object' && 'code' in error) {
@@ -117,22 +132,21 @@ export function isTimeoutOrAbortError(
       return { isTimeout: true, isCallerAbort: false };
     }
   }
-  if (TIMEOUT_RE.test(errorMessage(error))) {
-    return { isTimeout: true, isCallerAbort: false };
-  }
   return { isTimeout: false, isCallerAbort: false };
 }
 
-export function isTransportDropError(error: unknown): boolean {
+export function isTransportDropError(error: unknown, clientClosed = false): boolean {
   if (error && typeof error === 'object' && 'code' in error) {
     const code = (error as { code?: unknown }).code;
     if (
       code === 'ECONNRESET' ||
       code === 'EPIPE' ||
       code === 'ECONNREFUSED' ||
-      code === 'ERR_STREAM_DESTROYED' ||
-      code === -32000
+      code === 'ERR_STREAM_DESTROYED'
     ) {
+      return true;
+    }
+    if (code === -32000 && clientClosed) {
       return true;
     }
   }
@@ -180,13 +194,13 @@ export function formatCallOutput(
         });
       }
     } else {
-      const scrubbed = scrubConnectorValue(item, secrets);
+      const scrubbed = scrubConnectorValue(item, secrets, { redactSecretKeys: true });
       rawBlocks.push({ type: 'text', text: JSON.stringify(scrubbed) });
     }
   }
 
   if (result.structuredContent !== undefined) {
-    const scrubbedStructured = scrubConnectorValue(result.structuredContent, secrets);
+    const scrubbedStructured = scrubConnectorValue(result.structuredContent, secrets, { redactSecretKeys: true });
     rawBlocks.push({ type: 'text', text: JSON.stringify(scrubbedStructured) });
   }
 
@@ -195,7 +209,8 @@ export function formatCallOutput(
       raw && typeof raw === 'object' && !Array.isArray(raw)
         ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([k]) => k !== '_meta'))
         : raw;
-    rawBlocks.push({ type: 'text', text: JSON.stringify(scrubConnectorValue(fallback, secrets)) });
+    const scrubbedFallback = scrubConnectorValue(fallback, secrets, { redactSecretKeys: true });
+    rawBlocks.push({ type: 'text', text: JSON.stringify(scrubbedFallback) });
   }
 
   let totalTextChars = 0;
@@ -251,6 +266,8 @@ export type CallRuntimeHandle = {
   lastLatencyMs: number | null;
   lastError: string | null;
   authHint: string | null;
+  needsAuthReason: 'missing_env' | 'remote_auth' | null;
+  lastCredentialDigest: string | null;
   client: Client | null;
   tools: Map<string, Tool>;
   secrets: ConnectorSecretBag;
@@ -262,6 +279,7 @@ export type ExecuteCallHost = {
   readonly currentEnv: () => NodeJS.ProcessEnv;
   readonly defaultCallTimeoutMs: number;
   readonly connectorNames: () => string[];
+  readonly isAttached: (rt: CallRuntimeHandle) => boolean;
   readonly toWireServer: (rt: CallRuntimeHandle) => McpServer;
   readonly connect: (rt: CallRuntimeHandle) => Promise<boolean>;
   readonly refreshTools: (rt: CallRuntimeHandle) => Promise<{ readonly ok: boolean }>;
@@ -335,10 +353,18 @@ export async function executeConnectorCall(
 
   // Case C: Pre-dispatch unhealthy / disconnected connector (zero bytes sent over wire).
   if (rt.status !== 'connected' || !rt.client) {
-    let shouldReconnect = true;
-    if (rt.status === 'needs_auth') {
+    let shouldReconnect = host.isAttached(rt);
+    if (shouldReconnect && rt.status === 'needs_auth') {
       const probe = resolveServerEntry(rt.entry, host.currentEnv());
-      if (!probe.ok) shouldReconnect = false;
+      if (!probe.ok) {
+        shouldReconnect = false;
+      } else if (
+        rt.needsAuthReason === 'remote_auth' &&
+        rt.lastCredentialDigest !== null &&
+        probe.credentialDigest === rt.lastCredentialDigest
+      ) {
+        shouldReconnect = false;
+      }
     }
     if (shouldReconnect) {
       retried = true;
@@ -385,8 +411,8 @@ export async function executeConnectorCall(
         message: !toolDef
           ? `Tool "${toolName}" was not found on connector "${connector}".`
           : `Arguments failed schema validation for "${connector}.${toolName}".`,
-        validationErrors,
-        inputSchema: toolDef?.inputSchema ?? null,
+        validationErrors: validationErrors.map(e => scrubConnectorText(e, rt.secrets)),
+        inputSchema: toolDef?.inputSchema ? scrubConnectorValue(toolDef.inputSchema, rt.secrets) : null,
         schemaVersion: rt.schemaVersion,
         ...(!toolDef ? { availableTools: [...rt.tools.keys()].sort().slice(0, 20) } : {}),
       }, rt.schemaVersion);
@@ -451,13 +477,47 @@ export async function executeConnectorCall(
         },
       };
     } catch (error) {
-      rt.lastCheckedAt = host.isoNow();
-      rt.lastLatencyMs = Math.max(0, Math.round(host.now() - attemptStartMs));
+      const attached = host.isAttached(rt);
+      if (attached) {
+        rt.lastCheckedAt = host.isoNow();
+        rt.lastLatencyMs = Math.max(0, Math.round(host.now() - attemptStartMs));
+      }
 
-      // Case E: Timeout or abort — NEVER retry, even for read-only tools.
+      // Case E (local signal): Caller abort or local timeout timer — ALWAYS first, NEVER retry.
+      if (abortSignal?.aborted || timeoutController.signal.aborted) {
+        const isCallerAbort = Boolean(abortSignal?.aborted);
+        if (!isCallerAbort && attached) {
+          rt.status = 'degraded';
+          rt.lastError = `Call to ${toolName} timed out after ${timeoutMs}ms.`;
+          host.notifyChanged();
+        }
+        return fail('timeout', {
+          message: isCallerAbort
+            ? 'Connector call was aborted by caller.'
+            : `Call to "${connector}.${toolName}" timed out after ${timeoutMs}ms. Not retried.`,
+          timeoutMs,
+        }, rt.schemaVersion);
+      }
+
+      // Case B: Exact JSON-RPC pre-execution rejection (-32601 / -32602) — check BEFORE regex heuristics.
+      if (isSchemaOrMethodRejection(error)) {
+        if (!retried && attached) {
+          retried = true;
+          await host.refreshTools(rt);
+        }
+        const updatedTool = rt.tools.get(toolName);
+        return fail('schema_mismatch', {
+          message: formatSafeError(error, rt.secrets, 500) || 'Remote server rejected tool name or arguments.',
+          inputSchema: updatedTool?.inputSchema ? scrubConnectorValue(updatedTool.inputSchema, rt.secrets) : null,
+          schemaVersion: rt.schemaVersion,
+          ...(!updatedTool ? { availableTools: [...rt.tools.keys()].sort().slice(0, 20) } : {}),
+        }, rt.schemaVersion);
+      }
+
+      // Case E (protocol/SDK timeout or AbortError) — NEVER retry, even for read-only tools.
       const timeoutInfo = isTimeoutOrAbortError(error, abortSignal);
-      if (timeoutInfo.isTimeout || timeoutController.signal.aborted) {
-        if (!timeoutInfo.isCallerAbort) {
+      if (timeoutInfo.isTimeout) {
+        if (!timeoutInfo.isCallerAbort && attached) {
           rt.status = 'degraded';
           rt.lastError = `Call to ${toolName} timed out after ${timeoutMs}ms.`;
           host.notifyChanged();
@@ -472,42 +532,30 @@ export async function executeConnectorCall(
 
       // Case F: Auth failure — NEVER retry.
       if (isAuthError(error)) {
-        await host.closeClient(rt);
-        rt.tools.clear();
-        rt.toolCount = 0;
-        rt.schemaVersion = null;
-        rt.status = 'needs_auth';
-        rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Authentication required.';
-        rt.authHint = buildAuthHint(error, rt.secrets);
-        host.notifyChanged();
+        if (attached) {
+          await host.closeClient(rt);
+          rt.tools.clear();
+          rt.toolCount = 0;
+          rt.schemaVersion = null;
+          rt.status = 'needs_auth';
+          rt.needsAuthReason = 'remote_auth';
+          rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Authentication required.';
+          rt.authHint = buildAuthHint(error, rt.secrets);
+          host.notifyChanged();
+        }
         return fail('needs_auth', {
-          status: rt.status,
-          message: rt.lastError,
-          authHint: rt.authHint,
+          status: 'needs_auth',
+          message: attached ? rt.lastError : formatSafeError(error, rt.secrets, 500) || 'Authentication required.',
+          authHint: attached ? rt.authHint : buildAuthHint(error, rt.secrets),
         }, null);
       }
 
-      // Case B: Pre-execution server rejection (-32601 / -32602) — refresh schema once, never resend.
-      if (isSchemaOrMethodRejection(error)) {
-        if (!retried) {
-          retried = true;
-          await host.refreshTools(rt);
-        }
-        const updatedTool = rt.tools.get(toolName);
-        return fail('schema_mismatch', {
-          message: formatSafeError(error, rt.secrets, 500) || 'Remote server rejected tool name or arguments.',
-          inputSchema: updatedTool?.inputSchema ?? null,
-          schemaVersion: rt.schemaVersion,
-          ...(!updatedTool ? { availableTools: [...rt.tools.keys()].sort().slice(0, 20) } : {}),
-        }, rt.schemaVersion);
-      }
-
       // Case D: Mid-flight transport drop after dispatch.
-      if (isTransportDropError(error) || !rt.client) {
-        if (wasReadOnly && allowMidFlightRetry && !retried) {
+      if (isTransportDropError(error, !rt.client) || !rt.client) {
+        if (wasReadOnly && allowMidFlightRetry && !retried && attached) {
           retried = true;
           await host.connect(rt);
-          if (rt.status === 'connected' && rt.client) {
+          if (host.isAttached(rt) && rt.status === 'connected' && rt.client) {
             const freshTool = rt.tools.get(toolName);
             const freshErrors = freshTool ? validateJsonSchema(freshTool.inputSchema, args) : ['Tool missing after reconnect'];
             if (freshTool && isReadOnlyTool(freshTool) && freshErrors.length === 0) {
@@ -515,8 +563,8 @@ export async function executeConnectorCall(
             }
             return fail('schema_mismatch', {
               message: 'Connector reconnected, but tool schema or read-only annotation changed.',
-              validationErrors: freshErrors,
-              inputSchema: freshTool?.inputSchema ?? null,
+              validationErrors: freshErrors.map(e => scrubConnectorText(e, rt.secrets)),
+              inputSchema: freshTool?.inputSchema ? scrubConnectorValue(freshTool.inputSchema, rt.secrets) : null,
               schemaVersion: rt.schemaVersion,
             }, rt.schemaVersion);
           }
@@ -526,6 +574,14 @@ export async function executeConnectorCall(
             message: wire.lastError ?? `Connector "${connector}" failed to reconnect.`,
             authHint: wire.authHint,
           }, wire.schemaVersion);
+        }
+
+        if (!attached) {
+          return fail('not_connected', {
+            status: 'disconnected',
+            ...(wasReadOnly ? {} : { ambiguousMidFlight: true }),
+            message: `Connector "${connector}" was removed or replaced while call was in flight.`,
+          }, null, wasReadOnly ? undefined : { ambiguousMidFlight: true });
         }
 
         // Non-read-only, unannotated, destructive, or already retried: NEVER retry.
@@ -547,12 +603,15 @@ export async function executeConnectorCall(
       }
 
       // Other non-auth runtime fault.
-      rt.status = 'degraded';
-      rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Connector call failed.';
-      host.notifyChanged();
+      const safeErr = formatSafeError(error, rt.secrets, 500) || 'Connector call failed.';
+      if (attached) {
+        rt.status = 'degraded';
+        rt.lastError = safeErr;
+        host.notifyChanged();
+      }
       return fail('tool_error', {
-        status: rt.status,
-        message: rt.lastError,
+        status: attached ? rt.status : 'disconnected',
+        message: safeErr,
       }, rt.schemaVersion);
     } finally {
       clearTimeout(timer);

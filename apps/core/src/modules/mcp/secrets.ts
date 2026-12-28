@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { detectSecrets, isSecretKey } from '../../runtime/mind-secrets.js';
+import { canonical } from '../../runtime/mind-store.js';
 import type { ResolvedServerEntry, ServerEntry } from './types.js';
 
 export const ENV_REF_RE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
@@ -25,6 +27,7 @@ export type ResolveServerSuccess = {
   readonly ok: true;
   readonly resolved: ResolvedServerEntry;
   readonly secrets: ConnectorSecretBag;
+  readonly credentialDigest: string;
 };
 
 export type ResolveServerMissingAuth = {
@@ -98,6 +101,10 @@ export function extractEnvReferences(value: string): string[] {
   return [...refs].sort();
 }
 
+function computeCredentialDigest(data: unknown): string {
+  return createHash('sha256').update(canonical(data)).digest('hex');
+}
+
 function resolveStringMap(
   record: Readonly<Record<string, string>>,
   envSource: NodeJS.ProcessEnv,
@@ -106,11 +113,13 @@ function resolveStringMap(
 ): Record<string, string> {
   const resolved: Record<string, string> = {};
   for (const [key, rawValue] of Object.entries(record)) {
+    if (FORBIDDEN_KEYS.has(key)) continue;
     const varRefs: string[] = [];
     ENV_REF_RE.lastIndex = 0;
     const substituted = rawValue.replace(ENV_REF_RE, (_full, varName: string) => {
       varRefs.push(varName);
-      const val = envSource[varName];
+      const raw = Object.hasOwn(envSource, varName) ? envSource[varName] : undefined;
+      const val = typeof raw === 'string' ? raw : undefined;
       if (val === undefined || val === '') {
         missingVars.add(varName);
         return '';
@@ -155,6 +164,7 @@ export function resolveServerEntry(
       ok: true,
       resolved: { kind: 'http', url: entry.url, headers },
       secrets,
+      credentialDigest: computeCredentialDigest({ kind: 'http', url: entry.url, headers }),
     };
   }
 
@@ -173,9 +183,11 @@ export function resolveServerEntry(
 
   const mergedEnv: Record<string, string> = {};
   for (const [k, v] of Object.entries(envSource)) {
+    if (FORBIDDEN_KEYS.has(k)) continue;
     if (typeof v === 'string') mergedEnv[k] = v;
   }
   for (const [k, v] of Object.entries(resolvedExplicitEnv)) {
+    if (FORBIDDEN_KEYS.has(k)) continue;
     mergedEnv[k] = v;
   }
 
@@ -189,6 +201,12 @@ export function resolveServerEntry(
       ...(entry.cwd ? { cwd: entry.cwd } : {}),
     },
     secrets,
+    credentialDigest: computeCredentialDigest({
+      kind: 'stdio',
+      command: entry.command,
+      args: entry.args,
+      env: resolvedExplicitEnv,
+    }),
   };
 }
 
@@ -244,7 +262,11 @@ export function scrubConnectorText(
       const coveredByMarker = markerRanges.some(m => {
         if (span.end <= m.start || span.start >= m.end) return false;
         const prefix = out.slice(span.start, m.start);
-        return span.end <= m.end && (prefix.length === 0 || REDACTED_PREFIX_SEP_RE.test(prefix));
+        const suffix = out.slice(m.end, span.end);
+        return (
+          (prefix.length === 0 || REDACTED_PREFIX_SEP_RE.test(prefix)) &&
+          /^["'`]?$/.test(suffix)
+        );
       });
       return !coveredByMarker;
     })
@@ -290,15 +312,17 @@ export function scrubConnectorValue<T>(
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(current as Record<string, unknown>)) {
       if (FORBIDDEN_KEYS.has(key)) continue;
+      const scrubbedKey = scrubConnectorText(key, secrets);
+      if (FORBIDDEN_KEYS.has(scrubbedKey)) continue;
       if (redactKeys && isSecretKey(key)) {
         if (typeof val === 'string') {
           const scrubbed = scrubConnectorText(val, secrets);
-          out[key] = REDACTED_MARKER_RE.test(scrubbed) ? scrubbed : '[REDACTED]';
+          out[scrubbedKey] = REDACTED_MARKER_RE.test(scrubbed) ? scrubbed : '[REDACTED]';
         } else {
-          out[key] = '[REDACTED]';
+          out[scrubbedKey] = '[REDACTED]';
         }
       } else {
-        out[key] = walk(val, seen, depth + 1);
+        out[scrubbedKey] = walk(val, seen, depth + 1);
       }
     }
     return out;
