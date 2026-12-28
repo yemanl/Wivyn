@@ -163,7 +163,7 @@ struct McpSettings: View {
         }
       } else if !store.servers.isEmpty {
         SettingsGroup {
-          ForEach(store.servers, id: \.name) { server in ServerRow(server: server, tools: server.tools) }
+          ForEach(store.servers, id: \.name) { server in ServerRow(server: server) }
         }
       }
     }
@@ -174,9 +174,32 @@ struct McpSettings: View {
 
 private struct ServerRow: View {
   let server: McpServer
-  let tools: Int?
   @Environment(Session.self) private var session
   @State private var reconnecting = false
+
+  private var statusInfo: (label: String, dot: Color, ink: Color) {
+    switch server.status {
+    case .connected: ("已连接", Palette.moss, Palette.ink3)
+    case .connecting: ("连接中", Palette.wisteria, Palette.wisteriaInk)
+    case .needsAuth: ("需要认证", Palette.wisteria, Palette.wisteriaInk)
+    case .degraded: ("已降级", Palette.rose, Palette.roseInk)
+    case .disconnected: ("已断开", Palette.fog, Palette.ink3)
+    case .error: ("连接出错", Palette.rose, Palette.roseInk)
+    }
+  }
+
+  private var diagnosticText: String? {
+    if let hint = server.authHint, !hint.isEmpty {
+      if let err = server.lastError, !err.isEmpty, err != hint {
+        return "\(hint)\n\(err)"
+      }
+      return hint
+    }
+    if let err = server.lastError, !err.isEmpty {
+      return err
+    }
+    return nil
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -184,11 +207,11 @@ private struct ServerRow: View {
         ZStack(alignment: .bottomTrailing) {
           BrandIconView(icon: server.icon, title: server.name, fallbackSymbol: "point.3.connected.trianglepath.dotted", size: 28)
           Circle()
-            .fill(server.status == .connected ? Palette.moss : Palette.rose)
+            .fill(statusInfo.dot)
             .frame(width: 8, height: 8)
             .overlay(Circle().strokeBorder(Palette.surface, lineWidth: 1.5))
             .offset(x: 2, y: 2)
-            .accessibilityLabel(server.status == .connected ? "已连接" : "没连上")
+            .accessibilityLabel(statusInfo.label)
         }
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 7) {
@@ -199,26 +222,26 @@ private struct ServerRow: View {
         Spacer(minLength: 8)
         HStack(spacing: 6) {
           if server.status == .connected {
-            if let tools {
-              Text("\(tools) 个工具").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink3)
-            }
+            Text("\(server.toolCount) 个工具").font(.system(size: Metrics.meta).monospacedDigit()).foregroundStyle(Palette.ink3)
           } else {
-            Text("没连上").font(.system(size: Metrics.meta, weight: .medium)).foregroundStyle(Palette.roseInk)
-            Button {
-              Task {
-                reconnecting = true
-                defer { reconnecting = false }
-                await session.settings.reconnectMcpServer(server.name)
+            Text(statusInfo.label).font(.system(size: Metrics.meta, weight: .medium)).foregroundStyle(statusInfo.ink)
+            if server.status != .connecting {
+              Button {
+                Task {
+                  reconnecting = true
+                  defer { reconnecting = false }
+                  await session.settings.reconnectMcpServer(server.name)
+                }
+              } label: {
+                ZStack {
+                  Text("重连").opacity(reconnecting ? 0 : 1)
+                  if reconnecting { Spinner(size: 10) }
+                }
               }
-            } label: {
-              ZStack {
-                Text("重连").opacity(reconnecting ? 0 : 1)
-                if reconnecting { Spinner(size: 10) }
-              }
+              .buttonStyle(QuietButton())
+              .disabled(reconnecting)
+              .accessibilityIdentifier("mcp.reconnect.\(server.name)")
             }
-            .buttonStyle(QuietButton())
-            .disabled(reconnecting)
-            .accessibilityIdentifier("mcp.reconnect.\(server.name)")
           }
           ConfirmDestructiveButton(
             confirmTitle: "确认移除",
@@ -232,13 +255,15 @@ private struct ServerRow: View {
           }
         }
       }
-      // Why it failed is the whole point of the row, so it is on the row and not behind a hover.
+      // Why it failed or needs auth is the whole point of the row, so it is on the row and not behind a hover.
       // Indent 40pt = 28pt BrandIconView + 12pt HStack spacing, aligning flush with server name.
-      if let error = server.error {
-        Text(error).font(.system(size: Metrics.meta, design: .monospaced)).foregroundStyle(Palette.roseInk).lineSpacing(2).textSelection(.enabled)
+      if let diagnostic = diagnosticText {
+        let isAuth = server.status == .needsAuth
+        Text(diagnostic).font(.system(size: Metrics.meta, design: .monospaced))
+          .foregroundStyle(isAuth ? Palette.wisteriaInk : Palette.roseInk).lineSpacing(2).textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, 9).padding(.vertical, 7)
-          .background(Palette.roseSoft, in: .rect(cornerRadius: 7))
+          .background(isAuth ? Palette.wisteriaSoft : Palette.roseSoft, in: .rect(cornerRadius: 7))
           .padding(.leading, 40)
       }
     }

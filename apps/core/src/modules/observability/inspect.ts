@@ -56,13 +56,11 @@ export type ObservabilitySummaryData = {
   conversations: ConversationCacheSummaryData[];
 };
 
-export type ToolModuleLookup = (name: string) => { name: string; rootOnly: boolean } | undefined;
-
 export type InspectEntriesInput = {
   conversationId: string;
   entries: readonly EntryRecord[];
   tools?: readonly Pick<ModuleTool, 'name' | 'description' | 'parameters' | 'deferred'>[];
-  toolModule?: ToolModuleLookup;
+  connectorToolsCount?: number;
   contextWindow: number | null;
   observedAt: string;
 };
@@ -137,27 +135,21 @@ function extractPreview(content: string | readonly ContentBlock[]): string {
   return `${compact.slice(0, OBSERVABILITY_DEFAULTS.maxPreviewChars - 3)}...`;
 }
 
-function isMcpTool(tool: Pick<ModuleTool, 'name' | 'deferred'>, toolModule?: ToolModuleLookup): boolean {
-  const owner = toolModule?.(tool.name);
-  if (owner) return owner.name === 'mcp' && tool.name !== 'tool_search' && tool.name !== 'tool_call';
-  return Boolean(tool.deferred) || tool.name.startsWith('mcp_');
-}
-
 function analyzeTools(
   tools: readonly Pick<ModuleTool, 'name' | 'description' | 'parameters' | 'deferred'>[],
-  toolModule?: ToolModuleLookup,
+  connectorToolsCount = 0,
 ) {
-  let builtinToolsCount = 0;
-  let mcpToolsCount = 0;
   let toolSchemasTokens = 0;
   for (const tool of tools) {
-    if (isMcpTool(tool, toolModule)) mcpToolsCount++;
-    else builtinToolsCount++;
     toolSchemasTokens += estimateTextTokens(
       safeJson({ name: tool.name, description: tool.description ?? '', parameters: tool.parameters ?? {} }),
     );
   }
-  return { builtinToolsCount, mcpToolsCount, toolSchemasTokens };
+  return {
+    builtinToolsCount: tools.length,
+    mcpToolsCount: nonNegInt(connectorToolsCount),
+    toolSchemasTokens,
+  };
 }
 
 const isHeadMarker = (entry: EntryRecord) =>
@@ -399,9 +391,9 @@ function buildDiagnostics(params: {
 
 /** Pure inspection of a conversation's durable entries for context breakdown and prompt cache metrics. */
 export function inspectEntries(input: InspectEntriesInput): InspectEntriesResult {
-  const { conversationId, entries, tools = [], toolModule, contextWindow, observedAt } = input;
+  const { conversationId, entries, tools = [], connectorToolsCount = 0, contextWindow, observedAt } = input;
   const activeEntries = selectActiveEntries(entries);
-  const { breakdown, topToolOutputs } = computeBreakdown(activeEntries, analyzeTools(tools, toolModule));
+  const { breakdown, topToolOutputs } = computeBreakdown(activeEntries, analyzeTools(tools, connectorToolsCount));
 
   let compactionCount = 0;
   let compactionSinceLastTurn = false;

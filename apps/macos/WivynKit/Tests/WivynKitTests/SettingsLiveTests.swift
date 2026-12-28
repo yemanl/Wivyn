@@ -285,11 +285,31 @@ private func posixPermissions(at url: URL) throws -> Int {
   }
   """
   let mcpSaved = try await core1.call(Modules.Mcp.Save.self, .init(json: mcpJson))
-  #expect(mcpSaved.servers == [McpServer(name: "local", description: "", status: .connected, tools: 2)])
+  #expect(mcpSaved.servers.count == 1)
+  if let local = mcpSaved.servers.first {
+    #expect(local.name == "local")
+    #expect(local.status == .connected)
+    #expect(local.transport == .stdio)
+    #expect(local.toolCount == 2)
+    #expect(local.schemaVersion != nil)
+    #expect(local.lastCheckedAt != nil)
+    #expect(local.lastError == nil)
+    #expect(local.authHint == nil)
+  }
   #expect(try posixPermissions(at: home.appending(path: "mcp.json")) == 0o600)
 
   let connectedServers = try await core1.call(Modules.Mcp.List.self)
-  #expect(connectedServers == [McpServer(name: "local", description: "", status: .connected, tools: 2)])
+  #expect(connectedServers.count == 1)
+  if let local = connectedServers.first {
+    #expect(local.name == "local")
+    #expect(local.status == .connected)
+    #expect(local.transport == .stdio)
+    #expect(local.toolCount == 2)
+    #expect(local.schemaVersion != nil)
+    #expect(local.lastCheckedAt != nil)
+    #expect(local.lastError == nil)
+    #expect(local.authHint == nil)
+  }
 
   let mcpRemoved = try await core1.call(Modules.Mcp.Remove.self, .init(name: "local"))
   #expect(mcpRemoved.servers.isEmpty)

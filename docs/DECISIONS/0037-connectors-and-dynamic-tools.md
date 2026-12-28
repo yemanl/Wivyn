@@ -126,15 +126,15 @@ Every connect, refresh, reconnect, and `connector_call` updates `lastCheckedAt` 
 
 #### 2.1 Removal of global MCP tool registration and `tool_call`
 
-- **Delete** per-tool `mcp_<slug>_<tool>` `ModuleTool` registration and `ctx.replaceTools(...)` churn from `apps/core/src/modules/mcp/`.
+- **Delete** per-tool `mcp_<slug>_<tool>` `ModuleTool` registration and per-connector `ctx.replaceTools(...)` churn from `apps/core/src/modules/mcp/`.
 - **Delete** the legacy `tool_call` MCP proxy tool entirely.
-- **Relocate `tool_search` cleanly to `apps/core/src/modules/tools/`**: Built-in deferred modules (`schedule`, `automations`, `channels`, `proactivity`, `pulse`) still register `deferred: true` Core tools loaded via `tool_search` (`control: { addTools }`). Moving `tool_search` into [`apps/core/src/modules/tools/index.ts`](../../apps/core/src/modules/tools/index.ts) (searching only built-in `ctx.tools()` deferred tools excluding `plan`, with zero MCP catalog logic) keeps built-in deferred tools working while giving `mcp` a fixed, static 3-tool surface that never mutates Pi Durable's tool list and prevents prompt-cache `prefix_drift`.
+- **Relocate `tool_search` cleanly to `apps/core/src/modules/tools/`**: Built-in deferred modules (`schedule`, `automations`, `channels`, `proactivity`, `pulse`) still register `deferred: true` Core tools loaded via `tool_search` (`control: { addTools }`). Moving `tool_search` into [`apps/core/src/modules/tools/index.ts`](../../apps/core/src/modules/tools/index.ts) (searching deferred Core tools excluding `plan`, with zero MCP catalog logic) keeps built-in deferred tools working while giving `mcp` a fixed 3-tool surface (`connector_status`, `connector_discover`, `connector_call`). When zero connectors are configured, those three tools stay registered with `deferred: true` so default conversations pay zero connector schema overhead; once one or more connectors are configured, they are promoted to `deferred: false` and remain static across all subsequent server additions, removals, reconnects, and `tools/list_changed` refreshes (preventing prompt-cache `prefix_drift`).
 
 #### 2.2 Compact connector catalog prompt section
 
 `mcp` contributes one compact `section('mcp', ...)` summarizing configured connectors without dumping any tool names or JSON Schemas:
 
-- When zero connectors are configured: a single compact note pointing to `<home>/mcp.json`.
+- When zero connectors are configured: returns `undefined` (omitted from the system prompt so unconfigured setups add zero prompt tokens).
 - When connectors are configured (capped at `MAX_PROMPT_CONNECTORS = 32`, descriptions scrubbed and truncated to 120 chars):
 
 ```text
@@ -151,7 +151,7 @@ Use `connector_status` to check or refresh connector health, `connector_discover
 1. **`connector_status`**
    - Parameters: `{ connector?: string, refresh?: boolean }`
    - Behavior: Returns live health snapshots (`name`, `description`, `status`, `transport`, `toolCount`, `schemaVersion`, `lastCheckedAt`, `lastLatencyMs`, `lastError`, `authHint`) for one or all connectors. When `refresh: true`, refreshes `tools/list` on connected connectors and attempts reconnect (re-resolving `${VAR}`) on unhealthy ones. Unknown `connector` returns `isError: true` with `error: 'unknown_connector'` and available connector names.
-   - Metadata: `deferred: false`, `replay: 'safe'`, `effect: 'none'`, `mutatesState: false` (`isExploreSafe === true`, allowed in Plan Mode and Explore subagents).
+   - Metadata: `deferred: false` when at least one connector is configured (`deferred: true` when zero connectors are configured), `replay: 'safe'`, `effect: 'none'`, `mutatesState: false` (`isExploreSafe === true`, allowed in Plan Mode and Explore subagents).
 
 2. **`connector_discover`**
    - Parameters: `{ connector?: string, tool?: string, query?: string, includeSchemas?: boolean, limit?: number (1..50, default 20) }`
@@ -159,7 +159,7 @@ Use `connector_status` to check or refresh connector health, `connector_discover
      - **Targeted single-tool lookup** (`connector` + `tool`): returns full `inputSchema`, full sanitized description (capped at 2,000 chars), `annotations`, and `schemaVersion`.
      - **Connector listing** (`connector` without `tool`, optional `query`): lists matching tools on that connector with truncated descriptions (160 chars) and parameter summaries (`required`, `properties` keys); includes full `inputSchema` only when `includeSchemas: true` (default limit reduced to 10). If the connector is unhealthy with 0 cached tools, returns its `status`, `authHint`, and `lastError`.
      - **Broad cross-connector search** (`query` without `connector`, or empty args for overview): compiles `new RegExp(query, 'i')` (falling back to case-insensitive literal substring match with `matchMode: 'literal_fallback'` if `query` is invalid regex) across connector name, tool name, and tool description. Returns truncated descriptions (160 chars) and parameter names only—never full schemas—bounded by `limit` and `MAX_DISCOVER_OUTPUT_CHARS = 16_000`, with `totalMatches` and `truncated: boolean`.
-   - Metadata: `deferred: false`, `replay: 'safe'`, `effect: 'none'`, `mutatesState: false` (`isExploreSafe === true`, allowed in Plan Mode and Explore subagents).
+   - Metadata: `deferred: false` when at least one connector is configured (`deferred: true` when zero connectors are configured), `replay: 'safe'`, `effect: 'none'`, `mutatesState: false` (`isExploreSafe === true`, allowed in Plan Mode and Explore subagents).
 
 3. **`connector_call`**
    - Parameters: `{ connector: string, tool: string, arguments?: Record<string, unknown>, timeoutMs?: number (1_000..300_000, default 60_000) }`
@@ -168,7 +168,7 @@ Use `connector_status` to check or refresh connector health, `connector_discover
      - Classifies every failure into a structured `errorKind`: `'needs_auth' | 'not_connected' | 'schema_mismatch' | 'tool_error' | 'timeout'`, returning `isError: true` with structured JSON payload and `details: { connector, tool, ok, errorKind?, latencyMs, truncated?, originalChars?, schemaVersion, ambiguousMidFlight? }`.
      - Preserves image content blocks (`{ type: 'image', data, mimeType }`, capped at 4 images / 4 MB each) without stringifying them, discards untrusted `_meta`, scrubs exact resolved secrets + Tier A credentials from all text and `structuredContent`, and caps total text output to `MAX_CALL_OUTPUT_CHARS = 32_000` with an explicit truncation footer.
    - Metadata:
-     - `deferred: false`, `replay: 'unsafe'`, `effect: 'unknown'`, `mutatesState: true`.
+     - `deferred: false` when at least one connector is configured (`deferred: true` when zero connectors are configured), `replay: 'unsafe'`, `effect: 'unknown'`, `mutatesState: true`.
      - `allowInPlan`: `(args) => isLiveReadOnlyConnectorTool(args)` — returns `true` **only** when the live cached tool for `(args.connector, args.tool)` explicitly declares `annotations?.readOnlyHint === true && annotations?.destructiveHint !== true`. Plan Mode's existing [`beforeTool` hook and wrap](../../apps/core/src/modules/plan/index.ts) automatically allow read-only connector queries during planning while blocking mutating or unannotated connector tools, without introducing any approval broker.
      - Because `effect: 'unknown'` and `mutatesState: true`, `isExploreSafe` is `false`, so read-only `explore` subagents receive `connector_status` and `connector_discover` but never `connector_call` (refactoring [`task.test.ts`](../../apps/core/src/modules/task/task.test.ts) from `'tool_call'` to `'connector_call'`).
 
@@ -287,8 +287,8 @@ Add capability dimension `personal_agent_m8_connectors` in [`types.ts`](../../ap
 
 #### 5.2 Existing callers and tests refactored directly (no compat shims)
 
-- [`apps/core/src/modules/conversations/registry.test.ts`](../../apps/core/src/modules/conversations/registry.test.ts): Update expected default tool list (`connector_call`, `connector_discover`, `connector_status`, `tool_search`; remove `tool_call`).
-- [`apps/core/src/modules/task/task.test.ts`](../../apps/core/src/modules/task/task.test.ts): Update explore-subagent forbidden tool list (`'connector_call'` replacing `'tool_call'`; assert `'connector_status'` and `'connector_discover'` remain allowed).
+- [`apps/core/src/modules/conversations/registry.test.ts`](../../apps/core/src/modules/conversations/registry.test.ts): Remove legacy `tool_call` from expected zero-connector default tool list (retaining `tool_search`; `connector_*` remain deferred when no connectors are configured).
+- [`apps/core/src/modules/task/task.test.ts`](../../apps/core/src/modules/task/task.test.ts): Update explore-subagent forbidden tool list (`'connector_call'` replacing `'tool_call'`), with configured-connector explore-subagent coverage for `'connector_status'` and `'connector_discover'` verified in `mcp.test.ts`.
 - [`apps/core/src/modules/observability/observability.test.ts`](../../apps/core/src/modules/observability/observability.test.ts): Refactor MCP tool-count test from deferred MCP tools to `connectorToolsCount`.
 - [`apps/core/src/modules/mcp/mcp.test.ts`](../../apps/core/src/modules/mcp/mcp.test.ts): Refactor all tests from `tool_search` / `tool_call` / `mcp_fixture_*` and binary `status: 'failed'` to `connector_status` / `connector_discover` / `connector_call` and the 6-state `McpServer` contract.
 

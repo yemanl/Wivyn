@@ -88,6 +88,15 @@ export function renderBriefingTextUncapped(kind: BriefingKind, sections: Briefin
     }
   }
 
+  if (sections.connectorHealth.length > 0) {
+    lines.push('', '## Connectors');
+    for (const conn of sections.connectorHealth) {
+      const detail = conn.authHint ?? conn.lastError;
+      const suffix = detail ? ` — ${detail}` : '';
+      lines.push(`- [${conn.status}] ${conn.name}${suffix}`);
+    }
+  }
+
   if (lines.length === 1) {
     lines.push('', 'No new changes since the last briefing.');
   }
@@ -140,6 +149,7 @@ export function emptyPlan(recipientKey: Recipient, noiseCounters: BriefingNoiseC
       routineDeactivations: [],
       workstreams: [],
       memoryFacts: [],
+      connectorHealth: [],
       noiseCounters,
     },
   };
@@ -152,6 +162,7 @@ export function projection(plan?: RecipientPlan) {
     taskChangeCount: sections?.taskChanges.length ?? 0,
     routineChangeCount: sections ? sections.routineRuns.length + sections.routineDeactivations.length : 0,
     memoryChangeCount: sections ? sections.workstreams.length + sections.memoryFacts.length : 0,
+    connectorIssueCount: sections?.connectorHealth.length ?? 0,
     sections: sections ?? null,
     renderedText: plan?.renderedText ?? null,
   };
@@ -186,6 +197,10 @@ export function nextPart(change: Change, previous: string | undefined) {
   if ('error' in entry) {
     entry.error = part(entry.error, 1000);
     entry.summary = part(entry.summary, 1000);
+  }
+  if ('authHint' in entry) {
+    entry.lastError = part(entry.lastError, 500);
+    entry.authHint = part(entry.authHint, 300);
   }
   if ('sourceKind' in entry) entry.summary = part(entry.summary, 2000)!;
   return { entry, complete, version: complete ? change.version : prefix + (index + 1) };

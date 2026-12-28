@@ -179,6 +179,19 @@ export const BriefingMemoryFactChangeSchema = z.strictObject({
 });
 export type BriefingMemoryFactChange = z.infer<typeof BriefingMemoryFactChangeSchema>;
 
+export const BriefingConnectorHealthStatusSchema = z.enum(['needs_auth', 'degraded', 'error']);
+export type BriefingConnectorHealthStatus = z.infer<typeof BriefingConnectorHealthStatusSchema>;
+
+export const BriefingConnectorHealthSchema = z.strictObject({
+  name: z.string().min(1).max(200),
+  status: BriefingConnectorHealthStatusSchema,
+  toolCount: z.number().int().nonnegative(),
+  lastError: z.string().max(500).nullable(),
+  authHint: z.string().max(300).nullable(),
+  lastCheckedAt: z.iso.datetime().nullable(),
+});
+export type BriefingConnectorHealth = z.infer<typeof BriefingConnectorHealthSchema>;
+
 export const BriefingNoiseCountersSchema = z.strictObject({
   silentRoutineRuns: z.number().int().nonnegative(),
   skippedRoutineRuns: z.number().int().nonnegative(),
@@ -194,6 +207,7 @@ export const BriefingSectionsSchema = z.strictObject({
   routineDeactivations: z.array(BriefingRoutineDeactivationSchema).max(50),
   workstreams: z.array(BriefingWorkstreamChangeSchema).max(50),
   memoryFacts: z.array(BriefingMemoryFactChangeSchema).max(50),
+  connectorHealth: z.array(BriefingConnectorHealthSchema).max(50),
   noiseCounters: BriefingNoiseCountersSchema,
 });
 export type BriefingSections = z.infer<typeof BriefingSectionsSchema>;
@@ -209,6 +223,7 @@ export const BriefingSchema = z.strictObject({
   taskChangeCount: z.number().int().nonnegative(),
   routineChangeCount: z.number().int().nonnegative(),
   memoryChangeCount: z.number().int().nonnegative(),
+  connectorIssueCount: z.number().int().nonnegative(),
   fingerprint: z.string().max(128).nullable(),
   sections: BriefingSectionsSchema.nullable(),
   renderedText: z.string().max(4_000).nullable(),

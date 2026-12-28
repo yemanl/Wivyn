@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CallSchema, FILE_ATTACHMENT_LIMITS, IMAGE_LIMITS, ReplySchema, SnapshotSchema, SubmissionSchema, conversations } from './index.js';
+import {
+  BriefingSchema,
+  CallSchema,
+  FILE_ATTACHMENT_LIMITS,
+  IMAGE_LIMITS,
+  McpServerSchema,
+  McpServerStatusSchema,
+  ReplySchema,
+  SnapshotSchema,
+  SubmissionSchema,
+  conversations,
+} from './index.js';
 const submission = {
   schemaVersion: 1,
   requestId: '0e186b8c-b4e1-46f7-a64d-b47b6f06c311',
@@ -70,4 +81,79 @@ test('conversation methods are scoped and strict and transcript pages are bounde
   assert.ok(methods.snapshot.input.safeParse({ conversationId, page: { before: 10, limit: 200 } }).success);
   for (const page of [{ limit: 201 }, { before: -1 }, { cursor: 'x' }]) assert.equal(methods.snapshot.input.safeParse({ conversationId, page }).success, false);
   assert.equal(methods.snapshot.input.safeParse({ conversationId: 'unknown' }).success, false);
+});
+
+test('McpServerSchema enforces six-state connector health contract and rejects legacy fields', () => {
+  for (const status of ['connected', 'connecting', 'needs_auth', 'degraded', 'disconnected', 'error'] as const) {
+    assert.equal(McpServerStatusSchema.parse(status), status);
+    const parsed = McpServerSchema.parse({
+      name: 'linear',
+      description: 'Linear workspace',
+      status,
+      transport: 'http',
+      toolCount: status === 'connected' ? 12 : 0,
+      schemaVersion: status === 'connected' ? '0123456789abcdef' : null,
+      lastCheckedAt: '2026-12-29T00:00:00.000Z',
+      lastLatencyMs: 42,
+      lastError: status === 'error' ? 'connection refused' : null,
+      authHint: status === 'needs_auth' ? 'Missing environment variable(s): LINEAR_API_KEY' : null,
+    });
+    assert.equal(parsed.status, status);
+  }
+  assert.equal(McpServerStatusSchema.safeParse('failed').success, false);
+  assert.equal(
+    McpServerSchema.safeParse({
+      name: 'legacy',
+      description: '',
+      status: 'connected',
+      tools: 2,
+    }).success,
+    false,
+  );
+});
+
+test('BriefingSchema carries connectorHealth issues and connectorIssueCount', () => {
+  const briefing = BriefingSchema.parse({
+    id: 'b-1',
+    kind: 'on_demand',
+    slotKey: null,
+    windowStartAt: '2026-12-29T00:00:00.000Z',
+    windowEndAt: '2026-12-29T01:00:00.000Z',
+    outcome: 'delivered',
+    digestItemCount: 0,
+    taskChangeCount: 0,
+    routineChangeCount: 0,
+    memoryChangeCount: 0,
+    connectorIssueCount: 1,
+    fingerprint: 'abc123',
+    sections: {
+      digestItems: [],
+      taskChanges: [],
+      routineRuns: [],
+      routineDeactivations: [],
+      workstreams: [],
+      memoryFacts: [],
+      connectorHealth: [
+        {
+          name: 'billing',
+          status: 'needs_auth',
+          toolCount: 0,
+          lastError: 'Missing required credentials (${BILLING_KEY})',
+          authHint: 'Missing environment variable(s): BILLING_KEY',
+          lastCheckedAt: '2026-12-29T00:30:00.000Z',
+        },
+      ],
+      noiseCounters: {
+        silentRoutineRuns: 0,
+        skippedRoutineRuns: 0,
+        droppedEventDecisions: 0,
+        activeTasksUnchanged: 0,
+      },
+    },
+    renderedText: '# Briefing\n\n## Connectors\n- [needs_auth] billing — Missing environment variable(s): BILLING_KEY',
+    deliveryChannels: ['desktop'],
+    createdAt: '2026-12-29T01:00:00.000Z',
+  });
+  assert.equal(briefing.connectorIssueCount, 1);
+  assert.equal(briefing.sections?.connectorHealth[0]?.status, 'needs_auth');
 });

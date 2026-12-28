@@ -15,6 +15,7 @@ import {
 import { openRuntime } from '../runtime/runtime.js';
 import type { ModuleFactory } from '../runtime/module.js';
 import { builtInModules } from '../modules/index.js';
+import type { ConnectorTransportFactory } from '../modules/mcp/index.js';
 
 type Protocol = typeof protocol;
 /** A client for every contract the protocol exports, under its export name. */
@@ -48,12 +49,15 @@ export async function openCore(
     off = ['title'],
     now,
     extra = [],
+    mcpTransportFactory,
   }: {
     env?: NodeJS.ProcessEnv;
     off?: readonly string[];
     now?: () => number;
     /** Test-only modules installed after the built-in ones, for a test that observes the harness from inside. */
     extra?: readonly ModuleFactory[];
+    /** Optional in-process MCP transport factory for deterministic offline tests and evaluations. */
+    mcpTransportFactory?: ConnectorTransportFactory;
   } = {},
 ) {
   const events: ModuleEvent[] = [];
@@ -62,7 +66,13 @@ export async function openCore(
   const host = await openRuntime({
     home,
     dataDirectory: join(root, 'data'),
-    modules: [...builtInModules({ env }), ...extra],
+    modules: [
+      ...builtInModules({
+        env,
+        ...(mcpTransportFactory ? { mcpTransportFactory } : {}),
+      }),
+      ...extra,
+    ],
     off,
     ...(now ? { now } : {}),
     onEvent: event => events.push(event),

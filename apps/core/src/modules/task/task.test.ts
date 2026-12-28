@@ -165,7 +165,7 @@ test('explore and general subagents enforce metadata-driven tool roles, plan con
     // Explore toolset strictly excludes mutating, process-control, owner-waiting and recursive tools!
     const exploreTools = childToolSets.explore ?? [];
     assert.ok(exploreTools.includes('read') && exploreTools.includes('grep') && exploreTools.includes('find'));
-    for (const forbidden of ['write', 'edit', 'bash', 'process_start', 'process_kill', 'process_output', 'todo_write', 'plan_ready', 'ask_owner', 'task', 'tool_call', 'session_search', 'memory_remember', 'memory_revise']) {
+    for (const forbidden of ['write', 'edit', 'bash', 'process_start', 'process_kill', 'process_output', 'todo_write', 'plan_ready', 'ask_owner', 'task', 'connector_call', 'session_search', 'memory_remember', 'memory_revise']) {
       assert.equal(exploreTools.includes(forbidden), false, `explore must not receive ${forbidden}`);
     }
 

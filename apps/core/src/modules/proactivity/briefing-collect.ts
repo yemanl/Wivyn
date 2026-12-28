@@ -192,6 +192,35 @@ export function* collectBriefingSources(
     if (time > sinceMs) s.saveVersion('decisionTime', String(time));
   }
 
+  if (!baseline && ctx.has('mcp')) {
+    const mcpApi = ctx.use('mcp');
+    for (const server of mcpApi.list()) {
+      if (server.status === 'connected') {
+        const key = `connector:${server.name}`;
+        if (s.version(key)) s.saveVersion(key, '');
+      }
+    }
+    for (const issue of mcpApi.unhealthyConnectors()) {
+      const key = `connector:${issue.name}`;
+      const version = sha256Hex([issue.status, issue.lastError, issue.authHint]);
+      if (s.version(key) === version) continue;
+      yield {
+        key,
+        version,
+        route: { sourceKind: 'system', topic: 'connectors' },
+        section: 'connectorHealth',
+        entry: {
+          name: issue.name.slice(0, 200),
+          status: issue.status,
+          toolCount: issue.toolCount,
+          lastError: issue.lastError,
+          authHint: issue.authHint,
+          lastCheckedAt: issue.lastCheckedAt,
+        },
+      };
+    }
+  }
+
   if (!ctx.has('memory')) return;
   const memory = ctx.use('memory');
   let updatedAfterMs = 0;

@@ -9,11 +9,17 @@ below. Wivyn leaves existing bundle directories untouched.
 | Mechanism | What Core consumes | Implementation |
 | --- | --- | --- |
 | Skills | Home and project instructions, loaded as needed | [skills](../../apps/core/src/modules/skills/index.ts) |
-| MCP | Named servers and deferred tools | [mcp](../../apps/core/src/modules/mcp/index.ts) |
+| MCP | Named stdio/HTTP connectors (`mcp.json`) with `${VAR}` secret indirection, six-state health tracking, on-demand `connector_status`/`connector_discover`/`connector_call` tools, M4 event bridging and M6 briefing health | [mcp](../../apps/core/src/modules/mcp/index.ts) |
 | Hooks | Lifecycle actions such as commands or HTTP requests | [hooks](../../apps/core/src/modules/hooks/index.ts) |
 | Automations | Schedules, standing orders and script execution | [automations](../../apps/core/src/modules/automations/index.ts) |
 | LSP | Built-in server presets and channel `lsp.json` overrides | [language servers](../../apps/core/src/modules/tools/lsp-manager.ts) |
 
-MCP settings changes go through `mcp.save` and `mcp.remove`. Core reconciles connections, replaces
-the available tools when the set changes and emits `mcp.changed`. The [fixture](../../apps/core/src/modules/mcp/mcp.test.ts)
-covers live configuration changes. Manual file edits have no equivalent guarantee.
+MCP connector changes go through `mcp.save`, `mcp.remove` and `mcp.reconnect`. Core persists raw
+`${VAR}` references in `<home>/mcp.json` (`0600`), resolves secrets strictly in memory at connect
+time, reconciles live connections, and emits `mcp.changed` while keeping the model's static
+`connector_status`, `connector_discover`, and `connector_call` tool list stable (avoiding
+per-tool global registration churn). Inbound MCP notifications bridge into M4 `automations` under
+`source: "connector:<name>"`, and unhealthy connectors (`needs_auth`, `degraded`, `error`) surface
+in M6 `proactivity` briefings. The [fixture](../../apps/core/src/modules/mcp/mcp.test.ts) covers
+live configuration changes, secret redaction, safe retries, and cross-module integration. Manual
+file edits have no equivalent guarantee.

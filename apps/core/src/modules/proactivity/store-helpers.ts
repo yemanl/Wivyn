@@ -164,7 +164,22 @@ export function toBriefing(row: DbRow): Briefing {
   let sections: BriefingSections | null = null;
   if (sectionsRaw) {
     try {
-      sections = JSON.parse(sectionsRaw) as BriefingSections;
+      const parsed = JSON.parse(sectionsRaw) as Partial<BriefingSections>;
+      sections = {
+        digestItems: parsed.digestItems ?? [],
+        taskChanges: parsed.taskChanges ?? [],
+        routineRuns: parsed.routineRuns ?? [],
+        routineDeactivations: parsed.routineDeactivations ?? [],
+        workstreams: parsed.workstreams ?? [],
+        memoryFacts: parsed.memoryFacts ?? [],
+        connectorHealth: Array.isArray(parsed.connectorHealth) ? parsed.connectorHealth : [],
+        noiseCounters: parsed.noiseCounters ?? {
+          silentRoutineRuns: 0,
+          skippedRoutineRuns: 0,
+          droppedEventDecisions: 0,
+          activeTasksUnchanged: 0,
+        },
+      };
     } catch {
       sections = null;
     }
@@ -180,6 +195,7 @@ export function toBriefing(row: DbRow): Briefing {
     taskChangeCount: Number(row.task_change_count),
     routineChangeCount: Number(row.routine_change_count),
     memoryChangeCount: Number(row.memory_change_count),
+    connectorIssueCount: Number(row.connector_issue_count ?? sections?.connectorHealth.length ?? 0),
     fingerprint: optStr(row.fingerprint),
     sections,
     renderedText: optStr(row.rendered_text),
@@ -245,4 +261,9 @@ export function ensureProactivityColumns(db: DatabaseSync): void {
   );
   ensureColumn('digest_items', 'delivery_target', 'ALTER TABLE digest_items ADD COLUMN delivery_target TEXT');
   ensureColumn('proactive_dispatches', 'route_json', 'ALTER TABLE proactive_dispatches ADD COLUMN route_json TEXT');
+  ensureColumn(
+    'briefings',
+    'connector_issue_count',
+    'ALTER TABLE briefings ADD COLUMN connector_issue_count INTEGER NOT NULL DEFAULT 0',
+  );
 }

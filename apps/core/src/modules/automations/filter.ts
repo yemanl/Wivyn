@@ -1,26 +1,16 @@
 import { ModuleError } from '@wivyn/protocol';
+import { isSecretKey } from '../../runtime/mind-secrets.js';
 import type { EventFilter, EventFilterRule } from './schema.js';
 import type { RoutineEvent } from './webhook.js';
+
+export { isSecretKey };
 
 const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
 const SCALAR_ROOTS = new Set(['type', 'subject', 'source', 'eventId']);
 const NESTED_ROOTS = new Set(['metadata', 'payload']);
-const SECRET_KEY_RE =
-  /(?:^|[-_.])(passwd|pwd|bearer|cred(?:s)?)(?:$|[-_.])|(authorization|cookie|set[-_]?cookie|credential|secret|token|password|api[-_]?key|access[-_]?key|private[-_]?key|auth[-_]?key|signature)/i;
 
 const MAX_PREVIEW_CHARS = 2_000;
 const MAX_REASON_VALUE_CHARS = 80;
-
-function normalizeKeyForSecretCheck(key: string): string {
-  return key
-    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
-    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
-    .toLowerCase();
-}
-
-export function isSecretKey(key: string): boolean {
-  return SECRET_KEY_RE.test(normalizeKeyForSecretCheck(key));
-}
 
 export function isSensitiveFieldPath(field: string): boolean {
   return field.split('.').some(segment => isSecretKey(segment));

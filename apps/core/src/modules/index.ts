@@ -7,7 +7,7 @@ import channels from './channels/index.js';
 import conversations from './conversations/index.js';
 import skills from './skills/index.js';
 import memory from './memory/index.js';
-import mcp from './mcp/index.js';
+import mcp, { mcpModule, type ConnectorTransportFactory } from './mcp/index.js';
 import context from './context/index.js';
 import hooks from './hooks/index.js';
 import { modelsModule } from './models/index.js';
@@ -42,13 +42,25 @@ export const REQUIRED_EVAL_MODULES = ['conversations', 'models', 'tools'] as con
  * Wivyn is opens every prompt, and Memory's memory follows it. Nothing else depends on it: work that needs other
  * modules running waits for `ready`.
  */
-export function builtInModules({ env = process.env }: {
-  /** Where Models reads the gateway configuration while `config.json` does not exist. */
+export function builtInModules({
+  env = process.env,
+  mcpTransportFactory,
+}: {
+  /** Where Models reads the gateway configuration while `config.json` does not exist, and where MCP resolves `${VAR}` secrets. */
   env?: NodeJS.ProcessEnv;
+  /** Optional in-process MCP transport factory for deterministic offline tests and evaluations. */
+  mcpTransportFactory?: ConnectorTransportFactory;
 } = {}): ModuleFactory[] {
+  const configuredMcp =
+    env === process.env && !mcpTransportFactory
+      ? mcp
+      : mcpModule({
+          env,
+          ...(mcpTransportFactory ? { transportFactory: mcpTransportFactory } : {}),
+        });
   return [
     context, memory, tools, hooks, todo, plan, ask, task, changes, rewind,
-    mcp, web, skills, featureMap, processes, modelsModule({ env }), pins, title, notifications,
+    configuredMcp, web, skills, featureMap, processes, modelsModule({ env }), pins, title, notifications,
     activity, observability, emotion, self, pulse, proactivity, schedule, automations, channels, conversations,
   ];
 }

@@ -45,7 +45,13 @@ Packaged channels and UITest ignore that file.
 - **Skills** live in `skills/<name>/SKILL.md`. A project's `.agents/skills` and `.wivyn/skills`
   provide project-specific instructions. Use a leading `/<name>` in a message to request a Skill.
 - **MCP** settings accept a server-name map or an object containing `mcpServers`. Each entry specifies
-  a stdio command or HTTP URL. See the [parser](../../apps/core/src/modules/mcp/index.ts). Changes through settings
+  a stdio command (`command`, `args`, `env`, optional `cwd`) or Streamable HTTP URL (`url`, `headers`).
+  Values inside `env` and `headers` support `${VAR_NAME}` placeholders resolved strictly in memory at
+  connect/reconnect time—raw references stay in `mcp.json` (`0600`) and resolved secrets are never
+  written to disk. Missing or empty variables fail closed to `needs_auth` with an `authHint` naming
+  only the missing variable names, and recover via `mcp.reconnect` or `connector_status({ refresh: true })`
+  once supplied. See the [config parser](../../apps/core/src/modules/mcp/config.ts) and
+  [secret resolver](../../apps/core/src/modules/mcp/secrets.ts). Changes through settings
   [reconcile live connections](../architecture/extensions.md). Commands run as the owner.
 - **Hooks** can come from `hooks.json`, a project's `.wivyn/hooks.json` or both.
 - **LSP** uses built-in language servers and custom entries in `lsp.json`.

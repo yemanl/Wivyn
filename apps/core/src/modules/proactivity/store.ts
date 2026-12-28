@@ -815,6 +815,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     taskChangeCount: number;
     routineChangeCount: number;
     memoryChangeCount: number;
+    connectorIssueCount: number;
     fingerprint: string | null;
     sections: BriefingSections | null;
     renderedText: string | null;
@@ -825,8 +826,8 @@ export async function openProactivityStore(directory: string, now: () => number)
       `INSERT INTO briefings (
         id, kind, slot_key, window_start_at, window_end_at, outcome,
         digest_item_count, task_change_count, routine_change_count, memory_change_count,
-        fingerprint, sections_json, rendered_text, delivery_channels_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        connector_issue_count, fingerprint, sections_json, rendered_text, delivery_channels_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       input.id,
       input.kind,
@@ -838,6 +839,7 @@ export async function openProactivityStore(directory: string, now: () => number)
       input.taskChangeCount,
       input.routineChangeCount,
       input.memoryChangeCount,
+      input.connectorIssueCount,
       input.fingerprint,
       input.sections === null ? null : JSON.stringify(input.sections),
       input.renderedText,
