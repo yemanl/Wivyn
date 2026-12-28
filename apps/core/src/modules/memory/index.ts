@@ -257,13 +257,23 @@ export default defineModule(ctx => {
       consolidateTyped: now => consolidateTyped(mind, now),
       briefingKeys(ops) {
         const keys = new Set<string>();
+        const priorNonOwner: string[] = [];
+        const refinements: { predecessor: string; successor: string }[] = [];
         for (const op of ops) {
           if (op.module !== 'memory' || !op.after) continue;
           const row = op.after as Record<string, unknown>;
-          if (op.op === 'memory_facts') keys.add('fact:' + row.id);
+          if (op.op === 'memory_facts') {
+            const key = 'fact:' + row.id;
+            keys.add(key);
+            const before = op.before as TypedFactRow | null;
+            if (before && before.provenance_origin !== 'owner') priorNonOwner.push(key);
+            if (row.superseded_by && row.superseded_by !== before?.superseded_by)
+              refinements.push({ predecessor: key, successor: 'fact:' + row.superseded_by });
+          }
+          if (op.op === 'memory_fact_evidence') keys.add('fact:' + row.fact_id);
           if (op.op === 'memory_records') keys.add('workstream:' + row.path);
         }
-        return [...keys];
+        return { keys: [...keys], priorNonOwner, refinements };
       },
       listRecords: options => {
         const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
@@ -330,13 +340,17 @@ export default defineModule(ctx => {
         params.push(limit);
         const rows = mind.db
           .prepare(
-            `SELECT * FROM memory_facts
+            `SELECT *, EXISTS (
+               SELECT 1 FROM memory_fact_evidence e
+               WHERE e.fact_id = memory_facts.id AND e.provenance_origin != 'owner'
+             ) AS non_owner_evidence FROM memory_facts
              ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
              ORDER BY updated_at ${factOrder}, id ASC
              LIMIT ?`,
           )
-          .all(...params) as TypedFactRow[];
+          .all(...params) as (TypedFactRow & { non_owner_evidence: number })[];
         return rows.map(row => ({
+          hasNonOwnerEvidence: Boolean(row.non_owner_evidence),
           ...toTypedFactView(row),
           updatedAt: new Date(row.updated_at).toISOString(),
         }));

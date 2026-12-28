@@ -376,8 +376,9 @@ export function memoryTools(
                 ...(plan.message ? { message: plan.message } : {}),
               });
         const ops = resolved.turn ? plan.ops.map(op => ({ ...op, turn: resolved.turn! })) : plan.ops;
-        if (ctx.has('proactivity') && resolved.provenance !== 'owner') {
-          ctx.use('proactivity').captureMemory(ctx.use('memory').briefingKeys(ops), resolved);
+        if (ctx.has('proactivity')) {
+          const keys = ctx.use('memory').briefingKeys(ops);
+          ctx.use('proactivity').captureMemory(keys, resolved.provenance === 'owner' ? undefined : resolved);
         }
         const result = await log().commit({
           origin: 'tool',

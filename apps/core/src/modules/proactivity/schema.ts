@@ -355,7 +355,7 @@ export type Route = {
 export type ProactivityApi = {
   captureRoutine(key: string, automation: Automation, internal?: boolean, parentRunId?: string): void;
   captureTasks(ids: string[], origin: Origin): void;
-  captureMemory(keys: string[], origin: Origin): void;
+  captureMemory(changes: import('../memory/types.js').BriefingKeys, origin?: Origin): void;
   canReply(requestId: string, chatId: string): boolean;
   getPreferences(): ProactivityPreferences;
   getQuietHours(): QuietHoursConfig;

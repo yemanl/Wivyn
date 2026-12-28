@@ -430,8 +430,9 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           }
           // Refinements can retain an earlier fact ID or owner provenance. Attach
           // every contributing route before the journal makes these changes visible.
-          if (hasNonOwnerOrigin && ctx.has('proactivity')) {
+          if (ctx.has('proactivity')) {
             const keys = memory.briefingKeys(plan.ops);
+            if (!hasNonOwnerOrigin) ctx.use('proactivity').captureMemory(keys);
             for (const evidence of verifiedEvidence) {
               if (evidence.provenanceOrigin === 'owner') continue;
               const {conversationId, requestId} = evidence.turn;

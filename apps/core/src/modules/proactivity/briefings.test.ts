@@ -358,6 +358,14 @@ test('structured briefings stay completely silent when only noise occurred, then
     await settled(core, convId);
     assert.equal(telegram.sent.length, tgBeforeTool, 'briefing_generate defaults to deliver: false');
     assert.equal(noticesOf(core).filter(n => n.kind === 'briefing').length, briefNoticesBeforeTool);
+    // The inline desktop call acknowledged its own copy. Telegram still needs the digest.
+    assert.equal((await core.proactivity.digestItems({ status: 'pending' })).items.length, 1);
+    assert.equal((await core.proactivity.generateBriefing({ deliver: false })).outcome, 'silent_no_changes');
+    const remaining = await core.proactivity.generateBriefing({ deliver: true });
+    assert.deepEqual(remaining.deliveryChannels, ['telegram']);
+    assert.equal(telegram.sent.length, tgBeforeTool + 1);
+    assert.match(telegram.sent.at(-1)!.text, /Digest Collector/);
+    assert.equal(noticesOf(core).filter(n => n.kind === 'briefing').length, briefNoticesBeforeTool);
     assert.equal((await core.proactivity.digestItems({ status: 'pending' })).items.length, 0);
 
     // Avoid unused warning

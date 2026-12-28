@@ -1,4 +1,4 @@
-import { routineRoute } from './origins.js';
+import { factRoutes, routineRoute } from './origins.js';
 import type { BriefingNoiseCounters } from '@wivyn/protocol';
 import type { ModuleContext } from '../../runtime/module.js';
 import { type Change, routineDeactivationState, sha256Hex } from './briefing-helpers.js';
@@ -105,14 +105,21 @@ export function* collectBriefingSources(
             if (!prefix) s.saveVersion(`noise:${r.id}`, 'seen');
           }
           const key = `run:${r.id}`;
-          if (
-            (r.status !== 'failed' && r.status !== 'succeeded') ||
-            s.wasRoutineRunHandled(r.automationId, r.id) ||
-            s.version(key) === r.id
-          ) {
+          if (r.status !== 'failed' && r.status !== 'succeeded') {
             if (prefix) s.saveVersion('runPrefix', String(sequence));
             continue;
           }
+          const state = s.routineRunState(r.automationId, r.id);
+          if (state === 'pending') {
+            // Freeze only the durable prefix. The local sequence still pages past this run.
+            prefix = false;
+            continue;
+          }
+          if (state === 'handled' || s.version(key) === r.id) {
+            if (prefix) s.saveVersion('runPrefix', String(sequence));
+            continue;
+          }
+          prefix = false;
           const auto = api.get(r.automationId);
           const constraints = [
             ...s.routes('run:' + r.id),
@@ -120,7 +127,6 @@ export function* collectBriefingSources(
           ];
           // Historical failures without a route have no verifiable audience.
           if (!auto || !constraints.length) continue;
-          prefix = false;
           yield {
             key,
             version: r.id,
@@ -206,12 +212,7 @@ export function* collectBriefingSources(
       if (s.version(key) === version) continue;
       const constraints = s.routes(key);
       if (!baseline && !w.contributors?.length && !constraints.length) continue;
-      for (const fact of w.contributors ?? []) {
-        const routes = s.routes('fact:' + fact.id);
-        if (fact.provenanceOrigin !== 'owner' && !routes.length)
-          constraints.push({ sourceKind: 'system', storedMode: 'muted' });
-        constraints.push(...routes);
-      }
+      for (const fact of w.contributors ?? []) constraints.push(...factRoutes(s, fact));
       yield {
         key,
         version,
@@ -244,8 +245,7 @@ export function* collectBriefingSources(
       updatedAfterMs = Date.parse(f.updatedAt);
       afterId = f.id;
       const key = `fact:${f.id}`;
-      const constraints = s.routes(key);
-      if (!baseline && f.provenanceOrigin !== 'owner' && !constraints.length) continue;
+      const constraints = factRoutes(s, f);
       const version = sha256Hex([f.updatedAt, f.status, f.fact, f.recordPath, f.type, f.date]);
       if (s.version(key) === version) continue;
       yield {

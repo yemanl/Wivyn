@@ -1150,3 +1150,225 @@ test('R3 H6 replay resumes the pending push and returns its original caller proj
   );
   assert.equal((await f.core.proactivity.preferences({})).usage.pendingDigestCount, 1);
 });
+
+function completion(automationId: string, sequence: number, summary: string) {
+  const time = new Date(now).toISOString();
+  return {
+    sequence,
+    run: {
+      id: randomUUID(),
+      automationId,
+      summary,
+      status: 'succeeded' as const,
+      startedAt: time,
+      finishedAt: time,
+      reason: null,
+      error: null,
+      stdout: null,
+      conversationId: null,
+      stagedBranch: null,
+    },
+  };
+}
+
+function submitRun(f: DeliveryFixture, { run }: ReturnType<typeof completion>, unavailable = false) {
+  f.api.captureRoutine('run:' + run.id, f.ctx.use('automations').get(run.automationId)!);
+  return f.api.submit({
+    dedupKey: 'routine:' + run.automationId + ':' + run.id,
+    sourceKind: 'routine',
+    sourceId: run.id,
+    automationId: run.automationId,
+    urgency: 'normal',
+    title: 'watch',
+    body: run.summary,
+    ...(unavailable ? { restrictToChannels: [] } : {}),
+  });
+}
+
+test('R4 H1 inline short entries in every section remain pending for desktop and the other chat', async t => {
+  const f = await fixture(t);
+  const api = f.ctx.use('automations');
+  const a = watch(f);
+  await f.core.automations.update({ id: a.id, clearDeliveryTarget: true, deliveryChannel: 'both' });
+  const item = completion(a.id, 1, 'short run');
+  assert.equal(submitRun(f, item, true).decision, 'suppressed_no_channel');
+  api.completedAfter = sequence => (sequence ? [] : [item]);
+  api.list = () => [
+    { ...api.get(a.id)!, enabled: false, disabledReason: 'expired', disabledAt: new Date(now).toISOString() },
+  ];
+  f.ctx.use('task').listTasksForBriefing = opts =>
+    opts?.onlyActive
+      ? []
+      : ([
+          {
+            id: 'short',
+            description: 'short task',
+            resultSummary: null,
+            error: null,
+            status: 'finished',
+            outreachOrigin: 'owner',
+            endedAt: now,
+          },
+        ] as never);
+  await f.core.memory.writeFact({
+    type: 'workstream',
+    fact: 'short fact',
+    meta: { path: 'workstream/short', name: 'short', goal: 'short goal' },
+  });
+  f.api.submit({
+    sourceKind: 'system',
+    sourceId: 'short',
+    dedupKey: 'short',
+    urgency: 'digest',
+    title: 'short digest',
+    body: 'short digest',
+  });
+  telegramOwner(f, randomUUID());
+  const inline = JSON.parse(await f.tool('briefing_generate', { deliver: false })) as Briefing;
+  for (const section of [
+    'digestItems',
+    'taskChanges',
+    'routineRuns',
+    'routineDeactivations',
+    'workstreams',
+    'memoryFacts',
+  ] as const)
+    assert.equal(inline.sections?.[section].length, 1, section);
+  assert.equal((await f.core.proactivity.preferences({})).usage.pendingDigestCount, 1);
+  const push = await f.api.generateBriefing({ deliver: true });
+  assert.deepEqual(push.sections, inline.sections);
+  assert.equal(f.notices().length, 1);
+  assert.deepEqual(f.sent, [{ chatId: 'B', text: inline.renderedText }]);
+  assert.equal((await f.core.proactivity.preferences({})).usage.pendingDigestCount, 0);
+  assert.equal((await f.api.generateBriefing({ deliver: true })).outcome, 'silent_no_changes');
+});
+
+test('R4 H2 pending dispatch leaves a recoverable gap while later completions are collected', async t => {
+  const f = await fixture(t);
+  const a = watch(f);
+  const first = completion(a.id, 1, 'first result');
+  const later = completion(a.id, 3, 'later result');
+  const silent = completion(a.id, 2, '');
+  const stream = [first, { ...silent, run: { ...silent.run, status: 'silent' as const } }, later];
+  const attach = () => {
+    f.ctx.use('automations').completedAfter = seq => stream.filter(item => item.sequence > seq);
+  };
+  attach();
+  const channels = f.ctx.use('channels');
+  const send = channels.sendToOwner;
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  channels.sendToOwner = async (text, opts) => {
+    if (!text.includes('first result')) return send(text, opts);
+    await blocked;
+    return { sentCount: 0, chatIds: [], failedChatIds: ['A'] };
+  };
+  const pending = submitRun(f, first);
+  assert.equal(pending.decision, 'pending');
+  assert.equal(submitRun(f, later, true).decision, 'suppressed_no_channel');
+  try {
+    await f.api.generateBriefing({ deliver: true });
+    assert.equal(f.sent.length, 1);
+    assert.match(f.sent[0]!.text, /later result/);
+    assert.doesNotMatch(f.sent[0]!.text, /first result/);
+  } finally {
+    release();
+  }
+  assert.equal((await pending.delivery).decision, 'failed');
+  await f.restart();
+  attach();
+  await f.api.generateBriefing({ deliver: true });
+  assert.deepEqual(
+    f.sent.map(m => m.chatId),
+    ['A', 'A'],
+  );
+  assert.match(f.sent[1]!.text, /first result/);
+  assert.doesNotMatch(f.sent[1]!.text, /later result/);
+  assert.equal((await f.api.generateBriefing({ deliver: true })).outcome, 'silent_no_changes');
+});
+
+async function routineWriter(f: DeliveryFixture, runId: string) {
+  const a = watch(f, runId);
+  f.api.captureRoutine('run:' + runId, a);
+  const rootConversationId = await f.core.root();
+  f.ctx.use('conversations').activeTurnOf = async () => ({
+    rootConversationId,
+    rootRequestId: randomUUID(),
+    origin: 'routine',
+    routine: { runId, automationId: a.id, name: runId },
+  });
+  return async (fact: string, goal: string) =>
+    JSON.parse(
+      await f.tool('memory_write', {
+        type: 'workstream',
+        fact,
+        meta: { path: 'workstream/shared', name: 'shared', goal },
+      }),
+    );
+}
+
+const original = 'Alice Chen is VP of Engineering at Acme Corp.';
+const richer = 'Alice Chen is VP of Engineering at Acme Corp in the Core Platform division.';
+
+test('R4 H3 historical routine facts and workstream contributors stay unresolved after exact dedup', async t => {
+  const f = await fixture(t);
+  const old = await routineWriter(f, 'historical');
+  const first = await old(original, 'historical goal');
+  assert.equal(first.action, 'written');
+  await f.restart(true, true);
+  f.api.updatePreferences({ quietHours: { enabled: false }, defaultDelivery: 'both' });
+  f.advance(1000);
+  const write = await routineWriter(f, 'later');
+  const update = await write(original, 'updated goal');
+  assert.equal(update.action, 'dedup_exact');
+  assert.equal(update.factId, first.factId);
+  assert.equal(f.ctx.use('memory').listRecords({ type: 'workstream' })[0]?.goal, 'updated goal');
+  await f.restart();
+  assert.equal((await f.api.generateBriefing({ deliver: true })).outcome, 'silent_no_changes');
+  assert.deepEqual(f.sent, []);
+});
+
+test('R4 H3 a refinement inherits its muted predecessor even when the writer can reach A', async t => {
+  const f = await fixture(t);
+  f.api.setOverride({ scopeKind: 'topic', scopeId: 'ops', mode: 'muted' });
+  const old = await routineWriter(f, 'restricted');
+  const first = await old(original, 'restricted goal');
+  assert.equal(first.action, 'written');
+  f.api.removeOverride('topic', 'ops');
+  f.advance(1000);
+  const write = await routineWriter(f, 'new');
+  const update = await write(richer, 'new goal');
+  assert.equal(update.action, 'dedup_near_refined');
+  assert.equal(update.supersededFactId, first.factId);
+  await f.restart();
+  assert.equal((await f.api.generateBriefing({ deliver: true })).outcome, 'silent_no_changes');
+  assert.deepEqual(f.sent, []);
+});
+
+test('R4 H3 owner refinement retains routine evidence restrictions across upgrade and merge', async t => {
+  const f = await fixture(t);
+  const write = await routineWriter(f, 'historical');
+  const first = await write(original, 'first goal');
+  assert.equal(first.action, 'written');
+  const update = await f.core.memory.writeFact({
+    type: 'workstream',
+    fact: richer,
+    meta: { path: 'workstream/shared' },
+  });
+  assert.equal(update.action, 'dedup_near_refined');
+  await f.api.generateBriefing({ deliver: true });
+  assert.deepEqual(
+    f.sent.map(m => m.chatId),
+    ['A'],
+  );
+  assert.match(f.sent[0]!.text, /Core Platform/);
+  await f.restart(true, true);
+  f.api.updatePreferences({ quietHours: { enabled: false }, defaultDelivery: 'both' });
+  f.advance(1000);
+  const later = await routineWriter(f, 'later');
+  assert.equal((await later(original, 'later goal')).action, 'dedup_near_merged');
+  assert.equal((await f.api.generateBriefing({ deliver: true })).outcome, 'silent_no_changes');
+  assert.equal(f.sent.length, 1);
+});

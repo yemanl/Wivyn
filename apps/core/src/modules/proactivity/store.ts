@@ -373,20 +373,20 @@ export async function openProactivityStore(directory: string, now: () => number)
     return row ? toLedgerEntry(row) : undefined;
   }
 
-  function wasRoutineRunHandled(automationId: string, runId: string): boolean {
+  function routineRunState(automationId: string, runId: string): 'pending' | 'handled' | 'unhandled' {
     const dedupKey = `routine:${automationId}:${runId}`;
     const ledgerRow = db
       .prepare(
-        `SELECT 1 FROM proactive_ledger
+        `SELECT decision FROM proactive_ledger
          WHERE dedup_key = ? AND decision IN ('pending', 'delivered', 'buffered_digest', 'suppressed_muted')
          LIMIT 1`,
       )
       .get(dedupKey);
-    if (ledgerRow) return true;
+    if (ledgerRow) return ledgerRow.decision === 'pending' ? 'pending' : 'handled';
     const digestRow = db
       .prepare('SELECT 1 FROM digest_items WHERE dedup_key = ? LIMIT 1')
       .get(dedupKey);
-    return Boolean(digestRow);
+    return digestRow ? 'handled' : 'unhandled';
   }
 
   function wasTaskHandled(taskId: string): boolean {
@@ -907,7 +907,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     hasAnyLedgerEntryForDedupKey,
     findLatestLedgerByDedupKey,
     findRecentDeferredQuietLedger,
-    wasRoutineRunHandled,
+    routineRunState,
     wasTaskHandled,
     insertLedgerRow,
     updateLedgerDelivery,

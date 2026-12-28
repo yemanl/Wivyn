@@ -21,6 +21,7 @@ import type {
 } from './typed-recall.js';
 
 export type RecentTypedFactView = TypedFactView & {
+  hasNonOwnerEvidence: boolean;
   updatedAt: string;
 };
 import type { TypedSleepConsolidationResult } from './typed-sleep.js';
@@ -36,6 +37,12 @@ export type SessionHit = {
 };
 
 export type ForgetTarget = { turns: readonly TurnRef[] };
+
+export type BriefingKeys = {
+  keys: string[];
+  priorNonOwner: string[];
+  refinements: { predecessor: string; successor: string }[];
+};
 
 export interface MemoryApi {
   search(
@@ -72,7 +79,7 @@ export interface MemoryApi {
   renderTypedMemoryPrompt(options?: { isChild?: boolean | undefined }): string | undefined;
   typedContextForReview(): { userProfile: string[]; behavior: string[] };
   consolidateTyped(now: number): TypedSleepConsolidationResult;
-  briefingKeys(ops: readonly Op[]): string[];
+  briefingKeys(ops: readonly Op[]): BriefingKeys;
   listRecords(options?: {
     type?: TypedMemoryType;
     lifecycleStatuses?: readonly WorkstreamLifecycleStatus[];

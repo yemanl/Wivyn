@@ -6,6 +6,17 @@ import type { ProactivityStore } from './store.js';
 
 const unknown: Route = { sourceKind: 'system', storedMode: 'muted' };
 
+export function factRoutes(
+  s: ProactivityStore,
+  fact: { id: string; provenanceOrigin: string; hasNonOwnerEvidence?: boolean },
+) {
+  const key = 'fact:' + fact.id;
+  const routes = s.routes(key);
+  if ((fact.provenanceOrigin === 'owner' && !fact.hasNonOwnerEvidence) || routes.length) return routes;
+  s.addRoute(key, unknown);
+  return [unknown];
+}
+
 export function routineRoute(a: Automation): Route {
   return {
     sourceKind: 'routine',
@@ -82,12 +93,15 @@ export function origins(store: () => ProactivityStore, ctx: ModuleContext) {
         for (const id of ids) if (!s.routes('task:' + id).length) s.addRoute('task:' + id, route);
       });
     },
-    captureMemory(keys: string[], origin: Origin) {
-      const route = inherit(origin, false);
-      if (!route) return;
+    captureMemory(changes: import('../memory/types.js').BriefingKeys, origin?: Origin) {
+      const route = origin && inherit(origin, false);
       const s = store();
       s.inTransaction(() => {
-        for (const key of keys) s.addRoute(key, route);
+        // Resolve the old contribution before attaching the incoming writer.
+        for (const key of changes.priorNonOwner) if (!s.routes(key).length) s.addRoute(key, unknown);
+        if (route) for (const key of changes.keys) s.addRoute(key, route);
+        for (const { predecessor, successor } of changes.refinements)
+          for (const inherited of s.routes(predecessor)) s.addRoute(successor, inherited);
       });
     },
   };

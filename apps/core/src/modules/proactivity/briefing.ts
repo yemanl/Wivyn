@@ -250,11 +250,8 @@ export function createBriefingEngine(
         for (const target of targets) target.sections[section].pop();
         continue;
       }
-      // A multipart source stays open until every participating recipient has
-      // received its own final part. Newly eligible recipients start at zero.
-      if (parts.size || trials.some(t => !t.part.complete)) {
-        for (const r of pushAudience) if (accepts(r) && !parts.has(r)) parts.set(r, '');
-      }
+      // Inline acknowledgment only advances the caller, even for a single part.
+      for (const r of pushAudience) if (accepts(r) && !parts.has(r)) parts.set(r, '');
       targets.forEach((target, index) => {
         const trial = trials[index]!;
         target.renderedText = trial.text;

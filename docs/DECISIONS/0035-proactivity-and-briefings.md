@@ -349,13 +349,15 @@ transient outbox so a failed or unavailable delivery retains its original audien
    Insert and status-transition triggers populate it for newly terminal runs. Installation precedes interrupted
    run recovery and leaves pre-upgrade terminal history outside the stream. Reconciliation and briefing reads
    have independent positions. Skip already handled runs, including expired or included digests. A filtered
-   prefix cannot stop a later eligible run. Enumerate all routine pages for bounded deactivations and record
+   prefix cannot stop a later eligible run. Pending immediate deliveries pause the durable prefix while
+   paging continues. A permanent failure makes the result eligible on the next pass. Enumerate all routine pages for bounded deactivations and record
    reactivation even during silent checks. Silent runs, skips and dropped decisions only contribute scoped counters.
 4. Read workstreams and active, superseded or forgotten facts via `memory.listRecords` and
    `memory.listRecentFacts`. Compare hashes of the displayed source fields by path or fact ID.
    Memory supplies the affected identities and workstream contributors. Before committing non-owner tool
    writes, save their restrictions for every affected fact and record. Intersect contributor restrictions
-   for shared records and omit changes with unresolved provenance.
+   for shared records and omit changes with unresolved provenance. Persist missing non-owner routes as
+   muted constraints before later writes can add routes. Carry predecessor restrictions with inherited evidence.
 
 #### 6.3 Recipient isolation, acknowledgment and recovery
 
@@ -368,7 +370,7 @@ transient outbox so a failed or unavailable delivery retains its original audien
   the pending operation or reads the receipt. Recheck pairing and routes before returning content and
   before each Telegram conversation reply chunk. Audit views withhold other recipients' message text.
 - Render a candidate for every eligible recipient after redaction. Admit it only if it fits all those plans
-  within 4,000 characters and 50 entries per section. A multipart version stores the next part or completion separately for each recipient.
+  within 4,000 characters and 50 entries per section. Every version stores progress or completion separately for each eligible recipient.
   Inline delivery advances only the caller. A newly eligible recipient starts at the beginning. The fingerprint hashes the selected keys and versions. Fields exceeding
   the wire limit continue in later briefings. Save progress after delivery and acknowledge the source only on
   the final part for all participating recipients. A digest list preview is bounded separately from its stored summary.

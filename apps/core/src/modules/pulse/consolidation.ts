@@ -28,6 +28,8 @@ export function sleepConsolidation(ctx: ModuleContext): SleepPhase {
       const memory = ctx.use('memory');
       const at = ctx.now();
       const consolidated = memory.consolidateTyped(at);
+      if (consolidated.deduplicated && ctx.has('proactivity'))
+        ctx.use('proactivity').captureMemory(memory.briefingKeys(consolidated.ops));
 
       return {
         ops: [...consolidated.ops],
