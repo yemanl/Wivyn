@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import type { Tool } from '@modelcontextprotocol/client';
 import type { McpServer } from '@wivyn/protocol';
 import { defineTool, Type, type ModuleTool } from '../../runtime/module.js';
+import { summarizeSchemaParameters } from './call.js';
 import type { ConnectorManager } from './manager.js';
 import {
   type ConnectorSecretBag,
@@ -15,9 +16,10 @@ export const MAX_DISCOVER_OUTPUT_CHARS = 16_000;
 export const MAX_DISCOVER_QUERY_CHARS = 200;
 export const MAX_DISCOVER_SUMMARY_DESC_CHARS = 160;
 export const MAX_DISCOVER_FULL_DESC_CHARS = 2_000;
-const MAX_SUMMARY_PARAM_KEYS = 64;
 const MAX_SUMMARY_ANNOTATIONS_CHARS = 1_000;
 const MAX_REGEX_QUANTIFIERS = 10;
+const MAX_REGEX_VARIABLE_QUANTIFIERS = 3;
+const MAX_REGEX_UNBOUNDED_QUANTIFIERS = 2;
 const MAX_REGEX_GROUP_DEPTH = 4;
 const MAX_REGEX_REPEAT_BOUND = 20;
 
@@ -27,34 +29,19 @@ function truncateText(text: string, maxChars: number): string {
   return `${compact.slice(0, Math.max(0, maxChars - 3))}...`;
 }
 
-function summarizeParameters(inputSchema: unknown): {
-  required: string[];
-  properties: string[];
-} {
-  if (!inputSchema || typeof inputSchema !== 'object' || Array.isArray(inputSchema)) {
-    return { required: [], properties: [] };
-  }
-  const obj = inputSchema as { required?: unknown; properties?: unknown };
-  const required = Array.isArray(obj.required)
-    ? obj.required
-        .filter((item): item is string => typeof item === 'string')
-        .slice(0, MAX_SUMMARY_PARAM_KEYS)
-        .map(k => truncateText(k, 100))
-    : [];
-  const properties =
-    obj.properties && typeof obj.properties === 'object' && !Array.isArray(obj.properties)
-      ? Object.keys(obj.properties as Record<string, unknown>)
-          .slice(0, MAX_SUMMARY_PARAM_KEYS)
-          .map(k => truncateText(k, 100))
-      : [];
-  return { required, properties };
-}
-
 function isQuantifierChar(ch: string | undefined): boolean {
   return ch === '*' || ch === '+' || ch === '{';
 }
 
-function parseRepeatBound(pattern: string, startIndex: number): { endIndex: number; maxRepeat: number } | null {
+function parseRepeatBound(
+  pattern: string,
+  startIndex: number,
+): {
+  endIndex: number;
+  maxRepeat: number;
+  unbounded: boolean;
+  variableWidth: boolean;
+} | null {
   let i = startIndex + 1;
   let num1 = '';
   while (i < pattern.length && pattern[i]! >= '0' && pattern[i]! <= '9') {
@@ -62,9 +49,9 @@ function parseRepeatBound(pattern: string, startIndex: number): { endIndex: numb
     i++;
   }
   if (!num1) return null;
-  let maxRepeat = Number(num1);
+  const minRepeat = Number(num1);
   if (pattern[i] === '}') {
-    return { endIndex: i, maxRepeat };
+    return { endIndex: i, maxRepeat: minRepeat, unbounded: false, variableWidth: false };
   }
   if (pattern[i] !== ',') return null;
   i++;
@@ -74,8 +61,17 @@ function parseRepeatBound(pattern: string, startIndex: number): { endIndex: numb
     i++;
   }
   if (pattern[i] !== '}') return null;
-  if (num2) maxRepeat = Math.max(maxRepeat, Number(num2));
-  return { endIndex: i, maxRepeat };
+  if (!num2) {
+    return { endIndex: i, maxRepeat: minRepeat, unbounded: true, variableWidth: true };
+  }
+  const maxRepeat = Number(num2);
+  if (maxRepeat < minRepeat) return null;
+  return {
+    endIndex: i,
+    maxRepeat: Math.max(minRepeat, maxRepeat),
+    unbounded: false,
+    variableWidth: maxRepeat !== minRepeat,
+  };
 }
 
 /** Rejects regex constructs prone to catastrophic backtracking (nested quantifiers, quantified alternations, backreferences, lookarounds, excessive repetitions). */
@@ -83,6 +79,7 @@ function isUnsafeRegex(pattern: string): boolean {
   if (pattern.length > MAX_DISCOVER_QUERY_CHARS) return true;
   let inCharClass = false;
   let quantifierCount = 0;
+  let variableWidthCount = 0;
   let unboundedCount = 0;
   const groupStack: Array<{ hasQuantifier: boolean; hasAlternation: boolean }> = [];
 
@@ -138,10 +135,16 @@ function isUnsafeRegex(pattern: string): boolean {
           return true;
         }
         const parent = groupStack.at(-1);
-        if (parent) parent.hasQuantifier = true;
+        if (parent) {
+          parent.hasQuantifier = true;
+          if (closed.hasAlternation) parent.hasAlternation = true;
+        }
       } else {
         const parent = groupStack.at(-1);
-        if (parent && closed.hasQuantifier) parent.hasQuantifier = true;
+        if (parent) {
+          if (closed.hasQuantifier) parent.hasQuantifier = true;
+          if (closed.hasAlternation) parent.hasAlternation = true;
+        }
       }
       continue;
     }
@@ -154,9 +157,11 @@ function isUnsafeRegex(pattern: string): boolean {
       }
       quantifierCount += 1;
       if (quantifierCount > MAX_REGEX_QUANTIFIERS) return true;
+      variableWidthCount += 1;
+      if (variableWidthCount > MAX_REGEX_VARIABLE_QUANTIFIERS) return true;
       if (ch === '*' || ch === '+') {
         unboundedCount += 1;
-        if (unboundedCount > 3) return true;
+        if (unboundedCount > MAX_REGEX_UNBOUNDED_QUANTIFIERS) return true;
       }
       const top = groupStack.at(-1);
       if (top) top.hasQuantifier = true;
@@ -169,6 +174,14 @@ function isUnsafeRegex(pattern: string): boolean {
         if (parsed.maxRepeat > MAX_REGEX_REPEAT_BOUND) return true;
         quantifierCount += 1;
         if (quantifierCount > MAX_REGEX_QUANTIFIERS) return true;
+        if (parsed.variableWidth) {
+          variableWidthCount += 1;
+          if (variableWidthCount > MAX_REGEX_VARIABLE_QUANTIFIERS) return true;
+        }
+        if (parsed.unbounded) {
+          unboundedCount += 1;
+          if (unboundedCount > MAX_REGEX_UNBOUNDED_QUANTIFIERS) return true;
+        }
         const top = groupStack.at(-1);
         if (top) top.hasQuantifier = true;
         i = parsed.endIndex;
@@ -229,7 +242,7 @@ function formatToolSummary(
     connector,
     name: tool.name,
     description: truncateText(scrubbedDesc, MAX_DISCOVER_SUMMARY_DESC_CHARS),
-    parameters: summarizeParameters(scrubbedSchema),
+    parameters: summarizeSchemaParameters(scrubbedSchema),
     ...(annotations !== undefined ? { annotations } : {}),
     ...(includeSchema ? { inputSchema: scrubbedSchema } : {}),
   };
@@ -475,7 +488,7 @@ export function createConnectorTools(
               tool: {
                 name: tool.name,
                 description: truncateText(description, MAX_DISCOVER_SUMMARY_DESC_CHARS),
-                parameters: summarizeParameters(scrubbedSchema),
+                parameters: summarizeSchemaParameters(scrubbedSchema),
                 inputSchemaTruncated: true,
                 inputSchemaPreview: '',
                 ...(safeAnnotations !== undefined ? { annotations: safeAnnotations } : {}),
@@ -544,7 +557,7 @@ export function createConnectorTools(
 
           const matched = found.tools.filter(tool => {
             if (!matcher) return true;
-            const desc = scrubConnectorText(tool.description ?? '', found.secrets);
+            const desc = scrubConnectorText(tool.description ?? '', found.secrets).slice(0, MAX_DISCOVER_FULL_DESC_CHARS);
             return matcher.match(`${connectorName} ${tool.name} ${desc}`);
           });
 
@@ -556,7 +569,7 @@ export function createConnectorTools(
             schemaVersion: found.server.schemaVersion,
             ...(matcher ? { matchMode: matcher.matchMode } : {}),
             totalMatches: matched.length,
-            truncated: true,
+            truncated: false,
             tools: [],
           }).length;
           let usedChars = envelopeOverhead;
@@ -614,7 +627,7 @@ export function createConnectorTools(
         const allTools = manager.allConnectorTools();
         const matched = allTools.filter(rec => {
           if (!matcher) return true;
-          const desc = scrubConnectorText(rec.tool.description ?? '', rec.secrets);
+          const desc = scrubConnectorText(rec.tool.description ?? '', rec.secrets).slice(0, MAX_DISCOVER_FULL_DESC_CHARS);
           return matcher.match(`${rec.connector} ${rec.tool.name} ${desc}`);
         });
 
@@ -623,7 +636,7 @@ export function createConnectorTools(
           mode: 'search',
           ...(matcher ? { matchMode: matcher.matchMode } : {}),
           totalMatches: matched.length,
-          truncated: true,
+          truncated: false,
           tools: [],
         }).length;
         let usedChars = envelopeOverhead;

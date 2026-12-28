@@ -28,8 +28,10 @@ import { validateJsonSchema } from './validate.js';
 export const MIN_CALL_TIMEOUT_MS = 1_000;
 export const MAX_CALL_TIMEOUT_MS = 300_000;
 export const MAX_CALL_OUTPUT_CHARS = 32_000;
+export const MAX_SCHEMA_MISMATCH_INPUT_SCHEMA_CHARS = 8_000;
 export const MAX_CALL_IMAGES = 4;
 export const MAX_CALL_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_SUMMARY_PARAM_KEYS = 64;
 
 const AUTH_ERROR_RE = new RegExp(
   '\\b(?:' +
@@ -81,7 +83,7 @@ function errorMessage(error: unknown): string {
 
 export function formatSafeError(
   error: unknown,
-  secrets: ConnectorSecretBag,
+  secrets: ConnectorSecretBag | readonly ConnectorSecretBag[],
   maxLen = 500,
 ): string {
   const raw = errorMessage(error).replace(/\s+/g, ' ').trim();
@@ -153,9 +155,61 @@ export function isTransportDropError(error: unknown, clientClosed = false): bool
   return TRANSPORT_DROP_RE.test(errorMessage(error));
 }
 
-export function buildAuthHint(error: unknown, secrets: ConnectorSecretBag): string {
+export function buildAuthHint(
+  error: unknown,
+  secrets: ConnectorSecretBag | readonly ConnectorSecretBag[],
+): string {
   const safe = formatSafeError(error, secrets, 240);
   return (safe ? `Authentication required: ${safe}` : 'Authentication required. Check connector credentials.').slice(0, 300);
+}
+
+function truncateParamName(text: string, maxChars: number): string {
+  const compact = text.replace(/\s+/g, ' ').trim();
+  if (compact.length <= maxChars) return compact;
+  return `${compact.slice(0, Math.max(0, maxChars - 3))}...`;
+}
+
+export function summarizeSchemaParameters(inputSchema: unknown): {
+  required: string[];
+  properties: string[];
+} {
+  if (!inputSchema || typeof inputSchema !== 'object' || Array.isArray(inputSchema)) {
+    return { required: [], properties: [] };
+  }
+  const obj = inputSchema as { required?: unknown; properties?: unknown };
+  const required = Array.isArray(obj.required)
+    ? obj.required
+        .filter((item): item is string => typeof item === 'string')
+        .slice(0, MAX_SUMMARY_PARAM_KEYS)
+        .map(k => truncateParamName(k, 100))
+    : [];
+  const properties =
+    obj.properties && typeof obj.properties === 'object' && !Array.isArray(obj.properties)
+      ? Object.keys(obj.properties as Record<string, unknown>)
+          .slice(0, MAX_SUMMARY_PARAM_KEYS)
+          .map(k => truncateParamName(k, 100))
+      : [];
+  return { required, properties };
+}
+
+function boundedSchemaPayload(
+  rawSchema: unknown,
+  secrets: ConnectorSecretBag | readonly ConnectorSecretBag[],
+): {
+  readonly inputSchema: unknown;
+  readonly inputSchemaTruncated?: boolean;
+  readonly parameters?: { readonly required: string[]; readonly properties: string[] };
+} {
+  if (!rawSchema) return { inputSchema: null };
+  const scrubbed = scrubConnectorValue(rawSchema, secrets);
+  if (JSON.stringify(scrubbed).length <= MAX_SCHEMA_MISMATCH_INPUT_SCHEMA_CHARS) {
+    return { inputSchema: scrubbed };
+  }
+  return {
+    inputSchema: null,
+    inputSchemaTruncated: true,
+    parameters: summarizeSchemaParameters(scrubbed),
+  };
 }
 
 function approxBase64Bytes(data: string): number {
@@ -165,7 +219,7 @@ function approxBase64Bytes(data: string): number {
 
 export function formatCallOutput(
   raw: unknown,
-  secrets: ConnectorSecretBag,
+  secrets: ConnectorSecretBag | readonly ConnectorSecretBag[],
 ): {
   output: ConnectorToolOutput[];
   isError: boolean;
@@ -268,6 +322,7 @@ export type CallRuntimeHandle = {
   authHint: string | null;
   needsAuthReason: 'missing_env' | 'remote_auth' | null;
   lastCredentialDigest: string | null;
+  generation: number;
   client: Client | null;
   tools: Map<string, Tool>;
   secrets: ConnectorSecretBag;
@@ -280,6 +335,7 @@ export type ExecuteCallHost = {
   readonly defaultCallTimeoutMs: number;
   readonly connectorNames: () => string[];
   readonly isAttached: (rt: CallRuntimeHandle) => boolean;
+  readonly ownsGeneration: (rt: CallRuntimeHandle, generation: number) => boolean;
   readonly toWireServer: (rt: CallRuntimeHandle) => McpServer;
   readonly connect: (rt: CallRuntimeHandle) => Promise<boolean>;
   readonly refreshTools: (rt: CallRuntimeHandle) => Promise<{ readonly ok: boolean }>;
@@ -411,8 +467,8 @@ export async function executeConnectorCall(
         message: !toolDef
           ? `Tool "${toolName}" was not found on connector "${connector}".`
           : `Arguments failed schema validation for "${connector}.${toolName}".`,
-        validationErrors: validationErrors.map(e => scrubConnectorText(e, rt.secrets)),
-        inputSchema: toolDef?.inputSchema ? scrubConnectorValue(toolDef.inputSchema, rt.secrets) : null,
+        validationErrors: validationErrors.map(e => scrubConnectorText(e, rt.secrets).slice(0, 500)),
+        ...boundedSchemaPayload(toolDef?.inputSchema, rt.secrets),
         schemaVersion: rt.schemaVersion,
         ...(!toolDef ? { availableTools: [...rt.tools.keys()].sort().slice(0, 20) } : {}),
       }, rt.schemaVersion);
@@ -430,6 +486,9 @@ export async function executeConnectorCall(
       }, wire.schemaVersion);
     }
 
+    const dispatchedGen = rt.generation;
+    const dispatchedSecrets = rt.secrets;
+    const dispatchedSchemaVersion = rt.schemaVersion;
     const wasReadOnly = isReadOnlyTool(currentTool);
     const attemptStartMs = host.now();
     const timeoutController = new AbortController();
@@ -443,16 +502,22 @@ export async function executeConnectorCall(
     }, timeoutMs);
     timer.unref?.();
 
+    const activeSecrets = () =>
+      dispatchedSecrets === rt.secrets ? rt.secrets : [dispatchedSecrets, rt.secrets];
+
     try {
       const raw = await client.request(
         { method: 'tools/call', params: { name: toolName, arguments: args } },
         specTypeSchemas.CallToolResult,
         { timeout: timeoutMs, signal: timeoutController.signal },
       );
-      rt.lastCheckedAt = host.isoNow();
-      rt.lastLatencyMs = Math.max(0, Math.round(host.now() - attemptStartMs));
-
-      const formatted = formatCallOutput(raw, rt.secrets);
+      const ownsOnResolve = host.ownsGeneration(rt, dispatchedGen) && rt.client === client;
+      if (ownsOnResolve) {
+        rt.lastCheckedAt = host.isoNow();
+        rt.lastLatencyMs = Math.max(0, Math.round(host.now() - attemptStartMs));
+      }
+      const resultSchemaVersion = ownsOnResolve ? rt.schemaVersion : dispatchedSchemaVersion;
+      const formatted = formatCallOutput(raw, activeSecrets());
 
       // Case F: Tool-level error (`isError === true`) — never retry.
       if (formatted.isError) {
@@ -462,7 +527,7 @@ export async function executeConnectorCall(
           .join('\n');
         return fail('tool_error', {
           message: textSummary || 'Connector tool returned an error.',
-        }, rt.schemaVersion, formatted.truncated ? { truncated: true, originalChars: formatted.originalChars } : undefined);
+        }, resultSchemaVersion, formatted.truncated ? { truncated: true, originalChars: formatted.originalChars } : undefined);
       }
 
       return {
@@ -473,12 +538,16 @@ export async function executeConnectorCall(
           ok: true,
           latencyMs: Math.max(0, Math.round(host.now() - startMs)),
           ...(formatted.truncated ? { truncated: true, originalChars: formatted.originalChars } : {}),
-          schemaVersion: rt.schemaVersion,
+          schemaVersion: resultSchemaVersion,
         },
       };
     } catch (error) {
-      const attached = host.isAttached(rt);
-      if (attached) {
+      const ownsConnection = host.ownsGeneration(rt, dispatchedGen);
+      const clientClosed = rt.client !== client;
+      const secretsForError = activeSecrets();
+      const errorSchemaVersion = ownsConnection ? rt.schemaVersion : dispatchedSchemaVersion;
+
+      if (ownsConnection) {
         rt.lastCheckedAt = host.isoNow();
         rt.lastLatencyMs = Math.max(0, Math.round(host.now() - attemptStartMs));
       }
@@ -486,7 +555,7 @@ export async function executeConnectorCall(
       // Case E (local signal): Caller abort or local timeout timer — ALWAYS first, NEVER retry.
       if (abortSignal?.aborted || timeoutController.signal.aborted) {
         const isCallerAbort = Boolean(abortSignal?.aborted);
-        if (!isCallerAbort && attached) {
+        if (!isCallerAbort && ownsConnection) {
           rt.status = 'degraded';
           rt.lastError = `Call to ${toolName} timed out after ${timeoutMs}ms.`;
           host.notifyChanged();
@@ -496,28 +565,32 @@ export async function executeConnectorCall(
             ? 'Connector call was aborted by caller.'
             : `Call to "${connector}.${toolName}" timed out after ${timeoutMs}ms. Not retried.`,
           timeoutMs,
-        }, rt.schemaVersion);
+        }, errorSchemaVersion);
       }
 
       // Case B: Exact JSON-RPC pre-execution rejection (-32601 / -32602) — check BEFORE regex heuristics.
       if (isSchemaOrMethodRejection(error)) {
-        if (!retried && attached) {
+        if (!retried && ownsConnection) {
           retried = true;
           await host.refreshTools(rt);
         }
-        const updatedTool = rt.tools.get(toolName);
+        const stillOwnsAfterRefresh = host.ownsGeneration(rt, dispatchedGen);
+        const updatedTool = stillOwnsAfterRefresh ? rt.tools.get(toolName) : currentTool;
+        const schemaVer = stillOwnsAfterRefresh ? rt.schemaVersion : dispatchedSchemaVersion;
         return fail('schema_mismatch', {
-          message: formatSafeError(error, rt.secrets, 500) || 'Remote server rejected tool name or arguments.',
-          inputSchema: updatedTool?.inputSchema ? scrubConnectorValue(updatedTool.inputSchema, rt.secrets) : null,
-          schemaVersion: rt.schemaVersion,
-          ...(!updatedTool ? { availableTools: [...rt.tools.keys()].sort().slice(0, 20) } : {}),
-        }, rt.schemaVersion);
+          message: formatSafeError(error, secretsForError, 500) || 'Remote server rejected tool name or arguments.',
+          ...boundedSchemaPayload(updatedTool?.inputSchema, secretsForError),
+          schemaVersion: schemaVer,
+          ...(stillOwnsAfterRefresh && !updatedTool
+            ? { availableTools: [...rt.tools.keys()].sort().slice(0, 20) }
+            : {}),
+        }, schemaVer);
       }
 
       // Case E (protocol/SDK timeout or AbortError) — NEVER retry, even for read-only tools.
       const timeoutInfo = isTimeoutOrAbortError(error, abortSignal);
       if (timeoutInfo.isTimeout) {
-        if (!timeoutInfo.isCallerAbort && attached) {
+        if (!timeoutInfo.isCallerAbort && ownsConnection) {
           rt.status = 'degraded';
           rt.lastError = `Call to ${toolName} timed out after ${timeoutMs}ms.`;
           host.notifyChanged();
@@ -527,32 +600,38 @@ export async function executeConnectorCall(
             ? 'Connector call was aborted by caller.'
             : `Call to "${connector}.${toolName}" timed out after ${timeoutMs}ms. Not retried.`,
           timeoutMs,
-        }, rt.schemaVersion);
+        }, errorSchemaVersion);
       }
 
       // Case F: Auth failure — NEVER retry.
       if (isAuthError(error)) {
-        if (attached) {
+        const safeAuthErr = formatSafeError(error, secretsForError, 500) || 'Authentication required.';
+        const safeAuthHint = buildAuthHint(error, secretsForError);
+        if (ownsConnection) {
+          const authGen = rt.generation + 1;
+          rt.generation = authGen;
           await host.closeClient(rt);
-          rt.tools.clear();
-          rt.toolCount = 0;
-          rt.schemaVersion = null;
-          rt.status = 'needs_auth';
-          rt.needsAuthReason = 'remote_auth';
-          rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Authentication required.';
-          rt.authHint = buildAuthHint(error, rt.secrets);
-          host.notifyChanged();
+          if (host.ownsGeneration(rt, authGen)) {
+            rt.tools.clear();
+            rt.toolCount = 0;
+            rt.schemaVersion = null;
+            rt.status = 'needs_auth';
+            rt.needsAuthReason = 'remote_auth';
+            rt.lastError = safeAuthErr;
+            rt.authHint = safeAuthHint;
+            host.notifyChanged();
+          }
         }
         return fail('needs_auth', {
           status: 'needs_auth',
-          message: attached ? rt.lastError : formatSafeError(error, rt.secrets, 500) || 'Authentication required.',
-          authHint: attached ? rt.authHint : buildAuthHint(error, rt.secrets),
+          message: safeAuthErr,
+          authHint: safeAuthHint,
         }, null);
       }
 
       // Case D: Mid-flight transport drop after dispatch.
-      if (isTransportDropError(error, !rt.client) || !rt.client) {
-        if (wasReadOnly && allowMidFlightRetry && !retried && attached) {
+      if (isTransportDropError(error, clientClosed) || (ownsConnection && !rt.client)) {
+        if (wasReadOnly && allowMidFlightRetry && !retried && ownsConnection) {
           retried = true;
           await host.connect(rt);
           if (host.isAttached(rt) && rt.status === 'connected' && rt.client) {
@@ -563,8 +642,8 @@ export async function executeConnectorCall(
             }
             return fail('schema_mismatch', {
               message: 'Connector reconnected, but tool schema or read-only annotation changed.',
-              validationErrors: freshErrors.map(e => scrubConnectorText(e, rt.secrets)),
-              inputSchema: freshTool?.inputSchema ? scrubConnectorValue(freshTool.inputSchema, rt.secrets) : null,
+              validationErrors: freshErrors.map(e => scrubConnectorText(e, rt.secrets).slice(0, 500)),
+              ...boundedSchemaPayload(freshTool?.inputSchema, rt.secrets),
               schemaVersion: rt.schemaVersion,
             }, rt.schemaVersion);
           }
@@ -576,17 +655,17 @@ export async function executeConnectorCall(
           }, wire.schemaVersion);
         }
 
-        if (!attached) {
+        if (!ownsConnection) {
           return fail('not_connected', {
             status: 'disconnected',
             ...(wasReadOnly ? {} : { ambiguousMidFlight: true }),
-            message: `Connector "${connector}" was removed or replaced while call was in flight.`,
+            message: `Connector "${connector}" connection was replaced or removed while call was in flight.`,
           }, null, wasReadOnly ? undefined : { ambiguousMidFlight: true });
         }
 
         // Non-read-only, unannotated, destructive, or already retried: NEVER retry.
         rt.status = 'degraded';
-        rt.lastError = formatSafeError(error, rt.secrets, 500) || 'Connection dropped mid-flight.';
+        rt.lastError = formatSafeError(error, secretsForError, 500) || 'Connection dropped mid-flight.';
         if (!rt.client) {
           rt.tools.clear();
           rt.toolCount = 0;
@@ -603,16 +682,16 @@ export async function executeConnectorCall(
       }
 
       // Other non-auth runtime fault.
-      const safeErr = formatSafeError(error, rt.secrets, 500) || 'Connector call failed.';
-      if (attached) {
+      const safeErr = formatSafeError(error, secretsForError, 500) || 'Connector call failed.';
+      if (ownsConnection) {
         rt.status = 'degraded';
         rt.lastError = safeErr;
         host.notifyChanged();
       }
       return fail('tool_error', {
-        status: attached ? rt.status : 'disconnected',
+        status: ownsConnection ? rt.status : 'disconnected',
         message: safeErr,
-      }, rt.schemaVersion);
+      }, errorSchemaVersion);
     } finally {
       clearTimeout(timer);
       if (abortSignal) abortSignal.removeEventListener('abort', onCallerAbort);

@@ -195,9 +195,14 @@ export function* collectBriefingSources(
   if (!baseline && ctx.has('mcp')) {
     const mcpApi = ctx.use('mcp');
     const unhealthy = mcpApi.unhealthyConnectors();
-    const activeUnhealthyKeys = new Set(unhealthy.map(issue => `connector:${issue.name}`));
+    const preserveVersionKeys = new Set(unhealthy.map(issue => `connector:${issue.name}`));
+    for (const server of mcpApi.list()) {
+      if (server.status === 'connecting') {
+        preserveVersionKeys.add(`connector:${server.name}`);
+      }
+    }
     for (const entry of s.listVersionsByPrefix('connector:')) {
-      if (!activeUnhealthyKeys.has(entry.key)) {
+      if (!preserveVersionKeys.has(entry.key)) {
         s.deleteVersion(entry.key);
       }
     }

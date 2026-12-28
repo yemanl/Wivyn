@@ -7,9 +7,21 @@ export const ENV_REF_RE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 const MIN_SECRET_LENGTH = 4;
 const MIN_ENCODED_SECRET_LENGTH = 8;
 const AUTH_SCHEME_PAYLOAD_RE = /^(?:Bearer|Basic|Token)\s+(\S+)$/i;
-const REDACTED_MARKER_RE = /\[REDACTED(?::[A-Za-z_][A-Za-z0-9_]*)?\]/;
+const WHOLE_REDACTED_MARKER_RE =
+  /^(?:(?:Bearer|Basic|Token)\s+)?\[REDACTED(?::[A-Za-z_][A-Za-z0-9_]*)?\]$/i;
 const REDACTED_MARKER_GLOBAL_RE = /\[REDACTED(?::[A-Za-z_][A-Za-z0-9_]*)?\]/g;
-const REDACTED_PREFIX_SEP_RE = /(?:=>|->|=|:|：|\s)["'`]?$/;
+const LABEL_PREFIX_SEP_RE = /(?:=>|->|=|:|：|\s)$/;
+const URL_CREDENTIAL_START_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+const URL_REDACTED_PASSWORD_RE =
+  /^[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:\[REDACTED(?::[A-Za-z_][A-Za-z0-9_]*)?\]@[^\s]+$/i;
+const OPENING_TO_CLOSING_QUOTE: Readonly<Record<string, string>> = {
+  '"': '"',
+  "'": "'",
+  '`': '`',
+  '「': '」',
+  '『': '』',
+};
+const SINGLE_QUOTE_CHAR_RE = /^["'`」』]$/;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export type SecretPattern = {
@@ -115,12 +127,14 @@ function resolveStringMap(
   for (const [key, rawValue] of Object.entries(record)) {
     if (FORBIDDEN_KEYS.has(key)) continue;
     const varRefs: string[] = [];
+    let hadMissing = false;
     ENV_REF_RE.lastIndex = 0;
     const substituted = rawValue.replace(ENV_REF_RE, (_full, varName: string) => {
       varRefs.push(varName);
       const raw = Object.hasOwn(envSource, varName) ? envSource[varName] : undefined;
       const val = typeof raw === 'string' ? raw : undefined;
       if (val === undefined || val === '') {
+        hadMissing = true;
         missingVars.add(varName);
         return '';
       }
@@ -128,7 +142,7 @@ function resolveStringMap(
       return val;
     });
     resolved[key] = substituted;
-    if (isSecretKey(key) && substituted.length >= MIN_SECRET_LENGTH) {
+    if (!hadMissing && isSecretKey(key) && substituted.length >= MIN_SECRET_LENGTH) {
       const soleLabel = varRefs.length === 1 ? varRefs[0] : undefined;
       registerSecret(secretMap, substituted, soleLabel);
     }
@@ -228,6 +242,39 @@ function mergeBags(
   return buildSecretBag(map).entries;
 }
 
+function isSpanCoveredByMarker(
+  out: string,
+  span: { start: number; end: number },
+  markerRanges: readonly { start: number; end: number }[],
+): boolean {
+  const spanText = out.slice(span.start, span.end);
+  if (URL_CREDENTIAL_START_RE.test(spanText)) {
+    return URL_REDACTED_PASSWORD_RE.test(spanText);
+  }
+  return markerRanges.some(m => {
+    if (span.end <= m.start || span.start >= m.end) return false;
+    if (m.start <= span.start && m.end >= span.end) return true;
+    const prefix = out.slice(span.start, m.start);
+    const suffix = m.end < span.end ? out.slice(m.end, span.end) : '';
+    if (suffix.length > 1) return false;
+    if (prefix.includes('://') || prefix.includes('@')) return false;
+
+    if (suffix.length === 1) {
+      const openQuote = prefix.at(-1);
+      if (!openQuote || OPENING_TO_CLOSING_QUOTE[openQuote] !== suffix) return false;
+      const beforeQuote = prefix.slice(0, -1);
+      if (beforeQuote.length === 0 || !LABEL_PREFIX_SEP_RE.test(beforeQuote)) return false;
+      if (detectSecrets(beforeQuote.trimEnd()).some(s => s.tier === 'tier_a')) return false;
+      return true;
+    }
+
+    if (prefix.length === 0) return true;
+    if (!LABEL_PREFIX_SEP_RE.test(prefix)) return false;
+    if (detectSecrets(prefix.trimEnd()).some(s => s.tier === 'tier_a')) return false;
+    return true;
+  });
+}
+
 /**
  * Two-pass connector text redaction:
  * 1. Exact resolved secret scrubbing (longest-first -> `[REDACTED:VAR]` or `[REDACTED]`)
@@ -255,27 +302,42 @@ export function scrubConnectorText(
     markerRanges.push({ start, end: start + match[0].length });
   }
 
-  const tierASpans = detectSecrets(out)
+  const uncoveredSpans = detectSecrets(out)
     .filter(span => span.tier === 'tier_a')
-    .filter(span => {
-      // Do not clobber values that Pass 1 already replaced with `[REDACTED]` / `[REDACTED:VAR]`.
-      const coveredByMarker = markerRanges.some(m => {
-        if (span.end <= m.start || span.start >= m.end) return false;
-        const prefix = out.slice(span.start, m.start);
-        const suffix = out.slice(m.end, span.end);
-        return (
-          (prefix.length === 0 || REDACTED_PREFIX_SEP_RE.test(prefix)) &&
-          /^["'`]?$/.test(suffix)
-        );
-      });
-      return !coveredByMarker;
-    })
-    .sort((a, b) => a.start - b.start || b.end - a.end);
+    .filter(span => !isSpanCoveredByMarker(out, span, markerRanges));
 
-  if (tierASpans.length === 0) return out;
+  if (uncoveredSpans.length === 0) return out;
+
+  // Subtract existing redaction markers so overlapping Tier A spans never mangle markers
+  // and never drop unredacted secret portions.
+  const segments: Array<{ start: number; end: number }> = [];
+  for (const span of uncoveredSpans) {
+    let cur = span.start;
+    for (const m of markerRanges) {
+      if (m.end <= cur) continue;
+      if (m.start >= span.end) break;
+      if (m.start > cur) {
+        const sub = out.slice(cur, m.start);
+        if (!SINGLE_QUOTE_CHAR_RE.test(sub)) {
+          segments.push({ start: cur, end: m.start });
+        }
+      }
+      cur = Math.max(cur, m.end);
+    }
+    if (cur < span.end) {
+      const sub = out.slice(cur, span.end);
+      if (!SINGLE_QUOTE_CHAR_RE.test(sub)) {
+        segments.push({ start: cur, end: span.end });
+      }
+    }
+  }
+
+  if (segments.length === 0) return out;
+
+  segments.sort((a, b) => a.start - b.start || b.end - a.end);
 
   const merged: Array<{ start: number; end: number }> = [];
-  for (const span of tierASpans) {
+  for (const span of segments) {
     const prev = merged.at(-1);
     if (prev && span.start <= prev.end) {
       if (span.end > prev.end) prev.end = span.end;
@@ -306,26 +368,30 @@ export function scrubConnectorValue<T>(
     if (current === null || current === undefined || typeof current !== 'object') return current;
     if (seen.has(current)) return '[circular]';
     seen.add(current);
-    if (Array.isArray(current)) {
-      return current.map(item => walk(item, seen, depth + 1));
-    }
-    const out: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(current as Record<string, unknown>)) {
-      if (FORBIDDEN_KEYS.has(key)) continue;
-      const scrubbedKey = scrubConnectorText(key, secrets);
-      if (FORBIDDEN_KEYS.has(scrubbedKey)) continue;
-      if (redactKeys && isSecretKey(key)) {
-        if (typeof val === 'string') {
-          const scrubbed = scrubConnectorText(val, secrets);
-          out[scrubbedKey] = REDACTED_MARKER_RE.test(scrubbed) ? scrubbed : '[REDACTED]';
-        } else {
-          out[scrubbedKey] = '[REDACTED]';
-        }
-      } else {
-        out[scrubbedKey] = walk(val, seen, depth + 1);
+    try {
+      if (Array.isArray(current)) {
+        return current.map(item => walk(item, seen, depth + 1));
       }
+      const out: Record<string, unknown> = {};
+      for (const [key, val] of Object.entries(current as Record<string, unknown>)) {
+        if (FORBIDDEN_KEYS.has(key)) continue;
+        const scrubbedKey = scrubConnectorText(key, secrets);
+        if (FORBIDDEN_KEYS.has(scrubbedKey)) continue;
+        if (redactKeys && isSecretKey(key)) {
+          if (typeof val === 'string') {
+            const scrubbed = scrubConnectorText(val, secrets);
+            out[scrubbedKey] = WHOLE_REDACTED_MARKER_RE.test(scrubbed.trim()) ? scrubbed : '[REDACTED]';
+          } else {
+            out[scrubbedKey] = '[REDACTED]';
+          }
+        } else {
+          out[scrubbedKey] = walk(val, seen, depth + 1);
+        }
+      }
+      return out;
+    } finally {
+      seen.delete(current);
     }
-    return out;
   };
   return walk(value, new Set(), 0) as T;
 }

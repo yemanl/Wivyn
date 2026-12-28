@@ -1,4 +1,4 @@
-import { Client, specTypeSchemas, type Tool } from '@modelcontextprotocol/client';
+import { Client, specTypeSchemas, type Tool, type Transport } from '@modelcontextprotocol/client';
 import {
   McpMutationSchema,
   ModuleError,
@@ -68,10 +68,12 @@ type ConnectorRuntime = CallRuntimeHandle & {
   transportKind: McpTransportKind;
   description: string;
   icon?: string | undefined;
-  generation: number;
   listChangedTimer?: ReturnType<typeof setTimeout> | undefined;
   connectInFlight?: Promise<boolean> | undefined;
   refreshInFlight?: Promise<RefreshToolsResult> | undefined;
+  pendingClient?: Client | undefined;
+  pendingTransport?: Transport | undefined;
+  pendingConnectAbort?: AbortController | undefined;
 };
 
 type RefreshToolsResult =
@@ -251,7 +253,7 @@ export class ConnectorManager {
     return isReadOnlyTool(rt.tools.get(toolName));
   }
 
-  private async fetchToolsList(client: Client): Promise<Map<string, Tool>> {
+  private async fetchToolsList(client: Client, signal?: AbortSignal): Promise<Map<string, Tool>> {
     const tools = new Map<string, Tool>();
     const cursors = new Set<string>();
     let cursor: string | undefined;
@@ -259,7 +261,7 @@ export class ConnectorManager {
       const listed = await client.request(
         { method: 'tools/list', params: cursor === undefined ? {} : { cursor } },
         specTypeSchemas.ListToolsResult,
-        { timeout: this.connectTimeoutMs },
+        { timeout: this.connectTimeoutMs, ...(signal ? { signal } : {}) },
       );
       for (const tool of listed.tools) tools.set(tool.name, tool);
       cursor = listed.nextCursor;
@@ -309,12 +311,28 @@ export class ConnectorManager {
     }
     rt.refreshInFlight = undefined;
     const existing = rt.client;
+    const pendingClient = rt.pendingClient;
+    const pendingTransport = rt.pendingTransport;
+    const pendingConnectAbort = rt.pendingConnectAbort;
     rt.client = null;
+    rt.pendingClient = undefined;
+    rt.pendingTransport = undefined;
+    rt.pendingConnectAbort = undefined;
+    if (pendingConnectAbort && !pendingConnectAbort.signal.aborted) {
+      pendingConnectAbort.abort(new Error('Connector closed'));
+    }
+    const closes: Promise<void>[] = [];
     if (existing) {
-      existing.onclose = () => {};
-      existing.onerror = () => {};
-      delete existing.fallbackNotificationHandler;
-      await existing.close().catch(() => {});
+      closes.push(this.disposeClient(existing));
+    }
+    if (pendingClient && pendingClient !== existing) {
+      closes.push(this.disposeClient(pendingClient));
+    }
+    if (pendingTransport) {
+      closes.push(pendingTransport.close().catch(() => {}));
+    }
+    if (closes.length > 0) {
+      await Promise.allSettled(closes);
     }
   }
 
@@ -457,6 +475,9 @@ export class ConnectorManager {
       };
 
       let transport: Awaited<ReturnType<ConnectorTransportFactory>> | undefined;
+      const connectAbort = new AbortController();
+      rt.pendingClient = client;
+      rt.pendingConnectAbort = connectAbort;
       try {
         transport = this.transportFactory
           ? await this.transportFactory({ name: rt.name, entry: resolved.resolved })
@@ -467,14 +488,19 @@ export class ConnectorManager {
             });
         if (this.isDetached(rt, myGen)) {
           await transport.close().catch(() => {});
+          await this.disposeClient(client);
           return false;
         }
-        await client.connect(transport, { timeout: this.connectTimeoutMs });
+        rt.pendingTransport = transport;
+        await client.connect(transport, {
+          timeout: this.connectTimeoutMs,
+          signal: connectAbort.signal,
+        });
         if (this.isDetached(rt, myGen)) {
           await this.disposeClient(client);
           return false;
         }
-        const fetchedTools = await this.fetchToolsList(client);
+        const fetchedTools = await this.fetchToolsList(client, connectAbort.signal);
 
         if (this.isDetached(rt, myGen)) {
           await this.disposeClient(client);
@@ -483,6 +509,9 @@ export class ConnectorManager {
 
         const serverInfo = client.getServerVersion() as ServerInfoLike | undefined;
         rt.client = client;
+        if (rt.pendingClient === client) rt.pendingClient = undefined;
+        if (rt.pendingTransport === transport) rt.pendingTransport = undefined;
+        if (rt.pendingConnectAbort === connectAbort) rt.pendingConnectAbort = undefined;
         rt.tools = fetchedTools;
         rt.toolCount = fetchedTools.size;
         rt.schemaVersion = computeSchemaVersion([...fetchedTools.values()]);
@@ -531,6 +560,10 @@ export class ConnectorManager {
         });
         this.notifyChanged();
         return false;
+      } finally {
+        if (rt.pendingClient === client) rt.pendingClient = undefined;
+        if (transport && rt.pendingTransport === transport) rt.pendingTransport = undefined;
+        if (rt.pendingConnectAbort === connectAbort) rt.pendingConnectAbort = undefined;
       }
     })();
 
@@ -579,7 +612,10 @@ export class ConnectorManager {
         rt.lastCheckedAt = this.isoNow();
         rt.lastLatencyMs = Math.max(0, Math.round(this.now() - startMs));
         if (isAuthError(error)) {
+          const authGen = rt.generation + 1;
+          rt.generation = authGen;
           await this.closeClient(rt);
+          if (this.isDetached(rt, authGen)) return { ok: false };
           rt.tools.clear();
           rt.toolCount = 0;
           rt.schemaVersion = null;
@@ -759,6 +795,7 @@ export class ConnectorManager {
         defaultCallTimeoutMs: this.defaultCallTimeoutMs,
         connectorNames: () => this.connectorNames(),
         isAttached: handle => !this.isDetached(handle as ConnectorRuntime),
+        ownsGeneration: (handle, generation) => !this.isDetached(handle as ConnectorRuntime, generation),
         toWireServer: handle => this.toWireServer(handle as ConnectorRuntime),
         connect: handle => this.connectConnector(handle as ConnectorRuntime),
         refreshTools: handle => this.refreshToolsList(handle as ConnectorRuntime),

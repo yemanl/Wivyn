@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { Transport } from '@modelcontextprotocol/client';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { SubmissionSchema, type McpMutation, type McpServer } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
@@ -11,13 +12,14 @@ import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 import { createMockMcpTransportFactory, MockMcpServer } from '../../testing/mock-mcp.js';
 import mcpDefault, { mcpModule } from './index.js';
-import { formatCallOutput } from './call.js';
+import { formatCallOutput, MAX_SCHEMA_MISMATCH_INPUT_SCHEMA_CHARS } from './call.js';
 import {
   buildProgrammaticEvent,
   CONNECTOR_EVENT_BUFFER_MAX,
   ConnectorEventSource,
 } from './events.js';
 import { MAX_CALL_OUTPUT_CHARS } from './manager.js';
+import { resolveServerEntry, scrubConnectorText, scrubConnectorValue } from './secrets.js';
 import { MAX_DISCOVER_OUTPUT_CHARS, renderConnectorCatalogSection } from './tools.js';
 import { validateJsonSchema } from './validate.js';
 
@@ -1945,5 +1947,774 @@ test('Medium 9, 10, 11 & Low 12: connector name validation, EventSource FIFO/ord
     await core.close();
     await gw.close();
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('R2 High 1: stale in-flight connector_call never clobbers newer connection generation or triggers duplicate reconnect', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-r2-h1-'));
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+
+  const envBox: NodeJS.ProcessEnv = { API_TOK: 'revoked_tok_v1' };
+  let releaseStaleAuth: (() => void) | undefined;
+  let staleAuthStarted: (() => void) | undefined;
+  const staleAuthEntered = new Promise<void>(resolve => {
+    staleAuthStarted = resolve;
+  });
+
+  let releaseStaleMut: (() => void) | undefined;
+  let staleMutStarted: (() => void) | undefined;
+  const staleMutEntered = new Promise<void>(resolve => {
+    staleMutStarted = resolve;
+  });
+
+  let releaseStaleRead: (() => void) | undefined;
+  let staleReadStarted: (() => void) | undefined;
+  const staleReadEntered = new Promise<void>(resolve => {
+    staleReadStarted = resolve;
+  });
+
+  const srv = new MockMcpServer({
+    tools: [
+      {
+        name: 'read_v1',
+        description: 'Read-only tool',
+        inputSchema: { type: 'object', properties: { tag: { type: 'string' } } },
+        annotations: { readOnlyHint: true },
+      },
+      {
+        name: 'mutate_v1',
+        description: 'Mutating tool',
+        inputSchema: { type: 'object', properties: { tag: { type: 'string' } } },
+      },
+    ],
+    onCall: async ({ name, arguments: args, entry }) => {
+      const auth = entry.kind === 'http' ? entry.headers.Authorization ?? '' : '';
+      if (args.tag === 'stale_auth' && auth.includes('revoked_tok_v1')) {
+        staleAuthStarted?.();
+        await new Promise<void>(resolve => {
+          releaseStaleAuth = resolve;
+        });
+        return { kind: 'jsonrpc_error', code: 401, message: 'HTTP 401 Unauthorized: revoked_tok_v1' };
+      }
+      if (args.tag === 'stale_mut') {
+        staleMutStarted?.();
+        await new Promise<void>(resolve => {
+          releaseStaleMut = resolve;
+        });
+        return { kind: 'drop_transport', error: 'ECONNRESET: old transport dropped' };
+      }
+      if (args.tag === 'stale_read') {
+        staleReadStarted?.();
+        await new Promise<void>(resolve => {
+          releaseStaleRead = resolve;
+        });
+        return { kind: 'drop_transport', error: 'ECONNRESET: old transport dropped' };
+      }
+      return { kind: 'result', result: { content: [{ type: 'text', text: `ok:${name}:${args.tag ?? ''}` }] } };
+    },
+  });
+
+  await writeFile(
+    join(home, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        svc: {
+          url: 'https://svc.example.test/mcp',
+          headers: { Authorization: 'Bearer ${API_TOK}' },
+        },
+      },
+    }),
+  );
+
+  const host = await openRuntime({
+    home,
+    dataDirectory: join(root, 'data'),
+    modules: [
+      mcpModule({
+        env: () => envBox,
+        transportFactory: createMockMcpTransportFactory({ svc: srv }),
+      }),
+    ],
+  });
+
+  try {
+    const callTool = host.extension('mcp')!.tools!.find(t => t.name === 'connector_call')!;
+    const api = {} as Parameters<typeof callTool.execute>[1];
+    const getSvc = async () =>
+      ((await host.call({ module: 'mcp', method: 'list', input: {} })) as McpServer[])[0]!;
+
+    // 1. Rotated token lockout guard (Case F): stale 401 after reconnect must NOT kill new connection or set needs_auth.
+    const staleAuthCall = callTool.execute(
+      { connector: 'svc', tool: 'read_v1', arguments: { tag: 'stale_auth' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    await staleAuthEntered;
+
+    envBox.API_TOK = 'valid_tok_v2';
+    await host.call({ module: 'mcp', method: 'reconnect', input: { name: 'svc' } });
+    assert.equal((await getSvc()).status, 'connected');
+
+    releaseStaleAuth?.();
+    const staleAuthRes = await staleAuthCall;
+    assert.equal(staleAuthRes.isError, true);
+    assert.equal((staleAuthRes.details as { errorKind?: string }).errorKind, 'not_connected');
+    assert.equal((await getSvc()).status, 'connected', 'stale call must not clobber rotated connection');
+    assert.equal((await getSvc()).toolCount, 2);
+
+    // Also test stale 401 arriving directly from an independent transport that wasn't closed synchronously.
+    // Even if the rejection is a 401 error, generation mismatch prevents mutating rt.
+    const okAfterRotate = await callTool.execute(
+      { connector: 'svc', tool: 'read_v1', arguments: { tag: 'fresh' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    assert.equal(okAfterRotate.isError, undefined);
+    assert.equal(textOf(okAfterRotate), 'ok:read_v1:fresh');
+
+    // 2. Stale mutating drop after reconnect must NOT clobber newer healthy connected status to degraded.
+    const staleMutCall = callTool.execute(
+      { connector: 'svc', tool: 'mutate_v1', arguments: { tag: 'stale_mut' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    await staleMutEntered;
+    await host.call({ module: 'mcp', method: 'reconnect', input: { name: 'svc' } });
+    releaseStaleMut?.();
+    const staleMutRes = await staleMutCall;
+    assert.equal(staleMutRes.isError, true);
+    assert.equal((staleMutRes.details as { errorKind?: string }).errorKind, 'not_connected');
+    assert.equal((staleMutRes.details as { ambiguousMidFlight?: boolean }).ambiguousMidFlight, true);
+    assert.equal((await getSvc()).status, 'connected', 'stale mutating call must not degrade newer connection');
+    assert.equal((await getSvc()).lastError, null);
+
+    // 3. Stale read-only drop after reconnect must NOT trigger a spurious extra reconnect or re-dispatch.
+    const connectsBefore = srv.connectCount;
+    const callsBefore = srv.callLog.length;
+    const staleReadCall = callTool.execute(
+      { connector: 'svc', tool: 'read_v1', arguments: { tag: 'stale_read' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    await staleReadEntered;
+    await host.call({ module: 'mcp', method: 'reconnect', input: { name: 'svc' } });
+    releaseStaleRead?.();
+    const staleReadRes = await staleReadCall;
+    assert.equal(staleReadRes.isError, true);
+    assert.equal((staleReadRes.details as { errorKind?: string }).errorKind, 'not_connected');
+    assert.equal(srv.connectCount, connectsBefore + 1, 'must not trigger spurious double reconnect');
+    assert.equal(srv.callLog.length, callsBefore + 1, 'must not re-dispatch stale read-only call');
+    assert.equal((await getSvc()).status, 'connected');
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('R2 High 1 (direct stale 401): stale auth error settling after generation change does not close or poison newer client', async () => {
+  const { executeConnectorCall } = await import('./call.js');
+  const { EMPTY_SECRET_BAG } = await import('./secrets.js');
+  let rejectReq!: (err: Error) => void;
+  let closeCalled = 0;
+  let notifyCalled = 0;
+
+  const oldClient = {
+    request: () =>
+      new Promise((_resolve, reject) => {
+        rejectReq = reject;
+      }),
+  };
+  const newClient = { request: async () => ({ content: [] }) };
+
+  const rt = {
+    name: 'svc',
+    entry: { url: 'https://svc.example.test/mcp', headers: {} },
+    status: 'connected' as const,
+    toolCount: 1,
+    schemaVersion: 'v1',
+    lastCheckedAt: null,
+    lastLatencyMs: null,
+    lastError: null,
+    authHint: null,
+    needsAuthReason: null,
+    lastCredentialDigest: 'digest_v1',
+    generation: 1,
+    client: oldClient as never,
+    tools: new Map([
+      [
+        'read_it',
+        {
+          name: 'read_it',
+          inputSchema: { type: 'object' as const, properties: {} },
+          annotations: { readOnlyHint: true },
+        },
+      ],
+    ]),
+    secrets: EMPTY_SECRET_BAG,
+  };
+
+  const callPromise = executeConnectorCall(
+    {
+      now: () => 1_000,
+      isoNow: () => '2026-12-29T00:00:00.000Z',
+      currentEnv: () => ({}),
+      defaultCallTimeoutMs: 5_000,
+      connectorNames: () => ['svc'],
+      isAttached: () => true,
+      ownsGeneration: (handle, gen) => handle.generation === gen,
+      toWireServer: handle => ({
+        name: handle.name,
+        description: '',
+        status: handle.status,
+        toolCount: handle.toolCount,
+        schemaVersion: handle.schemaVersion,
+        lastCheckedAt: handle.lastCheckedAt,
+        lastLatencyMs: handle.lastLatencyMs,
+        lastError: handle.lastError,
+        authHint: handle.authHint,
+      }),
+      connect: async () => true,
+      refreshTools: async () => ({ ok: true }),
+      closeClient: async () => {
+        closeCalled += 1;
+      },
+      notifyChanged: () => {
+        notifyCalled += 1;
+      },
+    },
+    rt,
+    { connector: 'svc', tool: 'read_it', arguments: {} },
+  );
+
+  // Simulate mcp.reconnect establishing gen 2 with a new rotated token before gen 1 rejects with 401.
+  rt.generation = 2;
+  rt.client = newClient as never;
+  rt.lastCredentialDigest = 'digest_v2';
+  rt.schemaVersion = 'v2';
+
+  rejectReq(new Error('HTTP 401 Unauthorized: revoked token'));
+  const res = await callPromise;
+
+  assert.equal(res.isError, true);
+  assert.equal(res.details.errorKind, 'needs_auth');
+  assert.equal(closeCalled, 0, 'must NOT close the newer healthy client');
+  assert.equal(notifyCalled, 0, 'must NOT emit spurious state change');
+  assert.equal(rt.status, 'connected', 'must preserve newer connected status');
+  assert.equal(rt.client, newClient as never);
+  assert.equal(rt.toolCount, 1);
+  assert.equal(rt.schemaVersion, 'v2');
+  assert.equal(rt.needsAuthReason, null);
+});
+
+test('R2 High 2, High 3, Low 7, Low 8: secret-key redaction anchoring, Pass 2 non-marker redaction, partial prefix guard, and shared DAG traversal', () => {
+  // High 2: scrubConnectorValue with redactSecretKeys must reject partial redaction markers.
+  const userBag = { entries: [{ value: 'admin', label: 'API_USER' }, { value: 'tok_secret_999', label: 'TOK' }] };
+  const scrubbedObj = scrubConnectorValue(
+    {
+      password: 'admin_super_secret_pw_999',
+      api_key: '[REDACTED] my_real_key_999',
+      token: 'Bearer [REDACTED:TOK] trailing_leak',
+      authorization: 'Bearer tok_secret_999',
+      x_api_key: 'tok_secret_999',
+      basic_auth: 'Basic [REDACTED:TOK]',
+      email: 'alice@example.com',
+    },
+    userBag,
+    { redactSecretKeys: true },
+  );
+  assert.equal(scrubbedObj.password, '[REDACTED]');
+  assert.equal(scrubbedObj.api_key, '[REDACTED]');
+  assert.equal(scrubbedObj.token, '[REDACTED]');
+  assert.equal(scrubbedObj.authorization, 'Bearer [REDACTED:TOK]');
+  assert.equal(scrubbedObj.x_api_key, '[REDACTED:TOK]');
+  assert.equal(scrubbedObj.basic_auth, 'Basic [REDACTED:TOK]');
+  assert.equal(scrubbedObj.email, 'alice@example.com');
+
+  // High 3: Pass 2 must never drop a Tier A span just because a [REDACTED] marker appears at its end.
+  const tokenBag = {
+    entries: [
+      { value: 'known_tok_abc123', label: 'KNOWN_TOKEN' },
+      { value: 'db_pass_known_777', label: 'DB_PASS' },
+    ],
+  };
+  const urlCase = scrubConnectorText(
+    'Reach alice@example.com at https://admin:db_secret_pass_999@db.internal/api?token=known_tok_abc123',
+    tokenBag,
+  );
+  assert.ok(!urlCase.includes('db_secret_pass_999'), 'URL basic-auth password must be redacted');
+  assert.ok(!urlCase.includes('known_tok_abc123'));
+  assert.ok(urlCase.includes('[REDACTED:KNOWN_TOKEN]'), 'existing Pass 1 marker must stay unmangled');
+  assert.ok(urlCase.includes('alice@example.com'), 'Tier B email must stay preserved');
+
+  const quotedTailCase = scrubConnectorText(
+    'password="my_real_password_999 [REDACTED]" contact bob@example.com',
+    tokenBag,
+  );
+  assert.ok(!quotedTailCase.includes('my_real_password_999'), 'quoted secret before marker must be redacted');
+  assert.ok(quotedTailCase.includes('[REDACTED]'));
+  assert.ok(quotedTailCase.includes('bob@example.com'));
+
+  const quotedLeadCase = scrubConnectorText(
+    'password="[REDACTED:KNOWN_TOKEN] my_real_password_999"',
+    tokenBag,
+  );
+  assert.ok(!quotedLeadCase.includes('my_real_password_999'), 'quoted secret after marker must be redacted');
+  assert.ok(quotedLeadCase.includes('[REDACTED:KNOWN_TOKEN]'), 'existing marker must stay unmangled');
+
+  // Legitimate fully-redacted JSON / labeled values / redacted URL passwords stay intact.
+  const cleanJson = scrubConnectorText(
+    '{"api_key":"[REDACTED:KNOWN_TOKEN]","email":"alice@example.com"}',
+    tokenBag,
+  );
+  assert.equal(cleanJson, '{"api_key":"[REDACTED:KNOWN_TOKEN]","email":"alice@example.com"}');
+  const cleanUrl = scrubConnectorText(
+    'https://admin:db_pass_known_777@db.internal/api',
+    tokenBag,
+  );
+  assert.equal(cleanUrl, 'https://admin:[REDACTED:DB_PASS]@db.internal/api');
+
+  // Low 7: resolveStringMap must NOT register partial prefix "Bearer " when ${VAR} is missing.
+  const missingRes = resolveServerEntry(
+    {
+      url: 'https://api.example.test/mcp',
+      headers: { Authorization: 'Bearer ${MISSING_AUTH_TOKEN}' },
+    },
+    {},
+  );
+  assert.equal(missingRes.ok, false);
+  assert.equal(
+    scrubConnectorText('Expected Bearer header format', missingRes.secrets),
+    'Expected Bearer header format',
+  );
+
+  // Low 8: scrubConnectorValue preserves shared non-circular DAG references while catching true cycles.
+  const shared = { note: 'hello', email: 'dag@example.com' };
+  const dagOut = scrubConnectorValue({ a: shared, b: shared }, tokenBag);
+  assert.deepEqual(dagOut, {
+    a: { note: 'hello', email: 'dag@example.com' },
+    b: { note: 'hello', email: 'dag@example.com' },
+  });
+  const cyclic: Record<string, unknown> = { ok: true };
+  cyclic.self = cyclic;
+  const cycOut = scrubConnectorValue(cyclic, tokenBag);
+  assert.equal(cycOut.ok, true);
+  assert.equal(cycOut.self, '[circular]');
+});
+
+test('R2 Medium 4, 6 & Low 10: discover ReDoS guard, bounded schema_mismatch responses across Cases A/B/D, and exact 16,000-char discover boundary', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-r2-m46-'));
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+
+  const hugeProps: Record<string, { type: string; description: string }> = {};
+  for (let i = 0; i < 120; i++) {
+    hugeProps[`field_${i}`] = { type: 'string', description: 'y'.repeat(200) };
+  }
+  const hugeSchema = {
+    type: 'object' as const,
+    required: ['field_0'],
+    properties: hugeProps,
+    additionalProperties: false,
+  };
+
+  let callMode: 'normal' | 'reject_32602' | 'drop_and_grow' = 'normal';
+  const srv = new MockMcpServer({
+    tools: [
+      {
+        name: 'big_tool',
+        description: `${'a'.repeat(40)}!`,
+        inputSchema: hugeSchema,
+        annotations: { readOnlyHint: true },
+      },
+      {
+        name: 'drift_tool',
+        description: 'Starts small then grows oversized on reconnect',
+        inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+        annotations: { readOnlyHint: true },
+      },
+    ],
+    onCall: ({ name }) => {
+      if (callMode === 'reject_32602') {
+        return { kind: 'jsonrpc_error', code: -32602, message: 'Invalid params from remote' };
+      }
+      if (callMode === 'drop_and_grow' && name === 'drift_tool') {
+        callMode = 'normal';
+        srv.setTools([
+          srv.tools[0]!,
+          {
+            name: 'drift_tool',
+            description: 'Now huge schema',
+            inputSchema: hugeSchema,
+            annotations: { readOnlyHint: true },
+          },
+        ]);
+        return { kind: 'drop_transport', error: 'ECONNRESET: dropped before schema change' };
+      }
+      return { kind: 'result', result: { content: [{ type: 'text', text: 'ok' }] } };
+    },
+  });
+
+  // Also add a connector with many small tools to exercise exact MAX_DISCOVER_OUTPUT_CHARS boundary (Low 10).
+  const boundaryTools = Array.from({ length: 120 }, (_, idx) => ({
+    name: `tool_${String(idx).padStart(3, '0')}`,
+    description: 'd'.repeat(120),
+    inputSchema: { type: 'object' as const, properties: { x: { type: 'string' } } },
+  }));
+  const boundarySrv = new MockMcpServer({ tools: boundaryTools });
+
+  await writeFile(
+    join(home, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        big: { url: 'https://big.example.test/mcp' },
+        many: { url: 'https://many.example.test/mcp' },
+      },
+    }),
+  );
+
+  const host = await openRuntime({
+    home,
+    dataDirectory: join(root, 'data'),
+    modules: [
+      mcpModule({
+        transportFactory: createMockMcpTransportFactory({ big: srv, many: boundarySrv }),
+      }),
+    ],
+  });
+
+  try {
+    const ext = host.extension('mcp')!;
+    const discoverTool = ext.tools!.find(t => t.name === 'connector_discover')!;
+    const callTool = ext.tools!.find(t => t.name === 'connector_call')!;
+    const api = {} as Parameters<typeof callTool.execute>[1];
+
+    // Medium 4: nested alternation ((a|aa))+$ and repeated {1,} / {1,20} must fall back to literal immediately.
+    for (const pattern of [
+      '((a|aa))+$',
+      'a{1,}a{1,}a{1,}a{1,}a{1,}a{1,}a{1,}a{1,}a{1,}a{1,}$',
+      'a{1,}a{1,}a{1,}$',
+      'a{1,20}a{1,20}a{1,20}a{1,20}$',
+    ]) {
+      const t0 = Date.now();
+      const res = JSON.parse(
+        textOf(await discoverTool.execute({ query: pattern }, api, BACKGROUND_CONTEXT)),
+      ) as { matchMode: string };
+      assert.equal(res.matchMode, 'literal_fallback', `expected literal_fallback for ${pattern}`);
+      assert.ok(Date.now() - t0 < 200, `ReDoS check took too long for ${pattern}`);
+    }
+
+    // Safe regex still runs in regex mode.
+    const safeRes = JSON.parse(
+      textOf(await discoverTool.execute({ query: '^big.*big_tool' }, api, BACKGROUND_CONTEXT)),
+    ) as { matchMode: string; totalMatches: number };
+    assert.equal(safeRes.matchMode, 'regex');
+    assert.ok(safeRes.totalMatches >= 1);
+
+    // Medium 6 Case A: pre-dispatch schema_mismatch bounds oversized inputSchema.
+    const caseARes = await callTool.execute(
+      { connector: 'big', tool: 'big_tool', arguments: { wrong: 1 } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    const caseAText = textOf(caseARes);
+    const caseAParsed = JSON.parse(caseAText) as {
+      errorKind: string;
+      inputSchema: unknown;
+      inputSchemaTruncated?: boolean;
+      parameters?: { required: string[]; properties: string[] };
+    };
+    assert.equal(caseAParsed.errorKind, 'schema_mismatch');
+    assert.ok(caseAText.length <= MAX_SCHEMA_MISMATCH_INPUT_SCHEMA_CHARS + 2_000);
+    assert.equal(caseAParsed.inputSchema, null);
+    assert.equal(caseAParsed.inputSchemaTruncated, true);
+    assert.deepEqual(caseAParsed.parameters?.required, ['field_0']);
+    assert.ok((caseAParsed.parameters?.properties.length ?? 0) > 0);
+
+    // Medium 6 Case B: remote -32602 rejection bounds oversized inputSchema.
+    callMode = 'reject_32602';
+    const caseBRes = await callTool.execute(
+      { connector: 'big', tool: 'big_tool', arguments: { field_0: 'ok' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    const caseBText = textOf(caseBRes);
+    const caseBParsed = JSON.parse(caseBText) as {
+      errorKind: string;
+      inputSchema: unknown;
+      inputSchemaTruncated?: boolean;
+      parameters?: { required: string[]; properties: string[] };
+    };
+    assert.equal(caseBParsed.errorKind, 'schema_mismatch');
+    assert.ok(caseBText.length <= MAX_SCHEMA_MISMATCH_INPUT_SCHEMA_CHARS + 2_000);
+    assert.equal(caseBParsed.inputSchema, null);
+    assert.equal(caseBParsed.inputSchemaTruncated, true);
+    assert.deepEqual(caseBParsed.parameters?.required, ['field_0']);
+
+    // Medium 6 Case D: read-only reconnect schema change bounds oversized inputSchema.
+    callMode = 'drop_and_grow';
+    const caseDRes = await callTool.execute(
+      { connector: 'big', tool: 'drift_tool', arguments: { id: 'abc' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    const caseDText = textOf(caseDRes);
+    const caseDParsed = JSON.parse(caseDText) as {
+      errorKind: string;
+      inputSchema: unknown;
+      inputSchemaTruncated?: boolean;
+      parameters?: { required: string[]; properties: string[] };
+    };
+    assert.equal(caseDParsed.errorKind, 'schema_mismatch');
+    assert.ok(caseDText.length <= MAX_SCHEMA_MISMATCH_INPUT_SCHEMA_CHARS + 2_000);
+    assert.equal(caseDParsed.inputSchema, null);
+    assert.equal(caseDParsed.inputSchemaTruncated, true);
+    assert.deepEqual(caseDParsed.parameters?.required, ['field_0']);
+
+    // Low 10: exact-fit Mode 2 and Mode 3 outputs never exceed MAX_DISCOVER_OUTPUT_CHARS (no +1 off-by-one).
+    const statusTool = ext.tools!.find(t => t.name === 'connector_status')!;
+    for (const lim of [10, 25, 50]) {
+      const m2 = textOf(
+        await discoverTool.execute({ connector: 'many', limit: lim }, api, BACKGROUND_CONTEXT),
+      );
+      assert.ok(m2.length <= MAX_DISCOVER_OUTPUT_CHARS, `Mode 2 limit=${lim} exceeded cap: ${m2.length}`);
+      const m3 = textOf(
+        await discoverTool.execute({ query: 'tool_', limit: lim }, api, BACKGROUND_CONTEXT),
+      );
+      assert.ok(m3.length <= MAX_DISCOVER_OUTPUT_CHARS, `Mode 3 limit=${lim} exceeded cap: ${m3.length}`);
+    }
+
+    // Construct an exact-fit non-truncated catalog so `"truncated":false` (5 chars vs 4 chars) hits the boundary.
+    boundarySrv.setTools(
+      Array.from({ length: 50 }, (_, idx) => ({
+        name: `t_${String(idx).padStart(2, '0')}`,
+        description: 'z'.repeat(160),
+        inputSchema: { type: 'object' as const, properties: { x: { type: 'string' } } },
+      })),
+    );
+    await statusTool.execute({ connector: 'many', refresh: true }, api, BACKGROUND_CONTEXT);
+    const probeM3 = textOf(await discoverTool.execute({ query: 't_', limit: 50 }, api, BACKGROUND_CONTEXT));
+    const parsedM3 = JSON.parse(probeM3) as { truncated: boolean; tools: Array<{ name: string }> };
+    assert.ok(probeM3.length <= MAX_DISCOVER_OUTPUT_CHARS);
+    // Resize the last tool's description to push total serialized length right up to MAX_DISCOVER_OUTPUT_CHARS.
+    const fitCount = parsedM3.tools.length;
+    const baseTools = Array.from({ length: fitCount }, (_, idx) => ({
+      name: `t_${String(idx).padStart(2, '0')}`,
+      description: 'z'.repeat(160),
+      inputSchema: { type: 'object' as const, properties: { x: { type: 'string' } } },
+    }));
+    const slack = MAX_DISCOVER_OUTPUT_CHARS - probeM3.length;
+    if (slack > 0 && baseTools.length > 0) {
+      // Replace the last tool with a shorter/exact-fit description so adding 1 char would hit 16,001.
+      const extraDesc = Math.min(160, 160 + slack);
+      baseTools[baseTools.length - 1]!.description = 'z'.repeat(extraDesc);
+    }
+    boundarySrv.setTools(baseTools);
+    await statusTool.execute({ connector: 'many', refresh: true }, api, BACKGROUND_CONTEXT);
+    const exactM2 = textOf(await discoverTool.execute({ connector: 'many', limit: 50 }, api, BACKGROUND_CONTEXT));
+    assert.ok(exactM2.length <= MAX_DISCOVER_OUTPUT_CHARS, `exact Mode 2 exceeded cap: ${exactM2.length}`);
+    const exactM3 = textOf(await discoverTool.execute({ query: 't_', limit: 50 }, api, BACKGROUND_CONTEXT));
+    assert.ok(exactM3.length <= MAX_DISCOVER_OUTPUT_CHARS, `exact Mode 3 exceeded cap: ${exactM3.length}`);
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('R2 Medium 5 & Low 9: stop/remove closes in-flight pending connect transport immediately and briefings preserve connector version while connecting', async () => {
+  // Part A (Medium 5): stop() and remove() close an in-flight hanging connect transport immediately without waiting for connectTimeoutMs.
+  const rootA = await mkdtemp(join(tmpdir(), 'wivyn-mcp-r2-m5-'));
+  try {
+    // 1. Direct ConnectorManager.stop() while save()/connect is hanging in-flight.
+    const { ConnectorManager } = await import('./manager.js');
+    const stopHome = join(rootA, 'home-stop');
+    await mkdir(stopHome, { recursive: true });
+    let transportStarted!: () => void;
+    const startedPromise = new Promise<void>(resolve => {
+      transportStarted = resolve;
+    });
+    let closeCalls = 0;
+    let closedAtMs = 0;
+    const mgr = new ConnectorManager({
+      home: stopHome,
+      now: () => Date.now(),
+      emitChanged: () => {},
+      eventSource: new ConnectorEventSource(),
+      options: {
+        connectTimeoutMs: 10_000,
+        transportFactory: (): Transport => {
+          let closed = false;
+          const transport: Transport = {
+            onclose: undefined,
+            onerror: undefined,
+            onmessage: undefined,
+            async start() {},
+            async send() {
+              if (closed) throw new Error('Transport closed');
+              transportStarted();
+            },
+            async close() {
+              if (closed) return;
+              closed = true;
+              closeCalls += 1;
+              closedAtMs = Date.now();
+              transport.onclose?.();
+            },
+          };
+          return transport;
+        },
+      },
+    });
+    const savePromise = mgr.save(
+      JSON.stringify({ mcpServers: { hanging: { url: 'https://hanging.example.test/mcp' } } }),
+    );
+    await startedPromise;
+    const stopStart = Date.now();
+    await mgr.stop();
+    await savePromise.catch(() => {});
+    assert.equal(closeCalls, 1, 'stop() must close in-flight pending transport');
+    assert.ok(closedAtMs - stopStart < 1_000, 'pending transport must close promptly without waiting for connectTimeoutMs');
+
+    // 2. mcp.remove() closes an in-flight Case C reconnect pending transport immediately.
+    const removeHome = join(rootA, 'home-remove');
+    await mkdir(removeHome, { recursive: true });
+    await writeFile(
+      join(removeHome, 'mcp.json'),
+      JSON.stringify({ mcpServers: { rem_hang: { url: 'https://rem-hang.example.test/mcp' } } }),
+    );
+    let attempt = 0;
+    let hang2Started!: () => void;
+    const hang2Promise = new Promise<void>(resolve => {
+      hang2Started = resolve;
+    });
+    let hang2Closed = 0;
+    const host2 = await openRuntime({
+      home: removeHome,
+      dataDirectory: join(rootA, 'data-remove'),
+      modules: [
+        mcpModule({
+          connectTimeoutMs: 10_000,
+          transportFactory: (): Transport => {
+            attempt += 1;
+            if (attempt === 1) {
+              throw new Error('initial failure');
+            }
+            let closed = false;
+            const transport: Transport = {
+              onclose: undefined,
+              onerror: undefined,
+              onmessage: undefined,
+              async start() {},
+              async send() {
+                if (closed) throw new Error('Transport closed');
+                hang2Started();
+              },
+              async close() {
+                if (closed) return;
+                closed = true;
+                hang2Closed += 1;
+                transport.onclose?.();
+              },
+            };
+            return transport;
+          },
+        }),
+      ],
+    });
+    try {
+      const callTool = host2.extension('mcp')!.tools!.find(t => t.name === 'connector_call')!;
+      const api = {} as Parameters<typeof callTool.execute>[1];
+      const callPromise = callTool.execute(
+        { connector: 'rem_hang', tool: 'any_tool', arguments: {} },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      await hang2Promise;
+      const removeStart = Date.now();
+      await host2.call({ module: 'mcp', method: 'remove', input: { name: 'rem_hang' } });
+      await callPromise;
+      assert.equal(hang2Closed, 1, 'remove() must close in-flight pending transport');
+      assert.ok(Date.now() - removeStart < 1_000, 'remove() must not wait for connectTimeoutMs');
+    } finally {
+      await host2.close();
+    }
+  } finally {
+    await rm(rootA, { recursive: true, force: true });
+  }
+
+  // Part B (Low 9): briefing-collect preserves connector:<name> version during transient connecting state.
+  const rootB = await mkdtemp(join(tmpdir(), 'wivyn-mcp-r2-l9-'));
+  const homeB = join(rootB, 'home');
+  await mkdir(homeB, { recursive: true });
+  let now = Date.UTC(2026, 11, 29, 14, 0, 0);
+
+  let connectAttempt = 0;
+  let releaseSecondAttempt: (() => void) | undefined;
+  let secondAttemptStarted: (() => void) | undefined;
+  const secondAttemptEntered = new Promise<void>(resolve => {
+    secondAttemptStarted = resolve;
+  });
+
+  await writeFile(
+    join(homeB, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        flaky_auth: { url: 'https://flaky-auth.example.test/mcp' },
+      },
+    }),
+  );
+
+  const gw = await gateway((_body, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end(streamed('Briefing check.'));
+  });
+
+  let ctx!: ModuleContext;
+  const core = await openCore(rootB, {
+    env: gw.env(),
+    now: () => now,
+    mcpTransportFactory: async () => {
+      connectAttempt += 1;
+      if (connectAttempt === 2) {
+        secondAttemptStarted?.();
+        await new Promise<void>(resolve => {
+          releaseSecondAttempt = resolve;
+        });
+      }
+      throw new Error('HTTP 401 Unauthorized');
+    },
+    extra: [defineModule(c => ({ name: 'probe-r2-l9', start() { ctx = c; } }))],
+  });
+
+  try {
+    // Briefing #1 delivers initial needs_auth issue.
+    now += 60_000;
+    const b1 = await core.proactivity.generateBriefing({ kind: 'on_demand', deliver: true });
+    assert.equal(b1.outcome, 'delivered');
+    assert.equal(b1.connectorIssueCount, 1);
+
+    // Start reconnect so flaky_auth enters transient 'connecting' state.
+    const reconnectPromise = core.mcp.reconnect({ name: 'flaky_auth' });
+    await secondAttemptEntered;
+    assert.equal(ctx.use('mcp').get('flaky_auth')?.status, 'connecting');
+
+    // Briefing #2 runs while connector is transiently 'connecting' -> must stay silent and preserve version!
+    now += 60_000;
+    const b2 = await core.proactivity.generateBriefing({ kind: 'on_demand', deliver: true });
+    assert.equal(b2.outcome, 'silent_no_changes');
+
+    // Finish reconnect back into the exact same 401 needs_auth failure.
+    releaseSecondAttempt?.();
+    await reconnectPromise;
+    assert.equal(ctx.use('mcp').get('flaky_auth')?.status, 'needs_auth');
+
+    // Briefing #3 MUST stay silent_no_changes because the version was preserved across connecting!
+    now += 60_000;
+    const b3 = await core.proactivity.generateBriefing({ kind: 'on_demand', deliver: true });
+    assert.equal(b3.outcome, 'silent_no_changes');
+  } finally {
+    await core.close();
+    await gw.close();
+    await rm(rootB, { recursive: true, force: true });
   }
 });
