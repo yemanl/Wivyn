@@ -2,8 +2,8 @@ import { canonical } from '../../runtime/mind-store.js';
 import {
   factCorroboratesSlug,
   NEUTRAL_IDENTITY_CONVERSATION_ID,
-  NEUTRAL_IDENTITY_REQUEST_ID,
 } from './forgetting.js';
+import { isValidTurnsTombstone, validateErasureChangeset } from './store-erasure-validation.js';
 import { appendSlugSuffix, slugifyRecordName } from './typed-normalize.js';
 import { consolidateTyped } from './typed-sleep.js';
 import type { DatabaseSync } from 'node:sqlite';
@@ -51,8 +51,51 @@ function projectedSupport(db: DatabaseSync): MindParticipant['validate'] {
       related.add(op);
       paths.set(path, related);
     };
-    const readFact = db.prepare('SELECT type, record_path, provenance_origin, source FROM memory_facts WHERE id=?');
+    const readFact = db.prepare('SELECT type, record_path, fact, provenance_origin, source FROM memory_facts WHERE id=?');
     const direct = db.prepare("SELECT * FROM memory_fact_evidence WHERE fact_id=? AND attestation='direct'");
+    const isIntrospectCommit = context.origin === 'turn' || context.kind === 'introspect';
+    if (context.forgetting) {
+      const erasedPairs: [string, string][] = [];
+      const tombstoneOps: Op[] = [];
+      for (const op of ops) {
+        if (op.op === 'tombstones' && op.before === null && op.after && typeof op.after === 'object' && !Array.isArray(op.after)) {
+          const row = op.after as Record<string, MindValue>;
+          if (String(row.scope ?? '') === 'turns' && typeof row.spans === 'string') {
+            try {
+              const parsed = JSON.parse(row.spans) as [string, string][];
+              if (Array.isArray(parsed)) {
+                for (const pair of parsed) {
+                  if (Array.isArray(pair) && pair.length === 2) {
+                    erasedPairs.push([String(pair[0]), String(pair[1])]);
+                  }
+                }
+                tombstoneOps.push(op);
+              }
+            } catch {
+              // Handled by validate.
+            }
+          }
+        }
+      }
+      if (erasedPairs.length > 0) {
+        const erasedRefsJson = JSON.stringify(
+          erasedPairs.map(([conversationId, requestId]) => ({ conversationId, requestId })),
+        );
+        const leftoverFactEv = db
+          .prepare(
+            "SELECT 1 FROM memory_fact_evidence e JOIN json_each(?) t ON e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId') LIMIT 1",
+          )
+          .get(erasedRefsJson);
+        const leftoverRecEv = db
+          .prepare(
+            "SELECT 1 FROM memory_record_evidence e JOIN json_each(?) t ON e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId') LIMIT 1",
+          )
+          .get(erasedRefsJson);
+        if (leftoverFactEv || leftoverRecEv) {
+          for (const op of tombstoneOps) rejected.push({ op, reason: 'incomplete_erasure' });
+        }
+      }
+    }
     for (const op of ops) {
       // Row keys cannot change. A moved fact can affect both its old and new record.
       for (const image of [op.before, op.after]) {
@@ -85,7 +128,11 @@ function projectedSupport(db: DatabaseSync): MindParticipant['validate'] {
       ) {
         const survivingDirect = direct.all(id).filter(ev => survives(ev));
         const supported = survivingDirect.some(
-          ev => !protectedFact || (ev.role === 'owner' && ev.provenance_origin === 'owner'),
+          ev =>
+            !protectedFact ||
+            (ev.role === 'owner' &&
+              ev.provenance_origin === 'owner' &&
+              (!isIntrospectCommit || String(ev.quote ?? '').trim() === String(fact.fact ?? '').trim())),
         );
         if (!supported) {
           rejected.push({ op, reason: protectedFact ? 'provenance_owner_required' : 'forgotten_evidence' });
@@ -122,11 +169,21 @@ function projectedSupport(db: DatabaseSync): MindParticipant['validate'] {
         .all(path).some(f => factCorroboratesSlug(String(f.fact), slug));
       const identity = evidence.filter(ev => ev.field === 'alias' || ev.field === 'name');
       const aliases: unknown = JSON.parse(String(rec.aliases));
-      if ((!identity.some(ev => ev.value === rec.name) && !(corroborated && rec.name === slug)) ||
+      const remainingFactCount = Number(
+        db.prepare('SELECT count(*) AS n FROM memory_facts WHERE record_path=?').get(path)!.n,
+      );
+      const unsupportedLifecycle =
+        rec.type === 'workstream' &&
+        ((rec.lifecycle_status !== 'active' && !has('lifecycle', rec.lifecycle_status)) ||
+          (rec.lifecycle_status === 'active' &&
+            !has('lifecycle', 'active') &&
+            evidence.some(ev => ev.field === 'lifecycle')));
+      if ((context.forgetting && remainingFactCount === 0) ||
+          (!identity.some(ev => ev.value === rec.name) && !(corroborated && rec.name === slug)) ||
           (!corroborated && !identity.some(ev => slugMatchesIdentity(slug, String(ev.value)))) ||
           !Array.isArray(aliases) || aliases.some(alias => !has('alias', alias)) ||
           (rec.goal && !has('goal', rec.goal)) || (rec.summary && !has('summary', rec.summary)) ||
-          (rec.lifecycle_status !== 'active' && !has('lifecycle', rec.lifecycle_status))) {
+          unsupportedLifecycle) {
         for (const op of related) rejected.push({ op, reason: 'forgotten_evidence' });
       }
     }
@@ -208,28 +265,6 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
     const provenanceRejected: { op: Op; reason: string }[] = [];
     const protectedTypes = new Set(['user_profile', 'behavior']);
     const isErasureChangeset = context.forgetting === true;
-    const isValidTurnsTombstone = (row: Record<string, MindValue>): boolean => {
-      if (String(row.scope ?? '') !== 'turns') return false;
-      if (typeof row.spans !== 'string' || !row.spans) return false;
-      try {
-        const parsed: unknown = JSON.parse(row.spans);
-        return (
-          Array.isArray(parsed) &&
-          parsed.length > 0 &&
-          parsed.every(
-            item =>
-              Array.isArray(item) &&
-              item.length === 2 &&
-              typeof item[0] === 'string' &&
-              item[0].length > 0 &&
-              typeof item[1] === 'string' &&
-              item[1].length > 0,
-          )
-        );
-      } catch {
-        return false;
-      }
-    };
     for (const op of ops) {
       if (op.op !== 'tombstones') continue;
       if (op.before !== null || op.after === null) {
@@ -523,116 +558,18 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
     }
 
     if (isErasureChangeset) {
-      // Limit erasure operations to deletion, provenance/supersession repair, and identity relocation.
-      const deletedRecordTypes = new Set<string>();
-      const insertedRecordPaths = new Map<string, Record<string, MindValue>>();
-      const deletedRecEvPayloadKeys = new Set<string>();
-      for (const op of ops) {
-        if (op.op === 'memory_records') {
-          if (op.after === null && op.before !== null && typeof op.before === 'object' && !Array.isArray(op.before)) {
-            deletedRecordTypes.add(String((op.before as Record<string, MindValue>).type ?? ''));
-          } else if (op.before === null && op.after !== null && typeof op.after === 'object' && !Array.isArray(op.after)) {
-            const afterRec = op.after as Record<string, MindValue>;
-            insertedRecordPaths.set(String(afterRec.path ?? ''), afterRec);
-          }
-        } else if (
-          op.op === 'memory_record_evidence' &&
-          op.after === null &&
-          op.before !== null &&
-          typeof op.before === 'object' &&
-          !Array.isArray(op.before)
-        ) {
-          const b = op.before as Record<string, MindValue>;
-          deletedRecEvPayloadKeys.add(
-            JSON.stringify([b.field, b.value, b.conversation_id, b.request_id, b.created_at]),
-          );
-        }
-      }
-      const allowedErasureFactMutableCols = new Set([
-        'record_path',
-        'status',
-        'valid_until',
-        'superseded_by',
-        'provenance_origin',
-        'source',
-        'updated_at',
-      ]);
-      const allowedErasureRecordMutableCols = new Set([
-        'name',
-        'aliases',
-        'goal',
-        'lifecycle_status',
-        'summary',
-        'updated_at',
-      ]);
-      for (const op of ops) {
-        if (op.op === 'memory_fact_evidence' && op.after !== null) {
-          provenanceRejected.push({ op, reason: 'erasure_operation_forbidden' });
-        } else if (op.op === 'memory_facts' && op.after !== null) {
-          if (op.before === null || typeof op.before !== 'object' || Array.isArray(op.before) || typeof op.after !== 'object' || Array.isArray(op.after)) {
-            provenanceRejected.push({ op, reason: 'erasure_operation_forbidden' });
-            continue;
-          }
-          const b = op.before as Record<string, MindValue>;
-          const a = op.after as Record<string, MindValue>;
-          const illegalFactChange = Object.keys(a).some(
-            k => !allowedErasureFactMutableCols.has(k) && canonical(a[k]) !== canonical(b[k]),
-          );
-          const illegalStatusChange =
-            String(a.status ?? '') !== String(b.status ?? '') &&
-            !(String(b.status ?? '') === 'superseded' && String(a.status ?? '') === 'active');
-          if (illegalFactChange || illegalStatusChange) {
-            provenanceRejected.push({ op, reason: 'erasure_operation_forbidden' });
-          }
-        } else if (op.op === 'memory_records' && op.after !== null) {
-          if (typeof op.after !== 'object' || Array.isArray(op.after)) {
-            provenanceRejected.push({ op, reason: 'erasure_operation_forbidden' });
-            continue;
-          }
-          const a = op.after as Record<string, MindValue>;
-          if (op.before === null) {
-            if (!deletedRecordTypes.has(String(a.type ?? ''))) {
-              provenanceRejected.push({ op, reason: 'erasure_operation_forbidden' });
-            }
-          } else if (typeof op.before === 'object' && !Array.isArray(op.before)) {
-            const b = op.before as Record<string, MindValue>;
-            const illegalRecChange = Object.keys(a).some(
-              k => !allowedErasureRecordMutableCols.has(k) && canonical(a[k]) !== canonical(b[k]),
-            );
-            if (illegalRecChange) {
-              provenanceRejected.push({ op, reason: 'erasure_operation_forbidden' });
-            }
-          }
-        } else if (op.op === 'memory_record_evidence' && op.after !== null) {
-          if (op.before !== null || typeof op.after !== 'object' || Array.isArray(op.after)) {
-            provenanceRejected.push({ op, reason: 'erasure_operation_forbidden' });
-            continue;
-          }
-          const a = op.after as Record<string, MindValue>;
-          const targetRec = insertedRecordPaths.get(String(a.record_path ?? ''));
-          const payloadKey = JSON.stringify([a.field, a.value, a.conversation_id, a.request_id, a.created_at]);
-          const isRelocatedEv = Boolean(targetRec && deletedRecEvPayloadKeys.has(payloadKey));
-          const isNeutralMarker = Boolean(
-            targetRec &&
-              String(a.field ?? '') === 'name' &&
-              String(a.conversation_id ?? '') === NEUTRAL_IDENTITY_CONVERSATION_ID &&
-              String(a.request_id ?? '') === NEUTRAL_IDENTITY_REQUEST_ID &&
-              /^record-[0-9a-f]{8}$/.test(String(targetRec.slug ?? '')) &&
-              String(a.value ?? '') === `Record ${String(targetRec.slug).slice(7)}`,
-          );
-          if (!isRelocatedEv && !isNeutralMarker) {
-            provenanceRejected.push({ op, reason: 'erasure_operation_forbidden' });
-          }
-        }
-      }
+      validateErasureChangeset(db, ops, protectedTypes, provenanceRejected);
     }
 
     const batchFactTypeById = new Map<string, string>();
+    const batchFactTextById = new Map<string, string>();
     const batchFactEvByFactId = new Map<string, Record<string, MindValue>[]>();
     for (const op of ops) {
       if (op.op === 'memory_facts' && op.after !== null && typeof op.after === 'object' && !Array.isArray(op.after)) {
         const after = op.after as Record<string, MindValue>;
-        batchFactTypeById.set(String(after.id ?? ''), String(after.type ?? ''));
+        const fid = String(after.id ?? '');
+        batchFactTypeById.set(fid, String(after.type ?? ''));
+        batchFactTextById.set(fid, String(after.fact ?? ''));
       } else if (
         op.op === 'memory_fact_evidence' &&
         op.after !== null &&
@@ -652,8 +589,19 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
       const row = db.prepare('SELECT type FROM memory_facts WHERE id=?').get(factId) as { type?: string } | undefined;
       return String(row?.type ?? '');
     };
+    const resolveFactText = (factId: string): string => {
+      const fromBatch = batchFactTextById.get(factId);
+      if (fromBatch !== undefined) return fromBatch;
+      const row = db.prepare('SELECT fact FROM memory_facts WHERE id=?').get(factId) as { fact?: string } | undefined;
+      return String(row?.fact ?? '');
+    };
     const isOwnerEvidenceRow = (ev: Record<string, unknown>): boolean =>
       String(ev.provenance_origin ?? '') === 'owner' && String(ev.role ?? '') === 'owner';
+    const isIntrospectCommit = context.origin === 'turn' || context.kind === 'introspect';
+    const isDirectProtectedIntrospectEvidence = (ev: Record<string, unknown>, factText: string): boolean =>
+      isOwnerEvidenceRow(ev) &&
+      String(ev.attestation ?? 'direct') === 'direct' &&
+      String(ev.quote ?? '').trim() === factText.trim();
 
     for (const op of ops) {
       if (
@@ -676,10 +624,20 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
           continue;
         }
         if (op.op === 'memory_fact_evidence' && !isErasureChangeset) {
-          const targetType = resolveFactType(String(ev.fact_id ?? ''));
-          if (protectedTypes.has(targetType) && !isOwnerEvidenceRow(ev)) {
-            provenanceRejected.push({ op, reason: 'provenance_owner_required' });
-            continue;
+          const targetFactId = String(ev.fact_id ?? '');
+          const targetType = resolveFactType(targetFactId);
+          if (protectedTypes.has(targetType)) {
+            if (!isOwnerEvidenceRow(ev)) {
+              provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+              continue;
+            }
+            if (isIntrospectCommit && String(ev.attestation ?? 'direct') === 'direct') {
+              const targetFactText = resolveFactText(targetFactId);
+              if (!targetFactText || String(ev.quote ?? '').trim() !== targetFactText.trim()) {
+                provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+                continue;
+              }
+            }
           }
         }
       }
@@ -763,18 +721,21 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
             provenanceRejected.push({ op, reason: 'provenance_owner_required' });
             continue;
           }
-          if (context.origin === 'turn' && String(after.status ?? '') === 'active') {
-            const hasOwnerEvInBatchForFact = evsForFact.some(isOwnerEvidenceRow);
-            const hasOwnerEvInDb =
+          if (isIntrospectCommit && String(after.status ?? '') === 'active') {
+            const factText = String(after.fact ?? '');
+            const hasMatchingDirectInBatch = evsForFact.some(ev =>
+              isDirectProtectedIntrospectEvidence(ev, factText),
+            );
+            const hasMatchingDirectInDb =
               before !== null &&
-              Boolean(
+              (
                 db
                   .prepare(
-                    "SELECT 1 FROM memory_fact_evidence WHERE fact_id=? AND provenance_origin='owner' AND role='owner' LIMIT 1",
+                    "SELECT provenance_origin, role, attestation, quote FROM memory_fact_evidence WHERE fact_id=? AND provenance_origin='owner' AND role='owner' AND attestation='direct'",
                   )
-                  .get(fid),
-              );
-            if (!hasOwnerEvInBatchForFact && !hasOwnerEvInDb) {
+                  .all(fid) as Record<string, unknown>[]
+              ).some(ev => isDirectProtectedIntrospectEvidence(ev, factText));
+            if (!hasMatchingDirectInBatch && !hasMatchingDirectInDb) {
               provenanceRejected.push({ op, reason: 'provenance_owner_required' });
               continue;
             }

@@ -46,7 +46,7 @@ Typed memory has exactly **four closed types** (`TypedMemoryType = 'world' | 'us
 
 **No legacy graph coexistence**:
 
-- Legacy graph tables (`nodes`, `edges`, `triggers`, `evidence`, `cue_embeddings`) and legacy `self`/introspection-evidence memory paths are deleted. Typed memory (`memory_records`, `memory_facts`, `memory_fact_evidence`, plus `tombstones`) is the sole durable memory model in `memory.sqlite`.
+- Legacy graph tables (`nodes`, `edges`, `triggers`, `evidence`, `cue_embeddings`) and legacy `self`/introspection-evidence memory paths are deleted. Typed memory (`memory_records`, `memory_facts`, `memory_fact_evidence`, `memory_record_evidence`, plus `tombstones`) is the sole durable memory model in `memory.sqlite`.
 
 ### 2. Storage location, SQL schema, and Mind journal consistency
 
@@ -54,7 +54,7 @@ Typed memory is the sole schema inside **`memory.sqlite`** ([`apps/core/src/modu
 
 #### 2.1 Authoritative SQL schema (`memory.sqlite`)
 
-`memory.sqlite` contains **only** the typed-memory domain tables (`memory_records`, `memory_facts`, `memory_fact_evidence`), the hard-forget/rewind `tombstones` barrier table, the derived FTS/bigram virtual tables, and the Mind journal's `applied` table. Legacy `nodes`, `edges`, `triggers`, `evidence`, `cue_embeddings`, `nodes_fts`, `nodes_bi`, and `legacy_ref` columns/indexes are removed:
+`memory.sqlite` contains **only** the typed-memory domain tables (`memory_records`, `memory_facts`, `memory_fact_evidence`, `memory_record_evidence`), the hard-forget/rewind `tombstones` barrier table, the derived FTS/bigram virtual tables, and the Mind journal's `applied` table. Legacy `nodes`, `edges`, `triggers`, `evidence`, `cue_embeddings`, `nodes_fts`, `nodes_bi`, and `legacy_ref` columns/indexes are removed:
 
 ```sql
 CREATE TABLE memory_records (
@@ -106,7 +106,7 @@ CREATE INDEX memory_facts_record_status
   ON memory_facts(record_path, status, valid_from DESC, id);
 CREATE INDEX memory_facts_type_status
   ON memory_facts(type, status, valid_from DESC, id);
-CREATE INDEX memory_facts_dedup
+CREATE INDEX memory_facts_record_norm
   ON memory_facts(record_path, status, normalized_fact);
 
 CREATE TABLE memory_fact_evidence (
@@ -119,6 +119,7 @@ CREATE TABLE memory_fact_evidence (
   quote TEXT NOT NULL,
   start INTEGER NOT NULL DEFAULT 0,
   end INTEGER NOT NULL DEFAULT 0 CHECK(end >= start),
+  attestation TEXT NOT NULL DEFAULT 'direct' CHECK(attestation IN ('direct','inherited')),
   created_at INTEGER NOT NULL,
   PRIMARY KEY(fact_id, conversation_id, request_id, role, start)
 );
@@ -126,15 +127,25 @@ CREATE TABLE memory_fact_evidence (
 CREATE INDEX memory_fact_evidence_turn
   ON memory_fact_evidence(conversation_id, request_id);
 
-CREATE TABLE tombstones (
-  id TEXT PRIMARY KEY,
+CREATE TABLE memory_record_evidence (
+  record_path TEXT NOT NULL REFERENCES memory_records(path),
+  field TEXT NOT NULL CHECK(field IN ('record','name','alias','goal','lifecycle','summary')),
+  value TEXT NOT NULL,
   conversation_id TEXT NOT NULL,
-  request_id TEXT,
-  created_at INTEGER NOT NULL
+  request_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY(record_path, field, value, conversation_id, request_id)
 );
 
-CREATE INDEX tombstones_turn
-  ON tombstones(conversation_id, request_id);
+CREATE INDEX memory_record_evidence_turn
+  ON memory_record_evidence(conversation_id, request_id);
+
+CREATE TABLE tombstones (
+  id TEXT PRIMARY KEY,
+  scope TEXT NOT NULL CHECK(scope IN ('turns')),
+  spans TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
 ```
 
 #### 2.2 Derived search indexes (non-journaled, rebuildable)
@@ -167,12 +178,12 @@ CREATE VIRTUAL TABLE memory_facts_bi_vocab USING fts5vocab(memory_facts_bi, 'ins
 
 #### 2.3 Mind journal, Merkle digests, and ADR-0024 compliance
 
-- **Participant table registration**: `memoryTables` in [`apps/core/src/modules/memory/store.ts`](../../apps/core/src/modules/memory/store.ts) registers **only** `memory_records`, `memory_facts`, `memory_fact_evidence`, and `tombstones`. Every typed-memory mutation produces `Op` records through `memoryOp(...)` and commits through Pulse's `MindLog.commit(...)` ([`apps/core/src/modules/pulse/log.ts`](../../apps/core/src/modules/pulse/log.ts)).
+- **Participant table registration**: `memoryTables` in [`apps/core/src/modules/memory/store.ts`](../../apps/core/src/modules/memory/store.ts) registers **only** `memory_records`, `memory_facts`, `memory_fact_evidence`, `memory_record_evidence`, and `tombstones`. Every typed-memory mutation produces `Op` records through `memoryOp(...)` and commits through Pulse's `MindLog.commit(...)` ([`apps/core/src/modules/pulse/log.ts`](../../apps/core/src/modules/pulse/log.ts)). `memory_fact_evidence.attestation` (`'direct' | 'inherited'`) distinguishes independently sufficient testimony from contextual or carried-forward refinement lineage; `memory_record_evidence` tracks per-field provenance (`record`, `name`, `alias`, `goal`, `lifecycle`, `summary`) so hard erasure removes or reconstructs record metadata supported solely by erased turns; and `tombstones` records append-only turn barriers (`scope = 'turns'`, JSON-serialized `spans` of `[conversation_id, request_id]` pairs).
 - **Crash recovery and replay**: Because `changesets` in `pulse.sqlite` is the single commit point ([ADR-0022](0022-mind.md)), any crash between journal append and `memory.sqlite` apply converges deterministically on startup replay via `rowParticipant` ([`apps/core/src/runtime/mind-rows.ts`](../../apps/core/src/runtime/mind-rows.ts)).
 - **Schema evolution ([ADR-0024](0024-journal-row-projection.md))**: New proposals are validated against the full column set in `rowParticipant.validate`, while historical committed rows project surviving columns with `NULL` for future appended nullable columns.
 - **Tamper-digest integrity**: `rowMerkle` ([`apps/core/src/runtime/mind-merkle.ts`](../../apps/core/src/runtime/mind-merkle.ts)) computes table digests strictly over the typed-memory `memoryTables` schema.
 - **Changeset visibility**:
-  - Register `memory_records` (`['path', 'type', 'name', 'entity_kind', 'lifecycle_status', 'goal', 'summary']`), `memory_facts` (`['record_path', 'type', 'fact', 'fact_date', 'status', 'provenance_origin', 'source', 'forget_reason']`), `memory_fact_evidence` (`['fact_id', 'conversation_id', 'request_id', 'provenance_origin', 'role', 'quote']`), and `tombstones` in `visibleFields` in [`apps/core/src/modules/pulse/views.ts`](../../apps/core/src/modules/pulse/views.ts) (removing legacy `nodes`, `edges`, `triggers`, `evidence`, and materialized legacy revisions).
+  - Register `memory_records` (`['path', 'type', 'name', 'entity_kind', 'lifecycle_status', 'goal', 'summary']`), `memory_facts` (`['record_path', 'type', 'fact', 'fact_date', 'status', 'provenance_origin', 'source', 'forget_reason']`), `memory_fact_evidence` (`['fact_id', 'conversation_id', 'request_id', 'provenance_origin', 'role', 'quote']`), `memory_record_evidence` (`['record_path', 'field', 'value', 'conversation_id', 'request_id']`), and `tombstones` (`['scope']`) in `visibleFields` in [`apps/core/src/modules/pulse/views.ts`](../../apps/core/src/modules/pulse/views.ts) (removing legacy `nodes`, `edges`, `triggers`, `evidence`, and materialized legacy revisions).
   - Changeset origins and kinds map cleanly to typed-memory operations:
     - `memory_write` tool -> `origin: 'tool'`, `kind: 'memory_write'`, `summary: "memory_write <taskId>:<callId>"`
     - `memory_forget` tool -> `origin: 'tool'`, `kind: 'memory_forget'`, `summary: "memory_forget <taskId>:<callId>"`
@@ -385,7 +396,7 @@ Additional provenance invariants:
   1. **Tool layer** ([`apps/core/src/modules/pulse/tools.ts`](../../apps/core/src/modules/pulse/tools.ts) for `memory_write` and `memory_forget`): resolves verified provenance from `conversations` before planning any mutation and rejects unauthorized origins immediately.
   2. **Planner & Mind participant validator layer** ([`apps/core/src/modules/memory/typed.ts`](../../apps/core/src/modules/memory/typed.ts) and [`apps/core/src/modules/memory/store.ts`](../../apps/core/src/modules/memory/store.ts)): `memory`'s `participant.validate` rejects any `memory_facts` insert/update where `type IN ('user_profile', 'behavior')` and `provenance_origin !== 'owner'`.
   3. **Post-turn introspection layer** ([`apps/core/src/modules/pulse/introspection.ts`](../../apps/core/src/modules/pulse/introspection.ts)): introspection emits typed-memory proposals only. M3 emits `owner: ''` in `buildEvidenceTurns` and excludes non-owner inputs in `buildSettledRuns`. Any typed-memory proposals emitted by introspection for `user_profile` or `behavior` MUST include at least one verbatim `role: 'owner'` quote verified by `exactQuote` against an `origin: 'owner'` turn; `routine`, `backgroundTask`, `pulse`, and `internalFeedback` turns can never satisfy this check.
-- **Evidence recording**: Every persisted fact writes at least one `memory_fact_evidence` row recording `(fact_id, conversation_id, request_id, provenance_origin, role, quote, start, end, created_at)`. When `memory_write` supplies `meta.quote` on an owner turn, Core validates it with `exactQuote` against the active turn; when omitted, Core still records durable turn provenance `(conversation_id, request_id, provenance_origin, role: origin === 'owner' ? 'owner' : 'wivyn', quote: '', start: 0, end: 0)` (or a scrubbed non-secret excerpt) so every fact has an auditable origin and rewind/forgetting hook.
+- **Evidence recording**: Every persisted fact writes at least one `memory_fact_evidence` row recording `(fact_id, conversation_id, request_id, provenance_origin, role, quote, start, end, attestation, created_at)`. When `memory_write` supplies `meta.quote` on an owner turn, Core validates it with `exactQuote` against the active turn; when omitted, Core still records durable turn provenance `(conversation_id, request_id, provenance_origin, role: origin === 'owner' ? 'owner' : 'wivyn', quote: '', start: 0, end: 0)` (or a scrubbed non-secret excerpt) so every fact has an auditable origin and rewind/forgetting hook.
 
 ### 7. Secret and sensitive PII guard
 
@@ -427,7 +438,7 @@ Per the explicit owner decision ("别做兼容，而是去重构"), M5 performs 
    - Remove legacy introspection-evidence graph encoding, legacy `memory_remember` / `memory_revise` tools, legacy `self` memory bridges, and `memory/typed-sleep-legacy.ts`.
    - `self.sqlite` retains only Wivyn's own learned self-model (`soul` / `owner_state`), with zero legacy graph-node evidence coupling or duplication into `memory_facts`.
 4. **Exclusive typed-memory callers**:
-   - Prompt assembly (`section('typed_memory')`), tools (`memory_write`, `memory_forget`, `memory_recall`), pulse introspection, sleep consolidation, routines, rewind/compensation, and `packages/protocol` all operate exclusively on `memory_records`, `memory_facts`, `memory_fact_evidence`, and `tombstones`.
+   - Prompt assembly (`section('typed_memory')`), tools (`memory_write`, `memory_forget`, `memory_recall`), pulse introspection, sleep consolidation, routines, rewind/compensation, and `packages/protocol` all operate exclusively on `memory_records`, `memory_facts`, `memory_fact_evidence`, `memory_record_evidence`, and `tombstones`.
 5. **No data migration**:
    - Pre-M5 legacy graph rows and `standing_orders` rows are not migrated or backfilled into typed memory; there is no `'migration'` provenance origin or `'migrated'` fact source.
 
@@ -454,7 +465,7 @@ Because sleep consolidation makes zero LLM calls and performs only deterministic
 ### 10. Test plan
 
 1. **Schema, journal replay, ADR-0024 projection, rewind/compensation, and rollback**:
-   - `memory.sqlite` initializes cleanly with typed-memory tables (`memory_records`, `memory_facts`, `memory_fact_evidence`, `tombstones`) and derived FTS/bigram indexes, with no legacy graph tables or `legacy_ref`.
+   - `memory.sqlite` initializes cleanly with typed-memory tables (`memory_records`, `memory_facts`, `memory_fact_evidence`, `memory_record_evidence`, `tombstones`) and derived FTS/bigram indexes, with no legacy graph tables or `legacy_ref`.
    - Crash between `pulse.sqlite` journal append and `memory.sqlite` apply converges cleanly on startup replay with FTS/bigram indexes in sync.
    - `pulse.revert`, `pulse.revertSleep`, `pulse.forget`, and `rewind` (`remember` and `erase` modes) properly compensate or tombstone typed records, facts, and evidence without legacy node paths or materialized legacy revisions.
 2. **Typed taxonomy, record resolution, and write-time deduplication**:

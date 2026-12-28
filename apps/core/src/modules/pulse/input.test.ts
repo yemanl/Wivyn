@@ -394,6 +394,7 @@ test('historical injection row images without window metadata remain replayable 
     id: `old-${seq}`,
     seq,
     origin: 'owner',
+    kind: 'owner_revise',
     summary: 'Historical injection shape',
     createdAt: 1000,
     ops: [

@@ -107,6 +107,8 @@ function normalizeForSecretScan(text: string): string {
       out += '=';
     } else if (code === 0xff1a) {
       out += ':';
+    } else if (code === 0x2010 || code === 0x2011 || code === 0xff0d) {
+      out += '-';
     } else if (
       code === 0x00a0 ||
       code === 0x1680 ||
@@ -142,6 +144,13 @@ function hasValidCredentialLabelBoundary(text: string, labelStart: number): bool
 }
 
 const PASSWORD_LABEL_SRC = 'password|passwd|pwd|passphrase';
+// General qualifier phrase between a credential label and its assignment separator.
+// Permits punctuation-separated qualifiers (e.g. AT&T, ACME (production), ACME/Prod, Wi-Fi, https://example.com)
+// while stopping at newlines, clause/sentence boundaries, and trailing assignment delimiters.
+const CREDENTIAL_QUALIFIER_TOKEN_SRC = '(?:[^\\s,;!?。；，！？=:.\\r\\n]|[:.](?=\\S))+';
+const CREDENTIAL_QUALIFIER_SRC =
+  `(?:\\s*\\([^()\\r\\n]{1,80}\\))?(?:\\s+(?:for|of|to|on|at|in)\\s+(?:${CREDENTIAL_QUALIFIER_TOKEN_SRC}\\s+){0,19}?${CREDENTIAL_QUALIFIER_TOKEN_SRC})?`;
+
 const CREDENTIAL_CODE_LABEL_SRC = [
   'recovery\\s+codes?',
   'backup\\s+codes?',
@@ -179,7 +188,7 @@ const TIER_A_PATTERNS: readonly {
     pattern:
       new RegExp(
         `(?:(?<![A-Za-z0-9])|(?<=[a-z]))(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b["'\x60]?` +
-          `(?:\\s+(?:for|of|to|on|at|in)\\s+(?:[\\p{L}\\p{M}0-9._'-]+\\s+){0,19}?[\\p{L}\\p{M}0-9._'-]+)?` +
+          CREDENTIAL_QUALIFIER_SRC +
           `(?:\\s*(?:(?:is|was|are|were|equals?|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*)?(=|:|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|` +
           `\\s+(is|was|are|were|equals?|to|as|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*(?:=|:|->|=>|[-–—])?\\s*)` +
           '(?:(["\x27`])([^\\r\\n]+?)\\3|([^\\s"\x27`,;。；，}\\]]{1,}))',
@@ -353,7 +362,7 @@ const TIER_A_PATTERNS: readonly {
         'encryption[_ -]?key|master[_ -]?key|session[_ -]?key|access[_ -]?token|' +
         'refresh[_ -]?token|auth[_ -]?token|client[_ -]?secret|secret[_ -]?key|' +
         'private[_ -]?key|token|secret)\\b(["\'`])?' +
-        '(?:\\s+(?:for|of|to|on|at|in)\\s+(?:[\\p{L}\\p{M}0-9._\'-]+\\s+){0,19}?[\\p{L}\\p{M}0-9._\'-]+)?' +
+        CREDENTIAL_QUALIFIER_SRC +
         '\\s*(?:(?:is|was)\\s*)?(=|:|->|=>)\\s*' +
         '(?:(["\'`])([^\\r\\n]+?)\\4|([^\\s"\'`,;。；，}\\]]{1,}))',
       'giu',
@@ -382,7 +391,7 @@ const TIER_A_PATTERNS: readonly {
         'encryption[_ -]?key|master[_ -]?key|session[_ -]?key|access[_ -]?token|' +
         'refresh[_ -]?token|auth[_ -]?token|client[_ -]?secret|secret[_ -]?key|' +
         'private[_ -]?key|secret|token)\\b|' +
-        '(?:密钥|私钥|访问令牌))["\'`]?(?:\\s+(?:for|of|to|on|at|in)\\s+(?:[\\p{L}\\p{M}0-9._\'-]+\\s+){0,19}?[\\p{L}\\p{M}0-9._\'-]+)?\\s*(?:(?:is|was|to|是|为|改为|设为)\\s*(?:=|:|：|->|=>|[-–—])?\\s*|(?:=|:|：|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|\\s+)["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
+        '(?:密钥|私钥|访问令牌))["\'`]?' + CREDENTIAL_QUALIFIER_SRC + '\\s*(?:(?:is|was|to|是|为|改为|设为)\\s*(?:=|:|：|->|=>|[-–—])?\\s*|(?:=|:|：|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|\\s+)["\'`]?([A-Za-z0-9._~+/=-]{16,})["\'`]?',
       'giu',
     ),
     check: (match, text) => Boolean(match[1] && !isSavedElsewhereTail(text, match.index ?? 0, match[1]) && isHighEntropySecret(match[1])),
@@ -478,18 +487,20 @@ const TIER_B_PATTERNS: readonly {
       '(?:\\bNo\\.?\\s*)?(?:\\b|#)[0-9]{1,6}(?:[A-Za-z]|[-/][A-Za-z0-9]{1,5})?\\s+(?:[NSEW]\\.?\\s+)?((?:[\\p{L}0-9][\\p{L}\\p{M}0-9\'.-]*\\s+){1,7})' +
         '(?:Street|Avenue|Road|Boulevard|Lane|Drive|Way|Court|Place|Parkway|Circle|Terrace|Square|Trail|Crescent|Close|Mews|Grove|Alley|Plaza|Highway|Row|Gardens|Walk|Heights|Loop|Pass|Pike|Commons|' +
         'St|Ave|Rd|Blvd|Ln|Dr|Ct|Pl|Pkwy|Cir|Ter|Sq|Trl|Cres|Hwy)(?:\\.(?!\\w)|\\b)(?:\\s+(?:NE|NW|SE|SW|N|S|E|W)\\b)?' +
-        '(?:[,\\s]+(?:Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat|Room|Floor|#)\s*[A-Za-z0-9-]+)?' +
+        '(?:[,\\s]+(?:(?:Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat|Room|Floor|Bldg\\.?|Building|#)\\s*(?:#\\s*)?(?:[0-9]+[A-Za-z]?(?:-[A-Za-z0-9]+)?|[A-Za-z]{1,3}-?[0-9]+[A-Za-z0-9-]*|[A-Za-z](?![A-Za-z0-9]))|[0-9]+(?:st|nd|rd|th)\\s+(?:Floor|Fl\\.?))){0,3}' +
         '(?:[,\\s]+[A-Za-z][A-Za-z\\s.-]{1,30},?\\s+[A-Z]{2}\\s+\\d{5}(?:-\\d{4})?)?',
       'giu',
     ),
     check: match => hasValidStreetNameWords(match[1] ?? ''),
   },
-  // House number + street name + Apt/Suite/Ste/Unit/Flat without thoroughfare suffix (e.g. "123 Main Apt 4", "123 Main Suite 5")
+  // House number + street name + Apt/Suite/Ste/Unit/Flat without thoroughfare suffix (e.g. "123 Main Apt 4", "123 Main, Suite 5")
   {
     category: 'street_address',
     pattern: new RegExp(
-      '(?:\\bNo\\.?\\s*)?(?:\\b|#)[0-9]{1,6}(?:[A-Za-z]|[-/][A-Za-z0-9]{1,5})?\\s+(?:[NSEW]\\.?\\s+)?((?:[\\p{L}0-9][\\p{L}\\p{M}0-9\'.-]*\\s+){1,7}?)(?:,\\s*)?' +
-        '(Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat)\\s*(#\\s*[A-Za-z0-9-]+|[0-9]+[A-Za-z]?(?:-[A-Za-z0-9]+)?|[A-Za-z][0-9]+[A-Za-z0-9-]*)\\b(?!\\.[0-9])',
+      '(?:\\bNo\\.?\\s*)?(?:\\b|#)[0-9]{1,6}(?:[A-Za-z]|[-/][A-Za-z0-9]{1,5})?\\s+(?:[NSEW]\\.?\\s+)?((?:[\\p{L}0-9][\\p{L}\\p{M}0-9\'.-]*\\s+){0,6}[\\p{L}0-9][\\p{L}\\p{M}0-9\'.-]*)(?:,\\s*|\\s+)' +
+        '(Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat)\\s*(#\\s*[A-Za-z0-9-]+|[0-9]+[A-Za-z]?(?:-[A-Za-z0-9]+)?|[A-Za-z]{1,3}-?[0-9]+[A-Za-z0-9-]*)\\b(?!\\.[0-9])' +
+        '(?:[,\\s]+(?:(?:Apt\\.?|Apartment|Suite|Ste\\.?|Unit|Flat|Room|Floor|Bldg\\.?|Building|#)\\s*(?:#\\s*)?(?:[0-9]+[A-Za-z]?(?:-[A-Za-z0-9]+)?|[A-Za-z]{1,3}-?[0-9]+[A-Za-z0-9-]*|[A-Za-z](?![A-Za-z0-9]))|[0-9]+(?:st|nd|rd|th)\\s+(?:Floor|Fl\\.?))){0,2}' +
+        '(?:[,\\s]+[A-Za-z][A-Za-z\\s.-]{1,30},?\\s+[A-Z]{2}\\s+\\d{5}(?:-\\d{4})?)?',
       'giu',
     ),
     check: match => {

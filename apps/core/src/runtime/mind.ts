@@ -29,9 +29,7 @@ export type ChangesetDraft = {
   /** Optional sanitized tool receipt persisted atomically inside the journal append transaction (not hashed). */
   toolReceipt?: { summary: string; build: (changesetId: string, rejected: readonly Rejection[]) => string } | undefined;
 };
-// Changesets journaled before kinds existed carry none, and their hash was taken without one.
-export type ChangesetRecord = Omit<ChangesetDraft, 'kind' | 'toolReceipt'> & {
-  kind?: ChangesetKind;
+export type ChangesetRecord = Omit<ChangesetDraft, 'toolReceipt'> & {
   id: string;
   seq: number;
   createdAt: number;
@@ -41,6 +39,7 @@ export type ChangesetRecord = Omit<ChangesetDraft, 'kind' | 'toolReceipt'> & {
 };
 export type ValidationContext = {
   origin: ChangesetOrigin;
+  kind?: ChangesetKind;
   id?:string;
   sleep?: { id:string; phase:number; data?:MindValue };
   turn?: TurnRef;

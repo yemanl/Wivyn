@@ -369,6 +369,72 @@ function extractContentTokensSequence(text: string): string[] {
   return out;
 }
 
+function scanBalancedUnitGroup(text: string, openIdx: number): number {
+  const openChar = text[openIdx];
+  const closeChar = openChar === '(' ? ')' : openChar === '[' ? ']' : '';
+  if (!closeChar) return -1;
+  let depth = 0;
+  let hasUnitLetter = false;
+  for (let i = openIdx; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === openChar) {
+      depth++;
+    } else if (ch === closeChar) {
+      depth--;
+      if (depth === 0) {
+        if (!hasUnitLetter) return -1;
+        let end = i + 1;
+        const pow = /^(?:\s*\^\s*[+-]?\d+|[+-]?\d+)/.exec(text.slice(end));
+        if (pow) end += pow[0].length;
+        return end;
+      }
+    } else if (/[A-Za-zµμΩ]/.test(ch)) {
+      hasUnitLetter = true;
+    } else if (!/[0-9\s/*·×^+\-.,()\[\]]/.test(ch)) {
+      return -1;
+    }
+  }
+  return -1;
+}
+
+// Extend a matched unitized value span across grouped/parenthesized compound unit factors
+// (e.g. `1e3 W / (mm2)`, `1e3 W / (Mm2 · K)`, `1e3 W / ((mm2) · K)`), preserving exact case.
+// If a trailing unit operator cannot be parsed cleanly (e.g. unbalanced paren or custom delimiter),
+// conservatively include the trailing token so distinct case-sensitive prefixes never collapse.
+function extendCompoundUnitTail(text: string, end: number): number {
+  let pos = end;
+  while (pos < text.length) {
+    const opMatch = /^\s*[/*·×]\s*/.exec(text.slice(pos));
+    if (!opMatch) break;
+    const afterOp = pos + opMatch[0].length;
+    if (afterOp >= text.length) break;
+    const ch = text[afterOp]!;
+    if (ch === '(' || ch === '[') {
+      const groupEnd = scanBalancedUnitGroup(text, afterOp);
+      if (groupEnd > afterOp) {
+        pos = groupEnd;
+        continue;
+      }
+      const unparsed = /^[^\s,;.!?。；，！？]+/.exec(text.slice(afterOp));
+      if (unparsed && /[A-Za-zµμΩ]/.test(unparsed[0])) {
+        pos = afterOp + unparsed[0].length;
+      }
+      break;
+    }
+    const atom = /^[A-Za-zµμΩ]+(?:\s*\^\s*[+-]?\d+|[+-]?\d+)?(?![A-Za-zµμΩ0-9_^])/.exec(text.slice(afterOp));
+    if (atom) {
+      pos = afterOp + atom[0].length;
+      continue;
+    }
+    const unparsed = /^[^\s,;.!?。；，！？]+/.exec(text.slice(afterOp));
+    if (unparsed && /[A-Za-zµμΩ]/.test(unparsed[0])) {
+      pos = afterOp + unparsed[0].length;
+    }
+    break;
+  }
+  return pos;
+}
+
 function extractValueOccurrences(fact: string): ValueOccurrence[] {
   const preserved = stripThousandsCommas(normalizeUnicodeOperators(fact.normalize('NFKC')));
   const folded = preserved.toLocaleLowerCase('en');
@@ -384,13 +450,29 @@ function extractValueOccurrences(fact: string): ValueOccurrence[] {
         if (!unitCandidate || ENGLISH_STOPWORDS.has(unitCandidate)) continue;
       }
       const start = match.index ?? 0;
-      const end = start + match[0].length;
+      let end = start + match[0].length;
+      let preserveCase = Boolean(spec.preserveUnitCase);
+      if (preserveCase && !/^[+-]?\s*[$€¥£]/.test(match[0])) {
+        end = extendCompoundUnitTail(preserved, end);
+      } else if (!preserveCase) {
+        // Also catch numbers directly followed by a parenthesized compound unit expression like `1e3 (W / mm²)`.
+        const parenStart = /^(?:\s*|-)([(\[])/.exec(preserved.slice(end));
+        if (parenStart) {
+          const openIdx = end + parenStart[0].length - 1;
+          const groupEnd = scanBalancedUnitGroup(preserved, openIdx);
+          if (groupEnd > openIdx && /[/*·×^]/.test(preserved.slice(openIdx, groupEnd))) {
+            end = extendCompoundUnitTail(preserved, groupEnd);
+            preserveCase = true;
+          }
+        }
+      }
       if (claimed.some(span => start < span.end && end > span.start)) continue;
+      const matchedText = preserveCase ? preserved.slice(start, end) : sourceText.slice(start, end);
       claimed.push({
         start,
         end,
-        raw: match[0].toLocaleLowerCase('en'),
-        value: canonicalizeCriticalSpan(match[0], Boolean(spec.preserveUnitCase)),
+        raw: matchedText.toLocaleLowerCase('en'),
+        value: canonicalizeCriticalSpan(matchedText, preserveCase),
       });
     }
   }

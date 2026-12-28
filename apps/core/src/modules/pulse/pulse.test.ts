@@ -9,7 +9,7 @@ import { defineModule } from '../../runtime/module.js';
 import type { MindParticipant, Op } from '../../runtime/mind.js';
 import { openCore } from '../../testing/core.js';
 import { testParticipant } from '../../testing/mind-participant.js';
-import { mindLog, LOG_SCHEMA, KIND_SCHEMA } from './log.js';
+import { mindLog, LOG_SCHEMA } from './log.js';
 import { APPLIED_SCHEMA, appliedThrough, applyOnce, hash, openMindStore } from '../../runtime/mind-store.js';
 
 test('changesets persist rejections, invert once, record conflicts before replay and detect tampering', async () => {
@@ -150,7 +150,7 @@ test('SIGKILL after the log commit replays participants before conversation reco
 
 test('a failed participant catches up from the cached durable tail before the next commit', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-pulse-apply-'));
-  const journal = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA, KIND_SCHEMA]);
+  const journal = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA]);
   const store = await openMindStore(join(root, 'self.sqlite'), [APPLIED_SCHEMA]);
   let fail = true;
   const seen: number[] = [];
@@ -203,7 +203,7 @@ test('a failed participant catches up from the cached durable tail before the ne
 
 test('background verification yields, includes concurrent appends and reports a late corrupted record', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-chain-background-'));
-  const db = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA, KIND_SCHEMA]);
+  const db = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA]);
   const log = mindLog(
     db,
     () => [],

@@ -8,7 +8,7 @@ import { openEmotionStore, drives } from './store.js';
 import { emotionSleep } from './sleep.js';
 import { localDay } from '../../runtime/local-day.js';
 import { openMindStore } from '../../runtime/mind-store.js';
-import { mindLog, LOG_SCHEMA, KIND_SCHEMA } from '../pulse/log.js';
+import { mindLog, LOG_SCHEMA } from '../pulse/log.js';
 for (const seed of [160, 827, 9201])
   test(`seed ${seed}: daily/monthly movement, sensitivity bounds and conserved total over 90 local days`, async t => {
     const previous = process.env.TZ;
@@ -25,7 +25,7 @@ for (const seed of [160, 827, 9201])
       return state / 4294967296;
     };
     const store = await openEmotionStore(root, () => now),
-      journal = await openMindStore(join(root, 'journal.sqlite'), [LOG_SCHEMA, KIND_SCHEMA]);
+      journal = await openMindStore(join(root, 'journal.sqlite'), [LOG_SCHEMA]);
     const log = mindLog(
         journal,
         () => [store.participant],

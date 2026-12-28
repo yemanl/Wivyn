@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { APPLIED_SCHEMA, openMindStore } from './mind-store.js';
 import { rowParticipant } from './mind-rows.js';
-import { KIND_SCHEMA, LOG_SCHEMA, mindLog } from '../modules/pulse/log.js';
+import { LOG_SCHEMA, mindLog } from '../modules/pulse/log.js';
 
 test('historical rows survive column removal, cold replay and compensation while new writes reject removed columns', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-removed-column-'));
-  const journal = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA, KIND_SCHEMA]);
+  const journal = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA]);
   const path = join(root, 'memory/memory.sqlite');
   try {
     const oldSchema = `CREATE TABLE tombstones (id TEXT PRIMARY KEY, scope TEXT NOT NULL, spans TEXT NOT NULL, simhash TEXT, created_at INTEGER NOT NULL); ${APPLIED_SCHEMA}`;
@@ -67,7 +67,7 @@ test('historical rows survive column removal, cold replay and compensation while
 test('historical images give appended nullable columns SQL NULL, compensate correctly, and never relax new proposals or infer required defaults',async()=>{
  const root=await mkdtemp(join(tmpdir(),'wivyn-nullable-column-'));
  const schema=`CREATE TABLE records(id TEXT PRIMARY KEY,body TEXT NOT NULL); ${APPLIED_SCHEMA}`;
- const path=join(root,'self.sqlite'),journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA,KIND_SCHEMA]);
+ const path=join(root,'self.sqlite'),journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA]);
  let db=await openMindStore(path,[schema]);
  let participant=(await rowParticipant(db,'self',{records:{keys:['id'],columns:['id','body']}},()=>1000)).participant;
  const log=mindLog(journal,()=>[participant],()=>1000);

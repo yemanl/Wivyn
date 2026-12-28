@@ -42,8 +42,8 @@ export function quoteSupportsMetadata(quote: string, value: string): boolean {
   const chars = [...normVal];
   const first = chars[0]!;
   const last = chars.at(-1)!;
-  const leftBound = /[\p{L}\p{N}]/u.test(first) && !CJK_CHAR_RE.test(first) ? '(?<![\p{L}\p{N}])' : '';
-  const rightBound = /[\p{L}\p{N}]/u.test(last) && !CJK_CHAR_RE.test(last) ? '(?![\p{L}\p{N}])' : '';
+  const leftBound = /[\p{L}\p{N}]/u.test(first) && !CJK_CHAR_RE.test(first) ? '(?<![\\p{L}\\p{M}\\p{N}])' : '';
+  const rightBound = /[\p{L}\p{N}]/u.test(last) && !CJK_CHAR_RE.test(last) ? '(?![\\p{L}\\p{M}\\p{N}])' : '';
   return new RegExp(`${leftBound}${escapeRegExp(normVal)}${rightBound}`, 'u').test(normQuote);
 }
 

@@ -21,7 +21,7 @@ import { lazyMindParticipant, rowParticipant } from '../../runtime/mind-rows.js'
 import { introspection, WORKSPACE_SCHEMA, workspaceTables } from './introspection.js';
 import { defineModule, hook } from '../../runtime/module.js';
 import { openMindStore } from '../../runtime/mind-store.js';
-import { mindLog, readyMindLog, LOG_SCHEMA, KIND_SCHEMA } from './log.js';
+import { mindLog, readyMindLog, LOG_SCHEMA } from './log.js';
 import { mindQueue, QUEUE_SCHEMA, RETRY_SCHEMA } from './queue.js';
 import {
   mindInput,
@@ -149,7 +149,6 @@ export default defineModule(ctx => {
         'CREATE INDEX injections_latest ON injections(conversation_id,created_at);',
         WINDOW_VERSIONS_SCHEMA,
         WINDOW_VERSIONS_NULLABLE_SCHEMA,
-        KIND_SCHEMA,
         SLEEP_COOLDOWN_SCHEMA,
         REMINDERS_SCHEMA,
         TOOL_RECEIPTS_SCHEMA,

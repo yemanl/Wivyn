@@ -4,18 +4,21 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { mindLog, LOG_SCHEMA, KIND_SCHEMA } from './log.js';
+import { mindLog, LOG_SCHEMA } from './log.js';
 
 test('changesets hash their kind directly without legacy_kind fallback', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-kind-'));
   const db = new DatabaseSync(join(root, 'pulse.sqlite'));
   try {
     db.exec(LOG_SCHEMA);
-    db.exec(KIND_SCHEMA);
     assert.equal(
       db.prepare("SELECT 1 FROM pragma_table_info('changesets') WHERE name='legacy_kind'").get(),
       undefined,
     );
+    const kindCol = db.prepare('SELECT "notnull" FROM pragma_table_info(\'changesets\') WHERE name=\'kind\'').get() as
+      | { notnull: number }
+      | undefined;
+    assert.equal(kindCol?.notnull, 1, 'changesets.kind must be NOT NULL');
     const log = mindLog(
       db,
       () => [],
@@ -35,6 +38,14 @@ test('changesets hash their kind directly without legacy_kind fallback', async (
     db.prepare("UPDATE changesets SET kind='revert' WHERE id=?").run(latest.id);
     await log.verify();
     assert.equal(db.prepare("SELECT count(*) AS n FROM events WHERE kind='tamper'").get()!.n, 1);
+    assert.throws(() =>
+      log.commit({
+        origin: 'owner',
+        kind: '' as never,
+        summary: 'Invalid kind',
+        ops: [],
+      }),
+    );
     await log.close();
   } finally {
     db.close();

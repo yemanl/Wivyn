@@ -9,7 +9,7 @@ import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { openMindStore } from '../../runtime/mind-store.js';
 import { rowParticipant } from '../../runtime/mind-rows.js';
-import { LOG_SCHEMA, KIND_SCHEMA, mindLog } from '../pulse/log.js';
+import { LOG_SCHEMA, mindLog } from '../pulse/log.js';
 import { SELF_SCHEMA } from './schema.js';
 import { openSelfStore } from './store.js';
 import { selfReview } from './review.js';
@@ -238,7 +238,7 @@ test('a logged evidence-clock initialization survives cold replay of rows from b
     () => now,
   );
   let participant = oldRows.participant;
-  const journal = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA, KIND_SCHEMA]),
+  const journal = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA]),
     log = mindLog(
       journal,
       () => [participant],

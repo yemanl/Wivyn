@@ -447,7 +447,7 @@ export function forgetting(store: MemoryStore) {
           const remainingCurrentLifecycle = remainingForRecord.some(
             r => r.field === 'lifecycle' && String(r.value) === nextLifecycle,
           );
-          if (nextLifecycle !== 'active' && !remainingCurrentLifecycle) {
+          if (!remainingCurrentLifecycle) {
             const fallbackLifecycle = remainingForRecord
               .filter(r => r.field === 'lifecycle')
               .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];

@@ -4,25 +4,28 @@ import { performance } from 'node:perf_hooks';
 import type { DatabaseSync } from 'node:sqlite';
 import { detectRecordPathSecrets, hasRowSecrets } from '../../runtime/mind-secrets.js';
 import { canonical, hash, transaction } from '../../runtime/mind-store.js';
-import type { ChangesetKind } from '@wivyn/protocol';
+import { ChangesetKindSchema, type ChangesetKind } from '@wivyn/protocol';
 import type { ChangesetDraft, ChangesetRecord, MindParticipant, Rejection, Op } from '../../runtime/mind.js';
 
 export const LOG_SCHEMA = `CREATE TABLE changesets (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
   origin TEXT NOT NULL CHECK(origin IN ('turn','sleep','tool','owner','rewind','explore')),
+  kind TEXT NOT NULL,
   conversation_id TEXT, request_id TEXT, summary TEXT NOT NULL,
   ops TEXT NOT NULL, rejected TEXT NOT NULL, reverts TEXT REFERENCES changesets(id),
   created_at INTEGER NOT NULL, prev_hash BLOB NOT NULL, hash BLOB NOT NULL
 );
 CREATE TABLE events (id TEXT PRIMARY KEY, kind TEXT NOT NULL, detail TEXT NOT NULL, at INTEGER NOT NULL);`;
-export const KIND_SCHEMA = 'ALTER TABLE changesets ADD COLUMN kind TEXT;';
+export function parseChangesetKind(value: unknown): ChangesetKind {
+  return ChangesetKindSchema.parse(value);
+}
 const payload = ({ hash: _, ...record }: ChangesetRecord) => record;
 function decode(row: Record<string, unknown>): ChangesetRecord {
   return {
     id: String(row.id),
     seq: Number(row.seq),
     origin: row.origin as ChangesetRecord['origin'],
-    ...(row.kind == null ? {} : { kind: row.kind as ChangesetKind }),
+    kind: parseChangesetKind(row.kind),
     ...(row.conversation_id === null
       ? {}
       : { turn: { conversationId: String(row.conversation_id), requestId: String(row.request_id) } }),
@@ -136,6 +139,7 @@ export function mindLog(
   }
   function append(draft: ChangesetDraft, rejected: readonly Rejection[]) {
     const { toolReceipt, ...cleanDraft } = draft;
+    cleanDraft.kind = parseChangesetKind(cleanDraft.kind);
     // Drop the entire payload (including keys and group identifiers) before hashing.
     const sensitive = rejected.filter(({ op, reason }) =>
       reason === 'secret_or_pii_blocked' || hasRowSecrets(reason) || hasRowSecrets(op) ||
@@ -266,6 +270,7 @@ export function mindLog(
         rejected.push({ op, reason: 'participant_unavailable' });
     const context = (ops: readonly Op[]) => ({
       origin: draft.origin,
+      kind: draft.kind,
       ...(draft.turn ? { turn: draft.turn } : {}),
       now: now(),
       forgetting: draft.kind === 'forget' && (draft.origin === 'owner' || draft.origin === 'rewind') &&

@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
 import { mindCursor, mindPosition } from '../../runtime/mind-cursor.js';
-import type { MindLog } from './log.js';
+import { parseChangesetKind, type MindLog } from './log.js';
 import type { mindSleep } from './sleep.js';
 import type { mindExploration } from './exploration.js';
 import type { wakingPresence } from './presence.js';
@@ -100,7 +100,7 @@ export function pulseViews(
 ) {
   const summary = (row: Record<string, unknown>): ChangesetSummary => ({
     id: String(row.id),
-    kind: row.kind as ChangesetSummary['kind'],
+    kind: parseChangesetKind(row.kind),
     summary: String(row.summary).slice(0, 2000),
     origin: row.origin as ChangesetSummary['origin'],
     createdAt: new Date(Number(row.created_at)).toISOString(),

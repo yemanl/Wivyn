@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { localDay } from '../../runtime/local-day.js';
 import { directTestimonies, exactQuote } from '../../runtime/mind-evidence.js';
-import { createEvidenceAttachers, resolveEvidenceMetadata } from './typed-evidence.js';
+import { createEvidenceAttachers, createEvidencePusher, resolveEvidenceMetadata } from './typed-evidence.js';
 import type { EvidenceTurn, MindValue, Op, TurnRef } from '../../runtime/mind.js';
 import { memoryOp, type MemoryStore } from './store.js';
 import { hasOwnerFactProtection, resolveOrCreateRecord } from './typed-ops.js';
@@ -569,34 +569,7 @@ export function planTypedWrite(
   }
   const activeFacts = [...activeFactsMap.values()];
 
-  const localEvidenceKeys = new Set<string>();
-  const pushEvidenceRow = (ev: TypedFactEvidenceRow) => {
-    const key = JSON.stringify([ev.fact_id, ev.conversation_id, ev.request_id, ev.role, ev.start]);
-    if (localEvidenceKeys.has(key) || batchState?.evidenceKeys?.has(key)) return;
-    const already = store.db
-      .prepare(
-        'SELECT * FROM memory_fact_evidence WHERE fact_id=? AND conversation_id=? AND request_id=? AND role=? AND start=?',
-      )
-      .get(ev.fact_id, ev.conversation_id, ev.request_id, ev.role, ev.start) as
-      | TypedFactEvidenceRow
-      | undefined;
-    if (!already) {
-      ops.push(memoryOp('memory_fact_evidence', ev as unknown as MindValue));
-      localEvidenceKeys.add(key);
-      batchState?.evidenceKeys?.add(key);
-      if (batchState) {
-        if (!batchState.evidenceRows) batchState.evidenceRows = new Map();
-        const list = batchState.evidenceRows.get(ev.fact_id) ?? [];
-        list.push(ev);
-        batchState.evidenceRows.set(ev.fact_id, list);
-      }
-    } else if (already.attestation === 'inherited' && ev.attestation === 'direct') {
-      const upgraded: TypedFactEvidenceRow = { ...already, attestation: 'direct' };
-      ops.push(memoryOp('memory_fact_evidence', upgraded as unknown as MindValue, already as unknown as MindValue));
-      localEvidenceKeys.add(key);
-      batchState?.evidenceKeys?.add(key);
-    }
-  };
+  const pushEvidenceRow = createEvidencePusher(store, ops, batchState);
 
   const invalidateRecordSummaryIfPresent = () => {
     if (record.summary === null) return;

@@ -53,6 +53,33 @@ export function resolveEvidenceMetadata(
         }
       }
     }
+    // Resolve supplied aliases and explicit lifecycle changes (including explicit 'active' reactivation)
+    // against supporting testimony regardless of quotation count.
+    if (nextMeta.aliases?.length) {
+      const supportedAliases: string[] = [];
+      for (const rawAlias of nextMeta.aliases) {
+        const trimmed = rawAlias.trim();
+        if (!trimmed) continue;
+        const turns = metadataSupportingTurns(trimmed, sanitizedEvidenceList);
+        if (turns.length > 0) {
+          supportedAliases.push(trimmed);
+          metaAliasTurns.set(trimmed, turns);
+        }
+      }
+      if (supportedAliases.length > 0) {
+        nextMeta.aliases = supportedAliases;
+      } else {
+        delete nextMeta.aliases;
+      }
+    }
+    if (nextMeta.lifecycleStatus !== undefined) {
+      const turns = metadataSupportingTurns(nextMeta.lifecycleStatus, sanitizedEvidenceList);
+      if (turns.length > 0) {
+        metaLifecycleTurns = turns;
+      } else {
+        delete nextMeta.lifecycleStatus;
+      }
+    }
     if (multiTurnEvidence) {
       if (nextMeta.name !== undefined && nextMeta.name.trim().length > 0) {
         const turns = metadataSupportingTurns(nextMeta.name.trim(), sanitizedEvidenceList);
@@ -62,40 +89,8 @@ export function resolveEvidenceMetadata(
           delete nextMeta.name;
         }
       }
-      if (nextMeta.aliases?.length) {
-        const supportedAliases: string[] = [];
-        for (const rawAlias of nextMeta.aliases) {
-          const trimmed = rawAlias.trim();
-          if (!trimmed) continue;
-          const turns = metadataSupportingTurns(trimmed, sanitizedEvidenceList);
-          if (turns.length > 0) {
-            supportedAliases.push(trimmed);
-            metaAliasTurns.set(trimmed, turns);
-          }
-        }
-        if (supportedAliases.length > 0) {
-          nextMeta.aliases = supportedAliases;
-        } else {
-          delete nextMeta.aliases;
-        }
-      }
-      if (nextMeta.lifecycleStatus !== undefined && nextMeta.lifecycleStatus !== 'active') {
-        const turns = metadataSupportingTurns(nextMeta.lifecycleStatus, sanitizedEvidenceList);
-        if (turns.length > 0) {
-          metaLifecycleTurns = turns;
-        } else {
-          delete nextMeta.lifecycleStatus;
-        }
-      }
     } else if (uniqueEvidenceTurns.length === 1) {
       metaNameTurns = uniqueEvidenceTurns;
-      for (const rawAlias of nextMeta.aliases ?? []) {
-        const trimmed = rawAlias.trim();
-        if (trimmed) metaAliasTurns.set(trimmed, uniqueEvidenceTurns);
-      }
-      if (nextMeta.lifecycleStatus !== undefined) {
-        metaLifecycleTurns = uniqueEvidenceTurns;
-      }
     }
     filteredMeta = nextMeta;
   }
@@ -141,11 +136,36 @@ export function createEvidenceAttachers(params: {
   const { filteredMeta, metaNameTurns, metaGoalTurns, metaLifecycleTurns, metaAliasTurns, multiTurnEvidence } =
     metaSupport;
 
+  const isStrongerEvidenceCandidate = (
+    next: { item: TypedVerifiedEvidence; isDirect: boolean },
+    cur: { item: TypedVerifiedEvidence; isDirect: boolean },
+  ): boolean => {
+    if (next.isDirect !== cur.isDirect) return next.isDirect;
+    const nextOwnerOrigin = next.item.provenanceOrigin === 'owner';
+    const curOwnerOrigin = cur.item.provenanceOrigin === 'owner';
+    if (nextOwnerOrigin !== curOwnerOrigin) return nextOwnerOrigin;
+    const nextOwnerRole = next.item.role === 'owner';
+    const curOwnerRole = cur.item.role === 'owner';
+    if (nextOwnerRole !== curOwnerRole) return nextOwnerRole;
+    if (next.item.quote.length !== cur.item.quote.length) return next.item.quote.length > cur.item.quote.length;
+    return next.item.end > cur.item.end;
+  };
+
   const attachEvidenceOps = (factId: string): TurnRef[] => {
     const turnsUsed: TurnRef[] = [];
     if (sanitizedEvidenceList?.length) {
+      // Resolve overlapping quotations sharing the same primary key (turn, role, start) before emitting ops,
+      // preferring independently sufficient direct testimony over contextual evidence.
+      const resolvedBySlot = new Map<string, { item: TypedVerifiedEvidence; isDirect: boolean }>();
       for (const item of sanitizedEvidenceList) {
-        const isDirect = directEvidenceSet.has(item);
+        const candidate = { item, isDirect: directEvidenceSet.has(item) };
+        const slotKey = JSON.stringify([item.turn.conversationId, item.turn.requestId, item.role, item.start]);
+        const existing = resolvedBySlot.get(slotKey);
+        if (!existing || isStrongerEvidenceCandidate(candidate, existing)) {
+          resolvedBySlot.set(slotKey, candidate);
+        }
+      }
+      for (const { item, isDirect } of resolvedBySlot.values()) {
         const ev = buildEvidenceRow(
           factId,
           item.provenanceOrigin,
@@ -242,9 +262,8 @@ export function createEvidenceAttachers(params: {
     }
     if (
       type === 'workstream' &&
-      (recordBefore === null ||
-        filteredMeta?.lifecycleStatus !== undefined ||
-        recordBefore.lifecycle_status !== record.lifecycle_status)
+      (filteredMeta?.lifecycleStatus !== undefined ||
+        (recordBefore !== null && recordBefore.lifecycle_status !== record.lifecycle_status))
     ) {
       const turns = metaLifecycleTurns ?? uniqueTurns;
       if (turns.length > 0) emitMetaEv('lifecycle', record.lifecycle_status, turns);
@@ -252,4 +271,122 @@ export function createEvidenceAttachers(params: {
   };
 
   return { attachEvidenceOps, attachRecordMetadataEvidence };
+}
+
+export function createEvidencePusher(
+  store: MemoryStore,
+  ops: Op[],
+  batchState: TypedBatchState | undefined,
+): (ev: TypedFactEvidenceRow) => void {
+  const isStrongerEvidenceRow = (next: TypedFactEvidenceRow, cur: TypedFactEvidenceRow): boolean => {
+    if (next.attestation !== cur.attestation) return next.attestation === 'direct';
+    const nextOwnerOrigin = next.provenance_origin === 'owner';
+    const curOwnerOrigin = cur.provenance_origin === 'owner';
+    if (nextOwnerOrigin !== curOwnerOrigin) return nextOwnerOrigin;
+    const nextOwnerRole = next.role === 'owner';
+    const curOwnerRole = cur.role === 'owner';
+    if (nextOwnerRole !== curOwnerRole) return nextOwnerRole;
+    if (next.quote.length !== cur.quote.length) return next.quote.length > cur.quote.length;
+    return next.end > cur.end;
+  };
+
+  const localEvidenceRows = new Map<string, { opIdx: number; row: TypedFactEvidenceRow }>();
+  const pushEvidenceRow = (ev: TypedFactEvidenceRow) => {
+    const key = JSON.stringify([ev.fact_id, ev.conversation_id, ev.request_id, ev.role, ev.start]);
+    const localExisting = localEvidenceRows.get(key);
+    if (localExisting) {
+      if (!isStrongerEvidenceRow(ev, localExisting.row)) return;
+      const upgraded: TypedFactEvidenceRow = {
+        ...localExisting.row,
+        provenance_origin: ev.provenance_origin,
+        quote: ev.quote,
+        end: ev.end,
+        attestation: ev.attestation,
+      };
+      ops[localExisting.opIdx] = {
+        ...ops[localExisting.opIdx]!,
+        after: upgraded as unknown as MindValue,
+      };
+      localExisting.row = upgraded;
+      if (batchState?.evidenceRows) {
+        const list = batchState.evidenceRows.get(ev.fact_id);
+        if (list) {
+          const idx = list.findIndex(
+            r =>
+              r.conversation_id === ev.conversation_id &&
+              r.request_id === ev.request_id &&
+              r.role === ev.role &&
+              r.start === ev.start,
+          );
+          if (idx >= 0) list[idx] = upgraded;
+        }
+      }
+      return;
+    }
+    if (batchState?.evidenceKeys?.has(key)) {
+      const list = batchState.evidenceRows?.get(ev.fact_id);
+      const existingBatch = list?.find(
+        r =>
+          r.conversation_id === ev.conversation_id &&
+          r.request_id === ev.request_id &&
+          r.role === ev.role &&
+          r.start === ev.start,
+      );
+      if (!existingBatch || !isStrongerEvidenceRow(ev, existingBatch)) return;
+      const upgraded: TypedFactEvidenceRow = {
+        ...existingBatch,
+        provenance_origin: ev.provenance_origin,
+        quote: ev.quote,
+        end: ev.end,
+        attestation: ev.attestation,
+      };
+      const opIdx = ops.length;
+      ops.push(memoryOp('memory_fact_evidence', upgraded as unknown as MindValue, existingBatch as unknown as MindValue));
+      localEvidenceRows.set(key, { opIdx, row: upgraded });
+      if (list) {
+        const idx = list.indexOf(existingBatch);
+        if (idx >= 0) list[idx] = upgraded;
+      }
+      return;
+    }
+    const already = store.db
+      .prepare(
+        'SELECT * FROM memory_fact_evidence WHERE fact_id=? AND conversation_id=? AND request_id=? AND role=? AND start=?',
+      )
+      .get(ev.fact_id, ev.conversation_id, ev.request_id, ev.role, ev.start) as
+      | TypedFactEvidenceRow
+      | undefined;
+    if (!already) {
+      const opIdx = ops.length;
+      ops.push(memoryOp('memory_fact_evidence', ev as unknown as MindValue));
+      localEvidenceRows.set(key, { opIdx, row: ev });
+      batchState?.evidenceKeys?.add(key);
+      if (batchState) {
+        if (!batchState.evidenceRows) batchState.evidenceRows = new Map();
+        const list = batchState.evidenceRows.get(ev.fact_id) ?? [];
+        list.push(ev);
+        batchState.evidenceRows.set(ev.fact_id, list);
+      }
+    } else if (isStrongerEvidenceRow(ev, already)) {
+      const upgraded: TypedFactEvidenceRow = {
+        ...already,
+        provenance_origin: ev.provenance_origin,
+        quote: ev.quote,
+        end: ev.end,
+        attestation: ev.attestation,
+      };
+      const opIdx = ops.length;
+      ops.push(memoryOp('memory_fact_evidence', upgraded as unknown as MindValue, already as unknown as MindValue));
+      localEvidenceRows.set(key, { opIdx, row: upgraded });
+      batchState?.evidenceKeys?.add(key);
+      if (batchState) {
+        if (!batchState.evidenceRows) batchState.evidenceRows = new Map();
+        const list = batchState.evidenceRows.get(ev.fact_id) ?? [];
+        list.push(upgraded);
+        batchState.evidenceRows.set(ev.fact_id, list);
+      }
+    }
+  };
+
+  return pushEvidenceRow;
 }

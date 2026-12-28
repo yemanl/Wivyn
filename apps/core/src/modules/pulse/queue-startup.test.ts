@@ -1,4 +1,4 @@
-import { LOG_SCHEMA, KIND_SCHEMA } from './log.js';
+import { LOG_SCHEMA } from './log.js';
 import { REWIND_SCHEMA } from './rewind.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -13,7 +13,7 @@ test('a recovered run settling during the initial history scan is not lost', asy
   t.mock.timers.enable({ apis: ['setInterval'] });
   const root = await mkdtemp(join(tmpdir(), 'wivyn-startup-settlement-')),
     db = new DatabaseSync(join(root, 'pulse.sqlite'));
-  db.exec(LOG_SCHEMA + KIND_SCHEMA + QUEUE_SCHEMA + REWIND_SCHEMA);
+  db.exec(LOG_SCHEMA + QUEUE_SCHEMA + REWIND_SCHEMA);
   let now = 1000,
     initial = true,
     handled = 0,

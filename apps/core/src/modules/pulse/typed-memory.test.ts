@@ -1152,7 +1152,7 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
                 fact: 'Maya Lin reviews frontend architecture pull requests.',
                 meta: { kind: 'person', name: 'Maya Lin', aliases: ['ML'] },
                 evidence: [
-                  { requestId: t1!.requestId, role: 'owner', text: 'Maya Lin manages frontend.' },
+                  { requestId: t1!.requestId, role: 'owner', text: 'Maya Lin (ML) manages frontend.' },
                   { requestId: t2!.requestId, role: 'owner', text: 'Maya Lin also goes by MayaL.' },
                 ],
               },
@@ -1161,7 +1161,7 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
                 type: 'world',
                 fact: 'Maya Lin leads design systems.',
                 meta: { kind: 'person', name: 'Maya Lin', aliases: ['ML'] },
-                evidence: [{ requestId: t1!.requestId, role: 'owner', text: 'Maya Lin manages frontend.' }],
+                evidence: [{ requestId: t1!.requestId, role: 'owner', text: 'Maya Lin (ML) manages frontend.' }],
               },
               {
                 type: 'world',
@@ -1224,7 +1224,7 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
       schemaVersion: 1,
       conversationId: convId,
       requestId: randomUUID(),
-      message: 'Maya Lin manages frontend.',
+      message: 'Maya Lin (ML) manages frontend.',
     });
     await settled(core, convId);
     now += 1000;
@@ -1256,7 +1256,7 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
       assert.deepEqual(
         memDb.prepare('SELECT quote,attestation FROM memory_fact_evidence WHERE fact_id=? ORDER BY attestation')
           .all(singleProposalFact.id).map(row => [row.quote, row.attestation]),
-        [['Maya Lin manages frontend.', 'direct'], ['Maya Lin also goes by MayaL.', 'inherited']],
+        [['Maya Lin (ML) manages frontend.', 'direct'], ['Maya Lin also goes by MayaL.', 'inherited']],
       );
       assert.equal(memDb.prepare(
         "SELECT count(*) AS n FROM memory_record_evidence WHERE record_path=? AND field='alias' AND value='ML'",
