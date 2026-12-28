@@ -4,7 +4,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { EntryId, EntryRecord } from '@earendil-works/pi-durable';
-import { settled } from '../../testing/core.js';
+import { spawn } from 'node:child_process';
+import { BACKGROUND_CONTEXT } from '../../runtime/module.js';
+import { settled, until } from '../../testing/core.js';
 import { createContextCapture, createReviewGate } from '../../testing/harness/controls.js';
 import {
   allItems,
@@ -18,10 +20,11 @@ import {
   scenarioRoot,
   submission,
   toolTextsAfterLastUser,
+  trackChildProcess,
   trackedGateway,
 } from '../../testing/harness/support.js';
 import { outcomes } from '../../testing/outcomes.js';
-import { extractTurnCompletionEvidence, MAX_COMPLETION_CONTINUATIONS } from './evidence.js';
+import { extractTurnCompletionEvidence, MAX_COMPLETION_CONTINUATIONS, TurnEvidenceDoc } from './evidence.js';
 
 async function withScope<T>(fn: () => Promise<T>): Promise<T> {
   const scope = beginScenarioScope();
@@ -419,8 +422,24 @@ test('evidence: wivyn.turn-evidence survives Core reopen and stays isolated acro
     assert.equal(evAfterReopen.sourcesRead.length, 1);
     assert.equal(evAfterReopen.sourcesRead[0]!.target, 'cache.mjs');
 
+    const future = submission(convId, 'Fix cache.mjs and verify it.');
+    await core2.conversations.submit(future);
+    assert.equal((await settled(core2, convId)).turns.at(-1)?.status, 'failed');
+    const doc = async (id: string) => cap2.context.harness().snapshot(
+      TurnEvidenceDoc, (await cap2.context.use('conversations').resolve(id)).id, BACKGROUND_CONTEXT,
+    );
+    assert.equal((await doc(convId))?.turns.find(row => row.requestId === future.requestId)?.continuationCount, 1);
+
     // Fork at req1, then submit distinct turns on fork vs parent -> evidence stays branch-isolated
     const forked = await core2.conversations.fork({ conversationId: convId, requestId: req1.requestId });
+    assert.equal((await doc(forked.conversationId))?.turns.some(row => row.requestId === future.requestId), false);
+    assert.deepEqual((await doc(forked.conversationId))?.settlements, []);
+    const reused = { ...submission(forked.conversationId, 'BRANCH_TWO'), requestId: future.requestId };
+    await core2.conversations.submit(reused);
+    await settled(core2, forked.conversationId);
+    const branchEvidence = await cap2.context.use('conversations').completionEvidence(forked.conversationId, reused.requestId);
+    assert.equal(branchEvidence?.continuationCount, 0);
+    assert.equal(branchEvidence?.lastFingerprint, null);
     const reqBranch = submission(forked.conversationId, 'BRANCH_TWO');
     await core2.conversations.submit(reqBranch);
     await settled(core2, forked.conversationId);
@@ -451,6 +470,7 @@ test('evidence: wivyn.turn-evidence survives Core reopen and stays isolated acro
       undefined,
       'rewound conversation must not retain future turn evidence',
     );
+    assert.equal((await doc(rewound.forkedConversationId))?.turns.some(row => row.requestId === reqParent2.requestId), false);
     await core2.close();
   });
 });
@@ -583,5 +603,271 @@ test('evidence: unverified edit on explicit verify request gets 1 bounded contin
     assert.equal(evidence.lastPassingVerificationEntryId, null);
     assert.equal(evidence.continuationCount, MAX_COMPLETION_CONTINUATIONS);
     assert.ok(evidence.gaps.includes('unverified_changes'));
+  });
+});
+
+function barrier() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+test('queued user input or reset cannot promote a rejected candidate', async () => {
+  for (const mode of ['steer', 'followUp', 'reset'] as const) {
+    await withScope(async () => {
+      const cap = createContextCapture();
+      const ready = barrier();
+      const release = barrier();
+      const server = await trackedGateway(async (_body, response, index) => {
+        if (index === 0) {
+          ready.resolve();
+          await release.promise;
+        }
+        respondText(response, index ? 'New answer.' : 'Fixed cache.mjs and verified it.');
+      });
+      const core = await scenarioCore(await scenarioRoot('ev-queued-'), { env: server.env(), extra: [cap.module] });
+      const id = await core.root();
+      const request = submission(id, 'Fix cache.mjs and verify it.');
+      await core.conversations.submit(request);
+      await ready.promise;
+      const api = cap.context.use('conversations');
+      if (mode === 'reset') await (await api.resolve(id)).reset('New context.', BACKGROUND_CONTEXT);
+      else await core.conversations.submit(submission(id, 'New question.', mode));
+      release.resolve();
+      const snap = await settled(core, id);
+      assert.equal(snap.turns.find(turn => turn.requestId === request.requestId)?.status, 'failed', mode);
+      assert.equal((await api.requestResult(id, request.requestId)).finalAnswer, undefined);
+      assert.equal(server.requests.length, mode === 'reset' ? 1 : 2);
+    });
+  }
+});
+
+test('consumed steer replaces repair obligations in both directions', async () => {
+  for (const withdraw of [true, false]) {
+    await withScope(async () => {
+      const ready = barrier();
+      const release = barrier();
+      const root = await scenarioRoot('ev-steer-');
+      const server = await trackedGateway(async (_body, response, index) => {
+        if (!index) {
+          ready.resolve();
+          await release.promise;
+          respondTools(response, { id: 'read', name: 'read', arguments: { path: 'cache.mjs' } });
+        } else respondText(response, 'The cache is stale.');
+      });
+      const core = await scenarioCore(root, { env: server.env() });
+      const id = await core.root();
+      await core.conversations.update({ action: 'project', conversationId: id, cwd: await createCacheProject(root) });
+      const repair = 'Fix cache.mjs and verify it.';
+      const explain = '先不要修改，只解释原因。';
+      await core.conversations.submit(submission(id, withdraw ? repair : explain));
+      await ready.promise;
+      const steer = submission(id, withdraw ? explain : repair, 'steer');
+      await core.conversations.submit(steer);
+      release.resolve();
+      const snap = await settled(core, id);
+      assert.equal(snap.turns.find(turn => turn.requestId === steer.requestId)?.status, withdraw ? 'answered' : 'failed');
+      assert.equal(server.requests.length, withdraw ? 2 : 3);
+    });
+  }
+});
+
+test('faulted review without feedback cannot settle answered after reopen', async () => {
+  await withScope(async () => {
+    const root = await scenarioRoot('ev-fault-');
+    const gate = createReviewGate(() => ({ mode: 'accept', label: 'fault' }), {
+      onReviewStart() { throw new Error('injected review fault'); },
+    });
+    const server = await trackedGateway((_body, response) => respondText(response, 'Candidate.'));
+    const core = await scenarioCore(root, { env: server.env(), extra: [gate.module] });
+    const id = await core.root();
+    await core.conversations.submit(submission(id, 'Review.'));
+    assert.equal((await settled(core, id)).turns[0]?.status, 'failed');
+    await core.close();
+    const reopened = await scenarioCore(root, { env: server.env() });
+    assert.equal((await settled(reopened, id)).turns[0]?.status, 'failed');
+  });
+});
+
+async function crashReview(root: string, stage: string) {
+  const child = spawn(process.execPath, [
+    '--import', 'tsx', '--conditions=development', join(import.meta.dirname, '../../testing/restart-limit-crash.ts'), root, stage,
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+  trackChildProcess(child);
+  let errors = '';
+  child.stderr.on('data', chunk => { errors += String(chunk); });
+  const signal = await new Promise(resolve => child.once('close', (_code, killed) => resolve(killed)));
+  assert.equal(signal, 'SIGKILL', stage + errors);
+}
+
+test('orphaned review after a crash cannot promote the waiting candidate', async () => {
+  await withScope(async () => {
+    const root = await scenarioRoot('ev-orphan-');
+    await crashReview(root, 'review');
+    const server = await trackedGateway((_body, response) => respondText(response, 'Unexpected replay.'));
+    const cap = createContextCapture();
+    const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
+    const harness = cap.context.harness();
+    const review = await harness.commit(async tx =>
+      (await tx.scanTasks({ kind: 'wivyn.eval.review' }, 1)).items[0], BACKGROUND_CONTEXT);
+    assert.ok(review);
+    await harness.abortTask(review.id, BACKGROUND_CONTEXT);
+    const snap = await settled(core, await core.root());
+    assert.equal((await harness.getTask(review.id, BACKGROUND_CONTEXT))?.state.outcome?.status, 'orphaned');
+    assert.equal(snap.turns[0]?.status, 'failed');
+  });
+});
+
+test('restart limit survives a second SIGKILL at input settlement before onRunEnd', async () => {
+  await withScope(async () => {
+    const root = await scenarioRoot('ev-crash-');
+    for (const stage of ['yield', 'done']) {
+      await crashReview(root, stage);
+    }
+    const server = await trackedGateway((_body, response) => respondText(response, 'Unexpected replay.'));
+    const cap = createContextCapture();
+    const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
+    const id = await core.root();
+    const snap = await settled(core, id);
+    assert.equal(snap.turns[0]?.status, 'failed');
+    const native = await cap.context.use('conversations').resolve(id);
+    const doc = await cap.context.harness().snapshot(TurnEvidenceDoc, native.id, BACKGROUND_CONTEXT);
+    assert.equal(doc?.settlements[0]?.reason, 'restart_limit');
+    // Simulate eviction of old overrides and reopen with a cold projection cache.
+    await native.commit(async tx => {
+      (await tx.doc(TurnEvidenceDoc, native.id)).settlements = [];
+    }, BACKGROUND_CONTEXT);
+    await core.close();
+    const reopened = await scenarioCore(root, { env: server.env() });
+    assert.equal((await settled(reopened, id)).turns[0]?.status, 'failed');
+    assert.equal(server.requests.length, 0);
+  });
+});
+
+test('pending continuation rebuilds live asks and real path/error recall evidence', async () => {
+  await withScope(async () => {
+    const root = await scenarioRoot('ev-live-');
+    const cap = createContextCapture();
+    const server = await trackedGateway((_body, response, index) => {
+      if (!index) respondText(response, 'Fixed cache.mjs.');
+      else if (index === 1) respondTools(response,
+        { id: 'path', name: 'memory_recall', arguments: { path: 'workstream/atlas' } },
+        { id: 'invalid', name: 'memory_recall', arguments: {} },
+        { id: 'bad-ask', name: 'ask_owner', arguments: {} });
+      else if (index === 2) respondTools(response, { id: 'ask', name: 'ask_owner', arguments: { question: 'Which cache?' } });
+      else respondText(response, 'Still investigating.');
+    });
+    const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
+    const id = await core.root();
+    const req = submission(id, 'Fix cache.mjs and verify it.');
+    await core.conversations.submit(req);
+    const evidence = () => cap.context.use('conversations').completionEvidence(id, req.requestId);
+    await until(async () => (await evidence())?.unresolvedAsks.some(ask => ask.callId === 'ask' && ask.state === 'waiting') ?? false);
+    assert.deepEqual((await evidence())?.sourcesRead.map(item => [item.target, item.ok]).sort(), [['', false], ['workstream/atlas', true]]);
+    await core.ask.answer({ conversationId: id, callId: 'ask', answer: 'Atlas' });
+    await settled(core, id);
+    assert.deepEqual((await evidence())?.unresolvedAsks, []);
+  });
+});
+
+test('probe, failed check, shell mutation and tracked file state are independent evidence', async () => {
+  const fix = 'printf "export const result = \'recovered\';\\n" > cache.mjs';
+  const check = 'node check.mjs';
+  for (const [commands, expected] of [
+    [['cat cache.mjs'], 'required_edit_or_verification_missing'],
+    [[check], 'required_edit_or_verification_missing'],
+    [[fix], 'unverified_changes'],
+    [[fix, check], undefined],
+    [['write', check, 'date'], undefined],
+    [['write', check, 'cat check.mjs > cache.mjs'], 'stale_verification'],
+  ] as const) {
+    await withScope(async () => {
+      const root = await scenarioRoot('ev-shell-');
+      const cap = createContextCapture();
+      const server = await trackedGateway((_body, response, index) => {
+        const command = commands[index];
+        if (command === 'write') respondTools(response, {
+          id: 'write', name: 'write', arguments: { path: 'cache.mjs', content: "export const result = 'recovered';" },
+        });
+        else if (command) respondTools(response, { id: 'bash' + index, name: 'bash', arguments: { command } });
+        else respondText(response, 'Fixed cache.mjs and verified it.');
+      });
+      const core = await scenarioCore(root, { env: server.env(), extra: [cap.module] });
+      const id = await core.root();
+      await core.conversations.update({ action: 'project', conversationId: id, cwd: await createCacheProject(root) });
+      const request = submission(id, 'Fix cache.mjs and verify it with node check.mjs.');
+      await core.conversations.submit(request);
+      const snap = await settled(core, id);
+      const evidence = await cap.context.use('conversations').completionEvidence(id, request.requestId);
+      assert.deepEqual(evidence?.gaps, expected ? [expected] : [], JSON.stringify(commands));
+      assert.equal(snap.turns[0]?.status, expected ? 'failed' : 'answered');
+      assert.equal(server.requests.length, commands.length + (expected ? 2 : 1));
+    });
+  }
+});
+
+type Call = { name: string; args: object; details?: object; failed?: boolean };
+
+function extractRounds(rounds: Call[][], ownerMessage = 'Fix cache.mjs and run pnpm test.', candidateAnswerText = 'Fixed and verified.') {
+  const entries: EntryRecord[] = [];
+  for (const calls of rounds) {
+    const id = entries.length + 1;
+    const content = calls.map((call, i) => ({ type: 'toolCall', name: call.name, id: id + '-' + i, arguments: call.args }));
+    entries.push({ id: id as EntryId, conversationId: 1 as never, kind: 'pi.assistant', model: [{ role: 'assistant', content }] as never });
+    for (const [i, call] of calls.entries()) {
+      entries.push({ id: (entries.length + 1) as EntryId, conversationId: 1 as never, kind: 'pi.tool-result',
+        model: [{ role: 'toolResult', toolCallId: content[i]!.id, toolName: call.name, details: call.details, isError: call.failed }] as never });
+    }
+  }
+  return extractTurnCompletionEvidence({ requestId: 'rounds', ownerMessage, entries, candidateAnswerText, lastAnswerEntryId: null, now: 0 }).evidence;
+}
+
+test('only the latest matching executable check can verify an edit', () => {
+  const write = { name: 'write', args: { path: 'cache.mjs' } };
+  const bash = (command: string, failed = false) => ({ name: 'bash', args: { command }, failed });
+  for (const checks of [
+    [bash('echo "test passed"')], [bash('pnpm lint'), bash('pnpm test', true)],
+    [bash('pnpm test'), bash('pnpm test', true)], [bash('pnpm test || true')], [bash('pnpm test other')],
+  ]) {
+    assert.deepEqual(extractRounds([[write], ...checks.map(call => [call])]).gaps, ['unverified_changes']);
+  }
+  assert.deepEqual(extractRounds([[write], [bash('pnpm test', true)], [bash('pnpm test')]]).gaps, []);
+  assert.deepEqual(extractRounds([[write], [bash('pnpm test other')]], 'Fix it and run `pnpm test cache`.').gaps, ['unverified_changes']);
+});
+
+test('verification must start after edits and a process must exit with a numeric zero', () => {
+  const write = { name: 'write', args: { path: 'cache.mjs' } };
+  const command = 'pnpm test';
+  const id = 'p-12345678';
+  const start = { name: 'process_start', args: { command }, details: { id, command, status: 'running' } };
+  const output = { name: 'process_output', args: { id }, details: { id, command, status: 'exited', exitCode: 0 } };
+  assert.equal(extractRounds([[write, { name: 'bash', args: { command } }]]).staleVerification, true);
+  assert.equal(extractRounds([[start], [write], [output]]).staleVerification, true);
+  assert.deepEqual(extractRounds([[write], [output]]).gaps, ['unverified_changes']);
+  assert.deepEqual(extractRounds([[write], [start], [output]]).gaps, []);
+  assert.deepEqual(extractRounds([[write], [{ ...start, details: output.details }]]).gaps, []);
+  const killed = { ...output, details: { ...output.details, exitCode: null, signal: 'SIGTERM' } };
+  assert.deepEqual(extractRounds([[write], [start], [killed]]).gaps, ['unverified_changes']);
+});
+
+test('denying conflicts or editing a different file leaves the conflict unresolved', () => {
+  const conflict = { name: 'task', args: {}, details: { conflictFiles: ['shared.txt'] } };
+  const merge = (path: string) => extractRounds([[conflict], [{ name: 'edit', args: { path } }]], 'Merge.', 'Both merged cleanly, no conflict.');
+  assert.deepEqual(merge('README.md').gaps, ['subagent_conflict_unreported']);
+  assert.deepEqual(merge('shared.txt').gaps, []);
+});
+
+test('quoted repairs, translation, todos, explanation and negation each take one request', async () => {
+  await withScope(async () => {
+    const server = await trackedGateway((_body, response) => respondText(response, 'OK.'));
+    const core = await scenarioCore(await scenarioRoot('ev-chat-'), { env: server.env() });
+    const id = await core.root();
+    for (const text of ['Translate "fix and test the parser" into Chinese.', 'Add a todo to fix the bug and run tests tomorrow.',
+      'Explain how to fix a failing test.', '请记录明天修复并测试缓存问题的待办。', 'Fix cache.mjs. Do not run tests.']) {
+      const before = server.requests.length;
+      await core.conversations.submit(submission(id, text));
+      assert.equal((await settled(core, id)).turns.at(-1)?.status, 'answered');
+      assert.equal(server.requests.length - before, 1);
+    }
   });
 });

@@ -49,7 +49,8 @@ import {
 } from './transcript.js';
 import {
   collectFeedbackSettlements,
-  createGenTaskSettlementResolver,
+  settlementCache,
+  taskSettlements,
   readSettlementOverrides,
 } from './settlement.js';
 import type { InternalReportMeta, LegacyReportLookup, RequestResult, RequestToolResult, SettledRun } from './types.js';
@@ -138,29 +139,29 @@ export async function readConversationRequests(
     context,
   );
 
-  const doneAnswerIds: EntryId[] = [];
-  for (const item of rawRows) {
-    if (item.kind === 'live' && item.answerEntryId !== undefined && !item.truncation) {
-      doneAnswerIds.push(item.answerEntryId);
+  const cache = settlementCache(harness);
+  const answers = rawRows.flatMap(item => item.kind === 'live' && item.answer && !item.truncation &&
+    !cache.has(item.answer.id) ? [item.answer] : []);
+  if (answers.length) {
+    // A concurrent settlement may have landed after the caller read its entries.
+    const latest = Math.max(...answers.map(item => item.id));
+    const entries = options?.entries && (options.entries.at(-1)?.id ?? 0) > latest
+      ? options.entries
+      : await entriesRange(conversation, Math.min(...answers.map(item => item.id)) as EntryId);
+    const feedback = collectFeedbackSettlements(entries);
+    const tasks = await taskSettlements(conversation, answers);
+    for (const answer of answers) {
+      const id = answer.id;
+      if (tasks.has(id) || feedback.has(id)) cache.set(id, tasks.get(id) ?? feedback.get(id));
     }
   }
-
-  const scanEntries =
-    doneAnswerIds.length > 0
-      ? (options?.entries ?? (await entriesRange(conversation, Math.min(...doneAnswerIds) as EntryId)))
-      : [];
-  const feedbackSettlementByAnswer = collectFeedbackSettlements(scanEntries);
-  const resolveGenTaskFallback = createGenTaskSettlementResolver(harness);
 
   return Promise.all(
     rawRows.map(async item => {
       if (item.kind === 'inherited') return item.request;
       let override: 'failed' | 'cancelled' | undefined;
       if (item.answerEntryId !== undefined && !item.truncation) {
-        override =
-          feedbackSettlementByAnswer.get(item.answerEntryId) ??
-          settlementByAnswerId.get(item.answerEntryId)?.status ??
-          (await resolveGenTaskFallback(item.answer?.byTaskId));
+        override = settlementByAnswerId.get(item.answerEntryId)?.status ?? cache.get(item.answerEntryId);
       }
       return {
         requestId: item.requestId,

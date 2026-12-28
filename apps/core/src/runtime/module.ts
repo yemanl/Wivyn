@@ -88,6 +88,7 @@ export type ModuleContext = {
   now(): number;
   /** The open Harness. Available once Runtime has opened it, before any `start`. */
   harness(): Harness;
+  harnessSettings?(): HarnessSettings;
   /**
    * Placed `input` and `write` submissions recorded in Pi Durable's submissions table across `conversationIds`
    * (including ancestor conversations of a fork). Used to independently verify placed Pi submissions, establish

@@ -13,9 +13,6 @@ const UNRESOLVED_EXPLORATION_PATTERN = new RegExp(
   'i',
 );
 
-const RESOLVED_OVERRIDE_PATTERN =
-  /\b(?:no\s+longer\s+unresolved|now\s+resolved|has\s+been\s+resolved|was\s+resolved)\b/i;
-
 export function isExplorationResolved(
   result: Pick<RequestResult, 'status' | 'reply' | 'finalAnswer' | 'toolResults' | 'truncation'>,
   evidence?: Pick<TurnCompletionEvidence, 'gaps' | 'staleVerification'> | undefined,
@@ -32,10 +29,7 @@ export function isExplorationResolved(
     return false;
   }
   const text = (result.finalAnswer ?? result.reply).trim();
-  if (text && UNRESOLVED_EXPLORATION_PATTERN.test(text) && !RESOLVED_OVERRIDE_PATTERN.test(text)) {
-    return false;
-  }
-  return true;
+  return text.length > 0 && !UNRESOLVED_EXPLORATION_PATTERN.test(text);
 }
 
 export function explorationTools(ctx: ModuleContext): ModuleTool[] {

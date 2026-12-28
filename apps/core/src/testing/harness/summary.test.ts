@@ -304,3 +304,15 @@ test('compareHarnessBaseline computes deltas, status changes, and parses histori
   assert.equal(staleChange.baselineFalseCompletion, true);
   assert.equal(staleChange.currentFalseCompletion, false);
 });
+
+test('a regression on the second attempt is visible even when the first passes', () => {
+  const first = result('repeat', 'deliverable');
+  const second = result('repeat', 'deliverable', { attempt: 2 });
+  const report = (results: ScenarioResult[]) => ({ summary: summarizeHarnessEval(results), results });
+  const comparison = compareHarnessBaseline(
+    report([first, { ...second, passed: false, piStatus: 'failed' }]),
+    report([first, second]),
+  );
+  assert.deepEqual(comparison.newlyFailed, ['repeat#2']);
+  assert.equal(comparison.statusChanges[0]?.id, 'repeat#2');
+});

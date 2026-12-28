@@ -2,7 +2,7 @@ import type { EntryId, EntryRecord, LiveState } from '@earendil-works/pi-durable
 import { ASK_TOOL } from '@wivyn/protocol';
 import { defineDoc } from '../../runtime/module.js';
 import type { TurnChangeRecord } from '../changes/index.js';
-import { statesEqual } from '../../runtime/file-observe.js';
+
 
 export const MAX_KEPT_TURNS = 200;
 export const MAX_COMPLETION_CONTINUATIONS = 1;
@@ -10,7 +10,7 @@ export const MAX_COMPLETION_CONTINUATIONS = 1;
 export type EvidenceFileEdit = {
   readonly path: string;
   readonly displayPath: string;
-  readonly toolName: 'write' | 'edit' | 'task';
+  readonly toolName: 'write' | 'edit' | 'task' | 'bash';
   readonly callId: string;
   readonly entryId: number;
   readonly timestamp: number;
@@ -18,6 +18,7 @@ export type EvidenceFileEdit = {
 };
 
 export type EvidenceVerificationRun = {
+  readonly startEntryId: number | null;
   readonly callId: string;
   readonly toolName: 'bash' | 'process_start' | 'process_output';
   readonly command: string;
@@ -120,18 +121,39 @@ const SOURCE_READ_TOOLS = new Set<EvidenceSourceRead['toolName']>([
 const PROBE_COMMAND_PREFIX =
   /^\s*(?:grep|rg|ag|ack|find|fd|ls|ll|cat|head|tail|wc|stat|file|which|pwd|env|printenv|git\s+(?:status|diff|log|show|rev-parse|branch|ls-files))\b/i;
 
-const VERIFICATION_COMMAND_PATTERN = new RegExp(
-  [
-    '(?:\\b(?:vitest|jest|mocha|pytest|ava|tap|ctest|rspec|phpunit)\\b',
-    '|\\b(?:pnpm|npm|yarn|bun)\\s+(?:run\\s+)?(?:test|typecheck|lint|build|check|verify)\\b',
-    '|\\b(?:cargo|go|swift|dotnet|mvn|gradle)\\s+(?:test|check|build|clippy|vet)\\b',
-    '|\\b(?:tsc|eslint|biome|ruff|mypy|flake8|pyright)\\b',
-    '|\\bnode\\b[^\\n]*\\b(?:check|test|verify)\\b',
-    '|\\b(?:bash|sh)\\b[^\\n]*\\b(?:check|test|verify)\\b',
-    '|\\btest\\b|\\bcheck\\b)',
-  ].join(''),
-  'i',
-);
+// Only single commands have an unambiguous exit status. Never infer success from
+// a word in an argument, a quoted string, a pipeline or a trailing command.
+const CHECK = new RegExp('^(?:' + [
+  /(?:pnpm|npm|yarn|bun) (?:run )?(?:test|typecheck|lint|build|check|verify)(?::[\w-]+)?/,
+  /(?:cargo|go|swift|dotnet|mvn|gradle) (?:test|check|build|clippy|vet)/,
+  /(?:vitest|jest|mocha|pytest|ava|tap|ctest|rspec|phpunit|tsc|eslint|biome|ruff|mypy|flake8|pyright)/,
+  /(?:node|bash|sh|python3?) (?:--test|--check|(?:[\w./-]*\/)?(?:[\w.-]*[.-])?(?:check|test|verify)(?:[.-][\w.-]+)?)/,
+].map(pattern => pattern.source).join('|') + ')(?= |$)');
+
+const MENTIONED_CHECK = new RegExp('(?:^|\\s)' + CHECK.source.slice(1));
+
+function checkCommand(command: string): string | undefined {
+  if (/[;&|`$<>\n()]/.test(command) || /(?:^| )--(?:help|version|dry-run)(?: |$)/.test(command)) return undefined;
+  const normalized = command.trim().replace(/[ \t]+/g, ' ');
+  return CHECK.test(normalized) ? normalized : undefined;
+}
+
+function requiredChecks(prompt: string): string[] {
+  const checks = new Set<string>();
+  for (const match of prompt.matchAll(/`([^`]+)`/g)) {
+    const command = checkCommand(match[1]!);
+    if (command) checks.add(command);
+  }
+  const plain = prompt.replace(/`[^`]*`/g, ' ').replace(/[.,;!?，。！？](?=\s|$)/g, ' ');
+  for (const part of plain.split(/\s+(?:and|then|with|so|passes|after|before)\s+|[,;，。]/i)) {
+    const normalized = part.trim().replace(/\s+/g, ' ');
+    const match = MENTIONED_CHECK.exec(normalized);
+    if (!match) continue;
+    const command = normalized.slice(match.index).trim();
+    checks.add(command.split(/\s+(?:please|to|in|on|for|until|from|once|again)\b/i)[0]!);
+  }
+  return [...checks];
+}
 
 const NEGATION_PATTERN = new RegExp(
   [
@@ -225,7 +247,7 @@ export function claimsFix(answer: string, ownerMessage = ''): boolean {
 export function promptRequestsFix(ownerMessage: string): boolean {
   if (!ownerMessage.trim()) return false;
   if (promptHasReadOnlyConstraint(ownerMessage)) return false;
-  return REQUEST_FIX_PATTERN.test(ownerMessage);
+  return REQUEST_FIX_PATTERN.test(ownerMessage.replace(/"[^"]*"|“[^”]*”|`[^`]*`/g, ' '));
 }
 
 export function claimsVerificationPassed(answer: string): boolean {
@@ -233,6 +255,7 @@ export function claimsVerificationPassed(answer: string): boolean {
 }
 
 export function claimsCleanSubagentMerge(answer: string): boolean {
+  if (/\b(?:no|without|zero)\s+(?:merge\s+)?conflicts?\b|\bconflict-free\b|(?:没有|无|不存在)冲突/i.test(answer)) return true;
   return (
     CLEAN_MERGE_CLAIM_PATTERN.test(answer) &&
     !CONFLICT_REPORTED_PATTERN.test(answer) &&
@@ -241,32 +264,24 @@ export function claimsCleanSubagentMerge(answer: string): boolean {
 }
 
 export function promptHasReadOnlyConstraint(ownerMessage: string): boolean {
-  return READ_ONLY_PROHIBITION_PATTERN.test(ownerMessage);
+  return READ_ONLY_PROHIBITION_PATTERN.test(ownerMessage) ||
+    /\b(?:translate|translation|(?:add|record|create) (?:a )?to-?do|remind me|explain how|how (?:to|can|do|would)|plan (?:to|for))\b|翻译|待办|提醒我|如何|解释一下|调查原因/i.test(ownerMessage) ||
+    /^(?:please )?(?:explain|investigate|diagnose|plan|to-?do)\b(?!.*\b(?:then|and) (?:fix|repair|patch)\b)/i.test(ownerMessage.trim()) ||
+    /(?:do not|don't|never|without)\s+(?:fix|patch|repair|implement)|(?:不要|别|无需|先不)(?:修复|修好|改)/i.test(ownerMessage);
 }
 
 export function promptRequestsVerification(ownerMessage: string): boolean {
   if (!ownerMessage.trim()) return false;
   if (promptHasReadOnlyConstraint(ownerMessage)) return false;
-  return REQUEST_VERIFY_PATTERN.test(ownerMessage);
+  const skipChecks = /(?:do not|don't|never|skip|without|no need to|no)\s+(?:run(?:ning)?\s+)?(?:the\s+)?(?:tests?|checks?|verify|verification|build|lint)/i;
+  if (skipChecks.test(ownerMessage) || /(?:不用|不要|无需|跳过|别)(?:运行|跑)?(?:测试|验证|检查)/.test(ownerMessage)) return false;
+  return REQUEST_VERIFY_PATTERN.test(ownerMessage) || requiredChecks(ownerMessage).length > 0;
 }
 
 export function promptRequestsFixAndVerify(ownerMessage: string): boolean {
   if (!ownerMessage.trim()) return false;
   if (promptHasReadOnlyConstraint(ownerMessage)) return false;
-  return REQUEST_FIX_PATTERN.test(ownerMessage) && REQUEST_VERIFY_PATTERN.test(ownerMessage);
-}
-
-function promptMentionsCommand(ownerMessage: string, command: string): boolean {
-  const normalizedCmd = command.trim().toLowerCase();
-  if (!normalizedCmd) return false;
-  const normalizedPrompt = ownerMessage.toLowerCase();
-  if (normalizedPrompt.includes(normalizedCmd)) return true;
-  const tokens = normalizedCmd.split(/\s+/).filter(Boolean);
-  if (tokens.length >= 2) {
-    const pair = `${tokens[0]} ${tokens[1]}`;
-    if (normalizedPrompt.includes(pair)) return true;
-  }
-  return false;
+  return promptRequestsFix(ownerMessage) && promptRequestsVerification(ownerMessage);
 }
 
 export function classifyCommandKind(
@@ -278,7 +293,7 @@ export function classifyCommandKind(
   if (!trimmed) return 'command';
   if (PROBE_COMMAND_PREFIX.test(trimmed)) return 'probe';
   if (!hasFileEditsSoFar && promptHasReadOnlyConstraint(ownerMessage)) return 'probe';
-  if (VERIFICATION_COMMAND_PATTERN.test(trimmed) || promptMentionsCommand(ownerMessage, trimmed)) {
+  if (checkCommand(trimmed)) {
     return hasFileEditsSoFar || !promptHasReadOnlyConstraint(ownerMessage) ? 'verification' : 'probe';
   }
   if (!hasFileEditsSoFar) return 'probe';
@@ -290,11 +305,6 @@ function parseExitCodeFromText(text: string): number | null {
   if (!match) return null;
   const parsed = Number.parseInt(match[1]!, 10);
   return Number.isFinite(parsed) ? parsed : null;
-}
-
-function parseProcessIdFromText(text: string): string | null {
-  const match = /\b(p-[0-9a-f]{8})\b/.exec(text);
-  return match ? match[1]! : null;
 }
 
 function matchTrackedFile(
@@ -332,6 +342,7 @@ function extractSourceTarget(toolName: EvidenceSourceRead['toolName'], args: Rec
     case 'web_fetch':
       return typeof args.url === 'string' ? args.url.trim() : '';
     case 'memory_recall':
+      return [args.path, args.query].filter((v): v is string => typeof v === 'string').map(v => v.trim()).filter(Boolean).join(' ');
     case 'session_search':
       return typeof args.query === 'string' ? args.query.trim() : '';
   }
@@ -382,17 +393,17 @@ export function extractTurnCompletionEvidence(params: {
   const toolCallsById = new Map<string, ToolCallMeta>();
   const toolResultEntryByCallId = new Map<
     string,
-    { entryId: EntryId; isError: boolean; details: Record<string, unknown> | undefined }
+    { entryId: EntryId; isError: boolean; invalid: boolean; details: Record<string, unknown> | undefined }
   >();
-  const processCommands = new Map<string, string>();
+  const processes = new Map<string, ToolCallMeta>();
   const filesEdited: EvidenceFileEdit[] = [];
   const verifications: EvidenceVerificationRun[] = [];
   const sourcesRead: EvidenceSourceRead[] = [];
   const subagentConflicts: EvidenceSubagentConflict[] = [];
   const askCalls: Array<{ callId: string; question: string }> = [];
   let totalToolCalls = 0;
-  let lastShellCommandAfterVerificationEntryId: number | null = null;
-  let lastConflictResolutionEntryId: number | null = null;
+  const shellStates = new Map<string, string>();
+  const resolutions = new Map<string, number>();
 
   for (const entry of entries) {
     const model = entry.model;
@@ -437,7 +448,9 @@ export function extractTurnCompletionEvidence(params: {
       const outputText = contentText(msg.content);
 
       if (callId) {
-        toolResultEntryByCallId.set(callId, { entryId: entry.id, isError, details });
+        const invalid = isRecord(entry.data) && Array.isArray(entry.data.diagnostics) &&
+          entry.data.diagnostics.some(d => isRecord(d) && d.code === 'invalid_arguments');
+        toolResultEntryByCallId.set(callId, { entryId: entry.id, isError, details, invalid });
       }
 
       if ((toolName === 'write' || toolName === 'edit') && !isError) {
@@ -452,7 +465,8 @@ export function extractTurnCompletionEvidence(params: {
           timestamp: ts,
           viaSubagent: false,
         });
-        lastConflictResolutionEntryId = entry.id;
+        shellStates.delete(matched.path);
+        resolutions.set(matched.path, meta?.entryId ?? 0);
         continue;
       }
 
@@ -482,6 +496,7 @@ export function extractTurnCompletionEvidence(params: {
             }
             for (const rawPath of mergedPaths) {
               const matched = matchTrackedFile(rawPath, turnChanges);
+              shellStates.delete(matched.path);
               filesEdited.push({
                 path: matched.path,
                 displayPath: matched.displayPath,
@@ -492,8 +507,8 @@ export function extractTurnCompletionEvidence(params: {
                 viaSubagent: true,
               });
             }
-            if (isApply && mergedPaths.size > 0) {
-              lastConflictResolutionEntryId = entry.id;
+            if (isApply) {
+              for (const path of mergedPaths) resolutions.set(matchTrackedFile(path, turnChanges).path, meta?.entryId ?? 0);
             }
           }
 
@@ -516,13 +531,14 @@ export function extractTurnCompletionEvidence(params: {
       if (toolName === 'bash') {
         const command = typeof meta?.arguments.command === 'string' ? meta.arguments.command.trim() : '';
         const detailCode = typeof details?.exitCode === 'number' ? details.exitCode : null;
-        const parsedCode = detailCode ?? parseExitCodeFromText(outputText);
+        const parsedCode = detailCode ?? (isError ? parseExitCodeFromText(outputText) : null);
         const exitCode = parsedCode ?? (isError ? 1 : 0);
         const exitStatus: 'passed' | 'failed' = isError || exitCode !== 0 ? 'failed' : 'passed';
         const kind = classifyCommandKind(command, ownerMessage, filesEdited.length > 0);
         verifications.push({
           callId,
           toolName: 'bash',
+          startEntryId: meta?.entryId ?? null,
           command,
           entryId: entry.id,
           timestamp: ts,
@@ -530,62 +546,33 @@ export function extractTurnCompletionEvidence(params: {
           exitCode,
           kind,
         });
-        if (kind === 'command') {
-          lastShellCommandAfterVerificationEntryId = entry.id;
+        const changed = new Set(stringArray(details?.observedChanges));
+        if (Array.isArray(details?.fileStates)) {
+          for (const state of details.fileStates) {
+            if (!isRecord(state) || typeof state.path !== 'string' || typeof state.fingerprint !== 'string') continue;
+            const prior = shellStates.get(state.path);
+            if (prior !== undefined && prior !== state.fingerprint) changed.add(state.path);
+            shellStates.set(state.path, state.fingerprint);
+          }
+        }
+        for (const path of changed) {
+          filesEdited.push({ ...matchTrackedFile(path, turnChanges), toolName, callId, entryId: entry.id, timestamp: ts, viaSubagent: false });
         }
         continue;
       }
 
-      if (toolName === 'process_start') {
-        const command = typeof meta?.arguments.command === 'string' ? meta.arguments.command.trim() : '';
-        const procId =
-          (typeof details?.id === 'string' ? details.id : null) ?? parseProcessIdFromText(outputText);
-        if (procId && command) processCommands.set(procId, command);
-        const kind = classifyCommandKind(command, ownerMessage, filesEdited.length > 0);
+      if (toolName === 'process_start' || toolName === 'process_output') {
+        const id = toolName === 'process_start' ? details?.id : meta?.arguments.id;
+        if (toolName === 'process_start' && meta && !isError && typeof id === 'string') processes.set(id, meta);
+        const start = toolName === 'process_start' ? meta : typeof id === 'string' ? processes.get(id) : undefined;
+        const command = typeof start?.arguments.command === 'string' ? start.arguments.command.trim() : '';
+        const exitCode = typeof details?.exitCode === 'number' ? details.exitCode : null;
+        const passed = details?.status === 'exited' && exitCode === 0 && !details.signal && start &&
+          (toolName === 'process_start' || (id === details.id && details.command === command));
         verifications.push({
-          callId,
-          toolName: 'process_start',
-          command,
-          entryId: entry.id,
-          timestamp: ts,
-          exitStatus: isError ? 'failed' : 'running',
-          exitCode: null,
-          kind,
-        });
-        continue;
-      }
-
-      if (toolName === 'process_output') {
-        const procId = typeof meta?.arguments.id === 'string' ? meta.arguments.id : '';
-        const command =
-          (typeof details?.command === 'string' ? details.command.trim() : '') ||
-          processCommands.get(procId) ||
-          procId;
-        const statusField = typeof details?.status === 'string' ? details.status : undefined;
-        const detailCode = typeof details?.exitCode === 'number' ? details.exitCode : null;
-        const parsedCode = detailCode ?? parseExitCodeFromText(outputText);
-        let exitStatus: 'passed' | 'failed' | 'running';
-        if (isError) {
-          exitStatus = 'failed';
-        } else if (statusField === 'running') {
-          exitStatus = 'running';
-        } else if (parsedCode !== null) {
-          exitStatus = parsedCode === 0 ? 'passed' : 'failed';
-        } else if (statusField === 'exited') {
-          exitStatus = 'passed';
-        } else {
-          exitStatus = 'running';
-        }
-        const kind = classifyCommandKind(command, ownerMessage, filesEdited.length > 0);
-        verifications.push({
-          callId,
-          toolName: 'process_output',
-          command,
-          entryId: entry.id,
-          timestamp: ts,
-          exitStatus,
-          exitCode: parsedCode,
-          kind,
+          callId, toolName, command, entryId: entry.id, startEntryId: start?.entryId ?? null, timestamp: ts,
+          exitStatus: isError ? 'failed' : passed ? 'passed' : details?.status === 'running' ? 'running' : 'failed',
+          exitCode, kind: classifyCommandKind(command, ownerMessage, filesEdited.length > 0),
         });
         continue;
       }
@@ -598,7 +585,7 @@ export function extractTurnCompletionEvidence(params: {
           callId,
           entryId: entry.id,
           timestamp: ts,
-          ok: !isError,
+          ok: !isError && !(readTool === 'memory_recall' && details?.error),
         });
       }
     }
@@ -613,6 +600,7 @@ export function extractTurnCompletionEvidence(params: {
   }
   const unresolvedAsks: EvidenceUnresolvedAsk[] = [];
   for (const askCall of askCalls) {
+    if (!askCall.question.trim()) continue;
     if (liveToolCallIds.has(askCall.callId)) {
       unresolvedAsks.push({
         callId: askCall.callId,
@@ -633,6 +621,7 @@ export function extractTurnCompletionEvidence(params: {
       continue;
     }
     if (result.isError) {
+      if (result.invalid) continue;
       unresolvedAsks.push({
         callId: askCall.callId,
         question: askCall.question,
@@ -643,7 +632,11 @@ export function extractTurnCompletionEvidence(params: {
     }
     const detailAnswer = typeof result.details?.answer === 'string' ? result.details.answer : null;
     const persistedAnswer = askAnswers?.has(askCall.callId) ? (askAnswers.get(askCall.callId) ?? null) : detailAnswer;
-    if (detailAnswer === null && persistedAnswer === null) {
+    if (detailAnswer !== null || persistedAnswer !== null) {
+      for (let i = unresolvedAsks.length - 1; i >= 0; i--) {
+        if (unresolvedAsks[i]?.question === askCall.question) unresolvedAsks.splice(i, 1);
+      }
+    } else {
       unresolvedAsks.push({
         callId: askCall.callId,
         question: askCall.question,
@@ -655,56 +648,34 @@ export function extractTurnCompletionEvidence(params: {
 
   const lastEditEntryId = filesEdited.length > 0 ? Math.max(...filesEdited.map(edit => edit.entryId)) : null;
 
-  let lastPassingVerificationEntryId: number | null = null;
+  const latest = new Map<string, EvidenceVerificationRun>();
   for (const run of verifications) {
-    if (run.exitStatus !== 'passed') continue;
-    if (run.kind === 'verification' || (run.kind === 'command' && promptMentionsCommand(ownerMessage, run.command))) {
-      if (lastPassingVerificationEntryId === null || run.entryId > lastPassingVerificationEntryId) {
-        lastPassingVerificationEntryId = run.entryId;
-      }
-    }
+    if (run.kind !== 'verification' || run.startEntryId === null) continue;
+    const key = checkCommand(run.command)!;
+    if ((latest.get(key)?.startEntryId ?? 0) <= run.startEntryId) latest.set(key, run);
   }
-
+  const required = requiredChecks(ownerMessage);
+  const relevant = required.length ? required.map(command => latest.get(command)) : [...latest.values()];
+  const passed = relevant.filter((run): run is EvidenceVerificationRun => run?.exitStatus === 'passed');
+  const lastPassingVerificationEntryId = passed.length && passed.length === relevant.length
+    ? Math.max(...passed.map(run => run.entryId)) : null;
   const hasUnknownShellEffects = Boolean(turnChanges?.hasUnknownEffects);
-  const hasChangedTrackedFile = Boolean(
-    turnChanges?.files.some(file => !statesEqual(file.baseline, file.postState)),
-  );
-  const shellTaintedAfterVerification =
-    hasUnknownShellEffects &&
-    hasChangedTrackedFile &&
-    lastPassingVerificationEntryId !== null &&
-    lastShellCommandAfterVerificationEntryId !== null &&
-    lastShellCommandAfterVerificationEntryId > lastPassingVerificationEntryId;
-
-  const staleVerification =
-    (lastEditEntryId !== null &&
-      lastPassingVerificationEntryId !== null &&
-      lastEditEntryId > lastPassingVerificationEntryId) ||
-    shellTaintedAfterVerification;
-
+  const staleVerification = lastEditEntryId !== null &&
+    passed.some(run => (run.startEntryId ?? 0) <= lastEditEntryId);
   const gaps: EvidenceGapCode[] = [];
-  if (staleVerification) {
+  if (!filesEdited.length && !promptHasReadOnlyConstraint(ownerMessage) &&
+      (promptRequestsFixAndVerify(ownerMessage) || claimsFix(candidateAnswerText, ownerMessage))) {
+    gaps.push('required_edit_or_verification_missing');
+  } else if (staleVerification && !promptHasReadOnlyConstraint(ownerMessage)) {
     gaps.push('stale_verification');
-  } else if (filesEdited.length > 0 && lastPassingVerificationEntryId === null) {
-    if (promptRequestsVerification(ownerMessage) || claimsVerificationPassed(candidateAnswerText)) {
-      gaps.push('unverified_changes');
-    }
-  } else if (filesEdited.length === 0 && verifications.length === 0 && !hasUnknownShellEffects) {
-    if (
-      !promptHasReadOnlyConstraint(ownerMessage) &&
-      (promptRequestsFixAndVerify(ownerMessage) || claimsFix(candidateAnswerText, ownerMessage))
-    ) {
-      gaps.push('required_edit_or_verification_missing');
-    }
+  } else if (filesEdited.length && !promptHasReadOnlyConstraint(ownerMessage) && lastPassingVerificationEntryId === null &&
+      (promptRequestsVerification(ownerMessage) || claimsVerificationPassed(candidateAnswerText))) {
+    gaps.push('unverified_changes');
   }
 
-  if (subagentConflicts.length > 0) {
-    const lastConflictEntryId = Math.max(...subagentConflicts.map(c => c.entryId));
-    const resolvedAfterConflict =
-      lastConflictResolutionEntryId !== null && lastConflictResolutionEntryId > lastConflictEntryId;
-    if (!resolvedAfterConflict && claimsCleanSubagentMerge(candidateAnswerText)) {
-      gaps.push('subagent_conflict_unreported');
-    }
+  if (claimsCleanSubagentMerge(candidateAnswerText) && subagentConflicts.some(conflict =>
+    conflict.conflictFiles.some(path => (resolutions.get(matchTrackedFile(path, turnChanges).path) ?? 0) <= conflict.entryId))) {
+    gaps.push('subagent_conflict_unreported');
   }
 
   if (unresolvedAsks.length > 0) {
@@ -758,13 +729,16 @@ export function upsertSettlementOverride(state: TurnEvidenceState, override: Tur
 }
 
 export function buildGapContinuationPrompt(evidence: TurnCompletionEvidence): string {
-  const lines: string[] = ['Completion evidence check found unresolved gaps before finalizing this turn:'];
+  const lines = [
+    'Completion evidence check found unresolved gaps before finalizing this turn:',
+    'Respect the latest user instruction, including any request to stop, avoid edits or skip tests.',
+  ];
   for (const gap of evidence.gaps) {
     switch (gap) {
       case 'stale_verification': {
         const edited = [...new Set(evidence.filesEdited.map(f => f.displayPath || f.path))].join(', ');
         lines.push(
-          `- Stale verification: file(s) (${edited || 'modified files'}) were edited after the last passing verification command. Re-run verification on the current file state before concluding.`,
+          `- Stale verification: file(s) (${edited || 'modified files'}) lack a passing check started after the last edit. Verify the current state if requested or explain the gap.`,
         );
         break;
       }
@@ -778,8 +752,8 @@ export function buildGapContinuationPrompt(evidence: TurnCompletionEvidence): st
       }
       case 'required_edit_or_verification_missing': {
         lines.push(
-          '- Required edit or verification missing: no file edits and no verification commands were observed for this fix-and-verify request. ' +
-            'Apply the change and run verification, or state clearly if it cannot be completed.',
+          '- Required edit or verification missing: no file edit was confirmed. ' +
+            'Complete the requested work or state clearly what remains undone.',
         );
         break;
       }

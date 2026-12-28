@@ -1,8 +1,8 @@
+import { recordRestartCuts } from './settlement.js';
 import { join } from 'node:path';
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {
   type Conversation,
-  AgentDoc,
   configure,
   LiveDoc,
   type LiveState,
@@ -45,6 +45,7 @@ import { projectList } from './projects.js';
 import {
   bootstrapRegistry,
   configureAllConversations,
+  configureExplorationTools,
   configureConversation,
   recoverPendingAdmissions,
 } from './recovery.js';
@@ -247,13 +248,17 @@ export default defineModule(ctx => {
 
     const rootConv = await harness().conversation(rootEntry.nativeId as Conversation['id'], context);
     const storedRoot = rootConv ? await ledger(rootConv) : undefined;
-    const rootRequests = rootConv && storedRoot ? await readConversationRequests(rootConv, storedRoot, resolveLegacyReport, { harness: harness() }) : [];
+    const allEntries = rootConv ? await entriesOf(rootConv) : [];
+    const rootRequests = rootConv && storedRoot
+      ? await readConversationRequests(rootConv, storedRoot, resolveLegacyReport, { harness: harness(), entries: allEntries })
+      : [];
     const live = rootConv ? ((await harness().snapshot(LiveDoc, rootConv.id, context)) as LiveState | undefined) : undefined;
     const attribution = await resolveActiveTurnAttribution({
       ctx,
       rootOrigin: rootEntry.origin,
       rootConv,
       rootRequests,
+      allEntries,
       ledgerRequests: storedRoot?.requests ?? [],
       live,
       isChild: Boolean(selfEntry.parent),
@@ -539,10 +544,7 @@ export default defineModule(ctx => {
               init: async (tx, nativeId) => {
                 (await tx.doc(Admissions, nativeId)).conversationId = input.conversationId;
                 await configure(tx, nativeId, { cwd });
-                (await tx.doc(AgentDoc, nativeId)).modelTools = {
-                  add: ['exploration_defer'],
-                  remove: ['routine_report_silent'],
-                };
+                await configureExplorationTools(tx, nativeId);
                 (await tx.doc(Registry)).conversations.push({
                   ...newEntry(input.conversationId, ctx.now()),
                   title: ConversationTitleSchema.parse(input.title.slice(0, 100)),
@@ -959,6 +961,7 @@ export default defineModule(ctx => {
         }),
     }),
     async start() {
+      await recordRestartCuts(ctx);
       await bootstrapRegistry(ctx);
       await configureAllConversations(lifecycleDeps);
       models().onChange(async previousThinking => {

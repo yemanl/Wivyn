@@ -1,4 +1,4 @@
-import type { Conversation, EntryId, LiveState, TaskId } from '@earendil-works/pi-durable';
+import type { Conversation, EntryId, EntryRecord, LiveState, TaskId } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import { entriesOf, placedSubmissionsOf } from './projections.js';
 import { classifyEntries, type Ledger } from './registry.js';
@@ -52,11 +52,17 @@ async function collectTaskAncestors(
   return { ancestors, conversationId, found };
 }
 
+export function latestPlaced<T extends { entry: number }>(placed: readonly T[]): T | undefined {
+  return placed.reduce<T | undefined>((latest, row) =>
+    !latest || row.entry > latest.entry ? row : latest, undefined);
+}
+
 export async function resolveActiveTurnAttribution(input: {
   ctx: ModuleContext;
   rootOrigin: 'owner' | 'pulse' | undefined;
   rootConv: Conversation | undefined;
   rootRequests: readonly Request[];
+  allEntries?: readonly EntryRecord[];
   ledgerRequests: Ledger['requests'];
   live: LiveState | undefined;
   isChild: boolean;
@@ -67,7 +73,7 @@ export async function resolveActiveTurnAttribution(input: {
     return { rootRequestId: undefined, origin: undefined };
   }
 
-  const allEntries = await entriesOf(rootConv);
+  const allEntries = input.allEntries ?? await entriesOf(rootConv);
   const placedSubmissions = await placedSubmissionsOf(ctx, rootConv, allEntries);
   const classification = classifyEntries(allEntries, {
     requests: rootRequests,
@@ -152,7 +158,7 @@ export async function resolveActiveTurnAttribution(input: {
       .sort((a, b) => a.entry - b.entry);
   }
 
-  const activePlaced = runPlaced.at(-1);
+  const activePlaced = latestPlaced(runPlaced);
   if (!activePlaced) {
     if (isChild) {
       const pendingId = rootRequests.find(item => item.status === 'pending')?.requestId;

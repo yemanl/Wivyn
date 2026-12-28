@@ -37,6 +37,8 @@ export type TurnChangeRecord = {
   files: TurnFileRecord[];
   hasUnknownEffects: boolean;
   turnBlobBytes: number;
+  // Additional observed paths are evidence only. They have no rewind baseline.
+  shellPaths?: string[];
 };
 
 const MAX_KEPT_TURNS = 200;
@@ -175,14 +177,17 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
       return blobs.collectGarbage(refs);
     }
 
-    async function markUnknownInActiveTurn(nativeConversationId: Parameters<ReturnType<typeof conversations>['activeTurnOf']>[0]) {
+    async function markUnknownInActiveTurn(
+      nativeConversationId: Parameters<ReturnType<typeof conversations>['activeTurnOf']>[0],
+      targets: string[],
+    ) {
       const turn = await conversations().activeTurnOf(nativeConversationId);
       if (!turn?.rootRequestId) return;
       const rootHandle = await conversations().resolve(turn.rootConversationId).catch(() => null);
       if (!rootHandle) return;
       const requestId = turn.rootRequestId;
 
-      await serializeDocWrite(() =>
+      return serializeDocWrite(() =>
         rootHandle.commit(async tx => {
           const doc = await tx.doc(TurnChangesDoc, rootHandle.id);
           let entry = doc.turns.find(t => t.requestId === requestId);
@@ -195,8 +200,30 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
           if (doc.turns.length > MAX_KEPT_TURNS) {
             doc.turns.splice(0, doc.turns.length - MAX_KEPT_TURNS);
           }
+          if (targets.length) entry.shellPaths = [...new Set([...(entry.shellPaths ?? []), ...targets])];
+          return [...entry.files.map(file => file.path), ...(entry.shellPaths ?? [])];
         }, context),
       );
+    }
+
+    // Observe tracked files around shell commands, including read-looking commands
+    // with redirections. Never register a shell write as rewindable.
+    function shellTargets(command: string) {
+      const names = [...command.matchAll(/>{1,2}\s*["']?([\w./-]+)/g)].map(match => match[1]!);
+      const inPlace = /^sed\s+-i\b.*\s+([\w./-]+)$/.exec(command)?.[1];
+      if (inPlace) names.push(inPlace);
+      return names.filter(name => !name.startsWith('/') && !name.includes('..'));
+    }
+
+    async function shellSnapshot(targets: string[], cwd: string) {
+      const states = new Map<string, ObservedFileState>();
+      for (const raw of new Set(targets)) {
+        const target = await resolveObservedTargetPath(raw, cwd);
+        if (target.forbiddenReason) continue;
+        const observed = await inspectFileState(target.path, blobs, { storeBlob: false });
+        if (observed.state.kind !== 'untrackable') states.set(target.path, observed.state);
+      }
+      return states;
     }
 
     function wrapFilesTool(tool: ModuleTool): ModuleTool {
@@ -489,8 +516,24 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                 if (ctx.has('task') && ctx.use('task').isIsolatedWorkspace(call.env?.cwd)) {
                   return tool.execute(args, call, callCtx);
                 }
-                await markUnknownInActiveTurn(call.conversationId);
-                return tool.execute(args, call, callCtx);
+                const command = tool.name === 'bash' ? (args as { command: string }).command : '';
+                const paths = await markUnknownInActiveTurn(call.conversationId, shellTargets(command));
+                if (!paths?.length || !command) return tool.execute(args, call, callCtx);
+                const snapshot = () => shellSnapshot(paths, call.env?.cwd ?? homedir())
+                  .catch(() => new Map<string, ObservedFileState>());
+                const before = await snapshot();
+                const result = await tool.execute(args, call, callCtx);
+                if (!before.size || 'kind' in result) return result;
+                const after = await snapshot();
+                const observedChanges = [...before].filter(([path, state]) =>
+                  after.has(path) && !statesEqual(state, after.get(path)!)).map(([path]) => path);
+                const fileStates = [...after].map(([path, state]) => ({
+                  path, fingerprint: state.kind === 'file' ? state.mode + ':' + state.sha256 : state.kind,
+                }));
+                return {
+                  ...result,
+                  details: { ...(typeof result.details === 'object' ? result.details : {}), observedChanges, fileStates },
+                };
               },
             };
           },

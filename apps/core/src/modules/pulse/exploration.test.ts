@@ -899,3 +899,27 @@ test('plain-text unresolved exploration replies in English and Chinese keep curi
     true,
   );
 });
+
+test('empty or partially unresolved exploration replies keep curiosity open', async () => {
+  const { isExplorationResolved } = await import('./exploration-outcome.js');
+  const resolved = (reply: string) => isExplorationResolved({ status: 'answered', reply, toolResults: [] });
+  assert.equal(resolved('  '), false);
+  assert.equal(resolved('The connection was resolved, but I could not resolve the original question.'), false);
+  assert.equal(resolved('The issue is no longer unresolved.'), true);
+});
+
+test('reopening exploration restores defer and preserves unrelated tool selections', async () => {
+  const f = await fixture();
+  try {
+    const conversationId = randomUUID();
+    const native = await f.ctx.use('conversations').exploration({ conversationId, cwd: f.root, title: 'Resume' });
+    await native.commit(async tx => {
+      (await tx.doc(AgentDoc, native.id)).modelTools = { add: ['read'], remove: ['grep'] };
+    }, BACKGROUND_CONTEXT);
+    await f.reopen();
+    const restored = await f.ctx.harness().snapshot(AgentDoc, native.id, BACKGROUND_CONTEXT);
+    assert.deepEqual(restored?.modelTools, { add: ['read', 'exploration_defer'], remove: ['grep', 'routine_report_silent'] });
+  } finally {
+    await f.close();
+  }
+});

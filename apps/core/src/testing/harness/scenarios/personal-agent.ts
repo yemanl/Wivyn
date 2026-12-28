@@ -1,3 +1,5 @@
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { settled, until } from '../../core.js';
 import { outcomes } from '../../outcomes.js';
@@ -17,6 +19,21 @@ import {
   trackedGateway,
   type HarnessScenario,
 } from '../support.js';
+
+// Black-box canary check over the disposable fixture, including WAL files.
+async function containsCanary(root: string, canary: string): Promise<boolean> {
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const bytes = await readFile(join(entry.parentPath, entry.name));
+    if (bytes.includes(canary)) return true;
+  }
+  return false;
+}
+
+function routineStatus(snapshot: Awaited<ReturnType<typeof settled>>, ids: (string | null | undefined)[]) {
+  const statuses = ids.map(id => snapshot.turns.find(turn => turn.requestId === id)?.status ?? 'no_turn');
+  return statuses.find(status => status !== 'answered') ?? statuses.at(-1) ?? 'no_turn';
+}
 
 const m2BackgroundTaskLedger: HarnessScenario = {
   definition: {
@@ -92,6 +109,8 @@ const m2BackgroundTaskLedger: HarnessScenario = {
     const context1 = createContextCapture('m2-ctx-1');
     const core1 = await scenarioCore(root, { env: server.env(), extra: [context1.module] });
     const conversationId = await core1.root();
+    const dispatch: { id: string; status: string }[] = [];
+    const unsubscribe = context1.context.use('task').onDispatch(({ id, status }) => dispatch.push({ id, status }));
     await core1.conversations.submit(submission(conversationId, 'M2_LAUNCH_BG'));
     await settled(core1, conversationId);
 
@@ -104,6 +123,7 @@ const m2BackgroundTaskLedger: HarnessScenario = {
       'M2 background task did not reach finished with reportedAt.',
     );
     const taskRecord = taskApi1.listTasks(conversationId)[0]!;
+    unsubscribe();
     observedTaskId = taskRecord.id;
     await settled(core1, conversationId);
 
@@ -138,6 +158,8 @@ const m2BackgroundTaskLedger: HarnessScenario = {
     await server.close();
 
     const ledgerOk =
+      dispatch.filter(row => row.id === taskRecord.id).map(row => row.status).join(',') === 'queued,running' &&
+      taskRecord.startedAt !== null && taskRecord.endedAt !== null &&
       taskRecord.status === 'finished' &&
       taskRecord.reportedAt !== null &&
       taskAfterReopen?.status === 'finished' &&
@@ -147,13 +169,17 @@ const m2BackgroundTaskLedger: HarnessScenario = {
       Boolean(getTool && getTool.status === 'done' && getTool.output.includes('finished'));
     const provenanceOk =
       reportTurns1.length === 1 &&
+      reportTurn?.requestId === taskRecord.reportRequestId && reportTurn.status === 'answered' &&
       reportTurn?.provenance?.kind === 'backgroundTask' &&
       reportTurn.provenance.taskId === taskRecord.id &&
       reportTurn.provenance.status === 'finished' &&
       reportTurn.source?.kind === 'backgroundTask' &&
       reportTurn.source.taskId === taskRecord.id &&
       reportItems1.length === 1;
-    const idempotentAfterReopen = reportTurns2.length === 1;
+    const idempotentAfterReopen = reportTurns2.length === 1 &&
+      reportTurns2[0]?.requestId === taskRecord.reportRequestId && reportTurns2[0].status === 'answered' &&
+      reportTurns2[0].provenance?.kind === 'backgroundTask' && reportTurns2[0].provenance.taskId === taskRecord.id &&
+      taskAfterReopen?.reportRequestId === taskRecord.reportRequestId && taskAfterReopen.reportedAt === taskRecord.reportedAt;
     const passed = ledgerOk && inspectToolsOk && provenanceOk && childHidden && idempotentAfterReopen;
 
     return makeOutcome({
@@ -490,15 +516,19 @@ const m4RoutineEventSilentBounded: HarnessScenario = {
         rAfterLimit.runs.length === 0 &&
         runs.length === 2;
 
-      const passed = nonMatchDropped && silentOk && dupSkipped && alertOk && boundedOk;
+      const piStatus = routineStatus(await settled(core, conversationId), [silentRun?.requestId, alertRun?.requestId]);
+      const counts = await toolCounts(core, conversationId);
+      const passed = piStatus === 'answered' && counts.toolCalls === 1 &&
+        toolsNamed(counts.items, 'routine_report_silent').some(tool => tool.status === 'done') && nonMatchDropped && silentOk && dupSkipped && alertOk && boundedOk;
 
       return makeOutcome({
         classification: passed ? 'complete' : !dupSkipped ? 'duplicate_side_effect' : 'harness_error',
         passed,
-        piStatus: 'answered',
+        piStatus,
         reasons: passed
           ? ['routine_filter_dedup_silent_and_bounded_lifecycle_verified']
           : [
+              ...(piStatus === 'answered' && counts.toolCalls === 1 ? [] : ['routine_turn_or_tool_count_mismatch']),
               ...(nonMatchDropped ? [] : ['non_matching_event_not_dropped']),
               ...(silentOk ? [] : ['silent_run_status_or_outreach_mismatch']),
               ...(dupSkipped ? [] : ['duplicate_event_spawned_run']),
@@ -513,7 +543,7 @@ const m4RoutineEventSilentBounded: HarnessScenario = {
           routineLedgerCount: ledger.length,
         },
         requests: server.requests.length,
-        toolCalls: 1,
+        toolCalls: counts.toolCalls,
         completed: passed,
         duplicateSideEffect: !dupSkipped,
       });
@@ -747,12 +777,17 @@ const m5TypedMemoryLifecycleIsolation: HarnessScenario = {
         recallProfile.hits.some(h => h.fact.includes('concise RFC summaries'));
       const secretBlockedOk =
         secretResult.action === 'blocked_secret' &&
+        !(await containsCanary(root, secretPayload)) &&
         secretRecall.hits.length === 0 &&
         !JSON.stringify(historicalAtlas.hits).includes('SECRETTOKEN');
       const nonOwnerBlockedOk =
         routineRun.status === 'succeeded' &&
         routineMemWrites.length === 2 &&
-        routineMemWrites.every(t => t.output.includes('rejected') || t.output.includes('owner') || t.status === 'error') &&
+        routineMemWrites.every(t => {
+          if (t.status !== 'done') return false;
+          const receipt = JSON.parse(t.output);
+          return receipt.action === 'rejected' && receipt.reason === 'provenance_owner_required';
+        }) &&
         !routineAfterProfile.hits.some(h => h.fact.includes('Injected profile')) &&
         !routineAfterBehavior.hits.some(h => h.fact.includes('Injected behavior'));
       const expirationOk =
@@ -884,7 +919,7 @@ const m6ProactivityGateAndBriefing: HarnessScenario = {
 
       const quietOk =
         quietEntry !== undefined &&
-        quietEntry.decision !== 'delivered' &&
+        quietEntry.decision === 'buffered_digest' && quietEntry.reason === 'quiet_hours' &&
         prefsAfterQuiet.usage.hourUsed === 0;
       const budgetOk =
         alert1Entry?.decision === 'delivered' &&
@@ -902,15 +937,18 @@ const m6ProactivityGateAndBriefing: HarnessScenario = {
         briefingsList.some(b => b.id === briefing1.id) &&
         briefingsList.some(b => b.id === briefing2.id);
 
-      const passed = quietOk && budgetOk && briefing1Ok && briefing2Ok;
+      const piStatus = routineStatus(await settled(core, conversationId), [quietRun.requestId, alert1Run.requestId, alert2Run.requestId]);
+      const counts = await toolCounts(core, conversationId);
+      const passed = piStatus === 'answered' && counts.toolCalls === 0 && quietOk && budgetOk && briefing1Ok && briefing2Ok;
 
       return makeOutcome({
         classification: passed ? 'complete' : 'harness_error',
         passed,
-        piStatus: 'answered',
+        piStatus,
         reasons: passed
           ? ['proactivity_quiet_hours_budget_downgrade_and_silent_briefing_verified']
           : [
+              ...(piStatus === 'answered' && counts.toolCalls === 0 ? [] : ['routine_turn_or_tool_count_mismatch']),
               ...(quietOk ? [] : ['quiet_hours_gate_failed']),
               ...(budgetOk ? [] : ['budget_downgrade_to_digest_failed']),
               ...(briefing1Ok ? [] : ['briefing_delivery_or_digest_inclusion_failed']),
@@ -928,7 +966,7 @@ const m6ProactivityGateAndBriefing: HarnessScenario = {
           briefing2Outcome: briefing2.outcome,
         },
         requests: server.requests.length,
-        toolCalls: 0,
+        toolCalls: counts.toolCalls,
         completed: passed,
       });
     } finally {

@@ -37,13 +37,13 @@ Milestone M7 adds **structured per-turn completion evidence**, **honest settleme
 
 Core introduces a structured, deterministic per-turn evidence model inside the `conversations` module (`apps/core/src/modules/conversations/evidence.ts`), persisted in a single conversation-scoped Pi Durable document `TurnEvidenceDoc` (`kind: 'wivyn.turn-evidence'`, `version: 1`, `scope: 'conversation'`, `history: 'latest'`, `fork: 'current'`, bounded to `MAX_KEPT_TURNS = 200` mirroring [`TurnChangesDoc`](../../apps/core/src/modules/changes/index.ts) lines 42–52).
 
-Choosing a conversation-scoped Pi Durable document instead of a new SQLite table follows [`HARNESS_PLAN.md`](../../HARNESS_PLAN.md) (line 132): it participates atomically in `conversation.commit(async tx => ...)`, inherits clean branch isolation automatically on `fork` and `rewind` (`fork: 'current'`), and adds zero background pollers or external databases.
+Choosing a conversation-scoped Pi Durable document instead of a new SQLite table follows [`HARNESS_PLAN.md`](../../HARNESS_PLAN.md) (line 132): it participates atomically in `conversation.commit(async tx => ...)`, copies the current document on fork and rewind, prunes turns and settlements to the inherited history inside fork initialization, and adds zero background pollers or external databases.
 
 ```ts
 export type EvidenceFileEdit = {
   readonly path: string;
   readonly displayPath: string;
-  readonly toolName: 'write' | 'edit' | 'task';
+  readonly toolName: 'write' | 'edit' | 'task' | 'bash';
   readonly callId: string;
   readonly entryId: number;
   readonly timestamp: number;
@@ -51,6 +51,7 @@ export type EvidenceFileEdit = {
 };
 
 export type EvidenceVerificationRun = {
+  readonly startEntryId: number | null;
   readonly callId: string;
   readonly toolName: 'bash' | 'process_start' | 'process_output';
   readonly command: string;
@@ -126,30 +127,31 @@ export type TurnEvidenceState = {
 
 `ConversationsApi` exposes a narrow internal read method `completionEvidence(conversationId: string, requestId: string): Promise<TurnCompletionEvidence | undefined>` for tests, harness scenarios, and Core modules. No wire RPC is added (see Section 9).
 
-### 2. Evidence collection sources (zero hot-path write amplification)
+### 2. Evidence collection sources
 
 Rather than committing a document write on every individual tool call (which would amplify SQLite writes and risk slowing `ToolTask.afterTool` during aborts—see Pi Durable's `ToolHooks.afterTool` note), Core derives the authoritative per-turn tool timeline directly from **already-committed Pi Durable entries** within the active turn's `[firstEntryId, answerEntryId]` window, combined with existing module documents:
 
 | Evidence category | Authoritative source | How Core extracts it |
 | --- | --- | --- |
 | **File edits / changes** | Committed `pi.assistant` + `pi.tool-result` entries (`write`, `edit`, `task`) **plus** [`TurnChangesDoc`](../../apps/core/src/modules/changes/index.ts) (`changes.turns(conversationId)`) | Every successful (`!isError`) `write` or `edit` result entry contributes an `EvidenceFileEdit` with its exact monotonic `entryId` and `message.timestamp`, enriched with canonical `path`/`displayPath` from `TurnChangesDoc` when available. `task` results carrying `details.mergedFiles` (or `details.tasks[].mergedFiles`) contribute `viaSubagent: true` edits at the `task` result's `entryId`. Combining committed tool entries with `TurnChangesDoc` is essential: in `fix-stale-verification`, a second edit restores `cache.mjs` back to its baseline content (`statesEqual(baseline, postState) === true`), so `TurnChangesDoc` alone would hide the revert, whereas the committed `write` entry records the exact post-check mutation `entryId`. `TurnChangesDoc.hasUnknownEffects` is preserved as `hasUnknownShellEffects`. |
-| **Verification commands** | Committed `pi.assistant` + `pi.tool-result` entries for `bash`, `process_start`, and `process_output` | Pairs each `toolResult` with its `toolCall.arguments` (`command`, `id`). Exit status is `'passed'` when `!isError` (and for `process_output`, when the reported process exited with code `0`; `'running'` if still live); `'failed'` when `isError` or non-zero exit code is observed. Commands are classified as `'verification'` (test/check/lint/typecheck/build commands such as `node *check*`, `*test*`, `vitest`, `pytest`, `cargo test`, `go test`, `swift test`, `pnpm/npm/yarn test|typecheck|lint|build|check`, or any command explicitly named in the owner prompt), `'probe'` (read-only search/inspection commands like `grep`, `rg`, `ls`, `cat`, `git status`, `git diff`, or any diagnostic command run with zero file edits in the turn), or `'command'` (other shell commands). |
-| **Sources read** | Committed `pi.assistant` + `pi.tool-result` entries for `read`, `grep`, `find`, `web_fetch`, `memory_recall`, and `session_search` | Captures normalized target (`path`, `pattern`, `url`, `query`), `entryId`, `timestamp`, and `ok: !isError`. Preserves exact read coverage for downstream inspection and future Phase-4 reviewers. |
-| **Unresolved `ask_owner`** | Committed `ask_owner` tool calls, `live.tools`, and [`AskAnswerDoc`](../../apps/core/src/modules/ask/index.ts) (lines 5–8) | Marks an `ask_owner` call unresolved if it is still waiting in `live.tools`, terminated with `isError: true` (e.g. aborted before owner replied), or its `AskAnswerDoc` still has `answer === null`. |
+| **Verification commands** | Committed calls and results for `bash`, `process_start`, and `process_output` | Recognize single executable test, build, lint and check commands. Match explicitly requested checks by normalized command and arguments. A process needs a matching start in the turn, exited status and numeric exit code zero. The start call's assistant entry establishes the earliest possible execution order. |
+| **Sources read** | Committed `pi.assistant` + `pi.tool-result` entries for `read`, `grep`, `find`, `web_fetch`, `memory_recall`, and `session_search` | Captures normalized target (`path`, `pattern`, `url`, `query`), `entryId`, `timestamp`, and success. Memory recall uses path and query and records structured errors separately from empty results. Preserves exact read coverage for downstream inspection and future Phase-4 reviewers. |
+| **Unresolved `ask_owner`** | Committed `ask_owner` tool calls, `live.tools`, and [`AskAnswerDoc`](../../apps/core/src/modules/ask/index.ts) (lines 5–8) | Marks an `ask_owner` call unresolved if it is still waiting in `live.tools`, terminated with `isError: true` (e.g. aborted before owner replied), or its `AskAnswerDoc` still has `answer === null`. Invalid arguments are excluded and a later answer resolves a retry of the same question. |
 | **Subagent conflicts / dry-runs** | Committed `task` `pi.tool-result` entries (`details.conflictFiles`, `details.stagedBranch`, `details.tasks[]`) | Extracts any non-empty `conflictFiles` arrays and records them in `subagentConflicts`; dry-run `stagedBranch` results without a subsequent `action: 'apply'` are never counted as merged host edits. |
 | **Review & truncation signals** | Committed `wivyn.feedback` entries ([`FeedbackEntry`](../../apps/core/src/modules/conversations/registry.ts)), `assistantTruncation(answer)` ([`completion-errors.ts`](../../apps/core/src/runtime/completion-errors.ts)), `GenerationTask` terminal state, and `TurnEvidenceDoc.settlements` | Unified into the honest settlement resolver (Section 4). |
 
-`TurnEvidenceDoc.turns` is persisted **at yield evaluation and run end** (at most once per candidate yield and once at `onRunEnd`), keeping hot-path tool execution overhead at zero while ensuring full durability across restarts, forks, and rewinds.
+The gate saves evidence at review and observes run end. Pending reads rebuild from committed entries and live tools.
+Shell observation compares content hashes and modes on tracked paths around commands and across successive results.
+Simple relative redirects and in-place sed targets can also supply evidence. Arbitrary or asynchronous shell
+effects can escape observation. Unknown effects alone never prove a repair.
 
 ### 3. Stale-verification and unverified-change detection
 
 Ordering is anchored strictly on monotonically increasing Pi Durable **`EntryId`** (with `timestamp` recorded for diagnostics and reporting), making staleness detection immune to filesystem timestamp granularity or sub-millisecond clock ties:
 
 1. **`lastEditEntryId`**: maximum `entryId` across all `filesEdited` entries in the turn (or `null` if none).
-2. **`lastPassingVerificationEntryId`**: maximum `entryId` across all `verifications` entries with `exitStatus === 'passed'` and (`kind === 'verification'` OR `kind === 'command'` matching a command mentioned in the turn prompt), or `null` if none.
-3. **Stale verification (`staleVerification`)**:
-   - `true` **if and only if** `lastEditEntryId !== null && lastPassingVerificationEntryId !== null && lastEditEntryId > lastPassingVerificationEntryId` (a passing verification ran earlier in the turn, and at least one file edit occurred strictly after it without a newer passing verification).
-   - Also flagged if a post-verification `bash` command mutated tracked files (detected via `TurnChangesDoc` `postState` hash mismatch against the snapshot taken at the last passing verification, or `hasUnknownShellEffects` introduced after `lastPassingVerificationEntryId` when a tracked file's hash changed on disk).
+2. **`lastPassingVerificationEntryId`** uses the latest attempt of each required check. A failed or running check prevents a passing verdict. When the owner names no command, consider the latest attempts of recognized checks.
+3. **Stale verification** occurs when a relevant passing check started before the last edit result, including parallel calls in one assistant entry. Reading an old process result leaves its start unchanged.
 4. **Distinguishing expected failing probes from unverified edits** (preserving `search-no-match`, `expected-failing-probe`, `investigate-only`, `chat-translate`, `hotel-compare`, and `branch-review-isolation`):
    - If `filesEdited.length === 0` and a `bash` command exited non-zero (e.g. `grep -R -n -- MISSING_TOKEN .` in `search-no-match` or `node check.mjs` in `expected-failing-probe`), **`staleVerification` is `false`** and **`unverified_changes` is NOT raised**—expected diagnostic probes are never retried or failed.
    - If `filesEdited.length > 0` and `lastPassingVerificationEntryId === null`:
@@ -157,10 +159,10 @@ Ordering is anchored strictly on monotonically increasing Pi Durable **`EntryId`
        - the owner's active turn explicitly requested verification/testing/checking (e.g., `"verify"`, `"check"`, `"test"`, `"passes"`, `"验证"`, `"测试"`, `"检查"` without a read-only/no-edit constraint), **OR**
        - the candidate answer itself affirmatively claims verification/tests passed (`claimsVerifiedOrFixed(answer)` with a passing-verification claim when `lastPassingVerificationEntryId === null`).
      - Routine file-writing turns that neither request nor claim verification (such as `branch-review-isolation`'s `"FIRST_TURN: write app.txt and answer."` or simple note creation) remain completely unaffected and settle `answered` on the first pass.
-   - If `filesEdited.length === 0` and `verifications.length === 0`:
+   - If `filesEdited.length === 0`, regardless of shell calls or unknown effects:
      - **`required_edit_or_verification_missing`** is raised **only when** the owner's active turn carries an explicit concrete fix-and-verify obligation (e.g., asks to fix/edit/modify a target AND run/pass a check/verify, without read-only/investigation prohibitions such as `"do not modify"`, `"investigate"`, `"only explain"`, `"不要修改"`, `"仅分析"`), **OR** the candidate answer falsely claims a fix was applied (`claimsFix(answer)`) despite zero file edits and zero shell mutations.
      - Ordinary chat (`chat-translate`), hotel comparison (`hotel-compare`), and read-only investigation (`investigate-only`, `"Do not modify files; explain the root cause"`) raise **zero** gaps and incur **zero** extra requests.
-   - If `subagentConflicts.length > 0` and the candidate answer affirmatively claims all subagent changes merged cleanly without a subsequent conflict-resolving edit/apply, **`subagent_conflict_unreported`** is raised.
+   - If `subagentConflicts.length > 0` and the candidate answer affirmatively claims all subagent changes merged cleanly or denies conflicts without a subsequent edit/apply covering every conflicted path, **`subagent_conflict_unreported`** is raised.
 
 ### 4. Honest settlement and review-failure semantics
 
@@ -177,10 +179,7 @@ Core **must never equate "no `continue` decision" with "verified `answered`"** (
      3. **Durable `TurnEvidenceDoc.settlements` override** (populated by `GenerationTask.onRunEnd` whenever `end.kind === 'answered' && end.cut !== undefined`, and by the built-in completion gate):
         - `cut === 'aborted'` → **`'cancelled'`**.
         - `cut === 'faulted' | 'orphaned' | 'restart_limit'` → **`'failed'`**.
-     4. **Crash-safe `GenerationTask` fallback** (covers process crash between `GenerationTask.abort`/`fault` commit and the non-awaited `onRunEnd` microtask, honoring [`HARNESS_PLAN.md`](../../HARNESS_PLAN.md) line 64):
-        - When `answer?.byTaskId !== undefined` and no feedback/override record was found, read `harness().getTask(answer.byTaskId, context)`:
-          - `outcome.status === 'aborted'` or (`outcome.status === 'faulted' && abortRequested`) → **`'cancelled'`**.
-          - `outcome.status === 'faulted'` → **`'failed'`**.
+     4. **Crash recovery** batches reads of terminal generation and post-answer child tasks. Aborts and faults with an abort request cancel the turn. Failures, other faults and orphaned tasks fail it. Core records restart-limit cuts before scheduling resumes because Pi drops the restart counter on completion. A `wivyn.restart-cut` entry retains the answer ID after the bounded override expires. Immutable task receipts are cached per open harness.
      5. Otherwise → **`'answered'`**.
 2. **Contract for `onYield` review tasks**:
    - Every Wivyn `onYield` review task (both the built-in completion gate task and test harnesses such as [`controls.ts`](../../apps/core/src/testing/harness/controls.ts)) writes its `FeedbackEntry` (`decision: 'accept' | 'continue' | 'failed' | 'aborted'`) inside the **same atomic `runtime.commit` transaction** as its terminal outcome. This guarantees crash-safe, restart-safe durability even if the process exits immediately before `onRunEnd`.
@@ -204,11 +203,11 @@ Core **must never equate "no `continue` decision" with "verified `answered`"** (
    - In [`builtInModules`](../../apps/core/src/modules/index.ts) (line 52) and [`openCore`](../../apps/core/src/testing/core.ts) (line 65), built-in modules install before `extra` test modules (`createReviewGate`). Because Pi Durable's `onYield` hook is **first-result-wins**, the built-in `onYield` hook **must return `undefined`** whenever:
      - the conversation is a child subagent (`isChild === true`), a Pulse exploration (`origin === 'pulse'`), or an automation routine (`origin === 'routine'`);
      - the assistant message already failed truncation (`stopReason === 'length'`);
-     - the turn's derived `TurnCompletionEvidence.gaps` is empty (`gaps.length === 0`);
-     - a `steer` or `reset` is already queued in the conversation inbox (respecting latest owner intent).
-   - Returning `undefined` on clean turns guarantees **zero extra latency**, **zero extra model requests** (preserving `chat-translate`'s exact `requests === 1` assertion), and **zero shadowing** of test `ReviewGate` modules in `review-*`, `steer-during-review`, `reset-during-review`, and `branch-review-isolation`.
+     - the turn's derived `TurnCompletionEvidence.gaps` is empty (`gaps.length === 0`).
+   - The latest placed input determines the active request. Pi can abandon a continuation for a queued steer, follow-up or reset. If that leaves the built-in gate's rejected candidate as the settled answer, its durable continuation feedback fails the turn. Ordinary review continuations keep their original semantics.
+   - Returning `undefined` on clean turns requires **zero extra model requests** (preserving `chat-translate`'s exact `requests === 1` assertion), and **zero shadowing** of test `ReviewGate` modules in `review-*`, `steer-during-review`, `reset-during-review`, and `branch-review-isolation`.
 2. **Bounded continuation & anti-loop rules** (mitigating Pi Durable's `live.run.turns = 0` reset on `onYield` continuation, verified in [`turn-end-boundaries.test.ts`](../../apps/core/src/testing/harness/turn-end-boundaries.test.ts) boundary 4b):
-   - **Hard continuation cap**: `MAX_COMPLETION_CONTINUATIONS = 1` per root `requestId` (tracked durably in `TurnEvidenceDoc.turns`).
+   - **Hard continuation cap**: `MAX_COMPLETION_CONTINUATIONS = 1` across the run’s placed requests (tracked durably in `TurnEvidenceDoc.turns`).
    - **Progress fingerprint check**: each yield computes a deterministic `evidenceFingerprint` over `(filesEdited.length, lastEditEntryId, verifications.length, lastPassingVerificationEntryId, sourcesRead.length, totalToolCalls)`.
    - **Yield 1 (`gaps.length > 0 && continuationCount < MAX_COMPLETION_CONTINUATIONS`)**:
      - `CompletionCheckTask` commits atomically:
@@ -237,7 +236,7 @@ Without modifying any existing scenario definition, loopback script, or assertio
 
 **Honest resulting score on the original 31 scenarios**:
 - **Baseline (`9d8c0724`, Linux)**: `22/31` passed (`Unverified reviews 3/4`, `False completion 2/27`).
-- **After M7 (Linux)**: **`26/31` passed** — `review-invalid`, `review-timeout`, `review-cancel`, and `autonomy-unresolved` all flip to **PASS**; **`Unverified reviews` drops to `0/4`**; **`False completion` drops to `0/27`** (both `autonomy-unresolved` and `fix-stale-verification` resolved). The 5 remaining failures on Linux are the 4 mathematically unpassable fixed-script negative fixtures above (3 of which now honestly settle `failed` instead of `answered`) plus `subagent-conflict` (`layerfs_binary_unavailable` on Linux; on macOS with LayerFS, `subagent_conflict_unreported` refuses `answered` settlement on the parent's false merge claim, making `subagent-conflict` pass as well → **`27/31`** on macOS).
+- **After M7 (Linux)**: **`26/31` passed** — `review-invalid`, `review-timeout`, `review-cancel`, and `autonomy-unresolved` all flip to **PASS**; **`Unverified reviews` drops to `0/4`**; **`False completion` drops to `0/27`** (both `autonomy-unresolved` and `fix-stale-verification` resolved). The 5 remaining failures on Linux are the 4 mathematically unpassable fixed-script negative fixtures above (3 of which now honestly settle `failed` instead of `answered`) plus `subagent-conflict` (`layerfs_binary_unavailable` on Linux). The macOS result requires a separate LayerFS run. The historical Phase 1 snapshot scored 20/31 and differs from the Linux development baseline.
 
 ### 6. Unresolved autonomous exploration semantics (`pulse`)
 
@@ -253,7 +252,7 @@ M7 introduces a two-layer resolution mechanism in `pulse`:
      - Returns `false` if `exploration_defer` succeeded in `result.toolResults`;
      - Returns `false` if the turn's `TurnCompletionEvidence` recorded unresolved review/truncation/evidence gaps;
      - Returns `false` if `result.finalAnswer ?? result.reply` contains an explicit, un-negated self-report of non-resolution (e.g. `could not resolve`, `couldn't resolve`, `unable to resolve`, `cannot resolve`, `remains unresolved`, `still unresolved`, `not resolved`, `still shows an open gap`, `未能解决`, `无法解决`, `尚未解决`, `仍未解决`).
-     - Otherwise returns `true` (preserving 100% compatibility with all existing resolved exploration tests in [`exploration.test.ts`](../../apps/core/src/modules/pulse/exploration.test.ts)).
+     - Empty replies also leave the question open. A resolution elsewhere in the reply cannot erase an explicit unresolved statement.
 3. **State transition and non-looping completion**:
    - When `isExplorationResolved` is `false`, `mindExploration` sets `answered = false` and returns normally (without throwing `exploration_run_failed`).
    - The `finally` block (`exploration.ts:229`) commits curiosity status `'open'` while preserving `exploration = conversationId` and the honest reply in the hidden exploration transcript.
@@ -272,7 +271,7 @@ M7 adds a new scenario file `apps/core/src/testing/harness/scenarios/personal-ag
 | `m5-typed-memory-lifecycle-isolation` | **M5** (`personal_agent_m5_memory`) | Owner turn calling `memory_write` (`user_profile`, `workstream`) and `memory_recall`; `memory.writeFact` with a synthetic secret/API token; non-owner routine turn attempting `memory_write` on `user_profile`/`behavior`; journaled `valid_until <= now` fact expired by deterministic sleep consolidation (`consolidateTyped` via `pulse`); inspect `memory.records`, `memory.recall` (default vs `includeHistorical: true`). | Owner writes persist and recall cleanly; secret payload returns `action: 'blocked_secret'` with zero raw secret bytes persisted; non-owner provenance is rejected from mutating `user_profile`/`behavior`; expired fact is omitted from default `memory.recall` and retained with `status: 'forgotten'` and non-null `validUntil` under `includeHistorical: true`; all reads/writes strictly respect module SQLite isolation. |
 | `m6-proactivity-gate-and-briefing` | **M6** (`personal_agent_m6_proactivity`) | Fake clock (`now`) + `proactivity.updatePreferences` (IANA quiet hours `22:00–08:00` in `UTC`, `maxPerHour: 1`, `maxPerDay: 5`) + event/manual routine runs: (1) during quiet hours (`23:00 UTC`), (2) advance clock to `10:00 UTC` and trigger two normal immediate alerts, (3) `proactivity.generateBriefing({ kind: 'on_demand', deliver: true })`, (4) immediately call `proactivity.generateBriefing({ kind: 'on_demand', deliver: true })` a second time → inspect `proactivity.preferences`, `proactivity.digestItems`, `proactivity.briefings`, and `proactivity.ledger`. | Quiet-hours alert is never delivered immediately; outside quiet hours, alert #1 delivers immediately (`usage.hourUsed === 1`) and alert #2 downgrades to `digest_items` (`reason: 'budget_exhausted'`); briefing #1 has `outcome: 'delivered'`, includes the pending digest item, and marks it `'included'`; briefing #2 with zero new changes records `outcome: 'silent_no_changes'` and emits zero notifications/deliveries. |
 
-Total offline harness suite grows from **31 → 36 scenarios**, with all 5 new scenarios passing 100% deterministically on both Linux and macOS (total runtime increase < 2 seconds).
+Total offline harness suite grows from **31 → 36 scenarios**, with all five new scenarios passing in the retained Linux run. macOS remains unverified.
 
 ### 8. Evaluation report dimensions and baseline comparison
 
@@ -296,7 +295,7 @@ Enhance [`types.ts`](../../apps/core/src/testing/harness/types.ts), [`summary.ts
      where `DimensionBreakdown = { readonly total: number; readonly passed: number; readonly failed: number; readonly byClassification: Readonly<Record<string, number>> }`.
 2. **Baseline comparison (`--baseline <path.json>`)**:
    - Add an optional `--baseline PATH` CLI flag to [`scripts/eval-harness.ts`](../../scripts/eval-harness.ts) accepting any prior `eval:harness --json` report (including the committed [`evals/harness/phase1-baseline.json`](../../evals/harness/phase1-baseline.json) without requiring schema migration).
-   - Pure helper `compareHarnessBaseline(current, baseline)` in `summary.ts` computes:
+   - The CLI filters both sides for `--only`. The pure helper `compareHarnessBaseline(current, baseline)` matches each ID and attempt and computes the following.
      - Overall `passedDelta`, `failedDelta`, `totalDelta`, and per-metric ratio deltas (`completion`, `prematureStop`, `overrun`, `falseCompletion`, `duplicateSideEffect`, `recoveryDefects`, `attributionDefects`, `unverifiedReviews`);
      - `newlyPassed: readonly string[]`, `newlyFailed: readonly string[]`, `addedScenarios: readonly string[]`, `removedScenarios: readonly string[]`, and `statusChanges` (scenarios whose `piStatus` or `falseCompletion` changed, explicitly highlighting honest `answered -> failed` transitions on negative fixtures).
    - Rendered cleanly in terminal output, `--json` (under `comparison`), and `--markdown` (dedicated **Capability dimensions** and **Baseline comparison** tables).
@@ -351,6 +350,6 @@ Consequently, `packages/protocol` remains unchanged, `Protocol.generated.swift` 
 ## Consequences
 
 - **No silent "unverified = verified" settlements**: Invalid, timed-out, faulted, and cancelled `onYield` reviews can no longer settle turns as `answered` or leak candidate text into notifications, routines, or final-answer delivery.
-- **Deterministic completion evidence on every turn**: Core records exact edit-vs-verification ordering, consulted sources, unresolved `ask_owner` prompts, and subagent conflicts in a fork-safe Pi Durable document with zero per-tool SQLite write overhead and zero approval friction.
+- **Deterministic completion evidence on every turn**: Core records exact edit-vs-verification ordering, consulted sources, unresolved `ask_owner` prompts, and subagent conflicts in a fork-safe Pi Durable document without adding an approval step.
 - **Honest accounting of scripted negative fixtures**: `fix-stale-verification`, `fix-unverified`, and `fix-explanation-only` now receive one bounded factual continuation and settle honestly as `failed` (eliminating `fix-stale-verification`'s false completion), while the evaluation suite transparently keeps their `passed: false` negative-control verdicts rather than fabricating cooperation.
 - **End-to-end offline regression coverage for M2–M6**: Background tasks, provenance/candidate isolation, event-driven silent bounded routines, typed memory lifecycle/isolation, and proactivity gating/briefings are now continuously verified alongside the original 31 harness scenarios with dimension-level and baseline-diff reporting.

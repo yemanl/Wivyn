@@ -192,6 +192,7 @@ export type BaselineCompatibleReport = {
   >;
   readonly results: readonly {
     readonly id: string;
+    readonly attempt?: number;
     readonly passed: boolean;
     readonly classification: string;
     readonly piStatus: string;
@@ -214,14 +215,20 @@ export function compareHarnessBaseline(
   current: BaselineCompatibleReport,
   baseline: BaselineCompatibleReport,
 ): HarnessBaselineComparison {
-  const baseById = new Map<string, BaselineCompatibleReport['results'][number]>();
-  for (const row of baseline.results) {
-    if (!baseById.has(row.id)) baseById.set(row.id, row);
+  function indexTrials(report: BaselineCompatibleReport) {
+    const trials = new Map<string, BaselineCompatibleReport['results'][number]>();
+    const counts = new Map<string, number>();
+    for (const row of report.results) {
+      const attempt = row.attempt ?? (counts.get(row.id) ?? 0) + 1;
+      counts.set(row.id, attempt);
+      const key = attempt === 1 ? row.id : `${row.id}#${attempt}`;
+      if (trials.has(key)) throw new Error(`duplicate_trial: ${key}`);
+      trials.set(key, row);
+    }
+    return trials;
   }
-  const currById = new Map<string, BaselineCompatibleReport['results'][number]>();
-  for (const row of current.results) {
-    if (!currById.has(row.id)) currById.set(row.id, row);
-  }
+  const baseById = indexTrials(baseline);
+  const currById = indexTrials(current);
 
   const newlyPassed: string[] = [];
   const newlyFailed: string[] = [];

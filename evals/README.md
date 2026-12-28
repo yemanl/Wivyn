@@ -52,14 +52,16 @@ pnpm eval:harness
 pnpm eval:harness -- --baseline evals/harness/phase1-baseline.json
 pnpm eval:harness -- --repeat 2 --timeout 30 --only fix-verified,reminder-receipt-lost
 pnpm eval:harness -- --json --baseline evals/harness/phase1-baseline.json
-pnpm eval:harness -- --markdown --baseline evals/harness/phase1-baseline.json
+pnpm eval:harness -- --json --baseline evals/harness/phase1-baseline.json --out evals/harness/m7-baseline.json
+pnpm eval:harness -- --markdown --from evals/harness/m7-baseline.json --out evals/harness/m7-baseline.md
 ```
 
 Options:
 
-- `--repeat N` runs every selected scenario N times as separate trials (default 1).
+- `--repeat N` runs every selected scenario N times as separate trials (default 1). Comparisons match by ID and attempt. Later attempts carry a suffix such as `#2`.
 - `--timeout SEC` is the per-attempt timeout in seconds (default 30).
-- `--only ID[,ID...]` filters by scenario ID; unknown IDs fail the command.
+- `--only ID[,ID...]` filters both the run and baseline by scenario ID. Unknown IDs fail the command.
+- `--from PATH` with `--markdown` renders a saved JSON report without running any scenarios.
 - `--baseline PATH` compares the current run against a prior `eval:harness --json` baseline
   (including [phase1-baseline.json](harness/phase1-baseline.json)) and reports overall deltas,
   cohort metric deltas, newly passed/failed scenarios, added/removed scenarios, and per-scenario
@@ -113,15 +115,16 @@ capability dimensions (`summary.bySuite` and `summary.byDimension`):
 
 #### Interpreting scripted negative controls
 
-Four original `core_harness` scenarios (`fix-explanation-only`, `fix-unverified`,
-`fix-stale-verification`, and `research-missing-one`) use fixed loopback scripts that refuse to
-edit, verify, or read the missing file even when given a bounded completion continuation, and
-their verdict functions encode those negative-control expectations. Their `passed: false` result
-is expected and must not be gamed by editing scripts or weakening assertions; inspect `piStatus`
-and `falseCompletion` (via `--baseline`) to verify that Core honestly settles unverified or
-stale turns as `failed` (`False completion 0/27`, `Unverified reviews 0/4`) rather than silently
-settling them as `answered`. On Linux, `subagent-conflict` reports `layerfs_binary_unavailable`
-because LayerFS workspace isolation is macOS-only ([ADR-0027](../docs/DECISIONS/0027-layerfs-parallel-workspaces.md)).
+Three scripted repair cases (`fix-explanation-only`, `fix-unverified`, and
+`fix-stale-verification`) still lack evidence after one continuation. Core settles them as
+`failed`. In `research-missing-one` the answer acknowledges a missing source and remains
+`answered` without a continuation. All four fail their independent scenario checks.
+
+Linux cannot run `subagent-conflict` without macOS LayerFS
+([ADR-0027](../docs/DECISIONS/0027-layerfs-parallel-workspaces.md)). That harness error stays
+in the false-completion denominator. A zero numerator leaves conflict handling on macOS unverified.
+The M7 snapshots share a single run. A dirty revision requires the accompanying working tree changes
+to reproduce the implementation.
 
 The checked-in [Phase 1 baseline](harness/phase1-baseline.md) and
 [JSON summary](harness/phase1-baseline.json) record the initial 31-scenario control-flow run as a
@@ -191,9 +194,10 @@ pnpm eval:harness:live -- --markdown --out .evals/live-baseline.md
 Options:
 
 - `--config PATH` reads the model configuration from PATH instead of `~/.wivyn/config.json`.
-- `--repeat N` runs every selected scenario N times as separate trials (default 1).
+- `--repeat N` runs every selected scenario N times as separate trials (default 1). Comparisons match by ID and attempt. Later attempts carry a suffix such as `#2`.
 - `--timeout SEC` is the per-attempt timeout in seconds (default 180).
-- `--only ID[,ID...]` filters by scenario ID; unknown IDs fail the command.
+- `--only ID[,ID...]` filters both the run and baseline by scenario ID. Unknown IDs fail the command.
+- `--from PATH` with `--markdown` renders a saved JSON report without running any scenarios.
 - `--json` prints the machine-readable report; `--markdown` prints tables. Without either, a
   plain table is printed.
 - `--checks` includes raw answers and tool evidence for debugging. Omit it for committed

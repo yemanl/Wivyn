@@ -59,6 +59,7 @@ const { values } = parseArgs({
     markdown: { type: 'boolean', default: false },
     checks: { type: 'boolean', default: false },
     out: { type: 'string' },
+    from: { type: 'string' },
     help: { type: 'boolean', default: false },
   },
 });
@@ -70,6 +71,7 @@ Options:
   --markdown        Print the report as Markdown
   --checks          Include raw scenario checks in JSON/Markdown output
   --baseline PATH   Compare against a prior eval:harness --json baseline file
+  --from PATH       Render an existing JSON report with --markdown without running trials
   --out PATH        Write the selected output format to PATH
   --repeat N        Run every selected scenario N times (default 1)
   --timeout SEC     Per-attempt timeout in seconds (default 30)
@@ -84,6 +86,15 @@ if (values.json && values.out && !values.out.endsWith('.json')) {
 }
 if (values.markdown && values.out && !values.out.endsWith('.md')) {
   throw new Error('markdown_output_path_must_end_with_.md');
+}
+
+if (values.from) {
+  if (!values.markdown) throw new Error('--from requires --markdown');
+  const saved = JSON.parse(await readFile(resolve(values.from), 'utf8')) as CommandReport;
+  const output = renderMarkdown(saved) + '\n';
+  if (values.out) await writeFile(values.out, output);
+  else process.stdout.write(output);
+  process.exit(0);
 }
 
 const repeat = Number(values.repeat);
@@ -106,7 +117,12 @@ if (values.baseline) {
   if (!parsed || typeof parsed !== 'object' || !parsed.summary || !Array.isArray(parsed.results)) {
     throw new Error(`invalid_baseline_report: ${values.baseline}`);
   }
-  baselineReport = parsed as BaselineCompatibleReport;
+  if (only?.length) {
+    const selected = (parsed.results as ScenarioResult[]).filter(row => only.includes(row.id));
+    baselineReport = { results: selected, summary: summarizeHarnessEval(selected) };
+  } else {
+    baselineReport = parsed as BaselineCompatibleReport;
+  }
 }
 
 const timeoutMs = Math.round(timeoutSeconds * 1000);
@@ -280,7 +296,8 @@ function renderTable(): string {
   ].join('\n');
 }
 
-function renderMarkdown(): string {
+function renderMarkdown(report: CommandReport): string {
+  const { summary, comparison, results } = report;
   const lines = [
     '# Harness baseline report',
     '',
@@ -383,7 +400,7 @@ function renderMarkdown(): string {
 const output = values.json
   ? `${JSON.stringify(report, null, 2)}\n`
   : values.markdown
-    ? `${renderMarkdown()}\n`
+    ? `${renderMarkdown(report)}\n`
     : `${renderTable()}\n`;
 
 if (values.out) {

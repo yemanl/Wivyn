@@ -1,5 +1,5 @@
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
-import { AgentDoc, type Conversation } from '@earendil-works/pi-durable';
+import { AgentDoc, type Conversation, type Tx } from '@earendil-works/pi-durable';
 import { type ThinkingLevel, ThinkingLevelSchema } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
 import type { waitingImages } from './input.js';
@@ -48,6 +48,22 @@ export async function bootstrapRegistry(ctx: ModuleContext): Promise<void> {
   }, context);
 }
 
+export async function configureExplorationTools(tx: Tx, id: Conversation['id']) {
+  const agent = await tx.doc(AgentDoc, id);
+  const selection = agent.modelTools;
+  const add = 'exploration_defer';
+  const remove = 'routine_report_silent';
+  const include = (names: string[]) => [...new Set([...names.filter(name => name !== remove), add])];
+  if (Array.isArray(selection)) {
+    agent.modelTools = include(selection);
+  } else {
+    agent.modelTools = {
+      add: include(selection?.add ?? []),
+      remove: [...new Set([...(selection?.remove ?? []).filter(name => name !== add), remove])],
+    };
+  }
+}
+
 export async function configureConversation(
   ctx: ModuleContext,
   conversation: Conversation,
@@ -88,6 +104,9 @@ export async function configureAllConversations(
       throw new Error('invalid_ledger_mapping');
     }
     await configureConversation(deps.ctx, conversation, previousThinking);
+    if (entry.origin === 'pulse') {
+      await conversation.commit(tx => configureExplorationTools(tx, conversation.id), context);
+    }
   }
 }
 

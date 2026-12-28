@@ -8,7 +8,6 @@ import {
   type HookApi,
   hook,
   hookTask,
-  InboxDoc,
   LiveDoc,
   type LiveState,
   type RunEnd,
@@ -31,6 +30,7 @@ import {
   upsertSettlementOverride,
   upsertTurnEvidence,
 } from './evidence.js';
+import { latestPlaced } from './provenance.js';
 import { entriesRange } from './projections.js';
 import {
   Admissions,
@@ -147,7 +147,7 @@ async function readRunAttribution(
     candidateAnswerEntryId,
     generationTaskId,
     runRequestIds,
-    delegationRequestId: runRequestIds[0] ?? fallbackRequestId,
+    delegationRequestId: runRequestIds.at(-1) ?? fallbackRequestId,
   };
 }
 
@@ -216,7 +216,9 @@ export function createCompletionGate(deps: GateDeps) {
             return { status: 'terminal', outcome: { status: 'completed', result: {} } };
           }
 
-          const priorCount = previous?.continuationCount ?? 0;
+          const priorCount = Math.max(0, ...evidenceDoc.turns
+            .filter(turn => attribution.runRequestIds.includes(turn.requestId))
+            .map(turn => turn.continuationCount));
           const madeProgress = previous?.lastFingerprint !== fingerprint;
           if (priorCount < MAX_COMPLETION_CONTINUATIONS && madeProgress) {
             const nextEvidence: TurnCompletionEvidence = {
@@ -350,31 +352,24 @@ export function createCompletionGate(deps: GateDeps) {
       return undefined;
     }
 
-    const [live, inbox, admissions, evidenceDoc] = await Promise.all([
+    const [live, admissions, evidenceDoc] = await Promise.all([
       api.snapshot(LiveDoc, api.conversationId, hookContext),
-      api.snapshot(InboxDoc, api.conversationId, hookContext),
       api.snapshot(Admissions, api.conversationId, hookContext),
       api.snapshot(TurnEvidenceDoc, api.conversationId, hookContext),
     ]);
     if (!live?.run || !admissions) return undefined;
 
-    if (
-      inbox?.items.some(
-        item => item.mode === 'steer' || (item.mode === 'write' && item.entry.head === 'self'),
-      )
-    ) {
-      return undefined;
-    }
-
-    let requestId: string | undefined;
+    // Pi appends consumed steers in placement order. Queued inputs aren't
+    // part of this run and Pi itself decides whether to take a continuation.
+    const placed = [];
     for (const subId of live.run.inputs) {
       const sub = await ctx.harness().submission(subId, hookContext);
-      const record = sub ? await sub.status(hookContext) : undefined;
-      if (record?.requestId) {
-        requestId = record.requestId;
-        break;
+      const record = await sub?.status(hookContext);
+      if (record?.type === 'input' && record.entry !== undefined) {
+        placed.push({ requestId: record.requestId, entry: record.entry });
       }
     }
+    const requestId = latestPlaced(placed)?.requestId;
     if (!requestId) return undefined;
 
     const admittedRow = admissions.requests.find(row => row.requestId === requestId);
@@ -437,15 +432,15 @@ export function createCompletionGate(deps: GateDeps) {
       if (!admissions) return;
 
       const matched = await conversation.commit(async tx => {
-        for (let i = admissions.requests.length - 1; i >= 0; i--) {
-          const row = admissions.requests[i]!;
+        const placed = [];
+        for (const row of admissions.requests) {
           if (row.inherited) continue;
           const record = await tx.submissionByRequest(api.conversationId, row.requestId);
           if (record?.type === 'input' && record.status === 'done' && record.answer === end.answer) {
-            return row;
+            placed.push({ row, entry: record.entry });
           }
         }
-        return undefined;
+        return latestPlaced(placed)?.row;
       }, hookContext);
 
       const [turnChanges, askAnswers] = await Promise.all([
@@ -491,8 +486,8 @@ export function createCompletionGate(deps: GateDeps) {
           upsertTurnEvidence(evidenceDoc, evidence);
         }
       }, hookContext);
-    } catch {
-      // onRunEnd is observe-only; ignore errors if the harness is closing.
+    } catch (error) {
+      console.error('Completion evidence observation failed', error instanceof Error ? error.name : 'Error');
     }
   };
 
@@ -513,13 +508,12 @@ export function createCompletionGate(deps: GateDeps) {
     const persisted = evidenceDoc?.turns.find(turn => turn.requestId === requestId);
     if (
       persisted &&
-      (target.status === 'pending' ||
-        (target.answerEntryId !== undefined && persisted.lastAnswerEntryId === target.answerEntryId))
+      target.status !== 'pending' && target.answerEntryId !== undefined && persisted.lastAnswerEntryId === target.answerEntryId
     ) {
       return persisted;
     }
 
-    if (target.entry === undefined) return persisted;
+    if (target.entry === undefined) return undefined;
     const placed = admitted
       .flatMap(item => (item.entry === undefined ? [] : [item.entry]))
       .sort((a, b) => a - b);
