@@ -634,6 +634,19 @@ test('M5.E2E.4: sleep Phase 1 deterministically dedups and expires typed memory 
             forget_reason: null,
           },
         },
+        ...[dupId, expId].map(id => ({
+          module: 'memory' as const,
+          op: 'memory_fact_evidence',
+          id: JSON.stringify([id, 'sleep-fixture', id, id === dupId ? 'wivyn' : 'owner', 0]),
+          before: null,
+          after: {
+            fact_id: id, conversation_id: 'sleep-fixture', request_id: id,
+            provenance_origin: id === dupId ? 'pulse' : 'owner', role: id === dupId ? 'wivyn' : 'owner',
+            quote: id === dupId ? 'M5 rollout requires zero-downtime SQLite schema migration' :
+              'Temporary cutover freeze window ends before midnight.',
+            start: 0, end: id === dupId ? 56 : 52, attestation: 'direct', created_at: now,
+          },
+        })),
       ],
     });
 
@@ -1239,7 +1252,15 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
           .prepare('SELECT count(*) AS n FROM memory_fact_evidence WHERE fact_id=?')
           .get(singleProposalFact.id)!.n,
       );
-      assert.equal(evCount, 2, 'single proposal with two verified quotes must persist both evidence rows independently');
+      assert.equal(evCount, 2, 'keep both verified quotes for the audit trail');
+      assert.deepEqual(
+        memDb.prepare('SELECT quote,attestation FROM memory_fact_evidence WHERE fact_id=? ORDER BY attestation')
+          .all(singleProposalFact.id).map(row => [row.quote, row.attestation]),
+        [['Maya Lin manages frontend.', 'direct'], ['Maya Lin also goes by MayaL.', 'inherited']],
+      );
+      assert.equal(memDb.prepare(
+        "SELECT count(*) AS n FROM memory_record_evidence WHERE record_path=? AND field='alias' AND value='ML'",
+      ).get(maya.record.path)!.n, 1);
     } finally {
       memDb.close();
     }
@@ -2762,6 +2783,7 @@ test('Astra Fix Cycle 1 E2E (Findings #1, #6, #9, #10): mixed-origin introspecti
         .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='context_edits'")
         .get();
       assert.equal(ctxEditsTable, undefined, 'retired context_edits table must not be created');
+      assert.equal(pulseDbCheck.prepare("SELECT 1 FROM pragma_table_info('injections') WHERE name='node_ids'").get(), undefined);
     } finally {
       pulseDbCheck.close();
     }

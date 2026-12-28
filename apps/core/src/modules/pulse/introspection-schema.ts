@@ -91,7 +91,9 @@ export const introspectionSchemas = {
         date: z.string().min(1).max(32).optional(),
       })
       .optional(),
-    evidence: z.array(quote).min(1).max(4),
+    evidence: z.array(quote).min(1).max(4).describe(
+      'Quote the complete fact first. Other quotes are context only. For multiple quotes, profile and behavior facts must match one owner quote.',
+    ),
   }),
 };
 export const IntrospectionSchema = z.strictObject({

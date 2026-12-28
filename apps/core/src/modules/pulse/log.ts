@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import type { DatabaseSync } from 'node:sqlite';
+import { detectRecordPathSecrets, hasRowSecrets } from '../../runtime/mind-secrets.js';
 import { canonical, hash, transaction } from '../../runtime/mind-store.js';
 import type { ChangesetKind } from '@wivyn/protocol';
 import type { ChangesetDraft, ChangesetRecord, MindParticipant, Rejection, Op } from '../../runtime/mind.js';
@@ -107,7 +108,6 @@ export function mindLog(
   db: DatabaseSync,
   participants: () => readonly MindParticipant[],
   now: () => number,
-  injectedFor: (draft: ChangesetDraft) => ReadonlySet<string> = () => new Set(),
   changed: (record: ChangesetRecord) => void = () => {},
 ) {
   const records = () => db.prepare('SELECT * FROM changesets ORDER BY seq').all().map(decode);
@@ -161,6 +161,23 @@ export function mindLog(
   }
   function append(draft: ChangesetDraft, rejected: readonly Rejection[]) {
     const { toolReceipt, ...cleanDraft } = draft;
+    // Drop the entire payload (including keys and group identifiers) before hashing.
+    const sensitive = rejected.filter(({ op, reason }) =>
+      reason === 'secret_or_pii_blocked' || hasRowSecrets(reason) || hasRowSecrets(op) ||
+      detectRecordPathSecrets(op.id).length || (op.group && detectRecordPathSecrets(op.group).length));
+    const groups = new Set(sensitive.map(row => row.op.group).filter(Boolean));
+    rejected = rejected.map(row => {
+      if (!sensitive.includes(row) && !groups.has(row.op.group)) return row;
+      return {
+        reason: row.reason === 'atomic_group_rejected' ? row.reason : 'secret_or_pii_blocked',
+        op: { module: row.op.module, op: 'redacted', id: 'redacted', before: null, after: null },
+      };
+    });
+    if (sensitive.length) {
+      if (hasRowSecrets(cleanDraft.summary)) cleanDraft.summary = 'Rejected sensitive operation';
+      if (hasRowSecrets(cleanDraft.id)) delete cleanDraft.id;
+      if (hasRowSecrets(cleanDraft.turn)) delete cleanDraft.turn;
+    }
     const record = transaction(db, () => {
       const base = {
         ...cleanDraft,
@@ -188,7 +205,7 @@ export function mindLog(
         record.prevHash,
         record.hash,
       );
-      if (toolReceipt) {
+      if (toolReceipt && !(sensitive.length && hasRowSecrets(toolReceipt.summary))) {
         const hasReceiptsTable = Boolean(
           db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_receipts'").get(),
         );
@@ -232,7 +249,7 @@ export function mindLog(
     changed(record);
     return record.id;
   }
-  function commit(draft: ChangesetDraft, injected: ReadonlySet<string> = injectedFor(draft)) {
+  function commit(draft: ChangesetDraft) {
     // The synchronous section covers preflight through application, so concurrent callers cannot interleave decisions.
     replay();
     if (draft.reverts) throw new Error('use_revert');
@@ -276,21 +293,9 @@ export function mindLog(
       origin: draft.origin,
       ...(draft.turn ? { turn: draft.turn } : {}),
       now: now(),
-      injected,
-      forgetting:
-        ops.some(
-          op =>
-            op.module === 'memory' &&
-            op.op === 'tombstones' &&
-            op.after !== null &&
-            String((op.after as Record<string, unknown>).scope) === 'turns',
-        ) &&
-        ops.some(
-          op =>
-            op.module === 'memory' &&
-            (op.op === 'memory_facts' || op.op === 'memory_records') &&
-            op.after === null,
-        ),
+      forgetting: draft.kind === 'forget' && (draft.origin === 'owner' || draft.origin === 'rewind') &&
+        ops.some(op => op.module === 'memory' && op.op === 'tombstones' && op.before === null &&
+          (op.after as Record<string, unknown> | null)?.scope === 'turns'),
     });
     for (const participant of available)
       rejected.push(
@@ -302,6 +307,11 @@ export function mindLog(
     let prevRejectedCount = 0;
     while (rejected.length > prevRejectedCount) {
       prevRejectedCount = rejected.length;
+      if (context(draft.ops).forgetting || draft.kind === 'rewind') {
+        for (const op of draft.ops)
+          if (!rejected.some(row => canonical(row.op) === canonical(op)))
+            rejected.push({ op, reason: 'atomic_group_rejected' });
+      }
       rejectGroups(draft.ops, rejected, 'atomic_group_rejected');
       const remaining = draft.ops.filter(op => !rejected.some(row => canonical(row.op) === canonical(op)));
       for (const participant of available)

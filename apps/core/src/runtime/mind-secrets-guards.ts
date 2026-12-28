@@ -7,6 +7,7 @@ import {
   detectSecretsWithCanonical,
   REDACTED_PII_MESSAGE,
   redactTierBSpans,
+  redactWithCanonical,
   type SecretCategory,
   type SecretSpan,
 } from './mind-secrets.js';
@@ -16,7 +17,7 @@ import {
  */
 export function redactAllSecretSpans(text: string): string {
   const spans = detectSecrets(text);
-  if (spans.length === 0) return text;
+  if (spans.length === 0) return detectSecretsWithCanonical(text).allSpans.length ? 'saved elsewhere' : text;
   const sorted = [...spans].sort((a, b) => a.start - b.start || b.end - a.end);
   const merged: Array<{ start: number; end: number }> = [];
   for (const s of sorted) {
@@ -34,7 +35,7 @@ export function redactAllSecretSpans(text: string): string {
     cursor = m.end;
   }
   out += text.slice(cursor);
-  return out;
+  return detectSecretsWithCanonical(out).allSpans.length ? 'saved elsewhere' : out;
 }
 
 const PATH_LIKE_ROW_KEYS = new Set(['path', 'record_path', 'recordPath', 'slug']);
@@ -55,8 +56,6 @@ export function hasRowSecrets(value: unknown, key?: string): boolean {
 
 export function sanitizeRowSecrets<T>(value: T): T {
   if (typeof value === 'string') {
-    const spans = detectSecrets(value);
-    if (spans.length === 0) return value;
     return redactAllSecretSpans(value) as unknown as T;
   }
   if (Array.isArray(value)) {
@@ -225,12 +224,7 @@ export function guardMemoryTextFields<T extends Record<string, string | undefine
     };
   }
 
-  const redactRes = (raw: string, res: ReturnType<typeof inspect>): string => {
-    if (res.rawSpans.length > 0) return redactTierBSpans(raw, res.rawSpans);
-    if (res.canonicalSpans.length > 0) return redactTierBSpans(res.canonicalText, res.canonicalSpans);
-    return raw;
-  };
-
+  const redactRes = redactWithCanonical;
   const scrubbedProse = { ...input.prose };
   for (const [k, v] of proseEntries) {
     const res = proseSpans.get(k);

@@ -636,7 +636,7 @@ test('M5.6 + M5.1: participant Layer-2 validator rejects forged non-owner user_p
   });
 });
 
-test('M5.9: typed sleep hygiene archives 90d completed workstreams and 30d empty world records, and model consolidation merges/expires/summarizes with rollback', async () => {
+test('M5.9: sleep only deduplicates and expires facts, preserving rollback', async () => {
   await withTypedMind(async ({ store, log, now, setNow, write, forget }) => {
     const day0 = now();
     write({
@@ -743,6 +743,11 @@ test('M5.9: typed sleep hygiene archives 90d completed workstreams and 30d empty
           updated_at: day0,
           forgotten_at: null,
           forget_reason: null,
+        }),
+        memoryOp('memory_fact_evidence', {
+          fact_id: idExp, conversation_id: 'conv-exp', request_id: 'req-exp',
+          provenance_origin: 'owner', role: 'owner', quote: 'Kickoff call scheduled for 2026-12-21 with external consultant.',
+          start: 0, end: 61, attestation: 'direct', created_at: day0,
         }),
       ],
     });
@@ -2962,5 +2967,137 @@ test('Astra Fix Cycle 1 regressions (Findings #1–#5, #7–#9): provenance, mul
       assert.equal(remainingDated.length, 1);
       assert.equal(remainingDated[0]!.date, '2026-12-02');
     }
+  });
+});
+
+const reviewTurn = (requestId: string) => ({ conversationId: 'review', requestId });
+
+test('Revert and rewind cannot remove the last direct support after duplicate erasure', async () => {
+  for (const kind of ['revert', 'rewind_revert'] as const) {
+    await withTypedMind(async ({ store, log, write, now }) => {
+      for (const input of [
+        { type: 'behavior', fact: 'Always use French.' },
+        { type: 'workstream', fact: 'The budget is frozen.', meta: { name: 'Atlas', goal: 'Finish migration.' } },
+      ] as const) {
+        const a = reviewTurn(input.type + 'A');
+        const b = reviewTurn(input.type + 'B');
+        write(input, { turn: a });
+        const duplicate = write(input, { turn: b });
+        assert.equal(duplicate.plan.action, 'dedup_exact');
+        const erase = (turn: typeof a) => {
+          const ops = forgetting(store)({ turns: [turn] }, now()).ops;
+          assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase', ops }).rejected, []);
+        };
+        erase(a);
+        assert.ok(log.revert(duplicate.changesetId!, [], undefined, [], kind).skipped.length);
+        assert.ok(store.db.prepare("SELECT 1 FROM memory_fact_evidence WHERE request_id=? AND attestation='direct'").get(b.requestId));
+        if (input.type === 'workstream')
+          assert.ok(store.db.prepare("SELECT 1 FROM memory_record_evidence WHERE field='goal' AND request_id=?").get(b.requestId));
+        erase(b);
+        assert.equal(store.db.prepare('SELECT 1 FROM memory_facts').get(), undefined);
+      }
+    });
+  }
+});
+
+test('Only independently supporting testimony preserves a protected rule', async () => {
+  await withTypedMind(async ({ store, log, now, write }) => {
+    const input = { type: 'behavior' as const, fact: 'Always use French.' };
+    const evidenceList = ['Thanks', input.fact].map(quote => ({
+      turn: reviewTurn(quote), provenanceOrigin: 'owner' as const, role: 'owner' as const,
+      quote, start: 0, end: quote.length,
+    }));
+    const plan = planTypedWrite(store, input, { now: now(), provenance: 'owner', evidenceList });
+    assert.equal(plan.action, 'written');
+    for (const origin of ['tool', 'owner'] as const) {
+      const ops = plan.ops.filter(op => op.op !== 'memory_fact_evidence');
+      assert.ok(log.commit({ origin, kind: 'memory_write', summary: 'unsupported', ops }).rejected.length);
+      assert.equal(store.db.prepare('SELECT 1 FROM memory_facts').get(), undefined);
+    }
+    write(input, { evidenceList });
+    const direct = store.db.prepare("SELECT * FROM memory_fact_evidence WHERE attestation='direct'").get()!;
+    for (const after of [null, { ...direct, attestation: 'inherited' }]) {
+      const op = memoryOp('memory_fact_evidence', after as never, direct as never);
+      assert.ok(log.commit({ origin: 'owner', kind: 'owner_revise', summary: 'strip support', ops: [op] }).rejected.length);
+    }
+    assert.equal(store.db.prepare("SELECT quote FROM memory_fact_evidence WHERE attestation='direct'").get()!.quote, input.fact);
+    const ops = forgetting(store)({ turns: [reviewTurn(input.fact)] }, now()).ops;
+    assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase', ops }).rejected, []);
+    assert.equal(store.db.prepare('SELECT 1 FROM memory_facts').get(), undefined);
+  });
+});
+
+test('Successive erasures repair identity, authority and source atomically', async () => {
+  await withTypedMind(async ({ store, log, now, write }) => {
+    const erase = (request: string) => {
+      const ops = forgetting(store)({ turns: [reviewTurn(request)] }, now()).ops;
+      assert.deepEqual(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase', ops }).rejected, []);
+    };
+    const meta = { path: 'workstream/project-7234' };
+    write({ type: 'workstream', fact: 'The team is working remotely.', meta: { name: 'Project 7234' } }, { turn: reviewTurn('a') });
+    write({ type: 'workstream', fact: 'Project 7234 passed validation.', meta }, { turn: reviewTurn('b') });
+    write({ type: 'workstream', fact: 'The budget is frozen.', meta }, { turn: reviewTurn('c') });
+    erase('a');
+    assert.equal(store.db.prepare('SELECT path FROM memory_records').get()!.path, meta.path);
+    erase('b');
+    assert.match(String(store.db.prepare('SELECT path FROM memory_records').get()!.path), /^workstream\/record-[a-f0-9]{8}$/);
+    const input = { type: 'workstream' as const, fact: 'Atlas supports nightly platform releases.', meta: { name: 'Atlas' } };
+    write(input, { turn: reviewTurn('d') });
+    write(input, { turn: reviewTurn('e'), provenance: 'routine' });
+    assert.equal(store.participant.onRewind!([reviewTurn('d')], 'remember').length, 0);
+    const prepared = forgetting(store)({ turns: [reviewTurn('d')] }, now()).ops;
+    const broken = prepared.map(op => op.op === 'memory_facts' ? { ...op, before: null } : op);
+    assert.ok(log.commit({ origin: 'owner', kind: 'forget', summary: 'stale', ops: broken }).rejected.length);
+    assert.equal(store.blocked([reviewTurn('d')]), false);
+    assert.ok(store.db.prepare("SELECT 1 FROM memory_fact_evidence WHERE request_id='d'").get());
+    erase('d');
+    const row = store.db.prepare('SELECT * FROM memory_facts WHERE fact=?').get(input.fact)!;
+    assert.equal(row.provenance_origin, 'routine');
+    assert.equal(row.source, 'observed');
+  });
+});
+
+test('Scanner and durable rejection audit cover canonical PII, grouped cards and credentials', async () => {
+  await withTypedMind(async ({ store, journal, log, write }) => {
+    const password = 'The password for my account on the staging server is hunter2.';
+    for (const fact of [password, 'The card is 4111 11 11 11 11 1111.', 'Card 4111 1 1 1 1 1111 1111.'])
+      assert.equal(write({ type: 'behavior', fact }).plan.action, 'blocked_secret');
+    for (const fact of ['spin', '1Password', '2026-12-20', 'build-1234-56']) assert.deepEqual(detectSecrets(fact), []);
+    for (const meta of [{ path: 'workstream/123-são-paulo-street' }, { name: '123 São Paulo Street' }])
+      assert.equal(write({ type: 'workstream', fact: 'The office opens for meetings.', meta }).plan.action, 'blocked_secret');
+    const goal = 'Atlas manages weekly planning meetings with alice@example.com and bob@exampⓛe.com.';
+    const input = { type: 'workstream' as const, fact: 'Weekly meetings continue.', meta: { name: 'Atlas', goal } };
+    assert.equal(write(input).plan.action, 'written');
+    assert.doesNotMatch(String(store.db.prepare('SELECT goal FROM memory_records').get()!.goal), /@/);
+    const row = store.db.prepare('SELECT * FROM memory_facts').get()!;
+    const op = memoryOp('memory_facts', { ...row, fact: password } as never, row as never);
+    const group = 'alice@example.com';
+    const result = log.commit({ origin: 'tool', kind: 'memory_write', summary: 'rejected', ops: [
+      { ...op, group }, { ...op, id: 'sibling-private', group, after: null },
+    ] });
+    assert.ok(result.rejected.some(r => r.reason === 'secret_or_pii_blocked'));
+    assert.doesNotMatch(JSON.stringify(journal.prepare('SELECT * FROM changesets').all()), /hunter2|alice@|bob@|sibling-private/);
+    await log.verify();
+  });
+});
+
+test('Sleep rejects metadata edits and premature expiration, and recall weights distinctive terms', async () => {
+  await withTypedMind(async ({ store, log, write, now }) => {
+    const meta = { name: 'Atlas', aliases: ['Alfa'] };
+    for (let i = 1; i <= 7; i++)
+      write({ type: 'workstream', fact: `Daily mobile release report for build ${i}.`, meta });
+    write({ type: 'workstream', fact: 'Quasar validation finished.', meta });
+    assert.equal(recallTyped(store, { query: 'daily mobile quasar', limit: 1 }).hits[0]!.fact, 'Quasar validation finished.');
+    const rec = store.db.prepare('SELECT * FROM memory_records').get()!;
+    const fact = store.db.prepare('SELECT * FROM memory_facts').get()!;
+    const ops = [
+      memoryOp('memory_records', { ...rec, aliases: '[]', lifecycle_status: 'archived' } as never, rec as never),
+      memoryOp('memory_facts', { ...fact, status: 'forgotten', forgotten_at: now(), forget_reason: 'sleep_expired' } as never, fact as never),
+    ];
+    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'invalid', ops }).rejected.length, 2);
+    for (const unit of ['m/s²', 'kg/m^3', 'mW/cm2', 'W/mm²', 'W/Mm²'])
+      assert.deepEqual(extractCriticalValues('1e3 ' + unit), ['1e3' + unit.normalize('NFKC')]);
+    for (const unit of ['W/mm²', 'W/Mm²'])
+      assert.equal(write({ type: 'workstream', fact: `Power density measures 1e3 ${unit}.`, meta }).plan.action, 'written');
   });
 });

@@ -196,7 +196,8 @@ for (const eraseMind of [false, true])
         assert.equal(reWrite.action, 'rejected');
         assert.equal(reWrite.reason, 'forgotten_evidence');
       } else {
-        assert.equal(memory.recall({ path: 'workstream/b' }).hits.length, 1);
+        assert.equal(memory.recall({ path: 'workstream/b' }).hits[0]!.confidence, 0.9 * 0.7);
+        assert.equal(memory.recall({ path: 'workstream/a' }).hits[0]!.confidence, 0.9);
         assert.equal(
           emotion.prepare("SELECT status FROM concerns WHERE id='withdrawn'").get()!.status,
           'dormant',
@@ -228,6 +229,7 @@ for (const eraseMind of [false, true])
       now += 30000;
       await pulse.drainDue();
       assert.equal(memory.recall({ path: 'workstream/b' }).hits.length, eraseMind ? 0 : 1);
+      if (!eraseMind) assert.equal(memory.recall({ path: 'workstream/b' }).hits[0]!.confidence, 0.9 * 0.7);
       assert.equal(
         selfDb
           .prepare('SELECT count(*) AS n FROM expectations WHERE conversation_id=?')
@@ -269,8 +271,8 @@ test('SIGKILL after mind effects but before rewind journal acknowledgement does 
       const db = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite')),
         journal = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
       assert.equal(
-        db.prepare("SELECT count(*) AS n FROM memory_facts WHERE id='retracted-fact'").get()!.n,
-        1,
+        db.prepare("SELECT confidence FROM memory_facts WHERE id='retracted-fact'").get()!.confidence,
+        0.9 * 0.7,
       );
       assert.equal(
         journal.prepare("SELECT count(*) AS n FROM rewind_steps WHERE step='participants'").get()!.n,

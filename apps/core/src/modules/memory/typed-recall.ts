@@ -496,7 +496,7 @@ function scoreAndSortCandidates(
 
   scored.sort(
     (a, b) =>
-      b.exactMatched - a.exactMatched ||
+      Number(b.exactMatched > 0) - Number(a.exactMatched > 0) ||
       b.score - a.score ||
       b.distinctMatched - a.distinctMatched ||
       b.row.valid_from - a.row.valid_from ||

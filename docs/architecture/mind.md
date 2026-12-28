@@ -5,7 +5,7 @@ evidence, feelings and learned self without coupling their storage.
 
 | Owner | Responsibility |
 | --- | --- |
-| [memory](../../apps/core/src/modules/memory/index.ts) | Episodes, graph, evidence, recall, forgetting barriers and derived indexes |
+| [memory](../../apps/core/src/modules/memory/index.ts) | Typed records, facts, evidence, recall, forgetting barriers and derived indexes |
 | [emotion](../../apps/core/src/modules/emotion/index.ts) | Decay, resonance, drives and concerns |
 | [self](../../apps/core/src/modules/self/index.ts) | Learned narrative, relationships, dispositions, stances and expectations |
 | [pulse](../../apps/core/src/modules/pulse/index.ts) | Journal, durable jobs, prompt assembly, sleep and exploration |
@@ -18,7 +18,11 @@ recall and resonance before a root request. Freeze that contribution at admissio
 same input. Keep background embedding work out of this synchronous path.
 
 After settlement, [introspection](../../apps/core/src/modules/pulse/introspection.ts) can batch turns.
-The model proposes changes. Participants validate evidence and operation shape before commitment.
+The model proposes changes. For a multi-quote memory proposal, the primary quote supports the fact
+and its metadata. Other quotations supply context. Protected facts in such proposals must match one
+owner quotation verbatim. Memory validates projected support inside a SQLite savepoint, including
+during compensation. Hard erasure repairs provenance and unsupported names in the same journal entry.
+Remember-mode rewind multiplies confidence by 0.7 once for facts supported directly only by rewound turns.
 See the [prompt and validation map](mind-validation.md) when editing proposals.
 
 ## What survives a crash

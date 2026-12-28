@@ -179,7 +179,7 @@ const TIER_A_PATTERNS: readonly {
     pattern:
       new RegExp(
         `(?:(?<![A-Za-z0-9])|(?<=[a-z]))(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b["'\x60]?` +
-          `(?:\\s+(?:for|of|to|on|at|in)\\s+(?:[A-Za-z0-9._'-]+\\s+){0,4}[A-Za-z0-9._'-]+)?` +
+          `(?:\\s+(?:for|of|to|on|at|in)\\s+(?:[A-Za-z0-9._'-]+\\s+){0,19}?[A-Za-z0-9._'-]+)?` +
           `(?:\\s*(?:(?:is|was|are|were|equals?|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*)?(=|:|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|` +
           `\\s+(is|was|are|were|equals?|to|as|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*(?:=|:|->|=>|[-–—])?\\s*)` +
           '(?:(["\x27`])([^\\r\\n]+?)\\3|([^\\s"\x27`,;。；，}\\]]{1,}))',
@@ -446,12 +446,12 @@ const TIER_B_PATTERNS: readonly {
   {
     category: 'street_address',
     pattern: new RegExp(
-      '(?:\\bNo\\.?\\s*)?(?:\\b|#)\\d{1,6}(?:[A-Za-z]|[-/][A-Za-z0-9]{1,5})?\\s+(?:[NSEW]\\.?\\s+)?(?:[A-Za-z0-9][A-Za-z0-9\'.-]*\\s+){1,4}' +
+      '(?:\\bNo\\.?\\s*)?(?:\\b|#)\\d{1,6}(?:[A-Za-z]|[-/][A-Za-z0-9]{1,5})?\\s+(?:[NSEW]\\.?\\s+)?(?:[\\p{L}0-9][\\p{L}\\p{M}0-9\'.-]*\\s+){1,4}' +
         '(?:Street|Avenue|Road|Boulevard|Lane|Drive|Way|Court|Place|Parkway|Circle|Terrace|Square|Trail|Crescent|Close|Mews|Grove|Alley|Plaza|Highway|Row|Gardens|Walk|Heights|Loop|Pass|Pike|Commons|' +
         'St|Ave|Rd|Blvd|Ln|Dr|Ct|Pl|Pkwy|Cir|Ter|Sq|Trl|Cres|Hwy)(?:\\.(?!\\w)|\\b)(?:\\s+(?:NE|NW|SE|SW|N|S|E|W)\\b)?' +
         '(?:[,\\s]+(?:Apt\\.?|Suite|Ste\\.?|Unit|Flat|Room|Floor|#)\\s*[A-Za-z0-9-]+)?' +
         '(?:[,\\s]+[A-Za-z][A-Za-z\\s.-]{1,30},?\\s+[A-Z]{2}\\s+\\d{5}(?:-\\d{4})?)?',
-      'gi',
+      'giu',
     ),
   },
   // PO Box addresses
@@ -533,14 +533,8 @@ function detectPaymentCards(text: string): SecretSpan[] {
       for (let j = i; j < groups.length; j++) {
         combined += groups[j]!.digits;
         if (combined.length > 19) break;
-        const groupCount = j - i + 1;
-        if (combined.length >= 13 && combined.length <= 19) {
-          const validGrouping =
-            groupCount === 1 ||
-            (groupCount <= 5 &&
-              groups.slice(i, j).every(g => g.digits.length >= 2) &&
-              groups[j]!.digits.length >= 1);
-          if (validGrouping && !/^(\d)\1+$/.test(combined) && luhnValid(combined)) {
+        if (combined.length >= 13) {
+          if (!/^(\d)\1+$/.test(combined) && luhnValid(combined)) {
             bestEnd = j;
           }
         }
@@ -687,6 +681,16 @@ export function redactTierBSpans(text: string, spans: readonly SecretSpan[]): st
   }
   out += text.slice(cursor);
   return out.replace(/\s+/g, ' ').trim();
+}
+
+// Raw and NFKC offsets can differ. Recompute offsets after each redaction.
+export function redactWithCanonical(raw: string, scan = detectSecretsWithCanonical(raw)): string {
+  const first = redactTierBSpans(raw, scan.rawSpans);
+  const next = detectSecretsWithCanonical(first);
+  const result = next.canonicalSpans.length
+    ? redactTierBSpans(next.canonicalText, next.canonicalSpans)
+    : first;
+  return detectSecretsWithCanonical(result).allSpans.length ? SAVED_ELSEWHERE : result;
 }
 
 const CONTACT_BOILERPLATE = new Set([
@@ -904,15 +908,6 @@ export function scanTypedWriteSecrets(input: {
     return { verdict: 'allow' };
   }
 
-  const redactWithCanonical = (
-    raw: string,
-    scan: { rawSpans: SecretSpan[]; canonicalText: string; canonicalSpans: SecretSpan[] },
-  ): string => {
-    if (scan.rawSpans.length > 0) return redactTierBSpans(raw, scan.rawSpans);
-    if (scan.canonicalSpans.length > 0) return redactTierBSpans(scan.canonicalText, scan.canonicalSpans);
-    return raw;
-  };
-
   const scrubbedFact = factScan.allSpans.length ? redactWithCanonical(input.fact, factScan) : input.fact;
   const scrubbedQuote =
     meta?.quote !== undefined
@@ -968,9 +963,7 @@ export function scanTypedForgetReason(
   if (scanned.allSpans.some(s => s.tier === 'tier_a')) {
     return { verdict: 'block', categories, message: BLOCKED_SECRET_MESSAGE };
   }
-  const scrubbed = scanned.rawSpans.length
-    ? redactTierBSpans(reason, scanned.rawSpans)
-    : redactTierBSpans(scanned.canonicalText, scanned.canonicalSpans);
+  const scrubbed = redactWithCanonical(reason, scanned);
   if (countSubstantiveRemainingTokens(scrubbed) < 4) {
     return { verdict: 'block', categories, message: BLOCKED_PII_MESSAGE };
   }

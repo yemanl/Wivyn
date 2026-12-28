@@ -18,7 +18,7 @@ import { mindCompaction, SUMMARIES_SCHEMA } from './compaction.js';
 import { join, resolve } from 'node:path';
 import { mindForgetting, forgetTables } from './forget.js';
 import { lazyMindParticipant, rowParticipant } from '../../runtime/mind-rows.js';
-import { introspection, batchInjections, WORKSPACE_SCHEMA, workspaceTables } from './introspection.js';
+import { introspection, WORKSPACE_SCHEMA, workspaceTables } from './introspection.js';
 import { defineModule, hook } from '../../runtime/module.js';
 import { openMindStore } from '../../runtime/mind-store.js';
 import { mindLog, readyMindLog, LOG_SCHEMA, KIND_SCHEMA } from './log.js';
@@ -153,8 +153,10 @@ export default defineModule(ctx => {
         SLEEP_COOLDOWN_SCHEMA,
         REMINDERS_SCHEMA,
         TOOL_RECEIPTS_SCHEMA,
-        'DROP TABLE IF EXISTS context_edits;',
+        '', // Retain the migration number of the retired context editor.
       ]);
+      if (store.prepare("SELECT 1 FROM pragma_table_info('injections') WHERE name='node_ids'").get())
+        store.exec('ALTER TABLE injections DROP COLUMN node_ids');
       participant = (
         await rowParticipant(
           store,
@@ -197,8 +199,6 @@ export default defineModule(ctx => {
         store,
         () => ctx.contributions('pulse.participant'),
         ctx.now,
-        draft =>
-          draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set(),
         () => ctx.emit('changed', {}),
       );
       initialize = () =>

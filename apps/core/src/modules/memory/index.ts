@@ -159,7 +159,9 @@ export default defineModule(ctx => {
     ],
     tools: [recall, sessionSearch],
     contributes: {
-      'pulse.participant': lazyMindParticipant('memory', () => mind.participant),
+      'pulse.participant': lazyMindParticipant('memory', () => mind.participant, {
+        onRewind: (turns, mode) => mind.participant.onRewind!(turns, mode),
+      }),
     },
     methods: serve(
       contract,

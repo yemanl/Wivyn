@@ -32,7 +32,7 @@ export type TypedSleepConsolidationResult = {
  *    and higher confidence) and carrying forward evidence rows without rewriting text, writing
  *    summaries, or promoting facts across memory types.
  */
-export function consolidateTyped(store: MemoryStore, now: number): TypedSleepConsolidationResult {
+export function consolidateTyped(store: Pick<MemoryStore, 'db'>, now: number): TypedSleepConsolidationResult {
   const ops: Op[] = [];
   let expired = 0;
   let deduplicated = 0;

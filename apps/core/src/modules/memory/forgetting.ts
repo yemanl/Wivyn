@@ -3,6 +3,7 @@ import type { ForgetTarget } from './types.js';
 import type { MindValue, Op } from '../../runtime/mind.js';
 import { canonical } from '../../runtime/mind-store.js';
 import { memoryOp, type MemoryStore } from './store.js';
+import { defaultSourceForProvenance, type TypedFactProvenance } from './typed.js';
 import { appendSlugSuffix, slugifyRecordName } from './typed-normalize.js';
 
 function parseStringArray(raw: unknown): string[] {
@@ -36,7 +37,7 @@ const SLUG_CORROBORATION_STOPWORDS = new Set([
   'this',
 ]);
 
-function factCorroboratesSlug(factText: string, slug: string): boolean {
+export function factCorroboratesSlug(factText: string, slug: string): boolean {
   const cleanSlug = slug.trim().toLocaleLowerCase('en');
   if (!cleanSlug || [...cleanSlug].length < 2 || SLUG_CORROBORATION_STOPWORDS.has(cleanSlug)) return false;
   const slugifiedFact = factText
@@ -114,9 +115,11 @@ export function forgetting(store: MemoryStore) {
         }
       };
 
+      const affectedRecordPaths = new Set<string>();
       for (const factId of affectedFactIds) {
         const factRow = store.db.prepare('SELECT * FROM memory_facts WHERE id=?').get(factId);
         if (!factRow) continue;
+        affectedRecordPaths.add(String(factRow.record_path));
         const remainingEv = store.db
           .prepare(
             "SELECT e.* FROM memory_fact_evidence e WHERE e.fact_id=? AND NOT EXISTS (SELECT 1 FROM json_each(?) t WHERE e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId'))",
@@ -158,23 +161,16 @@ export function forgetting(store: MemoryStore) {
           continue;
         }
 
-        let nextRow: Record<string, unknown> = factRow;
-        let rowChanged = false;
-
-        // #18: If a non-protected owner-stamped fact lost all owner evidence and retains only non-owner evidence,
-        // recompute its provenance_origin from the surviving evidence so it never keeps a stale owner stamp.
-        if (
-          !isProtectedType(factRow.type) &&
-          String(nextRow.provenance_origin) === 'owner' &&
-          !remainingEv.some(ev => String(ev.provenance_origin) === 'owner')
-        ) {
-          const survivingOrigin = String(remainingEv[0]!.provenance_origin ?? 'pulse');
-          nextRow = { ...nextRow, provenance_origin: survivingOrigin, updated_at: now };
-          rowChanged = true;
-        }
-
-        if (rowChanged) {
-          factUpdates.set(factId, { before: factRow, after: nextRow });
+        const direct = remainingEv.filter(ev => ev.attestation === 'direct');
+        const support = direct.find(ev => ev.provenance_origin === 'owner' && ev.role === 'owner')
+          ?? direct.find(ev => ev.provenance_origin === factRow.provenance_origin) ?? direct[0]!;
+        const origin = support.provenance_origin as TypedFactProvenance;
+        const source = origin === 'owner' && support.role !== 'owner' ? 'observed' : defaultSourceForProvenance(origin);
+        if (origin !== factRow.provenance_origin || source !== factRow.source) {
+          factUpdates.set(factId, {
+            before: factRow,
+            after: { ...factRow, provenance_origin: origin, source, updated_at: now },
+          });
         }
       }
 
@@ -194,7 +190,6 @@ export function forgetting(store: MemoryStore) {
 
 
       // Repair supersession chains on surviving predecessors before deleting facts (#9).
-      const affectedRecordPaths = new Set<string>(deletedFacts.map(f => String(f.record_path)));
       if (deletedFactIds.size) {
         const deletedById = new Map(deletedFacts.map(f => [String(f.id), f]));
         const resolveSurvivingSuccessor = (
@@ -375,11 +370,11 @@ export function forgetting(store: MemoryStore) {
         let erasedCanonicalIdentity = false;
         let neutralSlugOverride: string | null = null;
         if (recordType === 'world' || recordType === 'workstream') {
-          const erasedCurrentName = erasedForRecord.some(r => r.field === 'name' && String(r.value) === nextName);
           const remainingCurrentName = remainingForRecord.some(
             r => r.field === 'name' && String(r.value) === nextName,
           );
-          if (erasedCurrentName && !remainingCurrentName) {
+          const neutral = /^record-[0-9a-f]{8}$/.test(currentSlug) && nextName === 'Record ' + currentSlug.slice(7);
+          if (!remainingCurrentName && !neutral) {
             const fallbackName =
               remainingForRecord
                 .filter(r => r.field === 'name')
@@ -422,29 +417,11 @@ export function forgetting(store: MemoryStore) {
         const nextAliases = currentAliases.filter(a => !erasedAliases.has(a) || remainingAliases.has(a));
         const nextAliasesJson = JSON.stringify(nextAliases);
 
-        // Whenever ANY name or alias evidence is erased on a world/workstream record, verify that
-        // `recordRow.slug` is STILL directly supported by a surviving name/alias or corroborated by
-        // surviving active fact text; never keep an unsupported slug (e.g. `project-7234`) exposed.
-        if (!erasedCanonicalIdentity && (recordType === 'world' || recordType === 'workstream')) {
-          const erasedAnyIdentity = erasedForRecord.some(r => r.field === 'name' || r.field === 'alias');
-          const survivingIdentityValues = remainingForRecord
-            .filter(r => r.field === 'name' || r.field === 'alias')
-            .map(r => String(r.value));
-          if (erasedAnyIdentity) {
-            if (survivingIdentityValues.length > 0) {
-              const slugStillSupported = survivingIdentityValues.some(
-                v => slugifyRecordName(v) === currentSlug,
-              );
-              if (!slugStillSupported) {
-                erasedCanonicalIdentity = true;
-              }
-            } else if (!slugCorroboratedByFacts) {
-              const neutralToken = randomUUID().replace(/-/g, '').slice(0, 8);
-              neutralSlugOverride = `record-${neutralToken}`;
-              nextName = `Record ${neutralToken}`;
-              erasedCanonicalIdentity = true;
-            }
-          }
+        if (!erasedCanonicalIdentity && (recordType === 'world' || recordType === 'workstream') &&
+            !slugCorroboratedByFacts && remainingForRecord.some(r => r.field === 'name' || r.field === 'alias') &&
+            !remainingForRecord.some(r => (r.field === 'name' || r.field === 'alias') &&
+              slugifyRecordName(String(r.value)) === currentSlug)) {
+          erasedCanonicalIdentity = true;
         }
 
         let nextGoal = recordRow.goal === null ? null : String(recordRow.goal);

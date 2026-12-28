@@ -84,8 +84,8 @@ test('mind inputs project row times without changing persisted units; a next-day
       ],
     });
     db.prepare(
-      'INSERT INTO injections (conversation_id,request_id,node_ids,tokens,mood,created_at,epoch,mood_written,content) VALUES (?,?,?,?,?,?,?,?,?)',
-    ).run('conversation', 'turn', '["dated"]', 0, '{}', now, 0, 0, '');
+      'INSERT INTO injections (conversation_id,request_id,tokens,mood,created_at,epoch,mood_written,content) VALUES (?,?,?,?,?,?,?,?)',
+    ).run('conversation', 'turn', 0, '{}', now, 0, 0, '');
     const kinds = new Set<string>();
     let introspectionCalls = 0;
     ctx.use('models').complete = async request => {

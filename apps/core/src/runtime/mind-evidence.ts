@@ -1,6 +1,11 @@
 import type { EvidenceTurn } from './mind.js';
 export type EvidenceQuote = { requestId: string; role: 'owner' | 'wivyn'; text: string };
 
+// Prefer an isolated verbatim attestation over the proposal's designated first quote.
+export function primaryTestimony<T extends { quote: string }>(fact: string, evidence: readonly T[]) {
+  return evidence.find(item => item.quote.trim() === fact.trim()) ?? evidence[0];
+}
+
 export function isSubstantiveQuote(text: string): boolean {
   const trimmed = text.normalize('NFKC').trim();
   if (!trimmed) return false;

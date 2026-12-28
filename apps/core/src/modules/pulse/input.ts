@@ -11,7 +11,7 @@ import { promptConstants } from './prompts.js';
 import type { workspaceActivity } from './workspace.js';
 
 export const INJECTIONS_SCHEMA = `CREATE TABLE injections (
- conversation_id TEXT NOT NULL, request_id TEXT NOT NULL, node_ids TEXT NOT NULL,
+ conversation_id TEXT NOT NULL, request_id TEXT NOT NULL,
  tokens INTEGER NOT NULL, mood TEXT NOT NULL, created_at INTEGER NOT NULL,
  epoch INTEGER NOT NULL, mood_written INTEGER NOT NULL, content TEXT NOT NULL,
  PRIMARY KEY(conversation_id,request_id)
@@ -71,23 +71,20 @@ function formatRelativeAge(elapsedMs: number): string {
 
 function createInnerBuilder() {
   const lines: string[] = [];
-  const nodeIds: string[] = [];
 
   const wrap = () => `<inner>\n${promptConstants.inner}\n${lines.join('\n')}\n</inner>`;
 
-  const append = (line: string, nodeId?: string): boolean => {
+  const append = (line: string): boolean => {
     lines.push(line);
     if (estimateTokens(wrap()) > INNER_TOKEN_BUDGET) {
       lines.pop();
       return false;
     }
-    if (nodeId) nodeIds.push(nodeId);
     return true;
   };
 
   return {
     append,
-    nodeIds,
     render: () => (lines.length > 0 ? wrap() : ''),
   };
 }
@@ -266,14 +263,12 @@ export function mindInput(
       }
 
       const content = inner.render();
-      const serializedIds = JSON.stringify(inner.nodeIds);
       const serializedWindows = JSON.stringify(renderedWindows);
       db.prepare(
-        'INSERT INTO injections (conversation_id,request_id,node_ids,tokens,mood,created_at,epoch,mood_written,content,window_versions) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(conversation_id,request_id) DO UPDATE SET node_ids=excluded.node_ids,tokens=excluded.tokens,mood=excluded.mood,created_at=excluded.created_at,epoch=excluded.epoch,mood_written=excluded.mood_written,content=excluded.content,window_versions=excluded.window_versions',
+        'INSERT INTO injections (conversation_id,request_id,tokens,mood,created_at,epoch,mood_written,content,window_versions) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(conversation_id,request_id) DO UPDATE SET tokens=excluded.tokens,mood=excluded.mood,created_at=excluded.created_at,epoch=excluded.epoch,mood_written=excluded.mood_written,content=excluded.content,window_versions=excluded.window_versions',
       ).run(
         input.conversationId,
         input.requestId,
-        serializedIds,
         content ? estimateTokens(content) : 0,
         JSON.stringify(mood),
         now,
@@ -283,7 +278,6 @@ export function mindInput(
         serializedWindows,
       );
       history.append(input.conversationId, state.epoch, {
-        node_ids: serializedIds,
         content,
         created_at: now,
         window_versions: serializedWindows,

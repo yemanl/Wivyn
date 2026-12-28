@@ -38,6 +38,7 @@ test('sleepReview trims excess disposition candidates under tight context budget
           type: 'user_profile',
           record_path: 'user_profile/owner',
           fact: 'Owner prefers concise technical summaries.',
+          evidence: { conversationId: 'review', requestId: 'profile' },
           created_at: now,
         }),
         ...Array.from({ length: 20 }, (_, i) => ({

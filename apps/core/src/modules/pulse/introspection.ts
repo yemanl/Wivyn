@@ -6,7 +6,7 @@ import type { MindValue, Op, Rejection } from '../../runtime/mind.js';
 import { APPLIED_SCHEMA } from '../../runtime/mind-store.js';
 import type { MindJob, MindJobHandler } from './queue.js';
 import type { MindLog } from './log.js';
-import { exactQuote } from '../../runtime/mind-evidence.js';
+import { exactQuote, primaryTestimony } from '../../runtime/mind-evidence.js';
 import { guardMemoryTextFields, safeRejectionDiagnostic } from '../../runtime/mind-secrets.js';
 import type { TypedFactProvenance, TypedVerifiedEvidence } from '../memory/typed.js';
 import { introspectionSchemas } from './introspection-schema.js';
@@ -35,20 +35,6 @@ const confirmations = new Set([
   'thanks',
   '谢谢',
 ]);
-export function batchInjections(
-  db: DatabaseSync,
-  conversationId: string,
-  requestIds: readonly string[],
-): Set<string> {
-  const ids = new Set<string>();
-  for (const requestId of requestIds) {
-    const row = db
-      .prepare('SELECT node_ids FROM injections WHERE conversation_id=? AND request_id=?')
-      .get(conversationId, requestId);
-    for (const id of JSON.parse(String(row?.node_ids ?? '[]')) as string[]) ids.add(id);
-  }
-  return ids;
-}
 export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog): MindJobHandler {
   async function run(job: MindJob) {
     if (job.kind !== 'introspect') throw new Error('invalid_introspection_job');
@@ -60,11 +46,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
         .get(turn.conversationId, turn.requestId)
     )
       return;
-    const injected = batchInjections(
-      db,
-      job.conversationId,
-      job.runs.map(run => run.requestId),
-    );
     const emotion = ctx.has('emotion') ? ctx.use('emotion') : undefined;
     const self = ctx.has('self') ? ctx.use('self') : undefined;
     const pending = self?.pendingExpectations(ctx.now()) ?? [];
@@ -91,7 +72,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           summary: 'Settled confirmation batch',
           ops: [...(self?.expireExpectations(now) ?? []), ...(emotion?.settle(mood, now) ?? [])],
         },
-        injected,
       );
       return;
     }
@@ -109,7 +89,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             wivyn,
             attachments,
           })),
-          stances: self?.heldStances([...injected]) ?? [],
+          stances: self?.heldStances() ?? [],
           pendingExpectations: pending,
           mood,
           concerns: activeConcerns,
@@ -131,7 +111,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           ops: [...(self?.expireExpectations(now) ?? []), ...(emotion?.settle(mood, now) ?? [])],
           rejected: [reply],
         },
-        injected,
       );
       return;
     }
@@ -170,7 +149,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           ops: [...(self?.expireExpectations(now) ?? []), ...(emotion?.settle(mood, now) ?? [])],
           rejected,
         },
-        injected,
       );
       return;
     }
@@ -419,10 +397,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
                 : referencedOrigins.has('pulse')
                   ? 'pulse'
                   : 'owner';
-          const primaryEvidence =
-            (!hasNonOwnerOrigin
-              ? verifiedEvidence.find(ev => ev.role === 'owner' && ev.provenanceOrigin === 'owner')
-              : undefined) ?? verifiedEvidence[0]!;
+          const primaryEvidence = primaryTestimony(proposal.fact, verifiedEvidence)!;
           const plan = memory.planTypedWrite(
             {
               type: proposal.type,
@@ -635,7 +610,6 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
     job.signal.throwIfAborted();
     await log.commit(
       { origin: 'turn', kind: 'introspect', turn, summary: 'Introspected settled batch', ops, rejected },
-      injected,
     );
   }
   return { kind: 'introspect', run };

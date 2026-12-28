@@ -222,6 +222,9 @@ const VALUE_COMPARATOR_PREFIX =
   '(?:不超过|不少于|不低于|不高于|超过|高于|大于|多于|低于|小于|少于|至少|最少|至多|最多|之前|之后)\\s*' +
   ')';
 
+const UNIT_POWER = '(?:\\^?[+-]?\\d+)?';
+const UNIT_TAIL = UNIT_POWER + '(?:[/*·][A-Za-zµμΩ]+' + UNIT_POWER + ')*(?![A-Za-zµμΩ0-9/^*·])';
+
 const VALUE_MAGNITUDE_AND_UNIT =
   '(?:' +
   '(?:(?:\\s*|-)(?:hundred|thousand|million|billion|trillion|[kmbt])\\b)?' +
@@ -238,7 +241,7 @@ const VALUE_MAGNITUDE_AND_UNIT =
   'kg|mg|ug|µg|μg|ng|pg|g|lbs?|oz|tons?|ml|dl|cl|ul|µl|μl|nl|l|liters?|litres?|gal|gallons?|' +
   'tw|gw|mw|kw|uw|µw|μw|w|kv|mv|uv|µv|μv|v|ka|ma|ua|µa|μa|na|a|' +
   'fps|rps|qps|tps|rpm|px|rem|em|pt|vw|vh|am|pm|' +
-  'pct|percent|percentage|pp|times|fold|x)(?:\\/[A-Za-zµμΩ]+)?\\b|' +
+  'pct|percent|percentage|pp|times|fold|x)' + UNIT_TAIL + '\\b|' +
   '\\s*(?:°[CFKcfk]?|%|‰|×|÷|[kMGmµμ]?Ω|万(?:美元|欧元|港币|日元|英镑|人民币|元)?|亿(?:美元|欧元|港币|日元|英镑|人民币|元)?|' +
   '千|百|毫秒|微秒|纳秒|秒|分钟|小时|天|日|周|星期|个月|月|年|千米|公里|米|厘米|毫米|' +
   '千克|公斤|克|毫克|吨|升|毫升|字节|比特|次|倍|折|人民币|美元|欧元|港币|日元|英镑|元))' +
@@ -278,7 +281,7 @@ const VALUE_PATTERNS: readonly ValuePatternSpec[] = [
   // Case-sensitive SI-prefixed and scientific/engineering units (e.g. "5 kWh", "5 mWh", "1e3 mW", "1e3 MW", "5 pF", "5 K", "5 Ω") (#4).
   {
     re: new RegExp(
-      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?${VALUE_NUMBER_SRC}(?:\\s*|-)((?:[yzafpnµμumcdhkMGTPEZYRQ]|da)?[A-ZΩ][A-Za-zΩ]{0,3}(?:\\/[A-Za-zµμΩ]+)?)(?![A-Za-z])`,
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?${VALUE_NUMBER_SRC}(?:\\s*|-)((?:[yzafpnµμumcdhkMGTPEZYRQ]|da)?[A-ZΩ][A-Za-zΩ]{0,3}${UNIT_TAIL})`,
       'gu',
     ),
     preserveUnitCase: true,

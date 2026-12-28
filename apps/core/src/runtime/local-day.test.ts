@@ -20,7 +20,7 @@ for(const [zone,instant,date,hours] of [
  const root=await mkdtemp(join(tmpdir(),'wivyn-calendar-'));const store=await openSelfStore(root,()=>now);
  try{
   const op={module:'self' as const,op:'narrative',id:'[1]',before:null,after:{id:1,text:'Synthetic narrative',generation:1,live_from:day.nextStart,updated_at:now}};
-  assert.deepEqual(store.participant.validate([op],{origin:'sleep',now,injected:new Set()}),[]);
-  if(hours!==24)assert.equal(store.participant.validate([{...op,after:{...op.after,live_from:day.start+86400000}}],{origin:'sleep',now,injected:new Set()})[0]?.reason,'ground_requires_new_next_day_version');
+  assert.deepEqual(store.participant.validate([op],{origin:'sleep',now}),[]);
+  if(hours!==24)assert.equal(store.participant.validate([{...op,after:{...op.after,live_from:day.start+86400000}}],{origin:'sleep',now})[0]?.reason,'ground_requires_new_next_day_version');
  }finally{store.close();await rm(root,{recursive:true,force:true});}
 });

@@ -379,7 +379,6 @@ test('historical injection row images without window metadata remain replayable 
   const before = {
     conversation_id: 'historical',
     request_id: 'historical-turn',
-    node_ids: '[]',
     tokens: 0,
     mood: '{}',
     created_at: 1000,
@@ -444,7 +443,6 @@ test('historical injection row images without window metadata remain replayable 
       current.participant.validate(record(4, before, updated).ops, {
         origin: 'owner',
         now: 1000,
-        injected: new Set(),
       })[0]!.reason,
       'invalid_row_columns',
     );

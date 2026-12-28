@@ -1,3 +1,7 @@
+import { canonical } from '../../runtime/mind-store.js';
+import { factCorroboratesSlug } from './forgetting.js';
+import { slugifyRecordName } from './typed-normalize.js';
+import { consolidateTyped } from './typed-sleep.js';
 import type { DatabaseSync } from 'node:sqlite';
 import type { MindParticipant, MindValue, Op } from '../../runtime/mind.js';
 import { detectRecordPathSecrets, detectSecretsWithCanonical } from '../../runtime/mind-secrets.js';
@@ -18,7 +22,69 @@ function collectTombstonedTurns(db: DatabaseSync): Set<string> {
   return blocked;
 }
 
+function projectedSupport(db: DatabaseSync): MindParticipant['validate'] {
+  return (ops, context) => {
+    const rejected: { op: Op; reason: string }[] = [];
+    if (!ops.length) return rejected;
+    const paths = new Map<string, Set<Op>>();
+    const blocked = collectTombstonedTurns(db);
+    const survives = (ev: Record<string, unknown>) =>
+      !blocked.has(JSON.stringify([ev.conversation_id, ev.request_id]));
+    const trackPath = (path: unknown, op: Op) => {
+      if (!context.compensating || typeof path !== 'string') return;
+      const related = paths.get(path) ?? new Set<Op>();
+      related.add(op);
+      paths.set(path, related);
+    };
+    const readFact = db.prepare('SELECT type, record_path FROM memory_facts WHERE id=?');
+    const direct = db.prepare("SELECT * FROM memory_fact_evidence WHERE fact_id=? AND attestation='direct'");
+    for (const op of ops) {
+      // Row keys cannot change. A moved fact can affect both its old and new record.
+      for (const image of [op.before, op.after]) {
+        const row = image as Record<string, MindValue> | null;
+        trackPath(row?.record_path ?? row?.path, op);
+      }
+      if (op.op !== 'memory_facts' && op.op !== 'memory_fact_evidence') continue;
+      const row = (op.after ?? op.before) as Record<string, MindValue> | null;
+      const id = String(row?.fact_id ?? row?.id);
+      const fact = readFact.get(id);
+      if (!fact) continue;
+      trackPath(fact.record_path, op);
+      const protectedFact = fact.type === 'behavior' || fact.type === 'user_profile';
+      if (protectedFact || context.compensating || (op.op === 'memory_fact_evidence' && op.before)) {
+        const supported = direct.all(id).some(ev => survives(ev) &&
+          (!protectedFact || (ev.role === 'owner' && ev.provenance_origin === 'owner')));
+        if (!supported) {
+          rejected.push({ op, reason: protectedFact ? 'provenance_owner_required' : 'forgotten_evidence' });
+        }
+      }
+    }
+    for (const [path, related] of paths) {
+      const rec = db.prepare('SELECT * FROM memory_records WHERE path=?').get(path);
+      if (!rec || (rec.type !== 'world' && rec.type !== 'workstream')) continue;
+      const evidence = db.prepare('SELECT * FROM memory_record_evidence WHERE record_path=?').all(path).filter(survives);
+      const has = (field: string, value: unknown) => evidence.some(ev => ev.field === field && ev.value === value);
+      const slug = String(rec.slug);
+      const neutral = /^record-[0-9a-f]{8}$/.test(slug) && rec.name === 'Record ' + slug.slice(7);
+      const corroborated = db.prepare("SELECT fact FROM memory_facts WHERE record_path=? AND status='active'")
+        .all(path).some(f => factCorroboratesSlug(String(f.fact), slug));
+      const identity = evidence.filter(ev => ev.field === 'alias' || ev.field === 'name');
+      const aliases: unknown = JSON.parse(String(rec.aliases));
+      if ((!neutral && (
+            (!identity.some(ev => ev.value === rec.name) && !(corroborated && rec.name === slug)) ||
+            (!corroborated && !identity.some(ev => slugifyRecordName(String(ev.value)) === slug)))) ||
+          !Array.isArray(aliases) || aliases.some(alias => !has('alias', alias)) ||
+          (rec.goal && !has('goal', rec.goal)) || (rec.summary && !has('summary', rec.summary)) ||
+          (rec.lifecycle_status !== 'active' && !has('lifecycle', rec.lifecycle_status))) {
+        for (const op of related) rejected.push({ op, reason: 'forgotten_evidence' });
+      }
+    }
+    return rejected;
+  };
+}
+
 export function attachMemoryValidation(db: DatabaseSync, participant: MindParticipant): void {
+  participant.validateProjected = projectedSupport(db);
   const conflicts = participant.conflicts;
   const validate = participant.validate;
 
@@ -71,219 +137,43 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
       return extra.length ? [...baseConflicts, ...extra] : baseConflicts;
     }
 
-    if (tombstonedTurns.size === 0) {
-      return baseConflicts;
+    if (baseConflicts.length || !touchesTypedMemory) return baseConflicts;
+    const originals = record.ops.filter(op => op.module === 'memory').reverse();
+    const inverse = originals.map(op => ({ ...op, before: op.after, after: op.before }));
+    for (const failure of validate(inverse, {
+      origin: 'owner', now: record.createdAt, compensating: true,
+    })) {
+      pushConflict(originals[inverse.indexOf(failure.op)]!, 'forgotten_evidence');
     }
-
-    const restoredFactEvidence = new Map<string, Record<string, MindValue>[]>();
-    const restoredRecordEvidence = new Map<string, Record<string, MindValue>[]>();
-    const tombstonedFactEvidenceIds = new Set<string>();
-    const tombstonedRecordMeta = new Map<string, Set<string>>();
-    for (const op of record.ops) {
-      if (op.module !== 'memory') continue;
-      if (
-        (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence') &&
-        op.before !== null &&
-        typeof op.before === 'object' &&
-        !Array.isArray(op.before)
-      ) {
-        const row = op.before as Record<string, MindValue>;
-        if (isTombstonedRow(row)) {
-          pushConflict(op, 'forgotten_evidence');
-          if (op.op === 'memory_fact_evidence') {
-            tombstonedFactEvidenceIds.add(String(row.fact_id ?? ''));
-          } else {
-            const rp = String(row.record_path ?? '');
-            const set = tombstonedRecordMeta.get(rp) ?? new Set<string>();
-            set.add(`${String(row.field ?? '')}:${String(row.value ?? '')}`);
-            tombstonedRecordMeta.set(rp, set);
-          }
-        } else if (op.op === 'memory_fact_evidence') {
-          const fid = String(row.fact_id ?? '');
-          const list = restoredFactEvidence.get(fid) ?? [];
-          list.push(row);
-          restoredFactEvidence.set(fid, list);
-        } else {
-          const rp = String(row.record_path ?? '');
-          const list = restoredRecordEvidence.get(rp) ?? [];
-          list.push(row);
-          restoredRecordEvidence.set(rp, list);
-        }
+    for (const op of originals) {
+      if ((op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence') &&
+          isTombstonedRow(op.before as Record<string, MindValue> | null)) {
+        pushConflict(op, 'forgotten_evidence');
       }
     }
-
-    const resurrectedRecordPaths = new Set<string>();
-    const blockedFactIds = new Set<string>();
-    for (const op of record.ops) {
-      if (op.module !== 'memory') continue;
-      if (
-        op.op === 'memory_facts' &&
-        op.before !== null &&
-        op.after === null &&
-        typeof op.before === 'object' &&
-        !Array.isArray(op.before)
-      ) {
-        const beforeRow = op.before as Record<string, MindValue>;
-        const fid = String(beforeRow.id ?? '');
-        const fType = String(beforeRow.type ?? '');
-        const dbEv = db
-          .prepare(
-            'SELECT conversation_id, request_id, provenance_origin, role, attestation FROM memory_fact_evidence WHERE fact_id=?',
-          )
-          .all(fid) as Record<string, MindValue>[];
-        const allValidEv = [
-          ...dbEv.filter(ev => !isTombstonedRow(ev)),
-          ...(restoredFactEvidence.get(fid) ?? []),
-        ];
-
-        const isProtected = fType === 'user_profile' || fType === 'behavior';
-        let hasValidSupport = isProtected
-          ? allValidEv.some(
-              ev =>
-                String(ev.provenance_origin) === 'owner' &&
-                String(ev.role) === 'owner' &&
-                String(ev.attestation ?? 'direct') === 'direct',
-            )
-          : allValidEv.some(ev => String(ev.attestation ?? 'direct') === 'direct');
-
-        if (hasValidSupport) {
-          const predIds = new Set<string>(
-            (db.prepare('SELECT id FROM memory_facts WHERE superseded_by=?').all(fid) as { id: string }[]).map(
-              r => r.id,
-            ),
-          );
-          for (const other of record.ops) {
-            if (
-              other.module === 'memory' &&
-              other.op === 'memory_facts' &&
-              other.before !== null &&
-              typeof other.before === 'object' &&
-              !Array.isArray(other.before) &&
-              String((other.before as Record<string, MindValue>).superseded_by ?? '') === fid
-            ) {
-              predIds.add(String((other.before as Record<string, MindValue>).id ?? ''));
-            }
-          }
-          if (predIds.size > 0) {
-            const hasDirectEv = allValidEv.some(ev => String(ev.attestation ?? 'direct') === 'direct');
-            if (!hasDirectEv) {
-              hasValidSupport = false;
-            }
-          }
-        }
-
-        if (!hasValidSupport) {
-          blockedFactIds.add(fid);
-          pushConflict(op, 'forgotten_evidence');
-        } else {
-          resurrectedRecordPaths.add(String(beforeRow.record_path ?? ''));
-        }
-      }
-    }
-
-    for (const op of record.ops) {
-      if (op.module !== 'memory') continue;
-      if (
-        op.op === 'memory_facts' &&
-        op.before !== null &&
-        op.after !== null &&
-        typeof op.before === 'object' &&
-        !Array.isArray(op.before)
-      ) {
-        const beforeRow = op.before as Record<string, MindValue>;
-        const supBy = typeof beforeRow.superseded_by === 'string' ? beforeRow.superseded_by : null;
-        if (supBy && blockedFactIds.has(supBy)) {
-          pushConflict(op, 'forgotten_evidence');
-        }
-      } else if (
-        op.op === 'memory_records' &&
-        op.before !== null &&
-        typeof op.before === 'object' &&
-        !Array.isArray(op.before)
-      ) {
-        const beforeRec = op.before as Record<string, MindValue>;
-        const recPath = String(beforeRec.path ?? '');
-        const hasSurvivingFieldEvidence = (field: string, val: string): boolean => {
-          const rows = db
-            .prepare(
-              'SELECT conversation_id, request_id FROM memory_record_evidence WHERE record_path=? AND field=? AND value=?',
-            )
-            .all(recPath, field, val) as Record<string, MindValue>[];
-          if (rows.some(r => !isTombstonedRow(r))) return true;
-          const restored = restoredRecordEvidence.get(recPath) ?? [];
-          return restored.some(
-            r => String(r.field ?? '') === field && String(r.value ?? '') === val && !isTombstonedRow(r),
-          );
-        };
-        if (op.after === null) {
-          const hadTombstonedRecEv = tombstonedRecordMeta.has(recPath);
-          const hasSurvivingFacts =
-            resurrectedRecordPaths.has(recPath) ||
-            Boolean(db.prepare('SELECT 1 FROM memory_facts WHERE record_path=? LIMIT 1').get(recPath));
-          if (hadTombstonedRecEv && !hasSurvivingFacts) {
-            pushConflict(op, 'forgotten_evidence');
-          }
-        } else if (typeof op.after === 'object' && !Array.isArray(op.after)) {
-          const afterRec = op.after as Record<string, MindValue>;
-          const tombSet = tombstonedRecordMeta.get(recPath);
-          const checks: [string, unknown, unknown][] = [
-            ['name', beforeRec.name, afterRec.name],
-            ['goal', beforeRec.goal, afterRec.goal],
-            ['lifecycle', beforeRec.lifecycle_status, afterRec.lifecycle_status],
-            ['summary', beforeRec.summary, afterRec.summary],
-          ];
-          let metaConflict = false;
-          for (const [field, bVal, aVal] of checks) {
-            if (bVal !== aVal && typeof bVal === 'string' && bVal.length > 0) {
-              const wasTombstoned = tombSet?.has(`${field}:${bVal}`) ?? false;
-              if (field === 'lifecycle' && (bVal === 'archived' || bVal === 'active') && !wasTombstoned) {
-                continue;
-              }
-              if (wasTombstoned || !hasSurvivingFieldEvidence(field, bVal)) {
-                if (
-                  wasTombstoned ||
-                  Boolean(
-                    db
-                      .prepare('SELECT 1 FROM memory_record_evidence WHERE record_path=? LIMIT 1')
-                      .get(recPath),
-                  )
-                ) {
-                  metaConflict = true;
-                  break;
-                }
-              }
-            }
-          }
-          if (!metaConflict && beforeRec.aliases !== afterRec.aliases) {
-            try {
-              const bAliases = JSON.parse(String(beforeRec.aliases ?? '[]')) as string[];
-              const aAliases = new Set(JSON.parse(String(afterRec.aliases ?? '[]')) as string[]);
-              for (const alias of bAliases) {
-                if (!aAliases.has(alias)) {
-                  const wasTombstoned = tombSet?.has(`alias:${alias}`) ?? false;
-                  if (wasTombstoned || !hasSurvivingFieldEvidence('alias', alias)) {
-                    metaConflict = true;
-                    break;
-                  }
-                }
-              }
-            } catch {
-              // Ignore malformed alias JSON.
-            }
-          }
-          if (metaConflict) {
-            pushConflict(op, 'forgotten_evidence');
-          }
-        }
-      }
-    }
-
-    return extra.length ? [...baseConflicts, ...extra] : baseConflicts;
+    return extra;
   };
   participant.validate = (ops, context) => {
     const provenanceRejected: { op: Op; reason: string }[] = [];
     const protectedTypes = new Set(['user_profile', 'behavior']);
-    const isErasureChangeset = context.forgetting === true || context.origin === 'rewind';
+    const isErasureChangeset = context.forgetting === true;
+    if (context.origin === 'sleep' && ops.length) {
+      // Reproduce the planner at its timestamp. Require complete dedup groups, including carried evidence.
+      const fact = ops.find(op => op.op === 'memory_facts');
+      const at = Number((fact?.after as Record<string, unknown> | null)?.updated_at ?? context.now);
+      const expected = consolidateTyped({ db }, Number.isFinite(at) ? at : context.now).ops;
+      const proposed = new Set(ops.map(canonical));
+      const allowed = new Set(expected.map(canonical));
+      for (const op of ops) {
+        const prior = op.before as Record<string, unknown> | null;
+        const expired = (op.after as Record<string, unknown> | null)?.status === 'forgotten';
+        if (!allowed.has(canonical(op)) ||
+            expected.some(peer => peer.group === op.group && !proposed.has(canonical(peer))) ||
+            (expired && (prior?.valid_until == null || Number(prior.valid_until) > context.now))) {
+          provenanceRejected.push({ op, reason: 'sleep_operation_forbidden' });
+        }
+      }
+    }
     const tombstonedTurns = collectTombstonedTurns(db);
     if (tombstonedTurns.size > 0 && !isErasureChangeset) {
       const hasTypedWrite = ops.some(

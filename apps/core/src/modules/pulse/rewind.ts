@@ -71,8 +71,8 @@ export function rewindMind(
       after: { operation_id: input.operationId, step, at: ctx.now() },
     });
     const participants = ctx.contributions('pulse.participant');
-    if (!done('participants'))
-      await log.commit({
+    if (!done('participants')) {
+      const result = await log.commit({
         origin: 'rewind',
         kind: 'rewind',
         summary: 'Applied rewind participant policy',
@@ -90,6 +90,8 @@ export function rewindMind(
           marker('participants'),
         ],
       });
+      if (result.rejected.length) throw new Error('rewind_participant_rejected');
+    }
     if (input.mode === 'erase') {
       const records = log
         .records()
@@ -148,8 +150,10 @@ export function rewindMind(
         const result = await log.revert(record.id, restored, selected, [marker(step)], 'rewind_revert');
         restored.push(record.id, result.changesetId);
       }
-      if (!done('forget'))
-        await forgetting.forgetUnlocked({ turns: input.turns }, [marker('forget')], 'rewind');
+      if (!done('forget')) {
+        const result = await forgetting.forgetUnlocked({ turns: input.turns }, [marker('forget')], 'rewind');
+        if (result.rejected.length) throw new Error('rewind_erasure_rejected');
+      }
     }
     const entry = input.turns[0]
       ? await ctx.use('conversations').requestEntry(input.conversationId, input.turns[0].requestId)

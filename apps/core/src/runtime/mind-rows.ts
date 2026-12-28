@@ -194,7 +194,7 @@ export async function rowParticipant(
         }
       }
     },
-    validate(ops) {
+    validate(ops, context) {
       const rejected: Rejection[] = [];
       const seen = new Set<string>();
       db.exec('SAVEPOINT mind_validation');
@@ -227,6 +227,9 @@ export async function rowParticipant(
             rejected.push({ op, reason: error instanceof Error ? error.message : 'invalid_operation' });
           }
         }
+        // Inspect the actual SQL projection before rolling the validation savepoint back.
+        if (!rejected.length && participant.validateProjected)
+          rejected.push(...participant.validateProjected(ops, context));
       } finally {
         db.exec('ROLLBACK TO mind_validation; RELEASE mind_validation');
       }

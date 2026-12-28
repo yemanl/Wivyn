@@ -45,8 +45,8 @@ export type ValidationContext = {
   sleep?: { id:string; phase:number; data?:MindValue };
   turn?: TurnRef;
   now: number;
-  injected: ReadonlySet<string>;
   forgetting?:boolean;
+  compensating?: boolean;
 };
 
 export type DigestMismatch={seq:number;expected:Uint8Array;actual:Uint8Array};
@@ -54,6 +54,8 @@ export interface MindParticipant {
   checkDigest?(initial?:boolean):Promise<DigestMismatch|null>;
   readonly name: MindModule;
   validate(ops: readonly Op[], context: ValidationContext): readonly Rejection[];
+  /** Row participants run this inside the validation savepoint after all writes succeed. */
+  validateProjected?(ops: readonly Op[], context: ValidationContext): readonly Rejection[];
   apply(changeset: ChangesetRecord): void;
   conflicts(changeset: ChangesetRecord): readonly Rejection[];
   appliedThrough(): number;

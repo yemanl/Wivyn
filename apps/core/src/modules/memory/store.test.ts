@@ -30,13 +30,16 @@ test('typed memory participant persists records, facts, CJK search, supersession
       origin: 'owner',
       kind: 'owner_revise',
       summary: 'Synthetic typed fact',
-      ops: typedFactOps('coffee-1', {
+      ops: [...typedFactOps('coffee-1', {
         type: 'workstream',
         record_path: 'workstream/coffee',
         fact: 'We brew 咖啡 after testing.',
         created_at: 1000,
         evidence: { conversationId: 'synthetic', requestId: 'turn-1', quote: 'We brew 咖啡 after testing.' },
-      }),
+      }), memoryOp('memory_record_evidence', {
+        record_path: 'workstream/coffee', field: 'name', value: 'coffee',
+        conversation_id: 'synthetic', request_id: 'turn-1', created_at: 1000,
+      })],
     });
     assert.deepEqual(created.rejected, []);
     assert.equal(memory.recall({ query: '咖啡' }).hits.length, 1);

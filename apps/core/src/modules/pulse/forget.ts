@@ -11,7 +11,6 @@ export const forgetTables = {
     columns: [
       'conversation_id',
       'request_id',
-      'node_ids',
       'tokens',
       'mood',
       'created_at',

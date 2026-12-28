@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { localDay } from '../../runtime/local-day.js';
-import { exactQuote } from '../../runtime/mind-evidence.js';
+import { exactQuote, primaryTestimony } from '../../runtime/mind-evidence.js';
 import type { EvidenceTurn, MindValue, Op, TurnRef } from '../../runtime/mind.js';
 import { memoryOp, type MemoryStore } from './store.js';
 import { hasOwnerFactProtection, resolveOrCreateRecord } from './typed-ops.js';
@@ -9,7 +9,7 @@ import {
   BLOCKED_SECRET_MESSAGE,
   detectRecordPathSecrets,
   detectSecretsWithCanonical,
-  redactTierBSpans,
+  redactWithCanonical,
   scanTypedWriteSecrets,
   type SecretCategory,
 } from './secrets.js';
@@ -264,7 +264,7 @@ export function checkTypedMutationProvenance(
   return null;
 }
 
-function defaultSourceForProvenance(provenance: TypedFactProvenance): TypedFactSource {
+export function defaultSourceForProvenance(provenance: TypedFactProvenance): TypedFactSource {
   switch (provenance) {
     case 'owner':
       return 'told';
@@ -441,12 +441,18 @@ export function planTypedWrite(
   const sanitizedEvidenceList: TypedVerifiedEvidence[] | undefined = context.evidenceList?.map(ev => {
     const evScan = detectSecretsWithCanonical(ev.quote);
     if (!evScan.allSpans.length) return ev;
-    const scrubbed = evScan.rawSpans.length
-      ? redactTierBSpans(ev.quote, evScan.rawSpans)
-      : redactTierBSpans(evScan.canonicalText, evScan.canonicalSpans);
+    const scrubbed = redactWithCanonical(ev.quote, evScan);
     return { ...ev, quote: scrubbed, end: ev.start + scrubbed.length };
   });
 
+  // Multi-quote proposals have one primary testimony. For protected rules require
+  // an isolated quotation of the rule, independent of the surrounding context.
+  const primary = primaryTestimony(effectiveFact, sanitizedEvidenceList ?? []);
+  if (primary && (sanitizedEvidenceList?.length ?? 0) > 1 &&
+      (type === 'behavior' || type === 'user_profile') &&
+      primary.quote.trim() !== effectiveFact.trim()) {
+    return { action: 'rejected', ops: [], reason: 'provenance_owner_required' };
+  }
   const sentenceCheck = validateSingleSentenceFact(effectiveFact, context.maxFactChars);
   if (!sentenceCheck.ok) {
     return { action: 'rejected', ops: [], reason: sentenceCheck.reason };
@@ -616,9 +622,10 @@ export function planTypedWrite(
           item.start,
           item.end,
           item.role,
+          item === primary ? 'direct' : 'inherited',
         );
         pushEvidenceRow(ev);
-        turnsUsed.push(item.turn);
+        if (item === primary) turnsUsed.push(item.turn);
       }
       return turnsUsed;
     }

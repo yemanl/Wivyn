@@ -145,6 +145,18 @@ export async function openMemoryStore(directory: string, now: () => number) {
     for (const listener of listeners) listener(ops);
   }
   const base = await rowParticipant(db, 'memory', memoryTables, now, update, true);
+  base.participant.onRewind = (turns, mode) => {
+    if (mode !== 'remember' || !turns.length) return [];
+    const rows = db.prepare(`
+      WITH targets AS (SELECT json_extract(value,'$.conversationId') AS c,
+                              json_extract(value,'$.requestId') AS r FROM json_each(?))
+      SELECT f.* FROM memory_facts f JOIN memory_fact_evidence e ON e.fact_id=f.id
+      LEFT JOIN targets ON c=e.conversation_id AND r=e.request_id
+      WHERE e.attestation='direct' GROUP BY f.id HAVING count(*)=count(c)
+    `).all(JSON.stringify(turns));
+    return rows.map(row => memoryOp('memory_facts',
+      { ...row, confidence: Number(row.confidence) * 0.7, updated_at: now() } as MindValue, row as MindValue));
+  };
   attachMemoryValidation(db, base.participant);
   db.function('cjk_bigrams', { deterministic: true }, text => bigrams(String(text)));
   const existingTypedTriggers = Number(
@@ -166,7 +178,7 @@ export async function openMemoryStore(directory: string, now: () => number) {
         SELECT new.rowid,cjk_bigrams(r.path||' '||r.name||' '||r.aliases),cjk_bigrams(new.fact)
         FROM memory_records r WHERE r.path=new.record_path;
     END;
-    CREATE TRIGGER IF NOT EXISTS memory_facts_index_update AFTER UPDATE ON memory_facts BEGIN
+    CREATE TRIGGER IF NOT EXISTS memory_facts_index_update AFTER UPDATE OF fact,record_path ON memory_facts BEGIN
       DELETE FROM memory_facts_fts WHERE rowid=old.rowid;
       DELETE FROM memory_facts_bi WHERE rowid=old.rowid;
       INSERT INTO memory_facts_fts(rowid,record_path,record_name,record_aliases,fact)
