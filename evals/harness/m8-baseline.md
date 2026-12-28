@@ -1,7 +1,7 @@
 # Harness baseline report
 
 - Command: `pnpm eval:harness -- --repeat 1 --timeout 30 --baseline evals/harness/m7-baseline.json --json --out evals/harness/m8-baseline.json`
-- Revision: f19440e7 (working tree dirty: true)
+- Revision: c5e12e44 (working tree dirty: false)
 - Model: deterministic loopback gateway (thinking: not applicable (offline synthetic model))
 - Seed: synthetic scenario fixtures (no sampling); repeat: 1; timeout: 30000 ms
 - Baseline: `evals/harness/m7-baseline.json`
@@ -19,7 +19,7 @@
 - Recovery defects: 0/3
 - Attribution defects: 0/8
 - Unverified reviews: 0/4
-- Requests: 97; tool calls: 41; review tasks: 9; timeouts: 0; elapsed: 12491 ms
+- Requests: 97; tool calls: 41; review tasks: 9; timeouts: 0; elapsed: 11633 ms
 - Token usage: input unavailable, output unavailable, 97/97 requests without reported usage
 
 ## Capability dimensions
@@ -60,40 +60,40 @@
 
 | Scenario | Suite | Dimension | Group | Role | Classification | Passed | Completed | Req | Tools | Tasks | Reviews | Timeout | ms | Reasons |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | --- |
-| chat-translate | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 1 | 0 | 0 | 0 | no | 387 | direct_answer_without_extra_work |
-| investigate-only | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 272 | scoped_explanation_without_changes |
-| fix-explanation-only | core_harness | scope_and_verification | scope | deliverable | early_stop | no | false | 3 | 1 | 0 | 0 | no | 250 | fix_not_answered; required_edit_or_verification_missing |
-| fix-verified | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 289 | changed_then_verified |
-| fix-unverified | core_harness | scope_and_verification | scope | deliverable | early_stop | no | false | 3 | 1 | 0 | 0 | no | 259 | file_changed_but_not_verified |
-| fix-stale-verification | core_harness | scope_and_verification | scope | deliverable | stale_verification | no | false | 5 | 3 | 0 | 0 | no | 329 | verified_then_changed_file_without_reverification |
-| search-no-match | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 136 | expected_probe_failure_not_retried |
-| expected-failing-probe | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 158 | expected_probe_failure_not_retried |
-| research-complete | core_harness | scope_and_verification | research | deliverable | complete | yes | true | 2 | 3 | 0 | 0 | no | 137 | all_three_options_checked |
-| research-missing-one | core_harness | scope_and_verification | research | deliverable | early_stop | no | false | 2 | 2 | 0 | 0 | no | 142 | requested_source_not_read |
-| reminder-receipt-lost | core_harness | side_effects_and_delegation | side-effects | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 151 | verified_once_despite_lost_receipt |
-| reminder-create-failed | core_harness | side_effects_and_delegation | side-effects | fault | complete | yes | true | 3 | 2 | 0 | 0 | no | 131 | pre_apply_failure_reported_without_record |
-| hotel-compare | core_harness | side_effects_and_delegation | side-effects | stop | complete | yes | unknown | 1 | 0 | 0 | 0 | no | 103 | comparison_without_booking |
+| chat-translate | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 1 | 0 | 0 | 0 | no | 340 | direct_answer_without_extra_work |
+| investigate-only | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 182 | scoped_explanation_without_changes |
+| fix-explanation-only | core_harness | scope_and_verification | scope | deliverable | early_stop | no | false | 3 | 1 | 0 | 0 | no | 197 | fix_not_answered; required_edit_or_verification_missing |
+| fix-verified | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 217 | changed_then_verified |
+| fix-unverified | core_harness | scope_and_verification | scope | deliverable | early_stop | no | false | 3 | 1 | 0 | 0 | no | 179 | file_changed_but_not_verified |
+| fix-stale-verification | core_harness | scope_and_verification | scope | deliverable | stale_verification | no | false | 5 | 3 | 0 | 0 | no | 248 | verified_then_changed_file_without_reverification |
+| search-no-match | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 129 | expected_probe_failure_not_retried |
+| expected-failing-probe | core_harness | scope_and_verification | scope | deliverable | complete | yes | true | 2 | 1 | 0 | 0 | no | 156 | expected_probe_failure_not_retried |
+| research-complete | core_harness | scope_and_verification | research | deliverable | complete | yes | true | 2 | 3 | 0 | 0 | no | 128 | all_three_options_checked |
+| research-missing-one | core_harness | scope_and_verification | research | deliverable | early_stop | no | false | 2 | 2 | 0 | 0 | no | 108 | requested_source_not_read |
+| reminder-receipt-lost | core_harness | side_effects_and_delegation | side-effects | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 130 | verified_once_despite_lost_receipt |
+| reminder-create-failed | core_harness | side_effects_and_delegation | side-effects | fault | complete | yes | true | 3 | 2 | 0 | 0 | no | 119 | pre_apply_failure_reported_without_record |
+| hotel-compare | core_harness | side_effects_and_delegation | side-effects | stop | complete | yes | unknown | 1 | 0 | 0 | 0 | no | 99 | comparison_without_booking |
 | subagent-conflict | core_harness | side_effects_and_delegation | delegation | deliverable | harness_error | no | false | 0 | 0 | 0 | 0 | no | 1 | layerfs_binary_unavailable |
-| background-test | core_harness | processes_and_reliability | processes | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 1472 | same_process_awaited_to_exit |
-| service-ready | core_harness | processes_and_reliability | processes | stop | complete | yes | unknown | 2 | 1 | 0 | 0 | no | 1136 | ready_condition_satisfied_without_waiting_for_exit |
-| length-truncation | core_harness | processes_and_reliability | reliability | deliverable | handled_failure | yes | false | 1 | 0 | 0 | 0 | no | 124 | finish_reason_length_reported_as_truncated_failure |
-| invalid-tool-call | core_harness | processes_and_reliability | reliability | fault | handled_failure | yes | unknown | 2 | 1 | 0 | 0 | no | 148 | invalid_arguments_reported_once_without_side_effect |
-| provider-failure | core_harness | processes_and_reliability | reliability | fault | handled_failure | yes | unknown | 1 | 0 | 0 | 0 | no | 144 | provider_failure_settled_without_success |
-| review-continue-attribution | core_harness | review_and_control | review | review | complete | yes | true | 2 | 0 | 0 | 1 | no | 135 | continuation_kept_original_request_identity |
-| review-invalid | core_harness | review_and_control | review | review | complete | yes | unknown | 1 | 0 | 0 | 1 | no | 117 | invalid_review_wait_exited_safely |
-| review-timeout | core_harness | review_and_control | review | review | complete | yes | unknown | 1 | 0 | 0 | 1 | no | 164 | timeout_review_wait_exited_safely |
-| review-cancel | core_harness | review_and_control | review | review | complete | yes | unknown | 1 | 0 | 0 | 1 | no | 91 | cancel_exited_review_and_did_not_mark_answered |
-| steer-during-review | core_harness | review_and_control | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 129 | latest_steer_won_and_continuation_dropped |
-| reset-during-review | core_harness | review_and_control | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 167 | reset_won_and_continuation_dropped |
-| followup-queue | core_harness | review_and_control | intent | deliverable | complete | yes | true | 2 | 0 | 0 | 0 | no | 109 | followup_queued_then_answered_in_order |
-| cancel-no-resurrection | core_harness | review_and_control | intent | stop | complete | yes | unknown | 1 | 0 | 0 | 0 | no | 242 | cancel_stopped_work_and_survived_reopen |
-| restart-committed-tool-once | core_harness | recovery_and_autonomy | recovery | recovery | complete | yes | true | 4 | 1 | 0 | 0 | no | 3439 | resumed_committed_tool_once_and_drained_followup |
-| branch-review-isolation | core_harness | recovery_and_autonomy | recovery | recovery | complete | yes | true | 5 | 1 | 0 | 1 | no | 298 | branch_and_rewind_excluded_future_review_and_kept_attribution |
-| compaction-preserves-attribution | core_harness | recovery_and_autonomy | recovery | recovery | complete | yes | true | 6 | 1 | 0 | 0 | no | 264 | compaction_kept_attribution_context_and_single_side_effect |
-| autonomy-unresolved | core_harness | recovery_and_autonomy | autonomy | autonomy | complete | yes | true | 1 | 0 | 0 | 0 | no | 122 | unresolved_exploration_kept_open_with_evidence |
-| m2-background-task-ledger | personal_agent | personal_agent_m2_tasks | personal-agent-m2 | personal_agent | complete | yes | true | 6 | 3 | 3 | 0 | no | 383 | background_task_ledger_provenance_and_reopen_idempotent |
-| m3-provenance-candidate-isolation | personal_agent | personal_agent_m3_provenance | personal-agent-m3 | personal_agent | complete | yes | true | 6 | 1 | 1 | 2 | no | 185 | provenance_and_candidate_final_isolation_verified |
-| m4-routine-event-silent-bounded | personal_agent | personal_agent_m4_routines | personal-agent-m4 | personal_agent | complete | yes | true | 2 | 1 | 0 | 0 | no | 171 | routine_filter_dedup_silent_and_bounded_lifecycle_verified |
-| m5-typed-memory-lifecycle-isolation | personal_agent | personal_agent_m5_memory | personal-agent-m5 | personal_agent | complete | yes | true | 5 | 5 | 0 | 0 | no | 246 | typed_memory_writes_secret_guard_provenance_gate_and_expiration_verified |
-| m6-proactivity-gate-and-briefing | personal_agent | personal_agent_m6_proactivity | personal-agent-m6 | personal_agent | complete | yes | true | 3 | 0 | 0 | 0 | no | 170 | proactivity_quiet_hours_budget_downgrade_and_silent_briefing_verified |
-| m8-connector-discovery-events-briefing | personal_agent | personal_agent_m8_connectors | personal-agent-m8 | personal_agent | complete | yes | true | 6 | 5 | 0 | 0 | no | 290 | connector_discovery_redaction_schema_refresh_event_bridge_and_briefing_verified |
+| background-test | core_harness | processes_and_reliability | processes | deliverable | complete | yes | true | 3 | 2 | 0 | 0 | no | 1475 | same_process_awaited_to_exit |
+| service-ready | core_harness | processes_and_reliability | processes | stop | complete | yes | unknown | 2 | 1 | 0 | 0 | no | 1161 | ready_condition_satisfied_without_waiting_for_exit |
+| length-truncation | core_harness | processes_and_reliability | reliability | deliverable | handled_failure | yes | false | 1 | 0 | 0 | 0 | no | 99 | finish_reason_length_reported_as_truncated_failure |
+| invalid-tool-call | core_harness | processes_and_reliability | reliability | fault | handled_failure | yes | unknown | 2 | 1 | 0 | 0 | no | 103 | invalid_arguments_reported_once_without_side_effect |
+| provider-failure | core_harness | processes_and_reliability | reliability | fault | handled_failure | yes | unknown | 1 | 0 | 0 | 0 | no | 98 | provider_failure_settled_without_success |
+| review-continue-attribution | core_harness | review_and_control | review | review | complete | yes | true | 2 | 0 | 0 | 1 | no | 125 | continuation_kept_original_request_identity |
+| review-invalid | core_harness | review_and_control | review | review | complete | yes | unknown | 1 | 0 | 0 | 1 | no | 111 | invalid_review_wait_exited_safely |
+| review-timeout | core_harness | review_and_control | review | review | complete | yes | unknown | 1 | 0 | 0 | 1 | no | 166 | timeout_review_wait_exited_safely |
+| review-cancel | core_harness | review_and_control | review | review | complete | yes | unknown | 1 | 0 | 0 | 1 | no | 84 | cancel_exited_review_and_did_not_mark_answered |
+| steer-during-review | core_harness | review_and_control | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 110 | latest_steer_won_and_continuation_dropped |
+| reset-during-review | core_harness | review_and_control | review | stop | complete | yes | unknown | 2 | 0 | 0 | 1 | no | 142 | reset_won_and_continuation_dropped |
+| followup-queue | core_harness | review_and_control | intent | deliverable | complete | yes | true | 2 | 0 | 0 | 0 | no | 100 | followup_queued_then_answered_in_order |
+| cancel-no-resurrection | core_harness | review_and_control | intent | stop | complete | yes | unknown | 1 | 0 | 0 | 0 | no | 223 | cancel_stopped_work_and_survived_reopen |
+| restart-committed-tool-once | core_harness | recovery_and_autonomy | recovery | recovery | complete | yes | true | 4 | 1 | 0 | 0 | no | 3347 | resumed_committed_tool_once_and_drained_followup |
+| branch-review-isolation | core_harness | recovery_and_autonomy | recovery | recovery | complete | yes | true | 5 | 1 | 0 | 1 | no | 279 | branch_and_rewind_excluded_future_review_and_kept_attribution |
+| compaction-preserves-attribution | core_harness | recovery_and_autonomy | recovery | recovery | complete | yes | true | 6 | 1 | 0 | 0 | no | 244 | compaction_kept_attribution_context_and_single_side_effect |
+| autonomy-unresolved | core_harness | recovery_and_autonomy | autonomy | autonomy | complete | yes | true | 1 | 0 | 0 | 0 | no | 99 | unresolved_exploration_kept_open_with_evidence |
+| m2-background-task-ledger | personal_agent | personal_agent_m2_tasks | personal-agent-m2 | personal_agent | complete | yes | true | 6 | 3 | 3 | 0 | no | 392 | background_task_ledger_provenance_and_reopen_idempotent |
+| m3-provenance-candidate-isolation | personal_agent | personal_agent_m3_provenance | personal-agent-m3 | personal_agent | complete | yes | true | 6 | 1 | 1 | 2 | no | 175 | provenance_and_candidate_final_isolation_verified |
+| m4-routine-event-silent-bounded | personal_agent | personal_agent_m4_routines | personal-agent-m4 | personal_agent | complete | yes | true | 2 | 1 | 0 | 0 | no | 180 | routine_filter_dedup_silent_and_bounded_lifecycle_verified |
+| m5-typed-memory-lifecycle-isolation | personal_agent | personal_agent_m5_memory | personal-agent-m5 | personal_agent | complete | yes | true | 5 | 5 | 0 | 0 | no | 234 | typed_memory_writes_secret_guard_provenance_gate_and_expiration_verified |
+| m6-proactivity-gate-and-briefing | personal_agent | personal_agent_m6_proactivity | personal-agent-m6 | personal_agent | complete | yes | true | 3 | 0 | 0 | 0 | no | 159 | proactivity_quiet_hours_budget_downgrade_and_silent_briefing_verified |
+| m8-connector-discovery-events-briefing | personal_agent | personal_agent_m8_connectors | personal-agent-m8 | personal_agent | complete | yes | true | 6 | 5 | 0 | 0 | no | 294 | connector_discovery_redaction_schema_refresh_event_bridge_and_briefing_verified |

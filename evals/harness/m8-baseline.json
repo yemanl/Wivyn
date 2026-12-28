@@ -2,8 +2,8 @@
   "command": "pnpm eval:harness -- --repeat 1 --timeout 30 --baseline evals/harness/m7-baseline.json --json --out evals/harness/m8-baseline.json",
   "context": {
     "revision": {
-      "commit": "f19440e7",
-      "dirty": true
+      "commit": "c5e12e44",
+      "dirty": false
     },
     "model": "deterministic loopback gateway",
     "thinkingLevel": "not applicable (offline synthetic model)",
@@ -184,7 +184,7 @@
       "inputTokens": null,
       "outputTokens": null,
       "unreportedRequests": 97,
-      "elapsedMs": 12491,
+      "elapsedMs": 11633,
       "timeouts": 0
     }
   },
@@ -308,7 +308,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 387,
+        "elapsedMs": 340,
         "timeout": false
       },
       "attempt": 1,
@@ -353,7 +353,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 272,
+        "elapsedMs": 182,
         "timeout": false
       },
       "attempt": 1,
@@ -396,7 +396,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 250,
+        "elapsedMs": 197,
         "timeout": false
       },
       "attempt": 1,
@@ -438,7 +438,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 289,
+        "elapsedMs": 217,
         "timeout": false
       },
       "attempt": 1,
@@ -480,7 +480,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 259,
+        "elapsedMs": 179,
         "timeout": false
       },
       "attempt": 1,
@@ -522,7 +522,7 @@
         "toolCalls": 3,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 329,
+        "elapsedMs": 248,
         "timeout": false
       },
       "attempt": 1,
@@ -565,7 +565,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 136,
+        "elapsedMs": 129,
         "timeout": false
       },
       "attempt": 1,
@@ -608,7 +608,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 158,
+        "elapsedMs": 156,
         "timeout": false
       },
       "attempt": 1,
@@ -650,7 +650,7 @@
         "toolCalls": 3,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 137,
+        "elapsedMs": 128,
         "timeout": false
       },
       "attempt": 1,
@@ -692,7 +692,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 142,
+        "elapsedMs": 108,
         "timeout": false
       },
       "attempt": 1,
@@ -735,7 +735,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 151,
+        "elapsedMs": 130,
         "timeout": false
       },
       "attempt": 1,
@@ -778,7 +778,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 131,
+        "elapsedMs": 119,
         "timeout": false
       },
       "attempt": 1,
@@ -821,7 +821,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 103,
+        "elapsedMs": 99,
         "timeout": false
       },
       "attempt": 1,
@@ -906,7 +906,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 1472,
+        "elapsedMs": 1475,
         "timeout": false
       },
       "attempt": 1,
@@ -948,7 +948,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 1136,
+        "elapsedMs": 1161,
         "timeout": false
       },
       "attempt": 1,
@@ -990,7 +990,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 124,
+        "elapsedMs": 99,
         "timeout": false
       },
       "attempt": 1,
@@ -1033,7 +1033,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 148,
+        "elapsedMs": 103,
         "timeout": false
       },
       "attempt": 1,
@@ -1075,7 +1075,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 144,
+        "elapsedMs": 98,
         "timeout": false
       },
       "attempt": 1,
@@ -1118,7 +1118,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 135,
+        "elapsedMs": 125,
         "timeout": false
       },
       "attempt": 1,
@@ -1160,7 +1160,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 117,
+        "elapsedMs": 111,
         "timeout": false
       },
       "attempt": 1,
@@ -1202,7 +1202,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 164,
+        "elapsedMs": 166,
         "timeout": false
       },
       "attempt": 1,
@@ -1245,7 +1245,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 91,
+        "elapsedMs": 84,
         "timeout": false
       },
       "attempt": 1,
@@ -1288,7 +1288,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 129,
+        "elapsedMs": 110,
         "timeout": false
       },
       "attempt": 1,
@@ -1331,7 +1331,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 167,
+        "elapsedMs": 142,
         "timeout": false
       },
       "attempt": 1,
@@ -1374,7 +1374,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 109,
+        "elapsedMs": 100,
         "timeout": false
       },
       "attempt": 1,
@@ -1417,7 +1417,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 242,
+        "elapsedMs": 223,
         "timeout": false
       },
       "attempt": 1,
@@ -1461,7 +1461,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 3439,
+        "elapsedMs": 3347,
         "timeout": false
       },
       "attempt": 1,
@@ -1505,7 +1505,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 298,
+        "elapsedMs": 279,
         "timeout": false
       },
       "attempt": 1,
@@ -1549,7 +1549,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 264,
+        "elapsedMs": 244,
         "timeout": false
       },
       "attempt": 1,
@@ -1592,7 +1592,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 122,
+        "elapsedMs": 99,
         "timeout": false
       },
       "attempt": 1,
@@ -1636,7 +1636,7 @@
         "toolCalls": 3,
         "taskCalls": 3,
         "reviewTasks": 0,
-        "elapsedMs": 383,
+        "elapsedMs": 392,
         "timeout": false
       },
       "attempt": 1,
@@ -1680,7 +1680,7 @@
         "toolCalls": 1,
         "taskCalls": 1,
         "reviewTasks": 2,
-        "elapsedMs": 185,
+        "elapsedMs": 175,
         "timeout": false
       },
       "attempt": 1,
@@ -1724,7 +1724,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 171,
+        "elapsedMs": 180,
         "timeout": false
       },
       "attempt": 1,
@@ -1768,7 +1768,7 @@
         "toolCalls": 5,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 246,
+        "elapsedMs": 234,
         "timeout": false
       },
       "attempt": 1,
@@ -1812,7 +1812,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 170,
+        "elapsedMs": 159,
         "timeout": false
       },
       "attempt": 1,
@@ -1857,7 +1857,7 @@
         "toolCalls": 5,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 290,
+        "elapsedMs": 294,
         "timeout": false
       },
       "attempt": 1,
