@@ -2,7 +2,10 @@ import type { Conversation, EntryRecord, Submission as DurableSubmission, Tx } f
 import type { Admission, ConversationMetadata, SubmissionSchema, TaskKind, Turn } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { EvidenceTurn } from '../../runtime/mind.js';
+import type { TurnCompletionEvidence } from './evidence.js';
 import type { DerivedFeedbackRecord, EntryClassification } from './registry.js';
+
+export type { TurnCompletionEvidence };
 import type { ConversationMessage, TruncationKind } from './transcript.js';
 
 export type SubmissionInput = z.input<typeof SubmissionSchema>;
@@ -191,6 +194,11 @@ export type ConversationsApi = {
    * announce unverified aborted reviews as completed.
    */
   wasReviewAborted(conversationId: string, requestId: string): Promise<boolean>;
+  /**
+   * Structured per-turn completion evidence (edits, verifications, staleness, consulted sources,
+   * unresolved asks, subagent conflicts, and detected gaps) for `requestId`.
+   */
+  completionEvidence(conversationId: string, requestId: string): Promise<TurnCompletionEvidence | undefined>;
   /**
    * The latest placed turn of a conversation ordered by committed entry ID (falling back to the last admitted
    * turn when none is placed), so notification consumers select by placement order rather than admission order.

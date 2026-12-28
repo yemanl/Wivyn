@@ -3,6 +3,7 @@ import { recoveryScenarios } from './recovery.js';
 import { reliabilityScenarios } from './reliability.js';
 import { reviewScenarios } from './review.js';
 import { scopeScenarios } from './scope.js';
+import { personalAgentScenarios } from './personal-agent.js';
 import { sideEffectScenarios } from './side-effects.js';
 
 export function assertUniqueScenarioIds(scenarios: readonly HarnessScenario[]): readonly HarnessScenario[] {
@@ -21,4 +22,5 @@ export const harnessScenarios = assertUniqueScenarioIds([
   ...reliabilityScenarios,
   ...reviewScenarios,
   ...recoveryScenarios,
+  ...personalAgentScenarios,
 ]);

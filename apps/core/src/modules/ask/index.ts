@@ -19,6 +19,15 @@ const parameters = Type.Object({
 
 type Waiting = { labels: string[] | null; resolve(answer: string): void };
 
+export type AskApi = {
+  /** Returns the persisted owner answer for an `ask_owner` tool call, or `null` if unanswered. */
+  answerOf(nativeConversationId: ConversationId, callId: string): Promise<string | null>;
+};
+
+declare module '../../runtime/module.js' {
+  interface ModuleApis { ask: AskApi }
+}
+
 /**
  * Ask: the `ask_owner` tool and its `answer` method. The call waits, without a timeout, until the owner answers; the
  * turn stops there. It is replay-safe: after a restart it waits again, or returns the answer saved meanwhile.
@@ -62,6 +71,12 @@ export default defineModule(ctx => {
   return {
     name: 'ask',
     description: 'ask_owner: Wivyn stops and waits for the owner\'s answer.',
+    api: {
+      async answerOf(nativeConversationId, callId) {
+        const doc = await ctx.harness().snapshot(AskAnswerDoc, nativeConversationId, callId, context);
+        return doc?.answer ?? null;
+      },
+    } satisfies AskApi,
     tools: [tool],
     methods: serve(ask, {
       /**

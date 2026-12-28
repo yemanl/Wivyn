@@ -1,4 +1,5 @@
 import { EXPLORATION_OBSERVATION_SCHEMA } from './exploration-observation.js';
+import { explorationTools } from './exploration-outcome.js';
 import { mindExploration, EXPLORATION_SCHEMA } from './exploration.js';
 import { readMindSeed, PULSE_RUNTIME_TABLES } from '../../runtime/mind-seed.js';
 import { pulse as contract, serve } from '@wivyn/protocol';
@@ -108,6 +109,7 @@ export default defineModule(ctx => {
         () => log,
       ),
       ...reminderTools(() => reminders, ctx),
+      ...explorationTools(ctx),
     ],
     hooks: [
       hook(GenerationTask, {

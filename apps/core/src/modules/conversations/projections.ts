@@ -2,6 +2,7 @@ import type {
   Conversation,
   EntryId,
   EntryRecord,
+  Harness,
   InboxItem,
   InboxState,
   LiveState,
@@ -25,6 +26,7 @@ import {
   type PlacedSubmissions,
 } from '../../runtime/module.js';
 import type { storedImages } from './input.js';
+import { TurnEvidenceDoc } from './evidence.js';
 import {
   classifyEntries,
   type Ledger,
@@ -45,14 +47,26 @@ import {
   type TruncationKind,
   turnStatus,
 } from './transcript.js';
+import {
+  collectFeedbackSettlements,
+  createGenTaskSettlementResolver,
+  readSettlementOverrides,
+} from './settlement.js';
 import type { InternalReportMeta, LegacyReportLookup, RequestResult, RequestToolResult, SettledRun } from './types.js';
 
 export async function readConversationRequests(
   conversation: Conversation,
   stored: Ledger,
   resolveLegacyReport: (lookup: LegacyReportLookup) => InternalReportMeta | undefined,
+  options?: {
+    readonly harness?: Harness | undefined;
+    readonly entries?: readonly EntryRecord[] | undefined;
+  },
 ): Promise<Request[]> {
-  return conversation.commit(
+  const harness = options?.harness;
+  const settlementByAnswerId = await readSettlementOverrides(harness, conversation.id);
+
+  const rawRows = await conversation.commit(
     async tx =>
       Promise.all(
         stored.requests.map(async row => {
@@ -87,15 +101,18 @@ export async function readConversationRequests(
                 : undefined;
           if (inherited) {
             return {
-              requestId,
-              message,
-              images,
-              files,
-              status: inherited.status,
-              entry: inherited.entry as EntryId,
-              ...(inherited.answer !== undefined ? { answerEntryId: inherited.answer as EntryId } : {}),
-              ...(source ? { source } : {}),
-              ...(provenance ? { provenance } : {}),
+              kind: 'inherited' as const,
+              request: {
+                requestId,
+                message,
+                images,
+                files,
+                status: inherited.status,
+                entry: inherited.entry as EntryId,
+                ...(inherited.answer !== undefined ? { answerEntryId: inherited.answer as EntryId } : {}),
+                ...(source ? { source } : {}),
+                ...(provenance ? { provenance } : {}),
+              } satisfies Request,
             };
           }
           const record = await tx.submissionByRequest(conversation.id, requestId);
@@ -104,20 +121,60 @@ export async function readConversationRequests(
           const answer = answerEntryId !== undefined ? await tx.entry(answerEntryId) : undefined;
           const truncation = assistantTruncation(answer);
           return {
+            kind: 'live' as const,
             requestId,
             message,
             images,
             files,
-            status: turnStatus(record, answer),
-            entry: record?.type === 'input' ? record.entry : undefined,
-            ...(answerEntryId !== undefined ? { answerEntryId } : {}),
-            ...(truncation ? { truncation } : {}),
-            ...(source ? { source } : {}),
-            ...(provenance ? { provenance } : {}),
+            source,
+            provenance,
+            record,
+            answerEntryId,
+            answer,
+            truncation,
           };
         }),
       ),
     context,
+  );
+
+  const doneAnswerIds: EntryId[] = [];
+  for (const item of rawRows) {
+    if (item.kind === 'live' && item.answerEntryId !== undefined && !item.truncation) {
+      doneAnswerIds.push(item.answerEntryId);
+    }
+  }
+
+  const scanEntries =
+    doneAnswerIds.length > 0
+      ? (options?.entries ?? (await entriesRange(conversation, Math.min(...doneAnswerIds) as EntryId)))
+      : [];
+  const feedbackSettlementByAnswer = collectFeedbackSettlements(scanEntries);
+  const resolveGenTaskFallback = createGenTaskSettlementResolver(harness);
+
+  return Promise.all(
+    rawRows.map(async item => {
+      if (item.kind === 'inherited') return item.request;
+      let override: 'failed' | 'cancelled' | undefined;
+      if (item.answerEntryId !== undefined && !item.truncation) {
+        override =
+          feedbackSettlementByAnswer.get(item.answerEntryId) ??
+          settlementByAnswerId.get(item.answerEntryId)?.status ??
+          (await resolveGenTaskFallback(item.answer?.byTaskId));
+      }
+      return {
+        requestId: item.requestId,
+        message: item.message,
+        images: item.images,
+        files: item.files,
+        status: turnStatus(item.record, item.answer, override),
+        entry: item.record?.type === 'input' ? item.record.entry : undefined,
+        ...(item.answerEntryId !== undefined ? { answerEntryId: item.answerEntryId } : {}),
+        ...(item.truncation ? { truncation: item.truncation } : {}),
+        ...(item.source ? { source: item.source } : {}),
+        ...(item.provenance ? { provenance: item.provenance } : {}),
+      };
+    }),
   );
 }
 
@@ -173,6 +230,11 @@ export async function wasConversationReviewAborted(params: {
     isChild,
   });
   if (classification.abortedReviewAnswerEntryIds.has(target.answerEntryId)) {
+    return true;
+  }
+  const evidenceDoc = await ctx.harness().snapshot(TurnEvidenceDoc, conversation.id, context);
+  const override = evidenceDoc?.settlements.find(item => item.answerEntryId === target.answerEntryId);
+  if (override?.status === 'cancelled') {
     return true;
   }
   const answerEntry = entries.find(entry => entry.id === target.answerEntryId);

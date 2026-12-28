@@ -54,9 +54,15 @@ export type Request = {
  * Settled turn state of an admitted request. An aborted settlement is a cancellation, not a provider failure;
  * a response that ended with `stopReason: 'length'` is a failed turn rather than an answered one.
  */
-export function turnStatus(record: SubmissionRecord | undefined, answer?: EntryRecord): Turn['status'] {
+export function turnStatus(
+  record: SubmissionRecord | undefined,
+  answer?: EntryRecord,
+  settlementOverride?: 'failed' | 'cancelled',
+): Turn['status'] {
   if (record?.type === 'input' && record.status === 'done') {
-    return assistantTruncation(answer) ? 'failed' : 'answered';
+    if (assistantTruncation(answer)) return 'failed';
+    if (settlementOverride) return settlementOverride;
+    return 'answered';
   }
   if (record?.type === 'input' && record.status === 'unanswered')
     return record.reason === 'aborted' ? 'cancelled' : 'failed';

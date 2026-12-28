@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import {
   type Conversation,
+  AgentDoc,
   configure,
   LiveDoc,
   type LiveState,
@@ -23,6 +24,7 @@ import {
 } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT as context, defineModule } from '../../runtime/module.js';
 import { createSerialQueue } from '../../runtime/serial-queue.js';
+import { createCompletionGate } from './completion-gate.js';
 import { assertForkable, forkConversation, undoneRequestIdsForFork } from './fork.js';
 import { storedImages, waitingImages } from './input.js';
 import { projectBranches, projectDirectory } from './project.js';
@@ -185,7 +187,7 @@ export default defineModule(ctx => {
   }
 
   async function requests(conversation: Conversation): Promise<Request[]> {
-    return readConversationRequests(conversation, await ledger(conversation), resolveLegacyReport);
+    return readConversationRequests(conversation, await ledger(conversation), resolveLegacyReport, { harness: harness() });
   }
 
   const waiting = waitingImages(() => ctx.directory);
@@ -245,7 +247,7 @@ export default defineModule(ctx => {
 
     const rootConv = await harness().conversation(rootEntry.nativeId as Conversation['id'], context);
     const storedRoot = rootConv ? await ledger(rootConv) : undefined;
-    const rootRequests = rootConv && storedRoot ? await readConversationRequests(rootConv, storedRoot, resolveLegacyReport) : [];
+    const rootRequests = rootConv && storedRoot ? await readConversationRequests(rootConv, storedRoot, resolveLegacyReport, { harness: harness() }) : [];
     const live = rootConv ? ((await harness().snapshot(LiveDoc, rootConv.id, context)) as LiveState | undefined) : undefined;
     const attribution = await resolveActiveTurnAttribution({
       ctx,
@@ -503,9 +505,13 @@ export default defineModule(ctx => {
     isStopped: () => stopped,
   };
 
+  const completionGate = createCompletionGate({ ctx, registry, ledger, requests });
+
   return {
     name: 'conversations',
     description: 'Conversations, their messages and transcripts.',
+    tasks: completionGate.tasks,
+    hooks: completionGate.hooks,
     api: {
       resolve: async conversationId => (await find(conversationId, true)).conversation,
       idOf: async native =>
@@ -533,6 +539,10 @@ export default defineModule(ctx => {
               init: async (tx, nativeId) => {
                 (await tx.doc(Admissions, nativeId)).conversationId = input.conversationId;
                 await configure(tx, nativeId, { cwd });
+                (await tx.doc(AgentDoc, nativeId)).modelTools = {
+                  add: ['exploration_defer'],
+                  remove: ['routine_report_silent'],
+                };
                 (await tx.doc(Registry)).conversations.push({
                   ...newEntry(input.conversationId, ctx.now()),
                   title: ConversationTitleSchema.parse(input.title.slice(0, 100)),
@@ -616,6 +626,9 @@ export default defineModule(ctx => {
           requestId,
           isChild: Boolean(entry.parent),
         });
+      },
+      async completionEvidence(conversationId, requestId) {
+        return completionGate.completionEvidence((await find(conversationId, true)).conversation, requestId);
       },
       async latestPlacedTurn(conversationId) {
         return selectLatestPlacedTurn(await requests((await find(conversationId, true)).conversation));

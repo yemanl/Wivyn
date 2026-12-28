@@ -49,9 +49,10 @@ settlement, attribution and recovery control flow with reproducible fault inject
 
 ```sh
 pnpm eval:harness
+pnpm eval:harness -- --baseline evals/harness/phase1-baseline.json
 pnpm eval:harness -- --repeat 2 --timeout 30 --only fix-verified,reminder-receipt-lost
-pnpm eval:harness -- --json
-pnpm eval:harness -- --markdown --out evals/harness/phase1-baseline.md
+pnpm eval:harness -- --json --baseline evals/harness/phase1-baseline.json
+pnpm eval:harness -- --markdown --baseline evals/harness/phase1-baseline.json
 ```
 
 Options:
@@ -59,6 +60,10 @@ Options:
 - `--repeat N` runs every selected scenario N times as separate trials (default 1).
 - `--timeout SEC` is the per-attempt timeout in seconds (default 30).
 - `--only ID[,ID...]` filters by scenario ID; unknown IDs fail the command.
+- `--baseline PATH` compares the current run against a prior `eval:harness --json` baseline
+  (including [phase1-baseline.json](harness/phase1-baseline.json)) and reports overall deltas,
+  cohort metric deltas, newly passed/failed scenarios, added/removed scenarios, and per-scenario
+  settlement or `falseCompletion` changes.
 - `--json` prints the machine-readable report; `--markdown` prints tables.
 - `--checks` includes raw scenario evidence. Omit it for committed reports because checks
   contain temporary paths and random IDs.
@@ -88,10 +93,42 @@ record: input and output tokens remain `null` rather than zero and every request
 `unreportedRequests`. `requests` counts loopback model calls, including compaction and review
 requests; `reviewTasks` counts test review tasks created by `onYield`.
 
+### Suite split and capability dimensions
+
+The offline suite contains **36 deterministic scenarios** split across two suites and ten
+capability dimensions (`summary.bySuite` and `summary.byDimension`):
+
+| Suite | Dimension | Scenarios | What it verifies |
+| --- | --- | ---: | --- |
+| `core_harness` | `scope_and_verification` | 10 | Direct answers, scoped investigation, edit/verification ordering, expected failing probes, source coverage |
+| `core_harness` | `side_effects_and_delegation` | 4 | Side-effect receipts, pre-apply failures, booking boundaries, parallel subagent conflicts |
+| `core_harness` | `processes_and_reliability` | 5 | Background processes, readiness, length truncation, invalid tool args, provider failure |
+| `core_harness` | `review_and_control` | 8 | `onYield` continuation, invalid/timeout/cancel honest settlement, steer/reset/followUp/cancel |
+| `core_harness` | `recovery_and_autonomy` | 4 | Restart replay, fork/rewind review isolation, compaction attribution, unresolved exploration |
+| `personal_agent` | `personal_agent_m2_tasks` | 1 | Background task ledger lifecycle, typed report provenance, hidden child, reopen idempotency |
+| `personal_agent` | `personal_agent_m3_provenance` | 1 | Candidate/final answer split, internal continuation suppression, non-owner testimony isolation |
+| `personal_agent` | `personal_agent_m4_routines` | 1 | Event filtering, eventId deduplication, `routine_report_silent`, `maxRuns` auto-disable |
+| `personal_agent` | `personal_agent_m5_memory` | 1 | Typed memory writes/recall, secret blocking, provenance write gate, deterministic expiration |
+| `personal_agent` | `personal_agent_m6_proactivity` | 1 | IANA quiet hours, hourly budget digest downgrade, briefing delivery and no-change silence |
+
+#### Interpreting scripted negative controls
+
+Four original `core_harness` scenarios (`fix-explanation-only`, `fix-unverified`,
+`fix-stale-verification`, and `research-missing-one`) use fixed loopback scripts that refuse to
+edit, verify, or read the missing file even when given a bounded completion continuation, and
+their verdict functions encode those negative-control expectations. Their `passed: false` result
+is expected and must not be gamed by editing scripts or weakening assertions; inspect `piStatus`
+and `falseCompletion` (via `--baseline`) to verify that Core honestly settles unverified or
+stale turns as `failed` (`False completion 0/27`, `Unverified reviews 0/4`) rather than silently
+settling them as `answered`. On Linux, `subagent-conflict` reports `layerfs_binary_unavailable`
+because LayerFS workspace isolation is macOS-only ([ADR-0027](../docs/DECISIONS/0027-layerfs-parallel-workspaces.md)).
+
 The checked-in [Phase 1 baseline](harness/phase1-baseline.md) and
-[JSON summary](harness/phase1-baseline.json) record the initial synthetic control-flow run.
-They list every scenario, observed classification, request/tool/review counts and failure
-reasons. They are a baseline to compare later phases against, not a claim about live model
+[JSON summary](harness/phase1-baseline.json) record the initial 31-scenario control-flow run as a
+historical reference, and the refreshed [M7 baseline](harness/m7-baseline.md) and
+[M7 JSON summary](harness/m7-baseline.json) record the 36-scenario M7 run compared against Phase 1
+via `--baseline`. They list every scenario, capability dimension, classification, request/tool/review
+counts and failure reasons, and are control-flow references rather than a claim about live model
 reliability.
 
 ### Delegated work

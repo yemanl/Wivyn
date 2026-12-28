@@ -504,20 +504,18 @@ test('boundary 4: abort during review emits cut aborted (not review passed) and 
         'onRunEnd must carry cut: aborted when aborted during review',
       );
 
-      // Known gap on Pi 1.12.0 / current Core: Pi settles the original input `done` when aborted
-      // during `yield`, so Core's public turn ledger currently projects `answered` even though
-      // `onRunEnd` carried `cut: 'aborted'` and the review task was aborted. Callers must not treat
-      // this settlement as review passed.
+      // Honest settlement (ADR-0036): aborting during `yield` resolves as `'cancelled'` across
+      // both `conversations.cancel()` and `conversations.snapshot()`, never `'answered'`.
       const publicOutcome = outcomes(snapshot)[0]?.outcome;
       assert.equal(
         cancelled.outcome.status,
-        'answered',
-        'known gap: cancel during review currently sees Pi input settled done (answered)',
+        'cancelled',
+        'cancel during review must settle honestly as cancelled',
       );
       assert.equal(
         publicOutcome?.status,
-        'answered',
-        'known gap: public turn outcome currently reflects Pi done despite cut: aborted',
+        'cancelled',
+        'public turn outcome must reflect cancelled when aborted during review',
       );
     }
 
