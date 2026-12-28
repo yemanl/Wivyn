@@ -9,9 +9,7 @@ import {
   type AutomationRunStatus,
   type CreateAutomationInput,
   ROUTINE_SILENT_TOOL,
-  type StandingOrder,
   type UpdateAutomationInput,
-  type UpsertStandingOrderInput,
 } from './schema.js';
 
 export type AutomationToolActions = {
@@ -31,7 +29,6 @@ export type AutomationToolActions = {
     decision?: AutomationEventDecisionKind;
     limit?: number;
   }): AutomationEventDecision[];
-  upsertStandingOrder(input: UpsertStandingOrderInput): StandingOrder;
   isRoutineTurn(nativeConversationId: ConversationId): Promise<boolean>;
 };
 
@@ -354,28 +351,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
     effect: 'none',
   };
 
-  const standingOrderSetTool: ModuleTool = {
-    ...defineTool({
-      name: 'standing_order_set',
-      description:
-        'Create or update an ongoing standing order from the owner (injected concisely into future prompts while enabled).',
-      replay: 'safe',
-      parameters: Type.Object({
-        id: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
-        title: Type.String({ minLength: 1, maxLength: 200 }),
-        scope: Type.Optional(Type.String({ maxLength: 200 })),
-        instructions: Type.String({ minLength: 1, maxLength: 4000 }),
-        boundaries: Type.Optional(Type.String({ maxLength: 2000 })),
-        enabled: Type.Optional(Type.Boolean()),
-      }),
-      async execute(input) {
-        const order = actions().upsertStandingOrder(input);
-        return { output: [{ type: 'text', text: JSON.stringify(order) }] };
-      },
-    }),
-    effect: 'none',
-    mutatesState: true,
-  };
 
   const deferredTools: ModuleTool[] = [
     createTool,
@@ -384,7 +359,6 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
     runNowTool,
     runsTool,
     eventDecisionsTool,
-    standingOrderSetTool,
   ].map(tool => ({
     ...tool,
     deferred: true as const,

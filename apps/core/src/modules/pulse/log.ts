@@ -2,53 +2,30 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import type { DatabaseSync } from 'node:sqlite';
+import { hasRowSecrets } from '../../runtime/mind-secrets.js';
 import { canonical, hash, transaction } from '../../runtime/mind-store.js';
-import type { ChangesetKind } from '@wivyn/protocol';
+import { ChangesetKindSchema, type ChangesetKind } from '@wivyn/protocol';
 import type { ChangesetDraft, ChangesetRecord, MindParticipant, Rejection, Op } from '../../runtime/mind.js';
 
 export const LOG_SCHEMA = `CREATE TABLE changesets (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
   origin TEXT NOT NULL CHECK(origin IN ('turn','sleep','tool','owner','rewind','explore')),
+  kind TEXT NOT NULL,
   conversation_id TEXT, request_id TEXT, summary TEXT NOT NULL,
   ops TEXT NOT NULL, rejected TEXT NOT NULL, reverts TEXT REFERENCES changesets(id),
   created_at INTEGER NOT NULL, prev_hash BLOB NOT NULL, hash BLOB NOT NULL
 );
 CREATE TABLE events (id TEXT PRIMARY KEY, kind TEXT NOT NULL, detail TEXT NOT NULL, at INTEGER NOT NULL);`;
-// Earlier changesets keep no kind in their hashed record, so their kind is derived once into a column outside it.
-export const KIND_SCHEMA = `ALTER TABLE changesets ADD COLUMN kind TEXT;
-ALTER TABLE changesets ADD COLUMN legacy_kind TEXT;
-UPDATE changesets SET legacy_kind = CASE
-  WHEN summary LIKE 'Sleep % phase 1' THEN 'sleep_consolidate' WHEN summary LIKE 'Sleep % phase 2' THEN 'sleep_reflect'
-  WHEN summary LIKE 'Sleep % phase 3' THEN 'sleep_mood' WHEN summary LIKE 'Sleep % phase 4' THEN 'sleep_presence'
-  WHEN summary LIKE 'Reverted sleep %' THEN 'revert_night'
-  WHEN reverts IS NOT NULL THEN 'revert'
-  WHEN summary LIKE 'memory\\_remember %' ESCAPE '\\' THEN 'memory_remember'
-  WHEN summary LIKE 'memory\\_revise %' ESCAPE '\\' THEN 'memory_revise'
-  WHEN summary = 'Curiosity open' THEN 'curiosity_open'
-  WHEN summary = 'Curiosity exploring' THEN 'curiosity_exploring'
-  WHEN summary = 'Curiosity answered' THEN 'curiosity_answered'
-  WHEN summary = 'Forgot memory behind evidence barriers' THEN 'forget'
-  WHEN summary = 'Revised a memory' THEN 'owner_revise'
-  WHEN summary = 'Released a concern' THEN 'release_concern'
-  WHEN summary = 'Viewed waking presence' THEN 'view_presence'
-  WHEN summary = 'Updated exploration budget' THEN 'exploration_budget'
-  WHEN summary = 'Settled confirmation batch' THEN 'settle'
-  WHEN summary = 'Rejected truncated introspection' THEN 'introspection_truncated'
-  WHEN summary = 'Rejected malformed introspection' THEN 'introspection_malformed'
-  WHEN summary = 'Wove a bounded cue neighborhood' THEN 'weave_cues'
-  WHEN summary = 'Removed obsolete cue derivations' THEN 'prune_cues'
-  WHEN summary = 'A sandbox Skill draft to show' THEN 'skill_draft'
-  WHEN summary = 'Applied rewind participant policy' THEN 'rewind'
-  WHEN origin = 'turn' THEN 'introspect' WHEN origin = 'sleep' THEN 'sleep_consolidate' WHEN origin = 'tool' THEN 'memory_remember'
-  WHEN origin = 'rewind' THEN 'rewind' WHEN origin = 'explore' THEN 'curiosity_exploring' ELSE 'owner_revise'
-END;`;
+export function parseChangesetKind(value: unknown): ChangesetKind {
+  return ChangesetKindSchema.parse(value);
+}
 const payload = ({ hash: _, ...record }: ChangesetRecord) => record;
 function decode(row: Record<string, unknown>): ChangesetRecord {
   return {
     id: String(row.id),
     seq: Number(row.seq),
     origin: row.origin as ChangesetRecord['origin'],
-    ...(row.kind == null ? {} : { kind: row.kind as ChangesetKind }),
+    kind: parseChangesetKind(row.kind),
     ...(row.conversation_id === null
       ? {}
       : { turn: { conversationId: String(row.conversation_id), requestId: String(row.request_id) } }),
@@ -71,8 +48,29 @@ function decode(row: Record<string, unknown>): ChangesetRecord {
   };
 }
 const equalHash = (a: Uint8Array, b: Uint8Array) => a.length === b.length && timingSafeEqual(a, b);
-function rejectGroups(ops: readonly Op[], rejected: Rejection[], reason: string) {
-  const groups = new Set(rejected.flatMap(row => (row.op.group ? [row.op.group] : [])));
+function isTimestampOnlyMemoryRecordTouch(op: Op): boolean {
+  if (op.module !== 'memory' || op.op !== 'memory_records' || !op.before || !op.after) return false;
+  if (typeof op.before !== 'object' || Array.isArray(op.before)) return false;
+  if (typeof op.after !== 'object' || Array.isArray(op.after)) return false;
+  const b = op.before as Record<string, unknown>;
+  const a = op.after as Record<string, unknown>;
+  const keys = new Set([...Object.keys(b), ...Object.keys(a)]);
+  for (const k of keys) {
+    if (k === 'updated_at') continue;
+    if (b[k] !== a[k]) return false;
+  }
+  return true;
+}
+
+function rejectGroups(
+  ops: readonly Op[],
+  rejected: Rejection[],
+  reason: string,
+  ignoreSeed?: (row: Rejection) => boolean,
+) {
+  const groups = new Set(
+    rejected.flatMap(row => (row.op.group && !ignoreSeed?.(row) ? [row.op.group] : [])),
+  );
   if (!groups.size) return false;
   const already = new Set(rejected.map(row => canonical(row.op)));
   let changed = false;
@@ -88,7 +86,6 @@ export function mindLog(
   db: DatabaseSync,
   participants: () => readonly MindParticipant[],
   now: () => number,
-  injectedFor: (draft: ChangesetDraft) => ReadonlySet<string> = () => new Set(),
   changed: (record: ChangesetRecord) => void = () => {},
 ) {
   const records = () => db.prepare('SELECT * FROM changesets ORDER BY seq').all().map(decode);
@@ -141,10 +138,34 @@ export function mindLog(
     }
   }
   function append(draft: ChangesetDraft, rejected: readonly Rejection[]) {
+    const { toolReceipt, ...cleanDraft } = draft;
+    cleanDraft.kind = parseChangesetKind(cleanDraft.kind);
+    // Drop the entire payload (including keys and group identifiers) before hashing.
+    const sensitive = rejected.filter(({ op, reason }) =>
+      reason === 'secret_or_pii_blocked' || hasRowSecrets(reason) || hasRowSecrets(op));
+    const groups = new Set(sensitive.map(row => row.op.group).filter(Boolean));
+    rejected = rejected.map(row => {
+      const blocked = sensitive.includes(row) || groups.has(row.op.group);
+      if (!blocked && row.op.module !== 'memory') return row;
+      // Rejected memory images can contain unlabelled fragments (e.g. derived tokens).
+      // Never journal those images, even when another validation error fired first.
+      return {
+        reason: blocked && row.reason !== 'atomic_group_rejected' ? 'secret_or_pii_blocked' : row.reason,
+        op: {
+          module: hasRowSecrets(row.op.module) ? 'pulse' : row.op.module,
+          op: blocked ? 'redacted' : row.op.op, id: 'redacted', before: null, after: null,
+        },
+      };
+    });
+    if (cleanDraft.ops.some(op => hasRowSecrets(op))) throw new Error('secret_or_pii_blocked');
+    if (hasRowSecrets(cleanDraft.summary)) cleanDraft.summary = 'Sensitive summary omitted';
+    if (hasRowSecrets(cleanDraft.id, 'id')) delete cleanDraft.id;
+    if (hasRowSecrets(cleanDraft.turn)) delete cleanDraft.turn;
+    if (hasRowSecrets(cleanDraft.sleep) || hasRowSecrets(cleanDraft.reverts)) throw new Error('secret_or_pii_blocked');
     const record = transaction(db, () => {
       const base = {
-        ...draft,
-        id: draft.id ?? randomUUID(),
+        ...cleanDraft,
+        id: cleanDraft.id ?? randomUUID(),
         seq: tail.seq + 1,
         createdAt: now(),
         rejected,
@@ -168,6 +189,21 @@ export function mindLog(
         record.prevHash,
         record.hash,
       );
+      if (toolReceipt && !hasRowSecrets(toolReceipt.summary)) {
+        const hasReceiptsTable = Boolean(
+          db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_receipts'").get(),
+        );
+        if (hasReceiptsTable) {
+          // Propagate receipt insertion errors so the journal transaction rolls back atomically (#22).
+          const receipt = toolReceipt.build(record.id, rejected);
+          if (hasRowSecrets(receipt)) throw new Error('secret_or_pii_blocked');
+          db.prepare('INSERT OR REPLACE INTO tool_receipts(summary, result, created_at) VALUES (?,?,?)').run(
+            toolReceipt.summary,
+            receipt,
+            record.createdAt,
+          );
+        }
+      }
       if (record.sleep) {
         db.prepare('UPDATE changesets SET sleep_id=?,sleep_phase=? WHERE id=?').run(
           record.sleep.id,
@@ -199,7 +235,7 @@ export function mindLog(
     changed(record);
     return record.id;
   }
-  function commit(draft: ChangesetDraft, injected: ReadonlySet<string> = injectedFor(draft)) {
+  function commit(draft: ChangesetDraft) {
     // The synchronous section covers preflight through application, so concurrent callers cannot interleave decisions.
     replay();
     if (draft.reverts) throw new Error('use_revert');
@@ -236,22 +272,20 @@ export function mindLog(
     };
     const rejected: Rejection[] = [...(draft.rejected ?? [])];
     const available = participants();
-    for (const op of draft.ops)
+    for (const op of draft.ops) {
       if (!available.some(p => p.name === op.module))
         rejected.push({ op, reason: 'participant_unavailable' });
+      else if (op.module !== 'memory' && hasRowSecrets(op))
+        rejected.push({ op, reason: 'secret_or_pii_blocked' });
+    }
     const context = (ops: readonly Op[]) => ({
       origin: draft.origin,
+      kind: draft.kind,
       ...(draft.turn ? { turn: draft.turn } : {}),
       now: now(),
-      injected,
-      forgetting:
-        ops.some(
-          op =>
-            op.module === 'memory' &&
-            op.op === 'tombstones' &&
-            op.after !== null &&
-            ['node', 'turns'].includes(String((op.after as Record<string, unknown>).scope)),
-        ) && ops.some(op => op.module === 'memory' && op.op === 'nodes' && op.after === null),
+      forgetting: draft.kind === 'forget' && (draft.origin === 'owner' || draft.origin === 'rewind') &&
+        ops.some(op => op.module === 'memory' && op.op === 'tombstones' && op.before === null &&
+          (op.after as Record<string, unknown> | null)?.scope === 'turns'),
     });
     for (const participant of available)
       rejected.push(
@@ -260,7 +294,15 @@ export function mindLog(
           context(draft.ops),
         ),
       );
-    while (rejectGroups(draft.ops, rejected, 'atomic_group_rejected')) {
+    let prevRejectedCount = 0;
+    while (rejected.length > prevRejectedCount) {
+      prevRejectedCount = rejected.length;
+      if (context(draft.ops).forgetting || draft.kind === 'rewind') {
+        for (const op of draft.ops)
+          if (!rejected.some(row => canonical(row.op) === canonical(op)))
+            rejected.push({ op, reason: 'atomic_group_rejected' });
+      }
+      rejectGroups(draft.ops, rejected, 'atomic_group_rejected');
       const remaining = draft.ops.filter(op => !rejected.some(row => canonical(row.op) === canonical(op)));
       for (const participant of available)
         for (const rejection of participant.validate(
@@ -318,7 +360,12 @@ export function mindLog(
     // Removing a conflicted dependent can make its parent impossible to remove too.
     let changed = true;
     while (changed) {
-      changed = rejectGroups(original.ops, skipped, 'atomic_group_conflict');
+      changed = rejectGroups(
+        original.ops,
+        skipped,
+        'atomic_group_conflict',
+        row => row.reason === 'changed_after_changeset' && isTimestampOnlyMemoryRecordTouch(row.op),
+      );
       for (const participant of available) {
         const candidate = {
           ...original,

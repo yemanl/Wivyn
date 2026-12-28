@@ -12,17 +12,16 @@ import { sleepReview, REVIEW_QUEUE_SCHEMA, reviewTables } from './review.js';
 import { sleepEmotion } from './emotion.js';
 import { sleepConsolidation, CONSOLIDATION_SCHEMA } from './consolidation.js';
 import { mindSleep, SLEEP_SCHEMA, SLEEP_COOLDOWN_SCHEMA } from './sleep.js';
-import { cueJobs, CUE_JOB_INDEX_SCHEMA } from './embeddings.js';
-import { memoryTools, TOOL_INDEX_SCHEMA } from './tools.js';
+import { memoryTools, TOOL_INDEX_SCHEMA, TOOL_RECEIPTS_SCHEMA } from './tools.js';
 import { CompactionTask, GenerationTask } from '@earendil-works/pi-durable';
 import { mindCompaction, SUMMARIES_SCHEMA } from './compaction.js';
 import { join, resolve } from 'node:path';
-import { mindForgetting, FORGET_SCHEMA, forgetTables } from './forget.js';
+import { mindForgetting, forgetTables } from './forget.js';
 import { lazyMindParticipant, rowParticipant } from '../../runtime/mind-rows.js';
-import { introspection, batchInjections, WORKSPACE_SCHEMA, workspaceTables } from './introspection.js';
+import { introspection, WORKSPACE_SCHEMA, workspaceTables } from './introspection.js';
 import { defineModule, hook } from '../../runtime/module.js';
 import { openMindStore } from '../../runtime/mind-store.js';
-import { mindLog, readyMindLog, LOG_SCHEMA, KIND_SCHEMA } from './log.js';
+import { mindLog, readyMindLog, LOG_SCHEMA } from './log.js';
 import { mindQueue, QUEUE_SCHEMA, RETRY_SCHEMA } from './queue.js';
 import {
   mindInput,
@@ -110,16 +109,8 @@ export default defineModule(ctx => {
       'conversations.recovery': async () => {
         await background;
       },
-      'memory.actions': ownerMindActions(
-        ctx,
-        () => log,
-        () => forgetting,
-      ).memory,
-      'emotion.actions': ownerMindActions(
-        ctx,
-        () => log,
-        () => forgetting,
-      ).emotion,
+      'memory.actions': ownerMindActions(ctx, () => log).memory,
+      'emotion.actions': ownerMindActions(ctx, () => log).emotion,
       'rewind.after': input => {
         queue.invalidate(input.turns);
         return rewindMind(store, ctx, log, forgetting)(input);
@@ -140,11 +131,11 @@ export default defineModule(ctx => {
         QUEUE_SCHEMA,
         INJECTIONS_SCHEMA,
         WORKSPACE_SCHEMA,
-        FORGET_SCHEMA,
+        'SELECT 1;',
         SUMMARIES_SCHEMA,
         TOOL_INDEX_SCHEMA,
         "DELETE FROM jobs WHERE kind='embed';",
-        CUE_JOB_INDEX_SCHEMA,
+        'SELECT 1;',
         SLEEP_SCHEMA,
         CONSOLIDATION_SCHEMA,
         REWIND_SCHEMA,
@@ -158,9 +149,9 @@ export default defineModule(ctx => {
         'CREATE INDEX injections_latest ON injections(conversation_id,created_at);',
         WINDOW_VERSIONS_SCHEMA,
         WINDOW_VERSIONS_NULLABLE_SCHEMA,
-        KIND_SCHEMA,
         SLEEP_COOLDOWN_SCHEMA,
         REMINDERS_SCHEMA,
+        TOOL_RECEIPTS_SCHEMA,
       ]);
       participant = (
         await rowParticipant(
@@ -204,8 +195,6 @@ export default defineModule(ctx => {
         store,
         () => ctx.contributions('pulse.participant'),
         ctx.now,
-        draft =>
-          draft.turn ? batchInjections(store, draft.turn.conversationId, [draft.turn.requestId]) : new Set(),
         () => ctx.emit('changed', {}),
       );
       initialize = () =>
@@ -221,7 +210,7 @@ export default defineModule(ctx => {
         () => log,
       );
       reminders = mindReminders(() => store, ctx);
-      forgetting = mindForgetting(store, ctx, log);
+      forgetting = mindForgetting(ctx, log);
       verifyDigests = mindDigests(store, ctx);
       sleep = mindSleep(store, ctx, log, verifyDigests);
       exploration = mindExploration(
@@ -231,13 +220,11 @@ export default defineModule(ctx => {
         () => sleep.idle(),
         () => sleep.ownerBusy(),
       );
-      const cues = cueJobs(store, ctx, log);
       queue = mindQueue(
         store,
         ctx,
-        [introspection(store, ctx, log), cues.handler, sleep.handler, exploration.handler],
+        [introspection(store, ctx, log), sleep.handler, exploration.handler],
         () => {
-          cues.scan();
           sleep.scan();
           exploration.scan();
           reminders.scan();
@@ -258,8 +245,6 @@ export default defineModule(ctx => {
         if (ctx.has('conversations') && !(await ctx.use('conversations').waitForPreResume())) return;
         if (stopping) return;
         await exploration.start();
-        if (stopping) return;
-        await forgetting.recover({ wait: true });
         if (stopping) return;
         await workspace.start();
         await queue.start();

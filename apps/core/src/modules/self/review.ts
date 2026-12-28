@@ -1,3 +1,4 @@
+import { guardMemoryTextFields, safeRejectionDiagnostic } from '../../runtime/mind-secrets.js';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -148,7 +149,7 @@ export function selfReview(db: DatabaseSync) {
     );
     const reject = (id: string, value: unknown, reason: string) =>
       rejected.push({
-        op: { module: 'self', op: 'review', id, before: null, after: JSON.stringify(value) ?? null },
+        op: { module: 'self', op: 'review', id, before: null, after: safeRejectionDiagnostic(value) },
         reason,
       });
     const verdicts = new Map<string, 'keep' | 'weaken' | 'drop'>();
@@ -246,9 +247,12 @@ export function selfReview(db: DatabaseSync) {
             throw new Error('episode_not_listed_as_support');
           if (field === 'dispositions') {
             if (seen.has(value.candidate)) throw new Error('duplicate_disposition');
+            const parsedDisp = disposition.parse(value);
+            const dispGuard = guardMemoryTextFields({ prose: { statement: parsedDisp.statement } });
+            if (dispGuard.blocked) throw new Error('secret_or_pii_blocked');
+            const proposed = { ...parsedDisp, statement: dispGuard.prose.statement ?? parsedDisp.statement };
             seen.add(value.candidate);
-            const proposed = disposition.parse(value),
-              source = dispositions.get(value.candidate);
+            const source = dispositions.get(value.candidate);
             const normalized = normalizeStatement(proposed.statement);
             const matching = [...dispositions.values()]
               .filter(row => row.status !== 'retired' && normalizeStatement(row.statement) === normalized)
@@ -307,8 +311,11 @@ export function selfReview(db: DatabaseSync) {
           } else if (field === 'autobiography') {
             if (!evidence.some(id => !recorded.autobiography.has(id)))
               throw new Error('duplicate_episode_support');
+            const parsedBio = biography.parse(value);
+            const bioGuard = guardMemoryTextFields({ prose: { text: parsedBio.text } });
+            if (bioGuard.blocked) throw new Error('secret_or_pii_blocked');
+            const proposed = { ...parsedBio, text: bioGuard.prose.text ?? parsedBio.text };
             for (const id of evidence) recorded.autobiography.add(id);
-            const proposed = biography.parse(value);
             ops.push(
               op('autobiography', ['id'], {
                 id: randomUUID(),
@@ -321,7 +328,7 @@ export function selfReview(db: DatabaseSync) {
           } else {
             if (!evidence.some(id => !recorded.relationshipEvents.has(id)))
               throw new Error('duplicate_episode_support');
-            const proposed = event.parse(value),
+            const parsedEvent = event.parse(value),
               id = randomUUID();
             if (
               typeof data.relationshipSummary !== 'string' ||
@@ -329,6 +336,9 @@ export function selfReview(db: DatabaseSync) {
               !evidence.every(id => (data.summaryEpisodes as unknown[]).includes(id))
             )
               throw new Error('relationship_summary_required');
+            const eventGuard = guardMemoryTextFields({ prose: { text: parsedEvent.text } });
+            if (eventGuard.blocked) throw new Error('secret_or_pii_blocked');
+            const proposed = { ...parsedEvent, text: eventGuard.prose.text ?? parsedEvent.text };
             ops.push(
               op('relationship_events', ['id'], {
                 id,
@@ -353,8 +363,14 @@ export function selfReview(db: DatabaseSync) {
       : [];
     if (summaryIds.length && summaryIds.every(id => covered.has(id))) {
       for (const kind of ['narrative', 'relationship'] as const) {
-        const value = kind === 'narrative' ? data.narrative : data.relationshipSummary;
-        if (typeof value !== 'string' || value.length > 4000) continue;
+        const rawValue = kind === 'narrative' ? data.narrative : data.relationshipSummary;
+        if (typeof rawValue !== 'string' || rawValue.length > 4000) continue;
+        const sumGuard = guardMemoryTextFields({ prose: { value: rawValue } });
+        if (sumGuard.blocked) {
+          reject(kind, null, 'secret_or_pii_blocked');
+          continue;
+        }
+        const value = sumGuard.prose.value ?? rawValue;
         const id = Number(db.prepare(`SELECT coalesce(max(id),0)+1 AS id FROM ${kind}`).get()!.id),
           live = localDay(context.now).nextStart;
         const prior = db.prepare('SELECT * FROM relationship ORDER BY live_from DESC,id DESC LIMIT 1').get()!;

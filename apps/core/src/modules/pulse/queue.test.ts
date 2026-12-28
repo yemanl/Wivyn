@@ -414,7 +414,7 @@ test('opening an old failed queue migrates it to pending and executes the preser
     const rows = db.prepare('SELECT * FROM jobs').all();
     const { QUEUE_SCHEMA } = await import('./queue.js');
     db.exec(
-      'ALTER TABLE changesets DROP COLUMN kind; ALTER TABLE changesets DROP COLUMN legacy_kind; ALTER TABLE injections DROP COLUMN window_versions; DROP INDEX injections_latest; DROP TABLE exploration_observations; DROP TABLE budget; DROP TABLE exploration_runs; DROP TABLE exploration_responses; DROP TABLE exploration_settings; DROP INDEX events_page; DROP INDEX sleeps_state_started; DROP INDEX sleeps_state_ended; DROP INDEX curiosities_state; DROP INDEX changesets_reverts; DROP TABLE presence; DROP TABLE curiosities; DROP TABLE workspace_activity; DROP TABLE candidate_reviews; DROP TABLE jobs; DROP TABLE watermarks;' +
+      'ALTER TABLE changesets DROP COLUMN kind; ALTER TABLE injections DROP COLUMN window_versions; DROP INDEX injections_latest; DROP TABLE exploration_observations; DROP TABLE budget; DROP TABLE exploration_runs; DROP TABLE exploration_responses; DROP TABLE exploration_settings; DROP INDEX events_page; DROP INDEX sleeps_state_started; DROP INDEX sleeps_state_ended; DROP INDEX curiosities_state; DROP INDEX changesets_reverts; DROP TABLE presence; DROP TABLE curiosities; DROP TABLE workspace_activity; DROP TABLE candidate_reviews; DROP TABLE jobs; DROP TABLE watermarks;' +
         QUEUE_SCHEMA,
     );
     const put = db.prepare("INSERT INTO jobs VALUES (?,?,?,?,?,?,'failed',3,?,?,?)");

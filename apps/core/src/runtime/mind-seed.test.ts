@@ -61,7 +61,7 @@ test('ordered read-only mind exports converge after live writes, clear runtime, 
   assert.equal(blank.mindManifest.blank,true);assert.deepEqual(blank.mindManifest.databases,{});
   for(const name of MIND_DATABASES){await assert.rejects(lstat(database(target,name)),{code:'ENOENT'});await lstat(join(blank.mindBackup,`${name}.sqlite`));}
   const newborn=await reopened(target);
-  try{const memory=new DatabaseSync(database(target,'memory')),pulse=new DatabaseSync(database(target,'pulse'));assert.equal(memory.prepare('SELECT count(*) AS n FROM nodes').get()!.n,0);assert.equal(pulse.prepare('SELECT count(*) AS n FROM changesets').get()!.n,0);memory.close();pulse.close();}finally{await newborn.core.close();}
+  try{const memory=new DatabaseSync(database(target,'memory')),pulse=new DatabaseSync(database(target,'pulse'));assert.equal(memory.prepare('SELECT count(*) AS n FROM memory_facts').get()!.n,0);assert.equal(pulse.prepare('SELECT count(*) AS n FROM changesets').get()!.n,0);memory.close();pulse.close();}finally{await newborn.core.close();}
   assert.equal((await readMindSeed(join(target,'data')))!.blank,true);
   await assert.rejects(seedChannelHome({...options,targetDataDirectory:join(source,'data')}),/channel_path_conflict/);
  }finally{await w.kill();await rm(root,{recursive:true,force:true});}

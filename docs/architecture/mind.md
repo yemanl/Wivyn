@@ -5,7 +5,7 @@ evidence, feelings and learned self without coupling their storage.
 
 | Owner | Responsibility |
 | --- | --- |
-| [memory](../../apps/core/src/modules/memory/index.ts) | Episodes, graph, evidence, recall, forgetting barriers and derived indexes |
+| [memory](../../apps/core/src/modules/memory/index.ts) | Typed records, facts, evidence, recall, forgetting barriers and derived indexes |
 | [emotion](../../apps/core/src/modules/emotion/index.ts) | Decay, resonance, drives and concerns |
 | [self](../../apps/core/src/modules/self/index.ts) | Learned narrative, relationships, dispositions, stances and expectations |
 | [pulse](../../apps/core/src/modules/pulse/index.ts) | Journal, durable jobs, prompt assembly, sleep and exploration |
@@ -18,7 +18,11 @@ recall and resonance before a root request. Freeze that contribution at admissio
 same input. Keep background embedding work out of this synchronous path.
 
 After settlement, [introspection](../../apps/core/src/modules/pulse/introspection.ts) can batch turns.
-The model proposes changes. Participants validate evidence and operation shape before commitment.
+The model proposes changes. For a multi-quote memory proposal, the primary quote supports the fact
+and its metadata. Other quotations supply context. Protected facts in such proposals must match one
+owner quotation verbatim. Memory validates projected support inside a SQLite savepoint, including
+during compensation. Hard erasure repairs provenance and unsupported names in the same journal entry.
+Remember-mode rewind multiplies confidence by 0.7 once for facts supported directly only by rewound turns.
 See the [prompt and validation map](mind-validation.md) when editing proposals.
 
 ## What survives a crash
@@ -41,14 +45,8 @@ while replay and normal work continue. Keep private evidence out of logs and com
 [Queue](../../apps/core/src/modules/pulse/queue.ts) and [sleep](../../apps/core/src/modules/pulse/sleep.ts)
 coordinate consolidation, review, emotional adjustment and preparation of a waking line. A foreground
 turn can interrupt between phases. A failed auxiliary request and a cancelled job need distinct handling.
-A lexical match can supply a related episode before graph edges exist. A match alone does not
-establish support or opposition. Review can cite only evidence-backed episodes actually supplied
-to the model. Check [related episode tests](../../apps/core/src/modules/pulse/related-episodes.test.ts).
-
-[Embedding work](../../apps/core/src/modules/pulse/embeddings.ts) runs in bounded batches. Checkpoint
-the model and cursor so a restart can resume and a model change cannot signal false completion.
-Keep vectors rebuildable and update row digests incrementally to avoid scanning all rows on each write.
-Check [progress recovery](../../apps/core/src/modules/pulse/embeddings-progress.test.ts) and
+Typed memory consolidation and self review run during sleep phases with incremental row digests.
+Check [typed memory tests](../../apps/core/src/modules/pulse/typed-memory.test.ts) and
 [digest consistency](../../apps/core/src/modules/pulse/digests.test.ts).
 
 Idle exploration has a separate working directory and yields when the owner returns. Its conversation is readable in the

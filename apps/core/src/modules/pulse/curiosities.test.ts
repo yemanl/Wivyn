@@ -11,7 +11,7 @@ import { openCore, gateway, settled, streamed } from '../../testing/core.js';
 import { OPEN_CURIOSITY_LIMIT } from './curiosities.js';
 import { openMindStore, APPLIED_SCHEMA } from '../../runtime/mind-store.js';
 import { rowParticipant } from '../../runtime/mind-rows.js';
-import { mindLog, LOG_SCHEMA, KIND_SCHEMA } from './log.js';
+import { mindLog, LOG_SCHEMA } from './log.js';
 import { PRESENCE_SCHEMA, presenceTables } from './presence.js';
 
 async function fixture() {
@@ -450,7 +450,7 @@ test('a curiosity replacement group rejects together and a later conflict cannot
 test('selecting one member of a replacement group cannot partially compensate it', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-curiosity-partial-'));
   const db = await openMindStore(join(root, 'pulse.sqlite'), [
-    `${LOG_SCHEMA}${KIND_SCHEMA}${PRESENCE_SCHEMA}${APPLIED_SCHEMA}`,
+    `${LOG_SCHEMA}${PRESENCE_SCHEMA}${APPLIED_SCHEMA}`,
   ]);
   const participant = (
     await rowParticipant(db, 'pulse', { curiosities: presenceTables.curiosities }, () => 1000)

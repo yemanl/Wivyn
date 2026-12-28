@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { canonical, openMindStore } from '../../runtime/mind-store.js';
 import { emotionParameters, checkParameters } from './dynamics.js';
 import { openEmotionStore } from './store.js';
-import { mindLog, LOG_SCHEMA, KIND_SCHEMA } from '../pulse/log.js';
+import { mindLog, LOG_SCHEMA } from '../pulse/log.js';
 import type { Ord, ChangesetRecord } from '../../runtime/mind.js';
 
 test('emotion random appraisals remain bounded, decay to the blank baseline, and reject hard limits', async () => {
@@ -42,6 +42,7 @@ test('emotion random appraisals remain bounded, decay to the blank baseline, and
         id: String(i),
         seq: i,
         origin: 'owner',
+        kind: 'owner_revise',
         summary: 'Random fixture',
         ops,
         rejected: [],
@@ -71,7 +72,7 @@ test('praise habituates, concerns surface and resolve, and changesets restore th
   const root = await mkdtemp(join(tmpdir(), 'wivyn-emotion-'));
   let now = 1000;
   const store = await openEmotionStore(root, () => now);
-  const db = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA, KIND_SCHEMA]);
+  const db = await openMindStore(join(root, 'pulse.sqlite'), [LOG_SCHEMA]);
   const log = mindLog(
     db,
     () => [store.participant],

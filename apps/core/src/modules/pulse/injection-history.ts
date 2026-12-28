@@ -1,8 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { promptConstants } from './prompts.js';
-type Row = { node_ids: unknown; content: unknown; created_at: unknown; window_versions: unknown };
+type Row = { content: unknown; created_at: unknown; window_versions: unknown };
 type Summary = {
-  excluded: Set<string>;
   windows: Map<string, string>;
   ownerLine: string | undefined;
   version: number;
@@ -22,7 +21,7 @@ export function injectionHistory(db: DatabaseSync) {
  INSERT INTO injection_versions SELECT new.conversation_id,new.epoch,1 WHERE old.conversation_id<>new.conversation_id OR old.epoch<>new.epoch ON CONFLICT(conversation,epoch) DO UPDATE SET version=version+1; END;`);
   const versions = db.prepare('SELECT version FROM injection_versions WHERE conversation=? AND epoch=?');
   const history = db.prepare(
-    'SELECT node_ids,content,created_at,window_versions FROM injections WHERE conversation_id=? AND epoch=? ORDER BY created_at,rowid',
+    'SELECT content,created_at,window_versions FROM injections WHERE conversation_id=? AND epoch=? ORDER BY created_at,rowid',
   );
   const caches = new Map<string, Summary>();
   const version = (conversation: string, epoch: number) =>
@@ -30,7 +29,6 @@ export function injectionHistory(db: DatabaseSync) {
   const dataVersion = db.prepare('PRAGMA data_version');
   const external = () => Number(dataVersion.get()!.data_version);
   function absorb(state: Summary, row: Row) {
-    for (const id of JSON.parse(String(row.node_ids)) as string[]) state.excluded.add(id);
     const lines = String(row.content).split('\n');
     for (const [id, version] of Object.entries(
       JSON.parse(String(row.window_versions ?? '{}')) as Record<string, string>,
@@ -46,7 +44,6 @@ export function injectionHistory(db: DatabaseSync) {
       cached = caches.get(conversation);
     if (cached && cached.epoch === epoch && cached.version === v && cached.external === e) return cached;
     const state: Summary = {
-      excluded: new Set(),
       windows: new Map(),
       ownerLine: undefined,
       version: v,

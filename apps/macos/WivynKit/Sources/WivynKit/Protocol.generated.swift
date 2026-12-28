@@ -1044,8 +1044,8 @@ public enum ChangesetKind: String, Codable, Hashable, Sendable, CaseIterable {
   case revertNightPhase = "revert_night_phase"
   case rewind = "rewind"
   case rewindRevert = "rewind_revert"
-  case memoryRemember = "memory_remember"
-  case memoryRevise = "memory_revise"
+  case memoryWrite = "memory_write"
+  case memoryForget = "memory_forget"
   case ownerRevise = "owner_revise"
   case forget = "forget"
   case releaseConcern = "release_concern"
@@ -1055,8 +1055,6 @@ public enum ChangesetKind: String, Codable, Hashable, Sendable, CaseIterable {
   case settle = "settle"
   case introspectionTruncated = "introspection_truncated"
   case introspectionMalformed = "introspection_malformed"
-  case weaveCues = "weave_cues"
-  case pruneCues = "prune_cues"
   case skillDraft = "skill_draft"
   case curiosityOpen = "curiosity_open"
   case curiosityExploring = "curiosity_exploring"
@@ -1999,48 +1997,6 @@ public struct DispositionView: Codable, Hashable, Sendable {
   }
 }
 
-public enum EdgeKind: String, Codable, Hashable, Sendable, CaseIterable {
-  case evokes = "evokes"
-  case causedBy = "caused_by"
-  case refines = "refines"
-  case contradicts = "contradicts"
-  case relatesTo = "relates_to"
-  case similarCue = "similar_cue"
-  case coActivated = "co_activated"
-}
-
-public struct EdgeView: Codable, Hashable, Sendable {
-  public var from: WivynKit.MindId
-  public var to: WivynKit.MindId
-  public var kind: WivynKit.EdgeKind
-  public var other: WivynKit.NodeSummary
-
-  public init(from: WivynKit.MindId, to: WivynKit.MindId, kind: WivynKit.EdgeKind, other: WivynKit.NodeSummary) {
-    self.from = from
-    self.to = to
-    self.kind = kind
-    self.other = other
-  }
-
-  enum CodingKeys: String, CodingKey { case from; case to; case kind; case other }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    from = try container.decode(WivynKit.MindId.self, forKey: .from)
-    to = try container.decode(WivynKit.MindId.self, forKey: .to)
-    kind = try container.decode(WivynKit.EdgeKind.self, forKey: .kind)
-    other = try container.decode(WivynKit.NodeSummary.self, forKey: .other)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(from, forKey: .from)
-    try container.encode(to, forKey: .to)
-    try container.encode(kind, forKey: .kind)
-    try container.encode(other, forKey: .other)
-  }
-}
-
 public struct EmbeddingModel: Codable, Hashable, Sendable {
   public var modelId: String
   public var dimensions: Int
@@ -2281,55 +2237,6 @@ public struct EventKitWriteAck: Codable, Hashable, Sendable {
     try container.encodeIfPresent(externalId, forKey: .externalId)
     try container.encodeIfPresent(ok, forKey: .ok)
     try container.encodeIfPresent(error, forKey: .error)
-  }
-}
-
-public struct EvidenceView: Codable, Hashable, Sendable {
-  public var conversationId: String
-  public var requestId: String
-  public var role: Role
-  public var quote: String
-  public var start: Int
-  public var end: Int
-  public var available: Bool
-
-  public init(conversationId: String, requestId: String, role: Role, quote: String, start: Int, end: Int, available: Bool) {
-    self.conversationId = conversationId
-    self.requestId = requestId
-    self.role = role
-    self.quote = quote
-    self.start = start
-    self.end = end
-    self.available = available
-  }
-
-  enum CodingKeys: String, CodingKey { case conversationId; case requestId; case role; case quote; case start; case end; case available }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    conversationId = try container.decode(String.self, forKey: .conversationId)
-    requestId = try container.decode(String.self, forKey: .requestId)
-    role = try container.decode(Role.self, forKey: .role)
-    quote = try container.decode(String.self, forKey: .quote)
-    start = try container.decode(Int.self, forKey: .start)
-    end = try container.decode(Int.self, forKey: .end)
-    available = try container.decode(Bool.self, forKey: .available)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(conversationId, forKey: .conversationId)
-    try container.encode(requestId, forKey: .requestId)
-    try container.encode(role, forKey: .role)
-    try container.encode(quote, forKey: .quote)
-    try container.encode(start, forKey: .start)
-    try container.encode(end, forKey: .end)
-    try container.encode(available, forKey: .available)
-  }
-
-  public enum Role: String, Codable, Hashable, Sendable, CaseIterable {
-    case owner = "owner"
-    case wivyn = "wivyn"
   }
 }
 
@@ -3808,144 +3715,6 @@ public struct ModelStatusValue: Codable, Hashable, Sendable {
 
 public typealias ModelStatus = ModelStatusValue?
 
-public enum NodeKind: String, Codable, Hashable, Sendable, CaseIterable {
-  case episode = "episode"
-  case concept = "concept"
-  case belief = "belief"
-  case procedure = "procedure"
-}
-
-public enum NodeSource: String, Codable, Hashable, Sendable, CaseIterable {
-  case told = "told"
-  case observed = "observed"
-  case inferred = "inferred"
-  case reflected = "reflected"
-}
-
-public struct NodeSummary: Codable, Hashable, Sendable {
-  public var id: WivynKit.MindId
-  public var kind: WivynKit.NodeKind
-  public var title: String
-  public var whenToRecall: String
-  public var scope: String?
-  public var status: Status
-  public var source: WivynKit.NodeSource
-  public var rewound: Bool
-  public var createdAt: String
-
-  public init(id: WivynKit.MindId, kind: WivynKit.NodeKind, title: String, whenToRecall: String, scope: String? = nil, status: Status, source: WivynKit.NodeSource, rewound: Bool, createdAt: String) {
-    self.id = id
-    self.kind = kind
-    self.title = title
-    self.whenToRecall = whenToRecall
-    self.scope = scope
-    self.status = status
-    self.source = source
-    self.rewound = rewound
-    self.createdAt = createdAt
-  }
-
-  enum CodingKeys: String, CodingKey { case id; case kind; case title; case whenToRecall; case scope; case status; case source; case rewound; case createdAt }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(WivynKit.MindId.self, forKey: .id)
-    kind = try container.decode(WivynKit.NodeKind.self, forKey: .kind)
-    title = try container.decode(String.self, forKey: .title)
-    whenToRecall = try container.decode(String.self, forKey: .whenToRecall)
-    scope = try container.decodeIfPresent(String.self, forKey: .scope)
-    status = try container.decode(Status.self, forKey: .status)
-    source = try container.decode(WivynKit.NodeSource.self, forKey: .source)
-    rewound = try container.decode(Bool.self, forKey: .rewound)
-    createdAt = try container.decode(String.self, forKey: .createdAt)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(id, forKey: .id)
-    try container.encode(kind, forKey: .kind)
-    try container.encode(title, forKey: .title)
-    try container.encode(whenToRecall, forKey: .whenToRecall)
-    try container.encode(scope, forKey: .scope)
-    try container.encode(status, forKey: .status)
-    try container.encode(source, forKey: .source)
-    try container.encode(rewound, forKey: .rewound)
-    try container.encode(createdAt, forKey: .createdAt)
-  }
-
-  public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
-    case active = "active"
-    case superseded = "superseded"
-    case archived = "archived"
-  }
-}
-
-public struct NodeView: Codable, Hashable, Sendable {
-  public var id: WivynKit.MindId
-  public var kind: WivynKit.NodeKind
-  public var title: String
-  public var whenToRecall: String
-  public var scope: String?
-  public var status: Status
-  public var source: WivynKit.NodeSource
-  public var rewound: Bool
-  public var createdAt: String
-  public var content: String
-  public var supersededBy: WivynKit.MindId?
-
-  public init(id: WivynKit.MindId, kind: WivynKit.NodeKind, title: String, whenToRecall: String, scope: String? = nil, status: Status, source: WivynKit.NodeSource, rewound: Bool, createdAt: String, content: String, supersededBy: WivynKit.MindId? = nil) {
-    self.id = id
-    self.kind = kind
-    self.title = title
-    self.whenToRecall = whenToRecall
-    self.scope = scope
-    self.status = status
-    self.source = source
-    self.rewound = rewound
-    self.createdAt = createdAt
-    self.content = content
-    self.supersededBy = supersededBy
-  }
-
-  enum CodingKeys: String, CodingKey { case id; case kind; case title; case whenToRecall; case scope; case status; case source; case rewound; case createdAt; case content; case supersededBy }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(WivynKit.MindId.self, forKey: .id)
-    kind = try container.decode(WivynKit.NodeKind.self, forKey: .kind)
-    title = try container.decode(String.self, forKey: .title)
-    whenToRecall = try container.decode(String.self, forKey: .whenToRecall)
-    scope = try container.decodeIfPresent(String.self, forKey: .scope)
-    status = try container.decode(Status.self, forKey: .status)
-    source = try container.decode(WivynKit.NodeSource.self, forKey: .source)
-    rewound = try container.decode(Bool.self, forKey: .rewound)
-    createdAt = try container.decode(String.self, forKey: .createdAt)
-    content = try container.decode(String.self, forKey: .content)
-    supersededBy = try container.decodeIfPresent(WivynKit.MindId.self, forKey: .supersededBy)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(id, forKey: .id)
-    try container.encode(kind, forKey: .kind)
-    try container.encode(title, forKey: .title)
-    try container.encode(whenToRecall, forKey: .whenToRecall)
-    try container.encode(scope, forKey: .scope)
-    try container.encode(status, forKey: .status)
-    try container.encode(source, forKey: .source)
-    try container.encode(rewound, forKey: .rewound)
-    try container.encode(createdAt, forKey: .createdAt)
-    try container.encode(content, forKey: .content)
-    try container.encode(supersededBy, forKey: .supersededBy)
-  }
-
-  public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
-    case active = "active"
-    case superseded = "superseded"
-    case archived = "archived"
-  }
-}
-
 public struct Notice: Codable, Hashable, Sendable {
   public var eventId: String
   public var conversationId: WivynKit.ConversationId
@@ -5319,54 +5088,6 @@ public struct Snapshot: Codable, Hashable, Sendable {
   }
 }
 
-public struct StandingOrder: Codable, Hashable, Sendable {
-  public var id: WivynKit.AutomationId
-  public var title: String
-  public var scope: String
-  public var instructions: String
-  public var boundaries: String
-  public var enabled: Bool
-  public var createdAt: String
-  public var updatedAt: String
-
-  public init(id: WivynKit.AutomationId, title: String, scope: String, instructions: String, boundaries: String, enabled: Bool, createdAt: String, updatedAt: String) {
-    self.id = id
-    self.title = title
-    self.scope = scope
-    self.instructions = instructions
-    self.boundaries = boundaries
-    self.enabled = enabled
-    self.createdAt = createdAt
-    self.updatedAt = updatedAt
-  }
-
-  enum CodingKeys: String, CodingKey { case id; case title; case scope; case instructions; case boundaries; case enabled; case createdAt; case updatedAt }
-
-  public init(from decoder: any Decoder) throws {
-    let container = try decoder.container(keyedBy: CodingKeys.self)
-    id = try container.decode(WivynKit.AutomationId.self, forKey: .id)
-    title = try container.decode(String.self, forKey: .title)
-    scope = try container.decode(String.self, forKey: .scope)
-    instructions = try container.decode(String.self, forKey: .instructions)
-    boundaries = try container.decode(String.self, forKey: .boundaries)
-    enabled = try container.decode(Bool.self, forKey: .enabled)
-    createdAt = try container.decode(String.self, forKey: .createdAt)
-    updatedAt = try container.decode(String.self, forKey: .updatedAt)
-  }
-
-  public func encode(to encoder: any Encoder) throws {
-    var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(id, forKey: .id)
-    try container.encode(title, forKey: .title)
-    try container.encode(scope, forKey: .scope)
-    try container.encode(instructions, forKey: .instructions)
-    try container.encode(boundaries, forKey: .boundaries)
-    try container.encode(enabled, forKey: .enabled)
-    try container.encode(createdAt, forKey: .createdAt)
-    try container.encode(updatedAt, forKey: .updatedAt)
-  }
-}
-
 public struct Submission: Codable, Hashable, Sendable {
   public var requestId: String
   public var conversationId: WivynKit.ConversationId
@@ -6435,6 +6156,284 @@ public struct TurnChangesSummary: Codable, Hashable, Sendable {
   }
 }
 
+public enum TypedFactProvenance: String, Codable, Hashable, Sendable, CaseIterable {
+  case owner = "owner"
+  case backgroundTask = "backgroundTask"
+  case routine = "routine"
+  case pulse = "pulse"
+  case internalFeedback = "internalFeedback"
+  case sleep = "sleep"
+}
+
+public enum TypedFactSource: String, Codable, Hashable, Sendable, CaseIterable {
+  case told = "told"
+  case observed = "observed"
+  case inferred = "inferred"
+  case reflected = "reflected"
+}
+
+public enum TypedFactStatus: String, Codable, Hashable, Sendable, CaseIterable {
+  case active = "active"
+  case superseded = "superseded"
+  case forgotten = "forgotten"
+  case archived = "archived"
+}
+
+public struct TypedFactView: Codable, Hashable, Sendable {
+  public var id: WivynKit.MindId
+  public var recordPath: String
+  public var type: WivynKit.TypedMemoryType
+  public var fact: String
+  public var date: String
+  public var status: WivynKit.TypedFactStatus
+  public var validFrom: String
+  public var validUntil: String?
+  public var supersededBy: WivynKit.MindId?
+  public var provenanceOrigin: WivynKit.TypedFactProvenance
+  public var source: WivynKit.TypedFactSource
+  public var scope: String?
+  public var forgetReason: String?
+
+  public init(id: WivynKit.MindId, recordPath: String, type: WivynKit.TypedMemoryType, fact: String, date: String, status: WivynKit.TypedFactStatus, validFrom: String, validUntil: String? = nil, supersededBy: WivynKit.MindId? = nil, provenanceOrigin: WivynKit.TypedFactProvenance, source: WivynKit.TypedFactSource, scope: String? = nil, forgetReason: String? = nil) {
+    self.id = id
+    self.recordPath = recordPath
+    self.type = type
+    self.fact = fact
+    self.date = date
+    self.status = status
+    self.validFrom = validFrom
+    self.validUntil = validUntil
+    self.supersededBy = supersededBy
+    self.provenanceOrigin = provenanceOrigin
+    self.source = source
+    self.scope = scope
+    self.forgetReason = forgetReason
+  }
+
+  enum CodingKeys: String, CodingKey { case id; case recordPath; case type; case fact; case date; case status; case validFrom; case validUntil; case supersededBy; case provenanceOrigin; case source; case scope; case forgetReason }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(WivynKit.MindId.self, forKey: .id)
+    recordPath = try container.decode(String.self, forKey: .recordPath)
+    type = try container.decode(WivynKit.TypedMemoryType.self, forKey: .type)
+    fact = try container.decode(String.self, forKey: .fact)
+    date = try container.decode(String.self, forKey: .date)
+    status = try container.decode(WivynKit.TypedFactStatus.self, forKey: .status)
+    validFrom = try container.decode(String.self, forKey: .validFrom)
+    validUntil = try container.decodeIfPresent(String.self, forKey: .validUntil)
+    supersededBy = try container.decodeIfPresent(WivynKit.MindId.self, forKey: .supersededBy)
+    provenanceOrigin = try container.decode(WivynKit.TypedFactProvenance.self, forKey: .provenanceOrigin)
+    source = try container.decode(WivynKit.TypedFactSource.self, forKey: .source)
+    scope = try container.decodeIfPresent(String.self, forKey: .scope)
+    forgetReason = try container.decodeIfPresent(String.self, forKey: .forgetReason)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    try container.encode(recordPath, forKey: .recordPath)
+    try container.encode(type, forKey: .type)
+    try container.encode(fact, forKey: .fact)
+    try container.encode(date, forKey: .date)
+    try container.encode(status, forKey: .status)
+    try container.encode(validFrom, forKey: .validFrom)
+    try container.encode(validUntil, forKey: .validUntil)
+    try container.encode(supersededBy, forKey: .supersededBy)
+    try container.encode(provenanceOrigin, forKey: .provenanceOrigin)
+    try container.encode(source, forKey: .source)
+    try container.encode(scope, forKey: .scope)
+    try container.encode(forgetReason, forKey: .forgetReason)
+  }
+}
+
+public enum TypedMemoryType: String, Codable, Hashable, Sendable, CaseIterable {
+  case world = "world"
+  case userProfile = "user_profile"
+  case behavior = "behavior"
+  case workstream = "workstream"
+}
+
+public struct TypedRecallHit: Codable, Hashable, Sendable {
+  public var id: WivynKit.MindId
+  public var date: String
+  public var type: WivynKit.TypedMemoryType
+  public var recordPath: String
+  public var recordName: String
+  public var fact: String
+  public var status: WivynKit.TypedFactStatus
+  public var validFrom: String
+  public var validUntil: String?
+  public var provenanceOrigin: WivynKit.TypedFactProvenance
+  public var source: WivynKit.TypedFactSource
+
+  public init(id: WivynKit.MindId, date: String, type: WivynKit.TypedMemoryType, recordPath: String, recordName: String, fact: String, status: WivynKit.TypedFactStatus, validFrom: String, validUntil: String? = nil, provenanceOrigin: WivynKit.TypedFactProvenance, source: WivynKit.TypedFactSource) {
+    self.id = id
+    self.date = date
+    self.type = type
+    self.recordPath = recordPath
+    self.recordName = recordName
+    self.fact = fact
+    self.status = status
+    self.validFrom = validFrom
+    self.validUntil = validUntil
+    self.provenanceOrigin = provenanceOrigin
+    self.source = source
+  }
+
+  enum CodingKeys: String, CodingKey { case id; case date; case type; case recordPath; case recordName; case fact; case status; case validFrom; case validUntil; case provenanceOrigin; case source }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    id = try container.decode(WivynKit.MindId.self, forKey: .id)
+    date = try container.decode(String.self, forKey: .date)
+    type = try container.decode(WivynKit.TypedMemoryType.self, forKey: .type)
+    recordPath = try container.decode(String.self, forKey: .recordPath)
+    recordName = try container.decode(String.self, forKey: .recordName)
+    fact = try container.decode(String.self, forKey: .fact)
+    status = try container.decode(WivynKit.TypedFactStatus.self, forKey: .status)
+    validFrom = try container.decode(String.self, forKey: .validFrom)
+    validUntil = try container.decodeIfPresent(String.self, forKey: .validUntil)
+    provenanceOrigin = try container.decode(WivynKit.TypedFactProvenance.self, forKey: .provenanceOrigin)
+    source = try container.decode(WivynKit.TypedFactSource.self, forKey: .source)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    try container.encode(date, forKey: .date)
+    try container.encode(type, forKey: .type)
+    try container.encode(recordPath, forKey: .recordPath)
+    try container.encode(recordName, forKey: .recordName)
+    try container.encode(fact, forKey: .fact)
+    try container.encode(status, forKey: .status)
+    try container.encode(validFrom, forKey: .validFrom)
+    try container.encode(validUntil, forKey: .validUntil)
+    try container.encode(provenanceOrigin, forKey: .provenanceOrigin)
+    try container.encode(source, forKey: .source)
+  }
+}
+
+public struct TypedRecordSummary: Codable, Hashable, Sendable {
+  public var path: String
+  public var type: WivynKit.TypedMemoryType
+  public var slug: String
+  public var name: String
+  public var entityKind: WivynKit.WorldEntityKind?
+  public var lifecycleStatus: WivynKit.WorkstreamLifecycleStatus
+  public var goal: String?
+  public var summary: String?
+  public var activeFactCount: Int
+  public var updatedAt: String
+
+  public init(path: String, type: WivynKit.TypedMemoryType, slug: String, name: String, entityKind: WivynKit.WorldEntityKind? = nil, lifecycleStatus: WivynKit.WorkstreamLifecycleStatus, goal: String? = nil, summary: String? = nil, activeFactCount: Int, updatedAt: String) {
+    self.path = path
+    self.type = type
+    self.slug = slug
+    self.name = name
+    self.entityKind = entityKind
+    self.lifecycleStatus = lifecycleStatus
+    self.goal = goal
+    self.summary = summary
+    self.activeFactCount = activeFactCount
+    self.updatedAt = updatedAt
+  }
+
+  enum CodingKeys: String, CodingKey { case path; case type; case slug; case name; case entityKind; case lifecycleStatus; case goal; case summary; case activeFactCount; case updatedAt }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    path = try container.decode(String.self, forKey: .path)
+    type = try container.decode(WivynKit.TypedMemoryType.self, forKey: .type)
+    slug = try container.decode(String.self, forKey: .slug)
+    name = try container.decode(String.self, forKey: .name)
+    entityKind = try container.decodeIfPresent(WivynKit.WorldEntityKind.self, forKey: .entityKind)
+    lifecycleStatus = try container.decode(WivynKit.WorkstreamLifecycleStatus.self, forKey: .lifecycleStatus)
+    goal = try container.decodeIfPresent(String.self, forKey: .goal)
+    summary = try container.decodeIfPresent(String.self, forKey: .summary)
+    activeFactCount = try container.decode(Int.self, forKey: .activeFactCount)
+    updatedAt = try container.decode(String.self, forKey: .updatedAt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(path, forKey: .path)
+    try container.encode(type, forKey: .type)
+    try container.encode(slug, forKey: .slug)
+    try container.encode(name, forKey: .name)
+    try container.encode(entityKind, forKey: .entityKind)
+    try container.encode(lifecycleStatus, forKey: .lifecycleStatus)
+    try container.encode(goal, forKey: .goal)
+    try container.encode(summary, forKey: .summary)
+    try container.encode(activeFactCount, forKey: .activeFactCount)
+    try container.encode(updatedAt, forKey: .updatedAt)
+  }
+}
+
+public struct TypedRecordView: Codable, Hashable, Sendable {
+  public var path: String
+  public var type: WivynKit.TypedMemoryType
+  public var slug: String
+  public var name: String
+  public var entityKind: WivynKit.WorldEntityKind?
+  public var lifecycleStatus: WivynKit.WorkstreamLifecycleStatus
+  public var goal: String?
+  public var summary: String?
+  public var activeFactCount: Int
+  public var updatedAt: String
+  public var aliases: [String]
+  public var createdAt: String
+
+  public init(path: String, type: WivynKit.TypedMemoryType, slug: String, name: String, entityKind: WivynKit.WorldEntityKind? = nil, lifecycleStatus: WivynKit.WorkstreamLifecycleStatus, goal: String? = nil, summary: String? = nil, activeFactCount: Int, updatedAt: String, aliases: [String], createdAt: String) {
+    self.path = path
+    self.type = type
+    self.slug = slug
+    self.name = name
+    self.entityKind = entityKind
+    self.lifecycleStatus = lifecycleStatus
+    self.goal = goal
+    self.summary = summary
+    self.activeFactCount = activeFactCount
+    self.updatedAt = updatedAt
+    self.aliases = aliases
+    self.createdAt = createdAt
+  }
+
+  enum CodingKeys: String, CodingKey { case path; case type; case slug; case name; case entityKind; case lifecycleStatus; case goal; case summary; case activeFactCount; case updatedAt; case aliases; case createdAt }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    path = try container.decode(String.self, forKey: .path)
+    type = try container.decode(WivynKit.TypedMemoryType.self, forKey: .type)
+    slug = try container.decode(String.self, forKey: .slug)
+    name = try container.decode(String.self, forKey: .name)
+    entityKind = try container.decodeIfPresent(WivynKit.WorldEntityKind.self, forKey: .entityKind)
+    lifecycleStatus = try container.decode(WivynKit.WorkstreamLifecycleStatus.self, forKey: .lifecycleStatus)
+    goal = try container.decodeIfPresent(String.self, forKey: .goal)
+    summary = try container.decodeIfPresent(String.self, forKey: .summary)
+    activeFactCount = try container.decode(Int.self, forKey: .activeFactCount)
+    updatedAt = try container.decode(String.self, forKey: .updatedAt)
+    aliases = try container.decode([String].self, forKey: .aliases)
+    createdAt = try container.decode(String.self, forKey: .createdAt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(path, forKey: .path)
+    try container.encode(type, forKey: .type)
+    try container.encode(slug, forKey: .slug)
+    try container.encode(name, forKey: .name)
+    try container.encode(entityKind, forKey: .entityKind)
+    try container.encode(lifecycleStatus, forKey: .lifecycleStatus)
+    try container.encode(goal, forKey: .goal)
+    try container.encode(summary, forKey: .summary)
+    try container.encode(activeFactCount, forKey: .activeFactCount)
+    try container.encode(updatedAt, forKey: .updatedAt)
+    try container.encode(aliases, forKey: .aliases)
+    try container.encode(createdAt, forKey: .createdAt)
+  }
+}
+
 public struct VisibilityEvent: Codable, Hashable, Sendable {
   public var id: WivynKit.MindId
   public var kind: Kind
@@ -6549,6 +6548,19 @@ public struct WebSettingsValue: Codable, Hashable, Sendable {
     case environment = "environment"
     case none = "none"
   }
+}
+
+public enum WorkstreamLifecycleStatus: String, Codable, Hashable, Sendable, CaseIterable {
+  case active = "active"
+  case paused = "paused"
+  case completed = "completed"
+  case archived = "archived"
+}
+
+public enum WorldEntityKind: String, Codable, Hashable, Sendable, CaseIterable {
+  case person = "person"
+  case place = "place"
+  case organization = "organization"
 }
 
 public enum Modules {
@@ -7204,142 +7216,6 @@ public enum Modules {
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(decisions, forKey: .decisions)
-        }
-      }
-    }
-
-    public enum StandingOrders: Method {
-      public static let module = "automations"
-      public static let method = "standingOrders"
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var includeDisabled: Bool?
-
-        public init(includeDisabled: Bool? = nil) {
-          self.includeDisabled = includeDisabled
-        }
-
-        enum CodingKeys: String, CodingKey { case includeDisabled }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          includeDisabled = try container.decodeIfPresent(Bool.self, forKey: .includeDisabled)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encodeIfPresent(includeDisabled, forKey: .includeDisabled)
-        }
-      }
-
-      public struct Output: Codable, Hashable, Sendable {
-        public var orders: [WivynKit.StandingOrder]
-
-        public init(orders: [WivynKit.StandingOrder]) {
-          self.orders = orders
-        }
-
-        enum CodingKeys: String, CodingKey { case orders }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          orders = try container.decode([WivynKit.StandingOrder].self, forKey: .orders)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(orders, forKey: .orders)
-        }
-      }
-    }
-
-    public enum UpsertStandingOrder: Method {
-      public static let module = "automations"
-      public static let method = "upsertStandingOrder"
-      public typealias Output = WivynKit.StandingOrder
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var id: WivynKit.AutomationId?
-        public var title: String
-        public var scope: String?
-        public var instructions: String
-        public var boundaries: String?
-        public var enabled: Bool?
-
-        public init(id: WivynKit.AutomationId? = nil, title: String, scope: String? = nil, instructions: String, boundaries: String? = nil, enabled: Bool? = nil) {
-          self.id = id
-          self.title = title
-          self.scope = scope
-          self.instructions = instructions
-          self.boundaries = boundaries
-          self.enabled = enabled
-        }
-
-        enum CodingKeys: String, CodingKey { case id; case title; case scope; case instructions; case boundaries; case enabled }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          id = try container.decodeIfPresent(WivynKit.AutomationId.self, forKey: .id)
-          title = try container.decode(String.self, forKey: .title)
-          scope = try container.decodeIfPresent(String.self, forKey: .scope)
-          instructions = try container.decode(String.self, forKey: .instructions)
-          boundaries = try container.decodeIfPresent(String.self, forKey: .boundaries)
-          enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encodeIfPresent(id, forKey: .id)
-          try container.encode(title, forKey: .title)
-          try container.encodeIfPresent(scope, forKey: .scope)
-          try container.encode(instructions, forKey: .instructions)
-          try container.encodeIfPresent(boundaries, forKey: .boundaries)
-          try container.encodeIfPresent(enabled, forKey: .enabled)
-        }
-      }
-    }
-
-    public enum DeleteStandingOrder: Method {
-      public static let module = "automations"
-      public static let method = "deleteStandingOrder"
-
-      public struct Input: Codable, Hashable, Sendable {
-        public var id: WivynKit.AutomationId
-
-        public init(id: WivynKit.AutomationId) {
-          self.id = id
-        }
-
-        enum CodingKeys: String, CodingKey { case id }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          id = try container.decode(WivynKit.AutomationId.self, forKey: .id)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(id, forKey: .id)
-        }
-      }
-
-      public struct Output: Codable, Hashable, Sendable {
-        public var deleted: Bool
-
-        public init(deleted: Bool) {
-          self.deleted = deleted
-        }
-
-        enum CodingKeys: String, CodingKey { case deleted }
-
-        public init(from decoder: any Decoder) throws {
-          let container = try decoder.container(keyedBy: CodingKeys.self)
-          deleted = try container.decode(Bool.self, forKey: .deleted)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-          var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(deleted, forKey: .deleted)
         }
       }
     }
@@ -8293,219 +8169,447 @@ public enum Modules {
   }
 
   public enum Memory {
-    public enum Nodes: Method {
+    public enum Records: Method {
       public static let module = "memory"
-      public static let method = "nodes"
+      public static let method = "records"
 
       public struct Input: Codable, Hashable, Sendable {
-        public var query: String?
-        public var kind: WivynKit.NodeKind?
-        public var scope: String?
+        public var type: WivynKit.TypedMemoryType?
+        public var within: String?
+        public var includeArchived: Bool?
         public var cursor: WivynKit.MindCursor?
 
-        public init(query: String? = nil, kind: WivynKit.NodeKind? = nil, scope: String? = nil, cursor: WivynKit.MindCursor? = nil) {
-          self.query = query
-          self.kind = kind
-          self.scope = scope
+        public init(type: WivynKit.TypedMemoryType? = nil, within: String? = nil, includeArchived: Bool? = nil, cursor: WivynKit.MindCursor? = nil) {
+          self.type = type
+          self.within = within
+          self.includeArchived = includeArchived
           self.cursor = cursor
         }
 
-        enum CodingKeys: String, CodingKey { case query; case kind; case scope; case cursor }
+        enum CodingKeys: String, CodingKey { case type; case within; case includeArchived; case cursor }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          query = try container.decodeIfPresent(String.self, forKey: .query)
-          kind = try container.decodeIfPresent(WivynKit.NodeKind.self, forKey: .kind)
-          scope = try container.decodeIfPresent(String.self, forKey: .scope)
+          type = try container.decodeIfPresent(WivynKit.TypedMemoryType.self, forKey: .type)
+          within = try container.decodeIfPresent(String.self, forKey: .within)
+          includeArchived = try container.decodeIfPresent(Bool.self, forKey: .includeArchived)
           cursor = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .cursor)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encodeIfPresent(query, forKey: .query)
-          try container.encodeIfPresent(kind, forKey: .kind)
-          try container.encodeIfPresent(scope, forKey: .scope)
+          try container.encodeIfPresent(type, forKey: .type)
+          try container.encodeIfPresent(within, forKey: .within)
+          try container.encodeIfPresent(includeArchived, forKey: .includeArchived)
           try container.encodeIfPresent(cursor, forKey: .cursor)
         }
       }
 
       public struct Output: Codable, Hashable, Sendable {
-        public var nodes: [WivynKit.NodeSummary]
+        public var records: [WivynKit.TypedRecordSummary]
         public var next: WivynKit.MindCursor?
 
-        public init(nodes: [WivynKit.NodeSummary], next: WivynKit.MindCursor? = nil) {
-          self.nodes = nodes
+        public init(records: [WivynKit.TypedRecordSummary], next: WivynKit.MindCursor? = nil) {
+          self.records = records
           self.next = next
         }
 
-        enum CodingKeys: String, CodingKey { case nodes; case next }
+        enum CodingKeys: String, CodingKey { case records; case next }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          nodes = try container.decode([WivynKit.NodeSummary].self, forKey: .nodes)
+          records = try container.decode([WivynKit.TypedRecordSummary].self, forKey: .records)
           next = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .next)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(nodes, forKey: .nodes)
+          try container.encode(records, forKey: .records)
           try container.encode(next, forKey: .next)
         }
       }
     }
 
-    public enum Node: Method {
+    public enum Record: Method {
       public static let module = "memory"
-      public static let method = "node"
+      public static let method = "record"
 
       public struct Input: Codable, Hashable, Sendable {
-        public var id: WivynKit.MindId
-        public var edgesCursor: WivynKit.MindCursor?
-        public var evidenceCursor: WivynKit.MindCursor?
+        public var path: String
+        public var includeHistorical: Bool?
+        public var cursor: WivynKit.MindCursor?
 
-        public init(id: WivynKit.MindId, edgesCursor: WivynKit.MindCursor? = nil, evidenceCursor: WivynKit.MindCursor? = nil) {
-          self.id = id
-          self.edgesCursor = edgesCursor
-          self.evidenceCursor = evidenceCursor
+        public init(path: String, includeHistorical: Bool? = nil, cursor: WivynKit.MindCursor? = nil) {
+          self.path = path
+          self.includeHistorical = includeHistorical
+          self.cursor = cursor
         }
 
-        enum CodingKeys: String, CodingKey { case id; case edgesCursor; case evidenceCursor }
+        enum CodingKeys: String, CodingKey { case path; case includeHistorical; case cursor }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          id = try container.decode(WivynKit.MindId.self, forKey: .id)
-          edgesCursor = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .edgesCursor)
-          evidenceCursor = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .evidenceCursor)
+          path = try container.decode(String.self, forKey: .path)
+          includeHistorical = try container.decodeIfPresent(Bool.self, forKey: .includeHistorical)
+          cursor = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .cursor)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(id, forKey: .id)
-          try container.encodeIfPresent(edgesCursor, forKey: .edgesCursor)
-          try container.encodeIfPresent(evidenceCursor, forKey: .evidenceCursor)
+          try container.encode(path, forKey: .path)
+          try container.encodeIfPresent(includeHistorical, forKey: .includeHistorical)
+          try container.encodeIfPresent(cursor, forKey: .cursor)
         }
       }
 
       public struct Output: Codable, Hashable, Sendable {
-        public var nextEdges: WivynKit.MindCursor?
-        public var nextEvidence: WivynKit.MindCursor?
-        public var node: WivynKit.NodeView
-        public var edges: [WivynKit.EdgeView]
-        public var evidence: [WivynKit.EvidenceView]
+        public var record: WivynKit.TypedRecordView
+        public var facts: [WivynKit.TypedFactView]
+        public var next: WivynKit.MindCursor?
 
-        public init(nextEdges: WivynKit.MindCursor? = nil, nextEvidence: WivynKit.MindCursor? = nil, node: WivynKit.NodeView, edges: [WivynKit.EdgeView], evidence: [WivynKit.EvidenceView]) {
-          self.nextEdges = nextEdges
-          self.nextEvidence = nextEvidence
-          self.node = node
-          self.edges = edges
-          self.evidence = evidence
+        public init(record: WivynKit.TypedRecordView, facts: [WivynKit.TypedFactView], next: WivynKit.MindCursor? = nil) {
+          self.record = record
+          self.facts = facts
+          self.next = next
         }
 
-        enum CodingKeys: String, CodingKey { case nextEdges; case nextEvidence; case node; case edges; case evidence }
+        enum CodingKeys: String, CodingKey { case record; case facts; case next }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          nextEdges = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .nextEdges)
-          nextEvidence = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .nextEvidence)
-          node = try container.decode(WivynKit.NodeView.self, forKey: .node)
-          edges = try container.decode([WivynKit.EdgeView].self, forKey: .edges)
-          evidence = try container.decode([WivynKit.EvidenceView].self, forKey: .evidence)
+          record = try container.decode(WivynKit.TypedRecordView.self, forKey: .record)
+          facts = try container.decode([WivynKit.TypedFactView].self, forKey: .facts)
+          next = try container.decodeIfPresent(WivynKit.MindCursor.self, forKey: .next)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(nextEdges, forKey: .nextEdges)
-          try container.encode(nextEvidence, forKey: .nextEvidence)
-          try container.encode(node, forKey: .node)
-          try container.encode(edges, forKey: .edges)
-          try container.encode(evidence, forKey: .evidence)
+          try container.encode(record, forKey: .record)
+          try container.encode(facts, forKey: .facts)
+          try container.encode(next, forKey: .next)
         }
       }
     }
 
-    public enum Revise: Method {
+    public enum Recall: Method {
       public static let module = "memory"
-      public static let method = "revise"
+      public static let method = "recall"
 
       public struct Input: Codable, Hashable, Sendable {
-        public var id: WivynKit.MindId
-        public var title: String?
-        public var content: String?
-        public var whenToRecall: String?
+        public var query: String?
+        public var path: String?
+        public var type: WivynKit.TypedMemoryType?
+        public var within: String?
+        public var after: String?
+        public var before: String?
+        public var limit: Int?
+        public var includeHistorical: Bool?
 
-        public init(id: WivynKit.MindId, title: String? = nil, content: String? = nil, whenToRecall: String? = nil) {
-          self.id = id
-          self.title = title
-          self.content = content
-          self.whenToRecall = whenToRecall
+        public init(query: String? = nil, path: String? = nil, type: WivynKit.TypedMemoryType? = nil, within: String? = nil, after: String? = nil, before: String? = nil, limit: Int? = nil, includeHistorical: Bool? = nil) {
+          self.query = query
+          self.path = path
+          self.type = type
+          self.within = within
+          self.after = after
+          self.before = before
+          self.limit = limit
+          self.includeHistorical = includeHistorical
         }
 
-        enum CodingKeys: String, CodingKey { case id; case title; case content; case whenToRecall }
+        enum CodingKeys: String, CodingKey { case query; case path; case type; case within; case after; case before; case limit; case includeHistorical }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          id = try container.decode(WivynKit.MindId.self, forKey: .id)
-          title = try container.decodeIfPresent(String.self, forKey: .title)
-          content = try container.decodeIfPresent(String.self, forKey: .content)
-          whenToRecall = try container.decodeIfPresent(String.self, forKey: .whenToRecall)
+          query = try container.decodeIfPresent(String.self, forKey: .query)
+          path = try container.decodeIfPresent(String.self, forKey: .path)
+          type = try container.decodeIfPresent(WivynKit.TypedMemoryType.self, forKey: .type)
+          within = try container.decodeIfPresent(String.self, forKey: .within)
+          after = try container.decodeIfPresent(String.self, forKey: .after)
+          before = try container.decodeIfPresent(String.self, forKey: .before)
+          limit = try container.decodeIfPresent(Int.self, forKey: .limit)
+          includeHistorical = try container.decodeIfPresent(Bool.self, forKey: .includeHistorical)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(id, forKey: .id)
-          try container.encodeIfPresent(title, forKey: .title)
-          try container.encodeIfPresent(content, forKey: .content)
-          try container.encodeIfPresent(whenToRecall, forKey: .whenToRecall)
+          try container.encodeIfPresent(query, forKey: .query)
+          try container.encodeIfPresent(path, forKey: .path)
+          try container.encodeIfPresent(type, forKey: .type)
+          try container.encodeIfPresent(within, forKey: .within)
+          try container.encodeIfPresent(after, forKey: .after)
+          try container.encodeIfPresent(before, forKey: .before)
+          try container.encodeIfPresent(limit, forKey: .limit)
+          try container.encodeIfPresent(includeHistorical, forKey: .includeHistorical)
         }
       }
 
       public struct Output: Codable, Hashable, Sendable {
-        public var changesetId: WivynKit.MindId
-        public var nodeId: WivynKit.MindId
+        public var record: WivynKit.TypedRecordView?
+        public var hits: [WivynKit.TypedRecallHit]
 
-        public init(changesetId: WivynKit.MindId, nodeId: WivynKit.MindId) {
-          self.changesetId = changesetId
-          self.nodeId = nodeId
+        public init(record: WivynKit.TypedRecordView? = nil, hits: [WivynKit.TypedRecallHit]) {
+          self.record = record
+          self.hits = hits
         }
 
-        enum CodingKeys: String, CodingKey { case changesetId; case nodeId }
+        enum CodingKeys: String, CodingKey { case record; case hits }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          changesetId = try container.decode(WivynKit.MindId.self, forKey: .changesetId)
-          nodeId = try container.decode(WivynKit.MindId.self, forKey: .nodeId)
+          record = try container.decodeIfPresent(WivynKit.TypedRecordView.self, forKey: .record)
+          hits = try container.decode([WivynKit.TypedRecallHit].self, forKey: .hits)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(record, forKey: .record)
+          try container.encode(hits, forKey: .hits)
+        }
+      }
+    }
+
+    public enum WriteFact: Method {
+      public static let module = "memory"
+      public static let method = "writeFact"
+
+      public struct Input: Codable, Hashable, Sendable {
+        public var type: WivynKit.TypedMemoryType
+        public var fact: String
+        public var meta: Meta?
+
+        public init(type: WivynKit.TypedMemoryType, fact: String, meta: Meta? = nil) {
+          self.type = type
+          self.fact = fact
+          self.meta = meta
+        }
+
+        enum CodingKeys: String, CodingKey { case type; case fact; case meta }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          type = try container.decode(WivynKit.TypedMemoryType.self, forKey: .type)
+          fact = try container.decode(String.self, forKey: .fact)
+          meta = try container.decodeIfPresent(Meta.self, forKey: .meta)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(type, forKey: .type)
+          try container.encode(fact, forKey: .fact)
+          try container.encodeIfPresent(meta, forKey: .meta)
+        }
+
+        public struct Meta: Codable, Hashable, Sendable {
+          public var path: String?
+          public var kind: WivynKit.WorldEntityKind?
+          public var name: String?
+          public var aliases: [String]?
+          public var goal: String?
+          public var lifecycleStatus: WivynKit.WorkstreamLifecycleStatus?
+          public var date: String?
+          public var scope: String?
+          public var quote: String?
+
+          public init(path: String? = nil, kind: WivynKit.WorldEntityKind? = nil, name: String? = nil, aliases: [String]? = nil, goal: String? = nil, lifecycleStatus: WivynKit.WorkstreamLifecycleStatus? = nil, date: String? = nil, scope: String? = nil, quote: String? = nil) {
+            self.path = path
+            self.kind = kind
+            self.name = name
+            self.aliases = aliases
+            self.goal = goal
+            self.lifecycleStatus = lifecycleStatus
+            self.date = date
+            self.scope = scope
+            self.quote = quote
+          }
+
+          enum CodingKeys: String, CodingKey { case path; case kind; case name; case aliases; case goal; case lifecycleStatus; case date; case scope; case quote }
+
+          public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            path = try container.decodeIfPresent(String.self, forKey: .path)
+            kind = try container.decodeIfPresent(WivynKit.WorldEntityKind.self, forKey: .kind)
+            name = try container.decodeIfPresent(String.self, forKey: .name)
+            aliases = try container.decodeIfPresent([String].self, forKey: .aliases)
+            goal = try container.decodeIfPresent(String.self, forKey: .goal)
+            lifecycleStatus = try container.decodeIfPresent(WivynKit.WorkstreamLifecycleStatus.self, forKey: .lifecycleStatus)
+            date = try container.decodeIfPresent(String.self, forKey: .date)
+            scope = try container.decodeIfPresent(String.self, forKey: .scope)
+            quote = try container.decodeIfPresent(String.self, forKey: .quote)
+          }
+
+          public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(path, forKey: .path)
+            try container.encodeIfPresent(kind, forKey: .kind)
+            try container.encodeIfPresent(name, forKey: .name)
+            try container.encodeIfPresent(aliases, forKey: .aliases)
+            try container.encodeIfPresent(goal, forKey: .goal)
+            try container.encodeIfPresent(lifecycleStatus, forKey: .lifecycleStatus)
+            try container.encodeIfPresent(date, forKey: .date)
+            try container.encodeIfPresent(scope, forKey: .scope)
+            try container.encodeIfPresent(quote, forKey: .quote)
+          }
+        }
+      }
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var changesetId: WivynKit.MindId?
+        public var action: Action
+        public var recordPath: String?
+        public var factId: WivynKit.MindId?
+        public var supersededFactId: WivynKit.MindId?
+        public var redacted: Bool?
+        public var message: String?
+
+        public init(changesetId: WivynKit.MindId? = nil, action: Action, recordPath: String? = nil, factId: WivynKit.MindId? = nil, supersededFactId: WivynKit.MindId? = nil, redacted: Bool? = nil, message: String? = nil) {
+          self.changesetId = changesetId
+          self.action = action
+          self.recordPath = recordPath
+          self.factId = factId
+          self.supersededFactId = supersededFactId
+          self.redacted = redacted
+          self.message = message
+        }
+
+        enum CodingKeys: String, CodingKey { case changesetId; case action; case recordPath; case factId; case supersededFactId; case redacted; case message }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          changesetId = try container.decodeIfPresent(WivynKit.MindId.self, forKey: .changesetId)
+          action = try container.decode(Action.self, forKey: .action)
+          recordPath = try container.decodeIfPresent(String.self, forKey: .recordPath)
+          factId = try container.decodeIfPresent(WivynKit.MindId.self, forKey: .factId)
+          supersededFactId = try container.decodeIfPresent(WivynKit.MindId.self, forKey: .supersededFactId)
+          redacted = try container.decodeIfPresent(Bool.self, forKey: .redacted)
+          message = try container.decodeIfPresent(String.self, forKey: .message)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
           try container.encode(changesetId, forKey: .changesetId)
-          try container.encode(nodeId, forKey: .nodeId)
+          try container.encode(action, forKey: .action)
+          try container.encodeIfPresent(recordPath, forKey: .recordPath)
+          try container.encodeIfPresent(factId, forKey: .factId)
+          try container.encodeIfPresent(supersededFactId, forKey: .supersededFactId)
+          try container.encodeIfPresent(redacted, forKey: .redacted)
+          try container.encodeIfPresent(message, forKey: .message)
+        }
+
+        public enum Action: String, Codable, Hashable, Sendable, CaseIterable {
+          case written = "written"
+          case dedupExact = "dedup_exact"
+          case dedupNearMerged = "dedup_near_merged"
+          case dedupNearRefined = "dedup_near_refined"
+          case blockedSecret = "blocked_secret"
+          case rejected = "rejected"
         }
       }
     }
 
-    public enum Forget: Method {
+    public enum ForgetFact: Method {
       public static let module = "memory"
-      public static let method = "forget"
-      public typealias Output = WivynKit.ChangesetId
+      public static let method = "forgetFact"
 
       public struct Input: Codable, Hashable, Sendable {
-        public var id: WivynKit.MindId
+        public var type: WivynKit.TypedMemoryType
+        public var fact: String
+        public var meta: Meta?
 
-        public init(id: WivynKit.MindId) {
-          self.id = id
+        public init(type: WivynKit.TypedMemoryType, fact: String, meta: Meta? = nil) {
+          self.type = type
+          self.fact = fact
+          self.meta = meta
         }
 
-        enum CodingKeys: String, CodingKey { case id }
+        enum CodingKeys: String, CodingKey { case type; case fact; case meta }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
-          id = try container.decode(WivynKit.MindId.self, forKey: .id)
+          type = try container.decode(WivynKit.TypedMemoryType.self, forKey: .type)
+          fact = try container.decode(String.self, forKey: .fact)
+          meta = try container.decodeIfPresent(Meta.self, forKey: .meta)
         }
 
         public func encode(to encoder: any Encoder) throws {
           var container = encoder.container(keyedBy: CodingKeys.self)
-          try container.encode(id, forKey: .id)
+          try container.encode(type, forKey: .type)
+          try container.encode(fact, forKey: .fact)
+          try container.encodeIfPresent(meta, forKey: .meta)
+        }
+
+        public struct Meta: Codable, Hashable, Sendable {
+          public var path: String?
+          public var kind: WivynKit.WorldEntityKind?
+          public var name: String?
+          public var date: String?
+          public var reason: String?
+
+          public init(path: String? = nil, kind: WivynKit.WorldEntityKind? = nil, name: String? = nil, date: String? = nil, reason: String? = nil) {
+            self.path = path
+            self.kind = kind
+            self.name = name
+            self.date = date
+            self.reason = reason
+          }
+
+          enum CodingKeys: String, CodingKey { case path; case kind; case name; case date; case reason }
+
+          public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            path = try container.decodeIfPresent(String.self, forKey: .path)
+            kind = try container.decodeIfPresent(WivynKit.WorldEntityKind.self, forKey: .kind)
+            name = try container.decodeIfPresent(String.self, forKey: .name)
+            date = try container.decodeIfPresent(String.self, forKey: .date)
+            reason = try container.decodeIfPresent(String.self, forKey: .reason)
+          }
+
+          public func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(path, forKey: .path)
+            try container.encodeIfPresent(kind, forKey: .kind)
+            try container.encodeIfPresent(name, forKey: .name)
+            try container.encodeIfPresent(date, forKey: .date)
+            try container.encodeIfPresent(reason, forKey: .reason)
+          }
+        }
+      }
+
+      public struct Output: Codable, Hashable, Sendable {
+        public var changesetId: WivynKit.MindId?
+        public var status: Status
+        public var recordPath: String?
+        public var factId: WivynKit.MindId?
+
+        public init(changesetId: WivynKit.MindId? = nil, status: Status, recordPath: String? = nil, factId: WivynKit.MindId? = nil) {
+          self.changesetId = changesetId
+          self.status = status
+          self.recordPath = recordPath
+          self.factId = factId
+        }
+
+        enum CodingKeys: String, CodingKey { case changesetId; case status; case recordPath; case factId }
+
+        public init(from decoder: any Decoder) throws {
+          let container = try decoder.container(keyedBy: CodingKeys.self)
+          changesetId = try container.decodeIfPresent(WivynKit.MindId.self, forKey: .changesetId)
+          status = try container.decode(Status.self, forKey: .status)
+          recordPath = try container.decodeIfPresent(String.self, forKey: .recordPath)
+          factId = try container.decodeIfPresent(WivynKit.MindId.self, forKey: .factId)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+          var container = encoder.container(keyedBy: CodingKeys.self)
+          try container.encode(changesetId, forKey: .changesetId)
+          try container.encode(status, forKey: .status)
+          try container.encodeIfPresent(recordPath, forKey: .recordPath)
+          try container.encodeIfPresent(factId, forKey: .factId)
+        }
+
+        public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
+          case forgotten = "forgotten"
+          case notFound = "not_found"
+          case ambiguous = "ambiguous"
+          case rejected = "rejected"
         }
       }
     }

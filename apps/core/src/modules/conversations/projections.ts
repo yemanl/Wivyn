@@ -809,6 +809,7 @@ export function buildSettledRuns(
   stored: Ledger,
   live?: LiveState,
   placedSubmissions?: PlacedSubmissions,
+  conversationOrigin?: 'owner' | 'pulse',
 ): SettledRun[] {
   const classification = classifyEntries(entries, {
     requests: admitted,
@@ -841,12 +842,37 @@ export function buildSettledRuns(
 
     const reqEntry = request.entry;
     const nextEntry = nextBoundaryAfter(boundaries, reqEntry);
-    const isNonOwner =
+    const classifiedKind = classification.inputKindByEntry.get(reqEntry);
+    const runOrigin: 'owner' | 'pulse' | 'backgroundTask' | 'routine' | undefined =
+      conversationOrigin === 'pulse' ||
+      classifiedKind === 'pulse' ||
       admission.origin === 'pulse' ||
-      admission.origin === 'backgroundTask' ||
-      admission.origin === 'routine' ||
-      request.source?.kind === 'backgroundTask' ||
-      request.provenance !== undefined;
+      request.provenance?.kind === 'pulse'
+        ? 'pulse'
+        : classifiedKind === 'routine' ||
+            admission.origin === 'routine' ||
+            admission.routine !== undefined ||
+            request.provenance?.kind === 'routine'
+          ? 'routine'
+          : classifiedKind === 'backgroundTask' ||
+              admission.origin === 'backgroundTask' ||
+              admission.report !== undefined ||
+              request.provenance?.kind === 'backgroundTask' ||
+              request.source?.kind === 'backgroundTask'
+            ? 'backgroundTask'
+            : classifiedKind === 'owner' &&
+                admission.origin === undefined &&
+                admission.report === undefined &&
+                admission.routine === undefined &&
+                request.provenance === undefined &&
+                request.source === undefined &&
+                (placedSubmissions === undefined || placedSubmissions.inputs.has(reqEntry))
+              ? 'owner'
+              : undefined;
+    if (!runOrigin) {
+      continue;
+    }
+    const isNonOwner = runOrigin !== 'owner';
 
     while (entryCursor < entries.length && entries[entryCursor]!.id < reqEntry) entryCursor++;
     let throughEntry = reqEntry;
@@ -900,6 +926,7 @@ export function buildSettledRuns(
       owner: isNonOwner ? '' : stripInner(request.message),
       wivyn: stripInner(wivynRaw),
       attachments: Boolean(request.images || request.files?.length),
+      origin: runOrigin,
     });
   }
 

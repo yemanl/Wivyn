@@ -12,7 +12,6 @@ export const PULSE_RUNTIME_TABLES = [
   'injections',
   'workspace',
   'workspace_activity',
-  'context_edits',
   'summaries',
   'budget',
   'exploration_settings',
@@ -23,6 +22,7 @@ export const PULSE_RUNTIME_TABLES = [
   'exploration_observations',
   'reminders',
   'quiet_hours',
+  'tool_receipts',
 ] as const;
 const databaseSchema = z.strictObject({
   appliedSeq: z.number().int().nonnegative(),

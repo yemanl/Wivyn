@@ -1,4 +1,6 @@
 import { rowMerkle } from './mind-merkle.js';
+import { sanitizeRowSecrets } from './mind-secrets.js';
+
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite';
 import { appliedThrough, applyOnce, canonical } from './mind-store.js';
 import type { MindModule, MindParticipant, MindValue, Op, Rejection } from './mind.js';
@@ -104,9 +106,10 @@ export async function rowParticipant(
 
   function read(op: Op): MindValue {
     table(op);
+    const keys = key(op);
     const entry = stmts.get(op.op)!;
     if (!entry.select) entry.select = db.prepare(entry.selectSql);
-    const row = entry.select.get(...key(op));
+    const row = entry.select.get(...keys);
     return row ? (row as MindValue) : null;
   }
   // Historical row images can omit appended nullable columns; their SQL meaning is NULL, never a new decision.
@@ -191,7 +194,7 @@ export async function rowParticipant(
         }
       }
     },
-    validate(ops) {
+    validate(ops, context) {
       const rejected: Rejection[] = [];
       const seen = new Set<string>();
       db.exec('SAVEPOINT mind_validation');
@@ -202,8 +205,8 @@ export async function rowParticipant(
             const id = `${op.op}:${op.id}`;
             if (seen.has(id)) throw new Error('duplicate_object');
             seen.add(id);
+            table(op);
             if (op.after !== null && typeof op.after === 'object' && !Array.isArray(op.after)) {
-              table(op);
               const afterKeys = Object.keys(op.after);
               const colSet = stmts.get(op.op)!.colSet;
               if (afterKeys.length !== colSet.size) throw new Error('invalid_row_columns');
@@ -211,7 +214,12 @@ export async function rowParticipant(
                 if (!colSet.has(afterKeys[i]!)) throw new Error('invalid_row_columns');
               }
             }
-            if (canonical(read(op)) !== canonical(op.before)) throw new Error('stale_before');
+            const current = read(op);
+            if (
+              canonical(current) !== canonical(op.before) &&
+              canonical(sanitizeRowSecrets(current)) !== canonical(op.before)
+            )
+              throw new Error('stale_before');
             write(op);
             db.exec('RELEASE mind_operation');
           } catch (error) {
@@ -219,6 +227,9 @@ export async function rowParticipant(
             rejected.push({ op, reason: error instanceof Error ? error.message : 'invalid_operation' });
           }
         }
+        // Inspect the actual SQL projection before rolling the validation savepoint back.
+        if (!rejected.length && participant.validateProjected)
+          rejected.push(...participant.validateProjected(ops, context));
       } finally {
         db.exec('ROLLBACK TO mind_validation; RELEASE mind_validation');
       }

@@ -8,23 +8,19 @@ export function emptyMindReply(system: unknown): string | undefined {
       scene: 'A synthetic discussion.',
       appraisal: null,
       ownerState: null,
-      episodes: [],
-      facts: [],
       stances: [],
       expectations: [],
       settled: [],
       concerns: [],
       curiosities: [],
-      used: [],
+      typedFacts: [],
     });
-  if (system === promptConstants.consolidation) return JSON.stringify({ reflections: [] });
   if (system === promptConstants.review)
     return JSON.stringify({
       verdicts: [],
       dispositions: [],
       autobiography: [],
       relationshipEvents: [],
-      beliefs: [],
       narrative: '',
       relationshipSummary: '',
       summaryEpisodes: [],

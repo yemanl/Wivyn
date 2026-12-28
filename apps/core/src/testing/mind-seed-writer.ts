@@ -2,8 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { openCore } from './core.js';
 import { defineModule, type ModuleContext } from '../runtime/module.js';
-import { memoryOp } from '../modules/memory/store.js';
-import { nodeRow } from './memory-node.js';
+import { typedFactOps } from './memory-node.js';
 let ctx!: ModuleContext,
   now = 1000,
   sequence = 0;
@@ -32,7 +31,7 @@ async function write() {
       kind: 'owner_revise',
       summary: 'Synthetic export concurrency',
       ops: [
-        memoryOp('nodes', nodeRow(id, { created_at: now })),
+        ...typedFactOps(id, { created_at: now }),
         {
           module: 'pulse',
           op: 'workspace',
@@ -46,9 +45,8 @@ async function write() {
 await write();
 db.exec(`INSERT INTO jobs VALUES ('source-job','explore','source',0,NULL,NULL,'done',0,1000,1000,1000);
 INSERT INTO watermarks VALUES ('source',12,1000);
-INSERT INTO injections (conversation_id,request_id,node_ids,tokens,mood,created_at,epoch,mood_written,content) VALUES ('source','request','[]',0,'{}',1000,0,0,'');
+INSERT INTO injections (conversation_id,request_id,tokens,mood,created_at,epoch,mood_written,content) VALUES ('source','request',0,'{}',1000,0,0,'');
 INSERT INTO workspace_activity VALUES ('source','Synthetic source',NULL,1000,1000);
-INSERT INTO context_edits VALUES ('source','source','request',NULL,'[]','applied',1000);
 INSERT INTO summaries VALUES ('source','Synthetic cached summary',0,1000);
 INSERT INTO exploration_settings VALUES (1,1,1,1000);
 INSERT INTO budget VALUES ('2000-01-01',123);

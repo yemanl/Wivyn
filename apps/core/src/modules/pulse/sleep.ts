@@ -182,7 +182,6 @@ export function mindSleep(
         const modelNeeded =
           (phase === 2 && pendingReviewCandidates(ctx, db).length > 0) ||
           (phase !== 1 && phase !== 2) ||
-          (ctx.has('memory') && ctx.use('memory').replay(since, at).episodes.length > 0) ||
           (ctx.has('self') && ctx.use('self').reviewState().needsRebuild);
         const planned = (await phaseHandler?.plan({
           id: job.id,

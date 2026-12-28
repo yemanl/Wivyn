@@ -8,8 +8,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { openCore, gateway, streamed, settled } from '../../testing/core.js';
 import { defineModule } from '../../runtime/module.js';
 import type { InputContribution } from '../conversations/input.js';
-import { memoryOp } from '../memory/store.js';
-import { nodeRow } from '../../testing/memory-node.js';
 
 test('input repeats a frozen request across restart, gates mood and tolerates either missing module', async () => {
   for (const off of [[], ['memory'], ['emotion']]) {
@@ -21,10 +19,12 @@ test('input repeats a frozen request across restart, gates mood and tolerates ei
     });
     let contribute!: InputContribution;
     let pulse!: import('./types.js').PulseApi;
+    let ctxRef!: import('../../runtime/module.js').ModuleContext;
     const extra = [
       defineModule(ctx => ({
         name: 'fixture-input',
         start() {
+          ctxRef = ctx;
           contribute = ctx.contributions('conversations.input').at(-1)!;
           pulse = ctx.use('pulse');
         },
@@ -33,26 +33,28 @@ test('input repeats a frozen request across restart, gates mood and tolerates ei
     let core = await openCore(root, { env: server.env(), off: ['title', ...off], now: () => now, extra });
     try {
       const conversationId = await core.root();
-      if (!off.includes('memory'))
+      if (!off.includes('emotion'))
         await pulse.commit({
           origin: 'owner',
           kind: 'owner_revise',
           summary: 'Synthetic',
           ops: [
-            memoryOp(
-              'nodes',
-              nodeRow('one', {
-                title: 'orchid',
-                when_to_recall: 'orchid',
-                content: 'Synthetic orchid memory',
-              }),
+            ctxRef.use('emotion').concern(
+              {
+                id: 'one',
+                summary: 'Synthetic orchid concern',
+                whenToSurface: 'orchid',
+                status: 'open',
+                turn: { conversationId, requestId: 'seed-1' },
+              },
+              now,
             ),
           ],
         });
       const input = { conversationId, requestId: randomUUID(), message: 'orchid', files: [], cwd: null };
       const first = await contribute(input);
-      assert.equal(first.length, off.includes('memory') ? 0 : 1);
-      if (first.length) assert.match(JSON.stringify(first), /<m id=/);
+      assert.equal(first.length, off.includes('emotion') ? 0 : 1);
+      if (first.length) assert.match(JSON.stringify(first), /<concern id=/);
       assert.deepEqual(await contribute(input), first);
       await core.close();
       now += 21600000;
@@ -177,12 +179,11 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
     assert.equal((await contribute(input('Unrelated zebras'))).length, 0);
     now += 21600000;
     assert.match(JSON.stringify(await contribute(input('Unrelated zebras'))), /Mood:/);
-    const memory = ctx.use('memory');
-    const original = memory.activate;
+    const originalMoodAt = emotion.moodAt;
     const errors: string[] = [];
     const log = console.error;
     try {
-      memory.activate = () => {
+      emotion.moodAt = () => {
         throw new Error('synthetic private failure detail');
       };
       console.error = (...parts: unknown[]) => {
@@ -192,26 +193,9 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
       assert.ok(errors.some(line => line.includes('pulse input failed')));
       assert.ok(!errors.join().includes('private failure detail'));
     } finally {
-      memory.activate = original;
+      emotion.moodAt = originalMoodAt;
       console.error = log;
     }
-    await ctx
-      .use('pulse')
-      .commit({
-        origin: 'owner',
-        kind: 'owner_revise',
-        summary: 'Synthetic memory',
-        ops: [
-          memoryOp(
-            'nodes',
-            nodeRow('one', {
-              title: 'orchid',
-              when_to_recall: 'orchid',
-              content: 'A synthetic orchid memory',
-            }),
-          ),
-        ],
-      });
     for (let i = 0; i < 8; i++) {
       await core.conversations.submit({
         schemaVersion: 1,
@@ -223,7 +207,6 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
     }
     await state(1);
     await contribute(input('Current owner state before compaction'));
-    assert.ok(!JSON.stringify(await contribute(input('orchid'))).includes('<m id='));
     const native = await ctx.use('conversations').resolve(conversationId);
     const before = await ctx.use('conversations').inputState(conversationId);
     const task = await native.compact(undefined, BACKGROUND_CONTEXT);
@@ -231,7 +214,6 @@ test('mood differences gate repeated lines, failures are logged, and compaction 
     const after = await ctx.use('conversations').inputState(conversationId);
     assert.notEqual(after.epoch, before.epoch);
     const refreshed = JSON.stringify(await contribute(input('orchid')));
-    assert.ok(refreshed.includes('<m id='));
     assert.match(refreshed, /Owner state:/);
     assert.match(refreshed, /<window>/);
   } finally {
@@ -346,17 +328,19 @@ test('a fresh admission has identical rendered thoughts after rebuilding injecti
       .commit({
         origin: 'owner',
         kind: 'owner_revise',
-        summary: 'Synthetic recall corpus',
-        ops: Array.from({ length: 32 }, (_, i) =>
-          memoryOp(
-            'nodes',
-            nodeRow(`node-${i}`, {
-              title: 'orchid',
-              when_to_recall: 'orchid',
-              content: `Synthetic orchid memory ${i}`,
-            }),
+        summary: 'Synthetic concern corpus',
+        ops: [
+          ctx.use('emotion').concern(
+            {
+              id: 'concern-orchid',
+              summary: 'Synthetic orchid concern',
+              whenToSurface: 'orchid',
+              status: 'open',
+              turn: { conversationId, requestId: 'seed-concern' },
+            },
+            1000,
           ),
-        ),
+        ],
       });
     const input = () => ({
       conversationId,
@@ -369,102 +353,13 @@ test('a fresh admission has identical rendered thoughts after rebuilding injecti
     await contribute()(input());
     const target = input(),
       expected = await contribute()(target);
-    assert.match(JSON.stringify(expected), /<m id=/);
+    assert.match(JSON.stringify(expected), /<concern id=/);
     const db = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
     db.prepare('DELETE FROM injections WHERE request_id=?').run(target.requestId);
     db.close();
     await core.close();
     core = await openCore(root, { env: {}, now: () => 1000, extra });
     assert.deepEqual(await contribute()(input()), expected);
-  } finally {
-    await core.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('a fresh conversation recalls its matching memory before three long Chinese workspace scenes', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-inner-priority-'));
-  let ctx!: import('../../runtime/module.js').ModuleContext;
-  const core = await openCore(root, {
-    env: {},
-    now: () => 1800000,
-    extra: [
-      defineModule(c => ({
-        name: 'fixture-priority',
-        start() {
-          ctx = c;
-        },
-      })),
-    ],
-  });
-  try {
-    const conversationId = await core.root();
-    for (let i = 0; i < 3; i++) {
-      const other = (await core.conversations.create({ conversationId: randomUUID() })).conversationId;
-      await core.conversations.update({
-        action: 'rename',
-        conversationId: other,
-        title: `窗口${i}正在处理另一个项目。`.repeat(7),
-      });
-      await ctx
-        .use('pulse')
-        .commit({
-          origin: 'owner',
-          kind: 'owner_revise',
-          summary: 'Synthetic crowded scene',
-          ops: [
-            {
-              module: 'pulse',
-              op: 'workspace',
-              id: JSON.stringify([other]),
-              before: null,
-              after: {
-                conversation_id: other,
-                scene: '另一个窗口正在检查迁移结果，等待测试结束以后核对所有记录。'.repeat(12),
-                updated_at: 1800000 - i * 1000,
-              },
-            },
-          ],
-        });
-    }
-    await ctx
-      .use('pulse')
-      .commit({
-        origin: 'owner',
-        kind: 'owner_revise',
-        summary: 'Synthetic relevant memory',
-        ops: [
-          memoryOp(
-            'nodes',
-            nodeRow('lamp-plan', {
-              title: '主人周五取台灯的计划。'.repeat(8),
-              content: '主人计划周五下班以后去修理店取回已经修好的台灯。'.repeat(5),
-              when_to_recall: '主人问起周五下班后的安排或取回修好台灯的时候。'.repeat(4),
-            }),
-          ),
-        ],
-      });
-    const contribute = ctx.contributions('conversations.input').at(-1)!;
-    const input = (message: string) => ({
-      conversationId,
-      requestId: randomUUID(),
-      message,
-      files: [],
-      cwd: null,
-    });
-    const first = JSON.stringify(await contribute(input('周五下班后取台灯怎么安排？')));
-    assert.match(first, /(?:m|tip) id=\\?"lamp-plan/);
-    assert.match(first, /<window>/);
-    assert.ok(first.indexOf('lamp-plan') < first.indexOf('<window>'));
-    assert.doesNotMatch(first, /<window id=| at=\\?"1800000:null:null/);
-    for (let i = 0; i < 3; i++) await contribute(input('Completely unrelated zebras'));
-    assert.doesNotMatch(JSON.stringify(await contribute(input('Completely unrelated zebras'))), /<window>/);
-    const db = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
-    try {
-      assert.ok(Number(db.prepare('SELECT max(tokens) AS n FROM injections').get()!.n) <= 400);
-    } finally {
-      db.close();
-    }
   } finally {
     await core.close();
     await rm(root, { recursive: true, force: true });
@@ -484,7 +379,6 @@ test('historical injection row images without window metadata remain replayable 
   const before = {
     conversation_id: 'historical',
     request_id: 'historical-turn',
-    node_ids: '[]',
     tokens: 0,
     mood: '{}',
     created_at: 1000,
@@ -500,6 +394,7 @@ test('historical injection row images without window metadata remain replayable 
     id: `old-${seq}`,
     seq,
     origin: 'owner',
+    kind: 'owner_revise',
     summary: 'Historical injection shape',
     createdAt: 1000,
     ops: [
@@ -549,7 +444,6 @@ test('historical injection row images without window metadata remain replayable 
       current.participant.validate(record(4, before, updated).ops, {
         origin: 'owner',
         now: 1000,
-        injected: new Set(),
       })[0]!.reason,
       'invalid_row_columns',
     );
@@ -598,21 +492,25 @@ test('mood renders ahead of memories, refreshes on felt changes, and inner respe
             },
             now,
           ),
-          memoryOp(
-            'nodes',
-            nodeRow('orchid-long-1', {
-              title: 'orchid note 1',
-              when_to_recall: 'orchid',
-              content: `First orchid memory. ${'detail '.repeat(160)}`,
-            }),
+          emotion.concern(
+            {
+              id: 'orchid-long-1',
+              summary: `First orchid concern. ${'detail '.repeat(160)}`,
+              whenToSurface: 'orchid',
+              status: 'open',
+              turn: { conversationId, requestId: 'seed-long-1' },
+            },
+            now,
           ),
-          memoryOp(
-            'nodes',
-            nodeRow('orchid-long-2', {
-              title: 'orchid note 2',
-              when_to_recall: 'orchid',
-              content: `Second orchid memory. ${'detail '.repeat(160)}`,
-            }),
+          emotion.concern(
+            {
+              id: 'orchid-long-2',
+              summary: `Second orchid concern. ${'detail '.repeat(160)}`,
+              whenToSurface: 'orchid',
+              status: 'open',
+              turn: { conversationId, requestId: 'seed-long-2' },
+            },
+            now,
           ),
         ],
       });

@@ -86,25 +86,19 @@ test('production completion restores IDs before durable operations and unknown-r
       return JSON.stringify({
         scene: 'Synthetic alias roundtrip',
         appraisal: null,
-        episodes: [],
-        facts: [
-          {
-            op: 'add',
-            kind: 'concept',
-            title: 'Synthetic fact',
-            content: 'I observed the synthetic result.',
-            whenToRecall: 'Synthetic result',
-            source: 'observed',
-            confidence: 3,
-            evidence: [{ requestId: id, role: 'owner', text: 'Synthetic result arrived.' }],
-          },
-        ],
         stances: [{ requestId: id, op: 'none' }],
         expectations: [],
         settled: [],
         ownerState: null,
-        concerns: [],
-        used: ['i9999'],
+        concerns: [{ op: 'resolve', id: 'i9999', summary: 'Unknown concern', whenToSurface: 'never' }],
+        typedFacts: [
+          {
+            type: 'workstream',
+            fact: 'I observed the synthetic result.',
+            meta: { name: 'Synthetic fact' },
+            evidence: [{ requestId: id, role: 'owner', text: 'Synthetic result arrived.' }],
+          },
+        ],
       });
     };
     await introspection(db, ctx, pulse as unknown as MindLog).run({
@@ -124,16 +118,17 @@ test('production completion restores IDs before durable operations and unknown-r
           owner: 'Synthetic result arrived.',
           wivyn: 'I see.',
           attachments: false,
+          origin: 'owner',
         },
       ],
     });
     const row = db.prepare("SELECT ops,rejected FROM changesets WHERE origin='turn'").get()!;
     const ops = JSON.parse(String(row.ops)),
       rejected = JSON.parse(String(row.rejected));
-    assert.equal(ops.find((op: any) => op.op === 'evidence').after.request_id, requestId);
+    assert.equal(ops.find((op: any) => op.op === 'memory_fact_evidence').after.request_id, requestId);
     assert.deepEqual(
       rejected.map((r: any) => r.reason),
-      ['node_not_injected'],
+      ['unknown_concern_id'],
     );
     assert.doesNotMatch(JSON.stringify(row), /\\"i\d+\\"/);
   } finally {

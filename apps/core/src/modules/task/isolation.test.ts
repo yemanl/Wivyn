@@ -8,8 +8,7 @@ import { test } from 'node:test';
 import { configure } from '@earendil-works/pi-durable';
 import { defineModule, defineTool, section, Type } from '../../runtime/module.js';
 import { gateway, streamed, toolCalls, openCore, settled, until } from '../../testing/core.js';
-import { memoryOp } from '../memory/store.js';
-import { nodeRow } from '../../testing/memory-node.js';
+import { typedFactOps } from '../../testing/memory-node.js';
 import type { PulseApi } from '../pulse/types.js';
 
 const empty={scene:'A delegated investigation.',appraisal:null,episodes:[],facts:[],stances:[],expectations:[],settled:[],ownerState:null,concerns:[],used:[]};
@@ -40,7 +39,7 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
     entered=true;
     if(held)await new Promise<void>((_resolve,reject)=>{const abort=()=>reject(new Error('injected_restart'));context.abortSignal?.addEventListener('abort',abort,{once:true});if(context.abortSignal?.aborted)abort();});
     const result=await api.executeTool('root_only_write',{},context);
-    return{output:[{type:'text',text:JSON.stringify(result)}],control:{addTools:['root_only_write','session_search','memory_remember']}};
+    return{output:[{type:'text',text:JSON.stringify(result)}],control:{addTools:['root_only_write','session_search','memory_write']}};
   }}),effect:'none' as const}],start(){pulse=ctx.use('pulse');}}));
   const extra=[privileged,probe];
   let core=await openCore(root,{env:model.env(),now:()=>now,extra});
@@ -48,13 +47,13 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
   let graph=new DatabaseSync(join(root,'data/modules/memory/memory.sqlite'));
   let emotion=new DatabaseSync(join(root,'data/modules/emotion/emotion.sqlite'));
   try{
-    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic graph',ops:(['episode','belief','concept','procedure'] as const).map(kind=>memoryOp('nodes',nodeRow(kind,{kind,title:'orchard',when_to_recall:'orchard',content:`${kind.toUpperCase()}_MARKER`})))});
+    await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic typed memory',ops:[...typedFactOps('profile-1',{evidence:{conversationId:'seed',requestId:'profile'},type:'user_profile',record_path:'user_profile/owner',fact:'Owner manages orchard USER_PROFILE_MARKER.'}),...typedFactOps('behavior-1',{evidence:{conversationId:'seed',requestId:'behavior'},type:'behavior',record_path:'behavior/rules',fact:'Always inspect orchard BEHAVIOR_MARKER.'}),...typedFactOps('work-1',{evidence:{conversationId:'seed',requestId:'work'},type:'workstream',record_path:'workstream/orchard',fact:'Orchard migration WORKSTREAM_MARKER.'})]});
     const id=await core.root();
     await core.conversations.submit({schemaVersion:1,conversationId:id,requestId:randomUUID(),message:'Delegate an orchard investigation.'});
     await until(()=>entered,'legacy child intent reached');
     const initial=childBodies[0]!;
     assert.ok(initial.tools.includes('memory_recall'));
-    for(const forbidden of ['root_only_write','memory_remember','memory_revise','session_search'])assert.equal(initial.tools.includes(forbidden),false,forbidden);
+    for(const forbidden of ['root_only_write','memory_write','memory_forget','session_search'])assert.equal(initial.tools.includes(forbidden),false,forbidden);
     await core.close();journal.close();graph.close();emotion.close();
     held=false;
     core=await openCore(root,{env:model.env(),now:()=>now,extra});
@@ -63,17 +62,18 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
     assert.equal(writes,0);
     assert.ok(childBodies.every(body=>!body.system.includes('EMOTION_PRIVATE')&&!body.system.includes('SELF_PRIVATE')));
     const report=childBodies.at(-1)!.output;
-    assert.match(report,/CONCEPT_MARKER/);assert.match(report,/PROCEDURE_MARKER/);
-    assert.doesNotMatch(report,/EPISODE_MARKER|BELIEF_MARKER/);
+    assert.match(report,/BEHAVIOR_MARKER/);assert.match(report,/WORKSTREAM_MARKER/);
+    assert.doesNotMatch(report,/USER_PROFILE_MARKER/);
     assert.match(report,/not permitted for this subagent role/);
-    assert.ok(childBodies.every(body=>!body.tools.includes('session_search')&&!body.tools.includes('memory_remember')));
+    assert.ok(childBodies.every(body=>!body.tools.includes('session_search')&&!body.tools.includes('memory_write')));
     now+=30_000;await pulse.drainDue();
     const jobs=journal.prepare('SELECT conversation_id FROM jobs').all();
     assert.equal(jobs.length,1);assert.equal(jobs[0]!.conversation_id,id);
     const records=journal.prepare("SELECT conversation_id FROM changesets WHERE origin='turn'").all();
     assert.equal(records.length,1);assert.equal(records[0]!.conversation_id,id);
     assert.equal(journal.prepare('SELECT count(*) AS n FROM injections WHERE conversation_id<>?').get(id)!.n,0);
-    assert.equal(graph.prepare('SELECT count(*) AS n FROM evidence').get()!.n,0);
+    assert.deepEqual(graph.prepare('SELECT conversation_id, request_id FROM memory_fact_evidence ORDER BY request_id').all()
+      .map(row => [row.conversation_id, row.request_id]), [['seed', 'behavior'], ['seed', 'profile'], ['seed', 'work']]);
     assert.equal(emotion.prepare('SELECT count(*) AS n FROM appraisals').get()!.n,0);
     const self=new DatabaseSync(join(root,'data/modules/self/self.sqlite'));
     for(const table of ['narrative','autobiography','stances','expectations','owner_state','relationship_events'])assert.equal(self.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n,0);

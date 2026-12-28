@@ -24,7 +24,6 @@ import {
   assertValidEventId,
   type AutomationRecord,
   createDeferredEventOps,
-  createStandingOrdersOps,
   type DbRow,
   type DeferredEventRecord,
   type DeferredQueueLimits,
@@ -76,7 +75,6 @@ export async function openAutomationsStore(
   db.exec(AUTOMATIONS_SCHEMA);
   migrateAutomationsSchema(db);
   const deferredOps = createDeferredEventOps(db, now, input => recordDroppedEventDecision(input), deferredLimits);
-  const standingOrdersOps = createStandingOrdersOps(db, now);
 
   let txDepth = 0;
 
@@ -977,7 +975,6 @@ export async function openAutomationsStore(
     listEventDecisions,
     getEventCursor,
     setEventCursor,
-    ...standingOrdersOps,
     close() {
       db.close();
     },

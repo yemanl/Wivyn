@@ -9,7 +9,7 @@ export interface PulseApi {
   revertSleep(id: string): Promise<{ skipped: readonly Rejection[] }>;
   forget(
     target: ForgetTarget,
-  ): Promise<{ changesetId: string; rejected: readonly Rejection[]; nodeIds: readonly string[] }>;
+  ): Promise<{ changesetId: string; rejected: readonly Rejection[] }>;
   drainDue(): Promise<number>;
   commit(draft: ChangesetDraft): Promise<{ changesetId: string; rejected: readonly Rejection[] }>;
   revert(changesetId: string): Promise<{ changesetId: string; skipped: readonly Rejection[] }>;

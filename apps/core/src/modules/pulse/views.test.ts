@@ -8,8 +8,7 @@ import { openCore } from '../../testing/core.js';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import type { Op, Rejection } from '../../runtime/mind.js';
 import { localDay } from '../../runtime/local-day.js';
-import { memoryOp } from '../memory/store.js';
-import { nodeRow } from '../../testing/memory-node.js';
+import { typedFactOps } from '../../testing/memory-node.js';
 
 test('self and pulse contracts page safe views, acknowledge presence separately and compensate a whole sleep', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-self-pulse-views-'));
@@ -129,9 +128,18 @@ test('self and pulse contracts page safe views, acknowledge presence separately 
       origin: 'owner',
       kind: 'owner_revise',
       summary: 'Conflict source',
-      ops: [memoryOp('nodes', nodeRow('conflict', { kind: 'concept' }))],
+      ops: typedFactOps('conflict', {
+        type: 'workstream',
+        record_path: 'workstream/conflict',
+        fact: 'Initial conflict synthetic fact.',
+        created_at: now,
+      }),
     });
-    await core.memory.revise({ id: 'conflict', content: 'Later synthetic edit' });
+    await core.memory.forgetFact({
+      type: 'workstream',
+      fact: 'Initial conflict synthetic fact.',
+      meta: { path: 'workstream/conflict', reason: 'Later synthetic edit' },
+    });
     const skipped = await core.pulse.revert({ id: original.changesetId });
     assert.equal(skipped.skipped[0]!.reason, 'changed_after_changeset');
     assert.equal(skipped.nextSkipped, null);

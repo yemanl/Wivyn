@@ -1,7 +1,6 @@
 import { defineModule } from '../runtime/module.js';
 import { openCore } from './core.js';
-import { memoryOp } from '../modules/memory/store.js';
-import { nodeRow } from './memory-node.js';
+import { typedFactOps } from './memory-node.js';
 await openCore(process.argv[2]!, {
   env: {},
   now: () => 1000,
@@ -22,7 +21,7 @@ await openCore(process.argv[2]!, {
             origin: 'owner',
             kind: 'owner_revise',
             summary: 'Synthetic crash tail',
-            ops: [memoryOp('nodes', nodeRow('crash-tail'))],
+            ops: typedFactOps('crash-tail'),
           });
       },
     })),

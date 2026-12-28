@@ -81,6 +81,7 @@ export type SettledRun = {
   owner: string;
   wivyn: string;
   attachments: boolean;
+  origin: 'owner' | 'pulse' | 'backgroundTask' | 'routine';
 };
 
 /** What other Modules get from `use('conversations')`. */
@@ -100,12 +101,31 @@ export type ConversationsApi = {
    * Attribution for an active tool call in `native`: the root owner conversation, the child conversation (when running
    * inside a subagent), and the root conversation's currently active `requestId` (if one is running).
    */
-  activeTurnOf(native: Conversation['id']): Promise<
+  activeTurnOf(
+    native: Conversation['id'],
+    options?: { taskId?: number | undefined },
+  ): Promise<
     | {
         rootConversationId: string;
         childConversationId?: string | undefined;
         rootRequestId?: string | undefined;
-        origin?: 'owner' | 'pulse' | 'backgroundTask' | 'routine';
+        origin?: 'owner' | 'pulse' | 'backgroundTask' | 'routine' | 'internalFeedback';
+      }
+    | undefined
+  >;
+  /**
+   * Verified M3 provenance for an active tool call or task in `native`, distinguishing `owner`, `routine`,
+   * `backgroundTask`, `pulse`, `internalFeedback` (`onYield` continuation), and `delegation` (child subagent).
+   */
+  provenanceOf(
+    native: Conversation['id'],
+    taskId?: number,
+  ): Promise<
+    | {
+        provenance: 'owner' | 'pulse' | 'backgroundTask' | 'routine' | 'internalFeedback' | 'delegation';
+        rootConversationId: string;
+        childConversationId?: string | undefined;
+        rootRequestId?: string | undefined;
       }
     | undefined
   >;

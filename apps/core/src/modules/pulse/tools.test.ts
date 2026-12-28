@@ -6,20 +6,19 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { defineModule } from '../../runtime/module.js';
-import { gateway, streamed, toolCalls, openCore, settled } from '../../testing/core.js';
+import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
 import type { MemoryApi } from '../memory/types.js';
 
-test('explicit remember, recall and revise tools require durable exact evidence', async () => {
+test('explicit memory_write, memory_recall and memory_forget tools enforce exact quotes and temporal history', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-memory-tools-'));
-  let now = 1000;
+  let now = Date.UTC(2026, 9, 25, 10, 0, 0);
   let memory!: MemoryApi;
   let expected = {
-    name: 'memory_remember',
+    name: 'memory_write',
     arguments: {
-      title: 'Drink preference',
-      content: 'The owner drinks tea.',
-      whenToRecall: 'Choosing a drink',
-      quote: 'Remember that I drink tea.',
+      type: 'user_profile',
+      fact: 'The owner drinks oolong tea.',
+      meta: { quote: 'Remember that I drink oolong tea.' },
     } as object,
   };
   const results: string[] = [];
@@ -57,52 +56,44 @@ test('explicit remember, recall and revise tools require durable exact evidence'
     now += 1000;
   };
   try {
-    await send('Remember that I drink tea.');
-    const original = db.prepare("SELECT * FROM nodes WHERE content='The owner drinks tea.'").get()!;
+    await send('Remember that I drink oolong tea.');
+    const original = db.prepare("SELECT * FROM memory_facts WHERE fact='The owner drinks oolong tea.'").get()!;
     assert.ok(original);
-    assert.equal(db.prepare('SELECT count(*) AS n FROM evidence').get()!.n, 1);
-    expected = { name: 'memory_recall', arguments: { query: 'Choosing a drink' } };
+    assert.equal(db.prepare('SELECT count(*) AS n FROM memory_fact_evidence').get()!.n, 1);
+
+    expected = { name: 'memory_recall', arguments: { query: 'oolong tea' } };
     await send('Recall my drink preference.');
-    assert.match(results.at(-1)!, /The owner drinks tea/);
+    assert.match(results.at(-1)!, /oolong tea/);
+
     expected = {
-      name: 'memory_revise',
+      name: 'memory_forget',
       arguments: {
-        target: original.id,
-        title: 'Drink preference',
-        content: 'The owner now drinks coffee.',
-        whenToRecall: 'Choosing a drink',
-        quote: 'Correction: I now drink coffee.',
+        type: 'user_profile',
+        fact: 'The owner drinks oolong tea.',
+        meta: { reason: 'Owner switched to coffee' },
       },
     };
-    await send('Correction: I now drink coffee.');
-    assert.equal(memory.nodes([String(original.id)])[0]!.status, 'superseded');
+    await send('Actually I stopped drinking oolong tea.');
+    assert.equal(memory.recall({ path: 'user_profile/owner' }).hits.length, 0);
     assert.equal(
-      db
-        .prepare(
-          "SELECT count(*) AS n FROM nodes WHERE content='The owner now drinks coffee.' AND status='active'",
-        )
-        .get()!.n,
-      1,
+      db.prepare("SELECT status FROM memory_facts WHERE id=?").get(String(original.id))!.status,
+      'forgotten',
     );
+
     expected = {
-      name: 'memory_remember',
+      name: 'memory_write',
       arguments: {
-        title: 'Forged',
-        content: 'Invented evidence',
-        whenToRecall: 'Never',
-        quote: 'Not the owner message',
+        type: 'user_profile',
+        fact: 'The owner invented a forged fact.',
+        meta: { quote: 'Not the owner message' },
       },
     };
     await send('Do not invent supporting quotes.');
-    assert.equal(db.prepare("SELECT count(*) AS n FROM nodes WHERE title='Forged'").get()!.n, 0);
-    assert.match(
-      String(
-        log.prepare("SELECT rejected FROM changesets WHERE origin='tool' ORDER BY seq DESC LIMIT 1").get()!
-          .rejected,
-      ),
-      /quote_not_exact/,
+    assert.equal(
+      db.prepare("SELECT count(*) AS n FROM memory_facts WHERE fact='The owner invented a forged fact.'").get()!.n,
+      0,
     );
-    assert.equal(log.prepare("SELECT count(*) AS n FROM changesets WHERE origin='tool'").get()!.n, 3);
+    assert.match(results.at(-1)!, /quote_not_exact/);
   } finally {
     await core.close();
     db.close();

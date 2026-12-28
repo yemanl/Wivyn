@@ -26,10 +26,10 @@ export type ChangesetDraft = {
   ops: readonly Op[];
   rejected?: readonly Rejection[];
   reverts?: string;
+  /** Optional sanitized tool receipt persisted atomically inside the journal append transaction (not hashed). */
+  toolReceipt?: { summary: string; build: (changesetId: string, rejected: readonly Rejection[]) => string } | undefined;
 };
-// Changesets journaled before kinds existed carry none, and their hash was taken without one.
-export type ChangesetRecord = Omit<ChangesetDraft, 'kind'> & {
-  kind?: ChangesetKind;
+export type ChangesetRecord = Omit<ChangesetDraft, 'toolReceipt'> & {
   id: string;
   seq: number;
   createdAt: number;
@@ -39,12 +39,13 @@ export type ChangesetRecord = Omit<ChangesetDraft, 'kind'> & {
 };
 export type ValidationContext = {
   origin: ChangesetOrigin;
+  kind?: ChangesetKind;
   id?:string;
   sleep?: { id:string; phase:number; data?:MindValue };
   turn?: TurnRef;
   now: number;
-  injected: ReadonlySet<string>;
   forgetting?:boolean;
+  compensating?: boolean;
 };
 
 export type DigestMismatch={seq:number;expected:Uint8Array;actual:Uint8Array};
@@ -52,6 +53,8 @@ export interface MindParticipant {
   checkDigest?(initial?:boolean):Promise<DigestMismatch|null>;
   readonly name: MindModule;
   validate(ops: readonly Op[], context: ValidationContext): readonly Rejection[];
+  /** Row participants run this inside the validation savepoint after all writes succeed. */
+  validateProjected?(ops: readonly Op[], context: ValidationContext): readonly Rejection[];
   apply(changeset: ChangesetRecord): void;
   conflicts(changeset: ChangesetRecord): readonly Rejection[];
   appliedThrough(): number;
@@ -65,7 +68,3 @@ declare module './module.js' {
 }
 
 export type EvidenceTurn = { requestId: string; entry: number; owner: string; wivyn: string };
-export type MemoryEncodingContext = {
-  conversationId: string; turns: readonly EvidenceTurn[];
-  now: number; scope: string | null; valence: number; arousal: number; salience: number;
-};

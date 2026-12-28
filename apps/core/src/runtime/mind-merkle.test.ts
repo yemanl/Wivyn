@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openMindStore,APPLIED_SCHEMA } from './mind-store.js';
 import { rowParticipant } from './mind-rows.js';
-import { mindLog,LOG_SCHEMA,KIND_SCHEMA } from '../modules/pulse/log.js';
+import { mindLog, LOG_SCHEMA } from '../modules/pulse/log.js';
 test('incremental row Merkle roots equal full rebuild after validation, commit, rollback and reopen',async()=>{
  const root=await mkdtemp(join(tmpdir(),'wivyn-merkle-'));
  const schema=`CREATE TABLE objects(id TEXT PRIMARY KEY,value BLOB NOT NULL);${APPLIED_SCHEMA}`;
  let db=await openMindStore(join(root,'memory.sqlite'),[schema]);
- const journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA,KIND_SCHEMA]);
+ const journal=await openMindStore(join(root,'pulse.sqlite'),[LOG_SCHEMA]);
  const tables={objects:{keys:['id'],columns:['id','value'],blobs:['value']}};
  let rows=await rowParticipant(db,'memory',tables,()=>1000);
  let log=mindLog(journal,()=>[rows.participant],()=>1000);
@@ -30,7 +30,7 @@ for (const name of ['memory','emotion','self','pulse'] as const) test(`${name} d
  const root=await mkdtemp(join(tmpdir(),`wivyn-merkle-${name}-`));
  const schema=`CREATE TABLE objects(id TEXT PRIMARY KEY,value BLOB NOT NULL);${APPLIED_SCHEMA}`;
  let db=await openMindStore(join(root,'state.sqlite'),[schema]);
- const journal=await openMindStore(join(root,'journal.sqlite'),[LOG_SCHEMA,KIND_SCHEMA]);
+ const journal=await openMindStore(join(root,'journal.sqlite'),[LOG_SCHEMA]);
  const tables={objects:{keys:['id'],columns:['id','value'],blobs:['value']}};
  let rows=await rowParticipant(db,name,tables,()=>1000);
  const log=mindLog(journal,()=>[rows.participant],()=>1000);

@@ -231,7 +231,7 @@ export default defineModule(async ctx => {
     ...defineTool({
       name: 'tool_call',
       description:
-        'Call an MCP tool discovered through tool_search with its exact arguments. Built-in deferred tools (schedule_*, automation_*, standing_order_set, telegram_send) are called directly by name after tool_search.',
+        'Call an MCP tool discovered through tool_search with its exact arguments. Built-in deferred tools (schedule_*, automation_*, telegram_send) are called directly by name after tool_search.',
       parameters: Type.Object({ name: Type.String(), arguments: Type.Record(Type.String(), Type.Unknown()) }),
       replay: 'unsafe',
       async execute(args, _api, ctxArg) {

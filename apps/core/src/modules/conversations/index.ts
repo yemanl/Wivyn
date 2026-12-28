@@ -38,6 +38,7 @@ import {
   selectLatestPlacedTurn,
   wasConversationReviewAborted,
 } from './projections.js';
+import { resolveActiveTurnAttribution } from './provenance.js';
 import { projectList } from './projects.js';
 import {
   bootstrapRegistry,
@@ -233,7 +234,7 @@ export default defineModule(ctx => {
     }
   }
 
-  async function activeTurnOf(native: Conversation['id']) {
+  async function activeTurnOf(native: Conversation['id'], options?: { taskId?: number | undefined }) {
     const { conversations: entries } = await registry();
     const byId = new Map(entries.map(item => [item.conversationId, item]));
     const selfEntry = entries.find(item => item.nativeId === native);
@@ -243,26 +244,44 @@ export default defineModule(ctx => {
     if (!rootEntry) return undefined;
 
     const rootConv = await harness().conversation(rootEntry.nativeId as Conversation['id'], context);
-    const rootRequests = rootConv ? await requests(rootConv) : [];
-    const pendingPlaced = rootRequests
-      .filter(item => item.status === 'pending' && item.entry !== undefined)
-      .sort((a, b) => a.entry! - b.entry!);
-    const rootRequestId =
-      pendingPlaced.at(-1)?.requestId ?? rootRequests.find(item => item.status === 'pending')?.requestId;
-
-    const requestOrigin = rootRequestId
-      ? (await ledger(rootConv!)).requests.find(row => row.requestId === rootRequestId)?.origin
-      : undefined;
+    const storedRoot = rootConv ? await ledger(rootConv) : undefined;
+    const rootRequests = rootConv && storedRoot ? await readConversationRequests(rootConv, storedRoot, resolveLegacyReport) : [];
+    const live = rootConv ? ((await harness().snapshot(LiveDoc, rootConv.id, context)) as LiveState | undefined) : undefined;
+    const attribution = await resolveActiveTurnAttribution({
+      ctx,
+      rootOrigin: rootEntry.origin,
+      rootConv,
+      rootRequests,
+      ledgerRequests: storedRoot?.requests ?? [],
+      live,
+      isChild: Boolean(selfEntry.parent),
+      taskId: options?.taskId,
+    });
 
     return {
       rootConversationId: rootEntry.conversationId,
       ...(selfEntry.parent ? { childConversationId: selfEntry.conversationId } : {}),
-      ...(rootRequestId
-        ? {
-            rootRequestId,
-            origin: requestOrigin ?? ('owner' as const),
-          }
-        : {}),
+      ...(attribution.rootRequestId ? { rootRequestId: attribution.rootRequestId } : {}),
+      ...(attribution.origin ? { origin: attribution.origin } : {}),
+    };
+  }
+
+  async function provenanceOf(native: Conversation['id'], taskId?: number) {
+    const active = await activeTurnOf(native, taskId !== undefined ? { taskId } : undefined);
+    if (!active) return undefined;
+    if (active.childConversationId) {
+      return {
+        provenance: 'delegation' as const,
+        rootConversationId: active.rootConversationId,
+        childConversationId: active.childConversationId,
+        ...(active.rootRequestId ? { rootRequestId: active.rootRequestId } : {}),
+      };
+    }
+    if (!active.rootRequestId || !active.origin) return undefined;
+    return {
+      provenance: active.origin,
+      rootConversationId: active.rootConversationId,
+      rootRequestId: active.rootRequestId,
     };
   }
 
@@ -536,6 +555,7 @@ export default defineModule(ctx => {
       },
       rootOf,
       activeTurnOf,
+      provenanceOf,
       childrenOf,
       list: async () => (await owned()).map(publicEntry),
       create: input => serialize(() => createConversation(input, { rejectNonOwner: true }), 'creations'),
@@ -732,6 +752,7 @@ export default defineModule(ctx => {
           stored,
           live as LiveState | undefined,
           placedSubmissions,
+          entry.origin,
         );
       },
       assertForkable: (conversationId, requestId) => assertForkable(forkDeps, conversationId, requestId),

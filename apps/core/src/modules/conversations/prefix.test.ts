@@ -120,8 +120,6 @@ test('each request repeats the previous request byte for byte, until the date tu
 test('three frozen inner turns preserve prefix bytes and stay out of ledger transcript search and Activity', async () => {
   const { defineModule, BACKGROUND_CONTEXT } = await import('../../runtime/module.js');
   const { Admissions } = await import('./registry.js');
-  const { memoryOp } = await import('../memory/store.js');
-  const { nodeRow } = await import('../../testing/memory-node.js');
   const { DatabaseSync } = await import('node:sqlite');
   const root = await mkdtemp(join(tmpdir(), 'wivyn-inner-prefix-'));
   const bodies: Body[] = [];
@@ -151,15 +149,17 @@ test('three frozen inner turns preserve prefix bytes and stay out of ledger tran
     await pulse.commit({
       origin: 'owner',
       kind: 'owner_revise',
-      summary: 'Synthetic memories',
+      summary: 'Synthetic concerns',
       ops: words.map((word, i) =>
-        memoryOp(
-          'nodes',
-          nodeRow(word, {
-            title: word,
-            when_to_recall: word,
-            content: `INNER_PRIVATE_SYNTHETIC_${i}: I recorded ${word}.`,
-          }),
+        context.use('emotion').concern(
+          {
+            id: word,
+            summary: `INNER_PRIVATE_SYNTHETIC_${i}: Check ${word}.`,
+            whenToSurface: word,
+            status: 'open',
+            turn: { conversationId, requestId: `seed-${i}` },
+          },
+          1000,
         ),
       ),
     });
@@ -198,7 +198,6 @@ test('three frozen inner turns preserve prefix bytes and stay out of ledger tran
     const rows = db.prepare('SELECT * FROM injections WHERE tokens>0').all();
     assert.equal(rows.length, 3);
     assert.ok(rows.every(row => Number(row.tokens) <= 400));
-    assert.equal(new Set(rows.flatMap(row => JSON.parse(String(row.node_ids)))).size, 3);
     db.close();
     await core.conversations.submit(
       SubmissionSchema.parse({

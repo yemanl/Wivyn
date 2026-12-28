@@ -1,3 +1,4 @@
+import { typedFactOps } from '../../testing/memory-node.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -7,7 +8,7 @@ import { openEmotionStore, drives } from './store.js';
 import { emotionSleep } from './sleep.js';
 import { localDay } from '../../runtime/local-day.js';
 import { openMindStore } from '../../runtime/mind-store.js';
-import { mindLog, LOG_SCHEMA, KIND_SCHEMA } from '../pulse/log.js';
+import { mindLog, LOG_SCHEMA } from '../pulse/log.js';
 for (const seed of [160, 827, 9201])
   test(`seed ${seed}: daily/monthly movement, sensitivity bounds and conserved total over 90 local days`, async t => {
     const previous = process.env.TZ;
@@ -24,7 +25,7 @@ for (const seed of [160, 827, 9201])
       return state / 4294967296;
     };
     const store = await openEmotionStore(root, () => now),
-      journal = await openMindStore(join(root, 'journal.sqlite'), [LOG_SCHEMA, KIND_SCHEMA]);
+      journal = await openMindStore(join(root, 'journal.sqlite'), [LOG_SCHEMA]);
     const log = mindLog(
         journal,
         () => [store.participant],
@@ -150,8 +151,6 @@ test('single extreme event cannot move baseline; flat input raises gain and high
 test('real sleep phase three journals its basis, decays replayed arousal only and makes no model call', async () => {
   const { openCore } = await import('../../testing/core.js');
   const { defineModule } = await import('../../runtime/module.js');
-  const { memoryOp } = await import('../memory/store.js');
-  const { nodeRow } = await import('../../testing/memory-node.js');
   const { DatabaseSync } = await import('node:sqlite');
   const root = await mkdtemp(join(tmpdir(), 'wivyn-sleep-emotion-integration-'));
   let now = new Date(2026, 10, 20, 12).getTime(),
@@ -179,39 +178,31 @@ test('real sleep phase three journals its basis, decays replayed arousal only an
             now - i * 86400000,
           ),
       );
-    for (let i = 0; i < 3; i++)
-      ops.push(
-        memoryOp(
-          'nodes',
-          nodeRow(`episode-${i}`, { created_at: now, salience: 1, arousal: 0.8, valence: -0.3 }),
-        ),
-        memoryOp('evidence', {
-          node_id: `episode-${i}`,
-          conversation_id: `c-${i}`,
-          request_id: `r-${i}`,
-          role: 'owner',
-          quote: 'Synthetic quote',
-          start: 0,
-          end: 15,
-        }),
-      );
     // Separate commits preserve chronological mood samples without duplicate-object proposals.
     for (const op of ops)
       await ctx
         .use('pulse')
         .commit({ origin: 'owner', kind: 'owner_revise', summary: 'Synthetic source state', ops: [op] });
+    for (let i = 0; i < 3; i++) {
+      await ctx.use('pulse').commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'Synthetic source fact',
+        ops: typedFactOps(`fact-${i}`, {
+          created_at: now,
+          fact: `Synthetic emotion sleep fact ${i}.`,
+          evidence: { conversationId: `c-${i}`, requestId: `r-${i}`, quote: 'Synthetic quote' },
+        }),
+      });
+    }
     const calls: string[] = [];
     ctx.use('models').complete = async request => {
       calls.push(request.system);
-      return JSON.stringify({ reflections: [] });
+      return JSON.stringify({ merges: [], expirations: [], summaries: [] });
     };
     now += 1200000;
     await ctx.use('pulse').drainDue();
-    assert.equal(calls.length, 2);
     assert.ok(calls.every(system => !system.includes('temperament_history')));
-    const node = ctx.use('memory').nodes(['episode-0'])[0]!;
-    assert.ok(Math.abs(node.arousal - 0.72) < 1e-12);
-    assert.equal(node.valence, -0.3);
     const db = new DatabaseSync(join(root, 'data/modules/emotion/emotion.sqlite')),
       journal = new DatabaseSync(join(root, 'data/modules/pulse/pulse.sqlite'));
     const row = db.prepare('SELECT * FROM temperament_history').get()!;

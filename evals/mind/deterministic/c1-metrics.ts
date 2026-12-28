@@ -5,8 +5,7 @@ import { join } from 'node:path';
 import type { Ord } from '../../../apps/core/src/runtime/mind.js';
 import { defineModule } from '../../../apps/core/src/runtime/module.js';
 import { openCore } from '../../../apps/core/src/testing/core.js';
-import { memoryOp } from '../../../apps/core/src/modules/memory/store.js';
-import { nodeRow } from '../../../apps/core/src/testing/memory-node.js';
+import { typedFactOps } from '../../../apps/core/src/testing/memory-node.js';
 import type { MemoryApi } from '../../../apps/core/src/modules/memory/types.js';
 import type { EmotionApi } from '../../../apps/core/src/modules/emotion/types.js';
 import type { PulseApi } from '../../../apps/core/src/modules/pulse/types.js';
@@ -17,32 +16,33 @@ export async function c1Metrics(seed:number){
   const core=await openCore(root,{now:()=>now,extra:[defineModule(ctx=>({name:'fixture-c1-metrics',start(){memory=ctx.use('memory');emotion=ctx.use('emotion');pulse=ctx.use('pulse');}}))]});
   try{
     const ops=Array.from({length:8},(_,i)=>[
-      memoryOp('nodes',nodeRow(`cue-${i}`,{kind:'concept',title:`A recorded episode ${i}`,content:`Synthetic event ${i}`,when_to_recall:`A previous experiment ${i}`})),
-      memoryOp('nodes',nodeRow(`association-${i}`,{kind:'procedure',title:`A different method ${i}`,content:`A nonsemantic associated method ${i}`,when_to_recall:`An unrelated context ${i}`})),
-      memoryOp('triggers',{term:`signal-${i}!`,node_id:`cue-${i}`}),
-      memoryOp('edges',{src:`cue-${i}`,dst:`association-${i}`,kind:'co_activated',weight:0.9,updated_at:now}),
+      ...typedFactOps(`cue-${i}`,{type:'workstream',record_path:`workstream/signal-${i}`,fact:`Synthetic event signal-${i} recorded.`,created_at:now}),
+      ...typedFactOps(`association-${i}`,{type:'workstream',record_path:`workstream/signal-${i}`,includeRecord:false,fact:`Associated method for signal-${i} workflow.`,created_at:now}),
     ]).flat();
-    const created=await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic evaluation graph',ops});
-    if(created.rejected.length)throw new Error('invalid_evaluation_graph');
-    const activate=(text:string)=>memory.activate({text,cwd:null,mood:emotion.moodAt(now),concerns:[],exclude:new Set(),now});
+    const created=await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic evaluation memory',ops});
+    if(created.rejected.length)throw new Error('invalid_evaluation_memory');
     let cueHits=0,associationHits=0,intrusions=0;
     for(let i=0;i<8;i++){
-      const recalled=activate(`signal-${i}!`).focus.map(item=>item.node.id);
+      const recalled=memory.recall({query:`signal-${i}`}).hits.map(item=>item.id);
       cueHits+=Number(recalled.includes(`cue-${i}`));associationHits+=Number(recalled.includes(`association-${i}`));
-      const unrelated=activate(`no_matching_token_${i}`);intrusions+=Number(unrelated.focus.length+unrelated.tips.length>0);
+      const unrelated=memory.recall({query:`no_matching_token_${i}`}).hits;intrusions+=Number(unrelated.length>0);
     }
-    const original={requestId:'forgotten-turn',entry:1,owner:'The synthetic project code is ORCHID.',wivyn:''};
-    const context={conversationId:'synthetic-evidence',turns:[original],positions:new Map([[JSON.stringify(['synthetic-evidence','forgotten-turn']),1]]),now,scope:null,valence:0,arousal:0,salience:0};
-    const proposal={op:'add',kind:'concept',title:'Synthetic project code',content:'The project code is ORCHID.',whenToRecall:'The project code',source:'told',confidence:3,evidence:[{requestId:original.requestId,role:'owner',text:original.owner}]};
-    const prepared=memory.propose(proposal,context);
-    const node=(prepared.ops.find(op=>op.op==='nodes')!.after as {id:string}).id;
+    const turn={conversationId:'synthetic-evidence',requestId:'forgotten-turn'};
+    const quote='The synthetic project code is ORCHID.';
+    const prepared=memory.planTypedWrite(
+      {type:'workstream',fact:'The project code is ORCHID.',meta:{name:'Orchid'}},
+      {provenance:'owner',now,turn,evidenceList:[{turn,provenanceOrigin:'owner',role:'owner',quote,start:0,end:quote.length}]},
+    );
+    if(prepared.action!=='written')throw new Error('invalid_evaluation_write');
     await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Synthetic evidence fixture',ops:prepared.ops});
-    await pulse.forget({nodeId:node});
+    await pulse.forget({turns:[turn]});
     let resurrected=0;
     for(let i=0;i<16;i++){
-      const replay=memory.propose({...proposal,content:`The project code is ORCHID. Retelling ${i}.`},context);
-      resurrected+=Number(replay.ops.some(op=>op.op==='nodes'));
-      await pulse.commit({origin:'owner',kind:'owner_revise',summary:'Barrier replay evaluation',ops:replay.ops,rejected:replay.rejected});
+      const replay=memory.planTypedWrite(
+        {type:'workstream',fact:`The project code is ORCHID variant ${i}.`,meta:{name:'Orchid'}},
+        {provenance:'owner',now:now+i+1,turn,evidenceList:[{turn,provenanceOrigin:'owner',role:'owner',quote,start:0,end:quote.length}]},
+      );
+      if(replay.action==='written'||replay.action==='dedup_exact'||replay.action==='dedup_near_merged'||replay.action==='dedup_near_refined')resurrected++;
     }
     let state=seed>>>0;
     const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/2**32;};

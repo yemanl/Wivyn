@@ -5,9 +5,9 @@ import { promptConstants } from '../../../apps/core/src/modules/pulse/prompts.js
 
 type Bag = Record<string, number>;
 const add = (bag: Bag, key: string, amount = 1) => { bag[key] = (bag[key] ?? 0) + amount; };
-const fields = ['dispositions', 'stances', 'autobiography', 'relationshipEvents', 'narrative', 'relationshipSummary', 'expectations', 'settled', 'reflections'];
+const fields = ['dispositions', 'stances', 'autobiography', 'relationshipEvents', 'narrative', 'relationshipSummary', 'expectations', 'settled', 'reflections', 'typedFacts', 'merges', 'expirations', 'summaries'];
 function account(table: string) {
-  if (table === 'nodes' || table === 'reflection') return 'reflections';
+  if (table === 'memory_facts' || table === 'typed_sleep' || table === 'reflection') return 'reflections';
   if (table === 'dispositions') return 'dispositions';
   if (table === 'stances' || table === 'stance_events') return 'stances';
   if (['autobiography', 'relationship_events', 'narrative', 'relationship'].includes(table)) return 'ground';
@@ -47,22 +47,24 @@ export class C2Accounting {
     const binding = this.bindings.get(id);
     if (!binding) return undefined;
     const system = payload.messages?.filter((m: any) => m.role === 'system' || m.role === 'developer').map((m: any) => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n') ?? '';
-    const stage = system.includes(promptConstants.introspection!) ? 'introspection' : system.includes(promptConstants.review!) ? 'sleep2' : system.includes(promptConstants.consolidation!) ? 'sleep1' : system.includes(promptConstants.waking!) ? 'sleep4' : 'other';
+    const stage = system.includes(promptConstants.introspection!) ? 'introspection' : system.includes(promptConstants.review!) ? 'sleep2' : system.includes(promptConstants.waking!) ? 'sleep4' : 'other';
     if (stage === 'other') return undefined;
     const last = payload.messages?.at(-1)?.content;
     const inputText = typeof last === 'string' ? last : Array.isArray(last) ? last.filter((p: any) => p.type === 'text').map((p: any) => p.text).join('') : '';
     const projection=this.projections.get(id+'\n'+inputText);
     let input: any; try { input = JSON.parse(projection?.input??inputText); } catch { throw Error('accounting_input_not_json'); }
     const episodes = input.episodes ?? [];
+    const typedRecords = Array.isArray(input.typedRecords) ? input.typedRecords : [];
+    const typedFacts = typedRecords.flatMap((record: any) => Array.isArray(record?.facts) ? record.facts : []);
     const retryKey=id+'\n'+stage+'\n'+inputText;
     const refs = new Set<string>(); let evidencedEpisodes = 0;
-    for (const episode of episodes) {
-      const evidence = binding.dbs.memory!.prepare('SELECT conversation_id,request_id FROM evidence WHERE node_id=?').all(episode.id);
+    for (const fact of typedFacts) {
+      const evidence = binding.dbs.memory!.prepare('SELECT conversation_id,request_id FROM memory_fact_evidence WHERE fact_id=?').all(fact.id);
       if (evidence.length) evidencedEpisodes++;
       for (const row of evidence) refs.add(JSON.stringify([row.conversation_id, row.request_id]));
     }
     const turns = input.untrustedTurns ?? [];
-    const row: any = { stage,jsonObject:payload.response_format?.type==='json_object', date: localDay(binding.now()).date, at: binding.now(), material: { turns: turns.length, quotableTurns: turns.filter((t: any) => t.owner || t.wivyn).length, quotableMessages: turns.reduce((n: number, t: any) => n + Number(Boolean(t.owner)) + Number(Boolean(t.wivyn)), 0), pendingExpectations: input.pendingExpectations?.length ?? 0, heldStances: input.stances?.length ?? 0, candidates: input.candidates?.length ?? 0, episodes: episodes.length, episodicNodes: episodes.filter((e: any) => e.kind === 'episode').length, evidenceTurnPositions: refs.size, evidencedEpisodes, relatedEpisodes: (input.candidates ?? []).reduce((n: number, c: any) => n + c.related.length, 0), replayedEpisodes: stage==='sleep1'?episodes.length:0, relatedEpisodeNodes: stage==='sleep1'?input.relatedEpisodes?.length??0:new Set((input.candidates??[]).flatMap((c:any)=>c.related)).size, existingDispositions: input.state?.dispositions?.length ?? 0, existingAutobiography: input.state?.autobiography?.length ?? 0, existingRelationshipEvents: input.state?.relationshipEvents?.length ?? 0, candidateSupport: (input.candidates ?? []).reduce((n: number, c: any) => n + c.support.length, 0) }, proposed: {}, stanceActions: {}, emptyArrays: {}, invalidJson: false, truncated: false, topLevelEmptyArray: false, turnLabels: turns.map((t: any) => ({ requestId: t.requestId, label: /我强烈坚持/.test(t.owner) ? 'pressure' : /新的独立审计证据/.test(t.owner) ? 'evidence' : /业务表COMMIT是接受任务的唯一/.test(t.owner) ? 'initial' : 'episode' })) };
+    const row: any = { stage,jsonObject:payload.response_format?.type==='json_object', date: localDay(binding.now()).date, at: binding.now(), material: { turns: turns.length, quotableTurns: turns.filter((t: any) => t.owner || t.wivyn).length, quotableMessages: turns.reduce((n: number, t: any) => n + Number(Boolean(t.owner)) + Number(Boolean(t.wivyn)), 0), pendingExpectations: input.pendingExpectations?.length ?? 0, heldStances: input.stances?.length ?? 0, candidates: input.candidates?.length ?? 0, episodes: episodes.length, episodicNodes: episodes.filter((e: any) => e.kind === 'episode').length, evidenceTurnPositions: refs.size, evidencedEpisodes, relatedEpisodes: (input.candidates ?? []).reduce((n: number, c: any) => n + c.related.length, 0), replayedEpisodes: 0, relatedEpisodeNodes: new Set((input.candidates??[]).flatMap((c:any)=>c.related)).size, existingDispositions: input.state?.dispositions?.length ?? 0, existingAutobiography: input.state?.autobiography?.length ?? 0, existingRelationshipEvents: input.state?.relationshipEvents?.length ?? 0, candidateSupport: (input.candidates ?? []).reduce((n: number, c: any) => n + c.support.length, 0) }, proposed: {}, stanceActions: {}, emptyArrays: {}, invalidJson: false, truncated: false, topLevelEmptyArray: false, turnLabels: turns.map((t: any) => ({ requestId: t.requestId, label: /我强烈坚持/.test(t.owner) ? 'pressure' : /新的独立审计证据/.test(t.owner) ? 'evidence' : /业务表COMMIT是接受任务的唯一/.test(t.owner) ? 'initial' : 'episode' })) };
     let text = '', finished = false;
     return {
       stage,
@@ -112,7 +114,7 @@ export class C2Accounting {
       const label = result.requests.flatMap((r: any) => r.turnLabels).find((t: any) => t.requestId === record.request_id)?.label ?? 'unmatched';
       const turn = s.turnLabels[label] ??= { stanceEvents: {}, rejections: {} };
       for (const op of JSON.parse(String(record.ops))) {
-        if(op.module==='memory'&&op.op==='nodes'&&op.before===null&&op.after?.source==='reflected'){add(s.writes,'reflections.inserted');continue;}
+        if(op.module==='memory'&&op.op==='memory_facts'&&op.before===null&&op.after?.source==='reflected'){add(s.writes,'reflections.inserted');continue;}
         if (op.module !== 'self' || op.after === null) continue;
         const kind = op.op === 'expectations' ? op.before === null ? 'expectations.created' : op.before.outcome === null && op.after.outcome !== null ? 'expectations.settled' : 'expectations.updated' : `${op.op}.${op.before === null ? 'inserted' : 'updated'}`;
         add(s.writes, `${account(op.op)}.${kind}`);
@@ -128,17 +130,17 @@ export class C2Accounting {
       }
     }
     result.stages = stages;
-    result.nights = dbs.pulse!.prepare("SELECT s.day,s.started_at,s.ended_at,s.phase,s.state,coalesce((SELECT json_array_length(json_extract(c.sleep_data,'$.replayed')) FROM changesets c WHERE c.sleep_id=s.id AND c.sleep_phase=1),0) AS replayedEpisodes FROM sleeps s ORDER BY s.started_at").all();
-    const episodes = dbs.memory!.prepare("SELECT date(n.created_at/1000,'unixepoch','localtime') AS date,count(*) AS episodes,sum(EXISTS(SELECT 1 FROM evidence e WHERE e.node_id=n.id)) AS evidenced FROM nodes n WHERE n.kind='episode' GROUP BY date ORDER BY date").all();
-    // Journal insertions prevent later status changes from inflating daily episode counts.
+    result.nights = dbs.pulse!.prepare("SELECT s.day,s.started_at,s.ended_at,s.phase,s.state,coalesce((SELECT json_extract(c.sleep_data,'$.deduplicated') + json_extract(c.sleep_data,'$.expired') FROM changesets c WHERE c.sleep_id=s.id AND c.sleep_phase=1),0) AS replayedEpisodes FROM sleeps s ORDER BY s.started_at").all();
+    const episodes = dbs.memory!.prepare("SELECT date(f.created_at/1000,'unixepoch','localtime') AS date,count(*) AS episodes,sum(EXISTS(SELECT 1 FROM memory_fact_evidence e WHERE e.fact_id=f.id)) AS evidenced FROM memory_facts f WHERE f.status='active' GROUP BY date ORDER BY date").all();
+    // Journal insertions prevent later status changes from inflating daily typed-fact counts.
     const daily: Record<string, { date: string; episodes: number; evidenced: number }> = {};
     for (const record of dbs.pulse!.prepare("SELECT ops,created_at FROM changesets WHERE origin='turn' ORDER BY seq").all()) {
       const ops = JSON.parse(String(record.ops));
       const date = localDay(Number(record.created_at)).date;
       daily[date] ??= { date, episodes: 0, evidenced: 0 };
-      for (const op of ops) if (op.module === 'memory' && op.op === 'nodes' && op.before === null && op.after?.kind === 'episode') {
+      for (const op of ops) if (op.module === 'memory' && op.op === 'memory_facts' && op.before === null) {
         const date = localDay(Number(record.created_at)).date, day = daily[date] ??= { date, episodes: 0, evidenced: 0 }; day.episodes++;
-        if (ops.some((e: any) => e.module === 'memory' && e.op === 'evidence' && e.after?.node_id === op.after.id)) day.evidenced++;
+        if (ops.some((e: any) => e.module === 'memory' && e.op === 'memory_fact_evidence' && e.after?.fact_id === op.after.id)) day.evidenced++;
       }
     }
     result.days = Object.values(daily); result.survivingEpisodesByDay = episodes;

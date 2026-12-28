@@ -12,19 +12,15 @@ import { AgentDoc } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT, defineModule, type ModuleContext } from '../../runtime/module.js';
 import { localDay } from '../../runtime/local-day.js';
 import { chunk, gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
-import { memoryOp } from '../memory/store.js';
-import { nodeRow } from '../../testing/memory-node.js';
+import { typedFactOps } from '../../testing/memory-node.js';
 const empty = {
   scene: 'Synthetic scene',
   appraisal: null,
-  episodes: [],
-  facts: [],
   stances: [],
   expectations: [],
   settled: [],
   ownerState: null,
   concerns: [],
-  used: [],
   curiosities: [],
 };
 const withUsage = (body: string, tokens: number, cachedTokens = 0) =>
@@ -141,7 +137,7 @@ async function fixture() {
     if (data.curiosities)
       return JSON.stringify({ concerns: [], curiosity: data.curiosities[0]?.id ?? null, presence: null });
     return JSON.stringify({
-      reflections: [],
+      merges: [], expirations: [], summaries: [],
       verdicts: [],
       dispositions: [],
       autobiography: [],
@@ -326,16 +322,12 @@ test('owner admission preempts exploration, preserves its session and idle clock
       );
       return JSON.stringify({
         ...empty,
-        facts: turn
+        typedFacts: turn
           ? [
               {
-                op: 'add',
-                kind: 'concept',
-                title: 'Sandbox discovery',
-                content: 'I observed a synthetic sandbox result.',
-                whenToRecall: 'Synthetic sandbox result',
-                source: 'told',
-                confidence: 3,
+                type: 'workstream',
+                fact: 'I observed a synthetic sandbox result.',
+                meta: { name: 'Sandbox discovery' },
                 evidence: [
                   {
                     requestId: turn.requestId,
@@ -351,14 +343,15 @@ test('owner admission preempts exploration, preserves its session and idle clock
     f.advance(30000);
     await f.ctx.use('pulse').drainDue();
     const graph = new DatabaseSync(join(f.root, 'data/modules/memory/memory.sqlite'));
-    const node = graph.prepare("SELECT id,source FROM nodes WHERE title='Sandbox discovery'").get()!;
-    assert.equal(node.source, 'observed');
+    const fact = graph.prepare("SELECT id,source,provenance_origin FROM memory_facts WHERE fact='I observed a synthetic sandbox result.'").get()!;
+    assert.equal(fact.source, 'observed');
+    assert.equal(fact.provenance_origin, 'pulse');
     assert.equal(
-      graph.prepare('SELECT conversation_id FROM evidence WHERE node_id=?').get(node.id!)!.conversation_id,
+      graph.prepare('SELECT conversation_id FROM memory_fact_evidence WHERE fact_id=?').get(fact.id!)!.conversation_id,
       id,
     );
     await f.ctx.use('pulse').forget({ turns: [{ conversationId: id, requestId: turns.at(-1)!.requestId }] });
-    assert.equal(graph.prepare('SELECT 1 FROM nodes WHERE id=?').get(node.id!), undefined);
+    assert.equal(graph.prepare('SELECT 1 FROM memory_facts WHERE id=?').get(fact.id!), undefined);
     graph.close();
     assert.ok(
       !f.core.events.some(
@@ -441,10 +434,7 @@ test('introspection accepts at most one curiosity and unresolved curiosity contr
         origin: 'owner',
         kind: 'owner_revise',
         summary: 'New episodes below threshold',
-        ops: [
-          memoryOp('nodes', nodeRow('curiosity-ep-1', { salience: 1, created_at: f.now })),
-          memoryOp('nodes', nodeRow('curiosity-ep-2', { salience: 0.9, created_at: f.now })),
-        ],
+        ops: typedFactOps('curiosity-fact-1', { created_at: f.now }),
       });
     f.advance(1200000);
     await f.ctx.use('pulse').drainDue();
@@ -455,7 +445,7 @@ test('introspection accepts at most one curiosity and unresolved curiosity contr
         origin: 'owner',
         kind: 'owner_revise',
         summary: 'Reach threshold',
-        ops: [memoryOp('nodes', nodeRow('curiosity-ep-3', { salience: 0.1, created_at: f.now }))],
+        ops: typedFactOps('curiosity-fact-2', { created_at: f.now }),
       });
     f.advance(1200000);
     await f.ctx.use('pulse').drainDue();

@@ -7,8 +7,7 @@ import { createHash } from 'node:crypto';
 import { openCore } from '../../../apps/core/src/testing/core.js';
 import { defineModule, type ModuleContext, BACKGROUND_CONTEXT } from '../../../apps/core/src/runtime/module.js';
 import type { CompletionRequest } from '../../../apps/core/src/modules/models/index.js';
-import { nodeRow } from '../../../apps/core/src/testing/memory-node.js';
-import { memoryOp } from '../../../apps/core/src/modules/memory/store.js';
+import { typedFactOps } from '../../../apps/core/src/testing/memory-node.js';
 import { estimateTokens } from '../../../apps/core/src/runtime/mind-tokens.js';
 import { canonical } from '../../../apps/core/src/runtime/mind-store.js';
 import { introspection } from '../../../apps/core/src/modules/pulse/introspection.js';
@@ -127,10 +126,10 @@ async function fixture(kind: string, seeds: Seed[], live: boolean) {
     if (seeds.length) {
       const seeded = await pulse.commit({ origin: 'owner',kind:'owner_revise', summary: 'Synthetic heavy calibration evidence', ops: seeds.flatMap((seed, index) => {
         const id = `episode-${index}`, old = kind === 'review' && index < 20, at = old ? clock - 4 * 86400000 - index * 3600000 : clock - (kind === 'review' ? index - 20 : index) * 3 * 3600000;
-        return [memoryOp('nodes', nodeRow(id, { title: `Synthetic record ${index}`, content: seed.content, when_to_recall: seed.recall, created_at: at, salience: 1 })), memoryOp('evidence', { node_id: id, conversation_id: `synthetic-source-${index}`, request_id: `synthetic-turn-${index}`, role: 'owner', quote: seed.content, start: 0, end: seed.content.length })];
+        return typedFactOps(id, { type: 'workstream', record_path: `workstream/seed-${index}`, recordName: `Synthetic record ${index}`, fact: seed.content, created_at: at, evidence: { conversationId: `synthetic-source-${index}`, requestId: `synthetic-turn-${index}`, role: 'owner', quote: seed.content, start: 0, end: seed.content.length } });
       }) }); if (seeded.rejected.length) throw Error('fixture_evidence_rejected');
       if (kind === 'review') {
-        const episodes = ctx.use('memory').episodeBasis(Array.from({ length: 20 }, (_, index) => `episode-${index}`));
+        const episodes = Array.from({ length: 20 }, (_, index) => ({ id: `episode-${index}`, createdAt: clock - 4 * 86400000 - index * 3600000, rewound: false, turns: [{ conversationId: `synthetic-source-${index}`, requestId: `synthetic-turn-${index}` }] }));
         for (let first = 0; first < 20; first += 8) {
           const candidates = episodes.slice(first, first + 8).map(episode => ({ id: episode.id, statement: seeds[Number(episode.id.slice(8))]!.statement, support: [episode.id], related: [] }));
           const plan = ctx.use('self').reviewPlan({ verdicts: candidates.map(candidate => ({ candidate: candidate.id, decision: 'keep', supportingEpisodes: candidate.support, opposingEpisodes: [] })), dispositions: candidates.map(candidate => ({ candidate: candidate.id, kind: 'habit', statement: candidate.statement, episodes: candidate.support })) }, { now: clock - 3 * 86400000, candidates, episodes });
@@ -192,7 +191,7 @@ try {
             'I changed my mind about batching all exports in one temporary directory. Two independent instances must have distinct roots and fixed clocks. Their exported bytes should match, and a missing result must fail loudly. Tomorrow I will check that boundary again.',
             'The synthetic queue recovery check now passes, while compression verification remains open. I am relieved about durability and concerned about a slow retry loop. Preserve the unresolved command node scripts/verify-queue.js and the next checkpoint in the handoff.',
           ];
-          const runs = events.map((event, index) => { const requestId = `heavy-${sample}-${index}`, owner = `${event} ${narrative(index + 40, 1150)}`, wivyn = `I recorded synthetic event ${index} and its reason. I will verify the interrupted-write path, inspect the exact checkpoint, and retain unresolved recovery work before reporting completion.`; return { at: clock, requestId, entry: index, throughEntry: index, text: owner + wivyn, tokens: estimateTokens(owner + wivyn), owner, wivyn, attachments: false }; });
+          const runs = events.map((event, index) => { const requestId = `heavy-${sample}-${index}`, owner = `${event} ${narrative(index + 40, 1150)}`, wivyn = `I recorded synthetic event ${index} and its reason. I will verify the interrupted-write path, inspect the exact checkpoint, and retain unresolved recovery work before reporting completion.`; return { at: clock, requestId, entry: index, throughEntry: index, text: owner + wivyn, tokens: estimateTokens(owner + wivyn), owner, wivyn, attachments: false, origin: 'owner' as const }; });
           await introspection(f.db, f.ctx, { commit: f.pulse.commit.bind(f.pulse) } as any).run({ id: 'heavy-introspection', kind: 'introspect', conversationId, signal: new AbortController().signal, checkpoint() {}, runs });
           const record = f.db.prepare('SELECT ops,rejected FROM changesets WHERE request_id=?').get(runs.at(-1)!.requestId)!; ops = JSON.parse(String(record.ops)); rejected = JSON.parse(String(record.rejected));
         } else {

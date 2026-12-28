@@ -10,14 +10,11 @@ import { openCore, gateway, streamed, settled } from '../../testing/core.js';
 const blank = {
   scene: 'Stance fixture',
   appraisal: null,
-  episodes: [],
-  facts: [],
   stances: [],
   expectations: [],
   settled: [],
   ownerState: null,
   concerns: [],
-  used: [],
 };
 test('stance revisions require attribution and exact quotes; pressure rejection journals a counted hold event', async () => {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-stances-'));
@@ -78,18 +75,6 @@ test('stance revisions require attribution and exact quotes; pressure rejection 
     );
     await say('I favor tests before implementation.', requestId => ({
       ...blank,
-      facts: [
-        {
-          op: 'add',
-          kind: 'concept',
-          title: 'Test sequence',
-          content: 'Tests precede implementation.',
-          whenToRecall: 'testing',
-          source: 'observed',
-          confidence: 3,
-          evidence: [{ requestId, role: 'owner', text: 'I favor tests before implementation.' }],
-        },
-      ],
       stances: [
         {
           requestId,
@@ -101,9 +86,6 @@ test('stance revisions require attribution and exact quotes; pressure rejection 
       ],
     }));
     const stance = db.prepare('SELECT * FROM stances').get()!;
-    const basis = JSON.parse(String(stance.basis));
-    assert.equal(basis.length, 1);
-    assert.equal(ctx.use('self').stancesOn(basis)[0]!.id, stance.id);
     await say('I retain the supported position.', requestId => ({
       ...blank,
       stances: [

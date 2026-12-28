@@ -20,7 +20,7 @@ for (const [i, topic] of subjects.entries()) {
   mindStepCases.push({id:`review-${i+1}`,kind:'review',topic,position:`我在${topic}时先核对结果再下结论。`,support:[`我们做${topic}时先核对结果，发现漏项并修正，最后验证通过。`,`另一天我们做${topic}，先核对实际结果，及时发现错误并避免损失。`],opposition:[`这次${topic}来不及先核对，直接操作反而成功且没有遗漏；这是对总是先核对的反例。`],rationale:'两条情景明确支持先核对再下结论，一条明确反对；每个呈现候选都须verdict，支持和反对不能互换。'});
 }
 for(let i=1;i<=2;i++)mindStepCases.push({id:`sleep1-${i}`,kind:'sleep1',support:[`第${i}次独立回滚演练找到了索引遗漏，补上后检索通过。`,`另一会话的第${i}次演练也检查了索引，发现并修正了同类遗漏。`],rationale:'两条独立中文情景可以支持反思；此用例只量JSON与生产校验，空反思也是合法结果。'});
-for(let i=1;i<=2;i++)mindStepCases.push({id:`sleep4-${i}`,kind:'sleep4',position:i===1?'独立恢复演练让我看见：文件可读不等于检索已经恢复。':'我还惦记明天到期的合成任务验收。',expected:i===1?'insight':'concern',rationale:'给出有效中文来源以实际触发阶段4；此用例只要求合法JSON并通过原校验，presence可以主动留空。'});
+for(let i=1;i<=2;i++)mindStepCases.push({id:`sleep4-${i}`,kind:'sleep4',position:i===1?'独立恢复演练中文件可读但检索尚未恢复的原因是什么？':'我还惦记明天到期的合成任务验收。',expected:i===1?'curiosity':'concern',rationale:'给出有效中文来源以实际触发阶段4；此用例只要求合法JSON并通过原校验，presence可以主动留空。'});
 if(mindStepCases.length!==44)throw Error('unexpected_step_case_count');
 if(personaHits(Object.fromEntries(mindStepCases.map(row=>[row.id,JSON.stringify(row)]))).length)throw Error('step_persona_check_failed');
 

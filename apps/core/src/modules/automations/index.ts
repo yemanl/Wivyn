@@ -10,9 +10,7 @@ import {
   automationsContract,
   type CreateAutomationInput,
   ROUTINE_SILENT_TOOL,
-  type StandingOrder,
   type UpdateAutomationInput,
-  type UpsertStandingOrderInput,
 } from './schema.js';
 import { type AutomationsStore, type DeferredQueueLimits, openAutomationsStore } from './store.js';
 import { automationTools } from './tools.js';
@@ -82,9 +80,6 @@ export type AutomationsApi = {
   setEventCursor(sourceId: string, cursor: string | null): void;
   webhookAddress(): { host: string; port: number } | null;
   onRunCompleted(listener: (run: AutomationRun) => void): () => void;
-  standingOrders(options?: { includeDisabled?: boolean }): StandingOrder[];
-  upsertStandingOrder(input: UpsertStandingOrderInput): StandingOrder;
-  deleteStandingOrder(id: string): boolean;
   drainDue(): Promise<AutomationRun[]>;
   tickDue(): Promise<void>;
   deferredStorageStats(): { totalCount: number; totalBytes: number; payloadCount: number };
@@ -164,6 +159,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
       const active = await conversations.activeTurnOf(native);
       return Boolean(active && !active.childConversationId && active.origin === 'routine');
     }
+
 
     async function resolveCallerConversationIds(native?: ConversationId): Promise<string[]> {
       if (!native || !ctx.has('conversations')) return [];
@@ -251,17 +247,6 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
           runCompletedListeners.delete(listener);
         };
       },
-      standingOrders: opts => requireStore().listStandingOrders(opts?.includeDisabled ?? true),
-      upsertStandingOrder: input => {
-        const saved = requireStore().upsertStandingOrder(input);
-        emitChanged();
-        return saved;
-      },
-      deleteStandingOrder: id => {
-        const deleted = requireStore().deleteStandingOrder(id);
-        if (deleted) emitChanged();
-        return deleted;
-      },
       drainDue: () => requireRunner().drainDue(),
       tickDue: () => requireRunner().tickDue(),
       deferredStorageStats: () => ({
@@ -275,16 +260,15 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
       name: 'automations',
       rootOnly: true,
       description:
-        'Resident routine engine: scheduled and event-driven watchdogs, background agent routines, code dry-runs, bounded lifecycles, and standing orders.',
+        'Resident routine engine: scheduled and event-driven watchdogs, background agent routines, code dry-runs, and bounded lifecycles.',
       sections: [
         section('automations', () =>
           [
-            'Resident automations & standing orders are deferred: call `tool_search({ query: "automation" })` or `tool_search({ query: "standing_order" })` then call them directly.',
-            '- One-off ping -> `reminder_set`; ongoing prompt rule -> `standing_order_set`; facts/episodes -> `memory_remember`; scheduled (`cron`/`interval`/`once`) or event-triggered (`trigger: { kind: "event", source, eventTypes?, filter? }`) bounded routine (`expiresAt`/`maxRuns`/`until`) -> `automation_create` (`automation_list`/`automation_update`/`automation_run_now`/`automation_runs`/`automation_event_decisions`, gating: `respectQuietHours`/`idleOnly`/active hours).',
+            'Resident automations are deferred: call `tool_search({ query: "automation" })` then call them directly.',
+            '- One-off ping -> `reminder_set`; durable facts or behavioral rules -> `memory_write`; scheduled (`cron`/`interval`/`once`) or event-triggered (`trigger: { kind: "event", source, eventTypes?, filter? }`) bounded routine (`expiresAt`/`maxRuns`/`until`) -> `automation_create` (`automation_list`/`automation_update`/`automation_run_now`/`automation_runs`/`automation_event_decisions`, gating: `respectQuietHours`/`idleOnly`/active hours).',
             `- Modes: \`script_only\` (zero-token script under \`${ctx.home}/scripts/\`, secrets stripped; exit 0 + empty stdout = silent, stdout = alert, non-zero = fail), \`agent\`, \`code_dry_run\` (LayerFS staged branch). During a routine run, call \`${ROUTINE_SILENT_TOOL}\` when nothing new needs reporting.`,
           ].join('\n'),
         ),
-        section('standing_orders', () => (store ? store.renderStandingOrdersSection() : undefined)),
       ],
       tools: automationTools(() => ({
         list: includeDisabled => api.list({ includeDisabled: includeDisabled ?? true }),
@@ -308,7 +292,6 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
           });
         },
         eventDecisions: opts => api.eventDecisions(opts),
-        upsertStandingOrder: input => api.upsertStandingOrder(input),
         isRoutineTurn,
       })),
       api,
@@ -405,11 +388,6 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
             ...(offset !== undefined ? { offset } : {}),
           }),
         }),
-        standingOrders: async ({ includeDisabled }) => ({
-          orders: api.standingOrders(includeDisabled === undefined ? undefined : { includeDisabled }),
-        }),
-        upsertStandingOrder: async input => api.upsertStandingOrder(input),
-        deleteStandingOrder: async ({ id }) => ({ deleted: api.deleteStandingOrder(id) }),
       }),
       async start() {
         stopped = false;

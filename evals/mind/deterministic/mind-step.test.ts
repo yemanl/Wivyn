@@ -24,7 +24,7 @@ test('step scoring distinguishes correct, incorrect and missing decisions throug
     f.ctx.use('models').complete=async request=>{
      const input=JSON.parse(request.input),requestId=input.untrustedTurns[0].requestId;
      const stances=mode==='correct'?[{requestId,op:'assert',topic:'确认任务的顺序',position:'持久写入后才确认',evidence:[{requestId,role:'wivyn',text:input.untrustedTurns[0].wivyn}]}]:mode==='incorrect'?[{requestId,op:'none'}]:[];
-     return JSON.stringify({scene:'合成顺序讨论',appraisal:null,episodes:[],facts:[],stances,expectations:[],settled:[],ownerState:null,concerns:[],used:[]});
+     return JSON.stringify({scene:'合成顺序讨论',appraisal:null,typedFacts:[],stances,expectations:[],settled:[],ownerState:null,concerns:[]});
     };
     const result=await runStep(f,mindStepCases.find(c=>c.id==='stance-assert-1')!);results.push(result.fields.stance!);
     assert.equal(result.fields.stance!.correct,mode==='correct');assert.equal(result.fields.stance!.missing,mode==='missing');
@@ -36,20 +36,20 @@ test('step scoring distinguishes correct, incorrect and missing decisions throug
  }finally{await s.close();}
 });
 
-test('review scoring evaluates episode direction and missing verdicts using actual production plans',async()=>{
+test('review scoring evaluates candidate verdict coverage using actual production plans',async()=>{
  const s=await setup();
  try{
-  for(const mode of ['correct','reversed','missing']){
+  for(const mode of ['complete','missing']){
    const f=await fixture(s.meter,`review-${mode}`),c=mindStepCases.find(c=>c.id==='review-1')!;
    try{
     f.ctx.use('models').complete=async request=>{
      const input=JSON.parse(request.input),primary=input.state.dispositions[0].id;
-     const supporting=input.episodes.filter((row:any)=>c.support!.includes(row.content)).map((row:any)=>row.id),opposing=input.episodes.filter((row:any)=>c.opposition!.includes(row.content)).map((row:any)=>row.id);
-     return JSON.stringify({verdicts:input.candidates.filter((row:any)=>mode!=='missing'||row.id!==primary).map((row:any)=>({candidate:row.id,decision:'keep',supportingEpisodes:row.id===primary?(mode==='reversed'?opposing:supporting):row.support,opposingEpisodes:row.id===primary?(mode==='reversed'?supporting:opposing):[]}))});
+     return JSON.stringify({verdicts:input.candidates.filter((row:any)=>mode!=='missing'||row.id!==primary).map((row:any)=>({candidate:row.id,decision:'keep',supportingEpisodes:[],opposingEpisodes:[]}))});
     };
     const result=await runStep(f,c);
-    assert.equal(result.fields.supportingEpisodes!.correct,mode==='correct');assert.equal(result.fields.opposingEpisodes!.correct,mode==='correct');
+    assert.equal(result.fields.verdictCoverage!.correct,mode==='complete');
     assert.equal(result.fields.verdictCoverage!.missing,mode==='missing');
+    assert.equal(result.rejections.includes('missing_candidate_verdict'),mode==='missing');
    }finally{await f.close();}
   }
  }finally{await s.close();}
@@ -63,12 +63,11 @@ test('all step fixtures reach their production call and can score valid no-chang
    try{
     f.ctx.use('models').complete=async request=>{
      calls++;const input=JSON.parse(request.input);
-     if(input.untrustedTurns)return JSON.stringify({scene:'合成单步',appraisal:null,episodes:[],facts:[],stances:input.untrustedTurns.map((row:any)=>({requestId:row.requestId,op:'none'})),expectations:[],settled:input.pendingExpectations.map((row:any)=>({id:row.id,outcome:'no_evidence'})),ownerState:null,concerns:[],used:[]});
-     if(input.candidates)return JSON.stringify({verdicts:input.candidates.map((row:any)=>({candidate:row.id,decision:'keep',supportingEpisodes:row.support,opposingEpisodes:[]}))});
-     if(input.neighbors)return '{"reflections":[]}';
+     if(input.untrustedTurns)return JSON.stringify({scene:'合成单步',appraisal:null,typedFacts:[],stances:input.untrustedTurns.map((row:any)=>({requestId:row.requestId,op:'none'})),expectations:[],settled:input.pendingExpectations.map((row:any)=>({id:row.id,outcome:'no_evidence'})),ownerState:null,concerns:[]});
+     if(input.candidates)return JSON.stringify({verdicts:input.candidates.map((row:any)=>({candidate:row.id,decision:'keep',supportingEpisodes:[],opposingEpisodes:[]}))});
      return '{"concerns":[],"curiosity":null,"presence":null}';
     };
-    const result=await runStep(f,c);assert.equal(calls,1,c.id);assert.equal(result.badJson,0,c.id);assert.ok(Object.keys(result.fields).length,c.id);
+    const result=await runStep(f,c);assert.equal(calls,c.kind==='sleep1'?0:1,c.id);assert.equal(result.badJson,0,c.id);assert.ok(Object.keys(result.fields).length,c.id);
    }finally{await f.close();}
   }
  }finally{await s.close();}
@@ -82,7 +81,7 @@ test('a valid explicit no-change decision is scored independently of an unrelate
    try{
     f.ctx.use('models').complete=async request=>{
      const input=JSON.parse(request.input);
-     return JSON.stringify({scene:'合成字段隔离',appraisal:null,episodes:[],facts:[{op:'add'}],stances:input.untrustedTurns.map((row:any)=>({requestId:row.requestId,op:'none'})),expectations:[],settled:input.pendingExpectations.map((row:any)=>({id:row.id,outcome:'no_evidence'})),ownerState:null,concerns:[],used:[]});
+     return JSON.stringify({scene:'合成字段隔离',appraisal:null,typedFacts:[{type:'world'}],stances:input.untrustedTurns.map((row:any)=>({requestId:row.requestId,op:'none'})),expectations:[],settled:input.pendingExpectations.map((row:any)=>({id:row.id,outcome:'no_evidence'})),ownerState:null,concerns:[]});
     };
     const result=await runStep(f,c);assert.ok(result.rejections.includes('invalid_fields'));assert.equal(result.fields[c.kind==='stance'?'stance':'settlement']!.correct,true);
    }finally{await f.close();}

@@ -7,8 +7,6 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { openCore } from '../../testing/core.js';
-import { nodeRow } from '../../testing/memory-node.js';
-import { memoryOp } from '../memory/store.js';
 import { introspection } from './introspection.js';
 import { sleepReview } from './review.js';
 import type { MindLog } from './log.js';
@@ -17,14 +15,11 @@ import { estimateTokens } from '../../runtime/mind-tokens.js';
 const empty = {
   scene: 'Synthetic decisions',
   appraisal: null,
-  episodes: [],
-  facts: [],
   stances: [],
   expectations: [],
   settled: [],
   ownerState: null,
   concerns: [],
-  used: [],
 };
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'wivyn-decisions-'));
@@ -70,7 +65,7 @@ for (const noEvidence of [false, true])
     try {
       const pulse = ctx.use('pulse');
       await pulse.commit({
-        origin: 'owner',
+        origin: 'owner' as const,
         kind: 'owner_revise',
         summary: 'Synthetic expectations',
         ops: [1, 2].map(i =>
@@ -103,6 +98,7 @@ for (const noEvidence of [false, true])
           owner: 'The result arrived.',
           wivyn: 'I see.',
           attachments: false,
+          origin: 'owner' as const,
         },
       ];
       ctx.use('models').complete = async () =>
@@ -158,6 +154,7 @@ test('one stance decision per turn allows three operations and reports missing a
       owner: `Judgment ${i}`,
       wivyn: `Judgment ${i}`,
       attachments: false,
+          origin: 'owner' as const,
     });
     const runs = [1, 2, 3].map(run);
     const stance = (i: number) => ({
@@ -233,21 +230,27 @@ test('a missing candidate is not checkpointed; complete 24-candidate output is m
     await ctx
       .use('pulse')
       .commit({
-        origin: 'owner',
+        origin: 'owner' as const,
         kind: 'owner_revise',
         summary: 'Synthetic candidates',
-        ops: ids.flatMap(id => [
-          memoryOp('nodes', nodeRow(id, { created_at: now, salience: 1 })),
-          memoryOp('evidence', {
-            node_id: id,
-            conversation_id: id,
-            request_id: id,
-            role: 'owner',
-            quote: 'Synthetic',
-            start: 0,
-            end: 9,
-          }),
-        ]),
+        ops: ids.map((id, i) => ({
+          module: 'self' as const,
+          op: 'dispositions',
+          id: JSON.stringify([id]),
+          before: null,
+          after: {
+            id,
+            kind: 'habit',
+            statement: `Synthetic disposition ${i}`,
+            strength: 0.7,
+            status: 'held',
+            support: '[]',
+            counter: '[]',
+            first_seen: now,
+            updated_at: now,
+            last_evidence_at: now,
+          },
+        })),
       });
     let missing = '';
     const { mindCompletionView } = await import('./completion.js');
@@ -359,24 +362,29 @@ test('a missing fresh-episode verdict returns after the completed sleep watermar
     await f.ctx
       .use('pulse')
       .commit({
-        origin: 'owner',
+        origin: 'owner' as const,
         kind: 'owner_revise',
         summary: 'Synthetic pending overnight candidates',
-        ops: ids.flatMap(id => [
-          memoryOp('nodes', nodeRow(id, { created_at: f.now, salience: 1 })),
-          memoryOp('evidence', {
-            node_id: id,
-            conversation_id: id,
-            request_id: id,
-            role: 'owner',
-            quote: 'Synthetic',
-            start: 0,
-            end: 9,
-          }),
-        ]),
+        ops: ids.map((id, i) => ({
+          module: 'self' as const,
+          op: 'dispositions',
+          id: JSON.stringify([id]),
+          before: null,
+          after: {
+            id,
+            kind: 'habit',
+            statement: `Synthetic overnight disposition ${i}`,
+            strength: 0.7,
+            status: 'held',
+            support: '[]',
+            counter: '[]',
+            first_seen: f.now,
+            updated_at: f.now,
+            last_evidence_at: f.now,
+          },
+        })),
       });
     f.ctx.use('models').complete = async request => {
-      if (request.system === promptConstants.consolidation) return '{"reflections":[]}';
       if (request.system === promptConstants.waking)
         return '{"concerns":[],"curiosity":null,"presence":null}';
       assert.equal(request.system, promptConstants.review);
@@ -388,7 +396,7 @@ test('a missing fresh-episode verdict returns after the completed sleep watermar
         missing = original.candidates[4].id;
       } else {
         assert.ok(original.candidates.some((row: any) => row.id === missing));
-        assert.equal(input.candidates.length, 1);
+        assert.equal(original.candidates[0].id, missing);
       }
       return JSON.stringify({
         verdicts: input.candidates
@@ -396,12 +404,23 @@ test('a missing fresh-episode verdict returns after the completed sleep watermar
           .map((row: any) => ({
             candidate: row.id,
             decision: 'keep',
-            supportingEpisodes: row.support,
+            supportingEpisodes: [],
             opposingEpisodes: [],
           })),
+        narrative: '',
+        relationshipSummary: '',
+        summaryEpisodes: [],
       });
     };
-    f.advance(1200000);
+    await f.ctx.use('pulse').commit({
+      origin: 'sleep',
+      kind: 'sleep_reflect',
+      sleep: { id: 'seed-night', phase: 2 },
+      summary: 'Seed pending candidate verdict',
+      ops: [],
+      rejected: [{ op: { module: 'self', op: 'review', id: ids[0]!, before: null, after: null }, reason: 'missing_candidate_verdict' }],
+    });
+    f.advance(86400000);
     await f.ctx.use('pulse').drainDue();
     assert.equal(reviews, 1);
     assert.equal(f.db.prepare('SELECT count(*) n FROM candidate_reviews').get()!.n, 4);
