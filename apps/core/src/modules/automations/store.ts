@@ -256,6 +256,12 @@ export async function openAutomationsStore(
       if (input.clearUntil && input.until !== undefined && input.until !== null) {
         throw new ModuleError('invalid_update');
       }
+      if (input.clearDeliveryTarget && input.deliveryTarget !== undefined && input.deliveryTarget !== null) {
+        throw new ModuleError('invalid_update');
+      }
+      if (input.clearTopic && input.topic !== undefined && input.topic !== null) {
+        throw new ModuleError('invalid_update');
+      }
       const mode = input.mode ?? cur.mode;
       const trigger: AutomationTrigger = input.trigger ?? cur.trigger;
       const until: AutomationUntil | null = input.clearUntil
@@ -280,11 +286,16 @@ export async function openAutomationsStore(
         input.activeHoursStartMinute === undefined ? cur.activeHoursStartMinute : input.activeHoursStartMinute;
       const delivery = input.delivery ?? cur.delivery;
       const deliveryChannel = input.deliveryChannel ?? cur.deliveryChannel;
-      const deliveryTarget =
-        input.deliveryTarget === undefined
+      const deliveryTarget = input.clearDeliveryTarget
+        ? null
+        : input.deliveryTarget === undefined
           ? cur.deliveryTarget
           : normalizeDeliveryTarget(input.deliveryTarget);
-      const topic = input.topic === undefined ? cur.topic : normalizeAutomationTopic(input.topic);
+      const topic = input.clearTopic
+        ? null
+        : input.topic === undefined
+          ? cur.topic
+          : normalizeAutomationTopic(input.topic);
       const urgency = input.urgency ?? cur.urgency;
       const activeEnd =
         input.activeHoursEndMinute === undefined ? cur.activeHoursEndMinute : input.activeHoursEndMinute;
@@ -731,6 +742,8 @@ export async function openAutomationsStore(
     eventId?: string;
     status?: AutomationRunStatus;
     sinceMs?: number;
+    afterId?: string;
+    excludeRunning?: boolean;
   };
 
   function buildRunsWhere(options?: RunsFilterOptions): { where: string; params: Array<string | number> } {
@@ -752,9 +765,19 @@ export async function openAutomationsStore(
       clauses.push('status = ?');
       params.push(options.status);
     }
+    if (options?.excludeRunning) {
+      clauses.push("status != 'running'");
+    }
     if (options?.sinceMs !== undefined) {
-      clauses.push('((finished_at IS NOT NULL AND finished_at > ?) OR (finished_at IS NULL AND started_at > ?))');
-      params.push(options.sinceMs, options.sinceMs);
+      if (options.afterId !== undefined) {
+        clauses.push(
+          '(COALESCE(finished_at, started_at) > ? OR (COALESCE(finished_at, started_at) = ? AND id > ?))',
+        );
+        params.push(options.sinceMs, options.sinceMs, options.afterId);
+      } else {
+        clauses.push('COALESCE(finished_at, started_at) > ?');
+        params.push(options.sinceMs);
+      }
     }
     return { where: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '', params };
   }
@@ -767,14 +790,20 @@ export async function openAutomationsStore(
     return Number(row?.count ?? 0);
   }
 
-  function listRuns(options?: RunsFilterOptions & { limit?: number; offset?: number }): AutomationRun[] {
+  function listRuns(
+    options?: RunsFilterOptions & { order?: 'asc' | 'desc'; limit?: number; offset?: number },
+  ): AutomationRun[] {
     const limit = Math.min(Math.max(options?.limit ?? 50, 1), 200);
     const offset = Math.max(options?.offset ?? 0, 0);
     const { where, params } = buildRunsWhere(options);
     params.push(limit, offset);
+    const orderBy =
+      options?.order === 'asc'
+        ? 'ORDER BY COALESCE(finished_at, started_at) ASC, id ASC'
+        : 'ORDER BY started_at DESC, rowid DESC';
     return (
       db
-        .prepare(`SELECT * FROM automation_runs ${where} ORDER BY started_at DESC, rowid DESC LIMIT ? OFFSET ?`)
+        .prepare(`SELECT * FROM automation_runs ${where} ${orderBy} LIMIT ? OFFSET ?`)
         .all(...params) as DbRow[]
     ).map(toRun);
   }
@@ -806,11 +835,11 @@ export async function openAutomationsStore(
     return Boolean(row?.found);
   }
 
-  function recoverInterruptedRuns(): number {
+  function recoverInterruptedRunsReturning(): AutomationRun[] {
     const rows = db
       .prepare("SELECT id FROM automation_runs WHERE status = 'running' AND request_id IS NULL")
       .all() as Array<{ id: string }>;
-    let recovered = 0;
+    const recovered: AutomationRun[] = [];
     const ts = now();
     for (const row of rows) {
       const result = finalizeRun(row.id, {
@@ -818,9 +847,13 @@ export async function openAutomationsStore(
         error: 'interrupted_by_restart',
         finishedAtMs: ts,
       });
-      if (result.transitioned) recovered += 1;
+      if (result.transitioned) recovered.push(result.run);
     }
     return recovered;
+  }
+
+  function recoverInterruptedRuns(): number {
+    return recoverInterruptedRunsReturning().length;
   }
 
   return {
@@ -857,6 +890,7 @@ export async function openAutomationsStore(
     countRunningRuns,
     hasAllowedEventDecision,
     recoverInterruptedRuns,
+    recoverInterruptedRunsReturning,
     ...eventAuditOps,
     close() {
       db.close();

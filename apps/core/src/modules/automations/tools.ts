@@ -276,6 +276,8 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
         deliveryChannel: Type.Optional(deliveryChannelSchema),
         deliveryTarget: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
         topic: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 64 }), Type.Null()])),
+        clearDeliveryTarget: Type.Optional(Type.Boolean()),
+        clearTopic: Type.Optional(Type.Boolean()),
         urgency: Type.Optional(urgencySchema),
       }),
       async execute(input) {

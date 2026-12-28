@@ -66,6 +66,9 @@ export type AutomationsApi = {
     eventId?: string;
     status?: AutomationRunStatus;
     sinceMs?: number;
+    afterId?: string;
+    excludeRunning?: boolean;
+    order?: 'asc' | 'desc';
     limit?: number;
     offset?: number;
   }): AutomationRun[];
@@ -76,6 +79,8 @@ export type AutomationsApi = {
     eventId?: string;
     decision?: AutomationEventDecisionKind;
     sinceMs?: number;
+    afterId?: string;
+    order?: 'asc' | 'desc';
     limit?: number;
     offset?: number;
   }): AutomationEventDecision[];
@@ -119,6 +124,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
     });
     let startupPromise: Promise<void> | undefined;
     let builtinWebhook: WebhookEventSource | undefined;
+    let recoveredInterruptedRuns: AutomationRun[] = [];
     const startedSources: EventSource[] = [];
     const activeOwnerConversations = new Set<string>();
     const runCompletedListeners = new Set<(run: AutomationRun) => void>();
@@ -400,7 +406,7 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
         });
         startedSources.length = 0;
         store = await openAutomationsStore(ctx.directory, ctx.now, ctx.home, options.deferredLimits);
-        store.recoverInterruptedRuns();
+        recoveredInterruptedRuns = store.recoverInterruptedRunsReturning();
         if (ctx.has('conversations')) {
           const convApi = ctx.use('conversations');
           unsubscribeWorking = convApi.onWorking((id, working, activity) => {
@@ -431,6 +437,14 @@ export function automationsModule(options: AutomationsModuleOptions = {}) {
       },
       ready() {
         if (stopped) return;
+        if (recoveredInterruptedRuns.length > 0) {
+          const recovered = recoveredInterruptedRuns;
+          recoveredInterruptedRuns = [];
+          emitChanged();
+          for (const run of recovered) {
+            notifyRunCompleted(run);
+          }
+        }
         const sources = collectEventSources();
         startupPromise = (async () => {
           if (ctx.has('conversations')) {

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { defineTool, type ModuleContext, type ModuleTool, Type } from '../../runtime/module.js';
 import {
   formatScheduleOverview,
@@ -80,7 +81,10 @@ export function renderChannelsSection(config: StoredTelegramConfig, connected: b
 export function createTelegramSendTool(opts: {
   ctx: ModuleContext;
   getConfig: () => StoredTelegramConfig;
-  sendToChats: (text: string, targets: readonly string[]) => Promise<{ sentCount: number; chatIds: string[] }>;
+  sendToChats: (
+    text: string,
+    targets: readonly string[],
+  ) => Promise<{ sentCount: number; chatIds: string[]; failedChatIds?: string[]; errors?: Record<string, string> }>;
 }): ModuleTool {
   return {
     ...defineTool({
@@ -132,49 +136,83 @@ export function createTelegramSendTool(opts: {
           convApi && typeof convApi.provenanceOf === 'function'
             ? await convApi.provenanceOf(call.conversationId, call.taskId)
             : undefined;
-        if (prov && prov.provenance !== 'owner' && opts.ctx.has('proactivity')) {
+        const isConfirmedOwner = prov?.provenance === 'owner';
+        if (!isConfirmedOwner) {
+          if (!opts.ctx.has('proactivity')) {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: 'owner_provenance_required' }],
+            };
+          }
+          const callId = call.callId || randomUUID();
+          const routineId = prov?.provenance === 'routine' ? prov.routine?.automationId : undefined;
+          const automation =
+            routineId && opts.ctx.has('automations')
+              ? opts.ctx.use('automations').get(routineId)
+              : undefined;
           const sourceKind =
-            prov.provenance === 'routine'
+            prov?.provenance === 'routine'
               ? ('routine' as const)
-              : prov.provenance === 'backgroundTask'
+              : prov?.provenance === 'backgroundTask'
                 ? ('task' as const)
-                : prov.provenance === 'pulse'
+                : prov?.provenance === 'pulse'
                   ? ('presence' as const)
                   : ('system' as const);
           const topic =
-            prov.provenance === 'routine'
-              ? 'routines'
-              : prov.provenance === 'backgroundTask'
+            prov?.provenance === 'routine'
+              ? (automation ? automation.topic : 'routines')
+              : prov?.provenance === 'backgroundTask'
                 ? 'tasks'
-                : prov.provenance === 'pulse'
+                : prov?.provenance === 'pulse'
                   ? 'presence'
                   : null;
+          const delivery = prov?.provenance === 'routine' ? (automation?.delivery ?? 'immediate') : 'immediate';
+          const channelOverride =
+            prov?.provenance === 'routine' && automation?.deliveryChannel === 'desktop'
+              ? ('desktop' as const)
+              : ('telegram' as const);
+          const deliveryTarget =
+            prov?.provenance === 'routine' ? (automation?.deliveryTarget ?? null) : null;
+          const urgency = prov?.provenance === 'routine' ? (automation?.urgency ?? 'normal') : 'normal';
+          const title =
+            prov?.provenance === 'routine'
+              ? (automation?.name ?? prov.routine?.name ?? 'Routine message')
+              : 'Telegram message';
+
           const gated = opts.ctx.use('proactivity').submit({
-            dedupKey: `telegram_send:${call.callId}`,
+            dedupKey: `telegram_send:${callId}`,
             sourceKind,
-            sourceId: call.callId,
+            sourceId: callId,
+            automationId: routineId ?? null,
             topic,
-            urgency: 'normal',
-            channelOverride: 'telegram',
-            title: 'Telegram message',
+            urgency,
+            delivery,
+            channelOverride,
+            deliveryTarget,
+            restrictToChannels: ['telegram'],
+            title,
             body: text,
             telegramText: text,
-            conversationId: prov.rootConversationId,
-            requestId: prov.rootRequestId ?? null,
+            conversationId: prov?.rootConversationId ?? null,
+            requestId: prov?.rootRequestId ?? null,
           });
-          await gated.delivery;
+          const outcome = await gated.delivery;
+          const delivered = outcome.deliveredChatIds.length > 0;
+          const failed = outcome.decision === 'failed';
           return {
+            ...(failed ? { isError: true } : {}),
             output: [
               {
                 type: 'text',
                 text: JSON.stringify({
-                  ok: gated.decision === 'delivered',
+                  ok: delivered,
                   gated: true,
-                  decision: gated.decision,
-                  reason: gated.reason,
+                  decision: outcome.decision,
+                  reason: outcome.reason,
                   ledgerId: gated.ledgerId,
-                  sentCount: gated.decision === 'delivered' ? config.allowedChatIds.length : 0,
-                  chatIds: gated.decision === 'delivered' ? config.allowedChatIds : [],
+                  sentCount: outcome.deliveredChatIds.length,
+                  chatIds: outcome.deliveredChatIds,
+                  ...(outcome.failedChatIds.length > 0 ? { failedChatIds: outcome.failedChatIds } : {}),
                 }),
               },
             ],
@@ -183,6 +221,13 @@ export function createTelegramSendTool(opts: {
 
         try {
           const result = await opts.sendToChats(text, config.allowedChatIds);
+          if (result.sentCount === 0 && result.errors && Object.keys(result.errors).length > 0) {
+            const firstErr = Object.values(result.errors)[0] ?? 'unknown_error';
+            return {
+              isError: true,
+              output: [{ type: 'text', text: `telegram_send_failed: ${firstErr}` }],
+            };
+          }
           return {
             output: [
               {
@@ -191,6 +236,9 @@ export function createTelegramSendTool(opts: {
                   ok: result.sentCount > 0,
                   sentCount: result.sentCount,
                   chatIds: result.chatIds,
+                  ...(result.failedChatIds && result.failedChatIds.length > 0
+                    ? { failedChatIds: result.failedChatIds }
+                    : {}),
                 }),
               },
             ],

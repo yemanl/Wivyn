@@ -143,11 +143,15 @@ CREATE TABLE IF NOT EXISTS digest_items (
   source_kind TEXT NOT NULL
     CHECK(source_kind IN ('routine', 'reminder', 'presence', 'task', 'system')),
   source_id TEXT NOT NULL,
+  automation_id TEXT,
   topic TEXT,
   title TEXT NOT NULL,
   summary TEXT NOT NULL,
   conversation_id TEXT,
   request_id TEXT,
+  delivery_channel TEXT NOT NULL DEFAULT 'desktop'
+    CHECK(delivery_channel IN ('desktop', 'telegram', 'both')),
+  delivery_target TEXT,
   reason TEXT NOT NULL,
   status TEXT NOT NULL CHECK(status IN ('pending', 'included', 'expired', 'dropped')),
   briefing_id TEXT REFERENCES briefings(id) ON DELETE SET NULL,
@@ -169,10 +173,15 @@ CREATE TABLE IF NOT EXISTS briefing_cursors (
   last_checked_at INTEGER NOT NULL,
   last_delivered_at INTEGER,
   task_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  task_watermark_id TEXT NOT NULL DEFAULT '',
   routine_run_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  routine_run_watermark_id TEXT NOT NULL DEFAULT '',
   routine_decision_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  routine_decision_watermark_id TEXT NOT NULL DEFAULT '',
   memory_record_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  memory_record_watermark_path TEXT NOT NULL DEFAULT '',
   memory_fact_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  memory_fact_watermark_id TEXT NOT NULL DEFAULT '',
   snapshot_hashes_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(snapshot_hashes_json)),
   updated_at INTEGER NOT NULL
 );
@@ -186,7 +195,7 @@ CREATE TABLE IF NOT EXISTS proactive_ledger (
   topic TEXT,
   urgency TEXT NOT NULL CHECK(urgency IN ('urgent', 'normal', 'digest')),
   decision TEXT NOT NULL CHECK(decision IN (
-    'delivered', 'buffered_digest', 'deferred_quiet',
+    'pending', 'delivered', 'buffered_digest', 'deferred_quiet',
     'suppressed_muted', 'suppressed_budget', 'suppressed_dedup',
     'suppressed_no_channel', 'failed'
   )),
@@ -203,11 +212,38 @@ CREATE TABLE IF NOT EXISTS proactive_ledger (
 
 CREATE UNIQUE INDEX IF NOT EXISTS proactive_ledger_terminal_dedup
   ON proactive_ledger(dedup_key)
-  WHERE decision IN ('delivered', 'buffered_digest');
+  WHERE decision IN ('pending', 'delivered', 'buffered_digest');
 CREATE INDEX IF NOT EXISTS proactive_ledger_budget
   ON proactive_ledger(counts_toward_budget, created_at DESC);
 CREATE INDEX IF NOT EXISTS proactive_ledger_source
   ON proactive_ledger(source_kind, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS proactive_dispatches (
+  ledger_id TEXT PRIMARY KEY REFERENCES proactive_ledger(id) ON DELETE CASCADE,
+  dedup_key TEXT NOT NULL,
+  source_kind TEXT NOT NULL
+    CHECK(source_kind IN ('routine', 'reminder', 'presence', 'briefing', 'task', 'system')),
+  source_id TEXT NOT NULL,
+  desktop_pending INTEGER NOT NULL DEFAULT 0 CHECK(desktop_pending IN (0, 1)),
+  desktop_delivered INTEGER NOT NULL DEFAULT 0 CHECK(desktop_delivered IN (0, 1)),
+  desktop_payload_json TEXT CHECK(desktop_payload_json IS NULL OR json_valid(desktop_payload_json)),
+  telegram_pending_chats_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(telegram_pending_chats_json)),
+  telegram_delivered_chats_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(telegram_delivered_chats_json)),
+  telegram_payload_json TEXT CHECK(telegram_payload_json IS NULL OR json_valid(telegram_payload_json)),
+  counts_toward_budget INTEGER NOT NULL DEFAULT 0 CHECK(counts_toward_budget IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS proactive_dispatches_updated
+  ON proactive_dispatches(updated_at ASC);
+
+CREATE TABLE IF NOT EXISTS briefing_pending_commits (
+  briefing_id TEXT PRIMARY KEY,
+  ledger_id TEXT NOT NULL REFERENCES proactive_ledger(id) ON DELETE CASCADE,
+  payload_json TEXT NOT NULL CHECK(json_valid(payload_json)),
+  created_at INTEGER NOT NULL
+);
 `;
 
 export type ProactivityPreferencesPatch = {
@@ -220,6 +256,38 @@ export type ProactivityPreferencesPatch = {
   removeOverrides?: readonly RemoveOverrideInput[] | undefined;
 };
 
+export type DigestItemRecord = DigestItem & {
+  automationId: string | null;
+};
+
+export type TelegramDispatchPayload = {
+  defaultText?: string | undefined;
+  perChat?: Record<string, string> | undefined;
+};
+
+export type ProactiveDispatchRecord = {
+  ledgerId: string;
+  dedupKey: string;
+  sourceKind: ProactivitySourceKind;
+  sourceId: string;
+  desktopPending: boolean;
+  desktopDelivered: boolean;
+  desktopPayload: Notice | null;
+  telegramPendingChats: string[];
+  telegramDeliveredChats: string[];
+  telegramPayload: TelegramDispatchPayload | null;
+  countsTowardBudget: boolean;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type PendingBriefingCommitRecord = {
+  briefingId: string;
+  ledgerId: string;
+  payloadJson: string;
+  createdAt: number;
+};
+
 export type ProactiveCandidate = {
   dedupKey: string;
   sourceKind: ProactivitySourceKind;
@@ -230,10 +298,12 @@ export type ProactiveCandidate = {
   delivery?: AutomationDelivery | undefined;
   channelOverride?: AutomationDeliveryChannel | undefined;
   deliveryTarget?: string | null | undefined;
+  restrictToChannels?: readonly ('desktop' | 'telegram')[] | undefined;
   deferInsteadOfDigestOnQuiet?: boolean | undefined;
   title: string;
   body: string;
   telegramText?: string | undefined;
+  telegramPerChatTexts?: Record<string, string> | undefined;
   conversationId?: string | null | undefined;
   requestId?: string | null | undefined;
   noticeEventId?: string | undefined;
@@ -241,12 +311,22 @@ export type ProactiveCandidate = {
   durationMs?: number | undefined;
 };
 
+export type ProactiveDeliveryOutcome = {
+  decision: ProactivityDecision;
+  reason: string;
+  deliveredChannels: DeliveryChannel[];
+  deliveredChatIds: string[];
+  failedChatIds: string[];
+};
+
 export type ProactiveSubmitResult = {
   decision: ProactivityDecision;
   reason: string;
   ledgerId: string;
   approvedChannels: DeliveryChannel[];
-  delivery: Promise<void>;
+  sanitizedTitle: string;
+  sanitizedBody: string;
+  delivery: Promise<ProactiveDeliveryOutcome>;
 };
 
 export type BriefingSnapshotHashes = {
@@ -262,10 +342,15 @@ export type BriefingCursorRecord = {
   lastCheckedAt: number;
   lastDeliveredAt: number | null;
   taskWatermarkMs: number;
+  taskWatermarkId: string;
   routineRunWatermarkMs: number;
+  routineRunWatermarkId: string;
   routineDecisionWatermarkMs: number;
+  routineDecisionWatermarkId: string;
   memoryRecordWatermarkMs: number;
+  memoryRecordWatermarkPath: string;
   memoryFactWatermarkMs: number;
+  memoryFactWatermarkId: string;
   snapshotHashes: BriefingSnapshotHashes;
   updatedAt: number;
 };
@@ -278,6 +363,8 @@ export type ProactivityApi = {
   setOverride(input: SetOverrideInput): ProactivityOverride;
   removeOverride(scopeKind: OverrideScopeKind, scopeId: string): boolean;
   submit(candidate: ProactiveCandidate): ProactiveSubmitResult;
+  confirmDesktopDelivery(ledgerId: string, delivered: boolean): void;
+  sanitizeText(raw: string): string;
   canSurfacePresence(composedAtMs: number): boolean;
   generateBriefing(options?: {
     kind?: BriefingKind | undefined;

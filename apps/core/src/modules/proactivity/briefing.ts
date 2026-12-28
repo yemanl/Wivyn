@@ -1,109 +1,45 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type {
   Briefing,
-  BriefingDigestEntry,
   BriefingKind,
-  BriefingMemoryFactChange,
-  BriefingRoutineDeactivation,
-  BriefingRoutineRunChange,
+  BriefingNoiseCounters,
   BriefingSections,
-  BriefingTaskChange,
-  BriefingWorkstreamChange,
 } from '@wivyn/protocol';
-import { canonical } from '../../runtime/mind-store.js';
 import type { ModuleContext } from '../../runtime/module.js';
-import { type ProactivityGate, sanitizeOutreachObject, sanitizeOutreachText } from './gate.js';
+import { collectBriefingSources } from './briefing-collect.js';
+import {
+  briefingTitle,
+  buildCursorFromDeliveredPlans,
+  fitSectionsToCharBudget,
+  isChannelEligibleForRecipient,
+  type PendingBriefingPayload,
+  type RecipientPlan,
+  sectionsChangeCount,
+  sha256Hex,
+} from './briefing-helpers.js';
+import type { ProactivityGate } from './gate.js';
+import {
+  expandChannel,
+  resolveEffectiveDeliveryPolicy,
+  sanitizeOutreachObject,
+} from './policy.js';
 import {
   BRIEFING_CATCHUP_WINDOW_MS,
   type BriefingCursorRecord,
-  type BriefingSnapshotHashes,
   DIGEST_MAX_ITEMS_PER_BRIEFING,
   MAX_BRIEFING_RENDERED_CHARS,
+  type ProactiveDeliveryOutcome,
+  type ProactivityPreferences,
 } from './schema.js';
 import type { ProactivityStore } from './store.js';
 import { isInQuietHours, localDateKeyInTimeZone, slotScheduledMsInTimeZone } from './time.js';
-
-function sha256Hex(value: unknown): string {
-  return createHash('sha256').update(canonical(value)).digest('hex');
-}
-
-function isBoundedDeactivationReason(reason: string | null | undefined): boolean {
-  if (!reason) return false;
-  return reason === 'expired' || reason === 'max_runs_reached' || reason.startsWith('until_');
-}
-
-function briefingTitle(kind: BriefingKind): string {
-  if (kind === 'morning') return 'Morning Briefing';
-  if (kind === 'evening') return 'Evening Briefing';
-  return 'Briefing';
-}
-
-function renderBriefingText(kind: BriefingKind, sections: BriefingSections): string {
-  const lines: string[] = [`# ${briefingTitle(kind)}`];
-
-  if (sections.digestItems.length > 0) {
-    lines.push('', '## Digest');
-    const grouped = new Map<string, BriefingDigestEntry[]>();
-    for (const item of sections.digestItems) {
-      const group = item.topic ?? item.sourceKind;
-      const list = grouped.get(group) ?? [];
-      list.push(item);
-      grouped.set(group, list);
-    }
-    for (const [group, items] of grouped) {
-      lines.push(`### ${group}`);
-      for (const item of items) {
-        const snippet = item.summary && item.summary !== item.title ? `: ${item.summary}` : '';
-        lines.push(`- ${item.title}${snippet}`.slice(0, 320));
-      }
-    }
-  }
-
-  if (sections.taskChanges.length > 0) {
-    lines.push('', '## Background Tasks');
-    for (const task of sections.taskChanges) {
-      const detail = task.error ? ` — error: ${task.error}` : task.summary ? ` — ${task.summary}` : '';
-      lines.push(`- [${task.status}] ${task.description}${detail}`.slice(0, 320));
-    }
-  }
-
-  if (sections.routineRuns.length > 0 || sections.routineDeactivations.length > 0) {
-    lines.push('', '## Routines');
-    for (const run of sections.routineRuns) {
-      const detail = run.error ? ` — error: ${run.error}` : run.summary ? ` — ${run.summary}` : '';
-      lines.push(`- [${run.status}] ${run.automationName}${detail}`.slice(0, 320));
-    }
-    for (const deact of sections.routineDeactivations) {
-      lines.push(`- [deactivated: ${deact.disabledReason}] ${deact.automationName}`.slice(0, 320));
-    }
-  }
-
-  if (sections.workstreams.length > 0 || sections.memoryFacts.length > 0) {
-    lines.push('', '## Memory & Workstreams');
-    for (const ws of sections.workstreams) {
-      const summary = ws.summary ?? ws.goal ?? '';
-      const suffix = summary ? ` — ${summary}` : '';
-      lines.push(`- [${ws.lifecycleStatus}] ${ws.name}${suffix}`.slice(0, 320));
-    }
-    for (const fact of sections.memoryFacts) {
-      lines.push(`- (${fact.type}/${fact.status}) ${fact.fact}`.slice(0, 320));
-    }
-  }
-
-  if (lines.length === 1) {
-    lines.push('', 'No new changes since the last briefing.');
-  }
-
-  const sanitized = sanitizeOutreachText(lines.join('\n'));
-  if (sanitized.length <= MAX_BRIEFING_RENDERED_CHARS) return sanitized;
-  return `${sanitized.slice(0, MAX_BRIEFING_RENDERED_CHARS - 16)}\n… (truncated)`;
-}
 
 export function createBriefingEngine(
   store: () => ProactivityStore,
   gate: () => ProactivityGate,
   ctx: ModuleContext,
   emitBriefing: (briefing: Briefing) => void,
+  reconcileUnhandledRoutineRuns?: () => void,
 ) {
   let serialChain = Promise.resolve();
 
@@ -116,14 +52,129 @@ export function createBriefingEngine(
     return run;
   }
 
+  function commitDeliveredOrFailedBriefing(
+    payload: PendingBriefingPayload,
+    outcome: ProactiveDeliveryOutcome,
+  ): Briefing {
+    const s = store();
+    const nowMs = ctx.now();
+    const desktopOk = outcome.deliveredChannels.includes('desktop');
+    const succeededKeys = new Set<string>();
+    if (desktopOk) succeededKeys.add('desktop');
+    for (const chatId of outcome.deliveredChatIds) {
+      succeededKeys.add(`telegram:${chatId}`);
+    }
+
+    const succeededPlans = payload.recipientPlans.filter(p => succeededKeys.has(p.recipientKey));
+    if (succeededPlans.length === 0 || outcome.deliveredChannels.length === 0) {
+      // Total delivery failure: do NOT consume slot_key, do NOT mark digest items included, do NOT advance cursors!
+      return s.inTransaction(() => {
+        s.deletePendingBriefingCommit(payload.briefingId);
+        return s.insertBriefing({
+          id: payload.briefingId,
+          kind: payload.kind,
+          slotKey: null,
+          windowStartAt: payload.windowStartAt,
+          windowEndAt: payload.windowEndAt,
+          outcome: 'failed',
+          digestItemCount: 0,
+          taskChangeCount: 0,
+          routineChangeCount: 0,
+          memoryChangeCount: 0,
+          fingerprint: payload.fingerprint,
+          sections: null,
+          renderedText: null,
+          deliveryChannels: [],
+          createdAt: nowMs,
+        });
+      });
+    }
+
+    const { cursor, deliveredDigestIds, mergedSections, mergedRenderedText } =
+      buildCursorFromDeliveredPlans(payload, succeededPlans, nowMs);
+
+    const briefing = s.inTransaction(() => {
+      const row = s.insertBriefing({
+        id: payload.briefingId,
+        kind: payload.kind,
+        slotKey: payload.slotKey,
+        windowStartAt: payload.windowStartAt,
+        windowEndAt: payload.windowEndAt,
+        outcome: 'delivered',
+        digestItemCount: mergedSections.digestItems.length,
+        taskChangeCount: mergedSections.taskChanges.length,
+        routineChangeCount:
+          mergedSections.routineRuns.length + mergedSections.routineDeactivations.length,
+        memoryChangeCount:
+          mergedSections.workstreams.length + mergedSections.memoryFacts.length,
+        fingerprint: payload.fingerprint,
+        sections: mergedSections,
+        renderedText: mergedRenderedText,
+        deliveryChannels: outcome.deliveredChannels,
+        createdAt: nowMs,
+      });
+      s.markDigestItemsIncluded(deliveredDigestIds, payload.briefingId, nowMs);
+      s.saveBriefingCursor(cursor);
+      s.deletePendingBriefingCommit(payload.briefingId);
+      return row;
+    });
+
+    emitBriefing(briefing);
+    return briefing;
+  }
+
+  async function reconcilePendingBriefingCommits(): Promise<void> {
+    const s = store();
+    const pending = s.listPendingBriefingCommits();
+    for (const rec of pending) {
+      let payload: PendingBriefingPayload;
+      try {
+        payload = JSON.parse(rec.payloadJson) as PendingBriefingPayload;
+      } catch {
+        s.deletePendingBriefingCommit(rec.briefingId);
+        continue;
+      }
+      const ledger = s.getLedgerEntry(rec.ledgerId);
+      const dispatch = s.getDispatch(rec.ledgerId);
+      if (!ledger) {
+        s.deletePendingBriefingCommit(rec.briefingId);
+        continue;
+      }
+      // Reconstruct delivered channels & chat IDs from ledger + dispatch (if still present).
+      const deliveredChatIds = dispatch?.telegramDeliveredChats ?? [];
+      // If dispatch was already deleted after full success on Telegram, every Telegram plan succeeded.
+      const inferredChatIds =
+        deliveredChatIds.length > 0
+          ? deliveredChatIds
+          : ledger.channelsDelivered.includes('telegram')
+            ? payload.recipientPlans
+                .filter(p => p.recipientKey.startsWith('telegram:'))
+                .map(p => p.recipientKey.slice('telegram:'.length))
+            : [];
+      const outcome: ProactiveDeliveryOutcome = {
+        decision: ledger.decision,
+        reason: ledger.reason,
+        deliveredChannels: ledger.channelsDelivered,
+        deliveredChatIds: inferredChatIds,
+        failedChatIds: dispatch?.telegramPendingChats ?? [],
+      };
+      commitDeliveredOrFailedBriefing(payload, outcome);
+    }
+  }
+
   async function generateBriefingInternal(options?: {
     kind?: BriefingKind | undefined;
     slotKey?: string | null | undefined;
     force?: boolean | undefined;
     deliver?: boolean | undefined;
   }): Promise<Briefing> {
+    if (reconcileUnhandledRoutineRuns) {
+      reconcileUnhandledRoutineRuns();
+    }
+
     const s = store();
     const nowMs = ctx.now();
+    const prefs: ProactivityPreferences = s.getPreferences();
     const kind: BriefingKind = options?.kind ?? 'on_demand';
     const slotKey = options?.slotKey ?? null;
     const force = Boolean(options?.force);
@@ -134,258 +185,210 @@ export function createBriefingEngine(
 
     const cursor = s.getBriefingCursor('default');
     const windowStartAt = cursor.lastDeliveredAt ?? cursor.lastCheckedAt;
-    const nextHashes: BriefingSnapshotHashes = {
-      tasks: { ...cursor.snapshotHashes.tasks },
-      routines: { ...cursor.snapshotHashes.routines },
-      workstreams: { ...cursor.snapshotHashes.workstreams },
-    };
 
-    const noiseCounters = {
+    const noiseCounters: BriefingNoiseCounters = {
       silentRoutineRuns: 0,
       skippedRoutineRuns: 0,
       droppedEventDecisions: 0,
       activeTasksUnchanged: 0,
     };
 
-    // 1. Digest items (from proactivity.sqlite).
-    const pendingDigests = s.listPendingDigestItems(DIGEST_MAX_ITEMS_PER_BRIEFING);
-    const digestEntries: BriefingDigestEntry[] = pendingDigests.map(item => ({
-      id: item.id,
-      sourceKind: item.sourceKind,
-      sourceId: item.sourceId,
-      topic: item.topic,
-      title: item.title,
-      summary: item.summary,
-      reason: item.reason,
-      createdAt: item.createdAt,
-    }));
-    const digestRoutineRunIds = new Set(
-      pendingDigests.filter(d => d.sourceKind === 'routine').map(d => d.sourceId),
+    const {
+      nonMutedDigests,
+      taskCandidates,
+      taskSilentHashes,
+      taskLeadingMs,
+      taskLeadingId,
+      taskTrailingWatermark,
+      routineRunCandidates,
+      routineDeactCandidates,
+      routineSilentStates,
+      runLeadingMs,
+      runLeadingId,
+      runTrailingWatermark,
+      decisionWmMs,
+      decisionWmId,
+      workstreamCandidates,
+      workstreamSilentHashes,
+      wsLeadingMs,
+      wsLeadingPath,
+      wsTrailingWatermark,
+      memoryFactCandidates,
+      factLeadingMs,
+      factLeadingId,
+      factTrailingWatermark,
+    } = collectBriefingSources({ s, ctx, cursor, prefs, nowMs, noiseCounters });
+
+    // 5. Build recipient-scoped plans (H4 + M5).
+    const briefingPolicy = resolveEffectiveDeliveryPolicy(s, {
+      topic: 'briefings',
+      baseDelivery: 'immediate',
+      sourceKind: 'briefing',
+      prefs,
+      nowMs,
+    });
+
+    const buildRecipientPlan = (
+      recipientKey: string,
+      filter: null | { kind: 'desktop' } | { kind: 'telegram'; chatId: string },
+    ): RecipientPlan => {
+      const eligibleDigests = filter
+        ? nonMutedDigests.filter(d =>
+            isChannelEligibleForRecipient(d.deliveryChannel, d.deliveryTarget, filter),
+          )
+        : nonMutedDigests;
+      const eligibleRuns = filter
+        ? routineRunCandidates.filter(r =>
+            isChannelEligibleForRecipient(r.channel, r.target, filter),
+          )
+        : routineRunCandidates;
+      const eligibleDeacts = filter
+        ? routineDeactCandidates.filter(d =>
+            isChannelEligibleForRecipient(d.channel, d.target, filter),
+          )
+        : routineDeactCandidates;
+
+      const rawSections: BriefingSections = {
+        digestItems: eligibleDigests.slice(0, DIGEST_MAX_ITEMS_PER_BRIEFING).map(item => ({
+          id: item.id,
+          sourceKind: item.sourceKind,
+          sourceId: item.sourceId,
+          topic: item.topic,
+          title: item.title,
+          summary: item.summary,
+          reason: item.reason,
+          createdAt: item.createdAt,
+        })),
+        taskChanges: taskCandidates.map(t => t.entry),
+        routineRuns: eligibleRuns.map(r => r.entry),
+        routineDeactivations: eligibleDeacts.map(d => d.entry),
+        workstreams: workstreamCandidates.map(w => w.entry),
+        memoryFacts: memoryFactCandidates.map(f => f.entry),
+        noiseCounters,
+      };
+      const safeSections = sanitizeOutreachObject(rawSections);
+      const fitted = fitSectionsToCharBudget(kind, safeSections, MAX_BRIEFING_RENDERED_CHARS);
+      return {
+        recipientKey,
+        sections: fitted.sections,
+        renderedText: fitted.renderedText,
+        digestIds: fitted.sections.digestItems.map(d => d.id),
+        taskCount: fitted.sections.taskChanges.length,
+        routineRunIds: fitted.sections.routineRuns.map(r => r.runId),
+        routineDeactIds: fitted.sections.routineDeactivations.map(d => d.automationId),
+        workstreamCount: fitted.sections.workstreams.length,
+        memoryFactCount: fitted.sections.memoryFacts.length,
+      };
+    };
+
+    const recipientPlans: RecipientPlan[] = [];
+    let noChannelAvailable = false;
+    if (!deliver) {
+      recipientPlans.push(buildRecipientPlan('inline', null));
+    } else {
+      const wantDesktop = expandChannel(briefingPolicy.channel).includes('desktop');
+      const wantTelegram = expandChannel(briefingPolicy.channel).includes('telegram');
+      const tgStatus = ctx.has('channels') ? ctx.use('channels').status() : null;
+      const pairedChats =
+        wantTelegram && tgStatus && tgStatus.enabled && tgStatus.tokenConfigured
+          ? tgStatus.allowedChatIds
+          : [];
+
+      if (wantDesktop) {
+        const plan = buildRecipientPlan('desktop', { kind: 'desktop' });
+        if (sectionsChangeCount(plan.sections) > 0 || force) {
+          recipientPlans.push(plan);
+        }
+      }
+      for (const chatId of pairedChats) {
+        const plan = buildRecipientPlan(`telegram:${chatId}`, { kind: 'telegram', chatId });
+        if (sectionsChangeCount(plan.sections) > 0 || force) {
+          recipientPlans.push(plan);
+        }
+      }
+      if (!wantDesktop && pairedChats.length === 0) {
+        noChannelAvailable = true;
+      }
+    }
+
+    const totalRawChanges =
+      nonMutedDigests.length +
+      taskCandidates.length +
+      routineRunCandidates.length +
+      routineDeactCandidates.length +
+      workstreamCandidates.length +
+      memoryFactCandidates.length;
+
+    const totalDeliverableChanges = recipientPlans.reduce(
+      (sum, plan) => sum + sectionsChangeCount(plan.sections),
+      0,
     );
 
-    // 2. Background tasks (strictly via TaskApi).
-    let maxTaskTs = cursor.taskWatermarkMs;
-    const taskChanges: BriefingTaskChange[] = [];
-    if (ctx.has('task')) {
-      const tasks = ctx.use('task').listTasksForBriefing({
-        sinceMs: cursor.taskWatermarkMs,
-        includeActive: true,
-        limit: 100,
-      });
-      for (const t of tasks) {
-        const ts = t.endedAt ?? t.startedAt ?? t.createdAt;
-        const statusHash = sha256Hex([t.status, t.resultSummary ?? null, t.error ?? null]);
-        const prevHash = cursor.snapshotHashes.tasks[t.id];
-        const isTerminal = t.status === 'finished' || t.status === 'failed' || t.status === 'stopped';
-        if (isTerminal) {
-          if (ts > maxTaskTs) maxTaskTs = ts;
-          if (ts > cursor.taskWatermarkMs && prevHash !== statusHash) {
-            if (taskChanges.length < 50) {
-              taskChanges.push({
-                taskId: t.id,
-                description: t.description.slice(0, 500),
-                status: t.status,
-                summary: t.resultSummary ? t.resultSummary.slice(0, 1_000) : null,
-                error: t.error ? t.error.slice(0, 1_000) : null,
-                updatedAt: new Date(ts).toISOString(),
-              });
-            }
-          }
-        } else {
-          // Active (`queued` / `running`): only count as a change if status changed vs previous snapshot.
-          if (prevHash !== undefined && prevHash !== statusHash) {
-            if (ts > maxTaskTs) maxTaskTs = ts;
-            if (taskChanges.length < 50) {
-              taskChanges.push({
-                taskId: t.id,
-                description: t.description.slice(0, 500),
-                status: t.status,
-                summary: t.resultSummary ? t.resultSummary.slice(0, 1_000) : null,
-                error: t.error ? t.error.slice(0, 1_000) : null,
-                updatedAt: new Date(ts).toISOString(),
-              });
-            }
-          } else {
-            noiseCounters.activeTasksUnchanged += 1;
-          }
-        }
-        nextHashes.tasks[t.id] = statusHash;
-      }
-    }
-
-    // 3. Routines & event decisions (strictly via AutomationsApi).
-    let maxRunTs = cursor.routineRunWatermarkMs;
-    let maxNoiseRunTs = cursor.routineRunWatermarkMs;
-    let maxDecisionTs = cursor.routineDecisionWatermarkMs;
-    const routineRuns: BriefingRoutineRunChange[] = [];
-    const routineDeactivations: BriefingRoutineDeactivation[] = [];
-    if (ctx.has('automations')) {
-      const autoApi = ctx.use('automations');
-      const allAutos = autoApi.list({ includeDisabled: true });
-      const autoNames = new Map(allAutos.map(a => [a.id, a.name]));
-
-      const runs = autoApi.runs({ sinceMs: cursor.routineRunWatermarkMs, limit: 200 });
-      for (const r of runs) {
-        const tsRaw = r.finishedAt ?? r.startedAt;
-        const ts = Date.parse(tsRaw);
-        if (!Number.isFinite(ts)) continue;
-        if (r.status === 'running') continue;
-
-        if (r.status === 'silent') {
-          noiseCounters.silentRoutineRuns += 1;
-          if (ts > maxNoiseRunTs) maxNoiseRunTs = ts;
-          if (ts > maxRunTs) maxRunTs = ts;
-          continue;
-        }
-        if (r.status === 'skipped') {
-          noiseCounters.skippedRoutineRuns += 1;
-          if (ts > maxNoiseRunTs) maxNoiseRunTs = ts;
-          if (ts > maxRunTs) maxRunTs = ts;
-          continue;
-        }
-
-        if (ts > maxRunTs) maxRunTs = ts;
-
-        if (r.status === 'succeeded') {
-          if (s.wasRoutineRunDelivered(r.automationId, r.id)) {
-            if (ts > maxNoiseRunTs) maxNoiseRunTs = ts;
-            continue;
-          }
-          if (digestRoutineRunIds.has(r.id)) {
-            continue;
-          }
-          if (routineRuns.length < 50) {
-            routineRuns.push({
-              runId: r.id,
-              automationId: r.automationId,
-              automationName: (autoNames.get(r.automationId) ?? r.automationId).slice(0, 200),
-              status: 'succeeded',
-              summary: r.summary ? r.summary.slice(0, 1_000) : null,
-              error: null,
-              finishedAt: new Date(ts).toISOString(),
-            });
-          }
-        } else if (r.status === 'failed') {
-          if (digestRoutineRunIds.has(r.id)) {
-            continue;
-          }
-          if (routineRuns.length < 50) {
-            routineRuns.push({
-              runId: r.id,
-              automationId: r.automationId,
-              automationName: (autoNames.get(r.automationId) ?? r.automationId).slice(0, 200),
-              status: 'failed',
-              summary: r.summary ? r.summary.slice(0, 1_000) : null,
-              error: r.error ? r.error.slice(0, 1_000) : (r.reason?.slice(0, 1_000) ?? null),
-              finishedAt: new Date(ts).toISOString(),
-            });
-          }
-        }
-      }
-
-      const decisions = autoApi.eventDecisions({
-        sinceMs: cursor.routineDecisionWatermarkMs,
-        limit: 200,
-      });
-      for (const d of decisions) {
-        const ts = Date.parse(d.decidedAt);
-        if (Number.isFinite(ts) && ts > maxDecisionTs) maxDecisionTs = ts;
-        if (d.decision === 'dropped') {
-          noiseCounters.droppedEventDecisions += 1;
-        }
-      }
-
-      for (const a of allAutos) {
-        const curReason = a.disabledReason ?? '';
-        const prevReason = cursor.snapshotHashes.routines[a.id];
-        if (isBoundedDeactivationReason(a.disabledReason) && prevReason !== curReason) {
-          if (routineDeactivations.length < 50) {
-            routineDeactivations.push({
-              automationId: a.id,
-              automationName: a.name.slice(0, 200),
-              disabledReason: a.disabledReason!,
-              disabledAt: a.disabledAt ?? null,
-            });
-          }
-        }
-        nextHashes.routines[a.id] = curReason;
-      }
-    }
-
-    // 4. Typed memory workstreams & recent facts (strictly via MemoryApi).
-    let maxRecordTs = cursor.memoryRecordWatermarkMs;
-    let maxFactTs = cursor.memoryFactWatermarkMs;
-    const workstreamChanges: BriefingWorkstreamChange[] = [];
-    const memoryFactChanges: BriefingMemoryFactChange[] = [];
-    if (ctx.has('memory')) {
-      const memApi = ctx.use('memory');
-      const workstreams = memApi.listRecords({
-        type: 'workstream',
-        updatedAfterMs: cursor.memoryRecordWatermarkMs,
-        limit: 50,
-      });
-      for (const w of workstreams) {
-        const ts = Date.parse(w.updatedAt);
-        if (Number.isFinite(ts) && ts > maxRecordTs) maxRecordTs = ts;
-        const wsHash = sha256Hex([w.lifecycleStatus, w.goal ?? null, w.summary ?? null]);
-        if (cursor.snapshotHashes.workstreams[w.path] !== wsHash) {
-          workstreamChanges.push({
-            path: w.path,
-            name: w.name.slice(0, 200),
-            lifecycleStatus: w.lifecycleStatus,
-            goal: w.goal ? w.goal.slice(0, 500) : null,
-            summary: w.summary ? w.summary.slice(0, 500) : null,
-            updatedAt: w.updatedAt,
-          });
-        }
-        nextHashes.workstreams[w.path] = wsHash;
-      }
-
-      const recentFacts = memApi.listRecentFacts({
-        types: ['workstream', 'world', 'user_profile', 'behavior'],
-        statuses: ['active', 'superseded', 'forgotten'],
-        updatedAfterMs: cursor.memoryFactWatermarkMs,
-        limit: 50,
-      });
-      for (const f of recentFacts) {
-        const ts = Date.parse(f.updatedAt);
-        if (Number.isFinite(ts) && ts > maxFactTs) maxFactTs = ts;
-        memoryFactChanges.push({
-          id: f.id,
-          recordPath: f.recordPath,
-          type: f.type,
-          status: f.status,
-          fact: f.fact.slice(0, 1_000),
-          date: f.date,
-          updatedAt: f.updatedAt,
-        });
-      }
-    }
-
-    const digestItemCount = digestEntries.length;
-    const taskChangeCount = taskChanges.length;
-    const routineChangeCount = routineRuns.length + routineDeactivations.length;
-    const memoryChangeCount = workstreamChanges.length + memoryFactChanges.length;
-    const totalChanges = digestItemCount + taskChangeCount + routineChangeCount + memoryChangeCount;
-
     const fingerprint = sha256Hex({
-      digest: pendingDigests.map(d => d.dedupKey),
-      tasks: taskChanges.map(t => [t.taskId, t.status, t.summary, t.error]),
-      routineRuns: routineRuns.map(r => [r.runId, r.status, r.summary, r.error]),
-      routineDeactivations: routineDeactivations.map(d => [d.automationId, d.disabledReason]),
-      workstreams: workstreamChanges.map(w => [w.path, w.lifecycleStatus, w.goal, w.summary]),
-      memoryFacts: memoryFactChanges.map(f => [f.id, f.status, f.fact]),
+      plans: recipientPlans.map(p => ({
+        key: p.recipientKey,
+        digest: p.digestIds,
+        tasks: p.sections.taskChanges.map(t => [t.taskId, t.status, t.summary, t.error]),
+        routineRuns: p.sections.routineRuns.map(r => [r.runId, r.status, r.summary, r.error]),
+        routineDeactivations: p.sections.routineDeactivations.map(d => [
+          d.automationId,
+          d.disabledReason,
+          d.disabledAt,
+        ]),
+        workstreams: p.sections.workstreams.map(w => [w.path, w.lifecycleStatus, w.goal, w.summary]),
+        memoryFacts: p.sections.memoryFacts.map(f => [f.id, f.status, f.fact]),
+      })),
     });
 
     const briefingId = randomUUID();
 
-    // Silence invariant: emit zero notifications / Telegram messages when nothing changed.
-    if (totalChanges === 0 || (!force && fingerprint === cursor.lastDeliveredFingerprint)) {
+    // If delivery is requested, changes exist, but NO delivery channel is available at all (e.g. Telegram unpaired),
+    // still run through gate so ledger records `suppressed_no_channel` and outcome is `'failed'`.
+    if (deliver && noChannelAvailable && (totalRawChanges > 0 || force)) {
+      const gateRes = gate().submit({
+        dedupKey: slotKey ? `briefing:${slotKey}` : `briefing:${briefingId}`,
+        sourceKind: 'briefing',
+        sourceId: briefingId,
+        topic: 'briefings',
+        urgency: 'normal',
+        deferInsteadOfDigestOnQuiet: kind !== 'on_demand',
+        title: briefingTitle(kind),
+        body: 'Briefing ready but no delivery channel is available.',
+        noticeKind: 'briefing',
+        noticeEventId: `briefing:${briefingId}`,
+      });
+      const outcome = gateRes.decision === 'deferred_quiet' ? 'deferred' : 'failed';
+      return {
+        id: briefingId,
+        kind,
+        slotKey: null,
+        windowStartAt: new Date(windowStartAt).toISOString(),
+        windowEndAt: new Date(nowMs).toISOString(),
+        outcome,
+        digestItemCount: 0,
+        taskChangeCount: 0,
+        routineChangeCount: 0,
+        memoryChangeCount: 0,
+        fingerprint,
+        sections: null,
+        renderedText: null,
+        deliveryChannels: [],
+        createdAt: new Date(nowMs).toISOString(),
+      };
+    }
+
+    // Silence invariant: emit zero notifications / Telegram messages when nothing deliverable changed.
+    const isSilent =
+      (totalDeliverableChanges === 0 && !force) ||
+      (!force && totalDeliverableChanges > 0 && fingerprint === cursor.lastDeliveredFingerprint);
+
+    if (isSilent) {
+      const silentSlotKey = totalRawChanges === 0 ? slotKey : null;
       const silentBriefing = s.inTransaction(() => {
         const row = s.insertBriefing({
           id: briefingId,
           kind,
-          slotKey,
+          slotKey: silentSlotKey,
           windowStartAt,
           windowEndAt: nowMs,
           outcome: 'silent_no_changes',
@@ -402,11 +405,21 @@ export function createBriefingEngine(
         const nextCursor: BriefingCursorRecord = {
           ...cursor,
           lastCheckedAt: nowMs,
-          routineRunWatermarkMs: Math.max(cursor.routineRunWatermarkMs, maxNoiseRunTs),
-          routineDecisionWatermarkMs: Math.max(cursor.routineDecisionWatermarkMs, maxDecisionTs),
+          taskWatermarkMs: taskLeadingMs,
+          taskWatermarkId: taskLeadingId,
+          routineRunWatermarkMs: runLeadingMs,
+          routineRunWatermarkId: runLeadingId,
+          routineDecisionWatermarkMs: decisionWmMs,
+          routineDecisionWatermarkId: decisionWmId,
+          memoryRecordWatermarkMs: wsLeadingMs,
+          memoryRecordWatermarkPath: wsLeadingPath,
+          memoryFactWatermarkMs: factLeadingMs,
+          memoryFactWatermarkId: factLeadingId,
           snapshotHashes: {
-            ...cursor.snapshotHashes,
-            tasks: { ...cursor.snapshotHashes.tasks, ...nextHashes.tasks },
+            tasks: { ...cursor.snapshotHashes.tasks, ...taskSilentHashes },
+            // Always persist routine reactivations / cleared states even on silent briefings (M6)!
+            routines: { ...cursor.snapshotHashes.routines, ...routineSilentStates },
+            workstreams: { ...cursor.snapshotHashes.workstreams, ...workstreamSilentHashes },
           },
           updatedAt: nowMs,
         };
@@ -416,36 +429,55 @@ export function createBriefingEngine(
       return silentBriefing;
     }
 
-    const rawSections: BriefingSections = {
-      digestItems: digestEntries,
-      taskChanges,
-      routineRuns,
-      routineDeactivations,
-      workstreams: workstreamChanges,
-      memoryFacts: memoryFactChanges,
+    const pendingPayload: PendingBriefingPayload = {
+      briefingId,
+      kind,
+      slotKey,
+      windowStartAt,
+      windowEndAt: nowMs,
+      fingerprint,
       noiseCounters,
+      baseCursor: cursor,
+      recipientPlans,
+      taskMeta: taskCandidates.map(t => ({
+        isTerminal: t.isTerminal,
+        ts: t.ts,
+        id: t.id,
+        statusHash: t.statusHash,
+      })),
+      taskLeadingWatermark: { ms: taskLeadingMs, id: taskLeadingId },
+      taskTrailingWatermark,
+      taskSilentHashes,
+      routineRunMeta: Object.fromEntries(
+        routineRunCandidates.map(r => [r.id, { ts: r.ts, id: r.id }]),
+      ),
+      routineRunLeadingWatermark: { ms: runLeadingMs, id: runLeadingId },
+      routineRunTrailingWatermark: runTrailingWatermark,
+      routineRunTotalCandidates: routineRunCandidates.length,
+      routineDecisionWatermark: { ms: decisionWmMs, id: decisionWmId },
+      routineDeactStates: Object.fromEntries(
+        routineDeactCandidates.map(d => [d.entry.automationId, d.state]),
+      ),
+      routineSilentStates,
+      workstreamMeta: workstreamCandidates.map(w => ({
+        ts: w.ts,
+        path: w.path,
+        wsHash: w.wsHash,
+      })),
+      workstreamLeadingWatermark: { ms: wsLeadingMs, path: wsLeadingPath },
+      workstreamTrailingWatermark: wsTrailingWatermark,
+      workstreamSilentHashes,
+      memoryFactMeta: memoryFactCandidates.map(f => ({ ts: f.ts, id: f.id })),
+      memoryFactLeadingWatermark: { ms: factLeadingMs, id: factLeadingId },
+      memoryFactTrailingWatermark: factTrailingWatermark,
     };
-    const safeSections = sanitizeOutreachObject(rawSections);
-    const renderedText = renderBriefingText(kind, safeSections);
-
-    const buildAdvancedCursor = (): BriefingCursorRecord => ({
-      key: 'default',
-      lastBriefingId: briefingId,
-      lastDeliveredFingerprint: fingerprint,
-      lastCheckedAt: nowMs,
-      lastDeliveredAt: nowMs,
-      taskWatermarkMs: Math.max(cursor.taskWatermarkMs, maxTaskTs),
-      routineRunWatermarkMs: Math.max(cursor.routineRunWatermarkMs, maxRunTs),
-      routineDecisionWatermarkMs: Math.max(cursor.routineDecisionWatermarkMs, maxDecisionTs),
-      memoryRecordWatermarkMs: Math.max(cursor.memoryRecordWatermarkMs, maxRecordTs),
-      memoryFactWatermarkMs: Math.max(cursor.memoryFactWatermarkMs, maxFactTs),
-      snapshotHashes: nextHashes,
-      updatedAt: nowMs,
-    });
 
     // Inline on-demand return without pushing desktop/Telegram pings.
     if (!deliver) {
-      const briefing = s.inTransaction(() => {
+      const inlinePlan = recipientPlans[0]!;
+      const { cursor: nextCursor, deliveredDigestIds, mergedSections, mergedRenderedText } =
+        buildCursorFromDeliveredPlans(pendingPayload, [inlinePlan], nowMs);
+      return s.inTransaction(() => {
         const row = s.insertBriefing({
           id: briefingId,
           kind,
@@ -453,44 +485,57 @@ export function createBriefingEngine(
           windowStartAt,
           windowEndAt: nowMs,
           outcome: 'delivered',
-          digestItemCount,
-          taskChangeCount,
-          routineChangeCount,
-          memoryChangeCount,
+          digestItemCount: mergedSections.digestItems.length,
+          taskChangeCount: mergedSections.taskChanges.length,
+          routineChangeCount:
+            mergedSections.routineRuns.length + mergedSections.routineDeactivations.length,
+          memoryChangeCount:
+            mergedSections.workstreams.length + mergedSections.memoryFacts.length,
           fingerprint,
-          sections: safeSections,
-          renderedText,
+          sections: mergedSections,
+          renderedText: mergedRenderedText,
           deliveryChannels: [],
           createdAt: nowMs,
         });
-        s.markDigestItemsIncluded(
-          pendingDigests.map(d => d.id),
-          briefingId,
-          nowMs,
-        );
-        s.saveBriefingCursor(buildAdvancedCursor());
+        s.markDigestItemsIncluded(deliveredDigestIds, briefingId, nowMs);
+        s.saveBriefingCursor(nextCursor);
         return row;
       });
-      return briefing;
     }
 
-    // Deliver through unified proactivity gate.
+    // Build per-channel payloads for the gate (H4: each Telegram chat receives ONLY its scoped rendered text).
+    const desktopPlan = recipientPlans.find(p => p.recipientKey === 'desktop');
+    const telegramPlans = recipientPlans.filter(p => p.recipientKey.startsWith('telegram:'));
+    const telegramPerChatTexts: Record<string, string> | undefined =
+      telegramPlans.length > 0
+        ? Object.fromEntries(
+            telegramPlans.map(p => [p.recipientKey.slice('telegram:'.length), p.renderedText]),
+          )
+        : undefined;
+
+    const restrictToChannels: Array<'desktop' | 'telegram'> = [];
+    if (desktopPlan) restrictToChannels.push('desktop');
+    if (telegramPlans.length > 0) restrictToChannels.push('telegram');
+
+    const primaryBody = desktopPlan?.renderedText ?? telegramPlans[0]?.renderedText ?? '';
+
     const gateResult = gate().submit({
       dedupKey: slotKey ? `briefing:${slotKey}` : `briefing:${briefingId}`,
       sourceKind: 'briefing',
       sourceId: briefingId,
       topic: 'briefings',
       urgency: 'normal',
+      restrictToChannels,
       deferInsteadOfDigestOnQuiet: kind !== 'on_demand',
       title: briefingTitle(kind),
-      body: renderedText,
-      telegramText: renderedText,
+      body: primaryBody,
+      telegramText: telegramPlans[0]?.renderedText,
+      telegramPerChatTexts,
       noticeKind: 'briefing',
       noticeEventId: `briefing:${briefingId}`,
     });
 
     if (gateResult.decision === 'deferred_quiet') {
-      // Leave digest_items pending, cursors unchanged, and slot_key unconsumed for retry!
       return {
         id: briefingId,
         kind,
@@ -498,10 +543,10 @@ export function createBriefingEngine(
         windowStartAt: new Date(windowStartAt).toISOString(),
         windowEndAt: new Date(nowMs).toISOString(),
         outcome: 'deferred',
-        digestItemCount,
-        taskChangeCount,
-        routineChangeCount,
-        memoryChangeCount,
+        digestItemCount: 0,
+        taskChangeCount: 0,
+        routineChangeCount: 0,
+        memoryChangeCount: 0,
         fingerprint,
         sections: null,
         renderedText: null,
@@ -510,8 +555,11 @@ export function createBriefingEngine(
       };
     }
 
-    if (gateResult.decision !== 'delivered') {
-      const outcome = gateResult.decision === 'suppressed_no_channel' ? 'failed' : 'deferred';
+    if (gateResult.decision !== 'delivered' && gateResult.decision !== 'pending') {
+      const outcome =
+        gateResult.decision === 'suppressed_no_channel' || gateResult.decision === 'failed'
+          ? 'failed'
+          : 'deferred';
       return {
         id: briefingId,
         kind,
@@ -519,10 +567,10 @@ export function createBriefingEngine(
         windowStartAt: new Date(windowStartAt).toISOString(),
         windowEndAt: new Date(nowMs).toISOString(),
         outcome,
-        digestItemCount,
-        taskChangeCount,
-        routineChangeCount,
-        memoryChangeCount,
+        digestItemCount: 0,
+        taskChangeCount: 0,
+        routineChangeCount: 0,
+        memoryChangeCount: 0,
         fingerprint,
         sections: null,
         renderedText: null,
@@ -531,48 +579,17 @@ export function createBriefingEngine(
       };
     }
 
-    let briefing = s.inTransaction(() => {
-      const row = s.insertBriefing({
-        id: briefingId,
-        kind,
-        slotKey,
-        windowStartAt,
-        windowEndAt: nowMs,
-        outcome: 'delivered',
-        digestItemCount,
-        taskChangeCount,
-        routineChangeCount,
-        memoryChangeCount,
-        fingerprint,
-        sections: safeSections,
-        renderedText,
-        deliveryChannels: gateResult.approvedChannels,
-        createdAt: nowMs,
-      });
-      s.markDigestItemsIncluded(
-        pendingDigests.map(d => d.id),
-        briefingId,
-        nowMs,
-      );
-      s.saveBriefingCursor(buildAdvancedCursor());
-      return row;
+    // Persist pending commit metadata so a crash mid-delivery can reconcile cleanly on restart (H5).
+    s.savePendingBriefingCommit({
+      briefingId,
+      ledgerId: gateResult.ledgerId,
+      payloadJson: JSON.stringify(pendingPayload),
+      createdAt: nowMs,
     });
 
-    await gateResult.delivery;
-
-    const finalLedger = s.getLedgerEntry(gateResult.ledgerId);
-    if (finalLedger && finalLedger.decision === 'failed') {
-      s.updateBriefingDelivery(briefingId, 'failed', []);
-      briefing = { ...briefing, outcome: 'failed', deliveryChannels: [] };
-    } else if (finalLedger) {
-      s.updateBriefingDelivery(briefingId, 'delivered', finalLedger.channelsDelivered);
-      briefing = { ...briefing, deliveryChannels: finalLedger.channelsDelivered };
-      emitBriefing(briefing);
-    } else {
-      emitBriefing(briefing);
-    }
-
-    return briefing;
+    // H5: Wait for actual channel delivery BEFORE advancing cursors, marking digest items included, or consuming slot_key!
+    const deliveryOutcome = await gateResult.delivery;
+    return commitDeliveredOrFailedBriefing(pendingPayload, deliveryOutcome);
   }
 
   function generateBriefing(options?: {
@@ -606,7 +623,6 @@ export function createBriefingEngine(
         const scheduledMs = slotScheduledMsInTimeZone(dateKey, slot.minute, tz);
         const elapsed = nowMs - scheduledMs;
         if (elapsed < 0 || elapsed > BRIEFING_CATCHUP_WINDOW_MS) continue;
-        // Quick-check quiet hours before running assembly when scheduled slot would defer.
         if (isInQuietHours(nowMs, prefs.quietHours)) {
           const deferred = await generateBriefingInternal({
             kind: slot.kind,
@@ -632,6 +648,7 @@ export function createBriefingEngine(
   return {
     generateBriefing,
     drainDue,
+    reconcilePendingBriefingCommits,
   };
 }
 

@@ -1,5 +1,5 @@
 import { setTimeout as pause } from 'node:timers/promises';
-import { ASK_TOOL, type Notice, NoticeSchema, PLAN_TOOL } from '@wivyn/protocol';
+import { ASK_TOOL, type InputProvenance, type Notice, NoticeSchema, PLAN_TOOL } from '@wivyn/protocol';
 import { defineModule, type z, type ConversationId, type ModuleTool } from '../../runtime/module.js';
 
 
@@ -75,7 +75,7 @@ export default defineModule(ctx => {
     turn: {
       requestId: string;
       status: string;
-      provenance?: { kind: string } | undefined;
+      provenance?: InputProvenance | undefined;
     },
     durationMs: number,
   ) {
@@ -90,27 +90,33 @@ export default defineModule(ctx => {
       return;
     }
     markAnnounced(turn.requestId);
-    const kind = turn.status === 'answered' ? 'completed' : 'failed';
-    if (turn.provenance?.kind === 'backgroundTask' && ctx.has('proactivity')) {
-      ctx.use('proactivity').submit({
-        dedupKey: `task:${turn.requestId}`,
-        sourceKind: 'task',
-        sourceId: turn.requestId,
-        topic: 'tasks',
-        urgency: 'normal',
-        title: kind === 'completed' ? 'Background task completed' : 'Background task failed',
-        body:
-          kind === 'completed'
+    if (turn.provenance?.kind === 'backgroundTask') {
+      const taskId = turn.provenance.taskId;
+      const taskSucceeded = turn.provenance.status === 'finished';
+      const taskKind = taskSucceeded ? ('completed' as const) : ('failed' as const);
+      if (ctx.has('proactivity')) {
+        ctx.use('proactivity').submit({
+          dedupKey: `task:${taskId}`,
+          sourceKind: 'task',
+          sourceId: taskId,
+          topic: 'tasks',
+          urgency: 'normal',
+          title: taskSucceeded ? 'Background task completed' : 'Background task failed',
+          body: taskSucceeded
             ? 'A background task finished and reported back.'
             : 'A background task failed.',
-        conversationId,
-        requestId: turn.requestId,
-        noticeEventId: `${kind}:${turn.requestId}`,
-        noticeKind: kind,
-        durationMs,
-      });
+          conversationId,
+          requestId: turn.requestId,
+          noticeEventId: `${taskKind}:${turn.requestId}`,
+          noticeKind: taskKind,
+          durationMs,
+        });
+        return;
+      }
+      post({ eventId: `${taskKind}:${turn.requestId}`, conversationId, requestId: turn.requestId, kind: taskKind, durationMs });
       return;
     }
+    const kind = turn.status === 'answered' ? 'completed' : 'failed';
     post({ eventId: `${kind}:${turn.requestId}`, conversationId, requestId: turn.requestId, kind, durationMs });
   }
 
@@ -168,12 +174,114 @@ export default defineModule(ctx => {
     await announceEligibleTurn(conversationId, last, fallbackDurationMs);
   }
 
-  /** The root conversation and its pending turn for a call in `native`, which may be a subagent's. */
-  async function turnOf(native: ConversationId) {
-    const turn = await ctx.use('conversations').activeTurnOf(native);
-    if (!turn?.rootRequestId || turn.childConversationId) return undefined;
-    if((await ctx.use('conversations').workspaces()).some(row=>row.conversationId===turn.rootConversationId&&row.origin==='pulse'))return undefined;
-    return { conversationId: turn.rootConversationId, requestId: turn.rootRequestId };
+  type TurnSignalContext = {
+    conversationId: string;
+    requestId: string;
+    provenance: 'owner' | 'routine' | 'backgroundTask' | 'internalFeedback' | 'unknown';
+    routine?: { automationId: string; runId: string; name: string } | undefined;
+    report?: { taskId: string; status: 'finished' | 'failed' } | undefined;
+  };
+
+  /** The root conversation, pending turn, and M3 provenance for a call in `native` (excluding children & pulse). */
+  async function turnOf(native: ConversationId, taskId?: number): Promise<TurnSignalContext | undefined> {
+    const convApi = ctx.use('conversations');
+    const active = await convApi.activeTurnOf(native, taskId !== undefined ? { taskId } : undefined);
+    if (!active?.rootRequestId || active.childConversationId) return undefined;
+    if (
+      (await convApi.workspaces()).some(
+        row => row.conversationId === active.rootConversationId && row.origin === 'pulse',
+      )
+    ) {
+      return undefined;
+    }
+    const prov =
+      typeof convApi.provenanceOf === 'function'
+        ? await convApi.provenanceOf(native, taskId)
+        : undefined;
+    if (prov?.provenance === 'delegation' || prov?.provenance === 'pulse') return undefined;
+    const provenance: TurnSignalContext['provenance'] =
+      prov?.provenance === 'owner'
+        ? 'owner'
+        : prov?.provenance === 'routine'
+          ? 'routine'
+          : prov?.provenance === 'backgroundTask'
+            ? 'backgroundTask'
+            : prov?.provenance === 'internalFeedback'
+              ? 'internalFeedback'
+              : 'unknown';
+    return {
+      conversationId: active.rootConversationId,
+      requestId: active.rootRequestId,
+      provenance,
+      ...(prov?.routine ? { routine: prov.routine } : {}),
+      ...(prov?.report ? { report: prov.report } : {}),
+    };
+  }
+
+  function dispatchTurnSignal(
+    turn: TurnSignalContext,
+    kind: 'waiting_ask' | 'plan_ready',
+    eventId: string,
+  ): void {
+    if (turn.provenance === 'owner') {
+      post({ eventId, conversationId: turn.conversationId, requestId: turn.requestId, kind });
+      return;
+    }
+    if (!ctx.has('proactivity')) return;
+    if (turn.provenance === 'routine') {
+      const automationId = turn.routine?.automationId ?? null;
+      const automation =
+        automationId && ctx.has('automations')
+          ? ctx.use('automations').get(automationId)
+          : undefined;
+      ctx.use('proactivity').submit({
+        dedupKey: eventId,
+        sourceKind: 'routine',
+        sourceId: turn.routine?.runId ?? turn.requestId,
+        automationId,
+        topic: automation ? automation.topic : 'routines',
+        urgency: automation?.urgency ?? 'normal',
+        delivery: automation?.delivery ?? 'immediate',
+        channelOverride: automation?.deliveryChannel ?? 'default',
+        deliveryTarget: automation?.deliveryTarget ?? null,
+        title: automation?.name ?? turn.routine?.name ?? 'Routine needs input',
+        body: kind === 'waiting_ask' ? 'A routine is waiting for your answer.' : 'A routine submitted a plan.',
+        conversationId: turn.conversationId,
+        requestId: turn.requestId,
+        noticeEventId: eventId,
+        noticeKind: kind,
+      });
+      return;
+    }
+    if (turn.provenance === 'backgroundTask') {
+      ctx.use('proactivity').submit({
+        dedupKey: eventId,
+        sourceKind: 'task',
+        sourceId: turn.report?.taskId ?? turn.requestId,
+        topic: 'tasks',
+        urgency: 'normal',
+        title: kind === 'waiting_ask' ? 'Background task needs input' : 'Background task plan ready',
+        body: kind === 'waiting_ask' ? 'A background task report is waiting for your answer.' : 'A background task report submitted a plan.',
+        conversationId: turn.conversationId,
+        requestId: turn.requestId,
+        noticeEventId: eventId,
+        noticeKind: kind,
+      });
+      return;
+    }
+    ctx.use('proactivity').submit({
+      dedupKey: eventId,
+      sourceKind: 'system',
+      sourceId: turn.requestId,
+      topic: null,
+      urgency: 'normal',
+      title: kind === 'waiting_ask' ? 'Waiting for input' : 'Plan ready',
+      body: kind === 'waiting_ask' ? 'An automated turn is waiting for your answer.' : 'An automated turn submitted a plan.',
+      conversationId: turn.conversationId,
+      requestId: turn.requestId,
+      noticeEventId: eventId,
+      noticeKind: kind,
+    });
   }
 
   const announced = (tool: ModuleTool): ModuleTool => ({
@@ -183,17 +291,17 @@ export default defineModule(ctx => {
         const running = tool.execute(args, call, callCtx);
         const quick = await Promise.race([running.then(() => true, () => true), pause(ASK_SETTLE_MS, false)]);
         if (!quick) {
-          const turn = await turnOf(call.conversationId);
-          if (turn) post({ eventId: `waiting_ask:${call.callId}`, ...turn, kind: 'waiting_ask' });
+          const turn = await turnOf(call.conversationId, call.taskId);
+          if (turn) dispatchTurnSignal(turn, 'waiting_ask', `waiting_ask:${call.callId}`);
         }
         return running;
       }
-      const turn = await turnOf(call.conversationId);
+      const turn = await turnOf(call.conversationId, call.taskId);
       const result = await tool.execute(args, call, callCtx);
       if (turn && !result.isError && result.control?.terminate) {
         planned.add(turn.requestId);
         if (planned.size > PLANNED_LIMIT) planned.delete(planned.values().next().value!);
-        post({ eventId: `plan_ready:${turn.requestId}`, ...turn, kind: 'plan_ready' });
+        dispatchTurnSignal(turn, 'plan_ready', `plan_ready:${turn.requestId}`);
       }
       return result;
     },

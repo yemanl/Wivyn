@@ -263,6 +263,8 @@ export default defineModule(ctx => {
       ...(selfEntry.parent ? { childConversationId: selfEntry.conversationId } : {}),
       ...(attribution.rootRequestId ? { rootRequestId: attribution.rootRequestId } : {}),
       ...(attribution.origin ? { origin: attribution.origin } : {}),
+      ...(attribution.routine ? { routine: attribution.routine } : {}),
+      ...(attribution.report ? { report: attribution.report } : {}),
     };
   }
 
@@ -282,6 +284,8 @@ export default defineModule(ctx => {
       provenance: active.origin,
       rootConversationId: active.rootConversationId,
       rootRequestId: active.rootRequestId,
+      ...(active.routine ? { routine: active.routine } : {}),
+      ...(active.report ? { report: active.report } : {}),
     };
   }
 

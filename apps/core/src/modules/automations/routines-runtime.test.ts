@@ -822,6 +822,7 @@ test('aborted onYield review fails routine without delivering candidate, does no
 
   let core = await openCore(root, { env: model.env(), extra: [gate.module] });
   try {
+    await core.proactivity.updatePreferences({ quietHours: { enabled: false } });
     const routine = await core.automations.create({
       name: 'Abort During Review Routine',
       mode: 'agent',
@@ -931,6 +932,7 @@ test('non-terminal routine_report_silent mixed with ordinary tool does not suppr
 
   const core = await openCore(root, { env: model.env() });
   try {
+    await core.proactivity.updatePreferences({ quietHours: { enabled: false } });
     const routine = await core.automations.create({
       name: 'Mixed Tool Alert Routine',
       mode: 'agent',

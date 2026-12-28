@@ -26,6 +26,7 @@ export const ProactivityUrgencySchema = z.enum(['urgent', 'normal', 'digest']);
 export type ProactivityUrgency = z.infer<typeof ProactivityUrgencySchema>;
 
 export const ProactivityDecisionSchema = z.enum([
+  'pending',
   'delivered',
   'buffered_digest',
   'deferred_quiet',
@@ -100,6 +101,8 @@ export const DigestItemSchema = z.strictObject({
   summary: z.string().max(2_000),
   conversationId: ConversationIdSchema.nullable(),
   requestId: z.string().min(1).max(200).nullable(),
+  deliveryChannel: DeliveryChannelSchema,
+  deliveryTarget: z.string().min(1).max(64).nullable(),
   reason: z.string().min(1).max(200),
   status: DigestItemStatusSchema,
   briefingId: z.string().min(1).max(200).nullable(),

@@ -4,8 +4,9 @@ import { ModuleError, type QuietHoursConfig } from '@wivyn/protocol';
 import {
   assertValidTimeZone,
   isInQuietHours,
-  localDateKeyInTimeZone,
+  localDateTimeToUtcMs,
   localPartsInTimeZone,
+  localDateKeyInTimeZone,
   quietWindowStartMs,
   slotScheduledMsInTimeZone,
   startOfDayMsInTimeZone,
@@ -124,4 +125,17 @@ test('timezone math handles DST spring-forward and fall-back transitions accurat
     slotScheduledMsInTimeZone('2026-11-01', 8 * 60 + 30, tz),
     Date.parse('2026-11-01T16:30:00Z'),
   );
+});
+
+test('L1: DST ambiguity resolution handles non-1-hour backward transitions (Australia/Lord_Howe 30-min)', () => {
+  // Australia/Lord_Howe falls back 30 minutes on 2026-04-05 at 02:00 (+11:00 -> +10:30).
+  // 01:45 occurs twice: 2026-04-04T14:45:00Z (+11:00, earlier) and 2026-04-04T15:15:00Z (+10:30, later).
+  const earlierUtc = localDateTimeToUtcMs(2026, 4, 5, 1, 45, 'Australia/Lord_Howe');
+  assert.equal(new Date(earlierUtc).toISOString(), '2026-04-04T14:45:00.000Z');
+  assert.equal(localPartsInTimeZone(earlierUtc, 'Australia/Lord_Howe').minuteOfDay, 1 * 60 + 45);
+
+  // Spring-forward 30-minute gap on 2026-10-04 at 02:00 (+10:30 -> +11:00): 02:15 does not exist -> 02:30 (+11:00) = 15:30Z.
+  const gapUtc = localDateTimeToUtcMs(2026, 10, 4, 2, 15, 'Australia/Lord_Howe');
+  assert.equal(new Date(gapUtc).toISOString(), '2026-10-03T15:30:00.000Z');
+  assert.equal(localPartsInTimeZone(gapUtc, 'Australia/Lord_Howe').minuteOfDay, 2 * 60 + 30);
 });

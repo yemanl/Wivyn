@@ -142,6 +142,9 @@ export function mindReminders(database: () => DatabaseSync, ctx: ModuleContext) 
     for (const row of due) {
       const respectQuiet = Number(row.respect_quiet_hours) !== 0;
       let shouldEmitDesktop = true;
+      let emitTitle = String(row.title);
+      let emitBody = String(row.body);
+      let ledgerId: string | null = null;
       if (ctx.has('proactivity')) {
         const result = ctx.use('proactivity').submit({
           dedupKey: `reminder:${row.id}`,
@@ -155,8 +158,12 @@ export function mindReminders(database: () => DatabaseSync, ctx: ModuleContext) 
           conversationId: row.conversation_id === null ? null : String(row.conversation_id),
         });
         if (result.decision === 'deferred_quiet') continue;
+        emitTitle = result.sanitizedTitle;
+        emitBody = result.sanitizedBody;
+        ledgerId = result.ledgerId;
         shouldEmitDesktop =
-          result.decision === 'delivered' && result.approvedChannels.includes('desktop');
+          (result.decision === 'pending' || result.decision === 'delivered') &&
+          result.approvedChannels.includes('desktop');
       }
       const updated = db
         .prepare("UPDATE reminders SET status='fired', fired_at=? WHERE id=? AND status='pending'")
@@ -164,8 +171,24 @@ export function mindReminders(database: () => DatabaseSync, ctx: ModuleContext) 
       if (Number(updated.changes) === 0) continue;
       firedCount += 1;
       if (shouldEmitDesktop) {
-        const reminder = toReminder({ ...row, status: 'fired', fired_at: now });
-        ctx.emit('reminder', reminder);
+        const reminder = toReminder({
+          ...row,
+          title: emitTitle,
+          body: emitBody,
+          status: 'fired',
+          fired_at: now,
+        });
+        try {
+          ctx.emit('reminder', reminder);
+          if (ledgerId && ctx.has('proactivity')) {
+            ctx.use('proactivity').confirmDesktopDelivery(ledgerId, true);
+          }
+        } catch (error) {
+          if (ledgerId && ctx.has('proactivity')) {
+            ctx.use('proactivity').confirmDesktopDelivery(ledgerId, false);
+          }
+          throw error;
+        }
       }
     }
     if (firedCount > 0) ctx.emit('changed', {});
@@ -223,8 +246,14 @@ export function reminderTools(
       }),
       async execute(input, api) {
         const conversations = ctx.use('conversations');
-        const active = await conversations.activeTurnOf(api.conversationId);
-        if (!active?.rootRequestId || active.childConversationId) throw new Error('root_owner_turn_required');
+        const prov =
+          typeof conversations.provenanceOf === 'function'
+            ? await conversations.provenanceOf(api.conversationId, api.taskId)
+            : undefined;
+        if (!prov || prov.provenance !== 'owner' || !prov.rootRequestId || prov.childConversationId) {
+          throw new Error('root_owner_turn_required');
+        }
+        const active = prov;
         let dueAtMs: number;
         if (input.dueAt) {
           dueAtMs = Date.parse(input.dueAt);
@@ -279,8 +308,13 @@ export function reminderTools(
       }),
       async execute(input, api) {
         const conversations = ctx.use('conversations');
-        const active = await conversations.activeTurnOf(api.conversationId);
-        if (!active?.rootRequestId || active.childConversationId) throw new Error('root_owner_turn_required');
+        const prov =
+          typeof conversations.provenanceOf === 'function'
+            ? await conversations.provenanceOf(api.conversationId, api.taskId)
+            : undefined;
+        if (!prov || prov.provenance !== 'owner' || !prov.rootRequestId || prov.childConversationId) {
+          throw new Error('root_owner_turn_required');
+        }
         const cancelled = reminders().cancel(input.id);
         return { output: [{ type: 'text', text: JSON.stringify({ id: input.id, cancelled }) }] };
       },

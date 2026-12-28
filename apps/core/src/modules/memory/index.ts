@@ -268,16 +268,22 @@ export default defineModule(ctx => {
           params.push(...options.lifecycleStatuses);
         }
         if (options?.updatedAfterMs !== undefined) {
-          where.push('r.updated_at > ?');
-          params.push(options.updatedAfterMs);
+          if (options.afterPath !== undefined) {
+            where.push('(r.updated_at > ? OR (r.updated_at = ? AND r.path > ?))');
+            params.push(options.updatedAfterMs, options.updatedAfterMs, options.afterPath);
+          } else {
+            where.push('r.updated_at > ?');
+            params.push(options.updatedAfterMs);
+          }
         }
+        const recordOrder = options?.order === 'asc' ? 'ASC' : 'DESC';
         params.push(limit);
         const rows = mind.db
           .prepare(
             `SELECT r.*, (SELECT count(*) FROM memory_facts f WHERE f.record_path = r.path AND f.status = 'active') AS active_count
              FROM memory_records r
              ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-             ORDER BY r.updated_at DESC, r.path ASC
+             ORDER BY r.updated_at ${recordOrder}, r.path ASC
              LIMIT ?`,
           )
           .all(...params) as (TypedRecordRow & { active_count: number })[];
@@ -296,15 +302,21 @@ export default defineModule(ctx => {
           params.push(...options.statuses);
         }
         if (options?.updatedAfterMs !== undefined) {
-          where.push('updated_at > ?');
-          params.push(options.updatedAfterMs);
+          if (options.afterId !== undefined) {
+            where.push('(updated_at > ? OR (updated_at = ? AND id > ?))');
+            params.push(options.updatedAfterMs, options.updatedAfterMs, options.afterId);
+          } else {
+            where.push('updated_at > ?');
+            params.push(options.updatedAfterMs);
+          }
         }
+        const factOrder = options?.order === 'asc' ? 'ASC' : 'DESC';
         params.push(limit);
         const rows = mind.db
           .prepare(
             `SELECT * FROM memory_facts
              ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-             ORDER BY updated_at DESC, id ASC
+             ORDER BY updated_at ${factOrder}, id ASC
              LIMIT ?`,
           )
           .all(...params) as TypedFactRow[];

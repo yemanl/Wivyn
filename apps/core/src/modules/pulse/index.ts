@@ -152,6 +152,7 @@ export default defineModule(ctx => {
         SLEEP_COOLDOWN_SCHEMA,
         REMINDERS_SCHEMA,
         TOOL_RECEIPTS_SCHEMA,
+        'DROP TABLE IF EXISTS quiet_hours;',
       ]);
       participant = (
         await rowParticipant(

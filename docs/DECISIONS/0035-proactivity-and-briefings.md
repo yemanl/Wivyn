@@ -102,11 +102,15 @@ CREATE TABLE IF NOT EXISTS digest_items (
   source_kind TEXT NOT NULL
     CHECK(source_kind IN ('routine', 'reminder', 'presence', 'task', 'system')),
   source_id TEXT NOT NULL,
+  automation_id TEXT,
   topic TEXT,
   title TEXT NOT NULL,
   summary TEXT NOT NULL,
   conversation_id TEXT,
   request_id TEXT,
+  delivery_channel TEXT NOT NULL DEFAULT 'desktop'
+    CHECK(delivery_channel IN ('desktop', 'telegram', 'both')),
+  delivery_target TEXT,
   reason TEXT NOT NULL,
   status TEXT NOT NULL CHECK(status IN ('pending', 'included', 'expired', 'dropped')),
   briefing_id TEXT REFERENCES briefings(id) ON DELETE SET NULL,
@@ -128,10 +132,15 @@ CREATE TABLE IF NOT EXISTS briefing_cursors (
   last_checked_at INTEGER NOT NULL,
   last_delivered_at INTEGER,
   task_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  task_watermark_id TEXT NOT NULL DEFAULT '',
   routine_run_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  routine_run_watermark_id TEXT NOT NULL DEFAULT '',
   routine_decision_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  routine_decision_watermark_id TEXT NOT NULL DEFAULT '',
   memory_record_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  memory_record_watermark_path TEXT NOT NULL DEFAULT '',
   memory_fact_watermark_ms INTEGER NOT NULL DEFAULT 0,
+  memory_fact_watermark_id TEXT NOT NULL DEFAULT '',
   snapshot_hashes_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(snapshot_hashes_json)),
   updated_at INTEGER NOT NULL
 );
@@ -145,7 +154,7 @@ CREATE TABLE IF NOT EXISTS proactive_ledger (
   topic TEXT,
   urgency TEXT NOT NULL CHECK(urgency IN ('urgent', 'normal', 'digest')),
   decision TEXT NOT NULL CHECK(decision IN (
-    'delivered', 'buffered_digest', 'deferred_quiet',
+    'pending', 'delivered', 'buffered_digest', 'deferred_quiet',
     'suppressed_muted', 'suppressed_budget', 'suppressed_dedup',
     'suppressed_no_channel', 'failed'
   )),
@@ -162,11 +171,35 @@ CREATE TABLE IF NOT EXISTS proactive_ledger (
 
 CREATE UNIQUE INDEX IF NOT EXISTS proactive_ledger_terminal_dedup
   ON proactive_ledger(dedup_key)
-  WHERE decision IN ('delivered', 'buffered_digest');
+  WHERE decision IN ('pending', 'delivered', 'buffered_digest');
 CREATE INDEX IF NOT EXISTS proactive_ledger_budget
   ON proactive_ledger(counts_toward_budget, created_at DESC);
 CREATE INDEX IF NOT EXISTS proactive_ledger_source
   ON proactive_ledger(source_kind, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS proactive_dispatches (
+  ledger_id TEXT PRIMARY KEY REFERENCES proactive_ledger(id) ON DELETE CASCADE,
+  dedup_key TEXT NOT NULL,
+  source_kind TEXT NOT NULL
+    CHECK(source_kind IN ('routine', 'reminder', 'presence', 'briefing', 'task', 'system')),
+  source_id TEXT NOT NULL,
+  desktop_pending INTEGER NOT NULL DEFAULT 0 CHECK(desktop_pending IN (0, 1)),
+  desktop_delivered INTEGER NOT NULL DEFAULT 0 CHECK(desktop_delivered IN (0, 1)),
+  desktop_payload_json TEXT CHECK(desktop_payload_json IS NULL OR json_valid(desktop_payload_json)),
+  telegram_pending_chats_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(telegram_pending_chats_json)),
+  telegram_delivered_chats_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(telegram_delivered_chats_json)),
+  telegram_payload_json TEXT CHECK(telegram_payload_json IS NULL OR json_valid(telegram_payload_json)),
+  counts_toward_budget INTEGER NOT NULL DEFAULT 0 CHECK(counts_toward_budget IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS briefing_pending_commits (
+  briefing_id TEXT PRIMARY KEY,
+  ledger_id TEXT NOT NULL REFERENCES proactive_ledger(id) ON DELETE CASCADE,
+  payload_json TEXT NOT NULL CHECK(json_valid(payload_json)),
+  created_at INTEGER NOT NULL
+);
 ```
 
 ### 2. Preferences model, defaults, and single source of truth for quiet hours
@@ -291,8 +324,11 @@ urgency TEXT NOT NULL DEFAULT 'normal'
   - Persist a `briefings` row with `outcome = 'silent_no_changes'`, `sections_json = NULL`, `rendered_text = NULL`, `delivery_channels_json = '[]'` (with `slot_key` set for scheduled slots so the slot is not re-evaluated).
   - Advance `last_checked_at = now` and advance noise-only watermarks (`routine_decision_watermark_ms`), without losing unseen actionable changes.
   - **Emit zero desktop notifications, zero `proactivity.briefing` alerts, and zero Telegram messages.** Core never emits `"(no change)"` or empty filler briefings.
-- **Deterministic rendering and atomic delivery**: When actionable deltas exist (or `force === true` on `on_demand`), Core renders structured `sections` JSON and a concise Markdown/text `renderedText` (capped <= 4,000 chars for Telegram chunk safety, passed through `guardMemoryTextFields` / `hasRowSecrets` so secrets never escape). No LLM call is required, ensuring zero token cost and deterministic tests.
-  - Watermarks advance atomically **only upon successful delivery** (or inline return for `on_demand` with `deliver: false`) and advance to `max(previousWatermark, maxObservedRowTimestamp)`—never blindly to `nowMs`—so concurrent writes occurring during assembly are never skipped.
+- **Deterministic ASC pagination, recipient-scoped rendering, and recoverable delivery**:
+  - Cross-module reads paginate in deterministic chronological `ASC` order using composite `(timestamp, id/path)` cursors so bounded batches and same-millisecond writes never skip unseen actionable changes. Hard-muted routines/topics (including deactivations and `tasks` topic mutes) and runs already handled by the gate or `digest_items` (including overflowed or expired entries) are strictly excluded. Silent checks still persist routine reactivation transitions (`disabledReason`/`disabledAt` cleared).
+  - Outbound delivery scopes each item to the intersection of the briefing's approved recipients and the item's effective `delivery_channel` / `delivery_target`: desktop-only items never leak to Telegram, Telegram-only items never leak to desktop, and chat-targeted items (`delivery_target`) reach only that paired chat.
+  - Each recipient's `renderedText` is fitted incrementally within <= 4,000 chars (after secret/PII redaction) so no accepted item is silently truncated. Only items actually rendered into a succeeded recipient payload are marked `included` or used to advance source watermarks and snapshot hashes.
+  - **Recoverable post-delivery commit**: Before awaiting external delivery, Core persists `briefing_pending_commits` alongside the gate's `pending` outbox row. Core awaits actual delivery completion **before** inserting `outcome = 'delivered'`, consuming `slot_key`, marking `digest_items` as `'included'`, or advancing `briefing_cursors`. If every channel fails, Core records `outcome = 'failed'` with `slot_key = NULL` and leaves `digest_items` pending and cursors untouched for retry; if Core crashes mid-dispatch, startup recovery replays only undelivered channels/chats and reconciles any pending briefing commit without duplicating succeeded deliveries.
   - If a scheduled briefing is deferred by quiet hours (`decision: 'deferred_quiet'`), Core leaves `digest_items` pending, leaves cursors unchanged, and does not consume `slot_key`, allowing automatic retry once quiet hours end within the 4-hour catch-up window.
 
 ### 7. Unified proactivity gate decision pipeline and ledger
@@ -316,13 +352,14 @@ Every proactive outreach event in Core passes through `proactivity.submit(candid
    - **Frequency budgets** (skipped for slot-bounded `sourceKind === 'briefing'`):
      - Count `proactive_ledger` rows with `counts_toward_budget = 1` in the rolling last hour (`created_at > nowMs - 3_600_000`) and since local midnight (`created_at >= startOfDayMsInTimeZone(nowMs, prefs.timezone)`).
      - If `hourUsed >= prefs.maxPerHour || dayUsed >= prefs.maxPerDay`: downgrade cleanly to digest—insert into `digest_items` (`reason: 'budget_exhausted'`) and record `buffered_digest` (`counts_toward_budget = 0`).
-6. **Channel resolution and dispatch**:
-   - Resolve channel(s): routine override `deliveryChannel` -> topic override `deliveryChannel` -> `candidate.channelOverride` (if not `'default'`) -> `prefs.defaultDelivery` (or `prefs.briefings.delivery` for briefings).
-   - Drop `'telegram'` if `!ctx.has('channels')` or Telegram is disabled/unpaired. If no deliverable channel remains, record `suppressed_no_channel` (`counts_toward_budget = 0`) and stop.
-   - Commit `proactive_ledger` row with `decision = 'delivered'`, `counts_toward_budget = (urgency === 'normal' && sourceKind !== 'briefing') ? 1 : 0`, `channels_attempted_json`.
-   - Dispatch approved channels:
-     - **Desktop**: `notifications.post(...)` for `routine`, `task`, `briefing`, `system` (plus `proactivity.briefing` event for briefings); return `'desktop'` in `approvedChannels` so `pulse` emits `pulse.reminder` or `pulse.presence`.
-     - **Telegram**: Invoke `channels.sendToOwner(formattedText, { chatId: targetOverride })` asynchronously; update `channels_delivered_json` upon completion (or mark `decision = 'failed'` and `counts_toward_budget = 0` if every attempted channel failed).
+6. **Channel resolution and recoverable two-phase dispatch**:
+   - Resolve channel(s): routine override `deliveryChannel` -> topic override `deliveryChannel` -> `candidate.channelOverride` (if not `'default'`) -> `prefs.defaultDelivery` (or `prefs.briefings.delivery` for briefings), intersected with any caller channel restriction (e.g. `['telegram']` for `telegram_send`). Effective `delivery_channel` and `delivery_target` are persisted on `digest_items` in every buffering branch.
+   - Drop `'telegram'` if `!ctx.has('channels')` or Telegram is disabled/unpaired (or if `deliveryTarget` is not paired). If no deliverable channel remains, record `suppressed_no_channel` (`counts_toward_budget = 0`) and stop.
+   - **Phase 1 (durable pending commit)**: Commit `proactive_ledger` with `decision = 'pending'`, `channels_attempted_json`, `channels_delivered_json = '[]'`, `counts_toward_budget = 0`, together with a `proactive_dispatches` outbox row holding desktop/per-chat Telegram targets, sanitized payloads, and budget reservation.
+   - **Phase 2 (dispatch & confirmation)**:
+     - **Desktop**: `notifications.post(...)` for `routine`, `task`, `briefing`, `system`; caller-emitted `pulse.reminder` and `pulse.presence` receive sanitized `sanitizedTitle`/`sanitizedBody` and invoke `confirmDesktopDelivery(ledgerId, true)` only after emission succeeds.
+     - **Telegram**: Dispatch pending chats sequentially via `channels.sendToOwner(textForChat, { chatId })`, recording each succeeded chat immediately in `proactive_dispatches` so partial failures never discard already-delivered chats or duplicate them on retry.
+     - Once all pending channels finish, atomically transition `proactive_ledger` to `decision = 'delivered'` (charging `counts_toward_budget`) and delete the outbox row—or transition to `decision = 'failed'` (`counts_toward_budget = 0`) if zero channels succeeded. On crash/restart, `proactivity.ready()` replays only remaining pending dispatches and reconciles unhandled terminal routine runs and pending briefing commits.
 
 #### 7.2 End-to-end producer routing matrix
 
@@ -376,7 +413,7 @@ All new and updated Zod schemas adhere strictly to [`packages/protocol/src/swift
    - Events: `changed`, `briefing` (`BriefingSchema`), `dispatched` (`ProactiveLedgerEntrySchema`).
 2. **Updated [`packages/protocol/src/modules/automations.ts`](../../packages/protocol/src/modules/automations.ts)**:
    - Add `AutomationDeliverySchema` (`'immediate' | 'digest' | 'muted'`), `AutomationDeliveryChannelSchema` (`'default' | 'desktop' | 'telegram' | 'both'`), `AutomationUrgencySchema` (`'urgent' | 'normal'`).
-   - Add `delivery`, `deliveryChannel`, `deliveryTarget`, `topic`, and `urgency` to `AutomationSchema`, `automations.create.input`, and `automations.update.input`.
+   - Add `delivery`, `deliveryChannel`, `deliveryTarget`, `topic`, and `urgency` to `AutomationSchema`, `automations.create.input`, and `automations.update.input`, plus explicit `clearDeliveryTarget` and `clearTopic` booleans on `automations.update.input` so Swift callers can clear them cleanly.
 3. **Updated [`packages/protocol/src/modules/notifications.ts`](../../packages/protocol/src/modules/notifications.ts)**:
    - Extend `NoticeSchema`: expand `kind` to `'completed' | 'failed' | 'waiting_ask' | 'plan_ready' | 'briefing' | 'proactive'`; make `conversationId` and `requestId` optional (supporting `script_only` routines and briefings); add optional `title`, `body`, `urgency`, and `ledgerId`.
 4. **Updated [`packages/protocol/src/modules/pulse.ts`](../../packages/protocol/src/modules/pulse.ts)**:
@@ -429,7 +466,7 @@ Implementation must cover all boundaries deterministically with injected `ctx.no
 ### 12. Out of scope and deferred items
 
 - **Approval flows, permission layers, and capability ceilings**: Explicitly forbidden by [ADR-0014](0014-v2-architecture.md) and workspace invariants.
-- **macOS UI changes under `apps/macos/Wivyn/`**: Frontend will be rewritten separately; M6 updates only `packages/protocol` and regenerates `Protocol.generated.swift` via `pnpm swift`.
+- **macOS UI changes under `apps/macos/Wivyn/`**: Frontend will be rewritten separately; M6 updates `packages/protocol`, regenerates `Protocol.generated.swift` via `pnpm swift`, and keeps `apps/macos/WivynKit/` synchronized (`QuietHoursConfig` in `Desktop.swift` and `DesktopTests.swift`).
 - **LLM prose rewriting for briefings**: Briefings render deterministically from structured cross-module data with zero LLM token cost; optional prose synthesis is deferred.
 - **New third-party dependencies**: Timezone math uses built-in `Intl.DateTimeFormat`; storage uses `node:sqlite`.
 - **External connector adapters (email / GitHub OAuth)**: Deferred to M8; M6's topic/routine routing already supports arbitrary topic tags once M8 connectors emit events.

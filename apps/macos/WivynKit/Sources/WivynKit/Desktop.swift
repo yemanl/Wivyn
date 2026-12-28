@@ -18,7 +18,8 @@ public struct NoticeGate: Sendable {
     guard !seen.contains(notice.eventId) else { return false }
     seen.append(notice.eventId)
     if seen.count > Self.remembered { seen.removeFirst(seen.count - Self.remembered) }
-    guard enabled, notice.conversationId != viewing else { return false }
+    guard enabled else { return false }
+    if let conversationId = notice.conversationId, conversationId == viewing { return false }
     if notice.kind == .completed { return (notice.durationMs ?? 0) >= Self.longTurnMs }
     return true
   }
@@ -57,14 +58,26 @@ public struct HotKeyCombo: Codable, Hashable, Sendable {
   }
 }
 
-public extension QuietHours {
-  /// Default overnight quiet hours: 23:00 to 08:00 local time.
-  static let `default` = QuietHours(enabled: true, startMinute: 23 * 60, endMinute: 8 * 60)
+public extension QuietHoursConfig {
+  /// Default overnight quiet hours: 23:00 to 08:00 in the current system timezone.
+  static var `default`: QuietHoursConfig {
+    QuietHoursConfig(
+      enabled: true,
+      startMinute: 23 * 60,
+      endMinute: 8 * 60,
+      timezone: TimeZone.current.identifier
+    )
+  }
 
-  /// Whether `date` falls inside this quiet-hours window in `calendar`. Supports overnight ranges such as 23:00–08:00.
+  /// Whether `date` falls inside this quiet-hours window in `timezone` (falling back to `calendar` if invalid).
+  /// Supports overnight ranges such as 23:00–08:00.
   func isQuiet(at date: Date = Date(), calendar: Calendar = .current) -> Bool {
     guard enabled, startMinute != endMinute else { return false }
-    let components = calendar.dateComponents([.hour, .minute], from: date)
+    var effectiveCalendar = calendar
+    if let tz = TimeZone(identifier: timezone) {
+      effectiveCalendar.timeZone = tz
+    }
+    let components = effectiveCalendar.dateComponents([.hour, .minute], from: date)
     let minute = (components.hour ?? 0) * 60 + (components.minute ?? 0)
     if startMinute < endMinute {
       return minute >= startMinute && minute < endMinute

@@ -56,6 +56,7 @@ const sourceKindSchema = Type.Unsafe<ProactivitySourceKind>({
 const decisionSchema = Type.Unsafe<ProactivityDecision>({
   type: 'string',
   enum: [
+    'pending',
     'delivered',
     'buffered_digest',
     'deferred_quiet',
@@ -258,13 +259,23 @@ export function proactivityTools(
   const generateBriefingTool: ModuleTool = {
     ...defineTool({
       name: 'briefing_generate',
-      description: 'Generate an on-demand structured briefing across digest, tasks, routines, and memory (defaults force=false, deliver=false).',
+      description: 'Generate an on-demand structured briefing across digest, tasks, routines, and memory (owner turns only; defaults force=false, deliver=false).',
       replay: 'safe',
       parameters: Type.Object({
         force: Type.Optional(Type.Boolean()),
         deliver: Type.Optional(Type.Boolean()),
       }),
-      async execute(input) {
+      async execute(input, call) {
+        // M3 provenance write gate: non-owner turns must not consume owner's shared briefing cursor or pending digest.
+        if (ctx.has('conversations')) {
+          const prov = await ctx.use('conversations').provenanceOf(call.conversationId, call.taskId);
+          if (!prov || prov.provenance !== 'owner') {
+            return {
+              isError: true,
+              output: [{ type: 'text', text: 'owner_provenance_required' }],
+            };
+          }
+        }
         const briefing = await briefings().generateBriefing({
           kind: 'on_demand',
           force: input.force ?? false,

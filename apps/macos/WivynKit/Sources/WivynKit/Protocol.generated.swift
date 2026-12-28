@@ -2532,13 +2532,15 @@ public struct DigestItem: Codable, Hashable, Sendable {
   public var summary: String
   public var conversationId: WivynKit.ConversationId?
   public var requestId: String?
+  public var deliveryChannel: WivynKit.DeliveryChannel
+  public var deliveryTarget: String?
   public var reason: String
   public var status: WivynKit.DigestItemStatus
   public var briefingId: String?
   public var createdAt: String
   public var includedAt: String?
 
-  public init(id: String, dedupKey: String, sourceKind: WivynKit.DigestSourceKind, sourceId: String, topic: String? = nil, title: String, summary: String, conversationId: WivynKit.ConversationId? = nil, requestId: String? = nil, reason: String, status: WivynKit.DigestItemStatus, briefingId: String? = nil, createdAt: String, includedAt: String? = nil) {
+  public init(id: String, dedupKey: String, sourceKind: WivynKit.DigestSourceKind, sourceId: String, topic: String? = nil, title: String, summary: String, conversationId: WivynKit.ConversationId? = nil, requestId: String? = nil, deliveryChannel: WivynKit.DeliveryChannel, deliveryTarget: String? = nil, reason: String, status: WivynKit.DigestItemStatus, briefingId: String? = nil, createdAt: String, includedAt: String? = nil) {
     self.id = id
     self.dedupKey = dedupKey
     self.sourceKind = sourceKind
@@ -2548,6 +2550,8 @@ public struct DigestItem: Codable, Hashable, Sendable {
     self.summary = summary
     self.conversationId = conversationId
     self.requestId = requestId
+    self.deliveryChannel = deliveryChannel
+    self.deliveryTarget = deliveryTarget
     self.reason = reason
     self.status = status
     self.briefingId = briefingId
@@ -2555,7 +2559,7 @@ public struct DigestItem: Codable, Hashable, Sendable {
     self.includedAt = includedAt
   }
 
-  enum CodingKeys: String, CodingKey { case id; case dedupKey; case sourceKind; case sourceId; case topic; case title; case summary; case conversationId; case requestId; case reason; case status; case briefingId; case createdAt; case includedAt }
+  enum CodingKeys: String, CodingKey { case id; case dedupKey; case sourceKind; case sourceId; case topic; case title; case summary; case conversationId; case requestId; case deliveryChannel; case deliveryTarget; case reason; case status; case briefingId; case createdAt; case includedAt }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -2568,6 +2572,8 @@ public struct DigestItem: Codable, Hashable, Sendable {
     summary = try container.decode(String.self, forKey: .summary)
     conversationId = try container.decodeIfPresent(WivynKit.ConversationId.self, forKey: .conversationId)
     requestId = try container.decodeIfPresent(String.self, forKey: .requestId)
+    deliveryChannel = try container.decode(WivynKit.DeliveryChannel.self, forKey: .deliveryChannel)
+    deliveryTarget = try container.decodeIfPresent(String.self, forKey: .deliveryTarget)
     reason = try container.decode(String.self, forKey: .reason)
     status = try container.decode(WivynKit.DigestItemStatus.self, forKey: .status)
     briefingId = try container.decodeIfPresent(String.self, forKey: .briefingId)
@@ -2586,6 +2592,8 @@ public struct DigestItem: Codable, Hashable, Sendable {
     try container.encode(summary, forKey: .summary)
     try container.encode(conversationId, forKey: .conversationId)
     try container.encode(requestId, forKey: .requestId)
+    try container.encode(deliveryChannel, forKey: .deliveryChannel)
+    try container.encode(deliveryTarget, forKey: .deliveryTarget)
     try container.encode(reason, forKey: .reason)
     try container.encode(status, forKey: .status)
     try container.encode(briefingId, forKey: .briefingId)
@@ -4760,6 +4768,7 @@ public struct ProactiveLedgerEntry: Codable, Hashable, Sendable {
 }
 
 public enum ProactivityDecision: String, Codable, Hashable, Sendable, CaseIterable {
+  case pending = "pending"
   case delivered = "delivered"
   case bufferedDigest = "buffered_digest"
   case deferredQuiet = "deferred_quiet"
@@ -7895,9 +7904,11 @@ public enum Modules {
         public var deliveryChannel: WivynKit.AutomationDeliveryChannel?
         public var deliveryTarget: String?
         public var topic: String?
+        public var clearDeliveryTarget: Bool?
+        public var clearTopic: Bool?
         public var urgency: WivynKit.AutomationUrgency?
 
-        public init(id: WivynKit.AutomationId, name: String? = nil, description: String? = nil, mode: WivynKit.AutomationMode? = nil, scheduleKind: WivynKit.AutomationScheduleKind? = nil, cronExpr: String? = nil, intervalMinutes: Int? = nil, runAt: String? = nil, scriptPath: String? = nil, prompt: String? = nil, cwd: String? = nil, conversationId: WivynKit.ConversationId? = nil, enabled: Bool? = nil, respectQuietHours: Bool? = nil, idleOnly: Bool? = nil, activeHoursStartMinute: Int? = nil, activeHoursEndMinute: Int? = nil, trigger: WivynKit.AutomationTrigger? = nil, expiresAt: String? = nil, maxRuns: Int? = nil, until: WivynKit.AutomationUntil? = nil, clearExpiresAt: Bool? = nil, clearMaxRuns: Bool? = nil, clearUntil: Bool? = nil, delivery: WivynKit.AutomationDelivery? = nil, deliveryChannel: WivynKit.AutomationDeliveryChannel? = nil, deliveryTarget: String? = nil, topic: String? = nil, urgency: WivynKit.AutomationUrgency? = nil) {
+        public init(id: WivynKit.AutomationId, name: String? = nil, description: String? = nil, mode: WivynKit.AutomationMode? = nil, scheduleKind: WivynKit.AutomationScheduleKind? = nil, cronExpr: String? = nil, intervalMinutes: Int? = nil, runAt: String? = nil, scriptPath: String? = nil, prompt: String? = nil, cwd: String? = nil, conversationId: WivynKit.ConversationId? = nil, enabled: Bool? = nil, respectQuietHours: Bool? = nil, idleOnly: Bool? = nil, activeHoursStartMinute: Int? = nil, activeHoursEndMinute: Int? = nil, trigger: WivynKit.AutomationTrigger? = nil, expiresAt: String? = nil, maxRuns: Int? = nil, until: WivynKit.AutomationUntil? = nil, clearExpiresAt: Bool? = nil, clearMaxRuns: Bool? = nil, clearUntil: Bool? = nil, delivery: WivynKit.AutomationDelivery? = nil, deliveryChannel: WivynKit.AutomationDeliveryChannel? = nil, deliveryTarget: String? = nil, topic: String? = nil, clearDeliveryTarget: Bool? = nil, clearTopic: Bool? = nil, urgency: WivynKit.AutomationUrgency? = nil) {
           self.id = id
           self.name = name
           self.description = description
@@ -7926,10 +7937,12 @@ public enum Modules {
           self.deliveryChannel = deliveryChannel
           self.deliveryTarget = deliveryTarget
           self.topic = topic
+          self.clearDeliveryTarget = clearDeliveryTarget
+          self.clearTopic = clearTopic
           self.urgency = urgency
         }
 
-        enum CodingKeys: String, CodingKey { case id; case name; case description; case mode; case scheduleKind; case cronExpr; case intervalMinutes; case runAt; case scriptPath; case prompt; case cwd; case conversationId; case enabled; case respectQuietHours; case idleOnly; case activeHoursStartMinute; case activeHoursEndMinute; case trigger; case expiresAt; case maxRuns; case until; case clearExpiresAt; case clearMaxRuns; case clearUntil; case delivery; case deliveryChannel; case deliveryTarget; case topic; case urgency }
+        enum CodingKeys: String, CodingKey { case id; case name; case description; case mode; case scheduleKind; case cronExpr; case intervalMinutes; case runAt; case scriptPath; case prompt; case cwd; case conversationId; case enabled; case respectQuietHours; case idleOnly; case activeHoursStartMinute; case activeHoursEndMinute; case trigger; case expiresAt; case maxRuns; case until; case clearExpiresAt; case clearMaxRuns; case clearUntil; case delivery; case deliveryChannel; case deliveryTarget; case topic; case clearDeliveryTarget; case clearTopic; case urgency }
 
         public init(from decoder: any Decoder) throws {
           let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -7961,6 +7974,8 @@ public enum Modules {
           deliveryChannel = try container.decodeIfPresent(WivynKit.AutomationDeliveryChannel.self, forKey: .deliveryChannel)
           deliveryTarget = try container.decodeIfPresent(String.self, forKey: .deliveryTarget)
           topic = try container.decodeIfPresent(String.self, forKey: .topic)
+          clearDeliveryTarget = try container.decodeIfPresent(Bool.self, forKey: .clearDeliveryTarget)
+          clearTopic = try container.decodeIfPresent(Bool.self, forKey: .clearTopic)
           urgency = try container.decodeIfPresent(WivynKit.AutomationUrgency.self, forKey: .urgency)
         }
 
@@ -7994,6 +8009,8 @@ public enum Modules {
           try container.encodeIfPresent(deliveryChannel, forKey: .deliveryChannel)
           try container.encodeIfPresent(deliveryTarget, forKey: .deliveryTarget)
           try container.encodeIfPresent(topic, forKey: .topic)
+          try container.encodeIfPresent(clearDeliveryTarget, forKey: .clearDeliveryTarget)
+          try container.encodeIfPresent(clearTopic, forKey: .clearTopic)
           try container.encodeIfPresent(urgency, forKey: .urgency)
         }
       }

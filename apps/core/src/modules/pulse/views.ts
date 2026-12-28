@@ -135,8 +135,12 @@ export function pulseViews(
       ) {
         return { text: null, composedAt: null };
       }
+      const safeText =
+        value.text !== null && ctx.has('proactivity')
+          ? ctx.use('proactivity').sanitizeText(value.text)
+          : value.text;
       return {
-        text: value.text,
+        text: safeText,
         composedAt: value.composedAt === null ? null : new Date(value.composedAt).toISOString(),
       };
     },

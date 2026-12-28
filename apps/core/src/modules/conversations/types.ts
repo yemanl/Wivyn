@@ -110,6 +110,8 @@ export type ConversationsApi = {
         childConversationId?: string | undefined;
         rootRequestId?: string | undefined;
         origin?: 'owner' | 'pulse' | 'backgroundTask' | 'routine' | 'internalFeedback';
+        routine?: { automationId: string; runId: string; name: string } | undefined;
+        report?: { taskId: string; status: 'finished' | 'failed' } | undefined;
       }
     | undefined
   >;
@@ -126,6 +128,8 @@ export type ConversationsApi = {
         rootConversationId: string;
         childConversationId?: string | undefined;
         rootRequestId?: string | undefined;
+        routine?: { automationId: string; runId: string; name: string } | undefined;
+        report?: { taskId: string; status: 'finished' | 'failed' } | undefined;
       }
     | undefined
   >;

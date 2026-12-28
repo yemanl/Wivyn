@@ -148,13 +148,23 @@ export function localDateTimeToUtcMs(
     guess += diff;
   }
   if (converged) {
-    // On fall-back DST, prefer the earlier wall-clock occurrence if 1 hour earlier also matches.
-    const earlier = guess - 3_600_000;
-    const ep = localPartsInTimeZone(earlier, timeZone);
-    if (wallMsFromParts(ep) === targetWall) {
-      return earlier;
+    // On fall-back DST of any shift size (e.g. 30m Lord Howe, 45m, 60m, 120m),
+    // probe earlier instants to discover any prior UTC offset that maps to the same wall time,
+    // and return the earliest matching UTC instant.
+    let earliest = guess;
+    const probeBackMinutes = [15, 30, 45, 60, 90, 120, 180, 240];
+    for (const backMin of probeBackMinutes) {
+      const probe = guess - backMin * 60_000;
+      const probeOffset = wallMsFromParts(localPartsInTimeZone(probe, timeZone)) - probe;
+      const candidate = targetWall - probeOffset;
+      if (candidate < earliest) {
+        const cp = localPartsInTimeZone(candidate, timeZone);
+        if (wallMsFromParts(cp) === targetWall) {
+          earliest = candidate;
+        }
+      }
     }
-    return guess;
+    return earliest;
   }
   // Nonexistent spring-forward wall time: binary-search the first UTC minute whose local wall time >= targetWall.
   let lo = targetWall - 18 * 3_600_000;

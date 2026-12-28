@@ -167,22 +167,43 @@ export async function openTasksLedger(directory: string, now: () => number) {
 
   function listTasksForBriefing(options?: {
     sinceMs?: number;
+    afterId?: string;
     includeActive?: boolean;
+    onlyActive?: boolean;
+    order?: 'asc' | 'desc';
     limit?: number;
   }): BackgroundTaskRecord[] {
     const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
     const sinceMs = options?.sinceMs ?? 0;
+    const afterId = options?.afterId ?? '';
+    const order = options?.order === 'asc' ? 'ASC' : 'DESC';
+    if (options?.onlyActive) {
+      const rows = db
+        .prepare(
+          `SELECT * FROM background_tasks
+           WHERE status IN ('queued', 'running')
+           ORDER BY COALESCE(ended_at, started_at, created_at) ASC, id ASC
+           LIMIT ?`,
+        )
+        .all(limit) as DbRow[];
+      return rows.map(toRecord);
+    }
     const includeActive = options?.includeActive ?? true;
-    const sql = includeActive
-      ? `SELECT * FROM background_tasks
-         WHERE COALESCE(ended_at, started_at, created_at) > ? OR status IN ('queued', 'running')
-         ORDER BY COALESCE(ended_at, started_at, created_at) DESC, id ASC
-         LIMIT ?`
-      : `SELECT * FROM background_tasks
-         WHERE COALESCE(ended_at, started_at, created_at) > ?
-         ORDER BY COALESCE(ended_at, started_at, created_at) DESC, id ASC
-         LIMIT ?`;
-    const rows = db.prepare(sql).all(sinceMs, limit) as DbRow[];
+    const tsCond =
+      options?.afterId !== undefined
+        ? `(COALESCE(ended_at, started_at, created_at) > ? OR (COALESCE(ended_at, started_at, created_at) = ? AND id > ?))`
+        : `COALESCE(ended_at, started_at, created_at) > ?`;
+    const params: Array<string | number> =
+      options?.afterId !== undefined ? [sinceMs, sinceMs, afterId] : [sinceMs];
+    const whereClause = includeActive
+      ? `(${tsCond} OR status IN ('queued', 'running'))`
+      : `${tsCond} AND status NOT IN ('queued', 'running')`;
+    params.push(limit);
+    const sql = `SELECT * FROM background_tasks
+       WHERE ${whereClause}
+       ORDER BY COALESCE(ended_at, started_at, created_at) ${order}, id ASC
+       LIMIT ?`;
+    const rows = db.prepare(sql).all(...params) as DbRow[];
     return rows.map(toRecord);
   }
 

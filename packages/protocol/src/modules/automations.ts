@@ -242,6 +242,8 @@ export const automations = defineContract({
         deliveryChannel: AutomationDeliveryChannelSchema.optional(),
         deliveryTarget: z.string().min(1).max(64).nullable().optional(),
         topic: z.string().min(1).max(64).nullable().optional(),
+        clearDeliveryTarget: z.boolean().optional(),
+        clearTopic: z.boolean().optional(),
         urgency: AutomationUrgencySchema.optional(),
       }),
       output: AutomationSchema,

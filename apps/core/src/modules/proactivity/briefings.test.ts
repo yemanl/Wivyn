@@ -267,7 +267,7 @@ test('structured briefings stay completely silent when only noise occurred, then
     }, 'background task did not finish');
     await settled(core, convId);
 
-    // Run a failing bounded routine (maxRuns = 1, muted so it's not in digest_items -> shows in routineRuns + routineDeactivations!)
+    // Run a failing bounded routine (maxRuns = 1, immediate -> delivers immediate failure notice + shows max_runs_reached deactivation in briefing!)
     const boundedFailAuto = await core.automations.create({
       name: 'One-Shot Check',
       mode: 'script_only',
@@ -276,7 +276,7 @@ test('structured briefings stay completely silent when only noise occurred, then
       scriptPath: 'fail.mjs',
       respectQuietHours: false,
       maxRuns: 1,
-      delivery: 'muted',
+      delivery: 'immediate',
     });
     const failedRun = await core.automations.runNow({ id: boundedFailAuto.id });
     assert.equal(failedRun.status, 'failed');
@@ -300,7 +300,7 @@ test('structured briefings stay completely silent when only noise occurred, then
     assert.equal(deliveredBrief.outcome, 'delivered');
     assert.equal(deliveredBrief.digestItemCount, 1);
     assert.ok(deliveredBrief.taskChangeCount >= 1);
-    assert.ok(deliveredBrief.routineChangeCount >= 2); // failed run + max_runs_reached deactivation
+    assert.ok(deliveredBrief.routineChangeCount >= 1); // max_runs_reached deactivation (failed run already delivered immediately)
     assert.ok(deliveredBrief.memoryChangeCount >= 2); // workstream record + fact
     assert.ok(deliveredBrief.renderedText?.includes('Digest Collector'));
     assert.ok(deliveredBrief.renderedText?.includes('Scan repository dependencies'));
@@ -477,7 +477,7 @@ test('module isolation: no cross-module SQLite reads in automations or proactivi
   const remindersSrc = await readFile(join(import.meta.dirname, '../pulse/reminders.ts'), 'utf8');
   assert.ok(!remindersSrc.includes('TABLE IF NOT EXISTS quiet_hours') && !remindersSrc.includes('FROM quiet_hours'), 'pulse reminders must not define quiet_hours table');
 
-  for (const file of ['index.ts', 'store.ts', 'gate.ts', 'briefing.ts', 'tools.ts', 'schema.ts', 'time.ts']) {
+  for (const file of ['index.ts', 'store.ts', 'store-helpers.ts', 'policy.ts', 'gate.ts', 'briefing.ts', 'briefing-helpers.ts', 'briefing-collect.ts', 'tools.ts', 'schema.ts', 'time.ts']) {
     const src = await readFile(join(import.meta.dirname, file), 'utf8');
     for (const forbidden of ['pulse.sqlite', 'tasks.sqlite', 'automations.sqlite', 'memory.sqlite']) {
       assert.ok(!src.includes(forbidden), `proactivity/${file} must not open ${forbidden}`);

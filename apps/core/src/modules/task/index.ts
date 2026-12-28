@@ -37,10 +37,13 @@ export type TaskApi = {
   isIsolatedWorkspace(cwd: string | null | undefined): boolean;
   /** List background tasks owned by `ownerConversationId`, newest first. */
   listTasks(ownerConversationId: string, options?: { limit?: number }): BackgroundTaskRecord[];
-  /** Read-only cross-conversation task query for briefings, ordered by latest timestamp desc. */
+  /** Read-only cross-conversation task query for briefings with optional ASC composite-cursor pagination. */
   listTasksForBriefing(options?: {
     sinceMs?: number;
+    afterId?: string;
     includeActive?: boolean;
+    onlyActive?: boolean;
+    order?: 'asc' | 'desc';
     limit?: number;
   }): BackgroundTaskRecord[];
   /** Get one background task if owned by `ownerConversationId`. */

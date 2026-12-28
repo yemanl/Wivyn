@@ -527,6 +527,8 @@ export function createEventAuditOps(db: DatabaseSync, now: () => number) {
     eventId?: string;
     decision?: AutomationEventDecisionKind;
     sinceMs?: number;
+    afterId?: string;
+    order?: 'asc' | 'desc';
     limit?: number;
     offset?: number;
   }): AutomationEventDecision[] {
@@ -551,15 +553,24 @@ export function createEventAuditOps(db: DatabaseSync, now: () => number) {
       params.push(options.decision);
     }
     if (options?.sinceMs !== undefined) {
-      clauses.push('decided_at > ?');
-      params.push(options.sinceMs);
+      if (options.afterId !== undefined) {
+        clauses.push('(decided_at > ? OR (decided_at = ? AND id > ?))');
+        params.push(options.sinceMs, options.sinceMs, options.afterId);
+      } else {
+        clauses.push('decided_at > ?');
+        params.push(options.sinceMs);
+      }
     }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     params.push(limit, offset);
+    const orderBy =
+      options?.order === 'asc'
+        ? 'ORDER BY decided_at ASC, id ASC'
+        : 'ORDER BY decided_at DESC, rowid DESC';
     return (
       db
         .prepare(
-          `SELECT * FROM automation_event_decisions ${where} ORDER BY decided_at DESC, rowid DESC LIMIT ? OFFSET ?`,
+          `SELECT * FROM automation_event_decisions ${where} ${orderBy} LIMIT ? OFFSET ?`,
         )
         .all(...params) as DbRow[]
     ).map(toEventDecision);

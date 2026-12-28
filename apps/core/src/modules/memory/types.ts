@@ -76,12 +76,16 @@ export interface MemoryApi {
     type?: TypedMemoryType;
     lifecycleStatuses?: readonly WorkstreamLifecycleStatus[];
     updatedAfterMs?: number;
+    afterPath?: string;
+    order?: 'asc' | 'desc';
     limit?: number;
   }): TypedRecordView[];
   listRecentFacts(options?: {
     types?: readonly TypedMemoryType[];
     statuses?: readonly TypedFactStatus[];
     updatedAfterMs?: number;
+    afterId?: string;
+    order?: 'asc' | 'desc';
     limit?: number;
   }): RecentTypedFactView[];
 }

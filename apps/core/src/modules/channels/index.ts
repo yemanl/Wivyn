@@ -37,9 +37,16 @@ import {
   type TelegramMessage,
 } from './telegram.js';
 
+export type ChannelsSendResult = {
+  sentCount: number;
+  chatIds: string[];
+  failedChatIds?: string[];
+  errors?: Record<string, string>;
+};
+
 export type ChannelsApi = {
   status(): TelegramStatus;
-  sendToOwner(text: string, options?: { chatId?: string | null }): Promise<{ sentCount: number; chatIds: string[] }>;
+  sendToOwner(text: string, options?: { chatId?: string | null }): Promise<ChannelsSendResult>;
 };
 
 declare module '../../runtime/module.js' {
@@ -120,19 +127,34 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
     async function sendToChats(
       text: string,
       targets: readonly string[],
-    ): Promise<{ sentCount: number; chatIds: string[] }> {
+    ): Promise<ChannelsSendResult> {
       if (!config.botToken || targets.length === 0) return { sentCount: 0, chatIds: [] };
       const client = makeClient(config.botToken, config.apiBaseUrl);
       const chatIds: string[] = [];
+      const failedChatIds: string[] = [];
+      const errors: Record<string, string> = {};
       let sentCount = 0;
       for (const chatId of targets) {
-        const count = await sendChunkedText(client, chatId, text, shutdownController.signal);
-        if (count > 0) {
-          chatIds.push(chatId);
-          sentCount += count;
+        try {
+          const count = await sendChunkedText(client, chatId, text, shutdownController.signal);
+          if (count > 0) {
+            chatIds.push(chatId);
+            sentCount += count;
+          } else {
+            failedChatIds.push(chatId);
+          }
+        } catch (error) {
+          failedChatIds.push(chatId);
+          const rawMsg = error instanceof Error ? error.message : String(error);
+          errors[chatId] = redactTelegramToken(rawMsg, config.botToken).slice(0, 500);
         }
       }
-      return { sentCount, chatIds };
+      return {
+        sentCount,
+        chatIds,
+        ...(failedChatIds.length > 0 ? { failedChatIds } : {}),
+        ...(Object.keys(errors).length > 0 ? { errors } : {}),
+      };
     }
 
     const askConversation = (text: string, signal: AbortSignal, requestId: string) =>
@@ -360,7 +382,7 @@ export function channelsModule(options: ChannelsModuleOptions = {}) {
           const targets = chatId ? [chatId] : config.allowedChatIds;
           if (targets.length === 0) throw new ModuleError('no_paired_chats');
           const result = await sendToChats(text, targets);
-          return { ok: result.sentCount > 0, ...result };
+          return { ok: result.sentCount > 0, sentCount: result.sentCount, chatIds: result.chatIds };
         },
         testConnection: async ({ botToken, apiBaseUrl }) => {
           const token = botToken?.trim() || config.botToken;

@@ -583,9 +583,12 @@ test('unified gate enforces hourly/daily budgets, urgent piercing, reminder defe
       title: 'Alert 3 (overflow)',
       body: 'Body 3',
     });
+    assert.equal(s1.decision, 'pending');
+    assert.equal(s2.decision, 'pending');
+    const [d1, d2] = await Promise.all([s1.delivery, s2.delivery]);
     await proact().flushDeliveries();
-    assert.equal(s1.decision, 'delivered');
-    assert.equal(s2.decision, 'delivered');
+    assert.equal(d1.decision, 'delivered');
+    assert.equal(d2.decision, 'delivered');
     assert.equal(s3.decision, 'buffered_digest');
     assert.equal(s3.reason, 'budget_exhausted');
 
@@ -621,8 +624,9 @@ test('unified gate enforces hourly/daily budgets, urgent piercing, reminder defe
       title: 'Alert 5 (daily cap)',
       body: 'Body 5',
     });
+    const d4 = await s4.delivery;
     await proact().flushDeliveries();
-    assert.equal(s4.decision, 'delivered');
+    assert.equal(d4.decision, 'delivered');
     assert.equal(s5.decision, 'buffered_digest');
     assert.equal(s5.reason, 'budget_exhausted');
     assert.equal((await core.proactivity.preferences({})).usage.dayUsed, 3);
@@ -687,10 +691,16 @@ test('unified gate enforces hourly/daily budgets, urgent piercing, reminder defe
       'non-owner routine telegram_send must be gated during quiet hours',
     );
     assert.ok(
-      (await core.proactivity.ledger({ decision: 'buffered_digest' })).entries.some(
+      (await core.proactivity.ledger({ decision: 'suppressed_muted' })).entries.some(
         e => e.dedupKey === 'telegram_send:call_routine_tg_1',
       ),
-      'routine telegram_send must have entered the proactivity gate and been buffered during quiet hours',
+      'muted routine telegram_send must be hard-suppressed (suppressed_muted) with zero digest entries',
+    );
+    assert.ok(
+      !(await core.proactivity.digestItems({ status: 'pending' })).items.some(
+        d => d.dedupKey === 'telegram_send:call_routine_tg_1',
+      ),
+      'muted routine telegram_send must produce zero digest entries',
     );
 
     // Owner calling telegram_send during quiet hours sends directly!
@@ -734,7 +744,7 @@ test('unified gate enforces hourly/daily budgets, urgent piercing, reminder defe
     await until(
       async () =>
         (await core.proactivity.ledger({ sourceKind: 'task', decision: 'buffered_digest' })).entries.some(
-          e => e.sourceId === bgTask.reportRequestId,
+          e => e.sourceId === bgTask.id,
         ),
       'backgroundTask turn must be gated and buffered during quiet hours',
     );

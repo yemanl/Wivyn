@@ -45,20 +45,30 @@ private func notice(_ kind: Notice.Kind, _ id: String = "e1", conversation: Stri
     calendar.date(from: DateComponents(year: 2026, month: 11, day: 21, hour: hour, minute: minute))!
   }
 
-  let overnight = QuietHours.default
+  let defaultConfig = QuietHoursConfig.default
+  #expect(defaultConfig.enabled)
+  #expect(defaultConfig.startMinute == 23 * 60)
+  #expect(defaultConfig.endMinute == 8 * 60)
+  #expect(!defaultConfig.timezone.isEmpty)
+
+  let overnight = QuietHoursConfig(enabled: true, startMinute: 23 * 60, endMinute: 8 * 60, timezone: "UTC")
   #expect(!overnight.isQuiet(at: at(22, 59), calendar: calendar))
   #expect(overnight.isQuiet(at: at(23, 0), calendar: calendar))
   #expect(overnight.isQuiet(at: at(3, 15), calendar: calendar))
   #expect(overnight.isQuiet(at: at(7, 59), calendar: calendar))
   #expect(!overnight.isQuiet(at: at(8, 0), calendar: calendar))
 
-  let daytime = QuietHours(enabled: true, startMinute: 13 * 60, endMinute: 15 * 60)
+  let shanghai = QuietHoursConfig(enabled: true, startMinute: 23 * 60, endMinute: 8 * 60, timezone: "Asia/Shanghai")
+  #expect(shanghai.isQuiet(at: at(15, 0), calendar: calendar))
+  #expect(!shanghai.isQuiet(at: at(0, 0), calendar: calendar))
+
+  let daytime = QuietHoursConfig(enabled: true, startMinute: 13 * 60, endMinute: 15 * 60, timezone: "UTC")
   #expect(!daytime.isQuiet(at: at(12, 59), calendar: calendar))
   #expect(daytime.isQuiet(at: at(13, 0), calendar: calendar))
   #expect(!daytime.isQuiet(at: at(15, 0), calendar: calendar))
 
-  let disabled = QuietHours(enabled: false, startMinute: 23 * 60, endMinute: 8 * 60)
+  let disabled = QuietHoursConfig(enabled: false, startMinute: 23 * 60, endMinute: 8 * 60, timezone: "UTC")
   #expect(!disabled.isQuiet(at: at(2, 0), calendar: calendar))
-  #expect(QuietHours.format(minute: 23 * 60) == "23:00")
-  #expect(QuietHours.format(minute: 8 * 60 + 5) == "08:05")
+  #expect(QuietHoursConfig.format(minute: 23 * 60) == "23:00")
+  #expect(QuietHoursConfig.format(minute: 8 * 60 + 5) == "08:05")
 }

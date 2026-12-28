@@ -205,6 +205,8 @@ export function wakingPresence(db: () => DatabaseSync, ctx: ModuleContext, log: 
         });
         return;
       }
+      let emitText = value.text;
+      let ledgerId: string | null = null;
       if (ctx.has('proactivity')) {
         const result = ctx.use('proactivity').submit({
           dedupKey: `presence:${value.composedAt}`,
@@ -215,14 +217,29 @@ export function wakingPresence(db: () => DatabaseSync, ctx: ModuleContext, log: 
           title: 'Wivyn',
           body: value.text,
         });
-        if (result.decision !== 'delivered' || !result.approvedChannels.includes('desktop')) {
+        if (
+          (result.decision !== 'pending' && result.decision !== 'delivered') ||
+          !result.approvedChannels.includes('desktop')
+        ) {
           return;
         }
+        emitText = result.sanitizedBody;
+        ledgerId = result.ledgerId;
       }
-      ctx.emit('presence', {
-        text: value.text,
-        composedAt: new Date(value.composedAt).toISOString(),
-      });
+      try {
+        ctx.emit('presence', {
+          text: emitText,
+          composedAt: new Date(value.composedAt).toISOString(),
+        });
+        if (ledgerId && ctx.has('proactivity')) {
+          ctx.use('proactivity').confirmDesktopDelivery(ledgerId, true);
+        }
+      } catch (error) {
+        if (ledgerId && ctx.has('proactivity')) {
+          ctx.use('proactivity').confirmDesktopDelivery(ledgerId, false);
+        }
+        throw error;
+      }
     },
     async markShown(composedAt: number) {
       const row = current();
