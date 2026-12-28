@@ -14,6 +14,40 @@ function parseStringArray(raw: unknown): string[] {
   }
 }
 
+const SLUG_CORROBORATION_STOPWORDS = new Set([
+  'the',
+  'a',
+  'an',
+  'is',
+  'are',
+  'was',
+  'were',
+  'be',
+  'of',
+  'to',
+  'in',
+  'on',
+  'for',
+  'with',
+  'at',
+  'by',
+  'as',
+  'that',
+  'this',
+]);
+
+function factCorroboratesSlug(factText: string, slug: string): boolean {
+  const cleanSlug = slug.trim().toLocaleLowerCase('en');
+  if (!cleanSlug || [...cleanSlug].length < 2 || SLUG_CORROBORATION_STOPWORDS.has(cleanSlug)) return false;
+  const slugifiedFact = factText
+    .normalize('NFKC')
+    .toLocaleLowerCase('en')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+  if (!slugifiedFact) return false;
+  return `-${slugifiedFact}-`.includes(`-${cleanSlug}-`);
+}
+
 function isProtectedType(type: unknown): boolean {
   return type === 'user_profile' || type === 'behavior';
 }
@@ -100,57 +134,28 @@ export function forgetting(store: MemoryStore) {
           continue;
         }
 
-        // #13 & #28: Distinguish inherited lineage evidence (present on superseded predecessor(s)) from newly authored
-        // or multi-source merged contributions.
-        const removedEv = matchedEvByFact.get(factId) ?? [];
-        if (removedEv.length > 0) {
-          const predecessors = store.db
-            .prepare('SELECT id FROM memory_facts WHERE superseded_by=?')
-            .all(factId) as { id: string }[];
-          if (predecessors.length === 1) {
-            const predEvRows = store.db
-              .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
-              .all(predecessors[0]!.id) as { conversation_id: string; request_id: string }[];
-            const predTurns = new Set(predEvRows.map(r => JSON.stringify([r.conversation_id, r.request_id])));
-            const removedHadDirectAttestation = removedEv.some(
-              r => !predTurns.has(JSON.stringify([String(r.conversation_id), String(r.request_id)])),
-            );
-            const remainingHasDirectAttestation = remainingEv.some(
-              r => !predTurns.has(JSON.stringify([String(r.conversation_id), String(r.request_id)])),
-            );
-            // Because strictly weaker duplicates never attach directly onto richer facts (#5),
-            // ANY surviving non-inherited evidence row is a genuine direct attestation (including
-            // later independent `dedup_exact` reassertions #6).
-            if (removedHadDirectAttestation && !remainingHasDirectAttestation) {
-              markFactDeleted(factRow, remainingEv);
-              continue;
-            }
-          } else if (predecessors.length >= 2) {
-            // #13: Multi-source sleep merge combines independent contributors into one sentence.
-            // If ANY contributing predecessor loses all its non-erased evidence (or is erased),
-            // the merged sentence still contains that erased contributor's instruction -> erase the merged fact
-            // so surviving predecessors are cleanly restored back to active below!
-            const erasedTurnSet = new Set(
-              uniqueErasedRefs.map(r => JSON.stringify([r.conversationId, r.requestId])),
-            );
-            const anyContributorErased = predecessors.some(pred => {
-              const predEvRows = store.db
-                .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
-                .all(pred.id) as { conversation_id: string; request_id: string }[];
-              if (!predEvRows.length) return false;
-              const hadErased = predEvRows.some(r =>
-                erasedTurnSet.has(JSON.stringify([r.conversation_id, r.request_id])),
-              );
-              const hasSurviving = predEvRows.some(
-                r => !erasedTurnSet.has(JSON.stringify([r.conversation_id, r.request_id])),
-              );
-              return hadErased && !hasSurviving;
-            });
-            if (anyContributorErased) {
-              markFactDeleted(factRow, remainingEv);
-              continue;
-            }
-          }
+        // Universal direct-support invariant (regardless of predecessor count):
+        // Every surviving fact must retain at least one surviving direct attestation.
+        // Inherited refinement lineage alone never preserves a refined wording after its
+        // direct authoring/reassertion turns are erased.
+        const remainingHasDirectAttestation = remainingEv.some(
+          r => String(r.attestation ?? 'direct') === 'direct',
+        );
+        if (!remainingHasDirectAttestation) {
+          markFactDeleted(factRow, remainingEv);
+          continue;
+        }
+        if (
+          isProtectedType(factRow.type) &&
+          !remainingEv.some(
+            r =>
+              String(r.provenance_origin ?? '') === 'owner' &&
+              String(r.role ?? '') === 'owner' &&
+              String(r.attestation ?? 'direct') === 'direct',
+          )
+        ) {
+          markFactDeleted(factRow, remainingEv);
+          continue;
         }
 
         let nextRow: Record<string, unknown> = factRow;
@@ -170,85 +175,6 @@ export function forgetting(store: MemoryStore) {
 
         if (rowChanged) {
           factUpdates.set(factId, { before: factRow, after: nextRow });
-        }
-      }
-
-      // Fixed-point propagation for chained multi-source merges AND refinements built on top of erased merges (#6):
-      // 1. If any predecessor of a multi-source merge was marked deleted, delete the merged fact.
-      // 2. If a single-predecessor refinement supersedes a deleted fact (e.g. a deleted multi-source merge),
-      //    delete the refinement too whenever it lost its authoring turn (ev.created_at === fact.created_at)
-      //    or inherited the deleted contributor without an independent surviving authoring turn.
-      let propagated = true;
-      while (propagated) {
-        propagated = false;
-        // Gather all non-deleted successors of currently deleted facts PLUS affectedFactIds.
-        const candidateIds = new Set<string>(affectedFactIds);
-        for (const delRow of deletedFacts) {
-          if (typeof delRow.superseded_by === 'string' && !deletedFactIds.has(delRow.superseded_by)) {
-            candidateIds.add(delRow.superseded_by);
-          }
-        }
-        for (const factId of candidateIds) {
-          if (deletedFactIds.has(factId)) continue;
-          const predecessors = store.db
-            .prepare('SELECT id FROM memory_facts WHERE superseded_by=?')
-            .all(factId) as { id: string }[];
-          if (predecessors.length === 0) continue;
-          const anyPredDeleted = predecessors.some(p => deletedFactIds.has(p.id));
-          if (!anyPredDeleted) continue;
-
-          const factRow = store.db.prepare('SELECT * FROM memory_facts WHERE id=?').get(factId);
-          if (!factRow) continue;
-          const remainingEv = store.db
-            .prepare(
-              "SELECT e.* FROM memory_fact_evidence e WHERE e.fact_id=? AND NOT EXISTS (SELECT 1 FROM json_each(?) t WHERE e.conversation_id=json_extract(t.value,'$.conversationId') AND e.request_id=json_extract(t.value,'$.requestId'))",
-            )
-            .all(factId, erasedRefsJson);
-
-          const allEvRows = store.db
-            .prepare('SELECT * FROM memory_fact_evidence WHERE fact_id=?')
-            .all(factId) as Record<string, unknown>[];
-          const factEvKeys = new Set(
-            allEvRows.map(ev => JSON.stringify([String(ev.conversation_id), String(ev.request_id)])),
-          );
-          // Only predecessors whose evidence was actually carried/merged onto `factRow` (or sleep-merged
-          // contributors) are true lineage dependencies; a later materialized weaker duplicate (#5) does not
-          // taint an independently authored richer fact when the weaker duplicate is erased!
-          const deletedInheritedPreds = predecessors.filter(p => {
-            if (!deletedFactIds.has(p.id)) return false;
-            if (String(factRow.source ?? '') === 'reflected') return true;
-            const pEv = store.db
-              .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
-              .all(p.id) as { conversation_id: string; request_id: string }[];
-            return pEv.some(e => factEvKeys.has(JSON.stringify([e.conversation_id, e.request_id])));
-          });
-          if (deletedInheritedPreds.length === 0) continue;
-
-          let shouldDelete = false;
-          if (predecessors.length >= 2 && String(factRow.source ?? '') === 'reflected') {
-            shouldDelete = true;
-          } else {
-            const predTurns = new Set<string>();
-            for (const p of predecessors) {
-              const predEvRows = store.db
-                .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
-                .all(p.id) as { conversation_id: string; request_id: string }[];
-              for (const r of predEvRows) predTurns.add(JSON.stringify([r.conversation_id, r.request_id]));
-            }
-            const survivingDirectEv = remainingEv.filter(
-              ev => !predTurns.has(JSON.stringify([String(ev.conversation_id), String(ev.request_id)])),
-            );
-            // If no independent non-inherited direct attestation survives, delete this descendant so
-            // surviving non-erased ancestors restore cleanly (#6).
-            if (survivingDirectEv.length === 0) {
-              shouldDelete = true;
-            }
-          }
-
-          if (shouldDelete) {
-            markFactDeleted(factRow, remainingEv);
-            propagated = true;
-          }
         }
       }
 
@@ -390,8 +316,8 @@ export function forgetting(store: MemoryStore) {
         if (!recordRow) continue;
 
         const allRecordFacts = store.db
-          .prepare('SELECT id FROM memory_facts WHERE record_path=?')
-          .all(recordPath);
+          .prepare('SELECT id, fact, status FROM memory_facts WHERE record_path=?')
+          .all(recordPath) as { id: string; fact: string; status: string }[];
         const remainingFactCount = allRecordFacts.filter(f => !deletedFactIds.has(String(f.id))).length;
         const recordType = String(recordRow.type);
 
@@ -427,8 +353,27 @@ export function forgetting(store: MemoryStore) {
             ),
         );
 
+        const currentSlug = String(recordRow.slug);
+        const survivingActiveFactTexts: string[] = [];
+        for (const f of allRecordFacts) {
+          const fid = String(f.id);
+          if (deletedFactIds.has(fid)) continue;
+          const updatedOp = ops.find(op => op.op === 'memory_facts' && op.id === JSON.stringify([fid]));
+          const effStatus =
+            updatedOp && updatedOp.after && typeof updatedOp.after === 'object'
+              ? String((updatedOp.after as Record<string, unknown>).status ?? f.status)
+              : String(f.status);
+          if (effStatus === 'active') {
+            survivingActiveFactTexts.push(String(f.fact));
+          }
+        }
+        const slugCorroboratedByFacts =
+          (recordType === 'world' || recordType === 'workstream') &&
+          survivingActiveFactTexts.some(text => factCorroboratesSlug(text, currentSlug));
+
         let nextName = String(recordRow.name);
         let erasedCanonicalIdentity = false;
+        let neutralSlugOverride: string | null = null;
         if (recordType === 'world' || recordType === 'workstream') {
           const erasedCurrentName = erasedForRecord.some(r => r.field === 'name' && String(r.value) === nextName);
           const remainingCurrentName = remainingForRecord.some(
@@ -444,7 +389,6 @@ export function forgetting(store: MemoryStore) {
                 .sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
             if (fallbackName) {
               nextName = String(fallbackName.value);
-              const currentSlug = String(recordRow.slug);
               const slugStillSupported = remainingForRecord.some(
                 r =>
                   (r.field === 'name' || r.field === 'alias') &&
@@ -453,8 +397,17 @@ export function forgetting(store: MemoryStore) {
               if (!slugStillSupported) {
                 erasedCanonicalIdentity = true;
               }
+            } else if (slugCorroboratedByFacts) {
+              // Surviving active fact text directly corroborates the slug (exact token-bounded match);
+              // drop any uncorroborated display formatting from the erased turn while keeping the path.
+              nextName = currentSlug;
             } else {
-              nextName = String(recordRow.slug);
+              // Canonical identity evidence vanished with no replacement name/alias or fact corroboration:
+              // assign a neutral, collision-safe identity independent of the erased slug.
+              const neutralToken = randomUUID().replace(/-/g, '').slice(0, 8);
+              neutralSlugOverride = `record-${neutralToken}`;
+              nextName = `Record ${neutralToken}`;
+              erasedCanonicalIdentity = true;
             }
           }
         }
@@ -469,22 +422,26 @@ export function forgetting(store: MemoryStore) {
         const nextAliases = currentAliases.filter(a => !erasedAliases.has(a) || remainingAliases.has(a));
         const nextAliasesJson = JSON.stringify(nextAliases);
 
-        // #3: Whenever ANY name or alias evidence is erased on a world/workstream record and surviving
-        // identity evidence remains, verify that `recordRow.slug` is STILL directly supported by a
-        // surviving name or alias; never blindly assume a numeric suffix (e.g. `project-7234`) is a
-        // collision disambiguator. If unsupported, migrate to the minimal available canonical path
-        // (which preserves a real collision suffix like `-2` only when the base path is actually occupied).
+        // Whenever ANY name or alias evidence is erased on a world/workstream record, verify that
+        // `recordRow.slug` is STILL directly supported by a surviving name/alias or corroborated by
+        // surviving active fact text; never keep an unsupported slug (e.g. `project-7234`) exposed.
         if (!erasedCanonicalIdentity && (recordType === 'world' || recordType === 'workstream')) {
           const erasedAnyIdentity = erasedForRecord.some(r => r.field === 'name' || r.field === 'alias');
           const survivingIdentityValues = remainingForRecord
             .filter(r => r.field === 'name' || r.field === 'alias')
             .map(r => String(r.value));
-          if (erasedAnyIdentity && survivingIdentityValues.length > 0) {
-            const currentSlug = String(recordRow.slug);
-            const slugStillSupported = survivingIdentityValues.some(
-              v => slugifyRecordName(v) === currentSlug,
-            );
-            if (!slugStillSupported) {
+          if (erasedAnyIdentity) {
+            if (survivingIdentityValues.length > 0) {
+              const slugStillSupported = survivingIdentityValues.some(
+                v => slugifyRecordName(v) === currentSlug,
+              );
+              if (!slugStillSupported) {
+                erasedCanonicalIdentity = true;
+              }
+            } else if (!slugCorroboratedByFacts) {
+              const neutralToken = randomUUID().replace(/-/g, '').slice(0, 8);
+              neutralSlugOverride = `record-${neutralToken}`;
+              nextName = `Record ${neutralToken}`;
               erasedCanonicalIdentity = true;
             }
           }
@@ -532,7 +489,7 @@ export function forgetting(store: MemoryStore) {
 
         let migratedPath: string | null = null;
         if (erasedCanonicalIdentity && (recordType === 'world' || recordType === 'workstream')) {
-          const baseSlug = slugifyRecordName(nextName) ?? 'record';
+          const baseSlug = neutralSlugOverride ?? slugifyRecordName(nextName) ?? 'record';
           const prefix =
             recordType === 'world'
               ? `world/${String(recordRow.entity_kind)}/`
@@ -541,9 +498,10 @@ export function forgetting(store: MemoryStore) {
           let candidatePath = `${prefix}${candidateSlug}`;
           let suffix = 2;
           while (
-            candidatePath !== recordPath &&
-            (Boolean(store.db.prepare('SELECT 1 FROM memory_records WHERE path=?').get(candidatePath)) ||
-              ops.some(op => op.op === 'memory_records' && op.id === JSON.stringify([candidatePath]) && op.after !== null))
+            (neutralSlugOverride !== null && candidatePath === recordPath) ||
+            (candidatePath !== recordPath &&
+              (Boolean(store.db.prepare('SELECT 1 FROM memory_records WHERE path=?').get(candidatePath)) ||
+                ops.some(op => op.op === 'memory_records' && op.id === JSON.stringify([candidatePath]) && op.after !== null)))
           ) {
             candidateSlug = appendSlugSuffix(baseSlug, suffix++);
             candidatePath = `${prefix}${candidateSlug}`;

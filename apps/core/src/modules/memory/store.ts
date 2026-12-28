@@ -63,6 +63,7 @@ CREATE TABLE memory_fact_evidence (
   quote TEXT NOT NULL,
   start INTEGER NOT NULL DEFAULT 0,
   end INTEGER NOT NULL DEFAULT 0 CHECK(end >= start),
+  attestation TEXT NOT NULL DEFAULT 'direct' CHECK(attestation IN ('direct','inherited')),
   created_at INTEGER NOT NULL,
   PRIMARY KEY(fact_id, conversation_id, request_id, role, start)
 );
@@ -113,7 +114,7 @@ export const memoryTables = {
   ),
   memory_fact_evidence: config(
     ['fact_id', 'conversation_id', 'request_id', 'role', 'start'],
-    'fact_id conversation_id request_id provenance_origin role quote start end created_at',
+    'fact_id conversation_id request_id provenance_origin role quote start end attestation created_at',
   ),
   memory_record_evidence: config(
     ['record_path', 'field', 'value', 'conversation_id', 'request_id'],

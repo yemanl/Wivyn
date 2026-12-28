@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,10 +20,7 @@ import {
   renderTypedMemoryPrompt,
   TYPED_MEMORY_TOKEN_BUDGET,
 } from './typed-recall.js';
-import {
-  consolidateTyped,
-  typedConsolidationHygiene,
-} from './typed-sleep.js';
+import { consolidateTyped } from './typed-sleep.js';
 
 async function withTypedMind(
   fn: (env: {
@@ -653,22 +651,21 @@ test('M5.9: typed sleep hygiene archives 90d completed workstreams and 30d empty
     });
     forget({ type: 'world', fact: 'Temp Vendor supplied demo hardware.', meta: { path: 'world/organization/temp-vendor' } });
 
-    // Advance 95 days -> hygiene archives completed workstream (>90d) and empty world record (>30d).
+    // Advance 95 days -> phase-1 sleep MUST NOT archive completed workstreams or empty world records
+    // or rewrite aliases; it only deduplicates and expires valid_until facts.
     const day95 = day0 + 95 * 86_400_000;
     setNow(day95);
-    const hygieneOps = typedConsolidationHygiene(store, day95);
-    assert.ok(hygieneOps.length >= 2);
-    const hygCommit = log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'hygiene', ops: hygieneOps });
-    assert.equal(hygCommit.rejected.length, 0);
+    const noopSleep = consolidateTyped(store, day95);
+    assert.equal(noopSleep.ops.length, 0);
     assert.equal(
       store.db.prepare("SELECT lifecycle_status FROM memory_records WHERE path='workstream/old-launch'").get()!
         .lifecycle_status,
-      'archived',
+      'completed',
     );
     assert.equal(
       store.db.prepare("SELECT lifecycle_status FROM memory_records WHERE path='world/organization/temp-vendor'").get()!
         .lifecycle_status,
-      'archived',
+      'active',
     );
 
     // Deterministic sleep consolidation: deduplicates exact/near-duplicate facts within a record
@@ -723,6 +720,7 @@ test('M5.9: typed sleep hygiene archives 90d completed workstreams and 30d empty
           quote: 'Database layer favors SQLite for local durability',
           start: 0,
           end: 49,
+          attestation: 'direct',
           created_at: day95 - 500,
         }),
         memoryOp('memory_facts', {
@@ -1237,9 +1235,18 @@ test('M5.R5 (Round-2 #2-#4, #6-#12, #14-#15, #17-#19, #21-#22, #25-#33): compreh
     assert.equal(wMeta2.plan.action, 'written');
     const fgMeta1 = forgetting(store)({ turns: [{ conversationId: 'conv-meta', requestId: 'req-meta-1' }] }, now() + 70);
     assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-meta-1', ops: fgMeta1.ops }).rejected.length, 0);
-    const wsMetaAfter = recallTyped(store, { path: wsMetaPath });
+    assert.equal(
+      recallTyped(store, { path: wsMetaPath }).record,
+      null,
+      'uncorroborated private display name slug from erased turn must be neutralized',
+    );
+    const wsMetaHits = recallTyped(store, { query: 'Workstream alpha passed CI checks' }).hits;
+    assert.equal(wsMetaHits.length, 1);
+    assert.match(wsMetaHits[0]!.recordPath, /^workstream\/record-[0-9a-f]{8}$/);
+    const wsMetaAfter = recallTyped(store, { path: wsMetaHits[0]!.recordPath });
     assert.ok(wsMetaAfter.record);
-    assert.equal(wsMetaAfter.record.name, 'private-display-name', 'private display name from erased turn must revert to slug');
+    assert.match(wsMetaAfter.record.name, /^Record [0-9a-f]{8}$/, 'private display name from erased turn must revert to neutral identity');
+    assert.deepEqual(wsMetaAfter.record.aliases, [], 'aliases from erased turn must be removed');
     assert.equal(wsMetaAfter.record.lifecycleStatus, 'active', 'lifecycle status from erased turn must revert to active');
 
     // #9 & #28: Turn-based refinement inherits evidence AND rewind/erasure restores earlier truth after unrelated later write!
@@ -1325,7 +1332,8 @@ test('M5.R5 (Round-2 #2-#4, #6-#12, #14-#15, #17-#19, #21-#22, #25-#33): compreh
     const undoForgetAttempt = log.revert(fgTCommit.changesetId);
     assert.ok(undoForgetAttempt.skipped.some(s => s.reason === 'tombstone_irreversible'), 'privacy tombstone must not be reversible');
 
-    // #18: Erasing owner evidence from a mixed owner+wivyn protected fact MUST erase the protected fact!
+    // #18: Mixed owner+wivyn evidence on a protected fact is rejected at write time (Finding #1),
+    // AND erasing owner evidence from any pre-existing/legacy mixed protected fact MUST erase it!
     const mixedBeh = planTypedWrite(
       store,
       { type: 'behavior', fact: 'Always summarize diffs in three bullets.' },
@@ -1353,8 +1361,37 @@ test('M5.R5 (Round-2 #2-#4, #6-#12, #14-#15, #17-#19, #21-#22, #25-#33): compreh
         ],
       },
     );
-    assert.equal(mixedBeh.action, 'written');
-    assert.equal(log.commit({ origin: 'turn', kind: 'introspect', turn: { conversationId: 'conv-mix', requestId: 'req-owner-1' }, summary: 'mixed-beh', ops: mixedBeh.ops }).rejected.length, 0);
+    assert.equal(mixedBeh.action, 'rejected');
+    if (mixedBeh.action === 'rejected') assert.equal(mixedBeh.reason, 'provenance_owner_required');
+
+    // Verify forgetting defense-in-depth on a pre-existing protected fact that also has legacy non-owner evidence:
+    const ownerBeh = planTypedWrite(
+      store,
+      { type: 'behavior', fact: 'Always summarize diffs in three bullets.' },
+      {
+        provenance: 'owner',
+        source: 'told',
+        now: now() + 850,
+        evidenceList: [
+          {
+            turn: { conversationId: 'conv-mix', requestId: 'req-owner-1' },
+            provenanceOrigin: 'owner',
+            role: 'owner',
+            quote: 'Always summarize diffs in three bullets.',
+            start: 0,
+            end: 40,
+          },
+        ],
+      },
+    );
+    assert.equal(ownerBeh.action, 'written');
+    assert.equal(log.commit({ origin: 'turn', kind: 'introspect', turn: { conversationId: 'conv-mix', requestId: 'req-owner-1' }, summary: 'owner-beh', ops: ownerBeh.ops }).rejected.length, 0);
+    store.db
+      .prepare(
+        `INSERT INTO memory_fact_evidence (fact_id, conversation_id, request_id, provenance_origin, role, quote, start, end, attestation, created_at)
+         VALUES (?, ?, ?, 'routine', 'wivyn', 'Noted diff summary.', 0, 19, 'direct', ?)`,
+      )
+      .run(ownerBeh.factId, 'conv-mix', 'req-routine-2', now() + 860);
     const fgOwnerOnly = forgetting(store)({ turns: [{ conversationId: 'conv-mix', requestId: 'req-owner-1' }] }, now() + 900);
     assert.equal(log.commit({ origin: 'owner', kind: 'forget', summary: 'erase-owner-only', ops: fgOwnerOnly.ops }).rejected.length, 0);
     assert.ok(!recallTyped(store, { path: 'behavior/rules' }).hits.some(h => h.fact.includes('three bullets')), 'protected fact cannot survive on non-owner evidence alone');
@@ -2090,13 +2127,9 @@ test('M5.R8 (Round-5 #1-#12, #14-#15, #17-#24, #27): invariant-driven fixes and 
       'independently reasserted exact refinement must survive erasing original refining turn (#6)',
     );
 
-    // #10: Unrelated tombstone MUST NOT block rollback after deterministic archival (or default active->completed)!
-    const w10 = write({ type: 'workstream', fact: 'Archive10 project completed.', meta: { name: 'Archive10R5', lifecycleStatus: 'completed' } }, { turn: { conversationId: 'r5-10', requestId: 't1' } });
+    // #10: Unrelated tombstone MUST NOT block rollback after reopening an archived workstream!
+    const w10 = write({ type: 'workstream', fact: 'Archive10 project archived.', meta: { name: 'Archive10R5', lifecycleStatus: 'archived' } }, { turn: { conversationId: 'r5-10', requestId: 't1' } });
     assert.equal(w10.plan.action, 'written');
-    // Unrelated tombstone already exists from earlier #3/#5/#6 erasures!
-    const archTime10 = now() + 100 * 86_400_000;
-    const hyg10 = typedConsolidationHygiene(store, archTime10);
-    assert.equal(log.commit({ origin: 'sleep', kind: 'sleep_consolidate', summary: 'hyg-r5-10', ops: hyg10 }).rejected.length, 0);
     assert.equal(recallTyped(store, { path: 'workstream/archive10r5' }).record?.lifecycleStatus, 'archived');
     const reopen10 = write({ type: 'workstream', fact: 'Archive10 follow-up audit.', meta: { path: 'workstream/archive10r5' } }, { turn: { conversationId: 'r5-10', requestId: 't2' } });
     assert.equal(reopen10.plan.action, 'written');
@@ -2496,5 +2529,438 @@ test('M5.PassB: simplified dedup+expire sleep, secret/PII & false-positive fixes
       'workstream/ui-q4',
       `older exact UI Q4 match must win at limit=1 over 10,002 newer substring-metadata distractors, got ${recallTop1[0]!.recordPath} (score ${recallTop1[0]!.score})`,
     );
+  });
+});
+
+test('Astra Fix Cycle 1 regressions (Findings #1–#5, #7–#9): provenance, multi-predecessor erasure, credentials/cards/paths, neutral identity, exact recall, sci-notation units, and dated forget', async () => {
+  await withTypedMind(async ({ store, log, write, forget, now, setNow }) => {
+    const baseTs = now();
+
+    // Finding #1 (participant validator): mixed owner + routine evidence on a protected fact MUST be rejected.
+    {
+      const factId = randomUUID();
+      const mixedCommit = log.commit({
+        origin: 'turn',
+        kind: 'introspect',
+        summary: 'mixed-origin protected behavior attempt',
+        turn: { conversationId: 'c-mixed-1', requestId: 'req-owner' },
+        ops: [
+          memoryOp('memory_records', {
+            path: 'behavior/rules',
+            type: 'behavior',
+            slug: 'rules',
+            name: 'Behavioral Rules',
+            entity_kind: null,
+            aliases: '[]',
+            goal: null,
+            lifecycle_status: 'active',
+            summary: null,
+            created_at: baseTs,
+            updated_at: baseTs,
+          }),
+          memoryOp('memory_facts', {
+            id: factId,
+            record_path: 'behavior/rules',
+            type: 'behavior',
+            fact: 'Always use French.',
+            normalized_fact: normalizeFact('Always use French.'),
+            tokens_json: JSON.stringify(extractCanonicalTokens('Always use French.')),
+            fact_date: '2026-12-20',
+            valid_from: baseTs,
+            valid_until: null,
+            status: 'active',
+            superseded_by: null,
+            provenance_origin: 'owner',
+            source: 'told',
+            confidence: 1,
+            scope: null,
+            created_at: baseTs,
+            updated_at: baseTs,
+            forgotten_at: null,
+            forget_reason: null,
+          }),
+          memoryOp('memory_fact_evidence', {
+            fact_id: factId,
+            conversation_id: 'c-mixed-1',
+            request_id: 'req-owner',
+            provenance_origin: 'owner',
+            role: 'owner',
+            quote: 'Thanks',
+            start: 0,
+            end: 6,
+            attestation: 'direct',
+            created_at: baseTs,
+          }),
+          memoryOp('memory_fact_evidence', {
+            fact_id: factId,
+            conversation_id: 'c-mixed-1',
+            request_id: 'req-routine',
+            provenance_origin: 'routine',
+            role: 'wivyn',
+            quote: 'Always use French.',
+            start: 0,
+            end: 18,
+            attestation: 'direct',
+            created_at: baseTs,
+          }),
+        ],
+      });
+      assert.ok(
+        mixedCommit.rejected.some(r => r.reason === 'provenance_owner_required'),
+        `participant validator must reject protected fact referencing non-owner evidence: ${JSON.stringify(mixedCommit.rejected)}`,
+      );
+      assert.equal(recallTyped(store, { path: 'behavior/rules' }).hits.length, 0);
+    }
+
+    // Finding #2: Hard erasure removes unsupported refinements even when multiple predecessors exist.
+    {
+      setNow(baseTs + 10);
+      const t1 = write(
+        { type: 'workstream', fact: 'Alice leads mobile platform design.', meta: { name: 'Mobile Platform' } },
+        { turn: { conversationId: 'c-f2', requestId: 't1' } },
+      );
+      setNow(baseTs + 20);
+      const t2 = write(
+        { type: 'workstream', fact: 'Alice leads mobile platform design in Berlin.', meta: { path: 'workstream/mobile-platform' } },
+        { turn: { conversationId: 'c-f2', requestId: 't2' } },
+      );
+      setNow(baseTs + 30);
+      const t3 = write(
+        { type: 'workstream', fact: 'Alice leads mobile platform.', meta: { path: 'workstream/mobile-platform' } },
+        { turn: { conversationId: 'c-f2', requestId: 't3' } },
+      );
+      assert.equal(t1.plan.action, 'written');
+      assert.equal(t2.plan.action, 'dedup_near_refined');
+      assert.equal(t3.plan.action, 'dedup_near_merged');
+
+      // Confirm explicit direct vs inherited attestations on the refined fact.
+      const refinedId = t2.plan.factId;
+      const evRows = store.db
+        .prepare('SELECT request_id, attestation FROM memory_fact_evidence WHERE fact_id=? ORDER BY request_id')
+        .all(refinedId) as { request_id: string; attestation: string }[];
+      assert.deepEqual(
+        evRows.map(r => ({ request_id: r.request_id, attestation: r.attestation })),
+        [
+          { request_id: 't1', attestation: 'inherited' },
+          { request_id: 't2', attestation: 'direct' },
+        ],
+      );
+
+      // Hard-erase turn 2: "Berlin" MUST vanish completely and independently supported predecessors restore.
+      const erase2 = log.commit({
+        origin: 'owner',
+        kind: 'forget',
+        summary: 'erase-f2-t2',
+        ops: forgetting(store)({ turns: [{ conversationId: 'c-f2', requestId: 't2' }] }, baseTs + 40).ops,
+      });
+      assert.equal(erase2.rejected.length, 0);
+      const surviving = recallTyped(store, { path: 'workstream/mobile-platform' }).hits.map(h => h.fact);
+      assert.ok(
+        !surviving.some(f => f.includes('Berlin')),
+        `erased refinement detail "Berlin" must not survive multi-predecessor erasure: ${JSON.stringify(surviving)}`,
+      );
+      assert.ok(surviving.includes('Alice leads mobile platform design.'), 'turn 1 predecessor must restore');
+      assert.ok(surviving.includes('Alice leads mobile platform.'), 'turn 3 predecessor must restore');
+    }
+
+    // Finding #3: Prepositional credentials & Unicode-spaced payment cards blocked across planner & journal.
+    {
+      const blockedSamples = [
+        'The password for the router is hunter2.',
+        'The card is 4111\u00a01111\u00a01111\u00a01111.',
+        'The card is 4111\n1111\n1111\n1111.',
+        'The PIN for the office safe is 4829.',
+      ];
+      for (const sample of blockedSamples) {
+        const plan = planTypedWrite(
+          store,
+          { type: 'workstream', fact: sample, meta: { name: 'SecF3' } },
+          { provenance: 'owner', now: baseTs + 50 },
+        );
+        assert.equal(plan.action, 'blocked_secret', `must block: ${sample}`);
+        assert.equal(plan.ops.length, 0);
+      }
+
+      // Direct journal validation defense-in-depth must also reject raw bypass attempts.
+      const bypassId = randomUUID();
+      const bypassCommit = log.commit({
+        origin: 'owner',
+        kind: 'owner_revise',
+        summary: 'bypass secret test',
+        ops: [
+          memoryOp('memory_records', {
+            path: 'workstream/secf3-bypass',
+            type: 'workstream',
+            slug: 'secf3-bypass',
+            name: 'SecF3 Bypass',
+            entity_kind: null,
+            aliases: '[]',
+            goal: null,
+            lifecycle_status: 'active',
+            summary: null,
+            created_at: baseTs + 55,
+            updated_at: baseTs + 55,
+          }),
+          memoryOp('memory_facts', {
+            id: bypassId,
+            record_path: 'workstream/secf3-bypass',
+            type: 'workstream',
+            fact: 'The password for the router is hunter2.',
+            normalized_fact: normalizeFact('The password for the router is hunter2.'),
+            tokens_json: JSON.stringify(extractCanonicalTokens('The password for the router is hunter2.')),
+            fact_date: '2026-12-20',
+            valid_from: baseTs + 55,
+            valid_until: null,
+            status: 'active',
+            superseded_by: null,
+            provenance_origin: 'owner',
+            source: 'told',
+            confidence: 1,
+            scope: null,
+            created_at: baseTs + 55,
+            updated_at: baseTs + 55,
+            forgotten_at: null,
+            forget_reason: null,
+          }),
+        ],
+      });
+      assert.ok(bypassCommit.rejected.some(r => r.reason === 'secret_or_pii_blocked'));
+      assert.equal(
+        store.db.prepare("SELECT count(*) AS n FROM memory_facts WHERE fact LIKE '%hunter2%' OR fact LIKE '%4111%'").get()!.n,
+        0,
+      );
+
+      // Benign prose MUST stay allowed.
+      for (const allowed of [
+        'spin is fast',
+        '1Password is great',
+        'The password for the router is required.',
+      ]) {
+        const res = write(
+          { type: 'workstream', fact: allowed, meta: { name: 'BenignF3' } },
+          { turn: { conversationId: 'c-f3', requestId: `ok-${allowed}` } },
+        );
+        assert.equal(res.plan.action, 'written', `benign prose must stay allowed: ${allowed}`);
+      }
+    }
+
+    // Finding #4: Street addresses encoded in canonical record paths/slugs MUST be blocked.
+    {
+      for (const badWrite of [
+        {
+          type: 'workstream',
+          fact: 'The office hosts weekly planning sessions.',
+          meta: { path: 'workstream/221b-baker-street' },
+        },
+        {
+          type: 'world',
+          fact: 'The headquarters holds quarterly reviews.',
+          meta: { kind: 'place' as const, path: 'world/place/123-main-street' },
+        },
+        {
+          type: 'workstream',
+          fact: 'The office hosts weekly planning sessions.',
+          meta: { name: '221b-baker-street' },
+        },
+      ]) {
+        const plan = planTypedWrite(store, badWrite, { provenance: 'owner', now: baseTs + 60 });
+        assert.equal(plan.action, 'blocked_secret', `must block street address path: ${JSON.stringify(badWrite.meta)}`);
+        assert.equal(plan.ops.length, 0);
+      }
+
+      const promptAfterBad = renderTypedMemoryPrompt(store, { isChild: false }) ?? '';
+      assert.ok(!promptAfterBad.includes('221b-baker-street'));
+      assert.ok(!promptAfterBad.includes('123-main-street'));
+
+      // Benign cities, project identifiers, and dates MUST stay allowed.
+      for (const goodWrite of [
+        { type: 'world', fact: 'The summit takes place in autumn.', meta: { kind: 'place' as const, path: 'world/place/san-francisco', name: 'San Francisco' } },
+        { type: 'workstream', fact: 'Milestone review completed.', meta: { path: 'workstream/2026-12-01-launch', name: '2026-12-01 Launch' } },
+        { type: 'workstream', fact: 'Architecture baseline approved.', meta: { path: 'workstream/project-4812', name: 'Project 4812' } },
+      ]) {
+        const res = write(goodWrite, { turn: { conversationId: 'c-f4', requestId: goodWrite.meta.path } });
+        assert.equal(res.plan.action, 'written', `benign path must stay allowed: ${goodWrite.meta.path}`);
+      }
+    }
+
+    // Finding #5: Hard erasure with NO surviving name/alias evidence MUST NOT retain or copy erased slug `project-7234`.
+    {
+      setNow(baseTs + 70);
+      const turnA = write(
+        { type: 'workstream', fact: 'Initial kickoff for confidential workstream.', meta: { name: 'Project 7234' } },
+        { turn: { conversationId: 'c-f5', requestId: 'turn-a' } },
+      );
+      assert.equal(turnA.plan.action, 'written');
+      assert.equal(turnA.plan.recordPath, 'workstream/project-7234');
+
+      setNow(baseTs + 80);
+      const turnB = write(
+        { type: 'workstream', fact: 'Unrelated surviving fact added by path only.', meta: { path: 'workstream/project-7234' } },
+        { turn: { conversationId: 'c-f5', requestId: 'turn-b' } },
+      );
+      assert.equal(turnB.plan.action, 'written');
+
+      const eraseA = log.commit({
+        origin: 'owner',
+        kind: 'forget',
+        summary: 'erase-f5-turn-a',
+        ops: forgetting(store)({ turns: [{ conversationId: 'c-f5', requestId: 'turn-a' }] }, baseTs + 90).ops,
+      });
+      assert.equal(eraseA.rejected.length, 0);
+
+      // Old record path & numeric suffix must vanish completely from storage & prompt!
+      assert.equal(
+        store.db.prepare("SELECT count(*) AS n FROM memory_records WHERE path LIKE '%7234%' OR slug LIKE '%7234%' OR name LIKE '%7234%'").get()!.n,
+        0,
+        'erased numeric-suffix identity must not remain in memory_records',
+      );
+      assert.equal(
+        store.db.prepare("SELECT count(*) AS n FROM memory_facts WHERE record_path LIKE '%7234%'").get()!.n,
+        0,
+        'surviving facts must be relocated off the erased path',
+      );
+      assert.equal(
+        store.db.prepare("SELECT count(*) AS n FROM memory_record_evidence WHERE record_path LIKE '%7234%' OR value LIKE '%7234%'").get()!.n,
+        0,
+        'record evidence must not retain erased path or name',
+      );
+      const relocatedHits = recallTyped(store, { query: 'Unrelated surviving fact added by path only' }).hits;
+      assert.equal(relocatedHits.length, 1);
+      assert.match(relocatedHits[0]!.recordPath, /^workstream\/record-[0-9a-f]{8}$/);
+      assert.ok(!relocatedHits[0]!.recordName.includes('7234'));
+      const promptF5 = renderTypedMemoryPrompt(store, { isChild: false }) ?? '';
+      assert.ok(!promptF5.includes('7234'), `prompt must not expose erased numeric suffix: ${promptF5}`);
+      assert.ok(promptF5.includes(relocatedHits[0]!.recordPath));
+    }
+
+    // Finding #7: Exact fact-only match MUST outrank substring-only metadata+body distractor.
+    {
+      setNow(baseTs + 100);
+      write(
+        { type: 'workstream', fact: 'SwiftUI is popular.', meta: { path: 'workstream/swiftui', name: 'SwiftUI' } },
+        { turn: { conversationId: 'c-f7', requestId: 'd1' } },
+      );
+      setNow(baseTs + 105);
+      write(
+        { type: 'workstream', fact: 'The UI has launched.', meta: { path: 'workstream/atlas', name: 'Atlas' } },
+        { turn: { conversationId: 'c-f7', requestId: 'e1' } },
+      );
+      const top1 = recallTyped(store, { query: 'UI', limit: 1 }).hits;
+      assert.equal(top1.length, 1);
+      assert.equal(
+        top1[0]!.recordPath,
+        'workstream/atlas',
+        `exact fact-only match must beat substring-only distractor, got ${top1[0]!.recordPath} (score ${top1[0]!.score})`,
+      );
+      const both = recallTyped(store, { query: 'UI', limit: 5 }).hits;
+      const atlasIdx = both.findIndex(h => h.recordPath === 'workstream/atlas');
+      const swiftuiIdx = both.findIndex(h => h.recordPath === 'workstream/swiftui');
+      assert.ok(atlasIdx >= 0 && swiftuiIdx >= 0 && atlasIdx < swiftuiIdx);
+    }
+
+    // Finding #8: Scientific notation preserves case-sensitive unit deduplication across write, sleep, and forget.
+    {
+      setNow(baseTs + 120);
+      const pairs: [string, string][] = [
+        ['Power measures 1e3 mW.', 'Power measures 1e3 MW.'],
+        ['Leakage current reads 1e-3 mA.', 'Leakage current reads 1e-3 MA.'],
+        ['Carrier frequency is 2.5E+6 mHz.', 'Carrier frequency is 2.5E+6 MHz.'],
+        ['Compact rating is 1e3mW.', 'Compact rating is 1e3MW.'],
+      ];
+      for (const [idx, [a, b]] of pairs.entries()) {
+        const path = `workstream/sci-units-${idx}`;
+        const wA = write(
+          { type: 'workstream', fact: a, meta: { path, name: `Sci Units ${idx}`, date: '2026-12-20' } },
+          { turn: { conversationId: 'c-f8', requestId: `a-${idx}` } },
+        );
+        const wB = write(
+          { type: 'workstream', fact: b, meta: { path, date: '2026-12-20' } },
+          { turn: { conversationId: 'c-f8', requestId: `b-${idx}` } },
+        );
+        assert.equal(wA.plan.action, 'written', `first write failed: ${a}`);
+        assert.equal(wB.plan.action, 'written', `scientific notation with different unit case must NOT dedup: ${a} vs ${b}`);
+      }
+
+      // Sleep consolidation must NOT deduplicate 1e3 mW vs 1e3 MW on any sci-units record.
+      const sleepSci = consolidateTyped(store, baseTs + 130);
+      const sciSleepOps = sleepSci.ops.filter(
+        op =>
+          op.op === 'memory_facts' &&
+          op.after !== null &&
+          typeof op.after === 'object' &&
+          !Array.isArray(op.after) &&
+          String((op.after as Record<string, unknown>).record_path ?? '').startsWith('workstream/sci-units-'),
+      );
+      assert.equal(sciSleepOps.length, 0, 'sleep dedup must preserve case-sensitive scientific-notation units');
+      for (let idx = 0; idx < pairs.length; idx++) {
+        assert.equal(recallTyped(store, { path: `workstream/sci-units-${idx}` }).hits.length, 2);
+      }
+
+      // Normalized forget (without trailing period, different sentence casing) must target ONLY 1e3 mW, leaving 1e3 MW active.
+      const fgt = forget({
+        type: 'workstream',
+        fact: 'power measures 1e3 mW',
+        meta: { path: 'workstream/sci-units-0' },
+      });
+      assert.equal(fgt.plan.status, 'forgotten');
+      const rem = recallTyped(store, { path: 'workstream/sci-units-0' }).hits.map(h => h.fact);
+      assert.deepEqual(rem, ['Power measures 1e3 MW.']);
+    }
+
+    // Finding #9: Optional meta.date selector disambiguates distinct dated workstream facts on forget.
+    {
+      setNow(baseTs + 140);
+      const d1 = write(
+        {
+          type: 'workstream',
+          fact: 'The release passed validation.',
+          meta: { path: 'workstream/release-dates', name: 'Release Dates', date: '2026-12-01' },
+        },
+        { turn: { conversationId: 'c-f9', requestId: 'd1' } },
+      );
+      const d2 = write(
+        {
+          type: 'workstream',
+          fact: 'The release passed validation.',
+          meta: { path: 'workstream/release-dates', date: '2026-12-02' },
+        },
+        { turn: { conversationId: 'c-f9', requestId: 'd2' } },
+      );
+      assert.equal(d1.plan.action, 'written');
+      assert.equal(d2.plan.action, 'written');
+
+      // Without meta.date -> non-destructive ambiguous response with both dates.
+      const ambig = planTypedForget(
+        store,
+        { type: 'workstream', fact: 'The release passed validation.', meta: { path: 'workstream/release-dates' } },
+        { provenance: 'owner', now: baseTs + 150 },
+      );
+      assert.equal(ambig.status, 'ambiguous');
+      assert.equal(ambig.candidates.length, 2);
+
+      // Invalid calendar date -> rejected with invalid_fact_date.
+      const badDate = planTypedForget(
+        store,
+        {
+          type: 'workstream',
+          fact: 'The release passed validation.',
+          meta: { path: 'workstream/release-dates', date: '2026-02-30' },
+        },
+        { provenance: 'owner', now: baseTs + 150 },
+      );
+      assert.equal(badDate.status, 'rejected');
+      assert.equal(badDate.reason, 'invalid_fact_date');
+
+      // With valid meta.date -> forgets ONLY the 2026-12-01 occurrence, leaving 2026-12-02 active.
+      const fgtDated = forget({
+        type: 'workstream',
+        fact: 'The release passed validation.',
+        meta: { path: 'workstream/release-dates', date: '2026-12-01' },
+      });
+      assert.equal(fgtDated.plan.status, 'forgotten');
+      const remainingDated = recallTyped(store, { path: 'workstream/release-dates' }).hits;
+      assert.equal(remainingDated.length, 1);
+      assert.equal(remainingDated[0]!.date, '2026-12-02');
+    }
   });
 });

@@ -57,7 +57,6 @@ export interface MemoryApi {
   recall(input: TypedRecallInput, options?: { isChild?: boolean | undefined }): TypedRecallOutput;
   renderTypedMemoryPrompt(options?: { isChild?: boolean | undefined }): string | undefined;
   typedContextForReview(): { userProfile: string[]; behavior: string[] };
-  typedConsolidationHygiene(now: number): readonly Op[];
   consolidateTyped(now: number): TypedSleepConsolidationResult;
 }
 

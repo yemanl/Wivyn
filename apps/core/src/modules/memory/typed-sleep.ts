@@ -3,15 +3,9 @@ import { memoryOp, type MemoryStore } from './store.js';
 import { compareFactsForDedup, extractCanonicalTokens } from './typed-normalize.js';
 import {
   collapseAndOrderTypedOps,
-  mergeAliases,
   type TypedFactEvidenceRow,
   type TypedFactRow,
-  type TypedRecordRow,
 } from './typed.js';
-
-const DAY_MS = 86_400_000;
-const NINETY_DAYS_MS = 90 * DAY_MS;
-const THIRTY_DAYS_MS = 30 * DAY_MS;
 
 function parseJsonStrings(raw: unknown): string[] {
   try {
@@ -20,49 +14,6 @@ function parseJsonStrings(raw: unknown): string[] {
   } catch {
     return [];
   }
-}
-
-/** Deterministic zero-LLM hygiene pass (ADR-0034 Section 9). */
-export function typedConsolidationHygiene(store: MemoryStore, now: number): readonly Op[] {
-  const ops: Op[] = [];
-  const completedCutoff = now - NINETY_DAYS_MS;
-  const emptyWorldCutoff = now - THIRTY_DAYS_MS;
-
-  const records = store.db
-    .prepare('SELECT * FROM memory_records ORDER BY path ASC')
-    .all() as TypedRecordRow[];
-
-  for (const row of records) {
-    let nextStatus = row.lifecycle_status;
-    if (
-      row.type === 'workstream' &&
-      row.lifecycle_status === 'completed' &&
-      row.updated_at < completedCutoff
-    ) {
-      nextStatus = 'archived';
-    } else if (
-      row.type === 'world' &&
-      row.lifecycle_status === 'active' &&
-      row.updated_at < emptyWorldCutoff
-    ) {
-      const hasActive = store.db
-        .prepare("SELECT 1 FROM memory_facts WHERE record_path=? AND status='active' LIMIT 1")
-        .get(row.path);
-      if (!hasActive) nextStatus = 'archived';
-    }
-
-    const cleanedAliases = JSON.stringify(mergeAliases([], parseJsonStrings(row.aliases)));
-    if (nextStatus !== row.lifecycle_status || cleanedAliases !== row.aliases) {
-      const after: TypedRecordRow = {
-        ...row,
-        lifecycle_status: nextStatus,
-        aliases: cleanedAliases,
-        updated_at: now,
-      };
-      ops.push(memoryOp('memory_records', after as unknown as MindValue, row as unknown as MindValue));
-    }
-  }
-  return ops;
 }
 
 export type TypedSleepConsolidationResult = {
@@ -192,6 +143,7 @@ export function consolidateTyped(store: MemoryStore, now: number): TypedSleepCon
       }
 
       const dedupGroup = `typed_sleep:dedup:${matchedKept.row.id}`;
+      const keptIsStrictlyRicher = matchedKept.tokens.some(tok => !candidate.tokenSet.has(tok));
       const dupEvidence = evidenceForFactStmt.all(candidate.row.id) as TypedFactEvidenceRow[];
       for (const ev of dupEvidence) {
         const key = JSON.stringify([
@@ -213,6 +165,7 @@ export function consolidateTyped(store: MemoryStore, now: number): TypedSleepCon
           const carried: TypedFactEvidenceRow = {
             ...ev,
             fact_id: matchedKept.row.id,
+            attestation: keptIsStrictlyRicher ? 'inherited' : (ev.attestation ?? 'direct'),
           };
           ops.push({
             ...memoryOp('memory_fact_evidence', carried as unknown as MindValue),

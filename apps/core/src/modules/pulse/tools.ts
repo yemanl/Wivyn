@@ -400,6 +400,7 @@ export function memoryTools(
             path: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
             kind: Type.Optional(worldEntityKindSchema),
             name: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+            date: Type.Optional(Type.String({ minLength: 1, maxLength: 32 })),
             reason: Type.Optional(Type.String({ maxLength: 200 })),
           }),
         ),

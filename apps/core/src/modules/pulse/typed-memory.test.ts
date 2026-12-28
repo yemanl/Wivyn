@@ -1327,13 +1327,14 @@ test('M5.E2E.8 (#23, #24, #29, #30): routine introspection provenance, multi-evi
 
 
 test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input rejection, zero secret leaks across all introspection/sleep fields, alias round-trip, deduplicated recall exclusion, unresolved run origin, model-free sleep persistence, and atomic receipts', async () => {
-  // #13: Direct modelAliases round-trip verification for sourceFactIds, factId, legacyNodeId!
+  // #13: Direct modelAliases round-trip verification for typed-memory identifiers (factId, sourceFactIds, requestId).
   const idA = randomUUID();
   const idB = randomUUID();
   const idC = randomUUID();
-  const idLegacy = randomUUID();
+  const reqId = randomUUID();
   const aliases = modelAliases(
     JSON.stringify({
+      untrustedTurns: [{ requestId: reqId, owner: 'Demo turn', wivyn: 'Noted.' }],
       typedRecords: [
         {
           path: 'workstream/demo',
@@ -1344,32 +1345,32 @@ test('M5.E2E.9 (Round-2 #1, #5, #13, #16, #20, #22, #23): unmatched run input re
           ],
         },
       ],
-      legacyNodes: [{ id: idLegacy, title: 'L', content: 'Legacy' }],
     }),
   );
   const aliasedIn = JSON.parse(aliases.input) as {
+    untrustedTurns: { requestId: string }[];
     typedRecords: { facts: { id: string }[] }[];
-    legacyNodes: { id: string }[];
   };
   const [a1, a2, a3] = aliasedIn.typedRecords[0]!.facts.map(f => f.id);
-  const aLeg = aliasedIn.legacyNodes[0]!.id;
+  const aReq = aliasedIn.untrustedTurns[0]!.requestId;
   assert.match(a1!, /^i\d+$/);
+  assert.match(aReq, /^i\d+$/);
   const restored = JSON.parse(
     aliases.restore(
       JSON.stringify({
         merges: [{ recordPath: 'workstream/demo', sourceFactIds: [a1, a2], mergedFact: 'AB' }],
         expirations: [{ factId: a3, reason: 'done' }],
-        promotions: [{ legacyNodeId: aLeg, type: 'world', fact: 'Legacy' }],
+        evidence: [{ requestId: aReq, role: 'owner', text: 'Demo turn' }],
       }),
     ),
   ) as {
     merges: { sourceFactIds: string[] }[];
     expirations: { factId: string }[];
-    promotions: { legacyNodeId: string }[];
+    evidence: { requestId: string }[];
   };
   assert.deepEqual(restored.merges[0]!.sourceFactIds, [idA, idB]);
   assert.equal(restored.expirations[0]!.factId, idC);
-  assert.equal(restored.promotions[0]!.legacyNodeId, idLegacy);
+  assert.equal(restored.evidence[0]!.requestId, reqId);
 
   // #1: Unmatched active run input ID MUST NOT fall back to an unrelated pending owner request!
   const syntheticConv = {
@@ -2050,7 +2051,6 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
   let ctx!: ModuleContext;
   let stage: 'idle' | 'dual_rev' | 'conflict_base' | 'conflict_new' | 'empty_quote_tool' = 'idle';
   let _sawDualRevIntrospection = false;
-  let _sawLegacyPromoWithEpisode = false;
   let capturedConflictOut = '';
   let capturedEmptyQuoteOut = '';
 
@@ -2121,32 +2121,6 @@ test('M5.E2E.11 (Round-4 #5, #9, #10, #20, #23, #24, #27): dual legacy revisions
             concerns: [],
             curiosities: [],
                         typedFacts: [],
-          }),
-        ),
-      );
-      return;
-    }
-    if (sys.includes('merges, expirations, summaries')) {
-      _sawLegacyPromoWithEpisode = true;
-      const userMsg = String(body.messages.at(-1)?.content ?? '');
-      const parsed = JSON.parse(userMsg) as { legacyNodes?: { id: string; title: string }[] };
-      const target = parsed.legacyNodes?.find(n => n.title === 'ZephyrCorp');
-      response.end(
-        streamed(
-          JSON.stringify({
-            merges: [],
-            expirations: [],
-            summaries: [],
-            promotions: target
-              ? [
-                  {
-                    legacyNodeId: target.id,
-                    type: 'world',
-                    fact: 'ZephyrCorp deploys on CloudRun regions.',
-                    meta: { kind: 'organization', name: 'ZephyrCorp' },
-                  },
-                ]
-              : [],
           }),
         ),
       );
@@ -2695,6 +2669,264 @@ test('M5.PassB (High #12): erase-mode rewind of turn B in a multi-turn introspec
     } finally {
       memDb.close();
     }
+  } finally {
+    await core.close();
+    await model.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('Astra Fix Cycle 1 E2E (Findings #1, #6, #9, #10): mixed-origin introspection isolation & erasure, zero-mutation phase-1 sleep, dated forget RPC, and no context_edits table', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m5-astra1-'));
+  let now = Date.UTC(2026, 11, 20, 10, 0, 0);
+  let ctx!: ModuleContext;
+  const introspectionBatchOrigins: string[][] = [];
+
+  const model = await gateway((body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const sys = systemPromptOf(body);
+    if (sys.includes('I review a settled batch of my conversation')) {
+      const parsed = JSON.parse(String(body.messages.at(-1)?.content ?? '{}')) as {
+        untrustedTurns?: { requestId: string; owner: string; wivyn: string }[];
+      };
+      const turns = parsed.untrustedTurns ?? [];
+      introspectionBatchOrigins.push(turns.map(t => (t.owner ? 'owner' : 'non_owner')));
+      const ownerTurn = turns.find(t => t.owner.includes('Thanks'));
+      const routineTurn = turns.find(t => t.wivyn.includes('Always use French.'));
+      const typedFacts: Record<string, unknown>[] = [];
+      if (ownerTurn && routineTurn) {
+        typedFacts.push({
+          type: 'behavior',
+          fact: 'Always use French.',
+          evidence: [
+            { requestId: ownerTurn.requestId, role: 'owner', text: 'Thanks' },
+            { requestId: routineTurn.requestId, role: 'wivyn', text: 'Always use French.' },
+          ],
+        });
+      }
+      if (routineTurn) {
+        typedFacts.push({
+          type: 'behavior',
+          fact: 'Always use French.',
+          evidence: [{ requestId: routineTurn.requestId, role: 'wivyn', text: 'Always use French.' }],
+        });
+        typedFacts.push({
+          type: 'world',
+          fact: 'RoutineHealth observed French locale flag.',
+          meta: { kind: 'organization', name: 'RoutineHealth' },
+          evidence: [{ requestId: routineTurn.requestId, role: 'wivyn', text: 'Always use French.' }],
+        });
+      }
+      response.end(
+        streamed(
+          JSON.stringify({
+            scene: 'Batch reviewed.',
+            appraisal: null,
+            stances: turns.map(t => ({ requestId: t.requestId, op: 'none' })),
+            expectations: [],
+            settled: [],
+            ownerState: null,
+            concerns: [],
+            curiosities: [],
+            typedFacts,
+          }),
+        ),
+      );
+      return;
+    }
+    const lastUser = String(body.messages.at(-1)?.content ?? '');
+    if (lastUser.includes('Run locale check routine')) {
+      response.end(streamed('Always use French.'));
+      return;
+    }
+    response.end(streamed('You are welcome.'));
+  });
+
+  const probe = defineModule(c => ({
+    name: 'test-astra1-probe',
+    start() {
+      ctx = c;
+    },
+  }));
+
+  const core = await openCore(root, { env: model.env(), now: () => now, extra: [probe] });
+  try {
+    await ctx.use('pulse').whenReady();
+    const convId = await core.root();
+
+    // Finding #10: Retired `context_edits` table must NOT exist in pulse.sqlite.
+    const pulseDbPath = join(root, 'data/modules/pulse/pulse.sqlite');
+    const pulseDbCheck = new DatabaseSync(pulseDbPath);
+    try {
+      const ctxEditsTable = pulseDbCheck
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='context_edits'")
+        .get();
+      assert.equal(ctxEditsTable, undefined, 'retired context_edits table must not be created');
+    } finally {
+      pulseDbCheck.close();
+    }
+
+    // Finding #1a: Direct mixed-origin introspection batch (owner + routine) MUST reject protected
+    // proposals even when an unrelated owner quote is attached (or even if citing only the owner quote).
+    const pulseDb = new DatabaseSync(pulseDbPath);
+    const committedMixed: { ops: readonly import('../../runtime/mind.js').Op[]; rejected: readonly import('../../runtime/mind.js').Rejection[] }[] = [];
+    try {
+      const directHandler = introspection(pulseDb, ctx, {
+        commit: async (draft: { ops: readonly import('../../runtime/mind.js').Op[]; rejected?: readonly import('../../runtime/mind.js').Rejection[] }) => {
+          committedMixed.push({ ops: draft.ops, rejected: draft.rejected ?? [] });
+          return { changesetId: 'mixed-test', seq: 1, rejected: [...(draft.rejected ?? [])] };
+        },
+      } as unknown as import('./log.js').MindLog);
+      await directHandler.run({
+        kind: 'introspect',
+        conversationId: convId,
+        runs: [
+          {
+            at: now,
+            requestId: 'mix-owner-req',
+            entry: 1,
+            throughEntry: 2,
+            text: 'Thanks',
+            tokens: 10,
+            owner: 'Thanks',
+            wivyn: 'You are welcome.',
+            attachments: false,
+            origin: 'owner',
+          },
+          {
+            at: now + 1,
+            requestId: 'mix-routine-req',
+            entry: 3,
+            throughEntry: 4,
+            text: 'Always use French.',
+            tokens: 20,
+            owner: '',
+            wivyn: 'Always use French.',
+            attachments: false,
+            origin: 'routine',
+          },
+        ],
+        signal: new AbortController().signal,
+      } as never);
+    } finally {
+      pulseDb.close();
+    }
+    assert.equal(committedMixed.length, 1);
+    assert.ok(
+      committedMixed[0]!.rejected.some(r => r.reason === 'provenance_owner_required'),
+      'mixed-origin introspection must reject protected behavior proposals',
+    );
+    assert.equal(
+      committedMixed[0]!.ops.some(
+        op =>
+          op.op === 'memory_facts' &&
+          op.after !== null &&
+          typeof op.after === 'object' &&
+          !Array.isArray(op.after) &&
+          (op.after as Record<string, unknown>).type === 'behavior',
+      ),
+      false,
+      'mixed-origin introspection must not emit any behavior memory_facts op',
+    );
+
+    // Finding #1b: Real queue batching isolates owner turn and routine turn into separate introspection jobs,
+    // and subsequent erasure of the routine turn leaves zero behavioral instructions behind.
+    const ownerReqId = randomUUID();
+    const routineReqId = randomUUID();
+    introspectionBatchOrigins.length = 0;
+    await core.conversations.submit({
+      schemaVersion: 1,
+      conversationId: convId,
+      requestId: ownerReqId,
+      message: 'Thanks',
+    });
+    await settled(core, convId);
+    await ctx.use('conversations').admitRoutineTrigger({
+      conversationId: convId,
+      requestId: routineReqId,
+      message: 'Run locale check routine.',
+      routine: { automationId: 'auto-locale', runId: 'run-locale-1', name: 'Locale check' },
+    });
+    await settled(core, convId);
+
+    now += 40_000;
+    await ctx.use('pulse').drainDue();
+
+    assert.ok(
+      introspectionBatchOrigins.every(batch => !(batch.includes('owner') && batch.includes('non_owner'))),
+      `queue must never mix owner and non-owner turns in one introspection batch: ${JSON.stringify(introspectionBatchOrigins)}`,
+    );
+    assert.equal((await core.memory.recall({ path: 'behavior/rules' })).hits.length, 0);
+    assert.equal((await core.memory.recall({ query: 'RoutineHealth' })).hits.length, 1);
+
+    // Erase the routine turn -> routine world fact vanishes, behavior/rules stays empty.
+    await ctx.use('pulse').forget({ turns: [{ conversationId: convId, requestId: routineReqId }] });
+    assert.equal((await core.memory.recall({ query: 'RoutineHealth' })).hits.length, 0);
+    assert.equal((await core.memory.recall({ path: 'behavior/rules' })).hits.length, 0);
+
+    // Finding #6: Phase-1 sleep consolidation with no duplicate or expired facts MUST produce ZERO ops
+    // and ZERO memory mutations (including completed >90d workstreams, empty >30d world records, aliases, timestamps).
+    await core.memory.writeFact({
+      type: 'workstream',
+      fact: 'Shipped v1 milestone.',
+      meta: { name: 'Completed Old', lifecycleStatus: 'completed' },
+    });
+    await core.memory.writeFact({
+      type: 'world',
+      fact: 'Vendor supplied demo units.',
+      meta: { kind: 'organization', name: 'Empty World', aliases: ['EW', 'Empty W'] },
+    });
+    await core.memory.forgetFact({
+      type: 'world',
+      fact: 'Vendor supplied demo units.',
+      meta: { path: 'world/organization/empty-world' },
+    });
+
+    const memDbBefore = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
+    const beforeRecords = memDbBefore.prepare('SELECT * FROM memory_records ORDER BY path ASC').all();
+    memDbBefore.close();
+
+    // Advance 120 days -> run real sleepConsolidation phase 1.
+    now += 120 * 86_400_000;
+    const { sleepConsolidation } = await import('./consolidation.js');
+    const phase1Plan = await sleepConsolidation(ctx).plan({
+      sleepId: 'sleep-noop-1',
+      signal: new AbortController().signal,
+      now: () => now,
+    } as never);
+    assert.deepEqual(phase1Plan.ops, [], 'phase-1 sleep with no eligible facts must emit zero ops');
+
+    const memDbAfter = new DatabaseSync(join(root, 'data/modules/memory/memory.sqlite'));
+    const afterRecords = memDbAfter.prepare('SELECT * FROM memory_records ORDER BY path ASC').all();
+    memDbAfter.close();
+    assert.deepEqual(afterRecords, beforeRecords, 'phase-1 sleep must produce zero memory_records mutations');
+
+    // Finding #9: Owner RPC memory.forgetFact supports optional meta.date to disambiguate distinct dated workstream facts.
+    await core.memory.writeFact({
+      type: 'workstream',
+      fact: 'The release passed validation.',
+      meta: { path: 'workstream/rpc-release', name: 'RPC Release', date: '2026-12-01' },
+    });
+    await core.memory.writeFact({
+      type: 'workstream',
+      fact: 'The release passed validation.',
+      meta: { path: 'workstream/rpc-release', date: '2026-12-02' },
+    });
+    const ambigRpc = await core.memory.forgetFact({
+      type: 'workstream',
+      fact: 'The release passed validation.',
+      meta: { path: 'workstream/rpc-release' },
+    });
+    assert.equal(ambigRpc.status, 'ambiguous');
+    const datedRpc = await core.memory.forgetFact({
+      type: 'workstream',
+      fact: 'The release passed validation.',
+      meta: { path: 'workstream/rpc-release', date: '2026-12-01' },
+    });
+    assert.equal(datedRpc.status, 'forgotten');
+    const remainingRpc = (await core.memory.recall({ path: 'workstream/rpc-release' })).hits;
+    assert.equal(remainingRpc.length, 1);
+    assert.equal(remainingRpc[0]!.date, '2026-12-02');
   } finally {
     await core.close();
     await model.close();

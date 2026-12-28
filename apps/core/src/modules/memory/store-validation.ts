@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { MindParticipant, MindValue, Op } from '../../runtime/mind.js';
+import { detectRecordPathSecrets, detectSecretsWithCanonical } from '../../runtime/mind-secrets.js';
 
 function collectTombstonedTurns(db: DatabaseSync): Set<string> {
   const blocked = new Set<string>();
@@ -126,7 +127,9 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
         const fid = String(beforeRow.id ?? '');
         const fType = String(beforeRow.type ?? '');
         const dbEv = db
-          .prepare('SELECT conversation_id, request_id, provenance_origin, role FROM memory_fact_evidence WHERE fact_id=?')
+          .prepare(
+            'SELECT conversation_id, request_id, provenance_origin, role, attestation FROM memory_fact_evidence WHERE fact_id=?',
+          )
           .all(fid) as Record<string, MindValue>[];
         const allValidEv = [
           ...dbEv.filter(ev => !isTombstonedRow(ev)),
@@ -135,8 +138,13 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
 
         const isProtected = fType === 'user_profile' || fType === 'behavior';
         let hasValidSupport = isProtected
-          ? allValidEv.some(ev => String(ev.provenance_origin) === 'owner' && String(ev.role) === 'owner')
-          : allValidEv.length > 0;
+          ? allValidEv.some(
+              ev =>
+                String(ev.provenance_origin) === 'owner' &&
+                String(ev.role) === 'owner' &&
+                String(ev.attestation ?? 'direct') === 'direct',
+            )
+          : allValidEv.some(ev => String(ev.attestation ?? 'direct') === 'direct');
 
         if (hasValidSupport) {
           const predIds = new Set<string>(
@@ -157,18 +165,8 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
             }
           }
           if (predIds.size > 0) {
-            const predTurnSet = new Set<string>();
-            for (const pid of predIds) {
-              for (const ev of db
-                .prepare('SELECT conversation_id, request_id FROM memory_fact_evidence WHERE fact_id=?')
-                .all(pid) as { conversation_id: string; request_id: string }[]) {
-                predTurnSet.add(JSON.stringify([ev.conversation_id, ev.request_id]));
-              }
-            }
-            const hasNonInheritedEv = allValidEv.some(
-              ev => !predTurnSet.has(JSON.stringify([String(ev.conversation_id ?? ''), String(ev.request_id ?? '')])),
-            );
-            if (!hasNonInheritedEv && (tombstonedFactEvidenceIds.has(fid) || predIds.size === 1)) {
+            const hasDirectEv = allValidEv.some(ev => String(ev.attestation ?? 'direct') === 'direct');
+            if (!hasDirectEv) {
               hasValidSupport = false;
             }
           }
@@ -473,6 +471,94 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
       }
     }
 
+    const hasSecretInField = (val: MindValue | undefined, isPathOrId = false): boolean => {
+      if (typeof val !== 'string' || !val) return false;
+      return isPathOrId
+        ? detectRecordPathSecrets(val).length > 0
+        : detectSecretsWithCanonical(val).allSpans.length > 0;
+    };
+    const isFieldNewOrChanged = (
+      before: Record<string, MindValue> | null,
+      after: Record<string, MindValue>,
+      key: string,
+    ): boolean => before === null || before[key] !== after[key];
+
+    if (!isErasureChangeset) {
+      for (const op of ops) {
+        if (op.after === null || typeof op.after !== 'object' || Array.isArray(op.after)) continue;
+        const after = op.after as Record<string, MindValue>;
+        const before =
+          op.before !== null && typeof op.before === 'object' && !Array.isArray(op.before)
+            ? (op.before as Record<string, MindValue>)
+            : null;
+        if (op.op === 'memory_records') {
+          if (
+            (isFieldNewOrChanged(before, after, 'path') && hasSecretInField(after.path, true)) ||
+            (isFieldNewOrChanged(before, after, 'slug') && hasSecretInField(after.slug, true)) ||
+            (isFieldNewOrChanged(before, after, 'name') && hasSecretInField(after.name, true)) ||
+            (isFieldNewOrChanged(before, after, 'aliases') && hasSecretInField(after.aliases, true)) ||
+            (isFieldNewOrChanged(before, after, 'goal') && hasSecretInField(after.goal)) ||
+            (isFieldNewOrChanged(before, after, 'summary') && hasSecretInField(after.summary))
+          ) {
+            provenanceRejected.push({ op, reason: 'secret_or_pii_blocked' });
+          }
+        } else if (op.op === 'memory_facts') {
+          if (
+            (isFieldNewOrChanged(before, after, 'record_path') && hasSecretInField(after.record_path, true)) ||
+            (isFieldNewOrChanged(before, after, 'fact') && hasSecretInField(after.fact)) ||
+            (isFieldNewOrChanged(before, after, 'normalized_fact') && hasSecretInField(after.normalized_fact)) ||
+            (isFieldNewOrChanged(before, after, 'scope') && hasSecretInField(after.scope)) ||
+            (isFieldNewOrChanged(before, after, 'forget_reason') && hasSecretInField(after.forget_reason))
+          ) {
+            provenanceRejected.push({ op, reason: 'secret_or_pii_blocked' });
+          }
+        } else if (op.op === 'memory_fact_evidence') {
+          if (isFieldNewOrChanged(before, after, 'quote') && hasSecretInField(after.quote)) {
+            provenanceRejected.push({ op, reason: 'secret_or_pii_blocked' });
+          }
+        } else if (op.op === 'memory_record_evidence') {
+          if (
+            (isFieldNewOrChanged(before, after, 'record_path') && hasSecretInField(after.record_path, true)) ||
+            (isFieldNewOrChanged(before, after, 'value') &&
+              hasSecretInField(
+                after.value,
+                String(after.field ?? '') === 'name' || String(after.field ?? '') === 'alias',
+              ))
+          ) {
+            provenanceRejected.push({ op, reason: 'secret_or_pii_blocked' });
+          }
+        }
+      }
+    }
+
+    const batchFactTypeById = new Map<string, string>();
+    const batchFactEvByFactId = new Map<string, Record<string, MindValue>[]>();
+    for (const op of ops) {
+      if (op.op === 'memory_facts' && op.after !== null && typeof op.after === 'object' && !Array.isArray(op.after)) {
+        const after = op.after as Record<string, MindValue>;
+        batchFactTypeById.set(String(after.id ?? ''), String(after.type ?? ''));
+      } else if (
+        op.op === 'memory_fact_evidence' &&
+        op.after !== null &&
+        typeof op.after === 'object' &&
+        !Array.isArray(op.after)
+      ) {
+        const ev = op.after as Record<string, MindValue>;
+        const fid = String(ev.fact_id ?? '');
+        const list = batchFactEvByFactId.get(fid) ?? [];
+        list.push(ev);
+        batchFactEvByFactId.set(fid, list);
+      }
+    }
+    const resolveFactType = (factId: string): string => {
+      const fromBatch = batchFactTypeById.get(factId);
+      if (fromBatch !== undefined) return fromBatch;
+      const row = db.prepare('SELECT type FROM memory_facts WHERE id=?').get(factId) as { type?: string } | undefined;
+      return String(row?.type ?? '');
+    };
+    const isOwnerEvidenceRow = (ev: Record<string, unknown>): boolean =>
+      String(ev.provenance_origin ?? '') === 'owner' && String(ev.role ?? '') === 'owner';
+
     for (const op of ops) {
       if (
         (op.op === 'memory_fact_evidence' || op.op === 'memory_record_evidence') &&
@@ -483,6 +569,14 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
         const ev = op.after as Record<string, MindValue>;
         if (context.origin === 'explore' && String(ev.provenance_origin ?? '') === 'owner') {
           provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+          continue;
+        }
+        if (op.op === 'memory_fact_evidence' && !isErasureChangeset) {
+          const targetType = resolveFactType(String(ev.fact_id ?? ''));
+          if (protectedTypes.has(targetType) && !isOwnerEvidenceRow(ev)) {
+            provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+            continue;
+          }
         }
       }
       if (
@@ -538,6 +632,7 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
       }
       const type = String(after.type ?? '');
       const origin = String(after.provenance_origin ?? '');
+      const fid = String(after.id ?? '');
       if (protectedTypes.has(type)) {
         if (context.origin === 'explore') {
           provenanceRejected.push({ op, reason: 'provenance_owner_required' });
@@ -551,6 +646,29 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
           provenanceRejected.push({ op, reason: 'provenance_downgrade_forbidden' });
           continue;
         }
+        if (!isErasureChangeset) {
+          const evsForFact = batchFactEvByFactId.get(fid) ?? [];
+          if (evsForFact.some(ev => !isOwnerEvidenceRow(ev))) {
+            provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+            continue;
+          }
+          if (context.origin === 'turn' && String(after.status ?? '') === 'active') {
+            const hasOwnerEvInBatchForFact = evsForFact.some(isOwnerEvidenceRow);
+            const hasOwnerEvInDb =
+              before !== null &&
+              Boolean(
+                db
+                  .prepare(
+                    "SELECT 1 FROM memory_fact_evidence WHERE fact_id=? AND provenance_origin='owner' AND role='owner' LIMIT 1",
+                  )
+                  .get(fid),
+              );
+            if (!hasOwnerEvInBatchForFact && !hasOwnerEvInDb) {
+              provenanceRejected.push({ op, reason: 'provenance_owner_required' });
+              continue;
+            }
+          }
+        }
         if (
           context.origin === 'turn' &&
           !isErasureChangeset &&
@@ -558,15 +676,20 @@ export function attachMemoryValidation(db: DatabaseSync, participant: MindPartic
           String(before.status) === 'active' &&
           (String(after.status) === 'forgotten' || String(after.status) === 'superseded')
         ) {
-          const hasOwnerEvInBatch = ops.some(
-            evOp =>
-              evOp.after !== null &&
-              typeof evOp.after === 'object' &&
-              !Array.isArray(evOp.after) &&
-              evOp.op === 'memory_fact_evidence' &&
-              (evOp.after as Record<string, MindValue>).role === 'owner' &&
-              (evOp.after as Record<string, MindValue>).provenance_origin === 'owner',
-          );
+          const successorId = typeof after.superseded_by === 'string' ? after.superseded_by : null;
+          const relevantEv = successorId
+            ? (batchFactEvByFactId.get(successorId) ?? [])
+            : ops
+                .filter(
+                  evOp =>
+                    evOp.op === 'memory_fact_evidence' &&
+                    evOp.after !== null &&
+                    typeof evOp.after === 'object' &&
+                    !Array.isArray(evOp.after),
+                )
+                .map(evOp => evOp.after as Record<string, MindValue>);
+          const hasOwnerEvInBatch =
+            relevantEv.some(isOwnerEvidenceRow) && relevantEv.every(isOwnerEvidenceRow);
           if (!hasOwnerEvInBatch) {
             provenanceRejected.push({ op, reason: 'provenance_owner_required' });
             continue;

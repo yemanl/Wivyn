@@ -5,7 +5,10 @@ import type { EvidenceTurn, MindValue, Op, TurnRef } from '../../runtime/mind.js
 import { memoryOp, type MemoryStore } from './store.js';
 import { hasOwnerFactProtection, resolveOrCreateRecord } from './typed-ops.js';
 import {
-  detectSecrets,
+  BLOCKED_PII_MESSAGE,
+  BLOCKED_SECRET_MESSAGE,
+  detectRecordPathSecrets,
+  detectSecretsWithCanonical,
   redactTierBSpans,
   scanTypedWriteSecrets,
   type SecretCategory,
@@ -81,7 +84,6 @@ export type TypedWriteContext = {
   confidence?: number | undefined;
   scope?: string | null | undefined;
   validFrom?: number | undefined;
-  allowLegacyRefUpdate?: boolean | undefined;
   skipTombstoneCheck?: boolean | undefined;
   maxFactChars?: number | undefined;
 };
@@ -120,6 +122,7 @@ export type TypedForgetMeta = {
   path?: string | undefined;
   kind?: WorldEntityKind | undefined;
   name?: string | undefined;
+  date?: string | undefined;
   reason?: string | undefined;
 };
 
@@ -212,6 +215,7 @@ export type TypedFactEvidenceRow = {
   quote: string;
   start: number;
   end: number;
+  attestation: 'direct' | 'inherited';
   created_at: number;
 };
 
@@ -282,14 +286,18 @@ function parseTokens(raw: unknown): string[] {
   }
 }
 
-function parseIsoDate(raw: string | undefined, fallbackNow: number): string | null {
-  if (raw === undefined) return localDay(fallbackNow).date;
+export function parseStrictCalendarDate(raw: string): string | null {
   const trimmed = raw.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
   const [y, m, d] = trimmed.split('-').map(Number);
   const dt = new Date(Date.UTC(y!, m! - 1, d!));
   if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m! - 1 || dt.getUTCDate() !== d) return null;
   return trimmed;
+}
+
+function parseIsoDate(raw: string | undefined, fallbackNow: number): string | null {
+  if (raw === undefined) return localDay(fallbackNow).date;
+  return parseStrictCalendarDate(raw);
 }
 
 export function isTurnBlocked(store: MemoryStore, turn: TurnRef): boolean {
@@ -314,7 +322,8 @@ export function buildEvidenceRow(
   start: number,
   end: number,
   roleOverride?: 'owner' | 'wivyn' | 'system',
-) {
+  attestation: 'direct' | 'inherited' = 'direct',
+): TypedFactEvidenceRow {
   const role: 'owner' | 'wivyn' | 'system' =
     roleOverride ??
     (provenance === 'owner'
@@ -331,6 +340,7 @@ export function buildEvidenceRow(
     quote,
     start,
     end,
+    attestation,
     created_at: now,
   };
 }
@@ -362,6 +372,11 @@ export function planTypedWrite(
   let quoteStart = 0;
   let quoteEnd = 0;
   if (context.evidenceList?.length) {
+    if (type === 'user_profile' || type === 'behavior') {
+      if (context.evidenceList.some(ev => ev.provenanceOrigin !== 'owner' || ev.role !== 'owner')) {
+        return { action: 'rejected', ops: [], reason: 'provenance_owner_required' };
+      }
+    }
     for (const ev of context.evidenceList) {
       if (ev.role === 'system') continue;
       const trimmedEv = ev.quote.trim();
@@ -424,9 +439,11 @@ export function planTypedWrite(
   }
 
   const sanitizedEvidenceList: TypedVerifiedEvidence[] | undefined = context.evidenceList?.map(ev => {
-    const spans = detectSecrets(ev.quote);
-    if (!spans.length) return ev;
-    const scrubbed = redactTierBSpans(ev.quote, spans);
+    const evScan = detectSecretsWithCanonical(ev.quote);
+    if (!evScan.allSpans.length) return ev;
+    const scrubbed = evScan.rawSpans.length
+      ? redactTierBSpans(ev.quote, evScan.rawSpans)
+      : redactTierBSpans(evScan.canonicalText, evScan.canonicalSpans);
     return { ...ev, quote: scrubbed, end: ev.start + scrubbed.length };
   });
 
@@ -435,6 +452,31 @@ export function planTypedWrite(
     return { action: 'rejected', ops: [], reason: sentenceCheck.reason };
   }
   effectiveFact = sentenceCheck.fact;
+
+  // Re-scan the canonical post-normalization sentence and normalized representation before creating ops.
+  const canonicalFactScan = scanTypedWriteSecrets({ fact: effectiveFact });
+  if (canonicalFactScan.verdict === 'block') {
+    return {
+      action: 'blocked_secret',
+      ops: [],
+      categories: canonicalFactScan.categories,
+      message: canonicalFactScan.message,
+    };
+  }
+  if (canonicalFactScan.verdict === 'redact') {
+    effectiveFact = canonicalFactScan.fact;
+  }
+  const incomingNormalizedPreCheck = normalizeFact(effectiveFact);
+  const normalizedSpans = detectSecretsWithCanonical(incomingNormalizedPreCheck).allSpans;
+  if (normalizedSpans.length > 0) {
+    const categories = [...new Set(normalizedSpans.map(s => s.category))].sort();
+    return {
+      action: 'blocked_secret',
+      ops: [],
+      categories,
+      message: normalizedSpans.some(s => s.tier === 'tier_a') ? BLOCKED_SECRET_MESSAGE : BLOCKED_PII_MESSAGE,
+    };
+  }
 
   const factDate = parseIsoDate(effectiveMeta?.date, context.now);
   if (!factDate) {
@@ -458,6 +500,23 @@ export function planTypedWrite(
     return { action: 'rejected', ops: [], reason: resolvedRes.reason };
   }
   const { record, before: recordBefore, changed: recordChanged } = resolvedRes.resolved;
+
+  // Validate derived canonical record path & identity fields BEFORE constructing any Op.
+  const derivedIdentitySpans = [
+    ...detectRecordPathSecrets(record.path),
+    ...detectRecordPathSecrets(record.slug),
+    ...detectRecordPathSecrets(record.name),
+    ...parseAliases(record.aliases).flatMap(alias => detectRecordPathSecrets(alias)),
+  ];
+  if (derivedIdentitySpans.length > 0) {
+    const categories = [...new Set(derivedIdentitySpans.map(s => s.category))].sort();
+    return {
+      action: 'blocked_secret',
+      ops: [],
+      categories,
+      message: derivedIdentitySpans.some(s => s.tier === 'tier_a') ? BLOCKED_SECRET_MESSAGE : BLOCKED_PII_MESSAGE,
+    };
+  }
 
   const groupId = `typed_write:${randomUUID()}`;
   const ops: Op[] = [];
@@ -488,16 +547,20 @@ export function planTypedWrite(
   }
   const activeFacts = [...activeFactsMap.values()];
 
+  const localEvidenceKeys = new Set<string>();
   const pushEvidenceRow = (ev: TypedFactEvidenceRow) => {
     const key = JSON.stringify([ev.fact_id, ev.conversation_id, ev.request_id, ev.role, ev.start]);
-    if (batchState?.evidenceKeys?.has(key)) return;
+    if (localEvidenceKeys.has(key) || batchState?.evidenceKeys?.has(key)) return;
     const already = store.db
       .prepare(
-        'SELECT 1 FROM memory_fact_evidence WHERE fact_id=? AND conversation_id=? AND request_id=? AND role=? AND start=?',
+        'SELECT * FROM memory_fact_evidence WHERE fact_id=? AND conversation_id=? AND request_id=? AND role=? AND start=?',
       )
-      .get(ev.fact_id, ev.conversation_id, ev.request_id, ev.role, ev.start);
+      .get(ev.fact_id, ev.conversation_id, ev.request_id, ev.role, ev.start) as
+      | TypedFactEvidenceRow
+      | undefined;
     if (!already) {
       ops.push(memoryOp('memory_fact_evidence', ev as unknown as MindValue));
+      localEvidenceKeys.add(key);
       batchState?.evidenceKeys?.add(key);
       if (batchState) {
         if (!batchState.evidenceRows) batchState.evidenceRows = new Map();
@@ -505,6 +568,11 @@ export function planTypedWrite(
         list.push(ev);
         batchState.evidenceRows.set(ev.fact_id, list);
       }
+    } else if (already.attestation === 'inherited' && ev.attestation === 'direct') {
+      const upgraded: TypedFactEvidenceRow = { ...already, attestation: 'direct' };
+      ops.push(memoryOp('memory_fact_evidence', upgraded as unknown as MindValue, already as unknown as MindValue));
+      localEvidenceKeys.add(key);
+      batchState?.evidenceKeys?.add(key);
     }
   };
 
@@ -713,7 +781,10 @@ export function planTypedWrite(
       batchState?.facts.set(newFact.id, newFact);
       batchState?.facts.set(supersededExisting.id, supersededExisting);
 
-      // Carry forward existing evidence onto the richer fact per ADR-0034 §3.2.
+      // Attach the refining turn's direct attestation first so direct always wins over inherited
+      // if the same turn also authored the predecessor in the same batch.
+      const usedTurns = attachEvidenceOps(newId);
+      // Carry forward existing evidence onto the richer fact as inherited lineage per ADR-0034 §3.2.
       const existingEvRows = store.db
         .prepare('SELECT * FROM memory_fact_evidence WHERE fact_id=?')
         .all(existing.id) as Record<string, MindValue>[];
@@ -728,6 +799,7 @@ export function planTypedWrite(
           quote: String(evRow.quote),
           start: Number(evRow.start),
           end: Number(evRow.end),
+          attestation: 'inherited',
           created_at: Number(evRow.created_at),
         });
       }
@@ -735,9 +807,9 @@ export function planTypedWrite(
         pushEvidenceRow({
           ...evRow,
           fact_id: newId,
+          attestation: 'inherited',
         });
       }
-      const usedTurns = attachEvidenceOps(newId);
       attachRecordMetadataEvidence(usedTurns);
       invalidateRecordSummaryIfPresent();
 

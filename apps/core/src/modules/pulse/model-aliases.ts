@@ -22,7 +22,6 @@ const singleIds = new Set([
   'settled_conversation',
   'curiosity',
   'factId',
-  'legacyNodeId',
 ]);
 const idLists = new Set([
   'support',

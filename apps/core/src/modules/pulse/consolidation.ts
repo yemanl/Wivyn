@@ -1,4 +1,3 @@
-import type { Op } from '../../runtime/mind.js';
 import type { ModuleContext } from '../../runtime/module.js';
 import type { SleepPhase } from './sleep.js';
 
@@ -16,22 +15,10 @@ export function sleepInputTokenLimit(ctx: ModuleContext, outputReserve?: number)
   return Math.min(safeCeiling, SLEEP_MAX_INPUT_TOKEN_LIMIT, Math.max(SLEEP_MIN_INPUT_TOKEN_LIMIT, scaled));
 }
 
-function mergeOps(target: Op[], incoming: readonly Op[]): void {
-  for (const op of incoming) {
-    const idx = target.findIndex(
-      prior => prior.module === op.module && prior.op === op.op && prior.id === op.id,
-    );
-    if (idx >= 0) {
-      target[idx] = { ...op, before: target[idx]!.before };
-    } else {
-      target.push(op);
-    }
-  }
-}
-
 /**
- * Sleep phase 1: strictly deterministic typed-memory hygiene, deduplication, and
- * `valid_until` expiration (ADR-0034 Section 9). Makes zero LLM calls.
+ * Sleep phase 1: strictly deterministic typed-memory deduplication and
+ * `valid_until` expiration (ADR-0034 Section 9). Makes zero LLM calls
+ * and performs no archival or record-metadata rewriting.
  */
 export function sleepConsolidation(ctx: ModuleContext): SleepPhase {
   return {
@@ -40,16 +27,10 @@ export function sleepConsolidation(ctx: ModuleContext): SleepPhase {
       if (!ctx.has('memory')) return { ops: [] };
       const memory = ctx.use('memory');
       const at = ctx.now();
-      const ops: Op[] = [];
-
-      const hygieneOps = memory.typedConsolidationHygiene(at);
-      mergeOps(ops, hygieneOps);
-
       const consolidated = memory.consolidateTyped(at);
-      mergeOps(ops, consolidated.ops);
 
       return {
-        ops,
+        ops: [...consolidated.ops],
         data: {
           deduplicated: consolidated.deduplicated,
           expired: consolidated.expired,

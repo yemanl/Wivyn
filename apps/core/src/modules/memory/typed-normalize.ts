@@ -246,6 +246,7 @@ const VALUE_MAGNITUDE_AND_UNIT =
   ')';
 
 const VALUE_PREFIX_BOUNDARY = '(?<![A-Za-z0-9_\\u00C0-\\u024F\\u0400-\\u04FF])';
+const VALUE_NUMBER_SRC = '\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?';
 
 type ValuePatternSpec = {
   re: RegExp;
@@ -262,22 +263,22 @@ const VALUE_PATTERNS: readonly ValuePatternSpec[] = [
   // Claim comparison/signed/currency/percentage/unitized-quantity spans BEFORE semver & bare numbers.
   {
     re: new RegExp(
-      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?[$€¥£]\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:hundred|thousand|million|billion|trillion|[kmbt])\\b)?`,
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?[$€¥£]\\s*${VALUE_NUMBER_SRC}(?:\\s*(?:hundred|thousand|million|billion|trillion|[kmbt])\\b)?`,
       'giu',
     ),
     preserveUnitCase: true,
   },
   {
     re: new RegExp(
-      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?${VALUE_MAGNITUDE_AND_UNIT}`,
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?${VALUE_NUMBER_SRC}${VALUE_MAGNITUDE_AND_UNIT}`,
       'giu',
     ),
     preserveUnitCase: true,
   },
-  // Case-sensitive SI-prefixed and scientific/engineering units (e.g. "5 kWh", "5 mWh", "5 mAh", "5 pF", "5 nF", "5 K", "5 F", "5 Ω") (#4).
+  // Case-sensitive SI-prefixed and scientific/engineering units (e.g. "5 kWh", "5 mWh", "1e3 mW", "1e3 MW", "5 pF", "5 K", "5 Ω") (#4).
   {
     re: new RegExp(
-      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?(?:\\s*|-)((?:[yzafpnµμumcdhkMGTPEZYRQ]|da)?[A-ZΩ][A-Za-zΩ]{0,3}(?:\\/[A-Za-zµμΩ]+)?)(?![A-Za-z])`,
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?${VALUE_NUMBER_SRC}(?:\\s*|-)((?:[yzafpnµμumcdhkMGTPEZYRQ]|da)?[A-ZΩ][A-Za-zΩ]{0,3}(?:\\/[A-Za-zµμΩ]+)?)(?![A-Za-z])`,
       'gu',
     ),
     preserveUnitCase: true,
@@ -285,20 +286,20 @@ const VALUE_PATTERNS: readonly ValuePatternSpec[] = [
   },
   {
     re: new RegExp(
-      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?(?:\\s*|-)(?:hundred|thousand|million|billion|trillion)\\b`,
+      `${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?${VALUE_NUMBER_SRC}(?:\\s*|-)(?:hundred|thousand|million|billion|trillion)\\b`,
       'giu',
     ),
   },
   // Fractions & ratios (e.g. "1/2" vs "1/4", "1:2" vs "2:1")
   { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?\\d+(?:\\.\\d+)?[:/]\\d+(?:\\.\\d+)?\\b`, 'giu') },
-  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?[+-]\\s*\\d+(?:\\.\\d+)?\\b`, 'giu') },
+  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?[+-]\\s*${VALUE_NUMBER_SRC}\\b`, 'giu') },
   {
     re: /(?<![A-Za-z0-9_\u00C0-\u024F\u0400-\u04FF+\-$€¥£<>≤≥≠≈~=])(?:v\d+\.\d+(?:\.\d+)*(?:-[a-z0-9.]+)?|\d+\.\d+\.\d+(?:-[a-z0-9.]+)?|\d+\.\d+-[a-z0-9.]+)\b/giu,
   },
   { re: /\b(?:pr|adr|issue|bug|ticket|rfc|m\d|q[1-4])[-_#]?\d+\b/gi },
   { re: /\b[a-z]{1,6}-\d+\b/gi },
   { re: /#\d+\b/g },
-  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?\\d+(?:\\.\\d+)?\\b`, 'giu') },
+  { re: new RegExp(`${VALUE_PREFIX_BOUNDARY}${VALUE_COMPARATOR_PREFIX}?(?:[+-]\\s*)?${VALUE_NUMBER_SRC}\\b`, 'giu') },
 ];
 
 const CASE_INSENSITIVE_UNITS = new Set([
@@ -321,9 +322,9 @@ function canonicalizeCriticalSpan(raw: string, preserveUnitCase: boolean): strin
   if (numIdx < 0) return raw.toLocaleLowerCase('en').replace(/\s+/g, '');
   const prefix = raw.slice(0, numIdx).toLocaleLowerCase('en').replace(/\s+/g, '');
   const rest = raw.slice(numIdx).replace(/\s+/g, '');
-  const unitMatch = /^([+-]?[$€¥£]?\d+(?:\.\d+)?)(.*)$/.exec(rest);
+  const unitMatch = /^([+-]?[$€¥£]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(.*)$/.exec(rest);
   if (!unitMatch) return `${prefix}${rest}`;
-  const numPart = unitMatch[1]!;
+  const numPart = unitMatch[1]!.toLocaleLowerCase('en');
   const unitPart = unitMatch[2]!;
   const unitLower = unitPart.replace(/^-/, '').toLocaleLowerCase('en');
   const normUnit = CASE_INSENSITIVE_UNITS.has(unitLower) ? unitPart.toLocaleLowerCase('en') : unitPart;

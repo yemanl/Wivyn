@@ -9,6 +9,7 @@ import {
   isWorldEntityKind,
   mergeAliases,
   parseAliases,
+  parseStrictCalendarDate,
   type TypedBatchState,
   type TypedFactRow,
   type TypedForgetContext,
@@ -584,6 +585,16 @@ export function planTypedForget(
     return { status: 'rejected', ops: [], reason: 'secret_or_pii_blocked' };
   }
 
+  // Validate optional calendar date selector using the exact same rules as writes.
+  let filterDate: string | undefined;
+  if (input.meta?.date !== undefined) {
+    const parsedDate = parseStrictCalendarDate(input.meta.date);
+    if (!parsedDate) {
+      return { status: 'rejected', ops: [], reason: 'invalid_fact_date' };
+    }
+    filterDate = parsedDate;
+  }
+
   const trimmed = input.fact.trim();
   if (!trimmed) return { status: 'not_found', ops: [] };
 
@@ -612,6 +623,10 @@ export function planTypedForget(
     pool = store.db
       .prepare("SELECT * FROM memory_facts WHERE type=? AND status='active'")
       .all(type) as TypedFactRow[];
+  }
+
+  if (filterDate !== undefined) {
+    pool = pool.filter(row => row.fact_date === filterDate);
   }
 
   let matches = pool.filter(row => row.fact === trimmed);

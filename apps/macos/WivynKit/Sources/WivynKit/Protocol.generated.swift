@@ -8541,22 +8541,25 @@ public enum Modules {
           public var path: String?
           public var kind: WivynKit.WorldEntityKind?
           public var name: String?
+          public var date: String?
           public var reason: String?
 
-          public init(path: String? = nil, kind: WivynKit.WorldEntityKind? = nil, name: String? = nil, reason: String? = nil) {
+          public init(path: String? = nil, kind: WivynKit.WorldEntityKind? = nil, name: String? = nil, date: String? = nil, reason: String? = nil) {
             self.path = path
             self.kind = kind
             self.name = name
+            self.date = date
             self.reason = reason
           }
 
-          enum CodingKeys: String, CodingKey { case path; case kind; case name; case reason }
+          enum CodingKeys: String, CodingKey { case path; case kind; case name; case date; case reason }
 
           public init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             path = try container.decodeIfPresent(String.self, forKey: .path)
             kind = try container.decodeIfPresent(WivynKit.WorldEntityKind.self, forKey: .kind)
             name = try container.decodeIfPresent(String.self, forKey: .name)
+            date = try container.decodeIfPresent(String.self, forKey: .date)
             reason = try container.decodeIfPresent(String.self, forKey: .reason)
           }
 
@@ -8565,6 +8568,7 @@ public enum Modules {
             try container.encodeIfPresent(path, forKey: .path)
             try container.encodeIfPresent(kind, forKey: .kind)
             try container.encodeIfPresent(name, forKey: .name)
+            try container.encodeIfPresent(date, forKey: .date)
             try container.encodeIfPresent(reason, forKey: .reason)
           }
         }

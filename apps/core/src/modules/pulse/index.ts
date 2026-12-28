@@ -16,7 +16,7 @@ import { memoryTools, TOOL_INDEX_SCHEMA, TOOL_RECEIPTS_SCHEMA } from './tools.js
 import { CompactionTask, GenerationTask } from '@earendil-works/pi-durable';
 import { mindCompaction, SUMMARIES_SCHEMA } from './compaction.js';
 import { join, resolve } from 'node:path';
-import { mindForgetting, FORGET_SCHEMA, forgetTables } from './forget.js';
+import { mindForgetting, forgetTables } from './forget.js';
 import { lazyMindParticipant, rowParticipant } from '../../runtime/mind-rows.js';
 import { introspection, batchInjections, WORKSPACE_SCHEMA, workspaceTables } from './introspection.js';
 import { defineModule, hook } from '../../runtime/module.js';
@@ -131,7 +131,7 @@ export default defineModule(ctx => {
         QUEUE_SCHEMA,
         INJECTIONS_SCHEMA,
         WORKSPACE_SCHEMA,
-        FORGET_SCHEMA,
+        'SELECT 1;',
         SUMMARIES_SCHEMA,
         TOOL_INDEX_SCHEMA,
         "DELETE FROM jobs WHERE kind='embed';",
@@ -153,6 +153,7 @@ export default defineModule(ctx => {
         SLEEP_COOLDOWN_SCHEMA,
         REMINDERS_SCHEMA,
         TOOL_RECEIPTS_SCHEMA,
+        'DROP TABLE IF EXISTS context_edits;',
       ]);
       participant = (
         await rowParticipant(
@@ -213,7 +214,7 @@ export default defineModule(ctx => {
         () => log,
       );
       reminders = mindReminders(() => store, ctx);
-      forgetting = mindForgetting(store, ctx, log);
+      forgetting = mindForgetting(ctx, log);
       verifyDigests = mindDigests(store, ctx);
       sleep = mindSleep(store, ctx, log, verifyDigests);
       exploration = mindExploration(
@@ -248,8 +249,6 @@ export default defineModule(ctx => {
         if (ctx.has('conversations') && !(await ctx.use('conversations').waitForPreResume())) return;
         if (stopping) return;
         await exploration.start();
-        if (stopping) return;
-        await forgetting.recover({ wait: true });
         if (stopping) return;
         await workspace.start();
         await queue.start();

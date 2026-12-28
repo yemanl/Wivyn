@@ -107,13 +107,28 @@ function normalizeForSecretScan(text: string): string {
       out += '=';
     } else if (code === 0xff1a) {
       out += ':';
-    } else if (code === 0x3000) {
+    } else if (
+      code === 0x00a0 ||
+      code === 0x1680 ||
+      (code >= 0x2000 && code <= 0x200a) ||
+      code === 0x202f ||
+      code === 0x205f ||
+      code === 0x3000 ||
+      code === 0xfeff
+    ) {
       out += ' ';
     } else {
       out += text[i]!;
     }
   }
   return out;
+}
+
+export function canonicalizeForSecretScan(text: string): string {
+  return normalizeForSecretScan(text.normalize('NFKC'))
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function hasValidCredentialLabelBoundary(text: string, labelStart: number): boolean {
@@ -156,6 +171,7 @@ const TIER_A_PATTERNS: readonly {
   },
   // Universal English password/passphrase/code assignments:
   // Supports compound/env/camelCase labels (DB_PASSWORD=..., dbPassword: ..., Wi-Fi password is: ...),
+  // optional intervening prepositional qualifier phrases (e.g. "password for the router is hunter2"),
   // optional verb/preposition connectors (is, was, to, as, set to, changed to, equals),
   // and explicit separators (=, :, ->, =>, or spaced dash - / – / —).
   {
@@ -163,6 +179,7 @@ const TIER_A_PATTERNS: readonly {
     pattern:
       new RegExp(
         `(?:(?<![A-Za-z0-9])|(?<=[a-z]))(?:${PASSWORD_LABEL_SRC}|${CREDENTIAL_CODE_LABEL_SRC})\\b["'\x60]?` +
+          `(?:\\s+(?:for|of|to|on|at|in)\\s+(?:[A-Za-z0-9._'-]+\\s+){0,4}[A-Za-z0-9._'-]+)?` +
           `(?:\\s*(?:(?:is|was|are|were|equals?|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*)?(=|:|->|=>|(?<=\\s)[-–—](?=\\s))\\s*|` +
           `\\s+(is|was|are|were|equals?|to|as|set\\s+to|changed\\s+to|updated\\s+to|reset\\s+to)\\s*(?:=|:|->|=>|[-–—])?\\s*)` +
           '(?:(["\x27`])([^\\r\\n]+?)\\3|([^\\s"\x27`,;。；，}\\]]{1,}))',
@@ -500,7 +517,7 @@ const TIER_B_PATTERNS: readonly {
  */
 function detectPaymentCards(text: string): SecretSpan[] {
   const spans: SecretSpan[] = [];
-  const runPattern = /(?<!\d)\d+(?:[ \t-]+\d+)*(?!\d)/g;
+  const runPattern = /(?<!\d)\d+(?:[ \t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\-\u2010-\u2015\u2212\uff0d]+\d+)*(?!\d)/g;
   for (const runMatch of text.matchAll(runPattern)) {
     const runStart = runMatch.index ?? 0;
     const runText = runMatch[0];
@@ -591,6 +608,56 @@ export function detectSecrets(text: string): SecretSpan[] {
   return uuidRanges.length
     ? spans.filter(s => !(s.category === 'phone' && insideUuid(s.start, s.end)))
     : spans;
+}
+
+const RECORD_PATH_FIXED_PREFIXES = new Set([
+  'world',
+  'workstream',
+  'user_profile',
+  'behavior',
+  'person',
+  'place',
+  'organization',
+]);
+
+/**
+ * Detect secrets or granular PII (such as street addresses) encoded directly or via slug separators
+ * in canonical record paths/identifiers (e.g. `workstream/221b-baker-street`, `world/place/123-main-street`).
+ */
+export function detectRecordPathSecrets(path: string): SecretSpan[] {
+  if (!path) return [];
+  const spans = [...detectSecrets(path)];
+  const canonical = canonicalizeForSecretScan(path);
+  if (canonical !== path) {
+    spans.push(...detectSecrets(canonical));
+  }
+  for (const segment of path.split('/')) {
+    const trimmed = segment.trim();
+    if (!trimmed || RECORD_PATH_FIXED_PREFIXES.has(trimmed.toLocaleLowerCase('en'))) continue;
+    const spaced = trimmed.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (spaced && spaced !== trimmed) {
+      spans.push(...detectSecrets(spaced));
+    }
+  }
+  return spans;
+}
+
+/**
+ * Inspect both raw text and its canonical whitespace/NFKC-normalized form.
+ * Returns raw spans when present, plus any additional spans exposed only after canonicalization.
+ */
+export function detectSecretsWithCanonical(text: string): {
+  rawSpans: SecretSpan[];
+  canonicalText: string;
+  canonicalSpans: SecretSpan[];
+  allSpans: SecretSpan[];
+} {
+  if (!text) return { rawSpans: [], canonicalText: '', canonicalSpans: [], allSpans: [] };
+  const rawSpans = detectSecrets(text);
+  const canonicalText = canonicalizeForSecretScan(text);
+  const canonicalSpans = canonicalText !== text ? detectSecrets(canonicalText) : rawSpans;
+  const allSpans = canonicalText !== text ? [...rawSpans, ...canonicalSpans] : rawSpans;
+  return { rawSpans, canonicalText, canonicalSpans, allSpans };
 }
 
 function mergeSpans(spans: readonly SecretSpan[]): { start: number; end: number }[] {
@@ -769,29 +836,37 @@ export function scanTypedWriteSecrets(input: {
   const categories = new Set<SecretCategory>();
   const meta = input.meta;
 
-  const checkField = (value: string | null | undefined): SecretSpan[] => {
+  const checkProseField = (value: string | null | undefined) => {
+    if (!value) {
+      return { rawSpans: [] as SecretSpan[], canonicalText: '', canonicalSpans: [] as SecretSpan[], allSpans: [] as SecretSpan[] };
+    }
+    const res = detectSecretsWithCanonical(value);
+    for (const s of res.allSpans) categories.add(s.category);
+    return res;
+  };
+  const checkStrictField = (value: string | null | undefined, isPathOrIdentity = false): SecretSpan[] => {
     if (!value) return [];
-    const spans = detectSecrets(value);
+    const spans = isPathOrIdentity ? detectRecordPathSecrets(value) : detectSecretsWithCanonical(value).allSpans;
     for (const s of spans) categories.add(s.category);
     return spans;
   };
 
-  const factSpans = checkField(input.fact);
-  const pathSpans = checkField(meta?.path);
-  const nameSpans = checkField(meta?.name);
-  const goalSpans = checkField(meta?.goal);
-  const quoteSpans = checkField(meta?.quote);
-  const metaScopeSpans = checkField(meta?.scope);
-  const inheritedScopeSpans = checkField(input.scope);
-  const aliasSpans = (meta?.aliases ?? []).flatMap(alias => checkField(alias));
-  const extraQuoteSpans = (input.extraQuotes ?? []).flatMap(q => checkField(q));
+  const factScan = checkProseField(input.fact);
+  const pathSpans = checkStrictField(meta?.path, true);
+  const nameSpans = checkStrictField(meta?.name, true);
+  const goalScan = checkProseField(meta?.goal);
+  const quoteScan = checkProseField(meta?.quote);
+  const metaScopeSpans = checkStrictField(meta?.scope);
+  const inheritedScopeSpans = checkStrictField(input.scope);
+  const aliasSpans = (meta?.aliases ?? []).flatMap(alias => checkStrictField(alias, true));
+  const extraQuoteSpans = (input.extraQuotes ?? []).flatMap(q => checkProseField(q).allSpans);
 
   const allSpans = [
-    ...factSpans,
+    ...factScan.allSpans,
     ...pathSpans,
     ...nameSpans,
-    ...goalSpans,
-    ...quoteSpans,
+    ...goalScan.allSpans,
+    ...quoteScan.allSpans,
     ...metaScopeSpans,
     ...inheritedScopeSpans,
     ...aliasSpans,
@@ -821,28 +896,45 @@ export function scanTypedWriteSecrets(input: {
   }
 
   const hasTierB =
-    factSpans.some(s => s.tier === 'tier_b') ||
-    goalSpans.some(s => s.tier === 'tier_b') ||
-    quoteSpans.some(s => s.tier === 'tier_b') ||
+    factScan.allSpans.some(s => s.tier === 'tier_b') ||
+    goalScan.allSpans.some(s => s.tier === 'tier_b') ||
+    quoteScan.allSpans.some(s => s.tier === 'tier_b') ||
     extraQuoteSpans.some(s => s.tier === 'tier_b');
   if (!hasTierB) {
     return { verdict: 'allow' };
   }
 
-  const scrubbedFact = factSpans.length ? redactTierBSpans(input.fact, factSpans) : input.fact;
-  const scrubbedQuote =
-    meta?.quote !== undefined ? (quoteSpans.length ? redactTierBSpans(meta.quote, quoteSpans) : meta.quote) : undefined;
-  const scrubbedGoal =
-    meta?.goal !== undefined ? (goalSpans.length ? redactTierBSpans(meta.goal, goalSpans) : meta.goal) : undefined;
+  const redactWithCanonical = (
+    raw: string,
+    scan: { rawSpans: SecretSpan[]; canonicalText: string; canonicalSpans: SecretSpan[] },
+  ): string => {
+    if (scan.rawSpans.length > 0) return redactTierBSpans(raw, scan.rawSpans);
+    if (scan.canonicalSpans.length > 0) return redactTierBSpans(scan.canonicalText, scan.canonicalSpans);
+    return raw;
+  };
 
-  if (factSpans.length && countSubstantiveRemainingTokens(scrubbedFact) < 4) {
+  const scrubbedFact = factScan.allSpans.length ? redactWithCanonical(input.fact, factScan) : input.fact;
+  const scrubbedQuote =
+    meta?.quote !== undefined
+      ? quoteScan.allSpans.length
+        ? redactWithCanonical(meta.quote, quoteScan)
+        : meta.quote
+      : undefined;
+  const scrubbedGoal =
+    meta?.goal !== undefined
+      ? goalScan.allSpans.length
+        ? redactWithCanonical(meta.goal, goalScan)
+        : meta.goal
+      : undefined;
+
+  if (factScan.allSpans.length && countSubstantiveRemainingTokens(scrubbedFact) < 4) {
     return {
       verdict: 'block',
       categories: [...categories].sort(),
       message: BLOCKED_PII_MESSAGE,
     };
   }
-  if (goalSpans.length && scrubbedGoal !== undefined && countSubstantiveRemainingTokens(scrubbedGoal) < 4) {
+  if (goalScan.allSpans.length && scrubbedGoal !== undefined && countSubstantiveRemainingTokens(scrubbedGoal) < 4) {
     return {
       verdict: 'block',
       categories: [...categories].sort(),
@@ -870,13 +962,15 @@ export function scanTypedForgetReason(
   | { verdict: 'redact'; reason: string; categories: SecretCategory[]; message: string }
   | { verdict: 'block'; categories: SecretCategory[]; message: string } {
   if (!reason) return { verdict: 'allow', reason };
-  const spans = detectSecrets(reason);
-  if (!spans.length) return { verdict: 'allow', reason };
-  const categories = [...new Set(spans.map(s => s.category))].sort();
-  if (spans.some(s => s.tier === 'tier_a')) {
+  const scanned = detectSecretsWithCanonical(reason);
+  if (!scanned.allSpans.length) return { verdict: 'allow', reason };
+  const categories = [...new Set(scanned.allSpans.map(s => s.category))].sort();
+  if (scanned.allSpans.some(s => s.tier === 'tier_a')) {
     return { verdict: 'block', categories, message: BLOCKED_SECRET_MESSAGE };
   }
-  const scrubbed = redactTierBSpans(reason, spans);
+  const scrubbed = scanned.rawSpans.length
+    ? redactTierBSpans(reason, scanned.rawSpans)
+    : redactTierBSpans(scanned.canonicalText, scanned.canonicalSpans);
   if (countSubstantiveRemainingTokens(scrubbed) < 4) {
     return { verdict: 'block', categories, message: BLOCKED_PII_MESSAGE };
   }

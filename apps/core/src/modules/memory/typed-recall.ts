@@ -431,7 +431,12 @@ function scoreAndSortCandidates(
 ): TypedRecallHit[] {
   if (!candidates.length) return [];
 
-  const scored: { row: FactWithRecordMeta; score: number; distinctMatched: number }[] = [];
+  const scored: {
+    row: FactWithRecordMeta;
+    score: number;
+    exactMatched: number;
+    distinctMatched: number;
+  }[] = [];
 
   for (const row of candidates) {
     const factTokens = tokenizeTextForScoring(row.fact);
@@ -443,47 +448,55 @@ function scoreAndSortCandidates(
     const factLower = row.fact.normalize('NFKC').toLocaleLowerCase('en');
     const metaLower = metaText.normalize('NFKC').toLocaleLowerCase('en');
 
-    let score = 0;
+    let exactScore = 0;
+    let substringScore = 0;
+    let substringBonus = 0;
+    const exactMatchedTerms = new Set<string>();
     const matchedTerms = new Set<string>();
 
     const rawIdSet = new Set(parsed.rawIdTerms);
     for (const term of parsed.allScoringTerms) {
       const idf = idfMap.get(term) ?? 1;
-      let hit = false;
-      if (factTokens.has(term)) {
-        score += idf;
-        hit = true;
-      }
-      if (metaTokens.has(term)) {
-        score += 1.25 * idf;
-        hit = true;
-      }
-      // Consistent case-insensitive substring fallback scoring (#21, #25):
-      // exact token matches rank higher (1.0x / 1.25x), while substring matches
-      // (e.g. `ui` in `SwiftUI`, `q4` in `TeamQ4`, `cto` in `PlatformCTO`) score consistently.
-      if (!hit) {
-        if (factLower.includes(term)) {
-          score += 0.6 * idf;
-          hit = true;
+      const exactFact = factTokens.has(term);
+      const exactMeta = metaTokens.has(term);
+      if (exactFact || exactMeta) {
+        if (exactFact) exactScore += idf;
+        if (exactMeta) exactScore += 1.25 * idf;
+        // ADR-0034 §4.2 exact identifier / short-term bonus (+1.5 per exact matched raw ID/short term).
+        if (rawIdSet.has(term)) {
+          exactScore += 1.5;
         }
-        if (metaLower.includes(term)) {
-          score += 0.75 * idf;
-          hit = true;
+        exactMatchedTerms.add(term);
+        matchedTerms.add(term);
+        continue;
+      }
+      // Substring-only fallback (e.g. `ui` in `SwiftUI`, `q4` in `TeamQ4`, `cto` in `PlatformCTO`):
+      // tracked separately from exact coverage and strictly capped below a single exact fact match (1.0 * idf).
+      const subFact = factLower.includes(term);
+      const subMeta = metaLower.includes(term);
+      if (subFact || subMeta) {
+        const subWeight = subFact && subMeta ? 0.55 : subMeta ? 0.45 : 0.35;
+        substringScore += subWeight * idf;
+        if (rawIdSet.has(term)) {
+          substringBonus += 0.35;
         }
+        matchedTerms.add(term);
       }
-      // ADR-0034 §4.2 exact identifier / short-term substring bonus (+1.5 per matched raw ID/short term).
-      if (hit && rawIdSet.has(term) && (factLower.includes(term) || metaLower.includes(term))) {
-        score += 1.5;
-      }
-      if (hit) matchedTerms.add(term);
     }
 
+    const score = exactScore + substringScore + Math.min(substringBonus, 0.7);
     if (score <= 0) continue;
-    scored.push({ row, score, distinctMatched: matchedTerms.size });
+    scored.push({
+      row,
+      score,
+      exactMatched: exactMatchedTerms.size,
+      distinctMatched: matchedTerms.size,
+    });
   }
 
   scored.sort(
     (a, b) =>
+      b.exactMatched - a.exactMatched ||
       b.score - a.score ||
       b.distinctMatched - a.distinctMatched ||
       b.row.valid_from - a.row.valid_from ||
@@ -705,8 +718,8 @@ export function recallTyped(
         const richnessExpr = conjTerms
           .map(
             () =>
-              `(CASE WHEN instr(${delimMeta}, ' ' || lower(?) || ' ') > 0 THEN 4 WHEN instr(${metaHaystack}, lower(?)) > 0 THEN 2 ELSE 0 END + ` +
-              `CASE WHEN instr(${delimFact}, ' ' || lower(?) || ' ') > 0 THEN 2 WHEN instr(${factHaystack}, lower(?)) > 0 THEN 1 ELSE 0 END)`,
+              `(CASE WHEN instr(${delimMeta}, ' ' || lower(?) || ' ') > 0 THEN 8 WHEN instr(${metaHaystack}, lower(?)) > 0 THEN 2 ELSE 0 END + ` +
+              `CASE WHEN instr(${delimFact}, ' ' || lower(?) || ' ') > 0 THEN 6 WHEN instr(${factHaystack}, lower(?)) > 0 THEN 1 ELSE 0 END)`,
           )
           .join(' + ');
         const richnessParams = conjTerms.flatMap(t => [t, t, t, t]);

@@ -2,7 +2,9 @@ import {
   BLOCKED_PII_MESSAGE,
   BLOCKED_SECRET_MESSAGE,
   countSubstantiveRemainingTokens,
+  detectRecordPathSecrets,
   detectSecrets,
+  detectSecretsWithCanonical,
   REDACTED_PII_MESSAGE,
   redactTierBSpans,
   type SecretCategory,
@@ -35,11 +37,18 @@ export function redactAllSecretSpans(text: string): string {
   return out;
 }
 
-export function hasRowSecrets(value: unknown): boolean {
-  if (typeof value === 'string') return detectSecrets(value).length > 0;
-  if (Array.isArray(value)) return value.some(hasRowSecrets);
+const PATH_LIKE_ROW_KEYS = new Set(['path', 'record_path', 'recordPath', 'slug']);
+
+export function hasRowSecrets(value: unknown, key?: string): boolean {
+  if (typeof value === 'string') {
+    if (key && PATH_LIKE_ROW_KEYS.has(key)) {
+      return detectRecordPathSecrets(value).length > 0;
+    }
+    return detectSecretsWithCanonical(value).allSpans.length > 0;
+  }
+  if (Array.isArray(value)) return value.some(item => hasRowSecrets(item, key));
   if (value && typeof value === 'object') {
-    return Object.values(value as Record<string, unknown>).some(hasRowSecrets);
+    return Object.entries(value as Record<string, unknown>).some(([k, v]) => hasRowSecrets(v, k));
   }
   return false;
 }
@@ -97,7 +106,11 @@ export function safeRejectionDiagnostic(value: unknown): string | null {
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
     if (!SAFE_REJECTION_KEYS.has(k)) continue;
     if (typeof v === 'string') {
-      if (v.length <= 200 && detectSecrets(v).length === 0) out[k] = v;
+      const safe =
+        v.length <= 200 &&
+        detectSecretsWithCanonical(v).allSpans.length === 0 &&
+        (k !== 'recordPath' || detectRecordPathSecrets(v).length === 0);
+      if (safe) out[k] = v;
     } else if (typeof v === 'number' || typeof v === 'boolean') {
       out[k] = v;
     }
@@ -119,7 +132,7 @@ export function scanRawTextForSecrets(
   let hasTierB = false;
   for (const field of fields) {
     if (!field) continue;
-    for (const s of detectSecrets(field)) {
+    for (const s of detectSecretsWithCanonical(field).allSpans) {
       categories.add(s.category);
       if (s.tier === 'tier_a') hasTierA = true;
       else hasTierB = true;
@@ -164,34 +177,36 @@ export function guardMemoryTextFields<T extends Record<string, string | undefine
   let proseHasTierB = false;
   let evidenceHasTierB = false;
 
-  const inspect = (value: string | null | undefined): SecretSpan[] => {
-    if (!value) return [];
-    const spans = detectSecrets(value);
-    for (const s of spans) {
+  const inspect = (value: string | null | undefined) => {
+    if (!value) {
+      return { rawSpans: [] as SecretSpan[], canonicalText: '', canonicalSpans: [] as SecretSpan[], allSpans: [] as SecretSpan[] };
+    }
+    const res = detectSecretsWithCanonical(value);
+    for (const s of res.allSpans) {
       categories.add(s.category);
       if (s.tier === 'tier_a') hasTierA = true;
     }
-    return spans;
+    return res;
   };
 
   for (const value of input.strict ?? []) {
-    const spans = inspect(value);
-    if (spans.some(s => s.tier === 'tier_b')) strictHasTierB = true;
+    const res = inspect(value);
+    if (res.allSpans.some(s => s.tier === 'tier_b')) strictHasTierB = true;
   }
 
   const proseEntries = Object.entries(input.prose) as [keyof T, string | undefined][];
-  const proseSpans = new Map<keyof T, SecretSpan[]>();
+  const proseSpans = new Map<keyof T, ReturnType<typeof inspect>>();
   for (const [k, v] of proseEntries) {
-    const spans = inspect(v);
-    proseSpans.set(k, spans);
-    if (spans.some(s => s.tier === 'tier_b')) proseHasTierB = true;
+    const res = inspect(v);
+    proseSpans.set(k, res);
+    if (res.allSpans.some(s => s.tier === 'tier_b')) proseHasTierB = true;
   }
 
   const evQuotes = input.evidenceQuotes ?? [];
   const evSpans = evQuotes.map(q => {
-    const spans = inspect(q);
-    if (spans.some(s => s.tier === 'tier_b')) evidenceHasTierB = true;
-    return spans;
+    const res = inspect(q);
+    if (res.allSpans.some(s => s.tier === 'tier_b')) evidenceHasTierB = true;
+    return res;
   });
 
   if (hasTierA) {
@@ -210,15 +225,21 @@ export function guardMemoryTextFields<T extends Record<string, string | undefine
     };
   }
 
+  const redactRes = (raw: string, res: ReturnType<typeof inspect>): string => {
+    if (res.rawSpans.length > 0) return redactTierBSpans(raw, res.rawSpans);
+    if (res.canonicalSpans.length > 0) return redactTierBSpans(res.canonicalText, res.canonicalSpans);
+    return raw;
+  };
+
   const scrubbedProse = { ...input.prose };
   for (const [k, v] of proseEntries) {
-    const spans = proseSpans.get(k) ?? [];
-    if (v !== undefined && spans.length > 0) {
-      scrubbedProse[k] = redactTierBSpans(v, spans) as T[keyof T];
+    const res = proseSpans.get(k);
+    if (v !== undefined && res && res.allSpans.length > 0) {
+      scrubbedProse[k] = redactRes(v, res) as T[keyof T];
     }
   }
   const scrubbedEvidence = evQuotes.map((q, i) =>
-    evSpans[i]!.length > 0 ? redactTierBSpans(q, evSpans[i]!) : q,
+    evSpans[i]!.allSpans.length > 0 ? redactRes(q, evSpans[i]!) : q,
   );
 
   if (proseHasTierB) {

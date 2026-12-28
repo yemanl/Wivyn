@@ -28,6 +28,7 @@ const TypedForgetMetaSchema = z.strictObject({
   path: z.string().min(1).max(200).optional(),
   kind: WorldEntityKindSchema.optional(),
   name: z.string().min(1).max(200).optional(),
+  date: z.string().min(1).max(32).optional(),
   reason: z.string().max(200).optional(),
 });
 

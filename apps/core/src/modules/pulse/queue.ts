@@ -95,17 +95,23 @@ export function mindQueue(
         let last = Math.max(watermark(id), ...pending.map(job => Number(job.through_entry)));
         const fresh = runs.filter(run => run.entry > last);
         for (const run of fresh) {
+          const runOriginGroup = run.origin === 'owner' ? 'owner' : 'non_owner';
           const tail = db
             .prepare(
               "SELECT * FROM jobs WHERE kind='introspect' AND conversation_id=? AND state='pending' AND attempts=0 ORDER BY through_entry DESC LIMIT 1",
             )
             .get(id);
           const checkpoint = tail
-            ? (JSON.parse(String(tail.checkpoint)) as { entries: number[]; tokens: number })
+            ? (JSON.parse(String(tail.checkpoint)) as {
+                entries: number[];
+                tokens: number;
+                originGroup?: 'owner' | 'non_owner';
+              })
             : null;
           if (
             tail &&
             checkpoint &&
+            checkpoint.originGroup === runOriginGroup &&
             checkpoint.entries.length < MAX_TURNS &&
             checkpoint.tokens + run.tokens <= MAX_TOKENS
           ) {
@@ -125,7 +131,7 @@ export function mindQueue(
               randomUUID(),
               id,
               run.throughEntry,
-              JSON.stringify({ entries: [run.entry], tokens: run.tokens }),
+              JSON.stringify({ entries: [run.entry], tokens: run.tokens, originGroup: runOriginGroup }),
               ctx.now() + DEBOUNCE,
               ctx.now(),
               ctx.now(),

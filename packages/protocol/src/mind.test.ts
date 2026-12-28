@@ -27,6 +27,21 @@ test('mind methods enforce bounded strict inputs', () => {
   assert.ok(memory.methods.recall.input.safeParse({ query: 'Alice', type: 'world' }).success);
   assert.ok(memory.methods.writeFact.input.safeParse({ type: 'behavior', fact: 'Be concise.' }).success);
   assert.ok(memory.methods.forgetFact.input.safeParse({ type: 'behavior', fact: 'Be concise.' }).success);
+  assert.ok(
+    memory.methods.forgetFact.input.safeParse({
+      type: 'workstream',
+      fact: 'The release passed validation.',
+      meta: { path: 'workstream/release', date: '2026-12-01' },
+    }).success,
+  );
+  assert.equal(
+    memory.methods.forgetFact.input.safeParse({
+      type: 'workstream',
+      fact: 'The release passed validation.',
+      meta: { date: '' },
+    }).success,
+    false,
+  );
   for (const input of [{ type: 'behavior', fact: '' }, { type: 'unknown', fact: 'x' }, { type: 'behavior', fact: 'x', extra: true }]) {
     assert.equal(memory.methods.writeFact.input.safeParse(input).success, false);
   }

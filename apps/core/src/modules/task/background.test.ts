@@ -2635,8 +2635,7 @@ test('Review2 Finding 1 & 2: shared pre-resume barrier blocks pulse exploration 
   });
   t.after(() => server.close());
 
-  // Phase 1: create live background child, a persisted Pulse exploration conversation, a pending parent turn,
-  // and a pending context_edits row in pulse.sqlite.
+  // Phase 1: create live background child, a persisted Pulse exploration conversation, and a pending parent turn.
   let conv1!: ConversationsApi;
   let pulse1!: PulseApi;
   const probe1 = defineModule(ctx => ({
@@ -2654,9 +2653,6 @@ test('Review2 Finding 1 & 2: shared pre-resume barrier blocks pulse exploration 
   await settled(core, parentId);
   assert.ok(taskId);
   await until(() => childHits === 1, 'child never reached gateway');
-
-  const initialEntryId = await conv1.requestEntry(parentId, initialReqId);
-  assert.ok(initialEntryId !== undefined);
 
   // Create a persisted Pulse exploration conversation with a pending submission so exploration.start() must abort it.
   const pulseConvId = randomUUID();
@@ -2687,23 +2683,6 @@ test('Review2 Finding 1 & 2: shared pre-resume barrier blocks pulse exploration 
     )
     .run(ts, ts, taskId);
   taskDb.close();
-
-  // Insert a pending context_edits row in pulse.sqlite so forgetting.recover() wants to write to parentId on startup.
-  const pulseDb = new DatabaseSync(join(root, 'data', 'modules', 'pulse', 'pulse.sqlite'));
-  pulseDb
-    .prepare(
-      `INSERT INTO context_edits (id, conversation_id, request_id, entry_id, messages, state, created_at)
-       VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
-    )
-    .run(
-      'edit-barrier-1',
-      parentId,
-      initialReqId,
-      initialEntryId,
-      JSON.stringify([{ role: 'user', content: [{ type: 'text', text: 'DISPATCH_BARRIER_STOP' }], timestamp: ts }]),
-      ts,
-    );
-  pulseDb.close();
 
   // Phase 2: reopen Core 2 with transient abortTask failure. Competing paths must NOT enable scheduling.
   holdChild = false;
@@ -2780,13 +2759,13 @@ test('Review2 Finding 1 & 2: shared pre-resume barrier blocks pulse exploration 
       'rejected submission must not be persisted in Admissions',
     );
 
-    // Scheduling MUST still be paused, stopped child must not have resumed, and context_edits must still be pending.
+    // Scheduling MUST still be paused, stopped child must not have resumed, and pulse exploration must remain blocked.
     assert.equal(await inspectScheduling(), 'paused');
     assert.equal(childHits, 1, 'stopped child must not resume while cleanup fails');
     assert.equal(pulseHits, 1, 'persisted pulse exploration must not resume');
     assert.equal(taskApi2.getTask(parentId, taskId)?.cleanupPending, true);
 
-    // Release the transient fault: cleanup succeeds, pulse startup finishes forgetting edits, and scheduling resumes.
+    // Release the transient fault: cleanup succeeds, pulse startup finishes, and scheduling resumes.
     failAbort = false;
     await until(
       () => taskApi2.getTask(parentId, taskId)?.cleanupPending === false,

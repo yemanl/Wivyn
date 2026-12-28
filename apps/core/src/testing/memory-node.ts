@@ -154,6 +154,7 @@ export function typedFactOps(
         quote: q,
         start: values.evidence.start ?? 0,
         end: values.evidence.end ?? q.length,
+        attestation: 'direct',
         created_at: Number(fact.created_at),
       }),
     );

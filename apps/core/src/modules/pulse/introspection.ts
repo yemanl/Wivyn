@@ -338,6 +338,8 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             typeof r.origin === 'string' && validRunOrigins.has(r.origin) ? r.origin : undefined,
           ]),
         );
+        const batchHasNonOwnerRun =
+          exploring || job.runs.some(r => runOriginByReq.get(r.requestId) !== 'owner');
         for (const [index, item] of data.typedFacts.entries()) {
           const path = `typedFacts[${index}]`;
           if (index >= 6) {
@@ -357,6 +359,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
           let evidenceOk = true;
           let unresolvedOrigin = false;
           let hasOwnerQuote = false;
+          let hasNonOwnerEvidence = false;
           const verifiedEvidence: TypedVerifiedEvidence[] = [];
           const referencedOrigins = new Set<'owner' | 'pulse' | 'backgroundTask' | 'routine'>();
           for (const ev of proposal.evidence) {
@@ -370,6 +373,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
               referencedOrigins.add(resolvedOrigin);
               const isOwnerEv = ev.role === 'owner' && !exploring && resolvedOrigin === 'owner';
               if (isOwnerEv) hasOwnerQuote = true;
+              else hasNonOwnerEvidence = true;
               verifiedEvidence.push({
                 turn: { conversationId: job.conversationId, requestId: ev.requestId },
                 provenanceOrigin: resolvedOrigin,
@@ -395,27 +399,30 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             continue;
           }
           const isOwnerProtected = proposal.type === 'user_profile' || proposal.type === 'behavior';
-          if (isOwnerProtected && (!hasOwnerQuote || exploring)) {
+          if (isOwnerProtected && (exploring || batchHasNonOwnerRun || !hasOwnerQuote || hasNonOwnerEvidence)) {
             rejected.push({
               op: { module: 'memory', op: 'introspection', id: path, before: null, after: null },
               reason: 'provenance_owner_required',
             });
             continue;
           }
+          const hasNonOwnerOrigin =
+            referencedOrigins.has('routine') ||
+            referencedOrigins.has('backgroundTask') ||
+            referencedOrigins.has('pulse');
           const provenance: TypedFactProvenance = exploring
             ? 'pulse'
-            : hasOwnerQuote
-              ? 'owner'
-              : referencedOrigins.has('routine')
-                ? 'routine'
-                : referencedOrigins.has('backgroundTask')
-                  ? 'backgroundTask'
-                  : referencedOrigins.has('pulse')
-                    ? 'pulse'
-                    : 'owner';
+            : referencedOrigins.has('routine')
+              ? 'routine'
+              : referencedOrigins.has('backgroundTask')
+                ? 'backgroundTask'
+                : referencedOrigins.has('pulse')
+                  ? 'pulse'
+                  : 'owner';
           const primaryEvidence =
-            verifiedEvidence.find(ev => ev.role === 'owner' && ev.provenanceOrigin === 'owner') ??
-            verifiedEvidence[0]!;
+            (!hasNonOwnerOrigin
+              ? verifiedEvidence.find(ev => ev.role === 'owner' && ev.provenanceOrigin === 'owner')
+              : undefined) ?? verifiedEvidence[0]!;
           const plan = memory.planTypedWrite(
             {
               type: proposal.type,
@@ -424,7 +431,7 @@ export function introspection(db: DatabaseSync, ctx: ModuleContext, log: MindLog
             },
             {
               provenance,
-              source: hasOwnerQuote ? 'told' : 'observed',
+              source: hasOwnerQuote && !hasNonOwnerOrigin ? 'told' : 'observed',
               now,
               turn: primaryEvidence.turn,
               evidenceList: verifiedEvidence,

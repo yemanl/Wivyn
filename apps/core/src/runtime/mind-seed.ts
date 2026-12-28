@@ -12,7 +12,6 @@ export const PULSE_RUNTIME_TABLES = [
   'injections',
   'workspace',
   'workspace_activity',
-  'context_edits',
   'summaries',
   'budget',
   'exploration_settings',

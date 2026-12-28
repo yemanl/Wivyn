@@ -47,7 +47,6 @@ db.exec(`INSERT INTO jobs VALUES ('source-job','explore','source',0,NULL,NULL,'d
 INSERT INTO watermarks VALUES ('source',12,1000);
 INSERT INTO injections (conversation_id,request_id,node_ids,tokens,mood,created_at,epoch,mood_written,content) VALUES ('source','request','[]',0,'{}',1000,0,0,'');
 INSERT INTO workspace_activity VALUES ('source','Synthetic source',NULL,1000,1000);
-INSERT INTO context_edits VALUES ('source','source','request',NULL,'[]','applied',1000);
 INSERT INTO summaries VALUES ('source','Synthetic cached summary',0,1000);
 INSERT INTO exploration_settings VALUES (1,1,1,1000);
 INSERT INTO budget VALUES ('2000-01-01',123);

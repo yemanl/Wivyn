@@ -10,7 +10,7 @@ import { type MemoryStore, openMemoryStore } from './store.js';
 import { collapseAndOrderTypedOps, createTypedBatchState, planTypedForget, planTypedWrite } from './typed.js';
 import { compareFactsForDedup, extractCanonicalTokens, normalizeFact } from './typed-normalize.js';
 import { recallTyped, renderTypedMemoryPrompt } from './typed-recall.js';
-import { consolidateTyped, typedConsolidationHygiene } from './typed-sleep.js';
+import { consolidateTyped } from './typed-sleep.js';
 import type { MemoryApi } from './types.js';
 import { memoryViews } from './views.js';
 
@@ -245,7 +245,6 @@ export default defineModule(ctx => {
         ).map(r => `[${r.fact_date}] ${r.fact}`);
         return { userProfile, behavior };
       },
-      typedConsolidationHygiene: now => typedConsolidationHygiene(mind, now),
       consolidateTyped: now => consolidateTyped(mind, now),
     } satisfies MemoryApi,
     async start() {
