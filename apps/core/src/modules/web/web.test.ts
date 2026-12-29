@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, stat, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { WebSettingsValue } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
-import { PI_MAX_TOOL_OUTPUT_BYTES, PI_MAX_TOOL_OUTPUT_LINES } from '../../runtime/tool-output.js';
-import web, { extractHtml, isPrivateOrLocalHost } from './index.js';
+import {
+  PI_MAX_TOOL_OUTPUT_BYTES,
+  PI_MAX_TOOL_OUTPUT_LINES,
+  spillAndTruncate,
+} from '../../runtime/tool-output.js';
+import web, { extractHtml, extractHtmlAsync, isPrivateOrLocalHost, MAX_DIRECT_FETCH_BYTES } from './index.js';
 import { MAX_EXA_UPSTREAM_CHARS } from './providers.js';
 
 const open = (root: string) =>
@@ -533,6 +537,246 @@ test('H4, H3, H5 & M10: web_fetch preserves content past 500k chars, stays withi
       assert.ok(spillFailParsed.spillError, 'local spill failure explicitly reported');
       assert.ok(spillFailParsed.content.includes('local spill failed'));
       assert.equal((spillFailRes.details as { spillPath?: string } | undefined)?.spillPath, undefined);
+    } finally {
+      await host.close();
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(done => server.close(() => done()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('M9 R2 M6, M7, M8 & L1: oversized metadata stays in Pi envelope, malformed/oversized HTML streams boundedly & cancels, Exa whitespace/confirmed truncation, and directory replacement race fails closed', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-web-m9-r2-'));
+  const hugeUrl = `https://public.example.test/huge?q=${'u'.repeat(60_000)}`;
+  const hugeTitle = `TITLE_${'T'.repeat(5_000)}`;
+  const malformedHtml =
+    `<!doctype html><html><head><title>Malformed</title></head><body>` +
+    `<p>HEAD_SENTINEL</p>` +
+    `${'<!--'.repeat(25_000)}` +
+    `-->` +
+    `${'<'.repeat(25_000)}` +
+    `${'<nav>'.repeat(500)}<p>BODY_SURVIVED</p>` +
+    `</body></html>`;
+  const over2MiBChunk = 'A'.repeat(64 * 1024);
+
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    if (url.pathname === '/exa/contents') {
+      let body = '';
+      request.on('data', chunk => {
+        body += chunk;
+      });
+      request.on('end', () => {
+        const parsed = JSON.parse(body || '{}') as { urls?: string[] };
+        const reqUrl = parsed.urls?.[0] ?? '';
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        if (reqUrl.includes('oversized-url')) {
+          response.end(
+            JSON.stringify({
+              results: [
+                {
+                  url: hugeUrl,
+                  title: hugeTitle,
+                  text: `EXA_BIG_META_HEAD\n${'x'.repeat(50_000)}\nEXA_BIG_META_TAIL`,
+                },
+              ],
+            }),
+          );
+          return;
+        }
+        if (reqUrl.includes('whitespace-500k')) {
+          response.end(
+            JSON.stringify({
+              results: [
+                {
+                  url: reqUrl,
+                  title: 'Exa Trailing Newline',
+                  text: `${'W'.repeat(MAX_EXA_UPSTREAM_CHARS - 1)}\n`,
+                },
+              ],
+            }),
+          );
+          return;
+        }
+        if (reqUrl.includes('confirmed-trunc')) {
+          response.end(
+            JSON.stringify({
+              results: [
+                {
+                  url: reqUrl,
+                  title: 'Exa Confirmed Truncated',
+                  text: 'short confirmed truncated text',
+                  truncated: true,
+                },
+              ],
+            }),
+          );
+          return;
+        }
+        response.end(JSON.stringify({ results: [] }));
+      });
+      return;
+    }
+    if (url.pathname === '/malformed-html') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end(malformedHtml);
+      return;
+    }
+    if (url.pathname === '/stream-3mib') {
+      response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      for (let i = 0; i < 48; i++) {
+        response.write(over2MiBChunk);
+      }
+      response.end();
+      return;
+    }
+    response.writeHead(404);
+    response.end('not found');
+  });
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+
+  try {
+    const host = await open(root);
+    try {
+      const fetchTool = host.extension('web')?.tools?.find(item => item.name === 'web_fetch');
+      assert.ok(fetchTool);
+      const api = { conversationId: 'conv-web-r2' } as unknown as Parameters<typeof fetchTool.execute>[1];
+
+      await host.call({
+        module: 'web',
+        method: 'save',
+        input: {
+          provider: 'exa',
+          apiKey: 'synthetic-exa-key',
+          baseUrl: `http://127.0.0.1:${address.port}/exa/search`,
+        },
+      });
+
+      // M6: Oversized 60 KiB URL + 5 KiB title from provider stays strictly inside Pi's 50 KiB JSON envelope.
+      const bigMetaRes = await fetchTool.execute(
+        { url: 'https://public.example.test/oversized-url' },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      assert.equal(bigMetaRes.isError, undefined);
+      const bigMetaRaw = firstOutputText(bigMetaRes);
+      assert.ok(
+        Buffer.byteLength(bigMetaRaw, 'utf8') <= PI_MAX_TOOL_OUTPUT_BYTES,
+        `expected <= ${PI_MAX_TOOL_OUTPUT_BYTES} bytes, got ${Buffer.byteLength(bigMetaRaw, 'utf8')}`,
+      );
+      const bigMetaParsed = JSON.parse(bigMetaRaw) as {
+        url: string;
+        title?: string;
+        truncated: boolean;
+        spillPath?: string;
+      };
+      assert.equal(bigMetaParsed.truncated, true);
+      assert.ok(bigMetaParsed.url.length <= 2_048);
+      assert.ok(bigMetaParsed.spillPath, 'recovery spillPath must survive oversized metadata');
+      assert.ok((await readFile(bigMetaParsed.spillPath!, 'utf8')).includes('EXA_BIG_META_TAIL'));
+
+      // L1 (suspected): 500,000-char Exa text ending with '\n' is detected BEFORE trimming.
+      const wsRes = await fetchTool.execute(
+        { url: 'https://public.example.test/whitespace-500k' },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      const wsParsed = JSON.parse(firstOutputText(wsRes)) as {
+        truncated: boolean;
+        upstreamTruncated?: boolean;
+        upstreamTruncationReason?: string;
+      };
+      assert.equal(wsParsed.truncated, true);
+      assert.equal(wsParsed.upstreamTruncated, true);
+      assert.equal(wsParsed.upstreamTruncationReason, 'suspected');
+
+      // L1 (confirmed): explicit `truncated: true` metadata reports confirmed truncation.
+      const confRes = await fetchTool.execute(
+        { url: 'https://public.example.test/confirmed-trunc' },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      const confParsed = JSON.parse(firstOutputText(confRes)) as {
+        truncated: boolean;
+        upstreamTruncated?: boolean;
+        upstreamTruncationReason?: string;
+      };
+      assert.equal(confParsed.truncated, true);
+      assert.equal(confParsed.upstreamTruncated, true);
+      assert.equal(confParsed.upstreamTruncationReason, 'confirmed');
+
+      // M7: Malformed large HTML finishes rapidly in linear time without blocking event loop.
+      const t0 = Date.now();
+      const malRes = await fetchTool.execute(
+        { url: `http://127.0.0.1:${address.port}/malformed-html` },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      const elapsedMs = Date.now() - t0;
+      assert.equal(malRes.isError, undefined);
+      assert.ok(elapsedMs < 2_000, `malformed HTML took too long (${elapsedMs}ms)`);
+      const malParsed = JSON.parse(firstOutputText(malRes)) as { content: string };
+      assert.ok(malParsed.content.includes('HEAD_SENTINEL'));
+      assert.ok(malParsed.content.includes('BODY_SURVIVED'));
+
+      // M7: Cancellation aborts large HTML extraction promptly.
+      const ac = new AbortController();
+      ac.abort(new Error('caller cancelled'));
+      await assert.rejects(
+        () => extractHtmlAsync('<div>' + 'x'.repeat(600_000) + '</div>', ac.signal),
+        /caller cancelled/i,
+      );
+
+      // M7: >2 MiB direct HTTP stream caps acquisition cleanly, exposes incompleteAcquisition, and spills every acquired byte.
+      const streamRes = await fetchTool.execute(
+        { url: `http://127.0.0.1:${address.port}/stream-3mib` },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      assert.equal(streamRes.isError, undefined);
+      const streamRaw = firstOutputText(streamRes);
+      assert.ok(Buffer.byteLength(streamRaw, 'utf8') <= PI_MAX_TOOL_OUTPUT_BYTES);
+      const streamParsed = JSON.parse(streamRaw) as {
+        truncated: boolean;
+        incompleteAcquisition?: boolean;
+        acquiredBytes?: number;
+        acquisitionLimitBytes?: number;
+        spillPath?: string;
+      };
+      assert.equal(streamParsed.truncated, true);
+      assert.equal(streamParsed.incompleteAcquisition, true);
+      assert.equal(streamParsed.acquiredBytes, MAX_DIRECT_FETCH_BYTES);
+      assert.equal(streamParsed.acquisitionLimitBytes, MAX_DIRECT_FETCH_BYTES);
+      assert.ok(streamParsed.spillPath);
+      const spilledBytes = (await readFile(streamParsed.spillPath!)).byteLength;
+      assert.equal(spilledBytes, MAX_DIRECT_FETCH_BYTES, 'must spill every byte actually acquired');
+
+      // M8: Deterministic directory-replacement race between validation and creation fails closed with zero outside writes.
+      const outside = join(root, 'm8-outside');
+      const moved = join(root, 'm8-moved-orig');
+      await mkdir(outside, { recursive: true });
+      await assert.rejects(
+        () =>
+          spillAndTruncate({
+            text: 'X'.repeat(50_000),
+            maxChars: 1_000,
+            dataDirectory: join(root, 'data'),
+            conversationId: 'conv-m8-race',
+            keyPrefix: 'race',
+            nowMs: 12345,
+            onBeforeFileCreate: async validatedDir => {
+              await rename(validatedDir, moved);
+              await symlink(outside, validatedDir);
+            },
+          }),
+        /replaced during file creation/i,
+      );
+      assert.deepEqual(await readdir(outside), [], 'zero files may be created in symlink replacement target');
+      assert.deepEqual(await readdir(moved), [], 'zero leaked files in moved original directory');
     } finally {
       await host.close();
     }

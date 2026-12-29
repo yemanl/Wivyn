@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { lstat, mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
+import { constants as fsConstants } from 'node:fs';
+import { lstat, mkdir, open, readdir, realpath, unlink } from 'node:fs/promises';
+import type { FileHandle } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { Message, ToolResultMessage } from '@earendil-works/pi-ai';
 import type { EntryRecord } from '@earendil-works/pi-durable';
@@ -56,6 +58,8 @@ export type SpillAndTruncateInput = {
   readonly headRatio?: number | undefined;
   /** Optional deterministic key generator for collision-retry tests. */
   readonly generateUniqueKey?: ((attempt: number) => string) | undefined;
+  /** Optional hook invoked after directory validation and before file creation (for race tests). */
+  readonly onBeforeFileCreate?: ((validatedConvDir: string) => void | Promise<void>) | undefined;
 };
 
 export type SpillAndTruncateResult = HeadTailTruncationResult & {
@@ -133,6 +137,36 @@ export function sliceUnicodeSuffix(text: string, maxUnits: number): string {
   return text.slice(clampSurrogateStart(text, text.length - maxUnits));
 }
 
+/** Bounds a metadata string (e.g. URL, title, connector/tool name) to at most `maxChars` UTF-16 units safely. */
+export function boundMetadataString(value: string, maxChars: number): string {
+  const safeMax = Math.max(0, Math.floor(maxChars));
+  if (value.length <= safeMax) return value;
+  if (safeMax <= 3) return sliceUnicodePrefix(value, safeMax);
+  return `${sliceUnicodePrefix(value, safeMax - 3)}...`;
+}
+
+/**
+ * Serializes a JSON tool payload and guarantees the final output strictly satisfies Pi's
+ * byte and line limits. If the primary payload exceeds limits (e.g. unexpected metadata expansion),
+ * serializes a guaranteed-small fallback preserving recovery metadata.
+ */
+export function enforceJsonOutputEnvelope(
+  payload: unknown,
+  fallback: () => unknown,
+  maxBytes = PI_MAX_TOOL_OUTPUT_BYTES,
+  maxLines = PI_MAX_TOOL_OUTPUT_LINES,
+): string {
+  const serialized = JSON.stringify(payload);
+  if (Buffer.byteLength(serialized, 'utf8') <= maxBytes && countLines(serialized) <= maxLines) {
+    return serialized;
+  }
+  const fbSerialized = JSON.stringify(fallback());
+  if (Buffer.byteLength(fbSerialized, 'utf8') <= maxBytes && countLines(fbSerialized) <= maxLines) {
+    return fbSerialized;
+  }
+  return JSON.stringify({ truncated: true, error: 'Tool output exceeded envelope limit.' });
+}
+
 type Measurement = {
   readonly chars: number;
   readonly bytes: number;
@@ -164,11 +198,22 @@ function fitsLimits(
   maxLines: number | undefined,
   jsonStringEncoded: boolean,
 ): boolean {
+  // Fast-path: serialized/UTF-8 length is always >= UTF-16 char length (1 UTF-16 unit >= 1 UTF-8 byte in JSON).
+  if (text.length > maxChars) return false;
+  if (maxBytes !== undefined && text.length > maxBytes) return false;
   const m = measureOutput(text, jsonStringEncoded);
   if (m.chars > maxChars) return false;
   if (maxBytes !== undefined && m.bytes > maxBytes) return false;
   if (maxLines !== undefined && m.lines > maxLines) return false;
   return true;
+}
+
+function countNewlinesInRange(text: string, start: number, end: number): number {
+  let count = 0;
+  for (let i = start; i < end; i++) {
+    if (text.charCodeAt(i) === 10) count++;
+  }
+  return count;
 }
 
 function verboseMarker(omittedChars: number, omittedLines: number, originalChars: number, originalLines: number): string {
@@ -335,7 +380,12 @@ export function truncateHeadTail(
   const headNewlineBudget = availNewlines !== undefined ? Math.floor(availNewlines * ratio) : undefined;
   const tailNewlineBudget = availNewlines !== undefined ? Math.max(0, availNewlines - headNewlineBudget!) : undefined;
 
-  let headEnd = binarySearchHead(text, originalChars, end => {
+  const headMaxUnits = Math.min(
+    originalChars,
+    headCharBudget,
+    headByteBudget !== undefined ? headByteBudget : originalChars,
+  );
+  let headEnd = binarySearchHead(text, headMaxUnits, end => {
     const candidate = text.slice(0, end);
     const m = measureOutput(candidate, jsonEncoded);
     if (m.chars > headCharBudget) return false;
@@ -344,7 +394,13 @@ export function truncateHeadTail(
     return true;
   });
 
-  let tailStart = binarySearchTail(text, headEnd, start => {
+  const tailMaxUnits = Math.min(
+    originalChars - headEnd,
+    tailCharBudget,
+    tailByteBudget !== undefined ? tailByteBudget : originalChars - headEnd,
+  );
+  const tailMinStart = Math.max(headEnd, originalChars - tailMaxUnits);
+  let tailStart = binarySearchTail(text, tailMinStart, start => {
     const candidate = text.slice(start);
     const m = measureOutput(candidate, jsonEncoded);
     if (m.chars > tailCharBudget) return false;
@@ -363,9 +419,8 @@ export function truncateHeadTail(
   }
 
   const renderAt = (he: number, ts: number) => {
-    const omitted = text.slice(he, ts);
-    const oc = omitted.length;
-    const ol = oc === 0 ? 0 : countLines(omitted);
+    const oc = Math.max(0, ts - he);
+    const ol = oc === 0 ? 0 : countNewlinesInRange(text, he, ts) + 1;
     const marker = chosenTier.build(oc, ol);
     return {
       rendered: `${text.slice(0, he)}${marker}${text.slice(ts)}`,
@@ -416,37 +471,77 @@ export function truncateHeadTail(
   };
 }
 
-async function ensureRealSubdir(parentCanonical: string, segment: string): Promise<string> {
+type PinnedDir = {
+  readonly path: string;
+  readonly handle: FileHandle;
+  readonly dev: number;
+  readonly ino: number;
+};
+
+const DIR_OPEN_FLAGS =
+  fsConstants.O_RDONLY |
+  (fsConstants.O_DIRECTORY ?? 0) |
+  (fsConstants.O_NOFOLLOW ?? 0);
+
+const EXCLUSIVE_FILE_FLAGS =
+  fsConstants.O_WRONLY |
+  fsConstants.O_CREAT |
+  fsConstants.O_EXCL |
+  (fsConstants.O_NOFOLLOW ?? 0);
+
+async function openPinnedSubdir(parentCanonical: string, segment: string): Promise<PinnedDir> {
   const target = join(parentCanonical, segment);
+  const tryOpenDir = async (): Promise<FileHandle> => {
+    return open(target, DIR_OPEN_FLAGS);
+  };
+
+  let handle: FileHandle;
   try {
-    const st = await lstat(target);
-    if (st.isSymbolicLink()) {
-      throw new Error(`Refusing to follow symlink in spill directory: ${segment}`);
-    }
-    if (!st.isDirectory()) {
-      throw new Error(`Spill path is not a directory: ${segment}`);
-    }
+    handle = await tryOpenDir();
   } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') {
       try {
         await mkdir(target, { mode: 0o700 });
       } catch (mkdirErr) {
         if ((mkdirErr as NodeJS.ErrnoException)?.code !== 'EEXIST') throw mkdirErr;
-        const st = await lstat(target);
-        if (st.isSymbolicLink() || !st.isDirectory()) {
-          throw new Error(`Refusing unsafe spill directory: ${segment}`);
-        }
       }
+      handle = await tryOpenDir();
+    } else if (code === 'ELOOP' || code === 'EMLINK') {
+      throw new Error(`Refusing to follow symlink in spill directory: ${segment}`);
+    } else if (code === 'ENOTDIR') {
+      throw new Error(`Spill path is not a directory: ${segment}`);
     } else {
       throw err;
     }
   }
-  const resolved = await realpath(target);
-  const rel = relative(parentCanonical, resolved);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
-    throw new Error(`Spill directory escapes canonical data directory: ${segment}`);
+
+  try {
+    const st = await handle.stat();
+    if (!st.isDirectory()) {
+      throw new Error(`Spill path is not a directory: ${segment}`);
+    }
+    const lst = await lstat(target);
+    if (lst.isSymbolicLink() || !lst.isDirectory() || lst.dev !== st.dev || lst.ino !== st.ino) {
+      throw new Error(`Spill directory changed or became a symlink during validation: ${segment}`);
+    }
+    const resolved = await realpath(target);
+    const rel = relative(parentCanonical, resolved);
+    if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+      throw new Error(`Spill directory escapes canonical data directory: ${segment}`);
+    }
+    return { path: resolved, handle, dev: st.dev, ino: st.ino };
+  } catch (err) {
+    await handle.close().catch(() => {});
+    throw err;
   }
-  return resolved;
+}
+
+async function verifyPinnedDirIntact(dir: PinnedDir, label: string): Promise<void> {
+  const lst = await lstat(dir.path);
+  if (lst.isSymbolicLink() || !lst.isDirectory() || lst.dev !== dir.dev || lst.ino !== dir.ino) {
+    throw new Error(`Spill directory was replaced during file creation: ${label}`);
+  }
 }
 
 async function ensureCanonicalDataDir(dataDirectory: string): Promise<string> {
@@ -543,28 +638,73 @@ export async function spillAndTruncate(input: SpillAndTruncateInput): Promise<Sp
   let spillPath: string | undefined;
   if (input.dataDirectory) {
     const canonicalDataDir = await ensureCanonicalDataDir(input.dataDirectory);
-    const canonicalSpillRoot = await ensureRealSubdir(canonicalDataDir, TOOL_OUTPUT_DIR_NAME);
-    const convSegment = sanitizePathSegment(input.conversationId, 'shared');
-    const canonicalConvDir = await ensureRealSubdir(canonicalSpillRoot, convSegment);
-    const prefix = sanitizePathSegment(input.keyPrefix, 'output');
-    const stamp = input.nowMs !== undefined ? String(Math.max(0, Math.floor(input.nowMs))) : 'spill';
+    const pinnedRoot = await openPinnedSubdir(canonicalDataDir, TOOL_OUTPUT_DIR_NAME);
+    let pinnedConv: PinnedDir | undefined;
+    try {
+      const convSegment = sanitizePathSegment(input.conversationId, 'shared');
+      pinnedConv = await openPinnedSubdir(pinnedRoot.path, convSegment);
+      const prefix = sanitizePathSegment(input.keyPrefix, 'output');
+      const stamp = input.nowMs !== undefined ? String(Math.max(0, Math.floor(input.nowMs))) : 'spill';
 
-    for (let attempt = 0; attempt < SPILL_COLLISION_RETRIES; attempt++) {
-      const unique = input.generateUniqueKey
-        ? sanitizePathSegment(input.generateUniqueKey(attempt), randomBytes(4).toString('hex'))
-        : randomBytes(4).toString('hex');
-      const candidate = join(canonicalConvDir, `${prefix}-${stamp}-${unique}.txt`);
-      try {
-        await writeFile(candidate, input.text, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      if (input.onBeforeFileCreate) {
+        await input.onBeforeFileCreate(pinnedConv.path);
+      }
+
+      const useLinuxFdAnchor = process.platform === 'linux';
+      for (let attempt = 0; attempt < SPILL_COLLISION_RETRIES; attempt++) {
+        const unique = input.generateUniqueKey
+          ? sanitizePathSegment(input.generateUniqueKey(attempt), randomBytes(4).toString('hex'))
+          : randomBytes(4).toString('hex');
+        const fileName = `${prefix}-${stamp}-${unique}.txt`;
+        const candidate = join(pinnedConv.path, fileName);
+        const openTarget = useLinuxFdAnchor ? `/proc/self/fd/${pinnedConv.handle.fd}/${fileName}` : candidate;
+
+        // Verify pinned directory handles still match the live path before opening.
+        await verifyPinnedDirIntact(pinnedRoot, TOOL_OUTPUT_DIR_NAME);
+        await verifyPinnedDirIntact(pinnedConv, convSegment);
+
+        let fileHandle: FileHandle;
+        try {
+          fileHandle = await open(openTarget, EXCLUSIVE_FILE_FLAGS, 0o600);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException)?.code === 'EEXIST') continue;
+          throw err;
+        }
+
+        let openedStat: { dev: number; ino: number } | undefined;
+        try {
+          // Re-verify pinned directories AND file inode before writing any bytes.
+          const fstat = await fileHandle.stat();
+          openedStat = { dev: fstat.dev, ino: fstat.ino };
+          await verifyPinnedDirIntact(pinnedRoot, TOOL_OUTPUT_DIR_NAME);
+          await verifyPinnedDirIntact(pinnedConv, convSegment);
+          const cstat = await lstat(candidate);
+          if (cstat.isSymbolicLink() || cstat.dev !== fstat.dev || cstat.ino !== fstat.ino) {
+            throw new Error(`Spill file path no longer matches opened handle: ${fileName}`);
+          }
+          await fileHandle.writeFile(input.text, 'utf8');
+        } catch (writeErr) {
+          await fileHandle.close().catch(() => {});
+          if (useLinuxFdAnchor) {
+            await unlink(openTarget).catch(() => {});
+          } else if (openedStat) {
+            const cstat = await lstat(candidate).catch(() => undefined);
+            if (cstat && !cstat.isSymbolicLink() && cstat.dev === openedStat.dev && cstat.ino === openedStat.ino) {
+              await unlink(candidate).catch(() => {});
+            }
+          }
+          throw writeErr;
+        }
+        await fileHandle.close();
         spillPath = candidate;
         break;
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException)?.code === 'EEXIST') continue;
-        throw err;
       }
-    }
-    if (!spillPath) {
-      throw new Error('Failed to create unique spill file after collision retries');
+      if (!spillPath) {
+        throw new Error('Failed to create unique spill file after collision retries');
+      }
+    } finally {
+      if (pinnedConv) await pinnedConv.handle.close().catch(() => {});
+      await pinnedRoot.handle.close().catch(() => {});
     }
   }
 

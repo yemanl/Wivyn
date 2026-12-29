@@ -53,7 +53,7 @@ Milestone M9 adds a Core-owned context policy in four parts. It changes what the
 2. When estimated active context exceeds the clearing threshold (default: halfway between the background-compaction start and the blocking threshold of the current model, or configurable for tests/evals), Core replaces the model-visible content of old eligible `toolResult` messages with a concise restorable stub.
 3. Eligible results: `toolResult` messages older than the most recent `keepRecentTokens` window, larger than 2,000 estimated tokens (~8,000 chars), from `read`, `bash`, `grep`, `find`, `web_fetch`, `connector_call`, `web_search`, and `session_search`. Never cleared: owner messages, assistant text, tool errors (`isError: true`), `todo_write`/`plan_ready` results, task reports, and anything in the recent window.
 4. Each stub preserves the tool name, its subject (path, command, URL, or connector/tool), original size, and a restorable pointer: the original file path for `read`, the spill file path when `bash`/`connector_call`/`web_fetch` wrote one, or `re-run <tool>`. Format: `[cleared: <tool> <subject> (<N> chars); full output at <path or "re-run <tool>">]`.
-5. Clearing never deletes or mutates stored entries; transcripts, `session_search`, rewind, and completion evidence continue to read the original content.
+5. Clearing never deletes or mutates stored entries; transcripts, rewind, and completion evidence continue to read the complete original tool payloads, while `session_search` continues to index the original owner messages and final assistant answers unaffected by clearing.
 6. Clearing is threshold-gated (batching at the threshold rather than rewriting every turn) to minimize prefix cache churn.
 
 ### 3. Restorable head+tail truncation with spill files for `connector_call` and `web_fetch`
@@ -81,7 +81,7 @@ Extend `observability.inspect` with lightweight M9 context diagnostics (counts o
 Unit and integration tests:
 
 - working-state reminder: section ordering, 1,200-token cap, `[internal_context]` provenance label, idempotence per compaction entry across restart, file-op extraction (`read`/`write`/`edit`);
-- tool-result clearing: recent window protection, size floor, protected tools & error results, deterministic stubs with valid pointers, originals preserved in stored transcript and `session_search`;
+- tool-result clearing: recent window protection, size floor, protected tools & error results, deterministic stubs with valid pointers, complete original tool payloads preserved across stored transcript, completion evidence, and rewind, with `session_search` over owner and final-answer messages unaffected;
 - spill & head+tail truncation: head + tail both preserved, M8 secret redaction applied **before** writing spill file, spill path included in truncated output for both `connector_call` and `web_fetch`;
 - prompt layout: `mcp` catalog section bytes identical across `connected` / `degraded` / `error` / `needs_auth` health transitions; `processes` section bytes identical when processes start/stop;
 - context-budget tail signal: triggers at 70% / 85% occupancy, labeled internal, never attributed to owner.

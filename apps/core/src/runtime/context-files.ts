@@ -14,6 +14,22 @@ export type ExtractedFileOps = {
 
 const FILE_TOOL_NAMES = new Set(['read', 'write', 'edit']);
 const EXCLUDED_ASSISTANT_STOP_REASONS = new Set(['aborted', 'error']);
+const RESERVED_FILE_OP_TAG_RE = /<(\s*\/?\s*(?:wivyn-file-ops|read-files|modified-files|recent-files)\b[^>]*>)/gi;
+const CANONICAL_OPEN_TAG = '<wivyn-file-ops>\n';
+const CANONICAL_CLOSE_TAG = '\n</wivyn-file-ops>';
+
+function findCanonicalFileOpsSpan(text: string): { readonly blockStart: number; readonly bodyStart: number; readonly bodyEnd: number } | null {
+  const trimmed = text.trimEnd();
+  if (!trimmed.endsWith(CANONICAL_CLOSE_TAG)) return null;
+  const bodyEnd = trimmed.length - CANONICAL_CLOSE_TAG.length;
+  const lastOpen = trimmed.lastIndexOf(CANONICAL_OPEN_TAG, bodyEnd);
+  if (lastOpen === -1) return null;
+  if (lastOpen > 0 && trimmed.charCodeAt(lastOpen - 1) !== 10) return null;
+  const bodyStart = lastOpen + CANONICAL_OPEN_TAG.length;
+  if (bodyStart > bodyEnd) return null;
+  const blockStart = lastOpen > 0 ? lastOpen - 1 : 0;
+  return { blockStart, bodyStart, bodyEnd };
+}
 
 type PendingFileCall = {
   readonly kind: 'read' | 'modify';
@@ -33,6 +49,58 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function pushLatest(set: Set<string>, item: string): void {
   set.delete(item);
   set.add(item);
+}
+
+/** Escapes path delimiters, embedded newlines, and tag brackets for safe line-delimited serialization. */
+export function escapeFileOpPath(path: string): string {
+  return path
+    .replace(/\\/g, '\\\\')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/</g, '\\x3c')
+    .replace(/>/g, '\\x3e');
+}
+
+/** Unescapes a serialized file-operation path line produced by `escapeFileOpPath`. */
+export function unescapeFileOpPath(line: string): string {
+  return line.replace(/\\(x3c|x3e|n|r|\\)/g, (_raw, code: string) => {
+    switch (code) {
+      case 'x3c':
+        return '<';
+      case 'x3e':
+        return '>';
+      case 'n':
+        return '\n';
+      case 'r':
+        return '\r';
+      default:
+        return '\\';
+    }
+  });
+}
+
+/**
+ * Escapes any reserved file-operation XML tags (`<wivyn-file-ops>`, `<read-files>`, `<modified-files>`,
+ * `<recent-files>`) in untrusted summary bodies so generated or degraded summaries cannot fabricate
+ * file operations or spoof the compaction fast path.
+ */
+export function sanitizeSummaryFileOpTags(summary: string): string {
+  return summary.replace(RESERVED_FILE_OP_TAG_RE, '&lt;$1');
+}
+
+/** Extracts the single canonical trailing `<wivyn-file-ops>` boundary body, if present. */
+export function extractCanonicalFileOpsBody(text: string): string | null {
+  const trimmed = text.trimEnd();
+  const span = findCanonicalFileOpsSpan(trimmed);
+  return span ? trimmed.slice(span.bodyStart, span.bodyEnd) : null;
+}
+
+/** Strips a trailing canonical `<wivyn-file-ops>` boundary section (used for idempotent re-attachment). */
+export function stripCanonicalFileOpsSection(text: string): string {
+  const trimmed = text.trimEnd();
+  const span = findCanonicalFileOpsSpan(trimmed);
+  if (!span) return text;
+  return trimmed.slice(0, span.blockStart).trimEnd();
 }
 
 function extractPathArg(args: unknown): string | undefined {
@@ -91,21 +159,24 @@ function scanNestedCallArray(list: unknown, ops: OpSets): void {
 }
 
 function scanCompactionTag(
-  text: string,
-  tag: 'read-files' | 'modified-files',
+  canonicalBody: string,
+  tag: 'read-files' | 'modified-files' | 'recent-files',
   target: Set<string>,
-  all: Set<string>,
-): void {
+): boolean {
   const re = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'gi');
-  for (const match of text.matchAll(re)) {
+  let found = false;
+  for (const match of canonicalBody.matchAll(re)) {
+    found = true;
     const body = match[1] ?? '';
     for (const rawLine of body.split('\n')) {
       const line = rawLine.trim();
       if (!line || line.startsWith('...')) continue;
-      pushLatest(target, line);
-      pushLatest(all, line);
+      const decoded = unescapeFileOpPath(line);
+      if (decoded.trim().length === 0) continue;
+      pushLatest(target, decoded);
     }
   }
+  return found;
 }
 
 function entryUserText(entry: EntryRecord): string {
@@ -123,11 +194,10 @@ function entryUserText(entry: EntryRecord): string {
   return parts.join('\n');
 }
 
-/** Returns true when a verified `pi.compaction` entry carries `<read-files>` or `<modified-files>` tags. */
+/** Returns true when a verified `pi.compaction` entry carries the canonical `<wivyn-file-ops>` boundary section. */
 export function hasCompactionFileTags(entry: EntryRecord | undefined): boolean {
   if (!entry || entry.kind !== 'pi.compaction') return false;
-  const text = entryUserText(entry);
-  return text.includes('<read-files>') || text.includes('<modified-files>');
+  return extractCanonicalFileOpsBody(entryUserText(entry)) !== null;
 }
 
 function scanDirectMessage(
@@ -189,10 +259,15 @@ export function extractFileOps(
   if (entries.length > 0) {
     for (const entry of entries) {
       if (entry.kind === 'pi.compaction') {
-        const text = entryUserText(entry);
-        if (text.includes('<read-files>') || text.includes('<modified-files>')) {
-          scanCompactionTag(text, 'read-files', carriedOps.read, carriedOps.all);
-          scanCompactionTag(text, 'modified-files', carriedOps.modified, carriedOps.all);
+        const canonicalBody = extractCanonicalFileOpsBody(entryUserText(entry));
+        if (canonicalBody !== null) {
+          scanCompactionTag(canonicalBody, 'read-files', carriedOps.read);
+          scanCompactionTag(canonicalBody, 'modified-files', carriedOps.modified);
+          const hadRecent = scanCompactionTag(canonicalBody, 'recent-files', carriedOps.all);
+          if (!hadRecent) {
+            for (const path of carriedOps.read) pushLatest(carriedOps.all, path);
+            for (const path of carriedOps.modified) pushLatest(carriedOps.all, path);
+          }
         }
         continue;
       }
@@ -243,19 +318,47 @@ export function extractFileOps(
   };
 }
 
-/** Formats `<read-files>` and `<modified-files>` blocks for compaction summary boundaries. */
+/**
+ * Formats the canonical machine-generated `<wivyn-file-ops>` compaction boundary section containing
+ * `<read-files>`, `<modified-files>`, and chronological `<recent-files>` (oldest -> newest) with
+ * escaped path delimiters.
+ */
 export function formatFileOperations(
   readFiles: readonly string[],
   modifiedFiles: readonly string[],
+  recentFiles?: readonly string[],
 ): string {
   const blocks: string[] = [];
   if (readFiles.length > 0) {
-    blocks.push(`<read-files>\n${readFiles.join('\n')}\n</read-files>`);
+    blocks.push(`<read-files>\n${readFiles.map(escapeFileOpPath).join('\n')}\n</read-files>`);
   }
   if (modifiedFiles.length > 0) {
-    blocks.push(`<modified-files>\n${modifiedFiles.join('\n')}\n</modified-files>`);
+    blocks.push(`<modified-files>\n${modifiedFiles.map(escapeFileOpPath).join('\n')}\n</modified-files>`);
   }
-  return blocks.join('\n\n');
+  const chronologicalRecent = (() => {
+    const ordered: string[] = [];
+    const seen = new Set<string>();
+    if (recentFiles && recentFiles.length > 0) {
+      // `recentFiles` is most-recent first; store oldest -> newest bounded to MAX_COMPACTION_FILE_LIST.
+      for (const path of [...recentFiles.slice(0, MAX_COMPACTION_FILE_LIST)].reverse()) {
+        if (seen.has(path)) continue;
+        seen.add(path);
+        ordered.push(path);
+      }
+    } else {
+      for (const path of [...readFiles, ...modifiedFiles]) {
+        if (seen.has(path)) continue;
+        seen.add(path);
+        ordered.push(path);
+      }
+    }
+    return ordered.slice(-MAX_COMPACTION_FILE_LIST);
+  })();
+  if (chronologicalRecent.length > 0) {
+    blocks.push(`<recent-files>\n${chronologicalRecent.map(escapeFileOpPath).join('\n')}\n</recent-files>`);
+  }
+  if (blocks.length === 0) return '';
+  return `<wivyn-file-ops>\n${blocks.join('\n\n')}\n</wivyn-file-ops>`;
 }
 
 /** Returns up to `limit` most recently read/edited unique file paths in a conversation's entries. */

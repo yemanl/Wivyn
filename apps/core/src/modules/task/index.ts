@@ -250,8 +250,9 @@ export default defineModule(ctx => {
         const rootRequestId = activeTurn?.rootRequestId ?? null;
 
         if (rawArgs.action === 'list') {
+          const listed = ledger ? ledger.listActiveFirstByOwner(parent) : background.listTasks(parent);
           return {
-            output: [{ type: 'text', text: formatTaskList(background.listTasks(parent)) }],
+            output: [{ type: 'text', text: formatTaskList(listed) }],
           };
         }
 

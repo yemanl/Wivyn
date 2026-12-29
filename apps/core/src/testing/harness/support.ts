@@ -169,16 +169,23 @@ function isInternalContextMessage(message: ModelMessage): boolean {
 export function internalContextTexts(body: ModelRequest): string[] {
   const results: string[] = [];
   for (const message of body.messages) {
-    if (message.role !== 'user') continue;
-    if (typeof message.content === 'string') {
-      if (isInternalTextPart(message.content)) results.push(message.content);
-    } else if (Array.isArray(message.content)) {
-      for (const part of message.content) {
-        if (!part || typeof part !== 'object') continue;
-        const block = part as { type?: unknown; text?: unknown };
-        if (block.type === 'text' && typeof block.text === 'string' && isInternalTextPart(block.text)) {
-          results.push(block.text);
+    if (message.role === 'user') {
+      if (typeof message.content === 'string') {
+        if (isInternalTextPart(message.content)) results.push(message.content);
+      } else if (Array.isArray(message.content)) {
+        for (const part of message.content) {
+          if (!part || typeof part !== 'object') continue;
+          const block = part as { type?: unknown; text?: unknown };
+          if (block.type === 'text' && typeof block.text === 'string' && isInternalTextPart(block.text)) {
+            results.push(block.text);
+          }
         }
+      }
+    } else if (message.role === 'tool') {
+      const text = contentText(message.content);
+      const markerIdx = text.indexOf('[internal_context]');
+      if (markerIdx !== -1) {
+        results.push(text.slice(markerIdx));
       }
     }
   }

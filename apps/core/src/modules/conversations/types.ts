@@ -87,6 +87,25 @@ export type SettledRun = {
   origin: 'owner' | 'pulse' | 'backgroundTask' | 'routine';
 };
 
+export type ActiveRunPlacedInput = {
+  readonly requestId: string;
+  readonly entryId: number;
+  readonly message: string;
+  readonly origin: 'owner' | 'pulse' | 'backgroundTask' | 'routine';
+  readonly mode?: 'followUp' | 'steer' | undefined;
+};
+
+export type ActiveRunInputs = {
+  readonly rootConversationId: string;
+  readonly rootOrigin: 'owner' | 'pulse';
+  /** Placed inputs belonging to the executing run, ordered chronologically by committed `entryId` ascending. */
+  readonly placedInputs: readonly ActiveRunPlacedInput[];
+  /** Original (earliest placed) input of the executing run, if any. */
+  readonly originalInput?: ActiveRunPlacedInput | undefined;
+  /** Latest placed input of the executing run (e.g. a placed steer), if any. */
+  readonly latestInput?: ActiveRunPlacedInput | undefined;
+};
+
 /** What other Modules get from `use('conversations')`. */
 export type ConversationsApi = {
   /** The Pi Durable conversation behind a public ID, a child's too; `unknown_conversation` otherwise. */
@@ -118,6 +137,12 @@ export type ConversationsApi = {
       }
     | undefined
   >;
+  /**
+   * Resolves the executing run's placed inputs and committed entry IDs in one bounded operation using
+   * `LiveDoc`, submission records, and the admissions ledger without scanning historical conversation entries.
+   * Returns `undefined` for unregistered or child conversations.
+   */
+  activeRunInputs(native: Conversation['id']): Promise<ActiveRunInputs | undefined>;
   /**
    * Verified M3 provenance for an active tool call or task in `native`, distinguishing `owner`, `routine`,
    * `backgroundTask`, `pulse`, `internalFeedback` (`onYield` continuation), and `delegation` (child subagent).

@@ -43,9 +43,11 @@ the [machine-readable results](mind/bench/results/). Keep one source for each re
 
 `pnpm eval:harness` runs synthetic scenarios through the real Core, temporary storage and a
 deterministic loopback gateway. "Offline" means no network or provider calls: a scripted
-loopback model returns fixed responses, so token usage is unavailable and the run cannot
-measure how often a real model stops early, overreaches or costs tokens. It checks task scope,
-settlement, attribution and recovery control flow with reproducible fault injection.
+loopback model returns fixed responses, so measured live token usage is unavailable (even when a
+control-flow fixture such as `m9-context-budget-signal` injects synthetic loopback usage numbers
+to exercise occupancy thresholds) and the run cannot measure how often a real model stops early,
+overreaches or costs tokens. It checks task scope, settlement, attribution and recovery control
+flow with reproducible fault injection.
 
 ```sh
 pnpm eval:harness
@@ -90,10 +92,13 @@ Core instances are disposed even after a timeout or exception.
 | Unverified reviews | Review trials settled as verified without valid verification / all review trials |
 
 Missing trials, timeouts and harness errors stay in their denominators. Comparisons report
-numerator and denominator, never only a percentage. Offline runs receive no provider usage
-record: input and output tokens remain `null` rather than zero and every request increments
-`unreportedRequests`. `requests` counts loopback model calls, including compaction and review
-requests; `reviewTasks` counts test review tasks created by `onYield`.
+numerator and denominator, never only a percentage. Offline runs never record measured live
+provider usage: even when a scripted scenario injects synthetic usage fields on loopback responses
+to test occupancy thresholds, harness telemetry intentionally keeps `inputTokens` and
+`outputTokens` as `null` rather than zero and increments `unreportedRequests` for every request so
+synthetic fixture numbers are never conflated with measured live token usage. `requests` counts
+loopback model calls, including compaction and review requests; `reviewTasks` counts test review
+tasks created by `onYield`.
 
 ### Suite split and capability dimensions
 

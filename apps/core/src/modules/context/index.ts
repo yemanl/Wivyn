@@ -17,6 +17,7 @@ import {
 import { localDay } from '../../runtime/local-day.js';
 import {
   BACKGROUND_CONTEXT,
+  defineDoc,
   defineModule,
   hook,
   promptFile,
@@ -32,6 +33,7 @@ import {
   computeContextThresholds,
   resolveEffectiveCompactionPolicy,
   shapeRequestMessages,
+  type ClearingProjectionHint,
   type ContextPolicyOverride,
   type ContextThresholds,
 } from './policy.js';
@@ -67,6 +69,55 @@ const MAX_CACHE_ENTRIES = 64;
 const REVERSE_SCAN_PAGE_SIZE = 100;
 const MAX_REVERSE_SCAN_PAGES = 6;
 const CHILD_FIRST_USER_PAGE_SIZE = 20;
+const MAX_CLEARING_PROJECTIONS = 64;
+
+type ClearingDocState = {
+  compactionHeadId: number;
+  clearedKeys: string[];
+  projections: Array<{
+    assistantIndex: number;
+    clearedKeys: string[];
+  }>;
+};
+
+/**
+ * Rewindable, forkable per-conversation record of monotonic clearing decisions and the exact
+ * projections that produced each post-compaction assistant message's reported provider usage.
+ * Survives Core restarts with zero new SQLite databases.
+ */
+const ContextClearingDoc = defineDoc<ClearingDocState>({
+  kind: 'wivyn.context-clearing',
+  version: 1,
+  scope: 'conversation',
+  history: 'rewindable',
+  fork: 'asOf',
+  initial: () => ({ compactionHeadId: 0, clearedKeys: [], projections: [] }),
+  checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
+});
+
+function clearingHintFromDoc(
+  doc: ClearingDocState | undefined,
+  compactionHeadId: number,
+): ClearingProjectionHint | undefined {
+  if (!doc || doc.compactionHeadId !== compactionHeadId) return undefined;
+  if (doc.clearedKeys.length === 0 && doc.projections.length === 0) return undefined;
+  const byAssistant = new Map<number, readonly string[]>();
+  for (const proj of doc.projections) {
+    byAssistant.set(proj.assistantIndex, proj.clearedKeys);
+  }
+  return {
+    pinnedClearedKeys: doc.clearedKeys,
+    clearedKeysByAssistantIndex: byAssistant,
+  };
+}
+
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
 
 type EntriesCursor = Parameters<NonNullable<Parameters<GenerationHooks['beforeRequest']>[1]['entries']>>[2];
 type EntriesPage = {
@@ -111,23 +162,6 @@ function messageTextOf(entry: EntryRecord): string {
     }
   }
   return parts.join('\n').trim();
-}
-
-function findPlanTextInEntries(entries: readonly EntryRecord[], callId: string): string | null {
-  for (let i = entries.length - 1; i >= 0; i--) {
-    for (const msg of entries[i]!.model ?? []) {
-      if (msg.role !== 'assistant') continue;
-      for (const block of msg.content) {
-        if (block.type === 'toolCall' && block.id === callId && block.name === 'plan_ready') {
-          const planText = block.arguments?.plan;
-          if (typeof planText === 'string' && planText.trim().length > 0) {
-            return planText.trim();
-          }
-        }
-      }
-    }
-  }
-  return null;
 }
 
 /**
@@ -289,27 +323,20 @@ export default defineModule(ctx => {
     const conversations = ctx.has('conversations') ? ctx.use('conversations') : undefined;
 
     const todos = ctx.has('todo')
-      ? await ctx.use('todo').read(nativeId).catch(() => [])
+      ? await ctx.use('todo').read(nativeId).catch(err => {
+          reportContextDiagnostic('workingState.todo', err);
+          return [];
+        })
       : [];
 
     let activePlan: string | null = null;
     if (ctx.has('plan')) {
-      const planState = await ctx.use('plan').activePlan(nativeId).catch(() => null);
-      const retiredByCompletedTodos =
-        Boolean(planState && !planState.on) &&
-        todos.length > 0 &&
-        todos.every(item => item.status === 'completed');
-      if (!retiredByCompletedTodos) {
-        if (planState?.text?.trim()) {
-          activePlan = planState.text.trim();
-        } else if (planState?.ready) {
-          activePlan = findPlanTextInEntries(view.entries, planState.ready);
-          if (!activePlan) {
-            const fallbackEntries =
-              preloadedEntries ?? (await readBoundedReverseEntriesBefore(readEntries, compactionEntryId));
-            activePlan = findPlanTextInEntries(fallbackEntries, planState.ready);
-          }
-        }
+      const planState = await ctx.use('plan').activePlan(nativeId).catch(err => {
+        reportContextDiagnostic('workingState.plan', err);
+        return null;
+      });
+      if (planState?.text?.trim()) {
+        activePlan = planState.text.trim();
       }
     }
 
@@ -341,50 +368,34 @@ export default defineModule(ctx => {
     const keptEntryIds = new Set<number>(
       view.entries.filter(entry => entry.id !== view.head?.id).map(entry => Number(entry.id)),
     );
-    const keptUserTexts = view.entries
-      .filter(entry => entry.id !== view.head?.id)
-      .map(messageTextOf)
-      .filter(Boolean);
 
     let originalDelegation: string | null = null;
     if (isChild) {
       const firstUser = await resolveChildFirstUser(nativeId, readEntries, preloadedEntries);
       if (firstUser && firstUser.id < firstKept && !keptEntryIds.has(firstUser.id)) {
-        if (firstUser.text && !keptUserTexts.some(kept => kept.includes(firstUser.text))) {
+        if (firstUser.text) {
           originalDelegation = firstUser.text;
         }
       }
     } else if (conversations && publicId) {
-      // H2: Resolve the actual active, placed request via conversation attribution rather than
-      // picking an unplaced queued `followUp`. Require a verified entry ID trimmed by compaction.
-      const active = await conversations.activeTurnOf(nativeId).catch(() => undefined);
-      const isNonOwnerOrigin =
-        active?.origin === 'backgroundTask' ||
-        active?.origin === 'routine' ||
-        active?.origin === 'pulse';
-      if (active?.rootRequestId && !isNonOwnerOrigin) {
-        const turns = await conversations.turns(publicId).catch(() => []);
-        const matchedTurn = turns.find(
-          turn =>
-            turn.requestId === active.rootRequestId &&
-            turn.status === 'pending' &&
-            turn.placed &&
-            turn.message.trim().length > 0 &&
-            turn.source?.kind !== 'backgroundTask' &&
-            turn.provenance?.kind !== 'backgroundTask' &&
-            turn.provenance?.kind !== 'routine' &&
-            turn.provenance?.kind !== 'pulse',
-        );
-        if (matchedTurn) {
-          const entryId = await conversations
-            .requestEntry(publicId, matchedTurn.requestId)
-            .catch(() => undefined);
-          if (entryId !== undefined && entryId < firstKept && !keptEntryIds.has(entryId)) {
-            const text = matchedTurn.message.trim();
-            if (!keptUserTexts.some(kept => kept.includes(text))) {
-              originalDelegation = text;
-            }
-          }
+      // M1 & M4: Resolve the executing run's placed inputs in one bounded lookup (zero full-history scans),
+      // separating the original active delegation (`originalInput`) from any later placed steer (`latestInput`)
+      // and strictly excluding unplaced queued follow-ups and non-owner origins.
+      const runInputs = await conversations.activeRunInputs(nativeId).catch(err => {
+        reportContextDiagnostic('workingState.activeRunInputs', err);
+        return undefined;
+      });
+      const original = runInputs?.originalInput;
+      if (
+        runInputs?.rootOrigin === 'owner' &&
+        original &&
+        original.origin === 'owner' &&
+        original.entryId < firstKept &&
+        !keptEntryIds.has(original.entryId)
+      ) {
+        const text = original.message.trim();
+        if (text.length > 0) {
+          originalDelegation = text;
         }
       }
     }
@@ -402,12 +413,21 @@ export default defineModule(ctx => {
   }
 
   const beforeRequest: GenerationHooks['beforeRequest'] = async (request, api, callCtx) => {
+    let conv: Awaited<ReturnType<ReturnType<typeof ctx.harness>['conversation']>>;
     let agent: Pick<AgentState, 'model' | 'compaction'>;
     let view: ContextView;
+    let clearingDoc: ClearingDocState | undefined;
     try {
-      const conv = await ctx.harness().conversation(api.conversationId, callCtx);
+      conv = await ctx.harness().conversation(api.conversationId, callCtx);
       if (!conv) return undefined;
-      [agent, view] = await Promise.all([api.agent(callCtx), conv.context(callCtx)]);
+      [agent, view, clearingDoc] = await Promise.all([
+        api.agent(callCtx),
+        conv.context(callCtx),
+        api.snapshot(ContextClearingDoc, api.conversationId, callCtx).catch(err => {
+          reportContextDiagnostic('beforeRequest.clearingDoc', err);
+          return undefined;
+        }),
+      ]);
     } catch (err) {
       reportContextDiagnostic('beforeRequest.loadView', err);
       return undefined;
@@ -463,6 +483,7 @@ export default defineModule(ctx => {
       }
     }
 
+    const compactionHeadId = view.head?.kind === 'pi.compaction' ? Number(view.head.id) : 0;
     try {
       const shaped = shapeRequestMessages({
         messages: request.messages,
@@ -470,10 +491,52 @@ export default defineModule(ctx => {
         workingState,
         nowMs: now(),
         preCompactionAssistantCount: countPreCompactionAssistants(view),
+        clearingState: clearingHintFromDoc(clearingDoc, compactionHeadId),
         hasCompactionHead: view.head?.kind === 'pi.compaction',
         allowedSpillDirs,
         trustedBashSpillPaths,
       });
+
+      if (shaped.clearedKeys.length > 0 && conv) {
+        const sameBoundary = clearingDoc?.compactionHeadId === compactionHeadId;
+        const existingProj =
+          clearingDoc && sameBoundary
+            ? clearingDoc.projections.find(p => p.assistantIndex === shaped.nextAssistantIndex)
+            : undefined;
+        const alreadyRecorded =
+          Boolean(clearingDoc) &&
+          sameBoundary &&
+          existingProj !== undefined &&
+          sameStringArray(existingProj.clearedKeys, shaped.clearedKeys) &&
+          shaped.clearedKeys.every(k => clearingDoc!.clearedKeys.includes(k));
+        if (!alreadyRecorded) {
+          await conv
+            .commit(async tx => {
+              const doc = await tx.doc(ContextClearingDoc, api.conversationId);
+              if (doc.compactionHeadId !== compactionHeadId) {
+                doc.compactionHeadId = compactionHeadId;
+                doc.clearedKeys = [];
+                doc.projections = [];
+              }
+              const pinned = new Set(doc.clearedKeys);
+              for (const key of shaped.clearedKeys) pinned.add(key);
+              doc.clearedKeys = [...pinned];
+              const nextProj = doc.projections.filter(
+                p => p.assistantIndex !== shaped.nextAssistantIndex,
+              );
+              nextProj.push({
+                assistantIndex: shaped.nextAssistantIndex,
+                clearedKeys: [...shaped.clearedKeys],
+              });
+              if (nextProj.length > MAX_CLEARING_PROJECTIONS) {
+                nextProj.splice(0, nextProj.length - MAX_CLEARING_PROJECTIONS);
+              }
+              doc.projections = nextProj;
+            }, callCtx)
+            .catch(err => reportContextDiagnostic('beforeRequest.persistClearingProjection', err));
+        }
+      }
+
       return shaped.changed ? { messages: shaped.messages } : undefined;
     } catch (err) {
       reportContextDiagnostic('beforeRequest.shapeRequestMessages', err);
@@ -487,10 +550,17 @@ export default defineModule(ctx => {
   ): Promise<ContextEngineeringMetrics> {
     const conversations = ctx.use('conversations');
     const conversation = await conversations.resolve(conversationId);
-    const [agent, view, rootId] = await Promise.all([
+    const [agent, view, rootId, clearingDoc] = await Promise.all([
       preloaded?.agent ? Promise.resolve(preloaded.agent) : conversation.agent(BACKGROUND_CONTEXT),
       conversation.context(BACKGROUND_CONTEXT),
-      conversations.rootOf(conversation.id).catch(() => undefined),
+      conversations.rootOf(conversation.id).catch(err => {
+        reportContextDiagnostic('inspect.rootOf', err);
+        return undefined;
+      }),
+      ctx.harness().snapshot(ContextClearingDoc, conversation.id, BACKGROUND_CONTEXT).catch(err => {
+        reportContextDiagnostic('inspect.clearingDoc', err);
+        return undefined;
+      }),
     ]);
     const isChild = Boolean(rootId && conversationId !== rootId);
     const thresholds = await resolveThresholds(agent.model, agent.compaction);
@@ -514,12 +584,14 @@ export default defineModule(ctx => {
       });
     }
 
+    const compactionHeadId = view.head?.kind === 'pi.compaction' ? Number(view.head.id) : 0;
     const shaped = shapeRequestMessages({
       messages: view.messages,
       thresholds,
       workingState,
       nowMs: now(),
       preCompactionAssistantCount: countPreCompactionAssistants(view),
+      clearingState: clearingHintFromDoc(clearingDoc, compactionHeadId),
       hasCompactionHead: view.head?.kind === 'pi.compaction',
       allowedSpillDirs,
       trustedBashSpillPaths,

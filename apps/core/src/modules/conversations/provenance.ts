@@ -1,8 +1,9 @@
-import type { Conversation, EntryId, EntryRecord, LiveState, TaskId } from '@earendil-works/pi-durable';
+import { LiveDoc, type Conversation, type EntryId, type EntryRecord, type LiveState, type TaskId } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT as context, type ModuleContext } from '../../runtime/module.js';
-import { entriesOf, placedSubmissionsOf } from './projections.js';
+import { entriesOf, placedSubmissionsOf, readConversationRequests } from './projections.js';
 import { classifyEntries, type Ledger } from './registry.js';
 import type { Request } from './transcript.js';
+import type { ActiveRunInputs, ActiveRunPlacedInput, InternalReportMeta, LegacyReportLookup } from './types.js';
 
 export type ActiveTurnOrigin = 'owner' | 'pulse' | 'backgroundTask' | 'routine' | 'internalFeedback';
 
@@ -303,4 +304,218 @@ export async function resolveActiveTurnAttribution(input: {
   }
 
   return { rootRequestId: activePlaced.requestId, origin: undefined };
+}
+
+/**
+ * Resolves the executing run's placed inputs and committed entry IDs in one bounded operation using
+ * `LiveDoc`, submission records, and the admissions ledger without scanning historical entries.
+ */
+export async function resolveActiveRunInputs(input: {
+  readonly ctx: ModuleContext;
+  readonly conv: Conversation;
+  readonly conversationId: string;
+  readonly rootOrigin: 'owner' | 'pulse';
+  readonly stored: Ledger;
+  readonly resolveLegacyReport: (lookup: LegacyReportLookup) => InternalReportMeta | undefined;
+}): Promise<ActiveRunInputs> {
+  const { ctx, conv, conversationId, rootOrigin, stored, resolveLegacyReport } = input;
+  const live = (await ctx.harness().snapshot(LiveDoc, conv.id, context)) as LiveState | undefined;
+
+  const rowByRequestId = new Map<string, (typeof stored.requests)[number]>(
+    stored.requests.map(row => [row.requestId, row]),
+  );
+  const originOfRow = (row: (typeof stored.requests)[number]): ActiveRunPlacedInput['origin'] => {
+    if (rootOrigin === 'pulse' || row.origin === 'pulse') return 'pulse';
+    if (row.routine !== undefined || row.origin === 'routine') return 'routine';
+    if (row.report !== undefined) return 'backgroundTask';
+    if (
+      row.origin === undefined &&
+      resolveLegacyReport({
+        conversationId: stored.conversationId,
+        requestId: row.requestId,
+        message: row.message,
+        images: row.images,
+        files: row.files,
+        mode: row.mode,
+        inherited: Boolean(row.inherited),
+      }) !== undefined
+    ) {
+      return 'backgroundTask';
+    }
+    return 'owner';
+  };
+
+  const placedInputs: ActiveRunPlacedInput[] = [];
+  const seenRequestIds = new Set<string>();
+  const pushRow = (row: (typeof stored.requests)[number], entryId: number) => {
+    if (seenRequestIds.has(row.requestId)) return;
+    seenRequestIds.add(row.requestId);
+    placedInputs.push({
+      requestId: row.requestId,
+      entryId,
+      message: row.message,
+      origin: originOfRow(row),
+      ...(row.mode ? { mode: row.mode } : {}),
+    });
+  };
+
+  await conv.commit(async tx => {
+    const runInputs = live?.run?.inputs;
+    if (runInputs?.length) {
+      for (const subId of runInputs) {
+        const sub = await tx.submission(subId);
+        if (sub?.type !== 'input' || sub.entry === undefined || !sub.requestId) continue;
+        const row = rowByRequestId.get(sub.requestId);
+        if (!row) continue;
+        pushRow(row, Number(sub.entry));
+      }
+      return;
+    }
+
+    if (live?.run?.first !== undefined) {
+      const firstId = Number(live.run.first);
+      const candidates: ActiveRunPlacedInput[] = [];
+      let matchedFirst = false;
+      for (let i = stored.requests.length - 1; i >= 0; i--) {
+        const row = stored.requests[i]!;
+        if (row.inherited) break;
+        const sub = await tx.submissionByRequest(conv.id, row.requestId);
+        if (!sub || sub.type !== 'input') continue;
+        if (sub.status === 'placed' && sub.entry !== undefined) {
+          const entryId = Number(sub.entry);
+          if (entryId >= firstId) {
+            candidates.push({
+              requestId: row.requestId,
+              entryId,
+              message: row.message,
+              origin: originOfRow(row),
+              ...(row.mode ? { mode: row.mode } : {}),
+            });
+            if (entryId === firstId) matchedFirst = true;
+          }
+        } else if (
+          (sub.status === 'done' || sub.status === 'unanswered') &&
+          sub.entry !== undefined &&
+          Number(sub.entry) < firstId
+        ) {
+          break;
+        }
+      }
+      if (matchedFirst) {
+        for (const item of candidates) {
+          if (!seenRequestIds.has(item.requestId)) {
+            seenRequestIds.add(item.requestId);
+            placedInputs.push(item);
+          }
+        }
+      }
+      return;
+    }
+
+    // No active run in LiveDoc: inspect only trailing un-settled non-inherited requests (at most 1 lookup when idle).
+    for (let i = stored.requests.length - 1; i >= 0; i--) {
+      const row = stored.requests[i]!;
+      if (row.inherited) break;
+      const sub = await tx.submissionByRequest(conv.id, row.requestId);
+      if (!sub || sub.type !== 'input') continue;
+      if (sub.status === 'done' || sub.status === 'unanswered') break;
+      if (sub.status === 'placed' && sub.entry !== undefined) {
+        pushRow(row, Number(sub.entry));
+      }
+    }
+  }, context);
+
+  placedInputs.sort((a, b) => a.entryId - b.entryId);
+  const originalInput = placedInputs[0];
+  const latestInput = placedInputs.at(-1);
+  return {
+    rootConversationId: conversationId,
+    rootOrigin,
+    placedInputs,
+    ...(originalInput ? { originalInput } : {}),
+    ...(latestInput ? { latestInput } : {}),
+  };
+}
+
+export type ActiveTurnResult = {
+  rootConversationId: string;
+  childConversationId?: string;
+  rootRequestId?: string;
+  origin?: ActiveTurnOrigin;
+  routine?: ActiveTurnRoutineInfo;
+  report?: ActiveTurnReportInfo;
+};
+
+export async function resolveActiveTurnSummary(input: {
+  readonly ctx: ModuleContext;
+  readonly rootEntry: { readonly conversationId: string; readonly nativeId: number; readonly origin?: 'owner' | 'pulse' | undefined };
+  readonly selfEntry: { readonly conversationId: string; readonly parent?: string | undefined };
+  readonly rootConv: Conversation | undefined;
+  readonly storedRoot: Ledger | undefined;
+  readonly resolveLegacyReport: (lookup: LegacyReportLookup) => InternalReportMeta | undefined;
+  readonly taskId?: number | undefined;
+}): Promise<ActiveTurnResult> {
+  const { ctx, rootEntry, selfEntry, rootConv, storedRoot, resolveLegacyReport, taskId } = input;
+  const allEntries = rootConv ? await entriesOf(rootConv) : [];
+  const rootRequests =
+    rootConv && storedRoot
+      ? await readConversationRequests(rootConv, storedRoot, resolveLegacyReport, {
+          harness: ctx.harness(),
+          entries: allEntries,
+        })
+      : [];
+  const live = rootConv
+    ? ((await ctx.harness().snapshot(LiveDoc, rootConv.id, context)) as LiveState | undefined)
+    : undefined;
+  const attribution = await resolveActiveTurnAttribution({
+    ctx,
+    rootOrigin: rootEntry.origin,
+    rootConv,
+    rootRequests,
+    allEntries,
+    ledgerRequests: storedRoot?.requests ?? [],
+    live,
+    isChild: Boolean(selfEntry.parent),
+    taskId,
+  });
+
+  return {
+    rootConversationId: rootEntry.conversationId,
+    ...(selfEntry.parent ? { childConversationId: selfEntry.conversationId } : {}),
+    ...(attribution.rootRequestId ? { rootRequestId: attribution.rootRequestId } : {}),
+    ...(attribution.origin ? { origin: attribution.origin } : {}),
+    ...(attribution.routine ? { routine: attribution.routine } : {}),
+    ...(attribution.report ? { report: attribution.report } : {}),
+  };
+}
+
+export function formatActiveTurnProvenance(
+  active:
+    | {
+        rootConversationId: string;
+        childConversationId?: string;
+        rootRequestId?: string;
+        origin?: ActiveTurnOrigin;
+        routine?: ActiveTurnRoutineInfo;
+        report?: ActiveTurnReportInfo;
+      }
+    | undefined,
+) {
+  if (!active) return undefined;
+  if (active.childConversationId) {
+    return {
+      provenance: 'delegation' as const,
+      rootConversationId: active.rootConversationId,
+      childConversationId: active.childConversationId,
+      ...(active.rootRequestId ? { rootRequestId: active.rootRequestId } : {}),
+    };
+  }
+  if (!active.rootRequestId || !active.origin) return undefined;
+  return {
+    provenance: active.origin,
+    rootConversationId: active.rootConversationId,
+    rootRequestId: active.rootRequestId,
+    ...(active.routine ? { routine: active.routine } : {}),
+    ...(active.report ? { report: active.report } : {}),
+  };
 }

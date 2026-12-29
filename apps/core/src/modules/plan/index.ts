@@ -1,4 +1,3 @@
-import type { Context } from '@earendil-works/chord/context';
 import { AgentDoc, ToolTask, type Conversation, type ToolExecutionApi } from '@earendil-works/pi-durable';
 import {
   plan as contract,
@@ -23,22 +22,25 @@ import {
 } from '../../runtime/module.js';
 import { planningTools, workingTools } from './tools.js';
 
+type CommitTx = Parameters<Parameters<ToolExecutionApi['commit']>[0]>[0];
+
 export type PlanApi = {
   /** Whether the native conversation is currently in Plan Mode. */
   isPlanning(native: Conversation['id']): Promise<boolean>;
-  /** Active plan state and markdown text (if plan mode produced one) for a native conversation. */
+  /** Active plan state and authoritative markdown text (when an executing or handed-in plan is active). */
   activePlan(native: Conversation['id']): Promise<{ on: boolean; ready: string | null; text: string | null }>;
   /**
-   * Retires a handed-in executing plan once planning is off and all associated todos are completed or cleared,
-   * keeping `PlanDoc` rewindable so rewinding back into execution restores the plan.
+   * Reconciles an executing plan atomically inside the same transaction as `todo_write`:
+   * retires the plan when all todos are completed/cleared OR when the todo list is completely
+   * replaced with unrelated tasks (abandonment/supersession). Returns `true` if plan state changed.
    */
-  retireIfCompleted(
-    call: Pick<ToolExecutionApi, 'conversationId' | 'commit'>,
+  reconcileTodosInTx(
+    tx: CommitTx,
+    native: Conversation['id'],
     todos: readonly Todo[],
-    callCtx: Context,
-  ): Promise<void>;
-  /** Explicitly retires any handed-in plan text for a native conversation. */
-  retirePlan(native: Conversation['id']): Promise<void>;
+  ): Promise<boolean>;
+  /** Emits the plan `changed` event after an atomic transaction updated `PlanDoc`. */
+  notifyChanged(native: Conversation['id']): Promise<void>;
 };
 
 declare module '../../runtime/module.js' {
@@ -47,17 +49,29 @@ declare module '../../runtime/module.js' {
   }
 }
 
+function normalizeStepKey(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
 /**
- * Whether the conversation plans, the names planning took out of its `modelTools`, and `ready`, the plan handed in
- * since. Rewindable like the agent document it changes, so a fork has both as they were at its fork entry.
+ * Whether the conversation plans, the names planning took out of its `modelTools`, `ready` (the plan
+ * call ID handed in since), the authoritative plan markdown `text`, and its originating `steps` so
+ * completion, clearing, abandonment, or unrelated todo replacement retires the plan atomically.
+ * Rewindable like the agent document it changes, so a fork has both as they were at its fork entry.
  */
-const PlanDoc = defineDoc<{ on: boolean; removed: string[]; ready: string | null; text?: string | null }>({
+const PlanDoc = defineDoc<{
+  on: boolean;
+  removed: string[];
+  ready: string | null;
+  text?: string | null;
+  steps?: string[];
+}>({
   kind: 'wivyn.plan',
   version: 1,
   scope: 'conversation',
   history: 'rewindable',
   fork: 'asOf',
-  initial: () => ({ on: false, removed: [], ready: null, text: null }),
+  initial: () => ({ on: false, removed: [], ready: null, text: null, steps: [] }),
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
@@ -125,9 +139,11 @@ export default defineModule(ctx => {
         if (on) {
           // Starting a new planning session supersedes any previous handed-in plan.
           plan.text = null;
+          plan.steps = [];
         } else if (!hadReadyPlan) {
           // Leaving plan mode without handing in a plan abandons any prior plan text.
           plan.text = null;
+          plan.steps = [];
         }
       }
       return { on: plan.on, ready: plan.ready };
@@ -158,11 +174,14 @@ export default defineModule(ctx => {
       deferred: true,
       replay: 'safe',
       async execute({ plan: planText, steps }, call, context) {
+        const todoItems: Todo[] = steps.map(content => ({ content, status: 'pending' }));
         const on = await call.commit(async tx => {
           const plan = await tx.doc(PlanDoc, call.conversationId);
           if (plan.on) {
             plan.ready = call.callId;
             plan.text = planText;
+            plan.steps = steps.map(normalizeStepKey).filter(Boolean);
+            await ctx.use('todo').writeInTx(tx, call.conversationId, todoItems);
           }
           return plan.on;
         }, context);
@@ -176,11 +195,7 @@ export default defineModule(ctx => {
               },
             ],
           };
-        await ctx.use('todo').write(
-          call,
-          steps.map(content => ({ content, status: 'pending' })),
-          context,
-        );
+        await ctx.use('todo').notifyChanged(call.conversationId);
         await announce(call.conversationId);
         return {
           output: [
@@ -208,24 +223,24 @@ export default defineModule(ctx => {
           text: saved?.text ?? null,
         };
       },
-      async retireIfCompleted(call, todos, callCtx) {
+      async reconcileTodosInTx(tx, native, todos) {
+        const plan = await tx.doc(PlanDoc, native);
+        if (plan.on || !plan.text) return false;
         const allDoneOrCleared = todos.length === 0 || todos.every(item => item.status === 'completed');
-        if (!allDoneOrCleared) return;
-        await call.commit(async tx => {
-          const plan = await tx.doc(PlanDoc, call.conversationId);
-          if (!plan.on && plan.text !== null && plan.text !== undefined) {
-            plan.text = null;
+        let replacedByUnrelatedTask = false;
+        if (!allDoneOrCleared && plan.steps && plan.steps.length > 0) {
+          const originating = new Set(plan.steps.map(normalizeStepKey).filter(Boolean));
+          if (originating.size > 0) {
+            const hasOverlap = todos.some(item => originating.has(normalizeStepKey(item.content)));
+            if (!hasOverlap) replacedByUnrelatedTask = true;
           }
-        }, callCtx);
+        }
+        if (!allDoneOrCleared && !replacedByUnrelatedTask) return false;
+        plan.text = null;
+        plan.steps = [];
+        return true;
       },
-      async retirePlan(native) {
-        const conversation = await ctx.harness().conversation(native, context);
-        if (!conversation) return;
-        await conversation.commit(async tx => {
-          const plan = await tx.doc(PlanDoc, native);
-          plan.text = null;
-        }, context);
-      },
+      notifyChanged: announce,
     } satisfies PlanApi,
     sections: [
       section('plan', async (input, context) =>

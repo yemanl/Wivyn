@@ -16,6 +16,7 @@ export type ProviderFetchResult = {
   content: string;
   truncated: boolean;
   upstreamTruncated?: boolean | undefined;
+  upstreamTruncationReason?: 'confirmed' | 'suspected' | undefined;
   upstreamLimitChars?: number | undefined;
   provider: 'exa' | 'tavily';
 };
@@ -55,19 +56,40 @@ export async function fetchViaProvider(
     });
     if (!response.ok) return null;
     const body = (await response.json()) as {
-      results?: { title?: string; url?: string; text?: string }[];
+      results?: {
+        title?: string;
+        url?: string;
+        text?: string;
+        truncated?: boolean;
+        textTruncated?: boolean;
+      }[];
     };
     const item = (body.results ?? []).find(r => typeof r.text === 'string' && r.text.trim().length > 0);
     if (!item?.text) return null;
-    const text = item.text.trim();
-    const upstreamTruncated = text.length >= MAX_EXA_UPSTREAM_CHARS;
+    // Measure raw returned string BEFORE trimming so trailing whitespace never masks upstream truncation.
+    const rawText = item.text;
+    const text = rawText.trim();
+    const confirmedTruncated = item.truncated === true || item.textTruncated === true;
+    const suspectedTruncated = !confirmedTruncated && rawText.length >= MAX_EXA_UPSTREAM_CHARS;
+    const upstreamTruncated = confirmedTruncated || suspectedTruncated;
+    const upstreamTruncationReason: 'confirmed' | 'suspected' | undefined = confirmedTruncated
+      ? 'confirmed'
+      : suspectedTruncated
+        ? 'suspected'
+        : undefined;
     return {
       url: (item.url ?? target.href).trim() || target.href,
       title: (item.title ?? '').trim().slice(0, 240),
       contentType: 'text/markdown',
       content: text,
       truncated: upstreamTruncated,
-      ...(upstreamTruncated ? { upstreamTruncated: true, upstreamLimitChars: MAX_EXA_UPSTREAM_CHARS } : {}),
+      ...(upstreamTruncated
+        ? {
+            upstreamTruncated: true,
+            upstreamTruncationReason,
+            upstreamLimitChars: MAX_EXA_UPSTREAM_CHARS,
+          }
+        : {}),
       provider: 'exa',
     };
   }
@@ -82,19 +104,23 @@ export async function fetchViaProvider(
     });
     if (!response.ok) return null;
     const body = (await response.json()) as {
-      results?: { url?: string; title?: string; raw_content?: string }[];
+      results?: { url?: string; title?: string; raw_content?: string; truncated?: boolean }[];
     };
     const item = (body.results ?? []).find(
       r => typeof r.raw_content === 'string' && r.raw_content.trim().length > 0,
     );
     if (!item?.raw_content) return null;
     const text = item.raw_content.trim();
+    const confirmedTruncated = item.truncated === true;
     return {
       url: (item.url ?? target.href).trim() || target.href,
       title: (item.title ?? '').trim().slice(0, 240),
       contentType: 'text/markdown',
       content: text,
-      truncated: false,
+      truncated: confirmedTruncated,
+      ...(confirmedTruncated
+        ? { upstreamTruncated: true, upstreamTruncationReason: 'confirmed' as const }
+        : {}),
       provider: 'tavily',
     };
   }

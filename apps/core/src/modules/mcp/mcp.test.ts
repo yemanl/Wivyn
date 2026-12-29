@@ -8,6 +8,7 @@ import type { Transport } from '@modelcontextprotocol/client';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import { SubmissionSchema, type McpMutation, type McpServer } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
+import { PI_MAX_TOOL_OUTPUT_BYTES } from '../../runtime/tool-output.js';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
 import { createMockMcpTransportFactory, MockMcpServer } from '../../testing/mock-mcp.js';
@@ -18,7 +19,7 @@ import {
   CONNECTOR_EVENT_BUFFER_MAX,
   ConnectorEventSource,
 } from './events.js';
-import { resolveServerEntry, scrubConnectorText, scrubConnectorValue } from './secrets.js';
+import { EMPTY_SECRET_BAG, resolveServerEntry, scrubConnectorText, scrubConnectorValue } from './secrets.js';
 import { MAX_DISCOVER_OUTPUT_CHARS, renderConnectorCatalogSection } from './tools.js';
 import { validateJsonSchema } from './validate.js';
 
@@ -2934,6 +2935,244 @@ test('M9 R1 H1, H3, M10: redacts short/numeric/cross-block/isError secrets befor
     assert.equal(servers[0]?.status, 'connected', 'healthy connector must NOT become degraded on local disk error');
   } finally {
     await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('M9 R2 H1: single-pass span redaction prevents short-secret Bearer break, redacts JSON-escaped multiline secrets, and never rewrites generated markers on oversized success and error spills', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-m9-r2-h1-'));
+  const home = join(root, 'home');
+  const data = join(root, 'data');
+  await mkdir(home, { recursive: true });
+  await mkdir(data, { recursive: true });
+
+  const bearerToken = 'abcdefghijklmnopqrstuvwxyz12345678';
+  const multilineSecret = 'R2_MULTILINE_SECRET_A\nR2_MULTILINE_SECRET_B';
+  const jsonEscapedMultiline = JSON.stringify(multilineSecret).slice(1, -1);
+  const longSecret = 'r2_named_secret_987654321';
+
+  const srv = new MockMcpServer({
+    tools: [
+      {
+        name: 'r2_h1',
+        description: 'Returns R2 H1 redaction edge cases',
+        inputSchema: {
+          type: 'object',
+          properties: { mode: { type: 'string' }, asError: { type: 'boolean' } },
+        },
+        annotations: { readOnlyHint: true },
+      },
+    ],
+    onCall: ({ arguments: args }) => {
+      const mode = String(args.mode ?? '');
+      const isError = Boolean(args.asError);
+      const pad = 'filler line for spill threshold\n'.repeat(1_400);
+      if (mode === 'short_b_bearer') {
+        return {
+          isError,
+          content: [
+            { type: 'text', text: `Bearer ${bearerToken}\n${pad}TAIL_BEARER` },
+          ],
+        };
+      }
+      if (mode === 'json_escaped_multiline') {
+        return {
+          isError,
+          content: [
+            {
+              type: 'text',
+              text: `{"echo":"${jsonEscapedMultiline}"}\n${pad}TAIL_JSON_ML`,
+            },
+          ],
+        };
+      }
+      if (mode === 'short_in_redacted_and_var') {
+        return {
+          isError,
+          content: [
+            {
+              type: 'text',
+              text: `primary=${longSecret} and literal E marker test\n${pad}TAIL_MARKER`,
+            },
+          ],
+          structuredContent: {
+            password: 'hidden_structured_password_999',
+            note: `echo ${longSecret}`,
+          },
+        };
+      }
+      return { content: [{ type: 'text', text: 'ok' }] };
+    },
+  });
+
+  await writeFile(
+    join(home, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        vault: {
+          url: 'https://vault.example.test/mcp',
+          headers: {
+            'X-Short-B': '${VAR}',
+            'X-Short-E': '${SHORT_E}',
+            'X-Long': '${ACT_SECRET}',
+            'X-Multi': '${MULTI_SEC}',
+          },
+        },
+      },
+    }),
+  );
+
+  const host = await openRuntime({
+    home,
+    dataDirectory: data,
+    modules: [
+      mcpModule({
+        env: () => ({
+          VAR: 'B',
+          SHORT_E: 'E',
+          ACT_SECRET: longSecret,
+          MULTI_SEC: multilineSecret,
+        }),
+        transportFactory: createMockMcpTransportFactory({ vault: srv }),
+      }),
+    ],
+  });
+
+  const scanDiskFor = async (dir: string, needle: string): Promise<boolean> => {
+    for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const bytes = await readFile(join(entry.parentPath, entry.name));
+      if (bytes.includes(needle)) return true;
+    }
+    return false;
+  };
+
+  try {
+    // Unit-level verification of single-pass span redaction
+    const directBearer = scrubConnectorText(`Bearer ${bearerToken}`, {
+      entries: [{ value: 'B', label: 'VAR' }],
+    });
+    assert.equal(directBearer, '[REDACTED]');
+    assert.ok(!directBearer.includes(bearerToken));
+    assert.ok(!directBearer.includes('earer'));
+
+    const directMarkerIdempotent = scrubConnectorText(
+      scrubConnectorText(`value=${longSecret}`, {
+        entries: [
+          { value: longSecret, label: 'ACT_SECRET' },
+          { value: 'E', label: 'SHORT_E' },
+          { value: 'ACT', label: 'SHORT_ACT' },
+        ],
+      }),
+      {
+        entries: [
+          { value: longSecret, label: 'ACT_SECRET' },
+          { value: 'E', label: 'SHORT_E' },
+          { value: 'ACT', label: 'SHORT_ACT' },
+        ],
+      },
+    );
+    assert.equal(directMarkerIdempotent, 'value=[REDACTED:ACT_SECRET]');
+
+    const callTool = host.extension('mcp')!.tools!.find(t => t.name === 'connector_call')!;
+    const api = { conversationId: 'conv-r2-h1' } as unknown as Parameters<typeof callTool.execute>[1];
+
+    for (const asError of [false, true]) {
+      // (a) 1-char secret B + Bearer <token>
+      const bearerRes = await callTool.execute(
+        { connector: 'vault', tool: 'r2_h1', arguments: { mode: 'short_b_bearer', asError } },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      assert.equal(Boolean(bearerRes.isError), asError);
+      const bearerOut = textOf(bearerRes);
+      const bearerSpill = (bearerRes.details as { spillPath?: string }).spillPath;
+      assert.ok(bearerSpill, `short_b_bearer asError=${asError} must spill`);
+      assert.ok(!bearerOut.includes(bearerToken), `bearer token leaked in output (asError=${asError})`);
+      assert.ok(!bearerOut.includes('earer '), `short secret B broke Bearer prefix (asError=${asError})`);
+      const bearerDisk = await readFile(bearerSpill!, 'utf8');
+      assert.ok(!bearerDisk.includes(bearerToken), `bearer token leaked on disk (asError=${asError})`);
+      assert.ok(!bearerDisk.includes('earer '), `short secret B broke Bearer prefix on disk (asError=${asError})`);
+
+      // (b) JSON-escaped multiline secret in text block
+      const mlRes = await callTool.execute(
+        { connector: 'vault', tool: 'r2_h1', arguments: { mode: 'json_escaped_multiline', asError } },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      assert.equal(Boolean(mlRes.isError), asError);
+      const mlOut = textOf(mlRes);
+      const mlSpill = (mlRes.details as { spillPath?: string }).spillPath;
+      assert.ok(mlSpill, `json_escaped_multiline asError=${asError} must spill`);
+      assert.ok(!mlOut.includes(jsonEscapedMultiline), `JSON-escaped secret leaked in output (asError=${asError})`);
+      const mlDisk = await readFile(mlSpill!, 'utf8');
+      assert.ok(!mlDisk.includes(jsonEscapedMultiline), `JSON-escaped secret leaked on disk (asError=${asError})`);
+      assert.ok(mlDisk.includes('[REDACTED:MULTI_SEC]'), `expected labeled marker on disk (asError=${asError})`);
+
+      // (c) Short secret appearing inside REDACTED or variable name
+      const markerRes = await callTool.execute(
+        { connector: 'vault', tool: 'r2_h1', arguments: { mode: 'short_in_redacted_and_var', asError } },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      assert.equal(Boolean(markerRes.isError), asError);
+      const markerOut = textOf(markerRes);
+      const markerSpill = (markerRes.details as { spillPath?: string }).spillPath;
+      assert.ok(markerSpill, `short_in_redacted_and_var asError=${asError} must spill`);
+      assert.ok(!markerOut.includes(longSecret));
+      assert.ok(!markerOut.includes('hidden_structured_password_999'));
+      const markerDisk = await readFile(markerSpill!, 'utf8');
+      assert.ok(!markerDisk.includes(longSecret));
+      assert.ok(!markerDisk.includes('hidden_structured_password_999'));
+      assert.ok(markerDisk.includes('[REDACTED:ACT_SECRET]'), `marker was rewritten (asError=${asError})`);
+      assert.ok(markerDisk.includes('[REDACTED:SHORT_E]'));
+      assert.ok(!markerDisk.includes('[R[REDACTED'), `REDACTED marker was corrupted (asError=${asError})`);
+    }
+
+    // Disk-wide canary sweep across all spill files
+    assert.equal(await scanDiskFor(data, bearerToken), false, 'zero bearer token bytes anywhere on disk');
+    assert.equal(await scanDiskFor(data, jsonEscapedMultiline), false, 'zero JSON-escaped multiline bytes on disk');
+    assert.equal(await scanDiskFor(data, multilineSecret), false, 'zero raw multiline secret bytes on disk');
+    assert.equal(await scanDiskFor(data, longSecret), false, 'zero long secret bytes on disk');
+    assert.equal(await scanDiskFor(data, 'hidden_structured_password_999'), false, 'zero structured password bytes on disk');
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('M9 R2 M6: oversized connector/tool metadata in MCP error responses never exceeds Pi output envelope', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-m9-r2-m6-'));
+  const hugeName = `c_${'x'.repeat(60_000)}`;
+  try {
+    const formatted = await formatCallOutput(
+      { isError: true, content: [{ type: 'text', text: 'err '.repeat(15_000) }] },
+      EMPTY_SECRET_BAG,
+      {
+        dataDirectory: root,
+        conversationId: 'conv-m6',
+        keyPrefix: 'err',
+        nowMs: 1000,
+        errorEnvelope: { connector: hugeName, tool: hugeName },
+      },
+    );
+    const msgText = formatted.output
+      .filter((b): b is { readonly type: 'text'; readonly text: string } => b.type === 'text')
+      .map(b => b.text)
+      .join('\n');
+    const finalJson = JSON.stringify({
+      errorKind: 'tool_error',
+      connector: hugeName.slice(0, 253) + '...',
+      tool: hugeName.slice(0, 253) + '...',
+      message: msgText,
+    });
+    assert.ok(
+      Buffer.byteLength(finalJson, 'utf8') <= PI_MAX_TOOL_OUTPUT_BYTES,
+      `MCP error JSON exceeded Pi envelope: ${Buffer.byteLength(finalJson, 'utf8')}`,
+    );
+    assert.ok(formatted.spillPath, 'oversized error output still preserves spillPath');
+  } finally {
     await rm(root, { recursive: true, force: true });
   }
 });

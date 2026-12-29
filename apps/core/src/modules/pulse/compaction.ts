@@ -5,7 +5,12 @@ import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js'
 import { hash, canonical } from '../../runtime/mind-store.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import type { EntryClassification } from '../conversations/registry.js';
-import { extractFileOps, formatFileOperations } from '../../runtime/context-files.js';
+import {
+  extractFileOps,
+  formatFileOperations,
+  sanitizeSummaryFileOpTags,
+  stripCanonicalFileOpsSection,
+} from '../../runtime/context-files.js';
 import { promptConstants } from './prompts.js';
 import { CompletionHttpError, CompletionLengthError } from '../../runtime/completion-errors.js';
 export const SUMMARIES_SCHEMA = `CREATE TABLE summaries(cache_key TEXT PRIMARY KEY, summary TEXT NOT NULL, degraded INTEGER NOT NULL, created_at INTEGER NOT NULL);`;
@@ -290,12 +295,13 @@ export function attachCompactionFileOps(
   entries: readonly EntryRecord[],
   messages: readonly Message[],
 ): string {
-  const { readFiles, modifiedFiles } = extractFileOps(entries, messages);
-  const block = formatFileOperations(readFiles, modifiedFiles);
-  if (!block) return summary;
-  const trimmed = summary.trimEnd();
-  if (trimmed.endsWith(block)) return summary;
-  return trimmed ? `${trimmed}\n\n${block}` : block;
+  const { readFiles, modifiedFiles, recentFiles } = extractFileOps(entries, messages);
+  const block = formatFileOperations(readFiles, modifiedFiles, recentFiles);
+  // Strip any existing canonical machine-generated section for idempotency, then sanitize all
+  // reserved file-operation tags in the untrusted summary body even when no real file ops exist.
+  const sanitizedBody = sanitizeSummaryFileOpTags(stripCanonicalFileOpsSection(summary)).trimEnd();
+  if (!block) return sanitizedBody;
+  return sanitizedBody ? `${sanitizedBody}\n\n${block}` : block;
 }
 
 export function mindCompaction(
@@ -339,12 +345,10 @@ export function mindCompaction(
           compaction.entries,
           compaction.messages,
         );
-        const fileOps = formatFileOperations(
-          ...(() => {
-            const extracted = extractFileOps(compaction.entries, compaction.messages);
-            return [extracted.readFiles, extracted.modifiedFiles] as const;
-          })(),
-        );
+        const fileOps = (() => {
+          const extracted = extractFileOps(compaction.entries, compaction.messages);
+          return formatFileOperations(extracted.readFiles, extracted.modifiedFiles, extracted.recentFiles);
+        })();
         key = Buffer.from(
           hash({
             conversationId: api.conversationId,

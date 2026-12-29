@@ -3,9 +3,15 @@ import { calculateContextTokens } from '@earendil-works/pi-ai/utils/estimate';
 import type { CompactionPolicy, CompactionSettings } from '@earendil-works/pi-durable';
 import type { ContextBudgetBand } from '@wivyn/protocol';
 import {
+  getTrustedInternalFragmentMeta,
+  markTrustedInternalFragment,
+  markTrustedInternalTailMessage,
+} from '../../runtime/internal-context.js';
+import {
   clearEligibleToolResults,
   DEFAULT_MIN_CLEAR_TOOL_RESULT_TOKENS,
   estimateMessageTokens,
+  measureClearedSavingsForKeys,
 } from './clearing.js';
 import {
   INTERNAL_CONTEXT_LABEL,
@@ -36,9 +42,23 @@ export type ContextThresholds = {
   readonly budgetCriticalPercent: number;
 };
 
+export type ClearingProjectionHint = {
+  /** Monotonically pinned cleared tool-result keys within the current compaction boundary. */
+  readonly pinnedClearedKeys?: ReadonlySet<string> | readonly string[] | undefined;
+  /**
+   * Map from 0-based post-compaction assistant index to the exact cleared tool-result keys that
+   * were active in the request that produced that assistant message's reported provider usage.
+   */
+  readonly clearedKeysByAssistantIndex?: ReadonlyMap<number, readonly string[]> | undefined;
+  /** Shorthand for pure unit callers: cleared keys already reflected in the newest trusted usage. */
+  readonly reportedUsageClearedKeys?: ReadonlySet<string> | readonly string[] | undefined;
+};
+
 export type ContextShapingResult = {
   readonly messages: readonly Message[];
   readonly clearedToolResults: number;
+  readonly clearedKeys: readonly string[];
+  readonly nextAssistantIndex: number;
   readonly savedTokens: number;
   readonly workingStateReminderCount: number;
   readonly hasWorkingStateReminder: boolean;
@@ -48,18 +68,6 @@ export type ContextShapingResult = {
   readonly blockingThreshold: number | null;
   readonly changed: boolean;
 };
-
-type InternalFragmentMeta = {
-  readonly compactionEntryId?: number | undefined;
-  readonly hasContextBudget?: boolean | undefined;
-};
-
-/**
- * Unforgeable provenance registry for Core-generated internal context blocks.
- * Owner-provided text, pasted XML, and summaries never appear in this map and
- * therefore cannot suppress internal injection or falsify observability inspection.
- */
-const TRUSTED_INTERNAL_FRAGMENTS = new WeakMap<object, InternalFragmentMeta>();
 
 function defaultPolicyForWindow(contextWindow: number): CompactionPolicy {
   const reserveTokens = Math.max(1_024, Math.min(32_768, Math.floor(contextWindow / 8)));
@@ -159,12 +167,18 @@ export function renderContextBudgetNote(params: {
   );
 }
 
+export type OccupancyEstimateDetails = {
+  readonly tokens: number;
+  readonly newestEligibleIdx: number;
+  readonly newestEligiblePostAssistantIdx: number | null;
+  readonly postCompactionAssistantCount: number;
+};
+
 /**
- * Single boundary-aware occupancy estimator shared by clearing and budget signaling.
- * Trusts provider-reported usage ONLY from assistant messages appended strictly after the active
- * compaction head boundary (matching Pi Durable's `estimateContext` and `models/context.ts`).
+ * Detailed boundary-aware occupancy estimator returning both raw occupancy (before prior-clearing
+ * reconstruction) and the exact assistant index whose provider usage was trusted.
  */
-export function estimateContextOccupancy(
+export function estimateContextOccupancyDetailed(
   messages: readonly Message[],
   options?: {
     /** Message index (inclusive) before which assistant usage is pre-compaction and must be ignored. */
@@ -177,11 +191,31 @@ export function estimateContextOccupancy(
      */
     readonly trustedUsageMessageIndex?: number | null | undefined;
   },
-): number {
+): OccupancyEstimateDetails {
   const tokenCounts = messages.map(estimateMessageTokens);
   const estimatedMessageSum = tokenCounts.reduce((sum, n) => sum + n, 0);
+  const minIndex = Math.max(0, options?.minUsageMessageIndex ?? 0);
+  const skipAssistants = Math.max(0, options?.preCompactionAssistantCount ?? 0);
+
+  let totalPostCompactionAssistants = 0;
+  let assistantSeenForCount = 0;
+  const postIndexByMessageIndex = new Map<number, number>();
+  for (let i = 0; i < messages.length; i++) {
+    if (messages[i]!.role !== 'assistant') continue;
+    if (assistantSeenForCount >= skipAssistants && i >= minIndex) {
+      postIndexByMessageIndex.set(i, totalPostCompactionAssistants);
+      totalPostCompactionAssistants++;
+    }
+    assistantSeenForCount++;
+  }
+
   if (options?.trustedUsageMessageIndex === null) {
-    return estimatedMessageSum;
+    return {
+      tokens: estimatedMessageSum,
+      newestEligibleIdx: -1,
+      newestEligiblePostAssistantIdx: null,
+      postCompactionAssistantCount: totalPostCompactionAssistants,
+    };
   }
 
   let newestEligibleIdx = -1;
@@ -198,9 +232,6 @@ export function estimateContextOccupancy(
       }
     }
   } else {
-    const minIndex = Math.max(0, options?.minUsageMessageIndex ?? 0);
-    const skipAssistants = Math.max(0, options?.preCompactionAssistantCount ?? 0);
-
     // Determine the message indices of assistant messages strictly after the compaction boundary.
     let assistantSeen = 0;
     let latestPrefixTimestamp = Number.NEGATIVE_INFINITY;
@@ -233,17 +264,50 @@ export function estimateContextOccupancy(
     for (let i = newestEligibleIdx + 1; i < tokenCounts.length; i++) {
       trailing += tokenCounts[i]!;
     }
-    return newestEligibleReported + trailing;
+    return {
+      tokens: newestEligibleReported + trailing,
+      newestEligibleIdx,
+      newestEligiblePostAssistantIdx: postIndexByMessageIndex.get(newestEligibleIdx) ?? null,
+      postCompactionAssistantCount: totalPostCompactionAssistants,
+    };
   }
 
-  return estimatedMessageSum;
+  return {
+    tokens: estimatedMessageSum,
+    newestEligibleIdx: -1,
+    newestEligiblePostAssistantIdx: null,
+    postCompactionAssistantCount: totalPostCompactionAssistants,
+  };
+}
+
+/**
+ * Single boundary-aware occupancy estimator shared by clearing and budget signaling.
+ * Trusts provider-reported usage ONLY from assistant messages appended strictly after the active
+ * compaction head boundary (matching Pi Durable's `estimateContext` and `models/context.ts`).
+ */
+export function estimateContextOccupancy(
+  messages: readonly Message[],
+  options?: {
+    /** Message index (inclusive) before which assistant usage is pre-compaction and must be ignored. */
+    readonly minUsageMessageIndex?: number | undefined;
+    /** Number of leading assistant messages contributed at or before the compaction head (must be ignored). */
+    readonly preCompactionAssistantCount?: number | undefined;
+    /**
+     * Explicit message index of the newest post-compaction assistant message whose reported usage is
+     * trusted (`null` means compaction occurred with no subsequent assistant usage yet).
+     */
+    readonly trustedUsageMessageIndex?: number | null | undefined;
+  },
+): number {
+  return estimateContextOccupancyDetailed(messages, options).tokens;
 }
 
 function hasTrustedWorkingState(messages: readonly Message[], compactionEntryId: number): boolean {
   for (const msg of messages) {
-    if (msg.role !== 'user' || typeof msg.content === 'string') continue;
+    if (msg.role !== 'user' && msg.role !== 'toolResult') continue;
+    if (typeof msg.content === 'string') continue;
     for (const block of msg.content) {
-      if (TRUSTED_INTERNAL_FRAGMENTS.get(block)?.compactionEntryId === compactionEntryId) {
+      if (getTrustedInternalFragmentMeta(block)?.compactionEntryId === compactionEntryId) {
         return true;
       }
     }
@@ -253,9 +317,10 @@ function hasTrustedWorkingState(messages: readonly Message[], compactionEntryId:
 
 function hasTrustedContextBudget(messages: readonly Message[]): boolean {
   for (const msg of messages) {
-    if (msg.role !== 'user' || typeof msg.content === 'string') continue;
+    if (msg.role !== 'user' && msg.role !== 'toolResult') continue;
+    if (typeof msg.content === 'string') continue;
     for (const block of msg.content) {
-      if (TRUSTED_INTERNAL_FRAGMENTS.get(block)?.hasContextBudget) {
+      if (getTrustedInternalFragmentMeta(block)?.hasContextBudget) {
         return true;
       }
     }
@@ -317,26 +382,39 @@ function attachInternalTailFragment(
       },
     ];
   }
-  return [
-    ...messages,
-    {
-      role: 'user',
-      content: [fragment],
-      timestamp: nowMs,
-    },
-  ];
+  // Attach directly onto a trailing `toolResult` rather than appending a standalone `user` message:
+  // Google serializes function responses as `user` turns, Anthropic serializes tool_result blocks as
+  // `user` turns, and OpenAI Completions emits a follow-up `user` turn for tool-result images —
+  // appending a standalone `user` message after `toolResult` causes incompatible `user -> user` turns
+  // on strict alternating-role providers. Shallow-copying preserves durable entries untouched.
+  if (last?.role === 'toolResult') {
+    return [
+      ...messages.slice(0, -1),
+      {
+        ...last,
+        content: [...last.content, fragment],
+      },
+    ];
+  }
+  const standalone: Message = {
+    role: 'user',
+    content: [fragment],
+    timestamp: nowMs,
+  };
+  markTrustedInternalTailMessage(standalone);
+  return [...messages, standalone];
 }
 
 /**
  * Pure, deterministic M9 request shaper shared by `GenerationHooks.beforeRequest` and `observability.inspect`:
- * 1. Threshold-gated restorable tool-result clearing (§2) using boundary-aware occupancy
+ * 1. Threshold-gated, monotonic restorable tool-result clearing (§2) using boundary-aware unshaped occupancy
  * 2. Post-compaction working-state tail reminder (§1), idempotent per compaction entry ID
  * 3. Context-budget tail signal at >=70% / >=85% occupancy (§4.3)
  *
  * Provider-compatible tail composition: attaches internal context as a separate text content part on the
- * trailing `role: 'user'` message when one exists (preventing adjacent `user -> user` sequences while
- * preserving canonical owner content without mutating input objects), and appends a standalone internal
- * user message only when the trailing message is not `role: 'user'`.
+ * trailing `user` or `toolResult` message (preventing adjacent `user -> user` sequences across Google,
+ * OpenAI Completions image tool results, and Anthropic without mutating input objects), and appends a
+ * standalone internal `user` message only when neither trails (e.g. trailing `assistant`).
  */
 export function shapeRequestMessages(input: {
   readonly messages: readonly Message[];
@@ -349,6 +427,8 @@ export function shapeRequestMessages(input: {
   readonly preCompactionAssistantCount?: number | undefined;
   /** Explicit index of newest trusted post-compaction assistant message (`null` = none). */
   readonly trustedUsageMessageIndex?: number | null | undefined;
+  /** Prior clearing projection state within the active compaction boundary (prevents oscillation & double-counting). */
+  readonly clearingState?: ClearingProjectionHint | undefined;
   /** True when the active context starts with a `pi.compaction` entry. */
   readonly hasCompactionHead?: boolean | undefined;
   /** Canonical spill directories allowed for this conversation (validates `details.spillPath`). */
@@ -359,30 +439,57 @@ export function shapeRequestMessages(input: {
   const { thresholds, workingState, nowMs } = input;
   let currentMessages = input.messages;
   let clearedToolResults = 0;
+  let clearedKeys: readonly string[] = [];
   let savedTokens = 0;
 
-  const occupancyBefore = estimateContextOccupancy(currentMessages, {
+  const occupancyDetails = estimateContextOccupancyDetailed(currentMessages, {
     minUsageMessageIndex: input.minUsageMessageIndex,
     preCompactionAssistantCount: input.preCompactionAssistantCount,
     trustedUsageMessageIndex: input.trustedUsageMessageIndex,
   });
+
+  // Reconstruct the unshaped baseline before deciding clearing eligibility: when provider-reported
+  // usage came from a prior request that already cleared some tool results, add those prior savings
+  // back so we neither restore cleared results prematurely nor subtract the same savings twice.
+  let priorReportedSavedTokens = 0;
+  if (occupancyDetails.newestEligibleIdx >= 0 && input.clearingState) {
+    const keysForReported =
+      input.clearingState.reportedUsageClearedKeys ??
+      (occupancyDetails.newestEligiblePostAssistantIdx !== null
+        ? input.clearingState.clearedKeysByAssistantIndex?.get(
+            occupancyDetails.newestEligiblePostAssistantIdx,
+          )
+        : undefined);
+    if (keysForReported) {
+      priorReportedSavedTokens = measureClearedSavingsForKeys(currentMessages, keysForReported, {
+        beforeMessageIndex: occupancyDetails.newestEligibleIdx,
+        minToolResultTokens: thresholds?.minToolResultTokens,
+        allowedSpillDirs: input.allowedSpillDirs,
+        trustedBashSpillPaths: input.trustedBashSpillPaths,
+      });
+    }
+  }
+  const unshapedOccupancy = occupancyDetails.tokens + priorReportedSavedTokens;
 
   if (thresholds) {
     const cleared = clearEligibleToolResults(currentMessages, {
       clearingThresholdTokens: thresholds.clearingThresholdTokens,
       keepRecentTokens: thresholds.keepRecentTokens,
       minToolResultTokens: thresholds.minToolResultTokens,
-      currentOccupancyTokens: occupancyBefore,
+      currentOccupancyTokens: unshapedOccupancy,
+      pinnedClearedKeys: input.clearingState?.pinnedClearedKeys,
       allowedSpillDirs: input.allowedSpillDirs,
       trustedBashSpillPaths: input.trustedBashSpillPaths,
     });
     currentMessages = cleared.messages;
     clearedToolResults = cleared.clearedCount;
+    clearedKeys = cleared.clearedKeys;
     savedTokens = cleared.savedTokens;
   }
 
-  // Apply estimated clearing savings consistently against the same boundary-aware occupancy baseline.
-  const effectiveTokens = Math.max(0, occupancyBefore - savedTokens);
+  // Compute effective occupancy strictly relative to the reconstructed unshaped baseline
+  // (= reportedUsage + trailing - (savedTokens - priorReportedSavedTokens)).
+  const effectiveTokens = Math.max(0, unshapedOccupancy - savedTokens);
 
   const tailBlocks: string[] = [];
   let workingStateReminderCount = 0;
@@ -427,7 +534,7 @@ export function shapeRequestMessages(input: {
 
   if (tailBlocks.length > 0) {
     const fragment: TextContent = { type: 'text', text: tailBlocks.join('\n\n') };
-    TRUSTED_INTERNAL_FRAGMENTS.set(fragment, {
+    markTrustedInternalFragment(fragment, {
       ...(attachedCompactionId !== undefined ? { compactionEntryId: attachedCompactionId } : {}),
       ...(attachedBudgetNote ? { hasContextBudget: true } : {}),
     });
@@ -441,6 +548,8 @@ export function shapeRequestMessages(input: {
   return {
     messages: currentMessages,
     clearedToolResults,
+    clearedKeys,
+    nextAssistantIndex: occupancyDetails.postCompactionAssistantCount,
     savedTokens,
     workingStateReminderCount,
     hasWorkingStateReminder: workingStateReminderCount > 0,

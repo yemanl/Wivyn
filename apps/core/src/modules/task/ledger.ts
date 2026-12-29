@@ -225,6 +225,32 @@ export async function openTasksLedger(directory: string, now: () => number) {
     return rows.map(toRecord);
   }
 
+  function listActiveFirstByOwner(
+    ownerConversationId: string,
+    options?: { limit?: number },
+  ): BackgroundTaskRecord[] {
+    const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
+    // Prioritize active (queued/running) and unreported (finished/failed with reported_at IS NULL)
+    // tasks ahead of settled history so `task({ action: "list" })` always exposes recoverable active
+    // work even when >100 newer settled tasks exist.
+    const rows = db
+      .prepare(
+        `SELECT * FROM background_tasks
+         WHERE owner_conversation_id = ?
+         ORDER BY
+           CASE
+             WHEN status IN ('queued', 'running') THEN 0
+             WHEN status IN ('finished', 'failed') AND reported_at IS NULL THEN 1
+             ELSE 2
+           END ASC,
+           created_at DESC,
+           rowid DESC
+         LIMIT ?`,
+      )
+      .all(ownerConversationId, limit) as DbRow[];
+    return rows.map(toRecord);
+  }
+
   function listActiveOrUnreportedByOwner(
     ownerConversationId: string,
     options?: { limit?: number },
@@ -427,6 +453,7 @@ export async function openTasksLedger(directory: string, now: () => number) {
     getByReportRequestId,
     insertQueued,
     listByOwner,
+    listActiveFirstByOwner,
     listActiveOrUnreportedByOwner,
     listTasksForBriefing,
     listUnsettled,

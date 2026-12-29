@@ -11,7 +11,9 @@ import {
 import type { McpServer, McpServerStatus } from '@wivyn/protocol';
 import { canonical } from '../../runtime/mind-store.js';
 import {
+  boundMetadataString,
   countLines,
+  enforceJsonOutputEnvelope,
   PI_MAX_TOOL_OUTPUT_BYTES,
   PI_MAX_TOOL_OUTPUT_LINES,
   spillAndTruncate,
@@ -19,10 +21,12 @@ import {
 } from '../../runtime/tool-output.js';
 import {
   type ConnectorSecretBag,
+  type TextRange,
   resolveServerEntry,
+  scrubConnectorJsonBlock,
   scrubConnectorText,
+  scrubConnectorTextWithEdits,
   scrubConnectorValue,
-  scrubExactSecrets,
 } from './secrets.js';
 import type {
   ConnectorCallDetails,
@@ -248,12 +252,21 @@ export async function formatCallOutput(
 }> {
   const result = (raw && typeof raw === 'object' ? raw : {}) as CallToolResultShape;
   const isError = Boolean(result.isError);
-  const rawBlocks: ConnectorToolOutput[] = [];
+  type RawBlock =
+    | { readonly type: 'image'; readonly data: string; readonly mimeType: string }
+    | {
+        readonly type: 'text';
+        readonly text: string;
+        readonly protectedRanges?: readonly TextRange[];
+        readonly skipTierA?: boolean;
+      };
+
+  const rawBlocks: RawBlock[] = [];
   let imageCount = 0;
 
   for (const item of result.content ?? []) {
     if (item.type === 'text' && typeof item.text === 'string') {
-      rawBlocks.push({ type: 'text', text: scrubConnectorText(item.text, secrets) });
+      rawBlocks.push({ type: 'text', text: item.text });
     } else if (
       item.type === 'image' &&
       typeof item.data === 'string' &&
@@ -269,14 +282,24 @@ export async function formatCallOutput(
         });
       }
     } else {
-      const scrubbed = scrubConnectorValue(item, secrets, { redactSecretKeys: true });
-      rawBlocks.push({ type: 'text', text: scrubExactSecrets(JSON.stringify(scrubbed), secrets) });
+      const jsonBlock = scrubConnectorJsonBlock(item, secrets);
+      rawBlocks.push({
+        type: 'text',
+        text: jsonBlock.text,
+        protectedRanges: jsonBlock.protectedRanges,
+        skipTierA: true,
+      });
     }
   }
 
   if (result.structuredContent !== undefined) {
-    const scrubbedStructured = scrubConnectorValue(result.structuredContent, secrets, { redactSecretKeys: true });
-    rawBlocks.push({ type: 'text', text: scrubExactSecrets(JSON.stringify(scrubbedStructured), secrets) });
+    const jsonBlock = scrubConnectorJsonBlock(result.structuredContent, secrets);
+    rawBlocks.push({
+      type: 'text',
+      text: jsonBlock.text,
+      protectedRanges: jsonBlock.protectedRanges,
+      skipTierA: true,
+    });
   }
 
   if (rawBlocks.length === 0) {
@@ -284,22 +307,55 @@ export async function formatCallOutput(
       raw && typeof raw === 'object' && !Array.isArray(raw)
         ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([k]) => k !== '_meta'))
         : raw;
-    const scrubbedFallback = scrubConnectorValue(fallback, secrets, { redactSecretKeys: true });
-    rawBlocks.push({ type: 'text', text: scrubExactSecrets(JSON.stringify(scrubbedFallback), secrets) });
+    const jsonBlock = scrubConnectorJsonBlock(fallback, secrets);
+    rawBlocks.push({
+      type: 'text',
+      text: jsonBlock.text,
+      protectedRanges: jsonBlock.protectedRanges,
+      skipTierA: true,
+    });
   }
 
   const imageBlocks: ConnectorToolOutput[] = [];
-  const redactedTextParts: string[] = [];
-  for (const block of rawBlocks) {
-    if (block.type === 'image') imageBlocks.push(block);
-    else redactedTextParts.push(block.text);
+  const textEntries: Array<{
+    readonly rawBlockIndex: number;
+    readonly text: string;
+    readonly start: number;
+    readonly end: number;
+  }> = [];
+  const protectedRanges: TextRange[] = [];
+  const skipTierARanges: TextRange[] = [];
+  const textParts: string[] = [];
+  let offset = 0;
+
+  for (let i = 0; i < rawBlocks.length; i++) {
+    const block = rawBlocks[i]!;
+    if (block.type === 'image') {
+      imageBlocks.push(block);
+      continue;
+    }
+    if (textParts.length > 0) offset += 1; // '\n' separator
+    const start = offset;
+    const end = start + block.text.length;
+    textEntries.push({ rawBlockIndex: i, text: block.text, start, end });
+    textParts.push(block.text);
+    if (block.protectedRanges) {
+      for (const r of block.protectedRanges) {
+        protectedRanges.push({ start: start + r.start, end: start + r.end });
+      }
+    }
+    if (block.skipTierA && end > start) {
+      skipTierARanges.push({ start, end });
+    }
+    offset = end;
   }
 
-  // Strictly post-redaction: run a final exact-secret redaction pass over the complete joined text
-  // (catching cross-block multiline resolved secrets and serialized echoes) BEFORE size checks or spilling.
-  const joinedBeforeFinalPass = redactedTextParts.join('\n');
-  const redactedFullText = scrubExactSecrets(joinedBeforeFinalPass, secrets);
-  const crossBlockRedacted = redactedFullText !== joinedBeforeFinalPass;
+  // Strictly post-redaction: run ONE single-pass span-based assembly-level redaction pass over the
+  // full joined text (both exact secrets + Tier A patterns against original content) BEFORE size
+  // checks or spilling, without rewriting already-rendered markers from structured blocks.
+  const joinedRawText = textParts.join('\n');
+  const assembly = scrubConnectorTextWithEdits(joinedRawText, secrets, protectedRanges, skipTierARanges);
+  const redactedFullText = assembly.text;
   const originalChars = redactedFullText.length;
 
   const jsonEncoded = isError && Boolean(spill?.errorEnvelope);
@@ -308,14 +364,14 @@ export async function formatCallOutput(
       ? Buffer.byteLength(
           JSON.stringify({
             errorKind: 'tool_error',
-            connector: spill.errorEnvelope.connector,
-            tool: spill.errorEnvelope.tool,
+            connector: boundMetadataString(spill.errorEnvelope.connector, 256),
+            tool: boundMetadataString(spill.errorEnvelope.tool, 256),
             message: '',
           }),
           'utf8',
         )
       : 0;
-  const maxBytes = Math.max(256, PI_MAX_TOOL_OUTPUT_BYTES - errorEnvelopeBytes);
+  const maxBytes = Math.max(0, PI_MAX_TOOL_OUTPUT_BYTES - errorEnvelopeBytes);
   const maxLines = PI_MAX_TOOL_OUTPUT_LINES;
 
   const fitsUntruncated = (() => {
@@ -333,14 +389,38 @@ export async function formatCallOutput(
   })();
 
   if (fitsUntruncated) {
-    return {
-      output: crossBlockRedacted
-        ? [...imageBlocks, { type: 'text', text: redactedFullText }]
-        : rawBlocks,
-      isError,
-      truncated: false,
-      originalChars,
-    };
+    if (textEntries.length === 0) {
+      return { output: imageBlocks, isError, truncated: false, originalChars };
+    }
+    const crossedBoundary = assembly.edits.some(
+      edit => !textEntries.some(entry => edit.start >= entry.start && edit.end <= entry.end),
+    );
+    if (crossedBoundary) {
+      return {
+        output: [...imageBlocks, { type: 'text', text: redactedFullText }],
+        isError,
+        truncated: false,
+        originalChars,
+      };
+    }
+    // Apply per-block local edits to preserve original block boundaries and image interleaving.
+    const perBlockText = new Map<number, string>();
+    for (const entry of textEntries) {
+      let out = '';
+      let cursor = entry.start;
+      for (const edit of assembly.edits) {
+        if (edit.end <= entry.start) continue;
+        if (edit.start >= entry.end) break;
+        out += joinedRawText.slice(cursor, edit.start) + edit.replacement;
+        cursor = edit.end;
+      }
+      out += joinedRawText.slice(cursor, entry.end);
+      perBlockText.set(entry.rawBlockIndex, out);
+    }
+    const rebuilt: ConnectorToolOutput[] = rawBlocks.map((block, idx) =>
+      block.type === 'image' ? block : { type: 'text', text: perBlockText.get(idx) ?? '' },
+    );
+    return { output: rebuilt, isError, truncated: false, originalChars };
   }
 
   try {
@@ -435,9 +515,26 @@ function makeErrorOutcome(
   extraDetails?: Partial<ConnectorCallDetails>,
 ): ConnectorCallOutcome {
   const latencyMs = Math.max(0, Math.round(now() - startMs));
+  const safeConnector = boundMetadataString(connector, 256);
+  const safeTool = boundMetadataString(tool, 256);
+  const serialized = enforceJsonOutputEnvelope(
+    { errorKind, connector: safeConnector, tool: safeTool, ...payload },
+    () => ({
+      errorKind,
+      connector: boundMetadataString(connector, 128),
+      tool: boundMetadataString(tool, 128),
+      message:
+        typeof payload.message === 'string'
+          ? boundMetadataString(payload.message, 512)
+          : 'Connector error exceeded output envelope.',
+      ...(extraDetails?.spillPath ? { spillPath: extraDetails.spillPath } : {}),
+      ...(extraDetails?.originalChars !== undefined ? { originalChars: extraDetails.originalChars } : {}),
+      ...(extraDetails?.spillError ? { spillError: boundMetadataString(extraDetails.spillError, 128) } : {}),
+    }),
+  );
   return {
     isError: true,
-    output: [{ type: 'text', text: JSON.stringify({ errorKind, connector, tool, ...payload }) }],
+    output: [{ type: 'text', text: serialized }],
     details: {
       connector,
       tool,
@@ -549,7 +646,7 @@ export async function executeConnectorCall(
         message: !toolDef
           ? `Tool "${toolName}" was not found on connector "${connector}".`
           : `Arguments failed schema validation for "${connector}.${toolName}".`,
-        validationErrors: validationErrors.map(e => scrubConnectorText(e, rt.secrets).slice(0, 500)),
+        validationErrors: validationErrors.slice(0, 20).map(e => scrubConnectorText(e, rt.secrets).slice(0, 500)),
         ...boundedSchemaPayload(toolDef?.inputSchema, rt.secrets),
         schemaVersion: rt.schemaVersion,
         ...(!toolDef ? { availableTools: [...rt.tools.keys()].sort().slice(0, 20) } : {}),

@@ -150,6 +150,34 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   }
 
   const sections: string[] = [];
+  const hasTodos = input.todos.length > 0;
+  const hasPlan = Boolean(input.activePlan?.trim());
+  const hasTasks = input.tasks.length > 0 || extraOmittedTasks > 0;
+  const hasProcesses = input.processes.length > 0;
+  const hasFiles = input.recentFiles.length > 0;
+  const hasDelegation = Boolean(input.originalDelegation?.trim());
+
+  const nonEmptyFlags = [hasTodos, hasPlan, hasTasks, hasProcesses, hasFiles, hasDelegation];
+  const laterNonEmptyAfter = (idx: number): number => {
+    let count = 0;
+    for (let i = idx + 1; i < nonEmptyFlags.length; i++) {
+      if (nonEmptyFlags[i]) count++;
+    }
+    return count;
+  };
+
+  // Reserve a modest recovery allowance for remaining non-empty sections so an oversized earlier
+  // section (e.g. a huge active plan) never starves lower-priority sections out of even a recovery hint.
+  const fitsSectionWithReserve = (sectionIdx: number) => {
+    const laterCount = laterNonEmptyAfter(sectionIdx);
+    const reserved = laterCount > 0 ? Math.min(Math.floor(maxTokens * 0.25), laterCount * 45) : 0;
+    const effectiveLimit = Math.max(1, maxTokens - reserved);
+    return (candidateSection: string): boolean => {
+      const candidateBody =
+        sections.length > 0 ? `${sections.join('\n\n')}\n\n${candidateSection}` : candidateSection;
+      return estimateTextTokens(renderFull(candidateBody)) <= effectiveLimit;
+    };
+  };
   const fitsNextSection = (candidateSection: string): boolean => {
     const candidateBody =
       sections.length > 0 ? `${sections.join('\n\n')}\n\n${candidateSection}` : candidateSection;
@@ -162,33 +190,33 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   };
 
   // 1. Todo list with statuses (TodoDoc)
-  if (input.todos.length > 0) {
+  if (hasTodos) {
     const done = input.todos.filter(t => t.status === 'completed').length;
     const todoLines = input.todos.map(t => `- ${TODO_MARKS[t.status]} ${t.content}`);
     pushSection(
       fitListSection(
         `### Todos (${done}/${input.todos.length} done)`,
         todoLines,
-        fitsNextSection,
-        omitted => `- ... (${omitted} additional todo${omitted === 1 ? '' : 's'} truncated)`,
+        fitsSectionWithReserve(0),
+        omitted => `- ... (${omitted} additional todo${omitted === 1 ? '' : 's'} omitted to fit reminder budget)`,
       ),
     );
   }
 
   // 2. Active plan text (PlanDoc)
-  if (input.activePlan?.trim()) {
+  if (hasPlan) {
     pushSection(
       fitTextSection(
         '### Active Plan',
-        input.activePlan,
-        fitsNextSection,
-        '... (plan truncated to working-state budget)',
+        input.activePlan!,
+        fitsSectionWithReserve(1),
+        '... (plan truncated to working-state budget; remaining steps are tracked in the todos above and compaction summary)',
       ),
     );
   }
 
   // 3. Queued/running + unreported finished background tasks
-  if (input.tasks.length > 0 || extraOmittedTasks > 0) {
+  if (hasTasks) {
     const taskLines = input.tasks.map(
       t => `- ${t.id} [${t.status}] (${t.kind}) ${sliceUnicodePrefix(t.description, 120)}`,
     );
@@ -196,7 +224,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
       fitListSection(
         '### Background Tasks',
         taskLines,
-        fitsNextSection,
+        fitsSectionWithReserve(2),
         omitted => `- ... (${omitted} more task${omitted === 1 ? '' : 's'} omitted; call task({ action: "list" }))`,
         extraOmittedTasks,
       ),
@@ -204,7 +232,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   }
 
   // 4. Running background processes
-  if (input.processes.length > 0) {
+  if (hasProcesses) {
     const procLines = input.processes.map(p => {
       const cmd = sliceUnicodePrefix(p.command.split('\n')[0]!.trim(), 140);
       return `- ${p.id}: ${cmd} (in ${p.cwd})`;
@@ -213,34 +241,35 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
       fitListSection(
         '### Running Processes',
         procLines,
-        fitsNextSection,
+        fitsSectionWithReserve(3),
         omitted =>
-          `- ... (${omitted} more running process${omitted === 1 ? '' : 'es'} omitted due to working-state budget)`,
+          `- ... (${omitted} more running process${omitted === 1 ? '' : 'es'} omitted; inspect running jobs via bash ps if needed)`,
       ),
     );
   }
 
   // 5. Five most recently read or edited file paths (paths only, never contents)
-  if (input.recentFiles.length > 0) {
+  if (hasFiles) {
     const fileLines = input.recentFiles.slice(0, 5).map(path => `- ${path}`);
     pushSection(
       fitListSection(
         '### Recent Files',
         fileLines,
-        fitsNextSection,
-        omitted => `- ... (${omitted} more recent file path${omitted === 1 ? '' : 's'} omitted; use read to inspect)`,
+        fitsSectionWithReserve(4),
+        omitted =>
+          `- ... (${omitted} more recent file path${omitted === 1 ? '' : 's'} omitted; check <wivyn-file-ops> in the compaction summary or use find)`,
       ),
     );
   }
 
   // 6. Original delegation text when trimmed out of the kept window
-  if (input.originalDelegation?.trim()) {
+  if (hasDelegation) {
     pushSection(
       fitTextSection(
         '### Original Delegation',
-        input.originalDelegation,
+        input.originalDelegation!,
         fitsNextSection,
-        '... (delegation truncated; earlier turns compacted)',
+        '... (delegation truncated; use session_search to inspect the full earlier request)',
       ),
     );
   }
