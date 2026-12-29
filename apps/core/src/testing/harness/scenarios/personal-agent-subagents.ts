@@ -353,12 +353,12 @@ export const personalAgentSubagentScenarios: readonly HarnessScenario[] = [
             apiKey: 'synthetic',
             models: [
               { id: 'main-model', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
-              { id: 'gemini-4-neon', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
+              { id: 'custom-explorer-model', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
             ],
           },
           defaultModel: 'main-model',
           compaction: { enabled: true, thresholdPercent: 85 },
-          slots: { subagentExplorer: 'gemini-4-neon' },
+          slots: { subagentExplorer: 'custom-explorer-model' },
         });
 
         const conversationId = await core.root();
@@ -375,7 +375,7 @@ export const personalAgentSubagentScenarios: readonly HarnessScenario[] = [
           forkedChildPayload.includes('M11_PARENT_SUMMARY_KEEP');
         const forkStrippedToolResult = !forkedChildPayload.includes('M11_RAW_TOOL_PAYLOAD_MUST_STRIP');
         const interruptRedirected = interruptWaitOut.includes('M11_REDIRECT_COMPLETE');
-        const slotApplied = observedSlotModel === 'gemini-4-neon';
+        const slotApplied = observedSlotModel === 'custom-explorer-model';
         const badModelRejected =
           /not configured/i.test(badModelOut) &&
           items.some(i => i.type === 'tool' && i.callId === 'm11-sp-bad-model' && i.status === 'error');

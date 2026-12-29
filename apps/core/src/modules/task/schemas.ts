@@ -71,7 +71,7 @@ export const spawnParameters = Type.Object({
       minLength: 1,
       maxLength: 200,
       description:
-        'Optional configured subagent model slot for GPT-6.3 Astra, Gemini Neon or Gemini Helium (`subagentDefault`, `subagentExplorer`, `subagentWorker`). Omit to use the role slot or inherit the parent model.',
+        'Optional configured subagent model slot using any available model in the user model configuration (`subagentDefault`, `subagentExplorer`, `subagentWorker`). Omit to use the role slot or inherit the parent model.',
     }),
   ),
   reasoning_effort: Type.Optional(thinkingEffortParam),
@@ -195,9 +195,6 @@ export function resolveSubagentModelAndThinking(
   const slot = (trimmedRequested || roleToModelSlot(params.role)) as ModelSlot;
   const chosen = modelsApi?.slotModel(slot);
   if (chosen) {
-    if (!/^(?:(?:(?:codex|openai)\/)?gpt-6\.3-astra|(?:(?:google|gemini)\/)?gemini(?:-4)?-(?:neon|helium))$/.test(chosen.modelId)) {
-      return { ok: false, error: 'Subagent slot must resolve to GPT-6.3 Astra, Gemini Neon or Gemini Helium.' };
-    }
     resolvedModel = chosen;
     overriddenModel = Boolean(trimmedRequested) || chosen.modelId !== params.parentModel?.modelId;
   } else if (trimmedRequested) {

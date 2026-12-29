@@ -127,9 +127,9 @@ test('model and reasoning_effort overrides allow only configured subagent slots 
       apiKey: 'test-key',
       models: [
         { id: 'main-model', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
-        { id: 'gemini-4-neon', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
+        { id: 'custom-explorer-model', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
         {
-          id: 'gpt-6.3-astra',
+          id: 'other/custom-worker',
           contextWindow: 128_000,
           maxTokens: 8_192,
           reasoning: true,
@@ -141,8 +141,8 @@ test('model and reasoning_effort overrides allow only configured subagent slots 
     defaultModel: 'main-model',
     compaction: { enabled: true, thresholdPercent: 85 },
     slots: {
-      subagentExplorer: 'gemini-4-neon',
-      subagentWorker: 'gpt-6.3-astra',
+      subagentExplorer: 'custom-explorer-model',
+      subagentWorker: 'other/custom-worker',
     },
   });
 
@@ -159,16 +159,16 @@ test('model and reasoning_effort overrides allow only configured subagent slots 
 
   assert.equal(
     observedModels.explorerSlot,
-    'gemini-4-neon',
+    'custom-explorer-model',
     'explorer role uses configured subagentExplorer slot',
   );
-  assert.equal(observedModels.explicit, 'gpt-6.3-astra', 'explicit configured slot override works');
+  assert.equal(observedModels.explicit, 'other/custom-worker', 'explicit configured slot override works');
   assert.match(unconfiguredError, /not configured/i);
   const workerRow = ctx
     .use('task')
     .listTasks(convId)
     .find(r => r.prompt === 'MODEL_EXPLICIT_OVERRIDE');
-  assert.equal(workerRow?.modelId, 'gpt-6.3-astra');
+  assert.equal(workerRow?.modelId, 'other/custom-worker');
   assert.equal(workerRow?.thinkingLevel, 'high');
 });
 
@@ -362,30 +362,33 @@ test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches fo
   }
 });
 
-test('explicit and role slots reject forbidden model identities and direct model names', () => {
-  for (const modelId of [
-    'codex/gpt-6-luna',
-    'gpt-6-terra',
-    'gemini-4-carbon',
-    'worker-pro',
-    'other/gpt-6.3-astra',
-    'gemini-4-helium',
-  ]) {
+test('explicit and role slots use any available configured model and reject unknown or unavailable models', () => {
+  for (const modelId of ['custom-explorer-model', 'other/custom-worker', 'worker-pro']) {
     const ctx = {
       has: () => true,
       use: () => ({
-        slotModel: () => ({ provider: 'gateway', modelId }),
+        slotModel: (slot: string) =>
+          slot === 'subagentWorker' ? { provider: 'gateway', modelId } : undefined,
         thinkingFor: () => 'off',
       }),
     } as unknown as ModuleContext;
-    for (const requestedModel of [undefined, 'subagentWorker', modelId]) {
-      const result = resolveSubagentModelAndThinking(ctx, {
-        role: 'worker',
-        requestedModel,
-        parentThinking: undefined,
-        parentModel: undefined,
-      });
-      assert.equal(result.ok, modelId === 'gemini-4-helium' && requestedModel !== modelId);
+    const base = { role: 'worker' as const, parentThinking: undefined, parentModel: undefined };
+    for (const requestedModel of [undefined, 'subagentWorker']) {
+      const result = resolveSubagentModelAndThinking(ctx, { ...base, requestedModel });
+      assert.equal(result.ok, true);
+      if (result.ok) assert.deepEqual(result.model, { provider: 'gateway', modelId });
     }
+    for (const requestedModel of [modelId, 'unknown-model', 'subagentDefault']) {
+      const result = resolveSubagentModelAndThinking(ctx, { ...base, requestedModel });
+      assert.equal(result.ok, false);
+    }
+    const parentModel = { provider: 'gateway', modelId: 'main-model' };
+    const inherited = resolveSubagentModelAndThinking(ctx, {
+      ...base,
+      role: 'explorer',
+      parentModel,
+    });
+    assert.equal(inherited.ok, true);
+    if (inherited.ok) assert.deepEqual(inherited.model, parentModel);
   }
 });
