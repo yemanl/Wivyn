@@ -138,9 +138,17 @@ export function contentText(content: unknown): string {
     .join('\n');
 }
 
+function isInternalContextMessage(message: ModelMessage): boolean {
+  if (message.role !== 'user') return false;
+  return contentText(message.content).trimStart().startsWith('[internal_context]');
+}
+
 export function lastUserText(body: ModelRequest): string {
   for (let i = body.messages.length - 1; i >= 0; i--) {
-    if (body.messages[i]!.role === 'user') return contentText(body.messages[i]!.content);
+    const message = body.messages[i]!;
+    if (message.role === 'user' && !isInternalContextMessage(message)) {
+      return contentText(message.content);
+    }
   }
   return '';
 }
@@ -148,7 +156,8 @@ export function lastUserText(body: ModelRequest): string {
 export function toolTextsAfterLastUser(body: ModelRequest): string[] {
   let lastUser = -1;
   for (let i = body.messages.length - 1; i >= 0; i--) {
-    if (body.messages[i]!.role === 'user') {
+    const message = body.messages[i]!;
+    if (message.role === 'user' && !isInternalContextMessage(message)) {
       lastUser = i;
       break;
     }

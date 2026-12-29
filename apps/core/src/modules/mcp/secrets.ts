@@ -4,7 +4,6 @@ import { canonical } from '../../runtime/mind-store.js';
 import type { ResolvedServerEntry, ServerEntry } from './types.js';
 
 export const ENV_REF_RE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
-const MIN_SECRET_LENGTH = 4;
 const MIN_ENCODED_SECRET_LENGTH = 8;
 const AUTH_SCHEME_PAYLOAD_RE = /^(?:Bearer|Basic|Token)\s+(\S+)$/i;
 const WHOLE_REDACTED_MARKER_RE =
@@ -57,13 +56,13 @@ function registerSecret(
   raw: string,
   label?: string,
 ): void {
-  if (raw.length < MIN_SECRET_LENGTH) return;
+  if (raw.length === 0) return;
   const existing = map.get(raw);
   if (!map.has(raw) || (!existing && label)) {
     map.set(raw, label);
   }
   const authPayload = AUTH_SCHEME_PAYLOAD_RE.exec(raw.trim());
-  if (authPayload?.[1] && authPayload[1].length >= MIN_SECRET_LENGTH) {
+  if (authPayload?.[1] && authPayload[1].length > 0) {
     const inner = authPayload[1];
     if (!map.has(inner) || (!map.get(inner) && label)) {
       map.set(inner, label);
@@ -83,13 +82,13 @@ function addEncodedVariants(
   label?: string,
 ): void {
   const urlEncoded = encodeURIComponent(value);
-  if (urlEncoded !== value && urlEncoded.length >= MIN_SECRET_LENGTH) {
+  if (urlEncoded !== value && urlEncoded.length >= MIN_ENCODED_SECRET_LENGTH) {
     if (!map.has(urlEncoded) || (!map.get(urlEncoded) && label)) {
       map.set(urlEncoded, label);
     }
   }
   const b64 = Buffer.from(value, 'utf8').toString('base64');
-  if (b64 !== value && b64.length >= MIN_SECRET_LENGTH) {
+  if (b64 !== value && b64.length >= MIN_ENCODED_SECRET_LENGTH) {
     if (!map.has(b64) || (!map.get(b64) && label)) {
       map.set(b64, label);
     }
@@ -142,7 +141,7 @@ function resolveStringMap(
       return val;
     });
     resolved[key] = substituted;
-    if (!hadMissing && isSecretKey(key) && substituted.length >= MIN_SECRET_LENGTH) {
+    if (!hadMissing && isSecretKey(key) && substituted.length > 0) {
       const soleLabel = varRefs.length === 1 ? varRefs[0] : undefined;
       registerSecret(secretMap, substituted, soleLabel);
     }
@@ -275,6 +274,21 @@ function isSpanCoveredByMarker(
   });
 }
 
+/** Pass 1 exact resolved secret scrubbing (longest-first -> `[REDACTED:VAR]` or `[REDACTED]`). */
+export function scrubExactSecrets(
+  text: string,
+  secrets?: ConnectorSecretBag | readonly ConnectorSecretBag[],
+): string {
+  if (!text) return text;
+  let out = text;
+  for (const entry of mergeBags(secrets)) {
+    if (!entry.value || !out.includes(entry.value)) continue;
+    const replacement = entry.label ? `[REDACTED:${entry.label}]` : '[REDACTED]';
+    out = out.replaceAll(entry.value, replacement);
+  }
+  return out;
+}
+
 /**
  * Two-pass connector text redaction:
  * 1. Exact resolved secret scrubbing (longest-first -> `[REDACTED:VAR]` or `[REDACTED]`)
@@ -285,14 +299,7 @@ export function scrubConnectorText(
   secrets?: ConnectorSecretBag | readonly ConnectorSecretBag[],
 ): string {
   if (!text) return text;
-  let out = text;
-
-  // Pass 1: exact resolved secrets (longest-first).
-  for (const entry of mergeBags(secrets)) {
-    if (!out.includes(entry.value)) continue;
-    const replacement = entry.label ? `[REDACTED:${entry.label}]` : '[REDACTED]';
-    out = out.replaceAll(entry.value, replacement);
-  }
+  const out = scrubExactSecrets(text, secrets);
 
   // Pass 2: Tier A credential patterns (deliberately preserving Tier B contact info).
   const markerRanges: Array<{ start: number; end: number }> = [];
@@ -365,6 +372,11 @@ export function scrubConnectorValue<T>(
   const walk = (current: unknown, seen: Set<unknown>, depth: number): unknown => {
     if (depth > 16) return '[truncated]';
     if (typeof current === 'string') return scrubConnectorText(current, secrets);
+    if (typeof current === 'number' || typeof current === 'bigint') {
+      const asText = String(current);
+      const scrubbed = scrubExactSecrets(asText, secrets);
+      return scrubbed !== asText ? scrubbed : current;
+    }
     if (current === null || current === undefined || typeof current !== 'object') return current;
     if (seen.has(current)) return '[circular]';
     seen.add(current);

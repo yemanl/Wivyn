@@ -39,6 +39,11 @@ export type TaskApi = {
   isIsolatedWorkspace(cwd: string | null | undefined): boolean;
   /** List background tasks owned by `ownerConversationId`, newest first. */
   listTasks(ownerConversationId: string, options?: { limit?: number }): BackgroundTaskRecord[];
+  /** List queued/running and unreported finished/failed background tasks owned by `ownerConversationId`, filtered in SQL before LIMIT. */
+  listActiveOrUnreportedTasks(
+    ownerConversationId: string,
+    options?: { limit?: number },
+  ): { readonly tasks: BackgroundTaskRecord[]; readonly total: number };
   taskIdForReport(conversationId: string, requestId: string): string | undefined;
   /** Read-only cross-conversation task query with an exclusive (timestamp, ID) cursor in either time order. */
   listTasksForBriefing(options?: TaskBriefingOptions): BackgroundTaskRecord[];
@@ -702,6 +707,8 @@ export default defineModule(ctx => {
       isIsolatedWorkspace: cwd => workspaces.isManagedMountPath(cwd),
       onDispatch: background.onDispatch,
       listTasks: (ownerConversationId, options) => background.listTasks(ownerConversationId, options),
+      listActiveOrUnreportedTasks: (ownerConversationId, options) =>
+        ledger ? ledger.listActiveOrUnreportedByOwner(ownerConversationId, options) : { tasks: [], total: 0 },
       taskIdForReport(conversationId, requestId) {
         const task = ledger?.getByReportRequestId(requestId);
         return task?.ownerConversationId === conversationId ? task.id : undefined;

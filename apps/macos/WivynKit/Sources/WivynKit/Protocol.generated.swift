@@ -2066,6 +2066,48 @@ public struct ContextBreakdown: Codable, Hashable, Sendable {
   }
 }
 
+public enum ContextBudgetBand: String, Codable, Hashable, Sendable, CaseIterable {
+  case normal = "normal"
+  case warn = "warn"
+  case critical = "critical"
+}
+
+public struct ContextEngineeringMetrics: Codable, Hashable, Sendable {
+  public var clearedToolResults: Int
+  public var spillFilesCount: Int
+  public var workingStateReminderCount: Int
+  public var hasWorkingStateReminder: Bool
+  public var budgetBand: WivynKit.ContextBudgetBand
+
+  public init(clearedToolResults: Int, spillFilesCount: Int, workingStateReminderCount: Int, hasWorkingStateReminder: Bool, budgetBand: WivynKit.ContextBudgetBand) {
+    self.clearedToolResults = clearedToolResults
+    self.spillFilesCount = spillFilesCount
+    self.workingStateReminderCount = workingStateReminderCount
+    self.hasWorkingStateReminder = hasWorkingStateReminder
+    self.budgetBand = budgetBand
+  }
+
+  enum CodingKeys: String, CodingKey { case clearedToolResults; case spillFilesCount; case workingStateReminderCount; case hasWorkingStateReminder; case budgetBand }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    clearedToolResults = try container.decode(Int.self, forKey: .clearedToolResults)
+    spillFilesCount = try container.decode(Int.self, forKey: .spillFilesCount)
+    workingStateReminderCount = try container.decode(Int.self, forKey: .workingStateReminderCount)
+    hasWorkingStateReminder = try container.decode(Bool.self, forKey: .hasWorkingStateReminder)
+    budgetBand = try container.decode(WivynKit.ContextBudgetBand.self, forKey: .budgetBand)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(clearedToolResults, forKey: .clearedToolResults)
+    try container.encode(spillFilesCount, forKey: .spillFilesCount)
+    try container.encode(workingStateReminderCount, forKey: .workingStateReminderCount)
+    try container.encode(hasWorkingStateReminder, forKey: .hasWorkingStateReminder)
+    try container.encode(budgetBand, forKey: .budgetBand)
+  }
+}
+
 public struct ContextInspection: Codable, Hashable, Sendable {
   public var conversationId: String
   public var observedAt: String
@@ -2085,8 +2127,9 @@ public struct ContextInspection: Codable, Hashable, Sendable {
   public var contextWindow: Int?
   public var occupancyRatio: Double?
   public var diagnostics: [WivynKit.ObservabilityDiagnostic]
+  public var contextEngineering: WivynKit.ContextEngineeringMetrics?
 
-  public init(conversationId: String, observedAt: String, activeEntryCount: Int, totalEntryCount: Int, compactionCount: Int, breakdown: WivynKit.ContextBreakdown, topToolOutputs: [WivynKit.TopToolOutput], turns: [WivynKit.TurnCacheMetric], totalTurns: Int, totalInputTokens: Int, totalOutputTokens: Int, totalCacheReadTokens: Int, totalCacheWriteTokens: Int, overallCacheHitRate: Double, latestContextTokens: Int, contextWindow: Int? = nil, occupancyRatio: Double? = nil, diagnostics: [WivynKit.ObservabilityDiagnostic]) {
+  public init(conversationId: String, observedAt: String, activeEntryCount: Int, totalEntryCount: Int, compactionCount: Int, breakdown: WivynKit.ContextBreakdown, topToolOutputs: [WivynKit.TopToolOutput], turns: [WivynKit.TurnCacheMetric], totalTurns: Int, totalInputTokens: Int, totalOutputTokens: Int, totalCacheReadTokens: Int, totalCacheWriteTokens: Int, overallCacheHitRate: Double, latestContextTokens: Int, contextWindow: Int? = nil, occupancyRatio: Double? = nil, diagnostics: [WivynKit.ObservabilityDiagnostic], contextEngineering: WivynKit.ContextEngineeringMetrics? = nil) {
     self.conversationId = conversationId
     self.observedAt = observedAt
     self.activeEntryCount = activeEntryCount
@@ -2105,9 +2148,10 @@ public struct ContextInspection: Codable, Hashable, Sendable {
     self.contextWindow = contextWindow
     self.occupancyRatio = occupancyRatio
     self.diagnostics = diagnostics
+    self.contextEngineering = contextEngineering
   }
 
-  enum CodingKeys: String, CodingKey { case conversationId; case observedAt; case activeEntryCount; case totalEntryCount; case compactionCount; case breakdown; case topToolOutputs; case turns; case totalTurns; case totalInputTokens; case totalOutputTokens; case totalCacheReadTokens; case totalCacheWriteTokens; case overallCacheHitRate; case latestContextTokens; case contextWindow; case occupancyRatio; case diagnostics }
+  enum CodingKeys: String, CodingKey { case conversationId; case observedAt; case activeEntryCount; case totalEntryCount; case compactionCount; case breakdown; case topToolOutputs; case turns; case totalTurns; case totalInputTokens; case totalOutputTokens; case totalCacheReadTokens; case totalCacheWriteTokens; case overallCacheHitRate; case latestContextTokens; case contextWindow; case occupancyRatio; case diagnostics; case contextEngineering }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -2129,6 +2173,7 @@ public struct ContextInspection: Codable, Hashable, Sendable {
     contextWindow = try container.decodeIfPresent(Int.self, forKey: .contextWindow)
     occupancyRatio = try container.decodeIfPresent(Double.self, forKey: .occupancyRatio)
     diagnostics = try container.decode([WivynKit.ObservabilityDiagnostic].self, forKey: .diagnostics)
+    contextEngineering = try container.decodeIfPresent(WivynKit.ContextEngineeringMetrics.self, forKey: .contextEngineering)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -2151,6 +2196,7 @@ public struct ContextInspection: Codable, Hashable, Sendable {
     try container.encode(contextWindow, forKey: .contextWindow)
     try container.encode(occupancyRatio, forKey: .occupancyRatio)
     try container.encode(diagnostics, forKey: .diagnostics)
+    try container.encodeIfPresent(contextEngineering, forKey: .contextEngineering)
   }
 }
 

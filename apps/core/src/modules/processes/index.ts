@@ -14,11 +14,19 @@ const MODEL_READ = 16_000;
 /** How often the window hears that a process wrote more, at most. */
 const OUTPUT_EVERY_MS = 250;
 
+export type RunningProcessSummary = {
+  readonly id: string;
+  readonly command: string;
+  readonly cwd: string;
+};
+
 export type ProcessesApi = {
   /** Stops running background processes spawned by `childConversationId`, leaving parent processes running. */
   killForChild(childConversationId: string): Promise<void>;
   /** Whether `rootConversationId` currently has any live background processes running. */
   hasRunning(rootConversationId: string): boolean;
+  /** Lists running background processes scoped to `conversationId` (child conversations see only their own). */
+  listRunning(conversationId: string, options?: { isChild?: boolean }): readonly RunningProcessSummary[];
 };
 
 declare module '../../runtime/module.js' {
@@ -173,14 +181,24 @@ export default defineModule(ctx => {
     api: {
       killForChild: childConversationId => table.killForChild(childConversationId),
       hasRunning: rootConversationId => table.hasRunning(rootConversationId),
+      listRunning: (conversationId, options) => {
+        if (options?.isChild) {
+          return table
+            .running()
+            .filter(job => job.origin.childConversationId === conversationId)
+            .map(job => ({ id: job.id, command: job.command, cwd: job.cwd }));
+        }
+        return table
+          .list(conversationId)
+          .filter(job => job.running)
+          .map(job => ({ id: job.id, command: job.command, cwd: job.cwd }));
+      },
     } satisfies ProcessesApi,
-    sections: [section('processes', async input => {
-      if (!input.agent.tools.some(tool => tool.name === PROCESS_TOOLS.start)) return undefined;
-      const owner = await conversations().rootOf(input.conversationId);
-      const running = owner ? table.list(owner).filter(job => job.running) : [];
-      if (!running.length) return GUIDE;
-      return [GUIDE, '', 'Running now:', ...running.map(job => `- ${job.id}: ${job.command.split('\n')[0]!.slice(0, 200)} (in ${job.cwd})`)].join('\n');
-    })],
+    sections: [
+      section('processes', input =>
+        input.agent.tools.some(tool => tool.name === PROCESS_TOOLS.start) ? GUIDE : undefined,
+      ),
+    ],
     tools: [start, output, kill],
     methods: serve(contract, {
       async list({ conversationId }) {

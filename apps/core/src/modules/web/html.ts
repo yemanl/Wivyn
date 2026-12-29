@@ -1,4 +1,3 @@
-export const MAX_RAW_CHARS = 500_000;
 export const MAX_TEXT_CHARS = 40_000;
 export const MAX_SNIPPET_CHARS = 1_000;
 
@@ -79,8 +78,8 @@ export function extractHtml(html: string): {
   return {
     title,
     description,
-    content: cleaned.slice(0, MAX_TEXT_CHARS),
-    truncated: cleaned.length > MAX_TEXT_CHARS,
+    content: cleaned,
+    truncated: false,
   };
 }
 

@@ -113,6 +113,7 @@ export async function openRuntime({
   function contextFor(self: () => string): ModuleContext {
     return {
       home,
+      dataDirectory,
       channel,
       now,
       get directory() {

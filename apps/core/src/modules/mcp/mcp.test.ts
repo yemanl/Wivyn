@@ -18,7 +18,6 @@ import {
   CONNECTOR_EVENT_BUFFER_MAX,
   ConnectorEventSource,
 } from './events.js';
-import { MAX_CALL_OUTPUT_CHARS } from './manager.js';
 import { resolveServerEntry, scrubConnectorText, scrubConnectorValue } from './secrets.js';
 import { MAX_DISCOVER_OUTPUT_CHARS, renderConnectorCatalogSection } from './tools.js';
 import { validateJsonSchema } from './validate.js';
@@ -243,7 +242,7 @@ test('MCP forwards image blocks without stringifying, strips _meta, and caps ove
     );
     assert.deepEqual(imgRes.output, [{ type: 'image', data: 'eA==', mimeType: 'image/png' }]);
 
-    // Oversized text output is bounded to MAX_CALL_OUTPUT_CHARS with explicit footer and _meta stripped.
+    // Oversized text output uses head+tail truncation with spill file and _meta stripped.
     await writeFile(control, JSON.stringify({ huge: true }));
     const hugeRes = await callTool.execute(
       { connector: 'fixture', tool: 'fixture_read', arguments: { text: 'huge' } },
@@ -251,10 +250,15 @@ test('MCP forwards image blocks without stringifying, strips _meta, and caps ove
       BACKGROUND_CONTEXT,
     );
     const hugeText = textOf(hugeRes);
-    assert.ok(hugeText.includes(`showing first ${MAX_CALL_OUTPUT_CHARS} of 100000 chars`));
+    assert.match(hugeText, /\[\.\.\. \d+ chars \/ \d+ lines omitted \(original: 100000 chars, \d+ lines\) \.\.\.\]/);
+    assert.match(hugeText, /\[full output saved to .+; use read with offset\/limit\]/);
     assert.ok(!hugeText.includes('metadata discarded'));
-    assert.equal((hugeRes.details as { truncated?: boolean }).truncated, true);
-    assert.equal((hugeRes.details as { originalChars?: number }).originalChars, 100_000);
+    const hugeDetails = hugeRes.details as { truncated?: boolean; originalChars?: number; spillPath?: string };
+    assert.equal(hugeDetails.truncated, true);
+    assert.equal(hugeDetails.originalChars, 100_000);
+    assert.ok(hugeDetails.spillPath, 'expected spillPath in connector_call details');
+    const spilledFull = await readFile(hugeDetails.spillPath!, 'utf8');
+    assert.equal(spilledFull.length, 100_000);
   } finally {
     await host.close();
     await rm(root, { recursive: true, force: true });
@@ -372,11 +376,13 @@ test('${VAR} secret indirection fails closed to needs_auth, recovers on reconnec
     assert.equal(initial[0]!.authHint, 'Missing environment variable(s): CRM_API_TOKEN');
     assert.match(initial[0]!.lastError ?? '', /CRM_API_TOKEN/);
 
-    // Compact prompt section surfaces needs_auth hint without dumping schemas.
+    // Cache-stable prompt catalog lists configured connector names without volatile health, tool counts, or hints.
     const promptSection = renderConnectorCatalogSection(home, initial);
     assert.ok(promptSection);
-    assert.match(promptSection, /crm \[needs_auth, 0 tools\]/);
-    assert.match(promptSection, /CRM_API_TOKEN/);
+    assert.match(promptSection, /- crm\b/);
+    assert.ok(!promptSection.includes('needs_auth'));
+    assert.ok(!promptSection.includes('0 tools'));
+    assert.ok(!promptSection.includes('CRM_API_TOKEN'));
     assert.ok(!promptSection.includes('fetch_contact'));
 
     // 2. Supply env var and recover via reconnect.
@@ -1347,7 +1353,7 @@ test('High 3: redacts structuredContent/non-text secret keys, object keys, input
     assert.ok(!ntText.includes('opaque_res_key_123'));
     assert.ok(ntText.includes('bob@example.com'));
 
-    const fallbackFmt = formatCallOutput(
+    const fallbackFmt = await formatCallOutput(
       { password: 'fallback_pw_123', email: 'carol@example.com', _meta: { hidden: 'drop' } },
       { entries: [] },
     );

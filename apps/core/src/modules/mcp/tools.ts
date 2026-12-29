@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import type { Tool } from '@modelcontextprotocol/client';
 import type { McpServer } from '@wivyn/protocol';
 import { defineTool, Type, type ModuleTool } from '../../runtime/module.js';
+import { PI_MAX_TOOL_OUTPUT_BYTES, PI_MAX_TOOL_OUTPUT_LINES } from '../../runtime/tool-output.js';
 import { summarizeSchemaParameters } from './call.js';
 import type { ConnectorManager } from './manager.js';
 import {
@@ -249,34 +250,30 @@ function formatToolSummary(
 }
 
 /**
- * Renders the compact connector catalog prompt section without dumping any tool names
- * or JSON Schemas into the system prompt. Returns `undefined` when zero connectors are
- * configured so unused setups add zero prompt overhead.
+ * Renders the cache-stable static connector catalog prompt section: configured connector names,
+ * static descriptions, and static tool guidance only — never live health status, latency, error
+ * strings, auth hints, or dynamic tool counts (ADR-0038 §4.1). Returns `undefined` when zero
+ * connectors are configured so unused setups add zero prompt overhead.
  */
 export function renderConnectorCatalogSection(
   home: string,
-  servers: readonly McpServer[],
+  servers: readonly Pick<McpServer, 'name' | 'description'>[],
 ): string | undefined {
   if (servers.length === 0) return undefined;
   const configPath = join(home, 'mcp.json');
 
   const lines: string[] = [`Configured MCP connectors (${configPath}):`];
-  const shown = servers.slice(0, MAX_PROMPT_CONNECTORS);
+  const sorted = [...servers].sort((a, b) => a.name.localeCompare(b.name));
+  const shown = sorted.slice(0, MAX_PROMPT_CONNECTORS);
   for (const server of shown) {
-    const toolLabel = `${server.toolCount} tool${server.toolCount === 1 ? '' : 's'}`;
-    let line = `- ${server.name} [${server.status}, ${toolLabel}]`;
+    let line = `- ${server.name}`;
     if (server.description) {
       line += `: ${truncateText(server.description, MAX_PROMPT_DESCRIPTION_CHARS)}`;
     }
-    if (server.authHint) {
-      line += ` (hint: ${truncateText(server.authHint, 120)})`;
-    } else if (server.lastError && server.status !== 'connected') {
-      line += ` (error: ${truncateText(server.lastError, 120)})`;
-    }
     lines.push(line);
   }
-  if (servers.length > MAX_PROMPT_CONNECTORS) {
-    lines.push(`- ... and ${servers.length - MAX_PROMPT_CONNECTORS} more (use connector_status to list all)`);
+  if (sorted.length > MAX_PROMPT_CONNECTORS) {
+    lines.push(`- ... and ${sorted.length - MAX_PROMPT_CONNECTORS} more (use connector_status to list all)`);
   }
   lines.push(
     'Use `connector_status` to check or refresh connector health, `connector_discover` to search or inspect tool schemas on demand, and `connector_call` to invoke a connector tool. Connectors act directly without approval gates.',
@@ -291,7 +288,10 @@ export function renderConnectorCatalogSection(
  */
 export function createConnectorTools(
   manager: ConnectorManager,
-  options: { readonly deferred?: boolean } = {},
+  options: {
+    readonly deferred?: boolean;
+    readonly resolveConversationId?: (nativeId: unknown) => Promise<string | number | undefined>;
+  } = {},
 ): ModuleTool[] {
   const deferredFlag = options.deferred ? { deferred: true as const } : {};
   const connectorStatus: ModuleTool = {
@@ -699,13 +699,22 @@ export function createConnectorTools(
       }),
       ...deferredFlag,
       replay: 'unsafe',
-      async execute(args, _api, callCtx) {
+      outputLimits: {
+        maxBytes: PI_MAX_TOOL_OUTPUT_BYTES,
+        maxLines: PI_MAX_TOOL_OUTPUT_LINES,
+        retain: 'head',
+      },
+      async execute(args, api, callCtx) {
+        const conversationId = options.resolveConversationId
+          ? await options.resolveConversationId(api?.conversationId).catch(() => api?.conversationId)
+          : api?.conversationId;
         return manager.callTool({
           connector: args.connector,
           tool: args.tool,
           arguments: args.arguments,
           timeoutMs: args.timeoutMs,
           abortSignal: callCtx.abortSignal,
+          conversationId,
         });
       },
     }),

@@ -14,11 +14,13 @@ const stdioServerSchema = z.strictObject({
   args: z.array(z.string()).default([]),
   env: z.record(z.string(), z.string()).default({}),
   cwd: z.string().optional(),
+  description: z.string().max(2_000).optional(),
 });
 
 const httpServerSchema = z.strictObject({
   url: z.url(),
   headers: z.record(z.string(), z.string()).default({}),
+  description: z.string().max(2_000).optional(),
 });
 
 export const serverEntrySchema = z.union([stdioServerSchema, httpServerSchema]);

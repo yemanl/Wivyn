@@ -1,5 +1,5 @@
 import type { Context } from '@earendil-works/chord/context';
-import type { ToolExecutionApi } from '@earendil-works/pi-durable';
+import type { ConversationId, ToolExecutionApi } from '@earendil-works/pi-durable';
 import { serve, todo as contract, TODO_LIMITS, TODO_TOOL, type Todo } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, defineDoc, defineTool, defineModule, section, Type, type ModuleTool } from '../../runtime/module.js';
 
@@ -7,6 +7,8 @@ import { BACKGROUND_CONTEXT, defineDoc, defineTool, defineModule, section, Type,
 export type TodoApi = {
   /** Replace the task list of the conversation a tool call runs in, from inside that call, and tell the window. */
   write(call: Pick<ToolExecutionApi, 'conversationId' | 'commit'>, todos: readonly Todo[], context: Context): Promise<void>;
+  /** Read the current durable task list for a native Pi Durable conversation. */
+  read(native: ConversationId): Promise<readonly Todo[]>;
 };
 
 declare module '../../runtime/module.js' {
@@ -60,6 +62,10 @@ export default defineModule(ctx => {
       const conversationId = await conversations().idOf(call.conversationId);
       if (conversationId) ctx.emit('changed', { conversationId });
     },
+    async read(native) {
+      const saved = await ctx.harness().snapshot(TodoDoc, native, BACKGROUND_CONTEXT);
+      return saved?.todos ?? [];
+    },
   };
 
   const write: ModuleTool = {
@@ -71,6 +77,9 @@ export default defineModule(ctx => {
       replay: 'safe',
       async execute({ todos }, call, context) {
         await api.write(call, todos, context);
+        if (ctx.has('plan')) {
+          await ctx.use('plan').retireIfCompleted(call, todos, context);
+        }
         return { output: [{ type: 'text', text: todoSummary(todos) }] };
       },
     }),

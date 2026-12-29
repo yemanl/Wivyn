@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { WebSettingsValue } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
+import { extractSpillPathFromText } from '../../runtime/tool-output.js';
 import web, { extractHtml, isPrivateOrLocalHost } from './index.js';
 
 const open = (root: string) =>
@@ -326,4 +327,50 @@ test('extractHtml strips nav chrome while falling back when header holds the onl
   assert.equal(isPrivateOrLocalHost(new URL('http://[::1]:4000')), true);
   assert.equal(isPrivateOrLocalHost(new URL('https://github.com/Ephemeral-AI-Lab/layerfs')), false);
   assert.equal(isPrivateOrLocalHost(new URL('http://183.87.142.6/')), false);
+});
+
+test('web_fetch head+tail truncates oversized pages and spills full text to disk', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-web-spill-'));
+  const bigBody = `WEB_HEAD_MARKER\n${'web body paragraph text line\n'.repeat(2_000)}WEB_TAIL_ERROR_MARKER`;
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    response.end(bigBody);
+  });
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  try {
+    const host = await open(root);
+    try {
+      const fetchTool = host.extension('web')?.tools?.find(item => item.name === 'web_fetch');
+      assert.ok(fetchTool);
+      const api = { conversationId: 'conv-web-spill' } as unknown as Parameters<typeof fetchTool.execute>[1];
+      const res = await fetchTool.execute(
+        { url: `http://127.0.0.1:${address.port}/big.txt` },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      assert.equal(res.isError, undefined);
+      const parsed = JSON.parse(firstOutputText(res)) as {
+        content: string;
+        truncated: boolean;
+        spillPath?: string;
+        originalChars?: number;
+      };
+      assert.equal(parsed.truncated, true);
+      assert.equal(parsed.originalChars, bigBody.length);
+      assert.ok(parsed.content.includes('WEB_HEAD_MARKER'));
+      assert.ok(parsed.content.includes('WEB_TAIL_ERROR_MARKER'));
+      assert.match(parsed.content, /\[\.\.\. \d+ chars \/ \d+ lines omitted \(original: \d+ chars, \d+ lines\) \.\.\.\]/);
+      assert.ok(parsed.spillPath);
+      assert.equal(extractSpillPathFromText(parsed.content), parsed.spillPath);
+      assert.equal(await readFile(parsed.spillPath, 'utf8'), bigBody);
+    } finally {
+      await host.close();
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(done => server.close(() => done()));
+    await rm(root, { recursive: true, force: true });
+  }
 });

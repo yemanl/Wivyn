@@ -74,6 +74,8 @@ export type PlacedSubmissions = {
 export type ModuleContext = {
   /** The Wivyn home, `~/.wivyn` by default on Stable. */
   readonly home: string;
+  /** The runtime data directory (`<dataDirectory>`, holding `wivyn.sqlite`, `modules/`, and `tool-output/`). */
+  readonly dataDirectory?: string | undefined;
   /**
    * A built-in Module's instance-bound runtime folder (`<dataDirectory>/modules/<name>`, ADR-0020), known once its
    * factory has returned; the Module creates it when it needs it.

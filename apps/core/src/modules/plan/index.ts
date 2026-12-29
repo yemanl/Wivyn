@@ -1,4 +1,5 @@
-import { AgentDoc, ToolTask, type Conversation } from '@earendil-works/pi-durable';
+import type { Context } from '@earendil-works/chord/context';
+import { AgentDoc, ToolTask, type Conversation, type ToolExecutionApi } from '@earendil-works/pi-durable';
 import {
   plan as contract,
   PLAN_LIMITS,
@@ -6,6 +7,7 @@ import {
   serve,
   ModuleError,
   type PlanState,
+  type Todo,
 } from '@wivyn/protocol';
 import {
   BACKGROUND_CONTEXT as context,
@@ -24,6 +26,19 @@ import { planningTools, workingTools } from './tools.js';
 export type PlanApi = {
   /** Whether the native conversation is currently in Plan Mode. */
   isPlanning(native: Conversation['id']): Promise<boolean>;
+  /** Active plan state and markdown text (if plan mode produced one) for a native conversation. */
+  activePlan(native: Conversation['id']): Promise<{ on: boolean; ready: string | null; text: string | null }>;
+  /**
+   * Retires a handed-in executing plan once planning is off and all associated todos are completed or cleared,
+   * keeping `PlanDoc` rewindable so rewinding back into execution restores the plan.
+   */
+  retireIfCompleted(
+    call: Pick<ToolExecutionApi, 'conversationId' | 'commit'>,
+    todos: readonly Todo[],
+    callCtx: Context,
+  ): Promise<void>;
+  /** Explicitly retires any handed-in plan text for a native conversation. */
+  retirePlan(native: Conversation['id']): Promise<void>;
 };
 
 declare module '../../runtime/module.js' {
@@ -36,13 +51,13 @@ declare module '../../runtime/module.js' {
  * Whether the conversation plans, the names planning took out of its `modelTools`, and `ready`, the plan handed in
  * since. Rewindable like the agent document it changes, so a fork has both as they were at its fork entry.
  */
-const PlanDoc = defineDoc<{ on: boolean; removed: string[]; ready: string | null }>({
+const PlanDoc = defineDoc<{ on: boolean; removed: string[]; ready: string | null; text?: string | null }>({
   kind: 'wivyn.plan',
   version: 1,
   scope: 'conversation',
   history: 'rewindable',
   fork: 'asOf',
-  initial: () => ({ on: false, removed: [], ready: null }),
+  initial: () => ({ on: false, removed: [], ready: null, text: null }),
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
@@ -103,9 +118,17 @@ export default defineModule(ctx => {
           : { modelTools: workingTools(agent.modelTools, plan.removed), removed: [] };
         if (next.modelTools === undefined) delete agent.modelTools;
         else agent.modelTools = next.modelTools;
+        const hadReadyPlan = plan.ready !== null;
         plan.on = on;
         plan.removed = next.removed;
         plan.ready = null;
+        if (on) {
+          // Starting a new planning session supersedes any previous handed-in plan.
+          plan.text = null;
+        } else if (!hadReadyPlan) {
+          // Leaving plan mode without handing in a plan abandons any prior plan text.
+          plan.text = null;
+        }
       }
       return { on: plan.on, ready: plan.ready };
     }, context);
@@ -134,10 +157,13 @@ export default defineModule(ctx => {
       // Offered only while planning, through the `modelTools` planning writes.
       deferred: true,
       replay: 'safe',
-      async execute({ steps }, call, context) {
+      async execute({ plan: planText, steps }, call, context) {
         const on = await call.commit(async tx => {
           const plan = await tx.doc(PlanDoc, call.conversationId);
-          if (plan.on) plan.ready = call.callId;
+          if (plan.on) {
+            plan.ready = call.callId;
+            plan.text = planText;
+          }
           return plan.on;
         }, context);
         if (!on)
@@ -174,6 +200,32 @@ export default defineModule(ctx => {
       'plan_ready: plan first. While a conversation plans, Wivyn only looks, then hands in a plan for the owner to start.',
     api: {
       isPlanning: async native => Boolean((await ctx.harness().snapshot(PlanDoc, native, context))?.on),
+      activePlan: async native => {
+        const saved = await ctx.harness().snapshot(PlanDoc, native, context);
+        return {
+          on: saved?.on ?? false,
+          ready: saved?.ready ?? null,
+          text: saved?.text ?? null,
+        };
+      },
+      async retireIfCompleted(call, todos, callCtx) {
+        const allDoneOrCleared = todos.length === 0 || todos.every(item => item.status === 'completed');
+        if (!allDoneOrCleared) return;
+        await call.commit(async tx => {
+          const plan = await tx.doc(PlanDoc, call.conversationId);
+          if (!plan.on && plan.text !== null && plan.text !== undefined) {
+            plan.text = null;
+          }
+        }, callCtx);
+      },
+      async retirePlan(native) {
+        const conversation = await ctx.harness().conversation(native, context);
+        if (!conversation) return;
+        await conversation.commit(async tx => {
+          const plan = await tx.doc(PlanDoc, native);
+          plan.text = null;
+        }, context);
+      },
     } satisfies PlanApi,
     sections: [
       section('plan', async (input, context) =>

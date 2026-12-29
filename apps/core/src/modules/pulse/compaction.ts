@@ -5,6 +5,7 @@ import { BACKGROUND_CONTEXT, type ModuleContext } from '../../runtime/module.js'
 import { hash, canonical } from '../../runtime/mind-store.js';
 import { stripInner } from '../../runtime/mind-text.js';
 import type { EntryClassification } from '../conversations/registry.js';
+import { extractFileOps, formatFileOperations } from '../../runtime/context-files.js';
 import { promptConstants } from './prompts.js';
 import { CompletionHttpError, CompletionLengthError } from '../../runtime/completion-errors.js';
 export const SUMMARIES_SCHEMA = `CREATE TABLE summaries(cache_key TEXT PRIMARY KEY, summary TEXT NOT NULL, degraded INTEGER NOT NULL, created_at INTEGER NOT NULL);`;
@@ -284,6 +285,19 @@ export function degradedSummary(transcript: string): string {
     .join('\n');
   return `${promptConstants.degradedSummary}\n${transcript.slice(0, 5000)}${transcript.length > 10000 ? '\n[Middle omitted]\n' : ''}${transcript.length > 5000 ? transcript.slice(Math.max(5000, transcript.length - 5000)) : ''}\n${tools}`;
 }
+export function attachCompactionFileOps(
+  summary: string,
+  entries: readonly EntryRecord[],
+  messages: readonly Message[],
+): string {
+  const { readFiles, modifiedFiles } = extractFileOps(entries, messages);
+  const block = formatFileOperations(readFiles, modifiedFiles);
+  if (!block) return summary;
+  const trimmed = summary.trimEnd();
+  if (trimmed.endsWith(block)) return summary;
+  return trimmed ? `${trimmed}\n\n${block}` : block;
+}
+
 export function mindCompaction(
   db: DatabaseSync,
   ctx: ModuleContext,
@@ -292,7 +306,11 @@ export function mindCompaction(
   return {
     async beforeCompact(compaction, api, context) {
       let transcript = '';
-      let fallback = promptConstants.degradedSummary!;
+      let fallback = attachCompactionFileOps(
+        promptConstants.degradedSummary!,
+        compaction.entries,
+        compaction.messages,
+      );
       let key = '';
       function event(reason: string) {
         try {
@@ -316,12 +334,23 @@ export function mindCompaction(
         } else {
           transcript = cleanTranscript(compaction.messages);
         }
-        fallback = degradedSummary(transcript);
+        fallback = attachCompactionFileOps(
+          degradedSummary(transcript),
+          compaction.entries,
+          compaction.messages,
+        );
+        const fileOps = formatFileOperations(
+          ...(() => {
+            const extracted = extractFileOps(compaction.entries, compaction.messages);
+            return [extracted.readFiles, extracted.modifiedFiles] as const;
+          })(),
+        );
         key = Buffer.from(
           hash({
             conversationId: api.conversationId,
             firstKept: compaction.firstKept,
             transcript,
+            fileOps,
             instructions: stripInner(compaction.instructions ?? ''),
           }),
         ).toString('hex');
@@ -446,7 +475,10 @@ export function mindCompaction(
         }
         summary = summary ? stripInner(summary).trim() : undefined;
         const degraded = !summary;
-        const decision = { summary: summary || fallback, degraded };
+        const finalSummary = summary
+          ? attachCompactionFileOps(summary, compaction.entries, compaction.messages)
+          : fallback;
+        const decision = { summary: finalSummary, degraded };
         // Persist before returning: replay uses the decided text even if placement has not happened yet.
         db.prepare('INSERT OR IGNORE INTO summaries VALUES (?,?,?,?)').run(
           key,
