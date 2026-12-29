@@ -194,7 +194,7 @@ export function ingestCodemodeNestedEvidence(ctx: CodemodeEvidenceIngestContext)
       ctx.attempts.set(dedupKey, run);
 
       const failureObs = ctx.turnChanges?.shellFailures?.find(
-        item => item.taskId === nested.nestedTaskId,
+        item => typeof nested.nestedTaskId === 'string' && item.taskId === nested.nestedTaskId,
       );
       const changed = new Set<string>([
         ...ctx.stringArray(failureObs?.observedChanges),

@@ -28,7 +28,8 @@ function canonicalTarget(path: string): string {
     try {
       return join(realpathSync.native(ancestor), relative(ancestor, path));
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      // ENOTDIR/EACCES/ELOOP: leave the path as written so Pi's own tool reports the file error.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return path;
       if (ancestor === dirname(ancestor)) return path;
       ancestor = dirname(ancestor);
     }
@@ -52,9 +53,36 @@ export function remapHostPathToWorkspace(rawPath: string, projectCwd: string, mo
     return suffix === '..' || suffix.startsWith('../') ? undefined : join(mountPath, suffix);
   };
   const normalize = (p: string) => resolve(p).replace(/^\/private(?=\/(?:tmp|var|etc)(?:\/|$))/, '');
-  return map(normalize(projectCwd), normalize(target))
-    ?? map(canonicalTarget(resolve(projectCwd)), canonicalTarget(target))
-    ?? rawPath;
+  const direct = map(normalize(projectCwd), normalize(target))
+    ?? map(canonicalTarget(resolve(projectCwd)), canonicalTarget(target));
+  if (direct !== undefined) return direct;
+  // Pi's `read`/`edit` fall back to alternate spellings of the given path (Unicode spaces, NFD accents,
+  // curly apostrophes, narrow no-break space before AM/PM). If any spelling Pi may open lands inside the
+  // project, remap it too, so an isolated workspace never reaches the host project through a spelling variant.
+  for (const spelling of readToolSpellings(target)) {
+    if (spelling === target) continue;
+    const mapped = map(normalize(projectCwd), normalize(spelling))
+      ?? map(canonicalTarget(resolve(projectCwd)), canonicalTarget(spelling));
+    if (mapped !== undefined) return mapped;
+  }
+  return rawPath;
+}
+
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+
+/** Mirror of Pi Durable `resolveReadToolPath()` spellings, plus the reverse apostrophe and NFC forms. */
+function readToolSpellings(path: string): string[] {
+  const out = new Set<string>();
+  for (const base of [path, path.replace(UNICODE_SPACES, ' ')]) {
+    for (const a of [base, base.replace(/'/g, '\u2019'), base.replace(/\u2019/g, "'")]) {
+      for (const form of [a, a.normalize('NFC'), a.normalize('NFD')]) {
+        out.add(form);
+        out.add(form.replace(/ (AM|PM)\./gi, '\u202F$1.'));
+        out.add(form.replace(/\u202F(AM|PM)\./gi, ' $1.'));
+      }
+    }
+  }
+  return [...out];
 }
 
 /**

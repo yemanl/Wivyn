@@ -643,7 +643,7 @@ export function extractTurnCompletionEvidence(params: {
           kind,
         });
         attempts.set('bash:' + entry.id, verifications.at(-1)!);
-        const observation = turnChanges?.shellFailures?.find(item => item.taskId === details?.shellTaskId) ?? details;
+        const observation = turnChanges?.shellFailures?.find(item => typeof details?.shellTaskId === 'string' && item.taskId === details.shellTaskId) ?? details;
         const changed = new Set(stringArray(observation?.observedChanges));
         if (Array.isArray(observation?.fileStates)) {
           for (const state of observation.fileStates) {

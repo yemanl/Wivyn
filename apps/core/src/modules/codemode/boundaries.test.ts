@@ -200,3 +200,32 @@ test('dry_run maps host aliases and restart never forks over staged child edits'
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('dry_run remaps Pi read/edit spelling variants of host project paths', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'cm-spell-'));
+  try {
+    const mount = join(root, 'mount');
+    const spaced = join(root, 'my project');
+    const curly = join(root, 'Bob\u2019s Project');
+    const straight = join(root, "Ann's Project");
+    const accent = join(root, 'caf\u00e9');
+    const cases: Array<[string, string, string]> = [
+      [join(root, 'my\u00A0project', 'a.txt'), spaced, 'a.txt'],
+      [pathToFileURL(join(root, 'my\u00A0project', 'a.txt')).href, spaced, 'a.txt'],
+      [join(root, "Bob's Project", 'a.txt'), curly, 'a.txt'],
+      [join(root, 'Ann\u2019s Project', 'a.txt'), straight, 'a.txt'],
+      [join(root, 'cafe\u0301', 'a.txt'), accent, 'a.txt'],
+      [join(root, 'caf\u00e9', 'a.txt'), join(root, 'cafe\u0301'), 'a.txt'],
+    ];
+    for (const [path, project, rel] of cases)
+      assert.equal(remapHostPathToWorkspace(path, project, mount), join(mount, rel), JSON.stringify(path));
+    // Unrelated outside paths stay untouched, and a regular file used as a directory does not throw.
+    assert.equal(remapHostPathToWorkspace(join(root, 'other', 'a.txt'), spaced, mount), join(root, 'other', 'a.txt'));
+    const { writeFile } = await import('node:fs/promises');
+    const plain = join(root, 'plain.txt');
+    await writeFile(plain, 'x');
+    assert.equal(remapHostPathToWorkspace(join(plain, 'child.txt'), spaced, mount), join(plain, 'child.txt'));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
