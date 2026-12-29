@@ -76,6 +76,13 @@ export function createLedgerAuxiliaryStores(
     )
       throw new Error('Invalid submission promotion');
     if (current.childRequestId === submissionId) return current;
+    // An interrupt already admitted by Pi can skip the normal abort-and-drain path.
+    if (sub.kind === 'interrupt') {
+      const prior = getSubmission(agentId, current.childRequestId);
+      if (prior?.status === 'active' || prior?.status === 'submitting') {
+        settleSubmission(agentId, current.childRequestId, 'aborted');
+      }
+    }
     const turn = current.turnCount + 1;
     const report = reportRequestIdFor(agentId, turn);
     db.prepare(

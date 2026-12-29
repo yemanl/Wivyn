@@ -222,7 +222,14 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
 
     const next = ledger.getPendingSubmittingSubmission(agentId) ?? ledger.listPendingQueuedSubmissions(agentId)[0];
     if (!next) return false;
-    const handle = await ctx.harness().conversation(current.childNativeId as Conversation['id'], BACKGROUND_CONTEXT);
+    let handle: Conversation | undefined;
+    try {
+      handle = await ctx.harness().conversation(current.childNativeId as Conversation['id'], BACKGROUND_CONTEXT);
+    } catch {
+      // Completion may already have reserved this turn. Retry without failing its predecessor.
+      scheduleReconcileRetry();
+      return false;
+    }
     if (stopped) return false;
     const reserved = ledger.promoteSubmission(agentId, next.submissionId);
     if (!handle) {

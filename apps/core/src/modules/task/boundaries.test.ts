@@ -935,7 +935,7 @@ test('M11.5 H1b: transient original-submission status() failure during recovered
   const { ledger, manager, submissions, log } = await fixture(t);
   ledger.insertPending(initial);
   ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
-  let failStatusOnce = true;
+  let failStatusOnce = false;
   submissions.set('one', {
     status: async () => {
       if (failStatusOnce) {
@@ -957,6 +957,7 @@ test('M11.5 H1b: transient original-submission status() failure during recovered
   await manager.prepareRecovery();
   assert.equal(ledger.get('agent')?.status, 'interrupted');
 
+  failStatusOnce = true;
   const fresh = await manager.sendInput({
     ownerConversationId: 'owner',
     target: 'agent',
@@ -981,6 +982,68 @@ test('M11.5 H1b: transient original-submission status() failure during recovered
   assert.equal(retry.ok, true);
   assert.ok(log.includes('two'));
   assert.equal(ledger.getSubmission('agent', 'two')?.status, 'completed');
+});
+
+for (const fault of ['none', 'lookup', 'status', 'unfinished']) {
+  test(`M11.5 restart with an unadmitted interrupt and original turn (${fault})`, async t => {
+    const { ledger, manager, reopen, submissions, conversations, log, done } = await fixture(t);
+    ledger.insertPending(initial);
+    ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+    ledger.enqueueSubmission({ ...next, kind: 'interrupt', status: 'submitting' });
+    const db = await reopen();
+
+    const lookup = conversations.submission;
+    let firstAttempt = true;
+    conversations.submission = async (c, id) => {
+      if (firstAttempt && fault === 'lookup' && id === 'one') throw new Error('temporary lookup');
+      return lookup(c, id);
+    };
+    submissions.set('one', {
+      status: async () => {
+        if (firstAttempt && fault === 'status') throw new Error('temporary status');
+        return fault === 'unfinished' ? { status: 'running' } : done.status();
+      },
+      wait: async () => ({ status: 'unanswered', reason: 'aborted' }),
+    });
+    const statuses = () => db.listSubmissions('agent').map(row => row.status);
+    if (fault === 'lookup' || fault === 'status') {
+      await assert.rejects(manager.prepareRecovery(), /temporary/);
+      assert.deepEqual(statuses(), ['active', 'submitting']);
+      assert.equal(db.get('agent')?.redirectSubmissionId, 'two');
+      firstAttempt = false;
+    }
+    await manager.prepareRecovery();
+    manager.ready();
+    await until(() => db.get('agent')?.status === 'completed');
+    assert.deepEqual(statuses(), fault === 'unfinished' ? ['aborted', 'completed'] : ['completed', 'aborted']);
+    assert.equal(db.get('agent')?.redirectSubmissionId, null);
+    assert.deepEqual(log.filter(id => id === 'two'), fault === 'unfinished' ? ['two'] : []);
+  });
+}
+
+test('M11.5 watcher retries a queued follow-up after a transient conversation handle failure', async t => {
+  const { ledger, manager, submissions, harness, log } = await fixture(t, { reconcileRetryDelays: [5] });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  ledger.enqueueSubmission(next);
+  submissions.set('one', {
+    status: async () => ({ status: 'running' }),
+    wait: async () => ({ status: 'done' }),
+  });
+  const conversation = harness.conversation;
+  let failed = false;
+  harness.conversation = async () => {
+    if (!failed && ledger.getSubmission('agent', 'two')?.status === 'submitting') {
+      failed = true;
+      throw new Error('temporary handle lookup');
+    }
+    return conversation();
+  };
+  manager.ready();
+  await until(() => ledger.get('agent')?.status === 'completed');
+  assert.equal(failed, true);
+  assert.deepEqual(log, ['two']);
+  assert.deepEqual(ledger.listSubmissions('agent').map(row => row.status), ['completed', 'completed']);
 });
 
 test('M11.5 H2a: transient redirect lookup during turn finalization retries with retained outcome instead of executing failed interrupt', async t => {
@@ -1452,6 +1515,8 @@ test('M11.5 R1 M1: Step 2.5 keep_redirect falls through to Step 3 so admitted re
       ledger.getSubmission('agent', 'two')?.status === 'completed',
   );
   assert.equal(ledger.get('agent')?.redirectSubmissionId, null);
+  assert.equal(ledger.getSubmission('agent', 'one')?.status, 'aborted');
+  assert.deepEqual(ledger.listAgentsWithPendingWork(), []);
 });
 
 test('M11.5 R1 L1: Step 3 settles missing child conversation handle only after conversation recovery completes', async t => {

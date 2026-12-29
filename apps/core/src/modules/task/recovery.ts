@@ -83,6 +83,15 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
   } = deps;
   const conversations = () => ctx.use('conversations');
 
+  async function lookupSubmission(conversationId: string, requestId: string) {
+    try {
+      return await conversations().submission(conversationId, requestId);
+    } catch (error) {
+      if (error instanceof ModuleError && error.code === 'unknown_conversation') return undefined;
+      throw error;
+    }
+  }
+
   function normalizeStaleRedirectPointer(
     ledger: TasksLedger,
     row: SubagentRecord,
@@ -280,15 +289,26 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
           await abortLostWorkspaceAgentUnlocked(current, { preResume: true });
           return;
         }
-        // Old versions could persist interrupted before actually stopping Pi.
         if (current.redirectSubmissionId && current.childConversationId && current.childNativeId !== null) {
-          const replacement = await conversations()
-            .submission(current.childConversationId, current.redirectSubmissionId)
-            .catch(err => {
-              if (err instanceof ModuleError && err.code === 'unknown_conversation') return undefined;
-              throw err;
-            });
+          const replacement = await lookupSubmission(current.childConversationId, current.redirectSubmissionId);
+          if (isStopped()) return;
           if (!replacement) {
+            // Pi is paused. Let the pre-resume barrier retry uncertain reads before changing either turn.
+            if (
+              (current.status === 'running' || current.status === 'pending_init') &&
+              current.childRequestId !== current.redirectSubmissionId
+            ) {
+              const original = await lookupSubmission(current.childConversationId, current.childRequestId);
+              if (isStopped()) return;
+              const state = await original?.status(BACKGROUND_CONTEXT);
+              if (isStopped()) return;
+              if (state?.status === 'done') {
+                ledger.settleRedirectSubmission(row.id, current.redirectSubmissionId, 'aborted', {
+                  error: 'redirect_aborted_on_turn_end',
+                });
+                return;
+              }
+            }
             await abortChildConversation(current.childNativeId as Conversation['id'], true);
             if (!ledger.markInterrupted(row.id)) {
               const prior = ledger.getSubmission(row.id, current.childRequestId);
@@ -416,14 +436,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
           });
           return { unresolved: false };
         }
-        let alreadyInPi: Submission | undefined;
-        try {
-          alreadyInPi = await conversations().submission(childConversationId, redirectSub.submissionId);
-        } catch (error) {
-          if (!(error instanceof ModuleError && error.code === 'unknown_conversation')) {
-            throw error;
-          }
-        }
+        const alreadyInPi = await lookupSubmission(childConversationId, redirectSub.submissionId);
         if (isStopped()) return { unresolved: false };
         if (
           !alreadyInPi &&
@@ -431,14 +444,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
           current.childRequestId !== redirectSub.submissionId
         ) {
           // Resolve the original submission's terminal state before replaying an unadmitted redirect.
-          let origSub: Submission | undefined;
-          try {
-            origSub = await conversations().submission(childConversationId, current.childRequestId);
-          } catch (error) {
-            if (!(error instanceof ModuleError && error.code === 'unknown_conversation')) {
-              throw error;
-            }
-          }
+          const origSub = await lookupSubmission(childConversationId, current.childRequestId);
           if (isStopped()) return { unresolved: false };
           if (origSub) {
             const origState = await origSub.status(BACKGROUND_CONTEXT);

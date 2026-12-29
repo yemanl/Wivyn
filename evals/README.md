@@ -102,7 +102,7 @@ tasks created by `onYield`.
 
 ### Suite split and capability dimensions
 
-The offline suite contains **41 deterministic scenarios** split across two suites and twelve
+The offline suite contains **46 deterministic scenarios** split across two suites and fourteen
 capability dimensions (`summary.bySuite` and `summary.byDimension`):
 
 | Suite | Dimension | Scenarios | What it verifies |
@@ -119,6 +119,8 @@ capability dimensions (`summary.bySuite` and `summary.byDimension`):
 | `personal_agent` | `personal_agent_m6_proactivity` | 1 | IANA quiet hours, hourly budget digest downgrade, briefing delivery and no-change silence |
 | `personal_agent` | `personal_agent_m8_connectors` | 1 | Connector health, dynamic discover/call, `${VAR}` secret redaction, schema refresh, M4 event bridge, M6 briefing health |
 | `personal_agent` | `personal_agent_m9_context` | 4 | Post-compaction working-state restoration, threshold-gated restorable tool-result clearing, head+tail redacted spilling with cache-stable catalog, and no model-facing budget reminders at high occupancy |
+| `personal_agent` | `personal_agent_m10_codemode` | 3 | Code Mode aggregation, nested completion evidence, replay safety, wrapper redaction and stable catalogs |
+| `personal_agent` | `personal_agent_m11_subagents` | 2 | Subagent lifecycle, context forks, interrupts and model selection |
 
 #### Interpreting scripted negative controls
 
