@@ -17,6 +17,7 @@ export const CLEARABLE_TOOL_NAMES = new Set<string>([
   'connector_call',
   'web_search',
   'session_search',
+  'codemode',
 ]);
 
 export function toolResultOccurrenceKey(
@@ -175,6 +176,17 @@ function describeToolSubject(toolName: string, call: ToolCall | undefined, toolC
     case 'web_search':
     case 'session_search':
       return compactSubject(stringArg(args, 'query') ?? toolCallId);
+    case 'codemode': {
+      const code = stringArg(args, 'code');
+      if (code) {
+        const firstLine = code
+          .split('\n')
+          .map(line => line.trim())
+          .find(line => line.length > 0 && !line.startsWith('// @options:'));
+        if (firstLine) return compactSubject(firstLine, 80);
+      }
+      return compactSubject(toolCallId);
+    }
     default:
       return compactSubject(toolCallId);
   }

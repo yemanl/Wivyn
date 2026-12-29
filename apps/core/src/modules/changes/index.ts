@@ -3,6 +3,7 @@ import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { CHANGES_LIMITS, changes as contract, serve, TASK_TOOL, TurnChangesSummarySchema, type TurnChangesSummary } from '@wivyn/protocol';
+import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import {
   BACKGROUND_CONTEXT as context,
   defineDoc,
@@ -523,7 +524,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         {
           all: true,
           wrap: (tool: ModuleTool): ModuleTool => {
-            if (effectOf(tool) !== 'unknown' || tool.name === TASK_TOOL) return tool;
+            if (effectOf(tool) !== 'unknown' || tool.name === TASK_TOOL || tool.name === CODEMODE_TOOL_NAME) return tool;
             return {
               ...tool,
               async execute(args, call, callCtx) {

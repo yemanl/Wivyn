@@ -44,6 +44,7 @@ export default defineModule(ctx => {
         + 'the turn stops until they answer, and the answer comes back as this tool\'s result. Offer 2 to 4 options when '
         + 'the choices are clear. Never use it to ask permission for ordinary work.',
       parameters,
+      callers: ['model'],
       replay: 'safe',
       async execute(args, api, context) {
         const labels = args.options?.length && args.allowText === false ? args.options.map(option => option.label.trim()) : null;

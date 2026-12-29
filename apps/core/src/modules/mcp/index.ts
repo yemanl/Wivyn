@@ -74,6 +74,8 @@ export function mcpModule(options: McpModuleOptions = {}) {
       unhealthyConnectors: () => manager.unhealthyConnectors(),
       refresh: name => manager.refresh(name),
       emitEvent: (input, emitOpts) => manager.emitEvent(input, emitOpts),
+      redactText: text => manager.redactText(text),
+      redactValue: value => manager.redactValue(value),
     };
 
     return {

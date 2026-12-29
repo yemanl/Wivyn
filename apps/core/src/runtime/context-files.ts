@@ -132,8 +132,27 @@ function normalizeFileTool(name: string): 'read' | 'modify' | undefined {
 function isFailedNestedCall(item: Record<string, unknown>): boolean {
   if (item.isError === true || item.ok === false) return true;
   if (typeof item.error === 'string' && item.error.trim().length > 0) return true;
-  if (item.status === 'error' || item.status === 'failed') return true;
+  if (item.status === 'error' || item.status === 'failed' || item.status === 'cancelled') return true;
   return false;
+}
+
+function extractNestedPath(item: Record<string, unknown>): string | undefined {
+  for (const candidate of [item.arguments, item.subject, item.input, item.args]) {
+    const direct = extractPathArg(candidate);
+    if (direct) return direct;
+    if (typeof candidate === 'string' && candidate.trim().startsWith('{')) {
+      try {
+        const parsed = JSON.parse(candidate) as unknown;
+        const fromJson = extractPathArg(parsed);
+        if (fromJson) return fromJson;
+      } catch {
+        // Truncated JSON preview string in `details.calls[].args`; fall back to regex for complete path.
+        const match = /"(?:path|file_path|filePath)"\s*:\s*"([^"\\]+)"/.exec(candidate);
+        if (match?.[1]?.trim()) return match[1].trim();
+      }
+    }
+  }
+  return undefined;
 }
 
 function scanNestedCallArray(list: unknown, ops: OpSets): void {
@@ -151,11 +170,19 @@ function scanNestedCallArray(list: unknown, ops: OpSets): void {
     if (!name) continue;
     const kind = normalizeFileTool(name);
     if (!kind) continue;
-    const args = item.arguments ?? item.args ?? item.subject ?? item.input;
-    const path = extractPathArg(args);
+    const path = extractNestedPath(item);
     if (!path) continue;
     recordOp(kind, path, ops);
   }
+}
+
+function scanNestedDetails(details: Record<string, unknown>, ops: OpSets): void {
+  if (Array.isArray(details.nestedEvidence) && details.nestedEvidence.length > 0) {
+    scanNestedCallArray(details.nestedEvidence, ops);
+  } else {
+    scanNestedCallArray(details.calls, ops);
+  }
+  scanNestedCallArray(details.nestedCalls, ops);
 }
 
 function scanCompactionTag(
@@ -231,8 +258,7 @@ function scanDirectMessage(
 
     const details = (message as { details?: unknown }).details;
     if (isRecord(details)) {
-      scanNestedCallArray(details.nestedCalls, directOps);
-      scanNestedCallArray(details.calls, directOps);
+      scanNestedDetails(details, directOps);
     }
   }
 }
@@ -275,8 +301,7 @@ export function extractFileOps(
       if (entry.kind === 'pi.tool-result' && isRecord(entry.data)) {
         scanNestedCallArray(entry.data.nestedCalls, directOps);
         if (isRecord(entry.data.details)) {
-          scanNestedCallArray(entry.data.details.nestedCalls, directOps);
-          scanNestedCallArray(entry.data.details.calls, directOps);
+          scanNestedDetails(entry.data.details, directOps);
         }
       }
       for (const msg of entry.model ?? []) {

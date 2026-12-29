@@ -1,12 +1,14 @@
 import type { TaskBriefingOptions, TaskOrigin } from './ledger.js';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { configure, type Conversation, type ToolRegistration } from '@earendil-works/pi-durable';
+import { configure, ToolTask, type Conversation, type ToolRegistration } from '@earendil-works/pi-durable';
 import { TASK_LIMITS, TASK_TOOL, TaskDetailsSchema, type TaskKind, type TaskMode } from '@wivyn/protocol';
+import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import {
   BACKGROUND_CONTEXT,
   defineDoc,
   defineModule,
   defineTool,
+  hook,
   isExploreSafe,
   type ModuleTool,
   section,
@@ -207,6 +209,7 @@ export default defineModule(ctx => {
     if (!tool || tool.name === TASK_TOOL || tool.waitsOnOwner) return false;
     const owner = ctx.toolModule(tool.name);
     if (owner?.rootOnly || (owner?.name === 'memory' && tool.name !== 'memory_recall')) return false;
+    if (tool.name === CODEMODE_TOOL_NAME) return true;
     if (role === 'explore' || parentPlanning) return isExploreSafe(tool);
     return true;
   };
@@ -229,6 +232,7 @@ export default defineModule(ctx => {
         'Run one subagent or a parallel batch. Explore is read-only. General tasks edit directly without a project. ' +
         'With a project, general tasks use separate LayerFS workspaces and auto-merge clean edits unless dry_run stages them for explicit apply or discard.',
       parameters,
+      callers: ['model'],
       replay: 'safe',
       executionMode: 'parallel',
       async execute(rawArgs, api, callCtx) {
@@ -738,6 +742,18 @@ export default defineModule(ctx => {
     tools: [taskTool],
     sections: [
       section('task', input => (input.agent.tools.some(t => t.name === TASK_TOOL) ? GUIDE : undefined)),
+    ],
+    hooks: [
+      hook(ToolTask, {
+        beforeTool: async (call, api, callCtx) => {
+          const sub = await api.snapshot(SubagentDoc, api.conversationId, callCtx);
+          if (!sub?.role) return undefined;
+          if (!isPermittedForSubagent(sub.role, sub.parentPlanning, ctx.tool(call.name))) {
+            return { block: SUBAGENT_BLOCKED };
+          }
+          return undefined;
+        },
+      }),
     ],
     wraps: [
       {

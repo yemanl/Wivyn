@@ -4,6 +4,7 @@ import ask from './ask/index.js';
 import automations from './automations/index.js';
 import changes from './changes/index.js';
 import channels from './channels/index.js';
+import codemode from './codemode/index.js';
 import conversations from './conversations/index.js';
 import skills from './skills/index.js';
 import memory from './memory/index.js';
@@ -30,7 +31,7 @@ import featureMap from './feature-map/index.js';
 import self from './self/index.js';
 
 export const BUILT_IN_MODULE_NAMES = [
-  'context', 'memory', 'tools', 'hooks', 'todo', 'plan', 'ask', 'task', 'changes', 'rewind',
+  'context', 'memory', 'tools', 'codemode', 'hooks', 'todo', 'plan', 'ask', 'task', 'changes', 'rewind',
   'mcp', 'web', 'skills', 'feature-map', 'processes', 'models', 'pins', 'title', 'notifications',
   'activity', 'observability', 'emotion', 'self', 'pulse', 'proactivity', 'schedule', 'automations', 'channels', 'conversations',
 ] as const;
@@ -59,7 +60,7 @@ export function builtInModules({
           ...(mcpTransportFactory ? { transportFactory: mcpTransportFactory } : {}),
         });
   return [
-    context, memory, tools, hooks, todo, plan, ask, task, changes, rewind,
+    context, memory, tools, codemode, hooks, todo, plan, ask, task, changes, rewind,
     configuredMcp, web, skills, featureMap, processes, modelsModule({ env }), pins, title, notifications,
     activity, observability, emotion, self, pulse, proactivity, schedule, automations, channels, conversations,
   ];

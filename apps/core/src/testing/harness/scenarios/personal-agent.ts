@@ -6,6 +6,7 @@ import { outcomes } from '../../outcomes.js';
 import { createContextCapture, createReviewGate } from '../controls.js';
 import { m8ConnectorDiscoveryEventsBriefing } from './personal-agent-connectors.js';
 import { m9ContextScenarios } from './personal-agent-context.js';
+import { m10CodemodeScenarios } from './personal-agent-codemode.js';
 import {
   allItems,
   lastUserText,
@@ -986,4 +987,5 @@ export const personalAgentScenarios: readonly HarnessScenario[] = [
   m6ProactivityGateAndBriefing,
   m8ConnectorDiscoveryEventsBriefing,
   ...m9ContextScenarios,
+  ...m10CodemodeScenarios,
 ];

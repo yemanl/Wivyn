@@ -1,8 +1,14 @@
 import { normalize } from 'node:path';
 import type { EntryId, EntryRecord, LiveState } from '@earendil-works/pi-durable';
 import { ASK_TOOL } from '@wivyn/protocol';
+import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import { defineDoc } from '../../runtime/module.js';
 import type { TurnChangeRecord } from '../changes/index.js';
+import {
+  ingestCodemodeNestedEvidence,
+  type EditOrderEntry,
+  type VerificationOrderEntry,
+} from './evidence-codemode.js';
 
 
 export const MAX_KEPT_TURNS = 200;
@@ -426,8 +432,12 @@ export function extractTurnCompletionEvidence(params: {
   const required = requiredChecks(ownerMessage);
   const attempts = new Map<string, EvidenceVerificationRun>();
   const processes = new Map<string, ToolCallMeta>();
+  const nestedProcessStarts = new Map<string, { readonly parentCallId: string; readonly startSeq: number }>();
+  const seenNestedCallIds = new Set<string>();
   const filesEdited: EvidenceFileEdit[] = [];
+  const editOrders: EditOrderEntry[] = [];
   const verifications: EvidenceVerificationRun[] = [];
+  const verificationOrders = new Map<EvidenceVerificationRun, VerificationOrderEntry>();
   const sourcesRead: EvidenceSourceRead[] = [];
   const subagentConflicts: EvidenceSubagentConflict[] = [];
   const askCalls: Array<{ callId: string; question: string }> = [];
@@ -495,8 +505,40 @@ export function extractTurnCompletionEvidence(params: {
           timestamp: ts,
           viaSubagent: false,
         });
+        editOrders.push({ entryId: entry.id });
         shellStates.delete(matched.path);
         resolutions.set(matched.path, meta?.entryId ?? 0);
+        continue;
+      }
+
+      if (toolName === CODEMODE_TOOL_NAME) {
+        ingestCodemodeNestedEvidence({
+          entryId: entry.id,
+          callId,
+          metaEntryId: meta?.entryId ?? null,
+          fallbackTimestamp: ts,
+          details,
+          ownerMessage,
+          required,
+          turnChanges,
+          seenNestedCallIds,
+          filesEdited,
+          editOrders,
+          verifications,
+          verificationOrders,
+          attempts,
+          processes,
+          nestedProcessStarts,
+          sourcesRead,
+          shellStates,
+          resolutions,
+          sourceReadTools: SOURCE_READ_TOOLS,
+          matchTrackedFile: rawPath => matchTrackedFile(rawPath, turnChanges),
+          parseExitCodeFromText,
+          classifyCommandKind,
+          extractSourceTarget,
+          stringArray,
+        });
         continue;
       }
 
@@ -536,6 +578,7 @@ export function extractTurnCompletionEvidence(params: {
                 timestamp: ts,
                 viaSubagent: true,
               });
+              editOrders.push({ entryId: entry.id });
             }
             if (isApply) {
               for (const path of mergedPaths) resolutions.set(matchTrackedFile(path, turnChanges).path, meta?.entryId ?? 0);
@@ -589,6 +632,7 @@ export function extractTurnCompletionEvidence(params: {
         }
         for (const path of changed) {
           filesEdited.push({ ...matchTrackedFile(path, turnChanges), toolName, callId, entryId: entry.id, timestamp: ts, viaSubagent: false });
+          editOrders.push({ entryId: entry.id });
         }
         continue;
       }
@@ -682,22 +726,52 @@ export function extractTurnCompletionEvidence(params: {
 
   const lastEditEntryId = filesEdited.length > 0 ? Math.max(...filesEdited.map(edit => edit.entryId)) : null;
 
+  const compareVerificationStart = (a: EvidenceVerificationRun, b: EvidenceVerificationRun): number => {
+    const aEntry = a.startEntryId ?? 0;
+    const bEntry = b.startEntryId ?? 0;
+    if (aEntry !== bEntry) return aEntry - bEntry;
+    const oa = verificationOrders.get(a);
+    const ob = verificationOrders.get(b);
+    if (oa?.parentCallId && oa.parentCallId === ob?.parentCallId) {
+      return (oa.startSeq ?? 0) - (ob.startSeq ?? 0);
+    }
+    return 0;
+  };
+
+  const isVerificationStaleForEdit = (
+    run: EvidenceVerificationRun,
+    edit: { readonly entryId: number; readonly parentCallId?: string; readonly endSeq?: number },
+  ): boolean => {
+    const order = verificationOrders.get(run);
+    if (
+      order?.parentCallId &&
+      edit.parentCallId &&
+      order.parentCallId === edit.parentCallId &&
+      order.startSeq !== undefined &&
+      edit.endSeq !== undefined
+    ) {
+      return order.startSeq <= edit.endSeq;
+    }
+    return (run.startEntryId ?? 0) <= edit.entryId;
+  };
+
   const latest = new Map<string, EvidenceVerificationRun>();
   for (const run of attempts.values()) {
     if (run.kind !== 'verification' || run.startEntryId === null) continue;
     const key = normalizeCommand(run.command);
     const prior = latest.get(key);
+    const cmp = prior ? compareVerificationStart(run, prior) : 1;
     // Only a later launch can supersede a failed or still-running peer.
-    if (!prior || run.startEntryId > prior.startEntryId! ||
-        (run.startEntryId === prior.startEntryId && run.exitStatus !== 'passed')) latest.set(key, run);
+    if (!prior || cmp > 0 || (cmp === 0 && run.exitStatus !== 'passed')) latest.set(key, run);
   }
   const relevant = required.length ? required.map(command => latest.get(command)) : [...latest.values()];
   const passed = relevant.filter((run): run is EvidenceVerificationRun => run?.exitStatus === 'passed');
   const lastPassingVerificationEntryId = passed.length && passed.length === relevant.length
     ? Math.max(...passed.map(run => run.entryId)) : null;
   const hasUnknownShellEffects = Boolean(turnChanges?.hasUnknownEffects);
-  const staleVerification = lastEditEntryId !== null &&
-    passed.some(run => (run.startEntryId ?? 0) <= lastEditEntryId);
+  const staleVerification =
+    editOrders.length > 0 &&
+    passed.some(run => editOrders.some(edit => isVerificationStaleForEdit(run, edit)));
   const gaps: EvidenceGapCode[] = [];
   if (!filesEdited.length && !promptHasReadOnlyConstraint(ownerMessage) &&
       (promptRequestsFixAndVerify(ownerMessage) || claimsFix(candidateAnswerText, ownerMessage))) {

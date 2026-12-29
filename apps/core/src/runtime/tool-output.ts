@@ -851,7 +851,11 @@ export function extractTrustedToolSpillPath(
     if (candidate && !/[\x00-\x1f\x7f]/.test(candidate)) return candidate;
     return undefined;
   }
-  if (message.toolName === 'connector_call' || message.toolName === 'web_fetch') {
+  if (
+    message.toolName === 'connector_call' ||
+    message.toolName === 'web_fetch' ||
+    message.toolName === 'codemode'
+  ) {
     const details = (message as { details?: unknown }).details;
     if (!isRecord(details)) return undefined;
     if (isTrustedSpillPath(details.spillPath, options?.allowedSpillDirs)) {
