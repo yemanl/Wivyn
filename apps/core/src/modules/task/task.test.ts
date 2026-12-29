@@ -981,12 +981,20 @@ test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches fo
   await writeFile(join(project, 'shared.txt'), 'line1\nline2\nline3\nline4\nline5\n');
 
   let stagedBranch = '';
+  let parentExecutedWorkerTools = false;
+  let spawnedIds: string[] = [];
   const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const prompt = lastUserText(body);
+    const prompt = lastUserText(body).trim();
     const tools = toolMsgsSinceLastUser(body);
 
-    if (prompt.includes('LFS_WORKER_TOP')) {
+    // M6: Route completion reports BEFORE matching child prompts so reports never trigger worker mutations on parent.
+    if (prompt.startsWith('[Subagent ')) {
+      response.end(streamed('Ack'));
+      return;
+    }
+
+    if (prompt === 'LFS_WORKER_TOP') {
       if (tools.length === 0) {
         response.end(
           toolCalls({
@@ -1000,7 +1008,7 @@ test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches fo
       response.end(streamed('Top updated.'));
       return;
     }
-    if (prompt.includes('LFS_WORKER_BOTTOM')) {
+    if (prompt === 'LFS_WORKER_BOTTOM') {
       if (tools.length === 0) {
         response.end(
           toolCalls({
@@ -1014,7 +1022,7 @@ test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches fo
       response.end(streamed('Bottom updated.'));
       return;
     }
-    if (prompt.includes('LFS_DRY_RUN')) {
+    if (prompt === 'LFS_DRY_RUN') {
       if (tools.length === 0) {
         response.end(toolCalls({ id: 'w-dry', name: 'write', arguments: { path: 'staged.txt', content: 'staged-only\n' } }));
         return;
@@ -1022,7 +1030,7 @@ test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches fo
       response.end(streamed('Dry run staged.'));
       return;
     }
-    if (prompt.includes('RUN_LFS_MERGE')) {
+    if (prompt === 'RUN_LFS_MERGE') {
       if (tools.length === 0) {
         response.end(
           toolCalls(
@@ -1034,12 +1042,12 @@ test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches fo
         return;
       }
       if (tools.length === 3) {
-        const ids = tools.map(item => (JSON.parse(item.content) as { agent_id: string }).agent_id);
+        spawnedIds = tools.map(item => (JSON.parse(item.content) as { agent_id: string }).agent_id);
         response.end(
           toolCalls(
-            { id: 'wt-top', name: 'wait_agent', arguments: { targets: [ids[0]!] } },
-            { id: 'wt-bot', name: 'wait_agent', arguments: { targets: [ids[1]!] } },
-            { id: 'wt-dry', name: 'wait_agent', arguments: { targets: [ids[2]!] } },
+            { id: 'wt-top', name: 'wait_agent', arguments: { targets: [spawnedIds[0]!] } },
+            { id: 'wt-bot', name: 'wait_agent', arguments: { targets: [spawnedIds[1]!] } },
+            { id: 'wt-dry', name: 'wait_agent', arguments: { targets: [spawnedIds[2]!] } },
           ),
         );
         return;
@@ -1047,11 +1055,10 @@ test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches fo
       if (tools.length === 6) {
         const dryRes = JSON.parse(tools[5]!.content) as { status: Record<string, { stagedBranch?: string }> };
         stagedBranch = Object.values(dryRes.status)[0]?.stagedBranch ?? '';
-        const ids = tools.slice(0, 3).map(item => (JSON.parse(item.content) as { agent_id: string }).agent_id);
         response.end(
           toolCalls(
             { id: 'br-apply', name: 'agent_branch', arguments: { action: 'apply', branch: stagedBranch } },
-            ...ids.map((id, i) => ({ id: `cl-${i}`, name: 'close_agent', arguments: { target: id } })),
+            ...spawnedIds.map((id, i) => ({ id: `cl-${i}`, name: 'close_agent', arguments: { target: id } })),
           ),
         );
         return;
@@ -1059,11 +1066,18 @@ test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches fo
       response.end(streamed('All LayerFS workflows verified.'));
       return;
     }
+    if (body.messages.some(m => m.role === 'tool' && String(m.content).includes('w-top'))) {
+      parentExecutedWorkerTools = true;
+    }
     response.end(streamed('Ack'));
   });
   t.after(() => server.close());
 
-  const core = await openCore(root, { env: server.env() });
+  let ctx!: ModuleContext;
+  const core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx = c; return { name: 'capture-lfs-test' }; })],
+  });
   t.after(() => core.close());
 
   const convId = await core.root();
@@ -1073,7 +1087,14 @@ test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches fo
   );
   await settled(core, convId);
 
+  assert.equal(parentExecutedWorkerTools, false, 'parent must never execute worker file mutations');
   assert.equal(await readFile(join(project, 'shared.txt'), 'utf8'), 'LINE_ONE\nline2\nline3\nline4\nLINE_FIVE\n');
   assert.ok(stagedBranch, 'dry_run must produce a staged branch');
   assert.equal(await readFile(join(project, 'staged.txt'), 'utf8'), 'staged-only\n');
+  for (const id of spawnedIds) {
+    const rec = ctx.use('task').getTask(convId, id);
+    assert.equal(rec?.status, 'shutdown');
+    assert.equal(rec?.cleanupPending, false);
+    assert.equal(rec?.workspaceMountPath, null);
+  }
 });

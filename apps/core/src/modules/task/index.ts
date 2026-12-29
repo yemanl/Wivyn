@@ -5,6 +5,8 @@ import {
   AgentBranchDetailsSchema,
   CLOSE_AGENT_TOOL,
   CloseAgentResultSchema,
+  parseWaitAgentDetails,
+  parseWaitAgentResult,
   RESUME_AGENT_TOOL,
   ResumeAgentResultSchema,
   SEND_INPUT_TOOL,
@@ -14,14 +16,9 @@ import {
   SpawnAgentResultSchema,
   SUBAGENT_LIMITS,
   SUBAGENT_TOOLS,
-  ThinkingLevelSchema,
   WAIT_AGENT_TOOL,
-  WaitAgentDetailsSchema,
-  WaitAgentResultSchema,
   type AgentMode,
   type AgentRole,
-  type ModelSlot,
-  type ThinkingLevel,
 } from '@wivyn/protocol';
 import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import {
@@ -34,18 +31,28 @@ import {
   type ModuleFactory,
   type ModuleTool,
   section,
-  Type,
 } from '../../runtime/module.js';
 import { createSubagentManager, type SubagentState } from './background.js';
 import { applyEditsDirectly, remapSubagentToolArgs } from './helpers.js';
 import {
   openTasksLedger,
+  type SubagentMergeEventRecord,
   type SubagentRecord,
   type TaskBriefingOptions,
   type TaskOrigin,
   type TasksLedger,
 } from './ledger.js';
 import { SUBAGENT_GUIDE } from './roles.js';
+import {
+  agentBranchParameters,
+  closeParameters,
+  formatBranchRejection,
+  resolveSubagentModelAndThinking,
+  resumeParameters,
+  sendInputParameters,
+  spawnParameters,
+  waitParameters,
+} from './schemas.js';
 import { TurnWorkspaceManager, type WorkspaceFileEdit } from './workspace.js';
 
 export type TaskModuleOptions = {
@@ -64,6 +71,16 @@ export type TaskApi = {
     ownerConversationId: string,
     options?: { limit?: number },
   ): { readonly tasks: SubagentRecord[]; readonly total: number };
+  /** H16: List all open (non-shutdown or cleanup-pending) subagents owned by `ownerConversationId`. */
+  listOpenTasks(
+    ownerConversationId: string,
+    options?: { limit?: number },
+  ): { readonly tasks: SubagentRecord[]; readonly total: number };
+  /** H15: Durable merge events recorded for subagent turns attributed to `parentRequestId`. */
+  listMergeEventsByRequest(
+    ownerConversationId: string,
+    parentRequestId: string,
+  ): SubagentMergeEventRecord[];
   taskIdForReport(conversationId: string, requestId: string): string | undefined;
   /** Read-only cross-conversation subagent query with an exclusive (timestamp, ID) cursor in either time order. */
   listTasksForBriefing(options?: TaskBriefingOptions): SubagentRecord[];
@@ -97,19 +114,6 @@ const WORKSPACE_BOUND_FILE_TOOLS = new Set([
   'process_start',
 ]);
 
-const SUBAGENT_SLOT_NAMES = new Set<ModelSlot>(['subagentDefault', 'subagentExplorer', 'subagentWorker']);
-
-function roleToModelSlot(role: AgentRole): ModelSlot {
-  switch (role) {
-    case 'explorer':
-      return 'subagentExplorer';
-    case 'worker':
-      return 'subagentWorker';
-    case 'default':
-      return 'subagentDefault';
-  }
-}
-
 function isWorkspaceBoundFileTool(tool: ModuleTool | undefined): boolean {
   if (!tool) return false;
   return effectOf(tool) === 'files' || WORKSPACE_BOUND_FILE_TOOLS.has(tool.name);
@@ -125,126 +129,42 @@ const SubagentDoc = defineDoc<SubagentState>({
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
-const agentTypeParam = Type.Union(
-  [Type.Literal('default'), Type.Literal('explorer'), Type.Literal('worker')],
-  {
-    description:
-      'Role for the new agent: `default` (general working agent), `explorer` (read-only codebase search/investigation, safe while planning), or `worker` (execution and production changes with explicit file ownership). Defaults to `default`.',
-  },
-);
-
-const thinkingEffortParam = Type.Union(
-  [
-    Type.Literal('off'),
-    Type.Literal('minimal'),
-    Type.Literal('low'),
-    Type.Literal('medium'),
-    Type.Literal('high'),
-    Type.Literal('xhigh'),
-    Type.Literal('max'),
-    Type.Literal('ultra'),
-  ],
-  {
-    description: 'Optional reasoning/thinking effort override for the spawned agent.',
-  },
-);
-
-const modeParam = Type.Union([Type.Literal('apply'), Type.Literal('dry_run')], {
-  description:
-    'Project-bound `default`/`worker` agents only: `apply` (default) 3-way merges clean LayerFS edits on completion; `dry_run` stages edits on a LayerFS branch for explicit `agent_branch` apply/discard.',
-});
-
-const spawnParameters = Type.Object({
-  message: Type.String({
-    minLength: 1,
-    maxLength: SUBAGENT_LIMITS.message,
-    description: 'Initial task prompt and deliverables for the subagent.',
-  }),
-  agent_type: Type.Optional(agentTypeParam),
-  fork_context: Type.Optional(
-    Type.Boolean({
-      description:
-        'When true, copy sanitized prior parent user/assistant conversation messages (without raw tool payloads or reasoning blocks) into the child before its initial prompt. Defaults to false.',
-    }),
-  ),
-  model: Type.Optional(
-    Type.String({
-      minLength: 1,
-      maxLength: 200,
-      description:
-        'Optional configured gateway model ID or configured subagent model slot (`subagentDefault`, `subagentExplorer`, `subagentWorker`). Omit to use the role slot or inherit the parent model.',
-    }),
-  ),
-  reasoning_effort: Type.Optional(thinkingEffortParam),
-  mode: Type.Optional(modeParam),
-});
-
-const sendInputParameters = Type.Object({
-  target: Type.String({
-    minLength: 1,
-    maxLength: 128,
-    description: 'Agent ID returned by `spawn_agent`.',
-  }),
-  message: Type.String({
-    minLength: 1,
-    maxLength: SUBAGENT_LIMITS.message,
-    description: 'Follow-up message to send to the agent.',
-  }),
-  interrupt: Type.Optional(
-    Type.Boolean({
-      description:
-        'When true, aborts any active turn on the target agent and starts this message immediately. When false or omitted, queues behind an active turn or starts a new turn if idle.',
-    }),
-  ),
-});
-
-const waitParameters = Type.Object({
-  targets: Type.Array(Type.String({ minLength: 1, maxLength: 128 }), {
-    minItems: 1,
-    maxItems: SUBAGENT_LIMITS.maxTargets,
-    description: 'Non-empty list of agent IDs to wait for.',
-  }),
-  timeout_ms: Type.Optional(
-    Type.Integer({
-      minimum: 1,
-      maximum: SUBAGENT_LIMITS.maxWaitTimeoutMs,
-      description:
-        `Maximum time in milliseconds to wait before timing out (default ${SUBAGENT_LIMITS.defaultWaitTimeoutMs}, clamped to ${SUBAGENT_LIMITS.minWaitTimeoutMs}..${SUBAGENT_LIMITS.maxWaitTimeoutMs}).`,
-    }),
-  ),
-});
-
-const closeParameters = Type.Object({
-  target: Type.String({
-    minLength: 1,
-    maxLength: 128,
-    description: 'Agent ID to close (`shutdown`), releasing its concurrency slot and LayerFS mount.',
-  }),
-});
-
-const resumeParameters = Type.Object({
-  id: Type.String({
-    minLength: 1,
-    maxLength: 128,
-    description: 'Previously closed (`shutdown`) agent ID to reopen.',
-  }),
-});
-
-const agentBranchParameters = Type.Object({
-  action: Type.Union([Type.Literal('apply'), Type.Literal('discard')], {
-    description: 'Whether to apply the staged LayerFS branch to the host project or discard it.',
-  }),
-  branch: Type.String({
-    minLength: 1,
-    maxLength: 64,
-    description: 'The staged LayerFS branch ID returned by a `dry_run` subagent.',
-  }),
-});
-
 export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
   return defineModule(ctx => {
     const conversations = () => ctx.use('conversations');
-    const workspaces = new TurnWorkspaceManager(() => ctx.directory, ctx.now);
+    const localLockQueues = new Map<string, Promise<void>>();
+    const withProjectPathLocks = async <T>(
+      projectCwd: string,
+      relPaths: readonly string[],
+      operation: () => Promise<T>,
+    ): Promise<T> => {
+      if (ctx.has('changes')) {
+        return ctx.use('changes').withProjectPathLocks(projectCwd, relPaths, operation);
+      }
+      const ordered = [...new Set(relPaths.map(rel => `${projectCwd}\0${rel}`))].sort();
+      if (ordered.length === 0) return operation();
+      const releases: Array<() => void> = [];
+      for (const key of ordered) {
+        const prev = localLockQueues.get(key) ?? Promise.resolve();
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => {
+          release = resolve;
+        });
+        const current = prev.then(() => gate);
+        localLockQueues.set(key, current);
+        await prev;
+        releases.push(() => {
+          release();
+          if (localLockQueues.get(key) === current) localLockQueues.delete(key);
+        });
+      }
+      try {
+        return await operation();
+      } finally {
+        for (const release of releases.reverse()) release();
+      }
+    };
+    const workspaces = new TurnWorkspaceManager(() => ctx.directory, ctx.now, withProjectPathLocks);
     const childMounts = new Map<Conversation['id'], { projectCwd: string; mountPath: string }>();
     let ledger: TasksLedger | undefined;
 
@@ -253,6 +173,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       rootRequestId: string | null,
       projectCwd: string,
       edits: readonly WorkspaceFileEdit[],
+      applyOptions?: { alreadyLocked?: boolean },
     ): Promise<void> => {
       if (ctx.has('changes') && rootRequestId) {
         await ctx.use('changes').applySubagentChanges({
@@ -260,6 +181,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
           rootRequestId,
           projectCwd,
           edits,
+          alreadyLocked: applyOptions?.alreadyLocked,
         });
       } else {
         await applyEditsDirectly(projectCwd, edits);
@@ -317,74 +239,6 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       toolsFor,
       minWaitTimeoutMs: options.minWaitTimeoutMs,
     });
-
-    function resolveSubagentModelAndThinking(params: {
-      role: AgentRole;
-      requestedModel?: string | undefined;
-      requestedEffort?: ThinkingLevel | undefined;
-      parentModel: { provider: string; modelId: string } | undefined;
-      parentThinking: string | undefined;
-    }):
-      | {
-          ok: true;
-          model: { provider: string; modelId: string } | undefined;
-          thinking: ThinkingLevel;
-        }
-      | { ok: false; error: string } {
-      const modelsApi = ctx.has('models') ? ctx.use('models') : undefined;
-      const trimmedRequested = params.requestedModel?.trim();
-      let resolvedModel = params.parentModel;
-      let overriddenModel = false;
-
-      if (trimmedRequested) {
-        if (!modelsApi) {
-          return { ok: false, error: `Model "${trimmedRequested}" is not configured.` };
-        }
-        const direct = modelsApi.resolveConfiguredModel(trimmedRequested);
-        if (direct) {
-          resolvedModel = direct;
-          overriddenModel = true;
-        } else if (SUBAGENT_SLOT_NAMES.has(trimmedRequested as ModelSlot)) {
-          const fromSlot = modelsApi.slotModel(trimmedRequested as ModelSlot);
-          if (!fromSlot) {
-            return {
-              ok: false,
-              error: `Model slot "${trimmedRequested}" is not configured with an available gateway model.`,
-            };
-          }
-          resolvedModel = fromSlot;
-          overriddenModel = true;
-        } else {
-          const available = modelsApi.configuredModelIds();
-          const hint = available.length > 0 ? ` Configured models: ${available.join(', ')}.` : '';
-          return {
-            ok: false,
-            error: `Model "${trimmedRequested}" is not configured.${hint}`,
-          };
-        }
-      } else if (modelsApi) {
-        const slotChoice = modelsApi.slotModel(roleToModelSlot(params.role));
-        if (slotChoice) {
-          resolvedModel = slotChoice;
-          overriddenModel = slotChoice.modelId !== params.parentModel?.modelId;
-        } else if (params.parentModel) {
-          resolvedModel = modelsApi.modelFor(params.parentModel);
-        }
-      }
-
-      const parentParsedThinking = ThinkingLevelSchema.safeParse(params.parentThinking);
-      const fallbackThinking = overriddenModel
-        ? undefined
-        : parentParsedThinking.success
-          ? parentParsedThinking.data
-          : undefined;
-      const preferredThinking = params.requestedEffort ?? fallbackThinking;
-      const resolvedThinking: ThinkingLevel = modelsApi
-        ? modelsApi.thinkingFor(resolvedModel, preferredThinking)
-        : (preferredThinking ?? 'off');
-
-      return { ok: true, model: resolvedModel, thinking: resolvedThinking };
-    }
 
     const spawnTool: ModuleTool = {
       ...defineTool({
@@ -454,7 +308,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
           }
 
           const parentAgent = await api.agent(callCtx);
-          const resolved = resolveSubagentModelAndThinking({
+          const resolved = resolveSubagentModelAndThinking(ctx, {
             role,
             requestedModel: rawArgs.model,
             requestedEffort: rawArgs.reasoning_effort,
@@ -562,6 +416,8 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
           }
 
           const parentPlanning = ctx.has('plan') ? await ctx.use('plan').isPlanning(api.conversationId) : false;
+          const activeTurn = await conversations().activeTurnOf(api.conversationId);
+          const rootRequestId = activeTurn?.rootRequestId ?? null;
           const submissionId = await api.memo('sendInputSubmissionId', randomUUID(), callCtx);
           const result = await manager.sendInput({
             ownerConversationId: parent,
@@ -569,6 +425,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
             message,
             interrupt: Boolean(rawArgs.interrupt),
             parentPlanning,
+            parentRequestId: rootRequestId,
             submissionId,
           });
           if (!result.ok) {
@@ -629,7 +486,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
             };
           }
 
-          const payload = WaitAgentResultSchema.parse({
+          const payload = parseWaitAgentResult({
             status: waited.status,
             timed_out: waited.timedOut,
           });
@@ -666,7 +523,7 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
             ),
           ];
 
-          const details = WaitAgentDetailsSchema.parse({
+          const details = parseWaitAgentDetails({
             status: payload.status,
             timed_out: payload.timed_out,
             ...(conversationIds.length ? { conversationIds } : {}),
@@ -790,34 +647,92 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
             };
           }
 
+          if (!ledger) {
+            return { isError: true, output: [{ type: 'text', text: 'Subagent ledger is not open.' }] };
+          }
+
           try {
             if (rawArgs.action === 'discard') {
-              const dropped = workspaces.discardStagedBranch(branch);
+              const dropped = ledger.discardStagedBranch(branch, parent);
+              if (!dropped.ok) {
+                return {
+                  isError: true,
+                  output: [{ type: 'text', text: formatBranchRejection(branch, dropped.reason) }],
+                };
+              }
               const details = AgentBranchDetailsSchema.parse({ action: 'discard', branch }) as DetailsValue;
               await api.details(details, callCtx);
               return {
                 output: [
                   {
                     type: 'text',
-                    text: `Discarded staged LayerFS branch \`${branch}\` (${dropped.description}, ${dropped.discardedFiles} staged file(s)). Host project was not modified.`,
+                    text: `Discarded staged LayerFS branch \`${branch}\` (${dropped.record.description}, ${dropped.record.edits.length} staged file(s)). Host project was not modified.`,
                   },
                 ],
                 details,
               };
             }
 
-            const applied = await workspaces.applyStagedBranch(branch, (projectCwd, edits) =>
-              applyHostEdits(parent, rootRequestId, projectCwd, edits),
-            );
+            // H11 & H12: Atomically claim branch (enforcing owner conversation + serializing concurrent applies).
+            const claimed = ledger.claimStagedBranchForApply(branch, parent);
+            if (!claimed.ok) {
+              return {
+                isError: true,
+                output: [{ type: 'text', text: formatBranchRejection(branch, claimed.reason) }],
+              };
+            }
+
+            let applied: Awaited<ReturnType<typeof workspaces.applyStagedEdits>>;
+            try {
+              applied = await workspaces.applyStagedEdits({
+                projectCwd: claimed.record.projectCwd,
+                branchLabel: claimed.record.description,
+                edits: claimed.record.edits,
+                baselines: claimed.record.baselines,
+                applyCleanEdits: (edits, applyOpts) =>
+                  applyHostEdits(parent, rootRequestId, claimed.record.projectCwd, edits, applyOpts),
+              });
+            } catch (applyErr) {
+              ledger.releaseStagedBranchClaim(branch);
+              throw applyErr;
+            }
+
+            if (applied.conflictFiles.length > 0) {
+              ledger.releaseStagedBranchClaim(branch);
+              const details = AgentBranchDetailsSchema.parse({
+                action: 'apply',
+                branch,
+                conflictFiles: applied.conflictFiles,
+              }) as DetailsValue;
+              await api.details(details, callCtx);
+              return {
+                isError: true,
+                output: [
+                  {
+                    type: 'text',
+                    text:
+                      `Could not apply staged LayerFS branch \`${branch}\` (${claimed.record.description}) because host files diverged with conflicts (${applied.conflictFiles.join(', ')}). Host project was not modified.\n\n` +
+                      applied.conflictDetails.join('\n'),
+                  },
+                ],
+                details,
+              };
+            }
+
+            ledger.completeStagedBranchApply(branch);
             const details = AgentBranchDetailsSchema.parse({
               action: 'apply',
               branch,
               ...(applied.changedFiles.length ? { changedFiles: applied.changedFiles } : {}),
+              ...(applied.mergedFiles.length ? { mergedFiles: applied.mergedFiles } : {}),
             }) as DetailsValue;
             await api.details(details, callCtx);
+            const mergedNote = applied.mergedFiles.length
+              ? ` (auto-merged: ${applied.mergedFiles.join(', ')})`
+              : '';
             const summary = applied.changedFiles.length
-              ? `Applied staged LayerFS branch \`${branch}\` (${applied.description}) to host: ${applied.changedFiles.join(', ')}.`
-              : `Applied staged LayerFS branch \`${branch}\` (${applied.description}): no file changes.`;
+              ? `Applied staged LayerFS branch \`${branch}\` (${claimed.record.description}) to host: ${applied.changedFiles.join(', ')}${mergedNote}.`
+              : `Applied staged LayerFS branch \`${branch}\` (${claimed.record.description}): no file changes.`;
             return { output: [{ type: 'text', text: summary }], details };
           } catch (error) {
             const text = error instanceof Error ? error.message : String(error);
@@ -839,6 +754,10 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
         listTasks: (ownerConversationId, opts) => manager.listTasks(ownerConversationId, opts),
         listActiveOrUnreportedTasks: (ownerConversationId, opts) =>
           ledger ? ledger.listActiveOrUnreportedByOwner(ownerConversationId, opts) : { tasks: [], total: 0 },
+        listOpenTasks: (ownerConversationId, opts) =>
+          ledger ? ledger.listOpenByOwner(ownerConversationId, opts) : { tasks: [], total: 0 },
+        listMergeEventsByRequest: (ownerConversationId, parentRequestId) =>
+          ledger ? ledger.listMergeEventsByRequest(ownerConversationId, parentRequestId) : [],
         taskIdForReport(conversationId, requestId) {
           const task = ledger?.getByReportRequestId(requestId);
           return task?.ownerConversationId === conversationId ? task.id : undefined;
@@ -862,7 +781,6 @@ export function taskModule(options: TaskModuleOptions = {}): ModuleFactory {
       },
       contributes: {
         'conversations.preResume': () => manager.prepareRecovery(),
-        'conversations.legacyReport': lookup => manager.resolveLegacyReport(lookup),
       },
       tools: [spawnTool, sendInputTool, waitTool, closeTool, resumeTool, agentBranchTool],
       sections: [

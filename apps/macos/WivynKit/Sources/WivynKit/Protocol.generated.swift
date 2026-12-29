@@ -491,20 +491,26 @@ public struct AgentBranchDetails: Codable, Hashable, Sendable {
   public var action: WivynKit.AgentBranchAction
   public var branch: String
   public var changedFiles: [String]?
+  public var mergedFiles: [String]?
+  public var conflictFiles: [String]?
 
-  public init(action: WivynKit.AgentBranchAction, branch: String, changedFiles: [String]? = nil) {
+  public init(action: WivynKit.AgentBranchAction, branch: String, changedFiles: [String]? = nil, mergedFiles: [String]? = nil, conflictFiles: [String]? = nil) {
     self.action = action
     self.branch = branch
     self.changedFiles = changedFiles
+    self.mergedFiles = mergedFiles
+    self.conflictFiles = conflictFiles
   }
 
-  enum CodingKeys: String, CodingKey { case action; case branch; case changedFiles }
+  enum CodingKeys: String, CodingKey { case action; case branch; case changedFiles; case mergedFiles; case conflictFiles }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     action = try container.decode(WivynKit.AgentBranchAction.self, forKey: .action)
     branch = try container.decode(String.self, forKey: .branch)
     changedFiles = try container.decodeIfPresent([String].self, forKey: .changedFiles)
+    mergedFiles = try container.decodeIfPresent([String].self, forKey: .mergedFiles)
+    conflictFiles = try container.decodeIfPresent([String].self, forKey: .conflictFiles)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -512,6 +518,8 @@ public struct AgentBranchDetails: Codable, Hashable, Sendable {
     try container.encode(action, forKey: .action)
     try container.encode(branch, forKey: .branch)
     try container.encodeIfPresent(changedFiles, forKey: .changedFiles)
+    try container.encodeIfPresent(mergedFiles, forKey: .mergedFiles)
+    try container.encodeIfPresent(conflictFiles, forKey: .conflictFiles)
   }
 }
 

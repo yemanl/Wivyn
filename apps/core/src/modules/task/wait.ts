@@ -10,6 +10,19 @@ export type WaitAgentsOutcome =
     }
   | { aborted: true };
 
+/** Normalize and clamp `timeout_ms` according to the documented wait_agent contract. */
+export function normalizeWaitTimeoutMs(
+  timeoutMs: number | undefined,
+  minWaitTimeoutMs: number = SUBAGENT_LIMITS.minWaitTimeoutMs,
+): number {
+  const raw = timeoutMs ?? SUBAGENT_LIMITS.defaultWaitTimeoutMs;
+  return Math.min(Math.max(raw, minWaitTimeoutMs), SUBAGENT_LIMITS.maxWaitTimeoutMs);
+}
+
+/**
+ * Collect final agent statuses into a plain record using `Object.defineProperty` so special keys
+ * like `"__proto__"` are always stored as own enumerable data properties rather than mutating the prototype.
+ */
 export function collectFinalStatuses(
   ledger: TasksLedger | undefined,
   ownerConversationId: string,
@@ -17,22 +30,33 @@ export function collectFinalStatuses(
 ): {
   status: Record<string, AgentStatus>;
   records: SubagentRecord[];
+  count: number;
 } {
-  const status: Record<string, AgentStatus> = {};
+  const entries = new Map<string, AgentStatus>();
   const records: SubagentRecord[] = [];
   for (const id of targets) {
+    if (entries.has(id)) continue;
     const row = ledger?.get(id);
     if (!row || row.ownerConversationId !== ownerConversationId) {
-      status[id] = { status: 'not_found' };
+      entries.set(id, { status: 'not_found' });
       continue;
     }
     const currentStatus = toAgentStatus(row);
     if (isFinalAgentStatus(currentStatus)) {
-      status[id] = currentStatus;
+      entries.set(id, currentStatus);
       records.push(row);
     }
   }
-  return { status, records };
+  const status: Record<string, AgentStatus> = {};
+  for (const [key, value] of entries) {
+    Object.defineProperty(status, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return { status, records, count: entries.size };
 }
 
 export async function waitForSubagents(params: {
@@ -56,14 +80,10 @@ export async function waitForSubagents(params: {
     abortSignal,
   } = params;
   const uniqueTargets = [...new Set(targets)];
-  const rawTimeout = timeoutMs ?? SUBAGENT_LIMITS.defaultWaitTimeoutMs;
-  const clampedTimeoutMs = Math.min(
-    Math.max(rawTimeout, minWaitTimeoutMs),
-    SUBAGENT_LIMITS.maxWaitTimeoutMs,
-  );
+  const clampedTimeoutMs = normalizeWaitTimeoutMs(timeoutMs, minWaitTimeoutMs);
 
   const initial = collectFinalStatuses(getLedger(), ownerConversationId, uniqueTargets);
-  if (Object.keys(initial.status).length > 0) {
+  if (initial.count > 0) {
     return { aborted: false, status: initial.status, timedOut: false, records: initial.records };
   }
   if (abortSignal?.aborted || stopSignal.aborted) {
@@ -96,7 +116,7 @@ export async function waitForSubagents(params: {
     const checkNow = () => {
       if (settledWait) return;
       const found = collectFinalStatuses(getLedger(), ownerConversationId, uniqueTargets);
-      if (Object.keys(found.status).length > 0) {
+      if (found.count > 0) {
         finish({ aborted: false, status: found.status, timedOut: false, records: found.records });
       }
     };

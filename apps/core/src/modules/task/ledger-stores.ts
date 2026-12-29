@@ -1,0 +1,529 @@
+import type { DatabaseSync } from 'node:sqlite';
+import {
+  type DbRow,
+  reportRequestIdFor,
+  type StagedBranchRecord,
+  type StagedBranchStatus,
+  type SubagentMergeEventRecord,
+  type SubagentRecord,
+  type SubagentReportOutboxRecord,
+  type SubagentSubmissionRecord,
+  toMergeEventRecord,
+  toOutboxRecord,
+  toStagedBranchRecord,
+  toSubmissionRecord,
+  type WorkspaceReport,
+} from './ledger-schema.js';
+import {
+  type BaselineSnapshot,
+  serializeBaselines,
+  serializeEdits,
+  type WorkspaceFileEdit,
+} from './workspace.js';
+
+export function createLedgerAuxiliaryStores(
+  db: DatabaseSync,
+  now: () => number,
+  inTransaction: <T>(fn: () => T) => T,
+  getAgent: (id: string) => SubagentRecord | undefined,
+) {
+  function getSubmission(agentId: string, submissionId: string): SubagentSubmissionRecord | undefined {
+    const row = db
+      .prepare('SELECT * FROM subagent_submissions WHERE agent_id = ? AND submission_id = ?')
+      .get(agentId, submissionId) as DbRow | undefined;
+    return row ? toSubmissionRecord(row) : undefined;
+  }
+
+  function listSubmissions(agentId: string): SubagentSubmissionRecord[] {
+    const rows = db
+      .prepare('SELECT * FROM subagent_submissions WHERE agent_id = ? ORDER BY seq ASC')
+      .all(agentId) as DbRow[];
+    return rows.map(toSubmissionRecord);
+  }
+
+  function listPendingQueuedSubmissions(agentId: string): SubagentSubmissionRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM subagent_submissions
+         WHERE agent_id = ? AND status = 'queued'
+         ORDER BY seq ASC`,
+      )
+      .all(agentId) as DbRow[];
+    return rows.map(toSubmissionRecord);
+  }
+
+  function getPendingSubmittingSubmission(agentId: string): SubagentSubmissionRecord | undefined {
+    const row = db
+      .prepare(
+        `SELECT * FROM subagent_submissions
+         WHERE agent_id = ? AND status = 'submitting'
+         ORDER BY seq ASC LIMIT 1`,
+      )
+      .get(agentId) as DbRow | undefined;
+    return row ? toSubmissionRecord(row) : undefined;
+  }
+
+  function markSubmissionSubmitting(agentId: string, submissionId: string): boolean {
+    const res = db
+      .prepare(
+        `UPDATE subagent_submissions SET status = 'submitting'
+         WHERE agent_id = ? AND submission_id = ? AND status = 'queued'`,
+      )
+      .run(agentId, submissionId);
+    return Number(res.changes) > 0;
+  }
+
+  function enqueueSubmission(input: {
+    agentId: string;
+    submissionId: string;
+    parentRequestId: string | null;
+    message: string;
+    kind: 'follow_up' | 'interrupt';
+    status: 'queued' | 'submitting';
+  }): { record: SubagentSubmissionRecord; inserted: boolean } {
+    const ts = now();
+    return inTransaction(() => {
+      const existing = getSubmission(input.agentId, input.submissionId);
+      if (existing) return { record: existing, inserted: false };
+      db.prepare(
+        `INSERT INTO subagent_submissions (
+          agent_id, submission_id, parent_request_id, message, kind, status,
+          turn_number, pi_submitted, workspace_report_json, error, created_at, started_at, ended_at
+        ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0, NULL, NULL, ?, NULL, NULL)`,
+      ).run(
+        input.agentId,
+        input.submissionId,
+        input.parentRequestId,
+        input.message,
+        input.kind,
+        input.status,
+        ts,
+      );
+      if (input.kind === 'interrupt') {
+        db.prepare('UPDATE subagents SET redirect_submission_id = ? WHERE id = ?').run(
+          input.submissionId,
+          input.agentId,
+        );
+      }
+      return { record: getSubmission(input.agentId, input.submissionId)!, inserted: true };
+    });
+  }
+
+  function markSubmissionPiSubmitted(agentId: string, submissionId: string): void {
+    db.prepare(
+      'UPDATE subagent_submissions SET pi_submitted = 1 WHERE agent_id = ? AND submission_id = ?',
+    ).run(agentId, submissionId);
+  }
+
+  function activateSubmission(
+    agentId: string,
+    submissionId: string,
+    options?: { fromRunning?: boolean },
+  ): SubagentRecord | undefined {
+    const ts = now();
+    return inTransaction(() => {
+      const current = getAgent(agentId);
+      const sub = getSubmission(agentId, submissionId);
+      if (!current || !sub || current.status === 'shutdown') return undefined;
+      if (sub.status === 'active' && current.childRequestId === submissionId) return current;
+      if (!options?.fromRunning && current.status === 'running' && current.childRequestId !== submissionId) {
+        return undefined;
+      }
+      const nextTurn = sub.turnNumber ?? current.turnCount + 1;
+      const nextReportId = reportRequestIdFor(agentId, nextTurn);
+      const result = db
+        .prepare(
+          `UPDATE subagents
+           SET status = 'running', initialized = 1, child_request_id = ?, parent_request_id = ?,
+               prompt = ?, turn_count = ?, report_request_id = ?, reported_at = NULL,
+               workspace_report_json = NULL, ended_at = NULL, error = NULL,
+               redirect_submission_id = CASE WHEN redirect_submission_id = ? THEN NULL ELSE redirect_submission_id END,
+               started_at = COALESCE(started_at, ?)
+           WHERE id = ? AND status != 'shutdown'`,
+        )
+        .run(
+          submissionId,
+          sub.parentRequestId,
+          sub.message,
+          nextTurn,
+          nextReportId,
+          submissionId,
+          ts,
+          agentId,
+        );
+      if (Number(result.changes) === 0) return undefined;
+      db.prepare(
+        `UPDATE subagent_submissions
+         SET status = 'active', turn_number = ?, pi_submitted = 1, started_at = COALESCE(started_at, ?)
+         WHERE agent_id = ? AND submission_id = ?`,
+      ).run(nextTurn, ts, agentId, submissionId);
+      db.prepare(
+        `INSERT INTO subagent_reports (report_request_id, agent_id, owner_conversation_id, turn_number, reported_at)
+         VALUES (?, ?, ?, ?, NULL) ON CONFLICT(report_request_id) DO NOTHING`,
+      ).run(nextReportId, agentId, current.ownerConversationId, nextTurn);
+      return getAgent(agentId);
+    });
+  }
+
+  function settleSubmission(
+    agentId: string,
+    submissionId: string,
+    status: 'completed' | 'failed' | 'aborted',
+    opts?: { workspaceReport?: WorkspaceReport | null; error?: string | null },
+  ): void {
+    const ts = now();
+    const reportJson = opts?.workspaceReport ? JSON.stringify(opts.workspaceReport) : null;
+    db.prepare(
+      `UPDATE subagent_submissions
+       SET status = ?, workspace_report_json = COALESCE(?, workspace_report_json),
+           error = COALESCE(?, error), ended_at = COALESCE(ended_at, ?)
+       WHERE agent_id = ? AND submission_id = ?`,
+    ).run(status, reportJson, opts?.error ?? null, ts, agentId, submissionId);
+  }
+
+  function abortQueuedSubmissions(
+    agentId: string,
+    options?: { excludeSubmissionId?: string; reason?: string },
+  ): SubagentSubmissionRecord[] {
+    const ts = now();
+    return inTransaction(() => {
+      const rows = (
+        options?.excludeSubmissionId
+          ? db
+              .prepare(
+                `SELECT * FROM subagent_submissions
+                 WHERE agent_id = ? AND status IN ('queued', 'submitting') AND submission_id != ?
+                 ORDER BY seq ASC`,
+              )
+              .all(agentId, options.excludeSubmissionId)
+          : db
+              .prepare(
+                `SELECT * FROM subagent_submissions
+                 WHERE agent_id = ? AND status IN ('queued', 'submitting')
+                 ORDER BY seq ASC`,
+              )
+              .all(agentId)
+      ) as DbRow[];
+      const records = rows.map(toSubmissionRecord);
+      for (const rec of records) {
+        db.prepare(
+          `UPDATE subagent_submissions
+           SET status = 'aborted', error = COALESCE(error, ?), ended_at = COALESCE(ended_at, ?)
+           WHERE agent_id = ? AND submission_id = ?`,
+        ).run(options?.reason ?? 'aborted', ts, agentId, rec.submissionId);
+      }
+      return records;
+    });
+  }
+
+  function clearRedirectSubmission(agentId: string, submissionId?: string): void {
+    if (submissionId) {
+      db.prepare(
+        'UPDATE subagents SET redirect_submission_id = NULL WHERE id = ? AND redirect_submission_id = ?',
+      ).run(agentId, submissionId);
+    } else {
+      db.prepare('UPDATE subagents SET redirect_submission_id = NULL WHERE id = ?').run(agentId);
+    }
+  }
+
+  function listPendingOutboxReports(): SubagentReportOutboxRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM subagent_report_outbox
+         WHERE reported_at IS NULL
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all() as DbRow[];
+    return rows.map(toOutboxRecord);
+  }
+
+  function listOutboxByAgent(agentId: string): SubagentReportOutboxRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM subagent_report_outbox
+         WHERE agent_id = ?
+         ORDER BY turn_number ASC, created_at ASC`,
+      )
+      .all(agentId) as DbRow[];
+    return rows.map(toOutboxRecord);
+  }
+
+  function markOutboxReported(reportRequestId: string, options?: { note?: string }): boolean {
+    const ts = now();
+    return inTransaction(() => {
+      const updated = db
+        .prepare(
+          `UPDATE subagent_report_outbox
+           SET reported_at = ?, note = COALESCE(?, note)
+           WHERE report_request_id = ? AND reported_at IS NULL`,
+        )
+        .run(ts, options?.note ?? null, reportRequestId);
+      db.prepare(
+        'UPDATE subagent_reports SET reported_at = COALESCE(reported_at, ?) WHERE report_request_id = ?',
+      ).run(ts, reportRequestId);
+      if (options?.note !== undefined) {
+        db.prepare(
+          `UPDATE subagents
+           SET reported_at = COALESCE(reported_at, ?), error = COALESCE(error, ?)
+           WHERE report_request_id = ?`,
+        ).run(ts, options.note, reportRequestId);
+      } else {
+        db.prepare(
+          `UPDATE subagents
+           SET reported_at = COALESCE(reported_at, ?)
+           WHERE report_request_id = ?`,
+        ).run(ts, reportRequestId);
+      }
+      return Number(updated.changes) > 0;
+    });
+  }
+
+  function insertStagedBranch(input: {
+    branch: string;
+    agentId: string;
+    ownerConversationId: string;
+    turnNumber: number;
+    projectCwd: string;
+    description: string;
+    edits: readonly WorkspaceFileEdit[];
+    baselines: ReadonlyMap<string, BaselineSnapshot>;
+  }): StagedBranchRecord {
+    const ts = now();
+    const editsJson = JSON.stringify(serializeEdits(input.edits));
+    const baselinesJson = JSON.stringify(
+      serializeBaselines(
+        input.baselines,
+        input.edits.map(e => e.relPath),
+      ),
+    );
+    db.prepare(
+      `INSERT INTO subagent_staged_branches (
+        branch, agent_id, owner_conversation_id, turn_number, project_cwd,
+        description, edits_json, baselines_json, status, created_at, resolved_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'staged', ?, NULL)`,
+    ).run(
+      input.branch,
+      input.agentId,
+      input.ownerConversationId,
+      input.turnNumber,
+      input.projectCwd,
+      input.description,
+      editsJson,
+      baselinesJson,
+      ts,
+    );
+    return toStagedBranchRecord(
+      db.prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?').get(input.branch) as DbRow,
+    );
+  }
+
+  function getStagedBranch(branch: string): StagedBranchRecord | undefined {
+    const row = db
+      .prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?')
+      .get(branch) as DbRow | undefined;
+    return row ? toStagedBranchRecord(row) : undefined;
+  }
+
+  function listStagedBranchesByOwner(ownerConversationId: string): StagedBranchRecord[] {
+    const rows = db
+      .prepare(
+        'SELECT * FROM subagent_staged_branches WHERE owner_conversation_id = ? ORDER BY created_at ASC',
+      )
+      .all(ownerConversationId) as DbRow[];
+    return rows.map(toStagedBranchRecord);
+  }
+
+  function claimStagedBranchForApply(
+    branch: string,
+    ownerConversationId: string,
+  ):
+    | { ok: true; record: StagedBranchRecord }
+    | {
+        ok: false;
+        reason:
+          | 'not_found'
+          | 'forbidden'
+          | 'already_applied'
+          | 'already_discarded'
+          | 'expired'
+          | 'in_progress';
+      } {
+    return inTransaction(() => {
+      const row = db
+        .prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?')
+        .get(branch) as DbRow | undefined;
+      if (!row) return { ok: false as const, reason: 'not_found' as const };
+      if (String(row.owner_conversation_id) !== ownerConversationId) {
+        return { ok: false as const, reason: 'forbidden' as const };
+      }
+      const status = row.status as StagedBranchStatus;
+      if (status === 'applied') return { ok: false as const, reason: 'already_applied' as const };
+      if (status === 'discarded') return { ok: false as const, reason: 'already_discarded' as const };
+      if (status === 'expired') return { ok: false as const, reason: 'expired' as const };
+      if (status === 'applying') return { ok: false as const, reason: 'in_progress' as const };
+
+      const updated = db
+        .prepare(
+          `UPDATE subagent_staged_branches
+           SET status = 'applying'
+           WHERE branch = ? AND owner_conversation_id = ? AND status = 'staged'`,
+        )
+        .run(branch, ownerConversationId);
+      if (Number(updated.changes) === 0) {
+        return { ok: false as const, reason: 'in_progress' as const };
+      }
+      return {
+        ok: true as const,
+        record: toStagedBranchRecord(
+          db.prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?').get(branch) as DbRow,
+        ),
+      };
+    });
+  }
+
+  function completeStagedBranchApply(branch: string): void {
+    db.prepare(
+      `UPDATE subagent_staged_branches
+       SET status = 'applied', resolved_at = ?
+       WHERE branch = ? AND status = 'applying'`,
+    ).run(now(), branch);
+  }
+
+  function releaseStagedBranchClaim(branch: string): void {
+    db.prepare(
+      `UPDATE subagent_staged_branches
+       SET status = 'staged'
+       WHERE branch = ? AND status = 'applying'`,
+    ).run(branch);
+  }
+
+  function discardStagedBranch(
+    branch: string,
+    ownerConversationId: string,
+  ):
+    | { ok: true; record: StagedBranchRecord }
+    | {
+        ok: false;
+        reason:
+          | 'not_found'
+          | 'forbidden'
+          | 'already_applied'
+          | 'already_discarded'
+          | 'expired'
+          | 'in_progress';
+      } {
+    return inTransaction(() => {
+      const row = db
+        .prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?')
+        .get(branch) as DbRow | undefined;
+      if (!row) return { ok: false as const, reason: 'not_found' as const };
+      if (String(row.owner_conversation_id) !== ownerConversationId) {
+        return { ok: false as const, reason: 'forbidden' as const };
+      }
+      const status = row.status as StagedBranchStatus;
+      if (status === 'applied') return { ok: false as const, reason: 'already_applied' as const };
+      if (status === 'discarded') return { ok: false as const, reason: 'already_discarded' as const };
+      if (status === 'expired') return { ok: false as const, reason: 'expired' as const };
+      if (status === 'applying') return { ok: false as const, reason: 'in_progress' as const };
+
+      db.prepare(
+        `UPDATE subagent_staged_branches
+         SET status = 'discarded', resolved_at = ?
+         WHERE branch = ? AND owner_conversation_id = ? AND status = 'staged'`,
+      ).run(now(), branch, ownerConversationId);
+      return {
+        ok: true as const,
+        record: toStagedBranchRecord(
+          db.prepare('SELECT * FROM subagent_staged_branches WHERE branch = ?').get(branch) as DbRow,
+        ),
+      };
+    });
+  }
+
+  function recoverInFlightStagedBranches(): number {
+    const res = db
+      .prepare(`UPDATE subagent_staged_branches SET status = 'staged' WHERE status = 'applying'`)
+      .run();
+    return Number(res.changes);
+  }
+
+  function recordMergeEvent(input: {
+    agentId: string;
+    turnNumber: number;
+    ownerConversationId: string;
+    parentRequestId: string | null;
+    appliedAfterEntryId: number | null;
+    changedFiles: readonly string[];
+    mergedFiles: readonly string[];
+    conflictFiles: readonly string[];
+    stagedBranch?: string | null;
+  }): void {
+    db.prepare(
+      `INSERT INTO subagent_merge_events (
+        agent_id, turn_number, owner_conversation_id, parent_request_id,
+        applied_after_entry_id, applied_at, changed_files_json, merged_files_json,
+        conflict_files_json, staged_branch
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(agent_id, turn_number) DO UPDATE SET
+        parent_request_id = excluded.parent_request_id,
+        applied_after_entry_id = excluded.applied_after_entry_id,
+        applied_at = excluded.applied_at,
+        changed_files_json = excluded.changed_files_json,
+        merged_files_json = excluded.merged_files_json,
+        conflict_files_json = excluded.conflict_files_json,
+        staged_branch = excluded.staged_branch`,
+    ).run(
+      input.agentId,
+      input.turnNumber,
+      input.ownerConversationId,
+      input.parentRequestId,
+      input.appliedAfterEntryId,
+      now(),
+      JSON.stringify([...input.changedFiles]),
+      JSON.stringify([...input.mergedFiles]),
+      JSON.stringify([...input.conflictFiles]),
+      input.stagedBranch ?? null,
+    );
+  }
+
+  function listMergeEventsByRequest(
+    ownerConversationId: string,
+    parentRequestId: string,
+  ): SubagentMergeEventRecord[] {
+    const rows = db
+      .prepare(
+        `SELECT * FROM subagent_merge_events
+         WHERE owner_conversation_id = ? AND parent_request_id = ?
+         ORDER BY id ASC`,
+      )
+      .all(ownerConversationId, parentRequestId) as DbRow[];
+    return rows.map(toMergeEventRecord);
+  }
+
+  return {
+    getSubmission,
+    listSubmissions,
+    listPendingQueuedSubmissions,
+    getPendingSubmittingSubmission,
+    markSubmissionSubmitting,
+    enqueueSubmission,
+    markSubmissionPiSubmitted,
+    activateSubmission,
+    settleSubmission,
+    abortQueuedSubmissions,
+    clearRedirectSubmission,
+    listPendingOutboxReports,
+    listOutboxByAgent,
+    markOutboxReported,
+    insertStagedBranch,
+    getStagedBranch,
+    listStagedBranchesByOwner,
+    claimStagedBranchForApply,
+    completeStagedBranchApply,
+    releaseStagedBranchClaim,
+    discardStagedBranch,
+    recoverInFlightStagedBranches,
+    recordMergeEvent,
+    listMergeEventsByRequest,
+  };
+}

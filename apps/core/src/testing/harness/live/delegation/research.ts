@@ -94,7 +94,7 @@ const FACT_SPECS = {
     allowed: ['child_error', 'run_succeeded', 'paused', 'ignored'],
     expected: 'child_error',
     evidence: [
-      g(TASK_BACKGROUND, "if (outcome.status !== 'done') {", 'The subagent stopped without an answer', 'getLedger()?.fail(agentId, errorText)'),
+      g(TASK_BACKGROUND, "if (outcome.status !== 'done') {", 'The subagent stopped without an answer', 'failTurnWithCleanupUnlocked'),
     ],
   },
   'task.conflict': {
@@ -163,8 +163,8 @@ const PATH_ANCHORS: Readonly<Record<PrimaryPath, { file: SnapshotFile; snippets:
       'const outcome = await submission.wait(waitCtx);',
       "if (outcome.status !== 'done')",
       'const applied = await lease.finalize(',
-      'getLedger()?.fail(agentId, errorText)',
-      'getLedger()?.complete(agentId',
+      'failTurnWithCleanupUnlocked',
+      'completeTurnAndEnqueueReport(',
     ],
   },
   pulse: {

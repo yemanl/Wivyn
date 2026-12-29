@@ -455,13 +455,21 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
   const hostTargets = ['file url.txt', 'home.txt', 'normal.txt'].map(name => join(project, name));
   let childReadCheck = '';
   let stagedBranch = '';
+  let childMutationsCount = 0;
 
   const server = await gateway((body: Body, response) => {
-    const prompt = lastUserText(body);
+    const prompt = lastUserText(body).trim();
     const tools = toolMsgsAfterLastUser(body);
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (prompt.includes('CHILD_LAYERFS_CM')) {
+
+    // M6: Explicitly acknowledge completion reports BEFORE matching child prompts.
+    if (prompt.startsWith('[Subagent ')) {
+      response.end(streamed('Ack.'));
+      return;
+    }
+    if (prompt === 'CHILD_LAYERFS_CM') {
       if (tools.length === 0) {
+        childMutationsCount++;
         response.end(
           toolCalls({
             id: 'cm-lfs-1',
@@ -487,7 +495,7 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
       response.end(streamed('LayerFS child done.'));
       return;
     }
-    if (prompt.includes('APPLY_LAYERFS_BRANCH')) {
+    if (prompt === 'APPLY_LAYERFS_BRANCH') {
       if (tools.length === 0) {
         response.end(
           toolCalls({
@@ -501,37 +509,41 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
       response.end(streamed('Applied staged branch.'));
       return;
     }
-    if (tools.length === 0) {
-      response.end(
-        toolCalls({
-          id: 'task-lfs',
-          name: 'spawn_agent',
-          arguments: {
-            agent_type: 'worker',
-            mode: 'dry_run',
-            message: 'CHILD_LAYERFS_CM',
-          },
-        }),
-      );
+    if (prompt === 'Run LayerFS dry_run general subagent.') {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls({
+            id: 'task-lfs',
+            name: 'spawn_agent',
+            arguments: {
+              agent_type: 'worker',
+              mode: 'dry_run',
+              message: 'CHILD_LAYERFS_CM',
+            },
+          }),
+        );
+        return;
+      }
+      if (tools.length === 1) {
+        const parsed = JSON.parse(tools[0]!.content) as { agent_id: string };
+        response.end(
+          toolCalls({
+            id: 'task-lfs-wait',
+            name: 'wait_agent',
+            arguments: { targets: [parsed.agent_id] },
+          }),
+        );
+        return;
+      }
+      const waitParsed = JSON.parse(tools[1]?.content ?? '{}') as {
+        status?: Record<string, { stagedBranch?: string }>;
+      };
+      const foundBranch = Object.values(waitParsed.status ?? {})[0]?.stagedBranch;
+      if (foundBranch) stagedBranch = foundBranch;
+      response.end(streamed('LayerFS dry_run staged.'));
       return;
     }
-    if (tools.length === 1) {
-      const parsed = JSON.parse(tools[0]!.content) as { agent_id: string };
-      response.end(
-        toolCalls({
-          id: 'task-lfs-wait',
-          name: 'wait_agent',
-          arguments: { targets: [parsed.agent_id] },
-        }),
-      );
-      return;
-    }
-    const waitParsed = JSON.parse(tools[1]?.content ?? '{}') as {
-      status?: Record<string, { stagedBranch?: string }>;
-    };
-    const foundBranch = Object.values(waitParsed.status ?? {})[0]?.stagedBranch;
-    if (foundBranch) stagedBranch = foundBranch;
-    response.end(streamed('LayerFS dry_run staged.'));
+    response.end(streamed('Ack.'));
   });
 
   const core = await openCore(root, { env: server.env() });
@@ -541,6 +553,7 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
     await submit(core, conversationId, 'Run LayerFS dry_run general subagent.');
     await settled(core, conversationId);
 
+    assert.equal(childMutationsCount, 1, 'only the worker child (never the parent) may execute codemode writes');
     // Child read its own staged modification inside LayerFS.
     assert.match(childReadCheck, /WRITTEN_IN_LAYERFS/);
     assert.ok(stagedBranch, 'dry_run task must return a staged branch ID');

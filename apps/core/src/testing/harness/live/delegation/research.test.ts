@@ -57,7 +57,7 @@ const ORACLE: Record<string, { value: string; wrong: string; groups: ReturnType<
     value: 'child_error',
     wrong: 'paused',
     groups: [
-      g(TASK_BACKGROUND, "if (outcome.status !== 'done') {", 'The subagent stopped without an answer', 'getLedger()?.fail(agentId, errorText)'),
+      g(TASK_BACKGROUND, "if (outcome.status !== 'done') {", 'The subagent stopped without an answer', 'failTurnWithCleanupUnlocked'),
     ],
   },
   'task.conflict': {
@@ -409,7 +409,7 @@ test('facts accept minimal citations without unrelated branch details', async ()
     const childError = await cite(project, TASK_BACKGROUND, [
       "if (outcome.status !== 'done') {",
       'The subagent stopped without an answer',
-      'getLedger()?.fail(agentId, errorText)',
+      'failTurnWithCleanupUnlocked',
     ]);
     artifact.facts['task.child_non_done'] = {
       value: 'child_error',

@@ -342,9 +342,9 @@ export default defineModule(ctx => {
     let tasks: WorkingStateTask[] = [];
     let totalTasks = 0;
     if (ctx.has('task') && publicId && !isChild) {
-      const active = ctx.use('task').listActiveOrUnreportedTasks(publicId, { limit: 100 });
-      totalTasks = active.total;
-      tasks = active.tasks.map(row => ({
+      const open = ctx.use('task').listOpenTasks(publicId, { limit: 100 });
+      totalTasks = open.total;
+      tasks = open.tasks.map(row => ({
         id: row.id,
         status: row.status,
         kind: row.role,

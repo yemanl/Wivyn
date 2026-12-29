@@ -1,5 +1,6 @@
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import type { AgentRole } from '@wivyn/protocol';
 import type { SubagentRecord, WorkspaceReport } from './ledger.js';
 import {
   remapHostPathToWorkspace,
@@ -20,19 +21,61 @@ export function reportStatusFor(status: SubagentRecord['status']): 'finished' | 
   return status === 'completed' ? 'finished' : 'failed';
 }
 
+/**
+ * Deterministically renders a bounded (<= 4,000 char) background task report payload.
+ * Keeps workspace notes (staged branches, merge conflicts, auto-merged files) intact even when
+ * the subagent's prose answer is long, by truncating only the prose body when needed.
+ */
+export function renderSubagentReportMessage(params: {
+  readonly id: string;
+  readonly status: 'completed' | 'errored';
+  readonly role: AgentRole;
+  readonly nickname: string | null;
+  readonly description: string;
+  readonly answer?: string | null | undefined;
+  readonly error?: string | null | undefined;
+  readonly workspaceReport?: WorkspaceReport | null | undefined;
+}): string {
+  const reportStatus = params.status === 'completed' ? 'finished' : 'failed';
+  const label = params.nickname ? `${params.nickname} · ${params.description}` : params.description;
+  const header = `[Subagent ${reportStatus} · ${params.id} · ${label}]`;
+  const meta = `Source: background task report (not from the owner)\nRole: ${params.role}`;
+  const prefix = `${header}\n${meta}\n\n`;
+
+  if (params.status === 'errored') {
+    const body = `Error: ${params.error?.trim() || 'The subagent stopped without an answer.'}`;
+    const full = `${prefix}${body}`.trim();
+    if (full.length <= MAX_REPORT_CHARS) return full;
+    return `${full.slice(0, MAX_REPORT_CHARS - 3).trimEnd()}...`;
+  }
+
+  const prose = params.answer?.trim() || 'The subagent finished without an answer.';
+  const notes = params.workspaceReport ? formatWorkspaceNotes(params.workspaceReport) : [];
+  const notesBlock = notes.length > 0 ? `\n\n${notes.join('\n\n')}` : '';
+  const full = `${prefix}${prose}${notesBlock}`.trim();
+  if (full.length <= MAX_REPORT_CHARS) return full;
+
+  // Reserve room for workspace notes (conflicts, staged branch IDs) first, then bound the prose body.
+  const reserved = prefix.length + notesBlock.length;
+  if (reserved + 24 < MAX_REPORT_CHARS) {
+    const bodyBudget = MAX_REPORT_CHARS - reserved - 3;
+    return `${prefix}${prose.slice(0, bodyBudget).trimEnd()}...${notesBlock}`.trim();
+  }
+  return `${full.slice(0, MAX_REPORT_CHARS - 3).trimEnd()}...`;
+}
+
 /** Deterministic report rendered strictly from persisted row fields, capped at 4,000 characters. */
 export function renderSubagentReport(row: SubagentRecord): string {
-  const reportStatus = reportStatusFor(row.status);
-  const label = row.nickname ? `${row.nickname} · ${row.description}` : row.description;
-  const header = `[Subagent ${reportStatus} · ${row.id} · ${label}]`;
-  const meta = `Source: background task report (not from the owner)\nRole: ${row.role}`;
-  const body =
-    row.status === 'completed'
-      ? row.resultSummary?.trim() || 'The subagent finished without an answer.'
-      : `Error: ${row.error?.trim() || 'The subagent stopped without an answer.'}`;
-  const full = `${header}\n${meta}\n\n${body}`.trim();
-  if (full.length <= MAX_REPORT_CHARS) return full;
-  return `${full.slice(0, MAX_REPORT_CHARS - 3).trimEnd()}...`;
+  return renderSubagentReportMessage({
+    id: row.id,
+    status: row.status === 'completed' ? 'completed' : 'errored',
+    role: row.role,
+    nickname: row.nickname,
+    description: row.description,
+    answer: row.lastAgentMessage ?? row.resultSummary,
+    error: row.error,
+    workspaceReport: row.workspaceReport,
+  });
 }
 
 export async function applyEditsDirectly(

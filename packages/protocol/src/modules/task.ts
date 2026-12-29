@@ -137,6 +137,49 @@ export const WaitAgentDetailsSchema = z.strictObject({
 });
 export type WaitAgentDetails = z.infer<typeof WaitAgentDetailsSchema>;
 
+/**
+ * Validates an agent-status map while preserving special own keys like `"__proto__"` via
+ * `Object.defineProperty` (Zod's `z.record` assigns `out[key] = val` on `{}` which silently
+ * mutates the prototype instead of defining `"__proto__"` as an own enumerable property).
+ */
+export function parseAgentStatusRecord(input: Record<string, unknown>): Record<string, AgentStatus> {
+  const out: Record<string, AgentStatus> = {};
+  for (const key of Object.keys(input)) {
+    const raw = Object.getOwnPropertyDescriptor(input, key)?.value;
+    const parsed = AgentStatusSchema.parse(raw);
+    Object.defineProperty(out, key, {
+      value: parsed,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+  return out;
+}
+
+export function parseWaitAgentResult(input: {
+  status: Record<string, unknown>;
+  timed_out: boolean;
+}): WaitAgentResult {
+  const status = parseAgentStatusRecord(input.status);
+  const outer = WaitAgentResultSchema.parse({ status: {}, timed_out: input.timed_out });
+  return { ...outer, status };
+}
+
+export function parseWaitAgentDetails(input: {
+  status: Record<string, unknown>;
+  timed_out: boolean;
+  conversationIds?: string[] | undefined;
+  changedFiles?: string[] | undefined;
+  mergedFiles?: string[] | undefined;
+  conflictFiles?: string[] | undefined;
+  stagedBranches?: string[] | undefined;
+}): WaitAgentDetails {
+  const status = parseAgentStatusRecord(input.status);
+  const outer = WaitAgentDetailsSchema.parse({ ...input, status: {} });
+  return { ...outer, status };
+}
+
 export const CloseAgentArgumentsSchema = z.strictObject({
   target: z.string().trim().min(1).max(128),
 });
@@ -167,5 +210,7 @@ export const AgentBranchDetailsSchema = z.strictObject({
   action: AgentBranchActionSchema,
   branch: z.string().min(1).max(64),
   changedFiles: z.array(z.string()).optional(),
+  mergedFiles: z.array(z.string()).optional(),
+  conflictFiles: z.array(z.string()).optional(),
 });
 export type AgentBranchDetails = z.infer<typeof AgentBranchDetailsSchema>;

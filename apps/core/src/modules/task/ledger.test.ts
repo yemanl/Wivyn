@@ -144,12 +144,14 @@ test('full Codex status machine transitions, workspace reports, multi-turn repor
   assert.deepEqual(toAgentStatus(ledger.get(id)!), { status: 'errored', message: 'provider_error' });
   assert.equal(ledger.countOpenByOwner('owner-1'), 1, 'errored agent remains open until shutdown');
 
-  // Shutdown releases slot; reopen restores last idle status (`errored`) and reclaims slot.
+  // H9: Shutdown with cleanupPending keeps slot occupied and blocks reopen until cleanup completes.
   assert.equal(ledger.shutdown(id, { cleanupPending: true }), true);
   assert.equal(ledger.shutdown(id), false, 'shutdown is idempotent');
-  assert.equal(ledger.countOpenByOwner('owner-1'), 0);
+  assert.equal(ledger.countOpenByOwner('owner-1'), 1, 'pending cleanup must keep slot occupied');
   assert.equal(ledger.get(id)?.cleanupPending, true);
+  assert.equal(ledger.reopen(id), undefined, 'reopen must refuse while cleanup_pending = 1');
   assert.equal(ledger.clearCleanupPending(id), true);
+  assert.equal(ledger.countOpenByOwner('owner-1'), 0, 'slot is released once cleanup finishes');
   assert.deepEqual(toAgentStatus(ledger.get(id)!), { status: 'shutdown' });
 
   const reopened = ledger.reopen(id);
@@ -201,11 +203,13 @@ test('queries, briefing cursors, and SQLite durability across close/reopen', asy
   const ledger2 = await openTasksLedger(dir, clock.now);
   t.after(() => ledger2.close());
 
+  assert.equal(ledger2.countOpenByOwner('owner-1'), 3, 'cleanup_pending shutdown row holds slot until cleaned up');
+  assert.equal(ledger2.clearCleanupPending('a3'), true);
   assert.equal(ledger2.countOpenByOwner('owner-1'), 2);
   assert.deepEqual(ledger2.usedNicknamesByOwner('owner-1').sort(), ['atlas', 'beacon', 'cobalt']);
   assert.deepEqual(ledger2.listUnsettled().map(r => r.id), ['a1']);
   assert.deepEqual(ledger2.listUnreported().map(r => r.id), ['a2']);
-  assert.deepEqual(ledger2.listCleanupPending().map(r => r.id), ['a3']);
+  assert.deepEqual(ledger2.listCleanupPending().map(r => r.id), []);
 
   const activeOrUnreported = ledger2.listActiveOrUnreportedByOwner('owner-1');
   assert.equal(activeOrUnreported.total, 2);

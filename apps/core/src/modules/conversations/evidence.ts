@@ -413,6 +413,14 @@ export function computeEvidenceFingerprint(
   ].join(':');
 }
 
+import {
+  ingestSubagentMergeEvents,
+  ingestSubagentToolResult,
+  type SubagentMergeEventEvidence,
+} from './evidence-subagents.js';
+
+export type { SubagentMergeEventEvidence };
+
 export function extractTurnCompletionEvidence(params: {
   readonly requestId: string;
   readonly ownerMessage: string;
@@ -420,6 +428,7 @@ export function extractTurnCompletionEvidence(params: {
   readonly candidateAnswerText: string;
   readonly lastAnswerEntryId: number | null;
   readonly turnChanges?: TurnChangeRecord | undefined;
+  readonly subagentMergeEvents?: readonly SubagentMergeEventEvidence[] | undefined;
   readonly live?: LiveState | undefined;
   readonly askAnswers?: ReadonlyMap<string, string | null> | undefined;
   readonly previous?: TurnCompletionEvidence | undefined;
@@ -432,6 +441,7 @@ export function extractTurnCompletionEvidence(params: {
     candidateAnswerText,
     lastAnswerEntryId,
     turnChanges,
+    subagentMergeEvents,
     live,
     askAnswers,
     previous,
@@ -462,6 +472,17 @@ export function extractTurnCompletionEvidence(params: {
   let codemodeUnknownEffects = false;
   const shellStates = new Map<string, string>();
   const resolutions = new Map<string, number>();
+
+  ingestSubagentMergeEvents({
+    subagentMergeEvents,
+    firstEntryId: entries.length > 0 ? (entries[0]!.id as number) : 0,
+    turnChanges,
+    matchTrackedFile,
+    shellStates,
+    filesEdited,
+    editOrders,
+    subagentConflicts,
+  });
 
   for (const entry of entries) {
     const model = entry.model;
@@ -566,72 +587,24 @@ export function extractTurnCompletionEvidence(params: {
       }
 
       if (toolName === 'wait_agent' || toolName === 'agent_branch') {
-        const isApply =
-          toolName === 'agent_branch' &&
-          (typeof meta?.arguments.action === 'string'
-            ? meta.arguments.action === 'apply'
-            : details?.action === 'apply');
-        if (details) {
-          const statusMap = isRecord(details.status) ? details.status : undefined;
-          const stagedBranches = stringArray(details.stagedBranches);
-          const topStaged =
-            typeof details.stagedBranch === 'string'
-              ? details.stagedBranch
-              : stagedBranches[0];
-
-          if (!isError) {
-            const mergedPaths = new Set<string>();
-            if (isApply) {
-              for (const p of stringArray(details.changedFiles)) mergedPaths.add(p);
-              for (const p of stringArray(details.mergedFiles)) mergedPaths.add(p);
-            } else if (toolName === 'wait_agent') {
-              if (statusMap) {
-                for (const agentState of Object.values(statusMap)) {
-                  if (!isRecord(agentState) || agentState.status !== 'completed') continue;
-                  if (typeof agentState.stagedBranch === 'string') continue;
-                  for (const p of stringArray(agentState.mergedFiles)) mergedPaths.add(p);
-                  for (const p of stringArray(agentState.changedFiles)) mergedPaths.add(p);
-                }
-              } else if (!topStaged) {
-                for (const p of stringArray(details.mergedFiles)) mergedPaths.add(p);
-                for (const p of stringArray(details.changedFiles)) mergedPaths.add(p);
-              }
-            }
-            for (const rawPath of mergedPaths) {
-              const matched = matchTrackedFile(rawPath, turnChanges);
-              shellStates.delete(matched.path);
-              filesEdited.push({
-                path: matched.path,
-                displayPath: matched.displayPath,
-                toolName,
-                callId,
-                entryId: entry.id,
-                timestamp: ts,
-                viaSubagent: true,
-              });
-              editOrders.push({ entryId: entry.id });
-            }
-            if (isApply) {
-              for (const path of mergedPaths) resolutions.set(matchTrackedFile(path, turnChanges).path, meta?.entryId ?? 0);
-            }
-          }
-
-          const conflictSet = new Set<string>(stringArray(details.conflictFiles));
-          if (statusMap) {
-            for (const agentState of Object.values(statusMap)) {
-              if (!isRecord(agentState)) continue;
-              for (const c of stringArray(agentState.conflictFiles)) conflictSet.add(c);
-            }
-          }
-          if (conflictSet.size > 0) {
-            subagentConflicts.push({
-              callId,
-              entryId: entry.id,
-              conflictFiles: [...conflictSet],
-              ...(topStaged ? { stagedBranch: topStaged } : {}),
-            });
-          }
-        }
+        ingestSubagentToolResult({
+          toolName,
+          callId,
+          entryId: entry.id,
+          ts,
+          isError,
+          meta,
+          details,
+          subagentMergeEvents,
+          turnChanges,
+          matchTrackedFile,
+          stringArray,
+          shellStates,
+          filesEdited,
+          editOrders,
+          resolutions,
+          subagentConflicts,
+        });
         continue;
       }
 

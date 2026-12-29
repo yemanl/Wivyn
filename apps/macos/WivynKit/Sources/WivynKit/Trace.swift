@@ -156,14 +156,30 @@ public struct Step: Sendable {
     case .ask: ("Ask", "Waiting for you")
     case .plan: ("Plan", "Planning")
     case .task:
-      tool.arguments["action"]?.string == "apply"
-        ? ("Apply branch", "Applying branch")
-        : tool.arguments["action"]?.string == "discard"
-          ? ("Discard branch", "Discarding branch")
-          : (tool.arguments["tasks"]?.array.flatMap { $0.isEmpty ? nil : $0.allSatisfy { $0["kind"]?.string == "explore" } }
-            ?? (tool.arguments["kind"]?.string == "explore"))
-            ? ("Explore", "Exploring")
-            : ("Delegate", "Delegating")
+      switch tool.name {
+      case "spawn_agent":
+        (tool.arguments["agent_type"]?.string == "explorer" || tool.details?["role"]?.string == "explorer")
+          ? ("Explore", "Exploring")
+          : ("Delegate", "Delegating")
+      case "send_input":
+        tool.arguments["interrupt"]?.bool == true
+          ? ("Redirect agent", "Redirecting agent")
+          : ("Message agent", "Messaging agent")
+      case "wait_agent":
+        (tool.arguments["targets"]?.array?.count ?? 0) > 1
+          ? ("Wait for agents", "Waiting for agents")
+          : ("Wait for agent", "Waiting for agent")
+      case "close_agent":
+        ("Close agent", "Closing agent")
+      case "resume_agent":
+        ("Resume agent", "Resuming agent")
+      case "agent_branch":
+        tool.arguments["action"]?.string == "apply"
+          ? ("Apply branch", "Applying branch")
+          : ("Discard branch", "Discarding branch")
+      default:
+        ("Delegate", "Delegating")
+      }
     case .mcp:
       switch tool.name {
       case "tool_search": ("Find tools", "Finding tools")
@@ -204,8 +220,14 @@ public struct Step: Sendable {
       }
       return arguments["query"]?.string ?? ""
     case .task:
-      if let branch = arguments["branch"]?.string, !branch.isEmpty {
+      if tool.name == "agent_branch", let branch = arguments["branch"]?.string, !branch.isEmpty {
         return branch
+      }
+      if tool.name == "wait_agent", let targets = arguments["targets"]?.array {
+        let ids = targets.compactMap(\.string).filter { !$0.isEmpty }
+        if ids.count == 1 { return ids[0] }
+        if ids.count == 2 { return "\(ids[0]) · \(ids[1])" }
+        if ids.count > 2 { return "\(ids[0]) · \(ids[1]) +\(ids.count - 2)" }
       }
       if let nickname = tool.details?["nickname"]?.string, !nickname.isEmpty {
         return nickname
@@ -275,6 +297,9 @@ public struct Step: Sendable {
       return todos.isEmpty ? [] : [StepMeta("\(todos.count { $0.status == .completed })/\(todos.count)")]
     case .task:
       var items: [StepMeta] = []
+      if tool.name == "wait_agent", let targets = tool.arguments["targets"]?.array, targets.count > 1 {
+        items.append(StepMeta(Step.counted(targets.count, "agent")))
+      }
       if let role = tool.details?["role"]?.string ?? tool.arguments["agent_type"]?.string {
         items.append(StepMeta(role))
       }
@@ -384,9 +409,17 @@ public struct Step: Sendable {
       case .webFetch: count("opened", "page", step.target)
       case .todo: count("updated tasks", "", "")
       case .task:
-        if tool.arguments["agent_type"]?.string == "explorer" { count("explored", "time", key) }
-        else if tool.name == "spawn_agent" { count("delegated", "agent", key) }
-        else { count("managed", "agent", key) }
+        if tool.name == "spawn_agent"
+          && (tool.arguments["agent_type"]?.string == "explorer" || tool.details?["role"]?.string == "explorer")
+        {
+          count("explored", "time", key)
+        } else if tool.name == "spawn_agent" {
+          count("delegated", "agent", key)
+        } else if tool.name == "agent_branch" {
+          count(tool.arguments["action"]?.string == "apply" ? "applied" : "discarded", "branch", key)
+        } else {
+          count("managed", "agent", key)
+        }
       case .mcp:
         switch tool.name {
         case "tool_search", "connector_discover": count("searched", "time", key)

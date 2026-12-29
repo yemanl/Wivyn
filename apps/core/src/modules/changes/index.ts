@@ -71,12 +71,20 @@ export type ChangesApi = {
   blobs(): BlobStore;
   /** Acquires ordered per-path mutexes so controlled writes and `rewind.apply` never interleave on the same file. */
   withPathLocks<T>(paths: readonly string[], operation: () => Promise<T>): Promise<T>;
+  /** Resolves project-relative paths canonically and executes `operation` under the matching per-path locks. */
+  withProjectPathLocks<T>(
+    projectCwd: string,
+    relPaths: readonly string[],
+    operation: () => Promise<T>,
+  ): Promise<T>;
   /** Applies isolated subagent file edits to the host project and records them in the parent turn's ledger. */
   applySubagentChanges(opts: {
     rootConversationId: string;
     rootRequestId: string;
     projectCwd: string;
     edits: readonly SubagentFileEdit[];
+    /** Set when the caller already holds `withProjectPathLocks` for all `edits`. */
+    alreadyLocked?: boolean | undefined;
   }): Promise<void>;
   /** Collects unreferenced blobs across all conversations. */
   gcBlobs(): Promise<number>;
@@ -360,11 +368,26 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
       };
     }
 
+    async function withProjectPathLocks<T>(
+      projectCwd: string,
+      relPaths: readonly string[],
+      operation: () => Promise<T>,
+    ): Promise<T> {
+      const resolved = await Promise.all(
+        relPaths.map(relPath => resolveObservedTargetPath(relPath, projectCwd)),
+      );
+      return withPathLocks(
+        resolved.map(r => r.path),
+        operation,
+      );
+    }
+
     async function applySubagentChanges(opts: {
       rootConversationId: string;
       rootRequestId: string;
       projectCwd: string;
       edits: readonly SubagentFileEdit[];
+      alreadyLocked?: boolean | undefined;
     }): Promise<void> {
       if (!opts.edits.length) return;
       const resolved = await Promise.all(
@@ -374,7 +397,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         })),
       );
 
-      await withPathLocks(resolved.map(r => r.target.path), async () => {
+      const execute = async () => {
         const rootHandle = await conversations().resolve(opts.rootConversationId);
         const bgRunning = ctx.has('processes') ? ctx.use('processes').hasRunning(opts.rootConversationId) : false;
 
@@ -507,7 +530,15 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         );
         if (evicted) await gcBlobs().catch(() => {});
         ctx.emit('changed', { conversationId: opts.rootConversationId, requestId: opts.rootRequestId });
-      });
+      };
+      if (opts.alreadyLocked) {
+        await execute();
+      } else {
+        await withPathLocks(
+          resolved.map(r => r.target.path),
+          execute,
+        );
+      }
     }
 
     async function turnsForConversation(conversationId: string): Promise<TurnChangeRecord[]> {
@@ -594,6 +625,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         readBlob: hash => blobs.get(hash),
         blobs: () => blobs,
         withPathLocks,
+        withProjectPathLocks,
         applySubagentChanges,
         gcBlobs,
       } satisfies ChangesApi,

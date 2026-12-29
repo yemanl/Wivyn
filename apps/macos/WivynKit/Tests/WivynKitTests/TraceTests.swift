@@ -115,87 +115,150 @@ private func tool(
 
 @Test func subagentTasksShowKindTargetAndSummary() {
   let explore = Step(tool(
-    "task",
-    ["kind": .string("explore"), "description": .string("Find protocol schemas"), "prompt": .string("Look up schemas")],
+    "spawn_agent",
+    ["agent_type": .string("explorer"), "message": .string("Find protocol schemas")],
     status: .done,
-    output: "Found in packages/protocol",
-    details: .object(["conversationId": .string("00000000-0000-0000-0000-000000000001"), "kind": .string("explore")])
+    output: "{\"agent_id\":\"00000000-0000-0000-0000-000000000001\",\"nickname\":\"Scout\"}",
+    details: .object([
+      "agent_id": .string("00000000-0000-0000-0000-000000000001"),
+      "conversationId": .string("00000000-0000-0000-0000-000000000011"),
+      "role": .string("explorer"),
+      "nickname": .string("Scout"),
+      "mode": .string("apply"),
+    ])
   ))
   #expect(explore.kind == .task)
   #expect(explore.verb == "Explore")
   #expect(explore.doing == "Exploring")
-  #expect(explore.target == "Find protocol schemas")
-  #expect(explore.meta == [StepMeta("explore")])
+  #expect(explore.target == "Scout")
+  #expect(explore.meta == [StepMeta("explorer")])
 
-  let general = Step(tool(
-    "task",
-    ["kind": .string("general"), "description": .string("Update module docs"), "prompt": .string("Edit README")],
+  let worker = Step(tool(
+    "spawn_agent",
+    ["agent_type": .string("worker"), "message": .string("Update module docs")],
     status: .done,
-    output: "Updated docs",
+    output: "{\"agent_id\":\"00000000-0000-0000-0000-000000000002\",\"nickname\":\"Builder\"}",
     details: .object([
-      "conversationId": .string("00000000-0000-0000-0000-000000000002"),
-      "kind": .string("general"),
-      "changedFiles": .array([.string("README.md"), .string("docs/STATUS.md")]),
-      "conflictFiles": .array([.string("shared.ts")]),
+      "agent_id": .string("00000000-0000-0000-0000-000000000002"),
+      "conversationId": .string("00000000-0000-0000-0000-000000000012"),
+      "role": .string("worker"),
+      "nickname": .string("Builder"),
+      "mode": .string("apply"),
     ]),
     seq: 1
   ))
-  #expect(general.verb == "Delegate")
-  #expect(general.meta == [StepMeta("general"), StepMeta("2 files"), StepMeta("1 conflict", .failed)])
-  #expect(Step.summary([.tool(explore.tool), .tool(general.tool)]) == "Explored once, delegated 1 task")
+  #expect(worker.verb == "Delegate")
+  #expect(worker.doing == "Delegating")
+  #expect(worker.target == "Builder")
+  #expect(worker.meta == [StepMeta("worker")])
+  #expect(Step.summary([.tool(explore.tool), .tool(worker.tool)]) == "Explored once, delegated 1 agent")
 
-  let batch = Step(tool(
-    "task",
-    [
-      "tasks": .array([
-        .object(["kind": .string("general"), "description": .string("Build parser"), "prompt": .string("Write parser")]),
-        .object(["kind": .string("general"), "description": .string("Build lexer"), "prompt": .string("Write lexer")]),
-        .object(["kind": .string("explore"), "description": .string("Check tests"), "prompt": .string("Inspect tests")]),
-      ]),
-    ],
+  let waitMulti = Step(tool(
+    "wait_agent",
+    ["targets": .array([.string("agent-1"), .string("agent-2"), .string("agent-3")])],
     status: .done,
-    output: "All done",
+    output: "{\"status\":{},\"timed_out\":false}",
     details: .object([
-      "tasks": .array([
-        .object(["conversationId": .string("00000000-0000-0000-0000-000000000010"), "kind": .string("general"), "description": .string("Build parser")]),
-        .object(["conversationId": .string("00000000-0000-0000-0000-000000000011"), "kind": .string("general"), "description": .string("Build lexer")]),
-        .object(["conversationId": .string("00000000-0000-0000-0000-000000000012"), "kind": .string("explore"), "description": .string("Check tests")]),
-      ]),
+      "status": .object([:]),
+      "timed_out": .bool(false),
       "changedFiles": .array([.string("parser.ts"), .string("lexer.ts")]),
+      "mergedFiles": .array([.string("shared.ts")]),
       "conflictFiles": .array([.string("index.ts")]),
+      "stagedBranches": .array([.string("t-a1b2c3d4-t1-ab12")]),
     ]),
     seq: 2
   ))
-  #expect(batch.verb == "Delegate")
-  #expect(batch.target == "Build parser · Build lexer +1")
-  #expect(batch.meta == [StepMeta("3 tasks"), StepMeta("2 files"), StepMeta("1 conflict", .failed)])
+  #expect(waitMulti.verb == "Wait for agents")
+  #expect(waitMulti.doing == "Waiting for agents")
+  #expect(waitMulti.target == "agent-1 · agent-2 +1")
+  #expect(waitMulti.meta == [
+    StepMeta("3 agents"),
+    StepMeta("dry run"),
+    StepMeta("2 files"),
+    StepMeta("1 merged", .added),
+    StepMeta("1 conflict", .failed),
+  ])
 
-  let dryRun = Step(tool(
-    "task",
-    ["kind": .string("general"), "mode": .string("dry_run"), "description": .string("Try refactor"), "prompt": .string("Refactor")],
+  let waitSingle = Step(tool(
+    "wait_agent",
+    ["targets": .array([.string("agent-1")])],
     status: .done,
-    output: "Staged",
+    seq: 3
+  ))
+  #expect(waitSingle.verb == "Wait for agent")
+  #expect(waitSingle.doing == "Waiting for agent")
+  #expect(waitSingle.target == "agent-1")
+
+  let sendNormal = Step(tool(
+    "send_input",
+    ["target": .string("agent-1"), "message": .string("Check edge cases")],
+    status: .done,
+    seq: 4
+  ))
+  #expect(sendNormal.verb == "Message agent")
+  #expect(sendNormal.doing == "Messaging agent")
+  #expect(sendNormal.target == "agent-1")
+
+  let sendInterrupt = Step(tool(
+    "send_input",
+    ["target": .string("agent-1"), "message": .string("Stop and pivot"), "interrupt": .bool(true)],
+    status: .done,
+    seq: 5
+  ))
+  #expect(sendInterrupt.verb == "Redirect agent")
+  #expect(sendInterrupt.doing == "Redirecting agent")
+
+  let close = Step(tool("close_agent", ["target": .string("agent-1")], status: .done, seq: 6))
+  #expect(close.verb == "Close agent")
+  #expect(close.doing == "Closing agent")
+  #expect(close.target == "agent-1")
+
+  let resume = Step(tool("resume_agent", ["id": .string("agent-1")], status: .done, seq: 7))
+  #expect(resume.verb == "Resume agent")
+  #expect(resume.doing == "Resuming agent")
+  #expect(resume.target == "agent-1")
+
+  let dryRunSpawn = Step(tool(
+    "spawn_agent",
+    ["agent_type": .string("worker"), "mode": .string("dry_run"), "message": .string("Try refactor")],
+    status: .done,
     details: .object([
-      "conversationId": .string("00000000-0000-0000-0000-000000000020"),
-      "kind": .string("general"),
-      "stagedBranch": .string("t-a1b2c3d4"),
+      "agent_id": .string("00000000-0000-0000-0000-000000000020"),
+      "conversationId": .string("00000000-0000-0000-0000-000000000021"),
+      "role": .string("worker"),
+      "mode": .string("dry_run"),
+    ]),
+    seq: 8
+  ))
+  #expect(dryRunSpawn.meta == [StepMeta("worker"), StepMeta("dry run")])
+
+  let applyBranch = Step(tool(
+    "agent_branch",
+    ["action": .string("apply"), "branch": .string("t-a1b2c3d4-t1-ab12")],
+    status: .done,
+    output: "Applied",
+    details: .object([
+      "action": .string("apply"),
+      "branch": .string("t-a1b2c3d4-t1-ab12"),
       "changedFiles": .array([.string("a.ts")]),
       "mergedFiles": .array([.string("b.ts")]),
     ]),
-    seq: 3
-  ))
-  #expect(dryRun.meta == [StepMeta("general"), StepMeta("dry run"), StepMeta("1 file"), StepMeta("1 merged", .added)])
-
-  let applyBranch = Step(tool(
-    "task",
-    ["action": .string("apply"), "branch": .string("t-a1b2c3d4")],
-    status: .done,
-    output: "Applied",
-    details: .object(["action": .string("apply"), "branch": .string("t-a1b2c3d4"), "changedFiles": .array([.string("a.ts")])]),
-    seq: 4
+    seq: 9
   ))
   #expect(applyBranch.verb == "Apply branch")
-  #expect(applyBranch.target == "t-a1b2c3d4")
+  #expect(applyBranch.doing == "Applying branch")
+  #expect(applyBranch.target == "t-a1b2c3d4-t1-ab12")
+  #expect(applyBranch.meta == [StepMeta("1 file"), StepMeta("1 merged", .added)])
+
+  let discardBranch = Step(tool(
+    "agent_branch",
+    ["action": .string("discard"), "branch": .string("t-a1b2c3d4-t1-ab12")],
+    status: .done,
+    seq: 10
+  ))
+  #expect(discardBranch.verb == "Discard branch")
+  #expect(discardBranch.doing == "Discarding branch")
+  #expect(Step.summary([.tool(applyBranch.tool), .tool(discardBranch.tool)]) == "Applied 1 branch, discarded 1 branch")
 }
 
 @Test func transcriptBlockGroupingSeparatesBackgroundReportsFromOwnerMessages() {
