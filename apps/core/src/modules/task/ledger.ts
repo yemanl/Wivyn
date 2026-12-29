@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { AgentStatus } from '@wivyn/protocol';
 import { renderSubagentReportMessage } from './helpers.js';
 import {
   type ChildIdentity,
@@ -13,6 +14,7 @@ import {
   SUBAGENTS_SCHEMA,
   type SubagentRecord,
   type TaskBriefingOptions,
+  toAgentStatus,
   toRecord,
   type WorkspaceReport,
 } from './ledger-schema.js';
@@ -853,3 +855,22 @@ export async function openTasksLedger(directory: string, now: () => number) {
 }
 
 export type TasksLedger = Awaited<ReturnType<typeof openTasksLedger>>;
+
+/** Strip staged-branch metadata once the branch is no longer in `staged` status. */
+export function withoutConsumedStagedBranch(
+  ledger: Pick<TasksLedger, 'getStagedBranch'> | undefined,
+  row: SubagentRecord,
+): SubagentRecord {
+  const branch = row.workspaceReport?.stagedBranch;
+  return branch && ledger?.getStagedBranch(branch)?.status !== 'staged'
+    ? { ...row, workspaceReport: null }
+    : row;
+}
+
+/** Convert a ledger row to model-visible `AgentStatus`, hiding consumed staged branches. */
+export function toVisibleAgentStatus(
+  ledger: Pick<TasksLedger, 'getStagedBranch'> | undefined,
+  row: SubagentRecord,
+): AgentStatus {
+  return toAgentStatus(withoutConsumedStagedBranch(ledger, row));
+}

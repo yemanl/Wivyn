@@ -237,7 +237,12 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
         }
         // Old versions could persist interrupted before actually stopping Pi.
         if (current.redirectSubmissionId && current.childConversationId && current.childNativeId !== null) {
-          const replacement = await conversations().submission(current.childConversationId, current.redirectSubmissionId);
+          const replacement = await conversations()
+            .submission(current.childConversationId, current.redirectSubmissionId)
+            .catch(err => {
+              if (err instanceof ModuleError && err.code === 'unknown_conversation') return undefined;
+              throw err;
+            });
           if (!replacement) {
             await abortChildConversation(current.childNativeId as Conversation['id'], true);
             if (!ledger.markInterrupted(row.id)) {

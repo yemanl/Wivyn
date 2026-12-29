@@ -76,8 +76,13 @@ export async function migrateSubagentStorage(
   ledger.finishStorageMigration();
 }
 
-async function matchesHost(project: string, edit: WorkspaceFileEdit) {
-  const host = await readProjectFile(project, edit.relPath);
+async function matchesHost(project: string, edit: WorkspaceFileEdit): Promise<boolean> {
+  let host: Awaited<ReturnType<typeof readProjectFile>>;
+  try {
+    host = await readProjectFile(project, edit.relPath);
+  } catch {
+    return false;
+  }
   return edit.action === 'delete'
     ? host === null
     : Boolean(host && edit.content.equals(host.content) && host.mode === edit.mode);

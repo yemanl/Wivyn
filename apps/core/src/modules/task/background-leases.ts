@@ -3,6 +3,8 @@ import {
   configure,
   type Conversation,
   type ConversationDocToken,
+  type SettledSubmissionRecord,
+  type Submission,
 } from '@earendil-works/pi-durable';
 import { SUBAGENT_LIMITS, type AgentStatus } from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext, ModuleError } from '../../runtime/module.js';
@@ -13,7 +15,7 @@ import {
   type SubagentReportOutboxRecord,
   type SubagentSubmissionRecord,
   type TasksLedger,
-  toAgentStatus,
+  toVisibleAgentStatus,
 } from './ledger.js';
 import type { TurnWorkspaceManager, WorkspaceLease } from './workspace.js';
 
@@ -334,7 +336,7 @@ export async function closeSubagentUnlocked(
     return { ok: false, error: `Agent \`${target}\` not found.` };
   }
 
-  const previousStatus = toAgentStatus(current);
+  const previousStatus = toVisibleAgentStatus(ledger, current);
   if (current.status !== 'shutdown') {
     const watchKey = `${current.id}:${current.turnCount}`;
     if (activeWatchers.has(watchKey)) interruptedTurns.add(watchKey);
@@ -384,7 +386,7 @@ export async function resumeSubagentUnlocked(
     return { ok: false, error: `Agent \`${params.id}\` not found.` };
   }
   if (latest.status !== 'shutdown') {
-    return { ok: true, status: toAgentStatus(latest) };
+    return { ok: true, status: toVisibleAgentStatus(innerLedger, latest) };
   }
 
   if (latest.cleanupPending || activeLeases.has(params.id)) {
@@ -418,5 +420,171 @@ export async function resumeSubagentUnlocked(
 
   const reopened = innerLedger.reopen(params.id);
   if (!reopened) return { ok: false, error: `Agent \`${params.id}\` could not be reopened.` };
-  return { ok: true, status: toAgentStatus(reopened) };
+  return { ok: true, status: toVisibleAgentStatus(innerLedger, reopened) };
+}
+
+export async function withMapLock<T>(
+  map: Map<string, Promise<unknown>>,
+  key: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const prev = map.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => {
+    release = resolve;
+  });
+  const current = prev.then(() => gate);
+  map.set(key, current);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (map.get(key) === current) map.delete(key);
+  }
+}
+
+export function createStatusWaiters() {
+  const waiters = new Map<string, Set<() => void>>();
+
+  function notify(agentId: string): void {
+    const set = waiters.get(agentId);
+    if (!set || set.size === 0) return;
+    for (const wake of [...set]) {
+      try {
+        wake();
+      } catch {
+        /* ignore waiter callback errors */
+      }
+    }
+  }
+
+  function subscribe(agentId: string, onChange: () => void): () => void {
+    let set = waiters.get(agentId);
+    if (!set) {
+      set = new Set();
+      waiters.set(agentId, set);
+    }
+    set.add(onChange);
+    return () => {
+      const existing = waiters.get(agentId);
+      if (!existing) return;
+      existing.delete(onChange);
+      if (existing.size === 0) waiters.delete(agentId);
+    };
+  }
+
+  return { notify, subscribe, clear: () => waiters.clear() };
+}
+
+export async function abortPiSubmissionsForRecords(
+  ctx: ModuleContext,
+  childConversationId: string | null,
+  records: readonly SubagentSubmissionRecord[],
+): Promise<void> {
+  if (!childConversationId) return;
+  const conversations = ctx.use('conversations');
+  for (const rec of records) {
+    if (!rec.piSubmitted) continue;
+    const sub = await conversations
+      .submission(childConversationId, rec.submissionId)
+      .catch(() => undefined);
+    await sub?.abort(BACKGROUND_CONTEXT).catch(() => {});
+  }
+}
+
+function isUnknownConversation(error: unknown): boolean {
+  return error instanceof ModuleError && error.code === 'unknown_conversation';
+}
+
+type StalePendingDeps = {
+  readonly conversations: {
+    submission(conversationId: string, submissionId: string): Promise<Submission | undefined>;
+  };
+  readonly watchSubmission: (
+    agentId: string,
+    turnNumber: number,
+    childConversationId: string,
+    childRequestId: string,
+    submission: Submission,
+  ) => void;
+  readonly finalizeFromSubmission: (
+    agentId: string,
+    turnNumber: number,
+    childConversationId: string,
+    childRequestId: string,
+    outcome: SettledSubmissionRecord,
+  ) => Promise<void>;
+};
+
+export async function resolveStalePendingUnlocked(
+deps: StalePendingDeps,
+  ledger: TasksLedger,
+  initialRow: SubagentRecord,
+  incomingSubmissionId: string,
+): Promise<{ ok: true; row: SubagentRecord } | { ok: false; error: string }> {
+  let current = initialRow;
+  for (let i = 0; i < 2; i++) {
+    const pending = ledger.getPendingSubmittingSubmission(current.id);
+    const staleId =
+      current.redirectSubmissionId && current.redirectSubmissionId !== incomingSubmissionId
+        ? current.redirectSubmissionId
+        : pending && pending.kind !== 'initial' && pending.submissionId !== incomingSubmissionId
+          ? pending.submissionId
+          : null;
+    if (!staleId) return { ok: true, row: current };
+
+    const staleSub = ledger.getSubmission(current.id, staleId);
+    let inPi: Submission | undefined;
+    if (current.childConversationId) {
+      try {
+        inPi = await deps.conversations.submission(current.childConversationId, staleId);
+      } catch (error) {
+        if (!isUnknownConversation(error)) {
+          return { ok: false, error: 'Agent submission is still pending.' };
+        }
+      }
+    }
+    if (inPi && current.childConversationId) {
+      ledger.markSubmissionPiSubmitted(current.id, staleId);
+      const activated = ledger.activateSubmission(current.id, staleId, {
+        fromRunning: staleSub?.kind === 'interrupt',
+      });
+      if (activated) {
+        const st = await inPi.status(BACKGROUND_CONTEXT).catch(() => undefined);
+        if (st && (st.status === 'done' || st.status === 'unanswered')) {
+          await deps.finalizeFromSubmission(
+            current.id,
+            activated.turnCount,
+            current.childConversationId,
+            staleId,
+            st,
+          );
+        } else {
+          deps.watchSubmission(
+            current.id,
+            activated.turnCount,
+            current.childConversationId,
+            staleId,
+            inPi,
+          );
+        }
+      }
+      const refreshed = ledger.get(current.id);
+      if (!refreshed) return { ok: false, error: `Agent \`${current.id}\` not found.` };
+      current = refreshed;
+      continue;
+    }
+    if (current.childRequestId === staleId) {
+      return { ok: false, error: 'Agent submission is still pending.' };
+    }
+    ledger.settleSubmission(current.id, staleId, 'aborted', {
+      error: 'superseded_by_new_submission',
+    });
+    ledger.clearRedirectSubmission(current.id, staleId);
+    const refreshed = ledger.get(current.id);
+    if (!refreshed) return { ok: false, error: `Agent \`${current.id}\` not found.` };
+    current = refreshed;
+  }
+  return { ok: false, error: 'Agent submission is still pending.' };
 }

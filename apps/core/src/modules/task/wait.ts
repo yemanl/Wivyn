@@ -1,5 +1,10 @@
 import { isFinalAgentStatus, SUBAGENT_LIMITS, type AgentStatus } from '@wivyn/protocol';
-import { type SubagentRecord, type TasksLedger, toAgentStatus } from './ledger.js';
+import {
+  type SubagentRecord,
+  type TasksLedger,
+  toAgentStatus,
+  withoutConsumedStagedBranch,
+} from './ledger.js';
 
 export type WaitAgentsOutcome =
   | {
@@ -41,9 +46,7 @@ export function collectFinalStatuses(
       entries.set(id, { status: 'not_found' });
       continue;
     }
-    const branch = row.workspaceReport?.stagedBranch;
-    const visible = branch && ledger?.getStagedBranch(branch)?.status !== 'staged'
-      ? { ...row, workspaceReport: null } : row;
+    const visible = withoutConsumedStagedBranch(ledger, row);
     const currentStatus = toAgentStatus(visible);
     if (isFinalAgentStatus(currentStatus)) {
       entries.set(id, currentStatus);
