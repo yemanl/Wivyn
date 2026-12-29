@@ -125,7 +125,7 @@ test('VACUUM INTO and a one-step backup() export a database under concurrent WAL
       const whole = join(out, 'backup.sqlite');
       startedAt = run.latest();
       clock = performance.now();
-      await backup(reader, whole, { rate: -1 });
+      await backup(reader, whole, { rate: 1_000_000 });
       const oneStep = { ms: Math.round(performance.now() - clock), meanwhile: run.latest() - startedAt, ...check(whole) };
 
       // Neither export leaves anything in the source folder; each is intact and lands on a transaction boundary.

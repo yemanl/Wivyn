@@ -73,6 +73,7 @@ type ConnectorRuntime = CallRuntimeHandle & {
   icon?: string | undefined;
   listChangedTimer?: ReturnType<typeof setTimeout> | undefined;
   connectInFlight?: Promise<boolean> | undefined;
+  reconnectFromGeneration: number | null;
   refreshInFlight?: Promise<RefreshToolsResult> | undefined;
   pendingClient?: Client | undefined;
   pendingTransport?: Transport | undefined;
@@ -354,6 +355,7 @@ export class ConnectorManager {
     const rt = this.runtimes.get(name);
     if (!rt) return;
     rt.generation += 1;
+    rt.reconnectFromGeneration = null;
     const prevStatus = rt.status;
     rt.status = 'disconnected';
     rt.tools.clear();
@@ -421,13 +423,18 @@ export class ConnectorManager {
     await client.close().catch(() => {});
   }
 
-  private async connectConnector(rt: ConnectorRuntime): Promise<boolean> {
+  private async connectConnector(
+    rt: ConnectorRuntime,
+    options?: { readonly fromMidFlightDrop?: boolean },
+  ): Promise<boolean> {
     if (this.isDetached(rt)) return false;
     if (rt.connectInFlight) return rt.connectInFlight;
 
     const run = (async (): Promise<boolean> => {
       if (this.isDetached(rt)) return false;
+      const prevGen = rt.generation;
       rt.generation += 1;
+      rt.reconnectFromGeneration = options?.fromMidFlightDrop ? prevGen : null;
       const myGen = rt.generation;
       await this.closeClient(rt);
       if (this.isDetached(rt, myGen)) return false;
@@ -552,6 +559,7 @@ export class ConnectorManager {
         }
         if (this.isDetached(rt, myGen)) return false;
 
+        rt.reconnectFromGeneration = null;
         rt.client = null;
         rt.tools.clear();
         rt.toolCount = 0;
@@ -628,6 +636,7 @@ export class ConnectorManager {
         if (isAuthError(error)) {
           const authGen = rt.generation + 1;
           rt.generation = authGen;
+          rt.reconnectFromGeneration = null;
           await this.closeClient(rt);
           if (this.isDetached(rt, authGen)) return { ok: false };
           rt.tools.clear();
@@ -699,6 +708,7 @@ export class ConnectorManager {
         tools: new Map(),
         secrets: EMPTY_SECRET_BAG,
         generation: 0,
+        reconnectFromGeneration: null,
       };
       this.runtimes.set(name, rt);
       toConnect.push(rt);
@@ -830,8 +840,35 @@ export class ConnectorManager {
         connectorNames: () => this.connectorNames(),
         isAttached: handle => !this.isDetached(handle as ConnectorRuntime),
         ownsGeneration: (handle, generation) => !this.isDetached(handle as ConnectorRuntime, generation),
+        canJoinReconnect: (handle, generation) => {
+          const r = handle as ConnectorRuntime;
+          return (
+            !this.isDetached(r) &&
+            r.reconnectFromGeneration === generation &&
+            r.generation === generation + 1 &&
+            (Boolean(r.connectInFlight) || (r.status === 'connected' && Boolean(r.client)))
+          );
+        },
         toWireServer: handle => this.toWireServer(handle as ConnectorRuntime),
-        connect: handle => this.connectConnector(handle as ConnectorRuntime),
+        connect: (handle, options) => this.connectConnector(handle as ConnectorRuntime, options),
+        joinReconnect: async (handle, generation) => {
+          const r = handle as ConnectorRuntime;
+          if (this.isDetached(r)) return false;
+          if (
+            r.connectInFlight &&
+            r.reconnectFromGeneration === generation &&
+            r.generation === generation + 1
+          ) {
+            return await r.connectInFlight;
+          }
+          return (
+            !this.isDetached(r) &&
+            r.reconnectFromGeneration === generation &&
+            r.generation === generation + 1 &&
+            r.status === 'connected' &&
+            Boolean(r.client)
+          );
+        },
         refreshTools: handle => this.refreshToolsList(handle as ConnectorRuntime),
         closeClient: handle => this.closeClient(handle as ConnectorRuntime),
         notifyChanged: () => this.notifyChanged(),
@@ -846,6 +883,7 @@ export class ConnectorManager {
     const all = [...this.runtimes.values()];
     for (const rt of all) {
       rt.generation += 1;
+      rt.reconnectFromGeneration = null;
       rt.status = 'disconnected';
       rt.tools.clear();
       rt.toolCount = 0;

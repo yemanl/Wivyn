@@ -109,15 +109,15 @@ export function normalizeNotification(
 
   const rawMeta = isRecord(params._meta) ? params._meta : undefined;
   const rawMetadataParam = isRecord(params.metadata) ? params.metadata : undefined;
-  const combinedMeta: Record<string, unknown> = {};
+  const combinedMeta: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   if (rawMeta) {
     for (const [k, v] of Object.entries(rawMeta)) {
-      if (k !== 'eventId') combinedMeta[k] = v;
+      if (k !== 'eventId' && !FORBIDDEN_KEYS.has(k)) combinedMeta[k] = v;
     }
   }
   if (rawMetadataParam) {
     for (const [k, v] of Object.entries(rawMetadataParam)) {
-      combinedMeta[k] = v;
+      if (!FORBIDDEN_KEYS.has(k)) combinedMeta[k] = v;
     }
   }
   const metadata = sanitizeMetadata(

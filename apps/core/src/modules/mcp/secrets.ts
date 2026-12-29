@@ -386,6 +386,12 @@ function isSpanCoveredByRanges(
       if (!openQuote || OPENING_TO_CLOSING_QUOTE[openQuote] !== suffix) continue;
       const beforeQuote = prefix.slice(0, -1);
       if (beforeQuote.length === 0 || !LABEL_PREFIX_SEP_RE.test(beforeQuote)) continue;
+      const sepMatch = /(?:=>|->|=|:|：)/.exec(beforeQuote);
+      if (sepMatch) {
+        if (!/^\s*$/.test(beforeQuote.slice(sepMatch.index + sepMatch[0].length))) continue;
+      } else if (/["'`「『]/.test(beforeQuote)) {
+        continue;
+      }
       if (detectSecrets(beforeQuote.trimEnd()).some(s => s.tier === 'tier_a')) continue;
       return true;
     }

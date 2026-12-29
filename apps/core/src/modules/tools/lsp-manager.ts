@@ -153,7 +153,7 @@ export class LspManager {
   private readonly clients = new Map<string, Promise<LspClient>>();
   private readonly resolvedBins = new Map<string, string>();
   private readonly hintedMissing = new Set<string>();
-  private cachedConfig: { mtimeMs: number; raw: LspConfigFile; specs: ServerSpec[] } | null = null;
+  private cachedConfig: { text: string; raw: LspConfigFile; specs: ServerSpec[] } | null = null;
   private readonly sweeper: NodeJS.Timeout;
 
   constructor(options: LspManagerOptions = {}) {
@@ -179,13 +179,16 @@ export class LspManager {
       }
       return {};
     }
-    if (this.cachedConfig && this.cachedConfig.mtimeMs === info.mtimeMs) {
+    // Key the cache by file content: mtime alone misses rewrites within one filesystem timestamp tick.
+    const text = await readFile(this.configPath, 'utf8').catch(() => null);
+    if (text === null) return {};
+    if (this.cachedConfig && this.cachedConfig.text === text) {
       return this.cachedConfig.raw;
     }
     try {
-      const parsed = JSON.parse(await readFile(this.configPath, 'utf8')) as LspConfigFile;
+      const parsed = JSON.parse(text) as LspConfigFile;
       const specs = mergeConfigSpecs(this.baseSpecs, parsed);
-      this.cachedConfig = { mtimeMs: info.mtimeMs, raw: parsed, specs };
+      this.cachedConfig = { text, raw: parsed, specs };
       this.resolvedBins.clear();
       return parsed;
     } catch {

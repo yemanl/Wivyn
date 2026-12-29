@@ -468,11 +468,12 @@ export async function runSuite(
   tracker: Set<ChildProcess>,
   env: NodeJS.ProcessEnv,
 ): Promise<CliResult> {
+  const nodeOptions = [env.NODE_OPTIONS, '--test-reporter=tap'].filter(Boolean).join(' ');
   return startProcess('npm', ['test', '--silent'], {
     cwd: dir,
     timeoutMs: SUITE_TIMEOUT_MS,
     tracker,
-    env,
+    env: { ...env, NODE_OPTIONS: nodeOptions },
   }).done;
 }
 
