@@ -262,8 +262,17 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   }
 
   // 5. Five most recently read or edited file paths (paths only, never contents)
+  // M3: Escape control characters (including line breaks) so unusual filenames cannot forge extra
+  // list entries or instructions inside the working-state reminder.
   if (hasFiles) {
-    const fileLines = input.recentFiles.slice(0, 5).map(path => `- ${path}`);
+    const sanitizePathForReminder = (rawPath: string): string =>
+      rawPath.replace(/[\x00-\x1f\x7f]/g, ch => {
+        if (ch === '\n') return '\\n';
+        if (ch === '\r') return '\\r';
+        if (ch === '\t') return '\\t';
+        return `\\x${ch.charCodeAt(0).toString(16).padStart(2, '0')}`;
+      });
+    const fileLines = input.recentFiles.slice(0, 5).map(path => `- ${sanitizePathForReminder(path)}`);
     pushSection(
       fitListSection(
         '### Recent Files',

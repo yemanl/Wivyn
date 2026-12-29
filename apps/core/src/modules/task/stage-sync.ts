@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { lstat, readdir, unlink } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { isTextBuffer } from './merge.js';
 
@@ -20,12 +20,15 @@ export type ProjectManifest = Record<string, ManifestFileMeta>;
 
 /**
  * Rewrites an absolute path inside `projectCwd` to its corresponding path inside `mountPath`
- * so subagents given host paths by a parent prompt stay strictly inside their LayerFS workspace.
+ * after full lexical normalization so subagents given host paths by a parent prompt stay strictly
+ * inside their LayerFS workspace (M1).
  */
 export function remapHostPathToWorkspace(rawPath: string, projectCwd: string, mountPath: string): string {
   if (!rawPath || !rawPath.startsWith('/')) return rawPath;
-  const normRaw = rawPath.replace(/^\/private(?=\/(?:tmp|var|etc)\/)/, '');
-  const normProj = projectCwd.replace(/^\/private(?=\/(?:tmp|var|etc)\/)/, '').replace(/\/+$/, '');
+  const normRaw = resolve(rawPath).replace(/^\/private(?=\/(?:tmp|var|etc)(?:\/|$))/, '');
+  const normProj = resolve(projectCwd)
+    .replace(/^\/private(?=\/(?:tmp|var|etc)(?:\/|$))/, '')
+    .replace(/\/+$/, '');
   if (normRaw === normProj) return mountPath;
   if (normRaw.startsWith(`${normProj}/`)) {
     return join(mountPath, normRaw.slice(normProj.length + 1));

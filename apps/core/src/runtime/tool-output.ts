@@ -747,6 +747,122 @@ export async function spillAndTruncate(input: SpillAndTruncateInput): Promise<Sp
   };
 }
 
+/**
+ * Writes a managed artifact (such as a redacted spill file or script-generated image) into
+ * `<dataDirectory>/tool-output/<conversationId>/<subDir?>/<fileName>` with symlink-safe directory
+ * validation and `0o600` file permissions.
+ */
+export async function writeManagedSpillArtifact(input: {
+  readonly dataDirectory: string;
+  readonly conversationId?: string | number | undefined;
+  readonly subDir?: string | undefined;
+  readonly fileName: string;
+  readonly data: string | Uint8Array;
+}): Promise<string> {
+  const canonicalDataDir = await ensureCanonicalDataDir(input.dataDirectory);
+  const pinnedRoot = await openPinnedSubdir(canonicalDataDir, TOOL_OUTPUT_DIR_NAME);
+  let pinnedConv: PinnedDir | undefined;
+  let pinnedSub: PinnedDir | undefined;
+  try {
+    const convSegment = sanitizePathSegment(input.conversationId, 'shared');
+    pinnedConv = await openPinnedSubdir(pinnedRoot.path, convSegment);
+    let targetDir = pinnedConv;
+    let targetLabel = convSegment;
+    if (input.subDir) {
+      const subSegment = sanitizePathSegment(input.subDir, 'artifact');
+      pinnedSub = await openPinnedSubdir(pinnedConv.path, subSegment);
+      targetDir = pinnedSub;
+      targetLabel = subSegment;
+    }
+
+    const safeFileName = sanitizePathSegment(input.fileName, 'artifact.bin');
+    const candidate = join(targetDir.path, safeFileName);
+    const useLinuxFdAnchor = process.platform === 'linux';
+    const openTarget = useLinuxFdAnchor ? `/proc/self/fd/${targetDir.handle.fd}/${safeFileName}` : candidate;
+
+    await verifyPinnedDirIntact(pinnedRoot, TOOL_OUTPUT_DIR_NAME);
+    await verifyPinnedDirIntact(pinnedConv, convSegment);
+    if (pinnedSub) await verifyPinnedDirIntact(pinnedSub, targetLabel);
+
+    // Replace any pre-existing regular file on replay (never follow symlinks).
+    try {
+      const existing = await lstat(candidate);
+      if (existing.isSymbolicLink() || !existing.isFile()) {
+        throw new Error(`Refusing to overwrite non-regular artifact path: ${safeFileName}`);
+      }
+      await unlink(useLinuxFdAnchor ? openTarget : candidate);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err;
+    }
+
+    const fileHandle = await open(openTarget, EXCLUSIVE_FILE_FLAGS, 0o600);
+    let openedStat: { dev: number; ino: number } | undefined;
+    try {
+      const fstat = await fileHandle.stat();
+      openedStat = { dev: fstat.dev, ino: fstat.ino };
+      await verifyPinnedDirIntact(pinnedRoot, TOOL_OUTPUT_DIR_NAME);
+      await verifyPinnedDirIntact(pinnedConv, convSegment);
+      if (pinnedSub) await verifyPinnedDirIntact(pinnedSub, targetLabel);
+      const cstat = await lstat(candidate);
+      if (cstat.isSymbolicLink() || cstat.dev !== fstat.dev || cstat.ino !== fstat.ino) {
+        throw new Error(`Artifact path no longer matches opened handle: ${safeFileName}`);
+      }
+      if (typeof input.data === 'string') {
+        await fileHandle.writeFile(input.data, 'utf8');
+      } else {
+        await fileHandle.writeFile(input.data);
+      }
+    } catch (writeErr) {
+      await fileHandle.close().catch(() => {});
+      if (useLinuxFdAnchor) {
+        await unlink(openTarget).catch(() => {});
+      } else if (openedStat) {
+        try {
+          const cstat = lstatSync(candidate);
+          if (!cstat.isSymbolicLink() && cstat.dev === openedStat.dev && cstat.ino === openedStat.ino) {
+            unlinkSync(candidate);
+          }
+        } catch {
+          // Preserve original error.
+        }
+      }
+      throw writeErr;
+    }
+    await fileHandle.close();
+    return candidate;
+  } finally {
+    if (pinnedSub) await pinnedSub.handle.close().catch(() => {});
+    if (pinnedConv) await pinnedConv.handle.close().catch(() => {});
+    await pinnedRoot.handle.close().catch(() => {});
+  }
+}
+
+/**
+ * Ensures and returns the canonical managed subdirectory `<dataDirectory>/tool-output/<conversationId>/<subDir>`
+ * with symlink-safe validation and `0o700` permissions.
+ */
+export async function ensureManagedSpillSubdir(input: {
+  readonly dataDirectory: string;
+  readonly conversationId?: string | number | undefined;
+  readonly subDir: string;
+}): Promise<string> {
+  const canonicalDataDir = await ensureCanonicalDataDir(input.dataDirectory);
+  const pinnedRoot = await openPinnedSubdir(canonicalDataDir, TOOL_OUTPUT_DIR_NAME);
+  let pinnedConv: PinnedDir | undefined;
+  let pinnedSub: PinnedDir | undefined;
+  try {
+    const convSegment = sanitizePathSegment(input.conversationId, 'shared');
+    pinnedConv = await openPinnedSubdir(pinnedRoot.path, convSegment);
+    const subSegment = sanitizePathSegment(input.subDir, 'artifact');
+    pinnedSub = await openPinnedSubdir(pinnedConv.path, subSegment);
+    return pinnedSub.path;
+  } finally {
+    if (pinnedSub) await pinnedSub.handle.close().catch(() => {});
+    if (pinnedConv) await pinnedConv.handle.close().catch(() => {});
+    await pinnedRoot.handle.close().catch(() => {});
+  }
+}
+
 /** Counts `.txt` spill files stored for one conversation under `<dataDirectory>/tool-output/<id>/`. */
 export async function countSpillFiles(
   dataDirectory: string | undefined,

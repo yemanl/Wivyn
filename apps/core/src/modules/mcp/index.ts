@@ -45,12 +45,23 @@ export function mcpModule(options: McpModuleOptions = {}) {
       }
       return typeof nativeId === 'string' || typeof nativeId === 'number' ? nativeId : undefined;
     };
+    const isPlanning = async (nativeId: unknown): Promise<boolean> => {
+      if (nativeId === undefined || nativeId === null || !ctx.has('plan')) return false;
+      return ctx
+        .use('plan')
+        .isPlanning(nativeId as ConversationId)
+        .catch(() => false);
+    };
     const syncConnectorTools = () => {
       const nextHasConnectors = manager.list().length > 0;
       if (started && nextHasConnectors !== hasConnectors) {
         hasConnectors = nextHasConnectors;
         ctx.replaceTools(
-          createConnectorTools(manager, { deferred: !hasConnectors, resolveConversationId }),
+          createConnectorTools(manager, {
+            deferred: !hasConnectors,
+            resolveConversationId,
+            isPlanning,
+          }),
         );
       }
     };
@@ -90,7 +101,11 @@ export function mcpModule(options: McpModuleOptions = {}) {
           tag: false,
         }),
       ],
-      tools: createConnectorTools(manager, { deferred: !hasConnectors, resolveConversationId }),
+      tools: createConnectorTools(manager, {
+        deferred: !hasConnectors,
+        resolveConversationId,
+        isPlanning,
+      }),
       async ready() {
         started = true;
         manager.markReady();

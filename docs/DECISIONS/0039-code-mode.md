@@ -25,7 +25,7 @@ Wivyn's personal-agent harness now has reliable settlement, background tasks, ro
 - **Model-only tools (`callers: ['model']`)**:
   - `codemode` itself (already `callers: ['model']` in Pi Durable — prevents recursive VM nesting).
   - Owner-prompt tools (`ask`, `waitsOnOwner: true`) — scripts cannot block a QuickJS VM on human-in-the-loop prompts.
-  - Plan-transition tool (`plan_ready`) — proposing a plan exit remains a direct model action.
+  - Turn-terminating control tools (`plan_ready`, `routine_report_silent`, `exploration_defer`) — Pi Durable deliberately discards nested `control` objects (`control.terminate`), so turn-terminating proposals and settlement signals must remain direct model calls.
   - Subagent orchestration tool (`task`) — `task` already supports parallel batches (`tasks: [...]`), background ledger tracking, and LayerFS merge/conflict reporting directly; keeping `task` model-only keeps subagent boundaries transparent and prevents nested orchestration confusion.
 - **Callable from scripts**: all other conversation tools in `agent.callable` — including `read`, `write`, `edit`, `bash`, `find`, `grep`, `lsp`, `connector_status`, `connector_discover`, `connector_call`, `memory_recall`, `session_search`, `web_search`, `web_fetch`, `todo`, `process_*`, etc. (subject to the active conversation's role and mode filters below).
 

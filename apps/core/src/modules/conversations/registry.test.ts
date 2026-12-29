@@ -95,6 +95,7 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
         'ask_owner',
         'bash',
         'briefing_generate',
+        'codemode',
         'edit',
         'find',
         'grep',

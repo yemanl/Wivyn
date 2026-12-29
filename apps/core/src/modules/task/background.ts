@@ -23,6 +23,10 @@ export type SubagentState = {
   role: TaskKind | null;
   parentConversationId: string | null;
   parentPlanning: boolean;
+  /** Durable host project cwd when this child is bound to an isolated LayerFS workspace (M1). */
+  workspaceProjectCwd?: string | null;
+  /** Durable LayerFS mount path when this child is bound to an isolated workspace (M1). */
+  workspaceMountPath?: string | null;
 };
 
 export type BackgroundTaskItem = {

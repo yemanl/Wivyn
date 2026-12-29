@@ -1,3 +1,5 @@
+import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate';
+import { configure } from '@earendil-works/pi-durable';
 import { BACKGROUND_CONTEXT, type ModuleContext } from '../../../../runtime/module.js';
 import type { TestCore } from '../../../core.js';
 import { createContextCapture, createSettingsOverride } from '../../controls.js';
@@ -7,9 +9,11 @@ const SUMMARY_PREFIX =
   'The conversation history before this point was compacted into the following summary:\n\n<summary>\n';
 
 /**
- * Compact only once the audit turn adds real history beyond the system/tool baseline (~8.0k estimated tokens). One
- * real audit turn exceeds this, while an empty or trivial turn yields no cut and is reported as a missing compaction.
+ * Token margin above the conversation's actual system/tool baseline (`contributions[0]`) required
+ * before handoff compaction cuts. One real audit turn exceeds this, while an empty or trivial turn
+ * yields no cut and is reported as a missing compaction.
  */
+export const HANDOFF_AUDIT_TOKEN_MARGIN = 200;
 export const HANDOFF_KEEP_RECENT_TOKENS = 8_150;
 
 function handoffCompactionSettings() {
@@ -76,6 +80,23 @@ export async function forceCompaction(
   let error: string | null = null;
   try {
     const native = await context.use('conversations').resolve(conversationId);
+    const preView = await native.context(BACKGROUND_CONTEXT);
+    const baselineTokens = preView.contributions.reduce((sum, contribution) => {
+      const isSystem = contribution.length > 0 && contribution.every(m => m.role === 'system');
+      if (!isSystem) return sum;
+      return sum + contribution.reduce((acc, m) => acc + estimateMessageTokens(m), 0);
+    }, 0);
+    const derivedKeepRecentTokens = Math.max(
+      HANDOFF_KEEP_RECENT_TOKENS,
+      baselineTokens + HANDOFF_AUDIT_TOKEN_MARGIN,
+    );
+    await native.commit(
+      tx =>
+        configure(tx, native.id, {
+          compaction: { keepRecentTokens: derivedKeepRecentTokens },
+        }),
+      BACKGROUND_CONTEXT,
+    );
     const taskId = await native.compact(undefined, BACKGROUND_CONTEXT);
     const harness = context.harness();
     const settledTask = await harness.waitForTask(taskId, BACKGROUND_CONTEXT);

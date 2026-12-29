@@ -816,6 +816,7 @@ export class ConnectorManager {
     readonly timeoutMs?: number | undefined;
     readonly abortSignal?: AbortSignal | undefined;
     readonly conversationId?: string | number | undefined;
+    readonly requireReadOnly?: boolean | undefined;
   }): Promise<ConnectorCallOutcome> {
     const rt = this.runtimes.get(params.connector);
     return executeConnectorCall(
