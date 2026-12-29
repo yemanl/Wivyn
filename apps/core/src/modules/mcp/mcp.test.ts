@@ -3418,3 +3418,142 @@ test('M11.5 M8 R3 #4: normalizeNotification ignores __proto__ keys in _meta and 
   assert.deepEqual(event.metadata, { ok: 'yes', source: 'hook' });
   assert.equal(({} as { polluted?: boolean }).polluted, undefined);
 });
+
+test('M11.5 R1 M2: CJK mixed-quote redaction normalizes curly/fullwidth punctuation and preserves legitimate coverage', () => {
+  const bag = { entries: [{ value: 'KNOWN_SECRET_1234', label: 'KNOWN' }] };
+
+  const leakyVariants = [
+    '密码 ‘real_secret_999 「KNOWN_SECRET_1234」',
+    '密码 ＂real_secret_999 「KNOWN_SECRET_1234」',
+    '密码＝‘real_secret_999 「KNOWN_SECRET_1234」',
+    '密码＝＂real_secret_999 「KNOWN_SECRET_1234」',
+    '密码="real_secret_999: 「KNOWN_SECRET_1234」',
+    '密码 ‘real_secret_999: 「KNOWN_SECRET_1234」',
+  ];
+  for (const sample of leakyVariants) {
+    const out = scrubConnectorText(sample, bag);
+    assert.equal(out.includes('real_secret_999'), false, `leaked secret in ${JSON.stringify(sample)} -> ${out}`);
+    assert.equal(out.includes('KNOWN_SECRET_1234'), false, `leaked known in ${JSON.stringify(sample)} -> ${out}`);
+  }
+
+  const markerVariant = scrubConnectorText('密码 ‘real_secret_999 「[REDACTED]」', EMPTY_SECRET_BAG);
+  assert.equal(markerVariant.includes('real_secret_999'), false, `leaked secret: ${markerVariant}`);
+
+  // Legitimate labeled coverage still preserves :KNOWN markers.
+  assert.equal(scrubConnectorText('password: "KNOWN_SECRET_1234"', bag), 'password: "[REDACTED:KNOWN]"');
+  assert.equal(scrubConnectorText('密码：「KNOWN_SECRET_1234」', bag), '密码：「[REDACTED:KNOWN]」');
+  assert.equal(scrubConnectorText('密码＝「KNOWN_SECRET_1234」', bag), '密码＝「[REDACTED:KNOWN]」');
+  assert.equal(
+    scrubConnectorText('密码(db:prod) = 「KNOWN_SECRET_1234」', bag),
+    '密码(db:prod) = 「[REDACTED:KNOWN]」',
+  );
+  assert.equal(
+    scrubConnectorText('password for prod = "KNOWN_SECRET_1234"', bag),
+    'password for prod = "[REDACTED:KNOWN]"',
+  );
+  assert.equal(scrubConnectorText('{"password": "KNOWN_SECRET_1234"}', bag), '{"password": "[REDACTED:KNOWN]"}');
+});
+
+test('M11.5 R1 M3: regex guard avoids wrapper over-rejection, bounds alternation+quantifier attacks, and keeps common queries in regex mode', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-redos-r1-'));
+  const home = join(root, 'home');
+  await mkdir(home, { recursive: true });
+  const srv = new MockMcpServer({
+    tools: [
+      {
+        name: 'get_issue_v1',
+        description: `${'a'.repeat(1000)}!`,
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'list_pr_v2',
+        description: 'list pull requests v02',
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'foo_read',
+        description: 'read foo item',
+        inputSchema: { type: 'object', properties: {} },
+      },
+      {
+        name: 'github_issues_v2',
+        description: 'search github issues v2',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    ],
+  });
+  await writeFile(
+    join(home, 'mcp.json'),
+    JSON.stringify({ mcpServers: { demo: { url: 'https://demo.example.test/mcp' } } }),
+  );
+  const host = await openRuntime({
+    home,
+    dataDirectory: join(root, 'data'),
+    modules: [mcpModule({ transportFactory: createMockMcpTransportFactory({ demo: srv }) })],
+  });
+  try {
+    const discover = host.extension('mcp')!.tools!.find(t => t.name === 'connector_discover')!;
+    const api = {} as Parameters<typeof discover.execute>[1];
+
+    const runQuery = async (query: string) => {
+      const start = performance.now();
+      const res = await discover.execute({ query }, api, BACKGROUND_CONTEXT);
+      const elapsedMs = performance.now() - start;
+      const body = JSON.parse(textOf(res)) as {
+        matchMode: string;
+        totalMatches: number;
+        tools: Array<{ name: string }>;
+      };
+      return { ...body, elapsedMs };
+    };
+
+    // (a) Wrapper groups without direct '|' must NOT inflate alternationGroupCount.
+    const wrapped3 = await runQuery('((get|list)_(issue|pr)_(v1|v2))');
+    assert.equal(wrapped3.matchMode, 'regex');
+    assert.equal(wrapped3.totalMatches, 2);
+
+    const wrapped2 = await runQuery('(((foo|bar)_(read|list)))');
+    assert.equal(wrapped2.matchMode, 'regex');
+    assert.equal(wrapped2.totalMatches, 1);
+
+    const wrapped1 = await runQuery('((((foo|bar))))');
+    assert.equal(wrapped1.matchMode, 'regex');
+    assert.equal(wrapped1.totalMatches, 1);
+
+    // Propagated alternation still blocks quantified wrapper groups.
+    assert.equal((await runQuery('((a|b))+')).matchMode, 'literal_fallback');
+    assert.equal((await runQuery('((((a|b))))*')).matchMode, 'literal_fallback');
+
+    // (b) Alternation groups combined with multiple unbounded/variable-width quantifiers must reject fast.
+    const attackPatterns = [
+      '(a|aa|aaa)(a|aa|aaa)(a|aa|aaa)a+a+$',
+      '(a|aa)a+a+$',
+      'a+a+(a|aa)$',
+      '(a|aa|aaa)(a|aa|aaa)(a|aa|aaa)a+a{1,20}$',
+    ];
+    for (const pattern of attackPatterns) {
+      const res = await runQuery(pattern);
+      assert.equal(res.matchMode, 'literal_fallback', `expected literal_fallback for ${pattern}`);
+      assert.ok(res.elapsedMs < 200, `attack ${pattern} took ${res.elapsedMs}ms`);
+    }
+
+    // Common discover queries must stay in regex mode.
+    const commonRegexQueries = [
+      'issue|pr|pull_request',
+      '(get|list).*issue',
+      '(get|list)_.*_(issue|pr)',
+      '(get|list)_(issue|pr)s?',
+      '(get|list)_v\\d{2}',
+      '^demo github_[a-z]+_v\\d+$',
+      'foo.*read.*item',
+      'issues?_v\\d+',
+    ];
+    for (const query of commonRegexQueries) {
+      const res = await runQuery(query);
+      assert.equal(res.matchMode, 'regex', `expected regex mode for common query: ${query}`);
+    }
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

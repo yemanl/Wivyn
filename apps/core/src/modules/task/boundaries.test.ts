@@ -29,7 +29,11 @@ const next = {
 
 async function fixture(
   t: TestContext,
-  options?: { interruptDrainTimeoutMs?: number; reconcileRetryDelays?: readonly number[] },
+  options?: {
+    interruptDrainTimeoutMs?: number;
+    reconcileRetryDelays?: readonly number[];
+    models?: { readiness: () => string; onChange: (fn: () => void) => void };
+  },
 ) {
   const dir = await mkdtemp(join(tmpdir(), 'subagent-boundary-'));
   let ledger = await openTasksLedger(dir, Date.now);
@@ -64,14 +68,16 @@ async function fixture(
       log.push('drain');
     },
   };
+  const harness = {
+    conversation: async () => handle as typeof handle | undefined,
+    commit: async () => {},
+    inspect: async () => ({ scheduling: 'paused', submissions: [], tasks: [] }),
+  };
   const ctx = {
-    has: (key: string) => key === 'processes',
-    use: (key: string) => (key === 'processes' ? processes : conversations),
-    harness: () => ({
-      conversation: async () => handle,
-      commit: async () => {},
-      inspect: async () => ({ scheduling: 'paused', submissions: [], tasks: [] }),
-    }),
+    has: (key: string) => key === 'processes' || (key === 'models' && Boolean(options?.models)),
+    use: (key: string) =>
+      key === 'processes' ? processes : key === 'models' ? options?.models : conversations,
+    harness: () => harness,
   };
   const workspaces = {
     async acquire({ branch, projectCwd }: { branch: string; projectCwd: string }) {
@@ -112,7 +118,7 @@ async function fixture(
     ledger = await openTasksLedger(dir, Date.now);
     return ledger;
   };
-  return { ledger, manager, log, reopen, dir, submissions, done, handle, conversations, processes, workspaces };
+  return { ledger, manager, log, reopen, dir, submissions, done, handle, harness, conversations, processes, workspaces };
 }
 
 for (const accepted of [false, true]) {
@@ -1362,4 +1368,177 @@ test('M11.5 M3: in-flight reconciliation suspended across manager.stop() does no
 
   assert.equal(log.includes('two'), false);
   assert.equal(ledger.getSubmission('agent', 'two')?.status, 'submitting');
+});
+
+test('M11.5 R1 M1: Step 2.5 keep_redirect falls through to Step 3 so admitted redirect is activated and watched', async t => {
+  const { ledger, manager, submissions, conversations } = await fixture(t, {
+    reconcileRetryDelays: [20, 40, 80],
+  });
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+
+  let oneDone = false;
+  let finishOne!: () => void;
+  const oneWait = new Promise<{ status: 'done' }>(resolve => {
+    finishOne = () => {
+      oneDone = true;
+      resolve({ status: 'done' });
+    };
+  });
+  submissions.set('one', {
+    status: async () => (oneDone ? { status: 'done' } : { status: 'running' }),
+    wait: () => oneWait,
+  });
+
+  manager.ready();
+  await until(() => ledger.get('agent')?.status === 'running');
+  // Let initial reconciliation attach the watcher to turn 1 ('one').
+  await new Promise(resolve => setTimeout(resolve, 25));
+
+  // Redirect 'two' is recorded as submitting AND already present in Pi (still running).
+  let twoDone = false;
+  let twoStatusCalls = 0;
+  let finishTwo!: () => void;
+  const twoWait = new Promise<{ status: 'done' }>(resolve => {
+    finishTwo = () => {
+      twoDone = true;
+      resolve({ status: 'done' });
+    };
+  });
+  submissions.set('two', {
+    status: async () => {
+      twoStatusCalls++;
+      return twoDone ? { status: 'done' } : { status: 'running' };
+    },
+    wait: () => twoWait,
+  });
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, 'two');
+
+  // First lookup for 'two' (during turn 1's watcher finalization) fails transiently;
+  // second lookup (during Step 2.5 retry) succeeds and finds 'two' in Pi (keep_redirect).
+  const origLookup = conversations.submission;
+  let failRedirectLookupOnce = true;
+  conversations.submission = async (c: string, id: string) => {
+    if (id === 'two' && failRedirectLookupOnce) {
+      failRedirectLookupOnce = false;
+      throw new Error('transient redirect lookup');
+    }
+    return origLookup(c, id);
+  };
+
+  finishOne();
+  await until(
+    () =>
+      ledger.get('agent')?.childRequestId === 'two' &&
+      ledger.get('agent')?.redirectSubmissionId === null &&
+      ledger.getSubmission('agent', 'two')?.status === 'active' &&
+      twoStatusCalls >= 1,
+    'admitted redirect was stranded in submitting after Step 2.5 keep_redirect',
+  );
+
+  // Completing 'two' settles the turn via the watcher attached by Step 3.
+  finishTwo();
+  await until(
+    () =>
+      ledger.get('agent')?.status === 'completed' &&
+      ledger.getSubmission('agent', 'two')?.status === 'completed',
+  );
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, null);
+});
+
+test('M11.5 R1 L1: Step 3 settles missing child conversation handle only after conversation recovery completes', async t => {
+  // Part A: While models are not ready (conversation recovery not confirmed), do NOT settle missing handle.
+  let modelReadiness = 'starting';
+  const modelListeners: Array<() => void> = [];
+  const f1 = await fixture(t, {
+    reconcileRetryDelays: [20, 20],
+    models: {
+      readiness: () => modelReadiness,
+      onChange: fn => {
+        modelListeners.push(fn);
+      },
+    },
+  });
+  f1.ledger.insertPending(initial);
+  f1.ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  f1.ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  f1.ledger.markInterrupted('agent');
+
+  let conversationCalls = 0;
+  f1.harness.conversation = async () => {
+    conversationCalls++;
+    return undefined;
+  };
+  let recovered = false;
+  f1.conversations.ensureRecovered = async () => recovered;
+
+  f1.manager.ready();
+  await new Promise(resolve => setTimeout(resolve, 75));
+  assert.equal(f1.ledger.get('agent')?.status, 'interrupted');
+  assert.equal(f1.ledger.get('agent')?.redirectSubmissionId, 'two');
+  assert.equal(f1.ledger.getSubmission('agent', 'two')?.status, 'submitting');
+
+  // Even when models become ready, if ensureRecovered() returns false, still do NOT settle.
+  modelReadiness = 'ready';
+  for (const fn of modelListeners) fn();
+  await new Promise(resolve => setTimeout(resolve, 75));
+  assert.equal(f1.ledger.get('agent')?.status, 'interrupted');
+  assert.equal(f1.ledger.get('agent')?.redirectSubmissionId, 'two');
+
+  // Once conversation recovery completes and handle is still missing, settle cleanly and stop retrying.
+  recovered = true;
+  await until(
+    () =>
+      f1.ledger.get('agent')?.status === 'errored' &&
+      f1.ledger.get('agent')?.redirectSubmissionId === null &&
+      f1.ledger.getSubmission('agent', 'two')?.status === 'failed',
+    'missing child handle did not settle after conversation recovery completed',
+  );
+  assert.equal(f1.ledger.listOutboxByAgent('agent').at(-1)?.status, 'errored');
+
+  // Verify no unbounded retry loop continues after settlement.
+  await new Promise(resolve => setTimeout(resolve, 30));
+  const callsAfterSettlement = conversationCalls;
+  await new Promise(resolve => setTimeout(resolve, 90));
+  assert.equal(conversationCalls, callsAfterSettlement, 'reconcile retry loop kept polling after settlement');
+
+  // Part B: Running agent with pending redirect and permanently missing handle settles both turns cleanly.
+  const f2 = await fixture(t, { reconcileRetryDelays: [20, 20] });
+  f2.ledger.insertPending(initial);
+  f2.ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  f2.ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  f2.harness.conversation = async () => undefined;
+
+  f2.manager.ready();
+  await until(
+    () =>
+      f2.ledger.get('agent')?.status === 'errored' &&
+      f2.ledger.get('agent')?.redirectSubmissionId === null,
+    'running agent with pending redirect and missing handle did not settle',
+  );
+  assert.equal(f2.ledger.getSubmission('agent', 'one')?.status, 'aborted');
+  assert.equal(f2.ledger.getSubmission('agent', 'two')?.status, 'failed');
+  assert.equal(f2.ledger.listOutboxByAgent('agent').at(-1)?.status, 'errored');
 });

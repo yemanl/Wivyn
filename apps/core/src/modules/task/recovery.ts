@@ -28,10 +28,19 @@ export type SubagentRecoveryDeps = {
     childConversationId: string,
     childRequestId: string,
     outcome: SettledSubmissionRecord,
-  ) => Promise<'resolved' | 'indeterminate'>;
+  ) => Promise<'resolved' | 'skipped' | 'indeterminate'>;
+  failTurnWithCleanupUnlocked: (params: {
+    agentId: string;
+    current: SubagentRecord;
+    turnNumber: number;
+    childConversationId: string;
+    childRequestId: string;
+    errorText: string;
+    discardLease?: boolean;
+  }) => Promise<void>;
   retryPendingFinalizationUnlocked: (
     agentId: string,
-  ) => Promise<'none' | 'handled' | 'indeterminate'>;
+  ) => Promise<'none' | 'handled' | 'skipped' | 'indeterminate'>;
   executeRecordedSubmissionUnlocked: (
     row: SubagentRecord,
     sub: SubagentSubmissionRecord,
@@ -65,6 +74,7 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     deliverPendingOutboxReports,
     deliverLegacyUnreportedRow,
     finalizeFromSubmissionUnlocked,
+    failTurnWithCleanupUnlocked,
     retryPendingFinalizationUnlocked,
     executeRecordedSubmissionUnlocked,
     launchNextQueuedSubmissionUnlocked,
@@ -301,7 +311,10 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     }
   }
 
-  async function reconcilePendingAgentUnlocked(rowId: string): Promise<{ readonly unresolved: boolean }> {
+  async function reconcilePendingAgentUnlocked(
+    rowId: string,
+    options: { readonly conversationsRecovered: boolean },
+  ): Promise<{ readonly unresolved: boolean }> {
     const currentLedger = getLedger();
     if (!currentLedger || isStopped()) return { unresolved: false };
     let current = currentLedger.get(rowId);
@@ -374,6 +387,12 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     if (isStopped()) return { unresolved: false };
     if (pendingFinal === 'indeterminate') return { unresolved: true };
     if (pendingFinal === 'handled') return { unresolved: false };
+    if (pendingFinal === 'skipped') {
+      const refreshed = getLedger()?.get(rowId);
+      if (!refreshed || refreshed.status === 'shutdown') return { unresolved: false };
+      current = normalizeStaleRedirectPointer(currentLedger, refreshed);
+      if (current.status === 'shutdown') return { unresolved: false };
+    }
 
     // Step 3: H4 — Unfinished interrupt redirect (`redirect_submission_id IS NOT NULL`).
     if (current.redirectSubmissionId !== null) {
@@ -381,7 +400,22 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       if (redirectSub) {
         const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
         if (isStopped()) return { unresolved: false };
-        if (!handle) return { unresolved: true };
+        if (!handle) {
+          if (!options.conversationsRecovered) return { unresolved: true };
+          if (current.childRequestId !== redirectSub.submissionId) {
+            currentLedger.markInterrupted(current.id);
+          }
+          const reserved = currentLedger.promoteSubmission(current.id, redirectSub.submissionId);
+          await failTurnWithCleanupUnlocked({
+            agentId: current.id,
+            current: reserved,
+            turnNumber: reserved.turnCount,
+            childConversationId,
+            childRequestId: redirectSub.submissionId,
+            errorText: 'Child conversation unavailable',
+          });
+          return { unresolved: false };
+        }
         let alreadyInPi: Submission | undefined;
         try {
           alreadyInPi = await conversations().submission(childConversationId, redirectSub.submissionId);
@@ -594,16 +628,20 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
       return { unresolved: true };
     }
 
+    let conversationsRecovered = false;
     if (modelsReady()) {
       const recovered = await conversations().ensureRecovered();
       if (isStopped()) return { unresolved: false };
       if (!recovered) return { unresolved: true };
+      conversationsRecovered = true;
     }
 
     for (const row of ledger.listAgentsWithPendingWork()) {
       if (isStopped()) return { unresolved: false };
       try {
-        const res = await withAgentLock(row.id, () => reconcilePendingAgentUnlocked(row.id));
+        const res = await withAgentLock(row.id, () =>
+          reconcilePendingAgentUnlocked(row.id, { conversationsRecovered }),
+        );
         if (res.unresolved) unresolved = true;
       } catch (error) {
         unresolved = true;

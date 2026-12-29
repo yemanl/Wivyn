@@ -55,7 +55,7 @@ type StalePendingDeps = {
     childConversationId: string,
     childRequestId: string,
     outcome: SettledSubmissionRecord,
-  ) => Promise<'resolved' | 'indeterminate'>;
+  ) => Promise<'resolved' | 'skipped' | 'indeterminate'>;
 };
 
 export async function resolveStalePendingUnlocked(
@@ -414,7 +414,7 @@ export type ExecuteSubmissionDeps = {
     childConversationId: string,
     childRequestId: string,
     outcome: SettledSubmissionRecord,
-  ) => Promise<'resolved' | 'indeterminate'>;
+  ) => Promise<'resolved' | 'skipped' | 'indeterminate'>;
   readonly failTurnWithCleanupUnlocked: (params: {
     agentId: string;
     current: SubagentRecord;

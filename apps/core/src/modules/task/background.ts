@@ -309,14 +309,14 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     childConversationId: string,
     childRequestId: string,
     outcome: SettledSubmissionRecord,
-  ): Promise<'resolved' | 'indeterminate'> {
+  ): Promise<'resolved' | 'skipped' | 'indeterminate'> {
     const prep = await prepareTurnFinalizationUnlocked(agentId, turnNumber, {
       turnNumber,
       childConversationId,
       childRequestId,
       outcome,
     });
-    if (prep.status !== 'ready') return prep.status === 'indeterminate' ? 'indeterminate' : 'resolved';
+    if (prep.status !== 'ready') return prep.status === 'indeterminate' ? 'indeterminate' : 'skipped';
     const { row: current, ledger } = prep;
 
     if (outcome.status !== 'done') {
@@ -398,7 +398,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       renderedReport,
       keepRunning: hasNextQueued,
     });
-    if (!settled) return 'resolved';
+    if (!settled) return 'skipped';
 
     if (hasNextQueued) {
       await outbox.deliverPending(agentId);
@@ -417,14 +417,14 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     childConversationId: string,
     childRequestId: string,
     errorMessage: string,
-  ): Promise<'resolved' | 'indeterminate'> {
+  ): Promise<'resolved' | 'skipped' | 'indeterminate'> {
     const prep = await prepareTurnFinalizationUnlocked(agentId, turnNumber, {
       turnNumber,
       childConversationId,
       childRequestId,
       errorMessage,
     });
-    if (prep.status !== 'ready') return prep.status === 'indeterminate' ? 'indeterminate' : 'resolved';
+    if (prep.status !== 'ready') return prep.status === 'indeterminate' ? 'indeterminate' : 'skipped';
     await failTurnWithCleanupUnlocked({
       agentId,
       current: prep.row,
@@ -438,7 +438,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
 
   async function retryPendingFinalizationUnlocked(
     agentId: string,
-  ): Promise<'none' | 'handled' | 'indeterminate'> {
+  ): Promise<'none' | 'handled' | 'skipped' | 'indeterminate'> {
     const pending = pendingFinalizations.get(agentId);
     if (!pending) return 'none';
     const current = getLedger()?.get(agentId);
@@ -468,7 +468,8 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
           pending.childRequestId,
           pending.errorMessage ?? 'Subagent turn failed',
         );
-    return res === 'indeterminate' ? 'indeterminate' : 'handled';
+    if (res === 'indeterminate') return 'indeterminate';
+    return res === 'skipped' ? 'skipped' : 'handled';
   }
 
   function watchSubmission(
@@ -608,7 +609,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
         scheduleReconcileRetry();
         return { ok: false, error: 'Agent submission is still pending.' };
       }
-      if (pendingFinal === 'handled') {
+      if (pendingFinal === 'handled' || pendingFinal === 'skipped') {
         const refreshed = ledger.get(row.id);
         if (!refreshed) return { ok: false, error: `Agent \`${params.target}\` not found.` };
         row = refreshed;
@@ -841,6 +842,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     deliverPendingOutboxReports: outbox.deliverPending,
     deliverLegacyUnreportedRow: outbox.deliverLegacyUnreportedRow,
     finalizeFromSubmissionUnlocked,
+    failTurnWithCleanupUnlocked,
     retryPendingFinalizationUnlocked,
     executeRecordedSubmissionUnlocked,
     launchNextQueuedSubmissionUnlocked,
