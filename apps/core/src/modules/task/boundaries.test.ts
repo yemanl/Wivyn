@@ -791,3 +791,81 @@ test('R3 confirm M2: recovery drops a redirect pointer that references a termina
   await until(() => ledger.get('agent')?.redirectSubmissionId === null);
   assert.equal(ledger.getSubmission('agent', 'four')?.status, 'failed');
 });
+
+test('R3 confirm2 H1: transient lookup failure while replaying a recovered redirect keeps the redirect', async t => {
+  const { ledger, manager, submissions, conversations, log } = await fixture(t);
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  submissions.set('one', {
+    status: async () => ({ status: 'running' }),
+    wait: async () => ({ status: 'unanswered', reason: 'aborted' }),
+  });
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  await manager.prepareRecovery();
+  assert.equal(ledger.get('agent')?.status, 'interrupted');
+
+  const orig = conversations.submission;
+  let failOnce = true;
+  conversations.submission = async (c: string, id: string) => {
+    if (id === 'two' && failOnce) {
+      failOnce = false;
+      throw new Error('transient');
+    }
+    return orig(c, id);
+  };
+  const fresh = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'three',
+    submissionId: 'three',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(fresh.ok, false);
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, 'two');
+  assert.equal(ledger.getSubmission('agent', 'two')?.status, 'submitting');
+  assert.equal(log.includes('three'), false);
+
+  const retry = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'three',
+    submissionId: 'three',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(retry.ok, true);
+  assert.ok(log.includes('two'));
+  assert.notEqual(ledger.getSubmission('agent', 'two')?.status, 'failed');
+});
+
+test('R3 confirm2 M2: pre-resume recovery drops a terminal redirect pointer without interrupting the original turn', async t => {
+  const { ledger, manager, submissions, log } = await fixture(t);
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  submissions.set('one', {
+    status: async () => ({ status: 'running' }),
+    wait: async () => ({ status: 'done' }),
+  });
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  ledger.settleSubmission('agent', 'two', 'failed', { error: 'crash between writes' });
+  await manager.prepareRecovery();
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, null);
+  assert.equal(ledger.get('agent')?.status, 'running');
+  assert.equal(ledger.getSubmission('agent', 'one')?.status, 'active');
+  assert.equal(log.includes('abort'), false);
+});

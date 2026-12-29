@@ -237,6 +237,17 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
         }
         // Old versions could persist interrupted before actually stopping Pi.
         if (current.redirectSubmissionId && current.childConversationId && current.childNativeId !== null) {
+          const redirectRecord = ledger.getSubmission(row.id, current.redirectSubmissionId);
+          if (
+            !redirectRecord ||
+            redirectRecord.status === 'completed' ||
+            redirectRecord.status === 'failed' ||
+            redirectRecord.status === 'aborted'
+          ) {
+            // Stale pointer to a missing or terminal redirect: drop it without touching the original turn.
+            ledger.clearRedirectSubmission(row.id, current.redirectSubmissionId);
+            return;
+          }
           const replacement = await conversations()
             .submission(current.childConversationId, current.redirectSubmissionId)
             .catch(err => {
