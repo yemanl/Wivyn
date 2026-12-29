@@ -192,6 +192,41 @@ export function* collectBriefingSources(
     if (time > sinceMs) s.saveVersion('decisionTime', String(time));
   }
 
+  if (!baseline && ctx.has('mcp')) {
+    const mcpApi = ctx.use('mcp');
+    const unhealthy = mcpApi.unhealthyConnectors();
+    const preserveVersionKeys = new Set(unhealthy.map(issue => `connector:${issue.name}`));
+    for (const server of mcpApi.list()) {
+      if (server.status === 'connecting') {
+        preserveVersionKeys.add(`connector:${server.name}`);
+      }
+    }
+    for (const entry of s.listVersionsByPrefix('connector:')) {
+      if (!preserveVersionKeys.has(entry.key)) {
+        s.deleteVersion(entry.key);
+      }
+    }
+    for (const issue of unhealthy) {
+      const key = `connector:${issue.name}`;
+      const version = sha256Hex([issue.status, issue.lastError, issue.authHint]);
+      if (s.version(key) === version) continue;
+      yield {
+        key,
+        version,
+        route: { sourceKind: 'system', topic: 'connectors' },
+        section: 'connectorHealth',
+        entry: {
+          name: issue.name.slice(0, 200),
+          status: issue.status,
+          toolCount: issue.toolCount,
+          lastError: issue.lastError,
+          authHint: issue.authHint,
+          lastCheckedAt: issue.lastCheckedAt,
+        },
+      };
+    }
+  }
+
   if (!ctx.has('memory')) return;
   const memory = ctx.use('memory');
   let updatedAfterMs = 0;

@@ -163,19 +163,10 @@ export const FileSkillSchema = z.strictObject({
   scope: z.enum(['global', 'project']).optional(),
   commands: z.array(z.string().max(100)).max(64).optional(),
 });
-export const McpServerSchema = z.strictObject({
-  name: z.string().max(200),
-  description: z.string().max(2000),
-  status: z.enum(['connected', 'failed']),
-  tools: z.number().int().nonnegative().optional(),
-  error: z.string().max(500).optional(),
-  icon: z.string().max(65_536).optional(),
-});
 /** The model half of Settings; Skills come from Skills. */
 export const ModelSettingsSchema = z.strictObject({ model: ModelStatusSchema, modelSource: z.enum(['file', 'environment', 'none']) });
 export type ModelSettings = z.infer<typeof ModelSettingsSchema>;
 export type FileSkill = z.infer<typeof FileSkillSchema>;
-export type McpServer = z.infer<typeof McpServerSchema>;
 
 export const ModelProbeInputSchema = z.strictObject({
   api: ProviderApiSchema.optional(),

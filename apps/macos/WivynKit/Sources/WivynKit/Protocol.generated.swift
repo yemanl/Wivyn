@@ -1056,13 +1056,14 @@ public struct Briefing: Codable, Hashable, Sendable {
   public var taskChangeCount: Int
   public var routineChangeCount: Int
   public var memoryChangeCount: Int
+  public var connectorIssueCount: Int
   public var fingerprint: String?
   public var sections: WivynKit.BriefingSections?
   public var renderedText: String?
   public var deliveryChannels: [WivynKit.DeliveryChannel]
   public var createdAt: String
 
-  public init(id: String, kind: WivynKit.BriefingKind, slotKey: String? = nil, windowStartAt: String, windowEndAt: String, outcome: WivynKit.BriefingOutcome, digestItemCount: Int, taskChangeCount: Int, routineChangeCount: Int, memoryChangeCount: Int, fingerprint: String? = nil, sections: WivynKit.BriefingSections? = nil, renderedText: String? = nil, deliveryChannels: [WivynKit.DeliveryChannel], createdAt: String) {
+  public init(id: String, kind: WivynKit.BriefingKind, slotKey: String? = nil, windowStartAt: String, windowEndAt: String, outcome: WivynKit.BriefingOutcome, digestItemCount: Int, taskChangeCount: Int, routineChangeCount: Int, memoryChangeCount: Int, connectorIssueCount: Int, fingerprint: String? = nil, sections: WivynKit.BriefingSections? = nil, renderedText: String? = nil, deliveryChannels: [WivynKit.DeliveryChannel], createdAt: String) {
     self.id = id
     self.kind = kind
     self.slotKey = slotKey
@@ -1073,6 +1074,7 @@ public struct Briefing: Codable, Hashable, Sendable {
     self.taskChangeCount = taskChangeCount
     self.routineChangeCount = routineChangeCount
     self.memoryChangeCount = memoryChangeCount
+    self.connectorIssueCount = connectorIssueCount
     self.fingerprint = fingerprint
     self.sections = sections
     self.renderedText = renderedText
@@ -1080,7 +1082,7 @@ public struct Briefing: Codable, Hashable, Sendable {
     self.createdAt = createdAt
   }
 
-  enum CodingKeys: String, CodingKey { case id; case kind; case slotKey; case windowStartAt; case windowEndAt; case outcome; case digestItemCount; case taskChangeCount; case routineChangeCount; case memoryChangeCount; case fingerprint; case sections; case renderedText; case deliveryChannels; case createdAt }
+  enum CodingKeys: String, CodingKey { case id; case kind; case slotKey; case windowStartAt; case windowEndAt; case outcome; case digestItemCount; case taskChangeCount; case routineChangeCount; case memoryChangeCount; case connectorIssueCount; case fingerprint; case sections; case renderedText; case deliveryChannels; case createdAt }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1094,6 +1096,7 @@ public struct Briefing: Codable, Hashable, Sendable {
     taskChangeCount = try container.decode(Int.self, forKey: .taskChangeCount)
     routineChangeCount = try container.decode(Int.self, forKey: .routineChangeCount)
     memoryChangeCount = try container.decode(Int.self, forKey: .memoryChangeCount)
+    connectorIssueCount = try container.decode(Int.self, forKey: .connectorIssueCount)
     fingerprint = try container.decodeIfPresent(String.self, forKey: .fingerprint)
     sections = try container.decodeIfPresent(WivynKit.BriefingSections.self, forKey: .sections)
     renderedText = try container.decodeIfPresent(String.self, forKey: .renderedText)
@@ -1113,12 +1116,59 @@ public struct Briefing: Codable, Hashable, Sendable {
     try container.encode(taskChangeCount, forKey: .taskChangeCount)
     try container.encode(routineChangeCount, forKey: .routineChangeCount)
     try container.encode(memoryChangeCount, forKey: .memoryChangeCount)
+    try container.encode(connectorIssueCount, forKey: .connectorIssueCount)
     try container.encode(fingerprint, forKey: .fingerprint)
     try container.encode(sections, forKey: .sections)
     try container.encode(renderedText, forKey: .renderedText)
     try container.encode(deliveryChannels, forKey: .deliveryChannels)
     try container.encode(createdAt, forKey: .createdAt)
   }
+}
+
+public struct BriefingConnectorHealth: Codable, Hashable, Sendable {
+  public var name: String
+  public var status: WivynKit.BriefingConnectorHealthStatus
+  public var toolCount: Int
+  public var lastError: String?
+  public var authHint: String?
+  public var lastCheckedAt: String?
+
+  public init(name: String, status: WivynKit.BriefingConnectorHealthStatus, toolCount: Int, lastError: String? = nil, authHint: String? = nil, lastCheckedAt: String? = nil) {
+    self.name = name
+    self.status = status
+    self.toolCount = toolCount
+    self.lastError = lastError
+    self.authHint = authHint
+    self.lastCheckedAt = lastCheckedAt
+  }
+
+  enum CodingKeys: String, CodingKey { case name; case status; case toolCount; case lastError; case authHint; case lastCheckedAt }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    name = try container.decode(String.self, forKey: .name)
+    status = try container.decode(WivynKit.BriefingConnectorHealthStatus.self, forKey: .status)
+    toolCount = try container.decode(Int.self, forKey: .toolCount)
+    lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
+    authHint = try container.decodeIfPresent(String.self, forKey: .authHint)
+    lastCheckedAt = try container.decodeIfPresent(String.self, forKey: .lastCheckedAt)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(name, forKey: .name)
+    try container.encode(status, forKey: .status)
+    try container.encode(toolCount, forKey: .toolCount)
+    try container.encode(lastError, forKey: .lastError)
+    try container.encode(authHint, forKey: .authHint)
+    try container.encode(lastCheckedAt, forKey: .lastCheckedAt)
+  }
+}
+
+public enum BriefingConnectorHealthStatus: String, Codable, Hashable, Sendable, CaseIterable {
+  case needsAuth = "needs_auth"
+  case degraded = "degraded"
+  case error = "error"
 }
 
 public enum BriefingDeliveryChannel: String, Codable, Hashable, Sendable, CaseIterable {
@@ -1439,19 +1489,21 @@ public struct BriefingSections: Codable, Hashable, Sendable {
   public var routineDeactivations: [WivynKit.BriefingRoutineDeactivation]
   public var workstreams: [WivynKit.BriefingWorkstreamChange]
   public var memoryFacts: [WivynKit.BriefingMemoryFactChange]
+  public var connectorHealth: [WivynKit.BriefingConnectorHealth]
   public var noiseCounters: WivynKit.BriefingNoiseCounters
 
-  public init(digestItems: [WivynKit.BriefingDigestEntry], taskChanges: [WivynKit.BriefingTaskChange], routineRuns: [WivynKit.BriefingRoutineRunChange], routineDeactivations: [WivynKit.BriefingRoutineDeactivation], workstreams: [WivynKit.BriefingWorkstreamChange], memoryFacts: [WivynKit.BriefingMemoryFactChange], noiseCounters: WivynKit.BriefingNoiseCounters) {
+  public init(digestItems: [WivynKit.BriefingDigestEntry], taskChanges: [WivynKit.BriefingTaskChange], routineRuns: [WivynKit.BriefingRoutineRunChange], routineDeactivations: [WivynKit.BriefingRoutineDeactivation], workstreams: [WivynKit.BriefingWorkstreamChange], memoryFacts: [WivynKit.BriefingMemoryFactChange], connectorHealth: [WivynKit.BriefingConnectorHealth], noiseCounters: WivynKit.BriefingNoiseCounters) {
     self.digestItems = digestItems
     self.taskChanges = taskChanges
     self.routineRuns = routineRuns
     self.routineDeactivations = routineDeactivations
     self.workstreams = workstreams
     self.memoryFacts = memoryFacts
+    self.connectorHealth = connectorHealth
     self.noiseCounters = noiseCounters
   }
 
-  enum CodingKeys: String, CodingKey { case digestItems; case taskChanges; case routineRuns; case routineDeactivations; case workstreams; case memoryFacts; case noiseCounters }
+  enum CodingKeys: String, CodingKey { case digestItems; case taskChanges; case routineRuns; case routineDeactivations; case workstreams; case memoryFacts; case connectorHealth; case noiseCounters }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -1461,6 +1513,7 @@ public struct BriefingSections: Codable, Hashable, Sendable {
     routineDeactivations = try container.decode([WivynKit.BriefingRoutineDeactivation].self, forKey: .routineDeactivations)
     workstreams = try container.decode([WivynKit.BriefingWorkstreamChange].self, forKey: .workstreams)
     memoryFacts = try container.decode([WivynKit.BriefingMemoryFactChange].self, forKey: .memoryFacts)
+    connectorHealth = try container.decode([WivynKit.BriefingConnectorHealth].self, forKey: .connectorHealth)
     noiseCounters = try container.decode(WivynKit.BriefingNoiseCounters.self, forKey: .noiseCounters)
   }
 
@@ -1472,6 +1525,7 @@ public struct BriefingSections: Codable, Hashable, Sendable {
     try container.encode(routineDeactivations, forKey: .routineDeactivations)
     try container.encode(workstreams, forKey: .workstreams)
     try container.encode(memoryFacts, forKey: .memoryFacts)
+    try container.encode(connectorHealth, forKey: .connectorHealth)
     try container.encode(noiseCounters, forKey: .noiseCounters)
   }
 }
@@ -4088,29 +4142,44 @@ public struct McpMutation: Codable, Hashable, Sendable {
 public struct McpServer: Codable, Hashable, Sendable {
   public var name: String
   public var description: String
-  public var status: Status
-  public var tools: Int?
-  public var error: String?
+  public var status: WivynKit.McpServerStatus
+  public var transport: WivynKit.McpTransportKind?
+  public var toolCount: Int
+  public var schemaVersion: String?
+  public var lastCheckedAt: String?
+  public var lastLatencyMs: Int?
+  public var lastError: String?
+  public var authHint: String?
   public var icon: String?
 
-  public init(name: String, description: String, status: Status, tools: Int? = nil, error: String? = nil, icon: String? = nil) {
+  public init(name: String, description: String, status: WivynKit.McpServerStatus, transport: WivynKit.McpTransportKind? = nil, toolCount: Int, schemaVersion: String? = nil, lastCheckedAt: String? = nil, lastLatencyMs: Int? = nil, lastError: String? = nil, authHint: String? = nil, icon: String? = nil) {
     self.name = name
     self.description = description
     self.status = status
-    self.tools = tools
-    self.error = error
+    self.transport = transport
+    self.toolCount = toolCount
+    self.schemaVersion = schemaVersion
+    self.lastCheckedAt = lastCheckedAt
+    self.lastLatencyMs = lastLatencyMs
+    self.lastError = lastError
+    self.authHint = authHint
     self.icon = icon
   }
 
-  enum CodingKeys: String, CodingKey { case name; case description; case status; case tools; case error; case icon }
+  enum CodingKeys: String, CodingKey { case name; case description; case status; case transport; case toolCount; case schemaVersion; case lastCheckedAt; case lastLatencyMs; case lastError; case authHint; case icon }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     name = try container.decode(String.self, forKey: .name)
     description = try container.decode(String.self, forKey: .description)
-    status = try container.decode(Status.self, forKey: .status)
-    tools = try container.decodeIfPresent(Int.self, forKey: .tools)
-    error = try container.decodeIfPresent(String.self, forKey: .error)
+    status = try container.decode(WivynKit.McpServerStatus.self, forKey: .status)
+    transport = try container.decodeIfPresent(WivynKit.McpTransportKind.self, forKey: .transport)
+    toolCount = try container.decode(Int.self, forKey: .toolCount)
+    schemaVersion = try container.decodeIfPresent(String.self, forKey: .schemaVersion)
+    lastCheckedAt = try container.decodeIfPresent(String.self, forKey: .lastCheckedAt)
+    lastLatencyMs = try container.decodeIfPresent(Int.self, forKey: .lastLatencyMs)
+    lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
+    authHint = try container.decodeIfPresent(String.self, forKey: .authHint)
     icon = try container.decodeIfPresent(String.self, forKey: .icon)
   }
 
@@ -4119,15 +4188,29 @@ public struct McpServer: Codable, Hashable, Sendable {
     try container.encode(name, forKey: .name)
     try container.encode(description, forKey: .description)
     try container.encode(status, forKey: .status)
-    try container.encodeIfPresent(tools, forKey: .tools)
-    try container.encodeIfPresent(error, forKey: .error)
+    try container.encodeIfPresent(transport, forKey: .transport)
+    try container.encode(toolCount, forKey: .toolCount)
+    try container.encode(schemaVersion, forKey: .schemaVersion)
+    try container.encode(lastCheckedAt, forKey: .lastCheckedAt)
+    try container.encode(lastLatencyMs, forKey: .lastLatencyMs)
+    try container.encode(lastError, forKey: .lastError)
+    try container.encode(authHint, forKey: .authHint)
     try container.encodeIfPresent(icon, forKey: .icon)
   }
+}
 
-  public enum Status: String, Codable, Hashable, Sendable, CaseIterable {
-    case connected = "connected"
-    case failed = "failed"
-  }
+public enum McpServerStatus: String, Codable, Hashable, Sendable, CaseIterable {
+  case connected = "connected"
+  case connecting = "connecting"
+  case needsAuth = "needs_auth"
+  case degraded = "degraded"
+  case disconnected = "disconnected"
+  case error = "error"
+}
+
+public enum McpTransportKind: String, Codable, Hashable, Sendable, CaseIterable {
+  case stdio = "stdio"
+  case http = "http"
 }
 
 public struct MessageImage: Codable, Hashable, Sendable {

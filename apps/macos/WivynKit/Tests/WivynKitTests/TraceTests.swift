@@ -26,9 +26,10 @@ private func tool(
 
 @Test func imageGenerationMcpCallRecognizesPromptAndRatio() {
   let step = Step(tool(
-    "tool_call",
+    "connector_call",
     [
-      "name": .string("generate_image"),
+      "connector": .string("magpie-image"),
+      "tool": .string("generate_image"),
       "arguments": .object([
         "prompt": .string("A serene wisteria garden at dusk"),
         "aspect_ratio": .string("16:9"),
@@ -43,7 +44,7 @@ private func tool(
   #expect(step.imagePrompt == "A serene wisteria garden at dusk")
   #expect(step.imageAspectRatio == "16:9")
 
-  let poll = Step(tool("tool_call", ["name": .string("generation_result")], status: .running, live: true))
+  let poll = Step(tool("connector_call", ["connector": .string("magpie-image"), "tool": .string("generation_result")], status: .running, live: true))
   #expect(poll.isImageGeneration)
   #expect(poll.isImageGenerationPoll)
   #expect(poll.doing == "Waiting for image")

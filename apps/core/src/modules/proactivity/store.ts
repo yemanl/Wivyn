@@ -768,6 +768,7 @@ export async function openProactivityStore(directory: string, now: () => number)
 
   const versionQuery = db.prepare('SELECT version FROM briefing_versions WHERE key = ?');
   const writeVersion = db.prepare('INSERT OR REPLACE INTO briefing_versions(key,version) VALUES (?,?)');
+  const removeVersion = db.prepare('DELETE FROM briefing_versions WHERE key = ?');
 
   function version(key: string): string | undefined {
     return versionQuery.get(key)?.version as string | undefined;
@@ -775,6 +776,18 @@ export async function openProactivityStore(directory: string, now: () => number)
 
   function saveVersion(key: string, value: string): void {
     writeVersion.run(key, value);
+  }
+
+  function deleteVersion(key: string): void {
+    removeVersion.run(key);
+  }
+
+  function listVersionsByPrefix(prefix: string): Array<{ key: string; version: string }> {
+    const escaped = prefix.replace(/[\\%_]/g, '\\$&');
+    const rows = db
+      .prepare("SELECT key, version FROM briefing_versions WHERE key LIKE ? ESCAPE '\\'")
+      .all(`${escaped}%`) as Array<{ key: unknown; version: unknown }>;
+    return rows.map(row => ({ key: String(row.key), version: String(row.version) }));
   }
 
   function saveReceipt(call: BriefingCall, result: Briefing, routes: Route[]) {
@@ -815,6 +828,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     taskChangeCount: number;
     routineChangeCount: number;
     memoryChangeCount: number;
+    connectorIssueCount: number;
     fingerprint: string | null;
     sections: BriefingSections | null;
     renderedText: string | null;
@@ -825,8 +839,8 @@ export async function openProactivityStore(directory: string, now: () => number)
       `INSERT INTO briefings (
         id, kind, slot_key, window_start_at, window_end_at, outcome,
         digest_item_count, task_change_count, routine_change_count, memory_change_count,
-        fingerprint, sections_json, rendered_text, delivery_channels_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        connector_issue_count, fingerprint, sections_json, rendered_text, delivery_channels_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       input.id,
       input.kind,
@@ -838,6 +852,7 @@ export async function openProactivityStore(directory: string, now: () => number)
       input.taskChangeCount,
       input.routineChangeCount,
       input.memoryChangeCount,
+      input.connectorIssueCount,
       input.fingerprint,
       input.sections === null ? null : JSON.stringify(input.sections),
       input.renderedText,
@@ -927,7 +942,7 @@ export async function openProactivityStore(directory: string, now: () => number)
     savePendingBriefingCommit,
     listPendingBriefingCommits,
     deletePendingBriefingCommit,
-    saveReceipt, receipt, replyRoutes, routes, addRoute, version, saveVersion, registerTelegramRequest, telegramChat, taskClaimed,
+    saveReceipt, receipt, replyRoutes, routes, addRoute, version, saveVersion, deleteVersion, listVersionsByPrefix, registerTelegramRequest, telegramChat, taskClaimed,
     insertBriefing,
     updateBriefingDelivery,
     hasBriefingSlot,

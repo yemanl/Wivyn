@@ -141,16 +141,11 @@ test('context breakdown categorizes active entries after compaction and separate
   const tools = [
     { name: 'read', description: 'Read a file', parameters: { type: 'object' } },
     { name: 'bash', description: 'Run a shell command', parameters: { type: 'object' } },
-    { name: 'tool_search', description: 'Search MCP tools', parameters: { type: 'object' } },
-    { name: 'github_list_issues', description: 'List GitHub issues', parameters: { type: 'object' }, deferred: true as const },
-    { name: 'linear_create_issue', description: 'Create Linear issue', parameters: { type: 'object' }, deferred: true as const },
+    { name: 'tool_search', description: 'Search built-in deferred tools', parameters: { type: 'object' } },
+    { name: 'connector_status', description: 'Inspect connector health', parameters: { type: 'object' } },
+    { name: 'connector_discover', description: 'Discover connector tools', parameters: { type: 'object' } },
+    { name: 'connector_call', description: 'Invoke connector tool', parameters: { type: 'object' } },
   ];
-  const toolModule = (name: string) => {
-    if (name === 'tool_search' || name === 'github_list_issues' || name === 'linear_create_issue') {
-      return { name: 'mcp', rootOnly: false };
-    }
-    return { name: 'tools', rootOnly: false };
-  };
 
   const active = selectActiveEntries(entries);
   assert.deepEqual(
@@ -162,7 +157,7 @@ test('context breakdown categorizes active entries after compaction and separate
     conversationId: CONV_ID,
     entries,
     tools,
-    toolModule,
+    connectorToolsCount: 42,
     contextWindow: 200_000,
     observedAt: OBSERVED_AT,
   });
@@ -171,8 +166,8 @@ test('context breakdown categorizes active entries after compaction and separate
   assert.equal(parsed.activeEntryCount, 5);
   assert.equal(parsed.totalEntryCount, 7);
   assert.equal(parsed.compactionCount, 1);
-  assert.equal(parsed.breakdown.builtinToolsCount, 3);
-  assert.equal(parsed.breakdown.mcpToolsCount, 2);
+  assert.equal(parsed.breakdown.builtinToolsCount, 6);
+  assert.equal(parsed.breakdown.mcpToolsCount, 42);
   assert.ok(parsed.breakdown.toolSchemasTokens > 0);
   assert.ok(parsed.breakdown.systemAndTools > parsed.breakdown.toolSchemasTokens);
   assert.ok(parsed.breakdown.userMessages > 0);

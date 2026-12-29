@@ -53,7 +53,7 @@ extension SettingsStore {
     mcpNotice = nil
     if design {
       servers.removeAll { names.contains($0.name) }
-      servers += names.map { McpServer(name: $0, description: "", status: .connected, tools: 6) }
+      servers += names.map { McpServer(name: $0, description: "", status: .connected, toolCount: 6) }
       return
     }
     guard let core else { return }
@@ -98,7 +98,14 @@ extension SettingsStore {
     if design {
       if let name, let idx = servers.firstIndex(where: { $0.name == name }) {
         servers[idx].status = .connected
-        servers[idx].error = nil
+        servers[idx].lastError = nil
+        servers[idx].authHint = nil
+      } else if name == nil {
+        for idx in servers.indices where servers[idx].status != .connected {
+          servers[idx].status = .connected
+          servers[idx].lastError = nil
+          servers[idx].authHint = nil
+        }
       }
       return
     }

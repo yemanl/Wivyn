@@ -52,8 +52,8 @@ pnpm eval:harness
 pnpm eval:harness -- --baseline evals/harness/phase1-baseline.json
 pnpm eval:harness -- --repeat 2 --timeout 30 --only fix-verified,reminder-receipt-lost
 pnpm eval:harness -- --json --baseline evals/harness/phase1-baseline.json
-pnpm eval:harness -- --json --baseline evals/harness/phase1-baseline.json --out evals/harness/m7-baseline.json
-pnpm eval:harness -- --markdown --from evals/harness/m7-baseline.json --out evals/harness/m7-baseline.md
+pnpm eval:harness -- --json --baseline evals/harness/m7-baseline.json --out evals/harness/m8-baseline.json
+pnpm eval:harness -- --markdown --from evals/harness/m8-baseline.json --out evals/harness/m8-baseline.md
 ```
 
 Options:
@@ -97,7 +97,7 @@ requests; `reviewTasks` counts test review tasks created by `onYield`.
 
 ### Suite split and capability dimensions
 
-The offline suite contains **36 deterministic scenarios** split across two suites and ten
+The offline suite contains **37 deterministic scenarios** split across two suites and eleven
 capability dimensions (`summary.bySuite` and `summary.byDimension`):
 
 | Suite | Dimension | Scenarios | What it verifies |
@@ -112,6 +112,7 @@ capability dimensions (`summary.bySuite` and `summary.byDimension`):
 | `personal_agent` | `personal_agent_m4_routines` | 1 | Event filtering, eventId deduplication, `routine_report_silent`, `maxRuns` auto-disable |
 | `personal_agent` | `personal_agent_m5_memory` | 1 | Typed memory writes/recall, secret blocking, provenance write gate, deterministic expiration |
 | `personal_agent` | `personal_agent_m6_proactivity` | 1 | IANA quiet hours, hourly budget digest downgrade, briefing delivery and no-change silence |
+| `personal_agent` | `personal_agent_m8_connectors` | 1 | Connector health, dynamic discover/call, `${VAR}` secret redaction, schema refresh, M4 event bridge, M6 briefing health |
 
 #### Interpreting scripted negative controls
 
@@ -128,8 +129,10 @@ to reproduce the implementation.
 
 The checked-in [Phase 1 baseline](harness/phase1-baseline.md) and
 [JSON summary](harness/phase1-baseline.json) record the initial 31-scenario control-flow run as a
-historical reference, and the refreshed [M7 baseline](harness/m7-baseline.md) and
-[M7 JSON summary](harness/m7-baseline.json) record the 36-scenario M7 run compared against Phase 1
+historical reference, the [M7 baseline](harness/m7-baseline.md) and
+[M7 JSON summary](harness/m7-baseline.json) record the 36-scenario M7 run compared against Phase 1,
+and the refreshed [M8 baseline](harness/m8-baseline.md) and
+[M8 JSON summary](harness/m8-baseline.json) record the 37-scenario M8 run compared against M7
 via `--baseline`. They list every scenario, capability dimension, classification, request/tool/review
 counts and failure reasons, and are control-flow references rather than a claim about live model
 reliability.

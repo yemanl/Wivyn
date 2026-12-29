@@ -67,10 +67,11 @@ extension DesignFixtures {
   }
 
   static let servers: [McpServer] = [
-    McpServer(name: "linear", description: "读写 Linear 的 issue、项目和评论", status: .connected, tools: 42),
-    McpServer(name: "github", description: "仓库、PR 和 Actions", status: .connected, tools: 31),
-    McpServer(name: "notion", description: "", status: .failed, error: "spawn npx ENOENT：找不到 npx。核心启动时的 PATH 里没有 Node，把 command 换成绝对路径试试。"),
-    McpServer(name: "playwright", description: "开一个浏览器，点页面、截图", status: .connected, tools: 18),
+    McpServer(name: "linear", description: "读写 Linear 的 issue、项目和评论", status: .connected, transport: .http, toolCount: 42, schemaVersion: "8a1f3c2d9b4e7012"),
+    McpServer(name: "github", description: "仓库、PR 和 Actions", status: .connected, transport: .stdio, toolCount: 31, schemaVersion: "4c92a0e1b5d83f76"),
+    McpServer(name: "billing", description: "账单与发票查询", status: .needsAuth, transport: .http, toolCount: 0, lastError: "Missing required credentials (${BILLING_API_KEY})", authHint: "Missing environment variable(s): BILLING_API_KEY"),
+    McpServer(name: "notion", description: "", status: .error, transport: .stdio, toolCount: 0, lastError: "spawn npx ENOENT：找不到 npx。核心启动时的 PATH 里没有 Node，把 command 换成绝对路径试试。"),
+    McpServer(name: "playwright", description: "开一个浏览器，点页面、截图", status: .connected, transport: .stdio, toolCount: 18, schemaVersion: "f31a98c02d74e51b"),
   ]
 
 }

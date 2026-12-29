@@ -823,6 +823,18 @@ export function redactWithCanonical(raw: string, scan = detectSecretsWithCanonic
   return detectSecretsWithCanonical(result).allSpans.length ? SAVED_ELSEWHERE : result;
 }
 
+const SECRET_KEY_NAME_RE =
+  /(?:^|[-_.])(passwd|pwd|bearer|cred(?:s)?)(?:$|[-_.])|(authorization|cookie|set[-_]?cookie|credential|secret|token|password|api[-_]?key|access[-_]?key|private[-_]?key|auth[-_]?key|signature)/i;
+
+/** Returns true when a header, environment variable, or object key name denotes a secret/credential field. */
+export function isSecretKey(key: string): boolean {
+  const normalized = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .toLowerCase();
+  return SECRET_KEY_NAME_RE.test(normalized);
+}
+
 export {
   countSubstantiveRemainingTokens,
   guardMemoryTextFields,

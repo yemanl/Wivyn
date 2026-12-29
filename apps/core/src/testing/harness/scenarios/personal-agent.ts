@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { settled, until } from '../../core.js';
 import { outcomes } from '../../outcomes.js';
 import { createContextCapture, createReviewGate } from '../controls.js';
+import { m8ConnectorDiscoveryEventsBriefing } from './personal-agent-connectors.js';
 import {
   allItems,
   lastUserText,
@@ -982,4 +983,5 @@ export const personalAgentScenarios: readonly HarnessScenario[] = [
   m4RoutineEventSilentBounded,
   m5TypedMemoryLifecycleIsolation,
   m6ProactivityGateAndBriefing,
+  m8ConnectorDiscoveryEventsBriefing,
 ];

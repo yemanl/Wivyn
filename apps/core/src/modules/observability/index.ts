@@ -40,11 +40,12 @@ export default defineModule(ctx => {
     const conversation = await ctx.use('conversations').resolve(conversationId);
     const entries = await readConversationEntries(conversation);
     const observedAt = new Date(ctx.now()).toISOString();
+    const connectorToolsCount = ctx.has('mcp') ? ctx.use('mcp').totalToolCount() : 0;
     const { inspection, cacheBreakCount } = inspectEntries({
       conversationId,
       entries,
       tools: ctx.tools(),
-      toolModule: ctx.toolModule,
+      connectorToolsCount,
       contextWindow: resolveContextWindow(ctx),
       observedAt,
     });

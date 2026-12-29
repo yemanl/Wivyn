@@ -115,7 +115,6 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
         'session_search',
         'task',
         'todo_write',
-        'tool_call',
         'tool_search',
         'web_fetch',
         'web_search',

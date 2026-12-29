@@ -21,7 +21,7 @@ public enum StepKind: Equatable, Sendable {
     case "ask_owner": self = .ask
     case "plan_ready": self = .plan
     case "task": self = .task
-    case "tool_search", "tool_call": self = .mcp
+    case "tool_search", "connector_status", "connector_discover", "connector_call": self = .mcp
     default: self = .other
     }
   }
@@ -89,8 +89,8 @@ public struct Step: Sendable {
   }
 
   private var imageGenerationToolName: String? {
-    let candidate: String? = if tool.name == "tool_call" {
-      tool.arguments["name"]?.string
+    let candidate: String? = if tool.name == "connector_call" {
+      tool.arguments["tool"]?.string
     } else {
       tool.name
     }
@@ -164,7 +164,13 @@ public struct Step: Sendable {
             ?? (tool.arguments["kind"]?.string == "explore"))
             ? ("Explore", "Exploring")
             : ("Delegate", "Delegating")
-    case .mcp: tool.name == "tool_search" ? ("Find tools", "Finding tools") : ("Call", "Calling")
+    case .mcp:
+      switch tool.name {
+      case "tool_search": ("Find tools", "Finding tools")
+      case "connector_status": ("Check connectors", "Checking connectors")
+      case "connector_discover": ("Discover tools", "Discovering tools")
+      default: ("Call", "Calling")
+      }
     case .other: (tool.name, "Calling \(tool.name)")
     }
   }
@@ -181,7 +187,22 @@ public struct Step: Sendable {
     case .webFetch: return Step.address(arguments["url"]?.string ?? "")
     case .mcp:
       if isImageGeneration { return Step.firstLine(imagePrompt ?? "") }
-      return arguments["name"]?.string ?? arguments["query"]?.string ?? ""
+      if tool.name == "connector_call" {
+        let connector = arguments["connector"]?.string ?? ""
+        let toolName = arguments["tool"]?.string ?? ""
+        if !connector.isEmpty && !toolName.isEmpty { return "\(connector).\(toolName)" }
+        return toolName.isEmpty ? connector : toolName
+      }
+      if tool.name == "connector_discover" {
+        let connector = arguments["connector"]?.string ?? ""
+        let toolName = arguments["tool"]?.string ?? ""
+        if !connector.isEmpty && !toolName.isEmpty { return "\(connector).\(toolName)" }
+        return arguments["query"]?.string ?? connector
+      }
+      if tool.name == "connector_status" {
+        return arguments["connector"]?.string ?? ""
+      }
+      return arguments["query"]?.string ?? ""
     case .task:
       if let branch = arguments["branch"]?.string, !branch.isEmpty {
         return branch
@@ -364,7 +385,12 @@ public struct Step: Sendable {
       case .task:
         if tool.arguments["kind"]?.string == "explore" { count("explored", "time", key) }
         else { count("delegated", "task", key) }
-      case .mcp: tool.name == "tool_search" ? count("searched", "time", key) : count("used", "tool", key)
+      case .mcp:
+        switch tool.name {
+        case "tool_search", "connector_discover": count("searched", "time", key)
+        case "connector_status": count("checked", "connector", key)
+        default: count("used", "tool", key)
+        }
       case .other: count("used", "tool", key)
       case .ask, .plan: break
       }

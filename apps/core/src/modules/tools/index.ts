@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node';
 import { createCodingTools } from '@earendil-works/pi-durable/tools';
 import { serve, tools, ModuleError } from '@wivyn/protocol';
-import { defineModule, type Effect, type ToolContent, type ModuleTool } from '../../runtime/module.js';
+import { defineModule, defineTool, Type, type Effect, type ToolContent, type ModuleTool } from '../../runtime/module.js';
 import { attachContext, fileLists, rankFiles } from './mentions.js';
 import { wrapReadTool } from './read-format.js';
 import { searchTools } from './search.js';
@@ -65,10 +65,38 @@ export default defineModule(ctx => {
     }
     return null;
   };
+  const toolSearch: ModuleTool = {
+    ...defineTool({
+      name: 'tool_search',
+      description:
+        'Find built-in deferred tools (schedule, automations, telegram, proactivity) by keywords and load them for use.',
+      parameters: Type.Object({ query: Type.String() }),
+      replay: 'safe',
+      async execute(args) {
+        const terms = args.query.toLowerCase().split(/\s+/).filter(Boolean);
+        const matches: Array<{ name: string; description: string; inputSchema: unknown }> = [];
+        for (const tool of ctx.tools()) {
+          if (!tool.deferred) continue;
+          const owner = ctx.toolModule(tool.name);
+          if (owner?.name === 'plan') continue;
+          if (terms.every(term => `${tool.name} ${tool.description ?? ''}`.toLowerCase().includes(term))) {
+            matches.push({ name: tool.name, description: tool.description ?? tool.name, inputSchema: tool.parameters });
+          }
+        }
+        const limited = matches.slice(0, 20);
+        return {
+          output: [{ type: 'text' as const, text: JSON.stringify(limited) }],
+          control: { addTools: limited.map(item => item.name) },
+        };
+      },
+    }),
+    effect: 'none',
+    mutatesState: false,
+  };
   return {
     name: 'tools',
-    description: 'The computer: read, write, edit, bash, find, grep and lsp, and the files a message mentions.',
-    tools: [...codingTools, ...searchTools, createLspTool(lsp)],
+    description: 'The computer: read, write, edit, bash, find, grep, lsp, tool_search, and the files a message mentions.',
+    tools: [...codingTools, ...searchTools, createLspTool(lsp), toolSearch],
     provides: { env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? homedir() }) },
     contributes: { 'conversations.input': ({ message, files, cwd }) => attachContext(message, files, cwd ?? homedir()) },
     async stop() {
