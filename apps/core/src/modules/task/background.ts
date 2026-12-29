@@ -285,14 +285,17 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
     const redirectId = current.redirectSubmissionId;
     if (!redirectId) return current;
     if (redirectId === current.childRequestId) return undefined;
-    const inPi = current.childConversationId
-      ? await conversations()
-          .submission(current.childConversationId, redirectId)
-          .catch(() => undefined)
-      : undefined;
+    let inPi: Submission | undefined;
+    if (current.childConversationId) {
+      try {
+        inPi = await conversations().submission(current.childConversationId, redirectId);
+      } catch (error) {
+        // Only a confirmed-missing conversation proves the redirect was never admitted.
+        if (!isUnknownConversation(error)) return undefined;
+      }
+    }
     if (inPi) return undefined;
-    ledger.settleSubmission(current.id, redirectId, 'aborted', { error: reason });
-    ledger.clearRedirectSubmission(current.id, redirectId);
+    ledger.settleRedirectSubmission(current.id, redirectId, 'aborted', { error: reason });
     const updated = ledger.get(current.id);
     return updated && updated.status !== 'shutdown' ? updated : undefined;
   }
@@ -603,9 +606,17 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
       if (!stopped) {
         const current = ledger.get(row.id);
         if (launching && !accepted && current) {
-          const existing = await conversations()
-            .submission(row.childConversationId, sub.submissionId)
-            .catch(() => undefined);
+          let existing: Submission | undefined;
+          let lookupIndeterminate = false;
+          try {
+            existing = await conversations().submission(row.childConversationId, sub.submissionId);
+          } catch (lookupError) {
+            if (!isUnknownConversation(lookupError)) lookupIndeterminate = true;
+          }
+          if (lookupIndeterminate) {
+            // Admission uncertain: keep pending for reconciliation rather than cleaning up a possibly running turn.
+            return { ok: false, error: msg };
+          }
           if (existing) {
             ledger.markSubmissionPiSubmitted(row.id, sub.submissionId);
             ledger.activateSubmission(row.id, sub.submissionId, { fromRunning: sub.kind === 'interrupt' });
@@ -623,8 +634,7 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
         } else if (!launching && !accepted && current) {
           const stillActiveTurn = current.status === 'running' || current.status === 'pending_init';
           if (!stillActiveTurn || isUnknownConversation(error)) {
-            ledger.settleSubmission(row.id, sub.submissionId, 'failed', { error: msg });
-            ledger.clearRedirectSubmission(row.id, sub.submissionId);
+            ledger.settleRedirectSubmission(row.id, sub.submissionId, 'failed', { error: msg });
             if (stillActiveTurn) {
               await failTurnWithCleanupUnlocked({
                 agentId: row.id,
@@ -668,6 +678,18 @@ export function createSubagentManager(deps: SubagentManagerDeps) {
 
       const submissionId = params.submissionId ?? randomUUID();
       if (row.cleanupPending) return { ok: false, error: 'Agent cleanup is pending.' };
+      // Replay a durable interrupt redirect left by recovery before admitting fresh input.
+      if (row.status === 'interrupted' && row.redirectSubmissionId && row.redirectSubmissionId !== submissionId &&
+          row.childConversationId && row.childNativeId !== null) {
+        const redirectSub = ledger.getSubmission(row.id, row.redirectSubmissionId);
+        if (redirectSub && (redirectSub.status === 'submitting' || redirectSub.status === 'queued')) {
+          const redirectHandle = await ctx.harness().conversation(row.childNativeId as Conversation['id'], BACKGROUND_CONTEXT);
+          if (redirectHandle) await executeRecordedSubmissionUnlocked(row, redirectSub, redirectHandle);
+          const refreshed = ledger.get(row.id);
+          if (!refreshed) return { ok: false, error: `Agent \`${params.target}\` not found.` };
+          row = refreshed;
+        }
+      }
       const resolved = await resolveStalePendingUnlocked(
         {
           conversations: conversations(),

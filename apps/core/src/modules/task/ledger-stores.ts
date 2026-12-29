@@ -199,6 +199,19 @@ export function createLedgerAuxiliaryStores(
     ).run(status, reportJson, opts?.error ?? null, ts, agentId, submissionId);
   }
 
+  /** Settle a submission and clear the redirect pointer that references it in one transaction. */
+  function settleRedirectSubmission(
+    agentId: string,
+    submissionId: string,
+    status: 'completed' | 'failed' | 'aborted',
+    opts?: { workspaceReport?: WorkspaceReport | null; error?: string | null },
+  ): void {
+    inTransaction(() => {
+      settleSubmission(agentId, submissionId, status, opts);
+      clearRedirectSubmission(agentId, submissionId);
+    });
+  }
+
   function abortQueuedSubmissions(
     agentId: string,
     options?: { excludeSubmissionId?: string; reason?: string },
@@ -655,6 +668,7 @@ export function createLedgerAuxiliaryStores(
     markSubmissionPiSubmitted,
     activateSubmission,
     settleSubmission,
+    settleRedirectSubmission,
     abortQueuedSubmissions,
     clearRedirectSubmission,
     listPendingOutboxReports,

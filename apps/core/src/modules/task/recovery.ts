@@ -333,8 +333,14 @@ export function createSubagentRecovery(deps: SubagentRecoveryDeps) {
     // Step 3: H4 — Unfinished interrupt redirect (`redirect_submission_id IS NOT NULL`).
     if (current.redirectSubmissionId !== null) {
       const redirectSub = currentLedger.getSubmission(current.id, current.redirectSubmissionId);
-      if (!redirectSub) {
-        currentLedger.clearRedirectSubmission(current.id);
+      if (
+        !redirectSub ||
+        redirectSub.status === 'completed' ||
+        redirectSub.status === 'failed' ||
+        redirectSub.status === 'aborted'
+      ) {
+        // Missing or already-terminal redirect: drop the stale pointer instead of replaying it.
+        currentLedger.clearRedirectSubmission(current.id, current.redirectSubmissionId);
       } else {
         const handle = await ctx.harness().conversation(childNativeId, BACKGROUND_CONTEXT);
         if (!handle || isStopped()) return;

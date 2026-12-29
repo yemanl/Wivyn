@@ -696,3 +696,98 @@ test('R3 L1: close_agent and resume_agent hide consumed stagedBranch metadata', 
   assert.equal(reopenedResume.status.status, 'completed');
   assert.equal('stagedBranch' in reopenedResume.status, false);
 });
+
+test('R3 confirm H1: fresh send_input replays a recovered interrupt redirect instead of superseding it', async t => {
+  const { ledger, manager, submissions, log } = await fixture(t);
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  submissions.set('one', {
+    status: async () => ({ status: 'running' }),
+    wait: async () => ({ status: 'unanswered', reason: 'aborted' }),
+  });
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, 'two');
+  await manager.prepareRecovery();
+  assert.equal(ledger.get('agent')?.status, 'interrupted');
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, 'two');
+
+  const fresh = await manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'three',
+    submissionId: 'three',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(fresh.ok, true);
+  assert.ok(log.includes('two'), 'recovered redirect must be replayed');
+  assert.notEqual(ledger.getSubmission('agent', 'two')?.error, 'superseded_by_new_submission');
+  assert.notEqual(ledger.getSubmission('agent', 'two')?.status, 'aborted');
+});
+
+test('R3 confirm M1: indeterminate submission lookup does not fail a possibly accepted launch', async t => {
+  const f1 = await fixture(t);
+  f1.ledger.insertPending(initial);
+  f1.ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  f1.ledger.complete('agent', 'done');
+  let lookupCount = 0;
+  f1.conversations.submission = async () => {
+    lookupCount++;
+    if (lookupCount === 1) return undefined;
+    throw new Error('transient lookup failure');
+  };
+  f1.conversations.appendChildRequest = async () => {
+    throw new Error('ack lost');
+  };
+  const res = await f1.manager.sendInput({
+    ownerConversationId: 'owner',
+    target: 'agent',
+    message: 'two',
+    submissionId: 'two',
+    interrupt: false,
+    parentPlanning: false,
+  });
+  assert.equal(res.ok, false);
+  assert.notEqual(f1.ledger.getSubmission('agent', 'two')?.status, 'failed');
+  assert.notEqual(f1.ledger.get('agent')?.status, 'errored');
+});
+
+test('R3 confirm M2: recovery drops a redirect pointer that references a terminal submission', async t => {
+  const { ledger, manager } = await fixture(t);
+  ledger.insertPending(initial);
+  ledger.markRunning('agent', { childConversationId: 'child', childNativeId: 2 });
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'two',
+    message: 'two',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  ledger.settleSubmission('agent', 'two', 'aborted', { error: 'crash between writes' });
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, 'two');
+  ledger.settleRedirectSubmission('agent', 'two', 'aborted');
+  assert.equal(ledger.get('agent')?.redirectSubmissionId, null);
+
+  // Seed the inconsistent state again and let recovery clear it.
+  ledger.enqueueSubmission({
+    agentId: 'agent',
+    submissionId: 'four',
+    message: 'four',
+    parentRequestId: 'request',
+    kind: 'interrupt',
+    status: 'submitting',
+  });
+  ledger.settleSubmission('agent', 'four', 'failed', { error: 'crash between writes' });
+  await manager.prepareRecovery();
+  manager.ready();
+  await until(() => ledger.get('agent')?.redirectSubmissionId === null);
+  assert.equal(ledger.getSubmission('agent', 'four')?.status, 'failed');
+});

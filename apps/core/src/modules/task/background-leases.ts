@@ -545,6 +545,11 @@ deps: StalePendingDeps,
         }
       }
     }
+    // A redirect left on an `interrupted` agent is a durable recovery obligation
+    // (e.g. persisted before a restart); replay it via reconciliation, never supersede it.
+    if (!inPi && current.status === 'interrupted' && current.redirectSubmissionId === staleId) {
+      return { ok: false, error: 'Agent submission is still pending.' };
+    }
     if (inPi && current.childConversationId) {
       ledger.markSubmissionPiSubmitted(current.id, staleId);
       const activated = ledger.activateSubmission(current.id, staleId, {
@@ -578,10 +583,9 @@ deps: StalePendingDeps,
     if (current.childRequestId === staleId) {
       return { ok: false, error: 'Agent submission is still pending.' };
     }
-    ledger.settleSubmission(current.id, staleId, 'aborted', {
+    ledger.settleRedirectSubmission(current.id, staleId, 'aborted', {
       error: 'superseded_by_new_submission',
     });
-    ledger.clearRedirectSubmission(current.id, staleId);
     const refreshed = ledger.get(current.id);
     if (!refreshed) return { ok: false, error: `Agent \`${current.id}\` not found.` };
     current = refreshed;
