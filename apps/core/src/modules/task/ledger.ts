@@ -230,22 +230,20 @@ export async function openTasksLedger(directory: string, now: () => number) {
     options?: { limit?: number },
   ): BackgroundTaskRecord[] {
     const limit = Math.min(Math.max(options?.limit ?? 100, 1), 200);
-    // Prioritize active (queued/running) and unreported (finished/failed with reported_at IS NULL)
-    // tasks ahead of settled history so `task({ action: "list" })` always exposes recoverable active
-    // work even when >100 newer settled tasks exist.
+    // The history budget must never hide an active or unreported task.
     const rows = db
       .prepare(
-        `SELECT * FROM background_tasks
-         WHERE owner_conversation_id = ?
-         ORDER BY
-           CASE
-             WHEN status IN ('queued', 'running') THEN 0
-             WHEN status IN ('finished', 'failed') AND reported_at IS NULL THEN 1
-             ELSE 2
-           END ASC,
-           created_at DESC,
-           rowid DESC
-         LIMIT ?`,
+        `WITH ranked AS (
+           SELECT rowid AS sequence, *,
+             CASE
+               WHEN status IN ('queued', 'running') THEN 0
+               WHEN status IN ('finished', 'failed') AND reported_at IS NULL THEN 1
+               ELSE 2
+             END AS priority
+           FROM background_tasks WHERE owner_conversation_id = ?
+         )
+         SELECT * FROM ranked ORDER BY priority, created_at DESC, sequence DESC
+         LIMIT MAX(?, (SELECT COUNT(*) FROM ranked WHERE priority < 2))`,
       )
       .all(ownerConversationId, limit) as DbRow[];
     return rows.map(toRecord);

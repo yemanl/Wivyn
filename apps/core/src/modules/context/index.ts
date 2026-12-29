@@ -528,10 +528,12 @@ export default defineModule(ctx => {
                 assistantIndex: shaped.nextAssistantIndex,
                 clearedKeys: [...shaped.clearedKeys],
               });
-              if (nextProj.length > MAX_CLEARING_PROJECTIONS) {
-                nextProj.splice(0, nextProj.length - MAX_CLEARING_PROJECTIONS);
-              }
-              doc.projections = nextProj;
+              // Zero-usage responses advance the window without replacing
+              // the usage baseline. Keep its projection until usage advances.
+              const oldest = nextProj.length - MAX_CLEARING_PROJECTIONS;
+              doc.projections = nextProj.filter((p, i) =>
+                i >= oldest || p.assistantIndex === shaped.usageAssistantIndex,
+              );
             }, callCtx)
             .catch(err => reportContextDiagnostic('beforeRequest.persistClearingProjection', err));
         }

@@ -773,7 +773,7 @@ test('M9 R2 M6, M7, M8 & L1: oversized metadata stays in Pi envelope, malformed/
               await symlink(outside, validatedDir);
             },
           }),
-        /replaced during file creation/i,
+        /replaced during file creation|ELOOP|EMLINK/i,
       );
       assert.deepEqual(await readdir(outside), [], 'zero files may be created in symlink replacement target');
       assert.deepEqual(await readdir(moved), [], 'zero leaked files in moved original directory');
@@ -785,4 +785,16 @@ test('M9 R2 M6, M7, M8 & L1: oversized metadata stays in Pi envelope, malformed/
     await new Promise<void>(done => server.close(() => done()));
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('HTML extraction preserves Unicode offsets and yields during malformed chrome', async () => {
+  const page = await extractHtmlAsync('İ<script>hidden()</script><p>Visible</p>');
+  assert.equal(page.content.replace(/\s+/g, ' '), 'İ Visible');
+  const malformed = '<nav>'.repeat(16_000) + '</aside>'.repeat(16_000) + '</nav>';
+  assert.equal((await extractHtmlAsync('Visible' + malformed + 'Hidden')).content, 'Visible');
+
+  const controller = new AbortController();
+  const extracting = extractHtmlAsync(malformed.repeat(4), controller.signal);
+  controller.abort(new Error('cancelled during scan'));
+  await assert.rejects(extracting, /cancelled during scan/);
 });

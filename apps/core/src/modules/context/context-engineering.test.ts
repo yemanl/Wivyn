@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
+import { composeProviderPayload } from '../../runtime/internal-context.js';
+import { buildGoogleRequestBody } from '../models/google-adapter.js';
 import type { AssistantMessage, Message, Model, SystemMessage, ToolResultMessage, TranscriptContext, UserMessage } from '@earendil-works/pi-ai';
 import { convertMessages as convertGoogleMessages } from '@earendil-works/pi-ai/api/google-shared';
 import { convertMessages as convertOpenAICompletionsMessages } from '@earendil-works/pi-ai/api/openai-completions';
@@ -147,6 +149,14 @@ async function runCompactionNow(harness: Harness, native: Conversation): Promise
     );
   }
 }
+
+test('canonical file operations preserve ellipsis-prefixed paths', () => {
+  const block = formatFileOperations(['...notes'], ['...changes']);
+  const ops = extractFileOps([makeEntry(1, 'pi.compaction', [userMsg(block)])]);
+  assert.deepEqual(ops.readFiles, ['...notes']);
+  assert.deepEqual(ops.modifiedFiles, ['...changes']);
+  assert.deepEqual(ops.recentFiles, ['...changes', '...notes']);
+});
 
 test('extractFileOps and attachCompactionFileOps capture read/write/edit, nestedCalls, and multi-compaction carryover', () => {
   const priorCompaction = makeEntry(1, 'pi.compaction', [
@@ -2250,6 +2260,48 @@ test('M9 R2 H3: actual Pi Google and OpenAI Completions converters produce zero 
   assert.ok(JSON.stringify(openaiImageWire).includes('data:image/png;base64,iVBORw0KGgo='));
   assert.ok(JSON.stringify(openaiImageWire).includes('working-state compaction-id=\\"99\\"'));
 
+  for (const steer of [false, true]) {
+    const shaped = shapeRequestMessages({
+      messages: [
+        systemMsg('Sys'),
+        userMsg('Take screenshot'),
+        assistantToolCallMsg([{ id: 'o_img1', name: 'connector_call', arguments: {} }]),
+        imageToolResult,
+        ...(steer ? [userMsg('STEER_TEXT')] : []),
+      ],
+      thresholds: null,
+      workingState: wsInput,
+      nowMs: 1_000,
+    });
+    const transcript = asTranscript(shaped.messages);
+    const gemini = { ...googleModel, id: 'gemini-2.5-pro' };
+    const raw = convertGoogleMessages(gemini, transcript);
+    const body = buildGoogleRequestBody(gemini, transcript);
+    const wire = JSON.parse(JSON.stringify(body.contents)) as typeof raw;
+    assert.deepEqual(wire.map(m => m.role), ['user', 'model', 'user']);
+    const parts = wire[2]!.parts!;
+    assert.deepEqual(parts, JSON.parse(JSON.stringify(raw.slice(2).flatMap(m => m.parts))));
+    assert.equal(parts.filter(p => p.functionResponse).length, 1);
+    assert.equal(parts.filter(p => p.inlineData?.data === 'iVBORw0KGgo=').length, 1);
+    assert.equal(parts.filter(p => p.text === 'STEER_TEXT').length, Number(steer));
+    assert.match(JSON.stringify(parts), /SCREENSHOT_CAPTION/);
+    assert.match(JSON.stringify(parts), /working-state/);
+
+    if (steer) {
+      const messages = convertOpenAICompletionsMessages(openaiModel, transcript, openaiCompat);
+      const payload = composeProviderPayload('openai-completions', { messages }, shaped.messages);
+      const sent = JSON.parse(JSON.stringify(payload)).messages as typeof messages;
+      assert.deepEqual(sent.map(m => m.role), ['system', 'user', 'assistant', 'tool', 'user']);
+      assert.deepEqual(sent[3], JSON.parse(JSON.stringify(messages[3])));
+      assert.match(JSON.stringify(sent[3]), /SCREENSHOT_CAPTION/);
+      const tail = sent[4]!;
+      assert.ok(tail.role === 'user' && Array.isArray(tail.content));
+      assert.equal(tail.content.filter(p => p.type === 'image_url' && p.image_url.url.endsWith('iVBORw0KGgo=')).length, 1);
+      assert.equal(tail.content.filter(p => p.type === 'text' && p.text === 'STEER_TEXT').length, 1);
+      assert.match(JSON.stringify(tail), /working-state/);
+    }
+  }
+
   // (c) Parallel tool calls (Google + OpenAI with image)
   const parallelShaped = shapeRequestMessages({
     messages: [
@@ -2443,8 +2495,8 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
     const req = body as ModelRequest;
     captured.push(req);
     step++;
-    const promptTokens = derivePromptTokens(req);
-    const completionTokens = 60;
+    const promptTokens = step > 3 ? 0 : derivePromptTokens(req);
+    const completionTokens = step > 3 ? 0 : 60;
     const usageChunk = `data: ${JSON.stringify({
       id: 'offline',
       object: 'chat.completion.chunk',
@@ -2543,6 +2595,25 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
     const req4Tool0 = bodyMessageText(req4.messages.filter(m => m.role === 'tool')[0]!.content);
     assert.equal(req4Tool0, req3Tool0, 'Turn 2 keeps identical cleared stub (no oscillation / cache break)');
 
+    const occupancy = (req: ModelRequest) => {
+      const note = internalContextTexts(req).join('\n');
+      const tokens = /<context-budget [^>]*tokens="(\d+)"/.exec(note);
+      assert.ok(tokens, 'cleared request remains in the warning band');
+      return Number(tokens[1]);
+    };
+    let previous = occupancy(req4);
+    assert.ok(previous >= derivePromptTokens(req3) + 60);
+    // Keep using req3's reported usage past the 64-projection history.
+    for (let i = 0; i < 66; i++) {
+      await core.conversations.submit(SubmissionSchema.parse({
+        schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Continue.',
+      }));
+      await settled(core, conversationId);
+      const current = occupancy(captured.at(-1)!);
+      assert.ok(current > previous, `occupancy dropped at ${i}: ${previous} -> ${current}`);
+      previous = current;
+    }
+
     // Full Core restart: reopen storage and verify clearing stays persisted and monotonic!
     await core.close();
     core = await openCore(root, {});
@@ -2557,7 +2628,8 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
     );
     await settled(core, conversationId);
 
-    const req5 = captured[4]!;
+    const req5 = captured.at(-1)!;
+    assert.ok(occupancy(req5) > previous, 'restart retains the trusted usage projection');
     const req5Tool0 = bodyMessageText(req5.messages.filter(m => m.role === 'tool')[0]!.content);
     assert.equal(req5Tool0, req3Tool0, 'Turn 3 after Core restart still keeps cleared stub monotonically');
 
@@ -2729,6 +2801,7 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
             name: 'todo_write',
             arguments: {
               todos: [
+                { content: 'Audit auth middleware', status: 'completed' },
                 { content: 'Unrelated billing export fix', status: 'in_progress' },
                 { content: 'Add CSV unit test', status: 'pending' },
               ],
@@ -2879,7 +2952,14 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
         ledger.finish(tid, 'ok');
         ledger.markReported(tid);
       }
+      for (let i = 0; i < 105; i++) {
+        ledger.insertQueued({
+          id: `queued-${i}`, ownerConversationId: conversationId, childRequestId: randomUUID(),
+          kind: 'explore', description: 'Still pending', prompt: 'Investigate',
+        });
+      }
       const listed = ledger.listActiveFirstByOwner(conversationId);
+      assert.equal(listed.length, 107);
       assert.ok(
         listed.some(t => t.id === 'l3-old-running'),
         'L3: task({ action: "list" }) must surface old running task past 105 settled rows',
@@ -2982,18 +3062,37 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
 
     // M4: Verify repeated observability inspection with preloaded entries makes ZERO full-history entry reads!
     const preloadedEntries = await native.entries({ order: 'ascending' }, 500, undefined, BACKGROUND_CONTEXT);
-    let entryPageReads = 0;
-    const origEntries = native.entries.bind(native);
-    native.entries = (async (...args: Parameters<typeof native.entries>) => {
-      entryPageReads++;
-      return origEntries(...args);
-    }) as typeof native.entries;
+    // Instrument every conversation returned by the shared harness, including
+    // the fresh instances resolved internally during each inspection.
+    const harness = ctx.harness();
+    const resolve = harness.conversation.bind(harness);
+    let entryReads = 0;
+    const lookups = mock.method(harness, 'conversation', async (...args: Parameters<typeof resolve>) => {
+      const conversation = await resolve(...args);
+      if (conversation) {
+        const entries = conversation.entries.bind(conversation);
+        conversation.entries = (...params) => {
+          entryReads++;
+          return entries(...params);
+        };
+      }
+      return conversation;
+    });
+    const submissions = mock.method(harness, 'submission');
     try {
+      const fresh = await ctx.use('conversations').resolve(conversationId);
+      await fresh.entries({ order: 'ascending' }, 1, undefined, BACKGROUND_CONTEXT);
+      assert.equal(entryReads, 1);
+      entryReads = 0;
+      lookups.mock.resetCalls();
       await ctx.use('context').inspectConversation(conversationId, { entries: preloadedEntries.items });
       await ctx.use('context').inspectConversation(conversationId, { entries: preloadedEntries.items });
-      assert.equal(entryPageReads, 0, 'M4: context inspection reuses preloaded entries with zero full-history scans');
+      assert.ok(lookups.mock.callCount() >= 2);
+      assert.equal(entryReads, 0);
+      assert.equal(submissions.mock.callCount(), 0);
     } finally {
-      native.entries = origEntries;
+      lookups.mock.restore();
+      submissions.mock.restore();
     }
   } finally {
     await core.close();

@@ -269,7 +269,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
         '### Original Delegation',
         input.originalDelegation!,
         fitsNextSection,
-        '... (delegation truncated; use session_search to inspect the full earlier request)',
+        '... (delegation truncated, refer to the earlier request and conversation summary)',
       ),
     );
   }

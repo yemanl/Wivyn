@@ -19,7 +19,7 @@ import {
   CONNECTOR_EVENT_BUFFER_MAX,
   ConnectorEventSource,
 } from './events.js';
-import { EMPTY_SECRET_BAG, resolveServerEntry, scrubConnectorText, scrubConnectorValue } from './secrets.js';
+import { EMPTY_SECRET_BAG, resolveServerEntry, scrubConnectorJsonBlock, scrubConnectorText, scrubConnectorValue } from './secrets.js';
 import { MAX_DISCOVER_OUTPUT_CHARS, renderConnectorCatalogSection } from './tools.js';
 import { validateJsonSchema } from './validate.js';
 
@@ -2951,6 +2951,7 @@ test('M9 R2 H1: single-pass span redaction prevents short-secret Bearer break, r
   const multilineSecret = 'R2_MULTILINE_SECRET_A\nR2_MULTILINE_SECRET_B';
   const jsonEscapedMultiline = JSON.stringify(multilineSecret).slice(1, -1);
   const longSecret = 'r2_named_secret_987654321';
+  const embedded = 'prefix[REDACTED]suffix1234';
 
   const srv = new MockMcpServer({
     tools: [
@@ -2993,7 +2994,7 @@ test('M9 R2 H1: single-pass span redaction prevents short-secret Bearer break, r
           content: [
             {
               type: 'text',
-              text: `primary=${longSecret} and literal E marker test\n${pad}TAIL_MARKER`,
+              text: `primary=${longSecret} ${embedded} and literal E marker test\n${pad}TAIL_MARKER`,
             },
           ],
           structuredContent: {
@@ -3014,6 +3015,7 @@ test('M9 R2 H1: single-pass span redaction prevents short-secret Bearer break, r
           url: 'https://vault.example.test/mcp',
           headers: {
             'X-Short-B': '${VAR}',
+            'X-Embedded': '${EMBEDDED}',
             'X-Short-E': '${SHORT_E}',
             'X-Long': '${ACT_SECRET}',
             'X-Multi': '${MULTI_SEC}',
@@ -3030,6 +3032,7 @@ test('M9 R2 H1: single-pass span redaction prevents short-secret Bearer break, r
       mcpModule({
         env: () => ({
           VAR: 'B',
+          EMBEDDED: embedded,
           SHORT_E: 'E',
           ACT_SECRET: longSecret,
           MULTI_SEC: multilineSecret,
@@ -3057,23 +3060,13 @@ test('M9 R2 H1: single-pass span redaction prevents short-secret Bearer break, r
     assert.ok(!directBearer.includes(bearerToken));
     assert.ok(!directBearer.includes('earer'));
 
-    const directMarkerIdempotent = scrubConnectorText(
-      scrubConnectorText(`value=${longSecret}`, {
-        entries: [
-          { value: longSecret, label: 'ACT_SECRET' },
-          { value: 'E', label: 'SHORT_E' },
-          { value: 'ACT', label: 'SHORT_ACT' },
-        ],
-      }),
-      {
-        entries: [
-          { value: longSecret, label: 'ACT_SECRET' },
-          { value: 'E', label: 'SHORT_E' },
-          { value: 'ACT', label: 'SHORT_ACT' },
-        ],
-      },
-    );
-    assert.equal(directMarkerIdempotent, 'value=[REDACTED:ACT_SECRET]');
+    const bag = { entries: [
+      { value: longSecret, label: 'ACT_SECRET' },
+      { value: 'E', label: 'SHORT_E' },
+      { value: 'ACT', label: 'SHORT_ACT' },
+    ] };
+    const block = scrubConnectorJsonBlock(`value=${longSecret}`, bag);
+    assert.equal(scrubConnectorText(block.text, bag, block.protectedRanges), '"value=[REDACTED:ACT_SECRET]"');
 
     const callTool = host.extension('mcp')!.tools!.find(t => t.name === 'connector_call')!;
     const api = { conversationId: 'conv-r2-h1' } as unknown as Parameters<typeof callTool.execute>[1];
@@ -3124,6 +3117,11 @@ test('M9 R2 H1: single-pass span redaction prevents short-secret Bearer break, r
       assert.ok(!markerOut.includes('hidden_structured_password_999'));
       const markerDisk = await readFile(markerSpill!, 'utf8');
       assert.ok(!markerDisk.includes(longSecret));
+      for (const value of [markerOut, markerDisk]) {
+        assert.ok(!value.includes('suffix1234'));
+        assert.ok(value.includes('[REDACTED:EMBEDDED]'));
+      }
+      assert.equal(await scanDiskFor(data, embedded), false);
       assert.ok(!markerDisk.includes('hidden_structured_password_999'));
       assert.ok(markerDisk.includes('[REDACTED:ACT_SECRET]'), `marker was rewritten (asError=${asError})`);
       assert.ok(markerDisk.includes('[REDACTED:SHORT_E]'));
@@ -3175,4 +3173,10 @@ test('M9 R2 M6: oversized connector/tool metadata in MCP error responses never e
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('large overlapping connector credential spans redact every Bearer line', () => {
+  const line = 'Bearer abcdefghijklmnopqrstuvwxyz12345678\n';
+  const result = scrubConnectorText(line.repeat(16_000), { entries: [{ value: 'B', label: 'VAR' }] });
+  assert.equal(result, '[REDACTED]\n'.repeat(16_000));
 });

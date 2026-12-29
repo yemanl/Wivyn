@@ -173,7 +173,7 @@ type HtmlScanState = {
   readonly lastChromeClose: ReadonlyMap<string, number>;
   readonly mainBuf: string[];
   readonly fallbackBuf: string[];
-  readonly chromeStack: string[];
+  readonly chromeDepth: Map<string, number>;
   title: string;
   description: string;
   ogDescription: string;
@@ -181,7 +181,9 @@ type HtmlScanState = {
 };
 
 function createScanState(html: string): HtmlScanState {
-  const lower = html.toLowerCase();
+  // HTML names are ASCII case-insensitive. Unicode folding can expand a
+  // character (e.g. İ) and shift every later offset into the original HTML.
+  const lower = html.replace(/[A-Z]+/g, name => name.toLowerCase());
   const lastChromeClose = new Map<string, number>();
   for (const tag of CHROME_TAGS) {
     lastChromeClose.set(tag, lower.lastIndexOf(`</${tag}`));
@@ -192,7 +194,7 @@ function createScanState(html: string): HtmlScanState {
     lastChromeClose,
     mainBuf: [],
     fallbackBuf: [],
-    chromeStack: [],
+    chromeDepth: new Map(),
     title: '',
     description: '',
     ogDescription: '',
@@ -201,14 +203,14 @@ function createScanState(html: string): HtmlScanState {
 }
 
 function stepHtmlScan(state: HtmlScanState, stopAt: number): void {
-  const { html, lower, lastChromeClose, mainBuf, fallbackBuf, chromeStack } = state;
+  const { html, lower, lastChromeClose, mainBuf, fallbackBuf, chromeDepth } = state;
   const n = html.length;
   const limit = Math.min(n, stopAt);
 
   const emitText = (chunk: string) => {
     if (!chunk) return;
     fallbackBuf.push(chunk);
-    if (chromeStack.length === 0) mainBuf.push(chunk);
+    if (chromeDepth.size === 0) mainBuf.push(chunk);
   };
 
   while (state.pos < limit) {
@@ -244,8 +246,9 @@ function stepHtmlScan(state: HtmlScanState, stopAt: number): void {
         const tagName = lower.slice(lt + 2, nameEnd);
         const { end, closed } = findTagEnd(html, nameEnd);
         if (CHROME_TAGS.has(tagName)) {
-          const stackIdx = chromeStack.lastIndexOf(tagName);
-          if (stackIdx !== -1) chromeStack.splice(stackIdx, 1);
+          const depth = chromeDepth.get(tagName) ?? 0;
+          if (depth > 1) chromeDepth.set(tagName, depth - 1);
+          else chromeDepth.delete(tagName);
         }
         emitText(BLOCK_TAGS.has(tagName) ? '\n' : ' ');
         state.pos = closed ? end + 1 : end + 1;
@@ -316,7 +319,7 @@ function stepHtmlScan(state: HtmlScanState, stopAt: number): void {
 
     if (CHROME_TAGS.has(tagName) && !selfClosing && closed) {
       if ((lastChromeClose.get(tagName) ?? -1) > end) {
-        chromeStack.push(tagName);
+        chromeDepth.set(tagName, (chromeDepth.get(tagName) ?? 0) + 1);
       }
     }
 

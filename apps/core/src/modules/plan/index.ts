@@ -231,7 +231,18 @@ export default defineModule(ctx => {
         if (!allDoneOrCleared && plan.steps && plan.steps.length > 0) {
           const originating = new Set(plan.steps.map(normalizeStepKey).filter(Boolean));
           if (originating.size > 0) {
-            const hasOverlap = todos.some(item => originating.has(normalizeStepKey(item.content)));
+            const hasOverlap = todos.some(item => {
+              if (item.status === 'completed') return false;
+              const key = normalizeStepKey(item.content);
+              if (originating.has(key)) return true;
+              // A numbered step may be elaborated during execution. Require
+              // both its explicit step label and a shared term in the work.
+              const label = /^step \d+: /.exec(key)?.[0];
+              if (!label) return false;
+              const terms = new Set(key.slice(label.length).split(' '));
+              return [...originating].some(step => step.startsWith(label) &&
+                step.slice(label.length).split(' ').some(term => term.length >= 4 && terms.has(term)));
+            });
             if (!hasOverlap) replacedByUnrelatedTask = true;
           }
         }

@@ -26,6 +26,15 @@ that instantiate the runtime directly can supply their own stores.
 - [Gateway and tool configuration](../guides/configuration.md) belongs to the active home.
   The native app receives typed views. Never inspect a real owner's files to construct a fixture.
 
+## Tool output files
+
+Core saves oversized Web and redacted connector results under `tool-output/<conversationId>/` in the
+data directory. Linux creates and removes files through the pinned directory descriptor in
+`/proc/self/fd`. On macOS, Node's filesystem API lacks directory-relative `openat` and `unlinkat`.
+Core uses Darwin's `O_NOFOLLOW_ANY` to reject symlinks throughout the canonical path and checks
+directory and file identities before writing. A real directory swap can still redirect creation
+of an empty file between checks. Cleanup by pathname is best effort.
+
 ## When Core cannot open
 
 [Directory locks](../../apps/core/src/runtime/lock.ts) protect the data directory (`engine.lock`)

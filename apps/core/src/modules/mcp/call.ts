@@ -392,27 +392,27 @@ export async function formatCallOutput(
     if (textEntries.length === 0) {
       return { output: imageBlocks, isError, truncated: false, originalChars };
     }
-    const crossedBoundary = assembly.edits.some(
-      edit => !textEntries.some(entry => edit.start >= entry.start && edit.end <= entry.end),
-    );
-    if (crossedBoundary) {
-      return {
-        output: [...imageBlocks, { type: 'text', text: redactedFullText }],
-        isError,
-        truncated: false,
-        originalChars,
-      };
-    }
-    // Apply per-block local edits to preserve original block boundaries and image interleaving.
+    // Both blocks and edits are ordered. An edit spanning a separator
+    // requires returning the redacted assembly as one text block.
     const perBlockText = new Map<number, string>();
+    let nextEdit = 0;
     for (const entry of textEntries) {
       let out = '';
       let cursor = entry.start;
-      for (const edit of assembly.edits) {
-        if (edit.end <= entry.start) continue;
+      while (nextEdit < assembly.edits.length) {
+        const edit = assembly.edits[nextEdit]!;
         if (edit.start >= entry.end) break;
+        if (edit.start < entry.start || edit.end > entry.end) {
+          return {
+            output: [...imageBlocks, { type: 'text', text: redactedFullText }],
+            isError,
+            truncated: false,
+            originalChars,
+          };
+        }
         out += joinedRawText.slice(cursor, edit.start) + edit.replacement;
         cursor = edit.end;
+        nextEdit++;
       }
       out += joinedRawText.slice(cursor, entry.end);
       perBlockText.set(entry.rawBlockIndex, out);

@@ -279,40 +279,6 @@ function findExistingMarkerRanges(text: string): TextRange[] {
   return ranges;
 }
 
-function collectTrustedMarkerRanges(
-  text: string,
-  entries: readonly SecretPattern[],
-  protectedRanges?: readonly TextRange[],
-): TextRange[] {
-  const knownLabels = new Set<string>();
-  const secretValues = new Set<string>();
-  for (const entry of entries) {
-    secretValues.add(entry.value);
-    if (entry.label) knownLabels.add(entry.label);
-  }
-  const raw: TextRange[] = [];
-  if (protectedRanges) {
-    for (const r of protectedRanges) {
-      if (r.end > r.start) raw.push({ start: r.start, end: r.end });
-    }
-  }
-  REDACTED_MARKER_GLOBAL_RE.lastIndex = 0;
-  for (const match of text.matchAll(REDACTED_MARKER_GLOBAL_RE)) {
-    const full = match[0];
-    const start = match.index ?? 0;
-    const end = start + full.length;
-    if (full === '[REDACTED]') {
-      raw.push({ start, end });
-    } else {
-      const label = full.slice('[REDACTED:'.length, -1);
-      if (knownLabels.has(label) && !secretValues.has(label)) {
-        raw.push({ start, end });
-      }
-    }
-  }
-  return mergeRanges(raw);
-}
-
 function mergeRanges(ranges: readonly TextRange[]): TextRange[] {
   if (ranges.length <= 1) return [...ranges];
   const sorted = [...ranges].sort((a, b) => a.start - b.start || b.end - a.end);
@@ -328,17 +294,21 @@ function mergeRanges(ranges: readonly TextRange[]): TextRange[] {
   return merged;
 }
 
-function overlapsAnyRange(ranges: readonly TextRange[], start: number, end: number): boolean {
+// Disjoint merged ranges have monotonically increasing ends.
+function firstEndingAfter(ranges: readonly TextRange[], offset: number): number {
   let lo = 0;
-  let hi = ranges.length - 1;
-  while (lo <= hi) {
+  let hi = ranges.length;
+  while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    const r = ranges[mid]!;
-    if (r.end <= start) lo = mid + 1;
-    else if (r.start >= end) hi = mid - 1;
-    else return true;
+    if (ranges[mid]!.end <= offset) lo = mid + 1;
+    else hi = mid;
   }
-  return false;
+  return lo;
+}
+
+function containsRange(ranges: readonly TextRange[], start: number, end: number): boolean {
+  const range = ranges[firstEndingAfter(ranges, start)];
+  return !!range && range.start <= start && range.end >= end;
 }
 
 function findExactSecretSpans(
@@ -357,7 +327,9 @@ function findExactSecretSpans(
       const pos = text.indexOf(entry.value, from);
       if (pos === -1) break;
       const end = pos + entry.value.length;
-      if (!overlapsAnyRange(trustedMarkers, pos, end)) {
+      // Only a previously scrubbed block can supply protected offsets. A match
+      // crossing either edge must still redact the entire credential.
+      if (!containsRange(trustedMarkers, pos, end)) {
         raw.push({ start: pos, end, replacement, labeled });
       }
       from = pos + 1;
@@ -395,30 +367,35 @@ function isSpanCoveredByRanges(
     if (!parts) return false;
     const passStart = span.start + parts[1]!.length;
     const passEnd = passStart + parts[2]!.length;
-    return coveredRanges.some(m => m.start <= passStart && m.end >= passEnd);
+    return containsRange(coveredRanges, passStart, passEnd);
   }
-  return coveredRanges.some(m => {
-    if (span.end <= m.start || span.start >= m.end) return false;
+  // Coverage permits at most one trailing quote, so only ranges reaching
+  // the final two characters can qualify.
+  for (let i = firstEndingAfter(coveredRanges, span.end - 2); i < coveredRanges.length; i++) {
+    const m = coveredRanges[i]!;
+    if (span.end <= m.start) break;
+    if (span.start >= m.end) continue;
     if (m.start <= span.start && m.end >= span.end) return true;
     const prefix = text.slice(span.start, m.start);
     const suffix = m.end < span.end ? text.slice(m.end, span.end) : '';
-    if (suffix.length > 1) return false;
-    if (prefix.includes('://') || prefix.includes('@')) return false;
+    if (suffix.length > 1) continue;
+    if (prefix.includes('://') || prefix.includes('@')) continue;
 
     if (suffix.length === 1) {
       const openQuote = prefix.at(-1);
-      if (!openQuote || OPENING_TO_CLOSING_QUOTE[openQuote] !== suffix) return false;
+      if (!openQuote || OPENING_TO_CLOSING_QUOTE[openQuote] !== suffix) continue;
       const beforeQuote = prefix.slice(0, -1);
-      if (beforeQuote.length === 0 || !LABEL_PREFIX_SEP_RE.test(beforeQuote)) return false;
-      if (detectSecrets(beforeQuote.trimEnd()).some(s => s.tier === 'tier_a')) return false;
+      if (beforeQuote.length === 0 || !LABEL_PREFIX_SEP_RE.test(beforeQuote)) continue;
+      if (detectSecrets(beforeQuote.trimEnd()).some(s => s.tier === 'tier_a')) continue;
       return true;
     }
 
     if (prefix.length === 0) return true;
-    if (!LABEL_PREFIX_SEP_RE.test(prefix)) return false;
-    if (detectSecrets(prefix.trimEnd()).some(s => s.tier === 'tier_a')) return false;
+    if (!LABEL_PREFIX_SEP_RE.test(prefix)) continue;
+    if (detectSecrets(prefix.trimEnd()).some(s => s.tier === 'tier_a')) continue;
     return true;
-  });
+  }
+  return false;
 }
 
 function isCleanBoundary(text: string, start: number, end: number): boolean {
@@ -448,7 +425,7 @@ export function scrubExactSecrets(
   if (!text) return text;
   const entries = mergeBags(secrets);
   if (entries.length === 0) return text;
-  const trustedMarkers = collectTrustedMarkerRanges(text, entries, protectedRanges);
+  const trustedMarkers = mergeRanges(protectedRanges ?? []);
   const exactSpans = findExactSecretSpans(text, entries, trustedMarkers);
   return applyReplacements(text, exactSpans);
 }
@@ -467,16 +444,16 @@ export function scrubConnectorTextWithEdits(
 ): { readonly text: string; readonly edits: readonly { readonly start: number; readonly end: number; readonly replacement: string }[] } {
   if (!text) return { text, edits: [] };
   const entries = mergeBags(secrets);
-  const trustedMarkers = collectTrustedMarkerRanges(text, entries, protectedRanges);
+  const trustedMarkers = mergeRanges(protectedRanges ?? []);
   const exactSpans = findExactSecretSpans(text, entries, trustedMarkers);
   const existingMarkers = mergeRanges([...findExistingMarkerRanges(text), ...(protectedRanges ?? [])]);
   const coveredRanges = mergeRanges([...exactSpans, ...existingMarkers]);
   const mergedSkipTierA = skipTierARanges && skipTierARanges.length > 0 ? mergeRanges(skipTierARanges) : [];
 
-  const uncoveredTierA = detectSecrets(text)
+  const uncoveredTierA = mergeRanges(detectSecrets(text)
     .filter(span => span.tier === 'tier_a')
-    .filter(span => !overlapsAnyRange(mergedSkipTierA, span.start, span.end))
-    .filter(span => !isSpanCoveredByRanges(text, span, coveredRanges));
+    .filter(span => !containsRange(mergedSkipTierA, span.start, span.end))
+    .filter(span => !isSpanCoveredByRanges(text, span, coveredRanges)));
 
   if (uncoveredTierA.length === 0) {
     return { text: applyReplacements(text, exactSpans), edits: exactSpans };
@@ -485,27 +462,18 @@ export function scrubConnectorTextWithEdits(
   // Keep labeled exact spans that sit on clean word boundaries intact (e.g. `?token=KNOWN`)
   // while merging mid-word / unlabeled exact overlaps (e.g. short secret `B` inside `Bearer ...`)
   // into the surrounding Tier A redaction span.
-  const preservedExact: ReplacementSpan[] = [];
-  const mergedIntoTierAExact: ReplacementSpan[] = [];
-  for (const exact of exactSpans) {
-    const overlapsTierA = uncoveredTierA.some(t => exact.start < t.end && exact.end > t.start);
-    if (!overlapsTierA || (exact.labeled && isCleanBoundary(text, exact.start, exact.end))) {
-      preservedExact.push(exact);
-    } else {
-      mergedIntoTierAExact.push(exact);
-    }
-  }
-
   const preserveRanges = mergeRanges([
     ...existingMarkers,
-    ...preservedExact.filter(e => uncoveredTierA.some(t => e.start < t.end && e.end > t.start)),
+    ...exactSpans.filter(e => e.labeled && isCleanBoundary(text, e.start, e.end)),
   ]);
 
   const tierASegments: ReplacementSpan[] = [];
+  let marker = 0;
   for (const span of uncoveredTierA) {
     let cur = span.start;
-    for (const m of preserveRanges) {
-      if (m.end <= cur) continue;
+    while (marker < preserveRanges.length && preserveRanges[marker]!.end <= cur) marker++;
+    for (; marker < preserveRanges.length; marker++) {
+      const m = preserveRanges[marker]!;
       if (m.start >= span.end) break;
       if (m.start > cur) {
         const sub = text.slice(cur, m.start);
@@ -514,6 +482,7 @@ export function scrubConnectorTextWithEdits(
         }
       }
       cur = Math.max(cur, m.end);
+      if (cur >= span.end) break;
     }
     if (cur < span.end) {
       const sub = text.slice(cur, span.end);
@@ -523,7 +492,7 @@ export function scrubConnectorTextWithEdits(
     }
   }
 
-  const combined: ReplacementSpan[] = [...preservedExact, ...mergedIntoTierAExact, ...tierASegments];
+  const combined: ReplacementSpan[] = [...exactSpans, ...tierASegments];
   if (combined.length === 0) return { text, edits: [] };
 
   combined.sort((a, b) => a.start - b.start || b.end - a.end);

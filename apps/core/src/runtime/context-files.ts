@@ -170,7 +170,7 @@ function scanCompactionTag(
     const body = match[1] ?? '';
     for (const rawLine of body.split('\n')) {
       const line = rawLine.trim();
-      if (!line || line.startsWith('...')) continue;
+      if (!line || /^\.\.\. \(\d+ more files\)$/.test(line)) continue;
       const decoded = unescapeFileOpPath(line);
       if (decoded.trim().length === 0) continue;
       pushLatest(target, decoded);

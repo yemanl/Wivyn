@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { constants as fsConstants } from 'node:fs';
+import { constants as fsConstants, lstatSync, unlinkSync } from 'node:fs';
 import { lstat, mkdir, open, readdir, realpath, unlink } from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
@@ -478,16 +478,22 @@ type PinnedDir = {
   readonly ino: number;
 };
 
+// Darwin's <sys/fcntl.h> O_NOFOLLOW_ANY rejects symlinks in every
+// component. Node does not expose openat/unlinkat, and Darwin /dev/fd
+// cannot resolve children like Linux /proc/self/fd. A real directory
+// substitution can still race creation, so validate again before writing.
+const NO_FOLLOW = process.platform === 'darwin' ? 0x20000000 : (fsConstants.O_NOFOLLOW ?? 0);
+
 const DIR_OPEN_FLAGS =
   fsConstants.O_RDONLY |
   (fsConstants.O_DIRECTORY ?? 0) |
-  (fsConstants.O_NOFOLLOW ?? 0);
+  NO_FOLLOW;
 
 const EXCLUSIVE_FILE_FLAGS =
   fsConstants.O_WRONLY |
   fsConstants.O_CREAT |
   fsConstants.O_EXCL |
-  (fsConstants.O_NOFOLLOW ?? 0);
+  NO_FOLLOW;
 
 async function openPinnedSubdir(parentCanonical: string, segment: string): Promise<PinnedDir> {
   const target = join(parentCanonical, segment);
@@ -646,10 +652,6 @@ export async function spillAndTruncate(input: SpillAndTruncateInput): Promise<Sp
       const prefix = sanitizePathSegment(input.keyPrefix, 'output');
       const stamp = input.nowMs !== undefined ? String(Math.max(0, Math.floor(input.nowMs))) : 'spill';
 
-      if (input.onBeforeFileCreate) {
-        await input.onBeforeFileCreate(pinnedConv.path);
-      }
-
       const useLinuxFdAnchor = process.platform === 'linux';
       for (let attempt = 0; attempt < SPILL_COLLISION_RETRIES; attempt++) {
         const unique = input.generateUniqueKey
@@ -663,6 +665,7 @@ export async function spillAndTruncate(input: SpillAndTruncateInput): Promise<Sp
         await verifyPinnedDirIntact(pinnedRoot, TOOL_OUTPUT_DIR_NAME);
         await verifyPinnedDirIntact(pinnedConv, convSegment);
 
+        if (input.onBeforeFileCreate) await input.onBeforeFileCreate(pinnedConv.path);
         let fileHandle: FileHandle;
         try {
           fileHandle = await open(openTarget, EXCLUSIVE_FILE_FLAGS, 0o600);
@@ -688,9 +691,16 @@ export async function spillAndTruncate(input: SpillAndTruncateInput): Promise<Sp
           if (useLinuxFdAnchor) {
             await unlink(openTarget).catch(() => {});
           } else if (openedStat) {
-            const cstat = await lstat(candidate).catch(() => undefined);
-            if (cstat && !cstat.isSymbolicLink() && cstat.dev === openedStat.dev && cstat.ino === openedStat.ino) {
-              await unlink(candidate).catch(() => {});
+            // Minimize the check-to-unlink window on platforms without unlinkat.
+            try {
+              await verifyPinnedDirIntact(pinnedRoot, TOOL_OUTPUT_DIR_NAME);
+              await verifyPinnedDirIntact(pinnedConv, convSegment);
+              const cstat = lstatSync(candidate);
+              if (!cstat.isSymbolicLink() && cstat.dev === openedStat.dev && cstat.ino === openedStat.ino) {
+                unlinkSync(candidate);
+              }
+            } catch {
+              // Preserve the original failure if cleanup is unsafe or fails.
             }
           }
           throw writeErr;
