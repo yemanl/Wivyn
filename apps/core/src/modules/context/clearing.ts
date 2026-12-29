@@ -17,6 +17,7 @@ export const CLEARABLE_TOOL_NAMES = new Set<string>([
   'connector_call',
   'web_search',
   'session_search',
+  'codemode',
 ]);
 
 export function toolResultOccurrenceKey(
@@ -175,6 +176,9 @@ function describeToolSubject(toolName: string, call: ToolCall | undefined, toolC
     case 'web_search':
     case 'session_search':
       return compactSubject(stringArg(args, 'query') ?? toolCallId);
+    case 'codemode':
+      // M2: Use a neutral call identifier rather than echoing raw unredacted script source lines.
+      return compactSubject(toolCallId);
     default:
       return compactSubject(toolCallId);
   }
@@ -187,13 +191,15 @@ function resolveRestorablePointer(
     readonly allowedSpillDirs?: readonly string[] | undefined;
     readonly trustedBashSpillPath?: string | undefined;
   },
-): string {
+): string | null {
   if (message.toolName === 'read') {
     const path = stringArg(call?.arguments, 'path', 'file_path', 'filePath');
     if (path) return path;
   }
   const trustedSpill = extractTrustedToolSpillPath(message, options);
   if (trustedSpill) return trustedSpill;
+  // M2: Never suggest re-running a potentially mutating `codemode` script when no spill file exists.
+  if (message.toolName === 'codemode') return null;
   return `re-run ${message.toolName}`;
 }
 
@@ -201,8 +207,11 @@ export function formatClearedToolStub(
   toolName: string,
   subject: string,
   originalChars: number,
-  pointer: string,
+  pointer: string | null,
 ): string {
+  if (pointer === null) {
+    return `[cleared: ${toolName} ${subject} (${originalChars} chars); script output cleared]`;
+  }
   return `[cleared: ${toolName} ${subject} (${originalChars} chars); full output at ${pointer}]`;
 }
 
@@ -281,6 +290,7 @@ function scanToolResultsForClearing(
       allowedSpillDirs: options.allowedSpillDirs,
       trustedBashSpillPath,
     });
+    if (pointer === null) continue;
     const stub = formatClearedToolStub(msg.toolName, subject, rawText.length, pointer);
     const stubTokens = estimateOccupancyTextTokens(stub);
     if (stubTokens >= textTokens) continue;

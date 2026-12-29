@@ -100,12 +100,12 @@ async function fixture() {
                 arguments: { path: 'note.txt', content: `Step ${requests}` },
               }),
               15,
-              50000,
+              10000,
             ),
           );
           return;
         }
-        response.end(withUsage(streamed('Finished within non-cached budget.'), 15, 50000));
+        response.end(withUsage(streamed('Finished within non-cached budget.'), 15, 10000));
         return;
       }
       response.end(withUsage(streamed('I observed a synthetic sandbox result.'), 40));

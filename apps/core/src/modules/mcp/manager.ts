@@ -36,6 +36,8 @@ import {
   EMPTY_SECRET_BAG,
   resolveServerEntry,
   scrubConnectorText,
+  scrubConnectorTextWithEdits,
+  scrubConnectorValue,
 } from './secrets.js';
 import { createDefaultTransport } from './transport.js';
 import type {
@@ -792,6 +794,22 @@ export class ConnectorManager {
     return this.eventSource.emit(event, options);
   }
 
+  private allSecretBags(): readonly ConnectorSecretBag[] {
+    const bags: ConnectorSecretBag[] = [];
+    for (const rt of this.runtimes.values()) {
+      if (rt.secrets.entries.length > 0) bags.push(rt.secrets);
+    }
+    return bags;
+  }
+
+  redactText(text: string, generatedNumbers?: readonly { start: number; end: number }[]): string {
+    return scrubConnectorTextWithEdits(text, this.allSecretBags(), undefined, generatedNumbers).text;
+  }
+
+  redactValue<T>(value: T): T {
+    return scrubConnectorValue(value, this.allSecretBags(), { redactSecretKeys: true });
+  }
+
   callTool(params: {
     readonly connector: string;
     readonly tool: string;
@@ -799,6 +817,7 @@ export class ConnectorManager {
     readonly timeoutMs?: number | undefined;
     readonly abortSignal?: AbortSignal | undefined;
     readonly conversationId?: string | number | undefined;
+    readonly requireReadOnly?: boolean | undefined;
   }): Promise<ConnectorCallOutcome> {
     const rt = this.runtimes.get(params.connector);
     return executeConnectorCall(

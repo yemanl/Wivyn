@@ -546,7 +546,7 @@ export function scrubConnectorValue<T>(
     if (typeof current === 'string') return scrubConnectorText(current, secrets);
     if (typeof current === 'number' || typeof current === 'bigint') {
       const asText = String(current);
-      const scrubbed = scrubExactSecrets(asText, secrets);
+      const scrubbed = scrubConnectorText(asText, secrets);
       return scrubbed !== asText ? scrubbed : current;
     }
     if (current === null || current === undefined || typeof current !== 'object') return current;
@@ -561,7 +561,7 @@ export function scrubConnectorValue<T>(
         if (FORBIDDEN_KEYS.has(key)) continue;
         const scrubbedKey = scrubConnectorText(key, secrets);
         if (FORBIDDEN_KEYS.has(scrubbedKey)) continue;
-        if (redactKeys && isSecretKey(key)) {
+        if (redactKeys && (isSecretKey(key) || /^(?:cvv|cvc|card security code)$/i.test(key))) {
           if (typeof val === 'string') {
             const scrubbed = scrubConnectorText(val, secrets);
             out[scrubbedKey] = WHOLE_REDACTED_MARKER_RE.test(scrubbed.trim()) ? scrubbed : '[REDACTED]';

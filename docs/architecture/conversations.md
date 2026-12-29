@@ -100,6 +100,8 @@ Exploration uses read-only tools. Project-bound general subagents use isolated L
 A three-way merge compares the shared base, child result and current host content. Disjoint changes
 can merge. Conflicts return to the parent. For competing solutions, batch general tasks with
 `mode: "dry_run"`, compare results and explicitly apply or discard each staged branch.
+Core stores the workspace branch and mount with each child. After restart, an uncommitted mount
+cannot be reconstructed from a new fork. Core interrupts the batch if its original workspace is lost.
 This covers workspace edits only. Commands can still affect external files and services.
 
 Without a project, general tasks edit directly. A dry run requires a project and a general task.

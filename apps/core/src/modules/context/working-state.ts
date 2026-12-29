@@ -1,6 +1,19 @@
+import type { EntryRecord } from '@earendil-works/pi-durable';
 import type { Todo } from '@wivyn/protocol';
+import { extractFileOps, extractRecentFilePaths } from '../../runtime/context-files.js';
 import { estimateTextTokens } from '../../runtime/tokens.js';
 import { clampSurrogateEnd, sliceUnicodePrefix } from '../../runtime/tool-output.js';
+
+export { extractFileOps, extractRecentFilePaths };
+
+/**
+ * Extracts recently read or modified file paths from `codemode` tool results'
+ * `details.nestedEvidence` / `details.calls` (alongside direct file operations)
+ * for post-compaction working-state recovery.
+ */
+export function extractWorkingStateRecentFiles(entries: readonly EntryRecord[], limit = 5): string[] {
+  return extractRecentFilePaths(entries, limit);
+}
 
 export const MAX_WORKING_STATE_TOKENS = 1_200;
 export const INTERNAL_CONTEXT_LABEL = '[internal_context]';
@@ -249,8 +262,18 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   }
 
   // 5. Five most recently read or edited file paths (paths only, never contents)
+  // M3: Escape control characters (including line breaks) so unusual filenames cannot forge extra
+  // list entries or instructions inside the working-state reminder.
   if (hasFiles) {
-    const fileLines = input.recentFiles.slice(0, 5).map(path => `- ${path}`);
+    const sanitizePathForReminder = (rawPath: string): string =>
+      rawPath.replace(/[\x00-\x1f\x7f\u2028\u2029]/g, ch => {
+        if (ch === '\u2028' || ch === '\u2029') return '\\u' + ch.charCodeAt(0).toString(16);
+        if (ch === '\n') return '\\n';
+        if (ch === '\r') return '\\r';
+        if (ch === '\t') return '\\t';
+        return `\\x${ch.charCodeAt(0).toString(16).padStart(2, '0')}`;
+      });
+    const fileLines = input.recentFiles.slice(0, 5).map(path => `- ${sanitizePathForReminder(path)}`);
     pushSection(
       fitListSection(
         '### Recent Files',

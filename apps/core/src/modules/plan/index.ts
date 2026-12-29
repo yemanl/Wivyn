@@ -171,6 +171,7 @@ export default defineModule(ctx => {
         }),
       }),
       // Offered only while planning, through the `modelTools` planning writes.
+      callers: ['model'],
       deferred: true,
       replay: 'safe',
       async execute({ plan: planText, steps }, call, context) {

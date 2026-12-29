@@ -1,12 +1,15 @@
 import type { TaskBriefingOptions, TaskOrigin } from './ledger.js';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { configure, type Conversation, type ToolRegistration } from '@earendil-works/pi-durable';
+import { configure, ToolTask, type Conversation, type ToolRegistration } from '@earendil-works/pi-durable';
 import { TASK_LIMITS, TASK_TOOL, TaskDetailsSchema, type TaskKind, type TaskMode } from '@wivyn/protocol';
+import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import {
   BACKGROUND_CONTEXT,
   defineDoc,
   defineModule,
   defineTool,
+  effectOf,
+  hook,
   isExploreSafe,
   type ModuleTool,
   section,
@@ -102,6 +105,24 @@ const GUIDE = [
 ].join('\n');
 
 const SUBAGENT_BLOCKED = 'This tool is not permitted for this subagent role.';
+const WORKSPACE_UNAVAILABLE =
+  'Isolated LayerFS workspace is unavailable; refusing project-bound file execution to prevent direct host access.';
+
+const WORKSPACE_BOUND_FILE_TOOLS = new Set([
+  'read',
+  'write',
+  'edit',
+  'bash',
+  'grep',
+  'find',
+  'lsp',
+  'process_start',
+]);
+
+function isWorkspaceBoundFileTool(tool: ModuleTool | undefined): boolean {
+  if (!tool) return false;
+  return effectOf(tool) === 'files' || WORKSPACE_BOUND_FILE_TOOLS.has(tool.name);
+}
 
 const modeSchema = Type.Union([Type.Literal('apply'), Type.Literal('dry_run')], {
   description:
@@ -207,8 +228,36 @@ export default defineModule(ctx => {
     if (!tool || tool.name === TASK_TOOL || tool.waitsOnOwner) return false;
     const owner = ctx.toolModule(tool.name);
     if (owner?.rootOnly || (owner?.name === 'memory' && tool.name !== 'memory_recall')) return false;
+    if (tool.name === CODEMODE_TOOL_NAME) return true;
     if (role === 'explore' || parentPlanning) return isExploreSafe(tool);
     return true;
+  };
+
+  /**
+   * Resolves the active LayerFS workspace mount for a subagent conversation (M1).
+   * Restores from durable `SubagentDoc` if the live mount is still active, and reports
+   * `{ required: true, mount: undefined }` when a project-bound child's workspace is unavailable.
+   */
+  const resolveChildWorkspaceMount = (
+    conversationId: Conversation['id'],
+    sub: SubagentState,
+  ): {
+    readonly required: boolean;
+    readonly mount: { projectCwd: string; mountPath: string } | undefined;
+  } => {
+    if (!sub.workspaceProjectCwd) {
+      return { required: false, mount: childMounts.get(conversationId) };
+    }
+    const live = childMounts.get(conversationId);
+    if (live && workspaces.isManagedMountPath(live.mountPath)) {
+      return { required: true, mount: live };
+    }
+    if (sub.workspaceMountPath && workspaces.isManagedMountPath(sub.workspaceMountPath)) {
+      const restored = { projectCwd: sub.workspaceProjectCwd, mountPath: sub.workspaceMountPath };
+      childMounts.set(conversationId, restored);
+      return { required: true, mount: restored };
+    }
+    return { required: true, mount: undefined };
   };
 
   const toolsFor = (kind: TaskKind, parentPlanning: boolean, offered: readonly ToolRegistration[]) =>
@@ -229,6 +278,7 @@ export default defineModule(ctx => {
         'Run one subagent or a parallel batch. Explore is read-only. General tasks edit directly without a project. ' +
         'With a project, general tasks use separate LayerFS workspaces and auto-merge clean edits unless dry_run stages them for explicit apply or discard.',
       parameters,
+      callers: ['model'],
       replay: 'safe',
       executionMode: 'parallel',
       async execute(rawArgs, api, callCtx) {
@@ -516,12 +566,36 @@ export default defineModule(ctx => {
         const batchKey = isBatch ? await api.memo('batchKey', randomUUID(), callCtx) : requestIds[0]!;
         const turnKey = `${parent}:${rootRequestId ?? batchKey}`;
 
+        // An uncommitted LayerFS overlay belongs to its live mount. Forking or mounting
+        // a branch again cannot establish that it still contains the child's writes.
+        const prior = await api.commit(async tx => {
+          const owned = await tx.scanConversations({ ownerTaskId: api.taskId }, items.length);
+          for (const child of owned.items) {
+            const sub = await tx.doc(SubagentDoc, child.id);
+            if (sub.workspaceBranch || sub.workspaceProjectCwd) return owned.items.map(c => c.id);
+          }
+          return [];
+        }, callCtx);
+        if (prior.length) {
+          await Promise.all(prior.map(async id => {
+            const child = await api.conversation(id, callCtx);
+            await child?.abort(BACKGROUND_CONTEXT);
+          }));
+          return {
+            isError: true,
+            output: [{
+              type: 'text',
+              text: 'Subagent interrupted. Its original LayerFS workspace could not be recovered. Staged edits are unverified.',
+            }],
+          };
+        }
+
         const leases: Array<WorkspaceLease | null> = new Array(items.length).fill(null);
         try {
           await Promise.all(
             items.map(async (item, index) => {
               if (item.kind === 'general' && projectCwd) {
-                const branch = `t-${randomBytes(4).toString('hex')}`;
+                const branch = await api.memo('workspaceBranch-' + index, 't-' + randomBytes(4).toString('hex'), callCtx);
                 leases[index] = await workspaces.acquire({ turnKey, projectCwd, branch });
               }
             }),
@@ -553,6 +627,9 @@ export default defineModule(ctx => {
               subDoc.role = item.kind;
               subDoc.parentConversationId = parent;
               subDoc.parentPlanning = parentPlanning;
+              subDoc.workspaceProjectCwd = leases[i]?.projectCwd ?? null;
+              subDoc.workspaceBranch = leases[i]?.branch ?? null;
+              subDoc.workspaceMountPath = leases[i]?.mountPath ?? null;
               const conversationId = await conversations().child(tx, native, {
                 parent,
                 title: item.description.trim(),
@@ -563,6 +640,17 @@ export default defineModule(ctx => {
             }
             return result;
           }, callCtx);
+
+          // Install live mounts immediately after child creation/configuration before any child runs (M1).
+          for (let i = 0; i < children.length; i++) {
+            const lease = leases[i];
+            if (lease) {
+              childMounts.set(children[i]!.native, {
+                projectCwd: lease.projectCwd,
+                mountPath: lease.mountPath,
+              });
+            }
+          }
 
           const childStates: ChildOutcome[] = items.map((item, i) => ({
             conversationId: children[i]!.conversationId,
@@ -739,6 +827,25 @@ export default defineModule(ctx => {
     sections: [
       section('task', input => (input.agent.tools.some(t => t.name === TASK_TOOL) ? GUIDE : undefined)),
     ],
+    hooks: [
+      hook(ToolTask, {
+        beforeTool: async (call, api, callCtx) => {
+          const sub = await api.snapshot(SubagentDoc, api.conversationId, callCtx);
+          if (!sub?.role) return undefined;
+          const targetTool = ctx.tool(call.name);
+          if (!isPermittedForSubagent(sub.role, sub.parentPlanning, targetTool)) {
+            return { block: SUBAGENT_BLOCKED };
+          }
+          if (isWorkspaceBoundFileTool(targetTool)) {
+            const ws = resolveChildWorkspaceMount(api.conversationId, sub);
+            if (ws.required && !ws.mount) {
+              return { block: WORKSPACE_UNAVAILABLE };
+            }
+          }
+          return undefined;
+        },
+      }),
+    ],
     wraps: [
       {
         all: true,
@@ -747,10 +854,15 @@ export default defineModule(ctx => {
           async execute(args, call, callCtx) {
             const sub = await call.snapshot(SubagentDoc, call.conversationId, callCtx);
             if (!sub?.role) return tool.execute(args, call, callCtx);
-            if (!isPermittedForSubagent(sub.role, sub.parentPlanning, ctx.tool(tool.name))) {
+            const targetTool = ctx.tool(tool.name);
+            if (!isPermittedForSubagent(sub.role, sub.parentPlanning, targetTool)) {
               return { isError: true, output: [{ type: 'text', text: SUBAGENT_BLOCKED }] };
             }
-            const effectiveArgs = remapSubagentToolArgs(args, childMounts.get(call.conversationId));
+            const ws = resolveChildWorkspaceMount(call.conversationId, sub);
+            if (ws.required && !ws.mount && isWorkspaceBoundFileTool(targetTool)) {
+              return { isError: true, output: [{ type: 'text', text: WORKSPACE_UNAVAILABLE }] };
+            }
+            const effectiveArgs = remapSubagentToolArgs(args, ws.mount);
             const result = await tool.execute(effectiveArgs, call, callCtx);
             if (!result.control?.addTools?.length) return result;
             const safeAdded = result.control.addTools.filter((name: string) =>

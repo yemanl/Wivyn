@@ -747,6 +747,86 @@ export async function spillAndTruncate(input: SpillAndTruncateInput): Promise<Sp
   };
 }
 
+/**
+ * Writes a managed artifact (such as a redacted spill file or script-generated image) into
+ * `<dataDirectory>/tool-output/<conversationId>/<subDir?>/<fileName>` with symlink-safe directory
+ * validation and `0o600` file permissions.
+ */
+export async function writeManagedSpillArtifact(input: {
+  readonly dataDirectory: string;
+  readonly conversationId?: string | number | undefined;
+  readonly subDir?: string | undefined;
+  readonly fileName: string;
+  readonly data: string | Uint8Array;
+}): Promise<string> {
+  const canonicalDataDir = await ensureCanonicalDataDir(input.dataDirectory);
+  const pinnedRoot = await openPinnedSubdir(canonicalDataDir, TOOL_OUTPUT_DIR_NAME);
+  let pinnedConv: PinnedDir | undefined;
+  let pinnedSub: PinnedDir | undefined;
+  try {
+    const convSegment = sanitizePathSegment(input.conversationId, 'shared');
+    pinnedConv = await openPinnedSubdir(pinnedRoot.path, convSegment);
+    let targetDir = pinnedConv;
+    let targetLabel = convSegment;
+    if (input.subDir) {
+      const subSegment = sanitizePathSegment(input.subDir, 'artifact');
+      pinnedSub = await openPinnedSubdir(pinnedConv.path, subSegment);
+      targetDir = pinnedSub;
+      targetLabel = subSegment;
+    }
+
+    const safeFileName = sanitizePathSegment(input.fileName, 'artifact.bin');
+    const candidate = join(targetDir.path, safeFileName);
+    const useLinuxFdAnchor = process.platform === 'linux';
+    const openTarget = useLinuxFdAnchor ? `/proc/self/fd/${targetDir.handle.fd}/${safeFileName}` : candidate;
+
+    await verifyPinnedDirIntact(pinnedRoot, TOOL_OUTPUT_DIR_NAME);
+    await verifyPinnedDirIntact(pinnedConv, convSegment);
+    if (pinnedSub) await verifyPinnedDirIntact(pinnedSub, targetLabel);
+
+    // Each execution owns an immutable directory. Never unlink a previous run on replay.
+    const fileHandle = await open(openTarget, EXCLUSIVE_FILE_FLAGS, 0o600);
+    let openedStat: { dev: number; ino: number } | undefined;
+    try {
+      const fstat = await fileHandle.stat();
+      openedStat = { dev: fstat.dev, ino: fstat.ino };
+      await verifyPinnedDirIntact(pinnedRoot, TOOL_OUTPUT_DIR_NAME);
+      await verifyPinnedDirIntact(pinnedConv, convSegment);
+      if (pinnedSub) await verifyPinnedDirIntact(pinnedSub, targetLabel);
+      const cstat = await lstat(candidate);
+      if (cstat.isSymbolicLink() || cstat.dev !== fstat.dev || cstat.ino !== fstat.ino) {
+        throw new Error(`Artifact path no longer matches opened handle: ${safeFileName}`);
+      }
+      if (typeof input.data === 'string') {
+        await fileHandle.writeFile(input.data, 'utf8');
+      } else {
+        await fileHandle.writeFile(input.data);
+      }
+    } catch (writeErr) {
+      await fileHandle.close().catch(() => {});
+      if (useLinuxFdAnchor) {
+        await unlink(openTarget).catch(() => {});
+      } else if (openedStat) {
+        try {
+          const cstat = lstatSync(candidate);
+          if (!cstat.isSymbolicLink() && cstat.dev === openedStat.dev && cstat.ino === openedStat.ino) {
+            unlinkSync(candidate);
+          }
+        } catch {
+          // Preserve original error.
+        }
+      }
+      throw writeErr;
+    }
+    await fileHandle.close();
+    return candidate;
+  } finally {
+    if (pinnedSub) await pinnedSub.handle.close().catch(() => {});
+    if (pinnedConv) await pinnedConv.handle.close().catch(() => {});
+    await pinnedRoot.handle.close().catch(() => {});
+  }
+}
+
 /** Counts `.txt` spill files stored for one conversation under `<dataDirectory>/tool-output/<id>/`. */
 export async function countSpillFiles(
   dataDirectory: string | undefined,
@@ -851,7 +931,11 @@ export function extractTrustedToolSpillPath(
     if (candidate && !/[\x00-\x1f\x7f]/.test(candidate)) return candidate;
     return undefined;
   }
-  if (message.toolName === 'connector_call' || message.toolName === 'web_fetch') {
+  if (
+    message.toolName === 'connector_call' ||
+    message.toolName === 'web_fetch' ||
+    message.toolName === 'codemode'
+  ) {
     const details = (message as { details?: unknown }).details;
     if (!isRecord(details)) return undefined;
     if (isTrustedSpillPath(details.spillPath, options?.allowedSpillDirs)) {

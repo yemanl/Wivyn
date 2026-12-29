@@ -1,8 +1,21 @@
 import { normalize } from 'node:path';
 import type { EntryId, EntryRecord, LiveState } from '@earendil-works/pi-durable';
 import { ASK_TOOL } from '@wivyn/protocol';
+import {
+  CODEMODE_TOOL_NAME,
+  commandDigestOf,
+  evaluateFullCommandForCheck,
+  normalizeShellCommand,
+  VERIFICATION_CHECK_PATTERN,
+} from '../../runtime/codemode-evidence.js';
 import { defineDoc } from '../../runtime/module.js';
 import type { TurnChangeRecord } from '../changes/index.js';
+import {
+  ingestCodemodeNestedEvidence,
+  type EditOrderEntry,
+  type ProcessLaunchRecord,
+  type VerificationOrderEntry,
+} from './evidence-codemode.js';
 
 
 export const MAX_KEPT_TURNS = 200;
@@ -124,30 +137,19 @@ const PROBE_COMMAND_PREFIX =
 
 // Only single commands have an unambiguous exit status. Never infer success from
 // a word in an argument, a quoted string, a pipeline or a trailing command.
-const CHECK = new RegExp('^(?:' + [
-  /(?:pnpm|npm|yarn|bun) (?:run )?(?:test|typecheck|lint|build|check|verify)(?::[\w-]+)?/,
-  /(?:cargo|go|swift|dotnet|mvn|gradle) (?:test|check|build|clippy|vet)/,
-  /make (?:test|check|lint|build|verify)/,
-  /(?:uv|poetry) run (?:pytest|ruff|mypy|pyright|python3? -m (?:pytest|unittest))/,
-  /(?:vitest|jest|mocha|pytest|ava|tap|ctest|rspec|phpunit|tsc|eslint|biome|ruff|mypy|flake8|pyright)/,
-  /python3? -m (?:pytest|unittest)/,
-  /(?:node|bash|sh|python3?) (?:--test|--check|(?:[\w./-]*\/)?(?:[\w.-]*[.-])?(?:check|test|verify)(?:[.-][\w.-]+)?)/,
-].map(pattern => pattern.source).join('|') + ')(?= |$)');
+const CHECK = VERIFICATION_CHECK_PATTERN;
 
 const MENTIONED_CHECK = new RegExp('(?:^|\\s)' + CHECK.source.slice(1));
 
 function normalizeCommand(command: string) {
-  return command.trim().replace(/[ \t]+/g, ' ');
+  return normalizeShellCommand(command);
 }
 
 function checkCommand(command: string, required: readonly string[] = []): string | undefined {
+  const checked = evaluateFullCommandForCheck(command);
+  if (!checked.commandEligibleForCheck) return undefined;
   const normalized = normalizeCommand(command);
-  if (/[;&|`$<>\n()]/.test(command) || /^(?:echo|printf|true|false|help|type|which)(?: |$)/.test(normalized)) return undefined;
-  if (/^(?:(?:pnpm|npm|yarn|bun) (?:run |exec )?)?vitest list(?: |$)/.test(normalized)) return undefined;
-  if (/^go test .*(?:^| )-c(?: |$)/.test(normalized)) return undefined;
-  const option = /^(?:-[hV?]|-list|--(?:help|version|dry-run|collect-?only|co|listTests|list-tests|showConfig|show-config|print-config|show-files|show-settings|list|no-run|fixtures|markers|setup-plan|trace-config|listFilesOnly))(?:=|$)/;
-  if (normalized.split(' ').some(arg => option.test(arg.replace(/['"]/g, '')))) return undefined;
-  return CHECK.test(normalized) || required.includes(normalized) ? normalized : undefined;
+  return checked.commandMatchesKnownCheck || required.includes(normalized) ? normalized : undefined;
 }
 
 function requiredChecks(prompt: string): string[] {
@@ -323,11 +325,29 @@ export function classifyCommandKind(
   ownerMessage: string,
   hasFileEditsSoFar: boolean,
   required = requiredChecks(ownerMessage),
+  preTruncation?: {
+    readonly commandEligibleForCheck?: boolean | undefined;
+    readonly commandMatchesKnownCheck?: boolean | undefined;
+    readonly commandDigest?: string | undefined;
+    readonly commandTruncated?: boolean | undefined;
+    readonly requiredDigests?: ReadonlyMap<string, string> | undefined;
+  },
 ): 'verification' | 'probe' | 'command' {
   const trimmed = command.trim();
   if (!trimmed) return 'command';
   if (PROBE_COMMAND_PREFIX.test(trimmed)) return 'probe';
   if (!hasFileEditsSoFar && promptHasReadOnlyConstraint(ownerMessage)) return 'probe';
+  if (preTruncation?.commandEligibleForCheck !== undefined) {
+    if (preTruncation.commandEligibleForCheck) {
+      const matchedRequired =
+        (preTruncation.commandDigest !== undefined &&
+          preTruncation.requiredDigests?.has(preTruncation.commandDigest)) ||
+        (!preTruncation.commandDigest && !preTruncation.commandTruncated && required.includes(normalizeCommand(trimmed)));
+      if (preTruncation.commandMatchesKnownCheck || matchedRequired) return 'verification';
+    }
+    if (!hasFileEditsSoFar) return 'probe';
+    return 'command';
+  }
   if (checkCommand(trimmed, required)) return 'verification';
   if (!hasFileEditsSoFar) return 'probe';
   return 'command';
@@ -424,14 +444,22 @@ export function extractTurnCompletionEvidence(params: {
     { entryId: EntryId; isError: boolean; invalid: boolean; details: Record<string, unknown> | undefined }
   >();
   const required = requiredChecks(ownerMessage);
+  const requiredDigests = new Map<string, string>(
+    required.map(cmd => [commandDigestOf(cmd), cmd]),
+  );
   const attempts = new Map<string, EvidenceVerificationRun>();
-  const processes = new Map<string, ToolCallMeta>();
+  const processes = new Map<string, ProcessLaunchRecord>();
+  const seenNestedExecutionIds = new Set<string>();
   const filesEdited: EvidenceFileEdit[] = [];
+  const editOrders: EditOrderEntry[] = [];
   const verifications: EvidenceVerificationRun[] = [];
+  const verificationOrders = new Map<EvidenceVerificationRun, VerificationOrderEntry>();
+  const verificationCommandKeys = new Map<EvidenceVerificationRun, string>();
   const sourcesRead: EvidenceSourceRead[] = [];
   const subagentConflicts: EvidenceSubagentConflict[] = [];
   const askCalls: Array<{ callId: string; question: string }> = [];
   let totalToolCalls = 0;
+  let codemodeUnknownEffects = false;
   const shellStates = new Map<string, string>();
   const resolutions = new Map<string, number>();
 
@@ -495,8 +523,45 @@ export function extractTurnCompletionEvidence(params: {
           timestamp: ts,
           viaSubagent: false,
         });
+        editOrders.push({ entryId: entry.id });
         shellStates.delete(matched.path);
         resolutions.set(matched.path, meta?.entryId ?? 0);
+        continue;
+      }
+
+      if (toolName === CODEMODE_TOOL_NAME) {
+        ingestCodemodeNestedEvidence({
+          entryId: entry.id,
+          callId,
+          isError,
+          metaEntryId: meta?.entryId ?? null,
+          fallbackTimestamp: ts,
+          details,
+          ownerMessage,
+          required,
+          requiredDigests,
+          turnChanges,
+          seenNestedExecutionIds,
+          filesEdited,
+          editOrders,
+          verifications,
+          verificationOrders,
+          verificationCommandKeys,
+          attempts,
+          processes,
+          sourcesRead,
+          shellStates,
+          resolutions,
+          markUnknownEffects: () => {
+            codemodeUnknownEffects = true;
+          },
+          sourceReadTools: SOURCE_READ_TOOLS,
+          matchTrackedFile: rawPath => matchTrackedFile(rawPath, turnChanges),
+          parseExitCodeFromText,
+          classifyCommandKind,
+          extractSourceTarget,
+          stringArray,
+        });
         continue;
       }
 
@@ -536,6 +601,7 @@ export function extractTurnCompletionEvidence(params: {
                 timestamp: ts,
                 viaSubagent: true,
               });
+              editOrders.push({ entryId: entry.id });
             }
             if (isApply) {
               for (const path of mergedPaths) resolutions.set(matchTrackedFile(path, turnChanges).path, meta?.entryId ?? 0);
@@ -576,8 +642,8 @@ export function extractTurnCompletionEvidence(params: {
           exitCode,
           kind,
         });
-        attempts.set(callId || String(entry.id), verifications.at(-1)!);
-        const observation = turnChanges?.shellFailures?.find(item => item.callId === callId) ?? details;
+        attempts.set('bash:' + entry.id, verifications.at(-1)!);
+        const observation = turnChanges?.shellFailures?.find(item => typeof details?.shellTaskId === 'string' && item.taskId === details.shellTaskId) ?? details;
         const changed = new Set(stringArray(observation?.observedChanges));
         if (Array.isArray(observation?.fileStates)) {
           for (const state of observation.fileStates) {
@@ -589,24 +655,60 @@ export function extractTurnCompletionEvidence(params: {
         }
         for (const path of changed) {
           filesEdited.push({ ...matchTrackedFile(path, turnChanges), toolName, callId, entryId: entry.id, timestamp: ts, viaSubagent: false });
+          editOrders.push({ entryId: entry.id });
         }
         continue;
       }
 
       if (toolName === 'process_start' || toolName === 'process_output') {
         const id = toolName === 'process_start' ? details?.id : meta?.arguments.id;
-        if (toolName === 'process_start' && meta && !isError && typeof id === 'string') processes.set(id, meta);
-        const start = toolName === 'process_start' ? meta : typeof id === 'string' ? processes.get(id) : undefined;
+        if (toolName === 'process_start' && meta && !isError && typeof id === 'string') {
+          processes.set(id, { ...meta, callId: 'process:' + meta.entryId + ':' + meta.callId,
+            ...evaluateFullCommandForCheck(String(meta.arguments.command ?? '')) });
+        }
+        const start: ProcessLaunchRecord | undefined =
+          typeof id === 'string' ? processes.get(id) : toolName === 'process_start' ? meta : undefined;
         const command = typeof start?.arguments.command === 'string' ? start.arguments.command.trim() : '';
         const exitCode = typeof details?.exitCode === 'number' ? details.exitCode : null;
-        const passed = details?.status === 'exited' && exitCode === 0 && !details.signal && start &&
-          (toolName === 'process_start' || (id === details.id && details.command === command));
-        verifications.push({
-          callId, toolName, command, entryId: entry.id, startEntryId: start?.entryId ?? null, timestamp: ts,
+        const detailsCmd = typeof details?.command === 'string' ? details.command : undefined;
+        const commandMatches =
+          toolName === 'process_start' ||
+          (id === details?.id &&
+            detailsCmd !== undefined && commandDigestOf(detailsCmd) === (start?.commandDigest ?? commandDigestOf(command)));
+        const passed =
+          details?.status === 'exited' &&
+          exitCode === 0 &&
+          !details.signal &&
+          Boolean(start) &&
+          commandMatches;
+        const preTruncation =
+          start && start.commandEligibleForCheck !== undefined
+            ? {
+                commandEligibleForCheck: start.commandEligibleForCheck,
+                commandMatchesKnownCheck: start.commandMatchesKnownCheck,
+                commandDigest: start.commandDigest,
+                commandTruncated: start.commandTruncated,
+                requiredDigests,
+              }
+            : undefined;
+        const run: EvidenceVerificationRun = {
+          callId,
+          toolName,
+          command,
+          entryId: entry.id,
+          startEntryId: start?.entryId ?? null,
+          timestamp: ts,
           exitStatus: isError ? 'failed' : passed ? 'passed' : details?.status === 'running' ? 'running' : 'failed',
-          exitCode, kind: classifyCommandKind(command, ownerMessage, filesEdited.length > 0, required),
-        });
-        if (start) attempts.set(start.callId, verifications.at(-1)!);
+          exitCode,
+          kind: classifyCommandKind(command, ownerMessage, filesEdited.length > 0, required, preTruncation),
+        };
+        verifications.push(run);
+        // M4: Propagate nested process launch ordering into direct `process_output` runs.
+        if (start?.order) {
+          verificationOrders.set(run, start.order);
+        }
+        if (start?.commandDigest) verificationCommandKeys.set(run, start.commandDigest);
+        if (start) attempts.set(start.callId, run);
         continue;
       }
 
@@ -682,22 +784,58 @@ export function extractTurnCompletionEvidence(params: {
 
   const lastEditEntryId = filesEdited.length > 0 ? Math.max(...filesEdited.map(edit => edit.entryId)) : null;
 
+  const compareVerificationStart = (a: EvidenceVerificationRun, b: EvidenceVerificationRun): number => {
+    const aEntry = a.startEntryId ?? 0;
+    const bEntry = b.startEntryId ?? 0;
+    if (aEntry !== bEntry) return aEntry - bEntry;
+    const oa = verificationOrders.get(a);
+    const ob = verificationOrders.get(b);
+    if (oa?.parentKey && oa.parentKey === ob?.parentKey) {
+      if (oa.orderAmbiguous || ob.orderAmbiguous || oa.startSeq === undefined || ob.startSeq === undefined) {
+        return 0;
+      }
+      return oa.startSeq - ob.startSeq;
+    }
+    return 0;
+  };
+
+  const isVerificationStaleForEdit = (
+    run: EvidenceVerificationRun,
+    edit: EditOrderEntry,
+  ): boolean => {
+    const order = verificationOrders.get(run);
+    if (order?.parentKey && edit.parentKey && order.parentKey === edit.parentKey) {
+      // H3: When intra-script ordering cannot be proven, conservatively classify as stale.
+      if (
+        order.orderAmbiguous ||
+        edit.orderAmbiguous ||
+        order.startSeq === undefined ||
+        edit.endSeq === undefined
+      ) {
+        return true;
+      }
+      return order.startSeq <= edit.endSeq;
+    }
+    return (run.startEntryId ?? 0) <= edit.entryId;
+  };
+
   const latest = new Map<string, EvidenceVerificationRun>();
   for (const run of attempts.values()) {
     if (run.kind !== 'verification' || run.startEntryId === null) continue;
-    const key = normalizeCommand(run.command);
+    const key = verificationCommandKeys.get(run) ?? commandDigestOf(run.command);
     const prior = latest.get(key);
+    const cmp = prior ? compareVerificationStart(run, prior) : 1;
     // Only a later launch can supersede a failed or still-running peer.
-    if (!prior || run.startEntryId > prior.startEntryId! ||
-        (run.startEntryId === prior.startEntryId && run.exitStatus !== 'passed')) latest.set(key, run);
+    if (!prior || cmp > 0 || (cmp === 0 && run.exitStatus !== 'passed')) latest.set(key, run);
   }
-  const relevant = required.length ? required.map(command => latest.get(command)) : [...latest.values()];
+  const relevant = required.length ? required.map(command => latest.get(commandDigestOf(command))) : [...latest.values()];
   const passed = relevant.filter((run): run is EvidenceVerificationRun => run?.exitStatus === 'passed');
   const lastPassingVerificationEntryId = passed.length && passed.length === relevant.length
     ? Math.max(...passed.map(run => run.entryId)) : null;
-  const hasUnknownShellEffects = Boolean(turnChanges?.hasUnknownEffects);
-  const staleVerification = lastEditEntryId !== null &&
-    passed.some(run => (run.startEntryId ?? 0) <= lastEditEntryId);
+  const hasUnknownShellEffects = Boolean(turnChanges?.hasUnknownEffects || codemodeUnknownEffects);
+  const staleVerification =
+    editOrders.length > 0 &&
+    passed.some(run => editOrders.some(edit => isVerificationStaleForEdit(run, edit)));
   const gaps: EvidenceGapCode[] = [];
   if (!filesEdited.length && !promptHasReadOnlyConstraint(ownerMessage) &&
       (promptRequestsFixAndVerify(ownerMessage) || claimsFix(candidateAnswerText, ownerMessage))) {

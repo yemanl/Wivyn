@@ -125,6 +125,7 @@ export function automationTools(actions: () => AutomationToolActions): ModuleToo
       name: ROUTINE_SILENT_TOOL,
       description:
         'Report that a routine run found nothing new or actionable to notify the owner about, ending the routine turn silently.',
+      callers: ['model'],
       replay: 'safe',
       parameters: Type.Object({
         reason: Type.Optional(

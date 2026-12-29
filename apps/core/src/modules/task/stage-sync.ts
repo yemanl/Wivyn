@@ -1,6 +1,9 @@
+import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { lstat, readdir, unlink } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { isTextBuffer } from './merge.js';
 
@@ -18,19 +21,68 @@ export type ManifestFileMeta = {
 
 export type ProjectManifest = Record<string, ManifestFileMeta>;
 
-/**
- * Rewrites an absolute path inside `projectCwd` to its corresponding path inside `mountPath`
- * so subagents given host paths by a parent prompt stay strictly inside their LayerFS workspace.
- */
+// Resolve existing ancestors too, including a symlink to the project followed by a new file.
+function canonicalTarget(path: string): string {
+  let ancestor = path;
+  while (true) {
+    try {
+      return join(realpathSync.native(ancestor), relative(ancestor, path));
+    } catch (error) {
+      // ENOTDIR/EACCES/ELOOP: leave the path as written so Pi's own tool reports the file error.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return path;
+      if (ancestor === dirname(ancestor)) return path;
+      ancestor = dirname(ancestor);
+    }
+  }
+}
+
 export function remapHostPathToWorkspace(rawPath: string, projectCwd: string, mountPath: string): string {
-  if (!rawPath || !rawPath.startsWith('/')) return rawPath;
-  const normRaw = rawPath.replace(/^\/private(?=\/(?:tmp|var|etc)\/)/, '');
-  const normProj = projectCwd.replace(/^\/private(?=\/(?:tmp|var|etc)\/)/, '').replace(/\/+$/, '');
-  if (normRaw === normProj) return mountPath;
-  if (normRaw.startsWith(`${normProj}/`)) {
-    return join(mountPath, normRaw.slice(normProj.length + 1));
+  if (!rawPath) return rawPath;
+  let path = rawPath;
+  if (path === '~' || path.startsWith('~/')) path = join(homedir(), path.slice(2));
+  if (path.startsWith('file://')) {
+    try {
+      path = fileURLToPath(path);
+    } catch {
+      // Pi treats malformed URLs as ordinary relative paths.
+    }
+  }
+  const target = resolve(mountPath, path);
+  const map = (root: string, candidate: string) => {
+    const suffix = relative(root, candidate);
+    return suffix === '..' || suffix.startsWith('../') ? undefined : join(mountPath, suffix);
+  };
+  const normalize = (p: string) => resolve(p).replace(/^\/private(?=\/(?:tmp|var|etc)(?:\/|$))/, '');
+  const direct = map(normalize(projectCwd), normalize(target))
+    ?? map(canonicalTarget(resolve(projectCwd)), canonicalTarget(target));
+  if (direct !== undefined) return direct;
+  // Pi's `read`/`edit` fall back to alternate spellings of the given path (Unicode spaces, NFD accents,
+  // curly apostrophes, narrow no-break space before AM/PM). If any spelling Pi may open lands inside the
+  // project, remap it too, so an isolated workspace never reaches the host project through a spelling variant.
+  for (const spelling of readToolSpellings(target)) {
+    if (spelling === target) continue;
+    const mapped = map(normalize(projectCwd), normalize(spelling))
+      ?? map(canonicalTarget(resolve(projectCwd)), canonicalTarget(spelling));
+    if (mapped !== undefined) return mapped;
   }
   return rawPath;
+}
+
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+
+/** Mirror of Pi Durable `resolveReadToolPath()` spellings, plus the reverse apostrophe and NFC forms. */
+function readToolSpellings(path: string): string[] {
+  const out = new Set<string>();
+  for (const base of [path, path.replace(UNICODE_SPACES, ' ')]) {
+    for (const a of [base, base.replace(/'/g, '\u2019'), base.replace(/\u2019/g, "'")]) {
+      for (const form of [a, a.normalize('NFC'), a.normalize('NFD')]) {
+        out.add(form);
+        out.add(form.replace(/ (AM|PM)\./gi, '\u202F$1.'));
+        out.add(form.replace(/\u202F(AM|PM)\./gi, ' $1.'));
+      }
+    }
+  }
+  return [...out];
 }
 
 /**

@@ -58,6 +58,7 @@ export function explorationTools(ctx: ModuleContext): ModuleTool[] {
     ...defineTool({
       name: EXPLORATION_DEFER_TOOL,
       description: 'Defer an unresolved pulse exploration so the curiosity stays open.',
+      callers: ['model'],
       deferred: true,
       replay: 'safe',
       parameters: Type.Object({

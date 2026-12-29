@@ -1,5 +1,6 @@
 import type { Message } from '@earendil-works/pi-ai';
 import type { EntryRecord } from '@earendil-works/pi-durable';
+import { CODEMODE_TOOL_NAME, parseCodemodeNestedEvidence } from './codemode-evidence.js';
 
 export const MAX_COMPACTION_FILE_LIST = 25;
 
@@ -129,33 +130,55 @@ function normalizeFileTool(name: string): 'read' | 'modify' | undefined {
   return normalized === 'read' ? 'read' : 'modify';
 }
 
-function isFailedNestedCall(item: Record<string, unknown>): boolean {
-  if (item.isError === true || item.ok === false) return true;
-  if (typeof item.error === 'string' && item.error.trim().length > 0) return true;
-  if (item.status === 'error' || item.status === 'failed') return true;
-  return false;
+function extractPiCallRowPath(item: Record<string, unknown>): string | undefined {
+  // A subject is display metadata. Require complete arguments and reject conflicting paths.
+  const fromSubject = extractPathArg(item.subject);
+  if (typeof item.args === 'string' && item.args.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(item.args) as unknown;
+      const path = extractPathArg(parsed);
+      return fromSubject && fromSubject !== path ? undefined : path;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
 }
 
-function scanNestedCallArray(list: unknown, ops: OpSets): void {
-  if (!Array.isArray(list)) return;
-  for (const item of list) {
-    if (!isRecord(item) || isFailedNestedCall(item)) continue;
-    const name =
-      typeof item.name === 'string'
-        ? item.name
-        : typeof item.tool === 'string'
-          ? item.tool
-          : typeof item.toolName === 'string'
-            ? item.toolName
-            : undefined;
-    if (!name) continue;
-    const kind = normalizeFileTool(name);
+function scanValidatedNestedEvidence(raw: unknown, ops: OpSets): void {
+  const parsed = parseCodemodeNestedEvidence(raw);
+  for (const item of parsed) {
+    if (item.isError || item.uncertainEffect) continue;
+    const kind = normalizeFileTool(item.toolName);
     if (!kind) continue;
-    const args = item.arguments ?? item.args ?? item.subject ?? item.input;
-    const path = extractPathArg(args);
-    if (!path) continue;
+    const path = extractPathArg(item.arguments);
+    if (!path || path.includes('[REDACTED') || path.endsWith('…') || path.endsWith('...')) continue;
     recordOp(kind, path, ops);
   }
+}
+
+function scanPiCodemodeCallRows(list: unknown, ops: OpSets): void {
+  if (!Array.isArray(list)) return;
+  for (const item of list) {
+    // M3: Require positive confirmation of a known Pi `CodemodeNestedCall` row (`id`, `name`, `status === 'ok'`).
+    if (!isRecord(item)) continue;
+    if (typeof item.id !== 'number' || !Number.isSafeInteger(item.id) || item.id < 1) continue;
+    if (item.status !== 'ok') continue;
+    if (typeof item.name !== 'string') continue;
+    const kind = normalizeFileTool(item.name);
+    if (!kind) continue;
+    const path = extractPiCallRowPath(item);
+    if (!path || path.includes('[REDACTED') || path.endsWith('…') || path.endsWith('...')) continue;
+    recordOp(kind, path, ops);
+  }
+}
+
+function scanCodemodeDetails(details: Record<string, unknown>, ops: OpSets): void {
+  if ('nestedEvidence' in details || 'nestedEvidenceMeta' in details) {
+    scanValidatedNestedEvidence(details.nestedEvidence, ops);
+    return;
+  }
+  scanPiCodemodeCallRows(details.calls, ops);
 }
 
 function scanCompactionTag(
@@ -231,8 +254,9 @@ function scanDirectMessage(
 
     const details = (message as { details?: unknown }).details;
     if (isRecord(details)) {
-      scanNestedCallArray(details.nestedCalls, directOps);
-      scanNestedCallArray(details.calls, directOps);
+      if (message.toolName.trim().toLowerCase() === CODEMODE_TOOL_NAME) {
+        scanCodemodeDetails(details, directOps);
+      }
     }
   }
 }
@@ -273,10 +297,14 @@ export function extractFileOps(
       }
 
       if (entry.kind === 'pi.tool-result' && isRecord(entry.data)) {
-        scanNestedCallArray(entry.data.nestedCalls, directOps);
-        if (isRecord(entry.data.details)) {
-          scanNestedCallArray(entry.data.details.nestedCalls, directOps);
-          scanNestedCallArray(entry.data.details.calls, directOps);
+        const isCodemodeEntry =
+          (typeof entry.data.toolName === 'string' &&
+            entry.data.toolName.trim().toLowerCase() === CODEMODE_TOOL_NAME) ||
+          (entry.model ?? []).some(
+            m => m.role === 'toolResult' && m.toolName.trim().toLowerCase() === CODEMODE_TOOL_NAME,
+          );
+        if (isCodemodeEntry && isRecord(entry.data.details)) {
+          scanCodemodeDetails(entry.data.details, directOps);
         }
       }
       for (const msg of entry.model ?? []) {
