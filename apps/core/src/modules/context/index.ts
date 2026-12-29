@@ -347,7 +347,7 @@ export default defineModule(ctx => {
       tasks = active.tasks.map(row => ({
         id: row.id,
         status: row.status,
-        kind: row.kind,
+        kind: row.role,
         description: row.description,
       }));
     }

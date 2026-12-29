@@ -92,9 +92,11 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
     for (const call of f.calls) {
       assert.equal(call.messages.filter(item => item.role === 'user').length, 1);
       assert.deepEqual((call.tools ?? []).map(tool => tool.function.name).sort(), [
+        'agent_branch',
         'ask_owner',
         'bash',
         'briefing_generate',
+        'close_agent',
         'codemode',
         'edit',
         'find',
@@ -112,11 +114,14 @@ test('native A/B/C isolation, independent work, scoped retries, archived metadat
         'reminder_cancel',
         'reminder_list',
         'reminder_set',
+        'resume_agent',
         'routine_report_silent',
+        'send_input',
         'session_search',
-        'task',
+        'spawn_agent',
         'todo_write',
         'tool_search',
+        'wait_agent',
         'web_fetch',
         'web_search',
         'write',

@@ -4,467 +4,969 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { SubmissionSchema } from '@wivyn/protocol';
-import { defineModule } from '../../runtime/module.js';
-import { gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
+import {
+  SUBAGENT_TOOLS,
+  SubmissionSchema,
+  type AgentStatus,
+} from '@wivyn/protocol';
+import { BACKGROUND_CONTEXT, defineModule, defineTool, type ModuleContext, Type } from '../../runtime/module.js';
+import { chunk, gateway, openCore, settled, streamed, toolCalls, until } from '../../testing/core.js';
+import { sanitizeEntriesForForkContext } from './fork-context.js';
 import { resolveLayerFSBinaries } from './layerfs.js';
-import { TurnWorkspaceManager } from './workspace.js';
 
-type Body = { messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] };
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
+type Body = {
+  model?: string;
+  reasoning_effort?: string;
+  messages: { role: string; content: unknown; tool_calls?: unknown[] }[];
+  tools?: { function: { name: string } }[];
+};
 
 const toolsOf = (body: Body) => (body.tools ?? []).map(t => t.function.name);
 
-test('rejects a dry run without a project before starting any child in the batch', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-no-project-'));
-  let childStarted = false;
-  const server = await gateway(async (body: Body, response) => {
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user'));
-    if (lastUser.includes('CHILD_PROBE')) childStarted = true;
-    if (lastUser.includes('PARENT_PROBE') && !body.messages.some(m => m.role === 'tool')) {
-      response.end(toolCalls({
-        id: 'invalid_batch', name: 'task', arguments: { tasks: [
-          { kind: 'general', description: 'Write', prompt: 'CHILD_PROBE_A' },
-          { kind: 'general', description: 'Stage', prompt: 'CHILD_PROBE_B', mode: 'dry_run' },
-        ] },
-      }));
-      return;
-    }
-    response.end(streamed('Done'));
-  });
-  const core = await openCore(root, { env: server.env() });
-  try {
-    const conversationId = await core.root();
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'PARENT_PROBE',
-    }));
-    const result = await settled(core, conversationId);
-    const task = result.items.find(item => item.type === 'tool' && item.name === 'task');
-    assert.ok(task?.type === 'tool' && task.status === 'error');
-    assert.match(task.output, /dry_run.*project/);
-    assert.equal(childStarted, false);
-  } finally {
-    await core.close();
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
+function lastUserText(body: Body): string {
+  const found = [...body.messages].reverse().find(m => m.role === 'user');
+  if (!found) return '';
+  return typeof found.content === 'string' ? found.content : JSON.stringify(found.content);
+}
 
-test('explore and general subagents enforce metadata-driven tool roles, plan constraints, single-level isolation and clean search indexing', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-roles-'));
-  const project = join(root, 'project');
-  await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'notes.md'), 'TARGET_FACT_42\n');
+function toolMsgsSinceLastUser(body: Body): { content: string }[] {
+  const idx = body.messages.map(m => m.role).lastIndexOf('user');
+  return body.messages
+    .slice(idx + 1)
+    .filter(m => m.role === 'tool')
+    .map(m => ({ content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }));
+}
+
+function systemText(body: Body): string {
+  return body.messages
+    .filter(m => m.role === 'system')
+    .map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+    .join('\n');
+}
+
+test('roles, Codex instructions, plan mode, hidden child list, and dry_run validation without project', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-roles-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const workDir = join(root, 'work');
+  await mkdir(workDir, { recursive: true });
+  const notesPath = join(workDir, 'notes.md');
+  await writeFile(notesPath, 'TARGET_FACT_42\n');
+  const outPath = join(workDir, 'worker-out.txt');
 
   const childToolSets: Record<string, string[]> = {};
-  const server = await gateway(async (body: Body, response) => {
+  const childSystems: Record<string, string> = {};
+
+  const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
-    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
-    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+    const prompt = lastUserText(body);
+    const tools = toolMsgsSinceLastUser(body);
 
-    // Subagent: explore
-    if (lastUser.includes('SUBAGENT_EXPLORE_PROMPT')) {
-      childToolSets.explore = toolsOf(body);
-      if (!toolMsgs.length) {
-        response.end(toolCalls(
-          { id: 'exp_read', name: 'read', arguments: { path: join(project, 'notes.md') } },
-          { id: 'exp_search', name: 'memory_recall', arguments: { query: 'EARLIER_CHAT_TOKEN' } },
-        ));
+    if (prompt.startsWith('[Subagent ')) {
+      response.end(streamed('Ack'));
+      return;
+    }
+    if (prompt.includes('EXPLORER_PROBE')) {
+      childToolSets.explorer = toolsOf(body);
+      childSystems.explorer = systemText(body);
+      if (tools.length === 0) {
+        response.end(toolCalls({ id: 'exp-read', name: 'read', arguments: { path: notesPath } }));
         return;
       }
-      response.end(streamed(`Explore report: ${JSON.stringify(toolMsgs)}`));
+      response.end(streamed(`Explorer found: ${tools[0]!.content.trim()}`));
       return;
     }
 
-    // Subagent: general
-    if (lastUser.includes('SUBAGENT_GENERAL_PROMPT')) {
-      childToolSets.general = toolsOf(body);
-      if (!toolMsgs.length) {
-        response.end(toolCalls({ id: 'gen_write', name: 'write', arguments: { path: 'out.txt', content: 'written-by-general\n' } }));
+    if (prompt.includes('WORKER_PROBE')) {
+      childToolSets.worker = toolsOf(body);
+      childSystems.worker = systemText(body);
+      if (tools.length === 0) {
+        response.end(
+          toolCalls({
+            id: 'wrk-write',
+            name: 'write',
+            arguments: { path: outPath, content: 'written-by-worker\n' },
+          }),
+        );
         return;
       }
-      response.end(streamed('General finished writing out.txt.'));
+      response.end(streamed('Worker wrote file.'));
       return;
     }
 
-    // Parent conversation in Plan Mode: calls explore (allowed) and general (blocked by plan!)
-    if (lastUser.includes('PLAN_TURN_TEST')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls(
-          { id: 't_exp', name: 'task', arguments: { kind: 'explore', description: 'Find target fact', prompt: 'SUBAGENT_EXPLORE_PROMPT' } },
-          { id: 't_gen_blocked', name: 'task', arguments: { kind: 'general', description: 'Try forbidden general', prompt: 'SUBAGENT_GENERAL_PROMPT' } },
-        ));
+    if (prompt.includes('PLAN_MODE_TEST')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            { id: 'sp-exp', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'EXPLORER_PROBE' } },
+            { id: 'sp-wrk-blocked', name: 'spawn_agent', arguments: { agent_type: 'worker', message: 'WORKER_PROBE' } },
+          ),
+        );
         return;
       }
-      response.end(toolCalls({
-        id: 'p_ready',
-        name: 'plan_ready',
-        arguments: { plan: `Plan ready: ${JSON.stringify(toolMsgs)}`, steps: ['Apply fix'] },
-      }));
-      return;
-    }
-
-    // Parent conversation in Working Mode: runs general subagent
-    if (lastUser.includes('WORK_TURN_TEST')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls({
-          id: 't_gen_ok',
-          name: 'task',
-          arguments: { kind: 'general', description: 'Write output file', prompt: 'SUBAGENT_GENERAL_PROMPT' },
-        }));
+      if (tools.length === 2) {
+        const expId = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
+        response.end(toolCalls({ id: 'wait-exp', name: 'wait_agent', arguments: { targets: [expId] } }));
         return;
       }
-      response.end(streamed('Parent received general report.'));
+      response.end(
+        toolCalls({
+          id: 'p-ready',
+          name: 'plan_ready',
+          arguments: { plan: `Plan using ${tools[2]!.content}`, steps: ['Apply fix'] },
+        }),
+      );
       return;
     }
 
-    // Earlier conversation for session_search
-    if (lastUser.includes('EARLIER_CHAT_TOKEN')) {
-      response.end(streamed('Recorded earlier chat.'));
+    if (prompt.includes('WORK_MODE_TEST')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            { id: 'sp-dry-err', name: 'spawn_agent', arguments: { agent_type: 'worker', mode: 'dry_run', message: 'No project' } },
+            { id: 'sp-wrk', name: 'spawn_agent', arguments: { agent_type: 'worker', message: 'WORKER_PROBE' } },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 2) {
+        const wrkId = (JSON.parse(tools[1]!.content) as { agent_id: string }).agent_id;
+        response.end(toolCalls({ id: 'wait-wrk', name: 'wait_agent', arguments: { targets: [wrkId] } }));
+        return;
+      }
+      response.end(streamed('Worker completed.'));
       return;
     }
 
-    response.end(streamed('OK'));
+    response.end(streamed('Ack'));
   });
+  t.after(() => server.close());
 
   let search!: (query: string) => Promise<{ sessions: unknown[] }>;
-  const core = await openCore(root, { env: server.env(), extra: [defineModule(ctx => ({ name: 'fixture-session-search', start() { search = query => ctx.use('memory').search(query); } }))] });
-  try {
-    // 1. Seed an earlier conversation so session_search has an indexed hit, and also put PARENT_SECRET_WORD in parent.
-    const earlierId = await core.root();
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: earlierId,
-      requestId: randomUUID(),
-      message: 'EARLIER_CHAT_TOKEN is stored here.',
-    }));
-    await settled(core, earlierId);
+  const core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(ctx => ({ name: 'fixture-search', start() { search = q => ctx.use('memory').search(q); } }))],
+  });
+  t.after(() => core.close());
 
-    const parentId = randomUUID();
-    await core.conversations.create({ conversationId: parentId, cwd: project });
-    await core.plan.set({ conversationId: parentId, on: true });
+  const convId = await core.root();
+  await core.plan.set({ conversationId: convId, on: true });
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PLAN_MODE_TEST' }),
+  );
+  const planSnap = await settled(core, convId);
 
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: parentId,
-      requestId: randomUUID(),
-      message: 'PLAN_TURN_TEST with EARLIER_CHAT_TOKEN in parent',
-    }));
-    const planSnap = await settled(core, parentId);
-
-    // Explore toolset strictly excludes mutating, process-control, owner-waiting and recursive tools!
-    const exploreTools = childToolSets.explore ?? [];
-    assert.ok(exploreTools.includes('read') && exploreTools.includes('grep') && exploreTools.includes('find'));
-    for (const forbidden of ['write', 'edit', 'bash', 'process_start', 'process_kill', 'process_output', 'todo_write', 'plan_ready', 'ask_owner', 'task', 'connector_call', 'session_search', 'memory_remember', 'memory_revise']) {
-      assert.equal(exploreTools.includes(forbidden), false, `explore must not receive ${forbidden}`);
-    }
-
-    // In Plan Mode, explore succeeded while general was blocked!
-    const taskItems = planSnap.items.filter(i => i.type === 'tool' && i.name === 'task');
-    assert.equal(taskItems.length, 2);
-    const expItem = taskItems.find(i => i.type === 'tool' && i.callId === 't_exp');
-    const genBlockedItem = taskItems.find(i => i.type === 'tool' && i.callId === 't_gen_blocked');
-    assert.ok(expItem?.type === 'tool' && expItem.status === 'done' && expItem.output.includes('TARGET_FACT_42'));
-    assert.ok(expItem?.type === 'tool' && !expItem.output.includes('PLAN_TURN_TEST'), 'subagent session_search excludes active parent conversation');
-    assert.ok(genBlockedItem?.type === 'tool' && genBlockedItem.status === 'error');
-
-    // 2. Turn Plan Mode off -> general subagent runs and writes out.txt, without `task` or `ask_owner` in its tools.
-    await core.plan.set({ conversationId: parentId, on: false });
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: parentId,
-      requestId: randomUUID(),
-      message: 'WORK_TURN_TEST',
-    }));
-    await settled(core, parentId);
-    assert.equal(await readFile(join(project, 'out.txt'), 'utf8'), 'written-by-general\n');
-    const generalTools = childToolSets.general ?? [];
-    assert.ok(generalTools.includes('write') && generalTools.includes('bash'));
-    assert.equal(generalTools.includes('task'), false, 'general cannot call task recursively');
-    assert.equal(generalTools.includes('ask_owner'), false, 'general cannot call ask_owner');
-    for(const name of ['session_search','memory_remember','memory_revise'])assert.equal(generalTools.includes(name),false);
-
-    // 3. Subagent conversations never appear in `conversations.list` or pollute `session_search`!
-    const listedIds = (await core.conversations.list({})).conversations.map(c => c.conversationId);
-    assert.deepEqual(listedIds.sort(), [earlierId, parentId].sort());
-    const sessionHits = (await search('SUBAGENT')).sessions;
-    assert.equal(sessionHits.length, 0, 'child conversations are never indexed into session_search');
-  } finally {
-    await core.close();
-    await server.close();
-    await rm(root, { recursive: true, force: true });
+  const expTools = childToolSets.explorer ?? [];
+  assert.ok(expTools.includes('read') && expTools.includes('grep') && expTools.includes('codemode'));
+  for (const forbidden of [...SUBAGENT_TOOLS, 'write', 'edit', 'bash', 'ask_owner', 'session_search', 'memory_remember', 'memory_revise']) {
+    assert.equal(expTools.includes(forbidden), false, `explorer must not receive ${forbidden}`);
   }
+  assert.match(childSystems.explorer ?? '', /explorer/i);
+
+  const blockedCall = planSnap.items.find(i => i.type === 'tool' && i.callId === 'sp-wrk-blocked');
+  assert.ok(blockedCall?.type === 'tool' && blockedCall.status === 'error');
+  const waitExpCall = planSnap.items.find(i => i.type === 'tool' && i.callId === 'wait-exp');
+  assert.ok(waitExpCall?.type === 'tool' && waitExpCall.output.includes('TARGET_FACT_42'));
+
+  // Working mode: dry_run without project fails cleanly, while normal worker succeeds.
+  await core.plan.set({ conversationId: convId, on: false });
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'WORK_MODE_TEST' }),
+  );
+  const workSnap = await settled(core, convId);
+
+  const dryErr = workSnap.items.find(i => i.type === 'tool' && i.callId === 'sp-dry-err');
+  assert.ok(dryErr?.type === 'tool' && dryErr.status === 'error' && /dry_run.*project/i.test(dryErr.output));
+
+  assert.equal(await readFile(outPath, 'utf8'), 'written-by-worker\n');
+  const wrkTools = childToolSets.worker ?? [];
+  assert.ok(wrkTools.includes('write') && wrkTools.includes('bash') && wrkTools.includes('codemode'));
+  for (const forbidden of [...SUBAGENT_TOOLS, 'ask_owner', 'session_search', 'memory_remember', 'memory_revise']) {
+    assert.equal(wrkTools.includes(forbidden), false, `worker must not receive ${forbidden}`);
+  }
+  assert.match(childSystems.worker ?? '', /not alone in the codebase/i);
+  assert.match(childSystems.worker ?? '', /ownership/i);
+
+  // Children never leak into conversations.list or session_search.
+  assert.deepEqual((await core.conversations.list({})).conversations.map(c => c.conversationId), [convId]);
+  assert.equal((await search('WORKER_PROBE')).sessions.length, 0);
 });
 
-test('cancelling parent turn aborts subagent and stops only child-spawned processes while preserving parent dev server, and crash recovery resumes subagents idempotently', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-cancel-resume-'));
-  const project = join(root, 'project');
-  await mkdir(project, { recursive: true });
+test('maxDepth = 1 hides subagent tools from children and returns exact Codex depth error even if forced', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-depth-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
 
-  let holdSubagentStream = false;
-  let subagentCalls = 0;
+  const { configure } = await import('@earendil-works/pi-durable');
+  let childOfferedTools: string[] = [];
+  let unavailableResult = '';
+  let forcedDepthError = '';
 
-  const server = await gateway(async (body: Body, response) => {
-    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
-    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
-    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+  const injectSpawnTool = defineModule(ctx => ({
+    name: 'inject-spawn-for-depth-test',
+    tools: [
+      {
+        ...defineTool({
+          name: 'inject_spawn_tool',
+          description: 'Inject spawn_agent into child tool list to exercise depth error.',
+          parameters: Type.Object({}),
+          replay: 'safe',
+          async execute(_args, api, callCtx) {
+            const agent = await api.agent(callCtx);
+            const spawn = ctx.tool('spawn_agent')!;
+            await api.commit(
+              tx => configure(tx, api.conversationId, { tools: [...agent.tools, spawn] }),
+              callCtx,
+            );
+            return { output: [{ type: 'text', text: 'injected' }] };
+          },
+        }),
+        effect: 'none' as const,
+      },
+    ],
+  }));
+
+  const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const prompt = lastUserText(body);
+    const tools = toolMsgsSinceLastUser(body);
 
-    if (lastUser.includes('START_PARENT_SERVER')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls({
-          id: 'p_srv',
-          name: 'process_start',
-          arguments: { command: 'echo $$ > parent.pid; sleep 1000' },
-        }));
-      } else {
-        response.end(streamed('Parent server running.'));
-      }
+    if (prompt.startsWith('[Subagent ')) {
+      response.end(streamed('Ack'));
       return;
     }
-
-    if (lastUser.includes('CHILD_BG_AND_HANG')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls({
-          id: 'c_srv',
-          name: 'process_start',
-          arguments: { command: `echo $$ > ${JSON.stringify(join(root, 'child.pid'))}; sleep 1000` },
-        }));
+    if (prompt.includes('CHILD_DEPTH_PROBE')) {
+      if (tools.length === 0) {
+        childOfferedTools = toolsOf(body);
+        response.end(
+          toolCalls(
+            { id: 'child-nest-unavail', name: 'spawn_agent', arguments: { message: 'Nested attempt 1' } },
+            { id: 'child-inject', name: 'inject_spawn_tool', arguments: {} },
+          ),
+        );
         return;
       }
-      // Hang after starting child process until parent cancels!
-      response.write(`data: ${JSON.stringify({ id: 'h', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta: { role: 'assistant', content: 'Child working…' }, finish_reason: null }] })}\n\n`);
-      return;
-    }
-
-    if (lastUser.includes('PARENT_CANCEL_TEST')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls({
-          id: 't_cancel',
-          name: 'task',
-          arguments: { kind: 'general', description: 'Child with process', prompt: 'CHILD_BG_AND_HANG' },
-        }));
+      if (tools.length === 2) {
+        unavailableResult = tools[0]!.content;
+        response.end(
+          toolCalls({ id: 'child-nest-forced', name: 'spawn_agent', arguments: { message: 'Nested attempt 2' } }),
+        );
         return;
       }
-      response.end(streamed('Unexpected finish'));
+      forcedDepthError = tools[2]!.content;
+      response.end(streamed('Child probed depth limit.'));
       return;
     }
-
-    if (lastUser.includes('CHILD_RECOVERABLE_WORK')) {
-      subagentCalls++;
-      if (holdSubagentStream) {
-        response.write(`data: ${JSON.stringify({ id: 'r', object: 'chat.completion.chunk', created: 1, model: 'offline', choices: [{ index: 0, delta: { role: 'assistant', content: 'Halfway' }, finish_reason: null }] })}\n\n`);
+    if (prompt.includes('PARENT_DEPTH_TEST')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls({ id: 'sp-d', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'CHILD_DEPTH_PROBE' } }),
+        );
         return;
       }
-      response.end(streamed('Recovered subagent answer!'));
-      return;
-    }
-
-    if (lastUser.includes('PARENT_RECOVERY_TEST')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls({
-          id: 't_recover',
-          name: 'task',
-          arguments: { kind: 'explore', description: 'Recoverable explore', prompt: 'CHILD_RECOVERABLE_WORK' },
-        }));
+      if (tools.length === 1) {
+        const id = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
+        response.end(toolCalls({ id: 'w-d', name: 'wait_agent', arguments: { targets: [id] } }));
         return;
       }
-      response.end(streamed(`Final parent answer: ${JSON.stringify(toolMsgs)}`));
+      response.end(streamed('Done.'));
       return;
     }
-
     response.end(streamed('OK'));
   });
+  t.after(() => server.close());
 
-  let core = await openCore(root, { env: server.env() });
-  let parentPid = 0;
-  let childPid = 0;
-  try {
-    const convId = await core.root();
-    await core.conversations.update({ action: 'project', conversationId: convId, cwd: project });
+  const core = await openCore(root, { env: server.env(), extra: [injectSpawnTool] });
+  t.after(() => core.close());
 
-    // 1. Start a long-lived dev server in the parent conversation.
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: convId,
-      requestId: randomUUID(),
-      message: 'START_PARENT_SERVER',
-    }));
-    await settled(core, convId);
-    parentPid = Number((await readFile(join(project, 'parent.pid'), 'utf8')).trim());
-    assert.ok(alive(parentPid));
+  const convId = await core.root();
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PARENT_DEPTH_TEST' }),
+  );
+  await settled(core, convId);
+  for (const name of SUBAGENT_TOOLS) {
+    assert.equal(childOfferedTools.includes(name), false, `child must not be offered ${name}`);
+  }
+  assert.match(unavailableResult, /not available/i);
+  assert.match(forcedDepthError, /Agent depth limit reached\. Solve the task yourself\./);
+});
 
-    // 2. Run a subagent that spawns its own background process and hangs; cancel the parent turn!
-    const cancelReqId = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({
+test('maxThreads = 6 holds slots for completed agents until close_agent; resume_agent reopens closed agents and checks limit', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-limits-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const spawnedIds: string[] = [];
+  let seventhError = '';
+  let closeResult = '';
+  let sendWhileShutdownError = '';
+  let resumeResult = '';
+  let resumeOverLimitError = '';
+  let resumedFollowupResult = '';
+
+  const server = await gateway((body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const prompt = lastUserText(body);
+    const tools = toolMsgsSinceLastUser(body);
+
+    if (prompt.startsWith('CHILD_SLOT_')) {
+      response.end(streamed(`DONE_${prompt.trim()}`));
+      return;
+    }
+    if (prompt.includes('CHILD_RESUMED_FOLLOWUP')) {
+      const priorText = JSON.stringify(body.messages);
+      response.end(streamed(`RESUMED_SAW_HISTORY:${priorText.includes('CHILD_SLOT_0')}`));
+      return;
+    }
+
+    if (prompt.includes('PHASE_1_SPAWN_SIX')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            ...Array.from({ length: 6 }, (_, i) => ({
+              id: `sp-${i}`,
+              name: 'spawn_agent',
+              arguments: { agent_type: 'explorer', message: `CHILD_SLOT_${i}` },
+            })),
+          ),
+        );
+        return;
+      }
+      if (tools.length === 6) {
+        for (const tMsg of tools) {
+          spawnedIds.push((JSON.parse(tMsg.content) as { agent_id: string }).agent_id);
+        }
+        // Wait for all 6 to complete individually.
+        response.end(
+          toolCalls(
+            ...spawnedIds.map((id, i) => ({
+              id: `wt-${i}`,
+              name: 'wait_agent',
+              arguments: { targets: [id] },
+            })),
+          ),
+        );
+        return;
+      }
+      if (tools.length === 12) {
+        // All 6 are now `completed`, but STILL open -> 7th spawn MUST fail!
+        response.end(
+          toolCalls({
+            id: 'sp-7-fail',
+            name: 'spawn_agent',
+            arguments: { agent_type: 'explorer', message: 'CHILD_SLOT_SEVEN_BLOCKED' },
+          }),
+        );
+        return;
+      }
+      seventhError = tools[12]!.content;
+      response.end(streamed('Verified 6-agent limit holds for completed agents.'));
+      return;
+    }
+
+    if (prompt.includes('PHASE_2_CLOSE_RESUME')) {
+      if (tools.length === 0) {
+        response.end(toolCalls({ id: 'cls-0', name: 'close_agent', arguments: { target: spawnedIds[0]! } }));
+        return;
+      }
+      if (tools.length === 1) {
+        closeResult = tools[0]!.content;
+        // send_input to shutdown agent must error and tell caller to call resume_agent first!
+        response.end(
+          toolCalls(
+            { id: 'si-closed', name: 'send_input', arguments: { target: spawnedIds[0]!, message: 'Should fail' } },
+            { id: 'sp-7-ok', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'CHILD_SLOT_7' } },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 3) {
+        sendWhileShutdownError = tools[1]!.content;
+        const seventhId = (JSON.parse(tools[2]!.content) as { agent_id: string }).agent_id;
+        spawnedIds.push(seventhId);
+        // Now 6 agents are open again (1..5 + 7), so resuming agent 0 must hit maxThreads = 6!
+        response.end(toolCalls({ id: 'res-over', name: 'resume_agent', arguments: { id: spawnedIds[0]! } }));
+        return;
+      }
+      if (tools.length === 4) {
+        resumeOverLimitError = tools[3]!.content;
+        // Close agent 1 to free a slot before resuming agent 0.
+        response.end(toolCalls({ id: 'cls-1', name: 'close_agent', arguments: { target: spawnedIds[1]! } }));
+        return;
+      }
+      if (tools.length === 5) {
+        // Now slot is free -> resume agent 0!
+        response.end(toolCalls({ id: 'res-ok', name: 'resume_agent', arguments: { id: spawnedIds[0]! } }));
+        return;
+      }
+      if (tools.length === 6) {
+        resumeResult = tools[5]!.content;
+        response.end(
+          toolCalls({
+            id: 'si-after-res',
+            name: 'send_input',
+            arguments: { target: spawnedIds[0]!, message: 'CHILD_RESUMED_FOLLOWUP' },
+          }),
+        );
+        return;
+      }
+      if (tools.length === 7) {
+        response.end(toolCalls({ id: 'wt-after-res', name: 'wait_agent', arguments: { targets: [spawnedIds[0]!] } }));
+        return;
+      }
+      resumedFollowupResult = tools[7]!.content;
+      response.end(streamed('Close and resume verified.'));
+      return;
+    }
+
+    response.end(streamed('Ack'));
+  });
+  t.after(() => server.close());
+
+  const core = await openCore(root, { env: server.env() });
+  t.after(() => core.close());
+
+  const convId = await core.root();
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PHASE_1_SPAWN_SIX' }),
+  );
+  await settled(core, convId);
+
+  assert.equal(spawnedIds.length, 6);
+  assert.match(seventhError, /concurrency limit reached/i);
+
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PHASE_2_CLOSE_RESUME' }),
+  );
+  await settled(core, convId);
+
+  const parsedClose = JSON.parse(closeResult) as { previous_status: AgentStatus };
+  assert.equal(parsedClose.previous_status.status, 'completed');
+  assert.match(sendWhileShutdownError, /resume_agent/i);
+  assert.match(resumeOverLimitError, /concurrency limit reached/i);
+  const parsedResume = JSON.parse(resumeResult) as { status: AgentStatus };
+  assert.equal(parsedResume.status.status, 'completed');
+  assert.match(resumedFollowupResult, /RESUMED_SAW_HISTORY:true/);
+});
+
+test('fork_context copies sanitized user/assistant text, strips tool/thinking/transient reminders, and preserves M9 child delegation prompt', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-fork-ctx-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  // Unit check of sanitizer directly on synthetic entries with toolCall, toolResult, thinking, and transient tags.
+  const sanitized = sanitizeEntriesForForkContext([
+    {
+      id: 1 as never,
+      conversationId: 1 as never,
+      kind: 'pi.user',
+      model: [{ role: 'user', content: 'USER_FACT_ALPHA\n<wivyn-working-state>INTERNAL_SHOULD_STRIP</wivyn-working-state>', timestamp: 1 }],
+    },
+    {
+      id: 2 as never,
+      conversationId: 1 as never,
+      kind: 'pi.assistant',
+      model: [
+        {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: 'SECRET_REASONING_BLOCK' },
+            { type: 'text', text: 'ASSISTANT_FACT_BETA' },
+            { type: 'toolCall', id: 'tc1', name: 'read', arguments: { path: 'secret.txt' } },
+          ],
+          api: 'openai-completions',
+          provider: 'test',
+          model: 'test',
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+          stopReason: 'toolUse',
+          timestamp: 2,
+        },
+      ],
+    },
+    {
+      id: 3 as never,
+      conversationId: 1 as never,
+      kind: 'pi.tool-result',
+      model: [
+        {
+          role: 'toolResult',
+          toolCallId: 'tc1',
+          toolName: 'read',
+          content: [{ type: 'text', text: 'RAW_TOOL_RESULT_SECRET' }],
+          isError: false,
+          timestamp: 3,
+        },
+      ],
+    },
+  ]);
+  const sanitizedJson = JSON.stringify(sanitized);
+  assert.ok(sanitizedJson.includes('USER_FACT_ALPHA'));
+  assert.ok(sanitizedJson.includes('ASSISTANT_FACT_BETA'));
+  assert.equal(sanitizedJson.includes('INTERNAL_SHOULD_STRIP'), false);
+  assert.equal(sanitizedJson.includes('SECRET_REASONING_BLOCK'), false);
+  assert.equal(sanitizedJson.includes('RAW_TOOL_RESULT_SECRET'), false);
+  assert.equal(sanitizedJson.includes('toolCall'), false);
+
+  // Live integration test: parent runs a tool call + text reply, then spawns fork_context=false and fork_context=true children.
+  let freshChildMessages = '';
+  let forkedChildMessages = '';
+
+  const secretFile = join(root, 'secret-tool-payload.txt');
+  await writeFile(secretFile, 'RAW_FILE_TOOL_PAYLOAD_DO_NOT_FORK\n');
+
+  const server = await gateway((body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const prompt = lastUserText(body);
+    const tools = toolMsgsSinceLastUser(body);
+
+    if (prompt.startsWith('[Subagent ')) {
+      response.end(streamed('Ack'));
+      return;
+    }
+    if (prompt.includes('CHILD_NO_FORK')) {
+      freshChildMessages = JSON.stringify(body.messages);
+      response.end(streamed('Fresh child done.'));
+      return;
+    }
+    if (prompt.includes('CHILD_WITH_FORK')) {
+      forkedChildMessages = JSON.stringify(body.messages);
+      response.end(streamed('Forked child done.'));
+      return;
+    }
+
+    if (prompt.includes('PARENT_SEED_TURN')) {
+      if (tools.length === 0) {
+        response.end(toolCalls({ id: 'seed-read', name: 'read', arguments: { path: secretFile } }));
+        return;
+      }
+      response.end(streamed('PARENT_ASSISTANT_DECISION_777'));
+      return;
+    }
+
+    if (prompt.includes('PARENT_SPAWN_BOTH')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            { id: 'sp-no', name: 'spawn_agent', arguments: { agent_type: 'explorer', fork_context: false, message: 'CHILD_NO_FORK' } },
+            { id: 'sp-yes', name: 'spawn_agent', arguments: { agent_type: 'explorer', fork_context: true, message: 'CHILD_WITH_FORK' } },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 2) {
+        const ids = tools.map(item => (JSON.parse(item.content) as { agent_id: string }).agent_id);
+        response.end(
+          toolCalls(
+            { id: 'w-no', name: 'wait_agent', arguments: { targets: [ids[0]!] } },
+            { id: 'w-yes', name: 'wait_agent', arguments: { targets: [ids[1]!] } },
+          ),
+        );
+        return;
+      }
+      response.end(streamed('Both spawned and awaited.'));
+      return;
+    }
+    response.end(streamed('Ack'));
+  });
+  t.after(() => server.close());
+
+  let ctx!: ModuleContext;
+  const core = await openCore(root, {
+    env: server.env(),
+    extra: [defineModule(c => { ctx = c; return { name: 'capture-fork' }; })],
+  });
+  t.after(() => core.close());
+
+  const convId = await core.root();
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PARENT_SEED_TURN_TOKEN_555' }),
+  );
+  await settled(core, convId);
+
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'PARENT_SPAWN_BOTH' }),
+  );
+  await settled(core, convId);
+
+  assert.equal(freshChildMessages.includes('PARENT_SEED_TURN_TOKEN_555'), false, 'fork_context=false starts fresh');
+  assert.equal(freshChildMessages.includes('PARENT_ASSISTANT_DECISION_777'), false);
+
+  assert.ok(forkedChildMessages.includes('PARENT_SEED_TURN_TOKEN_555'), 'fork_context=true copies parent user text');
+  assert.ok(forkedChildMessages.includes('PARENT_ASSISTANT_DECISION_777'), 'fork_context=true copies parent assistant text');
+  assert.equal(
+    forkedChildMessages.includes('RAW_FILE_TOOL_PAYLOAD_DO_NOT_FORK'),
+    false,
+    'fork_context=true must strip tool results',
+  );
+
+  // Verify M9 child delegation prompt structure: first pi.user entry in forked child is CHILD_WITH_FORK (not forked parent text)!
+  const forkedRow = ctx.use('task').listTasks(convId).find(r => r.prompt === 'CHILD_WITH_FORK')!;
+  assert.ok(forkedRow?.childConversationId);
+  const childConv = await ctx.use('conversations').resolve(forkedRow.childConversationId);
+  const childEntries = (await childConv.entries({ order: 'ascending' }, 20, undefined, BACKGROUND_CONTEXT)).items;
+  assert.equal(childEntries[0]?.kind, 'wivyn.forked-context');
+  const firstPiUser = childEntries.find(e => e.kind === 'pi.user');
+  assert.ok(firstPiUser && JSON.stringify(firstPiUser.model).includes('CHILD_WITH_FORK'));
+});
+
+test('send_input supports queued follow-up while running and interrupt: true immediate redirect', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-send-input-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let releaseQueueTurn1!: () => void;
+  const queueTurn1Gate = new Promise<void>(resolve => {
+    releaseQueueTurn1 = resolve;
+  });
+  let queueTurn1Entered = false;
+  let interruptTurn1Entered = false;
+  let queuedWaitOutput = '';
+  let interruptedWaitOutput = '';
+  let queuedTargetId = '';
+  let interruptTargetId = '';
+
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const prompt = lastUserText(body);
+    const tools = toolMsgsSinceLastUser(body);
+
+    if (prompt.startsWith('[Subagent ')) {
+      response.end(streamed('Ack'));
+      return;
+    }
+    if (prompt.includes('QUEUE_TURN_1')) {
+      queueTurn1Entered = true;
+      await queueTurn1Gate;
+      response.end(streamed('QUEUE_TURN_1_DONE'));
+      return;
+    }
+    if (prompt.includes('QUEUE_TURN_2')) {
+      response.end(streamed('QUEUE_TURN_2_FINAL'));
+      return;
+    }
+    if (prompt.includes('INTERRUPT_TURN_1')) {
+      interruptTurn1Entered = true;
+      // Hang open until aborted by interrupt=true!
+      response.write(chunk({ role: 'assistant', content: 'working slowly...' }, null));
+      return;
+    }
+    if (prompt.includes('INTERRUPT_REDIRECT_2')) {
+      response.end(streamed('REDIRECTED_ANSWER_99'));
+      return;
+    }
+
+    if (prompt.includes('TEST_QUEUE_WHILE_RUNNING')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls({ id: 'sp-q', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'QUEUE_TURN_1' } }),
+        );
+        return;
+      }
+      if (tools.length === 1) {
+        queuedTargetId = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
+        await until(() => queueTurn1Entered);
+        response.end(
+          toolCalls({
+            id: 'si-q',
+            name: 'send_input',
+            arguments: { target: queuedTargetId, message: 'QUEUE_TURN_2', interrupt: false },
+          }),
+        );
+        return;
+      }
+      if (tools.length === 2) {
+        releaseQueueTurn1();
+        response.end(toolCalls({ id: 'wt-q', name: 'wait_agent', arguments: { targets: [queuedTargetId] } }));
+        return;
+      }
+      queuedWaitOutput = tools[2]!.content;
+      response.end(streamed('Queue test complete.'));
+      return;
+    }
+
+    if (prompt.includes('TEST_INTERRUPT_WHILE_RUNNING')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls({ id: 'sp-i', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'INTERRUPT_TURN_1' } }),
+        );
+        return;
+      }
+      if (tools.length === 1) {
+        interruptTargetId = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
+        await until(() => interruptTurn1Entered);
+        response.end(
+          toolCalls({
+            id: 'si-i',
+            name: 'send_input',
+            arguments: { target: interruptTargetId, message: 'INTERRUPT_REDIRECT_2', interrupt: true },
+          }),
+        );
+        return;
+      }
+      if (tools.length === 2) {
+        response.end(toolCalls({ id: 'wt-i', name: 'wait_agent', arguments: { targets: [interruptTargetId] } }));
+        return;
+      }
+      interruptedWaitOutput = tools[2]!.content;
+      response.end(streamed('Interrupt test complete.'));
+      return;
+    }
+
+    response.end(streamed('Ack'));
+  });
+  t.after(() => server.close());
+
+  const core = await openCore(root, { env: server.env() });
+  t.after(() => core.close());
+
+  const convId = await core.root();
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'TEST_QUEUE_WHILE_RUNNING' }),
+  );
+  await settled(core, convId);
+  assert.match(queuedWaitOutput, /QUEUE_TURN_2_FINAL/, 'wait_agent must settle on queued follow-up completion');
+
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'TEST_INTERRUPT_WHILE_RUNNING' }),
+  );
+  await settled(core, convId);
+  assert.match(interruptedWaitOutput, /REDIRECTED_ANSWER_99/, 'interrupt: true must abort running turn and complete redirected message');
+});
+
+test('wait_agent handles immediate final, multi-target first-final, timeout, and parent abort without killing child', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-wait-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  let releaseSlow!: () => void;
+  const slowGate = new Promise<void>(resolve => {
+    releaseSlow = resolve;
+  });
+  let slowEntered = false;
+  let waitEntered = false;
+  let firstFinalOut = '';
+  let timeoutOut = '';
+  let notFoundOut = '';
+  let slowId = '';
+
+  const server = await gateway(async (body: Body, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    const prompt = lastUserText(body);
+    const tools = toolMsgsSinceLastUser(body);
+
+    if (prompt.includes('FAST_CHILD')) {
+      response.end(streamed('FAST_DONE'));
+      return;
+    }
+    if (prompt.includes('SLOW_CHILD')) {
+      slowEntered = true;
+      await slowGate;
+      response.end(streamed('SLOW_SURVIVED_PARENT_CANCEL'));
+      return;
+    }
+
+    if (prompt.includes('TEST_WAIT_MODES')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            { id: 'sp-fast', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'FAST_CHILD' } },
+            { id: 'sp-slow', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'SLOW_CHILD' } },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 2) {
+        const fastId = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
+        slowId = (JSON.parse(tools[1]!.content) as { agent_id: string }).agent_id;
+        response.end(
+          toolCalls(
+            { id: 'w-multi', name: 'wait_agent', arguments: { targets: [fastId, slowId] } },
+            { id: 'w-missing', name: 'wait_agent', arguments: { targets: ['00000000-0000-4000-8000-000000000000'] } },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 4) {
+        firstFinalOut = tools[2]!.content;
+        notFoundOut = tools[3]!.content;
+        // Timeout waiting on still-running slow child (50ms test override).
+        response.end(
+          toolCalls({ id: 'w-timeout', name: 'wait_agent', arguments: { targets: [slowId], timeout_ms: 50 } }),
+        );
+        return;
+      }
+      timeoutOut = tools[4]!.content;
+      response.end(streamed('Wait modes done.'));
+      return;
+    }
+
+    if (prompt.includes('TEST_PARENT_CANCEL_PRESERVES_CHILD')) {
+      if (tools.length === 0) {
+        waitEntered = true;
+        response.end(toolCalls({ id: 'w-cancel', name: 'wait_agent', arguments: { targets: [slowId], timeout_ms: 60_000 } }));
+        return;
+      }
+      response.end(streamed('Unexpected'));
+      return;
+    }
+
+    response.end(streamed('Ack'));
+  });
+  t.after(() => server.close());
+
+  let ctx!: ModuleContext;
+  const core = await openCore(root, {
+    env: server.env(),
+    taskOptions: { minWaitTimeoutMs: 50 },
+    extra: [defineModule(c => { ctx = c; return { name: 'capture-wait' }; })],
+  });
+  t.after(() => core.close());
+
+  const convId = await core.root();
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'TEST_WAIT_MODES' }),
+  );
+  await settled(core, convId);
+
+  const parsedMulti = JSON.parse(firstFinalOut) as { status: Record<string, AgentStatus>; timed_out: boolean };
+  assert.equal(parsedMulti.timed_out, false);
+  assert.equal(Object.keys(parsedMulti.status).length, 1, 'multi-target wait returns as soon as first target finishes');
+  assert.equal(Object.values(parsedMulti.status)[0]?.status, 'completed');
+
+  const parsedMissing = JSON.parse(notFoundOut) as { status: Record<string, AgentStatus>; timed_out: boolean };
+  assert.equal(parsedMissing.timed_out, false);
+  assert.equal(parsedMissing.status['00000000-0000-4000-8000-000000000000']?.status, 'not_found');
+
+  const parsedTimeout = JSON.parse(timeoutOut) as { status: Record<string, AgentStatus>; timed_out: boolean };
+  assert.equal(parsedTimeout.timed_out, true);
+  assert.deepEqual(parsedTimeout.status, {});
+
+  // Now start a parent turn that calls wait_agent on slowId, then cancel the parent turn!
+  const cancelReqId = randomUUID();
+  await core.conversations.submit(
+    SubmissionSchema.parse({
       schemaVersion: 1,
       conversationId: convId,
       requestId: cancelReqId,
-      message: 'PARENT_CANCEL_TEST',
-    }));
-    await until(async () => {
-      const p = await readFile(join(root, 'child.pid'), 'utf8').then(s => Number(s.trim()), () => 0);
-      if (p > 0) childPid = p;
-      return childPid > 0 && alive(childPid);
-    }, 'child background process started');
+      message: 'TEST_PARENT_CANCEL_PRESERVES_CHILD',
+    }),
+  );
+  await until(() => waitEntered && slowEntered);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  await core.conversations.cancel({ conversationId: convId, requestId: cancelReqId });
+  await settled(core, convId);
 
-    const cancelled = await core.conversations.cancel({ conversationId: convId, requestId: cancelReqId });
-    assert.deepEqual(cancelled.outcome, { status: 'cancelled' });
-    await until(() => !alive(childPid), 'cancelled subagent process group was cleaned up');
-    assert.ok(alive(parentPid), 'parent pre-existing dev server stays alive across subagent cancellation!');
-
-    // 3. Crash/restart recovery while a subagent is mid-flight reuses the same child conversation and completes!
-    holdSubagentStream = true;
-    const recoverConvId = randomUUID();
-    await core.conversations.create({ conversationId: recoverConvId, cwd: project });
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: recoverConvId,
-      requestId: randomUUID(),
-      message: 'PARENT_RECOVERY_TEST',
-    }));
-    await until(() => subagentCalls >= 1, 'subagent started before restart');
-
-    await core.close();
-    holdSubagentStream = false;
-    core = await openCore(root, { env: server.env() });
-    const recoveredSnap = await settled(core, recoverConvId);
-    assert.ok(recoveredSnap.items.some(i => i.type === 'message' && i.text.includes('Recovered subagent answer!')));
-    const recoveredTaskCalls = recoveredSnap.items.filter(i => i.type === 'tool' && i.name === 'task');
-    assert.equal(recoveredTaskCalls.length, 1, 'reused the single child task call without duplicating');
-  } finally {
-    await core.close().catch(() => {});
-    if (parentPid) try { process.kill(-parentPid, 'SIGKILL'); } catch {}
-    if (childPid) try { process.kill(-childPid, 'SIGKILL'); } catch {}
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
+  // Child MUST still be running (parent abort did not kill it), and completes once released!
+  assert.equal(ctx.use('task').getTask(convId, slowId)?.status, 'running');
+  releaseSlow();
+  await until(() => ctx.use('task').getTask(convId, slowId)?.status === 'completed');
+  assert.match(ctx.use('task').getTask(convId, slowId)?.resultSummary ?? '', /SLOW_SURVIVED_PARENT_CANCEL/);
+  await settled(core, convId);
 });
 
-test('parallel general subagents run in isolated LayerFS 2.0 workspaces, auto-merge clean edits and surface conflicts without overwriting', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-layerfs-'));
-  const project = join(root, 'project');
-  await mkdir(join(project, '.git'), { recursive: true });
-  await writeFile(join(project, 'shared.txt'), 'base-shared\n');
-  await writeFile(join(project, 'keep.txt'), 'unchanged\n');
+test('model and reasoning_effort overrides allow only configured gateway models or ModelSlots and reject unconfigured names', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-models-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
 
-  let releaseSubA!: () => void;
-  let releaseSubB!: () => void;
-  const subAReady = new Promise<void>(r => { releaseSubA = r; });
-  const subBReady = new Promise<void>(r => { releaseSubB = r; });
-  let subAStarted = false;
-  let subBStarted = false;
+  const observedModels: Record<string, string | undefined> = {};
+  let unconfiguredError = '';
 
-  const server = await gateway(async (body: Body, response) => {
+  const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
-    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
-    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+    const prompt = lastUserText(body);
+    const tools = toolMsgsSinceLastUser(body);
 
-    if (lastUser.includes('PARALLEL_SUB_A')) {
-      if (!toolMsgs.length) {
-        subAStarted = true;
-        if (subBStarted) { releaseSubA(); releaseSubB(); }
-        await subAReady;
-        response.end(toolCalls(
-          // Deliberately pass host absolute paths to verify they are remapped into A's LayerFS workspace!
-          { id: 'a_w1', name: 'write', arguments: { path: join(project, 'only-a.txt'), content: 'from-a\n' } },
-          { id: 'a_w2', name: 'write', arguments: { path: join(project, 'shared.txt'), content: 'shared-from-a\n' } },
-        ));
-        return;
-      }
-      response.end(streamed('Subagent A done.'));
+    if (prompt.startsWith('[Subagent ')) {
+      response.end(streamed('Ack'));
       return;
     }
-
-    if (lastUser.includes('PARALLEL_SUB_B')) {
-      if (!toolMsgs.length) {
-        subBStarted = true;
-        if (subAStarted) { releaseSubA(); releaseSubB(); }
-        await subBReady;
-        response.end(toolCalls(
-          { id: 'b_w1', name: 'write', arguments: { path: 'only-b.txt', content: 'from-b\n' } },
-          { id: 'b_w2', name: 'write', arguments: { path: 'shared.txt', content: 'shared-from-b\n' } },
-          { id: 'b_chk', name: 'bash', arguments: { command: 'test ! -f only-a.txt && echo ISOLATED_FROM_A' } },
-        ));
-        return;
-      }
-      const isoOk = JSON.stringify(toolMsgs).includes('ISOLATED_FROM_A');
-      response.end(streamed(isoOk ? 'Subagent B done (isolated).' : 'Subagent B saw A!'));
+    if (prompt.includes('MODEL_SLOT_EXPLORER')) {
+      observedModels.explorerSlot = body.model;
+      response.end(streamed('Explorer slot OK'));
       return;
     }
-
-    if (lastUser.includes('PARENT_PARALLEL_LAYERFS')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls(
-          { id: 't_par_a', name: 'task', arguments: { kind: 'general', description: 'Parallel worker A', prompt: 'PARALLEL_SUB_A' } },
-          { id: 't_par_b', name: 'task', arguments: { kind: 'general', description: 'Parallel worker B', prompt: 'PARALLEL_SUB_B' } },
-        ));
-        return;
-      }
-      response.end(streamed('Parent merged parallel tasks.'));
+    if (prompt.includes('MODEL_EXPLICIT_OVERRIDE')) {
+      observedModels.explicit = body.model;
+      response.end(streamed('Explicit override OK'));
       return;
     }
+    if (prompt.includes('TEST_MODELS')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            { id: 'sp-slot', name: 'spawn_agent', arguments: { agent_type: 'explorer', message: 'MODEL_SLOT_EXPLORER' } },
+            {
+              id: 'sp-explicit',
+              name: 'spawn_agent',
+              arguments: {
+                agent_type: 'worker',
+                model: 'worker-pro',
+                reasoning_effort: 'high',
+                message: 'MODEL_EXPLICIT_OVERRIDE',
+              },
+            },
+            {
+              id: 'sp-bad',
+              name: 'spawn_agent',
+              arguments: { agent_type: 'explorer', model: 'unconfigured-rogue-model', message: 'SHOULD_NOT_RUN' },
+            },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 3) {
+        unconfiguredError = tools[2]!.content;
+        const id1 = (JSON.parse(tools[0]!.content) as { agent_id: string }).agent_id;
+        const id2 = (JSON.parse(tools[1]!.content) as { agent_id: string }).agent_id;
+        response.end(
+          toolCalls(
+            { id: 'w-1', name: 'wait_agent', arguments: { targets: [id1] } },
+            { id: 'w-2', name: 'wait_agent', arguments: { targets: [id2] } },
+          ),
+        );
+        return;
+      }
+      response.end(streamed('Model overrides verified.'));
+      return;
+    }
+    response.end(streamed('Ack'));
+  });
+  t.after(() => server.close());
 
-    response.end(streamed('OK'));
+  let ctx!: ModuleContext;
+  const core = await openCore(root, {
+    extra: [defineModule(c => { ctx = c; return { name: 'capture-models' }; })],
+  });
+  t.after(() => core.close());
+
+  await core.models.save({
+    gateway: {
+      name: 'TestGateway',
+      baseUrl: `http://127.0.0.1:${server.port}/v1`,
+      apiKey: 'test-key',
+      models: [
+        { id: 'main-model', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
+        { id: 'fast-explorer', contextWindow: 64_000, maxTokens: 4_096, reasoning: false, images: false },
+        { id: 'worker-pro', contextWindow: 128_000, maxTokens: 8_192, reasoning: true, thinkingLevels: ['low', 'medium', 'high'], images: false },
+      ],
+    },
+    defaultModel: 'main-model',
+    compaction: { enabled: true, thresholdPercent: 85 },
+    slots: {
+      subagentExplorer: 'fast-explorer',
+    },
   });
 
-  const core = await openCore(root, { env: server.env() });
-  try {
-    const convId = randomUUID();
-    await core.conversations.create({ conversationId: convId, cwd: project });
+  const convId = await core.root();
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'TEST_MODELS' }),
+  );
+  await settled(core, convId);
 
-    const reqId = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: convId,
-      requestId: reqId,
-      message: 'PARENT_PARALLEL_LAYERFS',
-    }));
-    const snap = await settled(core, convId);
-
-    assert.equal(await readFile(join(project, 'only-a.txt'), 'utf8'), 'from-a\n');
-    assert.equal(await readFile(join(project, 'only-b.txt'), 'utf8'), 'from-b\n');
-
-    const sharedContent = await readFile(join(project, 'shared.txt'), 'utf8');
-    assert.ok(sharedContent === 'shared-from-a\n' || sharedContent === 'shared-from-b\n');
-
-    const taskItems = snap.items.filter(i => i.type === 'tool' && i.name === 'task');
-    assert.equal(taskItems.length, 2);
-    const bItem = taskItems.find(i => i.type === 'tool' && i.callId === 't_par_b');
-    assert.ok(bItem?.type === 'tool' && bItem.output.includes('Subagent B done (isolated).'));
-
-    const conflicted = taskItems.filter(
-      i => i.type === 'tool' && Array.isArray((i.details as { conflictFiles?: string[] } | undefined)?.conflictFiles)
-        && ((i.details as { conflictFiles?: string[] }).conflictFiles ?? []).includes('shared.txt'),
-    );
-    assert.equal(conflicted.length, 1, 'exactly one of the two concurrent writers reported a conflict on shared.txt');
-    assert.ok(conflicted[0]!.type === 'tool' && conflicted[0]!.output.includes('LayerFS merge conflicts'));
-
-    const listed = await core.changes.list({ conversationId: convId });
-    const turn = listed.turns.find(t => t.requestId === reqId)!;
-    assert.ok(turn, 'parent turn has recorded changes');
-    const paths = turn.files.map(f => f.displayPath).sort();
-    assert.deepEqual(paths, ['only-a.txt', 'only-b.txt', 'shared.txt']);
-    assert.ok(turn.files.every(f => f.viaSubagent === true));
-  } finally {
-    await core.close().catch(() => {});
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
+  assert.equal(observedModels.explorerSlot, 'fast-explorer', 'explorer role uses configured subagentExplorer slot');
+  assert.equal(observedModels.explicit, 'worker-pro', 'explicit configured gateway model override works');
+  assert.match(unconfiguredError, /not configured/i);
+  const workerRow = ctx.use('task').listTasks(convId).find(r => r.prompt === 'MODEL_EXPLICIT_OVERRIDE');
+  assert.equal(workerRow?.modelId, 'worker-pro');
+  assert.equal(workerRow?.thinkingLevel, 'high');
 });
 
-test('single batch task({ tasks }) runs multiple general subagents concurrently on one shared LayerFS snapshot', async t => {
+test('LayerFS parallel workers auto-merge clean edits, stage dry_run branches for agent_branch, and clean up mounts on close_agent', async t => {
   try {
     await resolveLayerFSBinaries();
   } catch (err) {
@@ -472,368 +974,106 @@ test('single batch task({ tasks }) runs multiple general subagents concurrently 
     return;
   }
 
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-batch-layerfs-'));
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m11-layerfs-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
   const project = join(root, 'project');
   await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'shared.txt'), 'batch-base\n');
+  await writeFile(join(project, 'shared.txt'), 'line1\nline2\nline3\nline4\nline5\n');
 
-  let releaseA!: () => void;
-  let releaseB!: () => void;
-  const readyA = new Promise<void>(r => { releaseA = r; });
-  const readyB = new Promise<void>(r => { releaseB = r; });
-  let startedA = false;
-  let startedB = false;
-
-  const server = await gateway(async (body: Body, response) => {
+  let stagedBranch = '';
+  const server = await gateway((body: Body, response) => {
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
-    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
-    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+    const prompt = lastUserText(body);
+    const tools = toolMsgsSinceLastUser(body);
 
-    if (lastUser.includes('BATCH_SUB_A')) {
-      if (!toolMsgs.length) {
-        startedA = true;
-        if (startedB) { releaseA(); releaseB(); }
-        await readyA;
-        response.end(toolCalls(
-          { id: 'ba_w1', name: 'write', arguments: { path: join(project, 'batch-a.txt'), content: 'batch-a\n' } },
-          { id: 'ba_w2', name: 'write', arguments: { path: join(project, 'shared.txt'), content: 'batch-shared-a\n' } },
-        ));
+    if (prompt.includes('LFS_WORKER_TOP')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls({
+            id: 'w-top',
+            name: 'edit',
+            arguments: { path: 'shared.txt', edits: [{ oldText: 'line1', newText: 'LINE_ONE' }] },
+          }),
+        );
         return;
       }
-      response.end(streamed('Batch A complete.'));
+      response.end(streamed('Top updated.'));
       return;
     }
-
-    if (lastUser.includes('BATCH_SUB_B')) {
-      if (!toolMsgs.length) {
-        startedB = true;
-        if (startedA) { releaseA(); releaseB(); }
-        await readyB;
-        response.end(toolCalls(
-          { id: 'bb_w1', name: 'write', arguments: { path: 'batch-b.txt', content: 'batch-b\n' } },
-          { id: 'bb_w2', name: 'write', arguments: { path: 'shared.txt', content: 'batch-shared-b\n' } },
-          { id: 'bb_chk', name: 'bash', arguments: { command: 'test ! -f batch-a.txt && echo BATCH_ISOLATED' } },
-        ));
+    if (prompt.includes('LFS_WORKER_BOTTOM')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls({
+            id: 'w-bot',
+            name: 'edit',
+            arguments: { path: 'shared.txt', edits: [{ oldText: 'line5', newText: 'LINE_FIVE' }] },
+          }),
+        );
         return;
       }
-      const isoOk = JSON.stringify(toolMsgs).includes('BATCH_ISOLATED');
-      response.end(streamed(isoOk ? 'Batch B complete (isolated).' : 'Batch B saw A!'));
+      response.end(streamed('Bottom updated.'));
       return;
     }
-
-    if (lastUser.includes('PARENT_BATCH_LAYERFS')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls({
-          id: 't_batch_1',
-          name: 'task',
-          arguments: {
-            tasks: [
-              { kind: 'general', description: 'Batch worker A', prompt: 'BATCH_SUB_A' },
-              { kind: 'general', description: 'Batch worker B', prompt: 'BATCH_SUB_B' },
-            ],
-          },
-        }));
+    if (prompt.includes('LFS_DRY_RUN')) {
+      if (tools.length === 0) {
+        response.end(toolCalls({ id: 'w-dry', name: 'write', arguments: { path: 'staged.txt', content: 'staged-only\n' } }));
         return;
       }
-      response.end(streamed('Parent batch finished.'));
+      response.end(streamed('Dry run staged.'));
       return;
     }
-
-    response.end(streamed('OK'));
+    if (prompt.includes('RUN_LFS_MERGE')) {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls(
+            { id: 'sp-top', name: 'spawn_agent', arguments: { agent_type: 'worker', message: 'LFS_WORKER_TOP' } },
+            { id: 'sp-bot', name: 'spawn_agent', arguments: { agent_type: 'worker', message: 'LFS_WORKER_BOTTOM' } },
+            { id: 'sp-dry', name: 'spawn_agent', arguments: { agent_type: 'worker', mode: 'dry_run', message: 'LFS_DRY_RUN' } },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 3) {
+        const ids = tools.map(item => (JSON.parse(item.content) as { agent_id: string }).agent_id);
+        response.end(
+          toolCalls(
+            { id: 'wt-top', name: 'wait_agent', arguments: { targets: [ids[0]!] } },
+            { id: 'wt-bot', name: 'wait_agent', arguments: { targets: [ids[1]!] } },
+            { id: 'wt-dry', name: 'wait_agent', arguments: { targets: [ids[2]!] } },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 6) {
+        const dryRes = JSON.parse(tools[5]!.content) as { status: Record<string, { stagedBranch?: string }> };
+        stagedBranch = Object.values(dryRes.status)[0]?.stagedBranch ?? '';
+        const ids = tools.slice(0, 3).map(item => (JSON.parse(item.content) as { agent_id: string }).agent_id);
+        response.end(
+          toolCalls(
+            { id: 'br-apply', name: 'agent_branch', arguments: { action: 'apply', branch: stagedBranch } },
+            ...ids.map((id, i) => ({ id: `cl-${i}`, name: 'close_agent', arguments: { target: id } })),
+          ),
+        );
+        return;
+      }
+      response.end(streamed('All LayerFS workflows verified.'));
+      return;
+    }
+    response.end(streamed('Ack'));
   });
+  t.after(() => server.close());
 
   const core = await openCore(root, { env: server.env() });
-  try {
-    const convId = randomUUID();
-    await core.conversations.create({ conversationId: convId, cwd: project });
+  t.after(() => core.close());
 
-    const reqId = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: convId,
-      requestId: reqId,
-      message: 'PARENT_BATCH_LAYERFS',
-    }));
-    const snap = await settled(core, convId);
+  const convId = await core.root();
+  await core.conversations.update({ action: 'project', conversationId: convId, cwd: project });
+  await core.conversations.submit(
+    SubmissionSchema.parse({ schemaVersion: 1, conversationId: convId, requestId: randomUUID(), message: 'RUN_LFS_MERGE' }),
+  );
+  await settled(core, convId);
 
-    assert.equal(await readFile(join(project, 'batch-a.txt'), 'utf8'), 'batch-a\n');
-    assert.equal(await readFile(join(project, 'batch-b.txt'), 'utf8'), 'batch-b\n');
-    const shared = await readFile(join(project, 'shared.txt'), 'utf8');
-    assert.ok(shared === 'batch-shared-a\n' || shared === 'batch-shared-b\n');
-
-    const batchItem = snap.items.find(i => i.type === 'tool' && i.name === 'task' && i.callId === 't_batch_1');
-    assert.ok(batchItem?.type === 'tool');
-    assert.ok(batchItem.output.includes('Batch A complete.'));
-    assert.ok(batchItem.output.includes('Batch B complete (isolated).'));
-    assert.ok(batchItem.output.includes('LayerFS merge conflicts'));
-
-    const details = batchItem.details as {
-      changedFiles?: string[];
-      conflictFiles?: string[];
-      tasks?: Array<{ description: string; conflictFiles?: string[] }>;
-    };
-    assert.equal(details.tasks?.length, 2);
-    assert.deepEqual(details.conflictFiles, ['shared.txt']);
-    assert.ok(details.changedFiles?.includes('batch-a.txt'));
-    assert.ok(details.changedFiles?.includes('batch-b.txt'));
-  } finally {
-    await core.close().catch(() => {});
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('3-way auto-merge combines non-overlapping edits on the same file while surfacing line-level conflict hunks', async t => {
-  try {
-    await resolveLayerFSBinaries();
-  } catch (err) {
-    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
-    return;
-  }
-
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-3way-'));
-  const project = join(root, 'project');
-  await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'multi.txt'), 'top\nmid1\nmid2\nmid3\nbottom\n');
-  await writeFile(join(project, 'clash.txt'), 'keep-top\nvalue = 0\nkeep-bot\n');
-
-  let releaseA!: () => void;
-  let releaseB!: () => void;
-  const readyA = new Promise<void>(r => { releaseA = r; });
-  const readyB = new Promise<void>(r => { releaseB = r; });
-  let startedA = false;
-  let startedB = false;
-
-  const server = await gateway(async (body: Body, response) => {
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
-    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
-    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
-
-    if (lastUser.includes('MERGE_SUB_A')) {
-      if (!toolMsgs.length) {
-        startedA = true;
-        if (startedB) { releaseA(); releaseB(); }
-        await readyA;
-        response.end(toolCalls(
-          { id: 'ma1', name: 'write', arguments: { path: 'multi.txt', content: 'top-from-A\nmid1\nmid2\nmid3\nbottom\n' } },
-          { id: 'ma2', name: 'write', arguments: { path: 'clash.txt', content: 'keep-top\nvalue = 1\nkeep-bot\n' } },
-        ));
-        return;
-      }
-      response.end(streamed('Merge A done.'));
-      return;
-    }
-
-    if (lastUser.includes('MERGE_SUB_B')) {
-      if (!toolMsgs.length) {
-        startedB = true;
-        if (startedA) { releaseA(); releaseB(); }
-        await readyB;
-        response.end(toolCalls(
-          { id: 'mb1', name: 'write', arguments: { path: 'multi.txt', content: 'top\nmid1\nmid2\nmid3\nbottom-from-B\n' } },
-          { id: 'mb2', name: 'write', arguments: { path: 'clash.txt', content: 'keep-top\nvalue = 2\nkeep-bot\n' } },
-        ));
-        return;
-      }
-      response.end(streamed('Merge B done.'));
-      return;
-    }
-
-    if (lastUser.includes('PARENT_3WAY')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls({
-          id: 't_3way',
-          name: 'task',
-          arguments: {
-            tasks: [
-              { kind: 'general', description: 'Edit top', prompt: 'MERGE_SUB_A' },
-              { kind: 'general', description: 'Edit bottom', prompt: 'MERGE_SUB_B' },
-            ],
-          },
-        }));
-        return;
-      }
-      response.end(streamed('3-way complete.'));
-      return;
-    }
-
-    response.end(streamed('OK'));
-  });
-
-  const core = await openCore(root, { env: server.env() });
-  try {
-    const convId = randomUUID();
-    await core.conversations.create({ conversationId: convId, cwd: project });
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: convId,
-      requestId: randomUUID(),
-      message: 'PARENT_3WAY',
-    }));
-    const snap = await settled(core, convId);
-
-    // Non-overlapping edits on multi.txt were automatically 3-way merged!
-    assert.equal(await readFile(join(project, 'multi.txt'), 'utf8'), 'top-from-A\nmid1\nmid2\nmid3\nbottom-from-B\n');
-    // Same-line clash on clash.txt preserved the first writer and surfaced conflict markers!
-    const clash = await readFile(join(project, 'clash.txt'), 'utf8');
-    assert.ok(clash === 'keep-top\nvalue = 1\nkeep-bot\n' || clash === 'keep-top\nvalue = 2\nkeep-bot\n');
-
-    const item = snap.items.find(i => i.type === 'tool' && i.callId === 't_3way');
-    assert.ok(item?.type === 'tool');
-    assert.ok(item.output.includes('LayerFS 3-way auto-merged cleanly'));
-    assert.ok(item.output.includes('<<<<<<<'));
-    assert.ok(item.output.includes('>>>>>>>'));
-    const details = item.details as { mergedFiles?: string[]; conflictFiles?: string[] };
-    assert.deepEqual(details.mergedFiles, ['multi.txt']);
-    assert.deepEqual(details.conflictFiles, ['clash.txt']);
-  } finally {
-    await core.close().catch(() => {});
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('speculative dry_run racing stages competing branches without touching host, then applies winner and discards loser', async t => {
-  try {
-    await resolveLayerFSBinaries();
-  } catch (err) {
-    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
-    return;
-  }
-
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-race-'));
-  const project = join(root, 'project');
-  await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'app.txt'), 'original\n');
-
-  let winnerBranch = '';
-  let loserBranch = '';
-
-  const server = await gateway(async (body: Body, response) => {
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const lastUser = JSON.stringify([...body.messages].reverse().find(m => m.role === 'user') ?? '');
-    const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
-    const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
-
-    if (lastUser.includes('RACE_PLAN_A')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls({ id: 'ra1', name: 'write', arguments: { path: 'app.txt', content: 'solution-A\n' } }));
-        return;
-      }
-      response.end(streamed('Plan A ready.'));
-      return;
-    }
-
-    if (lastUser.includes('RACE_PLAN_B')) {
-      if (!toolMsgs.length) {
-        response.end(toolCalls({ id: 'rb1', name: 'write', arguments: { path: 'app.txt', content: 'solution-B\n' } }));
-        return;
-      }
-      response.end(streamed('Plan B ready.'));
-      return;
-    }
-
-    if (lastUser.includes('PARENT_RACE')) {
-      if (toolMsgs.length === 0) {
-        response.end(toolCalls({
-          id: 't_race',
-          name: 'task',
-          arguments: {
-            tasks: [
-              { kind: 'general', mode: 'dry_run', description: 'Plan A', prompt: 'RACE_PLAN_A' },
-              { kind: 'general', mode: 'dry_run', description: 'Plan B', prompt: 'RACE_PLAN_B' },
-            ],
-          },
-        }));
-        return;
-      }
-      if (toolMsgs.length === 1) {
-        // Host must still be completely untouched after dry_run!
-        const hostContent = await readFile(join(project, 'app.txt'), 'utf8');
-        assert.equal(hostContent, 'original\n');
-        const text = JSON.stringify(toolMsgs[0]);
-        const matches = [...text.matchAll(/staged on branch `(t-[0-9a-f]+)`/g)].map(m => m[1]!);
-        const unique = [...new Set(matches)];
-        winnerBranch = unique[0]!;
-        loserBranch = unique[1]!;
-        response.end(toolCalls(
-          { id: 't_apply', name: 'task', arguments: { action: 'apply', branch: winnerBranch } },
-          { id: 't_discard', name: 'task', arguments: { action: 'discard', branch: loserBranch } },
-        ));
-        return;
-      }
-      response.end(streamed('Applied winner and discarded loser.'));
-      return;
-    }
-
-    response.end(streamed('OK'));
-  });
-
-  const core = await openCore(root, { env: server.env() });
-  try {
-    const convId = randomUUID();
-    await core.conversations.create({ conversationId: convId, cwd: project });
-    const reqId = randomUUID();
-    await core.conversations.submit(SubmissionSchema.parse({
-      schemaVersion: 1,
-      conversationId: convId,
-      requestId: reqId,
-      message: 'PARENT_RACE',
-    }));
-    await settled(core, convId);
-
-    assert.ok(winnerBranch.startsWith('t-'));
-    assert.ok(loserBranch.startsWith('t-'));
-    assert.equal(await readFile(join(project, 'app.txt'), 'utf8'), 'solution-A\n');
-
-    const listed = await core.changes.list({ conversationId: convId });
-    const turn = listed.turns.find(item => item.requestId === reqId)!;
-    assert.ok(turn.files.some(f => f.displayPath === 'app.txt'));
-  } finally {
-    await core.close().catch(() => {});
-    await server.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('persistent project LayerFS Store warms up on subsequent turns and syncs incremental host edits', async t => {
-  try {
-    await resolveLayerFSBinaries();
-  } catch (err) {
-    t.skip(`LayerFS binaries unavailable: ${err instanceof Error ? err.message : String(err)}`);
-    return;
-  }
-
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-task-warm-'));
-  const project = join(root, 'project');
-  await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'a.txt'), 'v1\n');
-
-  const manager = new TurnWorkspaceManager(() => root);
-  try {
-    // 1st acquire: cold build.
-    const l1 = await manager.acquire({ turnKey: 'turn-1', projectCwd: project, branch: 'b-cold' });
-    assert.equal(l1.warmStart, false);
-    assert.equal(await readFile(join(l1.mountPath, 'a.txt'), 'utf8'), 'v1\n');
-    await l1.release();
-
-    // 2nd acquire with no host changes: warm start with 0 synced files!
-    const l2 = await manager.acquire({ turnKey: 'turn-2', projectCwd: project, branch: 'b-warm-0' });
-    assert.equal(l2.warmStart, true);
-    assert.equal(l2.syncedFiles, 0);
-    await l2.release();
-
-    // Modify 1 file on host -> 3rd acquire incrementally syncs just that 1 file!
-    await writeFile(join(project, 'a.txt'), 'v2-from-host\n');
-    const l3 = await manager.acquire({ turnKey: 'turn-3', projectCwd: project, branch: 'b-warm-1' });
-    assert.equal(l3.warmStart, true);
-    assert.equal(l3.syncedFiles, 1);
-    assert.equal(await readFile(join(l3.mountPath, 'a.txt'), 'utf8'), 'v2-from-host\n');
-    await l3.release();
-  } finally {
-    await manager.cleanupAll({ removePersistentStores: true });
-    await rm(root, { recursive: true, force: true });
-  }
+  assert.equal(await readFile(join(project, 'shared.txt'), 'utf8'), 'LINE_ONE\nline2\nline3\nline4\nLINE_FIVE\n');
+  assert.ok(stagedBranch, 'dry_run must produce a staged branch');
+  assert.equal(await readFile(join(project, 'staged.txt'), 'utf8'), 'staged-only\n');
 });

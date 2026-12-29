@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { TASK_TOOL } from '@wivyn/protocol';
+import { SPAWN_AGENT_TOOL, WAIT_AGENT_TOOL } from '@wivyn/protocol';
 import { defineModule, type ModuleContext } from '../../runtime/module.js';
 import { gateway, openCore, settled, streamed, toolCalls } from '../../testing/core.js';
 import { createReviewGate } from '../../testing/harness/controls.js';
@@ -299,7 +299,7 @@ test('M5.E2E.2: M3 provenance write gate enforces owner/routine/backgroundTask/p
       conversationId: convId,
       requestId: randomUUID(),
       message: 'Background task finished.',
-      report: { taskId: 'bg-1', status: 'finished', kind: 'general', description: 'Run bench' },
+      report: { taskId: 'bg-1', status: 'finished', kind: 'worker', description: 'Run bench' },
     });
     await settled(core, convId);
     now += 1000;
@@ -400,7 +400,7 @@ test('M5.E2E.2: M3 provenance write gate enforces owner/routine/backgroundTask/p
     const childModel = await gateway((body, response) => {
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const toolNames = (body.tools ?? []).map((t: { function?: { name?: string }; name?: string }) => t.function?.name ?? t.name);
-      const isChild = !toolNames.includes(TASK_TOOL);
+      const isChild = !toolNames.includes(SPAWN_AGENT_TOOL);
       if (isChild) {
         if (toolNames.includes('memory_write')) childSawMemoryWrite = true;
         const last = body.messages.at(-1);
@@ -420,16 +420,27 @@ test('M5.E2E.2: M3 provenance write gate enforces owner/routine/backgroundTask/p
         response.end(streamed('Child finished.'));
         return;
       }
+      const toolMsgs = body.messages.filter(m => m.role === 'tool');
       if (body.messages.at(-1)?.role === 'user') {
         response.end(
           toolCalls({
             id: 'parent_task_1',
-            name: TASK_TOOL,
+            name: SPAWN_AGENT_TOOL,
             arguments: {
-              kind: 'explore',
-              description: 'Check memory isolation',
-              prompt: 'Call memory_recall for Hangzhou.',
+              agent_type: 'explorer',
+              message: 'Call memory_recall for Hangzhou.',
             },
+          }),
+        );
+        return;
+      }
+      if (toolMsgs.length === 1) {
+        const parsed = JSON.parse(String(toolMsgs[0]!.content)) as { agent_id: string };
+        response.end(
+          toolCalls({
+            id: 'parent_wait_1',
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: [parsed.agent_id] },
           }),
         );
         return;
@@ -882,7 +893,7 @@ test('M5.E2E.6 (#1, #2, #5, #8, #9, #10): legacy background report provenance, t
               ? {
                   taskId: 'legacy-bg-1',
                   status: 'finished',
-                  kind: 'general',
+                  kind: 'worker',
                   description: 'Legacy background task report',
                 }
               : undefined,

@@ -21,6 +21,7 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
     response.writeHead(200,{'Content-Type':'text/event-stream'});
     const last=JSON.stringify([...body.messages].reverse().find(m=>m.role==='user'));
     if(last.includes('untrustedTurns')){response.end(streamed(JSON.stringify(empty)));return;}
+    if(last.includes('[Subagent ')){response.end(streamed('Ack.'));return;}
     const child=last.includes('CHILD_RECALL_ORCHARD');
     const lastUser=body.messages.map(m=>m.role).lastIndexOf('user');
     const tools=body.messages.slice(lastUser+1).filter(m=>m.role==='tool');
@@ -28,7 +29,8 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
       childBodies.push({tools:(body.tools??[]).map(t=>t.function.name),system:JSON.stringify(body.messages.filter(m=>m.role==='system')),output:JSON.stringify(tools)});
       if(!tools.length)response.end(toolCalls({id:'recall',name:'memory_recall',arguments:{query:'orchard',kinds:['episode','belief','concept','procedure']}},{id:'legacy',name:'legacy_probe',arguments:{}}));
       else response.end(streamed('The investigation is complete.'));
-    }else if(!tools.length)response.end(toolCalls({id:'delegate',name:'task',arguments:{kind:'explore',description:'Recall supported concepts',prompt:'CHILD_RECALL_ORCHARD'}}));
+    }else if(!tools.length)response.end(toolCalls({id:'delegate',name:'spawn_agent',arguments:{agent_type:'explorer',message:'CHILD_RECALL_ORCHARD'}}));
+    else if(tools.length===1){const parsed=JSON.parse(String(tools[0]!.content)) as {agent_id:string};response.end(toolCalls({id:'wait',name:'wait_agent',arguments:{targets:[parsed.agent_id]}}));}
     else response.end(streamed('Root received the report.'));
   });
   const privileged=defineModule(()=>({name:'fixture-root-only',rootOnly:true,sections:[section('fixture-emotion',()=> 'EMOTION_PRIVATE'),section('fixture-self',()=> 'SELF_PRIVATE')],tools:[{...defineTool({name:'root_only_write',description:'Synthetic root-only state change.',parameters:Type.Object({}),replay:'safe',execute:async()=>{writes++;return{output:[{type:'text',text:'unexpected write'}]};}}),effect:'none' as const}]}));
@@ -68,9 +70,9 @@ test('children recall only concepts/procedures, exclude root sections/tools and 
     assert.ok(childBodies.every(body=>!body.tools.includes('session_search')&&!body.tools.includes('memory_write')));
     now+=30_000;await pulse.drainDue();
     const jobs=journal.prepare('SELECT conversation_id FROM jobs').all();
-    assert.equal(jobs.length,1);assert.equal(jobs[0]!.conversation_id,id);
+    assert.ok(jobs.length>=1&&jobs.every(row=>row.conversation_id===id));
     const records=journal.prepare("SELECT conversation_id FROM changesets WHERE origin='turn'").all();
-    assert.equal(records.length,1);assert.equal(records[0]!.conversation_id,id);
+    assert.ok(records.length>=1&&records.every(row=>row.conversation_id===id));
     assert.equal(journal.prepare('SELECT count(*) AS n FROM injections WHERE conversation_id<>?').get(id)!.n,0);
     assert.deepEqual(graph.prepare('SELECT conversation_id, request_id FROM memory_fact_evidence ORDER BY request_id').all()
       .map(row => [row.conversation_id, row.request_id]), [['seed', 'behavior'], ['seed', 'profile'], ['seed', 'work']]);

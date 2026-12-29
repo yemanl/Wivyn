@@ -671,3 +671,18 @@ export async function reconcileLegacyReportMessage(
   }
   return upgradedConversations;
 }
+
+export async function appendChildRequestAdmission(
+  deps: Pick<SubmitDependencies, 'find'>,
+  conversationId: string,
+  input: { requestId: string; message: string },
+): Promise<void> {
+  const { conversation } = await deps.find(conversationId, true);
+  await conversation.commit(async tx => {
+    const doc = await tx.doc(Admissions, conversation.id);
+    if (!doc.requests.some(item => item.requestId === input.requestId)) {
+      doc.requests.push({ requestId: input.requestId, message: input.message });
+    }
+    LedgerSchema.parse(doc);
+  }, context);
+}

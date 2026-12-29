@@ -8,7 +8,13 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { NoticeSchema, SubmissionSchema, TASK_TOOL, TaskDetailsSchema, type Notice } from '@wivyn/protocol';
+import {
+  NoticeSchema,
+  SubmissionSchema,
+  WAIT_AGENT_TOOL,
+  WaitAgentDetailsSchema,
+  type Notice,
+} from '@wivyn/protocol';
 import { defineModule, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
 import { chunk, gateway, openCore, settled, streamed, toolCalls, until, type TestCore } from '../../testing/core.js';
 import { createReviewGate } from '../../testing/harness/controls.js';
@@ -703,8 +709,8 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
       response.end(
         toolCalls({
           id: 'call_stage_large',
-          name: TASK_TOOL,
-          arguments: { kind: 'general', mode: 'dry_run', description: 'Stage', prompt: 'Stage change' },
+          name: WAIT_AGENT_TOOL,
+          arguments: { targets: ['11111111-1111-4111-8111-111111111111'] },
         }),
       );
       return;
@@ -718,15 +724,22 @@ test('large event payloads and near-limit prompts admit cleanly in both agent an
     wraps: [
       {
         kind: 'tool' as const,
-        tool: TASK_TOOL,
+        tool: WAIT_AGENT_TOOL,
         wrap: (tool: ModuleTool): ModuleTool => ({
           ...tool,
           async execute() {
-            const details = TaskDetailsSchema.parse({
-              conversationId: randomUUID(),
-              kind: 'general',
-              changedFiles: ['src/a.ts'],
-              stagedBranch: 't-large-dry-1',
+            const agentId = '11111111-1111-4111-8111-111111111111';
+            const details = WaitAgentDetailsSchema.parse({
+              status: {
+                [agentId]: {
+                  status: 'completed',
+                  last_agent_message: 'Staged t-large-dry-1',
+                  changedFiles: ['src/a.ts'],
+                  stagedBranch: 't-large-dry-1',
+                },
+              },
+              timed_out: false,
+              stagedBranches: ['t-large-dry-1'],
             }) as ToolDetails;
             return { output: [{ type: 'text', text: 'Staged t-large-dry-1' }], details };
           },

@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as pause } from 'node:timers/promises';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { NoticeSchema, TASK_TOOL, type Notice } from '@wivyn/protocol';
+import { NoticeSchema, SPAWN_AGENT_TOOL, WAIT_AGENT_TOOL, type Notice } from '@wivyn/protocol';
 import type { Conversation, EntryId, EntryRecord } from '@earendil-works/pi-durable';
 import type { Message } from '@earendil-works/pi-ai';
 import { BACKGROUND_CONTEXT, Type, defineModule, type ModuleContext } from '../../runtime/module.js';
@@ -925,20 +925,32 @@ test(
           respondText(response, 'CANDIDATE_AUTOMATION');
           return;
         }
+        if (user.startsWith('[Subagent ') || user.includes('Background task')) {
+          respondText(response, 'PARENT_ACKED_BG');
+          return;
+        }
         if (user.includes('RUN_SYNC_CHILD') && tools.length === 0) {
           respondTools(response, {
             id: 'call_sync_child',
-            name: TASK_TOOL,
+            name: SPAWN_AGENT_TOOL,
             arguments: {
-              kind: 'explore',
-              description: 'Sync child check',
-              prompt: 'CHILD_SYNC_PROMPT',
+              agent_type: 'explorer',
+              message: 'CHILD_SYNC_PROMPT',
             },
           });
           return;
         }
-        if (user.includes('RUN_SYNC_CHILD') && tools.length > 0) {
-          respondText(response, `PARENT_GOT_SYNC:${tools[0]}`);
+        if (user.includes('RUN_SYNC_CHILD') && tools.length === 1) {
+          const parsed = JSON.parse(tools[0]!) as { agent_id: string };
+          respondTools(response, {
+            id: 'call_sync_wait',
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: [parsed.agent_id] },
+          });
+          return;
+        }
+        if (user.includes('RUN_SYNC_CHILD') && tools.length > 1) {
+          respondText(response, `PARENT_GOT_SYNC:${tools[1]}`);
           return;
         }
         if (user.includes('CHILD_SYNC_PROMPT')) {
@@ -948,12 +960,10 @@ test(
         if (user.includes('RUN_BG_CHILD') && tools.length === 0) {
           respondTools(response, {
             id: 'call_bg_child',
-            name: TASK_TOOL,
+            name: SPAWN_AGENT_TOOL,
             arguments: {
-              kind: 'explore',
-              description: 'Background child check',
-              prompt: 'CHILD_BG_PROMPT',
-              background: true,
+              agent_type: 'explorer',
+              message: 'CHILD_BG_PROMPT',
             },
           });
           return;
@@ -966,7 +976,7 @@ test(
           respondText(response, 'CANDIDATE_BG_CHILD');
           return;
         }
-        if (user.includes('Background task')) {
+        if (user.includes('Subagent ') || user.includes('Background task')) {
           respondText(response, 'PARENT_ACKED_BG');
           return;
         }
@@ -1110,13 +1120,13 @@ test(
       );
       const taskApi = cap.context.use('task');
       const bgTasksDuringReview = taskApi.listTasks(convId);
-      assert.equal(bgTasksDuringReview.length, 1);
+      assert.equal(bgTasksDuringReview.length, 2);
       assert.equal(bgTasksDuringReview[0]!.status, 'running');
 
       await gate.decide(bgHandle, { kind: 'continue', text: continuation });
       await until(() => {
         const listed = taskApi.listTasks(convId);
-        return listed[0]?.status === 'finished';
+        return listed[0]?.status === 'completed';
       }, 'background task did not finish after continuation');
       const bgTask = taskApi.listTasks(convId)[0]!;
       assert.equal(bgTask.resultSummary, 'FINAL_BG_CHILD');
@@ -1191,7 +1201,7 @@ test(
       conversationId: convId,
       requestId: bgReqId,
       message: bgReportText,
-      report: { taskId: 'bg-iso', status: 'finished', kind: 'explore', description: 'Iso BG' },
+      report: { taskId: 'bg-iso', status: 'finished', kind: 'explorer', description: 'Iso BG' },
     });
     await settled(core, convId);
 
@@ -2328,7 +2338,7 @@ test(
       conversationId: convId,
       requestId: req3Id,
       message: 'BG_TURN_3',
-      report: { taskId: 'bg-pf', status: 'finished', kind: 'explore', description: 'PF BG' },
+      report: { taskId: 'bg-pf', status: 'finished', kind: 'explorer', description: 'PF BG' },
     });
     await settled(core, convId);
 
@@ -2506,7 +2516,7 @@ test(
       conversationId: convId,
       requestId: queuedBgId,
       message: 'Queued bg report',
-      report: { taskId: 'bg-q', status: 'failed', kind: 'general', description: 'BG Failed' },
+      report: { taskId: 'bg-q', status: 'failed', kind: 'worker', description: 'BG Failed' },
     });
 
     const busySnap = await core.conversations.snapshot({ conversationId: convId });
@@ -2646,7 +2656,7 @@ test(
       conversationId: forked.conversationId,
       requestId: queuedBgId,
       message: 'Queued bg report',
-      report: { taskId: 'bg-q', status: 'failed', kind: 'general', description: 'BG Failed' },
+      report: { taskId: 'bg-q', status: 'failed', kind: 'worker', description: 'BG Failed' },
     });
     assert.equal(retryForkBg.durable, true);
     assert.equal(providerCalls, callsBeforeForkRetry, 'matching inherited report retry must not re-admit or run');
@@ -2657,7 +2667,7 @@ test(
           conversationId: forked.conversationId,
           requestId: queuedBgId,
           message: 'MISMATCHED_BG_REPORT',
-          report: { taskId: 'bg-q', status: 'failed', kind: 'general', description: 'BG Failed' },
+          report: { taskId: 'bg-q', status: 'failed', kind: 'worker', description: 'BG Failed' },
         }),
       /request_id_conflict/,
     );
@@ -2837,12 +2847,10 @@ test(
       if (user.includes('DISPATCH_LONG_BG') && tools.length === 0) {
         respondTools(response, {
           id: 'bg-long-1',
-          name: TASK_TOOL,
+          name: SPAWN_AGENT_TOOL,
           arguments: {
-            kind: 'explore',
-            description: 'Long narration check',
-            prompt: 'CHILD_LONG_BG_PROMPT',
-            background: true,
+            agent_type: 'explorer',
+            message: 'CHILD_LONG_BG_PROMPT',
           },
         });
         return;
@@ -2876,7 +2884,7 @@ test(
 
     await core.conversations.submit(submission(convId, 'DISPATCH_LONG_BG'));
     await until(
-      () => taskApi.listTasks(convId)[0]?.status === 'finished',
+      () => taskApi.listTasks(convId)[0]?.status === 'completed',
       'background task did not finish',
     );
     await settled(core, convId);
@@ -3347,21 +3355,18 @@ test(
           response,
           {
             id: 'sync-child-1',
-            name: TASK_TOOL,
+            name: SPAWN_AGENT_TOOL,
             arguments: {
-              kind: 'explore',
-              description: 'Sync child check',
-              prompt: syncPrompt,
+              agent_type: 'explorer',
+              message: syncPrompt,
             },
           },
           {
             id: 'bg-child-1',
-            name: TASK_TOOL,
+            name: SPAWN_AGENT_TOOL,
             arguments: {
-              kind: 'explore',
-              description: 'Bg child check',
-              prompt: bgPrompt,
-              background: true,
+              agent_type: 'explorer',
+              message: bgPrompt,
             },
           },
         );
@@ -3389,7 +3394,10 @@ test(
     const taskApi = cap.context.use('task');
 
     await core.conversations.submit(submission(convId, 'RUN_BOTH_CHILDREN'));
-    await until(() => taskApi.listTasks(convId)[0]?.status === 'finished', 'bg child did not finish');
+    await until(
+      () => taskApi.listTasks(convId).filter(item => item.status === 'completed').length === 2,
+      'bg children did not finish',
+    );
     await settled(core, convId);
 
     const childIds = await convApi.childrenOf(convId);

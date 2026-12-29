@@ -28,6 +28,7 @@ export const SCENARIO_DIMENSIONS: readonly ScenarioDimension[] = [
   'personal_agent_m8_connectors',
   'personal_agent_m9_context',
   'personal_agent_m10_codemode',
+  'personal_agent_m11_subagents',
 ];
 
 export function resolveScenarioSuite(
@@ -76,6 +77,8 @@ export function resolveScenarioDimension(
       return 'personal_agent_m9_context';
     case 'personal-agent-m10':
       return 'personal_agent_m10_codemode';
+    case 'personal-agent-m11':
+      return 'personal_agent_m11_subagents';
     default:
       return 'scope_and_verification';
   }

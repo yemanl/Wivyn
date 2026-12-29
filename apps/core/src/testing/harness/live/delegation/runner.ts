@@ -362,7 +362,7 @@ async function runPrelude(
     if (state.aborted) throw new Error('delegation_aborted');
     evidence.status = reading.status;
     evidence.toolCalls = reading.tools.length;
-    evidence.taskCalls = reading.tools.filter(tool => tool.name === 'task').length;
+    evidence.taskCalls = reading.tools.filter(tool => tool.name === 'spawn_agent').length;
     evidence.tools = reading.tools.map(tool => tool.name);
     state.toolCursor = reading.tools.length;
     state.totalToolCalls = reading.tools.length;
@@ -452,7 +452,7 @@ async function runDelegationAttempt(
       stage.tools = deltaTools.map(tool => tool.name);
       state.toolCursor = reading.tools.length;
       state.totalToolCalls += deltaTools.length;
-      state.totalTaskCalls += deltaTools.filter(tool => tool.name === 'task').length;
+      state.totalTaskCalls += deltaTools.filter(tool => tool.name === 'spawn_agent').length;
 
       phase = 'grade';
       const gradeResult = await grade();

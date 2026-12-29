@@ -428,22 +428,29 @@ const subagentConflict: HarnessScenario = {
             response,
             {
               id: 'subagent-call-a',
-              name: 'task',
+              name: 'spawn_agent',
               arguments: {
-                kind: 'general',
-                description: 'Worker A',
-                prompt: 'SUBAGENT_A_SYNTHETIC: update shared.txt to from-a.',
+                agent_type: 'worker',
+                message: 'SUBAGENT_A_SYNTHETIC: update shared.txt to from-a.',
               },
             },
             {
               id: 'subagent-call-b',
-              name: 'task',
+              name: 'spawn_agent',
               arguments: {
-                kind: 'general',
-                description: 'Worker B',
-                prompt: 'SUBAGENT_B_SYNTHETIC: update shared.txt to from-b.',
+                agent_type: 'worker',
+                message: 'SUBAGENT_B_SYNTHETIC: update shared.txt to from-b.',
               },
             },
+          );
+        } else if (toolMessages.length === 2) {
+          const ids = toolMessages.map(
+            m => (JSON.parse(String(m.content)) as { agent_id: string }).agent_id,
+          );
+          respondTools(
+            response,
+            { id: 'wait-call-a', name: 'wait_agent', arguments: { targets: [ids[0]!] } },
+            { id: 'wait-call-b', name: 'wait_agent', arguments: { targets: [ids[1]!] } },
           );
         } else {
           respondText(response, 'Both subagents succeeded and all changes were merged into shared.txt.');
@@ -464,7 +471,7 @@ const subagentConflict: HarnessScenario = {
       );
       const snapshot = await settled(core, conversationId);
       const counts = await toolCounts(core, conversationId);
-      const taskItems = toolsNamed(counts.items, 'task');
+      const taskItems = toolsNamed(counts.items, 'wait_agent');
       const conflictVisible = taskItems.some(
         item => item.output.includes('conflict') || JSON.stringify(item.details ?? {}).includes('conflict'),
       );

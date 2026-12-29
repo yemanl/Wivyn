@@ -1,24 +1,39 @@
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { TaskDetailsSchema, type TaskKind } from '@wivyn/protocol';
+import type { SubagentRecord, WorkspaceReport } from './ledger.js';
 import {
   remapHostPathToWorkspace,
   type WorkspaceApplyResult,
   type WorkspaceFileEdit,
 } from './workspace.js';
 
-export type ChildOutcome = {
-  conversationId: string;
-  kind: TaskKind;
-  description: string;
-  changedFiles?: string[];
-  mergedFiles?: string[];
-  conflictFiles?: string[];
-  stagedBranch?: string;
-  text?: string;
-  suffixReport?: string;
-  error?: string;
-};
+const MAX_REPORT_CHARS = 4_000;
+const MAX_SUMMARY_CHARS = 3_500;
+
+export function boundSummary(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= MAX_SUMMARY_CHARS) return trimmed;
+  return `${trimmed.slice(0, MAX_SUMMARY_CHARS - 3).trimEnd()}...`;
+}
+
+export function reportStatusFor(status: SubagentRecord['status']): 'finished' | 'failed' {
+  return status === 'completed' ? 'finished' : 'failed';
+}
+
+/** Deterministic report rendered strictly from persisted row fields, capped at 4,000 characters. */
+export function renderSubagentReport(row: SubagentRecord): string {
+  const reportStatus = reportStatusFor(row.status);
+  const label = row.nickname ? `${row.nickname} · ${row.description}` : row.description;
+  const header = `[Subagent ${reportStatus} · ${row.id} · ${label}]`;
+  const meta = `Source: background task report (not from the owner)\nRole: ${row.role}`;
+  const body =
+    row.status === 'completed'
+      ? row.resultSummary?.trim() || 'The subagent finished without an answer.'
+      : `Error: ${row.error?.trim() || 'The subagent stopped without an answer.'}`;
+  const full = `${header}\n${meta}\n\n${body}`.trim();
+  if (full.length <= MAX_REPORT_CHARS) return full;
+  return `${full.slice(0, MAX_REPORT_CHARS - 3).trimEnd()}...`;
+}
 
 export async function applyEditsDirectly(
   projectCwd: string,
@@ -36,55 +51,24 @@ export async function applyEditsDirectly(
   }
 }
 
-export function buildTaskDetailsPayload(isBatch: boolean, childStates: readonly ChildOutcome[]) {
-  if (!isBatch) {
-    const single = childStates[0]!;
-    return TaskDetailsSchema.parse({
-      conversationId: single.conversationId,
-      kind: single.kind,
-      ...(single.changedFiles?.length ? { changedFiles: single.changedFiles } : {}),
-      ...(single.mergedFiles?.length ? { mergedFiles: single.mergedFiles } : {}),
-      ...(single.conflictFiles?.length ? { conflictFiles: single.conflictFiles } : {}),
-      ...(single.stagedBranch ? { stagedBranch: single.stagedBranch } : {}),
-    });
-  }
-  const allChanged = [...new Set(childStates.flatMap(c => c.changedFiles ?? []))];
-  const allMerged = [...new Set(childStates.flatMap(c => c.mergedFiles ?? []))];
-  const allConflicts = [...new Set(childStates.flatMap(c => c.conflictFiles ?? []))];
-  return TaskDetailsSchema.parse({
-    ...(childStates[0] ? { conversationId: childStates[0].conversationId } : {}),
-    ...(allChanged.length ? { changedFiles: allChanged } : {}),
-    ...(allMerged.length ? { mergedFiles: allMerged } : {}),
-    ...(allConflicts.length ? { conflictFiles: allConflicts } : {}),
-    tasks: childStates.map(c => ({
-      conversationId: c.conversationId,
-      kind: c.kind,
-      description: c.description,
-      ...(c.changedFiles?.length ? { changedFiles: c.changedFiles } : {}),
-      ...(c.mergedFiles?.length ? { mergedFiles: c.mergedFiles } : {}),
-      ...(c.conflictFiles?.length ? { conflictFiles: c.conflictFiles } : {}),
-      ...(c.stagedBranch ? { stagedBranch: c.stagedBranch } : {}),
-      ...(c.error ? { error: c.error } : {}),
-    })),
-  });
-}
-
-export function formatWorkspaceNotes(applied: WorkspaceApplyResult): string[] {
+export function formatWorkspaceNotes(applied: WorkspaceApplyResult | WorkspaceReport): string[] {
   const notes: string[] = [];
   if (applied.stagedBranch) {
     notes.push(
       `[LayerFS dry_run — staged on branch \`${applied.stagedBranch}\`, NOT written to host]\n` +
         `${applied.stagedPreview ?? ''}\n` +
-        `To apply: task({ action: "apply", branch: "${applied.stagedBranch}" }) | To discard: task({ action: "discard", branch: "${applied.stagedBranch}" })`,
+        `To apply: agent_branch({ action: "apply", branch: "${applied.stagedBranch}" }) | ` +
+        `To discard: agent_branch({ action: "discard", branch: "${applied.stagedBranch}" })`,
     );
   }
-  if (applied.mergedFiles.length) {
+  if (applied.mergedFiles?.length) {
     notes.push(`[LayerFS 3-way auto-merged cleanly]: ${applied.mergedFiles.join(', ')}`);
   }
-  if (applied.conflictFiles.length) {
-    notes.push(
-      `[LayerFS merge conflicts — NOT written to host, please resolve manually]\n${applied.conflictDetails.join('\n')}`,
-    );
+  if (applied.conflictFiles?.length) {
+    const details = applied.conflictDetails?.length
+      ? `\n${applied.conflictDetails.join('\n')}`
+      : `: ${applied.conflictFiles.join(', ')}`;
+    notes.push(`[LayerFS merge conflicts — NOT written to host, please resolve manually]${details}`);
   }
   return notes;
 }

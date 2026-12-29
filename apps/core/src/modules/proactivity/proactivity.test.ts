@@ -508,12 +508,10 @@ test('unified gate enforces hourly/daily budgets, urgent piercing, reminder defe
       res.end(
         toolCalls({
           id: 'call_bg_task_1',
-          name: 'task',
+          name: 'spawn_agent',
           arguments: {
-            kind: 'explore',
-            description: 'Analyze logs in background',
-            prompt: 'BG_CHILD_PROMPT',
-            background: true,
+            agent_type: 'explorer',
+            message: 'BG_CHILD_PROMPT',
           },
         }),
       );
@@ -737,7 +735,7 @@ test('unified gate enforces hourly/daily budgets, urgent piercing, reminder defe
     await settled(core, convId);
     await until(async () => {
       const tasks = ctx.use('task').listTasks(convId);
-      return tasks.length === 1 && tasks[0]!.status === 'finished' && tasks[0]!.reportedAt !== null;
+      return tasks.length === 1 && tasks[0]!.status === 'completed' && tasks[0]!.reportedAt !== null;
     }, 'background task did not finish and report');
     await settled(core, convId);
     const bgTask = ctx.use('task').listTasks(convId)[0]!;

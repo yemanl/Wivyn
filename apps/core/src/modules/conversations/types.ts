@@ -1,5 +1,5 @@
 import type { Conversation, EntryRecord, Submission as DurableSubmission, Tx } from '@earendil-works/pi-durable';
-import type { Admission, ConversationMetadata, SubmissionSchema, TaskKind, Turn } from '@wivyn/protocol';
+import type { Admission, AgentRole, ConversationMetadata, SubmissionSchema, Turn } from '@wivyn/protocol';
 import type { z } from 'zod';
 import type { EvidenceTurn } from '../../runtime/mind.js';
 import type { TurnCompletionEvidence } from './evidence.js';
@@ -38,7 +38,7 @@ export type WorkingActivity = {
 export type InternalReportMeta = {
   readonly taskId: string;
   readonly status: 'finished' | 'failed';
-  readonly kind: TaskKind;
+  readonly kind: AgentRole;
   readonly description: string;
 };
 
@@ -346,6 +346,14 @@ export type ConversationsApi = {
       backgroundTaskId?: string | undefined;
     },
   ): Promise<string>;
+  /**
+   * Append a follow-up request to a child conversation's Admissions ledger (idempotent on `requestId`),
+   * so `requestResult` and transcript projections track multi-turn subagent interactions cleanly.
+   */
+  appendChildRequest(
+    conversationId: string,
+    input: { requestId: string; message: string },
+  ): Promise<void>;
   /** Name an untitled conversation; no-op once the owner or a title has named it. */
   nameIfUntitled(conversationId: string, title: string): Promise<void>;
   /** Called when an untitled conversation gets its first message. Returns an unsubscribe function. */

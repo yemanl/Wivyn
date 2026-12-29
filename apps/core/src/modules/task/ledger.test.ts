@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { openTasksLedger, reportRequestIdFor } from './ledger.js';
+import { openTasksLedger, reportRequestIdFor, toAgentStatus } from './ledger.js';
 
 function makeClock(start = 1_700_000_000_000) {
   let current = start;
@@ -16,58 +16,62 @@ function makeClock(start = 1_700_000_000_000) {
   };
 }
 
-test('insertQueued is idempotent on id and derives a deterministic UUIDv5 reportRequestId', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'wivyn-task-ledger-'));
+test('insertPending is idempotent and derives deterministic UUIDv5 reportRequestIds per turn', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'wivyn-subagent-ledger-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
 
   const clock = makeClock(1_000);
   const ledger = await openTasksLedger(dir, clock.now);
   t.after(() => ledger.close());
 
-  const first = ledger.insertQueued({
+  const first = ledger.insertPending({
     id: '11111111-1111-4111-8111-111111111111',
     ownerConversationId: 'owner-1',
     parentRequestId: 'parent-req-1',
     childRequestId: 'child-req-1',
-    kind: 'explore',
+    role: 'explorer',
+    nickname: 'atlas',
     description: 'Inspect routing',
     prompt: 'Find where task actions route.',
+    modelId: 'offline',
+    thinkingLevel: 'medium',
   });
 
-  assert.equal(first.status, 'queued');
-  assert.equal(first.ownerConversationId, 'owner-1');
-  assert.equal(first.parentRequestId, 'parent-req-1');
-  assert.equal(first.childConversationId, null);
-  assert.equal(first.childNativeId, null);
+  assert.equal(first.status, 'pending_init');
+  assert.equal(first.role, 'explorer');
+  assert.equal(first.nickname, 'atlas');
+  assert.equal(first.mode, 'apply');
+  assert.equal(first.modelId, 'offline');
+  assert.equal(first.thinkingLevel, 'medium');
+  assert.equal(first.turnCount, 1);
   assert.equal(first.cleanupPending, false);
   assert.equal(first.createdAt, 1_000);
   assert.equal(first.startedAt, null);
   assert.equal(first.endedAt, null);
   assert.equal(first.reportedAt, null);
-  assert.equal(first.reportRequestId, reportRequestIdFor(first.id));
+  assert.equal(first.reportRequestId, reportRequestIdFor(first.id, 1));
   assert.match(
     first.reportRequestId,
     /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
   );
+  assert.deepEqual(toAgentStatus(first), { status: 'pending_init' });
 
   clock.advance(500);
-  const duplicate = ledger.insertQueued({
+  const duplicate = ledger.insertPending({
     id: first.id,
     ownerConversationId: 'owner-2',
-    parentRequestId: 'parent-req-2',
     childRequestId: 'child-req-2',
-    kind: 'general',
-    description: 'Overwritten description',
-    prompt: 'Overwritten prompt',
+    role: 'worker',
+    nickname: 'beacon',
+    description: 'Overwritten',
+    prompt: 'Overwritten',
   });
-
   assert.deepEqual(duplicate, first);
-  assert.deepEqual(ledger.get(first.id), first);
   assert.equal(ledger.get('missing-id'), undefined);
 });
 
-test('lifecycle transitions queued -> running -> finished and markReported work cleanly', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'wivyn-task-ledger-'));
+test('full Codex status machine transitions, workspace reports, multi-turn report lookup, and open slot counts', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'wivyn-subagent-ledger-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
 
   const clock = makeClock(10_000);
@@ -75,300 +79,138 @@ test('lifecycle transitions queued -> running -> finished and markReported work 
   t.after(() => ledger.close());
 
   const id = '22222222-2222-4222-8222-222222222222';
-  ledger.insertQueued({
+  const r1 = ledger.insertPending({
     id,
     ownerConversationId: 'owner-1',
     childRequestId: 'child-req-1',
-    kind: 'explore',
-    description: 'Check ledger',
-    prompt: 'Read ledger files.',
+    role: 'worker',
+    nickname: 'cobalt',
+    description: 'Implement feature',
+    prompt: 'Edit app.ts',
   });
+  const turn1ReportId = r1.reportRequestId;
 
-  // Cannot markReported while queued.
+  assert.equal(ledger.countOpenByOwner('owner-1'), 1);
+  assert.equal(ledger.markReported(id), false, 'cannot markReported while pending_init');
+
+  clock.advance(100);
+  assert.equal(ledger.markRunning(id, { childConversationId: 'child-conv-1', childNativeId: 42 }), true);
+  assert.equal(ledger.markRunning(id), false);
+  assert.deepEqual(toAgentStatus(ledger.get(id)!), { status: 'running' });
+
+  clock.advance(200);
+  assert.equal(
+    ledger.complete(id, 'Updated app.ts cleanly.', {
+      changedFiles: ['app.ts'],
+      mergedFiles: ['app.ts'],
+    }),
+    true,
+  );
+  const completed = ledger.get(id)!;
+  assert.equal(completed.status, 'completed');
+  assert.equal(completed.lastIdleStatus, 'completed');
+  assert.equal(ledger.countOpenByOwner('owner-1'), 1, 'completed agent remains open until shutdown');
+  assert.deepEqual(toAgentStatus(completed), {
+    status: 'completed',
+    last_agent_message: 'Updated app.ts cleanly.',
+    changedFiles: ['app.ts'],
+    mergedFiles: ['app.ts'],
+  });
+  assert.equal(ledger.markReported(id), true);
   assert.equal(ledger.markReported(id), false);
 
-  assert.equal(ledger.setChild(id, 'child-conv-1', 42), true);
-  assert.equal(ledger.get(id)?.childConversationId, 'child-conv-1');
-  assert.equal(ledger.get(id)?.childNativeId, 42);
+  // Follow-up turn via startNewTurn
+  clock.advance(300);
+  const turn2 = ledger.startNewTurn(id, { childRequestId: 'child-req-2', prompt: 'Follow-up work' });
+  assert.ok(turn2);
+  assert.equal(turn2.status, 'running');
+  assert.equal(turn2.turnCount, 2);
+  assert.equal(turn2.reportedAt, null);
+  assert.notEqual(turn2.reportRequestId, turn1ReportId);
+  // Both turn 1 and turn 2 report IDs resolve to the same agent!
+  assert.equal(ledger.getByReportRequestId(turn1ReportId)?.id, id);
+  assert.equal(ledger.getByReportRequestId(turn2.reportRequestId)?.id, id);
 
-  clock.advance(250);
-  assert.equal(ledger.markRunning(id, { childConversationId: 'child-conv-1', childNativeId: 42 }), true);
-  assert.equal(ledger.markRunning(id), false, 'running -> running does not re-win');
-  assert.equal(ledger.markReported(id), false, 'cannot markReported while running');
-
-  const running = ledger.get(id)!;
-  assert.equal(running.status, 'running');
-  assert.equal(running.startedAt, 10_250);
-  assert.equal(running.endedAt, null);
-
-  clock.advance(750);
-  assert.equal(ledger.finish(id, 'Found 3 files.'), true);
-
-  const finished = ledger.get(id)!;
-  assert.equal(finished.status, 'finished');
-  assert.equal(finished.resultSummary, 'Found 3 files.');
-  assert.equal(finished.error, null);
-  assert.equal(finished.endedAt, 11_000);
-  assert.equal(finished.reportedAt, null);
-
+  // Interrupt running turn
   clock.advance(100);
-  assert.equal(ledger.markReported(id), true);
-  assert.equal(ledger.markReported(id), false, 'second markReported is a no-op');
-  assert.equal(ledger.get(id)?.reportedAt, 11_100);
+  assert.equal(ledger.markInterrupted(id), true);
+  assert.deepEqual(toAgentStatus(ledger.get(id)!), { status: 'interrupted' });
+  assert.equal(ledger.countOpenByOwner('owner-1'), 1, 'interrupted agent remains open');
+
+  // Restart turn after interrupt and error
+  const turn3 = ledger.startNewTurn(id, { childRequestId: 'child-req-3', prompt: 'Redirected' });
+  assert.ok(turn3 && turn3.turnCount === 3);
+  assert.equal(ledger.fail(id, 'provider_error'), true);
+  assert.deepEqual(toAgentStatus(ledger.get(id)!), { status: 'errored', message: 'provider_error' });
+  assert.equal(ledger.countOpenByOwner('owner-1'), 1, 'errored agent remains open until shutdown');
+
+  // Shutdown releases slot; reopen restores last idle status (`errored`) and reclaims slot.
+  assert.equal(ledger.shutdown(id, { cleanupPending: true }), true);
+  assert.equal(ledger.shutdown(id), false, 'shutdown is idempotent');
+  assert.equal(ledger.countOpenByOwner('owner-1'), 0);
+  assert.equal(ledger.get(id)?.cleanupPending, true);
+  assert.equal(ledger.clearCleanupPending(id), true);
+  assert.deepEqual(toAgentStatus(ledger.get(id)!), { status: 'shutdown' });
+
+  const reopened = ledger.reopen(id);
+  assert.ok(reopened);
+  assert.equal(reopened.status, 'errored');
+  assert.equal(ledger.countOpenByOwner('owner-1'), 1);
 });
 
-test('terminal states are immutable and conditional transitions have single-winner semantics', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'wivyn-task-ledger-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-
-  const clock = makeClock(20_000);
-  const ledger = await openTasksLedger(dir, clock.now);
-  t.after(() => ledger.close());
-
-  // 1. Winner is finish: later fail/stop/finish/markRunning/setChild/insertQueued cannot mutate it.
-  const finishedId = '33333333-3333-4333-8333-333333333331';
-  ledger.insertQueued({
-    id: finishedId,
-    ownerConversationId: 'owner-1',
-    childRequestId: 'cr-1',
-    kind: 'explore',
-    description: 'Finish first',
-    prompt: 'p',
-  });
-  ledger.markRunning(finishedId, { childConversationId: 'cc-1', childNativeId: 7 });
-  clock.advance(100);
-  assert.equal(ledger.finish(finishedId, 'Done'), true);
-
-  clock.advance(100);
-  assert.equal(ledger.finish(finishedId, 'Overwritten'), false);
-  assert.equal(ledger.fail(finishedId, 'Late error'), false);
-  assert.equal(ledger.stop(finishedId), false);
-  assert.equal(ledger.markRunning(finishedId, { childConversationId: 'cc-x', childNativeId: 99 }), false);
-  assert.equal(ledger.setChild(finishedId, 'cc-x', 99), false);
-
-  const afterFinished = ledger.get(finishedId)!;
-  assert.equal(afterFinished.status, 'finished');
-  assert.equal(afterFinished.resultSummary, 'Done');
-  assert.equal(afterFinished.error, null);
-  assert.equal(afterFinished.childConversationId, 'cc-1');
-  assert.equal(afterFinished.childNativeId, 7);
-  assert.equal(afterFinished.endedAt, 20_100);
-  assert.equal(afterFinished.cleanupPending, false);
-
-  // 2. Winner is fail: later finish/stop/fail lose.
-  const failedId = '33333333-3333-4333-8333-333333333332';
-  ledger.insertQueued({
-    id: failedId,
-    ownerConversationId: 'owner-1',
-    childRequestId: 'cr-2',
-    kind: 'general',
-    description: 'Fail first',
-    prompt: 'p',
-  });
-  assert.equal(ledger.fail(failedId, 'interrupted_before_start'), true);
-  assert.equal(ledger.finish(failedId, 'Too late'), false);
-  assert.equal(ledger.stop(failedId), false);
-  assert.equal(ledger.fail(failedId, 'Second error'), false);
-  assert.equal(ledger.get(failedId)?.status, 'failed');
-  assert.equal(ledger.get(failedId)?.error, 'interrupted_before_start');
-
-  // markReported with note preserves existing error and sets reportedAt.
-  assert.equal(ledger.markReported(failedId, { note: 'conversation_archived' }), true);
-  assert.equal(ledger.get(failedId)?.error, 'interrupted_before_start');
-  assert.notEqual(ledger.get(failedId)?.reportedAt, null);
-
-  // markReported with note on a finished row records note when error was null without changing status/summary.
-  assert.equal(ledger.markReported(finishedId, { note: 'conversation_archived' }), true);
-  assert.equal(ledger.get(finishedId)?.status, 'finished');
-  assert.equal(ledger.get(finishedId)?.resultSummary, 'Done');
-  assert.equal(ledger.get(finishedId)?.error, 'conversation_archived');
-
-  // 3. Winner is stop (directly from queued): sets reportedAt + cleanupPending, blocks finish/fail/stop/markRunning.
-  const stoppedId = '33333333-3333-4333-8333-333333333333';
-  ledger.insertQueued({
-    id: stoppedId,
-    ownerConversationId: 'owner-1',
-    childRequestId: 'cr-3',
-    kind: 'explore',
-    description: 'Stop while queued',
-    prompt: 'p',
-  });
-  clock.advance(50);
-  assert.equal(ledger.stop(stoppedId), true);
-  assert.equal(ledger.stop(stoppedId), false);
-  assert.equal(ledger.finish(stoppedId, 'Too late'), false);
-  assert.equal(ledger.fail(stoppedId, 'Too late'), false);
-  assert.equal(ledger.markRunning(stoppedId), false);
-  assert.equal(ledger.setChild(stoppedId, 'cc-3', 13), false);
-  assert.equal(ledger.markReported(stoppedId), false);
-
-  const stopped = ledger.get(stoppedId)!;
-  assert.equal(stopped.status, 'stopped');
-  assert.equal(stopped.endedAt, 20_250);
-  assert.equal(stopped.reportedAt, 20_250);
-  assert.equal(stopped.cleanupPending, true);
-
-  assert.equal(ledger.clearCleanupPending(stoppedId), true);
-  assert.equal(ledger.clearCleanupPending(stoppedId), false);
-  assert.equal(ledger.get(stoppedId)?.cleanupPending, false);
-
-  assert.equal(ledger.setCleanupPending(stoppedId), true);
-  assert.equal(ledger.setCleanupPending(stoppedId), false);
-  assert.equal(ledger.get(stoppedId)?.cleanupPending, true);
-});
-
-test('list filters (listByOwner, listUnsettled, listUnreported, listCleanupPending) return expected subsets', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'wivyn-task-ledger-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-
-  const clock = makeClock(30_000);
-  const ledger = await openTasksLedger(dir, clock.now);
-  t.after(() => ledger.close());
-
-  const make = (id: string, owner: string) => {
-    clock.advance(10);
-    return ledger.insertQueued({
-      id,
-      ownerConversationId: owner,
-      childRequestId: `cr-${id}`,
-      kind: 'explore',
-      description: `Task ${id}`,
-      prompt: `Prompt ${id}`,
-    });
-  };
-
-  make('t-queued', 'owner-a');
-  make('t-running', 'owner-a');
-  ledger.markRunning('t-running', { childConversationId: 'cc-run', childNativeId: 2 });
-
-  make('t-finished-unreported', 'owner-a');
-  ledger.markRunning('t-finished-unreported', { childConversationId: 'cc-fin', childNativeId: 3 });
-  clock.advance(10);
-  ledger.finish('t-finished-unreported', 'ok');
-
-  make('t-failed-unreported', 'owner-b');
-  clock.advance(10);
-  ledger.fail('t-failed-unreported', 'boom');
-
-  make('t-finished-reported', 'owner-a');
-  clock.advance(10);
-  ledger.finish('t-finished-reported', 'done');
-  ledger.markReported('t-finished-reported');
-
-  make('t-stopped-pending', 'owner-b');
-  clock.advance(10);
-  ledger.stop('t-stopped-pending');
-
-  make('t-stopped-cleaned', 'owner-b');
-  clock.advance(10);
-  ledger.stop('t-stopped-cleaned');
-  ledger.clearCleanupPending('t-stopped-cleaned');
-
-  assert.deepEqual(
-    ledger.listByOwner('owner-a').map(r => r.id),
-    ['t-finished-reported', 't-finished-unreported', 't-running', 't-queued'],
-  );
-  assert.deepEqual(
-    ledger.listByOwner('owner-a', { limit: 2 }).map(r => r.id),
-    ['t-finished-reported', 't-finished-unreported'],
-  );
-  assert.deepEqual(
-    ledger.listByOwner('owner-b').map(r => r.id),
-    ['t-stopped-cleaned', 't-stopped-pending', 't-failed-unreported'],
-  );
-  assert.deepEqual(
-    ledger.listUnsettled().map(r => r.id),
-    ['t-queued', 't-running'],
-  );
-  assert.deepEqual(
-    ledger.listUnreported().map(r => r.id),
-    ['t-finished-unreported', 't-failed-unreported'],
-  );
-  assert.deepEqual(
-    ledger.listCleanupPending().map(r => r.id),
-    ['t-stopped-pending'],
-  );
-});
-
-test('ledger persists all rows and flags across close and reopen of the same directory', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'wivyn-task-ledger-'));
+test('queries, briefing cursors, and SQLite durability across close/reopen', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'wivyn-subagent-ledger-reopen-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
 
   const clock = makeClock(50_000);
-  const firstOpen = await openTasksLedger(dir, clock.now);
-
-  firstOpen.insertQueued({
-    id: 'persist-running',
+  const ledger1 = await openTasksLedger(dir, clock.now);
+  ledger1.insertPending({
+    id: 'a1',
     ownerConversationId: 'owner-1',
-    parentRequestId: 'pr-1',
-    childRequestId: 'cr-1',
-    kind: 'general',
-    description: 'Long job',
-    prompt: 'Do work',
+    childRequestId: 'r1',
+    role: 'explorer',
+    nickname: 'atlas',
+    description: 'First',
+    prompt: 'P1',
   });
-  clock.advance(100);
-  firstOpen.markRunning('persist-running', { childConversationId: 'child-1', childNativeId: 11 });
-
-  firstOpen.insertQueued({
-    id: 'persist-stopped',
+  ledger1.markRunning('a1');
+  clock.advance(10);
+  ledger1.insertPending({
+    id: 'a2',
     ownerConversationId: 'owner-1',
-    childRequestId: 'cr-2',
-    kind: 'explore',
-    description: 'Stopped job',
-    prompt: 'Search',
+    childRequestId: 'r2',
+    role: 'default',
+    nickname: 'beacon',
+    description: 'Second',
+    prompt: 'P2',
   });
-  clock.advance(100);
-  firstOpen.stop('persist-stopped');
-
-  firstOpen.insertQueued({
-    id: 'persist-finished',
+  ledger1.complete('a2', 'Done 2');
+  clock.advance(10);
+  ledger1.insertPending({
+    id: 'a3',
     ownerConversationId: 'owner-1',
-    childRequestId: 'cr-3',
-    kind: 'explore',
-    description: 'Finished job',
-    prompt: 'Summarize',
+    childRequestId: 'r3',
+    role: 'worker',
+    nickname: 'cobalt',
+    description: 'Third',
+    prompt: 'P3',
   });
-  clock.advance(100);
-  firstOpen.finish('persist-finished', 'Summary text');
+  ledger1.shutdown('a3', { cleanupPending: true });
+  ledger1.close();
 
-  firstOpen.close();
-  // Closing twice is safe.
-  firstOpen.close();
+  const ledger2 = await openTasksLedger(dir, clock.now);
+  t.after(() => ledger2.close());
 
-  const reopened = await openTasksLedger(dir, clock.now);
-  t.after(() => reopened.close());
+  assert.equal(ledger2.countOpenByOwner('owner-1'), 2);
+  assert.deepEqual(ledger2.usedNicknamesByOwner('owner-1').sort(), ['atlas', 'beacon', 'cobalt']);
+  assert.deepEqual(ledger2.listUnsettled().map(r => r.id), ['a1']);
+  assert.deepEqual(ledger2.listUnreported().map(r => r.id), ['a2']);
+  assert.deepEqual(ledger2.listCleanupPending().map(r => r.id), ['a3']);
 
-  const running = reopened.get('persist-running');
-  assert.equal(running?.status, 'running');
-  assert.equal(running?.parentRequestId, 'pr-1');
-  assert.equal(running?.childConversationId, 'child-1');
-  assert.equal(running?.childNativeId, 11);
-  assert.equal(running?.startedAt, 50_100);
+  const activeOrUnreported = ledger2.listActiveOrUnreportedByOwner('owner-1');
+  assert.equal(activeOrUnreported.total, 2);
+  assert.deepEqual(activeOrUnreported.tasks.map(r => r.id), ['a1', 'a2']);
 
-  const stopped = reopened.get('persist-stopped');
-  assert.equal(stopped?.status, 'stopped');
-  assert.equal(stopped?.cleanupPending, true);
-  assert.equal(stopped?.reportedAt, 50_200);
-
-  const finished = reopened.get('persist-finished');
-  assert.equal(finished?.status, 'finished');
-  assert.equal(finished?.resultSummary, 'Summary text');
-  assert.equal(finished?.reportedAt, null);
-
-  assert.deepEqual(
-    reopened.listUnsettled().map(r => r.id),
-    ['persist-running'],
-  );
-  assert.deepEqual(
-    reopened.listCleanupPending().map(r => r.id),
-    ['persist-stopped'],
-  );
-  assert.deepEqual(
-    reopened.listUnreported().map(r => r.id),
-    ['persist-finished'],
-  );
-
-  // Terminal immutability still holds after reopen.
-  assert.equal(reopened.fail('persist-finished', 'after restart'), false);
-  assert.equal(reopened.get('persist-finished')?.status, 'finished');
+  const activeBriefing = ledger2.listTasksForBriefing({ onlyActive: true, order: 'asc' });
+  assert.deepEqual(activeBriefing.map(r => r.id), ['a1']);
 });

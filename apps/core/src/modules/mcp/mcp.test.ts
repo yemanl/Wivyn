@@ -955,6 +955,10 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
     const names = (body.tools ?? []).map(t => t.function.name).sort();
     const lastText = JSON.stringify(body.messages.at(-1));
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    if (lastText.includes('[Subagent ')) {
+      response.end(streamed('Ack.'));
+      return;
+    }
     if (lastText.includes('EXPLORE_CHECK')) {
       exploreTools = names;
       response.end(streamed('Explore done.'));
@@ -966,11 +970,24 @@ test('connector tools and catalog section stay deferred with zero prompt overhea
       response.end(
         toolCalls({
           id: 'sub-exp',
-          name: 'task',
-          arguments: { kind: 'explore', description: 'Check tools', prompt: 'EXPLORE_CHECK' },
+          name: 'spawn_agent',
+          arguments: { agent_type: 'explorer', message: 'EXPLORE_CHECK' },
         }),
       );
       return;
+    }
+    if (turn === 3 && lastText.includes('agent_id')) {
+      const parsed = JSON.parse(String(body.messages.at(-1)?.content ?? '{}')) as { agent_id?: string };
+      if (parsed.agent_id) {
+        response.end(
+          toolCalls({
+            id: 'sub-wait',
+            name: 'wait_agent',
+            arguments: { targets: [parsed.agent_id] },
+          }),
+        );
+        return;
+      }
     }
     response.end(streamed('Done.'));
   });

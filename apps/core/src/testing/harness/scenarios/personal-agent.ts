@@ -72,12 +72,10 @@ const m2BackgroundTaskLedger: HarnessScenario = {
         if (toolTexts.length === 0) {
           respondTools(response, {
             id: 'm2-launch-task',
-            name: 'task',
+            name: 'spawn_agent',
             arguments: {
-              kind: 'explore',
-              background: true,
-              description: 'Audit module boundary',
-              prompt: 'M2_CHILD_WORK',
+              agent_type: 'explorer',
+              message: 'Audit module boundary\nM2_CHILD_WORK',
             },
           });
           return;
@@ -92,12 +90,11 @@ const m2BackgroundTaskLedger: HarnessScenario = {
         if (toolTexts.length === 0 && observedTaskId) {
           respondTools(
             response,
-            { id: 'm2-task-list', name: 'task', arguments: { action: 'list' } },
-            { id: 'm2-task-get', name: 'task', arguments: { action: 'get', taskId: observedTaskId } },
+            { id: 'm2-wait-agent', name: 'wait_agent', arguments: { targets: [observedTaskId] } },
           );
           return;
         }
-        respondText(response, 'Inspected background task ledger.');
+        respondText(response, 'Inspected subagent status.');
         return;
       }
 
@@ -121,9 +118,9 @@ const m2BackgroundTaskLedger: HarnessScenario = {
     await until(
       () => {
         const record = taskApi1.listTasks(conversationId)[0];
-        return Boolean(record && record.status === 'finished' && record.reportedAt !== null);
+        return Boolean(record && record.status === 'completed' && record.reportedAt !== null);
       },
-      'M2 background task did not reach finished with reportedAt.',
+      'M2 background task did not reach completed with reportedAt.',
     );
     const taskRecord = taskApi1.listTasks(conversationId)[0]!;
     unsubscribe();
@@ -140,9 +137,8 @@ const m2BackgroundTaskLedger: HarnessScenario = {
     const reportItems1 = items1.filter(
       item => item.type === 'message' && item.role === 'owner' && item.provenance?.kind === 'backgroundTask',
     );
-    const taskTools = toolsNamed(items1, 'task');
-    const listTool = taskTools.find(t => t.callId === 'm2-task-list');
-    const getTool = taskTools.find(t => t.callId === 'm2-task-get');
+    const waitTools = toolsNamed(items1, 'wait_agent');
+    const waitTool = waitTools.find(t => t.callId === 'm2-wait-agent');
     const childHidden = listedConvs.conversations.every(
       row => row.conversationId !== taskRecord.childConversationId,
     );
@@ -161,15 +157,18 @@ const m2BackgroundTaskLedger: HarnessScenario = {
     await server.close();
 
     const ledgerOk =
-      dispatch.filter(row => row.id === taskRecord.id).map(row => row.status).join(',') === 'queued,running' &&
+      dispatch.filter(row => row.id === taskRecord.id).map(row => row.status).join(',') === 'pending_init,running' &&
       taskRecord.startedAt !== null && taskRecord.endedAt !== null &&
-      taskRecord.status === 'finished' &&
+      taskRecord.status === 'completed' &&
       taskRecord.reportedAt !== null &&
-      taskAfterReopen?.status === 'finished' &&
+      taskAfterReopen?.status === 'completed' &&
       taskAfterReopen.reportedAt !== null;
-    const inspectToolsOk =
-      Boolean(listTool && listTool.status === 'done' && listTool.output.includes(taskRecord.id)) &&
-      Boolean(getTool && getTool.status === 'done' && getTool.output.includes('finished'));
+    const inspectToolsOk = Boolean(
+      waitTool &&
+        waitTool.status === 'done' &&
+        waitTool.output.includes(taskRecord.id) &&
+        waitTool.output.includes('completed'),
+    );
     const provenanceOk =
       reportTurns1.length === 1 &&
       reportTurn?.requestId === taskRecord.reportRequestId && reportTurn.status === 'answered' &&
@@ -271,12 +270,10 @@ const m3ProvenanceCandidateIsolation: HarnessScenario = {
         if (toolTexts.length === 0) {
           respondTools(response, {
             id: 'm3-bg-task',
-            name: 'task',
+            name: 'spawn_agent',
             arguments: {
-              kind: 'explore',
-              background: true,
-              description: 'M3 bg job',
-              prompt: 'M3_BG_CHILD',
+              agent_type: 'explorer',
+              message: 'M3_BG_CHILD',
             },
           });
           return;
@@ -302,7 +299,7 @@ const m3ProvenanceCandidateIsolation: HarnessScenario = {
       await until(
         () => {
           const rec = context.context.use('task').listTasks(conversationId)[0];
-          return Boolean(rec && rec.status === 'finished' && rec.reportedAt !== null);
+          return Boolean(rec && rec.status === 'completed' && rec.reportedAt !== null);
         },
         'M3 background task did not complete and report.',
       );

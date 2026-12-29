@@ -313,7 +313,7 @@ test('owner admission preempts exploration, preserves its session and idle clock
         .messages.filter((row: { role: string }) => row.role === 'user')
         .every((row: { content: unknown }) => !JSON.stringify(row.content).includes('<inner>')),
     );
-    for (const tool of ['bash', 'write', 'edit', 'task'])
+    for (const tool of ['bash', 'write', 'edit', 'spawn_agent'])
       assert.match(provider, new RegExp(`"name":"${tool}"`));
     f.ctx.use('models').complete = async input => {
       const data = JSON.parse(input.input);

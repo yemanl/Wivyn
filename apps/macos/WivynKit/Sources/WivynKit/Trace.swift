@@ -20,7 +20,7 @@ public enum StepKind: Equatable, Sendable {
     case "todo_write": self = .todo
     case "ask_owner": self = .ask
     case "plan_ready": self = .plan
-    case "task": self = .task
+    case "spawn_agent", "send_input", "wait_agent", "close_agent", "resume_agent", "agent_branch": self = .task
     case "tool_search", "connector_status", "connector_discover", "connector_call": self = .mcp
     default: self = .other
     }
@@ -207,13 +207,14 @@ public struct Step: Sendable {
       if let branch = arguments["branch"]?.string, !branch.isEmpty {
         return branch
       }
-      if let description = arguments["description"]?.string, !description.isEmpty {
-        return Step.firstLine(description)
+      if let nickname = tool.details?["nickname"]?.string, !nickname.isEmpty {
+        return nickname
       }
-      if let batch = arguments["tasks"]?.array, !batch.isEmpty {
-        let names = batch.compactMap { $0["description"]?.string }.map(Step.firstLine).filter { !$0.isEmpty }
-        if names.count <= 2 { return names.joined(separator: " · ") }
-        return "\(names.prefix(2).joined(separator: " · ")) +\(names.count - 2)"
+      if let target = arguments["target"]?.string ?? arguments["id"]?.string, !target.isEmpty {
+        return target
+      }
+      if let message = arguments["message"]?.string, !message.isEmpty {
+        return Step.firstLine(message)
       }
       return ""
     case .todo, .ask, .plan: return ""
@@ -274,12 +275,12 @@ public struct Step: Sendable {
       return todos.isEmpty ? [] : [StepMeta("\(todos.count { $0.status == .completed })/\(todos.count)")]
     case .task:
       var items: [StepMeta] = []
-      if let batch = tool.details?["tasks"]?.array ?? tool.arguments["tasks"]?.array, !batch.isEmpty {
-        items.append(StepMeta(Step.counted(batch.count, "task")))
-      } else if let kind = tool.details?["kind"]?.string ?? tool.arguments["kind"]?.string {
-        items.append(StepMeta(kind))
+      if let role = tool.details?["role"]?.string ?? tool.arguments["agent_type"]?.string {
+        items.append(StepMeta(role))
       }
-      if tool.details?["stagedBranch"]?.string != nil {
+      if let staged = tool.details?["stagedBranches"]?.array, !staged.isEmpty {
+        items.append(StepMeta("dry run"))
+      } else if tool.details?["mode"]?.string == "dry_run" || tool.arguments["mode"]?.string == "dry_run" {
         items.append(StepMeta("dry run"))
       }
       if let changed = tool.details?["changedFiles"]?.array, !changed.isEmpty {
@@ -383,8 +384,9 @@ public struct Step: Sendable {
       case .webFetch: count("opened", "page", step.target)
       case .todo: count("updated tasks", "", "")
       case .task:
-        if tool.arguments["kind"]?.string == "explore" { count("explored", "time", key) }
-        else { count("delegated", "task", key) }
+        if tool.arguments["agent_type"]?.string == "explorer" { count("explored", "time", key) }
+        else if tool.name == "spawn_agent" { count("delegated", "agent", key) }
+        else { count("managed", "agent", key) }
       case .mcp:
         switch tool.name {
         case "tool_search", "connector_discover": count("searched", "time", key)

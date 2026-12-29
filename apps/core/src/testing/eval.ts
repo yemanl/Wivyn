@@ -1,8 +1,8 @@
 export { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate';
 import {
   ProviderApiSchema,
-  TASK_TOOL,
-  TaskDetailsSchema,
+  SPAWN_AGENT_TOOL,
+  SpawnAgentDetailsSchema,
   type ProviderApi,
   type TranscriptItem,
 } from '@wivyn/protocol';
@@ -198,28 +198,22 @@ export async function collectTaskMetrics(
   rootItems: readonly TranscriptItem[],
   readTranscript: (conversationId: string) => Promise<readonly TranscriptItem[]>,
 ): Promise<{ taskCalls: number; subagentToolCalls: number }> {
-  const taskItems = rootItems.filter(item => item.type === 'tool' && item.name === TASK_TOOL);
+  const spawnItems = rootItems.filter(item => item.type === 'tool' && item.name === SPAWN_AGENT_TOOL);
   let subagentToolCalls = 0;
   const seen = new Set<string>();
-  for (const item of taskItems) {
+  for (const item of spawnItems) {
     if (item.type !== 'tool') continue;
-    const parsed = TaskDetailsSchema.safeParse(item.details);
+    const parsed = SpawnAgentDetailsSchema.safeParse(item.details);
     if (!parsed.success) continue;
-    const childIds = parsed.data.tasks?.length
-      ? parsed.data.tasks.map(t => t.conversationId)
-      : parsed.data.conversationId
-        ? [parsed.data.conversationId]
-        : [];
-    for (const childId of childIds) {
-      if (seen.has(childId)) continue;
-      seen.add(childId);
-      try {
-        const childItems = await readTranscript(childId);
-        subagentToolCalls += childItems.filter(child => child.type === 'tool').length;
-      } catch {
-        // Child conversation may not have been persisted if task aborted early.
-      }
+    const childId = parsed.data.conversationId;
+    if (seen.has(childId)) continue;
+    seen.add(childId);
+    try {
+      const childItems = await readTranscript(childId);
+      subagentToolCalls += childItems.filter(child => child.type === 'tool').length;
+    } catch {
+      // Child conversation may not have been persisted if subagent aborted early.
     }
   }
-  return { taskCalls: taskItems.length, subagentToolCalls };
+  return { taskCalls: spawnItems.length, subagentToolCalls };
 }

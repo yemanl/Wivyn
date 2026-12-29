@@ -4,7 +4,12 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { TASK_TOOL, TaskDetailsSchema } from '@wivyn/protocol';
+import {
+  AGENT_BRANCH_TOOL,
+  AgentBranchDetailsSchema,
+  WAIT_AGENT_TOOL,
+  WaitAgentDetailsSchema,
+} from '@wivyn/protocol';
 import { defineModule, type ModuleContext, type ModuleTool } from '../../runtime/module.js';
 import { chunk, gateway, openCore, streamed, toolCalls, until } from '../../testing/core.js';
 
@@ -246,13 +251,8 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         response.end(
           toolCalls({
             id: 'call_single_dry',
-            name: TASK_TOOL,
-            arguments: {
-              kind: 'general',
-              mode: 'dry_run',
-              description: 'Stage refactor',
-              prompt: 'Refactor module',
-            },
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: ['11111111-1111-4111-8111-111111111111'] },
           }),
         );
         return;
@@ -267,17 +267,8 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         response.end(
           toolCalls({
             id: 'call_batch_dry',
-            name: TASK_TOOL,
-            arguments: {
-              tasks: [
-                {
-                  kind: 'general',
-                  mode: 'dry_run',
-                  description: 'Batch candidate',
-                  prompt: 'Try candidate fix',
-                },
-              ],
-            },
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: ['22222222-2222-4222-8222-222222222222'] },
           }),
         );
         return;
@@ -292,13 +283,8 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         response.end(
           toolCalls({
             id: 'call_stage_1',
-            name: TASK_TOOL,
-            arguments: {
-              kind: 'general',
-              mode: 'dry_run',
-              description: 'Stage temporary change',
-              prompt: 'Make temp change',
-            },
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: ['33333333-3333-4333-8333-333333333333'] },
           }),
         );
         return;
@@ -307,7 +293,7 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         response.end(
           toolCalls({
             id: 'call_discard_1',
-            name: TASK_TOOL,
+            name: AGENT_BRANCH_TOOL,
             arguments: {
               action: 'discard',
               branch: 't-discarded-branch',
@@ -325,13 +311,8 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         response.end(
           toolCalls({
             id: 'call_stage_apply_1',
-            name: TASK_TOOL,
-            arguments: {
-              kind: 'general',
-              mode: 'dry_run',
-              description: 'Stage change before apply',
-              prompt: 'Make staged change',
-            },
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: ['44444444-4444-4444-8444-444444444444'] },
           }),
         );
         return;
@@ -340,7 +321,7 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         response.end(
           toolCalls({
             id: 'call_apply_1',
-            name: TASK_TOOL,
+            name: AGENT_BRANCH_TOOL,
             arguments: {
               action: 'apply',
               branch: 't-applied-branch',
@@ -358,13 +339,8 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         response.end(
           toolCalls({
             id: 'call_stage_a',
-            name: TASK_TOOL,
-            arguments: {
-              kind: 'general',
-              mode: 'dry_run',
-              description: 'Stage surviving branch',
-              prompt: 'Stage first candidate',
-            },
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: ['55555555-5555-4555-8555-555555555555'] },
           }),
         );
         return;
@@ -373,13 +349,8 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         response.end(
           toolCalls({
             id: 'call_stage_b',
-            name: TASK_TOOL,
-            arguments: {
-              kind: 'general',
-              mode: 'dry_run',
-              description: 'Stage second branch',
-              prompt: 'Stage second candidate',
-            },
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: ['66666666-6666-4666-8666-666666666666'] },
           }),
         );
         return;
@@ -388,7 +359,7 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
         response.end(
           toolCalls({
             id: 'call_discard_b',
-            name: TASK_TOOL,
+            name: AGENT_BRANCH_TOOL,
             arguments: {
               action: 'discard',
               branch: 't-branch-second',
@@ -403,91 +374,58 @@ test('code_dry_run reads stagedBranch strictly from structured task tool details
 
   type ToolDetails = NonNullable<Awaited<ReturnType<ModuleTool['execute']>>['details']>;
 
-  // Wrap only the task tool execution so tests don't depend on macOS LayerFS native helpers,
-  // while keeping the real Conversations, Automations, Pulse, and Pi Durable entry persistence.
   const stubTaskDetails = defineModule(() => ({
     name: 'stub-task-details',
     wraps: [
       {
         kind: 'tool' as const,
-        tool: TASK_TOOL,
+        tool: AGENT_BRANCH_TOOL,
         wrap: (tool: ModuleTool): ModuleTool => ({
           ...tool,
           async execute(rawArgs) {
-            const args = rawArgs as {
-              action?: string;
-              branch?: string;
-              description?: string;
-              tasks?: unknown[];
-            };
-            if (args.action === 'discard' && args.branch) {
-              const details = TaskDetailsSchema.parse({
-                action: 'discard',
-                branch: args.branch,
-              }) as ToolDetails;
-              return { output: [{ type: 'text', text: `Discarded ${args.branch}` }], details };
-            }
-            if (args.action === 'apply' && args.branch) {
-              const details = TaskDetailsSchema.parse({
-                action: 'apply',
-                branch: args.branch,
-                changedFiles: ['src/applied.ts'],
-              }) as ToolDetails;
-              return { output: [{ type: 'text', text: `Applied ${args.branch}` }], details };
-            }
-            if (scenario === 'single_structured_contradictory_prose') {
-              const details = TaskDetailsSchema.parse({
-                conversationId: randomUUID(),
-                kind: 'general',
-                changedFiles: ['src/index.ts'],
-                stagedBranch: 't-structured-real-42',
-              }) as ToolDetails;
-              return { output: [{ type: 'text', text: 'Subagent finished.' }], details };
-            }
-            if (scenario === 'batch_structured_no_prose') {
-              const childId = randomUUID();
-              const details = TaskDetailsSchema.parse({
-                conversationId: childId,
-                changedFiles: ['src/batch.ts'],
-                tasks: [
-                  {
-                    conversationId: childId,
-                    kind: 'general',
-                    description: 'Batch candidate',
-                    changedFiles: ['src/batch.ts'],
-                    stagedBranch: 't-batch-structured-77',
-                  },
-                ],
-              }) as ToolDetails;
-              return { output: [{ type: 'text', text: 'Batch finished.' }], details };
-            }
-            if (scenario === 'staged_then_applied') {
-              const details = TaskDetailsSchema.parse({
-                conversationId: randomUUID(),
-                kind: 'general',
-                changedFiles: ['src/applied.ts'],
-                stagedBranch: 't-applied-branch',
-              }) as ToolDetails;
-              return { output: [{ type: 'text', text: 'Staged branch.' }], details };
-            }
-            if (scenario === 'two_staged_second_discarded') {
-              const branch =
-                args.description === 'Stage surviving branch' ? 't-branch-first' : 't-branch-second';
-              const details = TaskDetailsSchema.parse({
-                conversationId: randomUUID(),
-                kind: 'general',
-                changedFiles: ['src/multi.ts'],
-                stagedBranch: branch,
-              }) as ToolDetails;
-              return { output: [{ type: 'text', text: `Staged ${branch}.` }], details };
-            }
-            const details = TaskDetailsSchema.parse({
-              conversationId: randomUUID(),
-              kind: 'general',
-              changedFiles: ['src/temp.ts'],
-              stagedBranch: 't-discarded-branch',
+            const args = rawArgs as { action: 'apply' | 'discard'; branch: string };
+            const details = AgentBranchDetailsSchema.parse({
+              action: args.action,
+              branch: args.branch,
+              ...(args.action === 'apply' ? { changedFiles: ['src/applied.ts'] } : {}),
             }) as ToolDetails;
-            return { output: [{ type: 'text', text: 'Staged temp branch.' }], details };
+            return { output: [{ type: 'text', text: `${args.action} ${args.branch}` }], details };
+          },
+        }),
+      },
+      {
+        kind: 'tool' as const,
+        tool: WAIT_AGENT_TOOL,
+        wrap: (tool: ModuleTool): ModuleTool => ({
+          ...tool,
+          async execute(rawArgs) {
+            const args = rawArgs as { targets: string[] };
+            const targetId = args.targets[0] ?? randomUUID();
+            const branch =
+              scenario === 'single_structured_contradictory_prose'
+                ? 't-structured-real-42'
+                : scenario === 'batch_structured_no_prose'
+                  ? 't-batch-structured-77'
+                  : scenario === 'staged_then_applied'
+                    ? 't-applied-branch'
+                    : scenario === 'two_staged_second_discarded'
+                      ? targetId.startsWith('5555')
+                        ? 't-branch-first'
+                        : 't-branch-second'
+                      : 't-discarded-branch';
+            const details = WaitAgentDetailsSchema.parse({
+              status: {
+                [targetId]: {
+                  status: 'completed',
+                  last_agent_message: `Staged ${branch}.`,
+                  changedFiles: ['src/index.ts'],
+                  stagedBranch: branch,
+                },
+              },
+              timed_out: false,
+              stagedBranches: [branch],
+            }) as ToolDetails;
+            return { output: [{ type: 'text', text: `Staged ${branch}.` }], details };
           },
         }),
       },
@@ -662,12 +600,9 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
                     id: 'call_pre_narration_fail',
                     type: 'function',
                     function: {
-                      name: TASK_TOOL,
+                      name: WAIT_AGENT_TOOL,
                       arguments: JSON.stringify({
-                        kind: 'general',
-                        mode: 'dry_run',
-                        description: 'Stage after pre-tool narration',
-                        prompt: 'Stage changes',
+                        targets: ['77777777-7777-4777-8777-777777777777'],
                       }),
                     },
                   },
@@ -696,13 +631,8 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
         response.end(
           toolCalls({
             id: 'call_trunc_stage_text',
-            name: TASK_TOOL,
-            arguments: {
-              kind: 'general',
-              mode: 'dry_run',
-              description: 'Stage candidate before text truncation',
-              prompt: 'Prepare staged changes',
-            },
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: ['77777777-7777-4777-8777-777777777777'] },
           }),
         );
         return;
@@ -716,13 +646,8 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
         response.end(
           toolCalls({
             id: 'call_trunc_stage_tool',
-            name: TASK_TOOL,
-            arguments: {
-              kind: 'general',
-              mode: 'dry_run',
-              description: 'Stage candidate before tool truncation',
-              prompt: 'Prepare staged changes',
-            },
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: ['88888888-8888-4888-8888-888888888888'] },
           }),
         );
         return;
@@ -731,8 +656,8 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
         lengthToolCall(
           {
             id: 'call_cut_mid_args',
-            name: TASK_TOOL,
-            rawArguments: '{"kind":"general","prompt":"truncated',
+            name: WAIT_AGENT_TOOL,
+            rawArguments: '{"targets":["trunc',
           },
           'Checking one more detail before finishing...',
         ),
@@ -745,13 +670,8 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
         response.end(
           toolCalls({
             id: 'call_trunc_stage_discard',
-            name: TASK_TOOL,
-            arguments: {
-              kind: 'general',
-              mode: 'dry_run',
-              description: 'Stage then discard before truncation',
-              prompt: 'Try candidate',
-            },
+            name: WAIT_AGENT_TOOL,
+            arguments: { targets: ['99999999-9999-4999-8999-999999999999'] },
           }),
         );
         return;
@@ -760,7 +680,7 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
         response.end(
           toolCalls({
             id: 'call_trunc_discard',
-            name: TASK_TOOL,
+            name: AGENT_BRANCH_TOOL,
             arguments: {
               action: 'discard',
               branch: 't-truncated-discarded-3',
@@ -780,29 +700,44 @@ test('code_dry_run preserves stagedBranch when a turn fails due to length trunca
     wraps: [
       {
         kind: 'tool' as const,
-        tool: TASK_TOOL,
+        tool: AGENT_BRANCH_TOOL,
         wrap: (tool: ModuleTool): ModuleTool => ({
           ...tool,
           async execute(rawArgs) {
-            const args = rawArgs as { action?: string; branch?: string };
-            if (args.action === 'discard' && args.branch) {
-              const details = TaskDetailsSchema.parse({
-                action: 'discard',
-                branch: args.branch,
-              }) as ToolDetails;
-              return { output: [{ type: 'text', text: `Discarded ${args.branch}` }], details };
-            }
+            const args = rawArgs as { action: 'apply' | 'discard'; branch: string };
+            const details = AgentBranchDetailsSchema.parse({
+              action: args.action,
+              branch: args.branch,
+            }) as ToolDetails;
+            return { output: [{ type: 'text', text: `Discarded ${args.branch}` }], details };
+          },
+        }),
+      },
+      {
+        kind: 'tool' as const,
+        tool: WAIT_AGENT_TOOL,
+        wrap: (tool: ModuleTool): ModuleTool => ({
+          ...tool,
+          async execute(rawArgs) {
+            const args = rawArgs as { targets: string[] };
+            const targetId = args.targets[0] ?? randomUUID();
             const branch =
               scenario === 'staged_then_tool_call_truncated'
                 ? 't-truncated-staged-2'
                 : scenario === 'staged_discarded_then_text_truncated'
                   ? 't-truncated-discarded-3'
                   : 't-truncated-staged-1';
-            const details = TaskDetailsSchema.parse({
-              conversationId: randomUUID(),
-              kind: 'general',
-              changedFiles: ['src/candidate.ts'],
-              stagedBranch: branch,
+            const details = WaitAgentDetailsSchema.parse({
+              status: {
+                [targetId]: {
+                  status: 'completed',
+                  last_agent_message: `Staged ${branch}.`,
+                  changedFiles: ['src/candidate.ts'],
+                  stagedBranch: branch,
+                },
+              },
+              timed_out: false,
+              stagedBranches: [branch],
             }) as ToolDetails;
             return { output: [{ type: 'text', text: `Staged ${branch}.` }], details };
           },

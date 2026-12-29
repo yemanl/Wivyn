@@ -24,7 +24,7 @@ export const MAX_COMPLETION_CONTINUATIONS = 1;
 export type EvidenceFileEdit = {
   readonly path: string;
   readonly displayPath: string;
-  readonly toolName: 'write' | 'edit' | 'task' | 'bash';
+  readonly toolName: 'write' | 'edit' | 'wait_agent' | 'agent_branch' | 'bash';
   readonly callId: string;
   readonly entryId: number;
   readonly timestamp: number;
@@ -565,29 +565,37 @@ export function extractTurnCompletionEvidence(params: {
         continue;
       }
 
-      if (toolName === 'task') {
-        const action = typeof meta?.arguments.action === 'string' ? meta.arguments.action : undefined;
-        const isApply = action === 'apply';
+      if (toolName === 'wait_agent' || toolName === 'agent_branch') {
+        const isApply =
+          toolName === 'agent_branch' &&
+          (typeof meta?.arguments.action === 'string'
+            ? meta.arguments.action === 'apply'
+            : details?.action === 'apply');
         if (details) {
-          const nestedTasks = Array.isArray(details.tasks)
-            ? details.tasks.filter(isRecord)
-            : [];
-          const topStaged = typeof details.stagedBranch === 'string' ? details.stagedBranch : undefined;
+          const statusMap = isRecord(details.status) ? details.status : undefined;
+          const stagedBranches = stringArray(details.stagedBranches);
+          const topStaged =
+            typeof details.stagedBranch === 'string'
+              ? details.stagedBranch
+              : stagedBranches[0];
 
           if (!isError) {
             const mergedPaths = new Set<string>();
             if (isApply) {
               for (const p of stringArray(details.changedFiles)) mergedPaths.add(p);
               for (const p of stringArray(details.mergedFiles)) mergedPaths.add(p);
-            } else if (nestedTasks.length > 0) {
-              for (const child of nestedTasks) {
-                if (typeof child.stagedBranch === 'string') continue;
-                for (const p of stringArray(child.mergedFiles)) mergedPaths.add(p);
-                for (const p of stringArray(child.changedFiles)) mergedPaths.add(p);
+            } else if (toolName === 'wait_agent') {
+              if (statusMap) {
+                for (const agentState of Object.values(statusMap)) {
+                  if (!isRecord(agentState) || agentState.status !== 'completed') continue;
+                  if (typeof agentState.stagedBranch === 'string') continue;
+                  for (const p of stringArray(agentState.mergedFiles)) mergedPaths.add(p);
+                  for (const p of stringArray(agentState.changedFiles)) mergedPaths.add(p);
+                }
+              } else if (!topStaged) {
+                for (const p of stringArray(details.mergedFiles)) mergedPaths.add(p);
+                for (const p of stringArray(details.changedFiles)) mergedPaths.add(p);
               }
-            } else if (!topStaged) {
-              for (const p of stringArray(details.mergedFiles)) mergedPaths.add(p);
-              for (const p of stringArray(details.changedFiles)) mergedPaths.add(p);
             }
             for (const rawPath of mergedPaths) {
               const matched = matchTrackedFile(rawPath, turnChanges);
@@ -595,7 +603,7 @@ export function extractTurnCompletionEvidence(params: {
               filesEdited.push({
                 path: matched.path,
                 displayPath: matched.displayPath,
-                toolName: 'task',
+                toolName,
                 callId,
                 entryId: entry.id,
                 timestamp: ts,
@@ -609,8 +617,11 @@ export function extractTurnCompletionEvidence(params: {
           }
 
           const conflictSet = new Set<string>(stringArray(details.conflictFiles));
-          for (const child of nestedTasks) {
-            for (const c of stringArray(child.conflictFiles)) conflictSet.add(c);
+          if (statusMap) {
+            for (const agentState of Object.values(statusMap)) {
+              if (!isRecord(agentState)) continue;
+              for (const c of stringArray(agentState.conflictFiles)) conflictSet.add(c);
+            }
           }
           if (conflictSet.size > 0) {
             subagentConflicts.push({

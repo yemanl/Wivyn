@@ -76,12 +76,12 @@ const PlanDoc = defineDoc<{
 });
 
 const PLANNING = [
-  'The owner asked you to plan before doing. Until they start your plan you may only inspect, search, ask, or run read-only exploration subagents (`task` with `kind: "explore"` only — `kind: "general"` is blocked while planning).',
+  'The owner asked you to plan before doing. Until they start your plan you may only inspect, search, ask, or run read-only exploration subagents (`spawn_agent` with `agent_type: "explorer"` only — `default` and `worker` are blocked while planning).',
   "Understand the task first. Then call plan_ready with the plan, in Markdown and in the owner's language: what you will change, where, and how you will check it. Give its steps too; they become the task list.",
   'Then stop. The owner either asks for changes, and you revise the plan and call plan_ready again, or starts the work.',
 ].join('\n');
 const BLOCKED =
-  'Not while planning: this tool can change things, so it waits until the owner starts your plan. Use read-only tools (or `task` with `kind: "explore"`), then hand the plan in with plan_ready.';
+  'Not while planning: this tool can change things, so it waits until the owner starts your plan. Use read-only tools (or `spawn_agent` with `agent_type: "explorer"`), then hand the plan in with plan_ready.';
 
 /**
  * Plan: planning before doing. While a conversation plans, the model is offered only the tools whose effect is `none`

@@ -238,7 +238,8 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
         '### Background Tasks',
         taskLines,
         fitsSectionWithReserve(2),
-        omitted => `- ... (${omitted} more task${omitted === 1 ? '' : 's'} omitted; call task({ action: "list" }))`,
+        omitted =>
+          `- ... (${omitted} more agent${omitted === 1 ? '' : 's'} omitted; use wait_agent or close_agent)`,
         extraOmittedTasks,
       ),
     );

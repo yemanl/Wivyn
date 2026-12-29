@@ -371,37 +371,37 @@ test('H2, M7 & M8: queued followUp never leaks into active turn delegation, comp
     let tick = 1_000;
     const ledger = await openTasksLedger(ledgerDir, () => ++tick);
     try {
-      ledger.insertQueued({
+      ledger.insertPending({
         id: 'old-running-task',
         ownerConversationId: 'conv-m8',
         childRequestId: 'cr-0',
-        kind: 'explore',
+        role: 'explorer',
         description: 'Old still-running task',
         prompt: 'keep running',
       });
       ledger.markRunning('old-running-task');
 
-      ledger.insertQueued({
+      ledger.insertPending({
         id: 'old-unreported-task',
         ownerConversationId: 'conv-m8',
         childRequestId: 'cr-1',
-        kind: 'explore',
+        role: 'explorer',
         description: 'Old unreported finished task',
         prompt: 'done but unreported',
       });
-      ledger.finish('old-unreported-task', 'summary');
+      ledger.complete('old-unreported-task', 'summary');
 
       for (let i = 0; i < 120; i++) {
         const id = `settled-${i}`;
-        ledger.insertQueued({
+        ledger.insertPending({
           id,
           ownerConversationId: 'conv-m8',
           childRequestId: `cr-s-${i}`,
-          kind: 'explore',
+          role: 'explorer',
           description: `Settled task ${i}`,
           prompt: 'done',
         });
-        ledger.finish(id, 'ok');
+        ledger.complete(id, 'ok');
         ledger.markReported(id);
       }
 

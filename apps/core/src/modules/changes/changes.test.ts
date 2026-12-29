@@ -39,7 +39,12 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
       return;
     }
 
-    // Turn 2: `general` subagent writes a file -> attributed to parent's rootRequestId!
+    if (lastUser.includes('[Subagent ')) {
+      res.end(streamed('Ack.'));
+      return;
+    }
+
+    // Turn 2: `worker` subagent writes a file -> attributed to parent's rootRequestId!
     if (lastUser.includes('SUBAGENT_WRITE_TASK')) {
       if (!toolMsgs.length) {
         res.end(toolCalls({ id: 'sub_w', name: 'write', arguments: { path: '.gitignore', content: 'node_modules/\n' } }));
@@ -52,9 +57,25 @@ test('changes captures per-turn baseline and post-state with 0755 mode, dotpaths
       if (!toolMsgs.length) {
         res.end(toolCalls({
           id: 't_sub',
-          name: 'task',
-          arguments: { kind: 'general', description: 'Write gitignore', prompt: 'SUBAGENT_WRITE_TASK' },
+          name: 'spawn_agent',
+          arguments: { agent_type: 'worker', message: 'SUBAGENT_WRITE_TASK' },
         }));
+      } else if (toolMsgs.length === 1) {
+        let agentId: string | undefined;
+        try {
+          agentId = (JSON.parse(String(toolMsgs[0]!.content)) as { agent_id?: string }).agent_id;
+        } catch {
+          agentId = undefined;
+        }
+        if (agentId) {
+          res.end(toolCalls({
+            id: 't_wait',
+            name: 'wait_agent',
+            arguments: { targets: [agentId] },
+          }));
+        } else {
+          res.end(streamed('Subagent failed to start.'));
+        }
       } else {
         res.end(streamed('Turn 2 done.'));
       }

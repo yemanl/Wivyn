@@ -331,26 +331,41 @@ test('automations, Telegram, pulse exploration, and subagent tasks treat truncat
   const root = await mkdtemp(join(tmpdir(), 'wivyn-trunc-consumers-'));
   let mode: 'text' | 'tool_call' | 'subagent_trunc' = 'text';
   const server = await gateway((body, response) => {
-    const allText = JSON.stringify(body.messages);
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
 
     if (mode === 'subagent_trunc') {
-      // Parent spawns a subagent; subagent gets length-truncated; parent receives tool error and replies.
-      const hasTaskResult = body.messages.some(m => m.role === 'tool');
-      if (allText.includes('SUBAGENT_WORK_PROMPT')) {
+      // Parent spawns a subagent; subagent gets length-truncated; parent waits and sees errored status.
+      const lastUserIdx = body.messages.map(m => m.role).lastIndexOf('user');
+      const lastUser = lastUserIdx >= 0 ? JSON.stringify(body.messages[lastUserIdx]!.content) : '';
+      const toolMsgs = body.messages.slice(lastUserIdx + 1).filter(m => m.role === 'tool');
+      if (lastUser.includes('[Subagent ')) {
+        response.end(streamed('Ack.'));
+        return;
+      }
+      if (lastUser.includes('SUBAGENT_WORK_PROMPT')) {
         response.end(lengthText('Halfway subagent report...'));
         return;
       }
-      if (!hasTaskResult) {
+      if (toolMsgs.length === 0) {
         response.end(
           toolCalls({
             id: 'call_sub_1',
-            name: 'task',
+            name: 'spawn_agent',
             arguments: {
-              kind: 'explore',
-              description: 'Truncated child check',
-              prompt: 'SUBAGENT_WORK_PROMPT',
+              agent_type: 'explorer',
+              message: 'SUBAGENT_WORK_PROMPT',
             },
+          }),
+        );
+        return;
+      }
+      if (toolMsgs.length === 1) {
+        const parsed = JSON.parse(String(toolMsgs[0]!.content)) as { agent_id: string };
+        response.end(
+          toolCalls({
+            id: 'call_wait_1',
+            name: 'wait_agent',
+            arguments: { targets: [parsed.agent_id] },
           }),
         );
         return;
@@ -448,10 +463,10 @@ test('automations, Telegram, pulse exploration, and subagent tasks treat truncat
     );
     const taskSnap = await settled(core, rootId);
     const taskToolItem = taskSnap.items.find(
-      item => item.requestId === taskReq && item.type === 'tool' && item.callId === 'call_sub_1',
+      item => item.requestId === taskReq && item.type === 'tool' && item.callId === 'call_wait_1',
     );
     assert.ok(taskToolItem && taskToolItem.type === 'tool');
-    assert.equal(taskToolItem.status, 'error', 'truncated subagent task must fail rather than succeed');
+    assert.match(taskToolItem.output, /errored/i);
     assert.match(taskToolItem.output, /length_text/i);
 
     // 5. Pulse exploration must not mark curiosity as answered when exploration turn is truncated.
