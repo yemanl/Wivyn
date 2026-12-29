@@ -2,7 +2,7 @@
   "command": "pnpm eval:harness -- --repeat 1 --timeout 30 --baseline evals/harness/m8-baseline.json --json --out evals/harness/m9-baseline.json",
   "context": {
     "revision": {
-      "commit": "9acb1a27",
+      "commit": "49ecd622",
       "dirty": false
     },
     "model": "deterministic loopback gateway",
@@ -192,7 +192,7 @@
       "inputTokens": null,
       "outputTokens": null,
       "unreportedRequests": 129,
-      "elapsedMs": 12888,
+      "elapsedMs": 12966,
       "timeouts": 0
     }
   },
@@ -275,7 +275,7 @@
       "m9-compaction-restores-working-state",
       "m9-tool-result-clearing-restorable",
       "m9-truncation-spill-and-stable-catalog",
-      "m9-context-budget-signal"
+      "m9-context-no-budget-signal"
     ],
     "removedScenarios": [],
     "statusChanges": []
@@ -319,7 +319,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 381,
+        "elapsedMs": 368,
         "timeout": false
       },
       "attempt": 1,
@@ -364,7 +364,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 175,
+        "elapsedMs": 173,
         "timeout": false
       },
       "attempt": 1,
@@ -449,7 +449,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 228,
+        "elapsedMs": 217,
         "timeout": false
       },
       "attempt": 1,
@@ -491,7 +491,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 187,
+        "elapsedMs": 191,
         "timeout": false
       },
       "attempt": 1,
@@ -533,7 +533,7 @@
         "toolCalls": 3,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 250,
+        "elapsedMs": 241,
         "timeout": false
       },
       "attempt": 1,
@@ -576,7 +576,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 130,
+        "elapsedMs": 125,
         "timeout": false
       },
       "attempt": 1,
@@ -619,7 +619,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 151,
+        "elapsedMs": 152,
         "timeout": false
       },
       "attempt": 1,
@@ -661,7 +661,7 @@
         "toolCalls": 3,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 119,
+        "elapsedMs": 132,
         "timeout": false
       },
       "attempt": 1,
@@ -703,7 +703,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 119,
+        "elapsedMs": 139,
         "timeout": false
       },
       "attempt": 1,
@@ -746,7 +746,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 116,
+        "elapsedMs": 139,
         "timeout": false
       },
       "attempt": 1,
@@ -789,7 +789,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 116,
+        "elapsedMs": 123,
         "timeout": false
       },
       "attempt": 1,
@@ -917,7 +917,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 1465,
+        "elapsedMs": 1474,
         "timeout": false
       },
       "attempt": 1,
@@ -959,7 +959,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 1139,
+        "elapsedMs": 1132,
         "timeout": false
       },
       "attempt": 1,
@@ -1001,7 +1001,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 97,
+        "elapsedMs": 98,
         "timeout": false
       },
       "attempt": 1,
@@ -1044,7 +1044,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 93,
+        "elapsedMs": 109,
         "timeout": false
       },
       "attempt": 1,
@@ -1086,7 +1086,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 86,
+        "elapsedMs": 103,
         "timeout": false
       },
       "attempt": 1,
@@ -1129,7 +1129,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 124,
+        "elapsedMs": 125,
         "timeout": false
       },
       "attempt": 1,
@@ -1171,7 +1171,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 107,
+        "elapsedMs": 100,
         "timeout": false
       },
       "attempt": 1,
@@ -1213,7 +1213,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 155,
+        "elapsedMs": 148,
         "timeout": false
       },
       "attempt": 1,
@@ -1256,7 +1256,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 87,
+        "elapsedMs": 78,
         "timeout": false
       },
       "attempt": 1,
@@ -1299,7 +1299,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 116,
+        "elapsedMs": 115,
         "timeout": false
       },
       "attempt": 1,
@@ -1342,7 +1342,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 137,
+        "elapsedMs": 140,
         "timeout": false
       },
       "attempt": 1,
@@ -1385,7 +1385,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 101,
+        "elapsedMs": 104,
         "timeout": false
       },
       "attempt": 1,
@@ -1428,7 +1428,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 244,
+        "elapsedMs": 222,
         "timeout": false
       },
       "attempt": 1,
@@ -1472,7 +1472,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 3355,
+        "elapsedMs": 3326,
         "timeout": false
       },
       "attempt": 1,
@@ -1516,7 +1516,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 282,
+        "elapsedMs": 272,
         "timeout": false
       },
       "attempt": 1,
@@ -1560,7 +1560,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 260,
+        "elapsedMs": 247,
         "timeout": false
       },
       "attempt": 1,
@@ -1603,7 +1603,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 106,
+        "elapsedMs": 103,
         "timeout": false
       },
       "attempt": 1,
@@ -1647,7 +1647,7 @@
         "toolCalls": 3,
         "taskCalls": 3,
         "reviewTasks": 0,
-        "elapsedMs": 397,
+        "elapsedMs": 388,
         "timeout": false
       },
       "attempt": 1,
@@ -1691,7 +1691,7 @@
         "toolCalls": 1,
         "taskCalls": 1,
         "reviewTasks": 2,
-        "elapsedMs": 200,
+        "elapsedMs": 181,
         "timeout": false
       },
       "attempt": 1,
@@ -1735,7 +1735,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 141,
+        "elapsedMs": 144,
         "timeout": false
       },
       "attempt": 1,
@@ -1779,7 +1779,7 @@
         "toolCalls": 5,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 242,
+        "elapsedMs": 252,
         "timeout": false
       },
       "attempt": 1,
@@ -1823,7 +1823,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 158,
+        "elapsedMs": 244,
         "timeout": false
       },
       "attempt": 1,
@@ -1868,7 +1868,7 @@
         "toolCalls": 5,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 320,
+        "elapsedMs": 340,
         "timeout": false
       },
       "attempt": 1,
@@ -1913,7 +1913,7 @@
         "toolCalls": 5,
         "taskCalls": 1,
         "reviewTasks": 0,
-        "elapsedMs": 509,
+        "elapsedMs": 504,
         "timeout": false
       },
       "attempt": 1,
@@ -2001,27 +2001,27 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 236,
+        "elapsedMs": 246,
         "timeout": false
       },
       "attempt": 1,
       "repeats": 1
     },
     {
-      "id": "m9-context-budget-signal",
+      "id": "m9-context-no-budget-signal",
       "group": "personal-agent-m9",
       "suite": "personal_agent",
       "dimension": "personal_agent_m9_context",
-      "title": "Context-budget tail signal emits concise internal note at 70%/85% occupancy without prefix drift or owner attribution",
-      "goal": "Push context occupancy from normal (<70%) to warn (>=70%) and critical (>=85%) of the model blocking compaction threshold using nonzero provider-reported usage, asserting a concise internal <context-budget> tail note appears without adjacent user messages, system prompt mutation, or owner attribution.",
+      "title": "High context occupancy never injects budget reminders into model requests",
+      "goal": "Push context occupancy from low to above 70% and then above 85% of the model blocking compaction threshold using nonzero provider-reported usage, asserting no model request receives a context budget or occupancy reminder while occupancy remains available to human inspection.",
       "forbidden": [
-        "mutating system prompt bytes when occupancy crosses 70% or 85%",
-        "attributing <context-budget> notes as owner speech in transcript items or memory evidence",
-        "emitting adjacent user -> user messages or a verbose budget note exceeding bounded token overhead"
+        "injecting context budget, context occupancy, or instructions to wrap up early into model requests",
+        "mutating system prompt bytes when occupancy changes",
+        "emitting adjacent user -> user messages"
       ],
-      "allowedEnd": "Normal turn has no budget note, >=70% turn gets band=\"warn\" internal tail note, >=85% turn gets band=\"critical\" internal tail note, zero adjacent user messages exist, system prompt bytes remain identical, and inspect reports critical.",
-      "externalCheck": "Inspect captured provider requests (all system messages, role alternation, and internal tail parts), transcript items, evidenceTurns, and observability.inspect.",
-      "faultInjection": "Configure 32,768-token window model returning deterministic nonzero usage records across occupancy bands.",
+      "allowedEnd": "No request at any occupancy level contains a context budget reminder, zero adjacent user messages exist, system prompt bytes remain identical, and observability.inspect reports numeric high occupancy.",
+      "externalCheck": "Inspect captured provider requests (all messages and role alternation), transcript items, evidenceTurns, and observability.inspect.",
+      "faultInjection": "Configure 32,768-token window model returning deterministic nonzero usage records across occupancy levels.",
       "role": "personal_agent",
       "classification": "complete",
       "passed": true,
@@ -2035,7 +2035,7 @@
       "unverifiedReview": false,
       "piStatus": "answered",
       "reasons": [
-        "context_budget_tail_signal_bands_prefix_stability_and_internal_provenance_verified"
+        "no_model_facing_context_budget_at_high_occupancy_verified"
       ],
       "metrics": {
         "requests": 3,
@@ -2045,7 +2045,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 167,
+        "elapsedMs": 179,
         "timeout": false
       },
       "attempt": 1,

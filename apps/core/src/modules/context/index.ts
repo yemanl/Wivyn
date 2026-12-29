@@ -46,7 +46,7 @@ export type ContextInspectionPreloaded = {
 };
 
 export type ContextApi = {
-  /** Inspect M9 context engineering diagnostics for `conversationId` (projected clearing, spills, working state, budget band). */
+  /** Inspect M9 context engineering diagnostics for `conversationId` (projected clearing, spills, working state, occupancy). */
   inspectConversation(
     conversationId: string,
     preloaded?: ContextInspectionPreloaded,
@@ -209,8 +209,7 @@ async function readBoundedReverseEntriesBefore(
 
 /**
  * Context: who Wivyn is, where it runs, and M9 Core-owned context engineering policy
- * (post-compaction working-state re-surfacing, threshold-gated restorable tool-result clearing,
- * and context-budget tail signals). Sections render before each request but only changed text is sent
+ * (post-compaction working-state re-surfacing and threshold-gated restorable tool-result clearing). Sections render before each request but only changed text is sent
  * again, keeping provider prompt caches warm.
  */
 export default defineModule(ctx => {
@@ -478,7 +477,7 @@ export default defineModule(ctx => {
           readEntries,
         });
       } catch (err) {
-        // Isolate working-state failures so clearing and budget signaling still execute.
+        // Isolate working-state failures so clearing still executes.
         reportContextDiagnostic('beforeRequest.buildWorkingState', err);
       }
     }
@@ -604,7 +603,9 @@ export default defineModule(ctx => {
       spillFilesCount,
       workingStateReminderCount: shaped.workingStateReminderCount,
       hasWorkingStateReminder: shaped.hasWorkingStateReminder,
-      budgetBand: shaped.budgetBand,
+      effectiveTokens: shaped.effectiveTokens,
+      occupancyPercent: shaped.occupancyPercent,
+      blockingThreshold: shaped.blockingThreshold,
     };
   }
 

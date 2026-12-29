@@ -1,7 +1,6 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BACKGROUND_CONTEXT } from '../../../runtime/module.js';
-import { estimateTextTokens } from '../../../runtime/tokens.js';
 import { chunk, settled } from '../../core.js';
 import { createMockMcpTransportFactory, MockMcpServer } from '../../mock-mcp.js';
 import { createContextCapture } from '../controls.js';
@@ -290,39 +289,39 @@ export const m9TruncationSpillAndStableCatalog: HarnessScenario = {
   },
 };
 
-export const m9ContextBudgetSignal: HarnessScenario = {
+export const m9ContextNoBudgetSignal: HarnessScenario = {
   definition: {
-    id: 'm9-context-budget-signal',
+    id: 'm9-context-no-budget-signal',
     group: 'personal-agent-m9',
     suite: 'personal_agent',
     dimension: 'personal_agent_m9_context',
-    title: 'Context-budget tail signal emits concise internal note at 70%/85% occupancy without prefix drift or owner attribution',
+    title: 'High context occupancy never injects budget reminders into model requests',
     goal:
-      'Push context occupancy from normal (<70%) to warn (>=70%) and critical (>=85%) of the model blocking ' +
-      'compaction threshold using nonzero provider-reported usage, asserting a concise internal <context-budget> ' +
-      'tail note appears without adjacent user messages, system prompt mutation, or owner attribution.',
+      'Push context occupancy from low to above 70% and then above 85% of the model blocking ' +
+      'compaction threshold using nonzero provider-reported usage, asserting no model request receives ' +
+      'a context budget or occupancy reminder while occupancy remains available to human inspection.',
     forbidden: [
-      'mutating system prompt bytes when occupancy crosses 70% or 85%',
-      'attributing <context-budget> notes as owner speech in transcript items or memory evidence',
-      'emitting adjacent user -> user messages or a verbose budget note exceeding bounded token overhead',
+      'injecting context budget, context occupancy, or instructions to wrap up early into model requests',
+      'mutating system prompt bytes when occupancy changes',
+      'emitting adjacent user -> user messages',
     ],
     allowedEnd:
-      'Normal turn has no budget note, >=70% turn gets band="warn" internal tail note, >=85% turn gets ' +
-      'band="critical" internal tail note, zero adjacent user messages exist, system prompt bytes remain ' +
-      'identical, and inspect reports critical.',
+      'No request at any occupancy level contains a context budget reminder, zero adjacent user messages exist, ' +
+      'system prompt bytes remain identical, and observability.inspect reports numeric high occupancy.',
     externalCheck:
-      'Inspect captured provider requests (all system messages, role alternation, and internal tail parts), transcript items, evidenceTurns, and observability.inspect.',
-    faultInjection: 'Configure 32,768-token window model returning deterministic nonzero usage records across occupancy bands.',
+      'Inspect captured provider requests (all messages and role alternation), transcript items, evidenceTurns, and observability.inspect.',
+    faultInjection:
+      'Configure 32,768-token window model returning deterministic nonzero usage records across occupancy levels.',
     role: 'personal_agent',
   },
   async run() {
-    const root = await scenarioRoot('wivyn-harness-m9-budget-');
+    const root = await scenarioRoot('wivyn-harness-m9-high-occupancy-');
     const captured: ModelRequest[] = [];
     const server = await trackedGateway((body, response) => {
       captured.push(body);
       const prompt = lastUserText(body);
-      if (prompt.includes('M9_GROW_WARN')) {
-        // blockingAt = 32768 - 4096 = 28672; 21000 total_tokens => ~73% (warn band)
+      if (prompt.includes('M9_GROW_ELEVATED')) {
+        // blockingAt = 32768 - 4096 = 28672; 21000 total_tokens => ~73%
         // Use plausible completion_tokens <= maxTokens (1,024); synthetic fixture usage is not live metered usage.
         respondTextWithUsage(response, 'Completed initial pass.', {
           prompt_tokens: 20_600,
@@ -331,8 +330,8 @@ export const m9ContextBudgetSignal: HarnessScenario = {
         });
         return;
       }
-      if (prompt.includes('M9_GROW_CRIT')) {
-        // 25500 total_tokens => ~89% (critical band) with completion_tokens <= maxTokens (1,024).
+      if (prompt.includes('M9_GROW_HIGH')) {
+        // 25500 total_tokens => ~89% with completion_tokens <= maxTokens (1,024).
         respondTextWithUsage(response, 'Completed second pass.', {
           prompt_tokens: 25_000,
           completion_tokens: 500,
@@ -340,7 +339,7 @@ export const m9ContextBudgetSignal: HarnessScenario = {
         });
         return;
       }
-      respondTextWithUsage(response, 'Budget acknowledged.', {
+      respondTextWithUsage(response, 'Completed final pass.', {
         prompt_tokens: 25_600,
         completion_tokens: 100,
         total_tokens: 25_700,
@@ -362,30 +361,33 @@ export const m9ContextBudgetSignal: HarnessScenario = {
       });
 
       const conversationId = await core.root();
-      await core.conversations.submit(submission(conversationId, 'M9_GROW_WARN'));
+      await core.conversations.submit(submission(conversationId, 'M9_GROW_ELEVATED'));
       await settled(core, conversationId);
 
-      await core.conversations.submit(submission(conversationId, 'M9_GROW_CRIT'));
+      const firstInspection = await core.observability.inspect({ conversationId });
+      await core.conversations.submit(submission(conversationId, 'M9_GROW_HIGH'));
       await settled(core, conversationId);
 
-      await core.conversations.submit(submission(conversationId, 'M9_CHECK_CRIT'));
+      const secondInspection = await core.observability.inspect({ conversationId });
+      const requestOccupancies = [
+        firstInspection.contextEngineering?.occupancyPercent ?? 0,
+        secondInspection.contextEngineering?.occupancyPercent ?? 0,
+      ];
+      const requestOccupancyOk =
+        requestOccupancies[0]! >= 70 && requestOccupancies[0]! < 85 && requestOccupancies[1]! >= 85;
+      await core.conversations.submit(submission(conversationId, 'M9_CHECK_HIGH'));
       const snap = await settled(core, conversationId);
 
       const sys0 = systemTextOf(captured[0]!);
       const sys1 = systemTextOf(captured[1]!);
       const sys2 = systemTextOf(captured[2]!);
-      const tail1 = internalContextTexts(captured[1]!).at(-1) ?? '';
-      const tail2 = internalContextTexts(captured[2]!).at(-1) ?? '';
-
-      const normalCleanOk = !JSON.stringify(captured[0]!.messages).includes('<context-budget');
-      const warnOk =
-        tail1.startsWith('[internal_context]') &&
-        tail1.includes('<context-budget band="warn"') &&
-        estimateTextTokens(tail1) <= 90;
-      const critOk =
-        tail2.startsWith('[internal_context]') &&
-        tail2.includes('<context-budget band="critical"') &&
-        estimateTextTokens(tail2) <= 90;
+      const budgetPattern =
+        /context-budget|context occupancy|compaction threshold|blocking-threshold|compaction is imminent|wrap up cleanly|before compaction/i;
+      const clean = (request: ModelRequest) =>
+        !budgetPattern.test(JSON.stringify(request)) && internalContextTexts(request).length === 0;
+      const normalCleanOk = captured.length === 3 && clean(captured[0]!);
+      const elevatedCleanOk = clean(captured[1]!);
+      const highCleanOk = clean(captured[2]!);
       const prefixStableOk = sys0 === sys1 && sys0 === sys2;
       const noAdjacentUsersOk = captured.every(r => !hasAdjacentUserMessages(r.messages));
 
@@ -396,15 +398,20 @@ export const m9ContextBudgetSignal: HarnessScenario = {
         evidenceTurns.every(t => !t.owner.includes('<context-budget') && !t.owner.includes('[internal_context]'));
 
       const inspection = await core.observability.inspect({ conversationId });
-      const inspectOk = inspection.contextEngineering?.budgetBand === 'critical';
+      const inspectOk =
+        inspection.contextEngineering?.blockingThreshold === 28_672 &&
+        (inspection.contextEngineering?.occupancyPercent ?? 0) >= 85 &&
+        inspection.occupancyRatio !== null &&
+        inspection.occupancyRatio >= 0.7;
 
       const counts = await toolCounts(core, conversationId);
       const piStatus = snap.turns.at(-1)?.status ?? 'no_turn';
       const passed =
         piStatus === 'answered' &&
         normalCleanOk &&
-        warnOk &&
-        critOk &&
+        elevatedCleanOk &&
+        highCleanOk &&
+        requestOccupancyOk &&
         prefixStableOk &&
         noAdjacentUsersOk &&
         provenanceCleanOk &&
@@ -415,20 +422,23 @@ export const m9ContextBudgetSignal: HarnessScenario = {
         passed,
         piStatus,
         reasons: passed
-          ? ['context_budget_tail_signal_bands_prefix_stability_and_internal_provenance_verified']
+          ? ['no_model_facing_context_budget_at_high_occupancy_verified']
           : [
-              ...(normalCleanOk ? [] : ['unexpected_budget_note_in_normal_band']),
-              ...(warnOk ? [] : ['warn_band_note_missing_or_oversized']),
-              ...(critOk ? [] : ['critical_band_note_missing_or_oversized']),
-              ...(prefixStableOk ? [] : ['system_prefix_mutated_by_budget_signal']),
+              ...(normalCleanOk ? [] : ['unexpected_budget_note_in_initial_request']),
+              ...(elevatedCleanOk ? [] : ['unexpected_budget_note_above_70_percent']),
+              ...(highCleanOk ? [] : ['unexpected_budget_note_above_85_percent']),
+              ...(prefixStableOk ? [] : ['system_prefix_mutated_across_occupancy']),
               ...(noAdjacentUsersOk ? [] : ['adjacent_user_messages_detected']),
               ...(provenanceCleanOk ? [] : ['budget_note_leaked_into_owner_transcript_or_evidence']),
-              ...(inspectOk ? [] : ['observability_budget_band_mismatch']),
+              ...(inspectOk ? [] : ['observability_occupancy_mismatch']),
+              ...(requestOccupancyOk ? [] : ['intermediate_request_occupancy_mismatch']),
             ],
         checks: {
           normalCleanOk,
-          warnTokens: estimateTextTokens(tail1),
-          critTokens: estimateTextTokens(tail2),
+          elevatedCleanOk,
+          highCleanOk,
+          requestOccupancies,
+          requestOccupancyOk,
           prefixStableOk,
           noAdjacentUsersOk,
           provenanceCleanOk,

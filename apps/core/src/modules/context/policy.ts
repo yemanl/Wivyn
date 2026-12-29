@@ -1,7 +1,6 @@
 import type { Message, TextContent } from '@earendil-works/pi-ai';
 import { calculateContextTokens } from '@earendil-works/pi-ai/utils/estimate';
 import type { CompactionPolicy, CompactionSettings } from '@earendil-works/pi-durable';
-import type { ContextBudgetBand } from '@wivyn/protocol';
 import {
   getTrustedInternalFragmentMeta,
   markTrustedInternalFragment,
@@ -13,21 +12,14 @@ import {
   estimateMessageTokens,
   measureClearedSavingsForKeys,
 } from './clearing.js';
-import {
-  INTERNAL_CONTEXT_LABEL,
-  renderWorkingStateReminder,
-  type WorkingStateInput,
-} from './working-state.js';
+import { renderWorkingStateReminder, type WorkingStateInput } from './working-state.js';
 
-export const DEFAULT_BUDGET_WARN_PERCENT = 70;
-export const DEFAULT_BUDGET_CRITICAL_PERCENT = 85;
+const DEFAULT_FALLBACK_CLEARING_PERCENT = 85;
 
 export type ContextPolicyOverride = {
   readonly clearingThresholdTokens?: number | undefined;
   readonly keepRecentTokens?: number | undefined;
   readonly minToolResultTokens?: number | undefined;
-  readonly budgetWarnPercent?: number | undefined;
-  readonly budgetCriticalPercent?: number | undefined;
 };
 
 export type ContextThresholds = {
@@ -38,8 +30,6 @@ export type ContextThresholds = {
   readonly clearingThresholdTokens: number;
   readonly keepRecentTokens: number;
   readonly minToolResultTokens: number;
-  readonly budgetWarnPercent: number;
-  readonly budgetCriticalPercent: number;
 };
 
 export type ClearingProjectionHint = {
@@ -63,7 +53,6 @@ export type ContextShapingResult = {
   readonly savedTokens: number;
   readonly workingStateReminderCount: number;
   readonly hasWorkingStateReminder: boolean;
-  readonly budgetBand: ContextBudgetBand;
   readonly occupancyPercent: number | null;
   readonly effectiveTokens: number;
   readonly blockingThreshold: number | null;
@@ -118,12 +107,12 @@ export function computeContextThresholds(
   const backgroundAt =
     policy.backgroundTokens > 0 ? Math.max(1, blockingAt - policy.backgroundTokens) : null;
   // When background compaction is active, clear halfway between background start and blocking compaction;
-  // when background compaction is disabled (`backgroundTokens <= 0`), clear at the critical band (85% of blockingAt)
+  // when background compaction is disabled (`backgroundTokens <= 0`), clear at 85% of blockingAt
   // without inventing an unrelated background threshold.
   const defaultClearing =
     backgroundAt !== null
       ? Math.floor((backgroundAt + blockingAt) / 2)
-      : Math.max(1, Math.floor((blockingAt * DEFAULT_BUDGET_CRITICAL_PERCENT) / 100));
+      : Math.max(1, Math.floor((blockingAt * DEFAULT_FALLBACK_CLEARING_PERCENT) / 100));
   return {
     contextWindow,
     blockingAt,
@@ -131,41 +120,7 @@ export function computeContextThresholds(
     clearingThresholdTokens: override?.clearingThresholdTokens ?? defaultClearing,
     keepRecentTokens: override?.keepRecentTokens ?? policy.keepRecentTokens,
     minToolResultTokens: override?.minToolResultTokens ?? DEFAULT_MIN_CLEAR_TOOL_RESULT_TOKENS,
-    budgetWarnPercent: override?.budgetWarnPercent ?? DEFAULT_BUDGET_WARN_PERCENT,
-    budgetCriticalPercent: override?.budgetCriticalPercent ?? DEFAULT_BUDGET_CRITICAL_PERCENT,
   };
-}
-
-export function evaluateBudgetBand(
-  tokens: number,
-  blockingAt: number,
-  warnPercent = DEFAULT_BUDGET_WARN_PERCENT,
-  criticalPercent = DEFAULT_BUDGET_CRITICAL_PERCENT,
-): { readonly band: ContextBudgetBand; readonly occupancyPercent: number } {
-  const ratio = blockingAt > 0 ? tokens / blockingAt : 0;
-  const pct = Math.round(ratio * 100);
-  if (ratio * 100 >= criticalPercent) return { band: 'critical', occupancyPercent: pct };
-  if (ratio * 100 >= warnPercent) return { band: 'warn', occupancyPercent: pct };
-  return { band: 'normal', occupancyPercent: pct };
-}
-
-/** Concise (~55-token) internal context-budget tail note (ADR-0038 §4.3). */
-export function renderContextBudgetNote(params: {
-  readonly band: Exclude<ContextBudgetBand, 'normal'>;
-  readonly occupancyPercent: number;
-  readonly tokens: number;
-  readonly blockingAt: number;
-}): string {
-  const { band, occupancyPercent, tokens, blockingAt } = params;
-  const guidance =
-    band === 'critical'
-      ? 'Compaction is imminent; save intermediate results to files, delegate broad work with task, or wrap up cleanly now.'
-      : 'Offload large intermediate outputs to files, delegate broad exploration with task, or wrap up cleanly before compaction.';
-  return (
-    `<context-budget band="${band}" occupancy="${occupancyPercent}%" tokens="${tokens}" blocking-threshold="${blockingAt}">\n` +
-    `Context occupancy is ${occupancyPercent}% of the compaction threshold (${tokens} / ${blockingAt} est. tokens). ${guidance}\n` +
-    '</context-budget>'
-  );
 }
 
 export type OccupancyEstimateDetails = {
@@ -282,7 +237,7 @@ export function estimateContextOccupancyDetailed(
 }
 
 /**
- * Single boundary-aware occupancy estimator shared by clearing and budget signaling.
+ * Single boundary-aware occupancy estimator shared by clearing and human-facing inspection.
  * Trusts provider-reported usage ONLY from assistant messages appended strictly after the active
  * compaction head boundary (matching Pi Durable's `estimateContext` and `models/context.ts`).
  */
@@ -309,19 +264,6 @@ function hasTrustedWorkingState(messages: readonly Message[], compactionEntryId:
     if (typeof msg.content === 'string') continue;
     for (const block of msg.content) {
       if (getTrustedInternalFragmentMeta(block)?.compactionEntryId === compactionEntryId) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-function hasTrustedContextBudget(messages: readonly Message[]): boolean {
-  for (const msg of messages) {
-    if (msg.role !== 'user' && msg.role !== 'toolResult') continue;
-    if (typeof msg.content === 'string') continue;
-    for (const block of msg.content) {
-      if (getTrustedInternalFragmentMeta(block)?.hasContextBudget) {
         return true;
       }
     }
@@ -407,7 +349,8 @@ function attachInternalTailFragment(
  * Pure, deterministic M9 request shaper shared by `GenerationHooks.beforeRequest` and `observability.inspect`:
  * 1. Threshold-gated, monotonic restorable tool-result clearing (§2) using boundary-aware unshaped occupancy
  * 2. Post-compaction working-state tail reminder (§1), idempotent per compaction entry ID
- * 3. Context-budget tail signal at >=70% / >=85% occupancy (§4.3)
+ *
+ * Occupancy is never reported to the model; automatic compaction handles long-running context.
  *
  * Provider-compatible tail composition: attaches internal context as a separate text content part on the
  * trailing `user` or `toolResult` message (preventing adjacent `user -> user` sequences across Google,
@@ -505,36 +448,14 @@ export function shapeRequestMessages(input: {
     }
   }
 
-  let budgetBand: ContextBudgetBand = 'normal';
-  let occupancyPercent: number | null = null;
-  let attachedBudgetNote = false;
-  if (thresholds) {
-    // Always evaluate actual occupancy band independently of whether a note is inserted.
-    const evaluated = evaluateBudgetBand(
-      effectiveTokens,
-      thresholds.blockingAt,
-      thresholds.budgetWarnPercent,
-      thresholds.budgetCriticalPercent,
-    );
-    budgetBand = evaluated.band;
-    occupancyPercent = evaluated.occupancyPercent;
-    if (budgetBand !== 'normal' && !hasTrustedContextBudget(currentMessages)) {
-      const note = renderContextBudgetNote({
-        band: budgetBand,
-        occupancyPercent,
-        tokens: effectiveTokens,
-        blockingAt: thresholds.blockingAt,
-      });
-      tailBlocks.push(tailBlocks.length > 0 ? note : `${INTERNAL_CONTEXT_LABEL}\n${note}`);
-      attachedBudgetNote = true;
-    }
-  }
+  const occupancyPercent = thresholds
+    ? Math.round((thresholds.blockingAt > 0 ? effectiveTokens / thresholds.blockingAt : 0) * 100)
+    : null;
 
   if (tailBlocks.length > 0) {
     const fragment: TextContent = { type: 'text', text: tailBlocks.join('\n\n') };
     markTrustedInternalFragment(fragment, {
       ...(attachedCompactionId !== undefined ? { compactionEntryId: attachedCompactionId } : {}),
-      ...(attachedBudgetNote ? { hasContextBudget: true } : {}),
     });
     currentMessages = attachInternalTailFragment(currentMessages, fragment, nowMs);
   }
@@ -552,7 +473,6 @@ export function shapeRequestMessages(input: {
     savedTokens,
     workingStateReminderCount,
     hasWorkingStateReminder: workingStateReminderCount > 0,
-    budgetBand,
     occupancyPercent,
     effectiveTokens,
     blockingThreshold: thresholds?.blockingAt ?? null,

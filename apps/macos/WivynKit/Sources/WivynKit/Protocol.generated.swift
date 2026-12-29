@@ -2066,28 +2066,26 @@ public struct ContextBreakdown: Codable, Hashable, Sendable {
   }
 }
 
-public enum ContextBudgetBand: String, Codable, Hashable, Sendable, CaseIterable {
-  case normal = "normal"
-  case warn = "warn"
-  case critical = "critical"
-}
-
 public struct ContextEngineeringMetrics: Codable, Hashable, Sendable {
   public var clearedToolResults: Int
   public var spillFilesCount: Int
   public var workingStateReminderCount: Int
   public var hasWorkingStateReminder: Bool
-  public var budgetBand: WivynKit.ContextBudgetBand
+  public var effectiveTokens: Int
+  public var occupancyPercent: Int?
+  public var blockingThreshold: Int?
 
-  public init(clearedToolResults: Int, spillFilesCount: Int, workingStateReminderCount: Int, hasWorkingStateReminder: Bool, budgetBand: WivynKit.ContextBudgetBand) {
+  public init(clearedToolResults: Int, spillFilesCount: Int, workingStateReminderCount: Int, hasWorkingStateReminder: Bool, effectiveTokens: Int, occupancyPercent: Int? = nil, blockingThreshold: Int? = nil) {
     self.clearedToolResults = clearedToolResults
     self.spillFilesCount = spillFilesCount
     self.workingStateReminderCount = workingStateReminderCount
     self.hasWorkingStateReminder = hasWorkingStateReminder
-    self.budgetBand = budgetBand
+    self.effectiveTokens = effectiveTokens
+    self.occupancyPercent = occupancyPercent
+    self.blockingThreshold = blockingThreshold
   }
 
-  enum CodingKeys: String, CodingKey { case clearedToolResults; case spillFilesCount; case workingStateReminderCount; case hasWorkingStateReminder; case budgetBand }
+  enum CodingKeys: String, CodingKey { case clearedToolResults; case spillFilesCount; case workingStateReminderCount; case hasWorkingStateReminder; case effectiveTokens; case occupancyPercent; case blockingThreshold }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -2095,7 +2093,9 @@ public struct ContextEngineeringMetrics: Codable, Hashable, Sendable {
     spillFilesCount = try container.decode(Int.self, forKey: .spillFilesCount)
     workingStateReminderCount = try container.decode(Int.self, forKey: .workingStateReminderCount)
     hasWorkingStateReminder = try container.decode(Bool.self, forKey: .hasWorkingStateReminder)
-    budgetBand = try container.decode(WivynKit.ContextBudgetBand.self, forKey: .budgetBand)
+    effectiveTokens = try container.decode(Int.self, forKey: .effectiveTokens)
+    occupancyPercent = try container.decodeIfPresent(Int.self, forKey: .occupancyPercent)
+    blockingThreshold = try container.decodeIfPresent(Int.self, forKey: .blockingThreshold)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -2104,7 +2104,9 @@ public struct ContextEngineeringMetrics: Codable, Hashable, Sendable {
     try container.encode(spillFilesCount, forKey: .spillFilesCount)
     try container.encode(workingStateReminderCount, forKey: .workingStateReminderCount)
     try container.encode(hasWorkingStateReminder, forKey: .hasWorkingStateReminder)
-    try container.encode(budgetBand, forKey: .budgetBand)
+    try container.encode(effectiveTokens, forKey: .effectiveTokens)
+    try container.encode(occupancyPercent, forKey: .occupancyPercent)
+    try container.encode(blockingThreshold, forKey: .blockingThreshold)
   }
 }
 

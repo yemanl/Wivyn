@@ -37,7 +37,7 @@ export type ClearToolResultsOptions = {
   /**
    * Optional boundary-aware UNSHAPED occupancy token count computed by the caller (incorporating
    * post-compaction provider usage plus any prior clearing savings already excluded from that usage)
-   * so clearing and budget signaling share one consistent estimator without double-counting.
+   * so clearing and occupancy inspection share one consistent estimator without double-counting.
    */
   readonly currentOccupancyTokens?: number | undefined;
   /**
@@ -77,7 +77,7 @@ export function extractToolResultText(content: ToolResultMessage['content']): st
 
 /**
  * Estimates message tokens using the Pi-aligned occupancy estimator (~3.5 chars/token for ASCII,
- * ~1.5 chars/token for CJK, 1,200 tokens per image) shared across clearing and budget signaling.
+ * ~1.5 chars/token for CJK, 1,200 tokens per image) shared across clearing and occupancy inspection.
  */
 export function estimateMessageTokens(message: Message): number {
   if (message.role === 'system') {

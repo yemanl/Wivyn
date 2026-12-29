@@ -44,7 +44,7 @@ the [machine-readable results](mind/bench/results/). Keep one source for each re
 `pnpm eval:harness` runs synthetic scenarios through the real Core, temporary storage and a
 deterministic loopback gateway. "Offline" means no network or provider calls: a scripted
 loopback model returns fixed responses, so measured live token usage is unavailable (even when a
-control-flow fixture such as `m9-context-budget-signal` injects synthetic loopback usage numbers
+control-flow fixture such as `m9-context-no-budget-signal` injects synthetic loopback usage numbers
 to exercise occupancy thresholds) and the run cannot measure how often a real model stops early,
 overreaches or costs tokens. It checks task scope, settlement, attribution and recovery control
 flow with reproducible fault injection.
@@ -118,7 +118,7 @@ capability dimensions (`summary.bySuite` and `summary.byDimension`):
 | `personal_agent` | `personal_agent_m5_memory` | 1 | Typed memory writes/recall, secret blocking, provenance write gate, deterministic expiration |
 | `personal_agent` | `personal_agent_m6_proactivity` | 1 | IANA quiet hours, hourly budget digest downgrade, briefing delivery and no-change silence |
 | `personal_agent` | `personal_agent_m8_connectors` | 1 | Connector health, dynamic discover/call, `${VAR}` secret redaction, schema refresh, M4 event bridge, M6 briefing health |
-| `personal_agent` | `personal_agent_m9_context` | 4 | Post-compaction working-state restoration, threshold-gated restorable tool-result clearing, head+tail redacted spilling with cache-stable catalog, and 70%/85% context-budget tail signals |
+| `personal_agent` | `personal_agent_m9_context` | 4 | Post-compaction working-state restoration, threshold-gated restorable tool-result clearing, head+tail redacted spilling with cache-stable catalog, and no model-facing budget reminders at high occupancy |
 
 #### Interpreting scripted negative controls
 

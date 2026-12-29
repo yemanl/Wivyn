@@ -26,9 +26,9 @@ import {
   type ModelRequest,
 } from '../support.js';
 import {
-  m9ContextBudgetSignal,
+  m9ContextNoBudgetSignal,
   m9TruncationSpillAndStableCatalog,
-} from './personal-agent-context-budget.js';
+} from './personal-agent-context-spill-and-occupancy.js';
 
 async function runCompaction(harness: Harness, native: Conversation): Promise<boolean> {
   const task = await native.compact(undefined, BACKGROUND_CONTEXT);
@@ -632,5 +632,5 @@ export const m9ContextScenarios: readonly HarnessScenario[] = [
   m9CompactionRestoresWorkingState,
   m9ToolResultClearingRestorable,
   m9TruncationSpillAndStableCatalog,
-  m9ContextBudgetSignal,
+  m9ContextNoBudgetSignal,
 ];

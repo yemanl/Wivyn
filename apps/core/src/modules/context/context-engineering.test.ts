@@ -44,8 +44,6 @@ import { clearEligibleToolResults } from './clearing.js';
 import {
   computeContextThresholds,
   estimateContextOccupancy,
-  evaluateBudgetBand,
-  renderContextBudgetNote,
   resolveEffectiveCompactionPolicy,
   shapeRequestMessages,
 } from './policy.js';
@@ -424,61 +422,6 @@ test('truncateHeadTail and spillAndTruncate preserve head+tail, write 0o600 spil
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
-
-test('evaluateBudgetBand and shapeRequestMessages emit concise internal <context-budget> at 70% and 85%', () => {
-  const policy = resolveEffectiveCompactionPolicy(10_000, undefined);
-  const thresholds = computeContextThresholds(10_000, policy, {
-    clearingThresholdTokens: 100_000, // isolate budget signal
-  });
-
-  assert.equal(evaluateBudgetBand(5_000, thresholds.blockingAt).band, 'normal');
-  assert.equal(evaluateBudgetBand(Math.ceil(thresholds.blockingAt * 0.72), thresholds.blockingAt).band, 'warn');
-  assert.equal(evaluateBudgetBand(Math.ceil(thresholds.blockingAt * 0.88), thresholds.blockingAt).band, 'critical');
-
-  const note = renderContextBudgetNote({
-    band: 'warn',
-    occupancyPercent: 72,
-    tokens: 6_300,
-    blockingAt: 8_750,
-  });
-  assert.ok(estimateTextTokens(note) <= 80, `expected concise note, got ${estimateTextTokens(note)} tokens`);
-
-  const warnMsgs: Message[] = [
-    systemMsg('Static prefix.'),
-    userMsg('a'.repeat(Math.ceil(thresholds.blockingAt * 0.75 * 3.5))),
-  ];
-  const shapedWarn = shapeRequestMessages({
-    messages: warnMsgs,
-    thresholds,
-    nowMs: 1_000,
-  });
-  assert.equal(shapedWarn.budgetBand, 'warn');
-  assert.equal(shapedWarn.changed, true);
-  assert.equal(shapedWarn.messages[0], warnMsgs[0], 'system prompt prefix untouched');
-  assert.equal(shapedWarn.messages.length, warnMsgs.length, 'H6: attached to trailing user message (no user -> user)');
-  const tailWarn = shapedWarn.messages.at(-1)!;
-  assert.equal(tailWarn.role, 'user');
-  assert.ok(Array.isArray(tailWarn.content) && tailWarn.content.length === 2);
-  const tailWarnText = tailWarn.content[1]?.type === 'text' ? tailWarn.content[1].text : '';
-  assert.ok(tailWarnText.startsWith(INTERNAL_CONTEXT_LABEL));
-  assert.match(tailWarnText, /<context-budget band="warn"/);
-
-  const critMsgs: Message[] = [
-    systemMsg('Static prefix.'),
-    userMsg('a'.repeat(Math.ceil(thresholds.blockingAt * 0.9 * 3.5))),
-  ];
-  const shapedCrit = shapeRequestMessages({
-    messages: critMsgs,
-    thresholds,
-    nowMs: 2_000,
-  });
-  assert.equal(shapedCrit.budgetBand, 'critical');
-  assert.equal(shapedCrit.messages.length, critMsgs.length);
-  const tailCrit = shapedCrit.messages.at(-1)!;
-  assert.equal(tailCrit.role, 'user');
-  const tailCritText = Array.isArray(tailCrit.content) && tailCrit.content[1]?.type === 'text' ? tailCrit.content[1].text : '';
-  assert.match(tailCritText, /<context-budget band="critical"/);
 });
 
 test('post-compaction working state restores todos, plan, tasks, processes, files idempotently across restart and isolates subagents', async () => {
@@ -1149,8 +1092,79 @@ test('connector_call spills post-redaction head+tail output with zero secret lea
   }
 });
 
-test('context-budget tail signal triggers at 70% and 85% without mutating system prefix or owner attribution', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'wivyn-m9-budget-'));
+test('model requests never receive context budget or occupancy text, even at high occupancy', async () => {
+  const thresholdPolicy = resolveEffectiveCompactionPolicy(10_000, undefined);
+  const shapingThresholds = computeContextThresholds(10_000, thresholdPolicy, {
+    clearingThresholdTokens: 1_000,
+    keepRecentTokens: 100,
+    minToolResultTokens: 10,
+  });
+  const noBudgetText =
+    /context-budget|context occupancy|compaction threshold|blocking-threshold|compaction is imminent|wrap up cleanly|before compaction/i;
+  const workingState = {
+    compactionEntryId: 42,
+    todos: [{ content: 'Finish the task', status: 'in_progress' as const }],
+    activePlan: null,
+    tasks: [],
+    processes: [],
+    recentFiles: [],
+    originalDelegation: null,
+  };
+  for (const ratio of [0.1, 0.7, 0.72, 0.85, 0.95, 1.2]) {
+    const assistant: AssistantMessage = {
+      ...assistantToolCallMsg([{ id: 'c1', name: 'read', arguments: { path: 'a.ts' } }]),
+      usage: {
+        input: Math.ceil(shapingThresholds.blockingAt * ratio),
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: Math.ceil(shapingThresholds.blockingAt * ratio),
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      timestamp: 2,
+    };
+    const toolMessages: Message[] = [
+      systemMsg('Static prefix.'),
+      userMsg('Read the files'),
+      assistantToolCallMsg([{ id: 'c0', name: 'read', arguments: { path: 'old.ts' } }]),
+      toolResultMsg('c0', 'read', 'old content '.repeat(300)),
+      assistant,
+      toolResultMsg('c1', 'read', 'recent content'),
+    ];
+    const finals: Message[][] = [
+      [
+        systemMsg('Static prefix.'),
+        userMsg('a'.repeat(Math.ceil(shapingThresholds.blockingAt * ratio * 3.5))),
+      ],
+      toolMessages,
+      [
+        systemMsg('Static prefix.'),
+        userMsg('Continue'),
+        { ...assistant, content: [{ type: 'text', text: 'Working.' }], stopReason: 'stop' },
+      ],
+    ];
+    for (const messages of finals) {
+      const plain = shapeRequestMessages({ messages, thresholds: shapingThresholds, nowMs: 1_000 });
+      for (const shaped of [
+        plain,
+        shapeRequestMessages({ messages, thresholds: shapingThresholds, workingState, nowMs: 1_000 }),
+      ]) {
+        const serialized = JSON.stringify(shaped.messages);
+        assert.doesNotMatch(serialized, noBudgetText);
+        assert.equal(shaped.messages[0], messages[0], 'system prompt prefix untouched');
+      }
+      assert.ok(!JSON.stringify(plain.messages).includes(INTERNAL_CONTEXT_LABEL));
+      const restored = shapeRequestMessages({
+        messages,
+        thresholds: shapingThresholds,
+        workingState,
+        nowMs: 1_000,
+      });
+      assert.equal(restored.workingStateReminderCount, 1);
+    }
+  }
+
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-m9-high-occupancy-'));
   let ctx!: ModuleContext;
   const requests: Array<{ messages: Array<{ role: string; content: unknown }> }> = [];
 
@@ -1161,14 +1175,12 @@ test('context-budget tail signal triggers at 70% and 85% without mutating system
       .find(m => m.role === 'user' && !bodyMessageText(m.content).startsWith(INTERNAL_CONTEXT_LABEL));
     const prompt = lastNonInternalUser ? bodyMessageText(lastNonInternalUser.content) : '';
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (prompt.includes('GROW_TO_WARN')) {
-      // Return ~13,100 occupancy tokens (at Pi-aligned 3.5 chars/token) so the NEXT turn lands at ~75% occupancy (warn band).
-      response.end(streamed(`ASSISTANT_LARGE_REPLY ${'word '.repeat(9_200)}`));
+    if (prompt.includes('GROW_FIRST')) {
+      response.end(streamed('ASSISTANT_LARGE_REPLY ' + 'word '.repeat(9_200)));
       return;
     }
-    if (prompt.includes('GROW_TO_CRITICAL')) {
-      // Return ~5,100 more occupancy tokens so the NEXT turn lands at ~93% occupancy (critical band).
-      response.end(streamed(`ASSISTANT_MORE_REPLY ${'more '.repeat(3_600)}`));
+    if (prompt.includes('GROW_SECOND')) {
+      response.end(streamed('ASSISTANT_MORE_REPLY ' + 'more '.repeat(3_600)));
       return;
     }
     response.end(streamed('Acknowledged.'));
@@ -1176,85 +1188,53 @@ test('context-budget tail signal triggers at 70% and 85% without mutating system
 
   const captureModule = defineModule(c => {
     ctx = c;
-    return { name: 'm9-budget-capture' };
+    return { name: 'm9-high-occupancy-capture' };
   });
 
   const core = await openCore(root, { extra: [captureModule] });
   try {
-    // Configure a deterministic 32,768-token window model (blockingAt = 32768 - 4096 = 28672;
-    // 70% = 20070 tokens, 85% = 24371 tokens; system+tools baseline is ~6000 tokens).
+    // Deterministic 32,768-token window model (blockingAt = 32768 - 4096 = 28672;
+    // system+tools baseline is ~6000 tokens).
     await core.models.save({
       gateway: {
-        name: 'BudgetFixture',
+        name: 'HighOccupancyFixture',
         baseUrl: `http://127.0.0.1:${server.port}/v1`,
         apiKey: 'synthetic',
-        models: [{ id: 'budget-32k', contextWindow: 32_768, maxTokens: 1_024, reasoning: false, images: false }],
+        models: [
+          { id: 'high-32k', contextWindow: 32_768, maxTokens: 1_024, reasoning: false, images: false },
+        ],
       },
-      defaultModel: 'budget-32k',
+      defaultModel: 'high-32k',
       compaction: { enabled: false, thresholdPercent: 85 as const },
     });
 
     const conversationId = await core.root();
-    // 1. Small turn -> normal band, no <context-budget> note; response grows context to ~73%.
-    await core.conversations.submit(
-      SubmissionSchema.parse({
-        schemaVersion: 1,
-        conversationId,
-        requestId: randomUUID(),
-        message: 'GROW_TO_WARN',
-      }),
-    );
-    await settled(core, conversationId);
+    for (const message of ['GROW_FIRST', 'GROW_SECOND', 'FINAL_HIGH_OCCUPANCY_CHECK']) {
+      await core.conversations.submit(
+        SubmissionSchema.parse({ schemaVersion: 1, conversationId, requestId: randomUUID(), message }),
+      );
+      await settled(core, conversationId);
+    }
+    assert.equal(requests.length, 3);
     const sys1 = JSON.stringify(requests[0]!.messages.filter(m => m.role === 'system'));
-    assert.ok(
-      !JSON.stringify(requests[0]!.messages).includes('<context-budget'),
-      'no budget note in normal band',
-    );
+    for (const request of requests) {
+      assert.doesNotMatch(JSON.stringify(request), noBudgetText);
+      assert.deepEqual(internalContextTexts(request as ModelRequest), []);
+      assert.equal(hasAdjacentUserMessages(request.messages), false);
+      assert.equal(JSON.stringify(request.messages.filter(m => m.role === 'system')), sys1);
+    }
 
-    // 2. Next turn sees >=70% (<85%) occupancy -> warn band; response grows context to ~90%.
-    await core.conversations.submit(
-      SubmissionSchema.parse({
-        schemaVersion: 1,
-        conversationId,
-        requestId: randomUUID(),
-        message: 'GROW_TO_CRITICAL',
-      }),
-    );
-    await settled(core, conversationId);
-    const req2 = requests[1]!;
-    assert.equal(hasAdjacentUserMessages(req2.messages), false, 'H6: no adjacent user -> user in warn band');
-    const sys2 = JSON.stringify(req2.messages.filter(m => m.role === 'system'));
-    assert.equal(sys2, sys1, 'system prefix never mutated by context-budget signal');
-    const tail2 = internalContextTexts(req2 as ModelRequest).at(-1) ?? '';
-    assert.ok(tail2.startsWith(INTERNAL_CONTEXT_LABEL));
-    assert.match(tail2, /<context-budget band="warn"/);
-
-    // 3. Next turn sees >=85% occupancy -> critical band.
-    await core.conversations.submit(
-      SubmissionSchema.parse({
-        schemaVersion: 1,
-        conversationId,
-        requestId: randomUUID(),
-        message: 'FINAL_CRITICAL_CHECK',
-      }),
-    );
-    await settled(core, conversationId);
-    const req3 = requests[2]!;
-    assert.equal(hasAdjacentUserMessages(req3.messages), false, 'H6: no adjacent user -> user in critical band');
-    const sys3 = JSON.stringify(req3.messages.filter(m => m.role === 'system'));
-    assert.equal(sys3, sys1, 'system prefix stays identical in critical band');
-    const tail3 = internalContextTexts(req3 as ModelRequest).at(-1) ?? '';
-    assert.ok(tail3.startsWith(INTERNAL_CONTEXT_LABEL));
-    assert.match(tail3, /<context-budget band="critical"/);
-
-    // Internal budget note never appears in transcript or memory evidence.
-    const historyItems = await allItems(core, conversationId);
-    assert.ok(historyItems.every(i => i.type !== 'message' || !i.text.includes('<context-budget')));
     const evidence = await ctx.use('conversations').evidenceTurns(conversationId);
-    assert.ok(evidence.every(t => !t.owner.includes('<context-budget')));
+    assert.ok(evidence.every(t => !t.owner.includes(INTERNAL_CONTEXT_LABEL)));
 
     const inspection = await core.observability.inspect({ conversationId });
-    assert.equal(inspection.contextEngineering?.budgetBand, 'critical');
+    assert.equal(inspection.contextWindow, 32_768);
+    assert.ok((inspection.occupancyRatio ?? 0) >= 0.7, 'occupancy remains visible to human inspection');
+    assert.equal(inspection.contextEngineering?.blockingThreshold, 28_672);
+    assert.ok(
+      (inspection.contextEngineering?.occupancyPercent ?? 0) >= 85,
+      'the final model request had high context occupancy',
+    );
   } finally {
     await core.close();
     await server.close();
@@ -1666,7 +1646,7 @@ test('H6, M1, M2 & M6: rejects stale pre-compaction usage, handles backgroundTok
     'timestamp-monotonic fallback also rejects pre-compaction assistant usage',
   );
 
-  // M6: Owner message quoting <context-budget and <working-state markers MUST NOT suppress real notes or falsify budgetBand!
+  // M6: Owner message quoting a <working-state marker MUST NOT suppress real notes.
   const ownerWithFakeMarkers: UserMessage = {
     role: 'user',
     content: [
@@ -1698,7 +1678,7 @@ test('H6, M1, M2 & M6: rejects stale pre-compaction usage, handles backgroundTok
   assert.equal(ownerWithFakeMarkers.content, originalContentRef);
   assert.equal(ownerWithFakeMarkers.content.length, 2);
   assert.equal(shaped.messages.length, 2, 'no adjacent user -> user');
-  assert.equal(shaped.budgetBand, 'critical', 'M6: true critical band computed despite owner fake marker');
+  assert.ok((shaped.occupancyPercent ?? 0) >= 85, 'M6: occupancy remains accurately computed');
   assert.equal(shaped.workingStateReminderCount, 1);
   const lastMsg = shaped.messages.at(-1)!;
   assert.equal(lastMsg.role, 'user');
@@ -1706,7 +1686,7 @@ test('H6, M1, M2 & M6: rejects stale pre-compaction usage, handles backgroundTok
   assert.equal(lastMsg.content[1]?.type, 'image', 'owner image block preserved');
   const injected = lastMsg.content[2]?.type === 'text' ? lastMsg.content[2].text : '';
   assert.ok(injected.includes('<working-state compaction-id="42">'));
-  assert.ok(injected.includes('<context-budget band="critical"'));
+  assert.ok(!injected.includes('<context-budget'));
 
   // Calling shapeRequestMessages a second time on the ALREADY-SHAPED messages is idempotent (WeakMap provenance)
   const shapedAgain = shapeRequestMessages({
@@ -1724,7 +1704,7 @@ test('H6, M1, M2 & M6: rejects stale pre-compaction usage, handles backgroundTok
     nowMs: 3_000,
   });
   assert.equal(shapedAgain.changed, false);
-  assert.equal(shapedAgain.budgetBand, 'critical', 'M6: budgetBand remains accurate even when note already injected');
+  assert.equal(shapedAgain.occupancyPercent, shaped.occupancyPercent);
 
   // H3: When trailing message is toolResult (parallel tools), attaches internal context to the
   // trailing toolResult so Google, Anthropic, and OpenAI image serialization never emit user -> user.
@@ -2418,7 +2398,7 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
   const pinned = new Set<string>();
   const byAssistant = new Map<number, readonly string[]>();
 
-  // Turn 1: reported 27,200 (prior unshaped) -> clears 1 (~3,983 saved) -> effective ~23,217 (Warn)
+  // Turn 1: reported 27,200 (prior unshaped) -> clears 1 (~3,983 saved) -> effective ~23,217
   // Place a recent non-clearable user message covering keepRecentTokens (8,192) before assistantWithUsage
   // so bigResult sits strictly outside keepRecentTokens while assistantWithUsage's reported 27,200 covers it.
   const msgs1: Message[] = [
@@ -2437,7 +2417,7 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
     clearingState: { pinnedClearedKeys: pinned, clearedKeysByAssistantIndex: byAssistant },
   });
   assert.equal(r1.clearedToolResults, 1, 'Turn 1 clears eligible result');
-  assert.equal(r1.budgetBand, 'warn');
+  assert.ok((r1.occupancyPercent ?? 0) >= 70 && (r1.occupancyPercent ?? 0) < 85);
   for (const k of r1.clearedKeys) pinned.add(k);
   byAssistant.set(r1.nextAssistantIndex, r1.clearedKeys);
 
@@ -2455,12 +2435,11 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
     r2.effectiveTokens >= 23_400 && r2.effectiveTokens <= 23_450,
     `Turn 2 effectiveTokens must stay ~23,400 (no double subtraction), got ${r2.effectiveTokens}`,
   );
-  assert.equal(r2.budgetBand, 'warn');
   for (const k of r2.clearedKeys) pinned.add(k);
   byAssistant.set(r2.nextAssistantIndex, r2.clearedKeys);
 
   // Turn 3: provider reports 27,000 (with bigResult STILL cleared in Turn 2!).
-  // Must keep bigResult cleared AND report effectiveTokens ~27,000 (Critical) — NOT 23,017!
+  // Must keep bigResult cleared AND report effectiveTokens ~27,000 — NOT 23,017!
   const msgs3: Message[] = [...msgs2, assistantWithUsage(26_950, 60), userMsg('Final check', 70)];
   const r3 = shapeRequestMessages({
     messages: msgs3,
@@ -2473,7 +2452,6 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
     r3.effectiveTokens >= 27_000 && r3.effectiveTokens <= 27_050,
     `Turn 3 effectiveTokens must stay ~27,000 (zero double-counting), got ${r3.effectiveTokens}`,
   );
-  assert.equal(r3.budgetBand, 'critical', 'Turn 3 crosses 85% critical band without double-counting');
 
   // End-to-end consecutive-request integration test with real openCore deriving provider usage
   // from the ACTUAL serialized shaped messages, INCLUDING across a full Core restart!
@@ -2595,13 +2573,18 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
     const req4Tool0 = bodyMessageText(req4.messages.filter(m => m.role === 'tool')[0]!.content);
     assert.equal(req4Tool0, req3Tool0, 'Turn 2 keeps identical cleared stub (no oscillation / cache break)');
 
-    const occupancy = (req: ModelRequest) => {
-      const note = internalContextTexts(req).join('\n');
-      const tokens = /<context-budget [^>]*tokens="(\d+)"/.exec(note);
-      assert.ok(tokens, 'cleared request remains in the warning band');
-      return Number(tokens[1]);
+    const occupancy = async (req: ModelRequest) => {
+      assert.deepEqual(
+        internalContextTexts(req),
+        [],
+        'clearing does not inject occupancy into model requests',
+      );
+      const inspection = await core.observability.inspect({ conversationId });
+      const diagnostics = inspection.contextEngineering;
+      assert.ok(diagnostics);
+      return diagnostics.effectiveTokens;
     };
-    let previous = occupancy(req4);
+    let previous = await occupancy(req4);
     assert.ok(previous >= derivePromptTokens(req3) + 60);
     // Keep using req3's reported usage past the 64-projection history.
     for (let i = 0; i < 66; i++) {
@@ -2609,7 +2592,7 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
         schemaVersion: 1, conversationId, requestId: randomUUID(), message: 'Continue.',
       }));
       await settled(core, conversationId);
-      const current = occupancy(captured.at(-1)!);
+      const current = await occupancy(captured.at(-1)!);
       assert.ok(current > previous, `occupancy dropped at ${i}: ${previous} -> ${current}`);
       previous = current;
     }
@@ -2629,7 +2612,7 @@ test('M9 R2 H2 & L2: clearing stays monotonic without oscillation or double-coun
     await settled(core, conversationId);
 
     const req5 = captured.at(-1)!;
-    assert.ok(occupancy(req5) > previous, 'restart retains the trusted usage projection');
+    assert.ok((await occupancy(req5)) > previous, 'restart retains the trusted usage projection');
     const req5Tool0 = bodyMessageText(req5.messages.filter(m => m.role === 'tool')[0]!.content);
     assert.equal(req5Tool0, req3Tool0, 'Turn 3 after Core restart still keeps cleared stub monotonically');
 
