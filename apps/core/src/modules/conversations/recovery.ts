@@ -27,8 +27,49 @@ export type LifecycleDependencies = {
   isStopped: () => boolean;
 };
 
+/**
+ * One-time storage migration (H1) converting pre-M11 `Admissions` report kind values
+ * (`explore` -> `explorer`, `general` -> `worker`) before any `LedgerSchema.parse()` runs.
+ * Preserves request IDs, task IDs, timestamps, statuses, and all other metadata.
+ */
+export async function migrateLegacyAdmissions(ctx: ModuleContext): Promise<void> {
+  const harness = ctx.harness();
+  const root = await harness.root(context);
+  const regSnap = await harness.snapshot(Registry, context);
+  const nativeIds = new Set<Conversation['id']>([root.id]);
+  for (const entry of regSnap?.conversations ?? []) {
+    nativeIds.add(entry.nativeId as Conversation['id']);
+  }
+
+  for (const nativeId of nativeIds) {
+    const snap = await harness.snapshot(Admissions, nativeId, context);
+    if (!snap?.requests?.length) continue;
+    const needsMigration = snap.requests.some(req => {
+      const rawKind = (req.report as { kind?: string } | undefined)?.kind;
+      return rawKind === 'explore' || rawKind === 'general';
+    });
+    if (!needsMigration) continue;
+
+    const conv = await harness.conversation(nativeId, context);
+    if (!conv) continue;
+    await conv.commit(async tx => {
+      const doc = await tx.doc(Admissions, nativeId);
+      for (const req of doc.requests) {
+        const report = req.report as { kind?: string } | undefined;
+        if (!report) continue;
+        if (report.kind === 'explore') {
+          report.kind = 'explorer';
+        } else if (report.kind === 'general') {
+          report.kind = 'worker';
+        }
+      }
+    }, context);
+  }
+}
+
 /** The root conversation is registered on first start; an existing but invalid registry is never replaced. */
 export async function bootstrapRegistry(ctx: ModuleContext): Promise<void> {
+  await migrateLegacyAdmissions(ctx);
   const harness = ctx.harness();
   const root = await harness.root(context);
   const previous = await harness.snapshot(Registry, context);

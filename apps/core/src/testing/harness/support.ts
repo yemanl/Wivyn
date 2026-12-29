@@ -270,7 +270,7 @@ export async function toolCounts(core: TestCore, conversationId: string) {
   return {
     items,
     toolCalls: tools.length,
-    taskCalls: tools.filter(item => item.name === 'task').length,
+    taskCalls: tools.filter(item => item.name === 'spawn_agent').length,
   };
 }
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { defineEntry, type EntryId, type EntryRecord, type LiveState } from '@earendil-works/pi-durable';
 import { z } from 'zod';
 import {
+  AgentRoleSchema,
   AttachmentPathSchema,
   ConversationMetadataSchema,
   FILE_ATTACHMENT_LIMITS,
@@ -9,9 +10,8 @@ import {
   InputProvenanceSchema,
   type MessageSource,
   MessageSourceSchema,
+  SUBAGENT_LIMITS,
   SubmissionSchema,
-  TASK_LIMITS,
-  TaskKindSchema,
   ThinkingLevelSchema,
   type ThinkingLevel,
 } from '@wivyn/protocol';
@@ -36,8 +36,8 @@ export const FeedbackEntry = defineEntry<FeedbackEntryData>(FEEDBACK_ENTRY_KIND)
 export const InternalReportMetaSchema = z.strictObject({
   taskId: z.string().min(1).max(128),
   status: z.enum(['finished', 'failed']),
-  kind: TaskKindSchema,
-  description: z.string().trim().min(1).max(TASK_LIMITS.description),
+  kind: AgentRoleSchema,
+  description: z.string().trim().min(1).max(SUBAGENT_LIMITS.description),
 });
 
 export const RoutineMetaSchema = z.strictObject({

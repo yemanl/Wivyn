@@ -107,12 +107,10 @@ test('structured briefings stay completely silent when only noise occurred, then
       res.end(
         toolCalls({
           id: 'call_long_bg',
-          name: 'task',
+          name: 'spawn_agent',
           arguments: {
-            kind: 'explore',
-            description: 'Scan repository dependencies',
-            prompt: 'LONG_RUNNING_CHILD',
-            background: true,
+            agent_type: 'explorer',
+            message: 'Scan repository dependencies\nLONG_RUNNING_CHILD',
           },
         }),
       );
@@ -264,7 +262,7 @@ test('structured briefings stay completely silent when only noise occurred, then
     releaseRunningChild!();
     await until(async () => {
       const tasks = ctx.use('task').listTasks(convId);
-      return tasks.length === 1 && tasks[0]!.status === 'finished';
+      return tasks.length === 1 && tasks[0]!.status === 'completed';
     }, 'background task did not finish');
     await settled(core, convId);
 
@@ -301,11 +299,11 @@ test('structured briefings stay completely silent when only noise occurred, then
     await until(async () => (await core.proactivity.ledger({sourceKind: 'task', decision: 'delivered'}))
       .entries.filter(e => e.sourceId === announced!.id).length === 1, 'missing task announcement');
     const tasks = new DatabaseSync(join(root, 'data', 'modules', 'task', 'tasks.sqlite'));
-    tasks.prepare(`INSERT INTO background_tasks
-      (id, owner_conversation_id, outreach_origin, child_request_id, kind, description, prompt, status,
+    tasks.prepare(`INSERT INTO subagents
+      (id, owner_conversation_id, outreach_origin, child_request_id, role, description, prompt, status,
        report_request_id, reported_at, created_at, ended_at)
-      VALUES ('second-task', ?, 'owner', ?, 'explore', 'Scan repository dependencies again', 'p',
-        'finished', ?, ?, ?, ?)`).run(convId, randomUUID(), randomUUID(), now, now, now);
+      VALUES ('second-task', ?, 'owner', ?, 'explorer', 'Scan repository dependencies again', 'p',
+        'completed', ?, ?, ?, ?)`).run(convId, randomUUID(), randomUUID(), now, now, now);
     tasks.close();
 
     // Generate & deliver briefing!

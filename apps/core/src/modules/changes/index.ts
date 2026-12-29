@@ -1,8 +1,8 @@
 import { ToolTask, type ConversationId, type Tx } from '@earendil-works/pi-durable';
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
+import { applyProjectEdit, projectTarget } from '../../runtime/file-observe.js';
 import { homedir } from 'node:os';
-import { dirname, resolve } from 'node:path';
-import { CHANGES_LIMITS, changes as contract, serve, TASK_TOOL, TurnChangesSummarySchema, type TurnChangesSummary } from '@wivyn/protocol';
+import { resolve } from 'node:path';
+import { CHANGES_LIMITS, changes as contract, serve, SUBAGENT_TOOLS, TurnChangesSummarySchema, type TurnChangesSummary } from '@wivyn/protocol';
 import { CODEMODE_TOOL_NAME } from '../../runtime/codemode-evidence.js';
 import {
   BACKGROUND_CONTEXT as context,
@@ -71,12 +71,20 @@ export type ChangesApi = {
   blobs(): BlobStore;
   /** Acquires ordered per-path mutexes so controlled writes and `rewind.apply` never interleave on the same file. */
   withPathLocks<T>(paths: readonly string[], operation: () => Promise<T>): Promise<T>;
+  /** Resolves project-relative paths canonically and executes `operation` under the matching per-path locks. */
+  withProjectPathLocks<T>(
+    projectCwd: string,
+    relPaths: readonly string[],
+    operation: () => Promise<T>,
+  ): Promise<T>;
   /** Applies isolated subagent file edits to the host project and records them in the parent turn's ledger. */
   applySubagentChanges(opts: {
     rootConversationId: string;
     rootRequestId: string;
     projectCwd: string;
     edits: readonly SubagentFileEdit[];
+    /** Set when the caller already holds `withProjectPathLocks` for all `edits`. */
+    alreadyLocked?: boolean | undefined;
   }): Promise<void>;
   /** Collects unreferenced blobs across all conversations. */
   gcBlobs(): Promise<number>;
@@ -360,11 +368,26 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
       };
     }
 
+    async function withProjectPathLocks<T>(
+      projectCwd: string,
+      relPaths: readonly string[],
+      operation: () => Promise<T>,
+    ): Promise<T> {
+      const resolved = await Promise.all(
+        relPaths.map(relPath => resolveObservedTargetPath(relPath, projectCwd)),
+      );
+      return withPathLocks(
+        resolved.map(r => r.path),
+        operation,
+      );
+    }
+
     async function applySubagentChanges(opts: {
       rootConversationId: string;
       rootRequestId: string;
       projectCwd: string;
       edits: readonly SubagentFileEdit[];
+      alreadyLocked?: boolean | undefined;
     }): Promise<void> {
       if (!opts.edits.length) return;
       const resolved = await Promise.all(
@@ -374,7 +397,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         })),
       );
 
-      await withPathLocks(resolved.map(r => r.target.path), async () => {
+      const execute = async () => {
         const rootHandle = await conversations().resolve(opts.rootConversationId);
         const bgRunning = ctx.has('processes') ? ctx.use('processes').hasRunning(opts.rootConversationId) : false;
 
@@ -385,35 +408,26 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         const prepared: {
           edit: SubagentFileEdit;
           targetPath: string;
-          forbiddenReason: string | null;
           capturedBaseline?: ObservedFileState | undefined;
           addedBlobBytes: number;
           baselineBytes?: Buffer | undefined;
         }[] = [];
 
         for (const { edit, target } of resolved) {
+          if (target.forbiddenReason) throw new Error('Unsafe workspace path: ' + edit.relPath);
+          await projectTarget(opts.projectCwd, edit.relPath, target.path);
           const existingFile = existingTurn?.files.find(f => f.path === target.path);
           if (!existingFile) {
-            if (target.forbiddenReason) {
-              prepared.push({
-                edit,
-                targetPath: target.path,
-                forbiddenReason: target.forbiddenReason,
-                capturedBaseline: { kind: 'untrackable', reason: target.forbiddenReason },
-                addedBlobBytes: 0,
-              });
-            } else {
-              const inspected = await inspectFileState(target.path, blobs, { storeBlob: true, turnUsedBytes });
-              turnUsedBytes += inspected.addedBlobBytes;
-              prepared.push({
-                edit,
-                targetPath: target.path,
-                forbiddenReason: null,
-                capturedBaseline: inspected.state,
-                addedBlobBytes: inspected.addedBlobBytes,
-                baselineBytes: inspected.bytes,
-              });
-            }
+            const inspected = await inspectFileState(target.path, blobs, { storeBlob: true, turnUsedBytes });
+            if (inspected.state.kind === 'untrackable') throw new Error('Unsafe workspace file: ' + edit.relPath);
+            turnUsedBytes += inspected.addedBlobBytes;
+            prepared.push({
+              edit,
+              targetPath: target.path,
+              capturedBaseline: inspected.state,
+              addedBlobBytes: inspected.addedBlobBytes,
+              baselineBytes: inspected.bytes,
+            });
           } else {
             const baselineBytes = existingFile.baseline.kind === 'file' && existingFile.baseline.blobHash
               ? (await blobs.get(existingFile.baseline.blobHash)) ?? undefined
@@ -421,7 +435,6 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
             prepared.push({
               edit,
               targetPath: target.path,
-              forbiddenReason: target.forbiddenReason ?? null,
               addedBlobBytes: 0,
               baselineBytes,
             });
@@ -460,22 +473,12 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         );
 
         for (const item of prepared) {
-          if (item.edit.action === 'delete') {
-            await rm(item.targetPath, { force: true });
-          } else {
-            await mkdir(dirname(item.targetPath), { recursive: true });
-            await writeFile(item.targetPath, item.edit.content, { mode: item.edit.mode || 0o644 });
-            if (item.edit.mode) {
-              await chmod(item.targetPath, item.edit.mode).catch(() => {});
-            }
-          }
+          await applyProjectEdit(opts.projectCwd, item.edit, item.targetPath);
         }
 
         const postStates = await Promise.all(
           prepared.map(async item => {
-            const postInspected = item.forbiddenReason
-              ? { state: { kind: 'untrackable', reason: item.forbiddenReason } as ObservedFileState, bytes: undefined }
-              : await inspectFileState(item.targetPath, blobs, { storeBlob: false });
+            const postInspected = await inspectFileState(item.targetPath, blobs, { storeBlob: false });
             return {
               targetPath: item.targetPath,
               postState: postInspected.state,
@@ -507,7 +510,15 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         );
         if (evicted) await gcBlobs().catch(() => {});
         ctx.emit('changed', { conversationId: opts.rootConversationId, requestId: opts.rootRequestId });
-      });
+      };
+      if (opts.alreadyLocked) {
+        await execute();
+      } else {
+        await withPathLocks(
+          resolved.map(r => r.target.path),
+          execute,
+        );
+      }
     }
 
     async function turnsForConversation(conversationId: string): Promise<TurnChangeRecord[]> {
@@ -532,7 +543,13 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         {
           all: true,
           wrap: (tool: ModuleTool): ModuleTool => {
-            if (effectOf(tool) !== 'unknown' || tool.name === TASK_TOOL || tool.name === CODEMODE_TOOL_NAME) return tool;
+            if (
+              effectOf(tool) !== 'unknown' ||
+              (SUBAGENT_TOOLS as readonly string[]).includes(tool.name) ||
+              tool.name === CODEMODE_TOOL_NAME
+            ) {
+              return tool;
+            }
             return {
               ...tool,
               async execute(args, call, callCtx) {
@@ -588,6 +605,7 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
         readBlob: hash => blobs.get(hash),
         blobs: () => blobs,
         withPathLocks,
+        withProjectPathLocks,
         applySubagentChanges,
         gcBlobs,
       } satisfies ChangesApi,

@@ -25,6 +25,7 @@ import {
   extractAssistantMessageText,
   extractTurnCompletionEvidence,
   MAX_COMPLETION_CONTINUATIONS,
+  type SubagentMergeEventEvidence,
   type TurnCompletionEvidence,
   TurnEvidenceDoc,
   upsertSettlementOverride,
@@ -126,6 +127,15 @@ async function readTurnChanges(
   return turns.find(turn => turn.requestId === requestId);
 }
 
+function readSubagentMergeEvents(
+  ctx: ModuleContext,
+  conversationId: string,
+  requestId: string,
+): readonly SubagentMergeEventEvidence[] | undefined {
+  if (!ctx.has('task')) return undefined;
+  return ctx.use('task').listMergeEventsByRequest(conversationId, requestId);
+}
+
 async function readRunAttribution(
   tx: Tx,
   nativeId: ConversationId,
@@ -169,6 +179,9 @@ export function createCompletionGate(deps: GateDeps) {
           ctx.harness().snapshot(LiveDoc, task.conversationId, taskContext),
         ]);
         const askAnswers = await readAskAnswers(ctx, task.conversationId, entries);
+        const subagentMergeEvents = publicConvId
+          ? readSubagentMergeEvents(ctx, publicConvId, task.input.requestId)
+          : undefined;
 
         await runtime.commit(async tx => {
           const attribution = await readRunAttribution(
@@ -186,6 +199,7 @@ export function createCompletionGate(deps: GateDeps) {
             candidateAnswerText: task.input.candidateAnswerText,
             lastAnswerEntryId: attribution.candidateAnswerEntryId ?? null,
             turnChanges,
+            subagentMergeEvents,
             live: liveSnap as LiveState | undefined,
             askAnswers,
             previous,
@@ -390,6 +404,7 @@ export function createCompletionGate(deps: GateDeps) {
       readTurnChanges(ctx, admissions.conversationId, requestId),
       readAskAnswers(ctx, api.conversationId, entries),
     ]);
+    const subagentMergeEvents = readSubagentMergeEvents(ctx, admissions.conversationId, requestId);
     const candidateAnswerText = extractAssistantMessageText(answer.content);
     const previous = evidenceDoc?.turns.find(turn => turn.requestId === requestId);
     const { evidence } = extractTurnCompletionEvidence({
@@ -399,6 +414,7 @@ export function createCompletionGate(deps: GateDeps) {
       candidateAnswerText,
       lastAnswerEntryId: null,
       turnChanges,
+      subagentMergeEvents,
       live,
       askAnswers,
       previous,
@@ -529,6 +545,9 @@ export function createCompletionGate(deps: GateDeps) {
         matched ? readTurnChanges(ctx, admissions.conversationId, matched.requestId) : Promise.resolve(undefined),
         readAskAnswers(ctx, api.conversationId, entries),
       ]);
+      const subagentMergeEvents = matched
+        ? readSubagentMergeEvents(ctx, admissions.conversationId, matched.requestId)
+        : undefined;
 
       const candidateAnswerText =
         answerEntry?.kind === 'pi.assistant' && answerEntry.model
@@ -561,6 +580,7 @@ export function createCompletionGate(deps: GateDeps) {
             candidateAnswerText,
             lastAnswerEntryId: end.answer as number,
             turnChanges,
+            subagentMergeEvents,
             askAnswers,
             previous,
             now: api.now(),
@@ -587,9 +607,10 @@ export function createCompletionGate(deps: GateDeps) {
     const target = admitted.find(item => item.requestId === requestId);
     if (!row || !target) return undefined;
 
+    const subagentMergeEvents = readSubagentMergeEvents(ctx, stored.conversationId, requestId);
     const persisted = evidenceDoc?.turns.find(turn => turn.requestId === requestId);
     if (
-      persisted &&
+      persisted && !subagentMergeEvents?.length &&
       target.status !== 'pending' && target.answerEntryId !== undefined && persisted.lastAnswerEntryId === target.answerEntryId
     ) {
       return persisted;
@@ -601,6 +622,7 @@ export function createCompletionGate(deps: GateDeps) {
       readTurnChanges(ctx, stored.conversationId, requestId),
       readAskAnswers(ctx, conversation.id, entries),
     ]);
+
     const answerEntry =
       target.answerEntryId !== undefined
         ? entries.find(entry => entry.id === target.answerEntryId)
@@ -621,6 +643,7 @@ export function createCompletionGate(deps: GateDeps) {
       candidateAnswerText,
       lastAnswerEntryId: (target.answerEntryId as number | undefined) ?? null,
       turnChanges,
+      subagentMergeEvents,
       live: live as LiveState | undefined,
       askAnswers,
       previous: persisted,

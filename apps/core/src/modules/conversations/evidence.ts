@@ -24,7 +24,7 @@ export const MAX_COMPLETION_CONTINUATIONS = 1;
 export type EvidenceFileEdit = {
   readonly path: string;
   readonly displayPath: string;
-  readonly toolName: 'write' | 'edit' | 'task' | 'bash';
+  readonly toolName: 'write' | 'edit' | 'wait_agent' | 'agent_branch' | 'bash';
   readonly callId: string;
   readonly entryId: number;
   readonly timestamp: number;
@@ -413,6 +413,14 @@ export function computeEvidenceFingerprint(
   ].join(':');
 }
 
+import {
+  ingestSubagentMergeEvents,
+  ingestSubagentToolResult,
+  type SubagentMergeEventEvidence,
+} from './evidence-subagents.js';
+
+export type { SubagentMergeEventEvidence };
+
 export function extractTurnCompletionEvidence(params: {
   readonly requestId: string;
   readonly ownerMessage: string;
@@ -420,6 +428,7 @@ export function extractTurnCompletionEvidence(params: {
   readonly candidateAnswerText: string;
   readonly lastAnswerEntryId: number | null;
   readonly turnChanges?: TurnChangeRecord | undefined;
+  readonly subagentMergeEvents?: readonly SubagentMergeEventEvidence[] | undefined;
   readonly live?: LiveState | undefined;
   readonly askAnswers?: ReadonlyMap<string, string | null> | undefined;
   readonly previous?: TurnCompletionEvidence | undefined;
@@ -432,6 +441,7 @@ export function extractTurnCompletionEvidence(params: {
     candidateAnswerText,
     lastAnswerEntryId,
     turnChanges,
+    subagentMergeEvents,
     live,
     askAnswers,
     previous,
@@ -462,6 +472,18 @@ export function extractTurnCompletionEvidence(params: {
   let codemodeUnknownEffects = false;
   const shellStates = new Map<string, string>();
   const resolutions = new Map<string, number>();
+
+  ingestSubagentMergeEvents({
+    resolutions,
+    subagentMergeEvents,
+    firstEntryId: entries.length > 0 ? (entries[0]!.id as number) : 0,
+    turnChanges,
+    matchTrackedFile,
+    shellStates,
+    filesEdited,
+    editOrders,
+    subagentConflicts,
+  });
 
   for (const entry of entries) {
     const model = entry.model;
@@ -565,62 +587,25 @@ export function extractTurnCompletionEvidence(params: {
         continue;
       }
 
-      if (toolName === 'task') {
-        const action = typeof meta?.arguments.action === 'string' ? meta.arguments.action : undefined;
-        const isApply = action === 'apply';
-        if (details) {
-          const nestedTasks = Array.isArray(details.tasks)
-            ? details.tasks.filter(isRecord)
-            : [];
-          const topStaged = typeof details.stagedBranch === 'string' ? details.stagedBranch : undefined;
-
-          if (!isError) {
-            const mergedPaths = new Set<string>();
-            if (isApply) {
-              for (const p of stringArray(details.changedFiles)) mergedPaths.add(p);
-              for (const p of stringArray(details.mergedFiles)) mergedPaths.add(p);
-            } else if (nestedTasks.length > 0) {
-              for (const child of nestedTasks) {
-                if (typeof child.stagedBranch === 'string') continue;
-                for (const p of stringArray(child.mergedFiles)) mergedPaths.add(p);
-                for (const p of stringArray(child.changedFiles)) mergedPaths.add(p);
-              }
-            } else if (!topStaged) {
-              for (const p of stringArray(details.mergedFiles)) mergedPaths.add(p);
-              for (const p of stringArray(details.changedFiles)) mergedPaths.add(p);
-            }
-            for (const rawPath of mergedPaths) {
-              const matched = matchTrackedFile(rawPath, turnChanges);
-              shellStates.delete(matched.path);
-              filesEdited.push({
-                path: matched.path,
-                displayPath: matched.displayPath,
-                toolName: 'task',
-                callId,
-                entryId: entry.id,
-                timestamp: ts,
-                viaSubagent: true,
-              });
-              editOrders.push({ entryId: entry.id });
-            }
-            if (isApply) {
-              for (const path of mergedPaths) resolutions.set(matchTrackedFile(path, turnChanges).path, meta?.entryId ?? 0);
-            }
-          }
-
-          const conflictSet = new Set<string>(stringArray(details.conflictFiles));
-          for (const child of nestedTasks) {
-            for (const c of stringArray(child.conflictFiles)) conflictSet.add(c);
-          }
-          if (conflictSet.size > 0) {
-            subagentConflicts.push({
-              callId,
-              entryId: entry.id,
-              conflictFiles: [...conflictSet],
-              ...(topStaged ? { stagedBranch: topStaged } : {}),
-            });
-          }
-        }
+      if (toolName === 'wait_agent' || toolName === 'agent_branch') {
+        ingestSubagentToolResult({
+          toolName,
+          callId,
+          entryId: entry.id,
+          ts,
+          isError,
+          meta,
+          details,
+          subagentMergeEvents,
+          turnChanges,
+          matchTrackedFile,
+          stringArray,
+          shellStates,
+          filesEdited,
+          editOrders,
+          resolutions,
+          subagentConflicts,
+        });
         continue;
       }
 

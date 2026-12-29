@@ -64,6 +64,8 @@ export type ModelsApi = {
   embeddingModel(): { fingerprint: string; dimensions: number } | null;
   /** The model a conversation should use: its saved choice while that model still exists, otherwise the default. */
   modelFor(saved: ModelRef | undefined): ModelRef | undefined;
+  /** Strictly resolve a configured ModelSlot if set and still present in the gateway; returns undefined otherwise. */
+  slotModel(slot: ModelSlot): ModelRef | undefined;
   /** The thinking level for `model`: `'off'` when the model does not reason, `saved` when given, otherwise the model's configured default (`'medium'`). */
   thinkingFor(model: ModelRef | undefined, saved?: ThinkingLevel): ThinkingLevel;
   /** Whether `model` sees images, so a message to it may carry them. */
@@ -339,6 +341,12 @@ export function modelsModule({ env = process.env }: { env?: NodeJS.ProcessEnv } 
         modelFor: saved => {
           const resolved = resolveModel(saved);
           return resolved ? { provider: resolved.provider, modelId: resolved.id } : current.model;
+        },
+        slotModel(slot: ModelSlot) {
+          const chosenId = current.slots[slot];
+          if (!chosenId) return undefined;
+          const resolved = current.models.getModel(GATEWAY, chosenId);
+          return resolved ? { provider: resolved.provider, modelId: resolved.id } : undefined;
         },
         thinkingFor,
         seesImages,

@@ -115,7 +115,7 @@ test('M9 R2 M2, M3 & L3: compaction preserves cross-category file recency, rejec
     reservedReminder.includes('### Background Tasks'),
     'L3: reserved budget keeps tasks section visible',
   );
-  assert.ok(reservedReminder.includes('task({ action: "list" })'), 'L3: task recovery hint preserved');
+  assert.ok(reservedReminder.includes('use wait_agent or close_agent'), 'L3: task recovery hint preserved');
   assert.ok(!reservedReminder.includes('use read to inspect'), 'L3: never recommends bare read without path');
 });
 
@@ -305,43 +305,43 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
     let l3Tick = 1_000;
     const ledger = await openTasksLedger(l3LedgerDir, () => ++l3Tick);
     try {
-      ledger.insertQueued({
+      ledger.insertPending({
         id: 'l3-old-running',
         ownerConversationId: conversationId,
         childRequestId: randomUUID(),
-        kind: 'explore',
+        role: 'explorer',
         description: 'Old still-running background task',
         prompt: 'keep exploring',
       });
       ledger.markRunning('l3-old-running');
-      ledger.insertQueued({
+      ledger.insertPending({
         id: 'l3-old-unreported',
         ownerConversationId: conversationId,
         childRequestId: randomUUID(),
-        kind: 'explore',
+        role: 'explorer',
         description: 'Old finished unreported background task',
         prompt: 'done but unreported',
       });
-      ledger.finish('l3-old-unreported', 'finished summary');
+      ledger.complete('l3-old-unreported', 'finished summary');
       for (let i = 0; i < 105; i++) {
         const tid = `l3-settled-${i}`;
-        ledger.insertQueued({
+        ledger.insertPending({
           id: tid,
           ownerConversationId: conversationId,
           childRequestId: randomUUID(),
-          kind: 'explore',
+          role: 'explorer',
           description: `Settled task ${i}`,
           prompt: 'done',
         });
-        ledger.finish(tid, 'ok');
+        ledger.complete(tid, 'ok');
         ledger.markReported(tid);
       }
       for (let i = 0; i < 105; i++) {
-        ledger.insertQueued({
+        ledger.insertPending({
           id: `queued-${i}`,
           ownerConversationId: conversationId,
           childRequestId: randomUUID(),
-          kind: 'explore',
+          role: 'explorer',
           description: 'Still pending',
           prompt: 'Investigate',
         });
@@ -350,11 +350,11 @@ test('M9 R2 M1, M4, M5 & L3: steer never displaces trimmed delegation, context h
       assert.equal(listed.length, 107);
       assert.ok(
         listed.some(t => t.id === 'l3-old-running'),
-        'L3: task({ action: "list" }) must surface old running task past 105 settled rows',
+        'L3: listActiveFirstByOwner must surface old running task past 105 settled rows',
       );
       assert.ok(
         listed.some(t => t.id === 'l3-old-unreported'),
-        'L3: task({ action: "list" }) must surface old unreported task past 105 settled rows',
+        'L3: listActiveFirstByOwner must surface old unreported task past 105 settled rows',
       );
     } finally {
       ledger.close();

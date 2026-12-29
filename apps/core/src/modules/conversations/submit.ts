@@ -629,7 +629,7 @@ export async function reconcileLegacyReportMessage(
   for (const candidate of candidates) {
     const { conversation } = await find(candidate.conversationId);
     const prior = (await ledger(conversation)).requests.find(r => r.requestId === input.requestId);
-    if (!prior || prior.origin !== undefined || prior.report !== undefined) continue;
+    if (!prior) continue;
     if (!prior.inherited && candidate.conversationId !== input.conversationId) continue;
     if (!isLegacyReportMatch(prior, legacyMessage, report)) continue;
 
@@ -638,7 +638,7 @@ export async function reconcileLegacyReportMessage(
       const doc = await tx.doc(Admissions, conversation.id);
       LedgerSchema.parse(doc);
       const existing = doc.requests.find(r => r.requestId === input.requestId);
-      if (!existing || existing.origin !== undefined || existing.report !== undefined) return;
+      if (!existing) return;
       if (!existing.inherited && candidate.conversationId !== input.conversationId) return;
       if (!isLegacyReportMatch(existing, legacyMessage, report)) return;
 
@@ -659,6 +659,10 @@ export async function reconcileLegacyReportMessage(
         confirmed = (await tx.submissionByRequest(conversation.id, input.requestId)) !== undefined;
       }
       if (!confirmed) return;
+      if (existing.report) {
+        upgraded = true;
+        return;
+      }
       existing.origin = 'backgroundTask';
       existing.report = report;
       upgraded = true;
@@ -670,4 +674,19 @@ export async function reconcileLegacyReportMessage(
     }
   }
   return upgradedConversations;
+}
+
+export async function appendChildRequestAdmission(
+  deps: Pick<SubmitDependencies, 'find'>,
+  conversationId: string,
+  input: { requestId: string; message: string },
+): Promise<void> {
+  const { conversation } = await deps.find(conversationId, true);
+  await conversation.commit(async tx => {
+    const doc = await tx.doc(Admissions, conversation.id);
+    if (!doc.requests.some(item => item.requestId === input.requestId)) {
+      doc.requests.push({ requestId: input.requestId, message: input.message });
+    }
+    LedgerSchema.parse(doc);
+  }, context);
 }

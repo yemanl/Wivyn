@@ -1,7 +1,13 @@
 import { execFile } from 'node:child_process';
 import { access, constants, realpath, stat } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve } from 'node:path';
-import { ModuleError, TASK_TOOL, TaskDetailsSchema } from '@wivyn/protocol';
+import {
+  AGENT_BRANCH_TOOL,
+  AgentBranchDetailsSchema,
+  ModuleError,
+  WAIT_AGENT_TOOL,
+  WaitAgentDetailsSchema,
+} from '@wivyn/protocol';
 import { BACKGROUND_CONTEXT, type ModuleContext, ROUTINE_TRIGGER_MAX_MESSAGE_CHARS } from '../../runtime/module.js';
 import type { RequestResult, RequestToolResult } from '../conversations/types.js';
 import { formatPayloadPreview } from './filter.js';
@@ -30,8 +36,8 @@ export const ROUTINE_SILENT_INSTRUCTION = [
 
 export const CODE_DRY_RUN_INSTRUCTION = [
   '[Automation mode: code_dry_run]',
-  'Run all code edits and file modifications inside an isolated LayerFS `dry_run` subagent (`task({ kind: "general", mode: "dry_run", ... })`) so background code changes stay staged on a LayerFS branch without mutating the host working tree.',
-  'Include the staged branch ID and a concise summary of proposed changes in your reply so the owner can review and apply or discard them.',
+  'Run all code edits and file modifications inside an isolated LayerFS `dry_run` subagent (`spawn_agent({ agent_type: "worker", mode: "dry_run", ... })` followed by `wait_agent`) so background code changes stay staged on a LayerFS branch without mutating the host working tree.',
+  'Include the staged branch ID and a concise summary of proposed changes in your reply so the owner can review and apply or discard them via `agent_branch`.',
 ].join('\n');
 
 const SECRET_ENV_PATTERNS = [/_API_KEY$/i, /_TOKEN$/i, /^WIVYN_/i];
@@ -89,7 +95,7 @@ export function summarizeOutput(text: string): string {
   return chosen.slice(0, MAX_SUMMARY_CHARS);
 }
 
-/** Reads the active staged LayerFS branch from structured `task` tool results for a single run. */
+/** Reads the active staged LayerFS branch from structured `wait_agent` / `agent_branch` tool results for a single run. */
 export function extractStagedBranchFromTools(
   toolResults: readonly RequestToolResult[],
 ): string | null {
@@ -109,18 +115,24 @@ export function extractStagedBranchFromTools(
   };
 
   for (const tool of toolResults) {
-    if (tool.name !== TASK_TOOL || tool.isError) continue;
-    const parsed = TaskDetailsSchema.safeParse(tool.details);
-    if (!parsed.success) continue;
-    const details = parsed.data;
-    if (details.action === 'apply' || details.action === 'discard') {
-      dropBranch(details.branch);
+    if (tool.isError) continue;
+    if (tool.name === AGENT_BRANCH_TOOL) {
+      const parsed = AgentBranchDetailsSchema.safeParse(tool.details);
+      if (parsed.success) {
+        dropBranch(parsed.data.branch);
+      }
       continue;
     }
-    if (details.stagedBranch) pushBranch(details.stagedBranch);
-    if (details.tasks) {
-      for (const child of details.tasks) {
-        if (!child.error && child.stagedBranch) pushBranch(child.stagedBranch);
+    if (tool.name === WAIT_AGENT_TOOL) {
+      const parsed = WaitAgentDetailsSchema.safeParse(tool.details);
+      if (!parsed.success) continue;
+      for (const branch of parsed.data.stagedBranches ?? []) {
+        pushBranch(branch);
+      }
+      for (const entry of Object.values(parsed.data.status)) {
+        if (entry.status === 'completed' && entry.stagedBranch) {
+          pushBranch(entry.stagedBranch);
+        }
       }
     }
   }

@@ -155,12 +155,10 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
             { id: 'm9-write-notes', name: 'write', arguments: { path: 'notes.md', content: 'notes body\n' } },
             {
               id: 'm9-bg-task',
-              name: 'task',
+              name: 'spawn_agent',
               arguments: {
-                kind: 'explore',
-                background: true,
-                description: 'Inspect M9 context files',
-                prompt: `M9_BG_CHILD_AUDIT ${'childpadding '.repeat(200)}`,
+                agent_type: 'explorer',
+                message: `M9_BG_CHILD_AUDIT ${'childpadding '.repeat(200)}`,
               },
             },
           );
@@ -255,7 +253,7 @@ const m9CompactionRestoresWorkingState: HarnessScenario = {
       // Release child, then actually compact the child conversation, send a real post-compaction
       // follow-up request on the child, and inspect its ACTUAL reconstructed <working-state> reminder.
       releaseChild();
-      await until(() => capture.context.use('task').listTasks(conversationId)[0]?.status === 'finished');
+      await until(() => capture.context.use('task').listTasks(conversationId)[0]?.status === 'completed');
       await settled(core, conversationId);
 
       let childIsolationOk = false;

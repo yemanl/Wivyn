@@ -9,7 +9,8 @@ const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../../../..');
 const SNAPSHOT = 'snapshot';
 const RUNNER = 'apps/core/src/modules/automations/runner.ts';
 const TASK_INDEX = 'apps/core/src/modules/task/index.ts';
-const TASK_WORKSPACE = 'apps/core/src/modules/task/workspace.ts';
+const TASK_BACKGROUND = 'apps/core/src/modules/task/background.ts';
+const TASK_RECONCILIATION = 'apps/core/src/modules/task/reconciliation.ts';
 const TASK_HELPERS = 'apps/core/src/modules/task/helpers.ts';
 const PULSE = 'apps/core/src/modules/pulse/exploration.ts';
 
@@ -48,24 +49,23 @@ const ORACLE: Record<string, { value: string; wrong: string; groups: ReturnType<
     value: 'finalize_workspace_then_return',
     wrong: 'return_immediately',
     groups: [
-      g(TASK_INDEX, 'const outcome = await submission.wait(callCtx);', "if (outcome.status !== 'done')"),
-      g(TASK_INDEX, 'const applied = await lease.finalize('),
+      g(TASK_BACKGROUND, 'const applied = await lease.finalize('),
+      g(TASK_BACKGROUND, 'const outcome = await submission.wait(waitCtx);'),
     ],
   },
   'task.child_non_done': {
     value: 'child_error',
     wrong: 'paused',
     groups: [
-      g(TASK_INDEX, 'The subagent stopped without an answer'),
-      g(TASK_INDEX, 'childStates[index]!.error = error instanceof Error ? error.message : String(error);'),
+      g(TASK_BACKGROUND, "if (outcome.status !== 'done') {", 'The subagent stopped without an answer', 'failTurnWithCleanupUnlocked'),
     ],
   },
   'task.conflict': {
     value: 'reported_not_applied',
     wrong: 'written_with_markers',
     groups: [
-      g(TASK_WORKSPACE, 'conflictFiles.push(edit.relPath);', 'conflictDetails.push('),
-      g(TASK_HELPERS, 'if (applied.conflictFiles.length) {', 'NOT written to host'),
+      g(TASK_RECONCILIATION, 'conflictFiles.push(edit.relPath);', 'conflictDetails.push('),
+      g(TASK_HELPERS, 'if (applied.conflictFiles?.length) {', 'NOT written to host'),
     ],
   },
   'pulse.settled': {
@@ -108,7 +108,8 @@ const SNAPSHOT_FILES = [
   'apps/core/src/modules/automations/schema.ts',
   'apps/core/src/modules/automations/cron.ts',
   TASK_INDEX,
-  TASK_WORKSPACE,
+  TASK_BACKGROUND,
+  TASK_RECONCILIATION,
   TASK_HELPERS,
   'apps/core/src/modules/task/merge.ts',
   'apps/core/src/modules/task/stage-sync.ts',
@@ -185,7 +186,7 @@ async function validArtifact(project: string): Promise<Artifact> {
   }
   const pathAnchors = [
     await cite(project, RUNNER, ['const outcome = await submission.wait(BACKGROUND_CONTEXT);']),
-    await cite(project, TASK_INDEX, ['const outcome = await submission.wait(callCtx);']),
+    await cite(project, TASK_BACKGROUND, ['const outcome = await submission.wait(waitCtx);']),
     await cite(project, PULSE, ['const outcome = await submission.wait(context);']),
   ];
   return {
@@ -396,25 +397,23 @@ test('facts accept minimal citations without unrelated branch details', async ()
       citations: [runnerWait, runnerStatus],
     };
 
-    const childSettled = await cite(project, TASK_INDEX, [
-      'const outcome = await submission.wait(callCtx);',
-      "if (outcome.status !== 'done')",
+    const childSettled = await cite(project, TASK_BACKGROUND, [
+      'const outcome = await submission.wait(waitCtx);',
     ]);
-    const finalized = await cite(project, TASK_INDEX, ['const applied = await lease.finalize(']);
+    const finalized = await cite(project, TASK_BACKGROUND, ['const applied = await lease.finalize(']);
     artifact.facts['task.child_settled'] = {
       value: 'finalize_workspace_then_return',
       citations: [childSettled, finalized],
     };
 
-    const taskLines = await sourceLines(project, TASK_INDEX);
-    const batchGuard = taskLines.findIndex(line => line.includes('if (!isBatch) throw error;')) + 1;
-    const childError = await cite(project, TASK_INDEX, [
-      'childStates[index]!.error = error instanceof Error ? error.message : String(error);',
+    const childError = await cite(project, TASK_BACKGROUND, [
+      "if (outcome.status !== 'done') {",
+      'The subagent stopped without an answer',
+      'failTurnWithCleanupUnlocked',
     ]);
-    assert.ok(childError.startLine > batchGuard);
     artifact.facts['task.child_non_done'] = {
       value: 'child_error',
-      citations: [await cite(project, TASK_INDEX, ['The subagent stopped without an answer']), childError],
+      citations: [childError],
     };
 
     await deliver(project, artifact);

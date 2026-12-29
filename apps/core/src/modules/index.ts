@@ -19,7 +19,7 @@ import plan from './plan/index.js';
 import processes from './processes/index.js';
 import rewind from './rewind/index.js';
 import schedule from './schedule/index.js';
-import task from './task/index.js';
+import task, { taskModule, type TaskModuleOptions } from './task/index.js';
 import title from './title/index.js';
 import tools from './tools/index.js';
 import todo from './todo/index.js';
@@ -46,11 +46,14 @@ export const REQUIRED_EVAL_MODULES = ['conversations', 'models', 'tools'] as con
 export function builtInModules({
   env = process.env,
   mcpTransportFactory,
+  taskOptions,
 }: {
   /** Where Models reads the gateway configuration while `config.json` does not exist, and where MCP resolves `${VAR}` secrets. */
   env?: NodeJS.ProcessEnv;
   /** Optional in-process MCP transport factory for deterministic offline tests and evaluations. */
   mcpTransportFactory?: ConnectorTransportFactory;
+  /** Optional test-only configuration overrides for the subagent module. */
+  taskOptions?: TaskModuleOptions;
 } = {}): ModuleFactory[] {
   const configuredMcp =
     env === process.env && !mcpTransportFactory
@@ -59,8 +62,9 @@ export function builtInModules({
           env,
           ...(mcpTransportFactory ? { transportFactory: mcpTransportFactory } : {}),
         });
+  const configuredTask = taskOptions ? taskModule(taskOptions) : task;
   return [
-    context, memory, tools, codemode, hooks, todo, plan, ask, task, changes, rewind,
+    context, memory, tools, codemode, hooks, todo, plan, ask, configuredTask, changes, rewind,
     configuredMcp, web, skills, featureMap, processes, modelsModule({ env }), pins, title, notifications,
     activity, observability, emotion, self, pulse, proactivity, schedule, automations, channels, conversations,
   ];

@@ -322,7 +322,7 @@ test('evidence: unit extractor tracks sourcesRead, unresolvedAsks, and subagentC
             { type: 'toolCall', id: 'm1', name: 'memory_recall', arguments: { query: 'Atlas' } },
             { type: 'toolCall', id: 's1', name: 'session_search', arguments: { query: 'deploy' } },
             { type: 'toolCall', id: 'a1', name: 'ask_owner', arguments: { question: 'Ship now?' } },
-            { type: 'toolCall', id: 't1', name: 'task', arguments: { kind: 'general', description: 'parallel' } },
+            { type: 'toolCall', id: 't1', name: 'wait_agent', arguments: { targets: ['a1'] } },
           ],
         },
       ] as never,
@@ -342,7 +342,7 @@ test('evidence: unit extractor tracks sourcesRead, unresolvedAsks, and subagentC
         {
           role: 'toolResult',
           toolCallId: 't1',
-          toolName: 'task',
+          toolName: 'wait_agent',
           isError: false,
           timestamp: 1008,
           content: [],
@@ -380,6 +380,136 @@ test('evidence: unit extractor tracks sourcesRead, unresolvedAsks, and subagentC
   assert.deepEqual(evidence.subagentConflicts[0]!.conflictFiles, ['shared.txt']);
   assert.ok(evidence.gaps.includes('subagent_conflict_unreported'));
   assert.ok(evidence.gaps.includes('unresolved_ask'));
+});
+
+test('H15: durable subagentMergeEvents preserve verification ordering across repeated waits and capture notification-only merges', () => {
+  const entriesWithLateWait: EntryRecord[] = [
+    {
+      id: 12 as EntryId,
+      conversationId: 1 as never,
+      kind: 'pi.assistant',
+      model: [
+        {
+          role: 'assistant',
+          stopReason: 'toolUse',
+          timestamp: 1200,
+          content: [{ type: 'toolCall', id: 'v1', name: 'bash', arguments: { command: 'pnpm test' } }],
+        },
+      ] as never,
+    },
+    {
+      id: 13 as EntryId,
+      conversationId: 1 as never,
+      kind: 'pi.tool-result',
+      model: [
+        {
+          role: 'toolResult',
+          toolCallId: 'v1',
+          toolName: 'bash',
+          isError: false,
+          timestamp: 1300,
+          content: [],
+          details: { exitCode: 0 },
+        },
+      ] as never,
+    },
+    {
+      id: 14 as EntryId,
+      conversationId: 1 as never,
+      kind: 'pi.assistant',
+      model: [
+        {
+          role: 'assistant',
+          stopReason: 'toolUse',
+          timestamp: 1400,
+          content: [{ type: 'toolCall', id: 'w-repeat', name: 'wait_agent', arguments: { targets: ['a1'] } }],
+        },
+      ] as never,
+    },
+    {
+      id: 15 as EntryId,
+      conversationId: 1 as never,
+      kind: 'pi.tool-result',
+      model: [
+        {
+          role: 'toolResult',
+          toolCallId: 'w-repeat',
+          toolName: 'wait_agent',
+          isError: false,
+          timestamp: 1500,
+          content: [],
+          details: {
+            status: { a1: { status: 'completed', last_agent_message: 'done', changedFiles: ['src/app.ts'] } },
+            timed_out: false,
+            changedFiles: ['src/app.ts'],
+          },
+        },
+      ] as never,
+    },
+  ];
+
+  const { evidence: evRepeat } = extractTurnCompletionEvidence({
+    requestId: 'req-1',
+    ownerMessage: 'Fix src/app.ts and run pnpm test.',
+    entries: entriesWithLateWait,
+    candidateAnswerText: 'Fixed src/app.ts and pnpm test passed.',
+    lastAnswerEntryId: 16,
+    subagentMergeEvents: [
+      {
+        agentId: 'a1',
+        turnNumber: 1,
+        appliedAfterEntryId: 10,
+        appliedAt: 1000,
+        changedFiles: ['src/app.ts'],
+        mergedFiles: [],
+        conflictFiles: [],
+        stagedBranch: null,
+      },
+    ],
+    now: 2000,
+  });
+  assert.equal(evRepeat.filesEdited.length, 1, 'repeated wait must not duplicate edits');
+  assert.equal(evRepeat.filesEdited[0]?.entryId, 10, 'edit entryId must match durable application order');
+  assert.equal(evRepeat.staleVerification, false, 'late wait_agent must not mark prior verification stale');
+  assert.deepEqual(evRepeat.gaps, []);
+
+  // Notification-only merge with zero wait_agent calls in turn entries still counts as a real edit!
+  const { evidence: evNotifyOnly } = extractTurnCompletionEvidence({
+    requestId: 'req-2',
+    ownerMessage: 'Fix src/app.ts.',
+    entries: [],
+    candidateAnswerText: 'Fixed src/app.ts.',
+    lastAnswerEntryId: 20,
+    subagentMergeEvents: [
+      {
+        agentId: 'a2',
+        turnNumber: 1,
+        appliedAfterEntryId: 18,
+        appliedAt: 1800,
+        changedFiles: ['src/app.ts'],
+        mergedFiles: ['src/app.ts'],
+        conflictFiles: [],
+        stagedBranch: null,
+      },
+    ],
+    now: 2500,
+  });
+  assert.equal(evNotifyOnly.filesEdited.length, 1);
+  assert.equal(evNotifyOnly.filesEdited[0]?.displayPath, 'src/app.ts');
+  assert.deepEqual(evNotifyOnly.gaps, []);
+
+  // Cross-turn wait on an old completed agent (zero merge events for req-3) MUST NOT count old edits!
+  const { evidence: evCrossTurn } = extractTurnCompletionEvidence({
+    requestId: 'req-3',
+    ownerMessage: 'Fix src/other.ts.',
+    entries: entriesWithLateWait.slice(2),
+    candidateAnswerText: 'Fixed src/other.ts.',
+    lastAnswerEntryId: 30,
+    subagentMergeEvents: [],
+    now: 3000,
+  });
+  assert.equal(evCrossTurn.filesEdited.length, 0);
+  assert.ok(evCrossTurn.gaps.includes('required_edit_or_verification_missing'));
 });
 
 test('evidence: wivyn.turn-evidence survives Core reopen and stays isolated across fork', async () => {
@@ -912,7 +1042,7 @@ test('verification must start after edits and a process must exit with a numeric
 });
 
 test('denying conflicts or editing a different file leaves the conflict unresolved', () => {
-  const conflict = { name: 'task', args: {}, details: { conflictFiles: ['shared.txt'] } };
+  const conflict = { name: 'wait_agent', args: {}, details: { conflictFiles: ['shared.txt'] } };
   const merge = (path: string) => extractRounds([[conflict], [{ name: 'edit', args: { path } }]], 'Merge.', 'Both merged cleanly, no conflict.');
   assert.deepEqual(merge('README.md').gaps, ['subagent_conflict_unreported']);
   assert.deepEqual(merge('shared.txt').gaps, []);
@@ -1005,8 +1135,8 @@ test('only executable checks and exact conflict targets count in Core', async ()
       const fixtures = defineModule(() => ({
         name: 'evidence-fixtures',
         wraps: [{ all: true, wrap(tool: ModuleTool): ModuleTool {
-          if (tool.name === 'task') return { ...tool, async execute(args) {
-            const rootOnly = (args as { description?: string }).description === 'root-only';
+          if (tool.name === 'wait_agent') return { ...tool, async execute(args) {
+            const rootOnly = (args as { targets?: string[] }).targets?.[0] === 'root-only';
             return { output: [], details: { conflictFiles: rootOnly ? ['shared.txt'] : ['shared.txt', 'docs/shared.txt'] } };
           } };
           if (tool.name !== 'bash') return tool;
@@ -1021,8 +1151,8 @@ test('only executable checks and exact conflict targets count in Core', async ()
         const id = 'step-' + index;
         if (cmd === 'write') respondTools(response, { id, name: 'write', arguments: { path: 'docs/shared.txt', content: id } });
         else if (cmd === 'write-root') respondTools(response, { id, name: 'write', arguments: { path: 'shared.txt', content: id } });
-        else if (cmd === 'task-root') respondTools(response, { id, name: 'task', arguments: { action: 'list', description: 'root-only' } });
-        else if (cmd === 'task') respondTools(response, { id, name: 'task', arguments: { action: 'list' } });
+        else if (cmd === 'task-root') respondTools(response, { id, name: 'wait_agent', arguments: { targets: ['root-only'] } });
+        else if (cmd === 'task') respondTools(response, { id, name: 'wait_agent', arguments: { targets: ['both'] } });
         else if (cmd) respondTools(response, { id, name: 'bash', arguments: { command: cmd } });
         else respondText(response, prompt.startsWith('Merge') ? 'Both merged cleanly, no conflict.' : 'Done.');
       });

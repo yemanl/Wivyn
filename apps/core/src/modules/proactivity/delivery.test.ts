@@ -470,10 +470,10 @@ test('H2 M3 M4 M8 L1 active paging, routine tasks and late task announcements us
   });
   const db = f.database('task');
   t.after(() => db.close());
-  const insert = db.prepare(`INSERT INTO background_tasks
-    (id,owner_conversation_id,outreach_origin,child_request_id,kind,description,prompt,status,report_request_id,created_at,ended_at)
-    VALUES (?,?,?,?,'explore',?,'p',?,?,?,?)`);
-  const add = (id: string, origin = 'owner', status = 'finished') =>
+  const insert = db.prepare(`INSERT INTO subagents
+    (id,owner_conversation_id,outreach_origin,child_request_id,role,description,prompt,status,report_request_id,created_at,ended_at)
+    VALUES (?,?,?,?,'explorer',?,'p',?,?,?,?)`);
+  const add = (id: string, origin = 'owner', status = 'completed') =>
     insert.run(
       id,
       conv,
@@ -483,9 +483,9 @@ test('H2 M3 M4 M8 L1 active paging, routine tasks and late task announcements us
       status,
       randomUUID(),
       now,
-      status === 'finished' ? now : null,
+      status === 'completed' ? now : null,
     );
-  for (let i = 0; i < 201; i++) add('active' + String(i).padStart(3, '0'), 'owner', 'queued');
+  for (let i = 0; i < 201; i++) add('active' + String(i).padStart(3, '0'), 'owner', 'pending_init');
   add('z-owner');
   f.api.captureRoutine('run:fixture', auto);
   f.api.captureTasks(['child', 'raw child'], { runId: 'fixture' });
@@ -510,7 +510,7 @@ test('H2 M3 M4 M8 L1 active paging, routine tasks and late task announcements us
       topic: 'tasks',
     });
   assert.equal(report('z-owner').decision, 'suppressed_dedup');
-  db.prepare("UPDATE background_tasks SET status='running',started_at=? WHERE id='active200'").run(now);
+  db.prepare("UPDATE subagents SET status='running',started_at=? WHERE id='active200'").run(now);
   add('a-owner');
   add('announced');
   assert.equal(report('announced').decision, 'delivered');
@@ -638,12 +638,10 @@ test('H2 H4 a real routine child retains its parent route through the reporting 
       res.end(
         toolCalls({
           id: 'launch',
-          name: 'task',
+          name: 'spawn_agent',
           arguments: {
-            background: true,
-            kind: 'explore',
-            description: 'child audit',
-            prompt: 'CHILD_PROBE',
+            agent_type: 'explorer',
+            message: 'CHILD_PROBE',
           },
         }),
       );
@@ -651,9 +649,9 @@ test('H2 H4 a real routine child retains its parent route through the reporting 
       retarget();
       retarget = undefined;
       res.end(streamed('done'));
-    } else if (body.messages.at(-1)?.role === 'user' && user?.includes('Background task finished')) {
+    } else if (body.messages.at(-1)?.role === 'user' && (user?.includes('Subagent finished') || user?.includes('Background task finished'))) {
       res.end(toolCalls({ id: 'search', name: 'tool_search', arguments: { query: 'telegram' } }));
-    } else if (!toolUsed && user?.includes('Background task finished')) {
+    } else if (!toolUsed && (user?.includes('Subagent finished') || user?.includes('Background task finished'))) {
       toolUsed = true;
       res.end(
         toolCalls({ id: 'child-telegram', name: 'telegram_send', arguments: { text: 'child message' } }),
@@ -764,16 +762,16 @@ test('R3 H2 L1 descendants keep dispatch constraints across policy edits and mix
   f.api.captureTasks(['p'], { runId: 'r' });
   const db = f.database('task');
   t.after(() => db.close());
-  const add = db.prepare(`INSERT INTO background_tasks
-    (id,owner_conversation_id,outreach_origin,child_request_id,kind,description,prompt,status,report_request_id,created_at)
-    VALUES (?,'owner',?,?,'explore',?,'p',?,?,?)`);
+  const add = db.prepare(`INSERT INTO subagents
+    (id,owner_conversation_id,outreach_origin,child_request_id,role,description,prompt,status,report_request_id,created_at)
+    VALUES (?,'owner',?,?,'explorer',?,'p',?,?,?)`);
   for (const [i, id] of ['p', 'q', 'r', 's'].entries())
     add.run(
       id,
       'routine:' + a.id,
       randomUUID(),
       id,
-      i % 2 ? 'queued' : 'running',
+      i % 2 ? 'pending_init' : 'running',
       randomUUID(),
       now + Math.floor(i / 2),
     );
@@ -795,7 +793,7 @@ test('R3 H2 L1 descendants keep dispatch constraints across policy edits and mix
   f.api.captureTasks(['r'], { runId: 'r' });
   f.api.removeOverride('routine', a.id);
   await f.core.automations.update({ id: a.id, deliveryTarget: 'B' });
-  db.prepare("UPDATE background_tasks SET status='finished',ended_at=?").run(now + 5);
+  db.prepare("UPDATE subagents SET status='completed',ended_at=?").run(now + 5);
   await f.restart();
   const report = f.api.submit({
     sourceKind: 'task',
@@ -1205,7 +1203,7 @@ test('R4 H1 inline short entries in every section remain pending for desktop and
             description: 'short task',
             resultSummary: null,
             error: null,
-            status: 'finished',
+            status: 'completed',
             outreachOrigin: 'owner',
             endedAt: now,
           },

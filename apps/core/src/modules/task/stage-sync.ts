@@ -195,19 +195,24 @@ export function diffProjectManifests(
 export function buildStagedPreview(edits: readonly WorkspaceFileEdit[]): string {
   if (edits.length === 0) return '(no file changes)';
   const lines: string[] = [];
-  let budget = 3200;
+  let remaining = 3200;
+  function append(line: string) {
+    const part = line.slice(0, remaining);
+    lines.push(part);
+    remaining -= part.length + 1;
+  }
   for (const edit of edits) {
+    if (remaining <= 0) break;
     if (edit.action === 'delete') {
-      lines.push(`- [delete] ${edit.relPath}`);
+      append(`- [delete] ${edit.relPath}`);
       continue;
     }
-    lines.push(`- [write] ${edit.relPath} (${edit.content.length} bytes)`);
-    if (budget > 0 && isTextBuffer(edit.content)) {
-      const snippet = edit.content.toString('utf8').slice(0, Math.min(800, budget));
-      lines.push(
+    append(`- [write] ${edit.relPath} (${edit.content.length} bytes)`);
+    if (remaining > 0 && isTextBuffer(edit.content)) {
+      const snippet = edit.content.toString('utf8').slice(0, Math.min(800, remaining));
+      append(
         `\`\`\`\n${snippet}${edit.content.length > snippet.length ? '\n...(truncated)' : ''}\n\`\`\``,
       );
-      budget -= snippet.length;
     }
   }
   return lines.join('\n');

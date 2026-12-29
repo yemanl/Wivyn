@@ -67,6 +67,7 @@ import {
 import {
   admitInternalReportMessage,
   admitRoutineTriggerMessage,
+  appendChildRequestAdmission,
   reconcileLegacyReportMessage,
   submitConversationMessage,
 } from './submit.js';
@@ -806,6 +807,8 @@ export default defineModule(ctx => {
         });
         return conversationId;
       },
+      appendChildRequest: (conversationId, input) =>
+        appendChildRequestAdmission(submitDeps, conversationId, input),
       nameIfUntitled: (conversationId, title) =>
         serialize(async () => {
           const named = await harness().commit(async tx => {

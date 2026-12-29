@@ -156,8 +156,9 @@ test('isMeteredRequest and usageOf handle all four provider protocols', () => {
   );
 });
 
-test('collectTaskMetrics counts child subagent tool calls via TaskDetailsSchema', async () => {
+test('collectTaskMetrics counts child subagent tool calls via SpawnAgentDetailsSchema', async () => {
   const childId = '11111111-1111-4111-8111-111111111111';
+  const agentId = '22222222-2222-4222-8222-222222222222';
   const rootItems: TranscriptItem[] = [
     {
       seq: 1,
@@ -179,13 +180,13 @@ test('collectTaskMetrics counts child subagent tool calls via TaskDetailsSchema'
       live: false,
       type: 'tool',
       callId: 'c2',
-      name: 'task',
-      arguments: { kind: 'explore' },
+      name: 'spawn_agent',
+      arguments: { agent_type: 'explorer', message: 'Inspect' },
       status: 'done',
-      output: 'ok',
+      output: JSON.stringify({ agent_id: agentId, nickname: 'atlas' }),
       truncated: false,
-      details: { conversationId: childId, kind: 'explore' },
-      contentType: 'text',
+      details: { agent_id: agentId, conversationId: childId, role: 'explorer', nickname: 'atlas' },
+      contentType: 'json',
     },
   ];
   const childItems: TranscriptItem[] = [

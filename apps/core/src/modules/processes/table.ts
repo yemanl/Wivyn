@@ -102,7 +102,10 @@ export class BackgroundProcess {
       signalGroup(pid, 'SIGTERM');
       if (await within(this.ended, GRACE_MS)) return;
       signalGroup(pid, 'SIGKILL');
-      await within(this.ended, GRACE_MS);
+      if (!(await within(this.ended, GRACE_MS))) {
+        this.#killing = undefined;
+        throw new Error('Child process termination timed out');
+      }
     })();
     return this.#killing;
   }

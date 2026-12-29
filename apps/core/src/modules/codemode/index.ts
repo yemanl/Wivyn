@@ -73,7 +73,7 @@ const CODEMODE_GUIDANCE = [
   '- chaining 3+ dependent tool calls without intermediate model round-trips.',
   'Prefer direct tool calls for 1-2 simple calls or when direct streaming or diff presentation is clearest.',
   'Nested calls remain subject to the active role and planning restrictions.',
-  'Tools `ask_owner`, `plan_ready`, `task`, `routine_report_silent`, `exploration_defer`, and `codemode` are model-only and cannot be called from scripts.',
+  'Tools `ask_owner`, `plan_ready`, `spawn_agent`, `send_input`, `wait_agent`, `close_agent`, `resume_agent`, `agent_branch`, `routine_report_silent`, `exploration_defer`, and `codemode` are model-only and cannot be called from scripts.',
 ].join('\n');
 
 /**

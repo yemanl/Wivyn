@@ -84,7 +84,7 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
                 'if (load(key) !== undefined || load("[REDACTED]") !== "distinct") throw Error("key collision");',
                 'store(key, undefined);',
                 'store("saved_key", undefined);',
-                'const forbidden = ["ask_owner", "plan_ready", "task", "codemode"];',
+                'const forbidden = ["ask_owner", "plan_ready", "spawn_agent", "send_input", "wait_agent", "close_agent", "resume_agent", "agent_branch", "codemode"];',
                 'const results = {};',
                 'for (const name of forbidden) {',
                 '  const inAll = ALL_TOOLS.some(t => t.name === name);',
@@ -178,7 +178,7 @@ test('(a & b) basic script execution, text/return/store/load/ALL_TOOLS/api, erro
     const loadBody = capturedBodies.at(-1)!;
     const loadRes = toolMsgsAfterLastUser(loadBody)[0]!.content;
     assert.match(loadRes, /"loaded":\{"sum":42\}/);
-    for (const forbidden of ['ask_owner', 'plan_ready', 'task', 'codemode']) {
+    for (const forbidden of ['ask_owner', 'plan_ready', 'spawn_agent', 'send_input', 'wait_agent', 'close_agent', 'resume_agent', 'agent_branch', 'codemode']) {
       assert.match(
         loadRes,
         new RegExp(`"${forbidden}":\\{"inAll":false,"callErr":".+?"\\}`),
@@ -300,6 +300,10 @@ test('(d) explore subagent allows read-only codemode and blocks mutations; gener
     const tools = toolMsgsAfterLastUser(body);
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
 
+    if (prompt.startsWith('[Subagent ')) {
+      response.end(streamed('Ack.'));
+      return;
+    }
     if (prompt.includes('CHILD_EXPLORE_CM')) {
       if (tools.length === 0) {
         exploreOffered = (body.tools ?? []).map(t => t.function.name);
@@ -311,7 +315,7 @@ test('(d) explore subagent allows read-only codemode and blocks mutations; gener
               code: [
                 `const data = await tools.read({ path: ${JSON.stringify(infoPath)} });`,
                 'const blocked = {};',
-                'for (const name of ["write", "edit", "bash", "memory_write", "task"]) {',
+                'for (const name of ["write", "edit", "bash", "memory_write", "spawn_agent"]) {',
                 '  try {',
                 `    await tools[name]({ path: ${JSON.stringify(join(workDir, 'bad.txt'))}, content: "x", command: "echo x" });`,
                 '    blocked[name] = false;',
@@ -359,22 +363,30 @@ test('(d) explore subagent allows read-only codemode and blocks mutations; gener
           toolCalls(
             {
               id: 'task-explore',
-              name: 'task',
+              name: 'spawn_agent',
               arguments: {
-                kind: 'explore',
-                description: 'Explore with codemode',
-                prompt: 'CHILD_EXPLORE_CM',
+                agent_type: 'explorer',
+                message: 'CHILD_EXPLORE_CM',
               },
             },
             {
               id: 'task-general',
-              name: 'task',
+              name: 'spawn_agent',
               arguments: {
-                kind: 'general',
-                description: 'General with codemode',
-                prompt: 'CHILD_GENERAL_CM',
+                agent_type: 'worker',
+                message: 'CHILD_GENERAL_CM',
               },
             },
+          ),
+        );
+        return;
+      }
+      if (tools.length === 2) {
+        const ids = tools.map(t => (JSON.parse(t.content) as { agent_id: string }).agent_id);
+        response.end(
+          toolCalls(
+            { id: 'wait-explore', name: 'wait_agent', arguments: { targets: [ids[0]!] } },
+            { id: 'wait-general', name: 'wait_agent', arguments: { targets: [ids[1]!] } },
           ),
         );
         return;
@@ -399,7 +411,7 @@ test('(d) explore subagent allows read-only codemode and blocks mutations; gener
     assert.match(exploreScriptResult, /"readOk":true/);
     assert.match(
       exploreScriptResult,
-      /"blocked":\{"write":true,"edit":true,"bash":true,"memory_write":true,"task":true\}/,
+      /"blocked":\{"write":true,"edit":true,"bash":true,"memory_write":true,"spawn_agent":true\}/,
     );
     await assert.rejects(stat(join(workDir, 'bad.txt')), { code: 'ENOENT' });
 
@@ -443,13 +455,21 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
   const hostTargets = ['file url.txt', 'home.txt', 'normal.txt'].map(name => join(project, name));
   let childReadCheck = '';
   let stagedBranch = '';
+  let childMutationsCount = 0;
 
   const server = await gateway((body: Body, response) => {
-    const prompt = lastUserText(body);
+    const prompt = lastUserText(body).trim();
     const tools = toolMsgsAfterLastUser(body);
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    if (prompt.includes('CHILD_LAYERFS_CM')) {
+
+    // M6: Explicitly acknowledge completion reports BEFORE matching child prompts.
+    if (prompt.startsWith('[Subagent ')) {
+      response.end(streamed('Ack.'));
+      return;
+    }
+    if (prompt === 'CHILD_LAYERFS_CM') {
       if (tools.length === 0) {
+        childMutationsCount++;
         response.end(
           toolCalls({
             id: 'cm-lfs-1',
@@ -475,12 +495,12 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
       response.end(streamed('LayerFS child done.'));
       return;
     }
-    if (prompt.includes('APPLY_LAYERFS_BRANCH')) {
+    if (prompt === 'APPLY_LAYERFS_BRANCH') {
       if (tools.length === 0) {
         response.end(
           toolCalls({
             id: 'task-lfs-apply',
-            name: 'task',
+            name: 'agent_branch',
             arguments: { action: 'apply', branch: stagedBranch },
           }),
         );
@@ -489,24 +509,41 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
       response.end(streamed('Applied staged branch.'));
       return;
     }
-    if (tools.length === 0) {
-      response.end(
-        toolCalls({
-          id: 'task-lfs',
-          name: 'task',
-          arguments: {
-            kind: 'general',
-            mode: 'dry_run',
-            description: 'LayerFS codemode dry_run',
-            prompt: 'CHILD_LAYERFS_CM',
-          },
-        }),
-      );
+    if (prompt === 'Run LayerFS dry_run general subagent.') {
+      if (tools.length === 0) {
+        response.end(
+          toolCalls({
+            id: 'task-lfs',
+            name: 'spawn_agent',
+            arguments: {
+              agent_type: 'worker',
+              mode: 'dry_run',
+              message: 'CHILD_LAYERFS_CM',
+            },
+          }),
+        );
+        return;
+      }
+      if (tools.length === 1) {
+        const parsed = JSON.parse(tools[0]!.content) as { agent_id: string };
+        response.end(
+          toolCalls({
+            id: 'task-lfs-wait',
+            name: 'wait_agent',
+            arguments: { targets: [parsed.agent_id] },
+          }),
+        );
+        return;
+      }
+      const waitParsed = JSON.parse(tools[1]?.content ?? '{}') as {
+        status?: Record<string, { stagedBranch?: string }>;
+      };
+      const foundBranch = Object.values(waitParsed.status ?? {})[0]?.stagedBranch;
+      if (foundBranch) stagedBranch = foundBranch;
+      response.end(streamed('LayerFS dry_run staged.'));
       return;
     }
-    const match = /branch `([^`]+)`/.exec(tools[0]?.content ?? '');
-    if (match?.[1]) stagedBranch = match[1];
-    response.end(streamed('LayerFS dry_run staged.'));
+    response.end(streamed('Ack.'));
   });
 
   const core = await openCore(root, { env: server.env() });
@@ -516,6 +553,7 @@ test('(d-layerfs) M6: dry_run general subagent codemode isolates writes from hos
     await submit(core, conversationId, 'Run LayerFS dry_run general subagent.');
     await settled(core, conversationId);
 
+    assert.equal(childMutationsCount, 1, 'only the worker child (never the parent) may execute codemode writes');
     // Child read its own staged modification inside LayerFS.
     assert.match(childReadCheck, /WRITTEN_IN_LAYERFS/);
     assert.ok(stagedBranch, 'dry_run task must return a staged branch ID');

@@ -53,7 +53,7 @@ exploration conversations:
   additive `provenance: { kind: 'backgroundTask', ... }`).
 
 All delivery consumers read settled replies and structured tool results (such as a `code_dry_run`
-automation's staged LayerFS branch from `task` tool details) strictly for the admitted `requestId` through
+automation's staged LayerFS branch from `wait_agent` or `agent_branch` tool details) strictly for the admitted `requestId` through
 `conversations.requestResult`, which returns an empty `reply` while pending and excludes rejected, cancelled and superseded
 `onYield` candidate answers while preserving ordinary-turn narration before tool calls. Committed
 assistant answers carry optional additive `answer: 'candidate' | 'final'` stage metadata on the wire
@@ -96,15 +96,36 @@ See [file evidence](../../apps/core/src/modules/changes/index.ts) and [rewind co
 
 ## Child work
 
-Exploration uses read-only tools. Project-bound general subagents use isolated LayerFS workspaces.
-A three-way merge compares the shared base, child result and current host content. Disjoint changes
-can merge. Conflicts return to the parent. For competing solutions, batch general tasks with
-`mode: "dry_run"`, compare results and explicitly apply or discard each staged branch.
-Core stores the workspace branch and mount with each child. After restart, an uncommitted mount
-cannot be reconstructed from a new fork. Core interrupts the batch if its original workspace is lost.
-This covers workspace edits only. Commands can still affect external files and services.
+Subagents run as independent asynchronous child conversations controlled through `spawn_agent`,
+`send_input`, `wait_agent`, `close_agent`, `resume_agent` and `agent_branch`
+([ADR-0040](../DECISIONS/0040-subagents.md)).
 
-Without a project, general tasks edit directly. A dry run requires a project and a general task.
-Core rejects the whole batch before starting children if any item violates this requirement.
-See [workspace policy](../DECISIONS/0027-layerfs-parallel-workspaces.md)
+- `explorer` subagents use read-only tools and are permitted while planning. Project-bound `default`
+  and `worker` subagents run inside isolated LayerFS workspaces with per-turn checkpoints.
+- Before a project-bound turn transitions to `completed` (or before any queued `send_input` follow-up
+  is submitted to Pi Durable), Core finalizes its LayerFS overlay under canonical host path locks,
+  comparing the fork/checkpoint baseline, child result and current host content in a three-way merge.
+  Core reconciles permissions separately, rejects unsafe paths and commits the workspace checkpoint
+  before applying host changes. Conflicts return to the parent without overwriting newer host edits.
+- Completed, errored and interrupted agents remain open (holding their conversation history, workspace
+  lease and concurrency slot out of the 6-agent limit) so the parent can reuse them via `send_input`,
+  redirect them with `interrupt: true` (discarding unaccepted dirty edits back to the last finalized
+  checkpoint), or release them with `close_agent` (and reopen later via `resume_agent`).
+- For staged review or competing implementations, spawn project-bound agents with `mode: "dry_run"`.
+  Each turn persists an immutable, conversation-owned staged branch in SQLite; the parent compares
+  results and explicitly applies or discards each branch via `agent_branch`.
+  A staged application records its call, request and intended edits before writing. Startup verifies
+  interrupted writes against the host. Applied branches contribute evidence even if tool publication failed.
+- The ledger reserves the next queued request, turn number and report together. A redirect retains its
+  preceding request ID until Pi stops it. Startup cleans idle mounts before a new lease can replace them.
+- Core persists LayerFS workspace metadata, ordered `send_input` queues, immutable completion-report
+  outbox entries and durable merge events in `tasks.sqlite`. After a crash or restart, an uncommitted
+  mount cannot be reconstructed from a new fork: pre-resume recovery aborts unrecoverable
+  workspace-bound children while Pi scheduling is paused, cleans up processes and mounts, and delivers
+  failure notifications after recovery. Workspace isolation covers filesystem edits only; shell
+  commands can still affect external files and services.
+
+Without an attached project, `default` and `worker` subagents edit directly. `mode: "dry_run"`
+requires an attached project and a `default` or `worker` role; invalid spawn arguments are rejected
+before creating the child conversation. See [workspace policy](../DECISIONS/0027-layerfs-parallel-workspaces.md)
 and [merge properties](../../apps/core/src/modules/task/merge.property.test.ts).

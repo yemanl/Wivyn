@@ -1,10 +1,27 @@
 import { factRoutes, routineRoute } from './origins.js';
-import type { BriefingNoiseCounters } from '@wivyn/protocol';
+import type { BriefingNoiseCounters, BriefingTaskChange } from '@wivyn/protocol';
 import type { ModuleContext } from '../../runtime/module.js';
+import type { SubagentLedgerStatus } from '../task/ledger.js';
 import { type Change, routineDeactivationState, sha256Hex } from './briefing-helpers.js';
 import { digestRoute, taskRoute } from './policy.js';
 import type { Route } from './schema.js';
 import type { ProactivityStore } from './store.js';
+
+function briefingTaskStatus(status: SubagentLedgerStatus): BriefingTaskChange['status'] {
+  switch (status) {
+    case 'pending_init':
+      return 'queued';
+    case 'running':
+      return 'running';
+    case 'completed':
+      return 'finished';
+    case 'errored':
+      return 'failed';
+    case 'interrupted':
+    case 'shutdown':
+      return 'stopped';
+  }
+}
 
 function memoryRoute(constraints: Route[]) {
   const [first, ...rest] = constraints;
@@ -73,7 +90,7 @@ export function* collectBriefingSources(
             entry: {
               taskId: t.id,
               description: t.description.slice(0, 500),
-              status: t.status,
+              status: briefingTaskStatus(t.status),
               summary: t.resultSummary,
               error: t.error,
               updatedAt: new Date(sinceMs).toISOString(),

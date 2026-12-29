@@ -362,7 +362,7 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
 
     // Background child subagent: wait until released so it stays running during parent compaction,
     // and check that child's own compaction never leaks parent state.
-    if (userTexts.some(t => t.includes('M9_BG_CHILD_TASK'))) {
+    if (userTexts.some(t => t.trim() === 'M9_BG_CHILD_TASK')) {
       await childBlocked;
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       response.end(streamed('Child finished cleanly.'));
@@ -419,12 +419,10 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
             },
             {
               id: 'm9-bg',
-              name: 'task',
+              name: 'spawn_agent',
               arguments: {
-                kind: 'explore',
-                background: true,
-                description: 'Background audit for M9',
-                prompt: 'M9_BG_CHILD_TASK',
+                agent_type: 'explorer',
+                message: 'M9_BG_CHILD_TASK',
               },
             },
           ),
@@ -594,7 +592,7 @@ test('post-compaction working state restores todos, plan, tasks, processes, file
 
     // Release child so core closes cleanly, then restart Core on same storage and verify idempotence across restart.
     releaseChild();
-    await until(() => ctx.use('task').listTasks(conversationId)[0]?.status === 'finished');
+    await until(() => ctx.use('task').listTasks(conversationId)[0]?.status === 'completed');
     await settled(core, conversationId);
     assert.ok(childNative);
 
