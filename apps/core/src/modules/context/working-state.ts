@@ -266,7 +266,8 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   // list entries or instructions inside the working-state reminder.
   if (hasFiles) {
     const sanitizePathForReminder = (rawPath: string): string =>
-      rawPath.replace(/[\x00-\x1f\x7f]/g, ch => {
+      rawPath.replace(/[\x00-\x1f\x7f\u2028\u2029]/g, ch => {
+        if (ch === '\u2028' || ch === '\u2029') return '\\u' + ch.charCodeAt(0).toString(16);
         if (ch === '\n') return '\\n';
         if (ch === '\r') return '\\r';
         if (ch === '\t') return '\\t';

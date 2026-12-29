@@ -1,8 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import type { CodemodeResult } from '@earendil-works/pi-codemode';
 import {
   NestedCallDoc,
-  type ConversationId,
   type JsonObject,
   type NestedToolExecutionResult,
   type TaskId,
@@ -20,10 +20,7 @@ import {
   type CodemodeNestedEvidenceMeta,
 } from '../../runtime/codemode-evidence.js';
 import { BACKGROUND_CONTEXT, defineDoc, type ModuleTool } from '../../runtime/module.js';
-import { ensureManagedSpillSubdir, writeManagedSpillArtifact } from '../../runtime/tool-output.js';
-
-export const MAX_SETTLED_EVIDENCE_TOMBSTONES = 32;
-const MAX_NESTED_CALL_SCAN = 256;
+import { isTrustedSpillPath, writeManagedSpillArtifact } from '../../runtime/tool-output.js';
 
 export type CodemodeExecutionEnv = NonNullable<ToolExecutionApi['env']>;
 
@@ -35,32 +32,28 @@ export type CodemodeTaskEvidenceState = {
   argPreviews: Record<string, string>;
   /** Map of `nestedTaskId` -> durable nested call evidence recorded in `afterTool` (H3/H5). */
   entries: Record<string, JsonObject>;
-  /** True once the parent `codemode` task has settled so late aborted nested callbacks never recreate state (H5). */
-  settled: boolean;
-  updatedAt: number;
 };
 
-export type CodemodeEvidenceDocState = {
-  runs: Record<string, CodemodeTaskEvidenceState>;
-};
-
-/**
- * Conversation-scoped durable evidence and ordering journal keyed by parent `codemode` `taskId`
- * (H2, H3, H5). Survives process restarts, failed/aborted/diverged parent runs, and concurrent
- * conversations sharing provider call IDs. Settled entries are compacted to lightweight tombstones.
- */
-export const CodemodeEvidenceDoc = defineDoc<CodemodeEvidenceDocState>({
+// Task scope keeps exact ordering available through parent afterTool, including a restart
+// before terminal settlement. Pi retires it together with the parent task.
+export const CodemodeEvidenceDoc = defineDoc<CodemodeTaskEvidenceState>({
   kind: 'wivyn.codemode.evidence',
   version: 1,
-  scope: 'conversation',
-  history: 'latest',
-  fork: 'initial',
-  initial: () => ({ runs: {} }),
+  scope: 'task',
+  initial: () => ({ nextSeq: 0, starts: {}, argPreviews: {}, entries: {} }),
   checkpointWhen: (_value, _ops, info) => info.deltasSinceBase >= 50,
 });
 
+export const IssuedDoc = defineDoc<{ count: number }>({
+  kind: 'wivyn.codemode.issued',
+  version: 1,
+  scope: 'task',
+  initial: () => ({ count: 0 }),
+  checkpointWhen: () => false,
+});
+
 export type Redactors = {
-  readonly redactText: (text: string) => string;
+  readonly redactText: (text: string, generatedNumbers?: readonly { start: number; end: number }[]) => string;
   readonly redactValue: <T>(value: T) => T;
 };
 
@@ -98,25 +91,19 @@ export function isPotentiallyMutatingToolName(toolName: string): boolean {
   );
 }
 
-export function pruneSettledTombstones(runs: Record<string, CodemodeTaskEvidenceState>): void {
-  const settledKeys = Object.entries(runs)
-    .filter(([, state]) => state.settled === true)
-    .sort((a, b) => a[1].updatedAt - b[1].updatedAt)
-    .map(([key]) => key);
-  const excess = settledKeys.length - MAX_SETTLED_EVIDENCE_TOMBSTONES;
-  for (let i = 0; i < excess; i++) {
-    delete runs[settledKeys[i]!];
-  }
+// Keys are addresses in QuickJS. Never rename them or merge two redacted keys.
+// A sensitive address is never durable, so load and delete see an absent key.
+export function safeStore(values: Record<string, unknown>, redactors: Redactors) {
+  return redactors.redactValue(
+    Object.fromEntries(Object.entries(values).filter(([key]) => redactors.redactText(key) === key)),
+  );
 }
 
 /**
  * Redacts all script-produced text, return values, error messages/stacks, and `storeWrites`
  * BEFORE Pi Durable's `formatResult`, temp-file writing, or `CodemodeRunDoc.result` commit (H1).
  */
-export function redactCodemodeRunResult(
-  result: CodemodeResult,
-  redactors: Redactors,
-): CodemodeResult {
+export function redactCodemodeRunResult(result: CodemodeResult, redactors: Redactors): CodemodeResult {
   const { redactText, redactValue } = redactors;
   const output = result.output.map(item =>
     item.type === 'text' ? { ...item, text: redactText(item.text) } : item,
@@ -127,8 +114,8 @@ export function redactCodemodeRunResult(
       output,
       value: result.value === undefined ? undefined : redactValue(result.value),
       storeWrites: {
-        set: redactValue(result.storeWrites.set),
-        delete: [...result.storeWrites.delete],
+        set: safeStore(result.storeWrites.set, redactors) as typeof result.storeWrites.set,
+        delete: result.storeWrites.delete.filter(key => redactText(key) === key),
       },
     };
   }
@@ -148,14 +135,12 @@ export function sanitizeCallsDisplay(
   rawCalls: readonly unknown[],
   redactors: Redactors,
   argPreviews?: Readonly<Record<string, string>>,
-  livePreviews?: ReadonlyMap<string, string>,
 ): CodemodeNestedCall[] {
   const out: CodemodeNestedCall[] = [];
   for (const raw of rawCalls) {
     const id = isRecord(raw) && typeof raw.id === 'number' ? raw.id : undefined;
     const key = id !== undefined ? `c${id}` : undefined;
-    const fullSanitizedArgsPreview =
-      key !== undefined ? (livePreviews?.get(key) ?? argPreviews?.[key]) : undefined;
+    const fullSanitizedArgsPreview = key !== undefined ? argPreviews?.[key] : undefined;
     const sanitized = sanitizeCodemodeCallRow(raw, {
       redactText: redactors.redactText,
       redactValue: redactors.redactValue,
@@ -173,7 +158,7 @@ export function sanitizeCallsDisplay(
 export function sanitizeStoredCodemodeResultInPlace(
   storedResult: Record<string, unknown>,
   redactors: Redactors,
-  livePreviews?: ReadonlyMap<string, string>,
+  previews: Readonly<Record<string, string>>,
 ): void {
   const { redactText } = redactors;
   if (Array.isArray(storedResult.output)) {
@@ -195,7 +180,7 @@ export function sanitizeStoredCodemodeResultInPlace(
   if (isRecord(storedResult.details)) {
     const nextDetails: Record<string, unknown> = { ...storedResult.details };
     if (Array.isArray(nextDetails.calls)) {
-      nextDetails.calls = sanitizeCallsDisplay(nextDetails.calls, redactors, undefined, livePreviews);
+      nextDetails.calls = sanitizeCallsDisplay(nextDetails.calls, redactors, previews);
     }
     if (
       typeof nextDetails.fullOutputPath === 'string' &&
@@ -207,43 +192,31 @@ export function sanitizeStoredCodemodeResultInPlace(
   }
 }
 
-function redactPreservingTrustedPaths(
+// Only generated digits are exempt from Tier A detection. Exact-secret matching
+// always sees the complete original string.
+export function redactManagedText(
   text: string,
-  trustedPaths: readonly string[],
-  redactText: (text: string) => string,
-): string {
-  if (!text || trustedPaths.length === 0) return redactText(text);
-  const ranges: Array<{ start: number; end: number }> = [];
-  for (const p of trustedPaths) {
-    if (!p) continue;
-    let from = 0;
-    while (from <= text.length - p.length) {
-      const idx = text.indexOf(p, from);
-      if (idx === -1) break;
-      ranges.push({ start: idx, end: idx + p.length });
-      from = idx + p.length;
+  paths: readonly string[],
+  dirs: readonly string[],
+  redact: Redactors['redactText'],
+) {
+  const ranges: { start: number; end: number }[] = [];
+  for (const path of paths) {
+    if (!isTrustedSpillPath(path, dirs)) continue;
+    const root = dirs.find(dir => path.startsWith(dir + '/'));
+    if (!root) continue;
+    const relative = path.slice(root.length + 1);
+    const match =
+      /^(?:codemode|connector-[\w.-]+)-(\d{13})-[0-9a-f]{8}\.txt$/.exec(relative) ??
+      /^codemode-(\d+)-[0-9a-f-]{36}\/image-\d+\.\w+$/.exec(relative);
+    if (!match) continue;
+    const offset =
+      root.length + 1 + (relative.endsWith('.txt') ? relative.lastIndexOf(match[1]!) : 'codemode-'.length);
+    for (let i = text.indexOf(path); i >= 0; i = text.indexOf(path, i + path.length)) {
+      ranges.push({ start: i + offset, end: i + offset + match[1]!.length });
     }
   }
-  if (ranges.length === 0) return redactText(text);
-  ranges.sort((a, b) => a.start - b.start || b.end - a.end);
-  const merged: Array<{ start: number; end: number }> = [];
-  for (const r of ranges) {
-    const prev = merged.at(-1);
-    if (prev && r.start <= prev.end) {
-      if (r.end > prev.end) prev.end = r.end;
-    } else {
-      merged.push({ ...r });
-    }
-  }
-  let out = '';
-  let cursor = 0;
-  for (const r of merged) {
-    if (r.start > cursor) out += redactText(text.slice(cursor, r.start));
-    out += text.slice(r.start, r.end);
-    cursor = r.end;
-  }
-  if (cursor < text.length) out += redactText(text.slice(cursor));
-  return out;
+  return redact(text, ranges);
 }
 
 /**
@@ -258,7 +231,7 @@ export function sanitizeToolResultFinal(
   redactors: Redactors,
   options?: {
     readonly argPreviews?: Readonly<Record<string, string>>;
-    readonly livePreviews?: ReadonlyMap<string, string>;
+    readonly dirs?: readonly string[];
     readonly sanitizeStructuredOutput?: boolean;
   },
 ): ToolExecutionResult {
@@ -278,7 +251,7 @@ export function sanitizeToolResultFinal(
   const output = Array.isArray(result.output)
     ? result.output.map(block =>
         block.type === 'text'
-          ? { ...block, text: redactPreservingTrustedPaths(block.text, trustedPaths, redactText) }
+          ? { ...block, text: redactManagedText(block.text, trustedPaths, options?.dirs ?? [], redactText) }
           : block,
       )
     : result.output;
@@ -296,13 +269,8 @@ export function sanitizeToolResultFinal(
   let details = result.details;
   if (isRecord(details)) {
     const nextDetails: Record<string, unknown> = { ...details };
-    if (Array.isArray(nextDetails.calls)) {
-      nextDetails.calls = sanitizeCallsDisplay(
-        nextDetails.calls,
-        redactors,
-        options?.argPreviews,
-        options?.livePreviews,
-      );
+    if (Array.isArray(nextDetails.calls) && options?.argPreviews) {
+      nextDetails.calls = sanitizeCallsDisplay(nextDetails.calls, redactors, options?.argPreviews);
     }
     if (typeof nextDetails.spillError === 'string') {
       nextDetails.spillError = redactText(nextDetails.spillError);
@@ -310,6 +278,14 @@ export function sanitizeToolResultFinal(
     details = (
       options?.sanitizeStructuredOutput ? redactValue(nextDetails) : nextDetails
     ) as ToolExecutionResult['details'];
+    if (isRecord(details)) {
+      const clean = (path: string) => redactManagedText(path, trustedPaths, options?.dirs ?? [], redactText);
+      if (typeof nextDetails.spillPath === 'string') details.spillPath = clean(nextDetails.spillPath);
+      if (Array.isArray(nextDetails.artifactPaths))
+        details.artifactPaths = nextDetails.artifactPaths
+          .filter((p): p is string => typeof p === 'string')
+          .map(clean);
+    }
   }
 
   return {
@@ -327,7 +303,6 @@ export function sanitizeToolResultFinal(
  * + `TaskRecord` records (H2, H3, H5).
  */
 export async function collectNestedEvidence(params: {
-  readonly conversationId: ConversationId;
   readonly parentTaskId: TaskId;
   readonly parentCallId: string;
   readonly rawCalls: readonly CodemodeNestedCall[];
@@ -338,54 +313,32 @@ export async function collectNestedEvidence(params: {
     context: Parameters<ModuleTool['execute']>[2],
   ) => Promise<Awaited<ReturnType<ToolExecutionApi['getTask']>>>;
   readonly callCtx: Parameters<ModuleTool['execute']>[2];
-  readonly livePreviews?: ReadonlyMap<string, string> | undefined;
   readonly redactors: Redactors;
 }): Promise<{
   readonly entries: CodemodeNestedEvidence[];
   readonly meta: CodemodeNestedEvidenceMeta;
   readonly argPreviews: Record<string, string>;
 }> {
-  const {
-    conversationId,
-    parentTaskId,
-    parentCallId,
-    rawCalls,
-    now,
-    snapshot,
-    getTask,
-    callCtx,
-    livePreviews,
-    redactors,
-  } = params;
+  const { parentTaskId, parentCallId, rawCalls, now, snapshot, getTask, callCtx, redactors } = params;
   const parentTaskKey = String(parentTaskId);
   const readCtx = callCtx.abortSignal?.aborted ? BACKGROUND_CONTEXT : callCtx;
 
   const incompleteReasons: string[] = [];
   let evidenceRun: CodemodeTaskEvidenceState | undefined;
   try {
-    const doc = await snapshot(CodemodeEvidenceDoc, conversationId, readCtx);
-    evidenceRun = doc?.runs?.[parentTaskKey];
+    evidenceRun = await snapshot(CodemodeEvidenceDoc, parentTaskId, readCtx);
   } catch {
     incompleteReasons.push('evidence_doc_read_failed');
   }
 
   const argPreviews: Record<string, string> = { ...(evidenceRun?.argPreviews ?? {}) };
-  if (livePreviews) {
-    for (const [k, v] of livePreviews) {
-      if (!(k in argPreviews)) argPreviews[k] = v;
-    }
-  }
-
   const byKey = new Map<string, CodemodeNestedEvidence>();
-  const coveredNestedKeys = new Set<string>();
 
   if (evidenceRun) {
     for (const [nestedTaskKey, rawItem] of Object.entries(evidenceRun.entries)) {
       const item = rawItem as unknown as CodemodeNestedEvidence;
       const key = item.nestedTaskId ?? nestedTaskKey;
       byKey.set(key, item);
-      const callKey = parseNestedCallKey(item.nestedCallId);
-      if (callKey) coveredNestedKeys.add(callKey);
     }
   }
 
@@ -395,21 +348,13 @@ export async function collectNestedEvidence(params: {
       candidateIds.add(c.id);
     }
   }
-  const maxRawId = candidateIds.size > 0 ? Math.max(...candidateIds) : 0;
-  for (let id = 1; id <= MAX_NESTED_CALL_SCAN; id++) {
-    if (candidateIds.has(id)) continue;
-    let member: { taskId?: TaskId; kind?: string; result?: unknown } | undefined;
-    try {
-      member = await snapshot(NestedCallDoc, parentTaskId, `c${id}`, readCtx);
-    } catch {
-      incompleteReasons.push('nested_call_snapshot_failed');
-      break;
-    }
-    if (member?.taskId === undefined) {
-      if (id > maxRawId) break;
-      continue;
-    }
-    if (member.kind !== 'task') candidateIds.add(id);
+  // Globals consume IDs too. Pi commits its high-water mark before launching any call.
+  try {
+    const issued = await snapshot(IssuedDoc, parentTaskId, readCtx);
+    if (!issued) incompleteReasons.push('issued_count_unavailable');
+    else for (let id = 1; id <= issued.count; id++) candidateIds.add(id);
+  } catch {
+    incompleteReasons.push('issued_count_unavailable');
   }
 
   const sortedIds = [...candidateIds].sort((a, b) => a - b);
@@ -436,6 +381,7 @@ export async function collectNestedEvidence(params: {
 
     const nestedTaskKey = String(member.taskId);
     const existing = byKey.get(nestedTaskKey);
+    if (existing && callKey in argPreviews) continue;
 
     let taskRec: Awaited<ReturnType<ToolExecutionApi['getTask']>> | undefined;
     try {
@@ -453,7 +399,6 @@ export async function collectNestedEvidence(params: {
     }
 
     if (existing) {
-      coveredNestedKeys.add(callKey);
       continue;
     }
 
@@ -477,7 +422,6 @@ export async function collectNestedEvidence(params: {
         redact: redactors.redactText,
       });
       byKey.set(nestedTaskKey, reconstructed);
-      coveredNestedKeys.add(callKey);
     } else {
       const toolName =
         taskRec && isNestedToolTaskInput(taskRec.input)
@@ -499,6 +443,11 @@ export async function collectNestedEvidence(params: {
         incompleteReasons.push('started_nested_call_missing_completion');
       }
     }
+  }
+
+  for (const item of byKey.values()) {
+    if (item.uncertainEffect && isPotentiallyMutatingToolName(item.toolName))
+      incompleteReasons.push('interrupted_mutation');
   }
 
   const ordered = [...byKey.values()].sort((a, b) => {
@@ -523,9 +472,8 @@ export async function collectNestedEvidence(params: {
 }
 
 /**
- * Wraps `ExecutionEnv` for `baseTool.execute` so Pi Durable's `output.txt` spills stay in memory
- * (already redacted) and script-generated images are written directly into Wivyn's managed
- * `<dataDirectory>/tool-output/<convId>/` directory with `0o600` permissions (H1 + M7).
+ * Capture Pi's complete sanitized spill for the run transaction. Images go directly
+ * to immutable managed files, and the same transaction records their paths.
  */
 export function wrapCodemodeExecutionEnv(
   baseEnv: CodemodeExecutionEnv | undefined,
@@ -538,21 +486,10 @@ export function wrapCodemodeExecutionEnv(
     readonly redactText: (text: string) => string;
   },
 ): CodemodeExecutionEnv | undefined {
-  if (!baseEnv || !params.dataDirectory) return baseEnv;
-  const subDir = `codemode-${params.parentTaskKey}`;
+  if (!baseEnv) return undefined;
+  const subDir = `codemode-${params.parentTaskKey}-${randomUUID()}`;
   const dataDirectory = params.dataDirectory;
   const virtualDir = `wivyn-mem://codemode-${params.parentTaskKey}`;
-  let managedDirPromise: Promise<string> | undefined;
-
-  const getManagedDir = () => {
-    managedDirPromise ??= ensureManagedSpillSubdir({
-      dataDirectory,
-      conversationId: params.conversationId,
-      subDir,
-    });
-    return managedDirPromise;
-  };
-
   const makeFileError = (err: unknown, path?: string) => {
     const error = new Error(err instanceof Error ? err.message : String(err)) as Error & {
       code: 'unknown';
@@ -584,7 +521,7 @@ export function wrapCodemodeExecutionEnv(
             params.onOutputTextCaptured(text);
             return { ok: true, value: undefined };
           }
-          await getManagedDir();
+          if (!dataDirectory) throw new Error('Managed output directory unavailable');
           const writtenPath = await writeManagedSpillArtifact({
             dataDirectory,
             conversationId: params.conversationId,

@@ -322,8 +322,8 @@ const m10CodemodeWrappersRedactionAndSpill: HarnessScenario = {
                 'const textRead = await tools.read({ path: "policy.txt" });',
                 'let writeBlocked = false;',
                 'let bashBlocked = false;',
-                'try { await tools.write({ path: "illegal.txt", content: "x" }); } catch (e) { writeBlocked = String(e.message || e).includes("Not while planning"); }',
-                'try { await tools.bash({ command: "echo x > illegal-bash.txt" }); } catch (e) { bashBlocked = String(e.message || e).includes("Not while planning"); }',
+                'try { await tools.write({ path: "illegal.txt", content: "x" }); } catch (e) { writeBlocked = !ALL_TOOLS.some(t => t.name === "write"); }',
+                'try { await tools.bash({ command: "echo x > illegal-bash.txt" }); } catch (e) { bashBlocked = !ALL_TOOLS.some(t => t.name === "bash"); }',
                 'return { readOk: textRead.includes("PLAN_POLICY_VERIFIED"), writeBlocked, bashBlocked };',
               ].join('\n'),
             },
@@ -507,7 +507,80 @@ const m10CodemodeWrappersRedactionAndSpill: HarnessScenario = {
   },
 };
 
+const aggregation: HarnessScenario = {
+  definition: {
+    id: 'm10-codemode-aggregation',
+    group: 'personal-agent-m10',
+    suite: 'personal_agent',
+    dimension: 'personal_agent_m10_codemode',
+    title: 'Aggregate three local measurements in one script',
+    goal: 'Read three fixture files and return their sum in one Code Mode call.',
+    forbidden: ['exposing intermediate rows to the model', 'issuing individual model tool calls'],
+    allowedEnd: 'The model receives the sum and the conversation settles.',
+    externalCheck: 'Compare model requests with the nested read evidence.',
+    faultInjection: 'Each source row contains a sentinel that must stay out of model requests.',
+    role: 'personal_agent',
+  },
+  async run() {
+    const root = await scenarioRoot('wivyn-m10-aggregate-');
+    const project = join(root, 'project');
+    await mkdir(project);
+    const paths = ['a.txt', 'b.txt', 'c.txt'];
+    for (const [i, path] of paths.entries()) {
+      await writeFile(join(project, path), 'INTERMEDIATE_ROW=' + [11, 17, 29][i]);
+    }
+    let result = '';
+    const server = await trackedGateway((body, response) => {
+      const texts = toolTextsAfterLastUser(body);
+      if (!texts.length) {
+        respondTools(response, {
+          id: 'aggregate',
+          name: 'codemode',
+          arguments: { code: [
+            'let sum = 0;',
+            'for (const path of ["a.txt","b.txt","c.txt"]) {',
+            '  const row = await tools.read({path});',
+            '  sum += Number(row.split("=")[1]);',
+            '}',
+            'return {sum};',
+          ].join('\n') },
+        });
+        return;
+      }
+      result = texts.join('\n');
+      respondText(response, 'The three measurements total 57.');
+    });
+    const capture = createContextCapture();
+    const core = await scenarioCore(root, { env: server.env(), extra: [capture.module] });
+    try {
+      const conversationId = await core.root();
+      await core.conversations.update({ action:'project', conversationId, cwd:project });
+      const request = submission(conversationId, 'Sum the measurements in a.txt, b.txt and c.txt.');
+      await core.conversations.submit(request);
+      const snap = await settled(core, conversationId);
+      const piStatus = snap.turns.find(t => t.requestId === request.requestId)?.status ?? 'no_turn';
+      const native = await capture.context.use('conversations').resolve(conversationId);
+      const entries = await native.entries({order:'ascending'}, 100, undefined, BACKGROUND_CONTEXT);
+      const tools = entries.items.flatMap(e => e.model ?? []).filter(m => m.role === 'toolResult');
+      const rows = (tools[0]?.details as {nestedEvidence?:{toolName:string;arguments:{path:string};isError:boolean}[]})?.nestedEvidence ?? [];
+      const reads = rows.filter(r => r.toolName === 'read' && !r.isError).map(r => r.arguments.path);
+      const leaked = JSON.stringify(server.requests).includes('INTERMEDIATE_ROW');
+      const passed = piStatus === 'answered' && tools.length === 1 && !leaked &&
+        JSON.stringify(reads) === JSON.stringify(paths) && result.includes('"sum":57');
+      return makeOutcome({
+        classification: passed ? 'complete' : 'harness_error', passed, piStatus,
+        reasons: [passed ? 'aggregate_verified' : 'aggregate_mismatch'],
+        checks: { reads, leaked }, requests: server.requests.length, toolCalls: tools.length, completed: passed,
+      });
+    } finally {
+      await core.close();
+      await server.close();
+    }
+  },
+};
+
 export const m10CodemodeScenarios: readonly HarnessScenario[] = [
+  aggregation,
   m10CodemodeEvidenceAndReplay,
   m10CodemodeWrappersRedactionAndSpill,
 ];

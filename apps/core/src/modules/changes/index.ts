@@ -1,4 +1,4 @@
-import type { ConversationId, Tx } from '@earendil-works/pi-durable';
+import { ToolTask, type ConversationId, type Tx } from '@earendil-works/pi-durable';
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -9,6 +9,7 @@ import {
   defineDoc,
   defineModule,
   effectOf,
+  hook,
   type ModuleTool,
 } from '../../runtime/module.js';
 import { openBlobStore, type BlobStore } from './blobs.js';
@@ -41,7 +42,7 @@ export type TurnChangeRecord = {
   turnBlobBytes: number;
   // Additional observed paths are evidence only. They have no rewind baseline.
   shellPaths?: string[];
-  shellFailures?: Array<{ callId: string; observedChanges: string[]; fileStates: Array<{ path: string; fingerprint: string }> }>;
+  shellFailures?: Array<{ taskId: string; observedChanges: string[]; fileStates: Array<{ path: string; fingerprint: string }> }>;
 };
 
 const MAX_KEPT_TURNS = 200;
@@ -519,6 +520,13 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
     return {
       name: 'changes',
       description: 'Per-turn file baselines, post-states and bounded content-addressed blobs for safe rewind.',
+      hooks: [hook(ToolTask, {
+        afterTool(call, result, api) {
+          if (call.parent || call.name !== 'bash' || !result.isError) return undefined;
+          const details = result.details && typeof result.details === 'object' ? result.details : {};
+          return { ...result, details: { ...details, shellTaskId: String(api.taskId) } };
+        },
+      })],
       wraps: [
         { effect: 'files', wrap: wrapFilesTool },
         {
@@ -548,13 +556,13 @@ export function changesModule(options: { maxFileBytes?: number; maxTurnBytes?: n
                   result = await tool.execute(args, call, callCtx);
                 } catch (error) {
                   // Pi constructs its own result on throw. Save observations separately
-                  // so replay can join them by call ID without changing error semantics.
+                  // so replay can join them by task ID without changing error semantics.
                   try {
                     const observation = await observe();
                     await serializeDocWrite(() => turn.rootHandle.commit(async tx => {
                       const doc = await tx.doc(TurnChangesDoc, turn.rootHandle.id);
                       const row = doc.turns.find(item => item.requestId === turn.requestId);
-                      if (row) row.shellFailures = [...(row.shellFailures ?? []), { callId: call.callId, ...observation }];
+                      if (row) row.shellFailures = [...(row.shellFailures ?? []), { taskId: String(call.taskId), ...observation }];
                     }, context));
                   } catch {
                     // Never mask the original tool error if observation persistence fails.

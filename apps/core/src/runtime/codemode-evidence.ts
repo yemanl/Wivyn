@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { NestedToolExecutionResult, ToolExecutionResult } from '@earendil-works/pi-durable';
 import type { CodemodeNestedCall } from '@earendil-works/pi-durable/codemode';
 import { parseCodemodeSource } from '@earendil-works/pi-codemode/source';
-import { detectSecrets } from './mind-secrets.js';
+import { detectSecrets, isSecretKey } from './mind-secrets.js';
 import { boundMetadataString } from './tool-output.js';
 
 export const CODEMODE_TOOL_NAME = 'codemode';
@@ -12,7 +12,6 @@ export const DEFAULT_CODEMODE_MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
 export const MAX_CODEMODE_OUTPUT_CHARS = 32_000;
 export const MAX_NESTED_EVIDENCE_ITEMS = 200;
 export const MAX_CALL_ARGS_PREVIEW_CHARS = 200;
-export const MAX_CALL_ERROR_PREVIEW_CHARS = 500;
 
 const MAX_PATH_OR_CMD_CHARS = 1_024;
 const MAX_ARG_CHARS = 500;
@@ -56,7 +55,24 @@ const NO_RUN_CHECK_OPTION_RE =
   /^(?:-[hV?]|-list|--(?:help|version|dry-run|collect-?only|co|listTests|list-tests|showConfig|show-config|print-config|show-files|show-settings|list|no-run|fixtures|markers|setup-plan|trace-config|listFilesOnly))(?:=|$)/;
 
 export function normalizeShellCommand(command: string): string {
-  return command.trim().replace(/[ \t]+/g, ' ');
+  let quote = '';
+  let escaped = false;
+  let space = false;
+  let result = '';
+  for (const ch of command.trim()) {
+    if (!escaped && !quote && (ch === ' ' || ch === '\t')) {
+      space = true;
+      continue;
+    }
+    if (space) result += ' ';
+    space = false;
+    result += ch;
+    if (escaped) escaped = false;
+    else if (ch === '\\' && quote !== "'") escaped = true;
+    else if (ch === quote) quote = '';
+    else if (!quote && (ch === '"' || ch === "'")) quote = ch;
+  }
+  return result;
 }
 
 export function commandDigestOf(command: string): string {
@@ -97,7 +113,8 @@ export function evaluateFullCommandForCheck(rawCommand: string): PreTruncationCo
     /[;&|`$<>\n()]/.test(rawCommand) ||
     /^(?:echo|printf|true|false|help|type|which)(?: |$)/.test(normalized) ||
     /^(?:(?:pnpm|npm|yarn|bun) (?:run |exec )?)?vitest list(?: |$)/.test(normalized) ||
-    /^go test .*(?:^| )-c(?: |$)/.test(normalized) ||
+    (normalized.startsWith('go test ') &&
+      normalized.slice(8).split(' ').some(arg => /^--?c(?:=|$)/.test(arg.replace(/['"]/g, '')))) ||
     normalized.split(' ').some(arg => NO_RUN_CHECK_OPTION_RE.test(arg.replace(/['"]/g, '')));
 
   if (ineligible) {
@@ -141,6 +158,7 @@ export type CodemodeNestedEvidence = {
   readonly toolName: string;
   readonly arguments: Record<string, string>;
   readonly isError: boolean;
+  readonly uncertainEffect?: boolean;
   readonly exitCode: number | null;
   readonly outputSnippet: string;
   readonly timestamp: number;
@@ -177,10 +195,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Fallback single-pass Tier A secret redaction when the MCP module is disabled. */
-export function redactTierAText(text: string): string {
+export function redactTierAText(text: string, generatedNumbers: readonly { start: number; end: number }[] = []): string {
   if (!text) return text;
   const spans = detectSecrets(text)
-    .filter(span => span.tier === 'tier_a')
+    .filter(span => span.tier === 'tier_a' && !generatedNumbers.some(r => r.start <= span.start && r.end >= span.end))
     .sort((a, b) => a.start - b.start || b.end - a.end);
   if (spans.length === 0) return text;
   const merged: Array<{ start: number; end: number }> = [];
@@ -206,6 +224,7 @@ export function redactTierAText(text: string): string {
 export function redactTierAValue<T>(value: T): T {
   const walk = (current: unknown, seen: Set<unknown>, depth: number): unknown => {
     if (depth > 16) return '[truncated]';
+    if (typeof current === 'number' && redactTierAText(String(current)) !== String(current)) return '[REDACTED]';
     if (typeof current === 'string') return redactTierAText(current);
     if (current === null || current === undefined || typeof current !== 'object') return current;
     if (seen.has(current)) return '[circular]';
@@ -217,7 +236,7 @@ export function redactTierAValue<T>(value: T): T {
         if (FORBIDDEN_KEYS.has(key)) continue;
         const safeKey = redactTierAText(key);
         if (FORBIDDEN_KEYS.has(safeKey)) continue;
-        out[safeKey] = walk(val, seen, depth + 1);
+        out[safeKey] = isSecretKey(key) || /^(?:cvv|cvc|card security code)$/i.test(key) ? '[REDACTED]' : walk(val, seen, depth + 1);
       }
       return out;
     } finally {
@@ -252,19 +271,12 @@ export function sanitizeCodemodeCallRow(
       : undefined;
   if (id === undefined || name === undefined || status === undefined) return undefined;
 
-  const rawArgsText = typeof rawCall.args === 'string' ? rawCall.args : '';
-  const args =
-    options.fullSanitizedArgsPreview !== undefined
-      ? boundMetadataString(options.fullSanitizedArgsPreview, MAX_CALL_ARGS_PREVIEW_CHARS)
-      : boundMetadataString(options.redactText(rawArgsText), MAX_CALL_ARGS_PREVIEW_CHARS);
+  // Pi has already cut these previews. Only complete inputs are safe to shorten.
+  const args = options.redactText(boundMetadataString(options.fullSanitizedArgsPreview ?? '', MAX_CALL_ARGS_PREVIEW_CHARS));
 
   const durationMs =
     typeof rawCall.durationMs === 'number' && Number.isFinite(rawCall.durationMs)
       ? rawCall.durationMs
-      : undefined;
-  const error =
-    typeof rawCall.error === 'string'
-      ? boundMetadataString(options.redactText(rawCall.error), MAX_CALL_ERROR_PREVIEW_CHARS)
       : undefined;
   const subject =
     isRecord(rawCall.subject)
@@ -277,7 +289,6 @@ export function sanitizeCodemodeCallRow(
     args,
     status,
     ...(durationMs !== undefined ? { durationMs } : {}),
-    ...(error !== undefined ? { error } : {}),
     ...(subject !== undefined ? { subject } : {}),
   };
 }
@@ -293,7 +304,7 @@ export function formatSanitizedArgsPreview(
     const sanitized = redactValue(rawArgs);
     const json = JSON.stringify(sanitized);
     if (typeof json === 'string') {
-      return boundMetadataString(redactText(json), MAX_CALL_ARGS_PREVIEW_CHARS);
+      return redactText(boundMetadataString(redactText(json), MAX_CALL_ARGS_PREVIEW_CHARS));
     }
   } catch {
     // Fall through to empty preview.
@@ -320,9 +331,6 @@ export function normalizeCodemodeSourceTimeout(
       maxTimeoutMs,
     );
     const normalizedOptions: Record<string, number> = { timeout_ms: timeoutMs };
-    if (parsed.options.maxOutputTokens !== undefined) {
-      normalizedOptions.max_output_tokens = parsed.options.maxOutputTokens;
-    }
     const body = parsed.code.startsWith('\n') ? parsed.code.slice(1) : parsed.code;
     return {
       source: `// @options: ${JSON.stringify(normalizedOptions)}\n${body}`,
@@ -376,7 +384,9 @@ function captureArguments(
       key === 'path' || key === 'file_path' || key === 'filePath' || key === 'command'
         ? MAX_PATH_OR_CMD_CHARS
         : MAX_ARG_CHARS;
-    captured[key] = boundMetadataString(redact(val), maxLen);
+    const safe = redact(val);
+    if (['path', 'file_path', 'filePath'].includes(key) && safe.length > maxLen) continue;
+    captured[key] = redact(boundMetadataString(safe, maxLen));
   }
   return captured;
 }
@@ -509,6 +519,7 @@ export function buildNestedEvidenceFromToolResult(params: {
     orderAmbiguous,
     redact,
   } = params;
+  const uncertainEffect = result.diagnostics?.some(d => ['interrupted', 'aborted', 'restart_limit'].includes(d.code ?? ''));
   const isError = Boolean(result.isError);
   const details = isRecord(result.details) ? result.details : undefined;
   const outputText =
@@ -528,8 +539,9 @@ export function buildNestedEvidenceFromToolResult(params: {
     toolName,
     arguments: captureArguments(rawArgs, redact),
     isError,
+    ...(uncertainEffect ? { uncertainEffect: true } : {}),
     exitCode,
-    outputSnippet: boundMetadataString(redact(outputText.trim()), MAX_OUTPUT_SNIPPET_CHARS),
+    outputSnippet: redact(boundMetadataString(redact(outputText.trim()), MAX_OUTPUT_SNIPPET_CHARS)),
     timestamp,
     ...(startSeq !== undefined ? { startSeq } : {}),
     ...(endSeq !== undefined ? { endSeq } : {}),
@@ -573,6 +585,7 @@ export function buildNestedEvidenceFromStoredResult(params: {
     orderAmbiguous,
     redact,
   } = params;
+  const uncertainEffect = stored.diagnostics?.some(d => ['interrupted', 'aborted', 'restart_limit'].includes(d.code ?? ''));
   const isError = Boolean(stored.isError);
   const details = isRecord(stored.details) ? stored.details : undefined;
   const diagText = Array.isArray(stored.diagnostics)
@@ -596,8 +609,9 @@ export function buildNestedEvidenceFromStoredResult(params: {
     toolName,
     arguments: captureArguments(rawArgs, redact),
     isError,
+    ...(uncertainEffect ? { uncertainEffect: true } : {}),
     exitCode,
-    outputSnippet: boundMetadataString(redact(outputText.trim()), MAX_OUTPUT_SNIPPET_CHARS),
+    outputSnippet: redact(boundMetadataString(redact(outputText.trim()), MAX_OUTPUT_SNIPPET_CHARS)),
     timestamp,
     ...(startSeq !== undefined ? { startSeq } : {}),
     ...(endSeq !== undefined ? { endSeq } : {}),
@@ -734,7 +748,9 @@ export function parseCodemodeNestedEvidence(raw: unknown): CodemodeNestedEvidenc
   const parsed: CodemodeNestedEvidence[] = [];
   for (const item of raw) {
     if (!isRecord(item)) continue;
-    if (typeof item.nestedCallId !== 'string' || !item.nestedCallId) continue;
+    if (typeof item.isError !== 'boolean' || !isRecord(item.arguments)) continue;
+    if (typeof item.nestedCallId !== 'string' || !/\/c[1-9]\d*$/.test(item.nestedCallId)) continue;
+    if (Object.values(item.arguments).some(arg => typeof arg !== 'string')) continue;
     if (typeof item.toolName !== 'string' || !item.toolName) continue;
     const args: Record<string, string> = {};
     if (isRecord(item.arguments)) {
@@ -766,7 +782,8 @@ export function parseCodemodeNestedEvidence(raw: unknown): CodemodeNestedEvidenc
       nestedCallId: item.nestedCallId,
       toolName: item.toolName,
       arguments: args,
-      isError: Boolean(item.isError),
+      isError: item.isError,
+      ...(item.uncertainEffect === true ? { uncertainEffect: true } : {}),
       exitCode: typeof item.exitCode === 'number' && Number.isFinite(item.exitCode) ? item.exitCode : null,
       outputSnippet: typeof item.outputSnippet === 'string' ? item.outputSnippet : '',
       timestamp: typeof item.timestamp === 'number' && Number.isFinite(item.timestamp) ? item.timestamp : 0,

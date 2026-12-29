@@ -46,11 +46,8 @@ export function mcpModule(options: McpModuleOptions = {}) {
       return typeof nativeId === 'string' || typeof nativeId === 'number' ? nativeId : undefined;
     };
     const isPlanning = async (nativeId: unknown): Promise<boolean> => {
-      if (nativeId === undefined || nativeId === null || !ctx.has('plan')) return false;
-      return ctx
-        .use('plan')
-        .isPlanning(nativeId as ConversationId)
-        .catch(() => false);
+      if (!ctx.has('plan') || nativeId === undefined || nativeId === null) return false;
+      return ctx.use('plan').isPlanning(nativeId as ConversationId);
     };
     const syncConnectorTools = () => {
       const nextHasConnectors = manager.list().length > 0;
@@ -85,7 +82,7 @@ export function mcpModule(options: McpModuleOptions = {}) {
       unhealthyConnectors: () => manager.unhealthyConnectors(),
       refresh: name => manager.refresh(name),
       emitEvent: (input, emitOpts) => manager.emitEvent(input, emitOpts),
-      redactText: text => manager.redactText(text),
+      redactText: (text, ranges) => manager.redactText(text, ranges),
       redactValue: value => manager.redactValue(value),
     };
 

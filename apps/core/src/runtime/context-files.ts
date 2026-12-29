@@ -131,13 +131,13 @@ function normalizeFileTool(name: string): 'read' | 'modify' | undefined {
 }
 
 function extractPiCallRowPath(item: Record<string, unknown>): string | undefined {
-  // M3: Prefer structured `subject`, else strictly valid JSON in `args` (no ambiguous regex fallback).
+  // A subject is display metadata. Require complete arguments and reject conflicting paths.
   const fromSubject = extractPathArg(item.subject);
-  if (fromSubject) return fromSubject;
   if (typeof item.args === 'string' && item.args.trim().startsWith('{')) {
     try {
       const parsed = JSON.parse(item.args) as unknown;
-      return extractPathArg(parsed);
+      const path = extractPathArg(parsed);
+      return fromSubject && fromSubject !== path ? undefined : path;
     } catch {
       return undefined;
     }
@@ -145,18 +145,16 @@ function extractPiCallRowPath(item: Record<string, unknown>): string | undefined
   return undefined;
 }
 
-function scanValidatedNestedEvidence(raw: unknown, ops: OpSets): boolean {
+function scanValidatedNestedEvidence(raw: unknown, ops: OpSets): void {
   const parsed = parseCodemodeNestedEvidence(raw);
-  if (parsed.length === 0) return false;
   for (const item of parsed) {
-    if (item.isError) continue;
+    if (item.isError || item.uncertainEffect) continue;
     const kind = normalizeFileTool(item.toolName);
     if (!kind) continue;
     const path = extractPathArg(item.arguments);
-    if (!path) continue;
+    if (!path || path.includes('[REDACTED') || path.endsWith('…') || path.endsWith('...')) continue;
     recordOp(kind, path, ops);
   }
-  return true;
 }
 
 function scanPiCodemodeCallRows(list: unknown, ops: OpSets): void {
@@ -164,56 +162,23 @@ function scanPiCodemodeCallRows(list: unknown, ops: OpSets): void {
   for (const item of list) {
     // M3: Require positive confirmation of a known Pi `CodemodeNestedCall` row (`id`, `name`, `status === 'ok'`).
     if (!isRecord(item)) continue;
-    if (typeof item.id !== 'number' || !Number.isFinite(item.id)) continue;
+    if (typeof item.id !== 'number' || !Number.isSafeInteger(item.id) || item.id < 1) continue;
     if (item.status !== 'ok') continue;
     if (typeof item.name !== 'string') continue;
     const kind = normalizeFileTool(item.name);
     if (!kind) continue;
     const path = extractPiCallRowPath(item);
-    if (!path) continue;
+    if (!path || path.includes('[REDACTED') || path.endsWith('…') || path.endsWith('...')) continue;
     recordOp(kind, path, ops);
   }
 }
 
 function scanCodemodeDetails(details: Record<string, unknown>, ops: OpSets): void {
-  if (scanValidatedNestedEvidence(details.nestedEvidence, ops)) return;
-  scanPiCodemodeCallRows(details.calls, ops);
-}
-
-/**
- * Extracts structured `nestedCalls` metadata (used by M9 nested-tool descriptors) ONLY from
- * structured object arguments (`arguments`/`args` objects — never raw strings or regexes) and
- * skips failed/cancelled items (M3).
- */
-function scanStructuredNestedCalls(list: unknown, ops: OpSets): void {
-  if (!Array.isArray(list)) return;
-  for (const item of list) {
-    if (!isRecord(item)) continue;
-    if (
-      item.isError === true ||
-      item.ok === false ||
-      (typeof item.error === 'string' && item.error.trim().length > 0) ||
-      item.status === 'error' ||
-      item.status === 'failed' ||
-      item.status === 'cancelled'
-    ) {
-      continue;
-    }
-    const name =
-      typeof item.name === 'string'
-        ? item.name
-        : typeof item.tool === 'string'
-          ? item.tool
-          : typeof item.toolName === 'string'
-            ? item.toolName
-            : undefined;
-    if (!name) continue;
-    const kind = normalizeFileTool(name);
-    if (!kind) continue;
-    const path = extractPathArg(item.arguments) ?? extractPathArg(item.args) ?? extractPathArg(item.input);
-    if (!path) continue;
-    recordOp(kind, path, ops);
+  if ('nestedEvidence' in details || 'nestedEvidenceMeta' in details) {
+    scanValidatedNestedEvidence(details.nestedEvidence, ops);
+    return;
   }
+  scanPiCodemodeCallRows(details.calls, ops);
 }
 
 function scanCompactionTag(
@@ -287,14 +252,10 @@ function scanDirectMessage(
       recordOp(matched.kind, matched.path, directOps);
     }
 
-    // M3: Extract `codemode` nested evidence/calls strictly on verified `codemode` tool results;
-    // allow structured object-only `nestedCalls` arrays for M9 nested descriptors without regexes.
     const details = (message as { details?: unknown }).details;
     if (isRecord(details)) {
       if (message.toolName.trim().toLowerCase() === CODEMODE_TOOL_NAME) {
         scanCodemodeDetails(details, directOps);
-      } else {
-        scanStructuredNestedCalls(details.nestedCalls, directOps);
       }
     }
   }
@@ -344,11 +305,6 @@ export function extractFileOps(
           );
         if (isCodemodeEntry && isRecord(entry.data.details)) {
           scanCodemodeDetails(entry.data.details, directOps);
-        } else if (!isCodemodeEntry) {
-          scanStructuredNestedCalls(entry.data.nestedCalls, directOps);
-          if (isRecord(entry.data.details)) {
-            scanStructuredNestedCalls(entry.data.details.nestedCalls, directOps);
-          }
         }
       }
       for (const msg of entry.model ?? []) {

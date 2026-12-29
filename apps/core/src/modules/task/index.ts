@@ -566,12 +566,36 @@ export default defineModule(ctx => {
         const batchKey = isBatch ? await api.memo('batchKey', randomUUID(), callCtx) : requestIds[0]!;
         const turnKey = `${parent}:${rootRequestId ?? batchKey}`;
 
+        // An uncommitted LayerFS overlay belongs to its live mount. Forking or mounting
+        // a branch again cannot establish that it still contains the child's writes.
+        const prior = await api.commit(async tx => {
+          const owned = await tx.scanConversations({ ownerTaskId: api.taskId }, items.length);
+          for (const child of owned.items) {
+            const sub = await tx.doc(SubagentDoc, child.id);
+            if (sub.workspaceBranch || sub.workspaceProjectCwd) return owned.items.map(c => c.id);
+          }
+          return [];
+        }, callCtx);
+        if (prior.length) {
+          await Promise.all(prior.map(async id => {
+            const child = await api.conversation(id, callCtx);
+            await child?.abort(BACKGROUND_CONTEXT);
+          }));
+          return {
+            isError: true,
+            output: [{
+              type: 'text',
+              text: 'Subagent interrupted. Its original LayerFS workspace could not be recovered. Staged edits are unverified.',
+            }],
+          };
+        }
+
         const leases: Array<WorkspaceLease | null> = new Array(items.length).fill(null);
         try {
           await Promise.all(
             items.map(async (item, index) => {
               if (item.kind === 'general' && projectCwd) {
-                const branch = `t-${randomBytes(4).toString('hex')}`;
+                const branch = await api.memo('workspaceBranch-' + index, 't-' + randomBytes(4).toString('hex'), callCtx);
                 leases[index] = await workspaces.acquire({ turnKey, projectCwd, branch });
               }
             }),
@@ -604,6 +628,7 @@ export default defineModule(ctx => {
               subDoc.parentConversationId = parent;
               subDoc.parentPlanning = parentPlanning;
               subDoc.workspaceProjectCwd = leases[i]?.projectCwd ?? null;
+              subDoc.workspaceBranch = leases[i]?.branch ?? null;
               subDoc.workspaceMountPath = leases[i]?.mountPath ?? null;
               const conversationId = await conversations().child(tx, native, {
                 parent,

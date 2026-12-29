@@ -1,3 +1,4 @@
+import { redactTierAText } from '../../runtime/codemode-evidence.js';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -35,16 +36,10 @@ export class HookRunBuffer {
   }
 }
 
-function truncateText(text: string, maxChars = MAX_HOOK_OUTPUT_BYTES): string {
-  if (text.length <= maxChars) return text;
-  return text.slice(0, maxChars);
-}
+type Redact = (text: string) => string;
 
-function combineOutput(stdout: string, stderr: string): string {
-  const out = stdout.trim();
-  const err = stderr.trim();
-  if (out && err) return truncateText(`${out}\n${err}`);
-  return truncateText(out || err);
+function preview(text: string, redact: Redact, max = MAX_HOOK_OUTPUT_BYTES): string {
+  return redact(redact(text).slice(0, max)).slice(0, max);
 }
 
 type ParsedHookDirective = {
@@ -87,14 +82,10 @@ function parseDirectiveObject(raw: unknown): ParsedHookDirective {
         ? specific.additionalContext
         : undefined;
   if (rawContext && rawContext.trim()) {
-    additionalContext = rawContext.trim().slice(0, MAX_ADDITIONAL_CONTEXT_CHARS);
+    additionalContext = rawContext.trim();
   }
 
-  return {
-    blocked,
-    ...(reason ? { reason } : {}),
-    ...(additionalContext ? { additionalContext } : {}),
-  };
+  return { blocked, reason, additionalContext };
 }
 
 export function parseHookOutputJson(rawText: string): ParsedHookDirective {
@@ -146,6 +137,7 @@ async function runCommandHook(
   rule: ResolvedHookRule,
   payload: HookPayload,
   now: () => number,
+  redact: Redact,
 ): Promise<HookExecutionOutcome> {
   const startedAt = now();
   const spawnCwd = await resolveSpawnCwd(payload.cwd);
@@ -180,8 +172,8 @@ async function runCommandHook(
       clearTimeout(timeoutTimer);
       if (killTimer) clearTimeout(killTimer);
 
-      const stdout = Buffer.concat(stdoutChunks).toString('utf8');
-      const stderr = Buffer.concat(stderrChunks).toString('utf8');
+      const stdout = stdoutBytes > MAX_HOOK_OUTPUT_BYTES ? '[oversized hook output omitted]' : Buffer.concat(stdoutChunks).toString('utf8');
+      const stderr = stderrBytes > MAX_HOOK_OUTPUT_BYTES ? '[oversized hook output omitted]' : Buffer.concat(stderrChunks).toString('utf8');
       const durationMs = Math.max(0, Math.round(now() - startedAt));
       const at = new Date(now()).toISOString();
 
@@ -189,11 +181,11 @@ async function runCommandHook(
       let blocked = false;
       let reason: string | undefined;
       let additionalContext: string | undefined;
-      let output = combineOutput(stdout, stderr);
+      let output = [stdout.trim(), stderr.trim()].filter(Boolean).join('\n');
 
       if (spawnError) {
         status = 'error';
-        output = truncateText(spawnError.message);
+        output = spawnError.message;
       } else if (timedOut) {
         status = 'timeout';
         if (!output) output = `Hook timed out after ${rule.timeoutMs}ms`;
@@ -225,15 +217,15 @@ async function runCommandHook(
         status,
         durationMs,
         exitCode,
-        output,
+        output: preview(output, redact),
         at,
       });
 
       resolveOutcome({
         record,
         blocked,
-        ...(reason ? { reason } : {}),
-        ...(additionalContext ? { additionalContext } : {}),
+        ...(reason ? { reason: preview(reason, redact) } : {}),
+        ...(additionalContext ? { additionalContext: preview(additionalContext, redact, MAX_ADDITIONAL_CONTEXT_CHARS) } : {}),
       });
     };
 
@@ -245,19 +237,13 @@ async function runCommandHook(
     }, rule.timeoutMs);
 
     child.stdout?.on('data', (chunk: Buffer) => {
-      if (stdoutBytes >= MAX_HOOK_OUTPUT_BYTES) return;
-      const remaining = MAX_HOOK_OUTPUT_BYTES - stdoutBytes;
-      const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
-      stdoutChunks.push(slice);
-      stdoutBytes += slice.length;
+      stdoutBytes += chunk.length;
+      if (stdoutBytes <= MAX_HOOK_OUTPUT_BYTES) stdoutChunks.push(chunk);
     });
 
     child.stderr?.on('data', (chunk: Buffer) => {
-      if (stderrBytes >= MAX_HOOK_OUTPUT_BYTES) return;
-      const remaining = MAX_HOOK_OUTPUT_BYTES - stderrBytes;
-      const slice = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
-      stderrChunks.push(slice);
-      stderrBytes += slice.length;
+      stderrBytes += chunk.length;
+      if (stderrBytes <= MAX_HOOK_OUTPUT_BYTES) stderrChunks.push(chunk);
     });
 
     child.on('error', error => finish(null, error));
@@ -276,13 +262,12 @@ async function readBoundedResponseText(response: Response): Promise<string> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
-    while (total < MAX_HOOK_OUTPUT_BYTES) {
+    while (true) {
       const { done, value } = await reader.read();
       if (done || !value) break;
-      const remaining = MAX_HOOK_OUTPUT_BYTES - total;
-      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
-      chunks.push(slice);
-      total += slice.byteLength;
+      total += value.byteLength;
+      if (total > MAX_HOOK_OUTPUT_BYTES) return '[oversized hook output omitted]';
+      chunks.push(value);
     }
   } finally {
     await reader.cancel().catch(() => {});
@@ -294,6 +279,7 @@ async function runHttpHook(
   rule: ResolvedHookRule,
   payload: HookPayload,
   now: () => number,
+  redact: Redact,
 ): Promise<HookExecutionOutcome> {
   const startedAt = now();
   const url = rule.url ?? '';
@@ -333,15 +319,15 @@ async function runHttpHook(
       status,
       durationMs,
       exitCode: response.status,
-      output: truncateText(bodyText.trim()),
+      output: preview(bodyText.trim(), redact),
       at,
     });
 
     return {
       record,
       blocked,
-      ...(reason ? { reason } : {}),
-      ...(additionalContext ? { additionalContext } : {}),
+      ...(reason ? { reason: preview(reason, redact) } : {}),
+      ...(additionalContext ? { additionalContext: preview(additionalContext, redact, MAX_ADDITIONAL_CONTEXT_CHARS) } : {}),
     };
   } catch (error) {
     const durationMs = Math.max(0, Math.round(now() - startedAt));
@@ -358,7 +344,7 @@ async function runHttpHook(
       status: isTimeout ? 'timeout' : 'error',
       durationMs,
       exitCode: null,
-      output: truncateText(isTimeout ? `Hook timed out after ${rule.timeoutMs}ms` : message),
+      output: preview(isTimeout ? `Hook timed out after ${rule.timeoutMs}ms` : message, redact),
       at,
     });
 
@@ -370,9 +356,10 @@ export async function executeHookRule(
   rule: ResolvedHookRule,
   payload: HookPayload,
   now: () => number,
+  redact: Redact = redactTierAText,
 ): Promise<HookExecutionOutcome> {
   if (rule.type === 'http') {
-    return runHttpHook(rule, payload, now);
+    return runHttpHook(rule, payload, now, redact);
   }
-  return runCommandHook(rule, payload, now);
+  return runCommandHook(rule, payload, now, redact);
 }

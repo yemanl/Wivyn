@@ -711,7 +711,7 @@ export function createConnectorTools(
             ? options.resolveConversationId(api?.conversationId).catch(() => api?.conversationId)
             : Promise.resolve(api?.conversationId),
           options.isPlanning
-            ? options.isPlanning(api?.conversationId).catch(() => false)
+            ? options.isPlanning(api?.conversationId)
             : Promise.resolve(false),
         ]);
         return manager.callTool({

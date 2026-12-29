@@ -342,7 +342,7 @@ export function classifyCommandKind(
       const matchedRequired =
         (preTruncation.commandDigest !== undefined &&
           preTruncation.requiredDigests?.has(preTruncation.commandDigest)) ||
-        (!preTruncation.commandTruncated && required.includes(normalizeCommand(trimmed)));
+        (!preTruncation.commandDigest && !preTruncation.commandTruncated && required.includes(normalizeCommand(trimmed)));
       if (preTruncation.commandMatchesKnownCheck || matchedRequired) return 'verification';
     }
     if (!hasFileEditsSoFar) return 'probe';
@@ -642,8 +642,8 @@ export function extractTurnCompletionEvidence(params: {
           exitCode,
           kind,
         });
-        attempts.set(callId || String(entry.id), verifications.at(-1)!);
-        const observation = turnChanges?.shellFailures?.find(item => item.callId === callId) ?? details;
+        attempts.set('bash:' + entry.id, verifications.at(-1)!);
+        const observation = turnChanges?.shellFailures?.find(item => item.taskId === details?.shellTaskId) ?? details;
         const changed = new Set(stringArray(observation?.observedChanges));
         if (Array.isArray(observation?.fileStates)) {
           for (const state of observation.fileStates) {
@@ -663,20 +663,18 @@ export function extractTurnCompletionEvidence(params: {
       if (toolName === 'process_start' || toolName === 'process_output') {
         const id = toolName === 'process_start' ? details?.id : meta?.arguments.id;
         if (toolName === 'process_start' && meta && !isError && typeof id === 'string') {
-          processes.set(id, meta);
+          processes.set(id, { ...meta, callId: 'process:' + meta.entryId + ':' + meta.callId,
+            ...evaluateFullCommandForCheck(String(meta.arguments.command ?? '')) });
         }
         const start: ProcessLaunchRecord | undefined =
-          toolName === 'process_start' ? meta : typeof id === 'string' ? processes.get(id) : undefined;
+          typeof id === 'string' ? processes.get(id) : toolName === 'process_start' ? meta : undefined;
         const command = typeof start?.arguments.command === 'string' ? start.arguments.command.trim() : '';
         const exitCode = typeof details?.exitCode === 'number' ? details.exitCode : null;
         const detailsCmd = typeof details?.command === 'string' ? details.command : undefined;
         const commandMatches =
           toolName === 'process_start' ||
           (id === details?.id &&
-            (detailsCmd === command ||
-              (start?.commandDigest !== undefined &&
-                detailsCmd !== undefined &&
-                commandDigestOf(detailsCmd) === start.commandDigest)));
+            detailsCmd !== undefined && commandDigestOf(detailsCmd) === (start?.commandDigest ?? commandDigestOf(command)));
         const passed =
           details?.status === 'exited' &&
           exitCode === 0 &&
@@ -709,11 +707,7 @@ export function extractTurnCompletionEvidence(params: {
         if (start?.order) {
           verificationOrders.set(run, start.order);
         }
-        if (start?.commandDigest) {
-          const matchedRequired = requiredDigests.get(start.commandDigest);
-          if (matchedRequired) verificationCommandKeys.set(run, matchedRequired);
-          else if (start.commandTruncated) verificationCommandKeys.set(run, `digest:${start.commandDigest}`);
-        }
+        if (start?.commandDigest) verificationCommandKeys.set(run, start.commandDigest);
         if (start) attempts.set(start.callId, run);
         continue;
       }
@@ -828,13 +822,13 @@ export function extractTurnCompletionEvidence(params: {
   const latest = new Map<string, EvidenceVerificationRun>();
   for (const run of attempts.values()) {
     if (run.kind !== 'verification' || run.startEntryId === null) continue;
-    const key = verificationCommandKeys.get(run) ?? normalizeCommand(run.command);
+    const key = verificationCommandKeys.get(run) ?? commandDigestOf(run.command);
     const prior = latest.get(key);
     const cmp = prior ? compareVerificationStart(run, prior) : 1;
     // Only a later launch can supersede a failed or still-running peer.
     if (!prior || cmp > 0 || (cmp === 0 && run.exitStatus !== 'passed')) latest.set(key, run);
   }
-  const relevant = required.length ? required.map(command => latest.get(command)) : [...latest.values()];
+  const relevant = required.length ? required.map(command => latest.get(commandDigestOf(command))) : [...latest.values()];
   const passed = relevant.filter((run): run is EvidenceVerificationRun => run?.exitStatus === 'passed');
   const lastPassingVerificationEntryId = passed.length && passed.length === relevant.length
     ? Math.max(...passed.map(run => run.entryId)) : null;

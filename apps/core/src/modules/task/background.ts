@@ -27,6 +27,7 @@ export type SubagentState = {
   workspaceProjectCwd?: string | null;
   /** Durable LayerFS mount path when this child is bound to an isolated workspace (M1). */
   workspaceMountPath?: string | null;
+  workspaceBranch?: string | null;
 };
 
 export type BackgroundTaskItem = {

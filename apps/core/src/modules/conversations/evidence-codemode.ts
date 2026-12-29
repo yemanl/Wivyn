@@ -1,7 +1,6 @@
 import type { EntryId } from '@earendil-works/pi-durable';
 import {
   commandDigestOf,
-  normalizeShellCommand,
   parseCodemodeNestedEvidence,
   parseCodemodeNestedEvidenceMeta,
 } from '../../runtime/codemode-evidence.js';
@@ -89,22 +88,6 @@ export type CodemodeEvidenceIngestContext = {
   readonly stringArray: (value: unknown) => string[];
 };
 
-function commandKeyForNested(
-  command: string,
-  nested: {
-    readonly commandDigest?: string | undefined;
-    readonly commandTruncated?: boolean | undefined;
-  },
-  requiredDigests: ReadonlyMap<string, string>,
-): string {
-  if (nested.commandDigest) {
-    const matchedRequired = requiredDigests.get(nested.commandDigest);
-    if (matchedRequired) return matchedRequired;
-    if (nested.commandTruncated) return `digest:${nested.commandDigest}`;
-  }
-  return normalizeShellCommand(command);
-}
-
 /**
  * Ingests `details.nestedEvidence` and `details.nestedEvidenceMeta` from a settled `codemode`
  * `pi.tool-result` entry in deterministic execution order:
@@ -122,6 +105,11 @@ export function ingestCodemodeNestedEvidence(ctx: CodemodeEvidenceIngestContext)
   const meta = parseCodemodeNestedEvidenceMeta(ctx.details?.nestedEvidenceMeta);
   const fallbackParentKey = meta?.parentTaskId ?? `entry:${ctx.entryId}:${ctx.callId}`;
 
+  if (meta?.parentTaskId) {
+    const key = 'parent:' + meta.parentTaskId;
+    if (ctx.seenNestedExecutionIds.has(key)) return;
+    ctx.seenNestedExecutionIds.add(key);
+  }
   let observedEditInThisScript = false;
 
   for (const nested of nestedList) {
@@ -141,7 +129,7 @@ export function ingestCodemodeNestedEvidence(ctx: CodemodeEvidenceIngestContext)
     if ((nested.toolName === 'write' || nested.toolName === 'edit') && !nested.isError) {
       observedEditInThisScript = true;
       const rawPath =
-        nested.arguments.path ?? nested.arguments.file_path ?? nested.arguments.filePath ?? '';
+        nested.arguments.path ?? nested.arguments.file_path ?? nested.arguments.filePath ?? '(path unavailable)';
       const matched = ctx.matchTrackedFile(rawPath);
       ctx.filesEdited.push({
         path: matched.path,
@@ -201,12 +189,12 @@ export function ingestCodemodeNestedEvidence(ctx: CodemodeEvidenceIngestContext)
       });
       ctx.verificationCommandKeys.set(
         run,
-        commandKeyForNested(command, nested, ctx.requiredDigests),
+        nested.commandDigest ?? commandDigestOf(command),
       );
       ctx.attempts.set(dedupKey, run);
 
       const failureObs = ctx.turnChanges?.shellFailures?.find(
-        item => item.callId === nested.nestedCallId,
+        item => item.taskId === nested.nestedTaskId,
       );
       const changed = new Set<string>([
         ...ctx.stringArray(failureObs?.observedChanges),
@@ -295,10 +283,7 @@ export function ingestCodemodeNestedEvidence(ctx: CodemodeEvidenceIngestContext)
       const commandMatches =
         nested.toolName === 'process_start' ||
         (procId === pd?.id &&
-          (pd?.command === command ||
-            (start?.commandDigest !== undefined &&
-              nested.commandDigest !== undefined &&
-              start.commandDigest === nested.commandDigest)));
+          (start?.commandDigest ?? commandDigestOf(command)) === nested.commandDigest);
       const passed =
         pd?.status === 'exited' &&
         exitCode === 0 &&
@@ -341,7 +326,7 @@ export function ingestCodemodeNestedEvidence(ctx: CodemodeEvidenceIngestContext)
       }
       ctx.verificationCommandKeys.set(
         run,
-        commandKeyForNested(command, preTruncation, ctx.requiredDigests),
+        preTruncation.commandDigest ?? commandDigestOf(command),
       );
       if (start) ctx.attempts.set(start.callId, run);
       continue;

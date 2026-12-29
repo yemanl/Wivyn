@@ -784,17 +784,7 @@ export async function writeManagedSpillArtifact(input: {
     await verifyPinnedDirIntact(pinnedConv, convSegment);
     if (pinnedSub) await verifyPinnedDirIntact(pinnedSub, targetLabel);
 
-    // Replace any pre-existing regular file on replay (never follow symlinks).
-    try {
-      const existing = await lstat(candidate);
-      if (existing.isSymbolicLink() || !existing.isFile()) {
-        throw new Error(`Refusing to overwrite non-regular artifact path: ${safeFileName}`);
-      }
-      await unlink(useLinuxFdAnchor ? openTarget : candidate);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err;
-    }
-
+    // Each execution owns an immutable directory. Never unlink a previous run on replay.
     const fileHandle = await open(openTarget, EXCLUSIVE_FILE_FLAGS, 0o600);
     let openedStat: { dev: number; ino: number } | undefined;
     try {
@@ -830,32 +820,6 @@ export async function writeManagedSpillArtifact(input: {
     }
     await fileHandle.close();
     return candidate;
-  } finally {
-    if (pinnedSub) await pinnedSub.handle.close().catch(() => {});
-    if (pinnedConv) await pinnedConv.handle.close().catch(() => {});
-    await pinnedRoot.handle.close().catch(() => {});
-  }
-}
-
-/**
- * Ensures and returns the canonical managed subdirectory `<dataDirectory>/tool-output/<conversationId>/<subDir>`
- * with symlink-safe validation and `0o700` permissions.
- */
-export async function ensureManagedSpillSubdir(input: {
-  readonly dataDirectory: string;
-  readonly conversationId?: string | number | undefined;
-  readonly subDir: string;
-}): Promise<string> {
-  const canonicalDataDir = await ensureCanonicalDataDir(input.dataDirectory);
-  const pinnedRoot = await openPinnedSubdir(canonicalDataDir, TOOL_OUTPUT_DIR_NAME);
-  let pinnedConv: PinnedDir | undefined;
-  let pinnedSub: PinnedDir | undefined;
-  try {
-    const convSegment = sanitizePathSegment(input.conversationId, 'shared');
-    pinnedConv = await openPinnedSubdir(pinnedRoot.path, convSegment);
-    const subSegment = sanitizePathSegment(input.subDir, 'artifact');
-    pinnedSub = await openPinnedSubdir(pinnedConv.path, subSegment);
-    return pinnedSub.path;
   } finally {
     if (pinnedSub) await pinnedSub.handle.close().catch(() => {});
     if (pinnedConv) await pinnedConv.handle.close().catch(() => {});

@@ -28,12 +28,17 @@ that instantiate the runtime directly can supply their own stores.
 
 ## Tool output files
 
-Core saves oversized Web and redacted connector results under `tool-output/<conversationId>/` in the
+Core saves oversized Web, Code Mode and redacted connector results under `tool-output/<conversationId>/` in the
 data directory. Linux creates and removes files through the pinned directory descriptor in
 `/proc/self/fd`. On macOS, Node's filesystem API lacks directory-relative `openat` and `unlinkat`.
 Core uses Darwin's `O_NOFOLLOW_ANY` to reject symlinks throughout the canonical path and checks
 directory and file identities before writing. A real directory swap can still redirect creation
 of an empty file between checks. Cleanup by pathname is best effort.
+
+Code Mode stores sanitized full text and image references in the Pi run result until task retirement.
+The final transcript points to managed files. Image writes use unique directories and exclusive creation.
+Files, including artifacts from abandoned attempts, remain with the conversation output directory
+until it is removed. Clearing skips Code Mode results without a trusted recovery path.
 
 ## When Core cannot open
 

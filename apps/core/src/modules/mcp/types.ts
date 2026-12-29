@@ -80,7 +80,7 @@ export type McpApi = {
     options?: { wait?: boolean },
   ): Promise<EventIngestResult | null>;
   /** Redact all active connector secrets plus Tier A credential patterns from `text`. */
-  redactText(text: string): string;
+  redactText(text: string, generatedNumbers?: readonly { start: number; end: number }[]): string;
   /** Redact all active connector secrets plus Tier A credential patterns recursively from `value`. */
   redactValue<T>(value: T): T;
 };

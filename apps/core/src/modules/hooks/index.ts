@@ -164,7 +164,7 @@ export default defineModule(ctx => {
   }
 
   async function runAndRecord(rule: ResolvedHookRule, payload: HookPayload): Promise<HookExecutionOutcome> {
-    const outcome = await executeHookRule(rule, payload, ctx.now);
+    const outcome = await executeHookRule(rule, payload, ctx.now, ctx.has('mcp') ? text => ctx.use('mcp').redactText(text) : undefined);
     runBuffer.push(outcome.record);
     if (!stopped) ctx.emit('ran', outcome.record);
     return outcome;

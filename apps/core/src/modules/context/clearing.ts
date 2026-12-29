@@ -290,6 +290,7 @@ function scanToolResultsForClearing(
       allowedSpillDirs: options.allowedSpillDirs,
       trustedBashSpillPath,
     });
+    if (pointer === null) continue;
     const stub = formatClearedToolStub(msg.toolName, subject, rawText.length, pointer);
     const stubTokens = estimateOccupancyTextTokens(stub);
     if (stubTokens >= textTokens) continue;
