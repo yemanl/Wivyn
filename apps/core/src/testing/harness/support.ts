@@ -138,16 +138,65 @@ export function contentText(content: unknown): string {
     .join('\n');
 }
 
+function isInternalTextPart(text: string): boolean {
+  return text.trimStart().startsWith('[internal_context]');
+}
+
+function ownerContentText(content: unknown): string {
+  if (typeof content === 'string') return isInternalTextPart(content) ? '' : content;
+  if (!Array.isArray(content)) return content === undefined ? '' : JSON.stringify(content);
+  return content
+    .flatMap(part => {
+      if (!part || typeof part !== 'object') return [];
+      const block = part as { type?: unknown; text?: unknown };
+      if (block.type !== 'text' || typeof block.text !== 'string') return [];
+      return isInternalTextPart(block.text) ? [] : [block.text];
+    })
+    .join('\n');
+}
+
 function isInternalContextMessage(message: ModelMessage): boolean {
   if (message.role !== 'user') return false;
-  return contentText(message.content).trimStart().startsWith('[internal_context]');
+  if (typeof message.content === 'string') return isInternalTextPart(message.content);
+  if (!Array.isArray(message.content) || message.content.length === 0) return false;
+  const textParts = message.content.filter(
+    (part): part is { type: 'text'; text: string } =>
+      Boolean(part && typeof part === 'object' && (part as { type?: unknown }).type === 'text' && typeof (part as { text?: unknown }).text === 'string'),
+  );
+  return textParts.length === message.content.length && textParts.every(part => isInternalTextPart(part.text));
+}
+
+export function internalContextTexts(body: ModelRequest): string[] {
+  const results: string[] = [];
+  for (const message of body.messages) {
+    if (message.role !== 'user') continue;
+    if (typeof message.content === 'string') {
+      if (isInternalTextPart(message.content)) results.push(message.content);
+    } else if (Array.isArray(message.content)) {
+      for (const part of message.content) {
+        if (!part || typeof part !== 'object') continue;
+        const block = part as { type?: unknown; text?: unknown };
+        if (block.type === 'text' && typeof block.text === 'string' && isInternalTextPart(block.text)) {
+          results.push(block.text);
+        }
+      }
+    }
+  }
+  return results;
+}
+
+export function hasAdjacentUserMessages(messages: readonly ModelMessage[]): boolean {
+  for (let i = 1; i < messages.length; i++) {
+    if (messages[i - 1]!.role === 'user' && messages[i]!.role === 'user') return true;
+  }
+  return false;
 }
 
 export function lastUserText(body: ModelRequest): string {
   for (let i = body.messages.length - 1; i >= 0; i--) {
     const message = body.messages[i]!;
     if (message.role === 'user' && !isInternalContextMessage(message)) {
-      return contentText(message.content);
+      return ownerContentText(message.content);
     }
   }
   return '';

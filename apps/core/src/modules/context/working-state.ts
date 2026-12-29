@@ -1,5 +1,6 @@
 import type { Todo } from '@wivyn/protocol';
 import { estimateTextTokens } from '../../runtime/tokens.js';
+import { clampSurrogateEnd, sliceUnicodePrefix } from '../../runtime/tool-output.js';
 
 export const MAX_WORKING_STATE_TOKENS = 1_200;
 export const INTERNAL_CONTEXT_LABEL = '[internal_context]';
@@ -22,6 +23,8 @@ export type WorkingStateInput = {
   readonly todos: readonly Todo[];
   readonly activePlan: string | null;
   readonly tasks: readonly WorkingStateTask[];
+  /** Total active/unreported tasks in SQL (may exceed `tasks.length` when capped by query limit). */
+  readonly totalTaskCount?: number | undefined;
   readonly processes: readonly WorkingStateProcess[];
   readonly recentFiles: readonly string[];
   readonly originalDelegation: string | null;
@@ -34,116 +37,127 @@ const TODO_MARKS: Record<Todo['status'], string> = {
   completed: '[x]',
 };
 
-function truncateToTokenBudget(text: string, maxTokens: number, suffix: string): string {
-  if (maxTokens <= 0) return '';
-  if (estimateTextTokens(text) <= maxTokens) return text;
-  const suffixTokens = estimateTextTokens(suffix);
-  if (suffixTokens >= maxTokens) return '';
-
+function binarySearchUnicodePrefix(text: string, fits: (prefix: string) => boolean): number {
   let low = 0;
   let high = text.length;
   while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    const candidate = `${text.slice(0, mid).trimEnd()}${suffix}`;
-    if (estimateTextTokens(candidate) <= maxTokens) {
+    const rawMid = Math.ceil((low + high) / 2);
+    const mid = clampSurrogateEnd(text, rawMid);
+    if (mid <= low) {
+      const next = rawMid + 1 <= high ? clampSurrogateEnd(text, rawMid + 1) : low;
+      if (next > low && fits(text.slice(0, next))) {
+        low = next;
+      }
+      break;
+    }
+    if (fits(text.slice(0, mid))) {
       low = mid;
     } else {
       high = mid - 1;
     }
   }
-  if (low === 0) return '';
-  return `${text.slice(0, low).trimEnd()}${suffix}`;
+  return low;
 }
 
 function fitListSection(
   heading: string,
   items: readonly string[],
-  budgetTokens: number,
-  overflowLine: string,
+  fits: (rendered: string) => boolean,
+  overflowLineFor: (omittedCount: number) => string,
+  extraOmitted = 0,
 ): string | null {
-  if (items.length === 0) return null;
-  const full = [heading, ...items].join('\n');
-  if (estimateTextTokens(full) <= budgetTokens) return full;
+  if (items.length === 0 && extraOmitted === 0) return null;
 
-  const minWithOverflow = [heading, overflowLine].join('\n');
-  if (estimateTextTokens(minWithOverflow) > budgetTokens) return null;
+  if (extraOmitted === 0) {
+    const full = [heading, ...items].join('\n');
+    if (fits(full)) return full;
+  }
+
+  const allOmittedLine = overflowLineFor(items.length + extraOmitted);
+  if (!fits([heading, allOmittedLine].join('\n'))) return null;
 
   const kept: string[] = [heading];
-  for (const item of items) {
-    const candidate = [...kept, item, overflowLine].join('\n');
-    if (estimateTextTokens(candidate) <= budgetTokens) {
-      kept.push(item);
+  for (let i = 0; i < items.length; i++) {
+    const remainingOmitted = items.length - (i + 1) + extraOmitted;
+    const candidateLines =
+      remainingOmitted > 0
+        ? [...kept, items[i]!, overflowLineFor(remainingOmitted)]
+        : [...kept, items[i]!];
+    if (fits(candidateLines.join('\n'))) {
+      kept.push(items[i]!);
     } else {
       break;
     }
   }
-  kept.push(overflowLine);
-  return kept.join('\n');
+  const omittedCount = items.length - (kept.length - 1) + extraOmitted;
+  if (omittedCount > 0) {
+    kept.push(overflowLineFor(omittedCount));
+  }
+  const result = kept.join('\n');
+  return fits(result) ? result : null;
 }
 
 function fitTextSection(
   heading: string,
   body: string,
-  budgetTokens: number,
+  fits: (rendered: string) => boolean,
   overflowLine: string,
 ): string | null {
   const trimmed = body.trim();
   if (!trimmed) return null;
   const full = `${heading}\n${trimmed}`;
-  if (estimateTextTokens(full) <= budgetTokens) return full;
+  if (fits(full)) return full;
 
   const minWithOverflow = `${heading}\n${overflowLine}`;
-  if (estimateTextTokens(minWithOverflow) > budgetTokens) return null;
+  if (!fits(minWithOverflow)) return null;
 
-  let low = 0;
-  let high = trimmed.length;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    const candidate = `${heading}\n${trimmed.slice(0, mid).trimEnd()}\n${overflowLine}`;
-    if (estimateTextTokens(candidate) <= budgetTokens) {
-      low = mid;
-    } else {
-      high = mid - 1;
-    }
-  }
-  if (low === 0) return minWithOverflow;
-  return `${heading}\n${trimmed.slice(0, low).trimEnd()}\n${overflowLine}`;
+  const bestEnd = binarySearchUnicodePrefix(trimmed, prefix =>
+    fits(`${heading}\n${prefix.trimEnd()}\n${overflowLine}`),
+  );
+  if (bestEnd === 0) return minWithOverflow;
+  return `${heading}\n${trimmed.slice(0, bestEnd).trimEnd()}\n${overflowLine}`;
 }
 
 /**
  * Deterministically renders the bounded post-compaction working-state block
  * strictly in ADR-0038 §1 priority order within the 1,200 estimated-token hard cap.
+ * Measures the complete rendered string (including tags, newlines, separators, and overflow lines)
+ * on every fit step so `estimateTextTokens(rendered) <= maxTokens` holds unconditionally.
  * Returns `undefined` when all working-state inputs are empty.
  */
 export function renderWorkingStateReminder(input: WorkingStateInput): string | undefined {
+  const extraOmittedTasks = Math.max(0, (input.totalTaskCount ?? input.tasks.length) - input.tasks.length);
   const hasAny =
     input.todos.length > 0 ||
     Boolean(input.activePlan?.trim()) ||
     input.tasks.length > 0 ||
+    extraOmittedTasks > 0 ||
     input.processes.length > 0 ||
     input.recentFiles.length > 0 ||
     Boolean(input.originalDelegation?.trim());
   if (!hasAny) return undefined;
 
-  const maxTokens = Math.max(120, input.maxTokens ?? MAX_WORKING_STATE_TOKENS);
+  const maxTokens = Math.max(1, Math.floor(input.maxTokens ?? MAX_WORKING_STATE_TOKENS));
   const openTag =
     `${INTERNAL_CONTEXT_LABEL}\n` +
     `<working-state compaction-id="${input.compactionEntryId}">\n` +
     'Internal working state restored after compaction (not an owner message):';
   const closeTag = '</working-state>';
+  const renderFull = (body: string) => `${openTag}\n\n${body}\n${closeTag}`;
 
-  const envelopeTokens = estimateTextTokens(`${openTag}\n\n${closeTag}`);
-  let remaining = Math.max(0, maxTokens - envelopeTokens);
+  if (estimateTextTokens(renderFull('')) > maxTokens) {
+    return undefined;
+  }
+
   const sections: string[] = [];
-  const available = () => Math.max(0, remaining - (sections.length > 0 ? 1 : 0));
-
+  const fitsNextSection = (candidateSection: string): boolean => {
+    const candidateBody =
+      sections.length > 0 ? `${sections.join('\n\n')}\n\n${candidateSection}` : candidateSection;
+    return estimateTextTokens(renderFull(candidateBody)) <= maxTokens;
+  };
   const pushSection = (rendered: string | null) => {
-    if (!rendered || remaining <= 0) return;
-    const sepTokens = sections.length > 0 ? 1 : 0;
-    const cost = estimateTextTokens(rendered) + sepTokens;
-    if (cost <= remaining) {
+    if (rendered && fitsNextSection(rendered)) {
       sections.push(rendered);
-      remaining -= cost;
     }
   };
 
@@ -155,35 +169,36 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
       fitListSection(
         `### Todos (${done}/${input.todos.length} done)`,
         todoLines,
-        available(),
-        '- ... (additional todos truncated)',
+        fitsNextSection,
+        omitted => `- ... (${omitted} additional todo${omitted === 1 ? '' : 's'} truncated)`,
       ),
     );
   }
 
-  // 2. Active plan text (PlanDoc.ready)
+  // 2. Active plan text (PlanDoc)
   if (input.activePlan?.trim()) {
     pushSection(
       fitTextSection(
         '### Active Plan',
         input.activePlan,
-        available(),
-        '... (plan truncated; inspect earlier files with read)',
+        fitsNextSection,
+        '... (plan truncated to working-state budget)',
       ),
     );
   }
 
   // 3. Queued/running + unreported finished background tasks
-  if (input.tasks.length > 0) {
+  if (input.tasks.length > 0 || extraOmittedTasks > 0) {
     const taskLines = input.tasks.map(
-      t => `- ${t.id} [${t.status}] (${t.kind}) ${t.description.slice(0, 120)}`,
+      t => `- ${t.id} [${t.status}] (${t.kind}) ${sliceUnicodePrefix(t.description, 120)}`,
     );
     pushSection(
       fitListSection(
         '### Background Tasks',
         taskLines,
-        available(),
-        '- ... (more tasks omitted; call task({ action: "list" }))',
+        fitsNextSection,
+        omitted => `- ... (${omitted} more task${omitted === 1 ? '' : 's'} omitted; call task({ action: "list" }))`,
+        extraOmittedTasks,
       ),
     );
   }
@@ -191,15 +206,16 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   // 4. Running background processes
   if (input.processes.length > 0) {
     const procLines = input.processes.map(p => {
-      const cmd = p.command.split('\n')[0]!.trim().slice(0, 140);
+      const cmd = sliceUnicodePrefix(p.command.split('\n')[0]!.trim(), 140);
       return `- ${p.id}: ${cmd} (in ${p.cwd})`;
     });
     pushSection(
       fitListSection(
         '### Running Processes',
         procLines,
-        available(),
-        '- ... (more processes omitted; inspect with process_output)',
+        fitsNextSection,
+        omitted =>
+          `- ... (${omitted} more running process${omitted === 1 ? '' : 'es'} omitted due to working-state budget)`,
       ),
     );
   }
@@ -211,8 +227,8 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
       fitListSection(
         '### Recent Files',
         fileLines,
-        available(),
-        '- ... (use read to inspect files)',
+        fitsNextSection,
+        omitted => `- ... (${omitted} more recent file path${omitted === 1 ? '' : 's'} omitted; use read to inspect)`,
       ),
     );
   }
@@ -223,7 +239,7 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
       fitTextSection(
         '### Original Delegation',
         input.originalDelegation,
-        available(),
+        fitsNextSection,
         '... (delegation truncated; earlier turns compacted)',
       ),
     );
@@ -232,11 +248,23 @@ export function renderWorkingStateReminder(input: WorkingStateInput): string | u
   if (sections.length === 0) return undefined;
 
   let body = sections.join('\n\n');
-  let full = `${openTag}\n\n${body}\n${closeTag}`;
+  let full = renderFull(body);
   if (estimateTextTokens(full) > maxTokens) {
-    const allowedBodyTokens = Math.max(0, maxTokens - envelopeTokens);
-    body = truncateToTokenBudget(body, allowedBodyTokens, '\n... (trimmed to working-state budget)');
-    full = `${openTag}\n\n${body}\n${closeTag}`;
+    const suffix = '\n... (trimmed to working-state budget)';
+    const endWithSuffix = binarySearchUnicodePrefix(body, prefix =>
+      estimateTextTokens(renderFull(`${prefix.trimEnd()}${suffix}`)) <= maxTokens,
+    );
+    if (endWithSuffix > 0) {
+      body = `${body.slice(0, endWithSuffix).trimEnd()}${suffix}`;
+    } else if (estimateTextTokens(renderFull(suffix.trimStart())) <= maxTokens) {
+      body = suffix.trimStart();
+    } else {
+      const bareEnd = binarySearchUnicodePrefix(body, prefix =>
+        estimateTextTokens(renderFull(prefix.trimEnd())) <= maxTokens,
+      );
+      body = body.slice(0, bareEnd).trimEnd();
+    }
+    full = renderFull(body);
   }
-  return full;
+  return estimateTextTokens(full) <= maxTokens ? full : undefined;
 }

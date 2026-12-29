@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { lstat, mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import type { ToolResultMessage } from '@earendil-works/pi-ai';
+import type { Message, ToolResultMessage } from '@earendil-works/pi-ai';
 import type { EntryRecord } from '@earendil-works/pi-durable';
 
 export const DEFAULT_HEAD_RATIO = 0.6;
@@ -646,37 +646,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * Extracts trusted Pi Durable `bash` spill paths from `pi.tool-result` entry diagnostics
  * (`data.diagnostics` entries with `code === 'full_output'` and `message` starting with `Full output: `).
- * Keyed per `toolCallId` as a FIFO queue so reused call IDs stay aligned in chronological order.
+ * Records one slot (`string | undefined`) per `bash` `toolResult` occurrence for each `toolCallId`
+ * in chronological order so reused call IDs stay aligned even when earlier occurrences did not spill.
  */
 export function extractTrustedBashSpillPaths(
   entries: readonly EntryRecord[],
-): Map<string, string[]> {
-  const byCallId = new Map<string, string[]>();
-  for (const entry of entries) {
+  contributions?: readonly (readonly Message[])[],
+): Map<string, Array<string | undefined>> {
+  const byCallId = new Map<string, Array<string | undefined>>();
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!;
     if (entry.kind !== 'pi.tool-result') continue;
-    if (!isRecord(entry.data) || !Array.isArray(entry.data.diagnostics)) continue;
-    const bashMsg = (entry.model ?? []).find(
+    const msgs = contributions ? (contributions[i] ?? []) : (entry.model ?? []);
+    const bashMsg = msgs.find(
       (m): m is ToolResultMessage => m.role === 'toolResult' && m.toolName === 'bash',
     );
     if (!bashMsg) continue;
     let foundPath: string | undefined;
-    for (const diag of entry.data.diagnostics) {
-      if (!isRecord(diag)) continue;
-      if (diag.code !== 'full_output' || typeof diag.message !== 'string') continue;
-      const prefix = 'Full output: ';
-      if (diag.message.startsWith(prefix)) {
-        const candidate = diag.message.slice(prefix.length).trim();
-        if (candidate && !/[\x00-\x1f\x7f]/.test(candidate)) {
-          foundPath = candidate;
-          break;
+    if (isRecord(entry.data) && Array.isArray(entry.data.diagnostics)) {
+      for (const diag of entry.data.diagnostics) {
+        if (!isRecord(diag)) continue;
+        if (diag.code !== 'full_output' || typeof diag.message !== 'string') continue;
+        const prefix = 'Full output: ';
+        if (diag.message.startsWith(prefix)) {
+          const candidate = diag.message.slice(prefix.length).trim();
+          if (candidate && !/[\x00-\x1f\x7f]/.test(candidate)) {
+            foundPath = candidate;
+            break;
+          }
         }
       }
     }
-    if (foundPath) {
-      const queue = byCallId.get(bashMsg.toolCallId) ?? [];
-      queue.push(foundPath);
-      byCallId.set(bashMsg.toolCallId, queue);
-    }
+    const queue = byCallId.get(bashMsg.toolCallId) ?? [];
+    queue.push(foundPath);
+    byCallId.set(bashMsg.toolCallId, queue);
   }
   return byCallId;
 }

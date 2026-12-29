@@ -2,12 +2,18 @@ import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import {
   GenerationTask,
+  type AgentState,
+  type ContextView,
   type ConversationId,
   type EntryRecord,
   type GenerationHooks,
 } from '@earendil-works/pi-durable';
 import type { ContextEngineeringMetrics } from '@wivyn/protocol';
-import { extractRecentFilePaths } from '../../runtime/context-files.js';
+import {
+  extractFileOps,
+  extractRecentFilePaths,
+  hasCompactionFileTags,
+} from '../../runtime/context-files.js';
 import { localDay } from '../../runtime/local-day.js';
 import {
   BACKGROUND_CONTEXT,
@@ -15,9 +21,13 @@ import {
   hook,
   promptFile,
   section,
-  type ModuleContext,
 } from '../../runtime/module.js';
-import { countSpillFiles, dataDirectoryFromModuleDir } from '../../runtime/tool-output.js';
+import {
+  countSpillFiles,
+  dataDirectoryFromModuleDir,
+  extractTrustedBashSpillPaths,
+  resolveAllowedSpillDirs,
+} from '../../runtime/tool-output.js';
 import {
   computeContextThresholds,
   resolveEffectiveCompactionPolicy,
@@ -28,9 +38,17 @@ import {
 import { promptConstants } from './prompts.js';
 import type { WorkingStateInput, WorkingStateProcess, WorkingStateTask } from './working-state.js';
 
+export type ContextInspectionPreloaded = {
+  readonly entries?: readonly EntryRecord[] | undefined;
+  readonly agent?: Pick<AgentState, 'model' | 'compaction'> | undefined;
+};
+
 export type ContextApi = {
   /** Inspect M9 context engineering diagnostics for `conversationId` (projected clearing, spills, working state, budget band). */
-  inspectConversation(conversationId: string): Promise<ContextEngineeringMetrics>;
+  inspectConversation(
+    conversationId: string,
+    preloaded?: ContextInspectionPreloaded,
+  ): Promise<ContextEngineeringMetrics>;
   /** Override context policy thresholds in-memory (intended for deterministic tests and offline evals). */
   setPolicyOverride(override: ContextPolicyOverride | null): void;
   /** Current in-memory policy override, if any. */
@@ -45,23 +63,39 @@ declare module '../../runtime/module.js' {
 
 /** Each injected file is cut here, so one runaway file cannot crowd out the conversation. */
 const FILE_LIMIT = 20_000;
+const MAX_CACHE_ENTRIES = 64;
+const REVERSE_SCAN_PAGE_SIZE = 100;
+const MAX_REVERSE_SCAN_PAGES = 6;
+const CHILD_FIRST_USER_PAGE_SIZE = 20;
 
-async function readAllConversationEntries(
-  readEntries: (
-    cursor: Parameters<NonNullable<Parameters<GenerationHooks['beforeRequest']>[1]['entries']>>[2],
-  ) => Promise<{
-    readonly items: readonly EntryRecord[];
-    readonly next?: Parameters<NonNullable<Parameters<GenerationHooks['beforeRequest']>[1]['entries']>>[2];
-  }>,
-): Promise<EntryRecord[]> {
-  const entries: EntryRecord[] = [];
-  let cursor: Parameters<NonNullable<Parameters<GenerationHooks['beforeRequest']>[1]['entries']>>[2];
-  do {
-    const page = await readEntries(cursor);
-    entries.push(...page.items);
-    cursor = page.next;
-  } while (cursor);
-  return entries;
+type EntriesCursor = Parameters<NonNullable<Parameters<GenerationHooks['beforeRequest']>[1]['entries']>>[2];
+type EntriesPage = {
+  readonly items: readonly EntryRecord[];
+  readonly next?: EntriesCursor;
+};
+type EntriesReader = (
+  options: { readonly order: 'ascending' | 'descending' },
+  limit: number,
+  cursor: EntriesCursor,
+) => Promise<EntriesPage>;
+
+function setBoundedCache<K, V>(cache: Map<K, V>, key: K, value: V): void {
+  if (cache.has(key)) cache.delete(key);
+  else if (cache.size >= MAX_CACHE_ENTRIES) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+  cache.set(key, value);
+}
+
+function reportContextDiagnostic(stage: string, error: unknown): void {
+  const raw = error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? 'unknown error');
+  const sanitized = raw.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  try {
+    process.stderr.write(`[wivyn:context] ${stage} failed: ${sanitized}\n`);
+  } catch {
+    // Never let stderr errors affect provider requests.
+  }
 }
 
 function messageTextOf(entry: EntryRecord): string {
@@ -97,6 +131,49 @@ function findPlanTextInEntries(entries: readonly EntryRecord[], callId: string):
 }
 
 /**
+ * Counts assistant messages contributed by entries at or before the active compaction head
+ * (`entry.id <= view.head.id`). Matches Pi Durable's `estimateContext` boundary rule so
+ * pre-compaction provider usage is never reused after compaction.
+ */
+function countPreCompactionAssistants(
+  view: Pick<ContextView, 'head' | 'entries' | 'contributions'>,
+): number {
+  const after = view.head?.id;
+  if (after === undefined) return 0;
+  let count = 0;
+  for (let i = 0; i < view.entries.length; i++) {
+    if (view.entries[i]!.id > after) continue;
+    for (const msg of view.contributions[i] ?? []) {
+      if (msg.role === 'assistant') count++;
+    }
+  }
+  return count;
+}
+
+async function readBoundedReverseEntriesBefore(
+  readEntries: EntriesReader,
+  beforeEntryId: number,
+): Promise<EntryRecord[]> {
+  const collected: EntryRecord[] = [];
+  let cursor: EntriesCursor;
+  for (let pageIdx = 0; pageIdx < MAX_REVERSE_SCAN_PAGES; pageIdx++) {
+    const page = await readEntries({ order: 'descending' }, REVERSE_SCAN_PAGE_SIZE, cursor);
+    let hitTaggedCompaction = false;
+    for (const entry of page.items) {
+      if (Number(entry.id) >= beforeEntryId) continue;
+      collected.push(entry);
+      if (hasCompactionFileTags(entry)) {
+        hitTaggedCompaction = true;
+        break;
+      }
+    }
+    if (hitTaggedCompaction || !page.next) break;
+    cursor = page.next;
+  }
+  return collected.reverse();
+}
+
+/**
  * Context: who Wivyn is, where it runs, and M9 Core-owned context engineering policy
  * (post-compaction working-state re-surfacing, threshold-gated restorable tool-result clearing,
  * and context-budget tail signals). Sections render before each request but only changed text is sent
@@ -106,6 +183,10 @@ export default defineModule(ctx => {
   const { home, now } = ctx;
   const dataDir = () => ctx.dataDirectory ?? dataDirectoryFromModuleDir(ctx.directory);
   let policyOverride: ContextPolicyOverride | null = null;
+  /** Memoized pre-compaction file lists keyed by `${nativeId}:${compactionEntryId}` when a compaction lacks file tags. */
+  const priorFileOpsCache = new Map<string, readonly string[]>();
+  /** Memoized first user entry (`{ id, text }`) per child conversation ID so child delegation lookup never scans full history. */
+  const childDelegationCache = new Map<ConversationId, { readonly id: number; readonly text: string } | null>();
 
   // Ground and environment must cross the date boundary in the same prepared prompt.
   const clocks = new WeakMap<object, number>();
@@ -141,22 +222,71 @@ export default defineModule(ctx => {
     return computeContextThresholds(contextWindow, policy, policyOverride);
   }
 
-  async function buildWorkingState(
+  async function resolveRecentFilesForCompaction(
     nativeId: ConversationId,
-    view: Awaited<ReturnType<NonNullable<Awaited<ReturnType<ReturnType<ModuleContext['harness']>['conversation']>>>['context']>>,
-    allEntries: readonly EntryRecord[],
-  ): Promise<WorkingStateInput | undefined> {
+    view: ContextView,
+    readEntries: EntriesReader,
+    preloadedEntries?: readonly EntryRecord[],
+  ): Promise<readonly string[]> {
+    // Fast path: when the compaction head already carries M9 <read-files>/<modified-files> tags,
+    // `view.entries` contains both the carried files and all retained/post-compaction operations.
+    if (hasCompactionFileTags(view.head)) {
+      return extractRecentFilePaths(view.entries, 5);
+    }
+    if (preloadedEntries) {
+      return extractRecentFilePaths(preloadedEntries, 5);
+    }
+    const compactionEntryId = Number(view.head!.id);
+    const cacheKey = `${nativeId}:${compactionEntryId}`;
+    let priorFiles = priorFileOpsCache.get(cacheKey);
+    if (priorFiles === undefined) {
+      const priorEntries = await readBoundedReverseEntriesBefore(readEntries, compactionEntryId);
+      priorFiles = extractFileOps(priorEntries).recentFiles.slice(0, 5);
+      setBoundedCache(priorFileOpsCache, cacheKey, priorFiles);
+    }
+    const activeFiles = extractRecentFilePaths(view.entries, 5);
+    const merged: string[] = [];
+    const seen = new Set<string>();
+    for (const path of [...activeFiles, ...priorFiles]) {
+      if (seen.has(path)) continue;
+      seen.add(path);
+      merged.push(path);
+      if (merged.length >= 5) break;
+    }
+    return merged;
+  }
+
+  async function resolveChildFirstUser(
+    nativeId: ConversationId,
+    readEntries: EntriesReader,
+    preloadedEntries?: readonly EntryRecord[],
+  ): Promise<{ readonly id: number; readonly text: string } | null> {
+    if (childDelegationCache.has(nativeId)) {
+      return childDelegationCache.get(nativeId) ?? null;
+    }
+    const candidates = preloadedEntries
+      ? preloadedEntries
+      : (await readEntries({ order: 'ascending' }, CHILD_FIRST_USER_PAGE_SIZE, undefined)).items;
+    const firstUser = candidates.find(entry => entry.kind === 'pi.user' && messageTextOf(entry).length > 0);
+    const result = firstUser ? { id: Number(firstUser.id), text: messageTextOf(firstUser) } : null;
+    setBoundedCache(childDelegationCache, nativeId, result);
+    return result;
+  }
+
+  async function buildWorkingState(params: {
+    readonly nativeId: ConversationId;
+    readonly publicId: string | undefined;
+    readonly isChild: boolean;
+    readonly view: ContextView;
+    readonly readEntries: EntriesReader;
+    readonly preloadedEntries?: readonly EntryRecord[] | undefined;
+  }): Promise<WorkingStateInput | undefined> {
+    const { nativeId, publicId, isChild, view, readEntries, preloadedEntries } = params;
     if (view.head?.kind !== 'pi.compaction') return undefined;
     const compactionEntryId = Number(view.head.id);
+    const firstKept = view.head.head !== undefined ? Number(view.head.head) : compactionEntryId;
 
     const conversations = ctx.has('conversations') ? ctx.use('conversations') : undefined;
-    const [publicId, rootId] = conversations
-      ? await Promise.all([
-          conversations.idOf(nativeId).catch(() => undefined),
-          conversations.rootOf(nativeId).catch(() => undefined),
-        ])
-      : [undefined, undefined];
-    const isChild = Boolean(publicId && rootId && publicId !== rootId);
 
     const todos = ctx.has('todo')
       ? await ctx.use('todo').read(nativeId).catch(() => [])
@@ -165,30 +295,35 @@ export default defineModule(ctx => {
     let activePlan: string | null = null;
     if (ctx.has('plan')) {
       const planState = await ctx.use('plan').activePlan(nativeId).catch(() => null);
-      if (planState?.text?.trim()) {
-        activePlan = planState.text.trim();
-      } else if (planState?.ready) {
-        activePlan = findPlanTextInEntries(allEntries, planState.ready);
+      const retiredByCompletedTodos =
+        Boolean(planState && !planState.on) &&
+        todos.length > 0 &&
+        todos.every(item => item.status === 'completed');
+      if (!retiredByCompletedTodos) {
+        if (planState?.text?.trim()) {
+          activePlan = planState.text.trim();
+        } else if (planState?.ready) {
+          activePlan = findPlanTextInEntries(view.entries, planState.ready);
+          if (!activePlan) {
+            const fallbackEntries =
+              preloadedEntries ?? (await readBoundedReverseEntriesBefore(readEntries, compactionEntryId));
+            activePlan = findPlanTextInEntries(fallbackEntries, planState.ready);
+          }
+        }
       }
     }
 
-    const tasks: WorkingStateTask[] = [];
+    let tasks: WorkingStateTask[] = [];
+    let totalTasks = 0;
     if (ctx.has('task') && publicId && !isChild) {
-      const listed = ctx.use('task').listTasks(publicId);
-      for (const row of listed) {
-        const activeOrUnreported =
-          row.status === 'queued' ||
-          row.status === 'running' ||
-          ((row.status === 'finished' || row.status === 'failed') && row.reportedAt === null);
-        if (activeOrUnreported) {
-          tasks.push({
-            id: row.id,
-            status: row.status,
-            kind: row.kind,
-            description: row.description,
-          });
-        }
-      }
+      const active = ctx.use('task').listActiveOrUnreportedTasks(publicId, { limit: 100 });
+      totalTasks = active.total;
+      tasks = active.tasks.map(row => ({
+        id: row.id,
+        status: row.status,
+        kind: row.kind,
+        description: row.description,
+      }));
     }
 
     const processes: WorkingStateProcess[] =
@@ -196,7 +331,12 @@ export default defineModule(ctx => {
         ? [...ctx.use('processes').listRunning(publicId, { isChild })]
         : [];
 
-    const recentFiles = extractRecentFilePaths(allEntries, 5);
+    const recentFiles = await resolveRecentFilesForCompaction(
+      nativeId,
+      view,
+      readEntries,
+      preloadedEntries,
+    );
 
     const keptEntryIds = new Set<number>(
       view.entries.filter(entry => entry.id !== view.head?.id).map(entry => Number(entry.id)),
@@ -208,36 +348,43 @@ export default defineModule(ctx => {
 
     let originalDelegation: string | null = null;
     if (isChild) {
-      const firstUser = allEntries.find(entry => entry.kind === 'pi.user' && messageTextOf(entry).length > 0);
-      if (firstUser && !keptEntryIds.has(Number(firstUser.id))) {
-        const text = messageTextOf(firstUser);
-        if (text && !keptUserTexts.some(kept => kept.includes(text))) {
-          originalDelegation = text;
+      const firstUser = await resolveChildFirstUser(nativeId, readEntries, preloadedEntries);
+      if (firstUser && firstUser.id < firstKept && !keptEntryIds.has(firstUser.id)) {
+        if (firstUser.text && !keptUserTexts.some(kept => kept.includes(firstUser.text))) {
+          originalDelegation = firstUser.text;
         }
       }
     } else if (conversations && publicId) {
-      const turns = await conversations.turns(publicId).catch(() => []);
-      const pendingTurn = [...turns]
-        .reverse()
-        .find(
+      // H2: Resolve the actual active, placed request via conversation attribution rather than
+      // picking an unplaced queued `followUp`. Require a verified entry ID trimmed by compaction.
+      const active = await conversations.activeTurnOf(nativeId).catch(() => undefined);
+      const isNonOwnerOrigin =
+        active?.origin === 'backgroundTask' ||
+        active?.origin === 'routine' ||
+        active?.origin === 'pulse';
+      if (active?.rootRequestId && !isNonOwnerOrigin) {
+        const turns = await conversations.turns(publicId).catch(() => []);
+        const matchedTurn = turns.find(
           turn =>
+            turn.requestId === active.rootRequestId &&
             turn.status === 'pending' &&
+            turn.placed &&
             turn.message.trim().length > 0 &&
             turn.source?.kind !== 'backgroundTask' &&
             turn.provenance?.kind !== 'backgroundTask' &&
             turn.provenance?.kind !== 'routine' &&
             turn.provenance?.kind !== 'pulse',
         );
-      if (pendingTurn) {
-        const entryId = await conversations
-          .requestEntry(publicId, pendingTurn.requestId)
-          .catch(() => undefined);
-        const text = pendingTurn.message.trim();
-        const stillVerbatimInWindow =
-          (entryId !== undefined && keptEntryIds.has(entryId)) ||
-          keptUserTexts.some(kept => kept.includes(text));
-        if (!stillVerbatimInWindow) {
-          originalDelegation = text;
+        if (matchedTurn) {
+          const entryId = await conversations
+            .requestEntry(publicId, matchedTurn.requestId)
+            .catch(() => undefined);
+          if (entryId !== undefined && entryId < firstKept && !keptEntryIds.has(entryId)) {
+            const text = matchedTurn.message.trim();
+            if (!keptUserTexts.some(kept => kept.includes(text))) {
+              originalDelegation = text;
+            }
+          }
         }
       }
     }
@@ -247,6 +394,7 @@ export default defineModule(ctx => {
       todos,
       activePlan,
       tasks,
+      totalTaskCount: totalTasks,
       processes,
       recentFiles,
       originalDelegation,
@@ -254,51 +402,127 @@ export default defineModule(ctx => {
   }
 
   const beforeRequest: GenerationHooks['beforeRequest'] = async (request, api, callCtx) => {
+    let agent: Pick<AgentState, 'model' | 'compaction'>;
+    let view: ContextView;
     try {
       const conv = await ctx.harness().conversation(api.conversationId, callCtx);
       if (!conv) return undefined;
-      const [agent, view] = await Promise.all([api.agent(callCtx), conv.context(callCtx)]);
-      const thresholds = await resolveThresholds(agent.model, agent.compaction, api.models);
+      [agent, view] = await Promise.all([api.agent(callCtx), conv.context(callCtx)]);
+    } catch (err) {
+      reportContextDiagnostic('beforeRequest.loadView', err);
+      return undefined;
+    }
 
-      let workingState: WorkingStateInput | undefined;
-      if (view.head?.kind === 'pi.compaction') {
-        const allEntries = await readAllConversationEntries(cursor =>
-          api.entries({ order: 'ascending' }, 500, cursor, callCtx),
-        );
-        workingState = await buildWorkingState(api.conversationId, view, allEntries);
+    let publicId: string | undefined;
+    let isChild = false;
+    if (ctx.has('conversations')) {
+      try {
+        const conversations = ctx.use('conversations');
+        const [resolvedPublicId, rootId] = await Promise.all([
+          conversations.idOf(api.conversationId),
+          conversations.rootOf(api.conversationId),
+        ]);
+        publicId = resolvedPublicId;
+        isChild = Boolean(publicId && rootId && publicId !== rootId);
+      } catch (err) {
+        reportContextDiagnostic('beforeRequest.resolveIdentity', err);
       }
+    }
 
+    let thresholds: ContextThresholds | null = null;
+    try {
+      thresholds = await resolveThresholds(agent.model, agent.compaction, api.models);
+    } catch (err) {
+      reportContextDiagnostic('beforeRequest.resolveThresholds', err);
+    }
+
+    let allowedSpillDirs: readonly string[] = [];
+    let trustedBashSpillPaths: ReadonlyMap<string, readonly (string | undefined)[]> | undefined;
+    try {
+      allowedSpillDirs = await resolveAllowedSpillDirs(dataDir(), [publicId, String(api.conversationId)]);
+      trustedBashSpillPaths = extractTrustedBashSpillPaths(view.entries, view.contributions);
+    } catch (err) {
+      reportContextDiagnostic('beforeRequest.resolveSpillProvenance', err);
+    }
+
+    let workingState: WorkingStateInput | undefined;
+    if (view.head?.kind === 'pi.compaction') {
+      try {
+        const readEntries: EntriesReader = (opts, limit, cursor) =>
+          api.entries(opts, limit, cursor, callCtx);
+        workingState = await buildWorkingState({
+          nativeId: api.conversationId,
+          publicId,
+          isChild,
+          view,
+          readEntries,
+        });
+      } catch (err) {
+        // Isolate working-state failures so clearing and budget signaling still execute.
+        reportContextDiagnostic('beforeRequest.buildWorkingState', err);
+      }
+    }
+
+    try {
       const shaped = shapeRequestMessages({
         messages: request.messages,
         thresholds,
         workingState,
         nowMs: now(),
+        preCompactionAssistantCount: countPreCompactionAssistants(view),
+        hasCompactionHead: view.head?.kind === 'pi.compaction',
+        allowedSpillDirs,
+        trustedBashSpillPaths,
       });
       return shaped.changed ? { messages: shaped.messages } : undefined;
-    } catch {
+    } catch (err) {
+      reportContextDiagnostic('beforeRequest.shapeRequestMessages', err);
       return undefined;
     }
   };
 
-  async function inspectConversation(conversationId: string): Promise<ContextEngineeringMetrics> {
-    const conversation = await ctx.use('conversations').resolve(conversationId);
-    const [agent, view, allEntries] = await Promise.all([
-      conversation.agent(BACKGROUND_CONTEXT),
+  async function inspectConversation(
+    conversationId: string,
+    preloaded?: ContextInspectionPreloaded,
+  ): Promise<ContextEngineeringMetrics> {
+    const conversations = ctx.use('conversations');
+    const conversation = await conversations.resolve(conversationId);
+    const [agent, view, rootId] = await Promise.all([
+      preloaded?.agent ? Promise.resolve(preloaded.agent) : conversation.agent(BACKGROUND_CONTEXT),
       conversation.context(BACKGROUND_CONTEXT),
-      readAllConversationEntries(cursor =>
-        conversation.entries({ order: 'ascending' }, 500, cursor, BACKGROUND_CONTEXT),
-      ),
+      conversations.rootOf(conversation.id).catch(() => undefined),
     ]);
+    const isChild = Boolean(rootId && conversationId !== rootId);
     const thresholds = await resolveThresholds(agent.model, agent.compaction);
-    const workingState =
-      view.head?.kind === 'pi.compaction'
-        ? await buildWorkingState(conversation.id, view, allEntries)
-        : undefined;
+    const allowedSpillDirs = await resolveAllowedSpillDirs(dataDir(), [
+      conversationId,
+      String(conversation.id),
+    ]);
+    const trustedBashSpillPaths = extractTrustedBashSpillPaths(view.entries, view.contributions);
+
+    let workingState: WorkingStateInput | undefined;
+    if (view.head?.kind === 'pi.compaction') {
+      const readEntries: EntriesReader = (opts, limit, cursor) =>
+        conversation.entries(opts, limit, cursor, BACKGROUND_CONTEXT);
+      workingState = await buildWorkingState({
+        nativeId: conversation.id,
+        publicId: conversationId,
+        isChild,
+        view,
+        readEntries,
+        preloadedEntries: preloaded?.entries,
+      });
+    }
+
     const shaped = shapeRequestMessages({
       messages: view.messages,
       thresholds,
       workingState,
       nowMs: now(),
+      preCompactionAssistantCount: countPreCompactionAssistants(view),
+      hasCompactionHead: view.head?.kind === 'pi.compaction',
+      allowedSpillDirs,
+      trustedBashSpillPaths,
     });
     const spillFilesCount = await countSpillFiles(dataDir(), [conversationId, String(conversation.id)]);
     return {

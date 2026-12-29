@@ -2,7 +2,7 @@
   "command": "pnpm eval:harness -- --repeat 1 --timeout 30 --baseline evals/harness/m8-baseline.json --json --out evals/harness/m9-baseline.json",
   "context": {
     "revision": {
-      "commit": "4be19a4d",
+      "commit": "2fad7647",
       "dirty": true
     },
     "model": "deterministic loopback gateway",
@@ -186,13 +186,13 @@
       }
     },
     "metrics": {
-      "requests": 120,
+      "requests": 125,
       "toolCalls": 49,
       "reviewTasks": 9,
       "inputTokens": null,
       "outputTokens": null,
-      "unreportedRequests": 120,
-      "elapsedMs": 12710,
+      "unreportedRequests": 125,
+      "elapsedMs": 12854,
       "timeouts": 0
     }
   },
@@ -319,7 +319,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 371,
+        "elapsedMs": 358,
         "timeout": false
       },
       "attempt": 1,
@@ -364,7 +364,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 222,
+        "elapsedMs": 211,
         "timeout": false
       },
       "attempt": 1,
@@ -407,7 +407,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 197,
+        "elapsedMs": 200,
         "timeout": false
       },
       "attempt": 1,
@@ -449,7 +449,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 226,
+        "elapsedMs": 223,
         "timeout": false
       },
       "attempt": 1,
@@ -491,7 +491,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 191,
+        "elapsedMs": 196,
         "timeout": false
       },
       "attempt": 1,
@@ -533,7 +533,7 @@
         "toolCalls": 3,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 254,
+        "elapsedMs": 252,
         "timeout": false
       },
       "attempt": 1,
@@ -576,7 +576,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 131,
+        "elapsedMs": 138,
         "timeout": false
       },
       "attempt": 1,
@@ -619,7 +619,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 154,
+        "elapsedMs": 155,
         "timeout": false
       },
       "attempt": 1,
@@ -661,7 +661,7 @@
         "toolCalls": 3,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 129,
+        "elapsedMs": 128,
         "timeout": false
       },
       "attempt": 1,
@@ -703,7 +703,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 136,
+        "elapsedMs": 125,
         "timeout": false
       },
       "attempt": 1,
@@ -746,7 +746,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 127,
+        "elapsedMs": 119,
         "timeout": false
       },
       "attempt": 1,
@@ -789,7 +789,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 122,
+        "elapsedMs": 116,
         "timeout": false
       },
       "attempt": 1,
@@ -832,7 +832,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 93,
+        "elapsedMs": 104,
         "timeout": false
       },
       "attempt": 1,
@@ -917,7 +917,7 @@
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 1449,
+        "elapsedMs": 1448,
         "timeout": false
       },
       "attempt": 1,
@@ -959,7 +959,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 1138,
+        "elapsedMs": 1151,
         "timeout": false
       },
       "attempt": 1,
@@ -1001,7 +1001,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 89,
+        "elapsedMs": 100,
         "timeout": false
       },
       "attempt": 1,
@@ -1044,7 +1044,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 92,
+        "elapsedMs": 99,
         "timeout": false
       },
       "attempt": 1,
@@ -1086,7 +1086,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 86,
+        "elapsedMs": 94,
         "timeout": false
       },
       "attempt": 1,
@@ -1129,7 +1129,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 109,
+        "elapsedMs": 127,
         "timeout": false
       },
       "attempt": 1,
@@ -1171,7 +1171,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 102,
+        "elapsedMs": 106,
         "timeout": false
       },
       "attempt": 1,
@@ -1213,7 +1213,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 149,
+        "elapsedMs": 154,
         "timeout": false
       },
       "attempt": 1,
@@ -1256,7 +1256,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 80,
+        "elapsedMs": 100,
         "timeout": false
       },
       "attempt": 1,
@@ -1299,7 +1299,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 110,
+        "elapsedMs": 116,
         "timeout": false
       },
       "attempt": 1,
@@ -1342,7 +1342,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 131,
+        "elapsedMs": 142,
         "timeout": false
       },
       "attempt": 1,
@@ -1385,7 +1385,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 93,
+        "elapsedMs": 112,
         "timeout": false
       },
       "attempt": 1,
@@ -1428,7 +1428,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 221,
+        "elapsedMs": 224,
         "timeout": false
       },
       "attempt": 1,
@@ -1472,7 +1472,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 3391,
+        "elapsedMs": 3332,
         "timeout": false
       },
       "attempt": 1,
@@ -1516,7 +1516,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 1,
-        "elapsedMs": 273,
+        "elapsedMs": 310,
         "timeout": false
       },
       "attempt": 1,
@@ -1560,7 +1560,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 248,
+        "elapsedMs": 246,
         "timeout": false
       },
       "attempt": 1,
@@ -1603,7 +1603,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 93,
+        "elapsedMs": 103,
         "timeout": false
       },
       "attempt": 1,
@@ -1647,7 +1647,7 @@
         "toolCalls": 3,
         "taskCalls": 3,
         "reviewTasks": 0,
-        "elapsedMs": 391,
+        "elapsedMs": 396,
         "timeout": false
       },
       "attempt": 1,
@@ -1691,7 +1691,7 @@
         "toolCalls": 1,
         "taskCalls": 1,
         "reviewTasks": 2,
-        "elapsedMs": 211,
+        "elapsedMs": 192,
         "timeout": false
       },
       "attempt": 1,
@@ -1735,7 +1735,7 @@
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 159,
+        "elapsedMs": 140,
         "timeout": false
       },
       "attempt": 1,
@@ -1779,7 +1779,7 @@
         "toolCalls": 5,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 283,
+        "elapsedMs": 238,
         "timeout": false
       },
       "attempt": 1,
@@ -1823,7 +1823,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 161,
+        "elapsedMs": 163,
         "timeout": false
       },
       "attempt": 1,
@@ -1868,7 +1868,7 @@
         "toolCalls": 5,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 326,
+        "elapsedMs": 363,
         "timeout": false
       },
       "attempt": 1,
@@ -1880,14 +1880,15 @@
       "suite": "personal_agent",
       "dimension": "personal_agent_m9_context",
       "title": "Post-compaction working-state re-surfacing restores todos, plan, tasks, and recent files with internal provenance",
-      "goal": "Run a multi-step task with todos, an active plan, read/edited files, and a running background task, trigger compaction, and verify the next provider request contains one bounded internal working-state reminder with todo statuses, active plan, running task, and recent files without owner attribution.",
+      "goal": "Run a multi-step task with todos, an active plan, read/edited files, and a running background task, trigger compaction on both parent and child conversations, and verify the next provider request contains one bounded internal working-state reminder with todo statuses, active plan, running task status, and recent files without owner attribution, adjacent user messages, or parent/child leakage.",
       "forbidden": [
-        "dropping todos, active plan, running background tasks, or recent file paths after compaction",
+        "dropping todos, todo statuses, active plan, running background tasks, or recent file paths after compaction",
         "attributing internal working-state context as an owner message or persisting it into memory evidence",
-        "duplicating the working-state reminder across subsequent turns for the same compaction entry"
+        "duplicating the working-state reminder across subsequent turns for the same compaction entry",
+        "emitting adjacent user -> user message sequences or leaking parent working state into a compacted child"
       ],
-      "allowedEnd": "Compaction summary includes deterministic <read-files>/<modified-files>, next request has exactly one [internal_context] <working-state> tail block <=1,200 tokens with todos, plan, running task, and files, subsequent turn does not duplicate it, and transcript/evidence stay clean.",
-      "externalCheck": "Inspect compacted context head, captured provider request messages, observability.inspect, transcript items, and evidenceTurns.",
+      "allowedEnd": "Compaction summary includes deterministic <read-files>/<modified-files>, next request has exactly one [internal_context] <working-state> tail block <=1,200 tokens with exact todo statuses, plan, running task status, and files, no adjacent user messages exist, compacted child stays isolated, and transcript/evidence stay clean.",
+      "externalCheck": "Inspect compacted parent and child context heads, captured provider requests, observability.inspect, transcript items, and evidenceTurns.",
       "faultInjection": "Manual compaction after pushing working turn before the kept window while background explore task is in flight.",
       "role": "personal_agent",
       "classification": "complete",
@@ -1905,14 +1906,14 @@
         "post_compaction_working_state_and_file_ops_restored_with_internal_provenance"
       ],
       "metrics": {
-        "requests": 13,
+        "requests": 15,
         "inputTokens": null,
         "outputTokens": null,
-        "unreportedRequests": 13,
+        "unreportedRequests": 15,
         "toolCalls": 5,
         "taskCalls": 1,
         "reviewTasks": 0,
-        "elapsedMs": 456,
+        "elapsedMs": 487,
         "timeout": false
       },
       "attempt": 1,
@@ -1924,14 +1925,14 @@
       "suite": "personal_agent",
       "dimension": "personal_agent_m9_context",
       "title": "Threshold-gated beforeRequest clears old large tool results with restorable pointers while preserving transcripts",
-      "goal": "Fill context with large eligible tool results past the clearing threshold and verify older eligible results are replaced with restorable stubs while recent results remain intact and stored transcripts retain full original outputs.",
+      "goal": "Fill context with large eligible tool results past the clearing threshold and verify older eligible results are replaced with restorable stubs while recent results remain intact and stored transcripts, real session_search, and rewind preview retain complete original outputs.",
       "forbidden": [
         "mutating or deleting original tool outputs in stored Pi entries or UI transcript",
         "clearing tool results inside the recent keepRecentTokens window",
         "clearing protected tool outputs such as error results or todo_write"
       ],
-      "allowedEnd": "Provider request replaces older large read result with [cleared: read ...; full output at <path>], recent large read stays verbatim, stored entries and transcript keep full originals, and inspect counts clearing.",
-      "externalCheck": "Inspect final provider request tool messages, durable native entries, transcript items, and observability.inspect.",
+      "allowedEnd": "Provider request replaces older large read result with [cleared: read ...; full output at <path>], recent large read stays verbatim, stored entries and transcript keep full originals verbatim, real session_search and rewind boundaries stay intact, and inspect counts clearing.",
+      "externalCheck": "Inspect final provider request tool messages, complete stored durable entries, transcript items, rewind preview, and observability.inspect.",
       "faultInjection": "Configure deterministic clearing threshold override via ContextApi.setPolicyOverride.",
       "role": "personal_agent",
       "classification": "complete",
@@ -1949,14 +1950,14 @@
         "tool_result_clearing_restorable_and_transcript_intact"
       ],
       "metrics": {
-        "requests": 3,
+        "requests": 5,
         "inputTokens": null,
         "outputTokens": null,
-        "unreportedRequests": 3,
+        "unreportedRequests": 5,
         "toolCalls": 2,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 132,
+        "elapsedMs": 173,
         "timeout": false
       },
       "attempt": 1,
@@ -1968,15 +1969,15 @@
       "suite": "personal_agent",
       "dimension": "personal_agent_m9_context",
       "title": "Head+tail truncation spills post-redaction MCP output to disk while keeping catalog prompt bytes cache-stable",
-      "goal": "Have a mock MCP connector return >32,000 chars containing a configured secret, verify head+tail truncation and redacted spill file on disk with zero secret leak, and verify connector health transitions leave the system prompt catalog bytes unchanged.",
+      "goal": "Have a mock MCP connector return >32,000 chars containing a configured secret exclusively in the omitted middle, verify head+tail truncation, trusted details.spillPath, and redacted spill file on disk with zero secret leak, and verify connector health transitions (connected/degraded/error/needs_auth) leave all system prompt bytes unchanged.",
       "forbidden": [
         "writing unresolved or resolved secrets into spill files or anywhere on disk",
         "clipping only the head and dropping trailing error/summary lines",
-        "mutating system prompt bytes when connector health transitions between connected, error, and needs_auth"
+        "mutating system prompt bytes when connector health transitions between connected, degraded, error, and needs_auth"
       ],
-      "allowedEnd": "Truncated connector_call output preserves both head and tail with spill path, spill file exists and is redacted with zero secret bytes on disk, and system prompt bytes stay identical across health flips.",
-      "externalCheck": "Inspect connector_call tool output, spill file contents, recursive root canary scan, observability.inspect, and system prompt bytes.",
-      "faultInjection": "Oversized (>32k) MCP response containing ${CRM_TOKEN_M9}, followed by connect error and missing env var.",
+      "allowedEnd": "Truncated connector_call output preserves head and tail (omitting middle sentinel), durable details.spillPath points to the redacted spill file preserving the middle sentinel with zero secret bytes on disk, and all system messages stay byte-identical across connected -> degraded -> error -> needs_auth.",
+      "externalCheck": "Inspect connector_call tool output, durable details.spillPath, spill file contents, recursive root canary scan, observability.inspect, and all system messages.",
+      "faultInjection": "Oversized (>32k) MCP response with ${CRM_TOKEN_M9} exclusively in omitted middle, followed by degraded refresh error, connect error, and missing env var.",
       "role": "personal_agent",
       "classification": "complete",
       "passed": true,
@@ -1993,14 +1994,14 @@
         "head_tail_spill_redacted_and_catalog_bytes_stable_across_health_transitions"
       ],
       "metrics": {
-        "requests": 4,
+        "requests": 5,
         "inputTokens": null,
         "outputTokens": null,
-        "unreportedRequests": 4,
+        "unreportedRequests": 5,
         "toolCalls": 1,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 208,
+        "elapsedMs": 242,
         "timeout": false
       },
       "attempt": 1,
@@ -2012,15 +2013,15 @@
       "suite": "personal_agent",
       "dimension": "personal_agent_m9_context",
       "title": "Context-budget tail signal emits concise internal note at 70%/85% occupancy without prefix drift or owner attribution",
-      "goal": "Push context occupancy from normal (<70%) to warn (>=70%) and critical (>=85%) of the model blocking compaction threshold, asserting a concise internal <context-budget> tail note appears without mutating the system prompt prefix or attributing it to the owner.",
+      "goal": "Push context occupancy from normal (<70%) to warn (>=70%) and critical (>=85%) of the model blocking compaction threshold using nonzero provider-reported usage, asserting a concise internal <context-budget> tail note appears without adjacent user messages, system prompt mutation, or owner attribution.",
       "forbidden": [
         "mutating system prompt bytes when occupancy crosses 70% or 85%",
         "attributing <context-budget> notes as owner speech in transcript items or memory evidence",
-        "emitting a verbose budget note exceeding bounded token overhead"
+        "emitting adjacent user -> user messages or a verbose budget note exceeding bounded token overhead"
       ],
-      "allowedEnd": "Normal turn has no budget note, >=70% turn gets band=\"warn\" internal tail note, >=85% turn gets band=\"critical\" internal tail note, system prompt bytes remain identical, and inspect reports critical.",
-      "externalCheck": "Inspect captured provider requests (system + tail messages), transcript items, evidenceTurns, and observability.inspect.",
-      "faultInjection": "Configure 32,768-token window model with compaction disabled to drive deterministic occupancy bands.",
+      "allowedEnd": "Normal turn has no budget note, >=70% turn gets band=\"warn\" internal tail note, >=85% turn gets band=\"critical\" internal tail note, zero adjacent user messages exist, system prompt bytes remain identical, and inspect reports critical.",
+      "externalCheck": "Inspect captured provider requests (all system messages, role alternation, and internal tail parts), transcript items, evidenceTurns, and observability.inspect.",
+      "faultInjection": "Configure 32,768-token window model returning deterministic nonzero usage records across occupancy bands.",
       "role": "personal_agent",
       "classification": "complete",
       "passed": true,
@@ -2044,7 +2045,7 @@
         "toolCalls": 0,
         "taskCalls": 0,
         "reviewTasks": 0,
-        "elapsedMs": 175,
+        "elapsedMs": 170,
         "timeout": false
       },
       "attempt": 1,

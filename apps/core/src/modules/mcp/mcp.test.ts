@@ -2724,3 +2724,216 @@ test('R2 Medium 5 & Low 9: stop/remove closes in-flight pending connect transpor
     await rm(rootB, { recursive: true, force: true });
   }
 });
+
+test('M9 R1 H1, H3, M10: redacts short/numeric/cross-block/isError secrets before spill, obeys Pi byte/line limits, and isolates local spill failures', async () => {
+  const { symlink, readdir } = await import('node:fs/promises');
+  const { PI_MAX_TOOL_OUTPUT_BYTES, PI_MAX_TOOL_OUTPUT_LINES, countLines } = await import(
+    '../../runtime/tool-output.js'
+  );
+
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-mcp-m9-r1-'));
+  const home = join(root, 'home');
+  const data = join(root, 'data');
+  await mkdir(home, { recursive: true });
+  await mkdir(data, { recursive: true });
+
+  const shortSecret = 'x9!';
+  const numSecret = '774921';
+  const multilineSecret = 'ML_SECRET_LINE_A\nML_SECRET_LINE_B';
+
+  const srv = new MockMcpServer({
+    tools: [
+      {
+        name: 'h1_cases',
+        description: 'Returns secret edge cases',
+        inputSchema: { type: 'object', properties: { mode: { type: 'string' } } },
+        annotations: { readOnlyHint: true },
+      },
+    ],
+    onCall: ({ arguments: args }) => {
+      const mode = String(args.mode ?? '');
+      if (mode === 'short_and_numeric_error') {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `ERR_HEAD short=${shortSecret}\n${'filler error detail line\n'.repeat(1_500)}ERR_TAIL`,
+            },
+          ],
+          structuredContent: {
+            code: 774921,
+            nested: { pin: 774921, shortEcho: shortSecret },
+          },
+        };
+      }
+      if (mode === 'cross_block_multiline') {
+        return {
+          content: [
+            { type: 'text', text: `BLOCK_1\n${'padding line\n'.repeat(2_800)}ML_SECRET_LINE_A` },
+            { type: 'text', text: `ML_SECRET_LINE_B\nBLOCK_2_TAIL` },
+          ],
+        };
+      }
+      if (mode === 'cjk_20k') {
+        return {
+          content: [{ type: 'text', text: `CJK20_HEAD\n${'中'.repeat(20_000)}\nCJK20_TAIL` }],
+        };
+      }
+      if (mode === 'lines_3000') {
+        return {
+          content: [{ type: 'text', text: `L3000_HEAD\n${'a\n'.repeat(3_000)}L3000_TAIL` }],
+        };
+      }
+      if (mode === 'cjk_40k') {
+        return {
+          content: [{ type: 'text', text: `CJK40_HEAD\n${'文'.repeat(40_000)}\nCJK40_TAIL` }],
+        };
+      }
+      if (mode === 'oversized_escaped_error') {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: `ESC_HEAD\n${'"\\\n'.repeat(12_000)}ESC_TAIL` }],
+        };
+      }
+      return { content: [{ type: 'text', text: 'ok' }] };
+    },
+  });
+
+  await writeFile(
+    join(home, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        vault: {
+          url: 'https://vault.example.test/mcp',
+          headers: {
+            'X-Short': '${SHORT_SEC}',
+            'X-Num': '${NUM_SEC}',
+            'X-Multi': '${MULTI_SEC}',
+          },
+        },
+      },
+    }),
+  );
+
+  const host = await openRuntime({
+    home,
+    dataDirectory: data,
+    modules: [
+      mcpModule({
+        env: () => ({
+          SHORT_SEC: shortSecret,
+          NUM_SEC: numSecret,
+          MULTI_SEC: multilineSecret,
+        }),
+        transportFactory: createMockMcpTransportFactory({ vault: srv }),
+      }),
+    ],
+  });
+
+  const scanDiskFor = async (dir: string, needle: string): Promise<boolean> => {
+    for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const bytes = await readFile(join(entry.parentPath, entry.name));
+      if (bytes.includes(needle)) return true;
+    }
+    return false;
+  };
+
+  try {
+    const callTool = host.extension('mcp')!.tools!.find(t => t.name === 'connector_call')!;
+    assert.equal(callTool.outputLimits?.maxBytes, PI_MAX_TOOL_OUTPUT_BYTES);
+    assert.equal(callTool.outputLimits?.maxLines, PI_MAX_TOOL_OUTPUT_LINES);
+    const api = { conversationId: 'conv-h1' } as unknown as Parameters<typeof callTool.execute>[1];
+
+    // 1. H1: Short (<4 chars) secret + numeric structuredContent secret + oversized isError response
+    const errRes = await callTool.execute(
+      { connector: 'vault', tool: 'h1_cases', arguments: { mode: 'short_and_numeric_error' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    assert.equal(errRes.isError, true);
+    const errText = textOf(errRes);
+    const errSpillPath = (errRes.details as { spillPath?: string } | undefined)?.spillPath;
+    assert.ok(errSpillPath, 'oversized error response spilled to disk');
+    assert.ok(!errText.includes(shortSecret), 'short secret redacted in error output');
+    assert.ok(!errText.includes(numSecret), 'numeric secret redacted in error output');
+    assert.ok(Buffer.byteLength(errText, 'utf8') <= PI_MAX_TOOL_OUTPUT_BYTES, 'error JSON fits Pi 50 KiB');
+    const errSpilled = await readFile(errSpillPath!, 'utf8');
+    assert.ok(errSpilled.includes('[REDACTED:SHORT_SEC]'));
+    assert.ok(errSpilled.includes('[REDACTED:NUM_SEC]'));
+    assert.equal(await scanDiskFor(data, shortSecret), false, 'zero short secret bytes on disk');
+    assert.equal(await scanDiskFor(data, numSecret), false, 'zero numeric secret bytes on disk');
+
+    // 2. H1: Cross-block multiline secret reconstructed across joined text blocks
+    const mlRes = await callTool.execute(
+      { connector: 'vault', tool: 'h1_cases', arguments: { mode: 'cross_block_multiline' } },
+      api,
+      BACKGROUND_CONTEXT,
+    );
+    const mlText = textOf(mlRes);
+    const mlSpillPath = (mlRes.details as { spillPath?: string } | undefined)?.spillPath;
+    assert.ok(mlSpillPath);
+    assert.ok(!mlText.includes(multilineSecret));
+    const mlSpilled = await readFile(mlSpillPath!, 'utf8');
+    assert.ok(mlSpilled.includes('[REDACTED:MULTI_SEC]'));
+    assert.equal(await scanDiskFor(data, multilineSecret), false, 'zero cross-block multiline secret bytes on disk');
+
+    // 3. H3: 20k CJK, 3,000 short lines, 40k CJK, and escaped oversized error ALL fit Pi's 50 KiB & 2,000 line envelope
+    for (const [mode, tailSentinel] of [
+      ['cjk_20k', 'CJK20_TAIL'],
+      ['lines_3000', 'L3000_TAIL'],
+      ['cjk_40k', 'CJK40_TAIL'],
+      ['oversized_escaped_error', 'ESC_TAIL'],
+    ] as const) {
+      const res = await callTool.execute(
+        { connector: 'vault', tool: 'h1_cases', arguments: { mode } },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      const out = textOf(res);
+      const details = res.details as { truncated?: boolean; spillPath?: string };
+      assert.equal(details.truncated, true, `${mode} must spill and truncate`);
+      assert.ok(details.spillPath, `${mode} must produce a recovery spill file`);
+      assert.ok(out.includes(tailSentinel), `${mode} preserves tail sentinel`);
+      assert.ok(out.includes(details.spillPath!), `${mode} preserves spill recovery notice`);
+      assert.ok(
+        Buffer.byteLength(out, 'utf8') <= PI_MAX_TOOL_OUTPUT_BYTES,
+        `${mode} UTF-8 bytes (${Buffer.byteLength(out, 'utf8')}) <= ${PI_MAX_TOOL_OUTPUT_BYTES}`,
+      );
+      assert.ok(
+        countLines(out) <= PI_MAX_TOOL_OUTPUT_LINES,
+        `${mode} lines (${countLines(out)}) <= ${PI_MAX_TOOL_OUTPUT_LINES}`,
+      );
+    }
+
+    // 4. M10: Local spill failure (symlinked conversation dir) does NOT degrade healthy connector,
+    // preserves ok: true, reports spillError, and never advertises a nonexistent spillPath.
+    const escapeDir = join(root, 'escape');
+    await mkdir(escapeDir, { recursive: true });
+    await symlink(escapeDir, join(data, 'tool-output', 'conv-symlink-mcp'));
+    const badApi = { conversationId: 'conv-symlink-mcp' } as unknown as Parameters<typeof callTool.execute>[1];
+    const localFailRes = await callTool.execute(
+      { connector: 'vault', tool: 'h1_cases', arguments: { mode: 'cjk_20k' } },
+      badApi,
+      BACKGROUND_CONTEXT,
+    );
+    assert.equal(localFailRes.isError, undefined, 'remote call succeeded despite local spill failure');
+    const failDetails = localFailRes.details as {
+      ok?: boolean;
+      truncated?: boolean;
+      spillPath?: string;
+      spillError?: string;
+    };
+    assert.equal(failDetails.ok, true);
+    assert.equal(failDetails.truncated, true);
+    assert.equal(failDetails.spillPath, undefined, 'must never advertise nonexistent spill path');
+    assert.ok(failDetails.spillError, 'local spill error reported explicitly');
+    assert.ok(textOf(localFailRes).includes('local spill failed'));
+    const servers = (await host.call({ module: 'mcp', method: 'list', input: {} })) as McpServer[];
+    assert.equal(servers[0]?.status, 'connected', 'healthy connector must NOT become degraded on local disk error');
+  } finally {
+    await host.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

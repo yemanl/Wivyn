@@ -45,7 +45,10 @@ export default defineModule(ctx => {
     const observedAt = new Date(ctx.now()).toISOString();
     const connectorToolsCount = ctx.has('mcp') ? ctx.use('mcp').totalToolCount() : 0;
     const contextEngineering = ctx.has('context')
-      ? await ctx.use('context').inspectConversation(conversationId).catch(() => undefined)
+      ? await ctx
+          .use('context')
+          .inspectConversation(conversationId, { entries, agent })
+          .catch(() => undefined)
       : undefined;
     const contextWindow = ctx.has('models')
       ? ctx.use('models').contextWindowFor(agent.model)

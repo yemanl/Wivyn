@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context';
 import type { WebSettingsValue } from '@wivyn/protocol';
 import { openRuntime } from '../../runtime/runtime.js';
-import { extractSpillPathFromText } from '../../runtime/tool-output.js';
+import { PI_MAX_TOOL_OUTPUT_BYTES, PI_MAX_TOOL_OUTPUT_LINES } from '../../runtime/tool-output.js';
 import web, { extractHtml, isPrivateOrLocalHost } from './index.js';
+import { MAX_EXA_UPSTREAM_CHARS } from './providers.js';
 
 const open = (root: string) =>
   openRuntime({ home: join(root, 'home'), dataDirectory: join(root, 'data'), modules: [web] });
@@ -363,8 +364,175 @@ test('web_fetch head+tail truncates oversized pages and spills full text to disk
       assert.ok(parsed.content.includes('WEB_TAIL_ERROR_MARKER'));
       assert.match(parsed.content, /\[\.\.\. \d+ chars \/ \d+ lines omitted \(original: \d+ chars, \d+ lines\) \.\.\.\]/);
       assert.ok(parsed.spillPath);
-      assert.equal(extractSpillPathFromText(parsed.content), parsed.spillPath);
+      assert.equal((res.details as { spillPath?: string } | undefined)?.spillPath, parsed.spillPath);
+      assert.ok(parsed.content.endsWith(`[full output saved to ${parsed.spillPath}; use read with offset/limit]`));
       assert.equal(await readFile(parsed.spillPath, 'utf8'), bigBody);
+      assert.ok(
+        Buffer.byteLength(firstOutputText(res), 'utf8') <= PI_MAX_TOOL_OUTPUT_BYTES,
+        'web_fetch JSON payload must stay within Pi 50 KiB byte budget',
+      );
+    } finally {
+      await host.close();
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(done => server.close(() => done()));
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('H4, H3, H5 & M10: web_fetch preserves content past 500k chars, stays within Pi byte/line budgets for CJK/many-lines, distinguishes Exa upstream limit, and isolates spill failures', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'wivyn-web-m9-fixes-'));
+  const sentinelBeyond500k = 'UNIQUE_SENTINEL_BEYOND_500K_CHARS_998877';
+  const hugeBody = `HEAD_600K\n${'A'.repeat(550_000)}\n${sentinelBeyond500k}\nTAIL_600K_END`;
+  const cjkBody = `CJK_HEAD\n${'汉'.repeat(20_000)}\nCJK_TAIL_FOOTER`;
+  const manyLinesBody = `LINES_HEAD\n${'x\n'.repeat(3_000)}LINES_TAIL_FOOTER`;
+  let directFallbackHits = 0;
+
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+    if (url.pathname === '/huge-600k') {
+      response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      response.end(hugeBody);
+      return;
+    }
+    if (url.pathname === '/cjk-20k') {
+      response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      response.end(cjkBody);
+      return;
+    }
+    if (url.pathname === '/many-lines') {
+      response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      response.end(manyLinesBody);
+      return;
+    }
+    if (url.pathname === '/exa/contents') {
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(
+        JSON.stringify({
+          results: [
+            {
+              url: 'https://public.example.test/exa-big',
+              title: 'Exa Upstream Capped',
+              text: `${'E'.repeat(MAX_EXA_UPSTREAM_CHARS - 20)}EXA_UPSTREAM_END_TAG`,
+            },
+          ],
+        }),
+      );
+      return;
+    }
+    directFallbackHits++;
+    response.writeHead(200, { 'Content-Type': 'text/plain' });
+    response.end('unexpected direct fallback');
+  });
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+
+  try {
+    const host = await open(root);
+    try {
+      const fetchTool = host.extension('web')?.tools?.find(item => item.name === 'web_fetch');
+      assert.ok(fetchTool);
+      assert.equal(fetchTool.outputLimits?.maxBytes, PI_MAX_TOOL_OUTPUT_BYTES);
+      assert.equal(fetchTool.outputLimits?.maxLines, PI_MAX_TOOL_OUTPUT_LINES);
+      const api = { conversationId: 'conv-web-h4' } as unknown as Parameters<typeof fetchTool.execute>[1];
+
+      // H4: >500,000 char page retains sentinel beyond char 500,000 in spill file AND tail excerpt.
+      const hugeRes = await fetchTool.execute(
+        { url: `http://127.0.0.1:${address.port}/huge-600k` },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      assert.equal(hugeRes.isError, undefined);
+      const hugeRaw = firstOutputText(hugeRes);
+      assert.ok(Buffer.byteLength(hugeRaw, 'utf8') <= PI_MAX_TOOL_OUTPUT_BYTES);
+      const hugeParsed = JSON.parse(hugeRaw) as { content: string; truncated: boolean; spillPath?: string; originalChars?: number };
+      assert.equal(hugeParsed.truncated, true);
+      assert.equal(hugeParsed.originalChars, hugeBody.length);
+      assert.ok(hugeParsed.content.includes(sentinelBeyond500k), 'tail excerpt preserves sentinel beyond 500k chars');
+      assert.ok(hugeParsed.spillPath);
+      const spilledHuge = await readFile(hugeParsed.spillPath, 'utf8');
+      assert.equal(spilledHuge, hugeBody);
+      assert.ok(spilledHuge.includes(sentinelBeyond500k));
+
+      // H3: 20,000 CJK chars (60 KB UTF-8) spills and fits strictly inside Pi's 50 KiB byte budget.
+      const cjkRes = await fetchTool.execute(
+        { url: `http://127.0.0.1:${address.port}/cjk-20k` },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      const cjkRaw = firstOutputText(cjkRes);
+      assert.ok(Buffer.byteLength(cjkRaw, 'utf8') <= PI_MAX_TOOL_OUTPUT_BYTES);
+      const cjkParsed = JSON.parse(cjkRaw) as { content: string; truncated: boolean; spillPath?: string };
+      assert.equal(cjkParsed.truncated, true);
+      assert.ok(cjkParsed.content.includes('CJK_HEAD'));
+      assert.ok(cjkParsed.content.includes('CJK_TAIL_FOOTER'));
+      assert.ok(cjkParsed.spillPath);
+      assert.equal(await readFile(cjkParsed.spillPath, 'utf8'), cjkBody);
+
+      // H3: 3,000 short lines in JSON payload stays strictly within Pi byte/line limits.
+      const linesRes = await fetchTool.execute(
+        { url: `http://127.0.0.1:${address.port}/many-lines` },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      const linesRaw = firstOutputText(linesRes);
+      assert.ok(Buffer.byteLength(linesRaw, 'utf8') <= PI_MAX_TOOL_OUTPUT_BYTES);
+      const linesParsed = JSON.parse(linesRaw) as { content: string };
+      assert.ok(linesParsed.content.includes('LINES_TAIL_FOOTER'));
+
+      // H4 Exa upstream truncation is explicitly flagged as upstreamTruncated: true.
+      await host.call({
+        module: 'web',
+        method: 'save',
+        input: {
+          provider: 'exa',
+          apiKey: 'synthetic-exa-key',
+          baseUrl: `http://127.0.0.1:${address.port}/exa/search`,
+        },
+      });
+      const exaCappedRes = await fetchTool.execute(
+        { url: 'https://public.example.test/exa-big' },
+        api,
+        BACKGROUND_CONTEXT,
+      );
+      assert.equal(exaCappedRes.isError, undefined);
+      const exaParsed = JSON.parse(firstOutputText(exaCappedRes)) as {
+        truncated: boolean;
+        upstreamTruncated?: boolean;
+        upstreamLimitChars?: number;
+        spillPath?: string;
+      };
+      assert.equal(exaParsed.truncated, true);
+      assert.equal(exaParsed.upstreamTruncated, true);
+      assert.equal(exaParsed.upstreamLimitChars, MAX_EXA_UPSTREAM_CHARS);
+      assert.ok(exaParsed.spillPath);
+
+      // M10: Local spill failure on provider-backed web_fetch does NOT fall through to redundant HTTP fetch
+      // and never advertises a nonexistent spillPath.
+      const outside = join(root, 'outside-symlink-target');
+      await mkdir(outside, { recursive: true });
+      await symlink(outside, join(root, 'data', 'tool-output', 'conv-symlink-fail'));
+      const badApi = { conversationId: 'conv-symlink-fail' } as unknown as Parameters<typeof fetchTool.execute>[1];
+      const spillFailRes = await fetchTool.execute(
+        { url: 'https://public.example.test/exa-big' },
+        badApi,
+        BACKGROUND_CONTEXT,
+      );
+      assert.equal(spillFailRes.isError, undefined);
+      assert.equal(directFallbackHits, 0, 'local spill failure must NOT trigger redundant direct HTTP fallback');
+      const spillFailParsed = JSON.parse(firstOutputText(spillFailRes)) as {
+        provider?: string;
+        spillPath?: string;
+        spillError?: string;
+        content: string;
+      };
+      assert.equal(spillFailParsed.provider, 'exa');
+      assert.equal(spillFailParsed.spillPath, undefined, 'must never advertise nonexistent spillPath');
+      assert.ok(spillFailParsed.spillError, 'local spill failure explicitly reported');
+      assert.ok(spillFailParsed.content.includes('local spill failed'));
+      assert.equal((spillFailRes.details as { spillPath?: string } | undefined)?.spillPath, undefined);
     } finally {
       await host.close();
     }

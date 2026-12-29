@@ -22,6 +22,7 @@ import {
   resolveServerEntry,
   scrubConnectorText,
   scrubConnectorValue,
+  scrubExactSecrets,
 } from './secrets.js';
 import type {
   ConnectorCallDetails,
@@ -269,13 +270,13 @@ export async function formatCallOutput(
       }
     } else {
       const scrubbed = scrubConnectorValue(item, secrets, { redactSecretKeys: true });
-      rawBlocks.push({ type: 'text', text: scrubConnectorText(JSON.stringify(scrubbed), secrets) });
+      rawBlocks.push({ type: 'text', text: scrubExactSecrets(JSON.stringify(scrubbed), secrets) });
     }
   }
 
   if (result.structuredContent !== undefined) {
     const scrubbedStructured = scrubConnectorValue(result.structuredContent, secrets, { redactSecretKeys: true });
-    rawBlocks.push({ type: 'text', text: scrubConnectorText(JSON.stringify(scrubbedStructured), secrets) });
+    rawBlocks.push({ type: 'text', text: scrubExactSecrets(JSON.stringify(scrubbedStructured), secrets) });
   }
 
   if (rawBlocks.length === 0) {
@@ -284,7 +285,7 @@ export async function formatCallOutput(
         ? Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([k]) => k !== '_meta'))
         : raw;
     const scrubbedFallback = scrubConnectorValue(fallback, secrets, { redactSecretKeys: true });
-    rawBlocks.push({ type: 'text', text: scrubConnectorText(JSON.stringify(scrubbedFallback), secrets) });
+    rawBlocks.push({ type: 'text', text: scrubExactSecrets(JSON.stringify(scrubbedFallback), secrets) });
   }
 
   const imageBlocks: ConnectorToolOutput[] = [];
@@ -294,10 +295,10 @@ export async function formatCallOutput(
     else redactedTextParts.push(block.text);
   }
 
-  // Strictly post-redaction: run a final full redaction pass over the complete joined text
-  // (catching cross-block multiline secrets and serialized echoes) BEFORE size checks or spilling.
+  // Strictly post-redaction: run a final exact-secret redaction pass over the complete joined text
+  // (catching cross-block multiline resolved secrets and serialized echoes) BEFORE size checks or spilling.
   const joinedBeforeFinalPass = redactedTextParts.join('\n');
-  const redactedFullText = scrubConnectorText(joinedBeforeFinalPass, secrets);
+  const redactedFullText = scrubExactSecrets(joinedBeforeFinalPass, secrets);
   const crossBlockRedacted = redactedFullText !== joinedBeforeFinalPass;
   const originalChars = redactedFullText.length;
 
