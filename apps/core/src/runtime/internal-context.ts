@@ -3,7 +3,6 @@ import type { ProviderApi } from '@wivyn/protocol';
 
 export type InternalFragmentMeta = {
   readonly compactionEntryId?: number | undefined;
-  readonly hasContextBudget?: boolean | undefined;
 };
 
 /**

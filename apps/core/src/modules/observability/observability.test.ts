@@ -457,7 +457,9 @@ test('inspectEntries includes M9 contextEngineering metrics and diagnostics', ()
       spillFilesCount: 2,
       workingStateReminderCount: 1,
       hasWorkingStateReminder: true,
-      budgetBand: 'warn',
+      effectiveTokens: 72_000,
+      occupancyPercent: 72,
+      blockingThreshold: 100_000,
     },
   });
   const parsed = ContextInspectionSchema.parse(inspection);
@@ -466,7 +468,9 @@ test('inspectEntries includes M9 contextEngineering metrics and diagnostics', ()
     spillFilesCount: 2,
     workingStateReminderCount: 1,
     hasWorkingStateReminder: true,
-    budgetBand: 'warn',
+    effectiveTokens: 72_000,
+    occupancyPercent: 72,
+    blockingThreshold: 100_000,
   });
   const codes = new Set(parsed.diagnostics.map(d => d.code));
   assert.ok(codes.has('tool_results_cleared'));
